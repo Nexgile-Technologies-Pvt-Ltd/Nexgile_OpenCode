@@ -99,6 +99,7 @@ export const THERE: Readonly<Record<string, There>> = {
   ...each([
     browserPane.DESTROY, browserPane.CLOSE_SESSION, browserPane.TAKEOVER, browserPane.ANSWER_PAGE_CARD, browserPane.SIGN_IN, browserPane.DIAGNOSTICS, browserPane.CLEAR_DIAGNOSTICS,
     browserPane.STEPS, browserPane.OPEN_STEP_ARTIFACT, browserPane.RECORD, browserPane.PICK_ELEMENT, browserPane.CANCEL_PICK, browserPane.ELEMENT_AT, browserPane.CAPTURE_FOR_ANNOTATE,
+    browserPane.LOOK_AT_ELEMENT, browserPane.PAGE_EDITS, browserPane.EDIT_PAGE, browserPane.EDIT_PICTURES,
     browserPane.NAVIGATE, browserPane.GO_BACK, browserPane.GO_FORWARD, browserPane.RELOAD, browserPane.STOP, browserPane.FOCUS, browserPane.DOCK, browserPane.UNDOCK, browserPane.SNAPSHOT,
     browserPane.CLICK, browserPane.FILL, browserPane.SELECT, browserPane.SCREENSHOT, browserPane.EVALUATE, browserPane.SCROLL, browserPane.WATCH, browserPane.UNWATCH, browserPane.FRAME_ACK,
     browserPane.INPUT, browserPane.SET_VIEW_SIZE,
@@ -124,7 +125,7 @@ export const THERE: Readonly<Record<string, There>> = {
     sourceControl.INIT, sourceControl.STAGE, sourceControl.UNSTAGE, sourceControl.DISCARD, sourceControl.COMMIT, sourceControl.CREATE_BRANCH, sourceControl.SWITCH_BRANCH, sourceControl.FETCH,
     sourceControl.PULL, sourceControl.PUSH, sourceControl.SYNC, sourceControl.GENERATE_COMMIT_MESSAGE,
   ], does('first', LONG)),
-  ...each([lsp.DID_OPEN, lsp.DID_CHANGE, lsp.DID_CLOSE, lsp.DID_SAVE, lsp.GET_STATE, lsp.ASK], shows('any')),
+  ...each([lsp.DID_OPEN, lsp.DID_CHANGE, lsp.DID_CLOSE, lsp.DID_SAVE, lsp.GET_STATE, lsp.ASK, workbench.COMPLETE_CODE], shows('any')),
   [debug.START]: does('any', 120_000),
   ...each([
     debug.STOP, debug.RESTART, debug.COMMAND, debug.SET_BREAKPOINTS, debug.GET_STATE, debug.SCOPES, debug.VARIABLES, debug.EVALUATE,

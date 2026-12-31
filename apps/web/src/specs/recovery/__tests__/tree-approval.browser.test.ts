@@ -93,6 +93,33 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
+  test('what differed when the pages were written is counted beside what is new, stands last in its sheet, and asks nobody again (WLK-3)', async () => {
+    await open('', async (page) => {
+      const { features } = await page.evaluate(() => (window as unknown as InPage).service.now)
+      const markKnown = (version: number, isKnown: (code: string, i: number) => boolean) => features.map((f) => ({ ...f, version: f.version + version, differences: f.differences.map((d, i) => (isKnown(f.code, i) ? { ...d, known: true as const } : d)) }))
+      const card = page.locator('[data-tree-card="differences"]')
+      expect(await page.locator('[data-tree-known]').count()).toBe(0)
+      await put(page, { features: markKnown(1, (code, i) => code === 'FUL-S' || (code === 'BSK' && i === 0)), version: 2 })
+      await page.locator('[data-tree-known="2"]').waitFor()
+      expect(await card.getAttribute('data-tree-differences')).toBe('3')
+      expect(await card.innerText()).toContain('2 more are between documents and code that did not change since an earlier run.')
+      await card.locator('summary').click()
+      expect(await card.innerText()).toContain('The handbook allows 50 of one product, the code 99.')
+      expect(await card.innerText()).not.toContain('The handbook keeps a basket for 7 days')
+      expect(await row(page, 'BSK').locator('[data-tree-differs]').textContent()).toBe('99 or 50')
+      expect(await row(page, 'FUL-S').locator('[data-tree-differs]').count()).toBe(0)
+      // the sheet has all of it, the new one first
+      await act(page, 'BSK', 'show')
+      const inSheet = page.locator('[data-tree-difference]')
+      await inSheet.first().waitFor()
+      expect(await inSheet.evaluateAll((all) => all.map((one) => [one.textContent!.includes('50 of one product'), one.querySelector('[data-tree-difference-known]') !== null]))).toEqual([[true, false], [false, true]])
+      // nothing new: one quiet line and no card
+      await put(page, { features: markKnown(2, () => true), version: 3 })
+      await page.locator('[data-tree-known="5"]').waitFor()
+      expect(await card.count()).toBe(0)
+    })
+  }, 60_000)
+
   test('what pages tell already is left out with these pages, and taking it back is one click (WLK-3)', async () => {
     await open('', async (page) => {
       const { features } = await page.evaluate(() => (window as unknown as InPage).service.now)
@@ -566,6 +593,20 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
+  test('who may approve, but not say what it may cost, waits for the amount: the button says so and looks like it (WLK)', async () => {
+    const seen = (page: Page) => page.locator('[data-tree-approve]').first().evaluate((one) => [one.getAttribute('aria-disabled'), one.classList.contains('opacity-50')])
+    await open('/?as=editor&budget=', async (page) => {
+      expect(await seen(page)).toEqual(['true', true])
+      expect(await page.locator('body').innerText()).toContain('Olivia Owner says first what it may cost.')
+      await page.locator('[data-tree-approve]').first().click({ force: true })
+      expect(await calls(page, 'approve')).toEqual([])
+    })
+    await open('/?as=editor&budget=20', async (page) => {
+      expect(await seen(page)).toEqual([null, false])
+      expect(await page.locator('[data-tree-will-words]').textContent()).toContain('It may cost $20 at most.')
+    })
+  }, 60_000)
+
   test('a question that does not arrive stays in its field', async () => {
     await open('', async (page) => {
       await line(page, 'ask', 'broken')
@@ -775,6 +816,29 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       await waitForCalls(page, 'approve', 1)
       expect(await calls(page, 'approve')).toEqual([{ version: 1, model: 'recommended', budgetUsd: 12 }])
     })
+    // something is new since the pages were written: nobody writes one, and the agent has work all the same (#2420)
+    await open('/?paged=all&compares=1', async (page) => {
+      const said = await page.locator('[data-tree-has-pages]').innerText()
+      expect([said.includes('1 file or ticket is new or changed since these pages were written.'), said.includes('costs nothing')]).toEqual([true, false])
+      expect(await page.locator('[data-tree-will]').evaluateAll((all) => all.map((one) => `${(one as HTMLElement).dataset.treeWill} ${one.textContent}`))).toEqual(['compares 1'])
+      // nobody writes, so no helpers are named, and none of the steps of writing
+      expect(await page.locator('[data-tree-card="todo"], [data-tree-card="how"]').count()).toBe(0)
+      expect(await page.locator('[data-tree-approve="all"]').innerText()).toBe('Approve and compare')
+      await page.locator('input[id$="-amount"]').fill('3')
+      await page.locator('[data-tree-approve]').click()
+      await waitForCalls(page, 'approve', 1)
+      expect(await calls(page, 'approve')).toEqual([{ version: 1, model: 'recommended', budgetUsd: 3 }])
+    })
+    await open('/?paged=designs&compares=2', async (page) => {
+      const said = await page.locator('[data-tree-has-pages]').innerText()
+      expect([said.includes('writes 4 pages of its design'), said.includes('2 files or tickets are new or changed')]).toEqual([true, true])
+      expect(await page.locator('[data-tree-approve="all"]').innerText()).toBe('Approve and write everything')
+    })
+    await open('/?paged=all&compares=1&words', async (page) => {
+      const how = await page.locator('[data-tree-card="how"]').innerText()
+      expect([how.includes('Recommended'), how.includes('helper')]).toEqual([true, false])
+    })
+    await open('/?compares=2', async (page) => expect(await page.locator('[data-tree-compares], [data-tree-will="compares"]').count()).toBe(0))
     await open('/?paged=all&rest', async (page) => expect(await page.locator('[data-tree-has-pages]').innerText()).toContain('the run comes to its end'))
   }, 120_000)
 
@@ -844,6 +908,28 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       expect(await card.locator('button, input, textarea').count()).toBe(0)
       expect(await card.innerText()).toContain('Whoever ordered')
       expect(await page.locator('[data-tree-leave-ideas]').count()).toBe(0)
+    })
+  }, 60_000)
+
+  test('with questions above the tree, the line that changes it opens where the person looks, with the keyboard in it (WLK-1)', async () => {
+    const isSeen = (page: Page) =>
+      page.locator('[data-tree-change-line]').evaluate((line) => {
+        const box = line.getBoundingClientRect()
+        return box.top > -1 && box.bottom < window.innerHeight + 1 && line.contains(document.activeElement)
+      })
+    await open('/?new', async (page) => {
+      await page.setViewportSize({ width: 1000, height: 560 })
+      // the questions fill the window
+      expect(await page.locator('[data-tree-name]').first().evaluate((row) => row.getBoundingClientRect().top > window.innerHeight)).toBe(true)
+      await page.locator('[data-tree-change]').click()
+      await page.locator('[data-tree-change-line]').waitFor()
+      expect(await isSeen(page)).toBe(true)
+    })
+    // where it is in sight anyway, nothing moves
+    await open('/', async (page) => {
+      await page.locator('[data-tree-change]').click()
+      await page.locator('[data-tree-change-line]').waitFor()
+      expect([await isSeen(page), await page.evaluate(() => window.scrollY)]).toEqual([true, 0])
     })
   }, 60_000)
 

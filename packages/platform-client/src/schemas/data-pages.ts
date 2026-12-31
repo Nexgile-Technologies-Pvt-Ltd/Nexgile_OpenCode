@@ -5,11 +5,11 @@
  * POST   /api/v1/orgs/:orgId/data-answers                                     data.askAgain        data.ask, and a question of their own or of a workspace that they are in
  * GET    /api/v1/orgs/:orgId/data-pages                                       data.pages           data.ask
  * POST   /api/v1/orgs/:orgId/data-pages                                       data.keepPage        as data.askAgain
+ * GET    /api/v1/orgs/:orgId/data-places                                      data.places          data.ask
  * GET    /api/v1/orgs/:orgId/data-pages/:pageId                               data.page            data.ask
  * PATCH  /api/v1/orgs/:orgId/data-pages/:pageId                               data.updatePage      data.ask, and their own page or data.manage
  * DELETE /api/v1/orgs/:orgId/data-pages/:pageId                               data.deletePage      the same
  * POST   /api/v1/orgs/:orgId/data-pages/:pageId/answers                       data.openPage        data.ask; `keep` as data.updatePage
- * GET    /api/v1/orgs/:orgId/data-pages/:pageId/places                        data.places          data.ask
  * POST   /api/v1/orgs/:orgId/data-pages/:pageId/schedules                     data.addSchedule     data.ask
  * PATCH  /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId         data.updateSchedule  their own
  * DELETE /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId         data.deleteSchedule  their own
@@ -171,7 +171,7 @@ export const DATA_PAGE_ROUTES = {
   }),
   /** Where this person can have an answer sent to, beside the app and email. */
   'data.places': defineRoute({
-    id: 'data.places', method: 'GET', path: `${at}/:pageId/places`, params: OfPage,
+    id: 'data.places', method: 'GET', path: '/api/v1/orgs/:orgId/data-places', params: Org,
     response: z.strictObject({
       email: z.boolean(), chats: z.array(z.strictObject({ id: Id, name: z.string().max(300) })).max(50), rooms: z.array(RoomOf.extend({ isPrivate: z.boolean() })).max(DATA_PAGE_LIMITS.rooms),
       /** There is a chat program, and this person has no account of it linked. */

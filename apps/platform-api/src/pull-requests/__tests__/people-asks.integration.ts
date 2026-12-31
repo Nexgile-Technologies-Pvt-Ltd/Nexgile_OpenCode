@@ -28,7 +28,7 @@ afterAll(async () => {
 }, 60_000)
 beforeEach(async () => {
   number = await host.open({ branch: `asks-${Bun.randomUUIDv7().slice(-8)}`, title: 'Orders have a state', files: CHANGED })
-  Object.assign(x.state, { files: FILES, read: [], asked: [], model: () => says({ answer: 'It is **new**, see [1].', places: ['src/orders.ts:3-4'] }) })
+  Object.assign(x.state, { files: FILES, read: [], asked: [], leavesOut: () => false, model: () => says({ answer: 'It is **new**, see [1].', places: ['src/orders.ts:3-4'] }) })
   x.w.clock.now = Date.now()
 })
 
@@ -84,6 +84,17 @@ describe('an answer', () => {
     expect(last).not.toContain('EXAMPLQ')
     expect(last).toContain('These are not there, or hold no text that can be read: src/none.ts, logo.png.')
     expect(await cost()).toMatchObject({ tokens: 480 })
+  })
+
+  test('a file that a rule for messages names is neither read nor shown, not from the change, the marked lines or because the model wants it (CTL-13)', async () => {
+    x.state.leavesOut = (path) => path === 'src/orders.ts' || path === 'src/pay.ts'
+    const rounds = [says({ read: ['src/pay.ts:1-2', './src/orders.ts', 'src/orders.test.ts'] })]
+    x.state.model = () => rounds.shift() ?? says({ answer: 'There is a test [1].', places: ['src/orders.test.ts:2'] })
+    expect(await by().answered('Why?', { path: 'src/orders.ts', side: 'new', from: 3, to: 3 })).toMatchObject({ state: 'written', answer: 'There is a test [1].', read: ['src/orders.test.ts'] })
+    expect(x.state.read.map(([path]) => path)).toEqual(['src/orders.test.ts'])
+    const all = x.state.asked.map((one) => one.message).join('\n')
+    for (const words of ['new 3', 'pay()']) expect(all).not.toContain(words)
+    expect(x.state.asked[1]!.message).toContain('src/pay.ts:1-2')
   })
 
   test('what was asked and answered before comes along; what strangers wrote asks for nothing', async () => {

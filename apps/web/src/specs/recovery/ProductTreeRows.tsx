@@ -18,7 +18,7 @@ import { KIND_LOOK } from '../components/KindChip'
 import { RowMenu, useRowMenu, type RowAction } from '../components/ListRow'
 import { swallowClick, swallowClickOnRelease } from '../components/swallow-click'
 import { dropZoneAt } from '../features/tree-model'
-import { askedBy, BUILT_KEYS, dropOn, isUnsent, isWaiting, markOf, treeKey, treeRows, type Arrow, type BuiltState, type DropZone, type Tick, type TreeRow } from './product-tree'
+import { askedBy, BUILT_KEYS, dropOn, isUnsent, isWaiting, markOf, newDifferences, treeKey, treeRows, type Arrow, type BuiltState, type DropZone, type Tick, type TreeRow } from './product-tree'
 
 export type FeatureAct = 'show' | 'rename' | 'move' | 'join' | 'divide' | 'add_part' | 'leave_out' | 'first' | 'later' | 'into_first'
 export const featureSheetName = (id: string): string => `feature:${id}`
@@ -201,8 +201,9 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
   const mark = markOf(f, t, (list) => formatList(list))
   const isSent = !isUnsent(f.id)
   const isApproved = f.approvedAt !== null
-  const differences = f.differences.length
-  const differs = differences === 0 ? null : differences === 1 ? f.differences[0]!.short : t('specs.recovery.tree.differ', { count: differences, number: formatNumber(differences) })
+  const found = newDifferences(f)
+  const differences = found.length
+  const differs = differences === 0 ? null : differences === 1 ? found[0]!.short : t('specs.recovery.tree.differ', { count: differences, number: formatNumber(differences) })
   // what differs is the reason to look at the row: it is read whole, on a second line where the first one has no room for it
   const oneLine = differs === null ? '@md/tree:flex-nowrap' : ''
   const DiffersIcon = KIND_LOOK.differs.icon
@@ -295,7 +296,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
           {isApproved && <span className="inline-flex items-center gap-1 rounded-md border border-transparent bg-success-tint px-1.5 py-0.5 text-caption text-success" data-tree-approved=""><Check aria-hidden="true" className="size-3.5" />{t('specs.recovery.tree.approved')}</span>}
           {mark && <span title={mark.said} className="rounded-md border border-transparent bg-foreground/[0.06] px-1.5 py-0.5 text-caption text-secondary" data-tree-mark={f.changed.join(' ')}>{mark.word}</span>}
           {differs !== null && (
-            <span title={f.differences.map((d) => d.text).join('\n')} onClick={show} className="inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md border border-transparent bg-info-tint px-1.5 py-0.5 text-caption font-medium text-info" data-tree-differs={differences}>
+            <span title={found.map((d) => d.text).join('\n')} onClick={show} className="inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md border border-transparent bg-info-tint px-1.5 py-0.5 text-caption font-medium text-info" data-tree-differs={differences}>
               <DiffersIcon aria-hidden="true" className="size-3.5 shrink-0" /><span dir="auto" className="min-w-0 wrap-anywhere">{differs}</span>
             </span>
           )}

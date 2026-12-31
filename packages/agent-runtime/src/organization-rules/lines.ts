@@ -1,20 +1,20 @@
 /** Which lines of what holds in an area come from the rules of the organisation, for the page that shows them: an area cannot make those looser. */
 import { type AskedQuestion, looserSense, looserSources, type OwnJudgedRule, SEVERITIES } from '@nexgile/agent-spec/content-rules'
 import type { AreaChecks } from '../company-checks/index.ts'
-import { type ContentPolicy, type HarmPolicy, NOTHING_ASKED } from '../content-checks/index.ts'
+import { type ContentPolicy, type HarmPolicy, type KindForPeople, NOTHING_ASKED } from '../content-checks/index.ts'
 import { CONTENT_PLACES, CONTENT_SHAPES, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
 import type { HeldRules } from './held.ts'
 
 export interface RulesLines {
   /**
    * `places.input.email`, `marks.<mark>`, `checks.<id>`, `notKept.<kind>`, `hiddenAs.date`, `sources`, `sense`, `severity.then.high`, `severity.of.email`, and `own.0`, `topics.2`, `onlyTopics.0`, `judged.questions.3` or
-   * `judged.own.1`: which one of the list that holds, because the organisation and the area can use one name for two things. A line that the area makes stricter is the area's.
+   * `judged.own.1`: which one of the list that holds, and `classes.protected`, because the organisation and the area can use one name for two things. A line that the area makes stricter is the area's.
    */
   from: string[]
   /** What the organisation asks for about harmful content. Null: nothing. */
   harm: Pick<HarmPolicy, 'places' | 'away'> | null
   /** What the area lets stay readable, or lets people see, and the organisation does not. It counts for nothing. */
-  leftOut: { readable: string[]; shownToPeople: ContentShape[] }
+  leftOut: { readable: string[]; shownToPeople: KindForPeople[] }
 }
 
 /** A rule in words is the same one where it says the same, in the same places: the name of the second of two gets a number when they are put together. */
@@ -45,6 +45,7 @@ export function linesOf({ content, checks }: HeldRules, own: ContentPolicy, hold
     const asks = (content.judged?.[list] ?? []).map(sameRule)
     from.push(...(holds.judged?.[list] ?? []).flatMap((rule, index) => (asks.includes(sameRule(rule)) ? [`judged.${list}.${index}`] : [])))
   }
+  from.push(...new Set(content.classes.flatMap(({ rules }) => rules.map((rule) => `classes.${rule.from}`))))
   return {
     from,
     harm: content.harm && { places: content.harm.places, away: content.harm.away },

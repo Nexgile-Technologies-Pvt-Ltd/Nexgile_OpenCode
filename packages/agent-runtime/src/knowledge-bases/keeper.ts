@@ -10,26 +10,30 @@
  * - Scans and photos (KBS-10): a page takes seconds to recognise, so these documents wait in a line of their own, and one after another is read
  *   beside the others. Each page is kept when it is read, so a long scan goes on after a stop.
  */
+import { highestClass } from '@nexgile/agent-spec/classes'
 import { plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import { Ones, pause } from '../clock/index.ts'
 import { type Clock, NotNow } from '../contracts/index.ts'
 import { cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, isInPart, readAny, readerTypeOf, type WholeFile, withoutPictures } from '../documents/index.ts'
+import type { OwnDays } from '../documents/whole/own-days.ts'
 import { FileLost, type Files } from '../files/index.ts'
 import { allOf, type GivenBytes } from '../own-process/index.ts'
 import { NoRoomToRead, type PageOfFile, papersOfPicture, papersWithPictures, picturesOn, type ReadPages, recognise, seenOn } from '../recognition/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { putDocument } from '../search/index.ts'
 import {
+  classesOfCases, classesOfFiles,
   type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, getVersion, holdItem, type ItemRow, cutOf, itemHasPictures, itemWaitsBehind, itemRead, itemUnreadable, itemWentOn, keepBase, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type RereadRow, startOfOldestRun, type Store, takeItem,
 } from '../store/index.ts'
 import { writable } from './fields.ts'
 import { splitHead } from './head.ts'
 import { whileHeld } from './held.ts'
+import { saidOfDays } from './days.ts'
 import { actorOf, ofVersion } from './of-version.ts'
 import { tellSteps, type TellsRuns } from './from-runs.ts'
 import { tellBaseOwners } from './owners.ts'
-import { cuttingOf, type LeftOut, noteSeen, Rebuilds, withPage } from './rebuild.ts'
+import { cuttingOf, daysOf, type LeftOut, noteSeen, Rebuilds, withPage } from './rebuild.ts'
 import { titleOf } from './words.ts'
 
 /** Without a bell, so often somebody looks for what another Runtime has taken in, or has left behind. */
@@ -103,7 +107,7 @@ export class BaseKeeper {
         this.rereads.add(areaId)
         try {
           const found = await this.textOf(areaId, file, cutting, signal, isFirst ? async () => {} : null)
-          return found.kind === 'text' ? { kind: 'text', fields: found.fields, parts: found.parts, left: found.left, seen: found.seen } : { kind: found.kind }
+          return found.kind === 'text' ? { kind: 'text', fields: found.fields, parts: found.parts, left: found.left, ...(found.days && { days: found.days }), seen: found.seen } : { kind: found.kind }
         } finally {
           if (isFirst) this.rereads.delete(areaId)
         }
@@ -239,10 +243,13 @@ export class BaseKeeper {
           const set = writable(item.fields ?? {})
           // what somebody has said wins over what the file says about itself
           const fields = { ...found.fields, ...set }
-          const about = { address: item.address, changedAt: item.changedOn?.toISOString() ?? null, version: '', ...withPage(left, item.about), file: file.id, type: file.type, bytes: file.size, source: item.source, fields, set, ...(item.about && { page: item.about }), ...(item.kept && { kept: item.kept }) }
-          const title = item.title ?? found.title ?? (await lastOf(tx, base, [item.name], item.change)).get(item.name)?.title ?? titleOf(file.name)
+          const before = (await lastOf(tx, base, [item.name], item.change)).get(item.name)
+          const about = { address: item.address, ...daysOf(item, found.days, before?.madeOn ?? null), version: '', ...withPage(left, item.about), file: file.id, type: file.type, bytes: file.size, source: item.source, fields, set, ...(item.about && { page: item.about }), ...(item.kept && { kept: item.kept }) }
+          const title = item.title ?? found.title ?? before?.title ?? titleOf(file.name)
           // with settings that came while it was read, `finishChange` has it read once more
-          const document = await putDocument(tx, base.shelf, { name: item.name, title, about, parts }, clock.now(), { fromEdition: null, fields, cut: cutOf(settings) })
+          // what a step has written has the class of its case also when no word of a marking stands in it
+          const ofCase = item.kept?.case === undefined ? undefined : (await classesOfCases(tx, [item.kept.case])).get(item.kept.case)
+          const document = await putDocument(tx, base.shelf, { name: item.name, title, about, parts }, clock.now(), { fromEdition: null, fields, cut: cutOf(settings), class: highestClass([(await classesOfFiles(tx, [file.id]))[0]?.class, ofCase]) })
           await itemRead(tx, item.id, document)
           await noteSeen(tx, document, file.id, found.seen)
         }
@@ -275,7 +282,7 @@ export class BaseKeeper {
   /** `goesOn`: is told after each page that is recognised. Null: nobody recognises them now, and `pictures` says that there are some. */
   private async textOf(
     areaId: string, id: string, cutting: Cutting, signal: AbortSignal, goesOn: (() => Promise<void>) | null,
-  ): Promise<{ kind: 'text'; file: FileRow; title: string | null; fields: Record<string, string[]>; parts: Array<{ place: string; text: string }>; left: LeftOut; seen: number } | { kind: 'unreadable'; why: string } | { kind: 'later' } | { kind: 'behind'; until: Date } | { kind: 'pictures' }> {
+  ): Promise<{ kind: 'text'; file: FileRow; title: string | null; fields: Record<string, string[]>; parts: Array<{ place: string; text: string }>; left: LeftOut; days?: OwnDays; seen: number } | { kind: 'unreadable'; why: string } | { kind: 'later' } | { kind: 'behind'; until: Date } | { kind: 'pictures' }> {
     const { store, files } = this.parts
     const given = await store.inArea(areaId, (tx) => getFile(tx, id), 'bases.file')
     if (!given) return { kind: 'unreadable', why: 'lost' }
@@ -296,13 +303,13 @@ export class BaseKeeper {
       const whole = pictures && !isPhoto ? await this.reader.readWhole(readerTypeOf(file)!, body, signal, cutting) : null
       if (pictures && (isPhoto || (whole && papersWithPictures(whole).length > 0))) {
         const seen = await this.withPictures(pictures, areaId, file, body, whole, cutting, signal, goesOn)
-        return seen.kind === 'text' ? { ...seen, file, title, fields } : seen
+        return seen.kind === 'text' ? { ...seen, file, title, fields, ...(whole?.days && { days: whole.days }) } : seen
       }
       const read = whole ? withoutPictures(whole) : await readAny(this.reader, { name: file.name, type: file.type, bytes: body }, everyKind, signal, cutting)
       if (read.kind === 'unreadable') return { kind: 'unreadable', why: read.why }
       if (read.parts.length === 0) return { kind: 'unreadable', why: 'empty' }
-      const { parts, notes, noticed = null } = read
-      return { kind: 'text', file, title, fields, parts, left: { notes, noticed, isInPart: isInPart(read) }, seen: 0 }
+      const { parts, notes, noticed = null, days } = read
+      return { kind: 'text', file, title, fields, parts, left: { notes, noticed, isInPart: isInPart(read) }, ...(days && { days }), seen: 0 }
     } catch (err) {
       // the operators have heard of it. The other documents are read meanwhile, and this one counts no attempt
       if (NotNow.is(err) || err instanceof NoRoomToRead) return { kind: 'later' }
@@ -326,7 +333,7 @@ export class BaseKeeper {
       if (at > 0 && (await this.parts.isStopped(areaId))) return { kind: 'later' }
       for (const page of await pictures.read(owner, { id: file.id, bytes, papers }, missing.slice(at, at + PICTURES_AT_ONCE), signal, goesOn!)) known.set(page.page, page)
     }
-    const { scans: _, about, files, papers: __, ...read } = whole ?? { kind: 'unreadable' as const, why: 'scan' as const, about: { holds: {}, noticed: [] } }
+    const { scans: _, about, files, papers: __, days: ___, ...read } = whole ?? { kind: 'unreadable' as const, why: 'scan' as const, about: { holds: {}, noticed: [] } }
     const all: Pick<ReadPages, 'read'> = { read: async (_owner, _file, pages) => pages.flatMap((page) => known.get(page) ?? []) }
     const found = await recognise(all, owner, { id: file.id, bytes, papers }, whole && { read, ...(files && { files }) }, { most: MOST_PICTURES, cutting }, signal)
     if (found.why !== null) {
@@ -404,7 +411,7 @@ export async function finishNext({ store, clock, approves = false }: { store: St
     const answers = !base.needsApproval || isApproved
     if (answers) await letAnswer(tx, id, version.number, at, isApproved ? { by: before.decidedBy!, at, note: null, until: before.approvedUntil! } : null)
     else await tellBaseOwners(tx, at)
-    await addAreaEvent(tx, clock, { type: 'base.version', v: 1, actor: actorOf(change.madeBy), details: { ...ofVersion(base, version), change: change.number, answers } })
+    await addAreaEvent(tx, clock, { type: 'base.version', v: 1, actor: actorOf(change.madeBy), details: { ...ofVersion(base, version), ...(await saidOfDays(tx, base, version)), change: change.number, answers } })
     return { ...ended, answers }
   }, 'bases.finish')
 }

@@ -31,7 +31,7 @@ export type Step = 'targets' | 'follow' | 'disprove'
 export type Scripted = undefined | null | string | Partial<SpecAgentJobResult>
 
 export const fenced = (v: unknown): string => `I read the code.\n\n\`\`\`json\n${JSON.stringify(v, null, 2)}\n\`\`\`\n`
-export const stepOf = (req: SpecAgentJobRequest): Step => (req.prompt.startsWith('# Agent job: what is worth') ? 'targets' : req.prompt.startsWith('# Agent job: search one part') ? 'follow' : 'disprove')
+export const stepOf = (req: SpecAgentJobRequest): Step => (/^# Agent job: (?:try to disprove|look for users)/.test(req.prompt) ? 'disprove' : req.prompt.startsWith('# Agent job: search one part') ? 'follow' : 'targets')
 /** The files that a question is about. */
 export const filesIn = (req: SpecAgentJobRequest): string[] => [.../<untrusted_part [^>]*>([\s\S]*)<\/untrusted_part>/.exec(req.prompt)![1]!.matchAll(/^(\S+) \(\d+ lines\)$/gm)].map((m) => m[1]!)
 
@@ -58,6 +58,9 @@ export interface FoundRow {
   line: number
   steps: string[]
   code: { startLine: number; lines: string[] } | null
+  area: string
+  amount: { value: number; unit: string; of: string | null } | null
+  description: string | null
 }
 
 export class SearchWorld {
@@ -74,6 +77,9 @@ export class SearchWorld {
   script: (step: Step, req: SpecAgentJobRequest) => Scripted | Promise<Scripted> = () => undefined
   /** Before the answer to any call of the runner; what it throws is the answer. */
   before: (channel: string, args: unknown[]) => unknown = () => undefined
+  /** What the code graph says; a test sets it. */
+  graph: unknown = { state: 'failed', code: 'not_available' }
+  hasGraph = true
   /** How long an agent works. */
   agentMs = 2
   cost: Record<Step, number> = { ...COST }
@@ -107,7 +113,7 @@ export class SearchWorld {
     // the routes of the app use the same runners and the same Git host
     const host = () => this.git
     this.env = {
-      ...searchEnv(w.deps), logger: this.log.logger, now: this.now, runnerCalls: this.runner.deps, runners: this.runners, hasRunners: true, pauseMs: 5, source: { db: w.t.db, host, isHostOn: () => true },
+      ...searchEnv(w.deps), logger: this.log.logger, now: this.now, runnerCalls: this.runner.deps, runners: this.runners, hasRunners: true, hasCodeGraph: () => this.hasGraph, pauseMs: 5, source: { db: w.t.db, host, isHostOn: () => true },
       limits: { ...SEARCH_LIMITS, tickMs: 50, timeoutMs: 20_000, startingMs: 5_000 },
       metrics: { searches: { inc: (l) => void this.numbers.push(`search:${l?.status}:${l?.reason}`) }, claims: { inc: (l, n) => void (n && this.numbers.push(`claim:${l?.end}:${n}`)) } },
     }
@@ -128,6 +134,7 @@ export class SearchWorld {
     resetSearchesForTests(true)
     this.script = () => undefined
     this.before = () => undefined
+    this.hasGraph = true
     this.agentMs = 2
     this.cost = { ...COST }
     this.env.limits = { ...this.env.limits, questionsAtOnce: 2, tries: 2, troubles: 8, againMs: 20_000 }
@@ -175,11 +182,12 @@ export class SearchWorld {
       return {
         state: 'done',
         survey: await surveyRepository({
-          commit, files: [...files].map(([path, text]) => ({ path, size: text.length })), ruleFiles: [], read: async (path) => files.get(path) ?? null,
+          ...(req.search ? { search: req.search } : {}), commit, files: [...files].map(([path, text]) => ({ path, size: text.length })), ruleFiles: [], read: async (path) => files.get(path) ?? null,
           since: old && { commit: req.since!, changed: [...files].filter(([path, text]) => old.get(path) !== text).map(([path]) => path), gone: [...old.keys()].filter((path) => !files.has(path)) },
         }),
       }
     })
+    runner.onCall('codeGraph:unused', async (args) => (await this.before('codeGraph:unused', args)) ?? this.graph)
     runner.onCall('security:readCode', async (args): Promise<ReadCodeAnswer> => {
       const said = await this.before('security:readCode', args)
       if (said !== undefined) return said as ReadCodeAnswer
@@ -322,7 +330,7 @@ export class SearchWorld {
   }
   async found(): Promise<FoundRow[]> {
     return [...(await this.w.t.admin`
-      select id, title, kind, state, severity, path, start_line as line, steps, code from security_findings where repository_id = ${this.repositoryId} order by title, path`)] as FoundRow[]
+      select id, title, kind, state, severity, path, start_line as line, steps, code, area, amount, description from security_findings where repository_id = ${this.repositoryId} order by title, path`)] as FoundRow[]
   }
   titles = async (state = 'new'): Promise<string[]> => (await this.found()).filter((f) => f.state === state).map((f) => f.title)
 }

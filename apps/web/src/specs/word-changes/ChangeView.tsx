@@ -17,7 +17,7 @@ import { oldSystemSearch } from '../old-system/model'
 import type { ProjectParams } from '../old-system/useOldSystem'
 import { describedBy, Field } from '../parity/parts'
 import { oldSystemPath, projectSettingsPath } from '../paths'
-import { amountOf, usd } from '../recovery/model'
+import { aboutCost, amountOf, usd } from '../recovery/model'
 import { budgetFault, budgetOffered, costWords, firstShow, isWorking, listKey, stateWords, titleWords, wordsProblem } from './model'
 import { TextList } from './TextList'
 
@@ -180,7 +180,7 @@ export function ChangeView({ client, params, change, at, seq, onChange, onStale,
           {change.rules.left > 0 && <Fact name="left" label={t('specs.wordChanges.facts.left')}>{formatNumber(change.rules.left, { locale })}</Fact>}
           {change.way === 'exchange' && change.byAgent > 0 && <Fact name="byAgent" label={t('specs.wordChanges.facts.byAgent')}>{formatNumber(change.byAgent, { locale })}</Fact>}
           {change.spentUsd !== null && change.spentUsd >= 0.005 && <Fact name="spent" label={t('specs.recovery.facts.costNow')}>{change.budgetUsd === null ? usd(change.spentUsd) : t('specs.recovery.facts.spentOf', { spent: usd(change.spentUsd), budget: usd(change.budgetUsd) })}</Fact>}
-          {change.estimate && needsMoney && <Fact name="left-cost" label={t('specs.codeSort.facts.left')}>{t('specs.oldSystem.next.cost', { low: usd(change.estimate.lowUsd), high: usd(change.estimate.highUsd) })}</Fact>}
+          {change.estimate && needsMoney && <Fact name="left-cost" label={t('specs.codeSort.facts.left')}>{t(...aboutCost(change.estimate))}</Fact>}
         </Facts>
         <div className="flex min-w-0 flex-wrap gap-2">
           {may('make') && <PrimaryButton disabled={busy} onClick={() => (needsMoney ? setDialog('budget') : run(() => client.call('specs.wordChanges.make', { params: to, body: {} })))} data-words-make="">{t(change.state === 'trial' && change.pause === null ? 'specs.wordChanges.make.button' : 'specs.wordChanges.make.on', n(all))}</PrimaryButton>}

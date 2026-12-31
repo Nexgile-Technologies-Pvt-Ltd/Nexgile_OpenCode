@@ -47,6 +47,7 @@ import {
   PinOff,
   Play,
   Settings,
+  Target,
   Trash2,
   X,
 } from 'lucide-react'
@@ -80,6 +81,7 @@ import {
   projectOpenThreadAtom,
   projectPageTabRequestAtom,
   projectArtifactAtom,
+  projectGoalPagesAtom,
   projectPanelAtom,
   projectRenameRequestAtom,
   projectSettingsOpenAtom,
@@ -93,7 +95,9 @@ import { isSnoozed, isWaiting } from '@nexgile/shared/threads/overview'
 import { ProjectIcon } from '@/components/projects/ProjectIcon'
 import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
-import { addressWithoutThread, asksForChanges, useThreadOfAddress } from './thread-in-address'
+import { GoalPage, GoalSide } from '@/components/projects/goal/GoalPage'
+import { useWorkstreamGoal } from '@/components/projects/goal/use-goal'
+import { addressWithoutThread, asksForChanges, useGoalOfAddress, useThreadOfAddress } from './thread-in-address'
 import { ProjectRunBar } from '@/components/projects/ProjectEnvironment'
 import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
 import { ProjectArtifactLinks, ProjectArtifactsGrid } from '@/components/projects/ProjectArtifacts'
@@ -179,6 +183,14 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const archived = isProjectArchived(project)
   const pinned = isProjectPinned(project)
 
+  // AUT-7: the page Goal takes the place of the chat's messages, where a workstream can have a goal that is a number
+  const [goalPages, setGoalPage] = useAtom(projectGoalPagesAtom)
+  const wantsGoal = goalPages.includes(project.config.id)
+  const measuredGoal = useWorkstreamGoal(workspaceId, project.config.id, slug, wantsGoal)
+  const hasGoalPage = measuredGoal.view !== null && (measuredGoal.view !== undefined || measuredGoal.error !== null)
+  const goalOpen = wantsGoal && measuredGoal.view !== null
+  const showGoal = useCallback((isOpen: boolean) => setGoalPage(project.config.id, isOpen), [setGoalPage, project.config.id])
+
   const setPanel = useCallback((next: ProjectPanel | undefined) => {
     setPanels(prev => (prev[slug] === next ? prev : { ...prev, [slug]: next }))
   }, [setPanels, slug])
@@ -253,8 +265,9 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     else if (tabRequest.tab === 'context') showPanel('library', false)
     else if (tabRequest.tab === 'artifacts') showPanel('artifacts', false)
     else if (tabRequest.tab === 'settings') openSettings()
+    if (tabRequest.tab === 'goal' || tabRequest.tab === 'chat') showGoal(tabRequest.tab === 'goal')
     setTabRequest(null)
-  }, [tabRequest, slug, showPanel, openSettings, setTabRequest])
+  }, [tabRequest, slug, showPanel, openSettings, showGoal, setTabRequest])
 
   // Leaving the project (a session opened from Settings > Usage, say) closes its Settings pop-up,
   // so it does not open again by itself when the person comes back.
@@ -400,6 +413,23 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     window.history.replaceState(window.history.state, '', addressWithoutThread(window.location.href))
     openThread(threadAsked, false, changes)
   }, [threadAsked, threadsById, openThread])
+  const goalAsked = useGoalOfAddress()
+  useEffect(() => {
+    if (!goalAsked || (goalAsked !== slug && goalAsked !== project.config.id)) return
+    window.history.replaceState(window.history.state, '', addressWithoutThread(window.location.href))
+    showGoal(true)
+  }, [goalAsked, slug, project.config.id, showGoal])
+  /** From the page Goal back to the chat, at one entry of it. */
+  const goalButton = useRef<HTMLButtonElement>(null)
+  const openChat = useCallback((entryId?: string) => {
+    showGoal(false)
+    // The messages are hidden until the page is gone, and what had the focus goes with it
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const card = entryId ? rowRef.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entryId)}"]`) : null
+      card?.scrollIntoView({ block: 'center' })
+      ;(card?.querySelector('button') ?? goalButton.current)?.focus({ preventScroll: true })
+    }))
+  }, [showGoal])
   const panelOpen = !!compared || !!paneThread || !!panel
   const projectBrowserOpen = !panelOpen && browserSessions.has(browserDockId)
   // The open thread's browser (at the right of its chat): the panel takes room for both
@@ -543,6 +573,14 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     panelContent = <ProjectSidePane side={side} onClose={closePanel} />
   }
 
+  // "This week" and "Planned" stand beside the goal where there is room, as a panel of the project would
+  const goalBeside = goalOpen && !panelOpen && !projectBrowserOpen && !narrow && !!measuredGoal.view?.file
+  const goalProps = {
+    workspaceId, projectSlug: slug, projectId: project.config.id, state: measuredGoal, chat: state?.chat ?? [], threads: threadsById,
+    onOpenThread: openThread, onOpenChat: openChat,
+  }
+  const goalSide = measuredGoal.view?.file ? <GoalSide {...goalProps} view={{ ...measuredGoal.view, file: measuredGoal.view.file }} isTitled={!goalBeside} /> : null
+
   const headerTitle = (
     <div className="flex min-w-0 items-center gap-1">
       <button
@@ -606,13 +644,30 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
           )}
         </StyledDropdownMenuContent>
       </DropdownMenu>
-      <ProjectGoalLine goal={goal} />
+      {goalOpen ? <span className="shrink-0 text-label text-secondary" data-testid="project-header-page">{t('projectGoal.page')}</span> : <ProjectGoalLine goal={goal} />}
       {archived && <Info_Badge>{t('projectArchive.archivedBadge')}</Info_Badge>}
     </div>
   )
 
   const headerActions = (
     <div className="flex items-center gap-0.5" data-testid="project-header-actions">
+      {hasGoalPage && (
+        <IconButton
+          ref={goalButton}
+          tooltipSide="bottom"
+          size="md"
+          aria-label={t('projectGoal.page')}
+          tooltip
+          aria-pressed={goalOpen}
+          icon={<Target className="size-4" />}
+          onClick={() => {
+            showGoal(!goalOpen)
+            // On a small screen the panel stands over it
+            if (!goalOpen && panelOpen && fill) closePanel()
+          }}
+          data-testid="project-goal-button"
+        />
+      )}
       <span className="relative">
         <IconButton
           tooltipSide="bottom"
@@ -722,6 +777,9 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
               project={project}
               state={state}
               reload={() => { void reload() }}
+              instead={goalOpen ? <GoalPage {...goalProps} side={goalBeside ? null : goalSide} /> : undefined}
+              onOpenGoal={hasGoalPage ? () => showGoal(true) : undefined}
+              onSent={() => showGoal(false)}
               onOpenThread={openThread}
               onSideQuestion={(question) => {
                 showPanel('side', false)
@@ -732,6 +790,14 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
             />
           )}
         </div>
+        {goalBeside && state && (
+          <aside className="flex w-[clamp(300px,28%,400px)] shrink-0 flex-col border-l border-separator bg-background" aria-label={t('projectGoal.week.title')} data-testid="goal-side">
+            <header className="flex h-12 shrink-0 items-center border-b border-separator px-4">
+              <h2 className="truncate text-label font-medium text-foreground">{t('projectGoal.week.title')}</h2>
+            </header>
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">{goalSide}</div>
+          </aside>
+        )}
         {projectBrowserOpen && (
           <LiveDock key={browserDockId} dockId={browserDockId} sessionId={state?.coordinatorSessionId} onClose={closeBrowser} followPlace />
         )}

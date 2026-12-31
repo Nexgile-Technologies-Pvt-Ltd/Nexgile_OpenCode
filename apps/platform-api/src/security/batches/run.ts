@@ -7,12 +7,14 @@
  */
 import type { JobQueue, OrgTx } from '@nexgile/db'
 import type { RepairGroups, StartRepairBatchBody } from '@nexgile/platform-client'
+import { isQualityArea } from '@nexgile/shared/security-scan/quality-kinds'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { OpenRepositories } from '../findings/access.ts'
 import { titleOfKind } from '../findings/csv.ts'
-import { entryLine, NEXT_JOB, ONE_PULL_REQUEST, type RepairOfGroup, startRepair, type WeakRow, whatTheySay } from '../findings/repair.ts'
+import { entryLine, measuredTaskOf, NEXT_JOB, ONE_PULL_REQUEST, type RepairOfGroup, startRepair, type WeakRow, whatTheySay } from '../findings/repair.ts'
+import { wordsOf } from '../findings/repair-words.ts'
 import { REPAIRS_AT_ONCE, readSettings } from '../findings/store.ts'
 import { byWhom, type FindingsEnv } from '../findings/take.ts'
 import type { FindingActor } from '../findings/types.ts'
@@ -65,9 +67,15 @@ export function groupsJson({ groups, noFix }: { groups: readonly Group[]; noFix:
 }
 
 /** What could be started now. */
-export async function offer(tx: OrgTx, open: OpenRepositories, { key, ...chosen }: Chosen & { key?: string | undefined }, mayStart: boolean): Promise<RepairGroups> {
-  const found = groupsOf(await groupable(tx, open), chosen)
+export async function offer(tx: OrgTx, open: OpenRepositories, { key, area, ...chosen }: Chosen & { key?: string | undefined; area?: string | undefined }, mayStart: boolean): Promise<RepairGroups> {
+  const found = groupsOf(await groupable(tx, open, area), chosen)
   return { ...groupsJson({ ...found, groups: key === undefined ? found.groups : found.groups.filter((group) => group.key === key) }), atOnce: (await readSettings(tx)).repairsAtOnce ?? REPAIRS_AT_ONCE, openNow: await openNow(tx), mayStart }
+}
+
+/** The other searches' findings are grouped as `speed:query_in_loop` (findings/clean.ts); every other key is of what is about security. */
+function areaOf(key: string): string | undefined {
+  const [area] = key.split(':', 1)
+  return isQualityArea(area!) ? area : undefined
 }
 
 /** Starts a group; answers the id of the start. Whoever presses twice, or at the same moment as somebody else, gets the one that is there. */
@@ -79,7 +87,7 @@ export async function startBatch(env: BatchesEnv, orgId: string, actor: FindingA
       await holdBatches(tx)
       const now = new Date(env.now())
       await followRepairs(tx, now)
-      const group = groupsOf(await groupable(tx, open), { from, most }).groups.find((one) => one.key === key)
+      const group = groupsOf(await groupable(tx, open, areaOf(key)), { from, most }).groups.find((one) => one.key === key)
       if (!group) {
         const theirs = await openBatchOf(tx, key)
         if (theirs) return theirs
@@ -250,6 +258,8 @@ function listed(packages: PieceRow['packages'], rows: readonly WeakRow[]): Array
 
 function repairing({ area, kind, note }: BatchRow, count: number): Omit<RepairOfGroup, 'within'> {
   const what = area && kind && kind !== 'other' ? titleOfKind(area, kind) : 'one rule'
+  const words = area === null ? null : wordsOf(area)
+  if (words) return { title: `Repair: ${what}, in ${plural(count, 'one place', 'places')}`, task: measuredTaskOf(words, count, note) }
   return {
     title: `Repair: ${what}, in ${plural(count, 'one place', 'places')}`,
     task: [

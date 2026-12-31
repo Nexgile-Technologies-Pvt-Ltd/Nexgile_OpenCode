@@ -1,5 +1,5 @@
 /** The account of an area at a business system, to which an administrator agreed, and what the last look at a connection found (CNX-3). */
-import { all, one, sqlOf, type AreaTx } from './internal.ts'
+import { one, sqlOf, type AreaTx } from './internal.ts'
 
 /** An access to which somebody agreed on a page of a business system: a person for their own account, or an administrator for the area. */
 export interface AccessRow {
@@ -18,6 +18,7 @@ export interface AreaAccessRow extends AccessRow {
 }
 
 type Raw = Omit<AreaAccessRow, 'sealed'> & { ciphertext: Uint8Array | null; keyId: string | null }
+const toRow = ({ ciphertext, keyId, ...access }: Raw): AreaAccessRow => ({ ...access, sealed: ciphertext && keyId !== null ? { ciphertext: new Uint8Array(ciphertext), keyId } : null })
 
 /** An administrator has agreed: from now on it is ready. */
 export async function putAreaAccess(tx: AreaTx, access: { connection: string; agreedBy: string; sealed: NonNullable<AccessRow['sealed']>; at: Date }): Promise<void> {
@@ -38,9 +39,7 @@ export async function getAreaAccess(tx: AreaTx, connection: string, { hold = fal
       select connection, agreed_by as "agreedBy", state, ciphertext, key_id as "keyId", connected_at as "connectedAt", changed_at as "changedAt"
       from area_access where area_id = ${tx.area} and connection = ${connection}`,
   )
-  if (!row) return null
-  const { ciphertext, keyId, ...access } = row
-  return { ...access, sealed: ciphertext && keyId !== null ? { ciphertext: new Uint8Array(ciphertext), keyId } : null }
+  return row && toRow(row)
 }
 
 /** New tokens in place of the old ones, or the end of the access: then nothing of them is kept. Only for one that is ready. */
@@ -52,10 +51,11 @@ export async function changeAreaAccess(tx: AreaTx, connection: string, change: {
   return rows.length > 0
 }
 
-/** Without what is encrypted. */
-export async function listAreaAccess(tx: AreaTx): Promise<Array<Omit<AreaAccessRow, 'sealed'>>> {
-  return all(await sqlOf(tx)<Omit<AreaAccessRow, 'sealed'>>`
-    select connection, agreed_by as "agreedBy", state, connected_at as "connectedAt", changed_at as "changedAt" from area_access where area_id = ${tx.area} order by connection`)
+/** With what is encrypted: a list says how it stands with each, and asks for none of them once more. */
+export async function listAreaAccess(tx: AreaTx): Promise<AreaAccessRow[]> {
+  const rows = await sqlOf(tx)<Raw>`
+    select connection, agreed_by as "agreedBy", state, ciphertext, key_id as "keyId", connected_at as "connectedAt", changed_at as "changedAt" from area_access where area_id = ${tx.area} order by connection`
+  return rows.map(toRow)
 }
 
 /** What the test of a connection found the last time. */

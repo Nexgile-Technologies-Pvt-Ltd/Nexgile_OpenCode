@@ -27,7 +27,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import { said } from './events.ts'
 import { codeQuery, findPlaces, hasCode, pageRows, placesOnPage, placesStillThere, type FoundPlaces, type PageRow } from './find.ts'
 import { LONGEST_MS, QUIET_MS, queueLook, VALUE_CHANGES_LOOK_JOB } from './notice.ts'
-import { dropLook, dropPlaces, forgetOldChanges, insertChange, insertPlaces, isAsked, isForPeople, nowOf, openFlags, placeRows, readLook, readPlaces, recentChanges, writeChange, writePlaces, type ChangeRow, type FoundPlace, type LookRow, type Origin, type PlaceRow } from './store.ts'
+import { dropLook, dropPlaces, forgetOldChanges, insertChange, insertPlaces, isAsked, isExample, isForPeople, nowOf, openFlags, placeRows, readLook, readPlaces, recentChanges, writeChange, writePlaces, type ChangeRow, type FoundPlace, type LookRow, type Origin, type PlaceRow } from './store.ts'
 import { queueWork } from './work.ts'
 
 export interface LookEnv {
@@ -203,8 +203,10 @@ async function keep(env: LookEnv, tx: OrgTx, look: LookRow, page: PageRow, swaps
     const rows = await placesOfChange(c)
     const here = rows.filter((p) => p.documentId === page.id && p.foundOn === 'page' && p.state === 'open')
     if (here.length === 0) continue
+    // an example that is new was written with the new value in mind, or an agent has said already that it is right
+    const examples = new Set(here.filter((p) => isExample(p, c.facts)).map((p) => p.written))
+    const found = placesOnPage(page, c.facts).filter((p) => !isExample(p, c.facts) || examples.has(p.written))
     // what an agent found in other words is found again by them
-    const found = placesOnPage(page, c.facts)
     const near = c.facts.kind === 'rule' && c.facts.near ? placesStillThere(page, c.facts, new Set(here.map((p) => p.written))).filter((p) => !found.some((f) => f.written === p.written)) : []
     await replacePlaces(env, tx, c, here, [...found, ...near], at)
   }
@@ -226,14 +228,15 @@ const says = (text: string | null, facts: ChangeRow['facts'], side: 'was' | 'now
 async function isOurs(held: readonly ChangeRow[], swap: WhatChanged, look: LookRow, placesOfChange: (c: ChangeRow) => Promise<PlaceRow[]>): Promise<boolean> {
   const since = look.firstAt.getTime() - 1000
   for (const c of held) {
-    // a sentence that one of our own suggestions took out, or wrote anew
-    if (swap.facts.kind === 'rule' && (await placesOfChange(c)).some((p) => p.suggestionId !== null && p.documentId === look.documentId && look.suggestionIds.includes(p.suggestionId))) return true
+    // a sentence that one of our own suggestions took out, or wrote anew, and an example that one brought to its side of the new limit
+    if ((await placesOfChange(c)).some((p) => p.suggestionId !== null && p.documentId === look.documentId && look.suggestionIds.includes(p.suggestionId) && (swap.facts.kind === 'rule' || (isExample(p, c.facts) && says(p.written, swap.facts, 'was') && says(p.nowText, swap.facts, 'now'))))) return true
     const puts = c.state === 'changing' || (c.putAt !== null && c.putAt.getTime() >= since)
     const goesBack = c.state === 'going_back' || (c.backAt !== null && c.backAt.getTime() >= since)
-    if ((!puts && !goesBack) || c.origins.some((o) => o.documentId === look.documentId && o.ref === swap.ref)) continue
+    if (!puts && !goesBack) continue
+    const isOrigin = c.origins.some((o) => o.documentId === look.documentId && o.ref === swap.ref)
     // each place in its own way: beside "5,000 euros" there is "5000" in code, and 4,999.99 in a test
     for (const p of await placesOfChange(c)) {
-      if (p.documentId !== look.documentId || p.foundOn !== 'page') continue
+      if (p.documentId !== look.documentId || p.foundOn !== 'page' || (isOrigin && !isExample(p, c.facts))) continue
       if (puts && says(p.written, swap.facts, 'was') && says(p.nowText, swap.facts, 'now')) return true
       if (goesBack && says(p.nowText, swap.facts, 'was') && says(p.written, swap.facts, 'now')) return true
     }

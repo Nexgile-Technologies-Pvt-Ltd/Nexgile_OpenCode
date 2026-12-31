@@ -40,6 +40,7 @@ import { ProjectMemorySection } from '@/components/projects/ProjectMemory'
 import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
 import { ProjectArtifactLinks, ProjectArtifactsGrid } from '@/components/projects/ProjectArtifacts'
 import { ProjectEnvironmentSection, ProjectRunBar } from '@/components/projects/ProjectEnvironment'
+import { WorkspaceDatabasesSection } from '@/components/projects/WorkspaceDatabases'
 import { WorkspaceDockerSection } from '@/components/projects/WorkspaceDocker'
 import { ProjectInstructionsSection } from '@/components/projects/ProjectInstructions'
 import { ProjectToolsSection } from '@/components/projects/ProjectTools'
@@ -483,7 +484,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                 <ProjectEnvironmentSection workspaceId={workspaceId} project={project} />
               </ProjectSettingsAnchor>
             )}
-            {/* MCH-5: the cloud workspace's Docker and system packages; nothing on the desktop */}
+            {/* MCH-6, MCH-5: the cloud workspace's databases, its Docker and its system packages; nothing on the desktop */}
+            {workspaceId && <WorkspaceDatabasesSection workspaceId={workspaceId} />}
             {workspaceId && <WorkspaceDockerSection workspaceId={workspaceId} project={project} />}
             {/* Tools (PRJ-08): a change reaches new threads only (THR-21) */}
             {workspaceId && (

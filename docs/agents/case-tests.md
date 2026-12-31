@@ -68,7 +68,7 @@ All tests of a set are of one package. Out of a run that goes on, was a test its
 
 **Doubles.** Two cases that say the same with other names, numbers and dates, and that ended in the same way, are one test. The others are left out, and each says of which run it is the double. When the same came in and it ended in another way, both stay, and the page says so.
 
-**What was right** comes from what people have said. A person found the run good, or approved what it wanted to do: "confirmed". A person changed it: "corrected", with their values in the test. A person found it bad: "wrong", with their sentence as a note. All others are "to be looked at": somebody goes through them in Studio.
+**What was right** comes from what people have said. A person found the run good, or approved what it wanted to do: "confirmed". A person changed it: "corrected", with their values in the test. A person found it bad: "wrong", with their sentence as a note. All others are "to be looked at": somebody goes through them in Studio. What a [judge](quality.md) wrote about a low mark is a note too, so that whoever looks reads what was wrong. A judge alone confirms nothing. The notes are made up like the rest, and stand below the case under **What was said of it, as a note for Studio**.
 
 **What the set covers.** The page counts the rules, the reads and actions, and the results of the package that a test of the set touches, and names those that none touches.
 
@@ -127,7 +127,7 @@ An access key can read and never makes one. When something in the case was [read
 
 ## What the record says
 
-The [record](record.md) of the run gets an event `case.given_out` with the second yes: who asked, who agreed, how many values of which kind were replaced, and the whole file, word for word. `case.kept_back` says that somebody took it back before Studio had it, and whether it could have left by then.
+The [record](record.md) of the run gets an event `case.given_out` with the second yes: who asked, who agreed, how many values of which kind were replaced, and the whole file with its note, word for word. `case.kept_back` says that somebody took it back before Studio had it, and whether it could have left by then.
 
 [The tables](database.md) hold the draft and what stands behind each made-up value, encrypted with the key of the case. When the personal data of the case is deleted, a draft goes with it. Of a test that Studio has stays who gave it out and when. What is in Studio has no personal data. Whoever [looks for a person](record.md#when-a-person-asks-for-their-data) finds the drafts too, and a copy of the case has them (`case-test`).
 

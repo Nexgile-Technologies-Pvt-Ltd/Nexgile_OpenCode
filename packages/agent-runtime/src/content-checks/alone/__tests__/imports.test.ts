@@ -8,7 +8,6 @@ import { dirname, join, relative, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dir, '../../../../../..')
 const RUNTIME = 'packages/agent-runtime'
-const ENTRY = `${RUNTIME}/src/content-checks/alone/index.ts`
 const image = readFileSync(join(ROOT, 'infra/Dockerfile.api'), 'utf8')
 const inImage = [...image.matchAll(new RegExp(`^COPY (${RUNTIME}/src/\\S+) (\\S+)$`, 'gm'))].map(([, from, to]) => ({ from: from!, to: to! }))
 
@@ -35,11 +34,15 @@ function reached(entries: readonly string[]): { files: Set<string>; packages: Se
   return { files, packages }
 }
 
-describe('the content checks without the rest of the Runtime', () => {
-  const { files, packages } = reached([ENTRY])
+describe.each([
+  { entry: 'alone', reaches: ['meaning/worker.ts', 'meaning/model.bin', 'harm/model.bin', 'harm/second/model.bin', 'places/model.bin', 'checks.ts'], steps: [] },
+  // CTL-13: a subject is asked of a model, whose answer is read as a step of an agent reads one
+  { entry: 'messages', reaches: ['meaning/worker.ts', 'meaning/model.bin', 'checks.ts', 'topics-asked.ts'], steps: ['answer.ts', 'data-text.ts'] },
+])('content-checks/$entry without the rest of the Runtime', ({ entry, reaches, steps }) => {
+  const { files, packages } = reached([`${RUNTIME}/src/content-checks/${entry}/index.ts`])
 
   test('reach the finders and their models, so this test follows what a program loads', () => {
-    for (const file of ['meaning/worker.ts', 'meaning/model.bin', 'harm/model.bin', 'harm/second/model.bin', 'places/model.bin', 'checks.ts']) expect(files).toContain(`${RUNTIME}/src/content-checks/${file}`)
+    for (const file of reaches) expect(files).toContain(`${RUNTIME}/src/content-checks/${file}`)
   })
 
   test('are in the image of Studio, each file at its place', () => {
@@ -51,7 +54,8 @@ describe('the content checks without the rest of the Runtime', () => {
   })
 
   test('need no database, no engine, no connector, and no package that Studio does not have', () => {
-    for (const folder of ['store', 'engine', 'gateway', 'connectors', 'record', 'models', 'agent-step']) expect([...files].filter((file) => file.startsWith(`${RUNTIME}/src/${folder}/`))).toEqual([])
+    for (const folder of ['store', 'engine', 'gateway', 'connectors', 'record', 'models']) expect([...files].filter((file) => file.startsWith(`${RUNTIME}/src/${folder}/`))).toEqual([])
+    expect([...files].filter((file) => file.startsWith(`${RUNTIME}/src/agent-step/`)).sort()).toEqual(steps.map((file) => `${RUNTIME}/src/agent-step/${file}`))
     const ofOthers = (name: string) => Object.keys((JSON.parse(readFileSync(join(ROOT, name, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> }).dependencies ?? {})
     const api = ofOthers('apps/platform-api')
     // what a package of this repository needs comes with that package

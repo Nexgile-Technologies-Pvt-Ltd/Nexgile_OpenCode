@@ -1,13 +1,15 @@
 /** Answers one request: finds its route, asks who calls and whether they may, reads what was sent, and calls the route. */
+import { withTextsOf } from '@nexgile/agent-runtime/classes'
+import type { Json } from '@nexgile/agent-runtime/contracts'
 import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
-import { getArea, noteRefusedRequest, unsaveableIn } from '@nexgile/agent-runtime/store'
+import { asViewer, getArea, noteRefusedRequest, unsaveableIn, type Viewer } from '@nexgile/agent-runtime/store'
 import type { z } from 'zod'
 import type { ConsoleFiles } from '../console.ts'
 import { hasFeature } from '../features.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 import { MAX_BODY, type Places, readFile, readJson, readPieces } from './body.ts'
-import { authorize, type Caller, noSuchArea, notedCaller } from './caller.ts'
+import { authorize, type Caller, hiddenFrom, noSuchArea, notedCaller, onCaller } from './caller.ts'
 import { errorPage, isOpenedByPerson } from './error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
 import { featuresOf, type Route, type RouteTable } from './routes.ts'
@@ -73,10 +75,11 @@ function pathBelow(pathname: string, base: string): string {
 }
 
 /**
- * How the clients of a protocol write the same address: with a slash at its end, or with a sign of the path in its other form. Only below /a2a,
- * where the protocol says what the addresses are.
+ * How the clients of a protocol write the same address: with a slash at its end, or with a sign of the path in its other form. Only below /a2a
+ * and where an agent for everybody speaks it, because there the protocol says what the addresses are.
  */
-const asOfProtocol = (path: string): string => (path.startsWith('/a2a/') ? path.replace(/%3a/gi, ':').replace(/(.)\/$/, '$1') : path)
+const OF_PROTOCOL = /^\/a2a\/|^\/talk\/[^/]+\/[^/]+\/a2a(?:\/|$)/
+const asOfProtocol = (path: string): string => (OF_PROTOCOL.test(path) ? path.replace(/%3a/gi, ':').replace(/(.)\/$/, '$1') : path)
 
 /**
  * A browser sends the session with requests that another site has made, too. So a request that changes something with a session
@@ -179,7 +182,8 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
       // a request that is not right would say to whoever has no role here that there is such an area
       throw route.who.kind === 'own' && error instanceof HttpError && caller.kind === 'person' && !caller.areas.has(area) ? noSuchArea() : error
     })
-    const result = await route.handle(ctx as Parameters<Route['handle']>[0])
+    const handle = (): Promise<unknown> => route.handle(ctx as Parameters<Route['handle']>[0])
+    const result = await (route.asks ? withTextsOf(await runtime.classes.ofText(area, { query: ctx.query, body: ctx.body ?? null } as Json), handle) : handle())
     if (route.answer === null) return new Response(null, { status: 204 })
     if ('own' in route.answer) return result as Response
     // through the schema: a field that it does not name does not leave
@@ -196,6 +200,8 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
     const requestId = Bun.randomUUIDv7()
     let routeId = 'none'
     let caller: Caller = { kind: 'nobody' }
+    // what the database shows to whoever asks. An answer in JSON is complete when it goes out; what still works then works for the Runtime
+    const viewer: Viewer = { hidden: '' }
     let response: Response
     let asked: Route | null = null
     const base = runtime.settings.address.path
@@ -214,8 +220,11 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       routeId = route.id
       asked = route
       if (route.who.kind !== 'anyone') caller = await identify(request)
+      viewer.hidden = hiddenFrom(runtime, caller)
+      onCaller(request, (who) => void (viewer.hidden = hiddenFrom(runtime, who)))
       assertSamePerson(request, route, caller)
-      response = await answerRoute(route, request, runtime, requestId, caller, params, url)
+      response = await asViewer(viewer, () => answerRoute(route, request, runtime, requestId, caller, params, url))
+      if (route.answer === null || !('own' in route.answer)) viewer.isOver = true
     } catch (err) {
       const error = httpError(err)
       if (error.code === 'internal' || error.code === 'unavailable' || error.more.reason === 'key_lost') runtime.log.error('request_failed', { request: requestId, route: routeId, ...errorWords(err) })

@@ -287,7 +287,7 @@ Every night the Runtime looks at everything that is remembered in the area and w
 | **Contradict** | Two entries about the same one cannot both be true | **This one is right**: the other one is deleted |
 | **Old, never read** | No agent has ever read the entry, and nobody has written it for 180 days | **Delete** |
 | **Nobody keeps it up to date** | The agent that wrote it is in no release any more, or the access key of the program has ended and no other one sends from the same source | **Delete** |
-| **Person has left** | The entry is about somebody who cannot sign in here any more | **Delete** |
+| **Person has left** | The entry is about somebody whose account the sign-in service has closed, or of whom an administrator has said **Has left** under **People and keys** and who has no role in the area since then | **Delete** |
 
 **Keep both** and **Keep it** leave everything as it is, and the next nights do not show it again: an old entry for as long again, the others until one of their entries has another text. **Delete all of them** deletes a whole list with one reason. What [has to stay for a legal case](#what-has-to-stay-for-a-legal-case) can be on the list, and it is not deleted. **Look now** does not wait for the night, nor until a model that did not answer is asked again.
 

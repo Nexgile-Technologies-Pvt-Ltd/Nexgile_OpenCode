@@ -17,12 +17,19 @@ export interface RulesOf {
   setsOf(kind: RuleKind): readonly HeldSet[]
 }
 
-/** What the sets say for work of these people there; null: they say nothing. */
-export async function rulesFor(tx: OrgTx, about: Omit<About, 'people'> & { people?: ReadonlyArray<string | null | undefined> }): Promise<RulesOf | null> {
-  if (!ruleSetsOn(tx.orgId)) return null
+type WorkOf = Omit<About, 'people'> & { people?: ReadonlyArray<string | null | undefined> }
+
+/** The sets that hold for work of these people there. */
+export async function setsThere(tx: OrgTx, about: WorkOf): Promise<HeldSet[]> {
+  if (!ruleSetsOn(tx.orgId)) return []
   const people = [...new Set((about.people ?? []).filter((id) => typeof id === 'string'))]
   const m = await meeting(tx, { ...about, people })
-  const sets = [...setsFor(m, { people }).keys()].flatMap((id) => m.sets.get(id) ?? [])
+  return [...setsFor(m, { people }).keys()].flatMap((id) => m.sets.get(id) ?? [])
+}
+
+/** What the sets say for work of these people there; null: they say nothing. */
+export async function rulesFor(tx: OrgTx, about: WorkOf): Promise<RulesOf | null> {
+  const sets = await setsThere(tx, about)
   if (sets.length === 0) return null
   const { rules, saidBy } = joined(sets)
   return { rules, setsOf: (kind) => saidBy[kind] ?? [] }

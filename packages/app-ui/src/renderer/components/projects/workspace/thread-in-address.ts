@@ -3,6 +3,7 @@
  * and of its emails have it. The project opens it beside its chat, once, and the address goes on without it: a reload or Back must not
  * open again what the person has closed. The chat itself opens at its end, where a question that waits further up is out of sight.
  * With `&show=changes` the thread opens at "Review changes", as the button of that name in a chat program (DOR-5) asks.
+ * `?route=projects/project/<project>&show=goal` opens the project's page Goal (AUT-7) in the same way.
  */
 import { useSyncExternalStore } from 'react'
 import { peekAppHost } from '@/host'
@@ -13,6 +14,12 @@ const SHOW = 'show'
 const threadOfAddress = (search: string): string | null => new URLSearchParams(search).get(PARAM) || null
 
 export const asksForChanges = (search: string): boolean => new URLSearchParams(search).get(SHOW) === 'changes'
+
+/** The project whose page Goal an address asks for. */
+export function goalOfAddress(search: string): string | null {
+  const params = new URLSearchParams(search)
+  return params.get(SHOW) === 'goal' ? /^projects\/project\/([^/?]+)/.exec(params.get('route') ?? '')?.[1] ?? null : null
+}
 
 export function addressWithoutThread(href: string): string {
   const url = new URL(href)
@@ -27,8 +34,11 @@ const onHistory = (onChange: () => void): (() => void) => {
 }
 
 /** Null too while another product of the web app is shown over this one: the address is its own then, and Specs has comment threads in it. */
-export function useThreadOfAddress(): string | null {
+export const useThreadOfAddress = (): string | null => useOfAddress(threadOfAddress)
+export const useGoalOfAddress = (): string | null => useOfAddress(goalOfAddress)
+
+function useOfAddress(find: (search: string) => string | null): string | null {
   const visibility = peekAppHost()?.workspaceMenu?.visibility
-  const read = () => (visibility && !visibility.isActive() ? null : threadOfAddress(window.location.search))
+  const read = () => (visibility && !visibility.isActive() ? null : find(window.location.search))
   return useSyncExternalStore(visibility?.subscribe ?? onHistory, read, () => null)
 }

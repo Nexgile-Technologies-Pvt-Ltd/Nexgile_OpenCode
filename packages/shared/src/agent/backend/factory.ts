@@ -37,7 +37,7 @@ import {
   getAllowedConnectionModel,
   isValidProviderAuthCombination,
 } from '../../config/llm-connections.ts';
-import { modelNotAllowedReason } from '../../managed-settings/match.ts';
+import { allowedModelOf, modelNotAllowedReason } from '../../managed-settings/match.ts';
 import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts';
 import { parseValidationError, type LlmValidationResult } from '../../config/llm-validation.ts';
 import { probeLocalEndpoint } from './endpoint-probe.ts';
@@ -684,6 +684,11 @@ export function resolveModelForProvider(
     if (connectionDefault && !connectionModelIds.includes(connectionDefault)) {
       connectionDefault = connectionModelIds[0];
     }
+  }
+  // Nobody chose a model, and a set of rules or the organisation does not allow the default one (CTL-6): an allowed one of the same connection, as for a new
+  // chat. Where it has none the default stays, and the turn is refused with the reason.
+  if (!managedModel && connection && connectionDefault) {
+    connectionDefault = allowedModelOf(getRuntimeManagedSettings(), { models: connection.models, defaultModel: connectionDefault }) ?? connectionDefault;
   }
 
   switch (provider) {

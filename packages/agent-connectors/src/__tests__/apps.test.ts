@@ -10,7 +10,7 @@ import { modulesOf, schemaFile, versionProblems, versionsOf } from '../../script
 import { accountIn, ask, dayFrom, entryFrom, entryInEvent, eventsIn, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, ownFieldsIn, refusalIn, requestOf, shownExamples, startIn, SUMMARIES, timeOfEntry, valueAt, withCodes, withMade, withSettings } from '../index.ts'
 import ALL from '../catalogue/files/all.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { CHOICE_READERS } from '../run/index.ts'
+import { CHOICE_READERS, PLACE_READERS } from '../run/index.ts'
 import { type ActionDescription, type ActionExample, entryOf, type Examples, GROUPS, isList } from '../schema/index.ts'
 import { asSent, attemptOf, difference, withRun } from '../testing/index.ts'
 
@@ -46,6 +46,11 @@ describe.each(appIds())('%s', (id) => {
     expect(Object.keys(examples.actions).sort()).toEqual(Object.keys(app.actions).sort())
     expect(Object.keys(examples.starts ?? {}).sort()).toEqual(Object.keys(app.starts ?? {}).sort())
     for (const [name, { event }] of Object.entries(app.starts ?? {})) if (event) expect(examples.starts![name]!.some((one) => one.event !== undefined)).toBeTrue()
+  })
+
+  test('has a function that says in what a value lies, for each bound that needs one, and for nothing else', () => {
+    const named = Object.values(app.actions).flatMap(({ bounds = {} }) => Object.values(bounds).flatMap(({ within }) => (within === undefined ? [] : [within])))
+    expect(Object.keys(PLACE_READERS[id] ?? {}).sort()).toEqual([...new Set(named)].sort())
   })
 
   test('has a function and an example for each of its choices, and for nothing else', () => {

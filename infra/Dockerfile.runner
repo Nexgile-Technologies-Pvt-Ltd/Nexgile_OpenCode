@@ -36,6 +36,7 @@ COPY apps/cli/package.json apps/cli/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
 COPY apps/own-machine/package.json apps/own-machine/
+COPY apps/terminal/package.json apps/terminal/
 COPY apps/platform-api/package.json apps/platform-api/
 COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
@@ -201,6 +202,15 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     cp "$(go list -m -f '{{.Dir}}' gvisor.dev/gvisor)/LICENSE" /out/doc/gvisor-LICENSE; \
     chmod 0644 /out/doc/gvisor-LICENSE; \
     cp /build/go/LICENSE /out/doc/go-LICENSE
+
+# ---------------------------------------------------------------------------------------------------------
+# databases (MCH-6, docs/cloud/databases-in-a-workspace.md): PostgreSQL in three versions, MySQL and Valkey, which the runner starts as
+# ordinary programs beside a workspace, in one folder that brings its own libraries. infra/runner/README.md, "Databases", says how to
+# update each.
+FROM ${BUN_IMAGE} AS databases
+COPY infra/runner/databases/ /build/
+RUN --mount=type=secret,id=extra_ca,required=false \
+    sh /build/build.sh /out/databases /out/doc
 
 # ---------------------------------------------------------------------------------------------------------
 # runtime
@@ -453,6 +463,11 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # The application: sources and the build's output from `build`, the production install from `prod-deps`.
 COPY --from=build /app /app
 COPY --from=prod-deps /prod/ /app/
+# CTL-13: the checks of messages are those of the Runtime of agents (packages/agent-runtime/src/content-checks), whose source is here already. Links and no
+# dependencies: what else that package needs, databases and mail among it, would make the image larger by hundreds of megabytes, and nothing here loads it.
+# check-imports.ts below sees that everything resolves that these checks load.
+RUN set -eu; \
+    for name in agent-runtime agent-spec text-vectors; do ln -sfn "../../packages/$name" "/app/node_modules/@nexgile/$name"; done
 # OPS-14: the notices in /usr/share/doc/nexgile, then the Debian packages appended to the list (after the last step that
 # installs one: Playwright's --with-deps above)
 COPY --from=notices /licenses/ /usr/share/doc/nexgile/
@@ -460,11 +475,15 @@ COPY --from=notices /licenses/ /usr/share/doc/nexgile/
 COPY --from=containers /out/engine/ /opt/nexgile/engine/
 COPY --from=containers /out/doc/ /usr/share/doc/nexgile/docker/
 COPY --chmod=0644 infra/notices/docker.txt /usr/share/doc/nexgile/docker/PROGRAMS
+# MCH-6: the databases beside a workspace, and the notices of theirs
+COPY --from=databases /out/databases/ /opt/nexgile/databases/
+COPY --from=databases /out/doc/ /usr/share/doc/nexgile/databases/
+COPY --chmod=0644 infra/notices/databases.txt /usr/share/doc/nexgile/databases/PROGRAMS
 # `sudo`, `apt-get` and `dpkg` of a workspace whose /usr, /etc, /var and /opt are on its own disk (README, "System packages")
 COPY --chmod=0755 infra/runner/system/system.sh /opt/nexgile/libexec/system
 COPY --chmod=0755 infra/runner/system/feature.sh /opt/nexgile/libexec/feature
-# What the commands of a workspace find at the usual places: links into the folder that the runner makes at start. Without
-# Docker in the workspace they lead nowhere, and a shell finds no `docker` and no `sudo`. The commands see the image's own
+# What the commands of a workspace find at the usual places: links into the folders that the runner makes at start. Without
+# Docker or a database in the workspace they lead nowhere, and a shell finds no `docker`, no `sudo` and no `psql`. The commands see the image's own
 # folders in /opt/nexgile/image. /go is where the format of Dev Containers has Go's folder.
 RUN set -eu; \
     mkdir -p /opt/nexgile/image/usr /opt/nexgile/image/etc /opt/nexgile/image/var; \
@@ -475,7 +494,8 @@ RUN set -eu; \
     ln -s /tmp/.nexgile-docker/shared/docker.sock /run/docker.sock; \
     test "$(readlink -f /var/run)" = /run; \
     mkdir -p /usr/local/lib/docker; \
-    ln -s /opt/nexgile/engine/client/cli-plugins /usr/local/lib/docker/cli-plugins
+    ln -s /opt/nexgile/engine/client/cli-plugins /usr/local/lib/docker/cli-plugins; \
+    for name in /opt/nexgile/databases/bin/*; do ln -s "/tmp/.nexgile-services/shared/bin/${name##*/}" "/usr/local/bin/${name##*/}"; done
 RUN --mount=type=bind,source=infra/notices/debian-packages.sh,target=/tmp/debian-packages.sh \
     sh /tmp/debian-packages.sh /usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt
 # RUN-03: Git's credential helper and the gh wrapper (first on PATH, before /usr/bin/gh), and the system Git

@@ -50,6 +50,7 @@ function page(overrides: Partial<ItemScreenProps> = {}): string {
       onCancel={noop}
       onRestore={noop}
       onAddDependency={noop}
+      findItems={async () => []}
       onRemoveDependency={noop}
       onAddLink={noop}
       onAddExternalLink={noop}

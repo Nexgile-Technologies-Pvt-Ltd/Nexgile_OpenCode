@@ -53,6 +53,8 @@ export async function runRound({ bench, pkg, order, money, models, modelOf, pric
   if (without) throw new NoRound(`Nobody can talk with what the wish "${without.wish.id}" names: the package has no such workflow, or its agent has no "chat".`)
   // before anybody writes a word: what is not for tests is never reached
   for (const { wish } of planned.talks) for (const connection of connectionsOf(pkg, { start: wish.start })) {
+    const noWay = bench.whyNoWay?.(connection) ?? null
+    if (noWay !== null) throw new NoRound(noWay)
     if (bench.isForTests(connection, pkg) !== true) throw new NoRound(`The connection "${connection}" is not marked as test in this area. A simulated user never touches it.`)
   }
   if (modelOf(JUDGE_ROLE) === null) throw new NoRound(`This area has no model for the role "${JUDGE_ROLE}", so nobody could say how good a conversation was. An administrator adds one to the models of the area.`)

@@ -13,7 +13,8 @@ export type AskedFor = Pick<CheckFinding, 'check' | 'reason'>
 export interface Body {
   made: MadeUpCase
   notes: NoteOfTest[]
-  judges: Array<{ judge: string; title: string }>
+  /** Those that found something wrong. `of`: the step at which such a judge looks in the test. */
+  judges: Array<{ judge: string; title: string; of?: string }>
   /** With marks. Null: nobody has said it yet. */
   right: Right | null
   /** Why it came back. */

@@ -115,27 +115,29 @@ function OwnDays({ isOn, days, timeZone, error, set }: { isOn: boolean; days: re
               {error}
             </p>
           )}
-          {/* below, so that nothing moves away under the finger of whoever adds one */}
-          {days.length > 0 && (
-            <ul aria-label={t('schedules.form.ownDays')} className="flex flex-wrap gap-2 text-label">
-              {days.map((one) => (
-                <li key={one} className={`inline-flex items-center gap-1 rounded-full border border-subtle ps-3 pe-1 ${one < today ? 'text-secondary' : ''}`}>
-                  <time dateTime={one}>{dayIn(language, one)}</time>
-                  <button
-                    type="button"
-                    aria-label={t('schedules.form.ownDays.takeOut', { day: dayIn(language, one) })}
-                    onClick={() => {
-                      set({ days: days.filter((other) => other !== one) })
-                      focusOn(() => field.current)
-                    }}
-                    className="inline-flex size-7 items-center justify-center rounded-full hover:bg-fill-hover pointer-coarse:size-11"
-                  >
-                    <span aria-hidden>×</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          {/* below, and with room for the first ones, so that nothing moves away under the finger of whoever adds one or goes on */}
+          <div className="min-h-8 pointer-coarse:min-h-12">
+            {days.length > 0 && (
+              <ul aria-label={t('schedules.form.ownDays')} className="flex flex-wrap gap-2 text-label">
+                {days.map((one) => (
+                  <li key={one} className={`inline-flex items-center gap-1 rounded-full border border-subtle ps-3 pe-1 ${one < today ? 'text-secondary' : ''}`}>
+                    <time dateTime={one}>{dayIn(language, one)}</time>
+                    <button
+                      type="button"
+                      aria-label={t('schedules.form.ownDays.takeOut', { day: dayIn(language, one) })}
+                      onClick={() => {
+                        set({ days: days.filter((other) => other !== one) })
+                        focusOn(() => field.current)
+                      }}
+                      className="inline-flex size-7 items-center justify-center rounded-full hover:bg-fill-hover pointer-coarse:size-11"
+                    >
+                      <span aria-hidden>×</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       )}
     </div>

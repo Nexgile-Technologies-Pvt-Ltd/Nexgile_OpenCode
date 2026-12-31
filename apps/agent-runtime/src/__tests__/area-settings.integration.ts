@@ -105,7 +105,8 @@ describe('one administrator', () => {
     for (const { name, value, may, change } of Object.values(await list(program, ada))) {
       if (value === null || may === 'locked') continue
       const { status, body } = await call(program, ada, 'PUT', `${FINANCE}/${name}`, { value, replaces: change?.number ?? null, reason: 'x' })
-      if (status !== 409) expect([name, body]).toEqual([name, expect.objectContaining({ state: 'changed' })])
+      // who may make calls is for two administrators, whatever the change is
+      if (status !== 409) expect([name, body]).toEqual([name, expect.objectContaining({ state: name === 'callMakers' ? 'waits' : 'changed' })])
     }
     const { content } = await list(program, ada)
     const stricter = { ...content.value, places: { ...content.value.places, to_model: { ...content.value.places.to_model, secret: 'refuse' } } }
@@ -360,6 +361,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   fileSizes: { value: { file: 100, start: 500 } },
   guards: { key: 'shop', value: { rules: { data: [{ kinds: ['card'], places: ['input'], then: 'refuse' }] } } },
   improvesIn: { value: 'trials' },
+  linkPlaces: { key: 'plans', value: { title: 'Shop · Plans', connection: 'shop-north', below: 'plans' } },
   memoryServices: { key: 'mem0', value: { address: 'https://api.mem0.ai', key: { vault: 'agents/memory#key' }, textsLeaveTheNetwork: true } },
   modelConnections: { key: 'more', value: { kind: 'openai-compatible', address: 'https://more.example.com/v1', key: 'stored' } },
   modelFacts: { key: 'large', value: { connection: 'house', model: 'large', prices: { input: '1.00', output: '2.00' } } },
@@ -423,6 +425,12 @@ describe('each setting of a page', () => {
     expect(changes.map(({ reason, backTo, by }: any) => [reason, backTo, by.name])).toEqual([[`Not ${name}`, 0, 'Ada'], [`Set ${name}`, null, 'Ada']])
     const events = await w.t.owner`select details->>'reason' as reason from area_events where type = 'setting.changed' and details->>'name' = ${name} order by number`
     expect(events.map(({ reason }: { reason: string }) => reason)).toEqual([`Set ${name}`, `Not ${name}`])
+  })
+
+  test('one that names another area says which ones it can name: those for tests, and none for real work', async () => {
+    const all = await list(w.program, w.ada)
+    expect(all.improvesIn.areas).toEqual([{ id: 'trials', name: 'Trials' }])
+    expect(Object.values<{ name: string; areas?: unknown }>(all).filter(({ areas }) => areas !== undefined).map(({ name }) => name)).toEqual(['improvesIn'])
   })
 })
 

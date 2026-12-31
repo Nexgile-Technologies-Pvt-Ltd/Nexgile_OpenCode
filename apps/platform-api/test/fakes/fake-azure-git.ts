@@ -105,6 +105,14 @@ export interface FakePullRequest {
   slowMerge?: number
 }
 
+/** AUT-7: the statuses that programs posted at commits (`commits/{id}/statuses`), of each repository. */
+const commitStatuses = new WeakMap<FakeGitRepository, Array<Omit<FakeStatus, 'iteration'> & { commit: string }>>()
+export function postCommitStatus(git: FakeGitRepository, commit: string, status: Pick<FakeStatus, 'state' | 'name'> & Partial<Pick<FakeStatus, 'description' | 'genre' | 'at'>>): void {
+  const all = commitStatuses.get(git) ?? []
+  all.push({ id: all.length + 1, description: null, genre: null, targetUrl: null, ...status, commit })
+  commitStatuses.set(git, all)
+}
+
 /** What an identity may do in the repository, by the names of `GitRepositoryPermissions`. */
 export type GitPermission = 'GenericRead' | 'GenericContribute' | 'CreateBranch' | 'PullRequestContribute'
 
@@ -242,6 +250,11 @@ export function answerGit(c: GitContext, who: GitCaller, request: SourceRequest,
   if (area === 'commits' && get) {
     if (id) {
       const sha = /^[0-9a-f]{40}$/.test(id) ? git.commitOf(id) : null
+      if (sha && parts[2] === 'statuses') {
+        const all = (commitStatuses.get(git) ?? []).filter((s) => s.commit === sha)
+        const shown = query.get('latestOnly') === 'true' ? all.filter((s) => !all.some((o) => o.name === s.name && o.genre === s.genre && o.id > s.id)) : all
+        return listOf(shown.map((s) => ({ id: s.id, state: s.state, description: s.description, context: { name: s.name, genre: s.genre }, targetUrl: s.targetUrl, creationDate: at(new Date(s.at ?? c.now())) })))
+      }
       return sha ? { status: 200, body: commitJson(git.commit(sha)!) } : noObject(id)
     }
     const from = versionOf('searchCriteria.itemVersion.')

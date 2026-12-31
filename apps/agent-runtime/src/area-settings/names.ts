@@ -18,6 +18,7 @@ export const SETTINGS_OF_PAGES = {
   fileSizes: 'one',
   guards: 'many',
   improvesIn: 'one',
+  linkPlaces: 'many',
   memoryServices: 'many',
   modelConnections: 'many',
   modelFacts: 'many',

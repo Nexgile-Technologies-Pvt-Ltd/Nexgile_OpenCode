@@ -104,6 +104,8 @@ interface RewindWorktreeInput {
   point: string
   branch?: string
   published?: boolean
+  /** DOR-9: the branch of an open pull request that its commits go onto. */
+  landsOn?: string
 }
 
 interface TreeEntry {
@@ -285,7 +287,8 @@ export class ThreadReviewGit {
         }
       }
       result.comparedWith = target
-      const left = handed && target === thread.base ? handed.base : undefined
+      // DOR-9: a branch that its commits go onto holds them once they are pushed: what counts is where it stood before
+      const left = target === thread.base ? handed ? handed.base : thread.landsOn?.from : undefined
       const met = left ? undefined : await git(top, ['merge-base', head, target])
       if (met && (!met.ok || !met.stdout.trim())) return { ...result, noCommonHistory: true }
       from = left ?? met!.stdout.trim()
@@ -340,7 +343,7 @@ export class ThreadReviewGit {
     const top = await this.topOf(inWorktree ? thread.worktree! : folder)
     if (!top || (!inWorktree && !branch)) return 'gone'
     const head = inWorktree ? 'HEAD' : `refs/heads/${branch}`
-    const met = await git(top, ['merge-base', head, base])
+    const met = await git(top, ['merge-base', head, thread.landsOn?.from ?? base])
     if (!met.ok || !met.stdout.trim()) return 'gone'
     const now = inWorktree ? await this.stateTree(top, `outside-${threadIdKey(thread.id)}`) : head
     return { files: await this.changedFiles(top, met.stdout.trim(), now), base }
@@ -397,7 +400,7 @@ export class ThreadReviewGit {
     if (!handed && normPath(top) === normPath(worktree)) return { outcome: 'refused', reason: 'no_worktree' }
     let from = handed?.base ?? handed?.commit ?? await gitText(worktree, ['rev-parse', 'HEAD'])
     if (thread.base && !handed?.base) {
-      const met = await git(worktree, ['merge-base', from, thread.base])
+      const met = await git(worktree, ['merge-base', from, thread.landsOn?.from ?? thread.base])
       if (met.ok && met.stdout.trim()) from = met.stdout.trim()
     }
     const now = handed ? await gitText(top, ['rev-parse', `${handed.changes ?? handed.commit}^{tree}`]) : await this.stateTree(worktree, `apply-${threadIdKey(thread.id)}`)
@@ -665,14 +668,15 @@ export class ThreadReviewGit {
 
   /** The commits a rewind to `point` drops from the branch, and where the branch goes; throws why it must not. */
   private async rewindDrops(input: RewindWorktreeInput): Promise<{ head: string; from: string; dropped: string[] }> {
-    const { top, point, branch, published } = input
+    const { top, point, branch, published, landsOn } = input
     const head = await gitText(top, ['rev-parse', '--verify', `${point}^{commit}^`])
     const from = await gitText(top, ['rev-parse', '--verify', 'HEAD'])
     const dropped = (await gitText(top, ['rev-list', `${head}..${from}`])).split('\n').filter(Boolean)
     if (dropped.length > 0 && branch) {
-      const remotes = (await gitText(top, ['for-each-ref', '--format=%(refname)', 'refs/remotes'])).split('\n')
-        .filter(ref => ref.endsWith(`/${branch}`) && !ref.endsWith('/HEAD'))
-      if (remotes.length === 0 && published) {
+      const refs = (await gitText(top, ['for-each-ref', '--format=%(refname)', 'refs/remotes'])).split('\n').filter(ref => !ref.endsWith('/HEAD'))
+      const own = refs.filter(ref => ref.endsWith(`/${branch}`))
+      const remotes = [...own, ...(landsOn ? refs.filter(ref => ref === `refs/remotes/origin/${landsOn}`) : [])]
+      if (own.length === 0 && published) {
         throw new RewindRefusal('published', 'Its branch was pushed or has a pull request, and nothing here says what the remote holds; ask the thread to revert the change instead.')
       }
       const wanted = new Set(dropped)

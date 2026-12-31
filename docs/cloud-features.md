@@ -17,14 +17,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1035 channels.
+1067 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 811 | 0 |
+| Served by runner | 836 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 159 | |
+| Not offered | 166 | |
 
 ### Planned, by issue
 
@@ -498,7 +498,7 @@ Works in the cloud:
 
 ### settings
 
-34 channels: 32 work, 2 not offered.
+36 channels: 34 work, 2 not offered.
 
 Works in the cloud:
 
@@ -522,6 +522,8 @@ Works in the cloud:
 | `settings:setSubagentModel` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getHookModel` | Served by runner | viewer and up | As on the desktop. |
 | `settings:setHookModel` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
+| `settings:getCodeCompletion` | Served by runner | viewer and up | Suggestions while somebody types (`cloud.code_completion`): the settings, the model that is asked and what the caller used today. |
+| `settings:setCodeCompletion` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace (`cloud.code_completion`). |
 | `settings:getIntentDetection` | Served by runner | viewer and up | As on the desktop. |
 | `settings:setIntentDetection` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace. |
 | `settings:getDelegationAutoApprovals` | Served by runner | viewer and up | As on the desktop. |
@@ -1318,7 +1320,7 @@ Works in the cloud:
 
 ### codebaseIndex
 
-4 channels: 4 work.
+6 channels: 6 work.
 
 Works in the cloud:
 
@@ -1328,6 +1330,8 @@ Works in the cloud:
 | `codebaseIndex:refresh` | Served by runner | platform services only | SAG-07: moves a repository's code index to a pushed commit of its default branch, or rebuilds it, from platform-api's code-index service (runner only). |
 | `codebaseIndex:search` | Served by runner | platform services only | SAG-07: searches a repository's code index for agent jobs, from platform-api's code-index service (runner only). |
 | `codebaseIndex:apiCalls` | Served by runner | platform services only | IMP-4: who calls the routes of an API in a repository's files, as names, files and lines, from platform-api's code-index service (runner only). |
+| `codebaseIndex:pack` | Served by runner | platform services only | WIS-1: makes a repository's code index, or its code graph, into one file for platform-api's code-index service, and says how far that is (runner only). |
+| `codebaseIndex:packRead` | Served by runner | platform services only | WIS-1: a piece of that file, for platform-api's code-index service (runner only). |
 
 ### codeGraph
 
@@ -1444,6 +1448,17 @@ Works in the cloud:
 | `webEditor:state` | Served by runner | platform services only | SHW-6: how the editor of one person is: its start, its memory, its extensions, from platform-api's web-editor service (runner token). |
 | `webEditor:close` | Served by runner | platform services only | SHW-6: ends the editor of one person, from platform-api's web-editor service (runner token). |
 
+### publications
+
+2 channels: 2 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `publications:make` | Served by runner | platform services only | SHW-3: draws the page of a creation that a person wants to publish and looks for keys and personal data in it, for platform-api's publications service (runner only). |
+| `publications:piece` | Served by runner | platform services only | SHW-3: a piece of a page that was drawn, which the platform then keeps, for platform-api's publications service (runner only). |
+
 ### chatMoves
 
 6 channels: 6 work.
@@ -1461,7 +1476,7 @@ Works in the cloud:
 
 ### workbench
 
-11 channels: 11 work.
+12 channels: 12 work.
 
 Works in the cloud:
 
@@ -1478,6 +1493,7 @@ Works in the cloud:
 | `workbench:listFiles` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `workbench:searchText` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `workbench:replaceText` | Served by runner | editor and up, with `cowork.files.change` | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
+| `workbench:completeCode` | Served by runner | editor and up, with `cowork.files.change` and `cowork.threads.start` | Asks a small model of the workspace's AI connection what could come next at the cursor (`cloud.code_completion`); it writes nothing. A hidden file is never sent, and the use counts for the caller. Only paths inside the workspace's folders (runner override). |
 
 ### sourceControl
 
@@ -1535,7 +1551,7 @@ Not offered:
 
 ### browserPane
 
-41 channels: 41 work.
+45 channels: 45 work.
 
 Works in the cloud:
 
@@ -1555,6 +1571,10 @@ Works in the cloud:
 | `browser-pane:pick-element` | Served by runner | editor and up, with `cowork.browser.use` | Select an element: the caller's next click in the live view picks it; not while another member has the browser. |
 | `browser-pane:cancel-pick` | Served by runner | editor and up, with `cowork.browser.use` | Ends the element pick; not while another member has the browser. |
 | `browser-pane:element-at` | Served by runner | editor and up, with `cowork.browser.use` | The element at a point of the live view. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:look-at-element` | Served by runner | editor and up, with `cowork.browser.use` | Changes by hand (`cloud.page_edits`): the values, words and place in the code of an element that was changed. Not while another member has the browser. SHW-5. |
+| `browser-pane:page-edits` | Served by runner | editor and up, with `cowork.browser.use` | The changes by hand of a browser (`cloud.page_edits`), kept in the chat's folder. Hidden from the others while a member signs in (after the agent asked them to). SHW-5. |
+| `browser-pane:edit-page` | Served by runner | editor and up, with `cowork.browser.use` | Shows the changes by hand on the page, and only there (`cloud.page_edits`); a list that somebody else changed meanwhile is refused with theirs. Not while another member has the browser. SHW-5. |
+| `browser-pane:edit-pictures` | Served by runner | editor and up, with `cowork.browser.use` | The page without and with the changes by hand, for the message to the agent (`cloud.page_edits`). Not while another member has the browser. SHW-5. |
 | `browser-pane:capture-for-annotate` | Served by runner | editor and up, with `cowork.browser.use` | A screenshot of the page to annotate. Hidden from the others while a member signs in (after the agent asked them to). |
 | `browser-pane:list` | Served by runner | viewer and up | Every browser of the runner (one workspace per runner). |
 | `browser-pane:navigate` | Served by runner | editor and up, with `cowork.browser.use` | Through the runner's network rules. Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
@@ -1619,6 +1639,20 @@ Works in the cloud:
 | `containers:remove-packages` | Served by runner | editor and up, with `cowork.settings` | Removes system packages that were added. |
 | `containers:reset-packages` | Served by runner | editor and up, with `cowork.settings` | Takes all system packages that were added away: the system is the image's again. |
 | `containers:state-changed` | Served by runner | sent to clients | To every client of the runner: Docker started, ended or uses more, or the system packages changed. |
+
+### sideServices
+
+5 channels: 5 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `side-services:state` | Served by runner | viewer and up | Which databases the workspace has, whether they run, what they take of its disk and what filled them. No password. |
+| `side-services:set` | Served by runner | editor and up, with `cowork.settings` | Turns one on or off, or changes its version, its port, the file that fills it and the variables that name it. The organisation is told who did it. |
+| `side-services:empty` | Served by runner | editor and up, with `cowork.settings` | Deletes everything in one, of all threads, and fills it again. |
+| `side-services:log` | Served by runner | editor and up, with `cowork.settings` | The last lines that one printed. A line may quote a statement of the workspace. |
+| `side-services:state-changed` | Served by runner | sent to clients | To every client of the runner: a database started, ended, was filled or changed. |
 
 ### browserCookies
 
@@ -1850,7 +1884,7 @@ Works in the cloud:
 
 ### threads
 
-75 channels: 73 work, 2 not offered.
+79 channels: 77 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1893,6 +1927,10 @@ Works in the cloud:
 | `threads:setThreadProfile` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:setThreadMachine` | Served by runner | editor and up, with `cowork.threads.start` | Only here: the desktop app has no machines for threads. |
 | `threads:answerMemoryNote` | Served by runner | editor and up, with `cowork.settings` | Only here: the desktop app has no machines for threads. |
+| `threads:getGoal` | Served by runner | viewer and up | Only here: the desktop app has no goals that are a number (`cloud.workstream_goal`). |
+| `threads:setGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above. A command that measures also needs the terminal right, a source the right to use sources. |
+| `threads:actOnGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above: Pause, Resume, End, Measure now and Count from now. |
+| `threads:tryGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above: measures once and keeps nothing. Needs what setting it needs. |
 | `threads:runInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:useInsightsChange` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:rememberInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
@@ -2164,6 +2202,50 @@ Not offered:
 | `chatToCloud:goOn` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
 | `chatToCloud:stop` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
 | `chatToCloud:changed` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
+
+### allWork
+
+6 channels: 1 work, 5 not offered.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `allWork:answer` | Served by runner | platform services only | CLI-8: a person answers a chat or a thread from the list of all work, in words or whether it may do what it asked; from platform-api's all-work service, which checked their rights. What is asked each time is answered in the chat only. |
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `allWork:list` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
+| `allWork:find` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
+| `allWork:reply` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
+| `allWork:again` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
+| `allWork:changed` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
+
+### sharedChats
+
+4 channels: 4 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `sharedChats:follow` | Served by runner | platform services only | SHW-4: what is shared of this workspace has changed, from platform-api's shared-chats service; the runner asks for the list then. |
+| `sharedChats:look` | Served by runner | platform services only | SHW-4: what would leave the workspace if a chat were shared, for the person who is about to share it, from platform-api's shared-chats service, which checked their rights. |
+| `sharedChats:say` | Served by runner | platform services only | SHW-4: a message of somebody with whom one chat was shared for writing, in their name, from platform-api's shared-chats service. The agent then works with the rights of that person for this one chat. |
+| `sharedChats:answer` | Served by runner | platform services only | SHW-4: the answer of such a person to a question of the agent, from platform-api's shared-chats service. Commands, plans and everything else that asks for an approval are decided in the workspace only. |
+
+### terminalProgram
+
+2 channels: 0 work, 2 not offered.
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `terminalProgram:shell` | The program for the terminal gives the engine of its computer the environment of the shell it runs in (CLI-1). A cloud workspace has no shell of a person: its commands have the environment of the workspace. |
+| `terminalProgram:handOver` | The desktop app takes the place of the engine that the program for the terminal started on the same computer (CLI-1). |
 
 ### chatToComputer
 

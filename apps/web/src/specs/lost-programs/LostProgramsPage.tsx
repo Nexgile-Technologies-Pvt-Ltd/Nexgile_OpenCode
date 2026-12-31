@@ -17,7 +17,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { featuresPath, lostProgramPath } from '../paths'
 import { ProgramDialog } from './dialogs'
 import { lostProblem } from './model'

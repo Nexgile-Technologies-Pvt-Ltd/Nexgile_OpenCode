@@ -55,8 +55,9 @@ export const MAP_FIELDS = {
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
   questionCall: ['question', 'givenTables', 'person', 'limit', 'behind'],
-  searchCall: ['search', 'by', 'where', 'limit', 'finds', 'since', 'until', 'country', 'language'],
+  searchCall: ['search', 'by', 'where', 'age', 'limit', 'finds', 'since', 'until', 'country', 'language'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
+  searchAge: ['counts', 'halfAfterDays', 'neverBelow', 'day', 'field'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
   askFactsCall: ['askFacts', 'limit'],
   askWebCall: ['askWeb', 'since', 'until', 'country', 'language'],
@@ -521,6 +522,23 @@ export interface DocumentCondition {
   /** A document that does not have the field fits, too. */
   orEmpty?: true
 }
+/** How much newer documents of a knowledge base count more in one search. */
+export interface SearchAge {
+  /**
+   * 'a_little': of two parts that fit alike, the one of the newer document comes first; what is new counts up to a tenth more. 'much': after two
+   * years a document counts half as much, but never less than 0.3.
+   * 'not_at_all': also when the settings of the knowledge base say something else.
+   */
+  counts?: 'not_at_all' | 'a_little' | 'much'
+  /** In place of `counts`: after so many days, a document counts half as much. */
+  halfAfterDays?: number
+  /** Only beside `halfAfterDays`: however old a document is, it counts at least so much, from 0.05 to 0.95. 0.3 when nothing is written. */
+  neverBelow?: number
+  /** When the document was changed, or when it was made. Without this and without `field`, what the settings of the knowledge base say. */
+  day?: 'changed' | 'made'
+  /** In place of `day`: a field of the documents that holds a day, such as 'valid from'. Before that day has come, a document counts as an old one. */
+  field?: string
+}
 /** What a search of the web hears beside its words. Each is a text, or a field of the input: then the agent chooses. */
 interface SearchedOnTheWeb {
   /** Only what is not older: 'day', 'week', 'month', 'year', or a day such as '2027-01-31'. */
@@ -544,6 +562,8 @@ interface SearchCall extends SearchedOnTheWeb {
   by?: 'words' | 'meaning' | 'both'
   /** Only for a knowledge base: only the documents for which all of these are true. */
   where?: readonly DocumentCondition[]
+  /** Only for a knowledge base: how much newer documents count more. Left out, its settings say it. */
+  age?: SearchAge
   /** The most parts of documents. It can be left out for a knowledge base: then its settings say it. */
   limit?: number
   /** Only for the web: what is looked for. 'pages', when nothing is written. Not every search finds news, pictures and videos. */
@@ -761,7 +781,9 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
       const { orEmpty, ...rest } = condition
       return said({ ...rest, or_empty: orEmpty })
     })
-    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, limit: call.limit, finds: call.finds, ...ofTheWeb(call) })
+    const { halfAfterDays, neverBelow, ...age } = (call.age ?? {}) as SearchAge
+    if (call.age !== undefined) only(call.age as object, 'call.age', MAP_FIELDS.searchAge)
+    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, age: call.age === undefined ? undefined : said({ ...age, half_after_days: halfAfterDays, never_below: neverBelow }), limit: call.limit, finds: call.finds, ...ofTheWeb(call) })
   }
   if ('askWeb' in call) {
     only(call, 'A call with "askWeb"', MAP_FIELDS.askWebCall)

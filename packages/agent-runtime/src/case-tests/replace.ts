@@ -4,7 +4,7 @@
  * every text again. Numbers of customers and orders go by the names of their fields, and all dates move together (`dates.ts`).
  */
 import type { Reading } from '@nexgile/agent-spec/orders'
-import { CONTENT_MEANINGS, type Json } from '../contracts/index.ts'
+import { CONTENT_MEANINGS, isOpened, type Json } from '../contracts/index.ts'
 import { datesIn, type Day, dayNumber, movedBy, type Order } from './dates.ts'
 import type { Finder } from './finder.ts'
 import { cardLike, ibanLike, ipLike, macLike, madeHouse, madeStreet, madePhone, madeTown, madeWord, numberLike, partsOfAddress, phoneAs, placeLike, ssnLike, uuidLike } from './made-up.ts'
@@ -72,7 +72,7 @@ const BEFORE_A_WORD = /(?<!\p{L})(?:the|an?|this|that|these|my|your|our|no|der|d
 const THING = /^(?:article|artikel|product|produkt|material|model|modell|category|kategorie|tariff|tarif|plan|currency|country|status|brand|marke|department|abteilung|warehouse|lager|unit|color|colour|farbe)s?$/
 /** What stands there alone is one: `Lamp`. In `Sofa for Petra Klein` somebody is named. */
 const SAYS_WHAT_IT_IS = /^(?:description|beschreibung|bezeichnung|designation|descripcion|descrizione|omschrijving)$/
-const isMeaning = (kind: ReplacedKind): boolean => (CONTENT_MEANINGS as readonly ReplacedKind[]).includes(kind)
+const isMeaning = (kind: ValueAt['kind']): boolean => (CONTENT_MEANINGS as readonly ValueAt['kind'][]).includes(kind)
 const isThingAlone = (fields: readonly string[], text: string): boolean => /^\s*[\p{L}\p{M}-]+\s*$/u.test(text) && SAYS_WHAT_IT_IS.test(wordsOfField(fields.at(-1) ?? '').at(-1) ?? '')
 const isNameOfThing = (fields: readonly string[]): boolean => fields.some((field) => wordsOfField(field).some((word) => THING.test(word)))
 const isFamilyName = (fields: readonly string[]): boolean => /(?:last|family|sur|second|nach|familien|zu)[ _-]?name|^nom(?:_de_famille)?$|^apellidos?$|^cognome$|^achternaam$/i.test(fields.at(-1) ?? '')
@@ -230,6 +230,7 @@ export class CaseReplacer {
       const places: Place[] = []
       for (const { kind, sign, start, end, read } of found[at++]!) {
         // the sign of a value that the case hid: nobody here knows what it was, and nobody has to
+        if (isOpened(kind)) continue
         if (checked.values.has(sign) && kind !== 'secret' && (this.options.isInPackage(read) || isMadeUp(read))) continue
         places.push({ start, end, piece: this.asWritten(this.piece(kind, read, isNumber && start === 0 && end === real.length), real.slice(start, end)) })
       }

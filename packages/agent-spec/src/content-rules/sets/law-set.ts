@@ -29,6 +29,8 @@ export const PROOFS = {
   decisions: ['rule.decided'],
   /** Runs, agents and areas that somebody stopped. */
   stops: ['run.stopped', 'stop.set'],
+  /** A class of information, such as PROTECTED, that a case got, and each question about a lower one that somebody has decided. */
+  classes: ['case.classed', 'case.class_decided'],
   /** Texts in which the content checks found something. */
   texts: ['content.checked'],
   /** An action of which nobody knew whether it had happened, one that was looked for so that it is not sent twice, and work that was tried again. */
@@ -59,10 +61,10 @@ export const SIGN_IN = 'person.signed_in'
 /** What a Runtime counts for a kind of proof. */
 export const typesOfProof = (kind: ProofId): readonly string[] => (kind === 'sign_ins' ? [SIGN_IN] : PROOFS[kind])
 /** What stands in the record of a run, and goes with it when the time of the record is over. The others stay. */
-export const GONE_WITH_RUNS: ReadonlySet<ProofId> = new Set<ProofId>(['runs', 'approvals', 'answers', 'decisions', 'stops', 'texts', 'faults'])
+export const GONE_WITH_RUNS: ReadonlySet<ProofId> = new Set<ProofId>(['runs', 'approvals', 'answers', 'decisions', 'stops', 'classes', 'texts', 'faults'])
 export const PROOF_IDS = Object.keys(PROOFS) as ProofId[]
 /** By these the runs of an area are found (`proof` of `runs.list`): whoever reads that something was found in 12 texts goes on to their cases. */
-export const PROOFS_OF_RUNS = ['texts', 'approvals', 'answers', 'decisions', 'stops', 'faults'] as const satisfies readonly ProofId[]
+export const PROOFS_OF_RUNS = ['texts', 'approvals', 'answers', 'decisions', 'stops', 'classes', 'faults'] as const satisfies readonly ProofId[]
 export type ProofOfRuns = (typeof PROOFS_OF_RUNS)[number]
 
 /**

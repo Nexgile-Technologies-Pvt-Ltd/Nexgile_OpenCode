@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import ClassVar, Literal
+from typing import ClassVar, Literal, TypeAlias
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.computing import Workbench
@@ -166,6 +166,32 @@ def every_sentence(
     """
     used = Used()
     return AnswerSources(written(every_sentence=True, least=maybe_amount(least), below=below, model=used.id(model)), tuple(used.parts))
+
+
+ListForm: TypeAlias = Literal["json", "table", "itself"]
+"""``json``: with the names of the fields at every entry. ``table``: a short form with the names once. ``itself``: the short form where it is shorter."""
+
+
+@dataclass(frozen=True, slots=True)
+class ShortLists:
+    value: Mapping[str, Json]
+
+
+def short_lists(
+    everywhere: ListForm | None = None,
+    *,
+    input: ListForm | None = None,
+    tools: ListForm | None = None,
+    knowledge: ListForm | None = None,
+    answer: ListForm | None = None,
+) -> ShortLists:
+    """How lists stand in what the model reads and writes: ``lists=short_lists("itself", tools="json", answer="table")``.
+
+    ``itself`` takes the short form for lists of similar objects with more than ten entries, and only when it is shorter. ``input`` is what a step
+    gives to the agent, ``tools`` what its tools and helpers answer, and ``knowledge`` the objects and rules of the package that it is told about.
+    For its own ``answer``, ``table`` asks the model for the short form, ``itself`` lets it choose, and ``json`` takes nothing but JSON.
+    """
+    return ShortLists(written(as_=everywhere, input=input, tools=tools, knowledge=knowledge, answer=answer))
 
 
 def sources_of(sources: AnswerSources | bool | None) -> AnswerSources | None:
@@ -382,6 +408,7 @@ def agent(
     write_files: WriteFiles | None = None,
     input: Fields | None = None,
     output: Fields,
+    lists: ShortLists | ListForm | None = None,
     sources: AnswerSources | bool | None = None,
     chat: Chat | None = None,
     team: Team | None = None,
@@ -416,6 +443,7 @@ def agent(
     Each model of the agent and of its helpers has the ``model_labels``, such as "eu": one without them never answers for it. ``temperature`` ("0" to
     "2") and ``top_p`` ("0" to "1") say how different the answers may be, as far as the area lets an agent go; choose one of the two.
     With ``sources``, every sentence of the answer rests on what the agent has read: ``every_sentence(least="0.8", below="person")``.
+    With ``lists``, long lists stand in what the model reads with the names of their fields once: ``"itself"``, or ``short_lists(tools="itself")``.
     ``skills`` are read by the model when it needs them. The whole text of those in ``always_read`` stands in the instructions at every call, in this
     order, before everything else that the agent is told.
     ``prompts`` are prompts of MCP servers that belong to the instructions: a read with ``call.prompt``, or ``prompt(read, values)``.
@@ -433,7 +461,8 @@ def agent(
         always_read=None if always_read is None else [used.id(one) for one in always_read], memory=None if memory is None else memory.value,
         calculate=None if calculate is None else calculate.value, workbench=None if workbench is None else workbench.value,
         write_files=None if write_files is None else write_files.value,
-        input=maybe_shape(input), output=shape_of(output), sources=None if held is None else held.value, chat=None if chat is None else chat.value,
+        input=maybe_shape(input), output=shape_of(output),
+        lists=None if lists is None else (short_lists(lists) if isinstance(lists, str) else lists).value, sources=None if held is None else held.value, chat=None if chat is None else chat.value,
         team=None if team is None else team.value, open_to=open_to, budget=written(money=money_fields(budget), tokens=budget_tokens),
         sign_of_life=None if sign_of_life is None else written(question=sign_of_life), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,
         max_tool_calls=max_tool_calls, timeout=maybe_duration(timeout),

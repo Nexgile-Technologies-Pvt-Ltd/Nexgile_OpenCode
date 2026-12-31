@@ -48,7 +48,7 @@ A turn of a talk has four places at which something can go wrong. Ask at each of
 | `prompt` | Before the model reads it | `text`, or `messages` with the whole talk (at most 200) | Everything that holds for what a person sends and for what goes to a model. A message with the role `tool` is judged like something from outside |
 | `tool_call` | The model wants to call a tool, and it has not been called | `tool: { name, values }` | The [rules for tools](#rules-for-tools), and what holds for a value that leaves. The signs in the values become the true ones |
 | `tool_answer` | The tool has answered, and the model has not read it | `tool: { name, answer }`, or `text` | Hidden orders and personal data, as for everything that comes from outside |
-| `reply` | Before a person reads it | `text` | What the model may not say. The signs become the true values again |
+| `reply` | Before a person reads it | `text`, and `"restore": true` | What the model may not say. With `restore`, the signs become the true values again. The libraries send it by themselves |
 
 `answer` and `values` can be any JSON: it comes back in the same form, with only the texts changed that had to be.
 
@@ -92,7 +92,7 @@ in no settings file. The page writes it for you, or as text:
   "title": "Shop chat",
   "rules": {
     "data": [{ "kinds": ["name", "email", "iban"], "then": "hide" }],
-    "orders": "refuse",
+    "orders_wait": true,
     "only_topics": { "topics": [{ "name": "Orders and parcels", "about": "Where a parcel is, and what was ordered." }] }
   },
   "tools": [
@@ -136,6 +136,7 @@ A rule names a tool, a value in the call, and what makes it hold:
 | `reason` | The words of the question to a person. Without it the Runtime says which value holds, in English or German |
 
 One of the conditions stands in a rule. A rule without any holds each call of this tool: `{ "tool": "delete*", "then": "refuse" }`.
+A value that is missing, `null` or empty is compared with nothing: where a tool takes the whole invoice when no amount is given, hold each call of it.
 
 The values are judged **with the true values in them**, not with the signs. So a rule for an IBAN works also when the model has only seen `[iban 1 kfzqt]`.
 
@@ -160,7 +161,9 @@ Where the values are is a choice of the policy, `map.kept`:
 
 A map belongs to the key that has made it. Another key, also one of the same area, gets the answer 404, the same as for a map that has never been there. **Passwords and keys are never kept**: they stay a sign for ever. A model that writes a sign a little differently, such as `[Iban 1]` without the letters, is understood where only one value can be meant.
 
-To put values back without a check, for a text that was looked at already, there is `POST /api/v1/areas/{area}/guard/restore` with `text` or `value`. A sign that stands for nothing is named in `notPutBack` and stays as it is. A number
+In a `tool_call` the true values stand again by themselves, and in a `reply` with `"restore": true`. Without it the signs stay in the text, for a program that puts the values back at the very end.
+
+To put values back without a check, for a text that was looked at already, there is `POST /api/v1/areas/{area}/guard/restore` with `policies` and with `text` or `value`. A sign that stands for nothing is named in `notPutBack` and stays as it is. A number
 comes back the way that it is written without spaces.
 
 ## A reply that is still being written

@@ -14,7 +14,7 @@ import { route } from '../http/routes.ts'
 import { savedAs } from '../inbox/given-file.ts'
 import { measuredTable, questionTable, readQuestionTable, TABLE_LANGUAGES } from '../knowledge/question-table.ts'
 import { searchOfRun } from '../runs/search-of-run.ts'
-import { asked, at, BasePath, type Context, DocumentName, feature, limit, Maker, makersIn, named, ONE, Searching, VersionNumber, who } from './knowledge-bases.ts'
+import { AgeInWords, asked, at, BasePath, type Context, DocumentName, feature, inWords, limit, Maker, makersIn, named, ONE, Searching, VersionNumber, who } from './knowledge-bases.ts'
 import { RunPath } from './runs.ts'
 
 const LARGEST_TABLE = 5 * 1024 * 1024
@@ -496,6 +496,7 @@ export const knowledgeQuestionRoutes = [
       /** What the read of the package says itself. Null: as the settings of the base say it. */
       by: Searching.shape.by.nullable(),
       limit: z.int().nullable(),
+      age: AgeInWords.nullable(),
       where: Searching.shape.where,
       /** Conditions that hang on a field of the case, by the names of the fields of the documents. The record does not say which values they had. */
       whereOfCase: z.array(z.object({ field: z.string(), case: z.string() })),
@@ -505,6 +506,9 @@ export const knowledgeQuestionRoutes = [
       at: Time,
     }),
     errors: ['conflict'],
-    handle: ({ runtime, area, caller, params: { run, receipt } }) => searchOfRun(runtime, area, caller, run, receipt),
+    async handle({ runtime, area, caller, params: { run, receipt } }) {
+      const { age, ...found } = await searchOfRun(runtime, area, caller, run, receipt)
+      return { ...found, age: age && inWords(age) }
+    },
   }),
 ]

@@ -1,4 +1,5 @@
 import { searchItems } from '@nexgile/shared/search'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { NodeViewWrapper, NodeViewContent, ReactNodeViewRenderer } from '@tiptap/react'
@@ -62,7 +63,7 @@ function buildLanguageOptions(): CodeLanguageOption[] {
   const prioritized = PRIORITY_LANGUAGES.filter((lang) => allSupported.includes(lang))
   const remaining = allSupported
     .filter((lang) => !PRIORITY_LANGUAGES.includes(lang))
-    .sort((a, b) => a.localeCompare(b))
+    .sort((a, b) => a.localeCompare(b, shownLocale()))
 
   const ordered = [...prioritized, ...remaining]
 

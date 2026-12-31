@@ -80,6 +80,10 @@ function shown(hunks: readonly Hunk[], max: number): { text: string; isCut: bool
 
 const plain = (hunks: readonly Hunk[]): string => hunks.flatMap((h) => h.lines.map((l) => l.text)).join('\n')
 
+/** The change as a model may have it: of a file that a rule of the organisation keeps from models (CTL-13) it hears the name alone. */
+export const forModel = <C extends Change>(files: readonly C[], isKept: (path: string) => boolean): C[] =>
+  files.map((file) => (isKept(file.path) || (file.previousPath !== null && file.previousPath !== undefined && isKept(file.previousPath)) ? { ...file, patch: null } : file))
+
 /** Null: there is nothing in it that a model could explain. */
 export function questionOf(about: AboutRequest, files: readonly Change[], groups: readonly ChangeGroup[], limits: Partial<ChangeLimits> = {}): ExplainQuestion | null {
   const { text, shown, ...more } = changeText(about, files, groups, limits)

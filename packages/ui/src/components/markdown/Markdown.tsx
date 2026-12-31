@@ -17,6 +17,7 @@ import { MarkdownMermaidBlock } from './LazyMarkdownMermaidBlock'
 import { isInlineVisualKind } from '@nexgile/shared/artifact-types/inline-visual'
 import { MarkdownInlineVisualBlock } from './MarkdownInlineVisualBlock'
 import { MarkdownDataAnswerBlock } from './MarkdownDataAnswerBlock'
+import { MarkdownDataPageBlock } from './MarkdownDataPageBlock'
 import { MarkdownDatatableBlock } from './MarkdownDatatableBlock'
 import { MarkdownSpreadsheetBlock } from './MarkdownSpreadsheetBlock'
 import { MarkdownHtmlBlock } from './MarkdownHtmlBlock'
@@ -36,6 +37,8 @@ import remarkLineBreaks from './remarkLineBreaks'
 import remarkPlaceholderTags from './remarkPlaceholderTags'
 import remarkSpecTaskMarkers, { SPEC_TASK_TAG_ATTRIBUTE, SPEC_TASK_TAG_ELEMENT } from './remarkSpecTaskMarkers'
 import { SpecTaskTag, isSpecTaskTagKind } from './SpecTaskTag'
+import remarkHiddenSigns, { HIDDEN_SIGN_ELEMENT, HIDDEN_SIGN_KIND, HIDDEN_SIGN_NUMBER } from './remarkHiddenSigns'
+import { HiddenSign } from './HiddenSign'
 import { TaskBox } from './TaskBox'
 import { WideTable } from './WideTable'
 import { CollapsibleSection } from './CollapsibleSection'
@@ -335,6 +338,8 @@ function createComponents(
       const kind = props[SPEC_TASK_TAG_ATTRIBUTE]
       return isSpecTaskTagKind(kind) ? <SpecTaskTag kind={kind} /> : null
     },
+    // A value that a rule keeps from models (remarkHiddenSigns)
+    [HIDDEN_SIGN_ELEMENT]: (props: Record<string, unknown>) => <HiddenSign kind={String(props[HIDDEN_SIGN_KIND])} number={String(props[HIDDEN_SIGN_NUMBER])} />,
   } as Partial<Components>
 
   // Terminal mode: minimal formatting
@@ -390,6 +395,10 @@ function createComponents(
           // The card of an answer to a question about data (WIS-5)
           if (match?.[1] === 'data-answer') {
             return wrapBlock('data-answer', code, <MarkdownDataAnswerBlock code={code} className="my-2" />, props.node?.position)
+          }
+          // A page with such an answer that somebody kept (WIS-5)
+          if (match?.[1] === 'data-page') {
+            return wrapBlock('data-page', code, <MarkdownDataPageBlock code={code} className="my-2" />, props.node?.position)
           }
           // Spreadsheet code blocks → Excel-style grid
           if (match?.[1] === 'spreadsheet') {
@@ -540,6 +549,10 @@ function createComponents(
         // The card of an answer to a question about data (WIS-5)
         if (match?.[1] === 'data-answer') {
           return wrapBlock('data-answer', code, <MarkdownDataAnswerBlock code={code} className="my-2" />, props.node?.position)
+        }
+        // A page with such an answer that somebody kept (WIS-5)
+        if (match?.[1] === 'data-page') {
+          return wrapBlock('data-page', code, <MarkdownDataPageBlock code={code} className="my-2" />, props.node?.position)
         }
         // Spreadsheet code blocks → Excel-style grid
         if (match?.[1] === 'spreadsheet') {
@@ -745,7 +758,7 @@ export function Markdown({
         MARKDOWN_MATH_OPTIONS
       ]
       // Chinese, Japanese and Korean put no space around bold words: without the plugin `**注意：**每人` keeps its stars
-      const plugins: PluggableList = [remarkGfm, remarkCjkFriendly, remarkSpecTaskMarkers, mathPlugin, remarkPlaceholderTags]
+      const plugins: PluggableList = [remarkGfm, remarkCjkFriendly, remarkSpecTaskMarkers, mathPlugin, remarkPlaceholderTags, remarkHiddenSigns]
       if (headingIdPrefix !== undefined) plugins.push([remarkHeadingIds, { prefix: headingIdPrefix }])
       if (collapsible) plugins.push(remarkCollapsibleSections)
       if (lineBreaks) plugins.push(remarkLineBreaks)

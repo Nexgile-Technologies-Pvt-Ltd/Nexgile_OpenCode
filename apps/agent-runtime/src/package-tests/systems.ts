@@ -42,8 +42,8 @@ const placeOf = ({ test: { worlds, system } }: Named): string => `${worlds} ${sy
  */
 export const isShared = ({ name, kind, test }: ConnectionSettings, acts: (connection: string) => boolean): boolean => test === true && kind !== 'sql' && (kind !== 'worker' || acts(name))
 
-/** `acts`: whether the package has an action of this connection. `shelves`: the documents of this test, by the names of their connections. `bases`: the connections to knowledge bases. */
-export async function openSystems(connections: readonly ConnectionSettings[], start: Readonly<Record<string, Json>>, fetch: Fetch, acts: (connection: string) => boolean, shelves: ReadonlyMap<string, Shelf>, bases: readonly string[] = []): Promise<OpenSystems> {
+/** `lent`: accounts of the area at systems that all tests share, by the names of the connections. `acts`: whether the package has an action of this connection. `shelves`: the documents of this test, by the names of their connections. `bases`: the connections to knowledge bases. */
+export async function openSystems(connections: readonly ConnectionSettings[], start: Readonly<Record<string, Json>>, fetch: Fetch, acts: (connection: string) => boolean, shelves: ReadonlyMap<string, Shelf>, bases: readonly string[] = [], lent: ReadonlyMap<string, GivenAccount> = new Map()): Promise<OpenSystems> {
   const shared = connections.filter(({ test }) => test === true)
   const made = connections.filter((one): one is Named => typeof one.test === 'object')
   for (const name of Object.keys(start)) {
@@ -70,9 +70,9 @@ export async function openSystems(connections: readonly ConnectionSettings[], st
   }
   const ownAccounts = async (): Promise<Map<string, GivenAccount>> => {
     const own = connections.filter(({ settings }) => areaSignInOf(settings))
-    const alone = own.find(({ name }) => !behind.has(name))
+    const alone = own.find(({ name }) => !behind.has(name) && !lent.has(name))
     if (alone) throw new CannotTest('no_accounts', `At "${alone.name}", an administrator of the area agrees to an account on a page, and there is none in a test. Only a system that is made for each test can give one: "test: { worlds, system, account }".`)
-    return new Map(await Promise.all(own.map(async (one) => [one.name, await behind.get(one.name)!.account(one as Named, (one as Named).test.account!)] as const)))
+    return new Map(await Promise.all(own.map(async (one) => [one.name, behind.has(one.name) ? await behind.get(one.name)!.account(one as Named, (one as Named).test.account!) : lent.get(one.name)!] as const)))
   }
   const close = async (): Promise<void> => {
     for (const shelf of shelves.values()) shelf.close()

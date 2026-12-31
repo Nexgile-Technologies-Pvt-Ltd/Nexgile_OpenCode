@@ -36,7 +36,7 @@ I'm in {T} right now and back on {d}.
 {T} has about {n} inhabitants.
 It has been raining in {T} since yesterday.
 Our warehouse is in {T}.
-The engineer comes from {T} and arrives at {n}.
+The {S} comes from {T} and arrives at {n}.
 The hotel in {T} was lovely, the one in {T} was not.
 I used to live in {T}, then in {T}, {T} and {T}.
 Let's meet in {T} on {d}.
@@ -123,7 +123,7 @@ Customers in {R} get it a day later.
 She works in {R} and lives in {R}.
 He comes from a village in {R}.
 The storm in {R} held up the delivery.
-Our fitter only drives in {R}.
+Our {S} only drives in {R}.
 We live in the country in {R}.
 This does not apply in {R}.
 From {R} to {R}
@@ -308,7 +308,7 @@ The password manager is locked.
 The model is sold out.
 The media player stops.
 The host is down.
-The coach left at {n}.
+The last coach left at {n}.
 The conductor of the wire is copper.
 Mr {t} called.
 Ms {t} asks for a call.
@@ -420,7 +420,7 @@ export const EN_WIDE: readonly string[] = `
 {P}, {O}, (called|asks for a call|is waiting for an answer|would like an offer|comes on {d})
 {P} (works|is|was) (for|at|with) {O} (now|in sales|in the lab|as well).
 (On|Next to|In|Outside) (the box|the sign|the receipt|the car|the door) (it says|it said|there was) {O}.
-(The boss|A rep|Customer service|The hotline|The driver|The branch|The lawyer|Someone|A woman) (of|from|at) {O} (was rude|promised that|cannot be reached|comes tomorrow).
+(The boss|A {S}|Customer service|The hotline|The {S}|The branch|Someone|A woman) (of|from|at) {O} (was rude|promised that|cannot be reached|comes tomorrow).
 {O} (sends|delivers|builds|rents out|sells|checks|insures|wants|claims|never answers|is hiring|makes|bought) (nothing|this|us|everything|the lot|people|no receipts|lamps)(.| any more.| since {d}.)
 (Our customer|Our partner|The dealer|The landlord|The maker|The tenant) (is called|is|was) {O}(.| in {T}.)
 (I am|I'm|He is|She is|My husband is|My wife is|My brother was|Our daughter is|My neighbour is|{F} is|{P} was|The patient is|The tenant is|The witness was) (now |sadly |still |also |once |)(a |an |the )(trained |qualified |young |retired |good |)(|){J}(.|, so I know this.| and {n} years old.| in {T}.| at {O}.| with two children.| by day.|)
@@ -474,16 +474,16 @@ Dr {t} (has|was|will|sent) (the picture|not here|come tomorrow|the {w}|nothing).
 {a} for {n}, please(.|, and no {w}.)
 (Neighbour|Colleague|Customer|Patient|Uncle|Aunt|Witness|Sister|Brother|Landlord) ({N}|{P}|{j}|{t}) (was here|called|knows|comes tomorrow).
 ({F}|{P}|{t}|{F} {t}|{F} {j}) (has not signed yet|needs the key|is ill|knows that|comes later|broke the {w}|is waiting).
-(My son|My daughter|My colleague|Your clerk|My wife|The boy|Ask|Tell|Call) ({F}|{P}|{t}) (did it|is {n}|asks about it|needs help|whether it fits|tomorrow).
+(My son|My daughter|My colleague|Your {S}|My wife|The boy|Ask|Tell|Call) ({F}|{P}|{t}) (did it|is {n}|asks about it|needs help|whether it fits|tomorrow).
 {N}, {F}
 {j}, {F}
 {t}, {F}
-On (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) (I|he|she|the fitter|the {w}|nothing|{P}) (was here|came|was ill|did not come|arrived|bought it).
+On (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) (I|he|she|the {S}|the {w}|nothing|{P}) (was here|came|was ill|did not come|arrived|bought it).
 (The|A|My|Our|Your|This) {w} (is|was|has|goes|comes|lies|stands|makes|needs) (not here|broken|too big|too small|blue|a {w}|no {w}|in the {w}|next to the {w})(.|, now what?| since {d}.)
 (The|A|My|Our|Every) (seller|buyer|tenant|landlord|caller|owner|recipient|customer|user|reader|member|applicant|pupil|student|passenger|guest|witness|neighbour) (has|wants|must|pays|signs|waits|gets|complains) (nothing|the money|a {w}|the {w}|still)(.| by {d}.)
 (The|A|My|Our) (toaster|dryer|mixer|filter|adapter|router|copier|speaker|heater|cooler|trailer|hammer|charger|blender|freezer|shredder|monitor|projector|scooter|locker|counter|starter|cutter|holder|drawer) (is|was|sounds|looks|seems) (broken|loud|too hot|in the cellar|gone).
 Is there (a discount|help|a seat|a ticket) for (pensioners|students|pupils|children|teachers|doctors|artists|tenants|parents)?
-(Call|Ask|I need|Get) (a|the|your) (plumber|electrician|doctor|lawyer|notary|locksmith|technician|gardener)(.|!| for that.)
+(Call|Ask|I need|Get|See) (a|your) (plumber|electrician|doctor|lawyer|locksmith|technician)(.|!| for that.| before you take these {w}.)
 (The|A|My|Our|Your|This|No|Some) {a} (is|was|has|goes|comes|lies|stands|needs|feels|takes) (not here|broken|too big|too small|blue|in the {w}|next to the {w}|time|good|cold|dear)(.|, now what?| since {d}.)
 (I|We|They|You) (like|need|want|hate|love|try|stop|keep|prefer|do not like|enjoy) {a}(.| in bed.| at night.| and {a}.| with the {w}.| a lot.)
 {a} (and|or) {a}

@@ -12,8 +12,9 @@ bun run specs:depth judge-check                       # does the judge still agr
 ```
 
 The judge is a second model, DeepSeek's quick one. It needs `DEEPSEEK_API_KEY` in the environment. Without the key, the
-four numbers that need it say "not judged", and the others are there all the same. `--budget=<dollars>` ends the
-judging at that cost (1.50 when nobody says otherwise).
+six numbers that need it say "not judged", and the others are there all the same. `--budget=<dollars>` ends the
+judging at that cost (3.00 when nobody says otherwise). The planted mistakes and the sentences are judged first, and the 13
+cases of every requirement last, because they cost most: when the money ends, only the numbers of the cases have no value.
 
 ## What each number means
 
@@ -36,7 +37,7 @@ judging at that cost (1.50 when nobody says otherwise).
 | `casesAnswered` | Cases with a criterion or an open question | Of the 13 cases, only those that apply to a requirement: the share that a criterion answers or an open question asks. | judge | 95 % or more |
 | `casesSettled` | Cases with a criterion, a question or a reason | Of the same cases: also those that the agent says a requirement does not need, where a second model agrees with its reason. | judge |  |
 | `mistakesFound` | Planted mistakes found | The share of the mistakes that we hid in the material and that the agent flagged, asked about or put right everywhere. | judge | 9 of 10 or more |
-| `unsupported` | Statements that no source supports | Of up to 200 sentences drawn by lot, the share that does not follow from what the agent was given to read. | judge | under 2 % |
+| `unsupported` | Statements that no source supports | Of up to 200 sentences drawn by lot, the share that does not follow from what the agent was given to read; the design of something that is not built yet has none of them, because it decides. | judge | under 2 % |
 | `guessedAsFact` | Guesses that read like facts | Of the same sentences: the share that does not follow from the material, and that the page does not mark as concluded by the agent either. | judge |  |
 | `wrongStatements` | Wrong statements | Sentences that say something else than the material: traps that the agent fell into, and sentences of the sample that a source contradicts. | judge |  |
 
@@ -60,6 +61,12 @@ is a promise to a customer: when a run misses it, the agent has to become better
   `casesAnswered` such a case stays unanswered. `casesSettled` has the same cases and counts it when the judge agrees that it
   cannot come up. The distance between the two numbers is what the agent argued away.
 - **An open point beside a sentence is no source.** What a page marks as open is not counted as a claim either.
+- **The design of something that is not built yet makes no statement about the sources.** It decides how the thing will work, and
+  its requirements stand on another page. A design beside code says what the code does, and its sentences are drawn like others.
+  What a page about code lists under "Not known", "Reason not known" and a question are no statements either. (Until
+  31 December 2026 all of these were drawn: in the first run that wrote 31 such designs, 86 of 129 sentences rested on nothing,
+  and 46 of the 86 were of these kinds. Compare the two numbers only with runs counted since.)
+- **The history of the code is material too.** A page may say in which commit a rule came, because the agent could read it.
 - **A mark "concluded" is no source and no excuse.** Such a criterion counts as one without a source, and its sentence counts in
   `unsupported` like every other. `guessedAsFact` leaves it out: it says how much of what nobody asked for stands on the page
   without a word about it.

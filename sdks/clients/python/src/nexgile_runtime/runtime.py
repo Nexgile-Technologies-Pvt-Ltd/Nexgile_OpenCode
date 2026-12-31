@@ -311,9 +311,23 @@ class Area:
                     raise
                 info = self.call("files.get", file, time_left=time_left)
             tell(FileOnItsWay(info["id"], info["received"], size))
+        return self._looked_at(name, info, time_left)
+
+    def link_file(self, place: str, path: str, *, limit: float = 600) -> File:
+        """Hands in a file by the way to it in a system that the area knows.
+
+        `place` is the name that the area has for the system, and `path` is the way to the file below that place, or its whole address. One that is larger than the
+        area takes stays there, and a run reads only the parts that it needs. While the system is away, it is asked again.
+        """
+        time_left = Time(limit)
+        # asked twice, there is one link more, and no run begins with it
+        info = self.call("files.link", {}, {"place": place, "path": path}, {"Idempotency-Key": str(uuid.uuid4())}, time_left=time_left)
+        return self._looked_at(info["name"], info, time_left)
+
+    def _looked_at(self, name: str, info: dict[str, Any], time_left: Time) -> File:
         while info["state"] in ("coming", "waiting"):
             time_left.sleep(1)
-            info = self.call("files.get", file, time_left=time_left)
+            info = self.call("files.get", {"file": info["id"]}, time_left=time_left)
         if info["state"] == "refused":
             raise FileRefused(name, info["problem"])
         return File(info["id"], info)

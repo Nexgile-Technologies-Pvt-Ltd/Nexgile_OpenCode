@@ -449,6 +449,12 @@ test.describe('on a phone', () => {
     await clientOf(team, team.people[EDITOR]!).call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: catalogue.id }, body: { anchor: { type: 'document' }, body: 'Does this hold for companies too?' } })
     await reloadShown(page, team, row(page, 'catalogue').locator('[data-unread-mark="1"]'))
     expect(await lines()).toEqual(['Catalogue', 1])
+    // nor does the smallest phone break it: there the depth stands below the name
+    await page.setViewportSize({ width: 320, height: 844 })
+    await expect.poll(lines).toEqual(['Catalogue', 1])
+    const [name, below] = [(await row(page, 'catalogue').locator('.in-depth-name').boundingBox())!, (await depth(page, 'catalogue').boundingBox())!]
+    expect(below.y).toBeGreaterThanOrEqual(name.y + name.height - 1)
+    await page.setViewportSize({ width: 390, height: 844 })
     await expectNoSeriousViolations(page)
     await row(page, 'basket').locator('[data-feature-details]').tap()
     await expect(details(page)).toContainText('9 requirements, 61 criteria')

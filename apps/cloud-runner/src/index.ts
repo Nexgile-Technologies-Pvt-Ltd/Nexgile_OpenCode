@@ -55,6 +55,7 @@ import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
+import { workstreamGoals } from './workstream-goals.ts'
 import { createTaskStarts, taskLimitNotifier, taskLimitsSetNotifier, taskRunNotifier } from './task-starts.ts'
 import { outsideThreadNotifier, START_OUTSIDE_FEATURE } from './outside-thread-events.ts'
 import { workItemStepsNotifier, workItemThreadNotifier, workItemTriedNotifier } from './work-item-events.ts'
@@ -74,6 +75,7 @@ import { installCrashHandlers } from './telemetry/crash.ts'
 import { channelGroups, MetricsRegistry, metricsRegistry, registerProcessMetrics, setMetricsRegistry, THREAD_STATE_LABELS } from './telemetry/metrics.ts'
 import { usedChannelsInstrument } from './telemetry/used-channels.ts'
 import { endpointHost, readOperatorOtelConfig, rpcInstrument, spanFromLogEvent, startOperatorTelemetry, type OperatorTelemetry } from './telemetry/operator-otel.ts'
+import { typistOf } from '@nexgile/server-core/services/code-completion/agent-name'
 import { type MeteredSpending, sideSessionId, TEST_KILL_POINTS, UsageMeter, type UsageMeterOptions, type TestKillPoint } from './telemetry/usage.ts'
 import { TurnLedger } from './telemetry/turn-ledger.ts'
 import { registerCredentialValues } from './telemetry/credential-values.ts'
@@ -544,7 +546,7 @@ const [
   { ensureEngineWorkspace },
   { installRunnerCredentials },
   { setExtraCommandEnv, setPlainCommandEnv },
-  { CLAUDE_AUTH_ENV_KEYS },
+  { CLAUDE_AUTH_ENV_KEYS, isThreadSession },
   { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, setHostFolderTrustRule, setHostTrustableRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
   { startHeartbeat },
@@ -561,6 +563,7 @@ const [
   { createRunnerTerminals, exportTerminalMetrics, SHELL_INPUT_KEEPS_BUSY_MS },
   { PtyHostClient },
   { createRunnerEditorServices, exportEditorMetrics, EDITOR_LIMITS, PAUSED_SWEEP_MS },
+  { createRunnerCodeCompletion },
   { getWorkspaceByNameOrId, getWorkspaces, getLlmConnection, getLlmConnections, getDefaultLlmConnection, isPiProvider },
   { resolveNexgileProjectRoot },
   threadsBackground,
@@ -578,18 +581,25 @@ const [
   { createRunnerWebReader },
   { createSpecsConnection, turnPersonsStore },
   { startPersonGit },
+  { startPublicCodeCheck },
   { createPersonSources },
   { createWorkspacePeople, STALE_MS },
-  { personRefusal, setPersonRights },
+  { personRefusal, setPersonRights, stillMay },
   { createRepositoryWiki },
   { createDatabases },
   { EnvironmentBuilds },
   { MovedFolders, RunnerChatMoves },
+  { RunnerPublications },
+  { WorkTeller },
+  { followWork, workOfProcess },
+  { createSharedChats, sharedChatsOfProcess },
   { generateSessionId },
   { isSourceUsable, loadWorkspaceSources },
   { bringGuest, createHome },
   { WorkspaceRules },
+  { createAsks, createMessageRules },
   { setRulesOfSessions },
+  { setAskAboutTexts, setMessageRules },
   { JwksCache },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
@@ -621,6 +631,7 @@ const [
   import('./terminal.ts'),
   import('./terminal/pty-host-client.ts'),
   import('./editor-services.ts'),
+  import('./code-completion.ts'),
   import('@nexgile/shared/config'),
   import('@nexgile/shared/nexgile-project'),
   import('@nexgile/server-core/handlers/rpc/threads-background'),
@@ -638,6 +649,7 @@ const [
   import('./web-reader.ts'),
   import('./specs-connection.ts'),
   import('./person-git/start.ts'),
+  import('./public-code/index.ts'),
   import('./person-sources/start.ts'),
   import('./workspace-people.ts'),
   import('@nexgile/shared/agent/person-rights'),
@@ -645,11 +657,17 @@ const [
   import('./databases.ts'),
   import('./environment/channels.ts'),
   import('./chat-moves.ts'),
+  import('./publications.ts'),
+  import('./all-work.ts'),
+  import('@nexgile/server-core/all-work/of-process'),
+  import('./shared-chats/index.ts'),
   import('@nexgile/shared/sessions'),
   import('@nexgile/shared/sources'),
   import('./thread-machine.ts'),
   import('./rules/index.ts'),
+  import('./message-rules/index.ts'),
   import('@nexgile/shared/rule-sets/in-force'),
+  import('@nexgile/shared/message-rules'),
   import('./jwks.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
@@ -671,6 +689,7 @@ setPersonRights({
   mainBranches: () => session?.registration.workspace.repositories.map(repository => repository.defaultBranch) ?? [],
   approvals: neverApproves,
 })
+let keyProxy: import('./key-proxy/start.ts').RunnerKeyProxy | null = null // RUN-20, started below
 // CTL-6: the named sets of rules of the organisation, for each chat and thread by whom and what it works for. They hold before anything goes on here
 const rules = platformApi && session ? new WorkspaceRules({
   api: platformApi,
@@ -681,12 +700,29 @@ const rules = platformApi && session ? new WorkspaceRules({
   workspaceId: servedWorkspaceId,
   repositories: () => (github?.checkouts.connected() ?? session!.registration.workspace.repositories).map(repository => repository.cloneUrl),
   comesFrom: sessionId => browserSessions?.comesFrom(sessionId) ?? [],
+  looksAtMessages: () => keyProxy !== null,
   changed: async () => { await Promise.all([browserSessions?.rulesChanged(), threadsBackground.rulesChanged()]) },
 }) : null
 if (rules) {
   setRulesOfSessions(rules.ofSession, rules.ofWork)
   await rules.begin(session?.registration.rulesVersion)
 }
+// CTL-13: what is looked for in every text before a model gets it. Only the key proxy sees every request, so without it these rules do not hold, and the platform hears so
+const messageRules = rules ? createMessageRules({
+  configDir: cfg.configDir,
+  rulesOf: (sessionId, work = []) => rules.messagesOf(sessionId === null || !browserSessions ? null : [...browserSessions.comesFrom(sessionId), ...work]),
+  sessionOf: agent => {
+    const chats = browserSessions?.sessions
+    return chats?.has(agent) ? agent : sideSessionId(agent, chats?.keys() ?? []) ?? null
+  },
+  typistOf: agent => typistOf(agent) ?? null,
+  isBusy: sessionId => browserSessions?.sessions.get(sessionId)?.isProcessing ?? false,
+  personOf: sessionId => askersOf(sessionId)[0] ?? null,
+  ...(platformApi && session && { asks: createAsks({ api: timeoutMs => createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs }), token: session.token }) }),
+  emit: events => { enqueueRunnerEvents(events); eventsFlusher?.kick() },
+  log: (fields, level) => logEvent('message_rules', fields, level),
+}) : null
+setMessageRules(messageRules?.ofChat ?? null)
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
 const personGit = platformApi && session && github && !building
   ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: (id, who) => {
@@ -695,6 +731,10 @@ const personGit = platformApi && session && github && !building
       // a shell in which several people typed is no session: nobody knows whose command it is
       return people.refusal(asked.length === 0 && who !== 'idle' && who.kind === 'several' ? people.everybody() : asked, 'merge')
     } })
+  : null
+// SCN-7: new lines are compared with public code before there is a pull request, and at each new commit of one
+const publicCode = platformApi && session && github && !building
+  ? startPublicCodeCheck({ github, configDir: cfg.configDir, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, isThread: isThreadSession, timeScale: cfg.timeScale })
   : null
 // CTL-7: the sources that each person signs in to with their own account; a turn waits for its answers too
 const personSources = platformApi && session && !building
@@ -738,6 +778,41 @@ const chatMoves = platformApi && session && !building && !cfg.copyOf
     backoffMs: 1000 * cfg.timeScale,
   })
   : null
+// SHW-3: pages of creations that people publish. They are made in the workspace, never on the machine of a thread
+const publications = platformApi && session && !building && !cfg.copyOf
+  ? new RunnerPublications({
+    configDir: cfg.configDir,
+    workspace: () => (engineWorkspaceId ? getWorkspaceByNameOrId(engineWorkspaceId) ?? null : null),
+    diskFull: () => disk.state().full,
+    used: () => activity.touch('person_active'),
+  })
+  : null
+// CLI-8: the platform knows what the chats and threads of the workspace are now. The machine of a thread has none of its own
+let workHere: ReturnType<typeof workOfProcess> = null
+const workTeller = platformApi && session && !building && !cfg.copyOf
+  ? new WorkTeller({
+    api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 15_000, logs: 'failures' }),
+    token: session.token,
+    workspace: () => {
+      const workspace = engineWorkspaceId ? getWorkspaceByNameOrId(engineWorkspaceId) : null
+      return workspace ? { id: workspace.id, name: workspace.name, root: workspace.rootPath } : null
+    },
+    work: () => workHere,
+    timeScale: cfg.timeScale,
+  })
+  : null
+// SHW-4: the platform has a copy of each chat that is shared alone, and brings what its readers write
+let sharedChatsHere: ReturnType<typeof sharedChatsOfProcess> = null
+const sharedChats = platformApi && session && !building && !cfg.copyOf
+  ? createSharedChats({
+    configDir: cfg.configDir,
+    api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 20_000, logs: 'failures' }),
+    token: session.token,
+    workspace: () => (engineWorkspaceId ? getWorkspaceByNameOrId(engineWorkspaceId) ?? null : null),
+    chats: () => sharedChatsHere,
+    timeScale: cfg.timeScale,
+  })
+  : null
 // AUT-1: the platform knows the workspace's tasks, so that something from outside can start one (none without a platform)
 const taskStarts = platformApi && session && !cfg.copyOf
   ? createTaskStarts({
@@ -750,6 +825,8 @@ const taskStarts = platformApi && session && !cfg.copyOf
     timeScale: cfg.timeScale,
   })
   : null
+// AUT-7: goals that are a number begin, and stop, with their switch
+onEnabledFeaturesChanged(() => threadsBackground.goalsSwitched())
 const emitTaskEvents = (events: Parameters<typeof enqueueRunnerEvents>[0]): void => {
   if (events.length === 0) return
   enqueueRunnerEvents(events)
@@ -791,7 +868,6 @@ registerReadinessCheck('credentials', () => credentials.ready())
 // and the key proxy's loopback address; the proxy checks the token, the process and the destination, and puts the key
 // from the credential store in. On wherever every command is sandboxed (staging, production), and with
 // NEXGILE_KEY_PROXY=1 in development.
-let keyProxy: import('./key-proxy/start.ts').RunnerKeyProxy | null = null
 // CTL-1: budgets in money. Before each request to a model it is asked whether whoever the work is for may still spend, and what the answer used is counted
 let spending: import('./spending/spending.ts').Spending | null = null
 if (platformApi && session) {
@@ -861,15 +937,17 @@ if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
       httpHosts: cfg.devEndpointHosts,
       standIns: cfg.testProviderStandIns,
       ...(spending ? { spending: { isOn: spending.isOn, pass: spending.pass } } : {}),
+      ...(messageRules ? { look: { isOn: messageRules.isOn, pass: messageRules.look } } : {}),
       onOutcome: outcome => {
         incrementCounter('runner_key_proxy_requests_total', 1, { result: outcome.result })
         if (outcome.result === 'forwarded' || outcome.result === 'forwarded_anonymous') {
           if (outcome.addedMs !== undefined) metricsRegistry()?.observe('runner_key_proxy_added_seconds', undefined, outcome.addedMs / 1000)
+          if (outcome.lookedMs !== undefined && messageRules?.isOn()) metricsRegistry()?.observe('runner_message_rules_seconds', undefined, outcome.lookedMs / 1000)
           return
         }
         // Never the token, the key, a header, the path or a body: what was refused, and for which session
         const fields = { result: outcome.result, ...(outcome.sessionId ? { sessionId: outcome.sessionId } : {}), ...(outcome.status ? { status: outcome.status } : {}) }
-        logEvent('key_proxy.refused', fields, outcome.result === 'budget_ended' ? 'info' : outcome.result === 'upstream_error' || outcome.result === 'no_key' || outcome.result === 'credential_refused' ? 'warn' : 'error')
+        logEvent('key_proxy.refused', fields, outcome.result === 'budget_ended' || outcome.result === 'message_rules' ? 'info' : outcome.result === 'upstream_error' || outcome.result === 'no_key' || outcome.result === 'credential_refused' ? 'warn' : 'error')
       },
     })
   } catch (error) {
@@ -943,7 +1021,7 @@ if (environment) setPlainCommandEnv(() => environment.variables)
 const environmentBuilds = building && github && workspaceSecrets
   ? new EnvironmentBuilds({
     newDisk: volume?.firstStart ?? false,
-    host: buildHost(cfg, { github, secrets: () => workspaceSecrets.commandEnv(), diskUsed: () => disk.check().data.usedRatio, machine: () => machine }),
+    host: buildHost(cfg, { github, secrets: () => workspaceSecrets.commandEnv(), diskUsed: () => disk.check().data.usedRatio, machine: () => machine, services: () => sideServices }),
   })
   : null
 if (environmentBuilds) setExtraCommandEnv(() => environmentBuilds.secretEnv())
@@ -962,6 +1040,8 @@ let screen: import('./screen/screen.ts').WorkspaceScreen | null = null
 let offerComputerUse: typeof import('./screen/computer-use-host.ts').offerComputerUse
 // MCH-5: Docker in the workspace, and the system packages that were added to it
 let machine: import('./containers/index.ts').WorkspaceMachine | null = null
+// MCH-6: PostgreSQL, MySQL and Redis beside the workspace
+let sideServices: import('./side-services/service.ts').SideServices | null = null
 // SHW-6: the editors in the browser, one for each person who opens it
 let webEditors: import('./web-editor/editors.ts').WebEditors | null = null
 const refusedDevServers = refusalLog()
@@ -984,6 +1064,11 @@ if (sandboxForced) {
     { systemFolder },
     { prepareCard },
     { editorFolder },
+    { databasesInstalled, RUNNER_SERVICES_FOLDER, servicesDataFolder, servicesFiles },
+    { SideServices },
+    { scriptRunner },
+    { hasContainers, SIDE_SERVICES_FEATURE },
+    { setWorkspaceMachine },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
     import('@nexgile/shared/sandbox/command-launcher'),
@@ -1002,6 +1087,11 @@ if (sandboxForced) {
     import('./system/packages.ts'),
     import('./graphics.ts'),
     import('./web-editor/folder.ts'),
+    import('./side-services/folder.ts'),
+    import('./side-services/service.ts'),
+    import('./side-services/run-script.ts'),
+    import('@nexgile/shared/protocol'),
+    import('@nexgile/shared/agent/workspace-machine'),
   ])
   const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
   makeToolFolders(cfg.homeDir, folderFailed)
@@ -1025,6 +1115,7 @@ if (sandboxForced) {
     ...(ScreenServer.installed() ? { screenSocketDir: SCREEN_SOCKET_DIR } : {}),
     dockerFolder: dockerFiles(RUNNER_DOCKER_FOLDER).shared,
     systemFolder: systemFolder(cfg.dataDir),
+    servicesFolder: servicesFiles(RUNNER_SERVICES_FOLDER).shared,
   }
   if (platformApi && session && !building) {
     const { InnerSystems, innerSystemsFolder } = await import('./inner-systems/index.ts')
@@ -1032,6 +1123,7 @@ if (sandboxForced) {
     innerSystems = new InnerSystems({
       folder: paths.systemsFolder,
       dockerPorts: dockerFiles(RUNNER_DOCKER_FOLDER).ports,
+      services: paths.servicesFolder,
       system: paths.systemFolder,
       card: card?.devices,
       api: platformApi,
@@ -1067,7 +1159,7 @@ if (sandboxForced) {
   setCloudDenyList([
     ...cloudDenyList({ dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir }),
     { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
-    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
+    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir), RUNNER_SERVICES_FOLDER, servicesDataFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
     ...tokenFiles.map(path => ({ path, pathClass: 'run' as const, kind: 'file' as const })),
   ])
   // The home folder is the workspace's, not a person's: reading it, or writing where a build keeps its files, asks nothing
@@ -1080,6 +1172,7 @@ if (sandboxForced) {
   const backend = await getSandboxBackend()
   logEvent('runner.sandbox', { backend: backend.kind ?? null, ...(backend.kind ? {} : { reason: backend.reason, effect: 'every command fails until the host allows user namespaces' }) }, backend.kind ? 'info' : 'error')
   registerReadinessCheck('sandbox', () => backend.kind === 'bwrap')
+  if (platformApi) keepEnabledFeaturesIn(join(cfg.configDir, 'enabled-features.json'))
   if (paths.screenSocketDir && backend.kind === 'bwrap') {
     const workspaceScreen = new WorkspaceScreen({
       launch: launcher.launch, memoryMb: cgroupLimitMb() ?? totalmem() / 1024 / 1024, timeScale: cfg.timeScale,
@@ -1090,7 +1183,6 @@ if (sandboxForced) {
     ;({ offerComputerUse } = await import('./screen/computer-use-host.ts'))
     // In every command's sandbox from the first on, with a socket in it once the screen is offered
     mkdirSync(paths.screenSocketDir, { recursive: true, mode: 0o755 })
-    if (platformApi) keepEnabledFeaturesIn(join(cfg.configDir, 'enabled-features.json'))
     const offer = () => { void workspaceScreen.setOn(!platformApi || isFeatureEnabled(SCREEN_FEATURE)) }
     onEnabledFeaturesChanged(offer)
     offer()
@@ -1109,6 +1201,27 @@ if (sandboxForced) {
       : null,
   })
   await machine.prepare()
+  sideServices = new SideServices({
+    launch: launcher.launch, dataDir: cfg.dataDir, workspaceId: session?.registration.workspace.id ?? 'dev', workspaceRoot: cfg.workspaceRoot, worktrees: join(cfg.configDir, 'worktrees'),
+    isOffered: () => !platformApi || isFeatureEnabled(SIDE_SERVICES_FEATURE),
+    unsupported: backend.kind !== 'bwrap' ? 'This machine cannot keep the programs of a workspace apart, so it has no databases.' : databasesInstalled() ? null : 'The runner of this workspace has no databases.',
+    runScript: scriptRunner(),
+    containerPorts: () => machine?.state().docker.ports ?? [],
+    timeScale: cfg.timeScale,
+    ...(session ? { tell: (event) => {
+      enqueueRunnerEvents([event])
+      eventsFlusher?.kick()
+    } } : {}),
+  })
+  await sideServices.prepare()
+  onEnabledFeaturesChanged(() => sideServices?.look())
+  setWorkspaceMachine(() => {
+    const { docker, packages } = machine!.state()
+    return {
+      docker: hasContainers(docker.status), packages: packages.status === 'ready' || packages.status === 'working',
+      databases: sideServices!.running()?.map(one => ({ ...one, name: `${one.name} ${one.version}` })) ?? null,
+    }
+  })
   if (platformApi && session && !building) {
     const [{ WebEditors }, { Layers }, { WEB_EDITOR_LAYER }, { WEB_EDITOR_FEATURE }, { loadEditorSettingsState }, { isFolderTrusted }, { TERMINAL_FEATURE }] = await Promise.all([
       import('./web-editor/editors.ts'), import('./layers/layer.ts'), import('./web-editor/version.ts'), import('./web-editor/way.ts'), import('@nexgile/shared/editor-settings/storage'), import('@nexgile/shared/config/trusted-folders'),
@@ -1169,6 +1282,8 @@ let codeIndex: import('./code-index.ts').RunnerCodeIndex | null = null
 let releaseIndexes: import('@nexgile/server-core/services/code-index').RepoCodeIndexes | null = null
 /** The code graphs of the agent's `nxgraph_*` tools, built from the code index's worktrees (docs/cloud/code-graph.md). */
 let codeGraph: import('./code-graph.ts').RunnerCodeGraphs | null = null
+/** The index and the graph as files that platform-api keeps (WIS-1, docs/cloud/code-index-on-the-platform.md). */
+let codePacks: import('@nexgile/server-core/services/code-index').CodePacks | null = null
 /** The chats, once they are there: a graph's build gets the memory of those that nobody works in. */
 let chats: InstanceType<typeof SessionManager> | null = null
 /** Which commits changed some lines, for platform-api (DBR-3.2). */
@@ -1227,6 +1342,15 @@ if (github && !building) {
     searchHeld: (at, query, limits) => index.indexes.searchHeld(at, query, limits),
     copyBytes: path => index.indexes.copyBytes(path),
     dropCopy: path => index.indexes.dropCopy(path),
+  })
+  const { startRunnerCodePacks } = await import('./code-packs.ts')
+  codePacks = startRunnerCodePacks({
+    connected: () => g.checkouts.connected(),
+    reading: g.reading,
+    refresh: () => g.refreshRepositories(),
+    indexes: index.indexes,
+    graph: graph?.pack ?? null,
+    folder: join(cfg.configDir, 'code-packs'),
   })
   // RPO-10: a release is indexed when a chat opens it
   const ofReleases = index.releaseIndexes(() => g.releases.roots())
@@ -1417,6 +1541,8 @@ const editorServices = createRunnerEditorServices({
   },
   sweepEveryMs: Math.max(1_000, Math.round(PAUSED_SWEEP_MS * cfg.timeScale)),
 })
+// SHW-7: suggestions while somebody types. A value of the workspace's secrets that stands in a file never goes to a model
+const codeCompletion = createRunnerCodeCompletion({ configDir: cfg.configDir, workspaceRoot: cfg.workspaceRoot, lsp: editorServices.lsp, secrets: () => workspaceSecrets?.commandEnv() ?? {}, rules: () => messageRules?.whileTyping() ?? null })
 // RUN-06's counters (packages/browser-host BrowserMetrics), copied into the registry before each export
 if (metrics) {
   const browserMetrics = browserHost.metrics
@@ -1652,6 +1778,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         tellTried(tried)
         runFilms?.send(tried)
       },
+      // AUT-7: goals of workstreams that are a number
+      workstreamGoals: workstreamGoals({ emit: emitTaskEvents, may: stillMay }),
       // AUT-1: how a run stands that something from outside started
       taskRunChanged: taskRunNotifier({ emit: emitTaskEvents }),
       // AUT-5: the limits of the tasks
@@ -1677,6 +1805,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   }),
   createSessionManager: () => {
     const sm = new SessionManager()
+    setAskAboutTexts((chat, ask, signal) => sm.askAboutText(chat, ask, signal))
     sm.setBrowserPaneManager(browserHost.manager)
     // RUN-07: the dev_server tool, thread apps and a project's Run start their commands in the runner's terminals
     sm.setDevServerHost(terminals.devServers)
@@ -1772,11 +1901,15 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     browser: browserHost.manager,
     screen,
     machine,
+    sideServices,
     terminals,
     editorServices,
+    codeCompletion,
     fileTransfers,
     // SAG-07: the codebaseIndex:* channels (an empty status without GitHub access)
     codeIndex: codeIndex?.indexes ?? null,
+    // WIS-1: codebaseIndex:pack and packRead
+    codePacks,
     // DBR-4, IMP-1, DBR-2, DBR-5, DBR-8 and DBR-6: codeGraph:uses, reach, settingTables, flagReads, unused and jobs, from the same repositories' graphs (an image without the engine says so)
     codeUses: codeIndex
       ? {
@@ -1797,6 +1930,9 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     previews,
     webEditors,
     chatMoves,
+    publications,
+    workTeller,
+    sharedChats,
     webReader,
     volumeHold,
     threadLine: { home: homeSide ? ({ machineId, threadId, message }) => threadsBackground.takeFromThreadMachine(machineId, threadId, message) : null, guest: guestSide },
@@ -1839,6 +1975,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         if (event?.type === 'session_deleted' && event.sessionId) {
           terminals.closeSession(event.sessionId)
           previews.chatDeleted(event.sessionId)
+          messageRules?.forget(event.sessionId)
         }
         reportConnectionError(event)
       }
@@ -1855,7 +1992,9 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     const { setSideUsageListener } = await import('@nexgile/shared/agent')
     setSideUsageListener(({ sessionId, connectionSlug, model, tokens, costUsd }) => {
       const of = sideSessionId(sessionId, sessionManager.sessions.keys())
-      usage.meter.onSideUsage({ ...(of ? { sessionId: of } : {}), agent: sessionId, ...(connectionSlug ? { connectionSlug } : {}), ...(model ? { model } : {}), connectionKind: connectionSlug === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok', tokens, costUsd })
+      // SHW-7: what somebody types asks a model without a chat; the name of its agent says who it was
+      const typist = sessionId ? typistOf(sessionId) : undefined
+      usage.meter.onSideUsage({ ...(of ? { sessionId: of } : {}), agent: sessionId, ...(typist ? { userId: typist } : {}), ...(connectionSlug ? { connectionSlug } : {}), ...(model ? { model } : {}), connectionKind: connectionSlug === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok', tokens, costUsd })
     })
     usage.backendOf = (sessionId) => {
       const slug = sessionManager.sessions.get(sessionId)?.llmConnection
@@ -1871,6 +2010,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     usage.connectionKindOf = (sessionId) => (sessionManager.sessions.get(sessionId)?.llmConnection === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok')
     // CWK-1: for whom each chat works, and the specs of the workspace's repositories for that person
     keepTurnPersonsIn(turnPersonsStore(cfg.configDir))
+    messageRules?.start()
     // CTL-1: what the budgets have to know of a chat, and the chat that ends with one
     if (spending) {
       const { before } = spending
@@ -1916,8 +2056,25 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       .catch(error => logEvent('usage.marks', { result: 'open_not_settled', reason: error instanceof Error ? error.message.slice(0, 120) : 'unknown', effect: 'they wait for the next start' }, 'error'))
     chats = sessionManager
     // CLI-5: what a move left that the runner before this one did not end
+    void publications?.tidy().catch(() => {})
     void chatMoves?.tidy().catch(error => logEvent('runner.chat_moves_tidied', { result: 'error', reason: error instanceof Error ? error.name : 'unknown' }, 'error'))
     watchIdleAgents(sessionManager)
+    if (workTeller) {
+      const teller = workTeller
+      followWork(sessionManager, () => teller.hint())
+      // Before every chat is known the list would say that the others are gone
+      void sessionManager.waitForSessionsLoaded().then(() => {
+        workHere = workOfProcess(sessionManager, { home: null, log: { warn: message => logEvent('runner.all_work', { result: 'warning', message }, 'warn') } })
+        teller.start()
+      }).catch(() => {})
+    }
+    if (sharedChats) {
+      followWork(sessionManager, () => sharedChats.hint())
+      void sessionManager.waitForSessionsLoaded().then(() => {
+        sharedChatsHere = sharedChatsOfProcess(sessionManager)
+        sharedChats.start()
+      }).catch(() => {})
+    }
     runnerState.sessionManagerReady = true
   },
   cleanupSessionManager: async (sessionManager) => {
@@ -1935,11 +2092,16 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       // SHW-6: every editor in the browser ends, and what people changed in their settings a moment ago goes out
       await webEditors?.shutdown()
       // RUN-13: every language server and debug session ends
+      codeCompletion.stop()
       await editorServices.shutdown()
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped
       await sessionManager.endSessionsForQuit()
       await sessionManager.flushAllSessions()
+      // CLI-8: what the last turns ended with; the platform needs it no longer than the stop may take
+      await Promise.race([Promise.allSettled([workTeller?.tell(), sharedChats?.tell()]), new Promise(resolve => setTimeout(resolve, Math.round(2_000 * cfg.timeScale)))]).catch(() => {})
     } finally {
+      workTeller?.stop()
+      sharedChats?.stop()
       sessionManager.cleanup()
     }
   },
@@ -1988,8 +2150,8 @@ const shutdown = createShutdown({
     {
       name: 'engine',
       run: async () => {
-        // MCH-5: Docker writes everything to the disk while the chats end
-        const machineEnds = machine?.shutdown()
+        // MCH-5, MCH-6: Docker and the databases write everything to the disk while the chats end
+        const machineEnds = Promise.all([machine?.shutdown(), sideServices?.shutdown()])
         const instance = await boot.catch(() => null)
         await instance?.stop()
         await machineEnds
@@ -2005,6 +2167,7 @@ const shutdown = createShutdown({
         runFilms?.stop()
         heartbeat?.stop()
         // SAG-07: the code indexes stop watching and write what changed since their last save
+        codePacks?.dispose()
         codeIndex?.indexes.dispose()
         releaseIndexes?.dispose()
         await codeGraph?.dispose()
@@ -2012,8 +2175,10 @@ const shutdown = createShutdown({
         specsConnection?.stop()
         taskStarts?.stop()
         personGit?.stop()
+        publicCode?.stop()
         personSources?.stop()
         rules?.stop()
+        messageRules?.stop()
         await innerSystems?.stop()
         repositoryWiki?.stop()
         databases?.stop()
@@ -2072,7 +2237,7 @@ const instance = await boot.catch((error: unknown) => {
   activity.setSources({
     threadsWorking: () => threadsNow().threadsWorking,
     coordinatorTurns: () => threadsNow().coordinatorTurns,
-    cloning: () => (github?.checkouts.working() ?? false) || (github?.reading.busy() ?? false) || (github?.releases.busy() ?? false),
+    cloning: () => (github?.checkouts.working() ?? false) || (github?.reading.busy() ?? false) || (github?.releases.busy() ?? false) || (codePacks?.busy() ?? false),
     specTasksRunning: () => specTaskRunsActive(),
     workflowRuns: () => activeTaskRunCount(),
     // RUN-07: a running dev server, or a shell with input in the last 15 minutes

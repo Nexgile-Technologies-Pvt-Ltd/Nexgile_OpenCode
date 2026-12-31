@@ -1,6 +1,6 @@
 /**
- * The searches of whole repositories in Cowork (SCN-2, docs/cloud/code-searches.md): agents read all of a repository, or what changed in it, and what they
- * can show goes into the list of security findings (code-findings.ts).
+ * The searches of whole repositories in Cowork (SCN-2, SCN-5, docs/cloud/code-searches.md): agents read all of a repository, or what changed in it, and what
+ * they can show goes into the list of findings (code-findings.ts), each kind of search into an area of its own.
  *
  * GET  /api/v1/orgs/:orgId/code-searches                                          codeSearches.list      security.read
  * GET  /api/v1/orgs/:orgId/code-searches/repositories/:repositoryId               codeSearches.of        security.read
@@ -15,12 +15,18 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { CodeAmount, TestCoverage } from './code-findings.ts'
 import { Id, Timestamp } from './common.ts'
 import { TimeZone } from './workspaces.ts'
 
-/** What a search looks for. `weaknesses`: places where somebody gets in, for the page Security. */
-export const CODE_SEARCHES = ['weaknesses'] as const
+/**
+ * What a search looks for. `weaknesses`: places where somebody gets in, for the page Security. `slow_places`: work that grows with the data. `unused_code`: code
+ * that nobody uses. `missing_tests`: behaviour that no test looks at. `barriers`: what stops people who use a keyboard or a screen reader.
+ */
+export const CODE_SEARCHES = ['weaknesses', 'slow_places', 'unused_code', 'missing_tests', 'barriers'] as const
 export type CodeSearchKind = (typeof CODE_SEARCHES)[number]
+/** The area of the list of findings that each search writes to. */
+export const CODE_SEARCH_AREAS = { weaknesses: 'security', slow_places: 'speed', unused_code: 'unused', missing_tests: 'tests', barriers: 'accessibility' } as const satisfies Record<CodeSearchKind, string>
 /** All of the repository, or what changed since the last search that came to its end. */
 export const CODE_SEARCH_SCOPES = ['all', 'changed'] as const
 export type CodeSearchScope = (typeof CODE_SEARCH_SCOPES)[number]
@@ -31,12 +37,20 @@ export type CodeSearchTrigger = (typeof CODE_SEARCH_TRIGGERS)[number]
 export const CODE_SEARCH_STATUSES = ['queued', 'running', 'stopping', 'stopped', 'completed', 'failed'] as const
 export type CodeSearchStatus = (typeof CODE_SEARCH_STATUSES)[number]
 export const CODE_SEARCH_OPEN: ReadonlySet<CodeSearchStatus> = new Set(['queued', 'running', 'stopping'])
-export const CODE_SEARCH_STAGES = ['understand', 'decide', 'follow', 'disprove', 'write'] as const
-export type CodeSearchStage = (typeof CODE_SEARCH_STAGES)[number]
+/** The stages of each search, as the page shows them. Code that nobody uses is listed by a program, so nobody reads the parts for it. */
+export const CODE_SEARCH_STAGES = {
+  weaknesses: ['understand', 'decide', 'follow', 'disprove', 'write'],
+  slow_places: ['count_work', 'decide_busy', 'follow_work', 'disprove', 'write'],
+  unused_code: ['ask_graph', 'seek_users', 'write'],
+  missing_tests: ['match_tests', 'decide_untested', 'read_behaviour', 'disprove', 'write'],
+  barriers: ['list_pages', 'decide_pages', 'walk_pages', 'disprove', 'write'],
+} as const satisfies Record<CodeSearchKind, readonly string[]>
+export type CodeSearchStage = (typeof CODE_SEARCH_STAGES)[CodeSearchKind][number]
+const ALL_STAGES = [...new Set(CODE_SEARCHES.flatMap((search): CodeSearchStage[] => [...CODE_SEARCH_STAGES[search]]))] as [CodeSearchStage, ...CodeSearchStage[]]
 /** Why a search waits, stands still, or ended early. */
 export const CODE_SEARCH_REASONS = [
   'turn', 'runner_busy', 'day_cost_limit', 'runner_unavailable', 'host_unavailable', 'model_unavailable', 'no_ai_connection', 'budget_ended', 'person_stopped', 'person_left', 'switched_off', 'runner_too_old',
-  'plan_limit', 'branch_gone', 'commit_gone', 'too_many_files', 'limit_reached', 'interrupted', 'internal',
+  'plan_limit', 'branch_gone', 'commit_gone', 'too_many_files', 'limit_reached', 'interrupted', 'internal', 'code_graph_off', 'code_graph_failed', 'language_unknown',
 ] as const
 export type CodeSearchReason = (typeof CODE_SEARCH_REASONS)[number]
 /**
@@ -72,11 +86,11 @@ const PersonRef = z.strictObject({ userId: Id, displayName: z.string().max(200).
 const RepositoryRef = z.strictObject({ id: Id, fullName: z.string().max(512) })
 
 export const CodeSearchStageRow = z.strictObject({
-  stage: z.enum(CODE_SEARCH_STAGES),
+  stage: z.enum(ALL_STAGES),
   state: z.enum(['waits', 'works', 'done']),
   /**
-   * What is said behind it. `understand`: ways in that were found. `decide`: parts that matter most. `follow`: marked places that were looked at, of how many.
-   * `disprove`: suspicions that were checked, of how many. `write`: findings that hold. Null: nobody knows yet.
+   * What is said behind it. The first: ways in that were found, or what else a program listed. `decide…`: parts that matter most. `follow…`: marked places that were
+   * looked at, of how many. `disprove`, `seek_users`: suspicions that were checked, of how many. `write`: findings that hold. Null: nobody knows yet.
    */
   done: Count.nullable(),
   total: Count.nullable(),
@@ -117,7 +131,7 @@ const searchShape = {
   reason: z.enum(CODE_SEARCH_REASONS).nullable(),
   /** When it goes on, for one that waits for something with a time. */
   waitsUntil: Timestamp.nullable(),
-  stages: z.array(CodeSearchStageRow).length(CODE_SEARCH_STAGES.length),
+  stages: z.array(CodeSearchStageRow).min(3).max(5),
   costUsd: Usd,
   /** What it will cost in all, as far as anybody can say; at the end what was expected before it began. */
   expectedUsd: Usd.nullable(),
@@ -144,6 +158,10 @@ export const CodeSearch = z.strictObject({
   picture: z.strictObject({ program: z.string().max(2_000), callers: z.string().max(2_000) }).nullable(),
   /** Whether what the team wrote was read: in the repository, and on this page. */
   notes: z.strictObject({ file: z.string().max(200).nullable(), page: z.boolean() }),
+  /** Languages of the repository that this search has no marks for: an agent reads such code, and a program shows it no place. */
+  unknownLanguages: z.array(z.string().max(100)).max(30),
+  /** What tests there are, for `missing_tests`; null: the search looks for something else, or has not looked yet. */
+  tests: z.strictObject({ files: Count, coverage: TestCoverage.nullable() }).nullable(),
 })
 
 export const CodeSearchesQuery = z.strictObject({
@@ -178,6 +196,19 @@ export const RepositoryCodeSearches = z.strictObject({
     latest: CodeSearch.nullable(),
     /** When one came to its end last: from then on what changed is known. */
     lastAt: Timestamp.nullable(),
+    /** What of it is in the list and open now. Null: none came to its end yet. */
+    open: z.strictObject({
+      findings: Count,
+      /** Files that they are in. */
+      files: Count,
+      /** The worst of them, as far as it has a number. */
+      worst: CodeAmount.nullable(),
+      /** Lines of code that nobody uses. */
+      lines: Count.nullable(),
+      coverage: TestCoverage.nullable(),
+    }).nullable(),
+    /** Why this one cannot begin though others can. */
+    notReady: z.enum(['no_code_graph']).nullable(),
   })).max(20),
   /** Why no search can begin now; null: one can. */
   notReady: z.enum(['no_ai_connection', 'no_runners', 'repository_gone', 'no_branch']).nullable(),

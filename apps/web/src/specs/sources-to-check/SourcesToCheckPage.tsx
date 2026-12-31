@@ -46,7 +46,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { configTablesPath, differencePath, differencesPath, isDocumentId, sourceQuestionsPath, sourcesToCheckPath } from '../paths'
 import { SHARED_REQUIREMENTS_FLAG } from '../shared-requirements/flag'
 import { DifferentAnswer, SharedLines, type SharedAnswering, type SharedLinesProps, type SharedOutcome } from '../shared-requirements/SharedLines'

@@ -97,6 +97,8 @@ export const ValueChangePlace = z.object({
   nowText: z.string().nullable(),
   /** A value just beside the old one, such as the 4,999.99 of a test: what stands there then is another value than the new one, too. */
   isNear: z.boolean(),
+  /** It does not have the old value, but one between it and the new one: an example that was chosen beside the limit and no longer fits. */
+  isExample: z.boolean(),
   means: z.enum(VALUE_PLACE_MEANS),
   why: z.string().nullable(),
   judgedBy: z.enum(['agent', 'person']).nullable(),

@@ -11,7 +11,8 @@
  *
  * Where every chat works, nothing can be ended. The answers and jobs of a project's agent then wait for room (`bookTurn`):
  * a team that asks at the same time, or ten automations of one event, took the memory of a runner of 2 GiB, and the
- * kernel ended answers that were half written.
+ * kernel ended answers that were half written. A job leaves the room of one answer free: nobody sits in front of a job, and the four
+ * that look over the pages of an answer took the last of it, so that the person's next question waited until they were through.
  *
  * Part of SessionManager: functions that take `this: SessionManager` are the bodies of SessionManager methods.
  */
@@ -81,19 +82,24 @@ export function idleAgentsMb(this: SessionManager, freeMb: () => number | null =
   return [...this.sessions.values()].filter(managed => agentIsIdle(managed, now)).length * IDLE_AGENT_MB
 }
 
+export interface BookTurnOptions {
+  /** A job of a project's agent, which nobody watches. */
+  isJob?: boolean
+}
+
 /** When each turn began whose memory the kernel may not count yet. */
 const bookings = new WeakMap<SessionManager, number[]>()
 
 /**
  * Whether one more turn finds its memory beside those that work now, and takes it when it does. The first one always
- * may: waiting would free nothing. True where no limit is known.
+ * may: waiting would free nothing. `isJob`: it also has to leave room for the answer to a person. True where no limit is known.
  */
-export function bookTurn(this: SessionManager, freeMb: () => number | null = cgroupFreeMb, now = Date.now()): boolean {
+export function bookTurn(this: SessionManager, { isJob = false }: BookTurnOptions = {}, freeMb: () => number | null = cgroupFreeMb, now = Date.now()): boolean {
   const free = freeMb()
   if (free === null) return true
   const booked = (bookings.get(this) ?? []).filter(at => now - at < BOOKED_MS)
   const othersWork = booked.length > 0 || [...this.sessions.values()].some(managed => managed.isProcessing)
-  if (othersWork && free + idleAgentsMb.call(this, freeMb, now) - booked.length * TURN_MB < ROOM_FOR_TURN_MB) return false
+  if (othersWork && free + idleAgentsMb.call(this, freeMb, now) - booked.length * TURN_MB < ROOM_FOR_TURN_MB + (isJob ? TURN_MB : 0)) return false
   bookings.set(this, [...booked, now])
   return true
 }

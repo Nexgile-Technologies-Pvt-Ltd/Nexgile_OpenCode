@@ -96,7 +96,7 @@ import { navigate, routes } from "@/lib/navigate"
 import { CHAT_LAYOUT } from "@/config/layout"
 import { collectFileChangesFromActivities, collectReviewToolCallIds, getFirstFileChangeIdForActivity } from "@/lib/file-changes"
 import { formatHunkQuestion, useTurnReview } from "@/hooks/useTurnReview"
-import { modeNameForSlug } from "./input/mode-text"
+import { isModeOfNewerApp, modeNameForSlug } from "./input/mode-text"
 import { OPEN_SUPERVISED_REVIEW_EVENT, type OpenSupervisedReviewDetail } from "./input/structured/SupervisedReviewRequest"
 import { MarkdownReviewOverlay } from "@/components/markdown-review/MarkdownReviewOverlay"
 import { isMarkdownReviewPath } from "@/lib/markdown-review"
@@ -932,7 +932,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       }
     } catch (error) {
       toast.error(t('modes.picker.changeFailed'), {
-        description: error instanceof Error ? error.message : String(error),
+        description: isModeOfNewerApp(modeSlug, error) ? t('modes.picker.oldVersion') : error instanceof Error ? error.message : String(error),
       })
     }
   }, [session, t])

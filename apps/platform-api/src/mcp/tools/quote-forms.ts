@@ -12,7 +12,8 @@
  * document's text has: the Markdown has a blank line there (`#### Acceptance Criteria\n\n1. WHEN …`), and a client may
  * leave the line ending out. Without them the block beside it never told one repeated heading from the others. A quote
  * with the pipes of a table (`| batch.size | 500 |`) is also looked for as the document's text has it, one cell to a line,
- * and then without its prefix and suffix, which only choose between places that the quote alone tells apart. A form
+ * and then without its prefix and suffix, which only choose between places that the quote alone tells apart. A passage
+ * with a link (`[Sign in](/.nexgile/features/sign-in.md)`) is looked for with the words of the link alone (WLK-1). A form
  * that is empty or repeats an earlier one is left out. One that changes nothing stays: where the passage is found, the
  * suggestion is refused for that (`replacesNothing`) and not for a passage that is not there.
  */
@@ -37,14 +38,17 @@ export interface QuoteForm {
 
 /** The forms to try, in order (see the file comment). With `replacement`, a form whose quote equals it is left out. */
 export function quoteForms(quote: QuotedPassage, replacement?: string): QuoteForm[] {
-  const levels = (s: string): string[] => {
+  const isLinked = [quote.exact, quote.prefix, quote.suffix].some((s) => s !== undefined && linkWords(s) !== s)
+  const levels = (s: string, words: (level: string) => string = linkWords): string[] => {
     const marks = markdownTextLevels(s)
-    return [...marks, ...marks.map(unindented)]
+    const all = [...marks, ...marks.map(unindented)]
+    return isLinked ? [...all, ...all.map(words)] : all
   }
   const exact = levels(quote.exact)
   const prefix = quote.prefix !== undefined ? levels(quote.prefix) : null
   const suffix = quote.suffix !== undefined ? levels(quote.suffix) : null
-  const text = replacement !== undefined ? levels(replacement) : null
+  // a link of the replacement stays one: the document writes it as it is there
+  const text = replacement !== undefined ? levels(replacement, (level) => level) : null
   const forms: QuoteForm[] = []
   const seen = new Set<string>()
   // of every three levels, the last one has no inline marks: the one before it says what the client wrote
@@ -111,6 +115,11 @@ const HEADING_AT_END = /(?:^|\n) {0,3}#{1,6}[ \t][^\n]*$/
 
 /** The text with one line ending where the Markdown has blank lines. */
 const oneLineEnding = (s: string): string => s.replace(/\n(?:[ \t]*\n)+/g, '\n')
+
+/** A link of the Markdown, without a picture's `!`: its words, and an address with at most one pair of brackets in it. */
+const LINK = /(?<!!)\[((?:\\.|[^\]\\\n])+)\]\((?:<[^>\n]*>|(?:[^()\s]|\([^()\s]*\))+)(?:[ \t]+"[^"\n]*")?\)/g
+/** WLK-1: the words of the links in place of the links: the document's text has no address. The pages of a run link to one another in every paragraph. */
+const linkWords = (s: string): string => s.replace(LINK, '$1')
 
 /** The text with the indentation at the start of each line after the first removed. */
 const unindented = (s: string): string => s.replace(/\n[ \t]+/g, '\n')

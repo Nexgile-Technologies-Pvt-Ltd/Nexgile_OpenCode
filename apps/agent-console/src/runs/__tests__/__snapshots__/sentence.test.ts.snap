@@ -184,6 +184,41 @@ exports[`every event has a sentence in every language en 1`] = `
     File: letter Letter of Ada Example.pdf"
 ,
   
+"file.given: The run began with a file: PDF, 1.4 MB. ClamAV found no virus in it.
+    (plain)
+    File: letter Letter of Ada Example.pdf"
+,
+  
+"file.given: The run began with a link to a file that stays in “SharePoint · Plans”: CSV file, 1.8 GB. “SharePoint · Plans” looks for viruses itself.
+    (plain)
+    File: measurements Measurements of Ada Example.csv
+    Where it lies: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: The run began with a link to a file that stays in “SharePoint · Plans”: CSV file, 1.8 GB. Nobody looked for viruses in it.
+    (plain)
+    File: measurements Measurements of Ada Example.csv
+    Where it lies: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: The run began with a file from “SharePoint · Plans”: CSV file, 1.8 GB. ClamAV found no virus in it.
+    (plain)
+    File: measurements Measurements of Ada Example.csv
+    Where it lies: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: The run began with a file from “SharePoint · Plans”: CSV file, 1.8 GB. “SharePoint · Plans” looks for viruses itself.
+    (plain)
+    File: measurements Measurements of Ada Example.csv
+    Where it lies: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: The run began with a file from “SharePoint · Plans”: CSV file, 1.8 GB. Nobody looked for viruses in it.
+    (plain)
+    File: measurements Measurements of Ada Example.csv
+    Where it lies: Hall of Ada Example/measurements.csv"
+,
+  
 "file.made: A program of the agent “Letter reader” made a file: Picture, 23 kB. ClamAV found no virus in it.
     (good)
     File: Spend of Ada Example.png"
@@ -334,6 +369,239 @@ exports[`every event has a sentence in every language en 1`] = `
     Documents: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
 ,
   
+"protect.used: “Read the letter” encrypted a value.
+    (good)
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” encrypted 12 values.
+    (good)
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” encrypted a file.
+    (good)
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” decrypted a value. The record does not show it.
+    (good)
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” decrypted 12 values. The record does not show them.
+    (good)
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” decrypted a file. The record does not show what is in it.
+    (good)
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” signed a value.
+    (good)
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” signed 12 values.
+    (good)
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” signed a file.
+    (good)
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked a signature. It is right.
+    (good)
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked 12 signatures. All are right.
+    (good)
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked the signature of a file. It is right.
+    (good)
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” encrypted a file.
+    (good)
+    Way: openpgp
+    Keys: bank.5f0c93ab12de7781, audit.0e4d11c27a90b3f6
+    Signed by: ours.40d81b7ce2a9f053"
+,
+  
+"protect.used: “Read the letter” decrypted a file. The record does not show what is in it.
+    (good)
+    Way: openpgp
+    Keys: bank.5f0c93ab12de7781, audit.0e4d11c27a90b3f6
+    Signed by: ours.40d81b7ce2a9f053"
+,
+  
+"protect.used: “Read the letter” checked a signature. It does not count.
+    (bad)
+    Why: There is no signature.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked 2 signatures. At least one does not count.
+    (bad)
+    Why: There is no signature.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked the signature of a file. It does not count.
+    (bad)
+    Why: There is no signature.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked a signature. It does not count.
+    (bad)
+    Why: It is by a key that is not the one of the area.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked 2 signatures. At least one does not count.
+    (bad)
+    Why: It is by a key that is not the one of the area.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked the signature of a file. It does not count.
+    (bad)
+    Why: It is by a key that is not the one of the area.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked a signature. It does not count.
+    (bad)
+    Why: It does not fit: something was changed after it was signed.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked 2 signatures. At least one does not count.
+    (bad)
+    Why: It does not fit: something was changed after it was signed.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked the signature of a file. It does not count.
+    (bad)
+    Why: It does not fit: something was changed after it was signed.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked a signature. It does not count.
+    (bad)
+    Why: It is right, and the key or the certificate behind it has run out.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked 2 signatures. At least one does not count.
+    (bad)
+    Why: It is right, and the key or the certificate behind it has run out.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked the signature of a file. It does not count.
+    (bad)
+    Why: It is right, and the key or the certificate behind it has run out.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked a signature. It does not count.
+    (bad)
+    Why: It is right, and its owner has taken the key back.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked 2 signatures. At least one does not count.
+    (bad)
+    Why: It is right, and its owner has taken the key back.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked the signature of a file. It does not count.
+    (bad)
+    Why: It is right, and its owner has taken the key back.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked a signature. It does not count.
+    (bad)
+    Why: It was only right until a day that is over.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked 2 signatures. At least one does not count.
+    (bad)
+    Why: It was only right until a day that is over.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked the signature of a file. It does not count.
+    (bad)
+    Why: It was only right until a day that is over.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked a signature. It does not count.
+    (bad)
+    Why: It uses an old digest, with which somebody can make another text that fits.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked 2 signatures. At least one does not count.
+    (bad)
+    Why: It uses an old digest, with which somebody can make another text that fits.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: “Read the letter” checked the signature of a file. It does not count.
+    (bad)
+    Why: It uses an old digest, with which somebody can make another text that fits.
+    Way: openpgp
+    Keys: partner.5f0c93ab12de7781"
+,
+  
 "answer.scored: Answer 1 of the step “Read the letter” has a score of 3.85 of 5.
     (plain)
     Answer: letter Dear Ada Example
@@ -426,6 +694,18 @@ exports[`every event has a sentence in every language en 1`] = `
 "computer.opened: The browser of “Read the letter” had ended, and another one goes on with what the sites remember.
     (plain)
     Sites that it may reach: portal.example.test"
+,
+  
+"computer.opened: A computer with a browser is ready for “Read the letter”.
+    (plain)
+    Sites that it may reach: portal.example.test
+    Runs at: Browserbase, outside of your network"
+,
+  
+"computer.opened: A computer with a browser is ready for “Read the letter”.
+    (plain)
+    Sites that it may reach: portal.example.test
+    Runs at: a-later-one, outside of your network"
 ,
   
 "computer.acted: “Letter reader” did this on the computer: Look again.
@@ -822,6 +1102,12 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     What it was: letters/ada-example.txt
     Reason: Ada Example wants it.
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: The Runtime did this on the workbench: fetch a repository.
+    (plain)
+    What it was: acme/shop
     What came out: Ada Example;Exampletown"
 ,
   
@@ -1723,12 +2009,147 @@ exports[`every event has a sentence in every language en 1`] = `
     What goes to Studio: title: Ada Example has asked twice"
 ,
   
+"case.classed: The case is PROTECTED from here on: a text in it is marked so.
+    (waiting)
+    Class before: OFFICIAL"
+,
+  
+"case.classed: The case is PROTECTED from here on: it has a file of this class.
+    (waiting)
+    Class before: OFFICIAL"
+,
+  
+"case.classed: The case is PROTECTED from here on: nobody could read which class a file has, so it counts as the highest one.
+    (waiting)
+    Class before: OFFICIAL"
+,
+  
+"case.classed: The case is PROTECTED from here on: it has read something in a document of this class.
+    (waiting)
+    Class before: OFFICIAL"
+,
+  
+"case.classed: The case is PROTECTED from the start: its workflow says so.
+    (waiting)
+    Class before: OFFICIAL"
+,
+  
+"case.classed: The case is PROTECTED from here on: a run that belongs to it has this class.
+    (waiting)
+    Class before: OFFICIAL"
+,
+  
+"case.classed: The case is PROTECTED from here on: it has read what a case of this class had kept.
+    (waiting)
+    Class before: OFFICIAL"
+,
+  
+"case.classed: Mia Member gave the case the class OFFICIAL: Sensitive.
+    (waiting)"
+,
+  
+"case.class_asked: Mia Member asked that the case have no class and no longer be PROTECTED.
+    (waiting)
+    Reason: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner agreed: the case has no class any more. It was PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner did not agree: the case stays PROTECTED.
+    (bad)
+    Reason: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner no longer asks for a lower class: the case stays PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Nobody can agree to a lower class any more: something with a higher one has come in the meantime.
+    (plain)"
+,
+  
+"case.class_asked: Mia Member asked that the case be OFFICIAL and no longer PROTECTED.
+    (waiting)
+    Reason: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner agreed: the case is OFFICIAL and no longer PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner did not agree: the case stays PROTECTED.
+    (bad)
+    Reason: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner no longer asks for a lower class: the case stays PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Nobody can agree to a lower class any more: something with a higher one has come in the meantime.
+    (plain)"
+,
+  
+"case.class_asked: Mia Member asked that a file of the case have no class and no longer be PROTECTED.
+    (waiting)
+    Reason: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner agreed: a file of the case has no class any more. It was PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner did not agree: a file of the case stays PROTECTED.
+    (bad)
+    Reason: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner no longer asks for a lower class: a file of the case stays PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Nobody can agree to a lower class for a file of the case any more: its class has changed in the meantime.
+    (plain)"
+,
+  
+"case.class_asked: Mia Member asked that a file of the case be OFFICIAL and no longer PROTECTED.
+    (waiting)
+    Reason: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner agreed: a file of the case is OFFICIAL and no longer PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner did not agree: a file of the case stays PROTECTED.
+    (bad)
+    Reason: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner no longer asks for a lower class: a file of the case stays PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Nobody can agree to a lower class for a file of the case any more: its class has changed in the meantime.
+    (plain)"
+,
+  
 "case.kept_back: Olivia Owner took the test out of this case back. It was on its way already, so it can be in Studio all the same.
     (plain)"
 ,
   
 "case.kept_back: Olivia Owner took the test out of this case back. It has not left the Runtime.
     (plain)"
+,
+  
+"case.kept_back: The test out of this case does not go to Studio any more: the case has a class whose texts stay in it. It was on its way already, so it can be in Studio all the same.
+    (waiting)"
+,
+  
+"case.kept_back: The test out of this case stays here: the case has a class whose texts stay in it.
+    (waiting)"
 ,
   
 "code.asked: The program of the step “add-up” is to run in a sealed box.
@@ -2463,6 +2884,30 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"lists.sent: The model read 1 list for “Letter reader”, with about 6,410 tokens instead of 14,980 as JSON.
+    (plain)"
+,
+  
+"lists.sent: The model read 3 lists for “Letter reader”, with about 14,980 tokens.
+    (plain)"
+,
+  
+"lists.sent: The model read 3 lists for “Letter reader”, with about 6,410 tokens instead of 14,980 as JSON.
+    (plain)"
+,
+  
+"lists.sent: The model read 1 list for “Letter reader”, with about 14,980 tokens.
+    (plain)"
+,
+  
+"lists.read: The answer of “Letter reader” came in the short form, and was read and checked like JSON.
+    (plain)"
+,
+  
+"lists.read: The answer of “Letter reader” was not written as the short form has to be. The model was asked again.
+    (plain)"
+,
+  
 "model.thought: The model thought before it answered.
     (plain)
     What it thought: Ada Example asks for her money."
@@ -2952,22 +3397,22 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: on the way to another system"
 ,
   
-"content.checked: The check of the content hid 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 number plates, 17 bank codes or account numbers, 18 IP addresses, 19 MAC addresses, 20 places on the map, 21 × “Customer number”, 22 links, 23 dates, 24 times of day, 25 ages, 26 numbers of phones or SIM cards, 27 towns, 28 countries, 29 regions, 30 organisations, and 31 jobs.
+"content.checked: The check of the content hid 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 number plates, 17 bank codes or account numbers, 18 IP addresses, 19 MAC addresses, 20 places on the map, 21 × “Customer number”, 22 links, 23 dates, 24 times of day, 25 ages, 26 numbers of phones or SIM cards, 27 towns, 28 countries, 29 regions, 30 organisations, 31 jobs, 32 decrypted values, and 33 decrypted values.
     (plain)
     Details: in what came back from outside"
 ,
   
-"content.checked: The check of the content counted 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 number plates, 17 bank codes or account numbers, 18 IP addresses, 19 MAC addresses, 20 places on the map, 21 × “Customer number”, 22 links, 23 dates, 24 times of day, 25 ages, 26 numbers of phones or SIM cards, 27 towns, 28 countries, 29 regions, 30 organisations, and 31 jobs and let it through.
+"content.checked: The check of the content counted 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 number plates, 17 bank codes or account numbers, 18 IP addresses, 19 MAC addresses, 20 places on the map, 21 × “Customer number”, 22 links, 23 dates, 24 times of day, 25 ages, 26 numbers of phones or SIM cards, 27 towns, 28 countries, 29 regions, 30 organisations, 31 jobs, 32 decrypted values, and 33 decrypted values and let it through.
     (plain)
     Details: in what came back from outside"
 ,
   
-"content.checked: The check of the content hid 1 job, 2 organisations, 3 regions, 4 countries, 5 towns, 6 numbers of phones or SIM cards, 7 ages, 8 times of day, 9 dates, 10 links, 11 × “Customer number”, 12 places on the map, 13 MAC addresses, 14 IP addresses, 15 bank codes or account numbers, 16 number plates, 17 driving licences, 18 passport numbers, 19 health insurance numbers, 20 identity card numbers, 21 tax numbers, 22 user names, 23 dates of birth, 24 postal addresses, 25 names, 26 passwords or keys, 27 phone numbers, 28 email addresses, 29 US social security numbers, 30 bank accounts, and 31 card numbers.
+"content.checked: The check of the content hid 1 decrypted value, 2 decrypted values, 3 jobs, 4 organisations, 5 regions, 6 countries, 7 towns, 8 numbers of phones or SIM cards, 9 ages, 10 times of day, 11 dates, 12 links, 13 × “Customer number”, 14 places on the map, 15 MAC addresses, 16 IP addresses, 17 bank codes or account numbers, 18 number plates, 19 driving licences, 20 passport numbers, 21 health insurance numbers, 22 identity card numbers, 23 tax numbers, 24 user names, 25 dates of birth, 26 postal addresses, 27 names, 28 passwords or keys, 29 phone numbers, 30 email addresses, 31 US social security numbers, 32 bank accounts, and 33 card numbers.
     (plain)
     Details: in what came back from outside"
 ,
   
-"content.checked: The check of the content hid 1 card number, 1 bank account, 1 US social security number, 1 email address, 1 phone number, 1 password or key, 1 name, 1 postal address, 1 date of birth, 1 user name, 1 tax number, 1 identity card number, 1 health insurance number, 1 passport number, 1 driving licence, 1 number plate, 1 bank code or account number, 1 IP address, 1 MAC address, 1 place on the map, 1 × “Customer number”, 1 link, 1 date, 1 time of day, 1 age, 1 number of a phone or SIM card, 1 town, 1 country, 1 region, 1 organisation, and 1 job.
+"content.checked: The check of the content hid 1 card number, 1 bank account, 1 US social security number, 1 email address, 1 phone number, 1 password or key, 1 name, 1 postal address, 1 date of birth, 1 user name, 1 tax number, 1 identity card number, 1 health insurance number, 1 passport number, 1 driving licence, 1 number plate, 1 bank code or account number, 1 IP address, 1 MAC address, 1 place on the map, 1 × “Customer number”, 1 link, 1 date, 1 time of day, 1 age, 1 number of a phone or SIM card, 1 town, 1 country, 1 region, 1 organisation, 1 job, 1 decrypted value, and 1 decrypted value.
     (plain)
     Details: in what came back from outside"
 ,
@@ -3524,6 +3969,41 @@ exports[`every event has a sentence in every language de 1`] = `
     Datei: letter Letter of Ada Example.pdf"
 ,
   
+"file.given: Der Lauf hat mit einer Datei begonnen: PDF, 1,4 MB. ClamAV hat keinen Virus darin gefunden.
+    (plain)
+    Datei: letter Letter of Ada Example.pdf"
+,
+  
+"file.given: Der Lauf hat mit einem Link auf eine Datei begonnen, die in „SharePoint · Plans“ bleibt: CSV-Datei, 1,8 GB. „SharePoint · Plans“ sucht selbst nach Viren.
+    (plain)
+    Datei: measurements Measurements of Ada Example.csv
+    Wo sie liegt: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: Der Lauf hat mit einem Link auf eine Datei begonnen, die in „SharePoint · Plans“ bleibt: CSV-Datei, 1,8 GB. Niemand hat darin nach Viren gesucht.
+    (plain)
+    Datei: measurements Measurements of Ada Example.csv
+    Wo sie liegt: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: Der Lauf hat mit einer Datei aus „SharePoint · Plans“ begonnen: CSV-Datei, 1,8 GB. ClamAV hat keinen Virus darin gefunden.
+    (plain)
+    Datei: measurements Measurements of Ada Example.csv
+    Wo sie liegt: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: Der Lauf hat mit einer Datei aus „SharePoint · Plans“ begonnen: CSV-Datei, 1,8 GB. „SharePoint · Plans“ sucht selbst nach Viren.
+    (plain)
+    Datei: measurements Measurements of Ada Example.csv
+    Wo sie liegt: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: Der Lauf hat mit einer Datei aus „SharePoint · Plans“ begonnen: CSV-Datei, 1,8 GB. Niemand hat darin nach Viren gesucht.
+    (plain)
+    Datei: measurements Measurements of Ada Example.csv
+    Wo sie liegt: Hall of Ada Example/measurements.csv"
+,
+  
 "file.made: Ein Programm des Agenten „Letter reader“ hat eine Datei erstellt: Bild, 23 kB. ClamAV hat keinen Virus darin gefunden.
     (good)
     Datei: Spend of Ada Example.png"
@@ -3674,6 +4154,239 @@ exports[`every event has a sentence in every language de 1`] = `
     Dokumente: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
 ,
   
+"protect.used: „Read the letter“ hat einen Wert verschlüsselt.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat 12 Werte verschlüsselt.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat eine Datei verschlüsselt.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat einen Wert entschlüsselt. Das Protokoll zeigt ihn nicht.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat 12 Werte entschlüsselt. Das Protokoll zeigt sie nicht.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat eine Datei entschlüsselt. Das Protokoll zeigt ihren Inhalt nicht.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat einen Wert unterschrieben.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat 12 Werte unterschrieben.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat eine Datei unterschrieben.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat eine Unterschrift geprüft. Sie stimmt.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat 12 Unterschriften geprüft. Alle stimmen.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat die Unterschrift einer Datei geprüft. Sie stimmt.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat eine Datei verschlüsselt.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: bank.5f0c93ab12de7781, audit.0e4d11c27a90b3f6
+    Unterschrieben von: ours.40d81b7ce2a9f053"
+,
+  
+"protect.used: „Read the letter“ hat eine Datei entschlüsselt. Das Protokoll zeigt ihren Inhalt nicht.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: bank.5f0c93ab12de7781, audit.0e4d11c27a90b3f6
+    Unterschrieben von: ours.40d81b7ce2a9f053"
+,
+  
+"protect.used: „Read the letter“ hat eine Unterschrift geprüft. Sie gilt nicht.
+    (bad)
+    Warum: Es gibt keine Unterschrift.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat 2 Unterschriften geprüft. Mindestens eine gilt nicht.
+    (bad)
+    Warum: Es gibt keine Unterschrift.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat die Unterschrift einer Datei geprüft. Sie gilt nicht.
+    (bad)
+    Warum: Es gibt keine Unterschrift.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat eine Unterschrift geprüft. Sie gilt nicht.
+    (bad)
+    Warum: Sie stammt von einem Schlüssel, der nicht der des Bereichs ist.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat 2 Unterschriften geprüft. Mindestens eine gilt nicht.
+    (bad)
+    Warum: Sie stammt von einem Schlüssel, der nicht der des Bereichs ist.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat die Unterschrift einer Datei geprüft. Sie gilt nicht.
+    (bad)
+    Warum: Sie stammt von einem Schlüssel, der nicht der des Bereichs ist.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat eine Unterschrift geprüft. Sie gilt nicht.
+    (bad)
+    Warum: Sie passt nicht: Nach dem Unterschreiben wurde etwas geändert.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat 2 Unterschriften geprüft. Mindestens eine gilt nicht.
+    (bad)
+    Warum: Sie passt nicht: Nach dem Unterschreiben wurde etwas geändert.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat die Unterschrift einer Datei geprüft. Sie gilt nicht.
+    (bad)
+    Warum: Sie passt nicht: Nach dem Unterschreiben wurde etwas geändert.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat eine Unterschrift geprüft. Sie gilt nicht.
+    (bad)
+    Warum: Sie stimmt, aber der Schlüssel oder das Zertifikat dahinter ist abgelaufen.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat 2 Unterschriften geprüft. Mindestens eine gilt nicht.
+    (bad)
+    Warum: Sie stimmt, aber der Schlüssel oder das Zertifikat dahinter ist abgelaufen.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat die Unterschrift einer Datei geprüft. Sie gilt nicht.
+    (bad)
+    Warum: Sie stimmt, aber der Schlüssel oder das Zertifikat dahinter ist abgelaufen.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat eine Unterschrift geprüft. Sie gilt nicht.
+    (bad)
+    Warum: Sie stimmt, aber der Besitzer hat den Schlüssel zurückgezogen.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat 2 Unterschriften geprüft. Mindestens eine gilt nicht.
+    (bad)
+    Warum: Sie stimmt, aber der Besitzer hat den Schlüssel zurückgezogen.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat die Unterschrift einer Datei geprüft. Sie gilt nicht.
+    (bad)
+    Warum: Sie stimmt, aber der Besitzer hat den Schlüssel zurückgezogen.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat eine Unterschrift geprüft. Sie gilt nicht.
+    (bad)
+    Warum: Sie galt nur bis zu einem Tag, der vorbei ist.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat 2 Unterschriften geprüft. Mindestens eine gilt nicht.
+    (bad)
+    Warum: Sie galt nur bis zu einem Tag, der vorbei ist.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat die Unterschrift einer Datei geprüft. Sie gilt nicht.
+    (bad)
+    Warum: Sie galt nur bis zu einem Tag, der vorbei ist.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat eine Unterschrift geprüft. Sie gilt nicht.
+    (bad)
+    Warum: Sie benutzt eine alte Prüfsumme, zu der sich ein anderer passender Text machen lässt.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat 2 Unterschriften geprüft. Mindestens eine gilt nicht.
+    (bad)
+    Warum: Sie benutzt eine alte Prüfsumme, zu der sich ein anderer passender Text machen lässt.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat die Unterschrift einer Datei geprüft. Sie gilt nicht.
+    (bad)
+    Warum: Sie benutzt eine alte Prüfsumme, zu der sich ein anderer passender Text machen lässt.
+    Verfahren: openpgp
+    Schlüssel: partner.5f0c93ab12de7781"
+,
+  
 "answer.scored: Antwort 1 des Schritts „Read the letter“ hat die Punktzahl 3,85 von 5.
     (plain)
     Antwort: letter Dear Ada Example
@@ -3766,6 +4479,18 @@ exports[`every event has a sentence in every language de 1`] = `
 "computer.opened: Der Browser von „Read the letter“ war beendet, und ein anderer macht mit dem weiter, was die Seiten sich gemerkt haben.
     (plain)
     Seiten, die es erreichen darf: portal.example.test"
+,
+  
+"computer.opened: Ein Computer mit einem Browser ist für „Read the letter“ bereit.
+    (plain)
+    Seiten, die es erreichen darf: portal.example.test
+    Läuft bei: Browserbase, außerhalb Ihres Netzes"
+,
+  
+"computer.opened: Ein Computer mit einem Browser ist für „Read the letter“ bereit.
+    (plain)
+    Seiten, die es erreichen darf: portal.example.test
+    Läuft bei: a-later-one, außerhalb Ihres Netzes"
 ,
   
 "computer.acted: „Letter reader“ hat das am Computer getan: Noch einmal hinsehen.
@@ -4162,6 +4887,12 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Was es war: letters/ada-example.txt
     Begründung: Ada Example wants it.
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: Die Runtime hat das an der Werkbank getan: ein Repository holen.
+    (plain)
+    Was es war: acme/shop
     Was herauskam: Ada Example;Exampletown"
 ,
   
@@ -5063,12 +5794,147 @@ exports[`every event has a sentence in every language de 1`] = `
     Was an Studio geht: title: Ada Example has asked twice"
 ,
   
+"case.classed: Der Fall ist ab hier PROTECTED: Ein Text darin ist so gekennzeichnet.
+    (waiting)
+    Klasse davor: OFFICIAL"
+,
+  
+"case.classed: Der Fall ist ab hier PROTECTED: Er hat eine Datei mit dieser Klasse.
+    (waiting)
+    Klasse davor: OFFICIAL"
+,
+  
+"case.classed: Der Fall ist ab hier PROTECTED: Niemand konnte lesen, welche Klasse eine Datei hat, deshalb gilt sie als die höchste.
+    (waiting)
+    Klasse davor: OFFICIAL"
+,
+  
+"case.classed: Der Fall ist ab hier PROTECTED: Er hat etwas in einem Dokument mit dieser Klasse gelesen.
+    (waiting)
+    Klasse davor: OFFICIAL"
+,
+  
+"case.classed: Der Fall ist von Anfang an PROTECTED: Sein Ablauf sagt es.
+    (waiting)
+    Klasse davor: OFFICIAL"
+,
+  
+"case.classed: Der Fall ist ab hier PROTECTED: Ein Lauf, der zu ihm gehört, hat diese Klasse.
+    (waiting)
+    Klasse davor: OFFICIAL"
+,
+  
+"case.classed: Der Fall ist ab hier PROTECTED: Er hat gelesen, was ein Fall mit dieser Klasse aufgehoben hatte.
+    (waiting)
+    Klasse davor: OFFICIAL"
+,
+  
+"case.classed: Mia Member hat dem Fall die Klasse OFFICIAL: Sensitive gegeben.
+    (waiting)"
+,
+  
+"case.class_asked: Mia Member möchte, dass der Fall keine Klasse mehr hat. Er ist PROTECTED.
+    (waiting)
+    Begründung: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner hat zugestimmt: Der Fall hat keine Klasse mehr. Er war PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner hat nicht zugestimmt: Der Fall bleibt PROTECTED.
+    (bad)
+    Begründung: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner möchte keine niedrigere Klasse mehr: Der Fall bleibt PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Niemand kann einer niedrigeren Klasse mehr zustimmen: Inzwischen ist etwas mit einer höheren dazugekommen.
+    (plain)"
+,
+  
+"case.class_asked: Mia Member möchte, dass der Fall OFFICIAL ist und nicht mehr PROTECTED.
+    (waiting)
+    Begründung: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner hat zugestimmt: Der Fall ist OFFICIAL und nicht mehr PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner hat nicht zugestimmt: Der Fall bleibt PROTECTED.
+    (bad)
+    Begründung: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner möchte keine niedrigere Klasse mehr: Der Fall bleibt PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Niemand kann einer niedrigeren Klasse mehr zustimmen: Inzwischen ist etwas mit einer höheren dazugekommen.
+    (plain)"
+,
+  
+"case.class_asked: Mia Member möchte, dass eine Datei des Falls keine Klasse mehr hat. Sie ist PROTECTED.
+    (waiting)
+    Begründung: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner hat zugestimmt: Eine Datei des Falls hat keine Klasse mehr. Sie war PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner hat nicht zugestimmt: Eine Datei des Falls bleibt PROTECTED.
+    (bad)
+    Begründung: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner möchte keine niedrigere Klasse mehr: Eine Datei des Falls bleibt PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Niemand kann einer niedrigeren Klasse für eine Datei des Falls mehr zustimmen: Ihre Klasse hat sich inzwischen geändert.
+    (plain)"
+,
+  
+"case.class_asked: Mia Member möchte, dass eine Datei des Falls OFFICIAL ist und nicht mehr PROTECTED.
+    (waiting)
+    Begründung: Ada Example sent the wrong paper"
+,
+  
+"case.class_decided: Olivia Owner hat zugestimmt: Eine Datei des Falls ist OFFICIAL und nicht mehr PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Olivia Owner hat nicht zugestimmt: Eine Datei des Falls bleibt PROTECTED.
+    (bad)
+    Begründung: It is not deleted yet"
+,
+  
+"case.class_decided: Olivia Owner möchte keine niedrigere Klasse mehr: Eine Datei des Falls bleibt PROTECTED.
+    (plain)"
+,
+  
+"case.class_decided: Niemand kann einer niedrigeren Klasse für eine Datei des Falls mehr zustimmen: Ihre Klasse hat sich inzwischen geändert.
+    (plain)"
+,
+  
 "case.kept_back: Olivia Owner hat den Test aus diesem Fall zurückgenommen. Er war schon unterwegs und kann deshalb trotzdem in Studio sein.
     (plain)"
 ,
   
 "case.kept_back: Olivia Owner hat den Test aus diesem Fall zurückgenommen. Er hat die Runtime nicht verlassen.
     (plain)"
+,
+  
+"case.kept_back: Der Test aus diesem Fall geht nicht mehr an Studio: Der Fall hat eine Schutzklasse, deren Texte in ihm bleiben. Er war schon unterwegs und kann deshalb trotzdem in Studio sein.
+    (waiting)"
+,
+  
+"case.kept_back: Der Test aus diesem Fall bleibt hier: Der Fall hat eine Schutzklasse, deren Texte in ihm bleiben.
+    (waiting)"
 ,
   
 "code.asked: Das Programm des Schritts „add-up“ soll in einer abgeschlossenen Box laufen.
@@ -5803,6 +6669,30 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)"
 ,
   
+"lists.sent: Das Modell hat für „Letter reader“ 1 Liste gelesen, mit etwa 6.410 Tokens statt 14.980 als JSON.
+    (plain)"
+,
+  
+"lists.sent: Das Modell hat für „Letter reader“ 3 Listen gelesen, mit etwa 14.980 Tokens.
+    (plain)"
+,
+  
+"lists.sent: Das Modell hat für „Letter reader“ 3 Listen gelesen, mit etwa 6.410 Tokens statt 14.980 als JSON.
+    (plain)"
+,
+  
+"lists.sent: Das Modell hat für „Letter reader“ 1 Liste gelesen, mit etwa 14.980 Tokens.
+    (plain)"
+,
+  
+"lists.read: Die Antwort von „Letter reader“ kam in der kurzen Form und wurde gelesen und geprüft wie JSON.
+    (plain)"
+,
+  
+"lists.read: Die Antwort von „Letter reader“ war nicht so geschrieben, wie es die kurze Form verlangt. Das Modell wurde noch einmal gefragt.
+    (plain)"
+,
+  
 "model.thought: Das Modell hat nachgedacht, bevor es geantwortet hat.
     (plain)
     Was es gedacht hat: Ada Example asks for her money."
@@ -6292,22 +7182,22 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: auf dem Weg zu einem anderen System"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte, 21 × „Customer number“, 22 Links, 23 Datumsangaben, 24 Uhrzeiten, 25 Altersangaben, 26 Nummern von Telefonen oder SIM-Karten, 27 Orte, 28 Länder, 29 Regionen, 30 Organisationen und 31 Berufe verdeckt.
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte, 21 × „Customer number“, 22 Links, 23 Datumsangaben, 24 Uhrzeiten, 25 Altersangaben, 26 Nummern von Telefonen oder SIM-Karten, 27 Orte, 28 Länder, 29 Regionen, 30 Organisationen, 31 Berufe, 32 entschlüsselte Werte und 33 entschlüsselte Werte verdeckt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte, 21 × „Customer number“, 22 Links, 23 Datumsangaben, 24 Uhrzeiten, 25 Altersangaben, 26 Nummern von Telefonen oder SIM-Karten, 27 Orte, 28 Länder, 29 Regionen, 30 Organisationen und 31 Berufe gezählt und durchgelassen.
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte, 21 × „Customer number“, 22 Links, 23 Datumsangaben, 24 Uhrzeiten, 25 Altersangaben, 26 Nummern von Telefonen oder SIM-Karten, 27 Orte, 28 Länder, 29 Regionen, 30 Organisationen, 31 Berufe, 32 entschlüsselte Werte und 33 entschlüsselte Werte gezählt und durchgelassen.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Beruf, 2 Organisationen, 3 Regionen, 4 Länder, 5 Orte, 6 Nummern von Telefonen oder SIM-Karten, 7 Altersangaben, 8 Uhrzeiten, 9 Datumsangaben, 10 Links, 11 × „Customer number“, 12 Orte auf der Karte, 13 MAC-Adressen, 14 IP-Adressen, 15 Bankleitzahlen oder Kontonummern, 16 Kennzeichen, 17 Führerscheinnummern, 18 Passnummern, 19 Nummern der Krankenversicherung, 20 Ausweisnummern, 21 Steuernummern, 22 Benutzernamen, 23 Geburtsdaten, 24 Postanschriften, 25 Namen, 26 Passwörter oder Schlüssel, 27 Telefonnummern, 28 E-Mail-Adressen, 29 US-Sozialversicherungsnummern, 30 Bankverbindungen und 31 Kartennummern verdeckt.
+"content.checked: Die Prüfung des Inhalts hat 1 entschlüsselter Wert, 2 entschlüsselte Werte, 3 Berufe, 4 Organisationen, 5 Regionen, 6 Länder, 7 Orte, 8 Nummern von Telefonen oder SIM-Karten, 9 Altersangaben, 10 Uhrzeiten, 11 Datumsangaben, 12 Links, 13 × „Customer number“, 14 Orte auf der Karte, 15 MAC-Adressen, 16 IP-Adressen, 17 Bankleitzahlen oder Kontonummern, 18 Kennzeichen, 19 Führerscheinnummern, 20 Passnummern, 21 Nummern der Krankenversicherung, 22 Ausweisnummern, 23 Steuernummern, 24 Benutzernamen, 25 Geburtsdaten, 26 Postanschriften, 27 Namen, 28 Passwörter oder Schlüssel, 29 Telefonnummern, 30 E-Mail-Adressen, 31 US-Sozialversicherungsnummern, 32 Bankverbindungen und 33 Kartennummern verdeckt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 1 Bankverbindung, 1 US-Sozialversicherungsnummer, 1 E-Mail-Adresse, 1 Telefonnummer, 1 Passwort oder Schlüssel, 1 Name, 1 Postanschrift, 1 Geburtsdatum, 1 Benutzername, 1 Steuernummer, 1 Ausweisnummer, 1 Nummer der Krankenversicherung, 1 Passnummer, 1 Führerscheinnummer, 1 Kennzeichen, 1 Bankleitzahl oder Kontonummer, 1 IP-Adresse, 1 MAC-Adresse, 1 Ort auf der Karte, 1 × „Customer number“, 1 Link, 1 Datum, 1 Uhrzeit, 1 Altersangabe, 1 Nummer eines Telefons oder einer SIM-Karte, 1 Ort, 1 Land, 1 Region, 1 Organisation und 1 Beruf verdeckt.
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 1 Bankverbindung, 1 US-Sozialversicherungsnummer, 1 E-Mail-Adresse, 1 Telefonnummer, 1 Passwort oder Schlüssel, 1 Name, 1 Postanschrift, 1 Geburtsdatum, 1 Benutzername, 1 Steuernummer, 1 Ausweisnummer, 1 Nummer der Krankenversicherung, 1 Passnummer, 1 Führerscheinnummer, 1 Kennzeichen, 1 Bankleitzahl oder Kontonummer, 1 IP-Adresse, 1 MAC-Adresse, 1 Ort auf der Karte, 1 × „Customer number“, 1 Link, 1 Datum, 1 Uhrzeit, 1 Altersangabe, 1 Nummer eines Telefons oder einer SIM-Karte, 1 Ort, 1 Land, 1 Region, 1 Organisation, 1 Beruf, 1 entschlüsselter Wert und 1 entschlüsselter Wert verdeckt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,

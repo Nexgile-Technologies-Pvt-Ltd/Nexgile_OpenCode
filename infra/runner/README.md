@@ -134,6 +134,25 @@ names. Linux: a stable release from https://kernel.org with the value in its sig
 line, and when a change no longer applies, look first whether that Linux has it by now. Then build the image, and run
 `bun infra/runner/docker-smoke.ts` and `bash infra/runner/breakout/run.sh`.
 
+### Databases
+
+PostgreSQL, MySQL and Redis for the commands of a workspace ([databases-in-a-workspace.md](../../docs/cloud/databases-in-a-workspace.md)) are programs of
+the image, so they need no Docker, no network and no download. The stage `databases` of the Dockerfile runs [`databases/build.sh`](databases/build.sh),
+which fetches them, takes only what a server or a client needs, and makes each program look into its own `lib` first.
+
+| Where | What |
+|---|---|
+| `/opt/nexgile/databases/lib/postgresql/{16,17,18}` | the servers of PostgreSQL, from its own Debian packages, with its extensions |
+| `/opt/nexgile/databases/mysql` | MySQL 8.4, from its maker's archive |
+| `/opt/nexgile/databases/libexec/valkey-server` | Valkey, which is "Redis 7" here |
+| `/opt/nexgile/databases/bin` | `psql`, `mysql`, `redis-cli` and the others. `/usr/local/bin` has a link of each name into a folder that the runner fills while the database is on |
+| `/usr/share/doc/nexgile/databases` | the licences and notices |
+
+**A new version.** Repairs of PostgreSQL and Valkey come by themselves with each build of the image, from signed archives (PostgreSQL's own, whose key is
+`databases/pgdg.asc`, and Debian's). MySQL's file stands at the head of `databases/build.sh` with its SHA-256; stay on the long-term line. A new main
+version of PostgreSQL goes into `POSTGRES` there and into `SIDE_SERVICE_VERSIONS` of `packages/protocol/src/side-services.ts`, and the older ones stay as
+long as somebody may have data in them. Then build the image, and run `bun infra/runner/databases-smoke.ts` and `bash infra/runner/breakout/run.sh`.
+
 ### System packages
 
 The image is read-only and nothing in a runner is root, so a workspace has a `/usr`, `/etc`, `/var` and `/opt` of its own on
@@ -320,6 +339,17 @@ runner in the middle, puts newer images under the workspace, and destroys the sy
 check; exit 1 on any `FAIL`. The `image` job of `cloud-runner.yml` runs it for amd64.
 
 `--kills <n>` (3), `--json <file>` and `--keep` are as above; `SYSTEM_SMOKE_DOCKER_ARGS` holds more options for `docker run`.
+
+## Databases smoke (MCH-6)
+
+`bun infra/runner/databases-smoke.ts` tests PostgreSQL, MySQL and Redis beside a workspace on an image already built (`RUNNER_IMAGE`, default
+`nexgile/cloud-runner:dev`), started as for the Docker smoke. It turns them on and fills them, runs the tests of three small projects and the migrations of
+two threads at the same moment, looks for a way in from outside and for a way out through a server, stops the runner, kills the servers and the runner while
+rows are written, and counts them, changes the version with data inside, lets a file fail in line 300, takes the port, lets them sleep, takes the
+platform away, and fills the disk. One `PASS` or `FAIL` line per check; exit 1 on any `FAIL`. The `image` job of `cloud-runner.yml` runs it for amd64.
+
+`--kills <n>` (3), `--json <file>` and `--keep` are as above, `--small-disk` runs the last part alone; `DATABASES_SMOKE_DOCKER_ARGS` holds more options for
+`docker run`.
 
 ## Dev server smoke (RUN-17)
 

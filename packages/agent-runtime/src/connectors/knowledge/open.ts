@@ -25,6 +25,7 @@ export interface Open {
   reader: readonly string[]
   /** The day, in the time zone of the area. */
   day: string
+  timeZone: string
 }
 export type Asking = { areaId: string; forPerson: string | null; from?: { runId: string } }
 
@@ -53,11 +54,12 @@ export function openBases({ store, clock, outside }: OpenParts, { areaId, forPer
     if (work === null || open.length === 0) throw new CallFailure('refused', 'no_base', none)
     const indexes = new Map(open.map(({ id }) => [id, outside?.of(areaId, id) ?? null]))
     const versions = await versionsOf(tx, open.flatMap(({ id }) => (indexes.get(id) ? [] : [id])), work)
-    const [reader, day] = [asker ? readerOf(asker) : NO_READER, dayOf(clock.now(), (await getArea(tx))!.timeZone)]
+    const { timeZone } = (await getArea(tx))!
+    const [reader, day] = [asker ? readerOf(asker) : NO_READER, dayOf(clock.now(), timeZone)]
     const bases: Open[] = []
     for (const base of open) {
       const [index, version] = [indexes.get(base.id) ?? null, versions.get(base.id) ?? null]
-      bases.push({ base, index, version, settings: index ? await settingsOutside(tx, base) : (version?.settings ?? null), reader, day })
+      bases.push({ base, index, version, settings: index ? await settingsOutside(tx, base) : (version?.settings ?? null), reader, day, timeZone })
     }
     return bases
   }, 'bases.open')

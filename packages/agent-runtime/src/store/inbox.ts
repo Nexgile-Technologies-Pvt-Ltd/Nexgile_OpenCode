@@ -6,7 +6,7 @@
  * A list of ids is `= any(array(select …))`: with `in (select …)` PostgreSQL reads every row of the area and compares.
  */
 import type { ReadingLevel } from '@nexgile/agent-spec/schema'
-import type { Json } from '../contracts/json.ts'
+import type { Json, JsonObject } from '../contracts/json.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { ToldFile } from './files.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
@@ -586,6 +586,15 @@ export async function listAsksForFiles(tx: AreaTx, { caseId, files }: { caseId: 
     where r.area_id = ${tx.area} and r.case_id = ${caseId} and strpos(a.request::text, f.id) > 0 order by a.created_at, a.id, f.id limit 100`)
 }
 
+/** The approvals that show this file (`listFilesBehind`), the 100 newest. `runId`: the run that began with it, or has made it. */
+export async function listApprovalsWithFile(tx: AreaTx, { id, runId }: { id: string; runId: string }): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`
+    with recursive ${runFamily(tx, runId)}
+    select a.id from family f join runs r on r.area_id = ${tx.area} and r.id = f.id join approvals a on a.area_id = ${tx.area} and a.run_id = r.id
+    where r.parent_run_id is null or strpos(r.input::text, ${id}) > 0 order by a.created_at desc, a.id desc limit 100`
+  return rows.map(({ id }) => id)
+}
+
 /**
  * Who is asked for an approval that shows this file (`listFilesBehind`). `runId`: the run that began with it. `isStandInAsked`: the stand-in too,
  * also when the clockwork is late.
@@ -665,6 +674,22 @@ export async function listDecisionsOfRun(tx: AreaTx, runId: string): Promise<Dec
       union all
       select one.* from questions q cross join lateral (select * from decisions where area_id = ${tx.area} and question_id = q.id offset 0) one where q.area_id = ${tx.area} and q.run_id = ${runId}
     ) d order by d.at, d.id`)
+}
+
+/** So many runs of a case are looked through for what people wanted instead: the one that asks, and the newest others. */
+const RUNS_OF_CASE = 50
+/** What people of the area wanted instead when they said no to something in the case of this run, the newest first. `request`: what they had said no to. */
+export async function listWantedInstead(tx: AreaTx, runId: string): Promise<Array<{ person: string; wanted: JsonObject; request: Kept }>> {
+  const rows = await sqlOf(tx)<Pick<RawApproval, 'runId' | 'requestJson' | 'requestDigest' | 'requestSize'> & { person: string; wanted: JsonObject }>`
+    with this as materialized (select case_id from runs where area_id = ${tx.area} and id = ${runId}), of_case as materialized (
+      select r.id from runs r where r.area_id = ${tx.area} and r.case_id = (select case_id from this) and r.record_deleted_by is null order by r.id = ${runId} desc, r.id desc limit ${RUNS_OF_CASE}
+    )
+    select d.person_id as person, d.wanted, a.run_id as "runId", a.request::text as "requestJson", a.request_digest as "requestDigest", a.request_size as "requestSize"
+    from of_case
+    cross join lateral (select * from approvals where area_id = ${tx.area} and run_id = of_case.id and state = 'refused' offset 0) a
+    cross join lateral (select * from decisions where area_id = ${tx.area} and approval_id = a.id and answer = 'no' and outside_id is null and jsonb_typeof(wanted) = 'object' offset 0) d
+    order by d.at desc, d.id limit 200`
+  return rows.map(({ person, wanted, runId: of, requestJson, requestDigest, requestSize }) => ({ person, wanted, request: fromColumns(`runs/${of}`, requestJson, requestDigest, requestSize)! }))
 }
 
 /** Who says yes and who says no to each of these approvals, in the order of time: of each person their last word. */

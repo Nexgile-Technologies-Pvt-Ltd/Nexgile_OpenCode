@@ -76,6 +76,8 @@ export interface ChatFake {
   at?: string
   /** Somebody lets the app in on the page of the chat program. The address to which it sends them back. */
   agrees?(open: string): Promise<string>
+  /** Somebody gives the chat program what is there only once it is connected, such as the file of the app. */
+  takes?(prepared: PreparedChatProgram): Promise<void>
   /** Where goes what the chat program sends by itself. */
   leadsTo?(post: (raw: RawEvent) => Promise<{ status: number; body: string }>): void
   /** Somebody of the company, and a channel, where the chat program gives them their numbers. */
@@ -89,12 +91,24 @@ export interface ChatFake {
   edit(w: Written & { key: string; text: string }): Sends
   erase(w: Omit<Written, 'text'> & { key: string }): Sends
   added(room: Room): Sends
+  /** Somebody puts a sign on a message that was written with a key. Without it the chat program tells nobody of signs. */
+  mark?(by: Account, w: { in: Spot; key: string; mark: string; stranger?: ChannelEvent['stranger'] }): Sends
+  /** Another program writes into a channel. */
+  program?(name: string, room: Room, said: { text?: string; attachments?: unknown[]; key?: string }): Sends
+  /** Somebody comes into a channel, or leaves it: nobody tells the bot. */
+  moves?(who: Account, room: Room, isIn: boolean): Promise<void>
   removed(room: Room): Sends
   renamed(room: Room & { isArchived?: boolean }): Sends
   /** The same with a wrong proof, or one of another day. */
   forged(raw: RawEvent): RawEvent
+  /** So long a proof holds; without it five minutes. */
+  proofLastsMs?: number
+  /** People who are none of the company and can write in a channel of this chat program; without it all three kinds. */
+  strangers?: ReadonlyArray<NonNullable<ChannelEvent['stranger']>>
   /** The messages of the bot in a place, the first one first. */
   shown(at: Spot): Shown[]
+  /** What the bot has begun in a channel itself, each with a thread of its own. */
+  begun?(room: Room): Shown[]
   /** The next calls end so, once each. */
   fail(...problems: FakeProblem[]): void
   /** Nobody of the bot is in this place any more, or it is there again. */
@@ -252,8 +266,9 @@ export interface ChatWorld<F extends ChatFake = ChatFake> {
 const OURS = [HEAR_JOB, SEND_JOB, CHECK_JOB, WORK_JOB, STOP_JOB]
 const HOUR = 3_600_000
 
-export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () => number) => F | Promise<F>): Promise<ChatWorld<F>> {
-  const T = await threadsWorld(tag)
+/** `on`: another world whose people and clock it shares. */
+export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () => number) => F | Promise<F>, on?: Parameters<typeof threadsWorld>[1]): Promise<ChatWorld<F>> {
+  const T = await threadsWorld(tag, on)
   const { w, P, A } = T
   const fake = await make(() => w.clock.now)
   const env = chatEnvOf(w.deps)
@@ -292,6 +307,7 @@ export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () 
   const connected = await connect()
   const isIn = connected.body?.item?.id === programId || connected.headers.get('location')?.endsWith('?connected=ok') === true
   if (!isIn) throw new Error(`the program was not connected: ${connected.status} ${connected.text} ${connected.headers.get('location')}`)
+  if (fake.takes) await fake.takes((await api(P.admin, 'POST', '/chat-programs/prepare', { kind: fake.kind.kind, way: fake.way, programId })).body as PreparedChatProgram)
 
   const approvals: ChatWorld['approvals'] = []
   const answersApproval: ChatWorld['answersApproval'] = { with: 'taken' }

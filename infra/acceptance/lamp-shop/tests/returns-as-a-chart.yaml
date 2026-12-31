@@ -1,0 +1,18 @@
+id: returns-as-a-chart
+title: Shows what came back as a chart, out of the workbook
+agent: desk
+person: { account: mia, roles: [role:service] }
+start:
+  microsoft-365:
+    did:
+      - command: workbook
+        in: adam
+        path: Returns 2026.xlsx
+        tables:
+          Returns: [[Day, Order, Lamp, Pieces, Reason], ["2026-07-03", L-1000, Reading lamp, 2, came broken], ["2026-08-07", L-1012, Desk lamp, 3, flickers]]
+input: {}
+talk:
+  - says: Make me a chart of the lamps that came back, by month.
+    answer: { sources: [read:returns-list] }
+expect:
+  state: done

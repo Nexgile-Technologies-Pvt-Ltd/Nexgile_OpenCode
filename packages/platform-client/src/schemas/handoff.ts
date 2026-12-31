@@ -38,11 +38,11 @@ import { MODEL_WORDS, ModelNameSaid, ModelWordChoice, RUN_MODEL_ROLES } from './
 import { PROJECT_REPOSITORIES_MAX } from './specs.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 import { WORKSPACE_STATES } from './workspaces.ts'
+import { CLOUD_RUN_STATUSES, CLOUD_RUN_ACTIVE_STATUSES } from './limits-and-names.ts'
 
-/** A run's status: the first four are active (one per item at a time), the others final. */
-export const CLOUD_RUN_STATUSES = ['queued', 'starting', 'running', 'needs_you', 'finished', 'failed', 'stopped', 'refused'] as const
+export { CLOUD_RUN_STATUSES, CLOUD_RUN_ACTIVE_STATUSES } from './limits-and-names.ts'
+
 export type CloudRunStatus = (typeof CLOUD_RUN_STATUSES)[number]
-export const CLOUD_RUN_ACTIVE_STATUSES = ['queued', 'starting', 'running', 'needs_you'] as const satisfies readonly CloudRunStatus[]
 export const CLOUD_RUN_FINAL_STATUSES = ['finished', 'failed', 'stopped', 'refused'] as const satisfies readonly CloudRunStatus[]
 
 export function isActiveCloudRunStatus(status: string): boolean {
@@ -89,6 +89,8 @@ export const CLOUD_RUN_ERRORS = {
   disk_full: 'specs.cloudRun.errors.diskFull',
   /** CWK-2: a change was asked for, and the workspace no longer has the run's thread. */
   thread_gone: 'specs.cloudRun.errors.threadGone',
+  /** A rule of the organisation for messages refuses the text (CTL-13); its sentence is the run's `errorMessage`. */
+  message_rules: 'specs.cloudRun.errors.messageRules',
   /** The thread failed (its summary is the run's `errorMessage`). */
   thread_failed: 'specs.cloudRun.errors.threadFailed',
   /** The thread was stopped by a person (Stop on the run or in its pane). */

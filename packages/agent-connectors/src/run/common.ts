@@ -1,5 +1,5 @@
 /** What the functions of more than one system need. */
-import { BadInput } from '../calls/fill.ts'
+import { BadInput, NotInAnswer, NotYet } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import type { FieldType } from './fields.ts'
 
@@ -7,6 +7,29 @@ import type { FieldType } from './fields.ts'
 export const mostOf = ({ input, limit }: { input: JsonObject; limit: number }, usual: number): number => Math.min(limit, typeof input.most === 'number' ? input.most : usual)
 
 export const isText = (value: Json | undefined): value is string => typeof value === 'string' && value.trim() !== ''
+
+/**
+ * A text with values of an answer in it, such as the address of a page or the name of a field: filled`https://box.com/file/${id}`. Null when one of them
+ * is not there. Many services leave out what is empty or what the account may not see, and with a hole in it such a text says something wrong.
+ */
+export const filled = (texts: TemplateStringsArray, ...values: ReadonlyArray<unknown>): string | null => (values.some(isNothing) ? null : String.raw({ raw: texts }, ...values))
+const isNothing = (value: unknown): boolean => value === undefined || value === null || value === '' || Number.isNaN(value)
+/** The same for one value, such as a number that is a text for us. */
+export const textOrNull = (value: unknown): string | null => (value === undefined || value === null ? null : String(value))
+/** A value that stands in every answer, and without which nothing right can be asked or done next: the number of a record. `what`: as people know it. */
+export function inAnswer<T>(value: T, what: string): NonNullable<T> {
+  if (isNothing(value)) throw new NotInAnswer(what)
+  return value as NonNullable<T>
+}
+/** The same for a thing of an answer that has to have its number, because it is asked or changed with it next. */
+export function withId<One extends { id?: unknown }>(one: One, what: string): One {
+  inAnswer(one.id, what)
+  return one
+}
+/** A thing that was asked by its number: that is its number, also when the answer leaves it out. */
+export const asAsked = <One extends { id?: string }>(one: One, id: string): One => ({ ...one, id: one.id ?? id })
+/** For "is it this one?": a record without a number is never the one that is meant, also when nothing is meant. */
+export const NO_NUMBER = Symbol('no number')
 
 /** When the attempt began, to the thousandth of a second: its number begins with it (UUID version 7). */
 export function attemptAt({ attempt }: { attempt?: string | null }): string {
@@ -51,3 +74,15 @@ export async function versionOf(what: Json): Promise<string> {
 
 /** What a look says when the function has written nothing down before its first change: nothing was sent, so the call can go out at once. */
 export const NOTHING_BEGUN = { found: [], goesOn: true } satisfies JsonObject
+
+/** What a function has written down before it made something: the ids of what was like it already. With them, a look tells what this attempt has made from what another case has made a moment before it. */
+export const beforeIn = (known: JsonObject | null): Set<string> => new Set(Array.isArray(known?.before) ? (known.before as string[]) : [])
+
+/** An order is on its way, so whatever goes wrong with a question about it, nobody knows how it ends. */
+export async function afterAnOrder<Of>(question: () => Promise<Of>, notSeen: string): Promise<Of> {
+  try {
+    return await question()
+  } catch {
+    throw new NotYet(notSeen)
+  }
+}

@@ -56,6 +56,8 @@ export interface PlatformRequest<T> {
   body?: unknown
   /** Checks the answer (PLT-15's response schema from `@nexgile/platform-client/internal`). */
   schema?: z.ZodType<T>
+  /** Nobody waits for it any more: the call ends, and is not tried again. */
+  signal?: AbortSignal
 }
 
 export interface PlatformApi {
@@ -89,9 +91,10 @@ export function createPlatformApi(opts: PlatformApiOptions): PlatformApi {
             ...(req.body !== undefined ? { 'content-type': 'application/json' } : {}),
           },
           ...(req.body !== undefined ? { body: JSON.stringify(req.body) } : {}),
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: req.signal ? AbortSignal.any([req.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
         })
       } catch (error) {
+        req.signal?.throwIfAborted()
         const reason = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'network'
         logEvent('runner.platform_call', { route, status: reason, attempt, ms: Math.round(performance.now() - started) }, 'warn')
         lastError = new PlatformApiError(route, null, reason, `${route}: ${reason}`)

@@ -169,12 +169,15 @@ async function nextStep(env: CoworkThreadsEnv, tx: OrgTx, threadId: string, jobI
       ...filesOf(files),
       folder: `${REPOSITORY_MOUNT_ROOT}/${row.repository}`,
       repository: row.repository!,
-      ...(row.baseBranch ? { baseBranch: row.baseBranch } : {}),
+      ...(row.baseBranch ? { baseBranch: row.baseBranch, ...(row.ontoBase ? { ontoBase: true } : {}) } : {}),
       budgetUsd: row.budgetUsd,
       permissionMode: row.permissionMode,
       openPullRequest: row.openPullRequest,
       ...(row.sources ? { sources: row.sources } : {}),
       ...(PLAN_DOORS.has(row.door) ? { tellPlan: true } : {}),
+      ...(row.measured ? { tellMeasured: true } : {}),
+      // AUT-6: no secret besides these, and no command besides these and those that every thread that only reads may run
+      ...(row.alarmRules ? { secrets: row.alarmRules.secrets, ...(row.alarmRules.looks ? { tellIncident: true, readCommands: row.alarmRules.readCommands } : {}) } : {}),
     },
   }
 }
@@ -293,6 +296,11 @@ async function started(env: CoworkThreadsEnv, ctx: JobContext, step: Extract<AtR
       return
     }
     await forgetTask(tx, row.id)
+    if (row.alarmRules && !answer.keepsLimits) {
+      // a runner of before AUT-6 gave it every secret of the workspace
+      const ended = await endThread(env, tx, current, { state: 'failed', code: 'workspace_too_old', message: 'Its workspace runs an older version. Restart the workspace, and start it again.' }, { runnerThreadId: now.threadId, runnerProjectId: now.projectId, runnerProjectSlug: now.projectSlug, stopAskedAt: new Date(env.now()) })
+      return enqueueStop(env, tx, ended.id)
+    }
     // applyChange also stops a thread that was stopped here, or whose person lost their right, while the runner was being reached
     const { row: after } = await applyChange(env, tx, row.workspaceId, now, { asAnswer: true })
     if (!after || hasEnded(current)) return

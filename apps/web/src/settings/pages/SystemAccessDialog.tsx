@@ -3,6 +3,7 @@
  * that they work in. Somebody else's change in the meantime is told, and nothing of it is overwritten before the person saw it.
  */
 import { useId, useMemo, useState } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { NETWORK_LIMITS, type NetworkSystem, type OpenFor, type Repository, type Workspace } from '@nexgile/platform-client'
 import { formatList } from '../../format'
@@ -33,7 +34,7 @@ async function allWorkspaces(orgId: string): Promise<Workspace[]> {
     if (!answer.nextCursor) break
     cursor = answer.nextCursor
   }
-  return all.sort((a, b) => a.name.localeCompare(b.name))
+  return all.sort((a, b) => a.name.localeCompare(b.name, shownLocale()))
 }
 
 /** The chosen ones, each with a button that takes it out, above a list of all with a search. */

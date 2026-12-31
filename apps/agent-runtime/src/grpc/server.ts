@@ -6,6 +6,7 @@
 import { type EventEmitter, once } from 'node:events'
 import * as grpc from '@grpc/grpc-js'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { HttpError } from '../http/errors.ts'
 import { requestHandler } from '../http/handler.ts'
 import { type Route, RouteTable } from '../http/routes.ts'
 import { errorWords } from '../log.ts'
@@ -379,6 +380,7 @@ export async function openGrpc(runtime: Runtime, settings: GrpcSettings, { clock
   function asCallError(error: unknown): CallError {
     if (error instanceof CallError) return error
     if (error instanceof CodecError) return badRequest(error.message)
+    if (error instanceof HttpError) return toldAs({ code: error.code, message: error.message }, error.more.headers?.['retry-after'] ?? null)
     log.error('grpc_failed', errorWords(error))
     return toldAs({ code: 'internal', message: 'Something went wrong in the Runtime. The log has the details.' }, null)
   }
@@ -486,12 +488,12 @@ export async function openGrpc(runtime: Runtime, settings: GrpcSettings, { clock
       })
     }
   }
-  /** Whoever may call something in one of the areas. */
+  /** Whoever may call something in one of the areas. A no of one area says nothing of the next one: a certificate is mostly joined to a key of one. */
   async function mayLook(came: Came): Promise<boolean> {
     for (const { id } of runtime.settings.areas) {
       const caller = await callerOver(runtime, settings, came, id).catch((error: unknown) => {
-        if ((error as { code?: unknown }).code !== 'not_signed_in') throw error
-        return null
+        if (error instanceof HttpError && (error.code === 'not_signed_in' || error.code === 'not_found' || error.code === 'forbidden')) return null
+        throw error
       })
       if (caller && caller.kind !== 'nobody') return true
     }

@@ -8,12 +8,12 @@ import { mayRepeat } from '../runs/may-repeat.ts'
 import { isHere, type ConsolePageProps } from './index.ts'
 
 /** Whoever opens a run by a link needs neither a list nor an action, and whoever compares two needs the page of neither. */
-const RUN = { path: 'runs/run', load: async () => (await withLateTexts(import('../runs/pages/RunPage.tsx'), 'agents', 'agents.stop', 'inbox.problem', 'inside', 'runs.budget', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.head', 'runs.memory', 'runs.problem', 'runs.proof', 'runs.scored', 'runs.sentences', 'runs.story', 'runs.tags', 'severity')).RunPage }
+const RUN = { path: 'runs/run', load: async () => (await withLateTexts(import('../runs/pages/RunPage.tsx'), 'agents', 'agents.stop', 'inbox.problem', 'inside', 'runs.budget', 'runs.code', 'runs.content', 'runs.depth', 'runs.fact', 'runs.fit', 'runs.head', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proof', 'runs.proposed', 'runs.protect', 'runs.reads', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.tags', 'runs.value', 'runs.waits', 'severity')).RunPage }
 const LIST = { path: 'runs/list', load: async () => (await import('../runs/pages/RunList.tsx')).RunList }
-const ACTION = { path: 'runs/action', load: async () => (await withLateTexts(import('../runs/pages/ActionPage.tsx'), 'content.kind', 'inbox.problem', 'runs.fact', 'runs.head', 'runs.problem', 'undo')).ActionPage }
+const ACTION = { path: 'runs/action', load: async () => (await withLateTexts(import('../runs/pages/ActionPage.tsx'), 'content.kind', 'inbox.problem', 'runs.fact', 'runs.head', 'runs.problem', 'runs.values', 'undo')).ActionPage }
 /** Only for areas that have the part `runs`, so the others need not load it. */
-const FIND = { path: 'runs/find', load: async () => (await withLateTexts(import('../runs/pages/FindRuns.tsx'), 'agents.cost', 'agents.stop', 'content.harm', 'content.kind', 'content.mark', 'inbox.problem', 'problems', 'runs.cards', 'runs.column', 'runs.fact', 'runs.find', 'runs.problem', 'runs.rows', 'runs.views', 'severity', 'usage')).FindRuns }
-const COMPARE = { path: 'runs/compare', load: async () => (await withLateTexts(import('../runs/pages/ComparePage.tsx'), 'picture', 'runs.fact', 'runs.find', 'runs.head', 'runs.problem', 'runs.steps')).ComparePage }
+const FIND = { path: 'runs/find', load: async () => (await withLateTexts(import('../runs/pages/FindRuns.tsx'), 'agents.cost', 'agents.stop', 'content.harm', 'content.kind', 'content.mark', 'inbox.problem', 'problems', 'runs.cards', 'runs.column', 'runs.fact', 'runs.find', 'runs.problem', 'runs.rows', 'runs.views', 'runs.waits', 'severity', 'usage')).FindRuns }
+const COMPARE = { path: 'runs/compare', load: async () => (await withLateTexts(import('../runs/pages/ComparePage.tsx'), 'picture', 'runs.fact', 'runs.find', 'runs.head', 'runs.problem', 'runs.steps', 'runs.values')).ComparePage }
 
 /** Only an operator repeats a run. */
 const REPEAT = { path: 'runs/repeat', load: async () => (await withLateTexts(import('../runs/repeat/RepeatPage.tsx'), 'picture', 'repeat', 'runs.budget', 'runs.fact', 'runs.problem', 'runs.steps', 'sending', 'starts.form')).RepeatPage }

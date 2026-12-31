@@ -119,6 +119,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.security.scanners.add.snykWrong': 'thirdParty',
   'web.security.scanners.refused.snyk': 'thirdParty',
   'web.security.settings.acceptNeedsAdmin': 'team',
+  'web.incidents.setUp.onlyAdmins': 'team',
+  'web.incidents.problem.notAllowed': 'team',
+  'specs.automations.org.alerts.adminsOnly': 'team',
   'web.setupStep.asked': 'team',
   // WIS-4: whoever has a personal space connects the databases there, and nobody else could ask them, so it has no card for people
   'web.data.list.noneAsker': 'team',
@@ -139,6 +142,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.agents.empty.descriptionNoCreate': 'team',
   'cloud.agents.ownerLeft': 'team',
   'cloud.errors.domainTaken': 'team',
+  'cloud.errors.singleOrg': 'organisations',
   'cloud.errors.ssoRequired': 'team',
   'cloud.github.installError.already_attached': 'otherSpace',
   // PRQ-6: an organisation at the Git server
@@ -196,6 +200,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
   'studio.map.start.waitingView_other': 'team',
+  'studio.promotions.host.reviewer.team': 'otherTeam',
   'studio.registry.fieldBy.manages': 'team',
   'studio.registry.fields.managersToo': 'team',
   'studio.registry.misfit.no_member': 'team',
@@ -301,6 +306,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.handover.stayed.notOrgAdmin': 'team',
   'specs.handover.stayed.roleTooLow': 'team',
   // HLP-3: the only member of a personal space may make everything, so nobody is told who else can
+  'specs.help.empty.feedback.whoConnects': 'team',
   'specs.help.empty.skills.who': 'team',
   'specs.help.empty.who': 'team',
   // SGN-8: nobody else to stand in
@@ -516,6 +522,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.git.ownApprovals.onReadOnly': 'team',
   'web.settings.git.personAccess.offReadOnly': 'team',
   'web.settings.git.personAccess.onReadOnly': 'team',
+  'web.settings.git.commands.helpReader': 'team',
   'web.settings.git.review.helpReader': 'team',
   'web.settings.git.signIns.problem.tenantMissing': 'thirdParty',
   'web.settings.git.signIns.tenantHint': 'thirdParty',
@@ -909,6 +916,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.releases.report.team.caption_one': 'otherTeam',
   'studio.releases.report.team.caption_other': 'otherTeam',
   'studio.releases.report.team.team': 'otherTeam',
+  'web.chatPrograms.file.add': 'otherTeam',
+  'web.chatPrograms.note.consents': 'otherTeam',
   'web.notifications.email.specs.feedback.answered.body': 'otherTeam',
   'web.notifications.email.specs.feedback.live.body': 'otherTeam',
   'web.notifications.types.feedback.live.description': 'otherTeam',
@@ -969,4 +978,12 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.trackers.sync.errors.notAllowedLinear': 'thirdParty',
   'specs.trackers.sync.hint.labelsSentLinear': 'thirdParty',
   'specs.trackers.sync.webhook.stepsLinear': 'thirdParty',
+  // SHW-3 (#2341): a page that names the people who may open it is not offered in a personal space; the others speak of the organisation whose page it is
+  'web.languages.standard.help': 'team',
+  'cloud.published.ask.text': 'team',
+  'cloud.published.ask.textNobody': 'team',
+  'cloud.published.gone.text': 'otherSpace',
+  'cloud.published.visit.stranger': 'otherSpace',
+  // How far people may share a chat (SHW-4): the page is not in a personal space, where nobody else is
+  'cloud.sharedChat.rule.lead': 'team',
 }

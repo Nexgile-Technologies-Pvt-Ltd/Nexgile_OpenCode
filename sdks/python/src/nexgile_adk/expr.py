@@ -25,8 +25,9 @@ __all__ = [
     "Column", "DateUnit", "DeadlineReference", "Expr", "Language", "Operand", "Reference", "RunReference", "Separator", "StepReference", "WrongExpression", "all_of", "any_of",
     "base64_decode", "base64_encode", "chunk", "contains", "date_add", "days_between", "decimal", "ends_with", "first", "flatten", "format_date",
     "format_number", "group", "group_sum", "hash_of", "is_missing", "join", "keys", "length", "literal", "lower", "matches", "max_of", "merge",
-    "min_of", "month_end", "month_start", "none_of", "number", "one_of", "parse_csv", "parse_date", "parse_json", "parse_number", "pick", "round_to",
-    "sort", "starts_with", "sum_of", "to_csv", "today", "trim", "unique", "url_decode", "url_encode", "values", "where", "working_days_between",
+    "min_of", "month_end", "month_start", "none_of", "number", "one_of", "parse_csv", "parse_date", "parse_json", "parse_number", "parse_short_table",
+    "pick", "round_to",
+    "sort", "starts_with", "sum_of", "to_csv", "to_short_table", "today", "trim", "unique", "url_decode", "url_encode", "values", "where", "working_days_between",
 ]  # fmt: skip
 
 
@@ -739,6 +740,16 @@ def url_decode(value: Operand) -> Expr:
 def parse_json(value: Operand) -> Expr:
     """The value that stands in a text of JSON. A number with digits after the point becomes a text such as ``"12.50"``, as amounts are."""
     return _call("parse_json", value)
+
+
+def parse_short_table(value: Operand) -> Expr:
+    """The value that stands in a text of the short form that ``to_short_table`` writes. Say its shape in a step ``data``."""
+    return _call("parse_short_table", value)
+
+
+def to_short_table(items: Operand) -> Expr:
+    """A list in a short form for a model: the names of the fields once, and each entry in one line. An agent gets it without this, with ``lists``."""
+    return _call("to_short_table", items)
 
 
 def _table(function: str, value: Operand, columns: str, separator: Separator | None, language: Language | Expr | None) -> Expr:

@@ -99,7 +99,7 @@ describe('releaseIdleAgents', () => {
 })
 
 describe('bookTurn', () => {
-  const answers = (sm: SessionManager, freeMb: number | null, now = NOW, times = 8) => Array.from({ length: times }, () => bookTurn.call(sm, () => freeMb, now)).filter(Boolean).length
+  const answers = (sm: SessionManager, freeMb: number | null, now = NOW, times = 8, isJob = false) => Array.from({ length: times }, () => bookTurn.call(sm, { isJob }, () => freeMb, now)).filter(Boolean).length
 
   it('lets as many turns begin in one moment as the memory holds, and the next ones once that is free', () => {
     const { sm } = manager({})
@@ -110,6 +110,15 @@ describe('bookTurn', () => {
     for (const id of ['a', 'b', 'c', 'd', 'e']) sm.sessions.set(id, Object.assign(createManagedSession({ id, name: id }, WORKSPACE as never, { messagesLoaded: true }), { isProcessing: true }))
     expect(answers(sm, 230, NOW + BOOKED_MS)).toBe(0)
     expect(answers(sm, 430, NOW + BOOKED_MS)).toBe(1)
+  })
+
+  it('keeps the room of one answer free from jobs, so that a question to the agent does not wait for them', () => {
+    const { sm } = manager({})
+    expect(answers(sm, 1_230, NOW, 8, true)).toBe(4)
+    expect(answers(sm, 1_230)).toBe(1)
+    // the first turn of a machine may begin, also a job
+    expect(answers(manager({}).sm, 100, NOW, 8, true)).toBe(1)
+    expect(answers(manager({ working: { idleMin: 0, working: true } }).sm, null, NOW, 8, true)).toBe(8)
   })
 
   it('counts what the chats give back that nobody works in', () => {

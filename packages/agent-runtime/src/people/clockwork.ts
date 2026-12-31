@@ -96,7 +96,7 @@ export class InboxClockwork {
         const { steps, signals } = await this.lookAt(id, signal)
         done.steps += steps
         done.signals += signals
-        this.rolesSeen.set(id, await this.deps.store.inArea(id, tx => lookAtRoles(tx, this.rolesSeen.get(id), this.deps.clock.now()), 'inbox.roles'))
+        this.rolesSeen.set(id, await this.deps.store.inArea(id, tx => lookAtRoles(this.deps, tx, this.rolesSeen.get(id), this.deps.clock.now()), 'inbox.roles'))
         if (isCleaning) await this.deps.store.inArea(id, tx => deleteOldNotices(tx, new Date(this.deps.clock.now().getTime() - KEEP_NOTICES_MS)), 'notices.clean')
       } catch (error) {
         this.failed('people.area_failed', error, { area: id })

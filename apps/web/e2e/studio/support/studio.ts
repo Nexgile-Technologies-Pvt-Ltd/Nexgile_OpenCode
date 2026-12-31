@@ -25,13 +25,16 @@ async function reads(request: APIRequestContext, org: StudioOrg, on: boolean): P
 export const ALL_ON = process.env.NEXGILE_TEST_PARTS === 'all'
 const GROUPS = Object.keys(STUDIO_GROUPS) as NewPartsGroup[]
 
-/** `without`: the test is about how something is without these groups, so they are off in the mode too. `tours`: as in `setGaps`, for the mode that turns on `lib` here. */
-export async function openStudio(request: APIRequestContext, org: StudioOrg, { without = [], tours = false }: { without?: readonly NewPartsGroup[]; tours?: boolean } = {}): Promise<void> {
-  const on = ALL_ON ? GROUPS.filter((group) => !without.includes(group)) : []
+/**
+ * `without`: the test is about how something is without these groups, so they are off in the mode too. `tours`: as in `setGaps`, for the mode that turns on `lib` here. `every`: the test
+ * is about all of them together, so they are on whatever the mode.
+ */
+export async function openStudio(request: APIRequestContext, org: StudioOrg, { without = [], tours = false, every = ALL_ON }: { without?: readonly NewPartsGroup[]; tours?: boolean; every?: boolean } = {}): Promise<void> {
+  const on = every ? GROUPS.filter((group) => !without.includes(group)) : []
   await setFlag('studio.enabled', '--allow-org', org.slug)
   for (const group of on) await setFlag(`studio.gaps.${group}`, '--allow-org', org.slug)
   await reads(request, org, true)
-  if (!ALL_ON) return
+  if (on.length === 0) return
   const client = platformClient(request)
   await expect.poll(async () => { const { flags } = await client.call('flags.org', { params: { orgId: org.id } }); return on.filter((group) => !flags[`studio.gaps.${group}`]) }, { timeout: 30_000 }).toEqual([])
   if (on.includes('lib') && !tours) await noTour(request, org)

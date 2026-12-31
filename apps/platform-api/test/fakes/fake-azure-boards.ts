@@ -115,7 +115,7 @@ export interface AzureSubscription {
 }
 
 export interface FakeAzureBoards {
-  person(name: string, email: string, options?: { app?: boolean }): AzurePerson
+  person(name: string, email: string, options?: { app?: boolean; id?: string }): AzurePerson
   /** Gives a project this process, with nothing changed in it. */
   process(project: string, process: AzureProcess): void
   /** A state of the customer's own, in one type. */
@@ -272,7 +272,7 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
     return value
   }
   const person: FakeAzureBoards['person'] = (name, email, o = {}) => {
-    const p = { id: guidOf(`person:${context.organisation}:${email.toLowerCase()}`), name, email, app: o.app ?? false }
+    const p = { id: o.id ?? guidOf(`person:${context.organisation}:${email.toLowerCase()}`), name, email, app: o.app ?? false }
     people.set(p.id, p)
     return p
   }
@@ -463,7 +463,7 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
   function wiql(request: SourceRequest, who: BoardsCaller, project: BoardsProject | undefined): SourceAnswer {
     const bad = (message: string) => failed(400, message, 'WorkItemTrackingQueryException')
     const said = JSON.parse(Buffer.from(request.body).toString()) as { query?: string }
-    const m = /^\s*select\s+(.+?)\s+from\s+workitems\s+where\s+(.+?)(?:\s+order\s+by\s+\[System\.Id\](?:\s+(asc|desc))?)?\s*$/is.exec(said.query ?? '')
+    const m = /^\s*select\s+(.+?)\s+from\s+workitems\s+where\s+(.+?)(?:\s+order\s+by\s+\[(System\.Id|System\.ChangedDate)\](?:\s+(asc|desc))?)?\s*$/is.exec(said.query ?? '')
     if (!m) return bad('TF51006: The query statement is missing a FROM clause.')
     const tests: Array<(item: Item) => boolean> = []
     for (const part of m[2]!.split(/\s+and\s+/i)) {
@@ -472,18 +472,19 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
       const [field, op, raw] = [c[1]!, c[2]!, c[3]!]
       if (raw.toLowerCase() === '@project' && !project) return bad('TF51011: The specified @project macro needs a project.')
       const value = raw.toLowerCase() === '@project' ? project!.name : raw.startsWith("'") ? raw.slice(1, -1).replaceAll("''", "'") : Number(raw)
-      if (same(field, FIELD.changedAt)) {
+      const date = [FIELD.changedAt, FIELD.createdAt].find((f) => same(field, f))
+      if (date) {
         const day = /^\d{4}-\d{2}-\d{2}$/.test(String(value))
         if (!day && !/^true$/i.test(request.url.searchParams.get('timePrecision') ?? '')) return bad('TF51600: You cannot supply a time with the date when running a query using date precision.')
         const at = Date.parse(String(value))
         if (Number.isNaN(at)) return bad(`TF51007: The date ${String(value)} is not known.`)
-        tests.push((item) => compare(Date.parse(String(item.fields[FIELD.changedAt])), op, at))
+        tests.push((item) => compare(Date.parse(String(item.fields[date])), op, at))
       } else if (field === 'System.Id') tests.push((item) => compare(item.id, op, Number(value)))
       else tests.push((item) => compare(String(item.fields[field] ?? '').toLowerCase(), op, String(value).toLowerCase()))
     }
     const mine = new Set(context.projects().filter((p) => who.may(p.id) !== null).map((p) => p.id))
-    const found = [...items.values()].filter((item) => !item.deleted && mine.has(item.project) && tests.every((t) => t(item))).sort((a, b) => a.id - b.id)
-    if (m[3]?.toLowerCase() === 'desc') found.reverse()
+    const found = [...items.values()].filter((item) => !item.deleted && mine.has(item.project) && tests.every((t) => t(item))).sort((a, b) => (same(m[3] ?? '', FIELD.changedAt) && Date.parse(String(a.fields[FIELD.changedAt])) - Date.parse(String(b.fields[FIELD.changedAt]))) || a.id - b.id)
+    if (m[4]?.toLowerCase() === 'desc') found.reverse()
     if (found.length > RESULTS_MAX && overLimit === 'error') return bad(`VS402337: The number of work items returned exceeds the size limit of ${RESULTS_MAX}. Change your query to return fewer items.`)
     const top = countOf(request.url.searchParams.get('$top'), RESULTS_MAX, RESULTS_MAX)
     const column = (reference: string) => ({ referenceName: reference, name: FIELDS[reference]?.[0] ?? reference, url: `${base}/_apis/wit/fields/${reference}` })

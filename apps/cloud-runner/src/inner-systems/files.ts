@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { RunnerSystem, RunnerSystems } from '@nexgile/platform-client/internal'
 import { BRIDGE_SCRIPT_SOURCE } from '@nexgile/shared/sandbox/bridge-script'
-import { DOCKER_PORTS_SOCKET, SANDBOX_DOCKER_PORTS_ENV } from '@nexgile/shared/sandbox/settings'
+import { DOCKER_PORTS_SOCKET, SANDBOX_DATABASE_ENV, SANDBOX_DOCKER_PORTS_ENV, SANDBOX_SERVICES_ENV, SERVICES_VARIABLES_FILE } from '@nexgile/shared/sandbox/settings'
 import { SYSTEMS_OVERLAYS, systemsFiles, type SystemsBridge, type SystemsList } from '@nexgile/shared/sandbox/systems'
 import { describeSystemTree, SANDBOX_APART_ENV, SYSTEM_READY_FILE, systemTreeArgs } from '@nexgile/shared/sandbox/system-tree'
 import { certificatesOf, JAVA_STORE_PASSWORD, javaTrustStore } from './trust-store.ts'
@@ -75,6 +75,8 @@ export interface SystemsFolderOptions {
   bwrap?: string
   /** The folder of the open ports of containers (MCH-5, containers/folder.ts). */
   dockerPorts?: string | undefined
+  /** The folder of the databases beside the workspace (MCH-6, side-services/folder.ts). */
+  services?: string | undefined
   /** The workspace's own system folders (MCH-5, system/). */
   system?: string | undefined
   /** The devices of the workspace's graphics card (MCH-10, graphics.ts). */
@@ -146,26 +148,29 @@ export class SystemsFolder {
 
   /**
    * `bwrap` for the Claude CLI, which makes the sandbox of its commands itself and finds this one first on its PATH: the same files, our bridge
-   * in front of the CLI's own proxy, the open ports of containers and the workspace's own system folders (MCH-5), and its graphics card (MCH-10).
+   * in front of the CLI's own proxy, the open ports of containers and the workspace's own system folders (MCH-5), its graphics card (MCH-10) and its
+   * databases (MCH-6; `SANDBOX_DATABASE_ENV` comes with the CLI's own environment, `cliEnvOverrides`).
    * While there is none of them it is bubblewrap and nothing else. A session that is kept apart gets the systems alone.
    */
   private wrapper(): void {
     const q = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
     const { shared, list, bridge, bridgeScript, bundle, hosts } = this.files
     const ports = this.o.dockerPorts ?? ''
+    const services = this.o.services ?? ''
     const devices = (this.o.card ?? []).flatMap((path) => ['--dev-bind-try', path, path])
     const tree = this.o.system ? describeSystemTree(this.o.system) : null
     mkdirSync(this.files.bin, { recursive: true, mode: 0o755 })
     this.replace(this.files.bwrap, `#!/bin/bash
 real=${q(this.o.bwrap ?? '/usr/bin/bwrap')}
-systems= ports= system= card=
+systems= ports= system= card= services=
 [ -f ${q(list)} ] && systems=1
 if [ -z "\${${SANDBOX_APART_ENV}:-}" ]; then
   [ -S ${q(join(ports || '/', DOCKER_PORTS_SOCKET))} ] && ports=1
+  [ -f ${q(join(services || '/', SERVICES_VARIABLES_FILE))} ] && services=1
   [ -f ${q(join(tree?.folder ?? '/', SYSTEM_READY_FILE))} ] && system=1
   card=${devices.length > 0 ? 1 : ''}
 fi
-[ -n "$systems$ports$system$card" ] || exec "$real" "$@"
+[ -n "$systems$ports$system$card$services" ] || exec "$real" "$@"
 options=()
 net=
 while [ $# -gt 0 ] && [ "$1" != -- ]; do
@@ -185,7 +190,7 @@ while [ $# -gt 0 ] && [ "$1" != -- ]; do
   options+=("$1")
   shift
 done
-[ -n "$systems$ports" ] || exec "$real" "\${options[@]}" "$@"
+[ -n "$systems$ports$services" ] || exec "$real" "\${options[@]}" "$@"
 [ -n "$net" ] && [ $# -gt 1 ] || exec "$real" "\${options[@]}" "$@"
 shift
 options+=(--ro-bind ${q(shared)} ${q(shared)})
@@ -194,6 +199,7 @@ if [ -n "$systems" ]; then
   [ -f ${q(bundle)} ] && options+=(--ro-bind ${q(bundle)} "$(readlink -f ${SYSTEMS_OVERLAYS.bundle})")
 fi
 [ -n "$ports" ] && options+=(--ro-bind ${q(ports)} ${q(ports)} --setenv ${SANDBOX_DOCKER_PORTS_ENV} ${q(ports)})
+[ -n "$services" ] && options+=(--ro-bind ${q(services)} ${q(services)} --setenv ${SANDBOX_SERVICES_ENV} ${q(services)} --setenv ${SANDBOX_DATABASE_ENV} "\${${SANDBOX_DATABASE_ENV}:-app}")
 exec "$real" "\${options[@]}" -- ${q(this.o.runtime)} ${q(bridgeScript)} ${CLAUDE_PROXY_PORT} ${FRONT_PORT} "$@"
 `, 0o755)
   }

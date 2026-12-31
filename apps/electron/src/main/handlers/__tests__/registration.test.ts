@@ -147,8 +147,10 @@ async function getExpectedChannels(): Promise<Set<string>> {
     threadsWaits,
     threadsOutside,
     repositorySurvey,
+    allWork,
     chatToCloud,
     chatToComputer,
+    terminalProgram,
     workItems,
     cloudSpecs,
     coworkSpecs,
@@ -205,8 +207,10 @@ async function getExpectedChannels(): Promise<Set<string>> {
     import('@nexgile/server-core/handlers/rpc/threads-waits'),
     import('@nexgile/server-core/handlers/rpc/threads-outside'),
     import('@nexgile/server-core/handlers/rpc/repository-survey'),
+    import('@nexgile/server-core/handlers/rpc/all-work'),
     import('@nexgile/server-core/handlers/rpc/chat-to-cloud'),
     import('@nexgile/server-core/handlers/rpc/chat-to-computer'),
+    import('@nexgile/server-core/handlers/rpc/terminal-program'),
     // HND-03: the desktop's Work items and its Nexgile Cloud sign-in
     import('@nexgile/server-core/handlers/rpc/work-items'),
     import('@nexgile/server-core/handlers/rpc/cloud-specs'),
@@ -214,7 +218,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
   ])
 
   // GUI handler channels (remain in electron)
-  const [browser, browserCookies, chromeBrowser, browserWorkflows, guiSystem, guiWorkspace, guiSettings, guiAudit, terminal, debug, lsp, browserSettings] = await Promise.all([
+  const [browser, browserCookies, chromeBrowser, browserWorkflows, guiSystem, guiWorkspace, guiSettings, guiAudit, terminal, debug, lsp, browserSettings, codeCompletion] = await Promise.all([
     import('../browser'),
     import('../browser-cookies'),
     import('../chrome-browser'),
@@ -227,6 +231,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     import('../debug'),
     import('../lsp'),
     import('../browser-settings'),
+    import('../code-completion'),
   ])
 
   return new Set([
@@ -252,8 +257,10 @@ async function getExpectedChannels(): Promise<Set<string>> {
     ...threadsWaits.HANDLED_CHANNELS,
     ...threadsOutside.HANDLED_CHANNELS,
     ...repositorySurvey.HANDLED_CHANNELS,
+    ...allWork.HANDLED_CHANNELS,
     ...chatToCloud.HANDLED_CHANNELS,
     ...chatToComputer.HANDLED_CHANNELS,
+    ...terminalProgram.HANDLED_CHANNELS,
     ...workItems.HANDLED_CHANNELS,
     ...cloudSpecs.HANDLED_CHANNELS,
     ...coworkSpecs.HANDLED_CHANNELS,
@@ -292,6 +299,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     ...chromeBrowser.HANDLED_CHANNELS,
     ...browserWorkflows.HANDLED_CHANNELS,
     ...browserSettings.HANDLED_CHANNELS,
+    ...codeCompletion.HANDLED_CHANNELS,
     ...guiSystem.GUI_HANDLED_CHANNELS,
     ...guiWorkspace.GUI_HANDLED_CHANNELS,
     ...guiSettings.GUI_HANDLED_CHANNELS,

@@ -13,7 +13,9 @@ import { type AreaChecks, type AwayRule, type FoundRule, USUAL_FOUND } from '../
 import { THEN } from '../http-check.ts'
 import { askServer, type AskParts, NoAnswer } from '../servers.ts'
 import { type AccessParts, accessTo } from './access.ts'
+import { withRules } from './by-rules.ts'
 import { azureContentSafety } from './azure.ts'
+import { azureLanguage } from './azure-language.ts'
 import { bedrockGuardrail } from './bedrock.ts'
 import { type CloudFinds, objectOf, together } from './finds.ts'
 import { modelArmor } from './model-armor.ts'
@@ -41,6 +43,7 @@ export interface CloudCheckParts extends AskParts, AccessParts {
 export function serviceOf(server: CloudServer): CloudService {
   switch (server.kind) {
     case 'azure-content-safety': return azureContentSafety(server)
+    case 'azure-ai-language': return azureLanguage(server)
     case 'bedrock-guardrail': return bedrockGuardrail(server)
     case 'model-armor': return modelArmor(server)
     case 'nemo-guardrails': return nemoGuardrails(server)
@@ -59,6 +62,8 @@ export function lookWith(server: CloudServer, parts: AskParts & AccessParts): Cl
   const service = serviceOf(server)
   const access = accessTo(server, parts)
   const askFor = ({ areaId, signal }: Look): AskCloud => async ({ url, body }) => {
+    const whyNot = parts.whyNot?.(server.id) ?? null
+    if (whyNot !== null) throw new NoAnswer('not_allowed', whyNot)
     const text = JSON.stringify(body)
     const ask = async (isRefused: boolean) => askServer(parts, server, { url, body: text, headersNow: await access({ areaId, url, body: text, signal, isRefused }), problemOf, signal })
     let answer: string
@@ -103,7 +108,7 @@ export function problemOf({ headers, text }: { headers: Headers; text: string })
 
 export function cloudCheck(server: CloudServer, parts: CloudCheckParts): OutsideCheck {
   const { checksOf, onAway, clock, times } = parts
-  const { longest, lookAt } = lookWith(server, parts)
+  const { longest, byRules, lookAt } = lookWith(server, parts)
   const known = new Map<string, { until: number; finds: CloudFinds }>()
   const of = (areaId: string) => {
     const checks = checksOf(areaId)
@@ -140,7 +145,8 @@ export function cloudCheck(server: CloudServer, parts: CloudCheckParts): Outside
     whenAway: (areaId) => THEN[of(areaId)?.away ?? 'stop'],
     // the limit in `check` can say what happened
     timeoutMs: server.timeoutMs + 1_000,
-    async check({ areaId, place, texts, signal }): Promise<OutsideCheckAnswer> {
+    async check(request): Promise<OutsideCheckAnswer> {
+      const { areaId, place, texts, signal } = request
       const limit = AbortSignal.timeout(server.timeoutMs)
       const over = AbortSignal.any([signal, limit])
       const { found = USUAL_FOUND, away = 'stop' } = of(areaId) ?? {}
@@ -148,7 +154,8 @@ export function cloudCheck(server: CloudServer, parts: CloudCheckParts): Outside
         if (texts.reduce((sum, { length }) => sum + length, 0) > MOST_CHARACTERS) throw new NoAnswer('too_large')
         const all = partsOf(texts, longest)
         if (all.length === 0) return {}
-        const finds = await lookAtAll(all, { areaId, place, signal: over })
+        const said = await lookAtAll(all, { areaId, place, signal: over })
+        const finds = byRules ? withRules(all, said, request) : said
         const answer = answerOf(all, finds, place, found)
         if (!answer.isPartial) return answer
         onAway(areaId, server, new NoAnswer('partial'))

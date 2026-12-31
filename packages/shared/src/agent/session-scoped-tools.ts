@@ -84,6 +84,8 @@ export {
   getThreadReportCallbacks,
   isThreadSession,
   threadHasRunSteps,
+  threadLooksIntoAlarm,
+  threadMeasures,
   threadTriesOut,
   setTryOutCallbacks,
   getTryOutCallbacks,
@@ -229,7 +231,7 @@ function convertResult(result: ToolResult): { content: Array<{ type: 'text'; tex
 // ============================================================
 
 /** Profile inputs for the session tool set (see `getSessionToolDefs` in session-tools-core). */
-export type SessionToolProfileOptions = Pick<SessionToolFilterOptions, 'profile' | 'hasEnabledSources' | 'hasProject' | 'memory' | 'includeThreadReport' | 'includeRunSteps' | 'includeTryItOut' | 'includeTryOut' | 'forThread' | 'includeAttemptCompletion' | 'includeTeamTools' | 'forSpecsAgent' | 'forSpecsHelper' | 'includeHelpers'>;
+export type SessionToolProfileOptions = Pick<SessionToolFilterOptions, 'profile' | 'hasEnabledSources' | 'hasProject' | 'memory' | 'includeThreadReport' | 'includeRunSteps' | 'includeIncident' | 'includeMeasure' | 'includeTryItOut' | 'includeTryOut' | 'forThread' | 'includeAttemptCompletion' | 'includeTeamTools' | 'forSpecsAgent' | 'forSpecsHelper' | 'includeHelpers'>;
 
 // Cache tools by session to avoid recreating them on every query.
 // We cache the tools array (expensive to build) but NOT the MCP server wrapper,
@@ -297,6 +299,8 @@ export function getSessionScopedTools(
   const memoryKey = (profileOptions?.memory ? `::memory:${profileOptions.memory.mode}:${profileOptions.memory.accountMemory ? 1 : 0}` : '')
     + (profileOptions?.includeThreadReport ? '::thread' : '')
     + (profileOptions?.includeRunSteps ? '::steps' : '')
+    + (profileOptions?.includeIncident ? '::incident' : '')
+    + (profileOptions?.includeMeasure ? '::measure' : '')
     + (profileOptions?.includeTryItOut ? '::tries' : '')
     + (profileOptions?.includeTryOut ? `::try-${profileOptions.includeTryOut}` : '')
     + (profileOptions?.forThread ? '::unwatched' : '')

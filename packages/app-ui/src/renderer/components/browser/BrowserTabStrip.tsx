@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { Globe, Monitor, PanelRightOpen, XCircle } from 'lucide-react'
 import { Spinner } from '@nexgile/ui'
@@ -71,10 +72,10 @@ export function BrowserTabStrip({
         const aInActiveSession = a.boundSessionId === activeSessionId ? 0 : 1
         const bInActiveSession = b.boundSessionId === activeSessionId ? 0 : 1
         if (aInActiveSession !== bInActiveSession) return aInActiveSession - bInActiveSession
-        return a.id.localeCompare(b.id)
+        return a.id.localeCompare(b.id, shownLocale())
       })
     } else {
-      items.sort((a, b) => a.id.localeCompare(b.id))
+      items.sort((a, b) => a.id.localeCompare(b.id, shownLocale()))
     }
 
     return items

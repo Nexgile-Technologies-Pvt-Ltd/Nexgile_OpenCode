@@ -59,8 +59,8 @@ describe('files that come beside the input', () => {
 
 describe('what is wrong with a file in an input', () => {
   const file = (more: Partial<FileRow> = {}): FileRow => ({
-    id: id(1), state: 'ready', name: 'a.pdf', type: 'application/pdf', size: 2048, received: 2048, digest: 'x', hasPassword: false, told: null, reading: null, parts: [], dataKey: null,
-    givenBy: { kind: 'person', id: 'mia' }, why: null, finding: null, lookedBy: null, addedAt: new Date(0), until: new Date(1), runId: null, caseId: null, field: null, step: null, requestKey: null, newer: null, drawn: null, version: null, template: null, madeFrom: null, holds: null, ...more,
+    id: id(1), state: 'ready', name: 'a.pdf', type: 'application/pdf', size: 2048, received: 2048, digest: 'x', hasPassword: false, link: null, told: null, stated: null, reading: null, parts: [], dataKey: null,
+    givenBy: { kind: 'person', id: 'mia' }, why: null, finding: null, lookedBy: null, addedAt: new Date(0), until: new Date(1), runId: null, caseId: null, field: null, step: null, requestKey: null, newer: null, drawn: null, opened: null, version: null, template: null, madeFrom: null, holds: null, ...more,
   })
   const place: FilePlace = { path: ['letter'], id: id(1), types: ['application/pdf'], maxBytes: 2048 }
   const said = (row: FileRow | null, more: Partial<FilePlace> = {}) => fileProblems([{ ...place, ...more }], new Map(row ? [[id(1), row]] : [])).map(({ path, code, message }) => [path.join('/'), code, message])

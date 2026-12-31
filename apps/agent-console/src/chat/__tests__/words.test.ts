@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
 import { LANGUAGES, textsOf } from '../../i18n/all.ts'
-import { problemWords, refusalWords, standingOf, toolTitle, usedInWords, whomInWords } from '../words.ts'
+import { momentIn } from '../../ui/time.ts'
+import { refusalWords } from '../refusal.ts'
+import { problemWords, standingOf, toolTitle, usedInWords, whomInWords } from '../words.ts'
 import { approval, question, source, tool } from './made-up.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
@@ -60,7 +62,7 @@ test('the sign of a card says for whom it waits, and what became of it', () => {
 })
 
 test('why there is no answer, and why a message was not taken, stands there in words for a person', () => {
-  const refused = (reason: string | null, say: string | null = null) => ({ reason, say })
+  const refused = (reason: string | null, say: string | null = null) => ({ reason, say, budget: null })
   for (const language of LANGUAGES) {
     const texts = textsOf(language)
     expect(problemWords(texts, { code: 'something_new', message: 'The words of the Runtime.' } as never)).toBe('The words of the Runtime.')
@@ -69,4 +71,14 @@ test('why there is no answer, and why a message was not taken, stands there in w
     // the area can say it in its own words
     expect(refusalWords(texts, refused('something_new', 'Ask \u202ethe finance team.'))).toBe('Ask [U+202E]the finance team.')
   }
+})
+
+test('a budget that holds a message back is named, with when there is room again and what its maker wrote', () => {
+  const at = '2026-12-31T18:26:07.000Z'
+  const held = (more: object = {}) => ({ reason: 'budget_over', say: null, budget: { for: 'agent', package: 'helpdesk', agent: 'refunds', per: 'any_60_minutes', until: at, isHeld: false, says: 'Ask your lead.', ...more } }) as never
+  expect(refusalWords(en, held())).toBe(`The budget of the agent “refunds” for any 60 minutes is used up. Send it again on ${momentIn('en', Date.parse(at))} or later, or ask an administrator to give more. Ask your lead.`)
+  expect(refusalWords(de, held({ says: undefined }))).toBe(`Das Budget des Agenten „refunds“ für je 60 Minuten ist aufgebraucht. Senden Sie es am ${momentIn('de', Date.parse(at))} oder später noch einmal, oder bitten Sie einen Administrator, mehr zu geben.`)
+  // a budget of zero says why nothing begins, and names no time
+  expect(refusalWords(en, held({ for: 'person', per: 'month', isClosed: true, says: 'Closed until March.' }))).toBe('Your budget for this month is closed. Closed until March.')
+  for (const texts of [en, de]) for (const more of [{ isHeld: true }, { isSlow: true }, { for: 'unit', unit: 'Europe' }, { for: 'unit', unit: 'Europe', share: 'grows' }]) expect(refusalWords(texts, held(more))).not.toMatch(/runs\.budget|Start it|Starten/)
 })

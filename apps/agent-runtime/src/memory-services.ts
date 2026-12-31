@@ -3,13 +3,14 @@
  * a reason and a key. Here is what the program gives it: the rules for what may leave, the key, and the part that carries entries there and back.
  * docs/agents/memory.md, "A memory service of another company", is the page.
  */
+import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import {
   awsKeyParts, dropServiceKey, hasOurEntries, isJoinWhole, isMachineSignIn, isSamePlace, type Join, leftOutOf, MEMORY_SERVICES, MemoryCarrier, MemoryServiceDesk, type MemoryServiceKind, memoryServiceKind, memoryServiceSchema, MemoryServices, type MemoryServiceSettings, type OpenService, putServiceKey,
   offeredTools, type OfferedTools, readFrom, readServiceKey, ServiceIdentities, ServiceProblem, type ServiceStands, settingOfService, type SignInWay, takeServiceSettingAway, type Trial, titleOf, tryService, tryTalks,
 } from '@nexgile/agent-runtime/agent-memory'
 import type { SettingAnswer, SettingsDesk, StoredSetting } from '@nexgile/agent-runtime/area-settings'
 import { CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, mayLeave, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
-import { type Clock, isHeaderValue, type Json, type JsonObject, type Stops } from '@nexgile/agent-runtime/contracts'
+import { type Clock, isHeaderValue, type Json, type JsonObject, type Stops, type WhyNotTo } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { OutsideTalks, TalkTexts, type TalksElsewhere, talksElsewhere } from '@nexgile/agent-runtime/conversations'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
@@ -35,6 +36,8 @@ interface Base {
   stops: Stops
   policyOf: ContentChecksOptions['policyOf']
   meanings: MeaningFinder
+  whyNotTo: WhyNotTo
+  classes: Pick<ClassDesk, 'closedRuns'>
   outside: readonly OutsideCheck[]
   clock: Clock
   /** Tokens of a cloud end by the time of the machine. */
@@ -54,13 +57,14 @@ export interface MemoryServicesInProgram {
   part: Part
 }
 
-export function createMemoryServices({ settings, areaSettings, organizationRules, above, secrets, network, store, stops, policyOf, meanings, outside, clock, machineClock, env, log }: Base): MemoryServicesInProgram {
+export function createMemoryServices({ settings, areaSettings, organizationRules, above, secrets, network, store, stops, policyOf, meanings, whyNotTo, classes, outside, clock, machineClock, env, log }: Base): MemoryServicesInProgram {
   // it is set on a page alone, so it holds only as long as pages may set something: without that part, nothing new leaves
   const isOn = (areaId: string): boolean => hasFeature(settings, areaId, 'memory') && hasFeature(settings, areaId, 'settings')
   const checks = createContentChecks({ values: forgottenValues, policyOf, meanings, outside })
 
   /** What agents remember belongs to no case, and the service is a system outside: what the rules of the area hide from those is hidden from this one too. */
-  const forOutside = async (areaId: string, text: string, release?: string): Promise<string | null> => {
+  const forOutside = async (areaId: string, text: string, { to, release }: { to: string; release?: string | undefined }): Promise<string | null> => {
+    if ((await whyNotTo(areaId, {}, to)) !== null) return null
     try {
       return await mayLeave(checks, { areaId, caseId: 'memory', ...(release !== undefined && { release }), place: 'to_system', value: text })
     } catch (error) {
@@ -84,9 +88,9 @@ export function createMemoryServices({ settings, areaSettings, organizationRules
     onAway: (area, why) => log.warn('memory_service_not_asked', { area, why }),
     onDoubt: (area) => carrier.ring(area),
   })
-  const talks = new OutsideTalks({ store, clock, keys: settings.encryptionKeys, texts: new TalkTexts(store.objects), forOutside: (areaId, text) => forOutside(areaId, text) })
+  const talks = new OutsideTalks({ store, clock, keys: settings.encryptionKeys, texts: new TalkTexts(store.objects), forOutside, whyNotTo })
   const carrier: MemoryCarrier = new MemoryCarrier({
-    store, clock, services, forOutside, talks,
+    store, clock, services, forOutside, classes, talks,
     areas: () => settings.areas.map(({ id }) => id),
     isStopped: async (areaId) => !isOn(areaId) || (await stops.covering({ areaId })) !== null,
     onOver: (tx, kind) => dropServiceKey(tx, clock, kind, { kind: 'system' }),

@@ -4,7 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { VALUE_CHANGE_LIMITS, type ValueChange, type ValueChangeHow, type ValueChangeKind, type ValueChangeMeaning, type ValueChangeState, type ValuePlaceFoundOn, type ValuePlaceMeans, type ValuePlaceReason, type ValuePlaceState, type ValuePlaceStays } from '@nexgile/platform-client'
-import type { PlaceMark, ValueFit } from '@nexgile/spec-model/value-places'
+import { isBetweenAt, type PlaceMark, type ValueFit } from '@nexgile/spec-model/value-places'
 import type { ChangeFacts } from '@nexgile/spec-model/what-changed'
 import type { SavedLine } from '../word-changes/document.ts'
 import { uuidArray } from '../work-items/rules.ts'
@@ -100,7 +100,10 @@ export interface SavedPart {
   line: SavedLine | null
 }
 /** A place before it is kept. */
-export type FoundPlace = Omit<PlaceRow, 'id' | 'changeId' | 'projectId' | 'place' | 'means' | 'why' | 'judgedBy' | 'state' | 'wanted' | 'reason' | 'parts' | 'suggestionId' | 'flagId'>
+export type FoundPlace = Omit<PlaceRow, 'id' | 'changeId' | 'projectId' | 'place' | 'means' | 'why' | 'judgedBy' | 'state' | 'wanted' | 'reason' | 'parts' | 'suggestionId' | 'flagId'> & {
+  /** Of a sentence that an agent is asked about: the one before it in its paragraph. It is not kept. */
+  before?: string
+}
 
 // ---- the text before a change ----
 
@@ -120,14 +123,21 @@ export const nowOf = async (tx: OrgTx): Promise<Date> => (await tx.named('specs.
 
 /** Whether somebody can still do something about it: an approved page is not changed, and a comment on it says that it has to be. */
 export const isForPeople = (p: Pick<PlaceRow, 'stays'>): boolean => p.stays === null || p.stays === 'approved'
+/**
+ * A sentence that does not have the old value, but one between it and the new one: an example that somebody chose beside the limit, and that may be on
+ * the other side of it now. Until an agent says that it no longer fits, it is nothing that a person hears of.
+ */
+export const isExample = (p: Pick<PlaceRow, 'fit' | 'sentence' | 'at'>, facts: Facts): boolean => facts.kind === 'value' && p.fit === 'like' && isBetweenAt(p.sentence, p.at, facts.was, facts.now)
 /** What an agent is asked about: what nobody can do anything about is only listed. Of a file only what means the same is told, so it is asked about, too. */
 export const isAsked = (p: PlaceRow): boolean => p.means === 'waiting' && (isForPeople(p) || p.foundOn === 'file') && p.state === 'open'
 
 /** Whether an agent still has to look for sentences that tell an old rule in other words. */
 export const waitsForReading = ({ facts }: Pick<ChangeRow, 'facts'>): boolean => facts.kind === 'rule' && facts.near === 'waits'
 
+/** Whether an agent was asked, or will be, which of its places mean the same. */
+const isBeingAsked = (c: Pick<ChangeRow, 'meaning'>): boolean => c.meaning === 'waiting' || c.meaning === 'asked'
 /** Whether it goes on with that by itself. */
-export const isBeingRead = (c: Pick<ChangeRow, 'facts' | 'meaning'>): boolean => waitsForReading(c) && (c.meaning === 'waiting' || c.meaning === 'asked')
+export const isBeingRead = (c: Pick<ChangeRow, 'facts' | 'meaning'>): boolean => waitsForReading(c) && isBeingAsked(c)
 
 const WRITTEN_ON: ReadonlySet<PlaceRow['foundOn']> = new Set(['page', 'title', 'test', 'item', 'term', 'comment'])
 /** Whether a program can write it: the data of a test, a drawing and code are made anew by whoever makes them. */
@@ -140,7 +150,8 @@ export const isOpen = (p: PlaceRow): boolean => p.state === 'open' && isForPeopl
 export function statusOf(change: Pick<ChangeRow, 'facts' | 'meaning' | 'itemId'>, places: readonly PlaceRow[]): 'open' | 'changed' | 'flagged' | 'over' {
   if (isBeingRead(change)) return 'open'
   const hasItem = change.itemId !== null
-  const has = (is: (p: PlaceRow) => boolean) => places.some(is)
+  const isUnread = (p: PlaceRow) => p.means === 'waiting' && !isBeingAsked(change) && isExample(p, change.facts)
+  const has = (is: (p: PlaceRow) => boolean) => places.some((p) => is(p) && !isUnread(p))
   if (has((p) => isOpen(p) && isWritable(p))) return 'open'
   if (has((p) => p.state === 'changed' || p.state === 'suggested')) return 'changed'
   if (has((p) => p.state === 'flagged')) return 'flagged'

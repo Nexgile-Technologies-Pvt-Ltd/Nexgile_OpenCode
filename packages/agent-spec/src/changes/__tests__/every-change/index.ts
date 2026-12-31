@@ -1,7 +1,8 @@
 /** Every small change that the format allows in the two larger examples: a field less, another value, another order, another name. */
+import { INFORMATION_CLASSES } from '../../../classes/schemes.ts'
 import { example } from '../../../files/__tests__/helpers.ts'
 import { readPackage } from '../../../files/index.ts'
-import { PACKAGE_PARTS, readPart, StepSchema, type AgentPackage, type PackageJudge, type PackageTest, type PartName, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
+import { PACKAGE_PARTS, readPart, StepSchema, type AgentPackage, type PackageJudge, type PackageTest, type PartName, type ProtectInTest, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
 import type { Version } from '../../index.ts'
 
 type Path = (string | number)[]
@@ -17,7 +18,7 @@ export const versionOf = (model: Partial<AgentPackage>): Version => ({
   broken: new Set(),
 })
 /** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, a test that compares groups, people outside who answer, a step that reshapes data, steps with code, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, an agent of another platform, systems that speak XML, and places that keep files. */
-export const models = ['v1/refund', 'v1/everything', 'v1/countries', 'v1/service-answers', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/judged-desk', 'v1/severe-desk', 'v1/bills', 'v1/lending', 'v1/talks', 'v1/incoming-letters', 'v1/parts-offer', 'v1/supplier-portal', 'v1/data-delivery', 'v1/small-repair', 'v1/many-repositories', 'v1/letters', 'v1/offer', 'v1/price-check', 'v1/orders', 'v1/bulk-order', 'v1/credit-check', 'v1/new-offer', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels', 'v1/contract-changes', 'v1/delays'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+export const models = ['v1/refund', 'v1/everything', 'v1/countries', 'v1/service-answers', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/judged-desk', 'v1/severe-desk', 'v1/bills', 'v1/lending', 'v1/talks', 'v1/incoming-letters', 'v1/parts-offer', 'v1/supplier-portal', 'v1/data-delivery', 'v1/small-repair', 'v1/many-repositories', 'v1/letters', 'v1/offer', 'v1/price-check', 'v1/orders', 'v1/bulk-order', 'v1/credit-check', 'v1/new-offer', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels', 'v1/contract-changes', 'v1/delays', 'v1/open-invoices'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 /** A skill with every field that one can have. What else its package has, the others have too. */
 const { model: { skills, skillFiles } } = readPackage(example('v1/claims')).package
 models.push({ name: 'v1/claims', model: versionOf({ skills, skillFiles }).model as AgentPackage })
@@ -47,14 +48,15 @@ const LIKE: [RegExp, string[]][] = [
   [/\$\{(?!person\.).*[<>=]|[<>=].*\$\{(?!person\.)|^\$\{/, ['decimal(${input.amount}) > 1', 'true', '${input.other}', 'always']],
 ]
 /** Words of which one can stand where another one does. */
-const GROUPS = [
+const GROUPS: readonly (readonly string[])[] = [
+  ['json', 'table', 'itself'],
   ['low', 'medium', 'high', 'critical'], ['note', 'warn', 'ask', 'refuse'],
   ['email', 'name', 'id'],
   ['hour', 'day', 'week', 'month', 'case'], ['agent', 'workflow', 'person', 'area'], ['read', 'act'], ['draft', 'tested', 'approved', 'outdated'], ['reversible', 'compensated', 'final'], ['stop', 'continue'],
   ['person', 'itself'], ['everything', 'itself'], ['person', 'vault'], ['once', 'never'], ['one', 'first'], ['signature', 'access_key'], ['before_effect', 'any_error'], ['up', 'down'], ['from', 'to', 'both', 'none'], ['done', 'failed', 'waiting'], ['yes', 'no', 'none'],
   ['create', 'update'], ['from_start', 'from_failed_step'], ['system_away', 'time_up', 'any'], ['equals', 'more', 'one_of'], ['in_query', 'row_rules'], ['decimal', 'date', 'email'], ['GET', 'POST', 'PUT', 'DELETE'], ['slow', 'late', 'twice'], ['document', 'code', 'person'], ['key', 'match', 'model'],
   ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents'], ['none', 'connection'],
-  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['python', 'javascript'], ['general', 'python', 'node', 'java'], ['follows-instructions', 'complete'], ['docx', 'pdf'], ['md', 'txt'], ['xlsx', 'csv'],
+  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['python', 'javascript'], ['general', 'python', 'node', 'java'], ['follows-instructions', 'complete'], ['docx', 'pdf'], ['md', 'txt'], ['xlsx', 'csv'], INFORMATION_CLASSES,
 ]
 function others(value: unknown): unknown[] {
   if (typeof value === 'number') return [value + 1, Math.max(value - 1, 0)]
@@ -83,7 +85,7 @@ const MORE: Record<string, unknown[]> = {
   public: [{ tools: [], texts: { en: { name: 'Help', greeting: 'Hello.', data: 'We keep it.' } } }], hand_over: [{ workflow: 'x', contact: 'c', message: 'm' }], look: [{ color: '#000000' }, { sign: 'A' }], color: ['#ffffff'], privacy: ['https://shop.example/data'], questions: [['How are you?']], closed: ['Come back tomorrow.'], other_way: ['Write to us.'],
   by: ['role:z'], sheets: [['chart'], ['chart', 'page']], late: ['1h'], with: [{ id: 'x' }], depends_on: [['status']], note: ['A note.'], fits: ['first'], tokens: [5], max_tool_calls: [3], knows: [['object:x', 'rule:y']], skills: [['s']], proof: ['access_key'], open_to: [['role:employee']], case_key: ['${input.other}'], time_zone: ['UTC'], when_missed: ['never'], input: [{ id: 'x' }, { type: 'object', properties: { extra: { type: 'array', items: { type: 'string' } } } }],
   about: ['other_id'], keep: ['5d'], output: [{ refund: '${input.x}' }, { type: 'object', properties: { extra: { type: 'string' } } }, ['true']], person: ['row_rules', { column: 'OWNER' }], where: [[{ column: 'A', is: 'equals', value: 1 }]], order: [[{ column: 'A', direction: 'up' }]], behind: ['5m'], headers: [{ 'X-A': 'b' }], query: [{ a: 'b' }], body: [{ a: 1 }], is_error: ['true'], record: ['${input.id}'],
-  not_after: ['04:00'], pause: ['5m'], safe_again: ['from_start'], try_again: [{ times: 4 }],
+  class: ['protected'], not_after: ['04:00'], pause: ['5m'], safe_again: ['from_start'], try_again: [{ times: 4 }],
   help: ['Help.'], required: [true, ['id']], min: ['1', '2027-01-01'], max: ['2', '2028-01-01'], max_length: [7], max_bytes: [7], types: [['text/plain']], at_once: [3], key: ['${input.k}'], deadline: ['3h'], state: ['failed'], message: ['Done.'], must: [false], at: ['2027-01-01T10:00:00Z'], start: [{ shop: {} }], answers: [[{ step: 'ask', answer: 'yes' }]],
   faults: [[{ connection: 'shop', fault: 'late' }]], recorded: [[{ read: 'r', gave: { a: 1 } }]], result: ['other'], systems: [[{ read: 'r', expect: 'true' }]], actions: [[{ action: 'a', times: 1 }]], judge: [['Is it polite?']], other_changes: [[{ connection: 'shop', place: 'x', reason: 'Because.' }]], tested_with: ['model-1'], reserve: ['main'], table: ['shop.x', { rows: [{ id: 'r', when: {}, then: {} }] }], decided_by: ['role:z'], expressions: [{}],
   approved: [{ by: 'person:mia@acme.test', at: '2027-01-01T10:00:00Z', digest: `sha256:${'1'.repeat(64)}`, tested: true }], object: ['another-one'], errors: ['any_error'], share: [5], own: [{ reason: 'Few.' }],
@@ -191,6 +193,32 @@ export function* largerChanges(): Generator<OneChange> {
   const keep = (one: object) => step({ kind: 'keep-in-knowledge', connection: 'k', key: 'a', ...one })
   yield pair('it keeps the file instead of a text', keep({ text: 'So it goes.' }), keep({ file: '${input.a}' }))
   yield pair('it takes the document out', keep({ text: 'So it goes.' }), keep({ take_out: true }))
+  const protect = (one: object) => step({ kind: 'protect', do: 'decrypt', way: 'aes-256-gcm', key: 'k', value: '${input.a}', ...one })
+  yield pair('it is signed and not encrypted', protect({ do: 'encrypt' }), protect({ do: 'sign', way: 'ed25519' }))
+  yield pair('agents may read some of it', protect({}), protect({ agents_may_read: ['a'] }))
+  yield pair('agents may read all of it', protect({ agents_may_read: ['a'] }), protect({ agents_may_read: true }))
+  yield pair('agents may read other fields of it', protect({ agents_may_read: ['a', 'b'] }), protect({ agents_may_read: ['a', 'c'] }))
+  yield pair('nobody has to have signed it any more', protect({ way: 'openpgp', signed_by: 'a' }), protect({ way: 'openpgp' }))
+  yield pair('another key signed it', protect({ way: 'openpgp', signed_by: 'a' }), protect({ way: 'openpgp', signed_by: 'b' }))
+  yield pair('another key opens it', protect({}), protect({ key: 'l' }))
+  yield pair('another value is opened', protect({}), protect({ value: '${input.b}' }))
+  yield pair('it is locked for one more', protect({ do: 'encrypt', way: 'openpgp' }), protect({ do: 'encrypt', way: 'openpgp', more_keys: ['l'] }))
+  yield pair('it is signed too', protect({ do: 'encrypt', way: 'openpgp' }), protect({ do: 'encrypt', way: 'openpgp', sign_with: 'a' }))
+  yield pair('another key signs it too', protect({ do: 'encrypt', way: 'openpgp', sign_with: 'a' }), protect({ do: 'encrypt', way: 'openpgp', sign_with: 'b' }))
+  yield pair('only some of it is locked', protect({ do: 'encrypt' }), protect({ do: 'encrypt', fields: ['a'] }))
+  yield pair('other fields of it are locked', protect({ do: 'encrypt', fields: ['a', 'b'] }), protect({ do: 'encrypt', fields: ['a', 'c'] }))
+  yield pair('it is locked for one thing', protect({ do: 'encrypt' }), protect({ do: 'encrypt', bound_to: '${input.b}' }))
+  yield pair('it is locked for another thing', protect({ do: 'encrypt', bound_to: '${input.b}' }), protect({ do: 'encrypt', bound_to: '${input.c}' }))
+  yield pair('the new file has a name', protect({ do: 'encrypt', way: 'openpgp' }), protect({ do: 'encrypt', way: 'openpgp', file_name: 'a.pgp' }))
+  yield pair('the new file has another name', protect({ do: 'encrypt', way: 'openpgp', file_name: 'a.pgp' }), protect({ do: 'encrypt', way: 'openpgp', file_name: 'b.pgp' }))
+  const checks = (one: object) => protect({ do: 'check', way: 'hmac-sha256', ...one })
+  yield pair('the signature is a letter with its text', checks({ signature: '${input.b}' }), checks({}))
+  yield pair('the signature stands elsewhere', checks({ signature: '${input.b}' }), checks({ signature: '${input.c}' }))
+  yield pair('a partner writes it in another way', checks({}), checks({ layout: { as: 'hex' } }))
+  yield pair('a partner writes the bytes in another way', checks({ layout: { as: 'hex' } }), checks({ layout: { as: 'base64url' } }))
+  const order = ['text', 'nonce', 'tag']
+  yield pair('a partner writes the bytes as usual', protect({ layout: { as: 'hex', order } }), protect({ layout: { order } }))
+  yield pair('a partner writes the parts in another order', protect({ layout: { order } }), protect({ layout: { order: ['nonce', 'tag', 'text'] } }))
   const flow = (more: object) => step({ kind: 'workflow', workflow: 'check', ...more })
   const expects = { input: { type: 'object', properties: {} } }
   yield pair('a flow of another package', flow({}), flow({ package: 'credit-check', release: '^3.2', expects }))
@@ -229,6 +257,8 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('every document is searched', searched({ limit: 5, where: [{ field: 'country', is: 'equals', case: 'country' }] }), searched({ limit: 5 }))
   yield pair('the settings of the knowledge base say how many', searched({ limit: 5 }), searched({}))
   const connection = (one: object) => versionOf({ connections: { connections: { shop: { access: 'itself', ...one } } } as unknown as AgentPackage['connections'] })
+  const paper = (one: object) => versionOf({ documents: { rules: { id: 'rules', title: 'Rules', body: 'Read this.', ...one } } as unknown as AgentPackage['documents'] })
+  yield pair('a document gets a higher class', paper({ class: 'official' }), paper({ class: 'protected' }))
   yield pair('a ready connection leads there', connection({ kind: 'http' }), connection({ kind: 'app', app: 'todoist' }))
   yield pair('a knowledge base of the area is there', connection({ kind: 'documents' }), connection({ kind: 'knowledge', base: 'refund-rules', test_documents: ['refund-rules'] }))
   yield pair('several knowledge bases are searched as one', connection({ kind: 'knowledge', base: 'refund-rules' }), connection({ kind: 'knowledge', bases: ['refund-rules', 'shops'] }))
@@ -260,6 +290,9 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('the upper row decides', table({ fits: 'priority', order: { level: ['high', 'low'] } }), table({ fits: 'first' }))
   yield pair('a person decides no more', rule({ decided_by: 'role:a' }), rule({ expressions: { a: 'true' } }))
   const tested = (one: Partial<PackageTest>) => versionOf({ tests: { t: { ...whole.tests['one-agent'], workflow: undefined, agent: undefined, ...one } as PackageTest } })
+  const locked = (...protect: ProtectInTest[]) => tested({ workflow: 'w', ...(protect.length > 0 && { protect }) })
+  yield pair('a test with something that is locked', locked(), locked({ at: 'a', do: 'encrypt', way: 'openpgp', key: 'k' }))
+  yield pair('a test with something else that is locked', locked({ at: 'a', do: 'encrypt', way: 'openpgp', key: 'k' }), locked({ at: 'b', do: 'sign', of: 'a', way: 'ed25519', key: 'k' }))
   yield pair('a test of an agent', tested({ workflow: 'w' }), tested({ agent: 'a' }))
   yield pair('a test of a rule', tested({ rule: 'r' }), tested({ action: 'a' }))
   yield pair('a test of another rule', tested({ rule: 'r' }), tested({ rule: 's' }))

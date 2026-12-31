@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { codeHighlighter, contrastRatio, readableTokenColor, shikiLanguageOf, splitCodeLines, tokenizeChunks } from '../code-tokens'
+import { codeHighlighter, shikiLanguageOf, splitCodeLines, tokenizeChunks } from '../code-tokens'
 
 describe('splitCodeLines', () => {
   it('drops the empty line a final newline would make, and reads CRLF', () => {
@@ -76,29 +76,6 @@ describe('tokenizeChunks (ART-17)', () => {
     expect(count).toBe(2)
   })
 })
-
-describe('readableTokenColor (accessibility)', () => {
-  it('keeps a colour that already reads at 4.5:1', () => {
-    expect(readableTokenColor('#24292e', '#ffffff')).toBe('#24292e')
-  })
-
-  it('darkens on a light page and lightens on a dark one until it reads', () => {
-    const light = readableTokenColor('#d73a49', '#fcfdfe')
-    expect(light).not.toBe('#d73a49')
-    expect(contrastRatio(hex(light), hex('#fcfdfe'))).toBeGreaterThanOrEqual(4.5)
-    const dark = readableTokenColor('#6a737d', 'rgb(13, 14, 16)')
-    expect(contrastRatio(hex(dark), [13, 14, 16])).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it('leaves colours it cannot read alone', () => {
-    expect(readableTokenColor('var(--x)', '#fff')).toBe('var(--x)')
-  })
-})
-
-function hex(color: string): [number, number, number] {
-  const h = color.replace('#', '')
-  return [0, 2, 4].map(i => Number.parseInt(h.slice(i, i + 2), 16)) as [number, number, number]
-}
 
 describe('codeChunkHtml', () => {
   it('escapes the source, numbers the lines and merges same-colour tokens', async () => {

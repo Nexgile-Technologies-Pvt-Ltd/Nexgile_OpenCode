@@ -9,7 +9,7 @@ import { BadInput } from '../../../calls/fill.ts'
 import type { JsonObject } from '../../../json.ts'
 import { got, instant, timeIn } from '../../asking.ts'
 import { MINUTE } from '../../clock.ts'
-import { isText } from '../../common.ts'
+import { inAnswer, isText } from '../../common.ts'
 import type { AppFunction, FunctionParts } from '../../index.ts'
 import { listed } from '../common.ts'
 import { documentIn, linkTo } from './engine.ts'
@@ -70,7 +70,7 @@ const documentChanged: AppFunction = async (parts) => {
     const one = input.own === true || file.lastModifyingUser?.me !== true ? file : await byOthers(parts, file, since, until)
     if (one === null) continue
     const by = one.lastModifyingUser
-    found.push({ document: one.id, name: one.name, folder: one.parents?.[0] ?? null, changedAt: instant(changedAt(one)), changedBy: by?.displayName ?? by?.emailAddress ?? null, link: linkTo(one.id) })
+    found.push({ document: inAnswer(one.id, 'the number of a document'), name: one.name, folder: one.parents?.[0] ?? null, changedAt: instant(changedAt(one)), changedBy: by?.displayName ?? by?.emailAddress ?? null, link: linkTo(one.id) })
     if (found.length > limit) break
   }
   return { documents: found }

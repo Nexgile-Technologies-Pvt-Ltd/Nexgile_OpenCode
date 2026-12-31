@@ -21,6 +21,7 @@ const STARTED: Readonly<Record<string, { named: string; plain: string; service?:
   cli: { named: 'threads.outside.started.cliNamed', plain: 'threads.outside.started.cli' },
   security: { named: 'threads.outside.started.securityNamed', plain: 'threads.outside.started.security' },
   ticket: { named: 'threads.outside.started.ticketNamed', plain: 'threads.outside.started.ticket' },
+  alert: { named: 'threads.outside.started.alertNamed', plain: 'threads.outside.started.alert' },
 }
 
 const SENT: Readonly<Record<string, { named: string; plain: string }>> = {
@@ -32,6 +33,9 @@ const SENT: Readonly<Record<string, { named: string; plain: string }>> = {
   cli: { named: 'threads.outside.sent.cliNamed', plain: 'threads.outside.sent.cli' },
   security: { named: 'threads.outside.sent.securityNamed', plain: 'threads.outside.sent.security' },
   ticket: { named: 'threads.outside.sent.ticketNamed', plain: 'threads.outside.sent.ticket' },
+  alert: { named: 'threads.outside.sent.alertNamed', plain: 'threads.outside.sent.alert' },
+  // SHW-4: no thread starts there; words come into the one chat that is shared
+  shared_chat: { named: 'threads.outside.sent.sharedChat', plain: 'threads.outside.sent.sharedChat' },
 }
 
 const known = <T>(table: Readonly<Record<string, T>>, door: string): T | undefined => (Object.hasOwn(table, door) ? table[door] : undefined)

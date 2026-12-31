@@ -8,8 +8,8 @@ import { join } from 'node:path'
 import { buildSchema, graphql, type GraphQLError, type GraphQLSchema } from 'graphql'
 import type { FixtureRepository } from './fixtures.ts'
 import { mergeIntoBase, unverifiedFor } from './git-data.ts'
-import { pullCounts, type Bases } from './rest.ts'
-import { isOutdated, lineNow, threadsOf } from './reviews.ts'
+import { nodeId, pullCounts, type Bases } from './rest.ts'
+import { isOutdated, lineNow, reactTo, threadsOf } from './reviews.ts'
 import { git } from './repos.ts'
 import { FakeGitHubError, type Actor, type CheckRun, type CommitStatus, type FakeState, type Pull } from './state.ts'
 
@@ -257,6 +257,14 @@ export async function handleGraphql(
     else delete thread.root.resolvedBy
     return { clientMutationId: input.clientMutationId ?? null, thread: threadNode(p, thread) }
   }
+  /** DOR-9: a sign under a review, for which the REST API has no route (https://docs.github.com/en/graphql/reference/mutations#addreaction). */
+  const react = (input: Args) => {
+    const p = state.pulls.find(x => x.reviews.some(r => nodeId('PRR', r.id) === input.subjectId))
+    if (!p || !state.canRead(actor, p.repo)) throw new FakeGitHubError(404, `Could not resolve to a node with the global id of '${String(input.subjectId)}'`)
+    mustWrite(p)
+    const made = reactTo(state, p.reviews.find(r => nodeId('PRR', r.id) === input.subjectId)!, viewerLogin, String(input.content).toLowerCase())
+    return { clientMutationId: input.clientMutationId ?? null, reaction: { id: nodeId('REA', made.id), content: input.content } }
+  }
   const payload = (input: Args, p: Pull) => ({ clientMutationId: input.clientMutationId ?? null, pullRequest: prNode(p) })
 
   const repoByNodeId = (id: unknown) => state.fixtures.repositories.find(r => `R_fake${r.id}` === id)
@@ -320,6 +328,7 @@ export async function handleGraphql(
     },
     resolveReviewThread: ({ input }: { input: Args }) => setResolved(input, true),
     unresolveReviewThread: ({ input }: { input: Args }) => setResolved(input, false),
+    addReaction: ({ input }: { input: Args }) => react(input),
     disablePullRequestAutoMerge: ({ input }: { input: Args }) => { const p = mustPull(input.pullRequestId); mustWrite(p); p.autoMerge = null; p.updatedAt = state.iso(); return payload(input, p) },
   }
 

@@ -43,7 +43,8 @@
  * WI-2 adds `propose_work_item_changes`: a phase or a cancel (a merge, with `duplicateOf`) for several items of the
  * project, each at the version it has now, for the planning skills (work-items/planning.ts). A phase earlier than the
  * phase of an item it waits for is refused (`invalid_input` naming the dependencies), as is a change that changes
- * nothing. Like `propose_work_items` it needs `workItem.write`; while `specs.agent_work_item_changes` is off it is not
+ * nothing. WLK-6: or lines that are added to an item's Done when, behind those that stand there.
+ * Like `propose_work_items` it needs `workItem.write`; while `specs.agent_work_item_changes` is off it is not
  * listed and a call answers `feature_disabled`.
  *
  * TRC-1: `propose_document` takes `sources` as `suggest_spec_change` does (named-sources.ts): each quote is looked for in
@@ -111,6 +112,7 @@ import { isAmbiguousAnchor, resolveSourceAnchor, sourceAnchorsOf } from '@nexgil
 import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { isNoSourceNamed } from '@nexgile/spec-model/rule-certainty'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
+import { isWholePageAgain } from '@nexgile/spec-model/written-pieces'
 import { ApiError } from '../../http/errors.ts'
 import { depthOfCard } from '../../specs/agent-chat/page-depth.ts'
 import { isNextPiece, pageSoFar, pieceNote, sourcesOfPieces, takeFromEarlier, withNextPiece, type PageSoFar } from '../../specs/agent-chat/page-pieces.ts'
@@ -164,6 +166,7 @@ import { checkRoom, documentCounts } from '../../specs/project-docs.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { getSpecRow, hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs/store.ts'
 import { findItem, keyOf, readItem } from '../../specs/work-items/records.ts'
+import { newDoneWhen, tooMuchDoneWhen } from '../../specs/work-items/rules.ts'
 import { wordingKey } from '../../specs/rule-certainty.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { decidedMeanwhile } from '../../specs/recovery/decided.ts'
@@ -454,12 +457,12 @@ async function askedDocument(
     }
     const folder = given.folder ?? p.folder
     const parent = given.parent ?? p.parent ?? p.feature?.name
-    // what the first piece said of the page stays, and what this one says anew goes for it
+    // what the first piece said of the page stays, and what this one says anew goes for it; one that is all of the page again also says anew what it does
     input = {
       ...given,
       type: p.documentType,
       title: p.title,
-      summary: p.summary,
+      summary: isWholePageAgain(p.markdown, given.markdown) ? given.summary : p.summary,
       markdown: next.markdown,
       ...(p.name !== null && p.documentType !== 'note' ? { name: p.name } : {}),
       ...(folder ? { folder } : {}),
@@ -496,7 +499,7 @@ async function askedDocument(
     const template = await featureTemplateOf(tx, place.projectId)
     const fitted = fitToFeatureTemplate(input.markdown, template.markdown, { title, language: template.language })
     // WHL-7: what holds for a whole page stands in its criteria, so on each page of a run a heading Rules with nothing under it would only ask people to look
-    const page = place.turn.recovery?.area?.branch ? withoutUnusedSections(fitted) : fitted
+    const page = place.turn.recovery?.area ? withoutUnusedSections(fitted) : fitted
     const tooMany = agentChatDocumentSections(page.markdown).length
     if (tooMany > SPECS_MCP_LIMITS.proposalSections) {
       throw new McpToolFailure('invalid_input', `markdown: the document has ${tooMany} top-level sections with those of the project's template for a feature; at most ${SPECS_MCP_LIMITS.proposalSections}. Put sections of your own together, or under the template's headings.`)
@@ -1262,7 +1265,8 @@ export const proposeWorkItemChangesTool = defineSpecsTool('propose_work_item_cha
   }
   for (const [n, c] of input.changes.entries()) {
     const cancel = c.cancel === true
-    if (c.phase === undefined && !cancel) throw new McpToolFailure('invalid_input', `changes[${n}]: give the phase it goes in, or cancel: true.`)
+    if (c.addDoneWhen !== undefined && (c.phase !== undefined || cancel)) throw new McpToolFailure('invalid_input', `changes[${n}]: give addDoneWhen alone, without phase or cancel.`)
+    if (c.phase === undefined && !cancel && c.addDoneWhen === undefined) throw new McpToolFailure('invalid_input', `changes[${n}]: give the phase it goes in, cancel: true, or the lines to add to its Done when (addDoneWhen).`)
     if (c.phase !== undefined && cancel) throw new McpToolFailure('invalid_input', `changes[${n}]: give phase or cancel, not both: a canceled item is in no plan.`)
     if (c.duplicateOf !== undefined && !cancel) throw new McpToolFailure('invalid_input', `changes[${n}].duplicateOf: only with cancel: true (the duplicate is canceled and merged into the item kept).`)
   }
@@ -1280,7 +1284,9 @@ export const proposeWorkItemChangesTool = defineSpecsTool('propose_work_item_cha
       seen.set(item.id, n)
       if (item.canceled) throw new McpToolFailure('invalid_input', `changes[${n}]: ${item.key} is canceled; a person restores it before it is planned or canceled again.`)
       const change: AgentChatItemChange = { item: label(item), version: item.version, reason: c.reason }
-      if (c.phase !== undefined) {
+      if (c.addDoneWhen !== undefined) {
+        change.addDoneWhen = await linesToAdd(tx, item, c.addDoneWhen, `changes[${n}].addDoneWhen`)
+      } else if (c.phase !== undefined) {
         if (c.phase === null) {
           if (item.phaseId === null) throw new McpToolFailure('invalid_input', `changes[${n}]: ${item.key} is in no phase already.`)
           change.phase = null
@@ -1325,9 +1331,23 @@ export const proposeWorkItemChangesTool = defineSpecsTool('propose_work_item_cha
         `These phases put an item before an item it waits for: ${problems.slice(0, 20).map(phaseOrderProblemText).join('; ')}${problems.length > 20 ? '; …' : ''}. An item goes in the phase of the last item it waits for, or a later one: correct them and propose again; nothing was proposed.`,
       )
     }
+    // they are the text of a work item, which the project may have writing rules for
+    if (changes.some((c) => c.addDoneWhen)) await requireRulesRead(deps, ctx, tx, place.projectId, 'work_items.write')
     return { kind: 'work_item_changes', summary: input.summary, changes }
   })
 })
+
+/** WLK-6: the lines for an item's Done when, which it does not have yet and has room for. */
+async function linesToAdd(tx: OrgTx, item: { id: string; key: string }, lines: readonly string[], at: string): Promise<string[]> {
+  const row = await readItem(tx, item.id)
+  if (!row) throw notInProject(`The work item ${item.key}`)
+  const fresh = newDoneWhen(row.acceptance, lines)
+  const known = lines.findIndex((_, n) => !fresh.includes(n))
+  if (known >= 0) throw new McpToolFailure('invalid_input', `${at}[${known}]: ${item.key} has this line already, or it is given twice. Leave it out.`)
+  const problem = tooMuchDoneWhen([...row.acceptance, ...lines])
+  if (problem) throw new McpToolFailure('invalid_input', `${at}: with these lines the Done when of ${item.key} ${problem}. Propose fewer lines, or say in your answer that the item is too large.`)
+  return [...lines]
+}
 
 /** Characters of a proposed case's text, as TST-1 counts them (code points). */
 const caseChars = (c: AgentChatProposedTestCase): number =>

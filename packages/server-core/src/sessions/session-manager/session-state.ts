@@ -7,7 +7,7 @@
 
 import { unregisterSessionScopedToolCallbacks, AbortReason } from '@nexgile/shared/agent'
 import { resolveSessionConnection, resolveBackendContext, cleanupSourceRuntimeArtifacts } from '@nexgile/shared/agent/backend'
-import { getLlmConnection, assertAllowedInEdition, canSwitchClaudeAccount } from '@nexgile/shared/config'
+import { getAllowedConnectionModel, getLlmConnection, assertAllowedInEdition, canSwitchClaudeAccount } from '@nexgile/shared/config'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import {
@@ -46,6 +46,7 @@ import { sourcesOnForSession, sourceSlugsOnForSession } from './project-tools'
 import { forgetTurnPersons } from './turn-persons'
 import { stopDatabaseQuestions } from './databases'
 import { setTurnFromOwner } from '@nexgile/shared/agent/owner-settings-guard'
+import { setSharedChatTurn } from '@nexgile/shared/agent/shared-chat-guard'
 
 export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
   const managed = this.sessions.get(sessionId)
@@ -562,7 +563,9 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
       const wsConfig = loadWorkspaceConfig(managed.workspace.rootPath)
       const sessionConn = resolveSessionConnection(managed.llmConnection, wsConfig?.defaults?.defaultLlmConnection)
       // "Auto" sets the agent's model per turn (startAutoModelRoute); until then the default stands in.
-      const effectiveModel = withoutAutoModel(model ?? undefined) ?? withoutAutoModel(wsConfig?.defaults?.model) ?? sessionConn?.defaultModel!
+      const chosen = withoutAutoModel(model ?? undefined) ?? withoutAutoModel(wsConfig?.defaults?.model)
+      // Where nobody chose one, the default one or one that the rules allow (CTL-6)
+      const effectiveModel = chosen ?? (sessionConn && getAllowedConnectionModel(sessionConn, sessionId)) ?? sessionConn?.defaultModel!
       sessionLog.info(`[updateSessionModel] Calling agent.setModel(${effectiveModel}) [agent exists=${!!managed.agent}, connectionLocked=${managed.connectionLocked}]`)
       managed.agent.setModel(effectiveModel)
     } else {
@@ -683,6 +686,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   // Clean up session-scoped tool callbacks to prevent memory accumulation
   unregisterSessionScopedToolCallbacks(sessionId)
   setTurnFromOwner(sessionId, undefined)
+  setSharedChatTurn(sessionId, undefined)
   clearActiveCheckpointTurn(sessionId)
 
   // Destroy browser instances bound to this session

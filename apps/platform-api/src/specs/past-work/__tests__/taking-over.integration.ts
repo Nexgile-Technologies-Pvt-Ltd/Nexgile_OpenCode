@@ -15,6 +15,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { PAST_WORK_LIMITS, PastWork, PastWorkItem, PastWorkItems, PastWorkLeft, PastWorkTaken, type CorrectPastWorkBody } from '@nexgile/platform-client'
+import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -539,6 +540,34 @@ describe('taken over', () => {
     expect((await takenBack(s)).items).toBe(5_000)
     expect(await count(w.t.admin`select count(*)::int as n from work_items where project_id = ${s.projectId}`)).toBe(0)
   })
+
+  // the page is read while the history is still being written, before PostgreSQL has counted what is there
+  for (const known of LATE_STATISTICS) {
+    test(`the page of thousands is quick before PostgreSQL knows its tables: ${known}`, async () => {
+      const empty = await project()
+      const features: Array<{ id: string; name: string }> = []
+      for (let i = 1; i <= 20; i++) features.push({ id: await feature(empty, `Area ${i}`), name: `Area ${i}` })
+      const s = await past(empty, manyItems(5_000, { phases: 40, features }))
+      const forgotten = () => lateStatistics(w.t.admin, known, ['past_work', 'past_work_items', 'past_work_sources', 'past_work_phases', 'work_items', 'spec_documents'])
+      const quickest = async (read: () => Promise<unknown>) => {
+        const took: number[] = []
+        for (let i = 0; i < 3; i++) {
+          const began = performance.now()
+          await read()
+          took.push(performance.now() - began)
+        }
+        return Math.round(Math.min(...took))
+      }
+      const reads = async () => ({ page: await quickest(() => get(s)), items: await quickest(() => app.call(P.viewer, 'GET', `${s.url}/items`).then(ok)), years: await quickest(() => app.call(P.viewer, 'GET', `${s.url}/years`).then(ok)) })
+      await forgotten()
+      expect((await get(s)).phases).toHaveLength(40)
+      const proposed = await reads()
+      expect((await takenOver(s)).items).toBe(5_000)
+      await forgotten()
+      const work = await reads()
+      for (const [name, ms] of [...Object.entries(proposed), ...Object.entries(work)]) expect([name, ms < 1_000 ? 'quick' : ms]).toEqual([name, 'quick'])
+    })
+  }
 })
 
 // ---- taking back ----

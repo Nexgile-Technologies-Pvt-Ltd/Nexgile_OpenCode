@@ -125,7 +125,9 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     const enabled = deps.flags.isEnabled(RECOVERY_FLAG, { orgId: tx.orgId, userId })
     const { allowed } = await allowedSpecsActions(tx, { userId }, project)
     const readable = async () => (await scopeOf({ orgId: tx.orgId, projectId, userId }))?.readable ?? null
-    return { userId, readable, enabled, treeOn: fullDepthOn(deps.flags, tx.orgId, userId), mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage'), hasMap: fullDepthOn(deps.flags, tx.orgId, userId), hasWords: wordsCount((key, who) => deps.flags.isEnabled(key, who), tx.orgId, userId) }
+    const who = { orgId: tx.orgId, userId }
+    const reads = { knowledge: deps.flags.isEnabled('specs.knowledge', who), tickets: ticketsOn((key, of) => deps.flags.isEnabled(key, of), who) }
+    return { userId, readable, reads, enabled, treeOn: fullDepthOn(deps.flags, tx.orgId, userId), mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage'), hasMap: fullDepthOn(deps.flags, tx.orgId, userId), hasWords: wordsCount((key, who) => deps.flags.isEnabled(key, who), tx.orgId, userId) }
   }
   /** How many helpers write, and how many answers check rules, at the same time. */
   const places = (tx: OrgTx) => ({ branches: () => branchesNow(recoveryWorkEnv(deps), tx), checks: () => checksAtOnce(tx, deps.config.specsAgent.orgConcurrentJobs) })

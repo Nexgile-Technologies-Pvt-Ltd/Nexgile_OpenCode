@@ -20,6 +20,7 @@ import { pdfFile } from '../../../platform-api/src/doc-files/__tests__/pdf-files
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { openToolLink } from './support/feature-tools.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
@@ -71,8 +72,7 @@ test('RPL-5: a plan by keyboard, what does not fit, two people at once, 40 steps
   const [ana, vic] = [ANA, VIC].map((who) => team.people[who]!.page) as [Page, Page]
 
   // the way in, and nothing there yet
-  await openShown(ana, team, `${specsPaths.project(team.orgSlug, KEY)}/features`, ana.locator('[data-cutover-link]'))
-  await ana.locator('[data-cutover-link]').focus()
+  await (await openToolLink(ana, team, KEY, 'cutover')).focus()
   await ana.keyboard.press('Enter')
   await expect(ana.locator('[data-cutover-none]')).toBeVisible()
   await expectNoSeriousViolations(ana, { include: 'main' })

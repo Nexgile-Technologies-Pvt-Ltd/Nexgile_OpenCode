@@ -1,0 +1,26 @@
+id: search-answers
+title: Look into what the desk knows
+connection: answers
+call: { search: "${input.question}", limit: 5 }
+use: explain
+input:
+  type: object
+  properties:
+    question: { type: string, title: What to look for, minLength: 1, maxLength: 500 }
+  required: [question]
+output:
+  type: array
+  maxItems: 5
+  items:
+    type: object
+    properties:
+      title: { type: string }
+      address: { type: string }
+      version: { type: string }
+      place: { type: string }
+      text: { type: string }
+    required: [title, address, version, place, text]
+state: approved
+source: { kind: document, ref: help.md }
+owner: role:service-head
+valid: { from: 2026-01-01, until: null }

@@ -17,6 +17,8 @@
  * PUT    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.set org.update (DRD-8)
  * GET    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.get         org.read (TRC-4)
  * PUT    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.set         org.update (TRC-4)
+ * GET    /api/v1/orgs/:orgId/settings/language              orgs.language.get         org.read (EVR-5)
+ * PUT    /api/v1/orgs/:orgId/settings/language              orgs.language.set         org.update (EVR-5)
  * GET    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.get  org.read (DRD-9)
  * PUT    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.set  org.update (DRD-9)
  * GET    /api/v1/orgs/:orgId/settings/accept-one-by-one     orgs.acceptOneByOne.get     org.read (BIG-3)
@@ -118,6 +120,8 @@ export function orgHandlers(
   'orgs.describePictures.set': HandlerDef<Routes['orgs.describePictures.set']>
   'orgs.timeZone.get': HandlerDef<Routes['orgs.timeZone.get']>
   'orgs.timeZone.set': HandlerDef<Routes['orgs.timeZone.set']>
+  'orgs.language.get': HandlerDef<Routes['orgs.language.get']>
+  'orgs.language.set': HandlerDef<Routes['orgs.language.set']>
   'orgs.refuseSecretFiles.get': HandlerDef<Routes['orgs.refuseSecretFiles.get']>
   'orgs.refuseSecretFiles.set': HandlerDef<Routes['orgs.refuseSecretFiles.set']>
   'orgs.acceptOneByOne.get': HandlerDef<Routes['orgs.acceptOneByOne.get']>
@@ -133,6 +137,8 @@ export function orgHandlers(
   'orgs.members.list': HandlerDef<Routes['orgs.members.list']>
   'orgs.members.update': HandlerDef<Routes['orgs.members.update']>
   'orgs.members.remove': HandlerDef<Routes['orgs.members.remove']>
+  'orgs.members.createdAccess': HandlerDef<Routes['orgs.members.createdAccess']>
+  'orgs.members.withdrawAccess': HandlerDef<Routes['orgs.members.withdrawAccess']>
   'orgs.invitations.create': HandlerDef<Routes['orgs.invitations.create']>
   'orgs.invitations.list': HandlerDef<Routes['orgs.invitations.list']>
   'orgs.invitations.starts': HandlerDef<Routes['orgs.invitations.starts']>
@@ -165,6 +171,8 @@ export function orgHandlers(
       rateLimit: { key: 'user', limit: 10, windowSeconds: 3600 },
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
+        // CTL-10: an installation for one customer has one organisation, set up when it is built. No second one is made.
+        if (config.singleOrg) throw new ApiError('single_org')
         const actor = actorOf(ctx)
         await requireMayStart(deps.db, actor.userId, (await store.ownEmail(actor.userId)).email)
         const org = await store.createOrg(actor, body)
@@ -324,6 +332,25 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         return { timeZone: await store.setTimeZone(orgScope(ctx).tx, actorOf(ctx), body.timeZone) }
+      },
+    },
+
+    // EVR-5: the language of whoever chose none
+    'orgs.language.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { language: await store.language(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.language.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { language: await store.setLanguage(orgScope(ctx).tx, actorOf(ctx), body.language) }
       },
     },
 
@@ -509,6 +536,28 @@ export function orgHandlers(
       },
     },
 
+    'orgs.members.createdAccess': {
+      authz: { action: 'member.remove', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return store.listMemberCreatedAccess(orgScope(ctx).tx, params.userId)
+      },
+    },
+
+    'orgs.members.withdrawAccess': {
+      authz: { action: 'member.remove', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        await store.withdrawMemberCreatedAccess(tx, actorOf(ctx), params.userId, body)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return store.listMemberCreatedAccess(tx, params.userId)
+      },
+    },
+
     'orgs.invitations.create': {
       authz: { action: 'member.invite', orgFrom: 'params.orgId' },
       rateLimit: INVITES,
@@ -642,6 +691,8 @@ export function orgHandlers(
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx) {
+        // CTL-10: a one-customer installation makes no personal space; its one organisation is the only one.
+        if (config.singleOrg) throw new ApiError('single_org')
         const actor = actorOf(ctx)
         // the one they have stays theirs, whatever their company decided since
         if (!(await store.hasPersonalSpace(actor.userId))) await requireMayStart(deps.db, actor.userId, (await store.ownEmail(actor.userId)).email)
@@ -671,5 +722,7 @@ export async function meOrganisations(store: OrgStore, ctx: RequestContext) {
       ...(m.rights ? { rights: m.rights } : {}),
     })),
     currentOrgId,
+    /** EVR-5: for `myLanguages`; no part of the answer. */
+    standards: memberships,
   }
 }

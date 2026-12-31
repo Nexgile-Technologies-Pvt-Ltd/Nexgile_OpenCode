@@ -285,7 +285,7 @@ test('Viewer and guest: no button that would be refused; they read who can, and 
       const reads = [en('specs.pieces.tip.example')]
       if (one.place === 'feedback') expect([[words('feedback.write')], reads], name).toContainEqual(said)
       else expect(said, name).toEqual(reads)
-      await expect(empty(person).locator('[data-empty-note]'), name).toHaveText(en('specs.help.empty.who'))
+      await expect(empty(person).locator('[data-empty-note]'), name).toHaveText(one.place === 'feedback' && said[0] === words('feedback.write') ? words('feedback.whoConnects') : en('specs.help.empty.who'))
       // the card does not open for who will not make one, and the (i) is there for whoever asks
       await expect(card(person), name).toHaveCount(0)
       await about(person).click()

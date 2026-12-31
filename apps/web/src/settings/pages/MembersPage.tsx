@@ -25,7 +25,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CalendarClock, ChevronDown, Eye, Forward, LogOut, Mail, MailOpen, MailPlus, MailX, Plug, SearchX, ShieldCheck, UserMinus, UserPlus, UserRoundX, Users } from 'lucide-react'
+import { CalendarClock, ChevronDown, Eye, Forward, KeyRound, LogOut, Mail, MailOpen, MailPlus, MailX, Plug, SearchX, ShieldCheck, UserMinus, UserPlus, UserRoundX, Users } from 'lucide-react'
 import { DELETION_GRACE_DAYS, ORG_ROLES, memberAllows, type InvitationSummary, type JoinRequest, type Member, type OrgRole, type PassOnResult, type PersonLine, type RoleRequest } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { accountInitials } from '../../cloud/agents/new-workspace'
@@ -67,6 +67,7 @@ import { settingsPath } from '../registry'
 import { JoinRequests } from './JoinRequests'
 import { RoleRequests } from './RoleRequests'
 import { LastDayDialog } from './LastDayDialog'
+import { MemberLeftovers, MemberLeftoversPanel } from './MemberLeftovers'
 import { MemberRightsDialog } from './MemberRightsDialog'
 import { canInvite, extraRightsFor, inviterName, matchingMembers, mayEndMembership, mayGiveRights, mayPassOnThings, maySeeRightsOf, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, MEMBERS_SEARCH_MAX, MEMBERS_SEARCH_WAIT_MS, sortInvitations, removeProblem, type ExtraRight, type MembersProblem } from './members-model'
 
@@ -106,6 +107,7 @@ const TABLE_LAYOUT = [
 
 type Dialog =
   | { kind: 'remove'; member: Member }
+  | { kind: 'leftovers'; member: Member }
   | { kind: 'pass-on'; member: Member }
   | { kind: 'last-day'; member: Member }
   | { kind: 'rights'; member: Member; offered: ExtraRight[] }
@@ -468,6 +470,7 @@ export default function MembersPage() {
       ...(lastDays && !m.accountDeleted && mayEndMembership(org, m) ? [{ name: 'last-day', icon: CalendarClock, label: t('web.settings.members.lastDay.action'), run: () => setDialog({ kind: 'last-day', member: m }) }] : []),
       ...(handover && mayPassOnThings(org, m) ? [{ name: 'pass-on', icon: Forward, label: t('specs.handover.passOn'), run: () => setDialog({ kind: 'pass-on', member: m }) }] : []),
       ...(controls.canLeave ? [{ name: 'leave', icon: LogOut, label: t('web.settings.members.leave'), danger: true, run: () => setDialog({ kind: 'leave' }) }] : []),
+      ...(controls.canRemove ? [{ name: 'leftovers', icon: KeyRound, label: t('web.settings.members.leftovers.action'), run: () => setDialog({ kind: 'leftovers', member: m }) }] : []),
       ...(controls.canRemove ? [{ name: 'remove', icon: UserMinus, label: t('web.settings.members.remove'), danger: true, run: () => setDialog({ kind: 'remove', member: m }) }] : []),
     ]
   }
@@ -648,6 +651,7 @@ export default function MembersPage() {
           mode="remove"
           title={removeTitle(dialog.member)}
           describe={removeProblem}
+          extra={<MemberLeftoversPanel orgId={org.orgId} userId={dialog.member.userId} name={displayName(dialog.member)} />}
           onClose={() => setDialog(null)}
           onDone={(result) => {
             left.refresh()
@@ -707,7 +711,9 @@ export default function MembersPage() {
             removed(member)
             setDialog(null)
           }}
-        />
+        >
+          <MemberLeftoversPanel orgId={org.orgId} userId={dialog.member.userId} name={displayName(dialog.member)} />
+        </ConfirmDialog>
       )}
       {dialog?.kind === 'revoke' && (
         <ConfirmDialog
@@ -731,6 +737,7 @@ export default function MembersPage() {
         />
       )}
       {dialog?.kind === 'may-do' && <PersonRightsDialog orgId={org.orgId} userId={dialog.member.userId} name={displayName(dialog.member)} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'leftovers' && <MemberLeftovers orgId={org.orgId} userId={dialog.member.userId} name={displayName(dialog.member)} onClose={() => setDialog(null)} />}
     </SettingsColumn>
   )
 }

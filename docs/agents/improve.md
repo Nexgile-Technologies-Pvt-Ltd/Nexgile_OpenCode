@@ -55,7 +55,7 @@ On the step **Tests** of a project, behind "What goes wrong most", stand "Looks 
 | At most | An amount for a month, for the looks and the changes together | 20 US dollars |
 | A change is tried by itself for | Findings that are critical, critical or high, medium and worse, all, or none | Critical or high |
 
-- **The first look begins within a minute** after you turn it on. Later ones begin at the full hour, at midnight, or on Monday at midnight, by the clock of whoever set it first. The page names it.
+- **The first look begins within a minute** after you turn it on. Later ones begin at the full hour, at six in the morning, or on Monday at six, by the clock of whoever set it first: the judges, who read the day before at night, are done then. The page names it.
 - **A look takes what is new since the last one.** What it has read before costs nothing again. When nothing is new, no model is asked: the look is one question to the database of the Runtime.
 - **It takes longer than the rhythm:** one time is left out, and the next look takes what came in between. The same when the Runtime was away for a day.
 - **The money of the month.** One look may cost a quarter of it, and one change half. When it is used up, looks and changes stop, and the page says so. Nothing else stops: the agents work, and you can still look and propose with the buttons. On the first day of the next month it goes on.
@@ -83,14 +83,14 @@ Up to 1 is low, 2 is medium, 3 and 4 are high, and 5 is critical. When a [judge]
 | --- | --- |
 | New | Nobody who may change the project has opened it |
 | Seen | Somebody has. This says itself |
-| Being worked on | A proposal waits for a person, or somebody says "I look after it" |
-| Repaired | You took a change over, or you say in which version it is repaired, or that it was repaired somewhere else, such as in a document |
+| Being worked on | A proposal waits for a person, or lies in a [branch](#into-another-branch) that has not come in yet, or somebody says "I look after it" |
+| Repaired | You took a change over, or the branch came in that has it, or you say in which version it is repaired, or that it was repaired somewhere else, such as in a document |
 | Does not matter | You say so, and why. It is left alone, and nothing is tried for it by itself |
 | Back again | It was repaired and is there again, or it did not matter and is more or worse now |
 
-- **What is repaired is watched.** An older release may go on doing it: that is no surprise. When a release that is made of a version with the repair does it too, or one that nobody knew then, the same finding is open again, with all of its history. Repaired somewhere else, the next new case opens it.
+- **What is repaired is watched.** An older release may go on doing it: that is no surprise. When a release that is made of a version with the repair does it too, or one that nobody knew then, the same finding is open again, with all of its history. So it is when every release with the repair was [taken back](releases.md) and the older one goes on with the mistake: nobody waits for a better one then. Repaired somewhere else, the next new case opens it.
 - **What does not matter** opens again when there are twice as many cases and at least five more, or when its severity is higher than it was then.
-- **The history** says what the looks found and what people did, the oldest first: opened, how bad and why, seen, proposed, taken over, refused with the reason, repaired, back again.
+- **The history** says what the looks found and what people did, the oldest first: opened, how bad and why, seen, proposed, taken over, into which branch, when that one came in, refused with the reason, repaired, back again.
 - **A change that was tried for it by itself** stands on its page as every other one does, with "Proposal, tried by itself" and "waits for a person". Two people can do something at once: the second one is told, and nothing is overwritten.
 - **Something that a text cannot repair:** a document, a rule or a tool is missing, or a system fails. Then the finding says what is needed, where, and to whom it goes: the owner of the entry in the project, or whoever answers for the agent.
 
@@ -104,7 +104,7 @@ An organisation has 60 agents in five Runtimes. Who needs help this week? **Find
 | --- | --- |
 | Agent | Its name and its project. When it works in several places, each of them with its version |
 | Open findings | How many of each severity wait for somebody, how many are late, came back or need more than a text |
-| Trend of 14 days | What [judges](quality.md) gave on average on each day, from 1 to 5, and whether it falls, rises or stays: the first third of the days against the last, each run counted once. A difference of less than 0.2 is chance |
+| Trend of 30 days | What [judges](quality.md) gave on average on each day, from 1 to 5, and whether it falls, rises or stays: the first third of the days against the last, each run counted once. A difference of less than 0.2 is chance |
 | Runs | In the same days |
 | Last look, next look | "Not by itself" when nobody turned it on. When the area does not let its work be used, it says so |
 | Proposals | How many wait for a yes or no |
@@ -231,13 +231,26 @@ With fewer than three cases the page says that a change can look better by chanc
 | Propose a change | the same | It is written and tried for one group, for at most so much money. One change of a group at a time. The tests that failed in the newest report of the project count too |
 | Change it first | the same | Your own words are tried in place of the proposed ones, with the same cases and tests. No model is asked for other ways |
 | Take it over | the same, and only a person | It becomes the next version of the project, with your name on it. It needs a [release](studio-releases.md) as every version does, and a second person approves that |
+| Take it over into a branch … | the same, and only a person | It becomes the next version of [another branch](#into-another-branch), and this one stays as it is |
 | No, and say why | the same, and only a person | It is not proposed again. The next writer reads the reason |
 | Allow it again | the same, and only a person | The no is gone, and so is the reason |
 
 - **What was tried is deleted after 30 days.** What people said stays with the project, the newest 300.
 - **Somebody saved another version since:** the change is laid over the newest one. When it does not fit there any more, the page says so, and it can be tried again with that version.
 - **A [lock](project-locks.md)** on the file of the agent refuses to take a change over. Looking and trying goes on.
+- **A [protected](branches.md#protected-and-may-be-released) project** can be looked at, and changes can be tried and refused, by whoever may change the project, because none of it changes a file. What they take over goes into a branch, unless they may release the project.
 - What people do here stands in the [audit log](../cloud/audit-log.md): `studio.runtime.ordered`, `studio.improvement.taken`, `studio.improvement.refused`, `studio.improvement.allowed`.
+
+### Into another branch
+
+A change does not have to go into the project at once. **Take it over into a branch …** asks for a [branch](branches.md): a new one, which begins with the newest version of the project, or one that is there, such as the one from which the test area is released. It is offered while the switch
+`studio.gaps.lib` is on. Where only those who may release the project change it, this is the way for everybody else.
+
+- **The finding stays "Being worked on"**, and its page says in which branch the change is, with the way to the two versions of it and to the page that [brings that branch in](bring-into.md). No second change is tried for it by itself.
+- **It is repaired when that branch is brought in**, straight or by way of other branches, such as the steps of [the way of your organisation](ways.md): the finding says with which version of the project. From then on it is watched as every other repair.
+- **The branch goes before that:** nobody has the change any more, so somebody can take it over again or say no. When the branch is brought back first, all is as before.
+- **The change does not fit into a branch that is there**, because it says something else in this place: the page says so, and a new branch or another change helps.
+- For programs, `POST …/improve/changes/:changeId/take` takes `into`: `{ "name": "…" }` for a new branch, or `{ "branchId": "…", "version": 4 }` with the newest version of one that is there. What is refused has one of the reasons of [branches](branches.md#for-programs) or `outdated`.
 
 ### From a round of judging
 
@@ -252,6 +265,7 @@ Somebody [had runs judged](quality.md#judge-the-runs-that-you-choose) and marks 
 | An agent is "not heard of since" | Its Runtime says nothing. Look at it under **Runtimes** |
 | Nobody was told of a critical finding | Look at **Who is told, and how**: did the person turn it off? Fix it for everybody there |
 | A finding is "Back again" though you repaired it | Its history names the release. Was it released with the version that has the repair? If the mistake was repaired outside, say "Somewhere else" |
+| A change was taken over, and the finding is still "Being worked on" | It lies in a [branch](#into-another-branch) that has not come in yet. The page of the finding names it |
 | No group, though people complain | Nobody has written it down: [marks](quality.md) and judges are what it reads |
 | Many cases that nobody can read | Whoever marked them wrote no reason, their data was deleted, or a [rule of the area](content-checks.md) keeps them from a model |
 | "Nothing that a proposal may do would help" | Read the cause of the group. For a missing document or rule, a person has to write it |

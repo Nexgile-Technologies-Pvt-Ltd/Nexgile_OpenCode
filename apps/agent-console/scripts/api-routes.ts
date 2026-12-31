@@ -78,12 +78,32 @@ export function typeOf(schema: Schema, depth = 1): string {
   }
 }
 
+/**
+ * Routes that no page of the Console asks: programs, tools, other platforms, workers and the browser itself do. They have
+ * their types, in an interface of their own, and no line in the table, which every start loads. A page that begins to ask
+ * one does not compile until its name is taken out here.
+ */
+const NO_PAGE_ASKS = new Set(
+  `api.describe channels.remove_secret channels.take connections.remove_secret conversations.all conversations.read_sheet
+  conversations.read_sheet_file conversations.read_sheet_shown conversations.read_sheets conversations.read_summary door.mcp events.take
+  events.take_of_connection events.tell file_links.open guard.restore health.live health.ready knowledge_bases.compare_settings
+  knowledge_bases.put_document knowledge_bases.source memory_entries.change memory_entries.delete memory_entries.find memory_entries.get
+  memory_entries.list memory_entries.put my_channel_links.claim my_channel_links.page my_connections.complete my_connections.page
+  notices.drive notices.sharepoint oauth_client.document other_agents.called run_files.get runs.decision
+  runs.start_with_files schedules.keep_call schedules.remove_call sign_in.begin sign_in.complete worker.alive worker.file worker.hand_over
+  worker.next worker.result workers.list`.split(/\s+/),
+)
+
+/** Asked by no page: what the list above names, and what people without an account ask from a page of their own (src/window). */
+export const askedByNoPage = (id: string, path: string): boolean => NO_PAGE_ASKS.has(id) || /^\/(?:api\/v1\/public|talk)\//.test(path)
+
 export function routesText(api: OpenApi): string {
   const types: string[] = []
+  const others: string[] = []
   const table: Array<[string, ApiRoute]> = []
   for (const [path, methods] of Object.entries(api.paths)) {
     // where agents of other platforms ask ours: no page calls that
-    if (path.startsWith('/a2a/')) continue
+    if (/^\/(?:talk\/[^/]+\/[^/]+\/)?a2a(?:\/|$)/.test(path)) continue
     for (const [method, operation] of Object.entries(methods)) {
       const { operationId: id, summary, parameters = [], requestBody, responses } = operation
       const fields = (place: 'path' | 'query') => {
@@ -96,7 +116,7 @@ export function routesText(api: OpenApi): string {
       const answers = all.filter(([status]) => status !== '204' || !all.some(([, { content }]) => content?.['application/json'])).map(([status, answer]) => (answer.content ? typeOf(answer.content['application/json'].schema, 2) : status === '204' ? 'null' : 'unknown'))
       const json = requestBody?.content['application/json']?.schema
       const file = requestBody && !json ? Object.keys(requestBody.content)[0]! : null
-      types.push(
+      ;(askedByNoPage(id, path) ? others : types).push(
         [
           `  /** ${summary.replaceAll('*/', '')} */`,
           `  '${id}': {`,
@@ -108,6 +128,7 @@ export function routesText(api: OpenApi): string {
           '  }',
         ].join('\n'),
       )
+      if (askedByNoPage(id, path)) continue
       const roles = operation['x-roles']
       table.push([id, { method: method.toUpperCase() as ApiRoute['method'], path, roles: roles ?? null, ...(file && { file }) }])
     }
@@ -120,6 +141,11 @@ import { type ApiRoute, readRoutes } from './route-table.ts'
 
 export interface ApiRoutes {
 ${types.join('\n')}
+}
+
+/** What no page of the Console asks: programs, workers, other platforms, and people without an account from a page of their own. */
+export interface OtherRoutes {
+${others.join('\n')}
 }
 
 export type RouteId = keyof ApiRoutes

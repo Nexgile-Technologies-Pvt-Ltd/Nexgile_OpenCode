@@ -285,8 +285,8 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
       id: w.id,
       orgId: w.org_id,
       name: w.name,
-      // To a runner, Studio's assistant (STU-3) and the automatic review (PRQ-1) are platform agents like the project's: a workspace that nobody opens.
-      kind: isAgentWorkspace(w.kind) ? 'specs_agent' : w.kind === 'thread' ? 'interactive' : w.kind,
+      // To a runner, Studio's assistant (STU-3), the automatic review (PRQ-1) and the code index (WIS-1) are platform agents like the project's: a workspace that nobody opens.
+      kind: isAgentWorkspace(w.kind) || w.kind === 'code_index' ? 'specs_agent' : w.kind === 'thread' ? 'interactive' : w.kind,
       repositories,
       // absent without one, so that the version of every other workspace stays as it was
       ...(readingRepositories.length > 0 ? { readingRepositories } : {}),

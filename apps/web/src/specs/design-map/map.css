@@ -161,6 +161,7 @@
     & .map-feature-ground { stroke: CanvasText !important; }
     & .map-feature:is(:hover, :focus-visible, [aria-pressed=true]) .map-feature-ground { stroke: Highlight !important; }
     & [data-strong=false] { opacity: 1; & .map-outline { stroke-dasharray: 1 5; } }
+    & .map-box[data-state=hidden] .map-outline { stroke: CanvasText; }
     & .map-step { & > rect { fill: Highlight; } & > text { fill: HighlightText; } }
     & .map-box:is(:focus-visible, [aria-current], [data-strong=true], [data-map-drop]) .map-outline { stroke: Highlight; }
     & .map-sign:focus-visible > .map-sign-ring { stroke: Highlight; }
@@ -412,7 +413,7 @@
   &[aria-pressed=true] { border-color: var(--accent-solid); box-shadow: 0 0 0 1px var(--accent-solid); }
   &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
   @media (pointer: coarse) { min-height: 2.75rem; padding-inline: .75rem; }
-  @media (forced-colors: active) { border-color: CanvasText; &[aria-pressed=true] { outline: 2px solid Highlight; } }
+  @media (forced-colors: active) { border-color: CanvasText; &[data-open]::before { background: CanvasText; } &[aria-pressed=true] { outline: 2px solid Highlight; } }
 }
 :is(.map-row-features, .map-tray > ul) { display: flex; min-width: 0; flex-wrap: wrap; gap: .3125rem; & > li { min-width: 0; max-width: 100%; } }
 .map-row-features { padding-block-start: .375rem; padding-inline-start: 2.375rem; }

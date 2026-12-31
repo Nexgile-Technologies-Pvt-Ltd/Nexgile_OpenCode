@@ -408,7 +408,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 3 (JSY-1, #1088: from the connection, group by group; JSY-3, #1092: with the comments of the tickets) |
 | Compare releases | RPO-10 (#984) | Yes, version 1 |
 | Compare old specs | BRN-7 (#718) | Yes, version 3 (RUL-4, #1000: a feature's rule that an old spec contradicts becomes an open point; RUL-9, #1005: for more than ten files it names the page that compares all of them) |
-| Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 7 (RPO-1, #963; RVW-3, #1901: each comment has the kind Differs and the lines of the code; DFT-2, #1910: it reports differences instead of commenting) |
+| Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 10 (RPO-1, #963; RVW-3, #1901: each comment has the kind Differs and the lines of the code; DFT-2, #1910: it reports differences instead of commenting) |
 | Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 4 (RVW-3, #1901: a contradiction and a requirement without a design have their kind and name the requirement as the other place; LIV-3, #1895: from six documents on, helpers read; DFT-2, #1910: a contradiction is reported as a difference) |
 | Check design references | SYNC-3 (#743) | Yes, version 1 |
 | Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
@@ -1638,7 +1638,8 @@ these documents against the code"). The agent:
    lines and whether a push changed them ([rule-evidence.md](rule-evidence.md#sources-to-check)), then reads each document, and for a
    spec's design its requirements as well, and decides for each passage its links point at whether the code now
    makes it wrong (a number, limit, name, rule, step, error, order or behaviour), not when code only moved or was
-   added, or only tests, comments or formatting changed; when it is unsure it reports nothing;
+   added, or only tests, comments or formatting changed; when it is unsure it reports nothing. A new name of a table, a field, an
+   event, an address, a role or a function is a difference where a document still uses the old one (version 9), and none where no document names it;
 4. calls `report_difference` once for each question that they answer differently (version 7): every passage of every document that
    answers it, the deciding lines of the code with the commit, the file and the line, what each side comes to in one unit, and which
    side looks right. Nexgile checks each place, keeps the difference once and marks the passages

@@ -22,6 +22,9 @@ export type HistoryEvent = Answer<'secrets.history'>['events'][number]
 /** What people call it, or else its short name. */
 export const titleOf = ({ title, name }: Pick<SecretToSee, 'title' | 'name'>): string => visible(title ?? name)
 
+/** Where it lies. A key of steps was mostly made here, and nobody has typed it. */
+export const liesWhere = (t: Texts['t'], { place, purposes }: Pick<SecretToSee, 'purposes'> & { place: { kind: PlaceKind } }): string => (place.kind === 'stored' && purposes !== null ? t('secrets.place.here') : t(`secrets.place.${place.kind}`))
+
 const ROLES = ['builder', 'approver', 'operator', 'auditor', 'administrator'] as const
 /** A role of the Runtime by its name, and one of a package, such as `finance-lead`, read as words. */
 export function roleWord(t: Texts['t'], role: string): string {
@@ -57,7 +60,7 @@ const PAGES: Readonly<Partial<Record<Use['of'], Needs & { at(area: string, page:
   event_address: { needs: 'event_addresses.get', feature: 'event_addresses', at: (area, page) => pathTo(area, { open: { kind: 'address', address: page, event: '' } }) },
   report: { needs: 'usage.planned', feature: 'usage', at: (area) => areaPath(area, 'cost') },
   memory: { needs: 'memory.service', feature: 'memory', at: (area) => areaPath(area, 'memory', 'where') },
-  outside_place: { needs: 'outside_places.get', feature: 'sealed_box', at: (area) => areaPath(area, 'sealed-box') },
+  outside_place: { needs: 'outside_places.get', feature: ['sealed_box', 'computers'], at: (area) => areaPath(area, 'sealed-box') },
 }
 /** Null: it has no page, or none that this person may open. */
 export function pageOf(area: Pick<AreaOfMe, 'id' | 'roles' | 'features'>, { of, page }: Pick<Use, 'of' | 'page'>): string | null {

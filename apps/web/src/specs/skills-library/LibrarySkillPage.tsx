@@ -324,7 +324,7 @@ export function LibrarySkillView(p: LibrarySkillViewProps) {
         <nav aria-label={t('specs.project.breadcrumb')} className="flex flex-wrap items-center gap-1 text-label-sm text-foreground/70">
           <ShellLink href={specsHomePath(p.orgSlug)} className="hover:text-accent">{t('specs.project.home.title')}</ShellLink>
           <span aria-hidden="true">/</span>
-          <ShellLink href={skillsLibraryPath(p.orgSlug)} className="hover:text-accent" data-library-back="">{t('specs.skillsLibrary.title')}</ShellLink>
+          <ShellLink href={skillsLibraryPath(p.orgSlug, p.detail.target)} className="hover:text-accent" data-library-back="">{t('specs.skillsLibrary.title')}</ShellLink>
         </nav>
         <div className="flex flex-wrap items-center gap-2">
           <h1 ref={heading} tabIndex={-1} className="break-all font-mono text-title font-semibold outline-none">{skill.name}</h1>

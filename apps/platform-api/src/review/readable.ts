@@ -3,6 +3,7 @@ import type { OrgTx } from '@nexgile/db'
 import { prRepoOf, requestHostOf } from '@nexgile/shared/threads/pull-requests'
 import { type Who } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
+import { actingPerson, actsAsPerson } from '../http/acting.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
@@ -20,10 +21,8 @@ export function personOf(ctx: RequestContext): string | null {
   return p.kind === 'api_token' && p.tokenKind === 'personal' ? p.userId : null
 }
 
-export const signedIn = (ctx: RequestContext): string => {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return ctx.principal.userId
-}
+/** The signed-in person, or the one of a token that keeps the settings in code. */
+export const signedIn = actingPerson
 
 export const sourceOf = (ctx: RequestContext) => ({ requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) })
 
@@ -76,7 +75,8 @@ async function idByUrl(tx: OrgTx, url: string): Promise<string | null> {
  */
 export async function numberedRepositories(deps: AppDeps, ctx: RequestContext, orgId: string, who: Who): Promise<OpenRepositories> {
   const person = personOf(ctx)
-  if (person !== null && memberAllows(who, 'git.installation.manage')) return { ids: null, problem: null }
+  // CLI-10: a service token that keeps the settings in code says it for the organisation
+  if ((person !== null || actsAsPerson(ctx)) && memberAllows(who, 'git.installation.manage')) return { ids: null, problem: null }
   const ids = await deps.db.withOrg(
     orgId,
     async (tx) => {

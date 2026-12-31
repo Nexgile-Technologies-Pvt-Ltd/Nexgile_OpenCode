@@ -54,15 +54,16 @@ export const Run = z.object({
    * Whom or what it waits for now. `role`: whoever has it, or one person as `person:` and their id or address; `people`: the names of who is
    * asked by name. `name` and `key`: of an `event`, its id and which one of them, such as the number of an invoice; of a `worker`, the connection and
    * the function that no action worker takes at the moment; of an `agent` of another platform, its name and the connection; of a `connection` whose
-   * sign-in is refused, its name, and when the settings do not have it, the kind that it has to have. The key of an event is null for whoever may
+   * sign-in is refused, its name, and when the settings do not have it, the kind that it has to have; of a `file` whose pages are read for
+   * the run, its name, null for whoever may not see the values of a case, and in `pages` how many are read of how many. The key of an event is null for whoever may
    * not see the values of a case, and when the area hides it. Whoever may has to know it, as they have to know what an action was called with.
    * `until`: when nobody is asked or waited for any longer, and of a `time` when the step goes on by itself. Of many steps that wait at the same
    * time, the first ones stand here.
    */
   waitsFor: z.array(
     z.object({
-      about: z.enum(['approval', 'question', 'event', 'time', 'worker', 'agent', 'connection']), id: Id, role: z.string().nullable(), people: z.array(z.string()), name: z.string().nullable(), key: z.string().nullable(), since: Time,
-      until: Time.nullable(),
+      about: z.enum(['approval', 'question', 'event', 'time', 'worker', 'agent', 'connection', 'file']), id: Id, role: z.string().nullable(), people: z.array(z.string()), name: z.string().nullable(), key: z.string().nullable(), since: Time,
+      until: Time.nullable(), pages: z.object({ read: z.int(), of: z.int() }).nullable(),
     }),
   ),
   /**
@@ -124,8 +125,8 @@ async function valuesFor(runtime: Runtime, area: string, runId: string, talker: 
 }
 
 /** The stand-in is asked beside the role, not in its place. */
-const whom = ({ about, id, role, standIn, people, name, key, since, until }: RunWaitsFor, names: Record<string, string>, seesValues: boolean) => {
-  const same = { about, id, name, key: about === 'event' && !seesValues ? null : key, since, until }
+const whom = ({ about, id, role, standIn, people, name, key, since, until, pages }: RunWaitsFor, names: Record<string, string>, seesValues: boolean) => {
+  const same = { about, id, name: about === 'file' && !seesValues ? null : name, key: about === 'event' && !seesValues ? null : key, since, until, pages }
   if (about !== 'approval' && about !== 'question') return [{ ...same, role: null, people: [] }]
   return [role, standIn].filter((one, index) => one !== null || (index === 0 && people.length > 0)).map((one) => {
     const person = personIn(one)

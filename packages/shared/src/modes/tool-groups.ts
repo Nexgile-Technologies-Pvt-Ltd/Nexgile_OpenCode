@@ -43,7 +43,7 @@ const ALWAYS_TOOLS = new Set([
 /** App tools in a group (the other app tools are always available). */
 const APP_READ_TOOLS = new Set([
   'source_list_resources', 'source_read_resource', 'security_scan',
-  'nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact', 'code_history', 'read_repository_wiki', 'database_list', 'database_describe', 'database_estimate', 'database_ask', 'database_notes', 'database_propose_note', 'database_answer', 'fetch_large_file', 'failed_checks',
+  'nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact', 'code_history', 'read_repository_wiki', 'database_list', 'database_describe', 'database_estimate', 'database_ask', 'database_notes', 'database_propose_note', 'database_answer', 'fetch_large_file', 'look_at_3d_model', 'failed_checks',
 ]);
 // `computer_use` controls the person's desktop apps: only modes that may run commands get it (not Explore,
 // Chat, Plan or a project's coordinator).
@@ -63,7 +63,7 @@ const KEPT_WITHOUT_LISTING: ReadonlySet<string> = new Set([
   'attempt_completion', 'tool_search', 'toolsearch', 'ask_followup_question', 'ask_questions', 'askuserquestion',
   'update_todo_list', 'todowrite', 'plan_exit', 'submitplan', 'spec_checkpoint', 'suggest_next_action',
   'team_message', 'team_tasks', 'report_to_project', 'message_project', 'schedule_check_in', 'run_app',
-  'request_folder', 'done_when_progress', 'report_step', 'try_it_out',
+  'request_folder', 'done_when_progress', 'report_step', 'report_incident', 'measure', 'try_it_out',
   'start_thread', 'message_thread', 'list_threads', 'resolve_thread', 'schedule_task', 'recommend_setup',
   'plan_threads', 'propose_threads', 'ask_person', 'change_instructions', 'add_folder', 'start_attempts',
   'remove_folder', 'stop_thread',

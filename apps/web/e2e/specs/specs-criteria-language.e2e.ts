@@ -42,7 +42,7 @@ const languageOf = (page: Page) => page.locator('[data-document-language]')
 const languageSelect = (page: Page) => page.locator('[data-document-language-select]')
 const findingAt = (page: Page, code: string) => page.locator(`[data-checks-panel] [data-check-code^="${code}"]`)
 
-const openTemplates = (page: Page, team: SpecsTeam, key: string) => openShown(page, team, `${specsPaths.project(team.orgSlug, key)}/settings/templates`, section(page))
+const openTemplates = (page: Page, team: SpecsTeam, key: string) => openShown(page, team, `${specsPaths.project(team.orgSlug, key)}/settings/templates?tab=change`, section(page))
 
 async function germanProject(team: SpecsTeam, key: string) {
   const project = await createProject(team, { name: 'Kasse', key })

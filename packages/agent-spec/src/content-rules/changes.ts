@@ -1,18 +1,19 @@
 /** What is different between two versions of an organisation's rules, line by line, for whoever has to approve one. */
+import { INFORMATION_CLASSES } from '../classes/index.ts'
 import { onlyTopicsOf, senseRuleOf, type WrittenOnlyTopics } from './fit.ts'
 import { judgedRulesOf, QUESTION_SETS, USUAL_JUDGED_PLACES } from './judged/format.ts'
 import type { OrganizationRules } from './rules.ts'
 import { SEVERITIES } from './severity.ts'
 import { sourcesRuleOf } from './sources.ts'
-import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, ORDER_MARKS, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES } from './words.ts'
+import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, KINDS_FOR_PEOPLE, ORDER_MARKS, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES } from './words.ts'
 
 /** Which part of the rules a change is in. The words are stored nowhere, and the page has a sentence for each. */
-export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'hidden_as', 'outside', 'sources', 'sources_below', 'only_topic', 'only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says', 'sense', 'sense_least', 'sense_says', 'severity_then', 'severity_asks', 'severity_of', 'judged_question', 'judged_own', 'judged_places', 'judged_model', 'judged_away', 'judged_usd', 'judged_seconds', 'check', 'model', 'label', 'maker_not', 'place_not', 'memory', 'memory_service', 'outside_places', 'outside_place', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
+export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'hidden_as', 'outside', 'sources', 'sources_below', 'only_topic', 'only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says', 'sense', 'sense_least', 'sense_says', 'severity_then', 'severity_asks', 'severity_of', 'judged_question', 'judged_own', 'judged_places', 'judged_model', 'judged_away', 'judged_usd', 'judged_seconds', 'class_unmarked', 'class_connection', 'class_label', 'class_system', 'class_nowhere', 'class_role', 'check', 'model', 'label', 'maker_not', 'place_not', 'memory', 'memory_service', 'outside_places', 'outside_place', 'clouds', 'cloud_service', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
 export type RulesPart = (typeof RULES_PARTS)[number]
 
 export interface RulesChange {
   part: RulesPart
-  /** The kind of data, the mark, the subject, or the name that somebody gave a rule, a topic, a server or a model. Of a ready set: its id, and with an answer or a question the rule behind it, `gdpr/special`. Of a severity: its word. */
+  /** The kind of data, the mark, the subject, or the name that somebody gave a rule, a topic, a server or a model. Of a ready set: its id, and with an answer or a question the rule behind it, `gdpr/special`. Of a severity: its word. Of a class: its id, with the connection, label, system or role behind it, `protected/own-au`. */
   what?: string
   place?: ContentPlace
   level?: HarmLevel
@@ -76,7 +77,7 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
     if (was !== is || fields.length > 0) changes.push({ part: 'topic', what, before: was ?? null, after: is ?? null, ...(fields.length > 0 && { fields }) })
   }
   list('readable', a.readable, b.readable)
-  for (const what of CONTENT_SHAPES) line({ part: 'shown', what }, a.shownToPeople?.some((one) => one === what) ? 'yes' : null, b.shownToPeople?.some((one) => one === what) ? 'yes' : null)
+  for (const what of KINDS_FOR_PEOPLE) line({ part: 'shown', what }, a.shownToPeople?.some((one) => one === what) ? 'yes' : null, b.shownToPeople?.some((one) => one === what) ? 'yes' : null)
   for (const what of CONTENT_SHAPES) line({ part: 'not_kept', what }, a.notKept?.includes(what) ? 'yes' : null, b.notKept?.includes(what) ? 'yes' : null)
   for (const what of ['date', 'link'] as const) line({ part: 'hidden_as', what }, a.hiddenAs?.[what], b.hiddenAs?.[what])
   line({ part: 'outside' }, a.outsideCheckFails, b.outsideCheckFails)
@@ -86,6 +87,7 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
   changesOfFit(a, b, line, changes)
   changesOfSeverity(a.severity, b.severity, line)
   changesOfJudged(a.judged, b.judged, line, changes)
+  changesOfClasses(a.classes, b.classes, line)
 
   const ids = [...new Set([...Object.keys(before.checks ?? {}), ...Object.keys(after.checks ?? {})])]
   for (const what of ids) {
@@ -99,7 +101,7 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
     for (const what of new Set([...(old ?? []), ...(now ?? [])])) line({ part, what }, old?.includes(what) ? 'yes' : null, now?.includes(what) ? 'yes' : null)
   }
   // no word: each area decides. An empty list is a word of its own: nowhere outside
-  for (const [whole, one, stays, goes] of [['memory', 'memory_service', before.memory?.services, after.memory?.services], ['outside_places', 'outside_place', before.outside?.places, after.outside?.places]] as const) {
+  for (const [whole, one, stays, goes] of [['memory', 'memory_service', before.memory?.services, after.memory?.services], ['outside_places', 'outside_place', before.outside?.places, after.outside?.places], ['clouds', 'cloud_service', before.clouds?.services, after.clouds?.services]] as const) {
     line({ part: whole }, whereOf(stays), whereOf(goes))
     for (const what of new Set([...(stays ?? []), ...(goes ?? [])])) line({ part: one, what }, stays?.includes(what) ? 'yes' : null, goes?.includes(what) ? 'yes' : null)
   }
@@ -129,6 +131,22 @@ function changesOfSeverity(before: Content['severity'], after: Content['severity
   for (const what of SEVERITIES) line({ part: 'severity_then', what }, before?.then?.[what], after?.then?.[what])
   line({ part: 'severity_asks' }, before?.asks, after?.asks)
   for (const what of new Set([...Object.keys(before?.of ?? {}), ...Object.keys(after?.of ?? {})] as Array<keyof NonNullable<NonNullable<Content['severity']>['of']>>)) line({ part: 'severity_of', what }, before?.of?.[what], after?.of?.[what])
+}
+/** Which models read a class such as PROTECTED, where it goes, and who sees it (GRD-3). */
+function changesOfClasses(before: Content['classes'], after: Content['classes'], line: Line): void {
+  line({ part: 'class_unmarked' }, before?.unmarked, after?.unmarked)
+  for (const from of INFORMATION_CLASSES) {
+    const [was, is] = [before, after].map((rules) => rules?.rules.find((rule) => rule.from === from))
+    const names = (part: RulesPart, old: readonly string[] = [], now: readonly string[] = []): void => {
+      for (const what of new Set([...old, ...now])) line({ part, what: `${from}/${what}` }, old.includes(what) ? 'yes' : null, now.includes(what) ? 'yes' : null)
+    }
+    names('class_connection', was?.models?.connections, is?.models?.connections)
+    names('class_label', was?.models?.labels, is?.models?.labels)
+    // an empty list is a word of its own: it goes to no system
+    line({ part: 'class_nowhere', what: from }, was?.systems?.length === 0 ? 'yes' : null, is?.systems?.length === 0 ? 'yes' : null)
+    names('class_system', was?.systems, is?.systems)
+    names('class_role', was?.roles, is?.roles)
+  }
 }
 /** What a model judges (GRD-4). */
 function changesOfJudged(before: Content['judged'], after: Content['judged'], line: Line, changes: RulesChange[]): void {

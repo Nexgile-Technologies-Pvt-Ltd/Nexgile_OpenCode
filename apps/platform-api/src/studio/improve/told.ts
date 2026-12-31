@@ -59,9 +59,9 @@ export const improveKeeper = (env: FindingsEnv): OrderKeeper => async (tx, { id 
   const { success, data } = ImproveReportSchema.safeParse(answer.result)
   if (!success) return UNREADABLE
   const { end, state } = data
-  // where something is missing, there is nothing to compare
+  // where something is missing, there is nothing to compare, and without a way nothing is better than before: nobody has to say yes or no
   const way = state.best === null ? null : (state.ways?.[state.best] ?? null)
-  const verdict = way !== null && way.edits === null ? 'missing' : compareChange(state).verdict
+  const verdict = way === null ? 'same' : way.edits === null ? 'missing' : compareChange(state).verdict
   const [change] = await tx.named('studio.improve.change_end')<FindingPlace & { groupId: string }>`
     update studio_improvements w set ended = ${end}, verdict = ${verdict}, state_encrypted = null, cost_usd = greatest(cost_usd, ${state.spentUsd}::numeric)
     from studio_runtime_orders o where w.org_id = ${tx.orgId} and w.id = ${id} and o.org_id = w.org_id and o.id = w.id returning w.project_id as "projectId", o.runtime_id as "runtimeId", w.area, w.group_id as "groupId"`

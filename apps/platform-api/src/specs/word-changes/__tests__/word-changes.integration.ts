@@ -37,6 +37,7 @@ import { registerSpecsActivityJobs, specsActivityJobKind } from '../../activity.
 import { agentJobWaitsIdle, registerAgentJobJobs } from '../../agent-jobs/dispatcher.ts'
 import { agentJobsEnvOf } from '../../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB } from '../../agent-jobs/service.ts'
+import { LOST_AT_MOST } from '../../agent-jobs/turns.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { sharedTrees } from '../../design-docs/link-check.ts'
 import { syncProjectRules } from '../../feature-rules.ts'
@@ -935,6 +936,11 @@ describe('the budget and the agents', () => {
       return { jobId: 'nobody' }
     }
     const { id } = ok(await create(s, exchange(PREMIUM, { grammar: true })), WordChange, 201)
+    // it is asked for the same work again before it is given up
+    for (let n = 0; n < LOST_AT_MOST; n++) {
+      await settle()
+      w.clock.now += 1_000
+    }
     await settle()
     expect([...(await w.t.admin`select status, error_code as error, cost_usd as cost from agent_jobs where project_id = ${s.projectId}`)]).toEqual([{ status: 'failed', error: 'lost', cost: null }])
     expect(await get(s, id)).toMatchObject({ state: 'trial', spentUsd: 0.4, rules: { waiting: 2 } })

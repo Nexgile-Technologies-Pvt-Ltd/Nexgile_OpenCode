@@ -58,6 +58,7 @@ describe.skipIf(process.platform === 'win32')('what is committed in a workspace 
   let asked: Array<RunnerSignRequest>
   let refused: SignRefusal[]
   let renewed: number
+  let settingsAsked: number
   let told: RunnerEventEntry[]
   let waitMs: number
   let git: PersonGitSessions
@@ -83,6 +84,7 @@ describe.skipIf(process.platform === 'win32')('what is committed in a workspace 
       }
       if (isOld) throw new PlatformApiError(route, 404, 'not_found', 'not found')
       if (route === 'commit-signing') {
+        settingsAsked++
         const servers = !organisation && !own ? [] : [
           { provider: 'github', host: 'github.com', baseUrl: 'https://github.com', repositories: [{ id: SHOP, fullName: 'acme/shop', cloneUrl: 'https://github.com/acme/shop.git' }], person: own ? { name: own.name, email: own.email } : null },
           { provider: 'generic', host: 'git.acme.test', baseUrl: 'https://git.acme.test', repositories: [{ id: BILLING, fullName: 'team/billing', cloneUrl: 'https://git.acme.test/team/billing.git' }], person: null },
@@ -186,7 +188,7 @@ describe.skipIf(process.platform === 'win32')('what is committed in a workspace 
     before = []
     asked = []
     refused = []
-    renewed = 0
+    renewed = settingsAsked = 0
     told = []
     waitMs = 60_000
     places = {}
@@ -429,6 +431,7 @@ describe.skipIf(process.platform === 'win32')('what is committed in a workspace 
       writeFileSync(file, `Too long\n\n${'word '.repeat(SIGNED_COMMIT_MAX / 5 + 1_000)}`)
       const long = await inSession('s1', folder, 'commit', '-q', '--allow-empty', '-F', file)
       expect(long.code).not.toBe(0)
+      expect(long.err).toContain('the text of this one is too long for it (at most 700 KB)')
       expect((await log(folder)).length).toBe(1)
     })
     test('a key of somebody\'s own, named in the command, is theirs to sign with', async () => {
@@ -452,6 +455,14 @@ describe.skipIf(process.platform === 'win32')('what is committed in a workspace 
       expect(done.err).toContain('Commits are signed here, and the program that does it does not answer, so this one was not made.')
       expect((await inSession('s1', folder, 'rev-parse', '--verify', '-q', 'HEAD')).code).not.toBe(0)
     })
+    test('more commits at one time than the socket takes are all signed', async () => {
+      await session('s1')
+      const folder = checkout()
+      await commit('s1', folder)
+      const tree = (await inSession('s1', folder, 'rev-parse', 'HEAD^{tree}')).out.trim()
+      const many = await Promise.all(Array.from({ length: 48 }, (_, i) => inSession('s1', folder, 'commit-tree', tree, '-S', '-m', `Many ${i}`)))
+      expect(many.filter((one) => one.code !== 0).map((one) => one.err)).toEqual([])
+    }, 60_000)
     test('the platform is away for a while: the commit waits, and is made with its signature', async () => {
       await session('s1')
       const folder = checkout()
@@ -516,6 +527,38 @@ describe.skipIf(process.platform === 'win32')('what is committed in a workspace 
       // and what the runner itself commits, and another session that began before
       expect((await run(await git.ownEnv({}), folder, 'git', 'commit', '-q', '--allow-empty', '-m', 'Own')).code).toBe(0)
       expect((await log(folder))[0]).toEqual(signedBy(next))
+    })
+    test('to one of the same account while a turn runs: Git knows it as good from its first commit on, and asks for that once', async () => {
+      await session('s1')
+      const folder = checkout()
+      await commit('s1', folder)
+      const old = organisation!
+      before = [{ email: old.email, publicKey: old.publicKey, until: new Date(clock + 20 * 60_000).toISOString() }]
+      organisation = held(SIGNER)
+      const asks = settingsAsked
+      for (let i = 0; i < 3; i++) expect((await commit('s1', folder)).code).toBe(0)
+      expect((await log(folder)).map((one) => one.mark)).toEqual(['G', 'G', 'G', 'G'])
+      expect(settingsAsked - asks).toBeLessThanOrEqual(2)
+    })
+    test('the first one signs from the next message on, also seconds after the last one', async () => {
+      organisation = null
+      await session('s1')
+      const folder = checkout()
+      await commit('s1', folder)
+      git.turnEnded('s1')
+      organisation = held(SIGNER)
+      clock += 3_000
+      const before = settingsAsked
+      await session('s1')
+      // it asks for the person and for nobody, not once for each file that it writes
+      expect(settingsAsked - before).toBeLessThanOrEqual(2)
+      await commit('s1', folder)
+      expect((await log(folder)).map((one) => one.mark)).toEqual(['G', 'N'])
+      // and with a key an answer holds as long as any other
+      clock += 3_000
+      const asks = settingsAsked
+      await session('s1')
+      expect(settingsAsked).toBe(asks)
     })
     test('it is taken away, or the switch goes off, while a turn runs: then it is as before', async () => {
       await session('s1')

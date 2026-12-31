@@ -31,8 +31,9 @@ import { jobsHaveRoom, type RunRules } from '../rule-verdicts/work.ts'
 import { filesLeftOut, leaveOutOfRun } from './left-out.ts'
 import { keepOrders, ordersOfReader } from './orders.ts'
 import { READING_KINDS, readingKind, stepOf } from './reading-kind.ts'
-import { endedJobs, insertReadings, readingOfJob, readReadings, writeReading, type EndedJob, type NewReading, type ReadingPart, type ReadingRow } from './reading-store.ts'
+import { endedJobs, insertReadings, NO_MACHINE, readingOfJob, readReadings, waitAfter, waitsUntil, writeReading, type EndedJob, type NewReading, type ReadingPart, type ReadingRow } from './reading-store.ts'
 import { openSources } from './reading-documents.ts'
+import { countPagesToWrite } from './page-rows.ts'
 import { pagesOfProject, requiredByPages } from './planned-pages.ts'
 import { isBeforeCompare, keyedPages, knowledgeIn, nextStep, pagesOfTree, pagesWithCode, readProduct, writtenTree } from './reading-tree.ts'
 import { said, RECOVERY_FLAG } from './service.ts'
@@ -40,7 +41,7 @@ import { MODEL_AWAY, MODEL_GONE, modelSaid, modelsOfRun, withEnded, withStarted,
 import { readRepositories, readRun, writeRun, type RunRow } from './store.ts'
 import { placedLeftOut, storedTree } from './stored-tree.ts'
 import { readBeside, writeTree } from './tree-store.ts'
-import { comparedWithBefore, toldFindings, toldProduct, treeAfterBefore, writtenBefore } from './written-before.ts'
+import { comparedWithBefore, droppedBefore, knownDifferences, toldFindings, toldProduct, treeAfterBefore, writtenBefore } from './written-before.ts'
 import { enqueueWork, lockOrgRecovery } from './work-store.ts'
 
 export type ReadingEnv = Pick<RuleVerdictsEnv, 'db' | 'logger' | 'now' | 'jobs' | 'evidence' | 'hidden' | 'personScope' | 'hostedModel' | 'switchOn'> & Pick<AppDeps, 'auditSink'>
@@ -60,15 +61,10 @@ const JOB_LEAST_USD = 0.05
 /** Answers about a part that could not be used, before it is divided. */
 const PART_TRIES = 2
 const REPAIR_TRIES = 2
-/** After a job that failed nothing starts for this long, after two in a row twice as long. */
-const FAILED_WAIT_MS = 60_000
-const NO_MACHINE_WAIT_MS = 5 * 60_000
 /** A job that was ended says what it cost a moment later. */
 const COST_WAIT_MS = 30_000
 /** What must be on for the agent to read. */
 const SWITCHES = [RECOVERY_FLAG, FULL_DEPTH_FLAG, 'specs.agent_drafting'] as const satisfies readonly FlagKey[]
-/** Ends that say that the plan has no room for a machine now: that is no failed job. */
-const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended'])
 /** Ends of an agent job that say nothing about its part: the run pauses until somebody sees to it. */
 const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled'])
 /** Ends of a job whose agent had no chance to answer; so has one whose prompt could not be made, or whose answer could not be stored. */
@@ -176,9 +172,9 @@ async function goOn(env: ReadingEnv, tx: OrgTx, runId: string, rules: RunRules):
   const running = readings.filter((r) => r.state === 'running').length
   const places = Math.min(READING_LIMITS.jobsAtOnce, Math.max(1, (await agentLimit(tx, 'jobsAtOnce', jobs.config.orgConcurrentJobs)) - 1))
   if (running >= places) return 'over'
-  const last = readings.filter((r) => r.endedAt !== null && r.error !== null).sort((a, b) => b.endedAt!.getTime() - a.endedAt!.getTime())[0]
   // the end of a job had the run looked at again once this is over
-  if (last && last.state === 'waiting' && at.getTime() < last.endedAt!.getTime() + waitAfter(last.error!, run.failures)) return 'over'
+  const waits = waitsUntil(readings, run.failures)
+  if (waits && at.getTime() < waits.until) return 'over'
   if (run.failures >= RECOVERY_LIMITS.failuresInARow) {
     // one that works now may end well
     if (running === 0) await rules.pause(tx, run, 'failures', at)
@@ -236,7 +232,6 @@ async function goOn(env: ReadingEnv, tx: OrgTx, runId: string, rules: RunRules):
 const READING_STEPS = { code: 'read_code', documents: 'read_documents', tree: 'tree', repair: 'tree', compare: 'compare' } as const satisfies Record<ReadingRow['kind'], LongWorkStep>
 
 const itemsOf = (part: ReadingPart): number => (part.files ?? part.pieces ?? part.features)?.length ?? 1
-const waitAfter = (error: string, failures: number): number => (NO_MACHINE.has(error) ? NO_MACHINE_WAIT_MS : failures * FAILED_WAIT_MS)
 
 /** The tree is written, and the run waits for a person. */
 async function finish(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonly ReadingRow[], names: ReadonlyMap<string, string>, tree: Parameters<typeof writtenTree>[0], at: Date): Promise<void> {
@@ -247,9 +242,12 @@ async function finish(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonl
   const findings = compared ? toldFindings(product.findings, product.found, compared.now, compared.told, before) : []
   const written = writtenTree(compared ? treeAfterBefore(tree, findings, compared.told) : tree, product, { read: beside.read, leftOut: placedLeftOut(beside.leftOut) }, keyedPages(await pagesOfProject(tx, run.projectId), before))
   const { language } = await projectWritingStandard(tx, run.projectId)
-  const already = compared ? writtenBefore(written.features, compared.now, compared.told) : new Map<string, string[]>()
-  const stored = storedTree(written, { already, names, sources: await openSources(tx, knowledgeIn(product)), newId: () => Bun.randomUUIDv7(), language })
+  const dropped = compared ? droppedBefore(written.features, compared.now, compared.told) : new Map<string, string | null>()
+  const already = compared ? writtenBefore(written.features, compared.now, compared.told, dropped) : new Map<string, string[]>()
+  const known = compared ? knownDifferences(written.features, compared.now, compared.told, written.pageOf, written.leftOut) : new Map<string, ReadonlySet<number>>()
+  const stored = storedTree(written, { already, dropped, known, names, sources: await openSources(tx, knowledgeIn(product)), newId: () => Bun.randomUUIDv7(), language })
   await writeTree(tx, run, stored, at)
+  if (compared) await countPagesToWrite(tx, run, at)
   await writeRun(tx, { ...run, state: 'planned', readAt: at, failures: 0 }, at)
   // WLK-2: what a reader found that speaks to agents, and files about another product, which nobody of the run gets from now on
   const orders = readings.flatMap((r) => ordersOfReader(r.answer?.orders ?? [], r.repositoryId))
@@ -257,7 +255,7 @@ async function finish(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonl
   const others = stored.read.flatMap((r) => (r.otherProduct && r.id !== null ? [r.id] : []))
   if (others.length > 0) await leaveOutOfRun(tx, run, others, at)
   await said(tx, { audit: env.auditSink }, null, run, 'planned', { files: written.count.files })
-  env.logger.info('Recovery run: the tree is there', { event: 'specs.recovery.tree_made', run_id: run.id, features: stored.features.length, files: written.count.files, left_out: written.count.leftOut, orders: kept, other_products: others.length, written_before: already.size })
+  env.logger.info('Recovery run: the tree is there', { event: 'specs.recovery.tree_made', run_id: run.id, features: stored.features.length, files: written.count.files, left_out: written.count.leftOut, orders: kept, other_products: others.length, written_before: already.size, dropped_before: dropped.size, known_differences: [...known.values()].reduce((n, list) => n + list.size, 0) })
 }
 
 /** There is nothing left that may be read. */

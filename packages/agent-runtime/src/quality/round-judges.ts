@@ -81,16 +81,24 @@ export function judgesOfWork(agents: readonly AgentNow[], works: readonly WorkIn
   return [...found.values()].toSorted((a, b) => Number(b.isOfArea) - Number(a.isOfArea))
 }
 
-/** The package with the file of a judge out of the release that the round names, in the place of its own. Null: that release cannot be read, or has no such judge. */
+/**
+ * The package with the file of a judge out of the release that the round names, in the place of its own, and with the program of that judge: the release of an older run has none, or another one
+ * under the same name. Null: that release cannot be read, or has no such judge.
+ */
 export async function withJudgeOf(pkg: AgentPackage, judge: JudgeOfRound, load: (digest: string) => Promise<AgentPackage | null>): Promise<AgentPackage | null> {
   if (judge.judge === undefined) return pkg
   const from = judge.release === undefined ? pkg : await load(judge.release)
   const file: PackageJudge | null = from && fileOfJudge(from, judge)
-  return file && { ...pkg, judges: { ...pkg.judges, [file.id]: file } }
+  if (!from || !file) return null
+  const { language, script } = file.code ?? {}
+  const program = language && script !== undefined ? from[language][script] : undefined
+  return { ...pkg, judges: { ...pkg.judges, [file.id]: file }, ...(language && program !== undefined && { [language]: { ...pkg[language], [script!]: program } }) }
 }
 
 /** How long a model that judges takes for one answer, when nobody has measured it yet. */
 const GUESSED_MS = 4_000
+/** The same for a program: its box begins and ends with it. */
+const GUESSED_PROGRAM_MS = 500
 /** Fewer of the last times say nothing about the next ones. */
 const ENOUGH_TIMES = 5
 
@@ -106,7 +114,13 @@ export interface CostsToExpect {
 /** What this judge costs for all of the work at which it looks, one after the other. `usd` null: nobody can say it, for want of a price or because no piece of the work could be read now. */
 export async function expectedOf(one: JudgeOfWork, { known, pricesOf, modelOf, load, samples }: CostsToExpect, signal: AbortSignal): Promise<{ usd: number | null; hasPrice: boolean; ms: number; works: number }> {
   const works = one.looksAt.reduce((sum, { works: count }) => sum + count, 0)
-  if (one.role === null) return { usd: 0, hasPrice: true, ms: 0, works }
+  /** What is known of it at one agent, with the model that it has now. */
+  const lastOf = (at: JudgeOfWork['looksAt'][number], asks: string | null): KnownCost | undefined => known.find((row) => row.package === at.package && row.agent === at.agent && row.judge === one.key && row.model === asks)
+  if (one.role === null) {
+    // a check needs no time that anybody notices, a program needs a box each time
+    const usual = one.program === null ? 0 : GUESSED_PROGRAM_MS
+    return { usd: 0, hasPrice: true, ms: one.looksAt.reduce((sum, at) => sum + at.works * (lastOf(at, null)?.eachMs ?? usual), 0), works }
+  }
   const { role } = one
   const model = modelOf(role)
   const price = model === null ? null : await pricesOf(role)
@@ -127,7 +141,7 @@ export async function expectedOf(one: JudgeOfWork, { known, pricesOf, modelOf, l
   const average = (numbers: readonly number[]): number | null => (numbers.length === 0 ? null : numbers.reduce((sum, number) => sum + number, 0) / numbers.length)
   const asked = await Promise.all(samples.filter(({ work }) => one.looksAt.some((at) => at.package === work.package && at.agent === work.agent && at.kinds.includes(work.kind))).map(async (sample) => ({ of: sample.work, usd: await ask(sample) })))
   const each = one.looksAt.map((at) => {
-    const last = known.find((row) => row.package === at.package && row.agent === at.agent && row.judge === one.key && row.model === model)
+    const last = lastOf(at, model)
     const counted = average(asked.filter(({ of }) => of.package === at.package && of.agent === at.agent).flatMap(({ usd }) => (usd === null ? [] : [usd])))
     return { works: at.works, usd: last && last.times >= ENOUGH_TIMES ? last.eachUsd : counted, ms: last?.eachMs ?? null }
   })

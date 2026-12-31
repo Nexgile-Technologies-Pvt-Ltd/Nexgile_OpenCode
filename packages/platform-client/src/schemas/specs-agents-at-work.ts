@@ -21,7 +21,7 @@ import { Id, Timestamp } from './common.ts'
 import { AGENT_CHAT_STEP_KINDS } from './specs-agent-chat-steps.ts'
 import { AGENT_JOB_KINDS } from './specs-agent-jobs.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
-import { RecoveryWriting } from './specs-recovery-work.ts'
+import { RecoveryWriting } from './specs-menu.ts'
 
 export const AGENT_WORK_LIMITS = {
   /** The entries on the home, and those of a list that somebody opened. */

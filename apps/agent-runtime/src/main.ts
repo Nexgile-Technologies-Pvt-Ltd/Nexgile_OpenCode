@@ -122,15 +122,15 @@ const OWN_ARGUMENTS: Record<string, ReturnType<typeof withArguments>> = {
   studio: withArguments(STUDIO_USAGE, readStudioCommand, studioCommand),
   test: withArguments(TEST_USAGE, readTestCommand, (command, settings, output, env) => {
     const stopped = untilStopped(command.area !== undefined || settings.development?.endsWithInput)
-    return testCommand(command, settings, output, env, stopped, command.modelsOnInput ? lineOfInput(stopped) : null)
+    return testCommand(command, settings, output, env, stopped, command.pagesOnInput ? lineOfInput(stopped) : null)
   }),
   simulate: withArguments(SIMULATE_USAGE, readSimulateCommand, (command, settings, output, env) => {
     const stopped = untilStopped(command.area !== undefined || settings.development?.endsWithInput)
-    return simulateCommand(command, settings, output, env, stopped, command.modelsOnInput ? lineOfInput(stopped) : null)
+    return simulateCommand(command, settings, output, env, stopped, command.pagesOnInput ? lineOfInput(stopped) : null)
   }),
   improve: withArguments(IMPROVE_USAGE, readImproveCommand, (command, settings, output, env) => {
     const stopped = untilStopped(true)
-    return improveCommand(command, settings, output, env, stopped, command.modelsOnInput ? lineOfInput(stopped) : null)
+    return improveCommand(command, settings, output, env, stopped, command.pagesOnInput ? lineOfInput(stopped) : null)
   }),
 }
 

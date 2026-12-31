@@ -18,6 +18,7 @@
  */
 import { createAuditWriter, type AuditWriter, type Db, type Tx } from '@nexgile/db'
 import type { NexgileEnv } from '../config.ts'
+import { auditedAs } from '../http/acting.ts'
 import type { Logger } from '../observability/logger.ts'
 import { MetricsRegistry, type Counter, type Gauge, type Histogram } from '../observability/metrics.ts'
 import { ACTIVITY_VERBS, recordActivity, summaryFromDetails, type ActivityInput } from './activity.ts'
@@ -152,6 +153,7 @@ export function createAuditSink(options: AuditSinkOptions): AuditSink {
       if (!OUTCOMES.includes(event.outcome)) throw new TypeError(`unknown audit outcome: ${String(event.outcome)}`)
       const spec: AuditActionSpec = AUDIT_ACTIONS[event.action]
       const target = event.target ? { type: cleanText(event.target.type), id: cleanText(event.target.id) } : undefined
+      const actor = auditedAs(event.actor, event.orgId)
       let details = cleanValue(event.details ?? {}) as Record<string, unknown>
       const problems = auditEventProblems(spec, { details, target, outcome: event.outcome })
       if (problems.length > 0) {
@@ -163,8 +165,8 @@ export function createAuditSink(options: AuditSinkOptions): AuditSink {
       const detailsInvalid = problems.length > 0
       const row = {
         orgId: event.orgId,
-        actorType: event.actor.type,
-        actorId: cleanNullable(event.actor.id),
+        actorType: actor.type,
+        actorId: cleanNullable(actor.id),
         action: event.action,
         targetType: target?.type ?? null,
         targetId: target?.id ?? null,
@@ -188,11 +190,11 @@ export function createAuditSink(options: AuditSinkOptions): AuditSink {
       const told = event.outcome === 'success' && orgId !== null && event.feed !== null && !detailsInvalid ? toldInProject(event.action, details, target?.id ?? null) : []
       const both = async (t: Tx) => {
         await writer.record(row, t)
-        for (const one of told) await writeProjectFeed(t, orgId!, one, { actor: { type: event.actor.type, id: row.actorId }, target: target ?? { type: 'spec_project', id: one.projectId }, details, feed: event.feed ?? undefined })
+        for (const one of told) await writeProjectFeed(t, orgId!, one, { actor: { type: actor.type, id: row.actorId }, target: target ?? { type: 'spec_project', id: one.projectId }, details, feed: event.feed ?? undefined })
         if (writeActivity && activity && event.orgId !== null) {
           await writeActivityRow(t, {
             orgId: event.orgId,
-            actor: { type: event.actor.type, id: row.actorId },
+            actor: { type: actor.type, id: row.actorId },
             verb: activity.verb,
             object: target ?? { type: 'organization', id: event.orgId },
             visibility: activity.visibility,

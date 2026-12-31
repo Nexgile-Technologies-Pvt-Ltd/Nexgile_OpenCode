@@ -32,6 +32,7 @@ import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { agentThat, type Step } from './support/agent-steps.ts'
 import { finishWith, literal, shareConnection, systemSql } from './support/chat-turns.ts'
+import { answerQuestions } from './support/question-card.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamMember } from './support/specs-fixtures.ts'
 import { missedByThumb } from './support/thumb.ts'
@@ -49,7 +50,9 @@ const field = (page: Page) => page.locator('[data-change-form] textarea')
 const go = (page: Page, how?: 'draft' | 'documents' | 'write') => page.locator(how ? `[data-change-go="${how}"]` : '[data-change-go]')
 const card = (page: Page) => page.locator('[data-change-card]')
 const at = (page: Page, state: string) => page.locator(`[data-new-change="${state}"]`)
-const way = (page: Page, name: 'write' | 'code' | 'documents') => page.locator('[data-empty-ways]').getByRole('button', { name: w(`ways.${name}`) })
+/** Where a run writes down the whole product (WHL-6), a part of the code is what is read here. */
+const way = (page: Page, name: 'write' | 'code' | 'documents') =>
+  page.locator('[data-empty-ways]').getByRole('button', { name: name === 'code' ? new RegExp(`^(${w('ways.code')}|${w('ways.codePart')})$`) : w(`ways.${name}`) })
 const pageOf = (team: SpecsTeam, key: string) => `${stack.web}/o/${team.orgSlug}/specs/${key}/new`
 const requirementsOf = (team: SpecsTeam, key: string) => `${stack.web}/o/${team.orgSlug}/specs/${key}/requirements`
 const chatIn = (page: Page) => new URL(page.url()).searchParams.get('chat')
@@ -740,7 +743,8 @@ test('from code: who connects it, a folder that is none, and what the agent is a
     await expect(field(page)).toHaveValue(IDEA, { timeout: 30_000 })
     await field(page).fill('')
     await way(page, 'code').click()
-    const folder = page.getByLabel(w('code.folder'))
+    // (where a run writes down the whole product, WHL-6, the folder names the part that is read here)
+    const folder = page.getByLabel(w('code.folder')).or(page.getByLabel(w('code.folderOfPart')))
     await expect(folder).toBeFocused({ timeout: 30_000 })
     await folder.fill('../etc')
     await page.keyboard.press('Enter')
@@ -870,10 +874,9 @@ test.describe('with runner containers', () => {
       const questions = page.locator('[data-chat-questions]').last()
       const answers = async (group: RegExp, next: Step[]) => {
         await expect(questions).toHaveAttribute('data-questions-state', 'open', { timeout: 300_000 })
-        await expect(questions.getByRole('group', { name: group })).toBeVisible()
+        await expect(questions).toContainText(group)
         script.turn = next
-        await questions.locator('[data-question-option="q1:a"] input').check()
-        await questions.locator('[data-questions-submit]').click()
+        await answerQuestions(questions, { q1: 'a' })
       }
       const spec = (await specsOf(team, project.id)).find((one) => one.slug === 'order-history')!
       const document = await documentOf(team, spec.id)

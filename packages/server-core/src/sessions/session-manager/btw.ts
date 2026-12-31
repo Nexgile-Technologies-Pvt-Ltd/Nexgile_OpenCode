@@ -34,6 +34,8 @@ import {
 } from '@nexgile/shared/slash-commands/btw'
 import type { BtwHistory, SessionUsageBreakdown } from '@nexgile/shared/protocol'
 import { acquireSessionMiniAgent } from './mini-completion'
+import { messageRulesOf } from '@nexgile/shared/message-rules'
+import { lookAtWords } from '../../message-rules/words'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
@@ -110,7 +112,7 @@ function emit(manager: SessionManager, managed: ManagedSession, exchange: BtwExc
 
 /** Answer a side question. Resolves with the finished exchange (done, stopped or error). */
 export async function askBtw(this: SessionManager, managed: ManagedSession, question: string, exchangeId: string): Promise<BtwExchange> {
-  const text = question.trim()
+  let text = question.trim()
   if (!text) throw new Error('Type a question after /btw')
   const rootId = btwRootSessionId(this, managed)
   const exchange: BtwExchange = { id: exchangeId, question: text, answer: '', status: 'pending', askedAt: Date.now() }
@@ -125,6 +127,17 @@ export async function askBtw(this: SessionManager, managed: ManagedSession, ques
   active.set(exchangeId, { stop: () => stopWith('stopped'), sessionId: managed.id })
   const timeoutMs = btwTimeoutMs()
   const timer = setTimeout(() => stopWith('timeout'), timeoutMs)
+  // CTL-13: before the side thread shows or keeps it. Nobody is asked here: what a rule asks about is hidden
+  let refusal: string | undefined
+  if (messageRulesOf(managed.id)) {
+    try {
+      text = (await lookAtWords([text], { chat: managed.id })).texts[0]!
+    } catch (error) {
+      text = '[left out]'
+      refusal = error instanceof Error ? error.message : String(error)
+    }
+    exchange.question = text
+  }
   emit(this, managed, exchange)
 
   let pushTimer: ReturnType<typeof setTimeout> | null = null
@@ -139,6 +152,7 @@ export async function askBtw(this: SessionManager, managed: ManagedSession, ques
   let usage: BtwUsage | undefined
   let release: (() => void) | undefined
   try {
+    if (refusal) throw new Error(refusal)
     if (!managed.messagesLoaded) await this.ensureMessagesLoaded(managed)
     // A copy: the conversation is read once and never changed
     const transcript = buildBtwTranscript([...managed.messages])

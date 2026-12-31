@@ -311,7 +311,8 @@ async function sayInOwnWords(env: ReviewWalkEnv, asked: WalkAsked, step: Step, o
   if (!anchor) return sayInAComment(env, asked, step, text)
   const answerTo = question?.question ?? (oneLine(step.words, REVIEW_WALK_LIMITS.questionChars) || '…')
   const pick: PickChange = () => ({
-    offer: { change: own.change, text: own.change === 'insert' && /^[\p{L}\p{N}("'„“«]/u.test(text) ? ` ${text}` : text },
+    offer: { change: own.change, text },
+    ownWords: true,
     documentId,
     anchor,
     by: { source: actor.source, sourceDetails: { answerTo } },

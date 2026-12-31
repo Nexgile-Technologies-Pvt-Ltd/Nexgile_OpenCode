@@ -4,7 +4,7 @@
  */
 import { fileURLToPath } from 'node:url'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
-import { allOf, type GivenBytes, type OwnProcess, ownProcess, type OwnProcessAnswer, type WorksOnBytes } from '../own-process/index.ts'
+import { allOf, behind, type GivenBytes, type OwnProcess, ownProcess, type OwnProcessAnswer, type WorksOnBytes } from '../own-process/index.ts'
 import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import { type Cutting, noteOfScans, type ReadFile, unreadable, WHY_UNREADABLE } from '@nexgile/agent-spec/documents'
 import { isMessageType, isOldOfficeType } from '@nexgile/file-readers/file-types'
@@ -13,7 +13,7 @@ import type { WholeType } from './whole/kinds.ts'
 import type { Paper } from './whole/papers.ts'
 import { filesInside, papersIn, readInside } from './whole/read-inside.ts'
 import type { WholeFile } from './whole/read-whole.ts'
-import { notRead, type RowsOrder } from './whole/table.ts'
+import { notRead, type RowsAsked, type RowsOrder } from './whole/table.ts'
 import type { LinesOfFile, LinesOrder } from './whole/lines.ts'
 import type { TableBegin, TableBeginOrder } from './whole/table-begin.ts'
 import type { TablesOfFile, TablesOrder } from './whole/tables.ts'
@@ -47,6 +47,8 @@ export interface DocumentReader {
    * of an archive or an email in `papers`.
    */
   readWhole(type: WholeType, bytes: GivenBytes, signal?: AbortSignal, cutting?: Cutting): Promise<WholeFile>
+  /** What stands around the text of the file: the head and the foot of a page, its properties, the head of an email. Null: nobody can read it. */
+  edges(type: string, bytes: GivenBytes, signal?: AbortSignal): Promise<string[] | null>
   /** The files in an archive or on an email of which somebody can see the pages. None: nothing of it may be opened. */
   papers(type: string, bytes: GivenBytes, signal?: AbortSignal): Promise<Paper[]>
   /** The rows of a table as data, or which cell is not what its column says. `type` is one with tables (`isTable`). */
@@ -84,12 +86,18 @@ export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office
       const read = wholeOf(await ofAll.run(bytes, { args: ['whole', type, ...lengthsOf(cutting)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) }))
       return isMessageType(type) && (read.about.holds.files ?? 0) > 0 ? readInside(ofAll, type, bytes, read, signal, cutting) : read
     },
+    async edges(type, bytes, signal) {
+      const answer = await readers.run(bytes, { args: ['edges', type], ...(signal && { signal }) })
+      return answer.ok ? (JSON.parse(answer.said) as string[]) : null
+    },
     async papers(type, bytes, signal) {
       const inside = await filesInside(ofAll, type, bytes, signal)
       return inside === null || 'refused' in inside ? [] : papersIn(type, inside.files)
     },
-    async rows(type, bytes, order, signal) {
-      const answer = await ofAll.run(bytes, { args: ['rows', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
+    async rows(type, bytes, { only, ...order }, signal) {
+      const head = only && new TextEncoder().encode(JSON.stringify(only))
+      const asked: RowsAsked = { ...order, ...(head && { before: head.length }) }
+      const answer = await ofAll.run(head ? behind(head, bytes) : bytes, { args: ['rows', type, JSON.stringify(asked)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
       return answer.ok ? (JSON.parse(answer.said) as RowsRead) : notRead(answer.why === 'broken' ? 'damaged' : 'too_much')
     },
     async tables(type, bytes, order, signal) {

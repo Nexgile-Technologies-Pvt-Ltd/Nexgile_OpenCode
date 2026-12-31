@@ -8,7 +8,7 @@ import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import type { Box } from '../standing.ts'
 
-export function Permission({ area, box, known }: { area: AreaOfMe; box: Box; known: Shown<Box> }) {
+export function Permission({ area, box, known, timeZone }: { area: AreaOfMe; box: Box; known: Shown<Box>; timeZone: string }) {
   const { t, language } = useTexts()
   const { switch: found } = box
   const isOn = found?.isOn ?? false
@@ -27,7 +27,7 @@ export function Permission({ area, box, known }: { area: AreaOfMe; box: Box; kno
       </div>
       {found && (
         <p className="mt-2 text-label break-words text-secondary">
-          {t(isOn ? 'box.may.on.by' : 'box.may.off.by', { who: visible(found.by.name ?? found.by.id), at: momentIn(language, Date.parse(found.at)) })} {t('box.may.why', { reason: visible(found.reason) })}
+          {t(isOn ? 'box.may.on.by' : 'box.may.off.by', { who: visible(found.by.name ?? found.by.id), at: momentIn(language, Date.parse(found.at), timeZone) })} {t('box.may.why', { reason: visible(found.reason) })}
         </p>
       )}
       <p className="mt-2 text-label text-secondary">{t('box.may.more')}</p>

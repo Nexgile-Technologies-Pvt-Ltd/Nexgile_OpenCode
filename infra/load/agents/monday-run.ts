@@ -266,11 +266,12 @@ async function knownIds({ owner }: Installation, run: string): Promise<Known> {
 const waitingFor = async ({ owner }: Installation): Promise<number> =>
   ((await owner<Array<{ count: number }>>`select count(*)::int as count from approvals a join runs r on r.area_id = a.area_id and r.id = a.run_id where a.state = 'open' and r.workflow = 'waits'`) as unknown as [{ count: number }])[0].count
 
-/** Until nothing is at work any more. A conversation is a run that stays open, and waits for the next message. */
+/** Until nothing is at work any more. A conversation is a run that stays open, and waits for the next message. One that ended with "Try again" is over too, without an answer. */
 async function quietWork({ owner }: Installation, atMostMs = 10 * 60_000): Promise<number> {
   for (const end = performance.now() + atMostMs; ; await Bun.sleep(1_000)) {
     const [{ count }] = (await owner<Array<{ count: number }>>`
-      select ((select count(*) from runs where workflow not like 'chat:%' and workflow <> 'waits' and ended_at is null) + (select count(*) from conversation_turns where answered_at is null))::int as count`) as unknown as [{ count: number }]
+      select ((select count(*) from runs where workflow not like 'chat:%' and workflow <> 'waits' and ended_at is null) + (select count(*) from conversation_turns t
+        join runs r on r.area_id = t.area_id and r.id = t.run_id where t.answered_at is null and r.ended_at is null))::int as count`) as unknown as [{ count: number }]
     if (count === 0 || performance.now() > end) return count
   }
 }

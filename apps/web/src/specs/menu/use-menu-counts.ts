@@ -64,7 +64,7 @@ export function useMenuCounts(orgId: string, projectId: string | null, page: str
   const ask = useCallback(() => reader.current?.ask(), [])
   // also the first time: declared after the effect that makes the reader
   useEffect(ask, [ask, projectId, page])
-  useProjectEvents(orgId, projectId, ask, undefined, false, isOnlySums)
+  useProjectEvents(orgId, projectId, ask, undefined, undefined, isOnlySums)
   usePeriodicRefresh(ask, REFRESH_MS)
   return answer !== null && answer.projectId === projectId ? answer.counts : null
 }

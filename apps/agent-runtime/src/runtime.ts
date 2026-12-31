@@ -1,4 +1,5 @@
 /** What the routes and the parts of the program share. */
+import type { ClassChanges, ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { KindDesk, MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { RequestDesk } from '@nexgile/agent-runtime/person-requests'
@@ -63,6 +64,7 @@ import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers
 import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
 import type { DocumentSystemsOfAreas } from './document-systems.ts'
 import type { PartsInProgram } from './area-settings-part.ts'
+import type { VisitorPages } from './console.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
@@ -89,6 +91,7 @@ import type { Part } from './parts.ts'
 import type { ModelsBefore } from './models-before.ts'
 import type { PriceDates } from './price-dates.ts'
 import type { Programs } from './programs-part.ts'
+import type { PublicAgents } from './public-agents-part.ts'
 import type { MemoryServicePages, MemoryServicesInProgram } from './memory-services.ts'
 import type { OrganizationAbove } from './area-settings/memory-services.ts'
 import type { OutsidePlaces } from '@nexgile/agent-runtime/outside-places'
@@ -103,6 +106,10 @@ import type { Whole } from './whole-part.ts'
 
 export interface Runtime {
   readonly settings: Settings
+  /** PROTECTED and the other classes of information: who may see a case, and where its texts may go. */
+  readonly classes: ClassDesk
+  /** What people say about the class of a case: one gives a higher one, two agree to a lower one. */
+  readonly classChanges: ClassChanges
   /** What the whole Runtime may take at most. Null: it has no such limits. */
   readonly whole: Whole | null
   /** Who of those who run this Runtime for its customer may look inside, and for how long. Null: nobody runs it for others. */
@@ -243,7 +250,7 @@ export interface Runtime {
   /** What a maker of models has, before somebody saves a connection to it (BLD-1). */
   readonly makers: MakerDesk
   /** The servers that check texts and actions for the company: how long they take, and a try. */
-  readonly companyChecks: Pick<CompanyChecks, 'msOf' | 'test'>
+  readonly companyChecks: Pick<CompanyChecks, 'compare' | 'msOf' | 'test'>
   /** How often the model that judges is right about the rules in words (GRD-4). */
   readonly ruleMeasures: RuleMeasures
   /** Who reads everything on a page that is a picture, area by area (BLD-4). */
@@ -311,6 +318,10 @@ export interface Runtime {
   readonly asked: Asked
   /** For other programs: what happens in the runs, and the addresses that are called for it. */
   readonly programs: Programs
+  /** Agents that people talk with without an account. */
+  readonly publicAgents: PublicAgents
+  /** What they open. Null: nobody has built the Console. */
+  readonly visitorPages: VisitorPages | null
   /** Where people talk with agents in the chat program that they use anyway. */
   readonly channels: ChannelDesk
   /** Where an administrator sets them up. */

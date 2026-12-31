@@ -1,0 +1,84 @@
+# A night with a real model, measured
+
+A real model writes both made-up products, a program counts how deep and how right they are, and somebody who has never seen the page of
+numbers says what is wrong (epic #2220, plan #2219). This is the walk over the whole of it on 31 December 2026, by dev223, on a stack that
+was made from nothing an hour before, at commit `e889456d53`, with `specs.full_depth` on and `deepseek-flash`.
+
+```sh
+NEXGILE_OSS_BUDGET_USD=20 bun run oss:harness up
+bun run specs:depth all        # 12:24 to 14:57 UTC
+bun run specs:depth night      # the page of numbers
+```
+
+## What came out, beside the day before
+
+| What is counted | 30 December, by hand | 30 December, the last run | 31 December | Target |
+| --- | --- | --- | --- | --- |
+| Criteria | 27 for a product, 3 on a page | 510 for both products | 2,336 for both, 1,381 of them for the invoice product; 66 on the deep page | |
+| Criteria for each requirement | | 2.5 | 10.6 | 8 or more: met |
+| Cases with a criterion or an open question | | 41.5 % | 71.9 % | 95 % or more: **not met** |
+| The same, or a reason why not | | | 84 % | |
+| Planted mistakes found | | 20 of 40 | 35 of 39, one was not judged | 9 of 10: **one short** |
+| Criteria for errors | | 15.9 % | 27.6 % | |
+| Criteria with a source | | 70.6 % | 57.7 %; with each product as large in both runs 48.5 % and then 60.9 % | |
+| Statements that no source supports | | 17 % | 45.5 % | under 2 %: **not met** |
+| Guesses that read like facts | | | 18.5 % | |
+| Wrong statements | | 1 | 3; three of ten traps were not judged | |
+| Pages with the same name | | 18 | 0 | |
+| Requests that ended with nothing | 1 | 0 | 6 | 0: **not met** |
+| Time and cost for the shop | | 25 min, $0.83 | 67 min, $5.87, and 16 of its 20 designs were still to write | 90 min, $15: met |
+
+**What the misses are made of**
+
+- **Cases.** The normal way is always there. What is missing most is what somebody without the right sees (88 of 208 requirements), which fields
+  and buttons there are (88 of 208), and dates and languages (83 of 200). For half of these the page gives a reason. The product has a page of
+  its own for rights and one for languages, which hold for all others; the judge reads one page at a time, and the pages do not say it.
+- **Mistakes.** Not found were a red number in the sketch (107), a deputy who is away too (111), who tells the supplier about a rejection
+  (113) and an example beside a limit that the meeting changed (101). The last one is repaired.
+- **Statements without a source.** The brief of the invoice product is two pages long, and its pages have 1,381 criteria. Of 106 sentences 79
+  go further than the brief, and beside 53 of them the page says itself that the agent concluded them. Of the 37 sentences without such a
+  mark, 17 are criteria with a source beside them
+  that go one step further than it, 19 are prose, most of which only says on which page something else stands, and one criterion has neither.
+- **Requests.** Three ended at a mistake that is repaired now, two at the limit of money that the walk itself had set, and one because a
+  type check on the same machine took its memory.
+
+## The steps of the walk
+
+| Step | What was seen |
+| --- | --- |
+| Start with the one command of the guide, and read the page without help | It says on top what is worse and with which commits, then every number with its target. The product was written without a hand on it; the shop was not (below) |
+| Open three mistakes that were not found | Each names the file, the line and its words where it was planted, the feature on which the sheet expects it, and the pages of this run that are nearest to it: 107 "Finding an invoice", 111 "Approval reminders", 113 "Handling supplier invoices" and "Rejecting an invoice" |
+| Make the agent worse, and see it | Two runs of 30 December, an hour apart, differ in it: without the list of cases (the switch off) and with it. Without it the page says: criteria for each requirement 1.4 instead of 2.6, **worse**; criteria for errors 14 % instead of 22 %, planted mistakes 30 % instead of 47.5 %, neither beyond chance. The run of the walk was then counted again without its criteria for errors and limits: criteria for each requirement 10.6 to 7.3, **worse, and below the target that it met**, the release waits, and `compare` names 73 pages, the worst first ("Approving on a phone", 50 criteria to 25). A third try, by dev12, says how far this goes: the deep page alone, on the commit of the walk, with the list taken out of the writing rules only. It came out no worse: 68 criteria for 7 requirements, where the walk had 66 for 9. The agent looks through its page with the list once more after it wrote it, and that was still there |
+| The numbers beside those of 30 December | The table above: every one that was counted by hand is better but the requests without a result |
+
+## What was found, and what was done
+
+| Found | Done | Commit |
+| --- | --- | --- |
+| A run that reached the limit of money that the person had set was reported as trouble with the account at the provider | It says which limit it was, and how to go on | `7ca24f8c7c` |
+| The judge spent its money on the cases first, and nothing was left for the planted mistakes | The mistakes and the sentences are judged first | `7ca24f8c7c` |
+| The guide named times and costs of the day before: a third of today's | Today's stand there | `7ca24f8c7c` |
+| A mistake that nobody noticed led to the answer sheet only | It leads to the place where it was planted and to the pages that should have noticed it | `a33803afaf` |
+| What nobody had judged stood among what was not found | It has a list of its own | `a33803afaf` |
+| Three requests of the long run ended with nothing | Repaired in the run | `ea9c20c08f` |
+| An example chosen beside a limit ("from 4,000 to 6,000 euros: two approvers") was wrong after the limit went from 5,000 to 10,000, and nobody heard of it | It is found, and gets an example that fits the new limit | `bc22a6634c` |
+| Choices of a design, questions and "Reason not known" counted as statements that no source supports: 86 of 129 | They are no statements about the sources; and the judge reads the history of the code, which the agent could read too | `11fc57d13c` |
+| A meeting decided that all approvals start again after a change. On the page of the product the sentence after the rule, "Only the next person sees the new amount", stayed | What goes on after the rule itself is read with it, however little it shares with it. Tried with the same model on the same pages: it is named | `4cd45a0946` |
+
+## What was helped by hand
+
+So that nobody takes these numbers for more than they are:
+
+- The run was done in parts (`new`, `existing`, `change`, `page`) that were started one after the other, and the shop's part was stopped with
+  **Stop the run** in the application, twice by a limit of money ($6 and $10.70), and went on with `--from`. To go on after that, one word of `run.json` was changed by hand.
+- The judge had $1.50 at first, which the cases used up. The mistakes and 200 sentences were judged after that, and put into the same night
+  by hand. Three traps and one planted mistake have no judgement.
+- The history of the code was given to the judge for the sentences; the export of that morning did not hold it yet.
+- All of it cost $19.97: $11.29 for writing, $2.31 for the judge, the rest for tries.
+
+## What is not known
+
+- **A second run of both products without the list of cases** was not made: it needs $5 that nobody had left. The deep page alone was written without it
+  ($0.32, run `20261231-163048-f404`), and one page on each side shows no difference; the step above says what stands in place of the rest.
+- **The nightly run itself.** The workflow is not on `main` ([nights.md](../nights.md#the-nightly-workflow)), so what was walked is the command that it starts.
+- **A whole night with every design of the shop** costs about $13, and $2.50 more for the judge: more than the $15 of the plan when both count.

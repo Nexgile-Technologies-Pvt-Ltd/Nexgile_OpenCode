@@ -92,12 +92,12 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
       <EmptyState icon={Workflow} data-no-workflow="">
         <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.canvas.noWorkflowTitle')}</h2>
         <p className="max-w-md text-label text-secondary">{t('studio.canvas.noWorkflow')}</p>
-        <InCode hrefOf={hrefOfLine}><Findings findings={findings} /></InCode>
+        <InCode hrefOf={hrefOfLine} rules={studioProjectPath(org.slug, project.id, 'map')}><Findings findings={findings} /></InCode>
       </EmptyState>
     )
   }
   return (
-    <InCode hrefOf={hrefOfLine}>
+    <InCode hrefOf={hrefOfLine} rules={studioProjectPath(org.slug, project.id, 'map')}>
       <SaidHere>{notThere && <p dir="auto" className="border-b border-border bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere sm:px-4" data-link-not-there="">{notThere}</p>}</SaidHere>
       <WorkflowCanvas links={<UseItLink projectId={project.id} kind="workflow" id={shown.id} className={BAR_LINK} />} key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={step} onStep={onStep} others={others} notes={notes?.canvas} {...(marks && { marks })}>
         {workflows.length > 1 && (

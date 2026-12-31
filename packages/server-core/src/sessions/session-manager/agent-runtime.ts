@@ -94,11 +94,11 @@ export async function tryRefreshAgentRuntime(this: SessionManager, managed: Mana
   if (!managed.agent) return
 
   const workspaceConfig = loadWorkspaceConfig(managed.workspace.rootPath)
-  const backendContext = resolveBackendContext({
+  const backendContext = forChat(managed.id, () => resolveBackendContext({
     sessionConnectionSlug: managed.llmConnection,
     workspaceDefaultConnectionSlug: workspaceConfig?.defaults?.defaultLlmConnection,
     managedModel: managed.model,
-  })
+  }))
   const connection = backendContext.connection
   const sigInput = {
     connection,

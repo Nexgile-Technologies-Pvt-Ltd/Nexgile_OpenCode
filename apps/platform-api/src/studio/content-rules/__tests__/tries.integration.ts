@@ -246,6 +246,7 @@ describe('who may, and what nobody finds afterwards', () => {
   const CALLS: Record<keyof typeof ROUTES, [rest: string, body?: object]> = {
     'studio.contentRules.try': ['/try', { rules: 'newest', place: 'input', projectId: null, text: 'Hello' }],
     'studio.contentRules.tryFile': ['/try/file?name=a.txt'],
+    'studio.contentRules.compare': ['/compare', { rules: 'newest', projectId: NOBODY, runtimeId: NOBODY, area: 'try-out', language: 'en' }],
     'studio.contentRules.tryInRuntime': ['/try/runtime', { rules: 'newest', place: 'input', projectId: NOBODY, runtimeId: NOBODY, area: 'try-out', text: 'Hello' }],
     'studio.contentRules.examples': ['/examples'],
     'studio.contentRules.addExample': ['/examples', example],

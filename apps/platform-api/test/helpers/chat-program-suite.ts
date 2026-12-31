@@ -244,7 +244,7 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
     test('a guest, somebody of another company and a program are told once that they cannot start work', async () => {
       const { at } = await spot()
       const before = W.T.at.size
-      for (const stranger of ['guest', 'other_company', 'bot'] as const) {
+      for (const stranger of W.fake.strangers ?? (['guest', 'other_company', 'bot'] as const)) {
         const by = { id: `U-${stranger}-${tag}`, name: `A ${stranger}` }
         const count = shown(at).length
         await says(by, at, TASK, { stranger })
@@ -624,7 +624,7 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
     const events = await W.events()
     const raw = await W.fake.write({ by: who.dana, in: at, text: TASK })
     expect((await W.post(W.fake.forged(raw))).status).toBe(401)
-    W.T.w.clock.now += 6 * 60_000
+    W.T.w.clock.now += (W.fake.proofLastsMs ?? 5 * 60_000) + 60_000
     expect((await W.post(raw)).status).toBe(401)
     await W.settle()
     expect(await W.events()).toBe(events)

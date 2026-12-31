@@ -32,6 +32,8 @@ import type {
   StopThreadToolInput,
   ThreadActionToolResult,
 } from '../context.ts';
+import type { ReportIncidentToolInput } from '../incident-report.ts';
+import type { MeasureToolInput } from '../measure.ts';
 import type { ToolResult } from '../types.ts';
 import { errorResponse, successResponse } from '../response.ts';
 
@@ -119,6 +121,30 @@ export async function handleReportStep(ctx: SessionToolContext, args: ReportStep
     return successResponse(result.message);
   } catch (error) {
     return errorResponse(`report_step refused: ${toError(error)}`);
+  }
+}
+
+/** AUT-6: `report_incident`: a thread says what it found out about its alarm; the answer says what to change when it cannot be taken. */
+export async function handleReportIncident(ctx: SessionToolContext, args: ReportIncidentToolInput): Promise<ToolResult> {
+  const incident = ctx.threadReport?.incident;
+  if (!incident) return errorResponse('report_incident is only available to a thread that looks into an alarm.');
+  try {
+    const result = await incident.call(ctx.threadReport, args);
+    return successResponse(result.message);
+  } catch (error) {
+    return errorResponse(`report_incident refused: ${toError(error)}`);
+  }
+}
+
+/** SCN-5: `measure`: a thread has a number of its repair kept, which the app read from what a program said; the answer says what to do when there is none. */
+export async function handleMeasure(ctx: SessionToolContext, args: MeasureToolInput): Promise<ToolResult> {
+  const measure = ctx.threadReport?.measure;
+  if (!measure) return errorResponse('measure is only available to a thread that repairs a finding of a search for speed, tests, unused code or accessibility.');
+  try {
+    const result = await measure.call(ctx.threadReport, args);
+    return successResponse(result.message);
+  } catch (error) {
+    return errorResponse(`measure refused: ${toError(error)}`);
   }
 }
 

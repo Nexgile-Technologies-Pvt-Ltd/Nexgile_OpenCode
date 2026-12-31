@@ -9,14 +9,14 @@
  * - While a workspace cannot run (its minutes are used up, all are busy, it does not answer), its messages wait, with the reason on the page
  *   (`TASK_WAIT_REASONS`), and the next try comes after half a minute, then later and later up to a quarter of an hour. A runner that comes up
  *   by itself says so (runner.ts), and they go at once. After a day they are over (`expired`).
- * - A run has the rights of the person who made the address, or who pressed "Start again". When they may not start tasks in the workspace
- *   any more, their messages wait too: whoever makes the address new takes them over. The others go on. So it is with whoever has a budget in
+ * - A run has the rights of the person who made the address or the trigger (AUT-2), or who pressed "Start again". When they may not start tasks in the workspace
+ *   any more, their messages wait too: whoever makes the address new, or saves the trigger, takes them over. The others go on. So it is with whoever has a budget in
  *   money that is used up (CTL-1).
  * - A task that reached a limit of its own (AUT-5) wakes no workspace: its messages are skipped here, or wait for the next hour, the next day
  *   or the end of one of its runs, as its workspace said. The workspace decides, and counts what was skipped here when it is up.
  */
 import type { OrgTx } from '@nexgile/db'
-import { mayThere, TASK_LIMITED_BY, TASK_START_LIMITS, type TaskWaitReason } from '@nexgile/platform-client'
+import { mayThere, TASK_LIMITED_BY, TASK_START_LIMITS, TRIGGER_CATALOGUE, type TaskWaitReason } from '@nexgile/platform-client'
 import { TASK_STARTS_PER_CALL, type TaskStart, type TaskStartResult } from '@nexgile/shared/threads/task-starts'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
@@ -29,6 +29,7 @@ import { budgetEnded } from '../../modules/usage/budget-gate.ts'
 import { BUDGET_ENDED } from '../../modules/usage/runner-spending.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../../specs/agent-jobs/runner-workspace.ts'
+import { isTriggerType } from '../task-triggers/store.ts'
 import { isOn, TASKS_START_FLAG, type TaskStartsEnv } from './env.ts'
 import { runFields, type Content } from './message.ts'
 import { runStarted, TASK_STARTS_SERVICE } from './started.ts'
@@ -65,6 +66,8 @@ interface WaitingRow {
   content: string | null
   inNameOf: string | null
   againOf: number | null
+  /** AUT-2: what the trigger that it came through waits for; null for one that came to the address. */
+  event: string | null
   gone: boolean
   enabled: boolean
   uses: string[]
@@ -106,14 +109,15 @@ async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me
   const [ws] = await tx.named('cowork.task_starts_workspace')<{ gone: boolean }>`
     select w.state in ('deleting', 'deleted') or w.desired_state = 'deleted' as gone from workspaces w where w.id = ${workspaceId} and w.org_id = ${tx.orgId}`
   const waiting = await tx.named('cowork.task_starts_waiting')<WaitingRow>`
-    select m.id, m.task_id as "taskId", m.number, m.received_at as "receivedAt", m.title, m.content, m.in_name_of as "inNameOf", m.again_of as "againOf",
+    select m.id, m.task_id as "taskId", m.number, m.received_at as "receivedAt", m.title, m.content, m.in_name_of as "inNameOf", m.again_of as "againOf", m.event,
       t.gone_at is not null as gone, t.enabled, t.uses, s.settings, s.made_by as "madeBy", ${FULL(tx)}, t.limit_told_at as "toldAt", t.limit_skipped::float8 as "limitSkipped", t.limit_by as "limitBy",
       case when m.again_of is null then null else (select u.display_name from users u where u.id = m.in_name_of) end as "againBy"
     from (
         select w.*, row_number() over (partition by w.task_id order by w.received_at, w.number) as place from cowork_task_messages w
         where w.org_id = ${tx.orgId} and w.workspace_id = ${workspaceId} and w.state = 'waiting') m
       join cowork_tasks t on t.org_id = m.org_id and t.workspace_id = m.workspace_id and t.task_id = m.task_id
-      left join cowork_task_starts s on s.org_id = m.org_id and s.workspace_id = m.workspace_id and s.task_id = m.task_id and s.kind = 'address'
+      left join cowork_task_starts s on s.org_id = m.org_id and s.workspace_id = m.workspace_id and s.task_id = m.task_id
+        and case when m.start_id is null then s.kind = 'address' else s.id = m.start_id end
     where m.place <= ${TASK_STARTS_PER_CALL}
     order by m.received_at, m.number limit ${LOOKED_AT}`
   if (waiting.length === 0) {
@@ -222,7 +226,9 @@ async function skipWaiting(tx: OrgTx, env: TaskStartsEnv, key: { workspaceId: st
 
 function startOf(m: WaitingRow): TaskStart {
   const content = m.content === null ? ({ kind: 'empty', value: null } as const) : (JSON.parse(m.content) as Content)
-  const { fields, missing, left } = runFields(content, m.uses, settingsOf(m.settings).fields)
+  const { fields, missing, left } = runFields(content, m.uses, m.event === null ? settingsOf(m.settings).fields : null)
+  // whoever starts the task again from an event wants another run
+  const mark = 'mark' in content && m.againOf === null ? content.mark : undefined
   return {
     id: m.id,
     taskId: m.taskId,
@@ -233,6 +239,7 @@ function startOf(m: WaitingRow): TaskStart {
     fields,
     ...(missing.length > 0 ? { missing } : {}),
     ...(left > 0 ? { left } : {}),
+    ...(m.event === null ? {} : { trigger: { type: m.event, words: isTriggerType(m.event) ? TRIGGER_CATALOGUE[m.event].words : m.event, ...(mark ? { mark } : {}) } }),
     ...(m.againOf !== null ? { againBy: m.againBy ?? '' } : {}),
     ...(m.limitSkipped > 0 ? { skippedBefore: { total: m.limitSkipped, ...(m.limitBy ? { by: m.limitBy } : {}) } } : {}),
   }

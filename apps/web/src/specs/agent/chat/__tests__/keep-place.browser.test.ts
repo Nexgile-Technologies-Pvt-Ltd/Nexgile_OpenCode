@@ -481,6 +481,35 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
       })
     }, 60_000)
 
+    test('WLK-1: the field for an own answer to a question stays whole over the box, from Tab on and with each new line', async () => {
+      const option = (id: string) => ({ id, label: `Choice ${id}`, pro: 'What speaks for it, in a few words of its own.', con: 'What speaks against it, in a few words of its own.' })
+      const one = answer({ status: 'done', finishedAt: at(5), text: '', questions: [{ id: 'q1', kind: 'choice', text: 'What happens to the basket when a sign-in fails?', topic: 'Sign-in', why: 'The brief leaves it open.', options: ['a', 'b', 'c'].map(option), recommended: 'a', other: true }] as never })
+      await fixture.open(async (page) => {
+        await inDrawer(page, 640)
+        await put(page, one)
+        await drawn(page)
+        // as its class does it, which this page has no styles for
+        await page.addStyleTag({ content: '[data-one-question] textarea { field-sizing: content; box-sizing: border-box; min-height: 36px }' })
+        const field = page.locator('[data-one-question] textarea').first()
+        const height = () => field.evaluate((el) => (el as HTMLElement).offsetHeight)
+        const over = () => field.evaluate((el) => Math.round(el.getBoundingClientRect().bottom - document.querySelector('[data-chat-dock]')!.getBoundingClientRect().top))
+        expect(await over()).toBeGreaterThan(0)
+        await page.locator('[data-course-choice="1"] input').focus()
+        await page.keyboard.press('Tab')
+        expect(await field.evaluate((el) => el === document.activeElement)).toBe(true)
+        await drawn(page)
+        expect(await over()).toBeLessThanOrEqual(0)
+        const before = await height()
+        await page.keyboard.type('It stays.')
+        for (let line = 0; line < 4; line++) {
+          await page.keyboard.press('Shift+Enter')
+          await drawn(page)
+          expect(await over(), `line ${line + 2}`).toBeLessThanOrEqual(0)
+        }
+        expect(await height()).toBeGreaterThan(before + 30)
+      })
+    }, 60_000)
+
     test('in a low window it follows the text, as it would leave no room for it', async () => {
       await fixture.open(async (page) => {
         await inDrawer(page, 500)

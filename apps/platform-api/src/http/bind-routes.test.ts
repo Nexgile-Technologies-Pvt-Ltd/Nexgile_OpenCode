@@ -11,7 +11,7 @@ import { AuthzRefusal } from '../authz/authorize.ts'
 import { testConfig } from '../config.ts'
 import { createCapturingLogger } from '../observability/logger.ts'
 import { FlagService, staticFlagSource } from '../flags/flags.ts'
-import { bindRoutes, isAllowedRedirect, isRegisteredRedirect, listenerOf, RouteBindingError, splitByListener, WithStatus, type HandlerDef } from './bind-routes.ts'
+import { bindRoutes, isAllowedRedirect, isRegisteredRedirect, JsonText, listenerOf, RouteBindingError, splitByListener, WithStatus, type HandlerDef } from './bind-routes.ts'
 import type { AppEnv } from './context.ts'
 import { createDeps } from './deps.ts'
 import { ApiError } from './errors.ts'
@@ -479,6 +479,25 @@ describe('handler results and errors', () => {
     })
     const res = await t.request('/api/v1/things', { method: 'POST', body: '{"name":"a"}', headers: { 'Content-Type': 'application/json' } })
     expect(res.status).toBe(202)
+  })
+
+  test('JsonText goes out as it is; where answers are checked it is read and has to pass the schema as well', async () => {
+    const answer = async (json: string, validateResponses: boolean) => {
+      const t = buildTestApp({
+        config: { validateResponses },
+        routes: { 'things.create': thingsCreate },
+        handlers: { 'things.create': publicHandler({ handle: async () => new JsonText<{ ok: true; name: string }>(json) }) },
+      })
+      const res = await t.request('/api/v1/things', { method: 'POST', body: '{"name":"a"}', headers: { 'Content-Type': 'application/json' } })
+      return { status: res.status, type: res.headers.get('content-type'), text: await res.text() }
+    }
+    const kept = '{"name": "a", "ok":true}'
+    const sent = { status: 201, type: 'application/json; charset=utf-8', text: kept }
+    expect([await answer(kept, false), await answer(kept, true)]).toEqual([sent, sent])
+    // half of an emoji, as `JSON.stringify` writes it, is no text for a database or a browser
+    expect((await answer('{"ok":true,"name":"a\\ud83d"}', true)).text).not.toContain('ud83d')
+    const wrong = '{"ok":true,"name":"way too long a name"}'
+    expect([(await answer(wrong, false)).status, (await answer(wrong, true)).status, (await answer('{', true)).status]).toEqual([201, 500, 500])
   })
 
   test('a session route answers 401 to an anonymous caller', async () => {

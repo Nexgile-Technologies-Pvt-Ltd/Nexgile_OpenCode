@@ -66,13 +66,15 @@ import { pullRequestReview } from '../review/PullRequestReview'
 import { hostOwnUse } from '../../budgets/OwnUse'
 import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
+import { hostAllWork } from '../all-work/waiting'
 import { hostDatabases } from '../data/host-databases'
 import { hostRules } from '../../rule-sets/host-rules'
 import { hostComputer } from '../chat-moves/host-computer'
 import { workspacePreviews } from '../previews/ShareApp'
+import { hostPublishing } from '../published/host-publishing'
 import { BesideEditor } from '../web-editor/BesideEditor'
 import { mayHaveEditor, workspaceWebEditor } from '../web-editor/web-editor'
-import { agentsGonePath, agentsPath, workspacePath } from './agents-model'
+import { agentsGonePath, agentsPath, mayInWorkspace, workspacePath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
 import { DiskFullNotice } from './DiskFullNotice'
@@ -397,7 +399,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const useAnswerHandoffs = useMemo(() => answerHandoffs({ orgId: org.orgId, slug: org.slug, who: org }), [org])
   // PRQ-1: what the automatic review found, on the cards of pull requests
   const PullRequestReview = useMemo(() => pullRequestReview({ orgId: org.orgId, who: org }), [org])
-  const taskStarts = useMemo(() => hostTaskStarts({ orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
+  const taskStarts = useMemo(() => hostTaskStarts({ orgId: org.orgId, orgSlug: org.slug, workspaceId }), [org.orgId, org.slug, workspaceId])
   // CTL-12: how much is left of the person's budget, and what a chat costs of it
   const ownUse = useMemo(() => hostOwnUse({ orgId: org.orgId, slug: org.slug, workspaceId }), [org.orgId, org.slug, workspaceId])
   // EVR-3: dictation at the workspace's own connections
@@ -412,8 +414,13 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const databases = useMemo(() => hostDatabases({ client: platform, orgId: org.orgId, slug: org.slug, workspaceId, mayAsk }), [org.orgId, org.slug, workspaceId, mayAsk])
   // CTL-6: what sets of rules say to it
   const rules = useMemo(() => hostRules({ orgId: org.orgId, orgName: org.name, workspaceId }), [org.orgId, org.name, workspaceId])
+  // CLI-8: the list of all chats and threads
+  const allWork = useMemo(() => hostAllWork(org.orgId, org.slug), [org.orgId, org.slug])
   // SHW-2: the apps that it shares
   const previews = useMemo(() => workspacePreviews({ client: platform, orgId: org.orgId, orgName: org.name, isPersonal: org.personal, userId: memberId, workspaceId }), [memberId, org.orgId, org.name, org.personal, workspaceId])
+  // SHW-3: its creations at an address
+  const mayPublish = mayInWorkspace(knownWorkspace, 'cowork.files.change')
+  const publishing = useMemo(() => hostPublishing({ orgId: org.orgId, orgSlug: org.slug, workspaceId, isAllowed: mayPublish }), [mayPublish, org.orgId, org.slug, workspaceId])
   // CLI-6: its chats go on at the person's computer
   const computer = useMemo(() => hostComputer({ client: platform, orgId: org.orgId, orgSlug: org.slug, workspaceId }), [org.orgId, org.slug, workspaceId])
   // SHW-6: the editor in the browser
@@ -524,11 +531,13 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         dictation={dictation}
         threadMachines={ofThreads}
         previews={previews}
+        publishing={publishing}
         computer={computer}
         webEditor={creation ? undefined : webEditor.host}
         sourceSignIns={sourceSignIns}
         databases={databases}
         rules={rules}
+        allWork={allWork}
       />
     )
     return (

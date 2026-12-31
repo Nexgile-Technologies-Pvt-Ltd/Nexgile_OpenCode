@@ -15,6 +15,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { HandedOrg } from '../../../shell/OrgRoute'
 import { factsInWords, kindAbout, kindWord, mostOfPlan, rowsOf, searchText, startWords, titlesOf, type Context } from '../facts'
 import { Findings } from '../Findings'
+import { InCode } from '../in-code'
 import { ListView } from '../ListView'
 import { PictureView } from '../PictureView'
 import { StepDetails } from '../StepDetails'
@@ -48,6 +49,7 @@ const deliveries = look(fixture('deliveries'), 'late-delivery')
 const letters = look(fixture('letters'), 'letters-of-a-day')
 const offer = look(fixture('parts-offer'), 'offer')
 const newOffer = look(fixture('new-offer'), 'new-offer')
+const salaries = look(fixture('salaries'), 'take-salaries')
 const portal = look(fixture('supplier-portal'), 'prices')
 
 // React says for each drawing on a server that a layout effect does nothing there, which is what these tests want
@@ -198,6 +200,27 @@ describe('the picture and the list', () => {
   })
 })
 
+describe('what the check found', () => {
+  const found = (code: string, message: string, severity: 'error' | 'warning' = 'error'): Finding => ({ code, severity, message, fix: 'Never write "state: approved" by hand.', file: 'ontology/reads/get-order.yaml', path: [], line: 19 }) as unknown as Finding
+  const waits = found('READ_NOT_APPROVED', 'The read "get-order" is a draft that nobody has approved.')
+  const shown = (findings: Finding[]) => plain(html(<InCode hrefOf={(file) => `/code/${file}`} rules="/rules"><Findings findings={findings} /></InCode>))
+  test('what waits for the approval of its owner is no mistake, and leads to the step Rules (#2211)', () => {
+    const text = shown([waits])
+    expect(text).toContain('data-package-waiting="1"')
+    expect(text).toContain('One entry waits for the approval of its owner. Until then there is no release.')
+    expect(text).toContain('href="/rules"')
+    expect(text).toContain('The read &quot;get-order&quot; is a draft that nobody has approved.')
+    expect(text).not.toContain('by hand')
+    expect(text).not.toContain('data-package-findings')
+  })
+  test('beside a mistake and a warning each has its own number', () => {
+    const text = shown([waits, found('WRITE_NOT_APPROVED', 'The action "refund" is a draft that nobody has approved.'), found('FIELD_MISSING', 'The field "check" is missing.'), found('ODD', 'Look at it.', 'warning')])
+    expect(all(text, /data-package-(\w+)="\d+"/g)).toEqual(['findings', 'waiting', 'warnings'])
+    expect(all(text, /data-package-\w+="(\d+)"/g)).toEqual(['1', '2', '1'])
+    expect(text).toContain('2 entries wait for the approval of their owners.')
+  })
+})
+
 describe('a project in which people talk (#2087)', () => {
   const talking = talkingIn(readPackage(fixture('helpdesk')).package.model)
   const ORG = { id: '1', orgId: '2', slug: 'acme-dev', orgName: 'Acme', step: 'sso', askedBy: null, expiresAt: '2027-01-01T00:00:00.000Z' } as unknown as MySetupHandover
@@ -216,7 +239,7 @@ describe('a project in which people talk (#2087)', () => {
 
 describe('the words about a step', () => {
   test('each kind has a word, a sentence, an icon and an outline of its own', () => {
-    const steps = STEP_KINDS.map((kind) => [...everything.picture.steps, ...orders.picture.steps, ...letters.picture.steps].find((step) => step.known === kind)!)
+    const steps = STEP_KINDS.map((kind) => [...everything.picture.steps, ...orders.picture.steps, ...letters.picture.steps, ...salaries.picture.steps].find((step) => step.known === kind)!)
     expect(steps.every(Boolean)).toBe(true)
     for (const words of [steps.map((step) => kindWord(t, step)), steps.map((step) => kindAbout(t, step)), STEP_KINDS.map((kind) => JSON.stringify(shapeOf(kind, 272, 90)))]) {
       expect(new Set(words).size).toBe(STEP_KINDS.length)
@@ -332,10 +355,13 @@ describe('the words about a step', () => {
     const { text } = rowsOf(bulk.context, bulk.step('order')).find(({ label }) => label === 'What it makes of it')!
     expect((text as string[]).slice(0, 2)).toEqual([
       'lines: the rows of “file” from the start, sheet “Order”, numbers written as in German: part is the column “Part number”, a text; pieces is the column “Pieces”, a whole number; needed is the column “Needed by”, a day, and may be empty; remark is the column “Remark”, a text, and may be empty',
-      'prices: the rows of “file” from the start, sheet 2, headings in row 2: number is column A, a text; price is the column “Price, net”, a number',
+      'prices: the rows of “file” from the start, sheet 2, headings in row 2, only rows in which number is “part” of each item of “lines” of “Take the rows of the order”: number is column A, a text; price is the column “Price, net”, a number',
     ])
     const half = (results: unknown) => ({ ...bulk.step('order'), value: { ...bulk.step('order').value, results } }) as never
     expect(factsInWords(bulk.context, half({ a: { rows_of: '' } }))[0]!.text).toBe('rows of a file')
+    const only = half({ a: { rows_of: '${input.file}', columns: { part: {} }, where: { part: '${input.number}' } } })
+    expect(rowsOf(bulk.context, only).find(({ label }) => label === 'What it makes of it')!.text).toEqual(['a: the rows of “file” from the start, first sheet, only rows in which part is “number” from the start: part is the column “part”, a text'])
+    expect(factsInWords(bulk.context, half({ a: { rows_of: '${input.file}', where: 'x' } }))[0]!.text).toBe('rows of a file')
     // half-written, or with a word that nobody knows: it is said as it stands there
     expect(rowsOf(bulk.context, half({ a: { rows_of: '${input.file}', columns: { b: { type: 'colour' }, c: null } } })).find(({ label }) => label === 'What it makes of it')!.text).toEqual(['a: the rows of “file” from the start, first sheet: b is the column “b”, colour; c is the column “c”, a text'])
   })
@@ -378,6 +404,20 @@ describe('the words about a step', () => {
     expect(said({ forget: 'paper-a', name: 'seen' }).what).toBe('Takes out of “seen”: paper-a')
     // the key has a line of its own, and nothing is there twice
     expect(said({ add: 1, key: '${input.customer}' }).rows).toEqual(['What happens', 'If it fails', 'Which one'])
+  })
+  test('a step that encrypts or signs says what it does and with which key, and who reads what it has opened (STP-1)', () => {
+    const said = (id: string, seen = salaries) => ({ what: factsInWords(seen.context, seen.step(id))[0]!.text, rows: Object.fromEntries(rowsOf(seen.context, seen.step(id)).map(({ label, text }) => [label, text])) })
+    expect([said('open').what, said('for-bank').what, said('sign').what]).toEqual(['decrypt · key “salary-pgp”', 'encrypt · key “bank-pgp”', 'Ed25519 · key “our-signature”'])
+    expect(said('open').rows).toMatchObject({ 'What it works on': '“file” from the start', 'With what': 'OpenPGP', 'Has to be signed by the key': 'provider-pgp', 'What agents may read of it': 'nothing: they see that something was opened, and not what', 'Name of the file': 'Salaries “month” from the start.csv' })
+    expect(said('lock').rows).toMatchObject({ 'Only these fields': ['iban'], 'What it belongs to': 'salaries “month” from the start' })
+    expect(said('for-bank').rows).toMatchObject({ 'More keys': ['audit-pgp'], 'Signed with the key': 'salary-pgp' })
+    const receipt = look(fixture('salaries'), 'take-receipt')
+    expect(said('is-right', receipt).what).toBe('check a signature · key “bank-signature”')
+    expect(said('open', receipt).rows).toMatchObject({ 'How the text is written': ['hex', 'the nonce (12 bytes) · the tag (16 bytes) · the encrypted text'], 'What agents may read of it': ['number', 'booked'] })
+    // one that nobody has finished yet
+    const files = new Map([...file('w', { id: 'w', steps: [{ id: 'a', title: 'A', kind: 'protect' }] })])
+    expect(said('a', look(files, 'w')).what).toBe('… · key “…”')
+    for (const { rows } of [said('open'), said('lock'), said('for-bank'), said('open', receipt)]) expect(Object.keys(rows).filter((label) => /^[a-z_]+$/.test(label))).toEqual([])
   })
   test('a step that keeps a document in a knowledge base says which one, under which key, and what else holds for it', () => {
     const said = (one: Record<string, unknown>) => {

@@ -2,7 +2,7 @@
  * All facts of a knowledge base at once (KNW-5, docs/agents/knowledge-facts.md, "The whole graph"): as a picture that opens where somebody comes closer, or the same as a table, with the filters
  * for both, what somebody should look at, and all of it to take along. What is chosen stands in the address.
  */
-import { type ReactNode, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { withLateTexts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -58,6 +58,13 @@ export function WholeFacts({ area, base, view, refresh, beside, children }: { ar
   }
   /** Goes up when somebody has decided something here, so that the picture is counted anew. */
   const [decided, setDecided] = useState(0)
+  // the number above the picture grows while a model reads: as soon as it has read everything, the picture has the same facts
+  const isReading = view.readings.some(({ state }) => state === 'open')
+  const wasReading = useRef(isReading)
+  useEffect(() => {
+    if (wasReading.current && !isReading) setDecided((before) => before + 1)
+    wasReading.current = isReading
+  }, [isReading])
   const [way, setWay] = useState<Way | null>(null)
   const shot = useRef<Shot | null>(null)
   const isTable = asked.view === 'table'
@@ -69,7 +76,7 @@ export function WholeFacts({ area, base, view, refresh, beside, children }: { ar
         {isTable ? <OpenPage key={decided} page={TABLE} {...of} /> : <OpenPage page={PICTURE} {...of} decided={decided} flights={flights} way={way} shot={shot} />}
       </section>
       <div className="min-w-0 space-y-5">
-        <WorthALook {...of} onDecided={() => (setDecided(decided + 1), void refresh())}>
+        <WorthALook {...of} decided={decided} onDecided={() => (setDecided(decided + 1), void refresh())}>
           <WayBetween {...of} decided={decided} onWay={setWay} />
         </WorthALook>
         {children}

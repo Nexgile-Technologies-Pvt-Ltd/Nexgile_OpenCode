@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ExternalLink, Search } from 'lucide-react'
 import type { FindingSource, FindingSourceProject, FindingSourceProjects } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { hintRoom } from '../../languages/hint-room'
 import { formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
@@ -115,7 +116,7 @@ export function ScannerProjects({ client, orgId, source, repositories, mayManage
       {(isMany || unplaced > 0 || troubled > 0 || only) && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {isMany && (
-            <span className="relative flex w-full min-w-0 sm:w-64">
+            <span className="relative flex w-full min-w-0 sm:w-64" style={hintRoom(t('web.security.scanners.project.find'))}>
               <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" />
               <input type="search" value={words} maxLength={200} dir="auto" aria-label={t('web.security.scanners.project.find')} placeholder={t('web.security.scanners.project.find')} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8`} data-find-project="" />
             </span>

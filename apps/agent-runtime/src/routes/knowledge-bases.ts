@@ -8,9 +8,10 @@ import { sourceIn } from '@nexgile/agent-runtime/knowledge-sources'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { baseCondition, changedSettings, fixedConditions } from '@nexgile/agent-runtime/search'
 import { type BaseDocumentRow, type ChangeRow, type FileRow, isWebPage, type MadeBy, type SearchSettings, type SourceOfDocument } from '@nexgile/agent-runtime/store'
-import { valuesOf } from '@nexgile/agent-spec/documents'
+import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
+import { AGE_DAYS, type AgeSetting, askedAs, valuesOf } from '@nexgile/agent-spec/documents'
 import { KIND_WORDS, typesOfWord, wordOfType } from '@nexgile/agent-spec/file-kinds'
-import { DocumentFieldsSchema, READING_LEVELS, SEARCH_WAYS } from '@nexgile/agent-spec/schema'
+import { DocumentFieldsSchema, READING_LEVELS, SEARCH_WAYS, type SearchAge, SearchAgeSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import type { Caller } from '../http/caller.ts'
@@ -24,6 +25,7 @@ import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import type { Runtime } from '../runtime.ts'
 import { contentOf, lengthOf, refusedFile } from './files.ts'
 import { namesIn, personOf } from './people.ts'
+import { classStated } from './classes.ts'
 
 const CODES: Record<BaseRefusal, HttpErrorCode> = {
   not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', too_many_files: 'too_many', area_full: 'conflict', runtime_full: 'conflict', in_use: 'conflict', has_index: 'conflict', has_graph: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
@@ -165,6 +167,31 @@ const Base = z.object({
   /** Send it along with `knowledge_bases.set`: when somebody else was faster, nothing is changed. */
   seen: z.string(),
 })
+/** How much the age of a document counts: half as much after so many days, and never less than `floor`. `field`: only for the day `field`, its name. */
+export const Age = z.object({ days: z.int(), floor: z.number(), day: z.enum(AGE_DAYS), field: z.string().nullable() })
+/** `age` of a read in a package: `{"counts": "much"}`, or `{"halfAfterDays": 90, "neverBelow": 0.2, "field": "valid from"}`. */
+export const AgeInWords = z.object({
+  counts: z.enum(['not_at_all', 'a_little', 'much']).nullable(),
+  halfAfterDays: z.int().nullable(),
+  neverBelow: z.number().nullable(),
+  day: z.enum(['changed', 'made']).nullable(),
+  field: z.string().nullable(),
+})
+type AgeWords = z.output<typeof AgeInWords>
+export const inWords = (age: SearchAge): AgeWords => ({ counts: age.counts ?? null, halfAfterDays: age.half_after_days ?? null, neverBelow: age.never_below ?? null, day: age.day ?? null, field: age.field ?? null })
+const ofWords = ({ counts, halfAfterDays, neverBelow, day, field }: Partial<AgeWords>): SearchAge => ({
+  ...(counts && { counts }), ...(halfAfterDays != null && { half_after_days: halfAfterDays }), ...(neverBelow != null && { never_below: neverBelow }), ...(day && { day }), ...(field != null && { field }),
+})
+/** How much newer documents count more in one search. Left out: as the settings say it. */
+export const AgeOfSearch = {
+  /** As the settings of a base say it. Null: their age does not count. */
+  age: changedSettings.shape.age,
+  /** In place of `age`: in the words of a package, as in `{"counts": "much"}`. What it leaves out of the day is as the settings say it. */
+  ageAsRead: AgeInWords.partial().superRefine((words, ctx) => SearchAgeSchema.safeParse(ofWords(words)).error?.issues.forEach(({ message }) => ctx.addIssue({ code: 'custom', message }))).optional(),
+}
+export const askedAge = ({ age, ageAsRead }: { age?: AgeSetting | null | undefined; ageAsRead?: Partial<AgeWords> | undefined }): { age?: SearchAge } => (ageAsRead ? { age: ofWords(ageAsRead) } : age === undefined ? {} : { age: askedAs(age) })
+/** So many documents have each of the days by which their age can count. */
+export const Days = z.object({ documents: z.int(), changed: z.int(), made: z.int(), fields: z.array(z.object({ name: z.string(), documents: z.int() })) })
 /** How a base is searched. What each of them does stands in docs/agents/knowledge-bases.md. */
 export const Searching = z.object({
   by: z.enum(SEARCH_WAYS),
@@ -175,6 +202,8 @@ export const Searching = z.object({
   sort: z.boolean(),
   draft: z.boolean(),
   draftUsd: z.number(),
+  /** Newer documents count more: half as much after so many days, and never less than `floor`. Null: the age of a document does not count. */
+  age: Age.nullable(),
   where: z.array(z.object({ field: z.string(), is: baseCondition.shape.is, values: z.array(z.string()), today: z.boolean(), orEmpty: z.boolean() })),
   length: z.int(),
   shared: z.int(),
@@ -197,7 +226,7 @@ const HowSearched = z.object({
   readBefore: z.int().nullable(),
   /** What the drafted answers of this day cost. */
   drafts: z.object({ day: Day, usd: z.string(), drafts: z.int() }),
-  /** Whether the area has a model for the meaning, for the second sort, and for the drafts. Without one, the setting changes nothing. */
+  /** Whether the area has a model for the meaning, for the second sort, and for the drafts. Without one, the setting changes nothing. `meaning` is also true when the store of the index compares it itself. */
   models: z.object({ meaning: z.boolean(), sorts: z.boolean(), drafts: z.boolean() }),
   /** Send it along with a change: when somebody else was faster, nothing is changed. */
   seen: z.string(),
@@ -214,6 +243,11 @@ export const Found = z.object({
   by: z.enum(SEARCH_WAYS),
   /** How well it fits, from 0 to 1. For a base from before there were settings it says nothing but the order. */
   score: z.number(),
+  /**
+   * What the age of its document made of the score: `fits`, how well the part fits by its place, times `weight`. `day`: the one that counted, null when the
+   * document has none. `place`: where it stood before that, from 1. Null: the age did not count.
+   */
+  aged: z.object({ fits: z.number(), weight: z.number(), day: Day.nullable(), place: z.int() }).nullable(),
   /** Its places in the list of the words and in that of the meaning, from 1. Null: it is not in that list. */
   inWords: z.int().nullable(),
   inMeaning: z.int().nullable(),
@@ -276,6 +310,8 @@ const Document = z.object({
   address: z.string().nullable(),
   /** When it was changed where it comes from. */
   changedOn: z.string().nullable(),
+  /** When it was made there. Null: nobody has said it. */
+  madeOn: z.string().nullable(),
   /** The website or the place in a document system that keeps it up to date: nobody can write another text for it here. Null: people, programs and workflows bring it. */
   source: z.object({ id: z.string(), title: z.string(), /** `website`, or the document system: `sharepoint`. */ kind: z.string(), /** Of a document system: the names of its folders there. */ folder: z.string().nullable() }).nullable(),
   /** The step of a workflow has brought it: which one, and the run. Null: people, programs or a source have. */
@@ -372,7 +408,7 @@ async function versionsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, 
 /** The sources that have brought some of these documents, by the names of the documents. */
 const sourcesOf = ({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly BaseDocumentRow[]) => runtime.sourcesOfBases.ofDocuments(area, all.flatMap(({ name, about: { source } }) => (source ? [{ name, source }] : [])))
 const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean, sources: ReadonlyMap<string, SourceOfDocument>, came: ReadonlyMap<string, z.input<typeof CameFrom>>): z.input<typeof Document> => ({
-  name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, kind: isWebPage({ name, about }) ? 'web' : wordOfType(about.type), bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, recognised: about.recognised ?? null, marks: about.page?.marks ?? about.kept?.marks ?? [], source: sources.get(name) ?? null, cameFrom: came.get(name) ?? null, fields: about.fields, said: Object.keys(about.set), isReadAsThere: isFromThere(readers), ...(seesReaders && !isFromThere(readers) && { readers }),
+  name, title, address: about.address, changedOn: about.changedAt, madeOn: about.madeAt ?? null, version: Number(about.version), type: about.type, kind: isWebPage({ name, about }) ? 'web' : wordOfType(about.type), bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, recognised: about.recognised ?? null, marks: about.page?.marks ?? about.kept?.marks ?? [], source: sources.get(name) ?? null, cameFrom: came.get(name) ?? null, fields: about.fields, said: Object.keys(about.set), isReadAsThere: isFromThere(readers), ...(seesReaders && !isFromThere(readers) && { readers }),
 })
 export const foundOf = ({ document: { name, title, address, version, at: cameAt }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version), at: cameAt }, ...part })
 /** What is left out stays as it is, and so does what was sent without a value. */
@@ -441,10 +477,11 @@ export const knowledgeBaseRoutes = [
     feature,
     summary: 'One knowledge base: who may do what with it, how much is in it, and which agents and workflows search in it.',
     params: BasePath,
-    answer: Base.extend({ /** Of the area: times are shown in it. */ timeZone: z.string(), /** The largest file that it takes, in bytes. */ mostOfAFile: z.int() }),
+    answer: Base.extend({ /** Of the area: times are shown in it. */ timeZone: z.string(), /** The largest file that it takes, in bytes. */ mostOfAFile: z.int(), /** The age of a document counts by the day in this field, and in the newest version no document has one. Then all count alike. Null: some have one, or the caller does not change the base. */ withoutDays: z.string().nullable() }),
     handle: async (ctx) => {
       await ctx.runtime.areaSettings.look()
-      return { ...(await viewOf(ctx, await asked(ctx.runtime.bases.get(...at(ctx))))), timeZone: timeZoneOf(ctx.runtime, ctx.area), mostOfAFile: ctx.runtime.files.mostOf(ctx.area) }
+      const { withoutDays, ...base } = await asked(ctx.runtime.bases.get(...at(ctx)))
+      return { ...(await viewOf(ctx, base)), timeZone: timeZoneOf(ctx.runtime, ctx.area), mostOfAFile: ctx.runtime.files.mostOf(ctx.area), withoutDays }
     },
   }),
   route({
@@ -530,6 +567,8 @@ export const knowledgeBaseRoutes = [
       address: Address.optional(),
       /** When it was changed where it comes from. */
       changed_on: ChangedOn.optional(),
+      /** When it was made where it comes from. Left out: what its file says of itself, else as it is now. */
+      made_on: ChangedOn.optional(),
       /** Who may read it: `role:hr,person:<id>`, or `all`. Left out: as before. */
       readers: z.string().max(10_000).transform((text) => (text === 'all' ? ('all' as const) : text.split(',').map((one) => one.trim()))).pipe(z.union([z.literal('all'), Readers])).optional(),
       /** What is known about it beside its text, as JSON: `{"country": ["DE", "AT"]}`. Left out: as it is now. `{}`: nothing but what its own head says. */
@@ -551,9 +590,9 @@ export const knowledgeBaseRoutes = [
     answer: Change,
     errors: ['conflict', 'too_many'],
     async handle(ctx) {
-      const { name, file = name, title, address, changed_on: changedOn, readers, fields, type, digest, wait: seconds } = ctx.query
+      const { name, file = name, title, address, changed_on: changedOn, made_on: madeOn, readers, fields, type, digest, wait: seconds } = ctx.query
       const size = ctx.query.size ?? lengthOf(ctx.request)
-      const change = await asked(ctx.runtime.bases.put(...at(ctx), { key: name, title, address, changedOn, readers, ...(fields !== undefined && { fields }) }, { name: file, size, ...(type !== undefined && { type }), ...(digest !== undefined && { digest }), bytes: ctx.pieces }))
+      const change = await asked(ctx.runtime.bases.put(...at(ctx), { key: name, title, address, changedOn, madeOn, readers, ...(fields !== undefined && { fields }) }, { name: file, size, ...(type !== undefined && { type }), ...(digest !== undefined && { digest }), bytes: ctx.pieces }))
       return afterReading(ctx, change, seconds)
     },
   }),
@@ -635,6 +674,8 @@ export const knowledgeBaseRoutes = [
       size: z.coerce.number().int().min(0).optional(),
       digest: z.string().regex(/^[0-9a-fA-F]{64}$/, 'is not a SHA-256 in hexadecimal: 64 signs').transform((v) => v.toLowerCase()).optional(),
       type: z.string().max(200).optional(),
+      /** The class of its information, such as `protected`, where the area has rules for classes. A marking in the file can say a higher one. */
+      class: z.enum(INFORMATION_CLASSES).optional(),
     }),
     pieces: BYTES,
     answer: GivenFile,
@@ -644,7 +685,7 @@ export const knowledgeBaseRoutes = [
       const { runtime, area, query, request } = ctx
       const [, asker, base] = at(ctx)
       await asked(runtime.bases.mayChange(area, asker, base))
-      const begun = await runtime.files.begin({ areaId: area, by: giverOf(asker), ...query, size: query.size ?? lengthOf(request), forBase: true })
+      const begun = await runtime.files.begin({ areaId: area, by: giverOf(asker), ...query, class: classStated(runtime, area, query.class), size: query.size ?? lengthOf(request), forBase: true })
       if (begun.kind === 'refused') throw refusedFile(begun)
       return afterBytes(ctx, asker, begun.file.id, 0)
     },
@@ -699,7 +740,7 @@ export const knowledgeBaseRoutes = [
         put: z
           .array(
             z
-              .strictObject({ name: DocumentName, /** Left out: what the head of a Markdown file says, else as it is now, and for a new document the name of its file. */ title: Title.optional(), /** Where a person finds the original. Left out: as it is now. Null: there is none. */ address: Address.nullable().optional(), changedOn: ChangedOn.optional(), readers: z.union([z.literal('all'), Readers], { error: 'is not "all", and no list of readers such as role:hr' }).optional(), /** In Markdown. */ text: z.string().min(1, 'is empty').optional(), /** The number of a file that the caller has handed in. */ file: Id.optional(), /** What is known about it beside its text: `{"country": ["DE", "AT"]}`. Left out: as it is now. `{}`: nothing but what its own head says. */ fields: Fields.optional() })
+              .strictObject({ name: DocumentName, /** Left out: what the head of a Markdown file says, else as it is now, and for a new document the name of its file. */ title: Title.optional(), /** Where a person finds the original. Left out: as it is now. Null: there is none. */ address: Address.nullable().optional(), changedOn: ChangedOn.optional(), /** When it was made where it comes from. Left out: what its file says of itself, else as it is now. */ madeOn: ChangedOn.optional(), /** When the file was last changed on the computer that it comes from. It counts only when neither `changedOn` nor the file itself says when the document was changed. */ fileChangedOn: ChangedOn.optional(), readers: z.union([z.literal('all'), Readers], { error: 'is not "all", and no list of readers such as role:hr' }).optional(), /** In Markdown. */ text: z.string().min(1, 'is empty').optional(), /** The number of a file that the caller has handed in. */ file: Id.optional(), /** What is known about it beside its text: `{"country": ["DE", "AT"]}`. Left out: as it is now. `{}`: nothing but what its own head says. */ fields: Fields.optional() })
               .refine(({ text, file }) => text === undefined || file === undefined, 'has a "text" and a "file", and needs one of them. Without both, the document keeps what stands in it'),
           )
           .default([]),
@@ -888,6 +929,20 @@ export const knowledgeBaseRoutes = [
     },
   }),
   route({
+    id: 'knowledge_bases.days',
+    method: 'GET',
+    path: `${ONE}/days`,
+    who,
+    feature,
+    summary: 'How many documents of a knowledge base have a day by which their age can count in a search: the day they were changed, the day they were made, and each field in which days stand. Of the version that answers, or of the newest one for whoever changes the base, and only of the documents that the caller may see.',
+    params: BasePath,
+    answer: z.object({
+      /** Null: the documents stand in an index of the company, and nobody has counted them. */
+      days: Days.extend({ version: z.int() }).nullable(),
+    }),
+    handle: async (ctx) => ({ days: await asked(ctx.runtime.searching.days(...at(ctx))) }),
+  }),
+  route({
     id: 'knowledge_bases.set_settings',
     method: 'PATCH',
     path: `${ONE}/settings`,
@@ -927,6 +982,7 @@ export const knowledgeBaseRoutes = [
   }),
   route({
     id: 'knowledge_bases.search',
+    asks: true,
     method: 'POST',
     path: `${ONE}/search`,
     who,
@@ -942,6 +998,7 @@ export const knowledgeBaseRoutes = [
       version: z.int().min(1).max(2_147_483_647).optional(),
       /** Other settings for this one search, for whoever may change the base. Nothing is kept. Another length of the parts cannot be tried. */
       tries: changedSettings.optional(),
+      ...AgeOfSearch,
       /** What somebody else finds: `{"person": "<id>"}`, for the owner and an administrator. `nobody`: an agent that works for no person, which finds what everybody in the base may read. */
       as: z.union([z.literal('nobody'), z.strictObject({ person: Id })], { error: 'is not "nobody", and no person such as {"person": "<id>"}' }).optional(),
       /** Only documents that fit, beside the conditions of the settings: as the read of a package has them. */
@@ -988,9 +1045,9 @@ export const knowledgeBaseRoutes = [
     }),
     errors: ['conflict', 'unavailable'],
     async handle(ctx) {
-      const { version, by, limit: most, tries, question, as, where, isForDecision } = ctx.body
+      const { version, by, limit: most, tries, question, as, where, age, ageAsRead, isForDecision } = ctx.body
       const { without, parts, under, alike, ...found } = await asked(ctx.runtime.searching.search(...at(ctx), {
-        question, signal: ctx.request.signal, ...(by !== undefined && { by }), ...(most !== undefined && { limit: most }), ...(version !== undefined && { version }), ...(tries && { tries: named(tries) }), ...(as !== undefined && { as }), isForDecision,
+        question, signal: ctx.request.signal, ...(by !== undefined && { by }), ...(most !== undefined && { limit: most }), ...(version !== undefined && { version }), ...(tries && { tries: named(tries) }), ...(as !== undefined && { as }), ...askedAge({ age, ageAsRead }), isForDecision,
         ...(where && { where: fixedConditions(where, dayOf(ctx.runtime.clock.now(), timeZoneOf(ctx.runtime, ctx.area))) }),
       }))
       return { ...found, withoutMeaning: without, parts: parts.map(foundOf), under: under.map(foundOf), alike: alike.map(foundOf) }

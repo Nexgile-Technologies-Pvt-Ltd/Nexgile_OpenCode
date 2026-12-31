@@ -9,6 +9,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 
 export interface ActiveFileStatus {
   path: string
@@ -81,7 +82,7 @@ function current(): EditorStatusSnapshot {
     problemsDirty = false
     const problems = [...problemsByReporter.values()].flatMap(byFile => [...byFile.values()].flat()).sort((a, b) =>
       SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]
-      || a.path.localeCompare(b.path)
+      || a.path.localeCompare(b.path, shownLocale())
       || a.line - b.line
       || a.column - b.column)
     const count = (severity: ProblemSeverity) => problems.reduce((sum, p) => p.severity === severity ? sum + 1 : sum, 0)

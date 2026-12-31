@@ -23,7 +23,9 @@ import { ChatReplyContext, ReplyQuote, UserMessageAction, UserMessageBubble, typ
 import { personGave } from '@nexgile/shared/reactions'
 import { buildReplyRef } from '@nexgile/shared/sessions/reply-to'
 import { Button } from '@/components/ui/button'
+import type { AboutRules } from '@nexgile/shared/protocol'
 import type { ProjectChatEntry } from '@nexgile/shared/threads/types'
+import { askedByRules, MessageRuleBeforeSend } from '@/components/app-shell/input/structured/MessageRuleRequest'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
 import { attachedFileName } from './attached-file-name'
 import { ReactButton, ReactionBar } from '@/components/reactions/Reactions'
@@ -52,6 +54,8 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
   // The files that go with the edited message (one can be taken off while editing)
   const [files, setFiles] = useState<string[]>(entry.files)
   const [busy, setBusy] = useState(false)
+  // CTL-13: a rule for messages asks before the edited words go on
+  const [askedBy, setAskedBy] = useState<{ of: string; names: string[]; answer: (said: AboutRules | null) => void } | null>(null)
   // Emoji reactions: the person's own, and the coordinator's
   const toggleReaction = useToggleChatReaction(workspaceId, projectSlug)
   const mayReact = useMayReact()
@@ -91,16 +95,29 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
 
   const edit: UserMessageEdit = {
     onStart: () => {
+      setAskedBy(null)
       setFiles(entry.files)
       setConfirmDelete(false)
     },
     onSubmit: async (text) => {
       if (!text.trim() && files.length === 0) throw new Error(t('threads.chat.editEmpty'))
       if (parseBtwQuestion(text) !== undefined) throw new Error(t('threads.chat.editToBtw'))
-      await window.electronAPI.threads.editMessage(workspaceId, projectSlug, entry.id, text, files)
+      const send = (said?: AboutRules) => window.electronAPI.threads.editMessage(workspaceId, projectSlug, entry.id, text, files, said)
+      try {
+        await send()
+      } catch (error) {
+        const asked = askedByRules(error)
+        if (!asked) throw error
+        // The box keeps the words until somebody says how they go on
+        const said = await new Promise<AboutRules | null>((answer) => setAskedBy({ ...asked, answer }))
+        setAskedBy(null)
+        if (!said) throw new Error('')
+        await send(said)
+      }
     },
     extra: (
       <>
+        {askedBy && <MessageRuleBeforeSend asked={askedBy} onAnswer={askedBy.answer} onCancel={() => askedBy.answer(null)} />}
         {files.length > 0 && (
           <ul className="flex flex-wrap gap-1" aria-label={t('threads.chat.attachedFiles')}>
             {files.map(file => (
@@ -151,6 +168,7 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
         edited={!!entry.editedAt}
         edit={other ? undefined : edit}
         bubbleFooter={bubbleFooter}
+        underRules={entry.underRules}
         leadingActions={mayReact ? <ReactButton onPick={addReaction} align="end" /> : undefined}
         reactions={entry.reactions?.length ? (
           <ReactionBar

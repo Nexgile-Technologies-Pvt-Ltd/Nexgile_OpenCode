@@ -74,11 +74,13 @@ export interface Around {
   grpcPort: number
   /** The parts of the area. Without them all that there are. */
   parts?: readonly string[]
+  /** So many seconds a model may take a question and say nothing before it is asked again. */
+  modelWithin?: number
 }
 
 /** The settings of the installation with every part on, and with everything around the Runtime at an address of its own that can be cut. */
 export const mondaySettings =
-  ({ objects, boxes, studio, index, grpcPort, parts = Object.keys(AREA_PARTS) }: Around) =>
+  ({ objects, boxes, studio, index, grpcPort, parts = Object.keys(AREA_PARTS), modelWithin = 30 }: Around) =>
   (settings: string): string => {
     const changed = (text: string, from: string | RegExp, to: string): string => {
       const next = text.replace(from, to)
@@ -93,7 +95,7 @@ export const mondaySettings =
       `$1index-${BASE}: { kind: index, secret: { env: LOAD_INDEX }, settings: { base: ${BASE}, use: read, store: pgvector, host: "${index.host}", port: ${index.port}, database: postgres, user: ${index.user}, sign_in: password, tls: off, index: ${TABLE}, fields: { text: content, vector: embedding, title: title, rights: groups }, rights: groups, everybody: everybody } }\n$&`,
     )
     // a model that takes a question and says nothing is asked again, or the next one is, before somebody who waits has gone
-    text = changed(text, /^( {4}fixed: \{ kind: openai-compatible,)/m, `$1 firstAnswerWithin: 30,`)
+    text = changed(text, /^( {4}fixed: \{ kind: openai-compatible,)/m, `$1 firstAnswerWithin: ${modelWithin},`)
     // nobody judges their own work, so the judge is another model
     text = changed(text, /^( {6})main: (\{.*?model: made-up)(.*\})$/m, `$&\n$1judge: $2-judge$3\n$1embedding: { connection: fixed, model: made-up, dimensions: ${VECTOR_SIZE} }`)
     return `${text}  ${EMPTY_AREA}:\n    name: Sales\n    timeZone: Europe/Berlin\n    roles: { administrator: { people: [otto@acme.test] }, operator: { people: [otto@acme.test] } }\nboxes: { address: "${boxes}", key: { env: LOAD_BOXES } }\nstudio: { address: "${studio}" }\ngrpc: { listen: "127.0.0.1:${grpcPort}", tls: in_front }\n`

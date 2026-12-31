@@ -4,11 +4,12 @@
  * Detail view for a selected automation, using the Info_Page compound component system.
  * Follows SourceInfoPage pattern: Hero → Sections (When, Then, Settings, History, JSON).
  *
- * Where the host can start a task from outside (AUT-1), a scheduled task's page has two columns: what starts it at the left (When, its
- * address, If), what it does, what it may use at most (AUT-5) and what came in at the right. Everywhere else it is one column.
+ * Where the host can start a task from outside (AUT-1), a scheduled task's page has two columns: what starts it at the left (the list of all its
+ * starts, AUT-2, its address, If), what it does, what it may use at most (AUT-5) and what came in at the right. Everywhere else it is one column.
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { PauseCircle, AlertCircle, FolderKanban } from 'lucide-react'
 import { useAtomValue } from 'jotai'
@@ -31,6 +32,7 @@ import { AutomationActionRow } from './AutomationActionRow'
 import { AutomationTestPanel } from './AutomationTestPanel'
 import { AutomationEventTimeline } from './AutomationEventTimeline'
 import { PhaseBadge } from './PhaseBadge'
+import { TaskStartsWhen } from './TaskStartsWhen'
 import { SwitchedItselfOff, TaskLimitsPart, type TaskLimitsPartProps } from './TaskLimitsPart'
 import { useTaskStarts, type HostTaskRun, type HostTaskStarts } from '@/host'
 import { useOpenThread } from '@/components/projects/threads/useOpenThreadPane'
@@ -104,7 +106,7 @@ export function AutomationInfoPage({
 
   const when = (
     <Info_Section
-      title={t(starts ? 'automations.sectionWhenOpen' : 'automations.sectionWhen')}
+      title={t('automations.sectionWhen')}
       description={t('automations.sectionWhenDescription')}
       actions={editActions}
     >
@@ -127,7 +129,7 @@ export function AutomationInfoPage({
             {runAt ? (
               <Info_Table.Row
                 label={t('projectSchedules.once')}
-                value={runAt.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', ...(automation.timezone ? { timeZone: automation.timezone } : {}) })}
+                value={runAt.toLocaleString(shownLocale('en-US'), { dateStyle: 'medium', timeStyle: 'short', ...(automation.timezone ? { timeZone: automation.timezone } : {}) })}
               />
             ) : describeCron(automation.cron) !== automation.cron.trim().split(/\s+/).join(' ') && (
               // A schedule that has no words stands once, as the expression below
@@ -145,8 +147,8 @@ export function AutomationInfoPage({
                     const spansYears = nextRuns.length > 1 && nextRuns[0].getFullYear() !== nextRuns[nextRuns.length - 1].getFullYear()
                     return nextRuns.map((date, i) => (
                       <span key={i} className="text-label text-secondary tabular-nums">
-                        {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: automation.timezone, ...(spansYears && { year: 'numeric' }) })}{' '}
-                        {date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: automation.timezone })}
+                        {date.toLocaleDateString(shownLocale('en-US'), { month: 'short', day: 'numeric', timeZone: automation.timezone, ...(spansYears && { year: 'numeric' }) })}{' '}
+                        {date.toLocaleTimeString(shownLocale('en-US'), { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: automation.timezone })}
                       </span>
                     ))
                   })()}
@@ -247,7 +249,7 @@ export function AutomationInfoPage({
           <div className="@container">
             <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]" data-testid="task-starts">
               <div className="min-w-0 space-y-6">
-                {when}
+                {workspace && <TaskStartsWhen starts={starts} automation={automation} project={project} workspaceId={workspace.id} />}
                 <starts.Address taskId={automation.id} />
                 {conditions}
               </div>

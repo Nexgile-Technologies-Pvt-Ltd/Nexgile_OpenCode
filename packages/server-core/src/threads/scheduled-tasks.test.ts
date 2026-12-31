@@ -187,6 +187,17 @@ describe('schedule_task from the project chat (THR-20)', () => {
     expect(automations().automations!.SchedulerTick!.map(m => m.projectId)).toEqual([other.id, project.id])
   })
 
+  it('AUT-2: a task without times of its own says so, and keeps it when its instructions change', async () => {
+    const project = createProject(root, { name: 'Shop' })
+    const path = resolveAutomationsConfigPath(root)
+    const matcher = { id: 'only-starts', projectId: project.id, name: 'Look at the alarm', timezone: 'Europe/Berlin', actions: [{ type: 'prompt', prompt: 'Look.' }] }
+    writeFileSync(path, JSON.stringify({ version: 2, automations: { SchedulerTick: [matcher] } }))
+    const said = { schedule: 'Only when something starts it', state: 'on', nextRun: 'none (it has no times of its own)' }
+    expect((await runScheduleTool(root, project.id, { action: 'list' })).tasks).toEqual([expect.objectContaining(said)])
+    expect((await runScheduleTool(root, project.id, { action: 'update', task_id: 'only-starts', instructions: 'Look again.' })).task).toMatchObject({ ...said, instructions: 'Look again.' })
+    expect((await runScheduleTool(root, project.id, { action: 'update', task_id: 'only-starts', schedule: 'daily', time: '09:00' })).task!.schedule).toStartWith('Every day at 09:00')
+  })
+
   it('tells the times of a task of another zone in that zone', () => {
     const now = Date.parse('2026-12-24T09:00:00Z')
     const task = { id: 't', name: 'Audit', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' }

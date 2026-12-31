@@ -11,6 +11,7 @@ import { shortName } from '../repositories'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
 import { closesWords, groupWords, raiseWords, STEP_KEYS } from './group-words'
+import { viewOf } from './asked'
 import { FIELD, NotRead } from './parts'
 import { securityProblem } from './problems'
 import { Frame } from './SayDialogs'
@@ -70,19 +71,21 @@ export function StartGroup({ client, orgId, group, offer, onClose, onStarted, on
   const { t } = useTranslation()
   const id = useId()
   const choices = severitiesOf(group)
+  const view = viewOf(group)
+  const ofView = view ? { area: view } : {}
   const [from, setFrom] = useState<CodeFindingSeverity>(choices.at(-1)?.from ?? 'low')
   const [typed, setTyped] = useState<string | null>(null)
   const [note, setNote] = useUnsentText(`security.group.${group.key}`)
   const { busy, error, run } = useStep()
   const once = useOnce()
-  const all = useAnswer<RepairGroups>(`${group.key}:${from}`, (signal) => client.call('security.batches.offer', { params: { orgId }, query: { key: group.key, from } }, { signal }))
+  const all = useAnswer<RepairGroups>(`${group.key}:${from}`, (signal) => client.call('security.batches.offer', { params: { orgId }, query: { ...ofView, key: group.key, from } }, { signal }))
   const whole = all.isOther ? null : all.value
   const most = whole?.items[0]?.pullRequests ?? null
   const shown = typed ?? (most === null ? '' : String(most))
   const number = Number(typedNumber(shown))
   const isNumber = Number.isSafeInteger(number) && number >= 1 && number <= L.pieces
   const isAll = most === null || !isNumber || number >= most
-  const less = useAnswer<RepairGroups>(isAll ? null : `${group.key}:${from}:${number}`, (signal) => client.call('security.batches.offer', { params: { orgId }, query: { key: group.key, from, most: number } }, { signal }))
+  const less = useAnswer<RepairGroups>(isAll ? null : `${group.key}:${from}:${number}`, (signal) => client.call('security.batches.offer', { params: { orgId }, query: { ...ofView, key: group.key, from, most: number } }, { signal }))
   const now = isAll ? whole : less.isOther ? null : less.value
   const chosen = now?.items[0] ?? null
   const isGone = whole !== null && whole.items.length === 0
@@ -104,7 +107,7 @@ export function StartGroup({ client, orgId, group, offer, onClose, onStarted, on
   }
   return (
     <Frame
-      name="start-group" title={groupWords(t, group)} about={t(group.what === 'packages' ? 'web.security.batch.start.aboutPackages' : 'web.security.batch.start.aboutRule', { number: formatNumber(offer.atOnce) })}
+      name="start-group" title={groupWords(t, group)} about={t(group.what === 'packages' ? 'web.security.batch.start.aboutPackages' : view ? 'web.security.batch.start.aboutMeasured' : 'web.security.batch.start.aboutRule', { number: formatNumber(offer.atOnce), files: formatNumber(L.smallFiles) })}
       save={t('web.security.repair.start')} busy={busy} isOff={isGone || chosen === null || !isNumber} error={error} onClose={onClose} onSave={start}
     >
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">

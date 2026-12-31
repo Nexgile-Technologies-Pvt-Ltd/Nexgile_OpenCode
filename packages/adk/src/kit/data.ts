@@ -93,7 +93,7 @@ export interface IntegerOptions extends Common {
 export interface FileOptions extends Common {
   /** The kinds that are taken, as media types such as `application/pdf` and `image/*`. Without them, every kind that is no program. */
   types?: readonly string[]
-  /** The largest file, in bytes. */
+  /** The largest file, in bytes, up to 104857600 (100 MB). An area takes 50 MB until its administrator changes that. */
   maxBytes?: number
   /**
    * How much is read on pages that are pictures: `text` is their words, `everything` also handwriting, tables, formulas, charts, stamps and signatures,

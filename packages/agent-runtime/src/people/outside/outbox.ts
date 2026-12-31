@@ -52,7 +52,7 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
     if (held === null) return null
     const { row, one } = held
     const { name, timeZone } = (await getArea(tx))!
-    const words = (await allowsInMail(deps, tx, asked.kinds)) ? { subject: person.subject, text: person.text, ...(person.facts && { facts: person.facts }), ...(person.button !== undefined && { button: person.button }), ...(person.no !== undefined && { no: person.no }) } : null
+    const words = (await allowsInMail(deps, tx, row.caseId, asked.kinds)) ? { subject: person.subject, text: person.text, ...(person.facts && { facts: person.facts }), ...(person.button !== undefined && { button: person.button }), ...(person.no !== undefined && { no: person.no }) } : null
     const written: OutsideMail = { kind: mail.kind, language: person.language, name: known.name, words, until: one.endsAt, area: { name, timeZone }, from: asked.from }
     const used = outside.isOn(areaId) ? ((await outside.designs?.in(tx, asked.design ?? null)) ?? null) : null
     // when a program has ended while it sent this one, nobody knows whether it went out

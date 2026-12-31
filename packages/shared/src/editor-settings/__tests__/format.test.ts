@@ -126,6 +126,13 @@ describe('monacoOptionsFor', () => {
     // Each call has an object of its own, as with the minimap
     expect(monacoOptionsFor({}).editor.unicodeHighlight).not.toBe(monacoOptionsFor({}).editor.unicodeHighlight)
   })
+
+  it('turns the suggestions while typing off for one language, and says that they are on for every other', () => {
+    const { values, issues } = parseEditorSettingsJson('{ "[markdown]": { "editor.inlineSuggest.enabled": false } }')
+    expect(issues).toEqual([])
+    expect(monacoOptionsFor(values, 'markdown').editor.inlineSuggest).toEqual({ enabled: false })
+    expect(monacoOptionsFor(values, 'python').editor.inlineSuggest).toEqual({ enabled: true })
+  })
 })
 
 describe('on-save transforms', () => {

@@ -18,6 +18,7 @@
  * `git.installation.manage` (owner, admin).
  */
 import { memberAllows, type CoworkRight, type MemberStanding, type Workspace, type WorkspaceAccessLevel } from '@nexgile/platform-client'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { hasLostItsPlace, isInLine } from './state-labels'
 
 export type WorkspaceAction = 'open' | 'start' | 'stop' | 'settings' | 'delete'
@@ -91,7 +92,7 @@ export function activityTime(ws: Pick<Workspace, 'lastActiveAt' | 'createdAt'>):
 
 /** The home's three groups, each newest activity first (then by name, so the order never jumps). */
 export function groupWorkspaces(items: readonly Workspace[]): WorkspaceGroups {
-  const sorted = [...items].sort((a, b) => activityTime(b) - activityTime(a) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+  const sorted = [...items].sort((a, b) => activityTime(b) - activityTime(a) || a.name.localeCompare(b.name, shownLocale()) || a.id.localeCompare(b.id, shownLocale()))
   return {
     yours: sorted.filter(w => w.myAccess === 'owner'),
     shared: sorted.filter(w => w.myAccess === 'editor' || w.myAccess === 'viewer'),

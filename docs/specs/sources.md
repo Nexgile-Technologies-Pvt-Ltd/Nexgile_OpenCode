@@ -251,7 +251,7 @@ five Owners and Admins of the file's project.
 - **It is not a difference**, as the answer to the question of **No longer right**, counts as **Still right**, unless the push changed more
   than the difference is about ([rule-evidence.md](rule-evidence.md#when-it-is-decided-which-side-is-wrong)).
 - **Before an approval**, the bar above the document and the Approve dialog say how many sources of the phase changed. A spec's
-  policy can keep a phase from being approved until each was looked at: **Changed sources block an approval**, off at first
+  policy can keep a phase from being approved until each was looked at: **Changed or withdrawn sources block an approval**, off at first
   ([approvals.md](approvals.md#who-may-approve)).
 - **Who is told**: who looks after the spec (whom it was [passed on](handover.md) to, else who made it) and the people who may approve the
   document, once a day for a file, as **Sources changed** in the app and by email ([notifications](../cloud/notifications.md)). It

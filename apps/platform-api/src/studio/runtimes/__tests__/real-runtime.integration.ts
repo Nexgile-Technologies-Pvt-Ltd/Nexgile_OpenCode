@@ -1050,6 +1050,13 @@ test.skipIf(!hasOpenssl)('content rules of the organisation: approved in Studio,
   expect(await there.stop()).toBe(0)
 })
 
+/** The draft that a test leaves of the content rules of the organisation. The next test begins one of its own, and is refused while another is there. */
+async function throwRulesAway(): Promise<void> {
+  const [admin, at] = [await r.fresh(c.members.A.admin), `/api/v1/orgs/${c.orgA.id}/studio/content-rules`]
+  const { draft } = StudioContentRulesPage.parse((await w.call(admin, 'GET', at)).body)
+  if (draft) expect((await w.call(admin, 'POST', `${at}/draft/discard`, { id: draft.version.id, revision: draft.version.revision })).status).toBe(200)
+}
+
 test.skipIf(!hasOpenssl)('a text that somebody tries in Studio is looked at in the network of the company, by its server and with its rules, and nobody on the way can read it', async () => {
   const [before, word] = [settings, 'Quetzalcoatl']
   const letter = `Send the plans of ${word} to DE89 3704 0044 0532 0130 00.`
@@ -1114,6 +1121,7 @@ test.skipIf(!hasOpenssl)('a text that somebody tries in Studio is looked at in t
     settings = before
     writeFileSync(settingsFile, settings)
     await server.stop()
+    await throwRulesAway()
   }
 }, 180_000 + KILLS * 60_000)
 
@@ -1208,6 +1216,7 @@ test.skipIf(!hasOpenssl)('rules in words: the model in the network of the compan
     settings = before
     writeFileSync(settingsFile, settings)
     await judge.stop()
+    await throwRulesAway()
   }
 }, 180_000 + KILLS * 30_000)
 
@@ -1492,10 +1501,11 @@ test.skipIf(!hasOpenssl)('a mistake since Monday is a finding on Tuesday morning
   /** The look that is due has ended, and so has what it began: the Runtime has told what came of it. */
   const looked = async () => {
     await untilShown('nothing is at work', async () => {
-      const { looks, changes, failed } = await minute()
-      expect(failed).toBe(0)
+      // how it stands before the minute that begins nothing more: a look that ends after it begins its proposal in the next one
       const now = await watch()
       const { changes: all } = await improve('GET', '')
+      const { looks, changes, failed } = await minute()
+      expect(failed).toBe(0)
       return looks + changes === 0 && now.lookedAt !== lookedAt && !now.isLooking && all.every((one: Record<string, any>) => !['waiting', 'running'].includes(one.state))
     }, 90_000)
     lookedAt = (await watch()).lookedAt

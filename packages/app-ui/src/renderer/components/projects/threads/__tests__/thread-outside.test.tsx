@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { I18nextProvider } from 'react-i18next'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import { ThreadIncident } from '../ThreadIncident'
 import { ThreadOutside } from '../ThreadOutside'
 
 // `bun test` runs every file in one process; see host-consumers.test.tsx for why the renderer is picked this way
@@ -61,5 +62,30 @@ describe('ThreadOutside', () => {
 
   test('the card and the pane of a thread both show it', () => {
     for (const file of ['ThreadPane.tsx', 'ProjectThreadsTabs.tsx']) expect(readFileSync(join(import.meta.dir, '..', file), 'utf-8')).toContain('<ThreadOutside thread={thread} />')
+  })
+})
+
+describe('ThreadIncident (AUT-6)', () => {
+  const fact = (text: string, url?: string) => ({ text, source: { name: 'log of checkout', ...(url && { url }) } })
+  const incident = {
+    title: 'Checkout answers 500 since 3:02', found: true, summary: 'Each request opens a connection.', doNow: 'Take #209 back.', notLooked: [], times: [], later: [],
+    causes: [{ what: '#209 opens a connection for each request', kind: 'code' as const, change: { name: '#209', url: 'https://github.example/acme/shop/pull/209' }, speaksFor: [fact('10,000 of 10,000 connections', 'https://grafana.example/x')], speaksAgainst: [] }],
+  }
+  const markupOf = (over: Partial<typeof incident> | null) =>
+    renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThreadIncident thread={{ outside: { ...outside, door: 'alert', ...(over && { incident: { ...incident, ...over } }) } }} /></I18nextProvider>)
+
+  test('is nothing before the thread has a report, and for every other thread', () => {
+    expect(markupOf(null)).toBe('')
+    expect(renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThreadIncident thread={{}} /></I18nextProvider>)).toBe('')
+  })
+  test('says the most likely cause and what to do now, or that the cause is not known', () => {
+    expect(markupOf({}).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')).toContain('Most likely: Each request opens a connection. What to do now: Take #209 back. Show the possible causes')
+    expect(markupOf({ found: false })).toContain('The cause is not known.')
+    expect(markupOf({ causes: [] })).not.toContain('thread-incident-more')
+  })
+  test('the words of a log are text and nothing else', () => {
+    const markup = markupOf({ summary: '<img src=x onerror=alert(1)> [here](https://example.test) drop the table' })
+    expect(markup).toContain('&lt;img src=x onerror=alert(1)&gt; [here](https://example.test) drop the table')
+    expect(markup).not.toMatch(/<img|<a /)
   })
 })

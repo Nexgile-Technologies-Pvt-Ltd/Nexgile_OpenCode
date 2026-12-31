@@ -414,6 +414,24 @@ describe('what a turn writes', () => {
     })
   })
 
+  test('WLK-1: a passage with a link is found as read_spec_document shows it, and the link of its new words is one too', async () => {
+    const design = f.documents.find((d) => d.kind === 'design')!.id
+    const line = 'The caretaker gives each PIN in [Sign in with a PIN](https://x.test/sign-in) at the door.'
+    await applyServerChange(A, design, { kind: 'api', actorUserId: f.people.owner.userId, ref: 'wlk-1-test' }, ({ doc: live, adapter, kind }) => adapter.applyMarkdown(live, `# Design\n\n## Overview\n\n${line}\n`, kind, 'wlk-1-test'))
+    await withTurn(await turnOf(f.people.editor), async (c) => {
+      const comment = await call(c, 'comment_on_document', { document: design, quote: { exact: line }, body: 'At which door?' })
+      expect(comment.isError ? comment.structuredContent : null).toBeNull()
+      const made = await call(c, 'suggest_spec_change', suggestArgs(design, { quote: { exact: line }, text: line.replace('at the door', 'by letter') }))
+      expect(made.isError ? made.structuredContent : null).toBeNull()
+      const [sg] = (await w.t.admin`select before_text as before, after_text as after from spec_suggestions where id = ${made.structuredContent.suggestion.id}`) as Array<{ before: string; after: string }>
+      expect(sg).toEqual({ before: 'The caretaker gives each PIN in Sign in with a PIN at the door.', after: 'The caretaker gives each PIN in Sign in with a PIN by letter.' })
+      // taken by a person, the address is still there
+      await decideSuggestion(suggestionsEnv(w.deps), { userId: f.people.owner.userId, source: 'person' }, A, made.structuredContent.suggestion.id, 'accept')
+      const [doc] = (await w.t.admin`select markdown from spec_documents where id = ${design}`) as Array<{ markdown: string }>
+      expect(doc!.markdown).toContain(line.replace('at the door', 'by letter'))
+    })
+  })
+
   test('SYNC-2.1: a list item\'s sentence quoted across its line break, indentation and all, is found; joined with a space it is not', async () => {
     const designId = f.documents.find((d) => d.kind === 'design')!.id
     const design = '# Design\n\n## Components\n\n- **Invitations API.** `POST /invitations` with an email address stores an invitation and\n  queues its email (meets 1.1).\n- **Reminder sender.** Sends the one reminder.\n'
@@ -3107,7 +3125,7 @@ describe('WI-2: propose_work_item_changes and the plan list_work_items reads', (
     const K = plan.keys
     await withTurn(turn, async (c) => {
       const tries: Array<[Array<Record<string, unknown>>, string, string | RegExp]> = [
-        [[{ item: K.streaks, reason: 'r' }], 'invalid_input', 'changes[0]: give the phase it goes in, or cancel: true.'],
+        [[{ item: K.streaks, reason: 'r' }], 'invalid_input', 'changes[0]: give the phase it goes in, cancel: true, or the lines to add to its Done when (addDoneWhen).'],
         [[{ item: K.streaks, phase: 'Launch', cancel: true, reason: 'r' }], 'invalid_input', 'changes[0]: give phase or cancel, not both: a canceled item is in no plan.'],
         [[{ item: K.streaks, phase: 'Launch', duplicateOf: K.badges, reason: 'r' }], 'invalid_input', 'changes[0].duplicateOf: only with cancel: true (the duplicate is canceled and merged into the item kept).'],
         [[{ item: other.itemKey, phase: 'Launch', reason: 'r' }], 'not_found', /was not found in the project of this chat/],
@@ -3145,6 +3163,43 @@ describe('WI-2: propose_work_item_changes and the plan list_work_items reads', (
       expect(ok.isError).toBeUndefined()
     })
     expect((await proposalsOf(turn.messageId)).map((p) => p.kind)).toEqual(['work_item_changes'])
+  })
+
+  test('WLK-6: lines for the Done when of an item are proposed as they will be written; a line that is there, too many and lines beside a phase are refused', async () => {
+    const lined = await planItem('criteria')
+    const version = async () => versionOf('criteria')
+    const there = ['The page opens in two seconds.', 'An empty basket says so.']
+    const stands = async () => ((await w.t.admin`select acceptance from work_items where id = ${plan.ids.criteria!}`) as Array<{ acceptance: string[] }>)[0]!.acceptance
+    await w.t.admin`update work_items set acceptance = ${JSON.stringify(there)}::text::jsonb where id = ${plan.ids.criteria!}`
+    const turn = await planTurn()
+    await withTurn(turn, async (c) => {
+      const one = (change: Record<string, unknown>) => call(c, 'propose_work_item_changes', { changes: [{ item: lined, reason: 'It has too few.', ...change }], summary: 'More criteria' })
+      const again = `${lined} has this line already, or it is given twice. Leave it out.`
+      for (const [change, message] of [
+        [{ addDoneWhen: ['A discount shows its name.', 'an EMPTY  basket says so'] }, `changes[0].addDoneWhen[1]: ${again}`],
+        [{ addDoneWhen: ['A discount shows its name.', 'A discount shows its name'] }, `changes[0].addDoneWhen[1]: ${again}`],
+        [{ addDoneWhen: ['One more.'], phase: 'Launch' }, 'changes[0]: give addDoneWhen alone, without phase or cancel.'],
+        [{ addDoneWhen: ['One more.'], cancel: true }, 'changes[0]: give addDoneWhen alone, without phase or cancel.'],
+        [{ addDoneWhen: [] }, /addDoneWhen/],
+        [{ addDoneWhen: Array.from({ length: 11 }, (_, i) => `Line ${i}`) }, /addDoneWhen/],
+        [{ addDoneWhen: ['two\nlines'] }, /addDoneWhen/],
+        [{ addDoneWhen: ['x'.repeat(301)] }, /addDoneWhen/],
+      ] as const) {
+        const res = await one(change)
+        expect([codeOf(res), messageOf(res)]).toEqual(['invalid_input', typeof message === 'string' ? message : expect.stringMatching(message)])
+      }
+      // it holds a hundred lines, whoever wrote them
+      await w.t.admin`update work_items set acceptance = ${JSON.stringify(Array.from({ length: 99 }, (_, i) => `Line ${i}`))}::text::jsonb where id = ${plan.ids.criteria!}`
+      expect(messageOf(await one({ addDoneWhen: ['One.', 'Two.'] }))).toBe(`changes[0].addDoneWhen: with these lines the Done when of ${lined} would have more than 100 lines. Propose fewer lines, or say in your answer that the item is too large.`)
+      await w.t.admin`update work_items set acceptance = ${JSON.stringify(there)}::text::jsonb where id = ${plan.ids.criteria!}`
+      const ok = await one({ addDoneWhen: ['A discount shows its name.', '折扣显示名称 🏷️'] })
+      expect(ok.structuredContent).toEqual({ proposal: { id: 'p1', kind: 'work_item_changes' } })
+    })
+    expect((await proposalsOf(turn.messageId))[0]).toMatchObject({
+      changes: [{ item: { id: plan.ids.criteria, key: lined, title: 'Plan criteria' }, version: await version(), addDoneWhen: ['A discount shows its name.', '折扣显示名称 🏷️'], reason: 'It has too few.' }],
+      applied: null,
+    })
+    expect(await stands()).toEqual(there)
   })
 
   test('a project without phases says so; a Viewer is refused; a requestId retried proposes once', async () => {

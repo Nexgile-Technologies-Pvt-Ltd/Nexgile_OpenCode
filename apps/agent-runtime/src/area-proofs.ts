@@ -43,12 +43,14 @@ export function plainLines({ address, database, objects, record, mail, telemetry
   ].filter(Boolean).length
 }
 
+const howManyRules = (classes: Settings['areas'][number]['content']['classes'] = []): number => classes.reduce((sum, { rules }) => sum + rules.length, 0)
+
 type Around = Pick<Settings, 'address' | 'areas' | 'database' | 'mail' | 'network' | 'objects' | 'record' | 'signIn' | 'telemetry'>
 
-/** `alerts`: those that the area has now. `limits`: so many hold there, those of its unit in Studio with them. Left out: what the settings file says. */
-export function factsOfSettings(settings: Around, id: string, now?: { alerts: Readonly<Record<string, { on: boolean }>>; limits: number }): SettingFacts {
+/** `alerts`: those that the area has now. `limits`: so many hold there, those of its unit in Studio with them. `classes`: so many rules for classes hold there, those of the organisation with them. Left out: what the settings file says. */
+export function factsOfSettings(settings: Around, id: string, now?: { alerts: Readonly<Record<string, { on: boolean }>>; limits: number; classes: number }): SettingFacts {
   const area = settings.areas.find((one) => one.id === id)
-  const { alerts, limits } = now ?? { alerts: area?.alerts ?? {}, limits: hasFeature(settings, id, 'budgets') ? Object.keys(area?.budgets ?? {}).length : 0 }
+  const { alerts, limits, classes } = now ?? { alerts: area?.alerts ?? {}, limits: hasFeature(settings, id, 'budgets') ? Object.keys(area?.budgets ?? {}).length : 0, classes: hasFeature(settings, id, 'organization_rules') ? howManyRules(area?.content.classes) : 0 }
   const takesFiles = hasFeature(settings, id, 'files') || hasFeature(settings, id, 'knowledge')
   return {
     // in development nobody signs in, and nothing of it is for others
@@ -61,13 +63,14 @@ export function factsOfSettings(settings: Around, id: string, now?: { alerts: Re
     budgets_on: limits,
     files_unscanned: takesFiles && (area?.files.viruses ?? null) === null ? 1 : 0,
     network_limited: settings.network.only ? 1 : 0,
+    class_rules: classes,
   }
 }
 
 export const createAreaProofs = ({ settings, areaSettings, budgets, store, clock }: { settings: Settings; areaSettings: AreaSettingsNow; budgets: Pick<BudgetDesk, 'howMany'>; store: Store; clock: Clock }): AreaProofs =>
   new AreaProofs({
     store, clock, keys: settings.encryptionKeys, isOn: (area) => hasFeature(settings, area, 'organization_rules'),
-    settingsOf: (area) => factsOfSettings(settings, area, { alerts: areaSettings.of(area, 'alerts'), limits: budgets.howMany(area) }),
+    settingsOf: (area) => factsOfSettings(settings, area, { alerts: areaSettings.of(area, 'alerts'), limits: budgets.howMany(area), classes: howManyRules(areaSettings.of(area, 'content').classes) }),
     tellsWhoChanged: (area) => areaSettings.of(area, 'tellsWhoChanged'),
   })
 

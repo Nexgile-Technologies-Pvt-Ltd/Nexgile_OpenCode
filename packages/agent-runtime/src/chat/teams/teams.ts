@@ -8,20 +8,20 @@ import { createHash } from 'node:crypto'
 import { addressOf, fieldName, isObject, type Json, listIn, objectIn, wordIn } from '../calls.ts'
 import { type AnswerFile, type AtOnce, type Channel, ChannelProblem, type ChannelEvent, type Language, type Message, type OutgoingFile, type Place, type Proof, type RawEvent, type Read, type ReceivedFile } from '../channel.ts'
 import { inPieces, plainText } from '../markdown.ts'
-import { cardOf, cardTexts } from './cards.ts'
+import { type Card, cardOf, cardTexts } from './cards.ts'
 import { checkMessage, directoryIdOf, whoSignedIn } from './proof.ts'
 import { type TeamsDeps, TeamsService, type TeamsSettings } from './service.ts'
 
 const CARD = 'application/vnd.microsoft.card.adaptive'
 const SIGN_IN_CARD = 'application/vnd.microsoft.card.oauth'
-const FILE_SENT = 'application/vnd.microsoft.teams.file.download.info'
+export const FILE_SENT = 'application/vnd.microsoft.teams.file.download.info'
 const FILE_OFFERED = 'application/vnd.microsoft.teams.card.file.consent'
 const FILE_GIVEN = 'application/vnd.microsoft.teams.card.file.info'
 /** Where a bot begins a chat when nobody has written to it yet: https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/send-proactive-messages */
-const ANYWHERE = 'smba.trafficmanager.net'
+export const ANYWHERE = 'smba.trafficmanager.net'
 const SIGN_IN_NAME = 'company-account'
 /** A message that somebody quotes stands there in the same way, and has a number with digits alone: https://learn.microsoft.com/en-us/graph/api/chatmessage-post */
-const PLACE_OF_FILE = /<attachment\s+id="[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"/i
+export const PLACE_OF_FILE = /<attachment\s+id="[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"/i
 const MOST_BYTES_OF_EVENT = 1_000_000
 
 /** https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/bot-messages-ai-generated-content */
@@ -46,14 +46,14 @@ export class TeamsChannel implements Channel {
   readonly kind = 'teams'
   readonly title = 'Microsoft Teams'
   /** "Traditional bots only in personal chats": https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/bots-filesv4 */
-  readonly files = 'privately'
+  readonly files: Channel['files'] = 'privately'
   readonly takesCards = true
   readonly chatLink: string
-  private readonly service: TeamsService
+  protected readonly service: TeamsService
 
   constructor(
-    private readonly bot: TeamsBot,
-    private readonly deps: TeamsDeps,
+    protected readonly bot: TeamsBot,
+    protected readonly deps: TeamsDeps,
   ) {
     this.service = new TeamsService(bot, deps)
     this.chatLink = `https://teams.microsoft.com/l/chat/0/0?users=28:${bot.appId}`
@@ -140,7 +140,7 @@ export class TeamsChannel implements Channel {
     return found === personId ? found : null
   }
 
-  private filesIn(said: Json, service: string): ReceivedFile[] {
+  protected filesIn(said: Json, service: string): ReceivedFile[] {
     const all = listIn(said.attachments)
     const files = all.flatMap(({ contentType, contentUrl, name, content }, i): ReceivedFile[] => {
       if (contentType === FILE_SENT) {
@@ -166,30 +166,44 @@ export class TeamsChannel implements Channel {
 
   // ── what goes out ──────────────────────────────────────────────────────────
 
+  /** Where messages of a place go. */
+  protected at(place: string): { conversation: string; service: string } {
+    return readPlace(place)
+  }
+
+  protected card(message: Message, _key: string): Card {
+    return cardOf(message)
+  }
+
   parts(message: Message): Message[] {
     return message.agent === undefined ? [message] : inPieces(message, cardTexts(message.text, message.sources))
   }
 
-  async answer(place: string, message: Message): Promise<string> {
-    const { conversation, service } = readPlace(place)
-    const { id } = await this.say('POST', `${service}/v3/conversations/${encodeURIComponent(conversation)}/activities`, message)
+  async answer(place: string, message: Message, key = ''): Promise<string> {
+    const { conversation, service } = this.at(place)
+    const { id } = await this.say('POST', `${service}/v3/conversations/${encodeURIComponent(conversation)}/activities`, message, key)
     // a message with a text and a card becomes two, and only then none has a number. None is sent so here
     return typeof id === 'string' && id !== '' ? id : 'unknown'
   }
 
-  async change(place: string, id: string, message: Message): Promise<void> {
-    const { conversation, service } = readPlace(place)
-    await this.say('PUT', `${service}/v3/conversations/${encodeURIComponent(conversation)}/activities/${encodeURIComponent(id)}`, message)
+  async change(place: string, id: string, message: Message, key = ''): Promise<void> {
+    const { conversation, service } = this.at(place)
+    await this.say('PUT', `${service}/v3/conversations/${encodeURIComponent(conversation)}/activities/${encodeURIComponent(id)}`, message, key)
   }
 
-  private async say(method: 'POST' | 'PUT', address: string, message: Message): Promise<Json> {
+  /** Whether a message with these words alone is a text, and no card. */
+  protected isText(_address: string): boolean {
+    return true
+  }
+
+  private async say(method: 'POST' | 'PUT', address: string, message: Message, key: string): Promise<Json> {
     const { agent, buttons = [], file } = message
     if (file) return this.service.call(method, address, given(file))
     const words = plainText(message.text)
     const inWords = { type: 'message', textFormat: 'plain', text: words, ...(agent !== undefined && { entities: [BY_AGENT] }) }
-    if (agent === undefined && buttons.length === 0 && !message.card) return this.service.call(method, address, inWords)
+    if (agent === undefined && buttons.length === 0 && !message.card && this.isText(address)) return this.service.call(method, address, inWords)
     // `summary`: what stands in the notice about a new message
-    const activity = { type: 'message', summary: (words || agent || this.bot.name).slice(0, 200), attachments: [message.asksWho ? this.signInCard(message) : { contentType: CARD, content: cardOf(message) }], ...(agent !== undefined && { entities: [BY_AGENT] }) }
+    const activity = { type: 'message', summary: (words || agent || this.bot.name).slice(0, 200), attachments: [message.asksWho ? this.signInCard(message) : { contentType: CARD, content: this.card(message, key) }], ...(agent !== undefined && { entities: [BY_AGENT] }) }
     try {
       return await this.service.call(method, address, activity)
     } catch (error) {
@@ -213,7 +227,7 @@ export class TeamsChannel implements Channel {
 
   /** Teams asks the person first whether they want it, and says then where it goes. */
   async sendFile(place: string, { name, size, ref }: OutgoingFile): Promise<string> {
-    const { conversation, service } = readPlace(place)
+    const { conversation, service } = this.at(place)
     const { id } = await this.service.call('POST', `${service}/v3/conversations/${encodeURIComponent(conversation)}/activities`, {
       type: 'message', summary: name, attachments: [{ contentType: FILE_OFFERED, name, content: { description: name, sizeInBytes: size, acceptContext: { ref }, declineContext: { ref } } }],
     })
@@ -228,19 +242,23 @@ export class TeamsChannel implements Channel {
 
   async openPrivate(personId: string, near?: string): Promise<string> {
     const { tenantId } = await this.service.tenant()
-    const service = near === undefined ? `${addressOf(ANYWHERE, this.deps.at)}/teams` : readPlace(near).service
-    const person = personId.slice(personId.indexOf('/') + 1)
+    const service = near === undefined ? `${addressOf(ANYWHERE, this.deps.at)}/teams` : this.at(near).service
+    return placeOf(await this.open(personId.slice(personId.indexOf('/') + 1), service, tenantId), service)
+  }
+
+  /** The chat of the bot with one person alone, by a number that Teams takes for them. */
+  protected async open(person: string, service: string, tenantId: string): Promise<string> {
     const { id } = await this.service.call('POST', `${service}/v3/conversations`, { isGroup: false, bot: { id: `28:${this.bot.appId.toLowerCase()}` }, members: [{ id: person }], tenantId, channelData: { tenant: { id: tenantId } } })
     if (typeof id !== 'string' || id === '') throw new ChannelProblem('away', 'no_conversation')
-    return placeOf(id, service)
+    return id
   }
 
   async works(place: string): Promise<void> {
-    const { conversation, service } = readPlace(place)
+    const { conversation, service } = this.at(place)
     await this.service.call('POST', `${service}/v3/conversations/${encodeURIComponent(conversation)}/activities`, { type: 'typing' })
   }
 
-  async about(): Promise<{ bot: string; place: string | null }> {
+  async about(_known?: readonly string[]): Promise<{ bot: string; place: string | null; missing?: readonly string[] }> {
     await this.service.signIn()
     // the settings name the tenant by its address or by its number, and a number says nothing to anybody
     return { bot: this.bot.name, place: this.bot.tenant.includes('.') ? this.bot.tenant : null }
@@ -252,9 +270,9 @@ function given({ name, stands }: AnswerFile): object {
   return { type: 'message', summary: name, attachments: [{ contentType: FILE_GIVEN, contentUrl, name, content: { uniqueId, fileType } }] }
 }
 
-const json = (body: object, status?: number): AtOnce => ({ body: JSON.stringify(body), type: 'application/json', ...(status !== undefined && { status }) })
+export const json = (body: object, status?: number): AtOnce => ({ body: JSON.stringify(body), type: 'application/json', ...(status !== undefined && { status }) })
 
-function activityIn(body: Uint8Array): Json | null {
+export function activityIn(body: Uint8Array): Json | null {
   if (body.length > MOST_BYTES_OF_EVENT) return null
   try {
     const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)) as unknown
@@ -265,13 +283,13 @@ function activityIn(body: Uint8Array): Json | null {
 }
 
 /** By the number in the directory of their own company: somebody who comes from another one has another tenant (`from.tenantId`). */
-function personIn(from: Json, conversation: Json): ChannelEvent['person'] {
+export function personIn(from: Json, conversation: Json): ChannelEvent['person'] {
   const [object, tenant] = [wordIn(from.aadObjectId), wordIn(from.tenantId) || wordIn(conversation.tenantId)]
   return object === '' ? null : { id: directoryIdOf(tenant, object), name: wordIn(from.name) || object }
 }
 
 /** What somebody has written, without the name of the bot in front. `<at>Ada</at>` is a person whom they have named. */
-function textOf(said: Json): string {
+export function textOf(said: Json): string {
   const own = wordIn(objectIn(said.recipient).id)
   let text = wordIn(said.text)
   for (const { type, text: name, mentioned } of listIn(said.entities)) if (type === 'mention' && wordIn(objectIn(mentioned).id) === own && wordIn(name) !== '') text = text.replaceAll(wordIn(name), ' ')

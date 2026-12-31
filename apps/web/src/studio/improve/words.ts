@@ -3,9 +3,11 @@ import type { TFunction } from 'i18next'
 import type { LEFT_OUT, ProposedEdit, StepLimit } from '@nexgile/agent-spec/improve'
 import { judgeOf } from '@nexgile/agent-spec/judges'
 import { type PackageJudge, rangeOfScale, type SearchWay } from '@nexgile/agent-spec/schema'
-import type { StudioImproveChange, StudioImprovePlace, StudioMissingKind, StudioWrongCause, StudioWrongGroup, StudioWrongLook } from '@nexgile/platform-client'
-import { formatList, formatNumber, formatPercent } from '../../format'
+import type { StudioImproveChange, StudioImproveDecision, StudioImprovePlace, StudioMissingKind, StudioWrongCause, StudioWrongGroup, StudioWrongLook } from '@nexgile/platform-client'
+import { formatDateTime, formatList, formatNumber, formatPercent } from '../../format'
 import { codeOf, reasonOf, statusOf } from '../../shell/errors'
+import { branchProblem } from '../branches/words'
+import { nameOr } from '../release/words'
 import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 import type { Came } from './improve'
 
@@ -33,7 +35,7 @@ export function groupWords(t: TFunction, { cases, cause }: { cases: number; caus
 }
 
 export const CAME: Readonly<Record<Came, string>> = {
-  working: 'studio.improve.came.working', proposed: 'studio.improve.came.proposed', worse: 'studio.improve.came.worse', missing: 'studio.improve.came.missing', nothing: 'studio.improve.came.nothing', unfinished: 'studio.improve.came.unfinished', taken: 'studio.improve.came.taken', refused: 'studio.improve.came.refused',
+  working: 'studio.improve.came.working', proposed: 'studio.improve.came.proposed', same: 'studio.improve.came.same', worse: 'studio.improve.came.worse', missing: 'studio.improve.came.missing', nothing: 'studio.improve.came.nothing', unfinished: 'studio.improve.came.unfinished', taken: 'studio.improve.came.taken', refused: 'studio.improve.came.refused',
 }
 
 /** How the look ended, when it is not complete. */
@@ -108,6 +110,22 @@ export function improveProblem(_t: TFunction | null, error: unknown): ImprovePro
   if (codeOf(error) === 'validation_failed') return refused('studio.improve.refused.fields')
   if (statusOf(error) === 404) return refused('studio.improve.refused.gone')
   return studioProblem(error)
+}
+
+/** The same for a change that goes into another branch: the name of a new one can be taken, and it is that branch which somebody has changed. */
+export function takeProblem(t: TFunction | null, error: unknown): ImproveProblem {
+  const reason = reasonOf(error)
+  if (reason === 'name_taken' || reason === 'name_meets') return { ...branchProblem(error), isRefusal: true }
+  return reason === 'changed' ? { key: 'studio.improve.into.changed', isRefusal: true } : reason === 'outdated' ? { key: 'studio.improve.into.outdated', isRefusal: true } : improveProblem(t, error)
+}
+
+/** What became of a change that somebody took over, as sentences. */
+export function tookWords(t: TFunction, { by, at, version, branch }: Pick<StudioImproveDecision, 'by' | 'at' | 'version' | 'branch'>): string {
+  const said = { name: nameOr(t, by), time: formatDateTime(at), version: formatNumber(version!) }
+  if (branch === null) return t('studio.improve.took', said)
+  const first = t('studio.improve.tookInto', { ...said, branch: branch.name })
+  if (branch.arrivedIn !== null) return `${first} ${t('studio.improve.into.arrived', { version: formatNumber(branch.arrivedIn) })}`
+  return `${first} ${t(branch.id === null ? 'studio.improve.into.gone' : 'studio.improve.into.waits')}`
 }
 
 /** The judge that the Runtime calls by its title, cut as the Runtime cuts it. */

@@ -183,7 +183,7 @@ function SectionOf({ section: { name, total, groups }, talk }: { section: Sectio
 }
 
 /** Everything that a person has to know before the first sentence. */
-function Notes({ comparison: { from, to, changes, total, unreadable, format }, talk }: { comparison: StudioComparison; talk: Talk }) {
+function Notes({ comparison: { from, to, of, changes, total, unreadable, format }, talk }: { comparison: StudioComparison; talk: Talk }) {
   const { t } = useTranslation()
   const all = total.riskier + total.unclear + total.neutral + total.safer
   const sides = [['before', from, format.before], ['after', to, format.after]] as const
@@ -203,7 +203,7 @@ function Notes({ comparison: { from, to, changes, total, unreadable, format }, t
         </Notice>
       )}
       {sides.map(([side, version, how]) => how === 'raised' ? <Notice key={side} tone="info">{t('studio.changes.note.raised', { version })}</Notice> : how === 'unknown' ? <Notice key={side}>{t('studio.changes.note.unknown', { version })}</Notice> : null)}
-      {from !== null && from > to && <Notice tone="info">{t('studio.changes.note.back', { from, to })}</Notice>}
+      {from !== null && !of && from > to && <Notice tone="info">{t('studio.changes.note.back', { from, to })}</Notice>}
       {changes.length < all && <Notice tone="info">{t('studio.changes.note.first', { shown: formatNumber(changes.length), all: formatNumber(all) })}</Notice>}
     </>
   )

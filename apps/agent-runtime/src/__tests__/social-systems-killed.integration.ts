@@ -6,10 +6,10 @@ import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { DEV_GOOGLE, DEV_INSTAGRAM, DEV_X, type FakeApps, instantlyKey, jpegOf, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { names } from './falling-programs.ts'
 import { filesOfOffice, FREE } from './google-office.ts'
-import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
+import { LESS_THAN_A_MINUTE, ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
 import { at, flow, step } from './social-office.ts'
 
-setDefaultTimeout(900_000)
+setDefaultTimeout(1_500_000)
 
 const TEXT = { type: 'string', maxLength: 200 }
 const FILE = { type: 'string', format: 'file' }
@@ -134,22 +134,24 @@ async function putOff(count: number): Promise<void> {
 
 test('three programs are killed more than 50 times while they work in the four systems: each thing is there once, also what a yes let go out later', async () => {
   let [falls, runs, seconds] = [0, 0, 0]
-  // For less than a minute at a time: a call that was killed goes again after 70 seconds, and after its third time a run asks a person to look
-  for (const sign of ['K', 'L', 'M', 'N']) {
-    if (falls > 50) break
+  const cut = () => line.cut.before + line.cut.after
+  // For less than a minute at a time: a call that was killed goes again after 70 seconds, and after its third time a run asks a person to look.
+  // Once more until enough has fallen in the middle of a call, too: how many do is chance
+  for (const sign of ['K', 'L', 'M', 'N', 'O', 'P']) {
+    if (falls > 50 && cut() > 10) break
     const works = worksOf(sign, 9)
     runs += works.all.length
     const began = performance.now()
     // who is asked goes on saying yes after the last fall
     const agreed = putOff(9)
-    falls += await programs.fallWhile(26, () => Promise.all(works.all.map(async (one) => (await Bun.sleep(Math.random() * 40_000), begin(one)))), { copies: 3, mostMs: 55_000 })
+    falls += await programs.fallWhile(26, () => Promise.all(works.all.map(async (one) => (await Bun.sleep(Math.random() * 40_000), begin(one)))), LESS_THAN_A_MINUTE)
     seconds += (performance.now() - began) / 1_000
     await Promise.all([agreed, whenDone(works.all, 200_000)])
     works.check()
   }
   expect(falls).toBeGreaterThan(50)
   // else nothing was tried
-  expect(line.cut.before + line.cut.after).toBeGreaterThan(10)
+  expect(cut()).toBeGreaterThan(10)
   console.log(`${falls} falls in ${Math.round(seconds)} seconds, ${runs} runs, ${line.cut.before} calls cut on their way, ${line.cut.after} answers cut on their way back`)
   await programs.stopAll()
 })

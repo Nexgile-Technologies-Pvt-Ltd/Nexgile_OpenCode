@@ -13,6 +13,7 @@ import { type AreaSchedules, problemsOfKey, SCHEDULE_KEY, scheduleSchema } from 
 import { ADDRESS_KEY, addressSchema, type EventAddresses, isOwnAddress, problemsOfAddress } from '@nexgile/agent-runtime/event-addresses'
 import { BUDGET_ID, budgetSchema, type OwnBudgets } from '@nexgile/agent-runtime/budgets'
 import { CHOICES_KEY, choicesSchema, type ConnectionChoices } from '@nexgile/agent-runtime/connection-choices'
+import { LINK_PLACE_KEY, type LinkPlaces, linkPlaceSchema, MOST_LINK_PLACES } from '@nexgile/agent-runtime/files'
 import { chosenIn, parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
@@ -22,7 +23,7 @@ import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { PLACE_NAMES, type PlaceName } from '@nexgile/agent-runtime/outside-places'
 import { QUALITY_ID, type QualityOfArea, type QualityRounds, qualityRoundsSchema, qualitySchema, twiceIn, USUAL_QUALITY_ROUNDS } from '@nexgile/agent-runtime/quality'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
-import { azureAccess, azureSignIn, KEY_SERVICES, MOST_SECRETS, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
+import { azureAccess, azureSignIn, isAKey, KEY_SERVICES, nameIn, MOST_SECRETS, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
 import { type PageReading, pageReadingSchema, USUAL_PAGE_READING } from '@nexgile/agent-runtime/recognition'
@@ -91,6 +92,8 @@ export interface AreaSettings {
   /** The business systems that its agents and workflows may call, by the names that packages use. */
   connections: ConnectionSettings[]
   /** Hosts inside the network to which a connection of a page may lead. */
+  /** From where people, programs and events hand in links to files, by names (docs/agents/files.md#a-link-to-a-larger-file). */
+  linkPlaces: LinkPlaces
   /** Several connections under one name of a package, by `<package>_<connection>`: the start of a run chooses one of them. */
   connectionChoices: ConnectionChoices
   connectionHosts: string[]
@@ -272,6 +275,8 @@ export interface Settings {
   /** Where people open this Runtime: `https://tools.example.com/agents`, without a slash at the end. */
   address: { origin: string; path: string; secure: boolean }
   listen: { host: string; port: number }
+  /** So many proxies stand in front of it, each of which writes down who has come to it (`X-Forwarded-For`). Null: nobody has said it. */
+  proxies: number | null
   /** The header in which the proxy in front of this Runtime hands on the certificate that a sender of events has shown to it. Null: nobody can sign with one. */
   clientCertificateHeader: string | null
   database: { url: string; ownerUrl: string | null; connections: number }
@@ -483,6 +488,7 @@ export const AREA_VALUES = {
     for (const { key, other } of twiceIn(all)) ctx.addIssue({ code: 'custom', message: `is about the same agent as "${other}"`, path: [key] })
   }),
   connectionChoices: z.record(z.string().regex(CHOICES_KEY, 'is no name of choices: "finance_supplier" is the package, and its connection'), choicesSchema),
+  linkPlaces: z.record(z.string().regex(LINK_PLACE_KEY, 'is not a name: small letters, digits, "-" and "_", at most 64'), linkPlaceSchema).refine((all) => Object.keys(all).length <= MOST_LINK_PLACES, `has more than ${MOST_LINK_PLACES}`),
   modelFacts: z.record(z.string().regex(FACTS_ID, 'is not a name: small letters, digits and "-", at most 64'), modelFacts).refine((all) => Object.keys(all).length <= MOST_FACTS, `has more than ${MOST_FACTS}`).superRefine((all, ctx) => {
     for (const { key, other } of twiceInFacts(all)) ctx.addIssue({ code: 'custom', message: `is about the same model as "${other}"`, path: [key] })
   }),
@@ -592,7 +598,7 @@ function schemas({ folder, env }: SettingsSource) {
       }),
       z.strictObject({ kind: z.literal('nemo-guardrails'), name: OwnName.optional(), ...target, url: target.url.unwrap(), seconds, ...nemoCheck }),
       ...cloudChecks({ web: Web, common: { name: OwnName.optional(), seconds } }),
-    ], { error: (issue) => (issue.code === 'invalid_union' ? '"kind" has to be http for a server of your own, opa for an Open Policy Agent, or the service of a cloud: azure-content-safety, bedrock-guardrail, model-armor or nemo-guardrails' : undefined) })
+    ], { error: (issue) => (issue.code === 'invalid_union' ? '"kind" has to be http for a server of your own, opa for an Open Policy Agent, or the service of a cloud: azure-content-safety, azure-ai-language, bedrock-guardrail, model-armor or nemo-guardrails' : undefined) })
     // the address of a cloud is looked at above: it is never without encryption
     .refine((server) => !('requireTls' in server) || isAddress(server), { path: ['url'], message: NO_WEB_TARGET })
     .refine(isPair, NO_PAIR)
@@ -665,6 +671,7 @@ function schemas({ folder, env }: SettingsSource) {
     checks: AREA_VALUES.checks.nullish().transform((v): AreaChecks => v ?? NO_CHECKS),
     connections: connectionsSchema,
     connectionChoices: AREA_VALUES.connectionChoices.nullish().transform((v): ConnectionChoices => v ?? {}),
+    linkPlaces: AREA_VALUES.linkPlaces.nullish().transform((v): LinkPlaces => v ?? {}),
     connectionHosts: z.array(host).max(200).nullish().transform((v) => v ?? []),
     mcpServers,
     channels: channelsSchema,
@@ -737,6 +744,7 @@ function schemas({ folder, env }: SettingsSource) {
     }),
     // the image names another one: in a container, nobody outside reaches this one
     listen: listenAt(DEFAULT_PORT, env.NEXGILE_AGENTS_LISTEN),
+    proxies: z.int().min(0).max(10).nullish().transform((v) => v ?? null),
     clientCertificateHeader: z.string().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,99}$/, 'is not the name of a header, such as "client-cert"').nullish().transform((v) => v ?? null),
     // from the variable when the file names none: the task that migrates then has the same settings as the program, which does not get the login
     database: z.strictObject({ url: databaseUrl, ownerUrl: env[OWNER_URL] ? databaseUrl.prefault({ env: OWNER_URL }) : databaseUrl.optional(), connections: z.int().min(2).max(200).default(10) }).transform((v) => ({ ...v, ownerUrl: v.ownerUrl ?? null })),
@@ -850,6 +858,9 @@ const missing = (issue: { code?: string; input?: unknown }): string | undefined 
 const problemsIn = (issues: readonly z.core.$ZodIssue[]): Array<{ path: Array<string | number>; message: string }> =>
   issues.flatMap((issue) => {
     const path = issue.path.map((part) => (typeof part === 'symbol' ? String(part) : part))
+    // one thing or a list of them: what is wrong in the way that was meant says more than that neither fits
+    const meant = issue.code === 'invalid_union' && issue.message === 'Invalid input' ? issue.errors.filter((errors) => !errors.some((one) => one.path.length === 0 && one.code === 'invalid_type')) : []
+    if (meant.length === 1) return problemsIn(meant[0]!).map((one) => ({ path: [...path, ...one.path], message: one.message }))
     return issue.code === 'unrecognized_keys' ? issue.keys.map((key) => ({ path: [...path, key], message: 'is not a setting' })) : [{ path, message: wordsOf(issue) }]
   })
 
@@ -932,7 +943,12 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
       { path: ['secretPlaces'], place: area.secretPlaces },
       ...Object.entries(isGroup(area.channels) ? area.channels : {}).flatMap(([kind, channel]) => Object.keys(programOf(kind)?.secrets ?? {}).map((name) => ({ path: ['channels', kind, name], place: isGroup(channel) ? channel[name] : null }))),
     ]
-    for (const { path, place } of places) needsKeyService(['areas', id, ...path], place)
+    for (const { path, place } of places) {
+      needsKeyService(['areas', id, ...path], place)
+      const named = isGroup(place) ? nameIn(place) : null
+      const secret = named !== null && isGroup(area.secrets) && Object.hasOwn(area.secrets, named) ? area.secrets[named] : null
+      if (isGroup(secret) && secret.purposes !== undefined && secret.purposes !== null) problem(['areas', id, ...path], isAKey(named!))
+    }
     const topics = isGroup(area.content) ? area.content.topics : undefined
     const roles = isGroup(models) && isGroup(models.areas) ? models.areas[id] : undefined
     if (Array.isArray(topics) && topics.length > 0 && !(isGroup(roles) && 'judge' in roles)) problem(['areas', id, 'content', 'topics'], `needs a model that says whether a text is about them: "models.areas.${id}.judge"`)
@@ -975,8 +991,12 @@ function checkStudio({ studio, database }: Partial<Settings>, problem: (path: st
 /** What the roles of an area say about their models, and the area does not allow. */
 function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   if (!models) return
-  for (const { id, features, modelLabels, modelFacts: facts } of areas) {
+  for (const { id, features, modelLabels, modelFacts: facts, content } of areas) {
     const connections = connectionsIn(models, id)
+    // a name that is written wrong keeps such a text from every model, and nobody would know why
+    content.classes.forEach(({ rules }, at) => rules.forEach(({ models: may }, i) => may?.connections?.forEach((name, n) => {
+      if (!Object.hasOwn(connections, name)) problem(['areas', id, 'content', 'classes', ...(content.classes.length > 1 ? [String(at)] : []), 'rules', String(i), 'models', 'connections', String(n)], `there is no connection "${name}" of a model in the settings file`)
+    })))
     if (Object.keys(facts).length > 0 && !features.includes('models')) problem(['areas', id, 'modelFacts'], `is a new part of the models, which is off in this area. Write "features: [models]" in "areas.${id}" to switch it on`)
     for (const [name, { connection }] of Object.entries(facts)) if (!Object.hasOwn(connections, connection)) problem(['areas', id, 'modelFacts', name, 'connection'], `there is no connection "${connection}" in the settings file`)
     const [own] = Object.keys(models.areaConnections?.[id] ?? {})
@@ -992,6 +1012,7 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
 
 export const NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds the sentences of an answer against what was read'
 export const NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part looks at what a text says before an agent is asked'
+export const CLASSES_NEED_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part keeps a text with a class from models, systems and people'
 export const CHOSEN_NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part finds links, dates, times, ages and the numbers of devices'
 const JUDGE = 'judge'
 export const NEEDS_A_JUDGE = 'needs a model that judges'
@@ -1006,7 +1027,7 @@ export const fitRulesOf = ({ onlyTopics, sense, judged }: Pick<ContentPolicy, 'o
 /** The same, with the kinds of values that this part finds, and why each is refused without it. The paths are those of `content`. */
 export const waitingRules = (content: ContentPolicy): Array<{ path: string[]; message: string }> => [
   ...fitRulesOf(content).map((rule) => ({ path: [rule], message: NEEDS_ORGANIZATION_RULES })),
-  ...chosenIn(content).map((path) => ({ path, message: CHOSEN_NEEDS_ORGANIZATION_RULES })),
+  ...chosenIn(content).map((path) => ({ path, message: path[0] === 'classes' ? CLASSES_NEED_ORGANIZATION_RULES : CHOSEN_NEEDS_ORGANIZATION_RULES })),
 ]
 /** A rule that nobody holds would be a promise. */
 function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {

@@ -115,7 +115,7 @@ describe('the page of an area', () => {
   })
 
   test('with the part switched off, no address of it is there', async () => {
-    const off = t.settings((text) => text.replace(/^ {4}features:.*\n/gm, ''))
+    const off = t.settings((text) => text.replace(/^ {4}features:.*\n/gm, ''), ['flows'])
     const program = await start(off)
     const admin = await everywhere(program)
     const { status, body } = await call(program, admin, 'GET', PAGE)

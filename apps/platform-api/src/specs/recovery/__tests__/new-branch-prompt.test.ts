@@ -61,6 +61,8 @@ describe('a branch of a product without code', () => {
     expect(s).toContain('<untrusted_text written="answers" from="2026-12-20">\nOne approval is enough.\n</untrusted_text>')
     expect(s).toContain('<untrusted_answers>\n- Shall paper be scanned? → No, email only\n</untrusted_answers>')
     expect(s).toContain('<untrusted_open>\n- Who approves when a manager is away?\n</untrusted_open>')
+    // WLK-1: the tree is made from one line about each thing, so a gap is looked for in the sources before a page says that nobody wrote it
+    expect(s).toMatch(/Look for the answer first where a page of yours needs one: .*What you do not find is a flag of the kind missing at its line.*\n\n<untrusted_open>/)
     expect(s).toContain('- f1 | Brief.md |')
     expect(s).toContain('Whom to believe: nothing of the product is built')
     // a page that only the run wrote asks for nothing: its words are no source

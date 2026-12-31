@@ -12,7 +12,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { refusalWords } from '../words.ts'
+import { refusalWords } from '../refusal.ts'
 import { draftOfNew, hasDraft, moveDraft } from './Composer.tsx'
 import { TalkView, useTalk } from './TalkView.tsx'
 
@@ -77,24 +77,34 @@ export function OneTalk({ area, me, id, above, isFirst, onChange, onKnown }: One
   )
 }
 
-/** It was here, and is not any more: deleted in another window, or its time was over while the page stood open. */
+/**
+ * It was here, and is not any more: deleted in another window, or its time was over while the page stood open. Where somebody has turned the chat off, the Runtime
+ * answers in the same way, and nothing is deleted. So this asks first which parts are on, and the page goes to `PartOff` by itself when this one is not.
+ */
 function Gone({ area, was, above, onChange }: Pick<OneTalkProps, 'above' | 'onChange'> & { area: string; was: Conversation }) {
   const { t } = useTexts()
   const { address } = useConsole()
   const hasWords = useRef(hasDraft(was.id)).current
-  useEffect(() => onChange?.(), [])
+  const { refresh } = useAnswer('me.get')
+  const [isSure, setSure] = useState(false)
+  useEffect(() => {
+    onChange?.()
+    void refresh().then(() => setSure(true))
+  }, [])
   const begin = (): void => {
     moveDraft(was.id, draftOfNew(was))
     address.go(workPath(area, 'chat', 'new', was.package, was.agent))
   }
   return (
     <Page title={was.title ? visible(was.title) : t('chat.title')} above={above}>
-      <div role="alert" className="max-w-prose space-y-4">
-        <Notice>{t('chat.gone')}{hasWords && ` ${t('chat.gone.words')}`}</Notice>
-        <Button look="main" onClick={begin}>
-          {t('chat.gone.new')}
-        </Button>
-      </div>
+      {isSure && (
+        <div role="alert" className="max-w-prose space-y-4">
+          <Notice>{t('chat.gone')}{hasWords && ` ${t('chat.gone.words')}`}</Notice>
+          <Button look="main" onClick={begin}>
+            {t('chat.gone.new')}
+          </Button>
+        </div>
+      )}
     </Page>
   )
 }

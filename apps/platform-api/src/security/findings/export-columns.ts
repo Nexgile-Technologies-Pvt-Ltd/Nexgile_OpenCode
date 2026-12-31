@@ -3,16 +3,16 @@ export const SECURITY_ORG_COLUMNS = {
   security_findings: [
     'org_id', 'id', 'repository_id', 'area', 'kind', 'cwe', 'severity', 'is_severity_set', 'confidence', 'title', 'description', 'steps', 'proposal', 'told_by', 'path', 'start_line', 'end_line', 'code',
     'dependency', 'advisories', 'state', 'open_state', 'state_reason', 'state_by', 'state_at', 'accepted_until', 'accepted_ends_at', 'assignee_id', 'first_seen_at', 'last_seen_at', 'opened_at', 'closed_at',
-    'version', 'changed_at', 'reach', 'reach_by', 'reach_from', 'reach_at',
+    'version', 'changed_at', 'reach', 'reach_by', 'reach_from', 'reach_at', 'amount',
   ],
   security_finding_places: [
     'org_id', 'finding_id', 'source_kind', 'source_name', 'branch', 'source_ref', 'source_key', 'source_rule', 'source_url', 'severity', 'path', 'start_line', 'end_line', 'commit_sha', 'first_seen_at',
     'last_seen_at', 'gone_at', 'gone_why',
   ],
   security_finding_events: ['org_id', 'id', 'finding_id', 'at', 'what', 'from_state', 'to_state', 'details', 'reason', 'by_user'],
-  security_takes: ['org_id', 'id', 'repository_id', 'source_kind', 'source_name', 'branch', 'commit_sha', 'is_whole', 'found', 'added', 'back', 'gone', 'seen_at', 'taken_at', 'taken_by'],
-  security_repairs: ['org_id', 'id', 'repository_id', 'thread_id', 'branch', 'asked_by', 'asked_at', 'pr_number', 'pr_url', 'ended_at', 'ended_why'],
-  security_repair_findings: ['org_id', 'repair_id', 'finding_id'],
+  security_takes: ['org_id', 'id', 'repository_id', 'source_kind', 'source_name', 'branch', 'commit_sha', 'is_whole', 'found', 'added', 'back', 'gone', 'seen_at', 'taken_at', 'taken_by', 'area'],
+  security_repairs: ['org_id', 'id', 'repository_id', 'thread_id', 'branch', 'asked_by', 'asked_at', 'pr_number', 'pr_url', 'ended_at', 'ended_why', 'measured'],
+  security_repair_findings: ['org_id', 'repair_id', 'finding_id', 'n'],
   security_settings: ['org_id', 'accept_needs_admin', 'tell_from', 'repairs_at_once', 'version', 'changed_by', 'changed_at'],
   security_sources: [
     'org_id', 'id', 'kind', 'name', 'address', 'account', 'settings', 'takes_new', 'writes_back', 'is_paused', 'problem', 'problem_at', 'last_read_at', 'next_read_at', 'version', 'created_by', 'created_at', 'changed_at',

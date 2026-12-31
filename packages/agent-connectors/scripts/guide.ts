@@ -83,7 +83,7 @@ export function systemsTable(apps: readonly AppDescription[], folder = DOCS): st
     const actions = Object.values(app.actions)
     const reading = actions.filter(({ changes }) => !changes).length
     const page = pageOf(app, folder)
-    return { name: page === null ? cell(app.name) : `[${cell(app.name)}](${page})`, reading, changing: actions.length - reading, starts: Object.keys(app.starts ?? {}).length, tried: app.tried ? `A real account, ${sayDay(app.tried.on)}` : 'A made-up service' }
+    return { name: page === null ? cell(app.name) : `[${cell(app.name)}](${page})`, reading, changing: actions.length - reading, starts: Object.keys(app.starts ?? {}).length, tried: app.tried ? `${app.sign_in.none ? 'The real system' : 'A real account'}, ${sayDay(app.tried.on)}` : 'A made-up service' }
   })
   const sum = (of: 'reading' | 'changing' | 'starts'): number => rows.reduce((all, row) => all + row[of], 0)
   return [

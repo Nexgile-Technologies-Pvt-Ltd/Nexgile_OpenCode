@@ -40,10 +40,16 @@ export interface SuggestionRecords {
   was(id: string): Suggestion | undefined
   /** Whether they were read once: before, an empty list says nothing. */
   isRead(): boolean
+  /** One that was asked for again and again, and that no read had. */
+  gaveUp(id: string): boolean
 }
 
+/** The document shows a change that the list does not know yet: who has read nothing else may not say that nothing waits. */
+export const isBehind = (ids: Iterable<string>, records: Pick<SuggestionRecords, 'get' | 'was' | 'gaveUp'>): boolean =>
+  [...ids].some((id) => !records.get(id) && !records.was(id) && !records.gaveUp(id))
+
 /** No records, and nothing asked for: for someone who may not read the list (SGN-2.2, a guest). */
-export const NO_RECORDS: SuggestionRecords = { get: () => undefined, list: () => [], want: () => {}, refresh: async () => {}, subscribe: () => () => {}, version: () => 0, was: () => undefined, isRead: () => true }
+export const NO_RECORDS: SuggestionRecords = { get: () => undefined, list: () => [], want: () => {}, refresh: async () => {}, subscribe: () => () => {}, version: () => 0, was: () => undefined, isRead: () => true, gaveUp: () => true }
 
 export interface SuggestionRecordsOptions {
   list: () => Promise<readonly Suggestion[]>
@@ -68,6 +74,8 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
   // ids the document shows that no read has had yet, and the reads made for them since one was first asked for
   const unknown = new Set<string>()
   let retries = 0
+  // those of them that all of their reads did not find
+  const givenUp = new Set<string>()
   const listeners = new Set<() => void>()
 
   /**
@@ -123,6 +131,11 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
         for (const id of [...unknown]) if (byId.has(id)) unknown.delete(id)
         if (unknown.size === 0) retries = 0
         else if (retries < RECORDS_RETRIES) schedule(gap * 2 ** retries++)
+        else if ([...unknown].some((id) => !givenUp.has(id))) {
+          for (const id of unknown) givenUp.add(id)
+          version++
+          for (const l of [...listeners]) l()
+        }
       })
     return reading
   }
@@ -150,6 +163,7 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
     version: () => version,
     was: (id) => gone.get(id),
     isRead: () => isRead,
+    gaveUp: (id) => givenUp.has(id),
   }
 }
 

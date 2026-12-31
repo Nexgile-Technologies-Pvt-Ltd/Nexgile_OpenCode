@@ -173,6 +173,27 @@ describe('something of their own, about which nobody else decides (#2104)', () =
     expect(w.finance.writes).toMatchObject([{ person: SAM }])
   })
 
+  test('what nobody can ever bring back is never theirs alone, whatever the package says: somebody else with the role decides', async () => {
+    withApproval()
+    // only a ready connection says so
+    for (const connection of Object.values(w.package.connections!.connections)) Object.assign(connection, { kind: 'app' })
+    w.restart()
+    Object.assign(w.finance, { kind: 'app', asksFirst: () => ['for_good'] })
+    try {
+      const request = order()
+      const { approvalId, people, heard } = await askedFor(request)
+      expect(people).not.toHaveProperty('ofRole')
+      expect([people.role, heard]).toEqual(['role:employee', ['asked ada']])
+      expect(await says(approvalId, 'sam')).toBe('own')
+      expect(w.finance.writes).toHaveLength(0)
+      expect(await says(approvalId, 'ada')).toBe('taken')
+      expect(await w.gateway.act({ ...request, approvalId })).toMatchObject({ kind: 'done' })
+      expect(w.finance.writes).toHaveLength(1)
+    } finally {
+      Object.assign(w.finance, { kind: 'http', asksFirst: undefined })
+    }
+  })
+
   test('without "only", everybody with the role is asked as before', async () => {
     withApproval({ ...OWN, own: { reason: 'It is their own order.' } })
     const { approvalId, people, heard } = await askedFor(order())

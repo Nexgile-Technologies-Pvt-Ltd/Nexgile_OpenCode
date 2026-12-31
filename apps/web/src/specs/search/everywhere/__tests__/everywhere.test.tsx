@@ -62,6 +62,16 @@ describe('the page', () => {
     expect(textOf(html.slice(0, html.indexOf('data-search-beside')))).toContain(en('specs.search.all.pastReplaced'))
   })
 
+  test('the backslashes of Markdown are not shown; those of a file and of a message are their own', () => {
+    const words = marked(String.raw`C:\(old) [[lockout]]`)
+    const [spec, file, sent] = [requirement({ hit: { ...requirement().hit, snippet: words }, around: words }), inFile({}, { snippet: words, around: words }), message({ snippet: words })]
+    for (const [item, shown] of [[spec, 'C:(old) lockout'], [file, String.raw`C:\(old) lockout`], [sent, String.raw`C:\(old) lockout`]] as const) {
+      const html = page({}, answered([item]))
+      const at = html.indexOf('data-search-beside')
+      for (const part of [html.slice(0, at), html.slice(at)]) expect(textOf(part)).toContain(shown)
+    }
+  })
+
   test('on a narrow screen there is no panel, and every result is a stop of the Tab key', () => {
     const narrow = page({}, answered(items), { hasPanel: false })
     expect(narrow).not.toContain('data-search-beside')
@@ -121,6 +131,18 @@ describe('the code of a project', () => {
     expect(textOf(reader)).toContain(en('specs.search.code.askInstead'))
     expect(code({ page: found({ state: 'no_answer' }) })).toContain('data-search-code-retry')
     expect(textOf(code({ page: found({ state: 'asleep' }), waking: true }))).toContain(en('specs.search.code.waking', { project: 'Nexus' }))
+  })
+
+  test('some are only in the machine: they are named under what was found, with the way to start it', () => {
+    const items = [{ repository: 'acme/app', path: 'src/lock.ts', startLine: 1, endLine: 2, line: 1, symbols: [], text: 'lockout', marks: [], commit: 'abc', url: null }] as SearchCodePage['items']
+    const page = (state: 'asleep' | 'no_answer', repositories = ['acme/old'], count = 1) => ({ page: found({ items, machine: { state, repositories, count } }) })
+    const asleep = code(page('asleep'))
+    expect([asleep.includes('data-search-code-hit'), asleep.includes('data-search-code-wake'), textOf(asleep).includes(en('specs.search.code.machineAsleep', { count: 1, repositories: 'acme/old' }))]).toEqual([true, true, true])
+    expect(code(page('asleep'), { mayWake: false })).not.toContain('data-search-code-wake')
+    expect(textOf(code(page('asleep', ['acme/a', 'acme/b'], 9)))).toContain('acme/a and acme/b and 7 more were not searched')
+    expect(code(page('no_answer'))).toContain('data-search-code-retry')
+    const waking = code({ ...page('asleep'), waking: true })
+    expect([waking.includes('data-search-code-hit'), waking.includes('data-search-code-wake'), textOf(waking).includes(en('specs.search.code.waking', { project: 'Nexus' }))]).toEqual([true, false, true])
   })
 
   test('the lines as they are written, where they are, and the repositories that were left out', () => {

@@ -174,3 +174,34 @@ test('SCN-3: the vulnerability report and the results of a job, filled and chang
   expect(jobs.body).toEqual([expect.objectContaining({ name: 'scan', status: 'success' })])
   expect((await dev('findings', { project: API, set: { id: 1, state: 'RESOLVED' } })).body.error).toContain('the vulnerability 1 is missing')
 })
+
+test('AUT-3: a pipeline, a release, a deployment, an issue, a label and a comment by a command: the API lists them, and the webhook hears of each', async () => {
+  const { dev, api } = started(folder())
+  const hook = listener()
+  await dev('webhook', { of: API, url: hook.url })
+  const news = async (what: object) => (await dev('news', { project: API, ...what })).body
+  const run = await news({ what: 'run', result: 'failed', name: 'Nightly' })
+  await news({ what: 'release', tag: 'v1.2', title: 'Late trains', text: 'They are late' })
+  await news({ what: 'deployment', environment: 'production' })
+  const issue = await news({ what: 'issue', title: 'It is slow', labels: ['bug'], by: 'eve' })
+  await news({ what: 'label', issue: issue.id, label: 'agent' })
+  await news({ what: 'comment', issue: issue.id, text: 'Please have a look' })
+  await hook.arrived(6)
+  expect(hook.got.map((g) => [g.event, g.body.object_attributes?.status ?? g.body.status])).toEqual([['Pipeline Hook', 'failed'], ['Release Hook', undefined], ['Deployment Hook', 'success'], ['Issue Hook', undefined], ['Issue Hook', undefined], ['Note Hook', undefined]])
+  // a hook without what stands in the list: whoever hears it has to look
+  expect(JSON.stringify(hook.got)).not.toMatch(/Late trains|It is slow|have a look/)
+  const list = async (path: string) => (await api('GET', `/projects/101/${path}`)).body
+  expect((await list('pipelines')).find((one: any) => one.id === run.id)).toMatchObject({ status: 'failed', ref: 'main' })
+  // the pipeline of a merge request is one of them
+  await dev('commit', { project: API, branch: 'a', files: { 'a.txt': 'a' } })
+  await dev('merge_request', { project: API, source: 'a', title: 'A' })
+  await dev('pipeline', { project: API, iid: 1, jobs: [{ name: 'build', state: 'failed' }] })
+  expect((await list('pipelines?scope=finished')).filter((one: any) => one.ref === 'a')).toMatchObject([{ status: 'failed' }])
+  expect(await list('releases')).toMatchObject([{ tag_name: 'v1.2', name: 'Late trains' }])
+  expect(await list('deployments')).toMatchObject([{ status: 'success', environment: { name: 'production' } }])
+  expect(await list('issues')).toMatchObject([{ iid: issue.id, title: 'It is slow', labels: ['bug', 'agent'], author: { username: 'eve' } }])
+  expect(await list(`issues/${issue.id}/resource_label_events`)).toMatchObject([{ action: 'add', label: { name: 'agent' } }])
+  for (const [what, error] of [[{ what: 'fire' }, 'what is run, release'], [{ what: 'run', branch: 'gone' }, 'the branch gone is missing'], [{ what: 'label', issue: 99, label: 'x' }, 'the issue 99 is missing'], [{ what: 'run', result: 'sad' }, 'result is one of']] as const) {
+    expect((await news(what)).error).toStartWith(error)
+  }
+})

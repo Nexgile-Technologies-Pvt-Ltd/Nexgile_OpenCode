@@ -189,16 +189,18 @@ def document(
     *,
     source: str | None = None,
     date: str | None = None,
+    class_: str | None = None,
     fields: Mapping[str, str | int | float | bool | Sequence[str | int | float | bool]] | None = None,
 ) -> Document:
     """A text that agents search: ``document("returns", "Returns of the shop", Path("returns.md"), source="returns.pdf")``.
 
     A read with ``search`` and a connection of the kind ``documents`` finds it. Nothing names a document, so it stands in the package itself.
     The ``body`` is Markdown, ``source`` says where it comes from, and ``date`` from which day the text is. ``fields`` is what is known about
-    it beside its text, such as ``{"country": ["DE", "AT"]}``: for a read with ``where`` whose knowledge base it stands in for.
+    it beside its text, such as ``{"country": ["DE", "AT"]}``: for a read with ``where`` whose knowledge base it stands in for. ``class_`` is
+    the class of its information, such as ``"protected"``, for the rules of the organisation. A marking in its text counts too: the higher one holds.
     """
     place = place_of_caller()
-    value = written(id=id, title=title, source=source, date=date, fields=fields, body=text_or_file(body, place))
+    value = written(id=id, title=title, source=source, date=date, **{"class": class_}, fields=fields, body=text_or_file(body, place))
     return Document(checked_id(id, "a document"), value, place)
 
 

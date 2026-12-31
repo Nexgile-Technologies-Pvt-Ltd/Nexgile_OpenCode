@@ -651,6 +651,35 @@ describe('turns', () => {
     expect([synced, cloned.length]).toEqual([1, 2])
   })
 
+  test('WIS-1: asked for the newest commit it is fetched though it was fetched just now, and it says when the fetch brought nothing', async () => {
+    let refuses: 'auth_failed' | null = null
+    let fetches = 0
+    const r = rules('newest', {
+      checkout: async (repo) => {
+        fetches++
+        mkdirSync(join(repo.mountPath, '.git'), { recursive: true })
+        return { path: repo.mountPath, error: null, fetched: refuses === null, ...(refuses ? { notFetched: refuses } : {}) }
+      },
+    })
+    expect(await r.reading.openAndWait('r1', 'chat:a')).toMatchObject({ state: 'open' })
+    expect([fetches, r.reading.notFetched('r1'), r.reading.notFetched('nobody')]).toEqual([1, null, null])
+    await r.reading.openAndWait('r1', 'chat:a')
+    expect(fetches).toBe(1)
+    await r.reading.openAndWait('r1', 'chat:a', { newest: true })
+    expect(fetches).toBe(2)
+    // The files of before stay open
+    refuses = 'auth_failed'
+    expect(await r.reading.openAndWait('r1', 'chat:a', { newest: true })).toMatchObject({ state: 'open' })
+    expect([fetches, r.reading.notFetched('r1')]).toEqual([3, 'auth_failed'])
+    refuses = null
+    await r.reading.openAndWait('r1', 'chat:a', { newest: true })
+    expect([fetches, r.reading.notFetched('r1')]).toEqual([4, null])
+    // Somebody else reads it: their files do not change under them
+    await r.reading.open('r1', 'chat:b')
+    await r.reading.openAndWait('r1', 'chat:a', { newest: true })
+    expect(fetches).toBe(4)
+  })
+
   test('an unknown repository is looked up once in the list of now, then refused', async () => {
     let reads = 0
     const root = join(dir, 'unknown', 'workspace')

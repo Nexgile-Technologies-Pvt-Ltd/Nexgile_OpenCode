@@ -6,7 +6,7 @@
  */
 import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { Points } from './OpenPointsPage'
 
 export default function OdditiesPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {

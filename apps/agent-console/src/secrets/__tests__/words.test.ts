@@ -7,7 +7,7 @@ import { ALL, askedOf, secretsPath } from '../address.ts'
 import { aboutOf, type Draft, draftOf, EMPTY, nameOfDraft, problemsOf } from '../draft.ts'
 import { wasDone } from '../lost.ts'
 import { shortNameOf } from '../short-name.ts'
-import { countWords, fromWords, keepWords, missingOf, pageOf, roleWord, type Use, untilWords, usedWords, useWords, whoWords } from '../words.ts'
+import { countWords, fromWords, keepWords, liesWhere, missingOf, pageOf, roleWord, type Use, untilWords, usedWords, useWords, whoWords } from '../words.ts'
 
 const { t } = textsOf('en')
 /** Every kind of place that the Runtime can name. A new one fails here until the pages have words and a link for it. */
@@ -39,6 +39,8 @@ describe('the places that use one', () => {
       // they stand in the settings file alone
       start: null, check: null, page_service: null,
     })
+    // the page of the places outside is there with either of the two parts that use one
+    expect(['sealed_box', 'computers', 'web'].map((one) => pageOf({ ...area, features: [one] } as unknown as typeof area, use('outside_place')))).toEqual(['areas/finance/sealed-box', 'areas/finance/sealed-box', null])
     for (const of of USES_OF) {
       expect(pageOf({ ...area, roles: ['employee'] }, use(of))).toBeNull()
       expect(pageOf({ ...area, features: [] }, use(of))).toBeNull()
@@ -86,7 +88,7 @@ describe('a form', () => {
     expect(aboutOf(EMPTY)).toEqual({ place: 'stored' })
     const all = draft({ name: 'shop-key', about: ' For orders ', owner: 'operator', place: 'vault', reference: ' kv/finance/shop#key ', renewBy: '2027-06-03' })
     expect(aboutOf(all)).toEqual({ title: 'Shop key', about: 'For orders', owner: 'operator', renewBy: '2027-06-03', place: { vault: 'kv/finance/shop#key' } })
-    expect(draftOf({ title: null, name: 'shop-key', about: null, owner: null, place: null, renewBy: null })).toEqual({ ...EMPTY, name: 'shop-key' })
+    expect(draftOf({ title: null, name: 'shop-key', about: null, owner: null, place: null, renewBy: null, purposes: null })).toEqual({ ...EMPTY, name: 'shop-key' })
     expect([nameOfDraft(draft()), nameOfDraft(draft({ name: ' own ' }))]).toEqual(['shop-key', 'own'])
   })
 })
@@ -130,4 +132,10 @@ test('after an answer that never came, the next one says whether it was done', (
     ['end', now({ oldUntil: at }), now(), true], ['end', now({ oldUntil: at }), now({ oldUntil: at }), false],
   ]
   for (const [what, before, after, is] of cases) expect([what, before, after, wasDone(what, before, after)]).toEqual([what, before, after, is])
+})
+
+test('a key that steps use lies in the Runtime, and nobody has typed it; everything else is as it was', () => {
+  expect(liesWhere(t, { place: { kind: 'stored' }, purposes: ['lock'] })).toBe('In this Runtime')
+  expect(liesWhere(t, { place: { kind: 'stored' }, purposes: null })).toBe('Typed here')
+  expect(liesWhere(t, { place: { kind: 'vault' }, purposes: null })).toBe('Vault')
 })

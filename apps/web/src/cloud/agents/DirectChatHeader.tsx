@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Circle, CodeXml, Ellipsis, GitBranch, Globe, Info, List, Share, SquareTerminal, X } from 'lucide-react'
+import { TextWithSigns } from '@nexgile/ui/hidden-sign'
 import { settingsPath } from '../../settings/registry'
 import { ShellLink } from '../../shell/ShellLink'
 import type { Thread } from './direct-chat'
@@ -62,7 +63,7 @@ export function DirectChatHeader({ slug, thread, model, repository, busy, mayCon
   )
   return <div ref={root} className="home-chat-heading relative z-10 shrink-0 !gap-1 !px-3">
     <Circle aria-hidden className="me-1 size-3.5 shrink-0 text-tertiary" />
-    <h2 className="truncate text-label font-normal" title={title}>{title}</h2>
+    <h2 className="truncate text-label font-normal" title={title}><TextWithSigns text={title} /></h2>
     <span className="ms-2 hidden shrink-0 rounded-md bg-surface-sunken px-1.5 py-0.5 text-label-sm font-normal text-secondary md:inline">
       {t(repository ? 'cloud.cowork.direct.code' : 'cloud.cowork.direct.chat')}
     </span>

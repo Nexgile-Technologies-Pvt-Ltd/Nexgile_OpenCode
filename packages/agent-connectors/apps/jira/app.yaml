@@ -260,7 +260,7 @@ actions:
     version: "2"
     part: issues
     title: { en: Read a file of an issue, de: Eine Datei eines Vorgangs lesen }
-    about: { en: "It comes into the case. At most 50 MB.", de: "Sie kommt in den Fall. Höchstens 50 MB." }
+    about: { en: "It comes into the case. At most 100 MB.", de: "Sie kommt in den Fall. Höchstens 100 MB." }
     words:
       en: [download an attachment, open a screenshot, get the log file]
       de: [Anhang herunterladen, Bildschirmfoto öffnen, Protokolldatei holen]
@@ -578,7 +578,7 @@ actions:
     title: { en: 'List boards', de: 'Boards auflisten' }
     about: { en: 'With "project", the boards that show it. A board with sprints is "scrum", one without them "kanban", and one of a team that has set up its project by itself is "simple".', de: 'Mit „project“ die Boards, die es zeigen. Ein Board mit Sprints ist „scrum“, eines ohne „kanban“, und eines von einem Team, das sein Projekt selbst eingerichtet hat, „simple“.' }
     words:
-      en: [which boards are there, scrum board, kanban board, board of a team, find a board]
+      en: [which boards are there, scrum board, kanban board, board of a team, find a board, which boards do we have]
       de: [welche Boards gibt es, Scrum-Board, Kanban-Board, Board eines Teams, Board finden]
     docs: https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-agile-1-0-board-get
     changes: false
@@ -612,8 +612,8 @@ actions:
     title: { en: 'See how a board is set up', de: 'Sehen, wie ein Board eingerichtet ist' }
     about: { en: 'Its projects, its columns with their states, and the field in which it counts how large an issue is. An issue is done for the board when its state is in the last column.', de: 'Seine Projekte, seine Spalten mit ihren Status und das Feld, in dem es zählt, wie groß ein Vorgang ist. Für das Board ist ein Vorgang fertig, wenn sein Status in der letzten Spalte steht.' }
     words:
-      en: [columns of a board, when is an issue done here, which field has the story points, limits of a column]
-      de: [Spalten eines Boards, wann ist ein Vorgang hier fertig, in welchem Feld stehen die Story Points, Grenzen einer Spalte]
+      en: [columns of a board, when is an issue done here, which field has the story points, limits of a column, what does the board look like]
+      de: [Spalten eines Boards, wann ist ein Vorgang hier fertig, in welchem Feld stehen die Story Points, Grenzen einer Spalte, wie sieht das Board aus]
     docs: https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-agile-1-0-board-boardid-configuration-get
     changes: false
     right: ["read:board-scope:jira-software", "read:board-scope.admin:jira-software", "read:project:jira", "read:issue-details:jira", "read:jira-work"]
@@ -651,8 +651,8 @@ actions:
     title: { en: 'List sprints', de: 'Sprints auflisten' }
     about: { en: 'Of a board, those that are closed first. "state" gives only those that are planned, running or closed.', de: 'Eines Boards, die abgeschlossenen zuerst. „state“ gibt nur die, die geplant sind, laufen oder abgeschlossen sind.' }
     words:
-      en: [which sprint is running, next sprint, current sprint, sprints of a team, when does the sprint end]
-      de: [welcher Sprint läuft, nächster Sprint, aktueller Sprint, Sprints eines Teams, wann endet der Sprint]
+      en: [which sprint is running, next sprint, current sprint, sprints of a team, when does the sprint end, when does the next sprint begin, list the sprints of a board]
+      de: [welcher Sprint läuft, nächster Sprint, aktueller Sprint, Sprints eines Teams, wann endet der Sprint, wann beginnt der nächste Sprint, die Sprints eines Boards auflisten]
     docs: https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-agile-1-0-board-boardid-sprint-get
     changes: false
     right: ["read:board-scope:jira-software", "read:board-scope.admin:jira-software", "read:project:jira", "read:issue-details:jira", "read:sprint:jira-software"]
@@ -689,8 +689,8 @@ actions:
     title: { en: 'Read a sprint', de: 'Einen Sprint lesen' }
     about: { en: 'With its issues in the order of the board, how large they are, and which of them are done for the board. With the name of a sprint also say on which board it is.', de: 'Mit seinen Vorgängen in der Reihenfolge des Boards, wie groß sie sind und welche davon für das Board fertig sind. Mit dem Namen eines Sprints nenne auch sein Board.' }
     words:
-      en: [what is in the sprint, progress of a sprint, story points of a sprint, what is still open in the sprint, sprint report]
-      de: [was ist im Sprint, Fortschritt eines Sprints, Story Points eines Sprints, was ist im Sprint noch offen, Bericht zum Sprint]
+      en: [what is in the sprint, progress of a sprint, story points of a sprint, what is still open in the sprint, sprint report, which issues are left in the current sprint, how far is the sprint, which issues are still open in the current sprint]
+      de: [was ist im Sprint, Fortschritt eines Sprints, Story Points eines Sprints, was ist im Sprint noch offen, Bericht zum Sprint, welche Vorgänge sind noch im Sprint, wie weit ist der Sprint, welche Vorgänge sind im aktuellen Sprint noch offen]
     docs: https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-get
     changes: false
     right: ["read:board-scope:jira-software", "read:board-scope.admin:jira-software", "read:project:jira", "read:issue-details:jira", "read:sprint:jira-software", "read:jql:jira"]
@@ -738,8 +738,8 @@ actions:
     title: { en: 'Find issues on a board', de: 'Vorgänge auf einem Board finden' }
     about: { en: 'In the order that people have given them, the most important first. where: "backlog" gives those that wait for a sprint, "sprint" those of one sprint, and without it all of the board.', de: 'In der Reihenfolge, die ihnen die Leute gegeben haben, das Wichtigste zuerst. where: „backlog“ gibt die, die auf einen Sprint warten, „sprint“ die eines Sprints, und ohne Angabe alle des Boards.' }
     words:
-      en: [backlog of a team, what comes next, issues that wait for a sprint, plan the next sprint, rank of the issues]
-      de: [Backlog eines Teams, was kommt als Nächstes, was wartet auf einen Sprint, nächsten Sprint planen, Rang der Vorgänge]
+      en: [backlog of a team, what comes next, issues that wait for a sprint, plan the next sprint, rank of the issues, what stands on the board]
+      de: [Backlog eines Teams, was kommt als Nächstes, was wartet auf einen Sprint, nächsten Sprint planen, Rang der Vorgänge, was steht auf dem Board]
     docs: https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-agile-1-0-board-boardid-backlog-get
     changes: false
     right: ["read:board-scope:jira-software", "read:board-scope.admin:jira-software", "read:project:jira", "read:issue-details:jira", "read:sprint:jira-software", "read:jql:jira", "read:jira-work"]
@@ -789,8 +789,8 @@ actions:
     title: { en: 'Make a sprint', de: 'Einen Sprint anlegen' }
     about: { en: 'It is planned, and nobody works in it before it begins. A board has each name of an open sprint once.', de: 'Er ist geplant, und niemand arbeitet in ihm, bevor er beginnt. Jeder Name eines offenen Sprints steht auf einem Board nur einmal.' }
     words:
-      en: [new sprint, plan a sprint, next sprint, create a sprint]
-      de: [neuer Sprint, Sprint planen, nächster Sprint, Sprint erstellen]
+      en: [new sprint, plan a sprint, next sprint, create a sprint, plan a new sprint]
+      de: [neuer Sprint, Sprint planen, nächster Sprint, Sprint erstellen, einen neuen Sprint planen]
     docs: https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-post
     changes: true
     undo: delete-sprint
@@ -819,8 +819,8 @@ actions:
     title: { en: 'Change a sprint', de: 'Einen Sprint ändern' }
     about: { en: 'Its name, its goal and its days. Of one that is closed only the name and the goal. The answer says what stood there before.', de: 'Seinen Namen, sein Ziel und seine Tage. Bei einem abgeschlossenen nur Namen und Ziel. Die Antwort sagt, was vorher dort stand.' }
     words:
-      en: [rename a sprint, another goal for the sprint, move the end of a sprint, extend a sprint]
-      de: [Sprint umbenennen, anderes Ziel für den Sprint, Ende eines Sprints verschieben, Sprint verlängern]
+      en: [rename a sprint, another goal for the sprint, move the end of a sprint, extend a sprint, give the sprint another goal, make the sprint longer]
+      de: [Sprint umbenennen, anderes Ziel für den Sprint, Ende eines Sprints verschieben, Sprint verlängern, dem Sprint ein anderes Ziel geben, den Sprint verlängern]
     docs: https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-post
     changes: true
     undo: null
@@ -855,8 +855,8 @@ actions:
     title: { en: 'Start a sprint', de: 'Einen Sprint starten' }
     about: { en: 'It needs a day on which it ends. Without "startsAt" it begins now. A person sees what is in it before it begins, and nobody can plan it again afterwards.', de: 'Er braucht einen Tag, an dem er endet. Ohne „startsAt“ beginnt er jetzt. Vorher sieht eine Person, was in ihm ist, und danach kann ihn niemand mehr zurückstellen.' }
     words:
-      en: [begin the sprint, sprint start, kick off a sprint, activate a sprint]
-      de: [Sprint beginnen, Sprintstart, Sprint aktivieren, mit dem Sprint loslegen]
+      en: [begin the sprint, sprint start, kick off a sprint, activate a sprint, start the sprint of a team]
+      de: [Sprint beginnen, Sprintstart, Sprint aktivieren, mit dem Sprint loslegen, den Sprint beginnen, den Sprint eines Teams starten]
     docs: https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-post
     changes: true
     undo: null
@@ -879,8 +879,8 @@ actions:
     title: { en: 'Close a sprint', de: 'Einen Sprint abschließen' }
     about: { en: '"openTo" says where the issues go that are not done: "backlog", or another sprint. The answer names each issue and what became of it. A sprint that is closed cannot be opened again.', de: '„openTo“ sagt, wohin offene Vorgänge gehen: „backlog“ oder ein anderer Sprint. Die Antwort nennt jeden Vorgang und was aus ihm wurde. Ein abgeschlossener Sprint lässt sich nicht wieder öffnen.' }
     words:
-      en: [end the sprint, complete a sprint, finish the sprint, where do the open issues go, sprint is over]
-      de: [Sprint beenden, Sprint fertigstellen, wohin gehen die offenen Vorgänge, Sprint ist vorbei]
+      en: [end the sprint, complete a sprint, finish the sprint, where do the open issues go, sprint is over, finish the sprint and move the open issues on]
+      de: [Sprint beenden, Sprint fertigstellen, wohin gehen die offenen Vorgänge, Sprint ist vorbei, den Sprint beenden, Sprint abschließen und offene Vorgänge weiterschieben]
     docs: https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-post
     changes: true
     undo: null
@@ -953,8 +953,8 @@ actions:
     title: { en: 'Move issues to a sprint', de: 'Vorgänge in einen Sprint verschieben' }
     about: { en: 'Up to 50 at once, and all of them go or none. "before" and "after" put them beside another issue in the order.', de: 'Bis zu 50 auf einmal, und alle gehen oder keiner. „before“ und „after“ stellen sie in der Reihenfolge neben einen anderen Vorgang.' }
     words:
-      en: [put into the sprint, plan issues, fill the sprint, add to the current sprint, move from the backlog]
-      de: [in den Sprint nehmen, Vorgänge einplanen, Sprint füllen, zum aktuellen Sprint hinzufügen, aus dem Backlog holen]
+      en: [put into the sprint, plan issues, fill the sprint, add to the current sprint, move from the backlog, put the issue into the next sprint, take an issue into the sprint, these tickets go into the sprint, plan tickets for a sprint]
+      de: [in den Sprint nehmen, Vorgänge einplanen, Sprint füllen, zum aktuellen Sprint hinzufügen, aus dem Backlog holen, den Vorgang in den nächsten Sprint nehmen, Vorgang für den Sprint einplanen, diese Vorgänge kommen in den Sprint]
     docs: https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-issue-post
     changes: true
     undo: null
@@ -983,8 +983,8 @@ actions:
     title: { en: 'Move issues to the backlog', de: 'Vorgänge in das Backlog verschieben' }
     about: { en: 'Out of a sprint that is planned or running, up to 50 at once. They belong to no sprint then.', de: 'Aus einem Sprint, der geplant ist oder läuft, bis zu 50 auf einmal. Sie gehören dann zu keinem Sprint.' }
     words:
-      en: [take out of the sprint, remove from the sprint, put back, not in this sprint]
-      de: [aus dem Sprint nehmen, zurück in das Backlog, zurückstellen, nicht in diesem Sprint]
+      en: [take out of the sprint, remove from the sprint, put back, not in this sprint, take the issue out of the sprint]
+      de: [aus dem Sprint nehmen, zurück in das Backlog, zurückstellen, nicht in diesem Sprint, den Vorgang aus dem Sprint nehmen]
     docs: https://developer.atlassian.com/cloud/jira/software/rest/api-group-backlog/#api-rest-agile-1-0-backlog-issue-post
     changes: true
     undo: null
@@ -1021,8 +1021,8 @@ actions:
     title: { en: 'Read the links of an issue', de: 'Die Verknüpfungen eines Vorgangs lesen' }
     about: { en: 'To other issues and to pages outside. The number of each link is what "Remove a link" takes.', de: 'Zu anderen Vorgängen und zu Seiten außerhalb. „Eine Verknüpfung entfernen“ nimmt die Nummer der Verknüpfung.' }
     words:
-      en: [what blocks this issue, related issues, links to documents, pull request of an issue, web links]
-      de: [was blockiert diesen Vorgang, verwandte Vorgänge, Links zu Dokumenten, Pull Request eines Vorgangs, Weblinks]
+      en: [what blocks this issue, related issues, links to documents, pull request of an issue, web links, which issues hang together]
+      de: [was blockiert diesen Vorgang, verwandte Vorgänge, Links zu Dokumenten, Pull Request eines Vorgangs, Weblinks, welche Vorgänge hängen zusammen]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-remote-links/#api-rest-api-3-issue-issueidorkey-remotelink-get
     changes: false
     right: ["read:jira-work"]
@@ -1049,8 +1049,8 @@ actions:
     title: { en: 'Link two issues', de: 'Zwei Vorgänge verknüpfen' }
     about: { en: '"relation" are the words between the two: the first one "blocks" or "is blocked by" the other. Two issues are linked once in the same way. When they are, "isNew" says that nothing was changed.', de: '„relation“ sind die Worte dazwischen: Der erste „blocks“ oder „is blocked by“ den anderen. Auf dieselbe Weise sind zwei nur einmal verknüpft. Sind sie es schon, sagt „isNew“, dass alles bleibt.' }
     words:
-      en: [connect issues, this blocks that, mark as duplicate, relate a bug to its cause, link to another ticket]
-      de: [Vorgänge verbinden, das blockiert jenes, als doppelt markieren, Fehler mit seiner Ursache verbinden, mit einem anderen Ticket verknüpfen]
+      en: [connect issues, this blocks that, mark as duplicate, relate a bug to its cause, link to another ticket, this issue blocks the other one, the two issues belong together, one issue can only begin after another, an issue depends on another]
+      de: [Vorgänge verbinden, das blockiert jenes, als doppelt markieren, Fehler mit seiner Ursache verbinden, mit einem anderen Ticket verknüpfen, dieser Fehler blockiert den anderen, die beiden Vorgänge gehören zusammen, ein Vorgang kann erst nach einem anderen beginnen, ein Vorgang hängt von einem anderen ab]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-links/#api-rest-api-3-issuelink-post
     changes: true
     undo: remove-link
@@ -1071,8 +1071,8 @@ actions:
     title: { en: 'Link an issue with a page outside', de: 'Einen Vorgang mit einer Seite außerhalb verknüpfen' }
     about: { en: 'Each address stands at an issue once. When it is there, only its title is written again.', de: 'Jede Adresse steht an einem Vorgang nur einmal. Ist sie schon da, wird nur ihr Titel neu geschrieben.' }
     words:
-      en: [add a web link, link a document, link a pull request, attach a page, remote link]
-      de: [Weblink hinzufügen, Dokument verlinken, Pull Request verlinken, Seite anhängen, Remote-Link]
+      en: [add a web link, link a document, link a pull request, attach a page, remote link, put a link to a document into the issue]
+      de: [Weblink hinzufügen, Dokument verlinken, Pull Request verlinken, Seite anhängen, Remote-Link, einen Link zu einem Dokument in den Vorgang legen]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-remote-links/#api-rest-api-3-issue-issueidorkey-remotelink-post
     changes: true
     undo: remove-link
@@ -1099,8 +1099,8 @@ actions:
     title: { en: 'Remove a link', de: 'Eine Verknüpfung entfernen' }
     about: { en: 'Between two issues, or to a page outside. "Read the links of an issue" gives its number.', de: 'Zwischen zwei Vorgängen oder zu einer Seite außerhalb. „Die Verknüpfungen eines Vorgangs lesen“ gibt ihre Nummer.' }
     words:
-      en: [unlink issues, delete a link, not related any more]
-      de: [Verknüpfung lösen, Link löschen, hängt nicht mehr zusammen]
+      en: [unlink issues, delete a link, not related any more, the two issues do not belong together]
+      de: [Verknüpfung lösen, Link löschen, hängt nicht mehr zusammen, die Verknüpfung zwischen zwei Vorgängen entfernen]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-links/#api-rest-api-3-issuelink-linkid-delete
     changes: true
     undo: null
@@ -1119,8 +1119,8 @@ actions:
     title: { en: 'Read the work logs of an issue', de: 'Die Arbeitsprotokolle eines Vorgangs lesen' }
     about: { en: 'The oldest first. "since" and "until" mean when the work began.', de: 'Die ältesten zuerst. „since“ und „until“ meinen den Beginn der Arbeit.' }
     words:
-      en: [how many hours, time spent, who has worked on it, timesheet]
-      de: [wie viele Stunden, aufgewendete Zeit, wer hat daran gearbeitet, Stundenzettel]
+      en: [how many hours, time spent, who has worked on it, timesheet, how many hours were booked on the issue, who worked on it how long, show the hours booked on an issue]
+      de: [wie viele Stunden, aufgewendete Zeit, wer hat daran gearbeitet, Stundenzettel, wie viele Stunden wurden gebucht, wer hat wie lange daran gearbeitet, die gebuchten Stunden eines Vorgangs zeigen]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-worklogs/#api-rest-api-3-issue-issueidorkey-worklog-get
     changes: false
     right: ["read:jira-work"]
@@ -1151,8 +1151,8 @@ actions:
     title: { en: 'Write a work log', de: 'Arbeit protokollieren' }
     about: { en: 'In the name of the account of the connection. "time" is one such as "2h 30m" or "1d", and a day is as long as Jira is set up. Without "startedAt" and "day", the work ends now.', de: 'Im Namen des Kontos der Verbindung. „time“ ist etwa „2h 30m“ oder „1d“, und ein Tag ist so lang, wie es in Jira eingestellt ist. Ohne „startedAt“ und „day“ endet die Arbeit jetzt.' }
     words:
-      en: [log time, book hours, I have worked on it, track time, time spent]
-      de: [Zeit erfassen, Stunden buchen, ich habe daran gearbeitet, Zeit eintragen, Aufwand melden]
+      en: [log time, book hours, I have worked on it, track time, time spent, book two hours on the issue, I worked on it]
+      de: [Zeit erfassen, Stunden buchen, ich habe daran gearbeitet, Zeit eintragen, Aufwand melden, zwei Stunden auf den Vorgang buchen, Arbeitszeit erfassen]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-worklogs/#api-rest-api-3-issue-issueidorkey-worklog-post
     changes: true
     undo: delete-work-log
@@ -1180,8 +1180,8 @@ actions:
     title: { en: 'Change a work log of the connection', de: 'Ein Arbeitsprotokoll der Verbindung ändern' }
     about: { en: 'Only one that the account of the connection has written: the hours of others are theirs. The answer says what stood there before.', de: 'Nur eines, das das Konto der Verbindung geschrieben hat: Die Stunden anderer gehören ihnen. Die Antwort sagt, was vorher dort stand.' }
     words:
-      en: [correct the hours, wrong time booked, other day]
-      de: [Stunden berichtigen, falsche Zeit gebucht, anderer Tag]
+      en: [correct the hours, wrong time booked, other day, I booked the wrong time]
+      de: [Stunden berichtigen, falsche Zeit gebucht, anderer Tag, ich habe die falsche Zeit gebucht]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-worklogs/#api-rest-api-3-issue-issueidorkey-worklog-id-put
     changes: true
     undo: null
@@ -1254,8 +1254,8 @@ actions:
     title: { en: 'Let somebody watch an issue', de: 'Jemanden einen Vorgang beobachten lassen' }
     about: { en: 'They hear of each change from then on.', de: 'Die Person erfährt ab dann jede Änderung.' }
     words:
-      en: [add a watcher, keep somebody informed, follow an issue]
-      de: [Beobachter hinzufügen, jemanden auf dem Laufenden halten, Vorgang verfolgen]
+      en: [add a watcher, keep somebody informed, follow an issue, let me know when the issue changes, watch the issue]
+      de: [Beobachter hinzufügen, jemanden auf dem Laufenden halten, Vorgang verfolgen, ich möchte den Vorgang beobachten, "Bescheid geben, wenn sich der Vorgang ändert"]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-watchers/#api-rest-api-3-issue-issueidorkey-watchers-post
     changes: true
     undo: remove-watcher
@@ -1273,8 +1273,8 @@ actions:
     added: 2026-12-31
     title: { en: 'Let somebody no longer watch an issue', de: 'Jemanden einen Vorgang nicht mehr beobachten lassen' }
     words:
-      en: [remove a watcher, unfollow, no more mails about it]
-      de: [Beobachter entfernen, nicht mehr verfolgen, keine Mails mehr dazu]
+      en: [remove a watcher, unfollow, no more mails about it, no more news about the issue, stop watching the issue]
+      de: [Beobachter entfernen, nicht mehr verfolgen, keine Mails mehr dazu, keine Nachrichten mehr über den Vorgang, den Vorgang nicht mehr beobachten]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-watchers/#api-rest-api-3-issue-issueidorkey-watchers-delete
     changes: true
     undo: add-watcher
@@ -1293,8 +1293,8 @@ actions:
     title: { en: 'Send people a mail about an issue', de: 'Leuten eine Mail zu einem Vorgang senden' }
     about: { en: 'Jira sends it, with a link to the issue. Whoever says yes sees the names first. Jira keeps no copy at the issue, and the account of the connection itself gets none.', de: 'Jira sendet sie, mit einem Link zum Vorgang. Wer zustimmt, sieht vorher die Namen. Jira behält keine Kopie am Vorgang, und das Konto der Verbindung selbst bekommt keine.' }
     words:
-      en: [notify the watchers, send a notice, inform the assignee, mail about a ticket]
-      de: [Beobachter benachrichtigen, Hinweis senden, zuständige Person informieren, Mail zu einem Ticket]
+      en: [notify the watchers, send a notice, inform the assignee, mail about a ticket, write a mail about the issue to somebody]
+      de: [Beobachter benachrichtigen, Hinweis senden, zuständige Person informieren, Mail zu einem Ticket, jemandem eine Mail über den Vorgang schicken]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-notify-post
     changes: true
     undo: null
@@ -1323,8 +1323,8 @@ actions:
     title: { en: 'Make up to 50 issues', de: 'Bis zu 50 Vorgänge anlegen' }
     about: { en: 'In one project. Each has its own result: Jira makes those that are right and says what is wrong with the others. A second try of the same run with the whole list makes only those that are missing.', de: 'In einem Projekt. Jeder hat sein eigenes Ergebnis: Jira legt an, was richtig ist, und sagt, was an den anderen falsch ist. Ein zweiter Versuch desselben Laufs mit allen legt nur an, was fehlt.' }
     words:
-      en: [many tickets at once, import a list, create issues from a table, bulk create, a ticket for each line]
-      de: [viele Tickets auf einmal, Liste übernehmen, Vorgänge aus einer Tabelle anlegen, mehrere Vorgänge erstellen, ein Ticket für jede Zeile]
+      en: [many tickets at once, import a list, create issues from a table, bulk create, a ticket for each line, create many issues from a list, import issues]
+      de: [viele Tickets auf einmal, Liste übernehmen, Vorgänge aus einer Tabelle anlegen, mehrere Vorgänge erstellen, ein Ticket für jede Zeile, viele Vorgänge aus einer Liste anlegen, Vorgänge importieren]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-bulk-post
     changes: true
     undo: null
@@ -1395,8 +1395,8 @@ actions:
     added: 2026-12-31
     title: { en: 'List the versions of a project', de: 'Die Versionen eines Projekts auflisten' }
     words:
-      en: [releases of a project, fix version, what is released next, is it late]
-      de: [Releases eines Projekts, Lösungsversion, was wird als Nächstes veröffentlicht, ist sie überfällig]
+      en: [releases of a project, fix version, what is released next, is it late, when does the next version come, which versions are not released yet]
+      de: [Releases eines Projekts, Lösungsversion, was wird als Nächstes veröffentlicht, ist sie überfällig, wann kommt die nächste Version, welche Versionen sind noch nicht veröffentlicht]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-project-versions/#api-rest-api-3-project-projectidorkey-version-get
     changes: false
     right: ["read:jira-work"]
@@ -1427,8 +1427,8 @@ actions:
     title: { en: 'Make a version', de: 'Eine Version anlegen' }
     about: { en: 'A project has each name once.', de: 'In einem Projekt gibt es jeden Namen einmal.' }
     words:
-      en: [new release, plan a release, next version]
-      de: [neues Release, Release planen, nächste Version]
+      en: [new release, plan a release, next version, plan a new version, add a version to the project]
+      de: [neues Release, Release planen, nächste Version, eine neue Version planen, eine Version im Projekt ergänzen]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-project-versions/#api-rest-api-3-version-post
     changes: true
     undo: null
@@ -1489,8 +1489,8 @@ actions:
     title: { en: 'Release a version', de: 'Eine Version veröffentlichen' }
     about: { en: 'Whoever says yes sees which issues are still open in it. "openTo" moves them into another version, and without it they stay. Without "day" it is out today.', de: 'Wer zustimmt, sieht, welche Vorgänge darin noch offen sind. „openTo“ verschiebt sie in eine andere Version, und ohne Angabe bleiben sie. Ohne „day“ gilt sie ab heute als veröffentlicht.' }
     words:
-      en: [ship a release, version is out, mark as released, go live with a version]
-      de: [Release ausliefern, Version ist draußen, als veröffentlicht markieren, mit einer Version live gehen]
+      en: [ship a release, version is out, mark as released, go live with a version, mark the version as shipped, the version is out, release the version]
+      de: [Release ausliefern, Version ist draußen, als veröffentlicht markieren, mit einer Version live gehen, die Version als veröffentlicht kennzeichnen, die Version ist draußen, die Version freigeben]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-project-versions/#api-rest-api-3-version-id-put
     changes: true
     undo: reopen-version
@@ -1543,8 +1543,8 @@ actions:
     added: 2026-12-31
     title: { en: 'List the components of a project', de: 'Die Komponenten eines Projekts auflisten' }
     words:
-      en: [parts of a product, who looks after a component, modules]
-      de: [Teile eines Produkts, wer kümmert sich um eine Komponente, Module]
+      en: [parts of a product, who looks after a component, modules, which parts does the project have]
+      de: [Teile eines Produkts, wer kümmert sich um eine Komponente, Module, welche Teile hat das Projekt]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-project-components/#api-rest-api-3-project-projectidorkey-components-get
     changes: false
     right: ["read:jira-work"]
@@ -1562,8 +1562,8 @@ actions:
     title: { en: 'List the types of issues', de: 'Die Vorgangstypen auflisten' }
     about: { en: 'With "project", those that can be made there.', de: 'Mit „project“ die, die dort angelegt werden können.' }
     words:
-      en: [issue types, bug, story, task, epic, what can I create]
-      de: [Vorgangstypen, Bug, Story, Aufgabe, Epic, was kann ich anlegen]
+      en: [issue types, bug, story, task, epic, what can I create, which kinds of issues are there]
+      de: [Vorgangstypen, Bug, Story, Aufgabe, Epic, was kann ich anlegen, welche Arten von Vorgängen gibt es]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-types/#api-rest-api-3-issuetype-get
     changes: false
     right: ["read:jira-work"]
@@ -1581,8 +1581,8 @@ actions:
     title: { en: 'List the states of issues', de: 'Die Status von Vorgängen auflisten' }
     about: { en: 'With "project" and "kind", those that an issue of this type can have there.', de: 'Mit „project“ und „kind“ die, die ein Vorgang dieses Typs dort haben kann.' }
     words:
-      en: [workflow states, to do, in progress, done, which states are there]
-      de: [Status des Workflows, zu erledigen, in Arbeit, fertig, welche Status gibt es]
+      en: [workflow states, to do, in progress, done, which states are there, which states can an issue have]
+      de: [Status des Workflows, zu erledigen, in Arbeit, fertig, welche Status gibt es, welche Zustände kann ein Vorgang haben]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-workflow-statuses/#api-rest-api-3-status-get
     changes: false
     right: ["read:jira-work"]
@@ -1617,8 +1617,8 @@ actions:
     title: { en: 'Make a project', de: 'Ein Projekt anlegen' }
     about: { en: 'From a kind that this Jira offers. The account of the connection has to administer Jira for it, and nothing here deletes a project again.', de: 'Aus einer Art, die dieses Jira anbietet. Das Konto der Verbindung muss dafür Jira verwalten, und nichts hier löscht ein Projekt wieder.' }
     words:
-      en: [new project, set up a project for a team, project from a template]
-      de: [neues Projekt, Projekt für ein Team einrichten, Projekt aus einer Vorlage]
+      en: [new project, set up a project for a team, project from a template, set up a project in Jira]
+      de: [neues Projekt, Projekt für ein Team einrichten, Projekt aus einer Vorlage, ein Projekt in Jira anlegen]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-projects/#api-rest-api-3-project-post
     changes: true
     undo: null
@@ -1845,7 +1845,7 @@ older:
     - version: "1"
       part: issues
       title: { en: Read a file of an issue, de: Eine Datei eines Vorgangs lesen }
-      about: { en: "It comes into the case. At most 50 MB.", de: "Sie kommt in den Fall. Höchstens 50 MB." }
+      about: { en: "It comes into the case. At most 100 MB.", de: "Sie kommt in den Fall. Höchstens 100 MB." }
       words:
         en: [download an attachment, open a screenshot, get the log file]
         de: [Anhang herunterladen, Bildschirmfoto öffnen, Protokolldatei holen]

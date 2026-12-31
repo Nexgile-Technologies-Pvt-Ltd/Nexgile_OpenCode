@@ -89,12 +89,14 @@ A right opens actions of `authorize()`; each action belongs to one right, to eve
 | `audit.read` | Read the audit log | See who did what, and export it |  | admin, auditor |
 | `findings.work` | Work on security findings | Sort findings, and have them repaired |  | admin, editor |
 | `findings.manage` | Manage security findings | Set the rules for findings, and accept a risk | `findings.work` | admin |
-| `rules.manage` | Manage sets of rules | Make and change [sets of rules](rule-sets.md), and say where each one holds |  | admin |
+| `incidents.work` | Work on incidents | Have an alarm looked into, write to the agent, and have the repair prepared |  | admin, editor |
+| `incidents.manage` | Set up the agent for alarms | Choose which alarms start it, what it reads, and whom it tells | `incidents.work` | admin |
+| `rules.manage` | Manage sets of rules | Make and change sets of rules, and say where each one holds |  | admin |
 | `usage.read` | See the use and its cost | What was used by whom, and what it cost |  | admin |
 | `budgets.manage` | Change budgets | Set what the organisation and each person may spend | `usage.read` | admin |
 
 An Owner has every right. A right that makes no sense without another one takes it along: switching it on switches on the other, and switching the other off
-switches off this one.
+switches off this one. What a set of rules is: [Sets of rules](rule-sets.md).
 
 ## In a workspace
 

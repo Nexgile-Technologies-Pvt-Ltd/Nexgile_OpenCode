@@ -26,6 +26,13 @@ test('each part has its name, and each thing that it needs has its sentence with
   expect([en, de].flatMap((texts) => NEED_KINDS.flatMap((kind) => [true, false].map((must) => needWords(texts, 'chat', need(kind, { must }))))).filter((text) => /newParts|\{\{/.test(text))).toEqual([])
 })
 
+test('a box that an account at another company can stand in for keeps the reason for which the part wants it', () => {
+  const boxes = AREA_PART_NAMES.flatMap((name) => (partOf(name)?.needs ?? []).flatMap(({ kind }) => (kind === 'box' || kind === 'computer_box' ? [[name, kind] as const] : [])))
+  expect(boxes).toContainEqual(['computers', 'computer_box'])
+  expect(boxes).toContainEqual(['sealed_box', 'box'])
+  for (const [name, kind] of boxes) for (const texts of [en, de]) for (const must of [true, false]) expect([name, needWords(texts, name, need(kind, { must }))]).toEqual([name, expect.stringMatching(/, \S+ [^,]+\. /)])
+})
+
 test('what stands still has a sentence for one and for more, and names only what a person has named', () => {
   const stop = (what: string, count: number, names: string[] = []) => ({ what, count, names }) as Pick<Stop, 'what' | 'count' | 'names'>
   expect([1, 3].map((count) => stopWords(en, stop('conversations', count)))).toEqual(['1 conversation is open', '3 conversations are open'])

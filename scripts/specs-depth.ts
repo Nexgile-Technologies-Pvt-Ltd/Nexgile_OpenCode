@@ -16,7 +16,7 @@ import { parseFrom, STEPS, SWITCHES } from './specs-depth/run/state.ts'
 import { RUN_PARTS, type RunPart } from './specs-depth/shape.ts'
 
 /** US dollars that a run may cost, when nobody says otherwise */
-const DEFAULT_BUDGET_USD = 5
+const DEFAULT_BUDGET_USD = 15
 
 export const HELP = `Usage: bun run specs:depth <command>
 

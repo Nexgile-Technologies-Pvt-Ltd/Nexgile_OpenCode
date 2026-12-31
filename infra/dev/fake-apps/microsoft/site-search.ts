@@ -39,9 +39,11 @@ export function createSearch(base: GraphBase, files: FilesArea, lists: ListsArea
       if (c.person === null) return i.drive.site !== null
       return i.drive.owner?.person?.key === c.person.key || (i.drive.site !== null && files.rights.may(files.placeOf(i), c.person.key, 'read') && isIn(i))
     }).map((i): Hit => {
-      const shown = files.shown(i, true)
+      // what a file looks like is worked out for the hits only: a library can hold 100,000 files
+      let made: ReturnType<typeof files.shown> | undefined
+      const shown = () => (made ??= files.shown(i, true))
       const text = /^(text\/|application\/json)/.test(i.type) && i.bytes ? Buffer.from(i.bytes).toString('utf8') : ''
-      return { kind: 'driveItem', id: i.id, address: String(shown.webUrl), words: `${i.name} ${text}`, text, changed: i.modified, isDocument: i.bytes !== null, resource: { '@odata.type': '#microsoft.graph.driveItem', ...shown } }
+      return { kind: 'driveItem', id: i.id, get address() { return String(shown().webUrl) }, words: `${i.name} ${text}`, text, changed: i.modified, isDocument: i.bytes !== null, get resource() { return { '@odata.type': '#microsoft.graph.driveItem', ...shown() } } }
     })
     const inSites = files.sites().filter(seen).flatMap((site): Hit[] => [
       ...lists.of(site).filter(list => list.drive?.name !== 'Site Assets').map((list): Hit => {

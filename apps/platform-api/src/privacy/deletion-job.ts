@@ -594,6 +594,8 @@ async function authorsStep(ctx: DeletionStepContext): Promise<StepResult> {
         await n('spend_group_choices', tx.named('privacy.spend_group_choices')`delete from spend_group_choices where user_id = ${id} returning org_id`),
         await n('spend_group_choices_by', tx.named('privacy.authors_spend_group_choices')`update spend_group_choices set chosen_by = null where chosen_by = ${id} returning org_id`),
         await n('spend_group_notices', tx.named('privacy.spend_group_notices')`delete from spend_group_notices where subject = ${`user:${id}`} returning budget_id`),
+        // DOR-4: who may start threads from a channel, when they are named one by one
+        await n('cowork_chat_rooms', tx.named('privacy.authors_chat_rooms')`update cowork_chat_rooms set people = array_remove(people, ${id}::uuid) where people @> array[${id}::uuid] returning id`),
         await n('gateway_connections', tx.named('privacy.authors_gateway')`delete from gateway_connections where user_id = ${id} returning id`),
         await n('spec_projects', tx.named('privacy.authors_spec_projects')`update spec_projects set created_by = null where created_by = ${id} returning id`),
         await n('spec_project_members', tx.named('privacy.authors_spec_members')`update spec_project_members set added_by = null where added_by = ${id} returning user_id`),

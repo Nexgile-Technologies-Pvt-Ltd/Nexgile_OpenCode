@@ -1,6 +1,6 @@
 /**
  * The databases beside a chat (WIS-4, docs/cloud/data-connections.md): the one that was asked last, or the one that somebody chooses: what may be seen, what is
- * hidden, and what was asked in this chat, also what was refused. The rows of an answer are in the chat alone.
+ * hidden, what was asked in this chat, also what was refused, and what people wrote down about it (WIS-5). The rows of an answer are in the chat alone.
  */
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,6 +14,8 @@ import { ShellLink } from '../../shell/ShellLink'
 import { FIELD, LINK } from '../looks'
 import { useRows } from '../use-rows'
 import type { DatabaseStore } from './data-store'
+import { keptPagesPath } from './kept'
+import { NotesCard } from './NotesCard'
 import { Facts, NotRead, Pill } from './parts'
 import { Questions } from './Questions'
 import { stateOf } from './words'
@@ -72,6 +74,7 @@ export default function DataPanel({ place, store, sessionId, isWorking }: { plac
           <Card>
             <Facts connection={connection} />
             <ShellLink href={`${settingsPath(slug, 'databases')}?connection=${encodeURIComponent(connection.id)}`} className={`${LINK} self-start text-label-sm`} data-to-connection="">{t('web.data.panel.open')}</ShellLink>
+            <ShellLink href={keptPagesPath(slug)} className={`${LINK} self-start text-label-sm`} data-to-kept="">{t('web.data.panel.kept')}</ShellLink>
           </Card>
         </>
       )}
@@ -84,8 +87,14 @@ export default function DataPanel({ place, store, sessionId, isWorking }: { plac
         {rows.moreError !== null && <NotRead error={rows.moreError} reading={rows.reading} onRetry={rows.more} />}
         {rows.isMore && <SecondaryButton className="self-start" disabled={rows.reading} onClick={rows.more} data-more-questions="">{t('web.data.record.more', { number: formatNumber(rows.items?.length ?? 0) })}</SecondaryButton>}
       </Card>
+      {connection && <NotesCard key={connection.id} place={place} connection={connection} Frame={NotesFrame} isShort />}
     </div>
   )
+}
+
+function NotesFrame({ add, children }: { add: ReactNode; children: ReactNode }) {
+  const { t } = useTranslation()
+  return <Card><div className="flex flex-wrap items-center justify-between gap-2" data-notes-card=""><h2 className="text-label font-semibold">{t('web.data.notes.title')}</h2>{add}</div>{children}</Card>
 }
 
 const Card = ({ children }: { children: ReactNode }): ReactNode => <section className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised px-4 py-3">{children}</section>

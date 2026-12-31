@@ -12,6 +12,8 @@ const ADMIN = ['administrator']
 const WHY = 'Why? It goes into the record.'
 /** Counted, not written down: a part is added by whoever builds it, and this page needs nothing new for it. */
 const ALL = AREA_PART_NAMES.length
+/** By then each open page has asked again which parts are on. */
+const A_MINUTE = 61_000
 const FROM_START = AREA_PART_NAMES.filter((name) => PART_FROM_START[name] === 1).length
 
 const main = (page: Page) => page.getByRole('main')
@@ -89,6 +91,13 @@ test('an administrator turns the chat on, an employee has an answer ten seconds 
   await expect.poll(async () => (await answerOf({ get, conversation }, 1))?.state, { timeout: 10_000 }).toBe('answered')
   expect(Date.now() - pressed).toBeLessThan(10_000)
 
+  // the employee has it open, with half a sentence in the field
+  const hers = await theirs.newPage()
+  await hers.clock.install()
+  await hers.goto(`${bench.address}/work/${area}/chat/${conversation}`)
+  const words = hers.getByRole('textbox', { name: /^Write to/ })
+  await words.fill('And on Saturdays, do you')
+
   // before it goes off, the page says what waits
   await switchOf(page, 'Chat').focus()
   await page.keyboard.press('Space')
@@ -104,9 +113,18 @@ test('an administrator turns the chat on, an employee has an answer ten seconds 
   await expect(pages.getByRole('link', { name: 'Page for employees' })).toHaveCount(0)
   expect((await ask()).status()).toBe(404)
   expect((await theirs.request.get(`${conversations}/${conversation}/messages`)).status()).toBe(404)
+  // the open page says that nothing is lost, and never that the conversation is deleted
+  await hers.clock.fastForward(A_MINUTE)
+  await expect(hers.getByRole('heading', { level: 1, name: 'This page is turned off at the moment' })).toBeVisible()
+  await expect(main(hers)).toContainText('Nothing is deleted because of that')
+  await expectAccessible(hers)
 
   await turnOn(page, 'Chat', 'They miss it')
   expect((await get(`conversations/${conversation}/messages`)).messages).toHaveLength(2)
+  // and it opens by itself, with the half sentence
+  await hers.clock.fastForward(A_MINUTE)
+  await expect(words).toHaveValue('And on Saturdays, do you')
+  await expect(main(hers)).toContainText('When do you open?')
   // the page of the part has all of it: who, when, why, and how it was tried
   await row(page, 'Chat').getByRole('link', { name: 'Chat' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Chat' })).toBeFocused()

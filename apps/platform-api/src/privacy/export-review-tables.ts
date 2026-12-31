@@ -22,6 +22,21 @@ export const REVIEW_TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${(after?.repository_id as string | undefined) ?? null}::uuid is null or repository_id > ${(after?.repository_id as string | undefined) ?? null}::uuid)
       order by repository_id limit ${limit}`,
   },
+  // DOR-9: what a comment on a pull request may start, and the commands that were taken
+  comment_command_repositories: {
+    columns: ['org_id', 'repository_id', 'is_on', 'budget_usd', 'acts_for', 'version', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_comment_command_repositories')<Row>`
+      select org_id, repository_id, is_on, budget_usd::float8 as budget_usd, acts_for, version, changed_by, changed_at from comment_command_repositories
+      where org_id = ${tx.orgId} and (${(after?.repository_id as string | undefined) ?? null}::uuid is null or repository_id > ${(after?.repository_id as string | undefined) ?? null}::uuid)
+      order by repository_id limit ${limit}`,
+  },
+  comment_commands: {
+    columns: ['id', 'org_id', 'repository_id', 'pr_number', 'place', 'comment_id', 'command', 'thread_id', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_comment_commands')<Row>`
+      select id, org_id, repository_id, pr_number, place, comment_id::float8 as comment_id, command, thread_id, created_at
+      from comment_commands where org_id = ${tx.orgId} and (${afterKey(after)}::uuid is null or id > ${afterKey(after)}::uuid)
+      order by id limit ${limit}`,
+  },
   pull_request_reviews: {
     columns: [
       'id', 'org_id', 'repository_id', 'pr_number', 'head_sha', 'base_ref', 'is_private', 'from_fork', 'trigger', 'requested_by', 'status', 'reason', 'limited_by', 'rules', 'not_read', 'summary', 'counts', 'model', 'input_tokens',

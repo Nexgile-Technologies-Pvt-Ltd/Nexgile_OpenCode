@@ -25,11 +25,13 @@ import { expect } from './specs-fixtures.ts'
 
 type Mode = 'editing' | 'suggesting' | 'viewing'
 
+/** The bar keeps a button that has no room any more, to measure it: nobody sees it, and its action is behind the three dots. */
+const SHOWN = ':not([data-out])'
 const toolbar = (page: Page) => page.locator('[data-document-toolbar], .frame-page-bar')
 const menus = (page: Page) => toolbar(page).locator('button[aria-haspopup="menu"], [data-page-bar-menu]')
 /** The open menu. With a search over its entries it is a box with a menu in it. */
 const entries = (page: Page) => page.locator('[data-page-bar-entries]').or(page.locator('[role="menu"]:not([data-page-bar-entries] [role="menu"], [data-page-bar-entries])').filter({ has: page.locator('[data-document-action]') }))
-const idsIn = (place: Locator) => place.locator('[data-document-action]').evaluateAll((all) => all.map((e) => e.getAttribute('data-document-action')!))
+const idsIn = (place: Locator) => place.locator(`[data-document-action]${SHOWN}`).evaluateAll((all) => all.map((e) => e.getAttribute('data-document-action')!))
 const agentTabs = (page: Page) => page.locator('[data-frame-tab="agent"], [data-frame-open="agent"]')
 /** The one of them that is in use: the tab, or the button at the edge while the panel is folded. Behind a panel that lies over the text the edge is inert. */
 const agentTab = (page: Page) => page.locator('[data-frame-tab="agent"], [data-frame-open="agent"]:not([inert] *)').filter({ visible: true })
@@ -72,7 +74,8 @@ export async function documentAction(page: Page, id: string): Promise<Locator> {
       return (await agentTab(page).count()) > 0 ? agentTab(page) : phoneTabs(page)
     }
   }
-  const action = page.locator(`:is([data-document-toolbar], .frame-page-bar, [data-page-bar-entries], [role="menu"]) [data-document-action="${id}"]`)
+  // a button that found no room in the bar stays there, hidden, and stands in the menu
+  const action = page.locator(`:is([data-document-toolbar], .frame-page-bar, [data-page-bar-entries], [role="menu"]) [data-document-action="${id}"]`).filter({ visible: true })
   // some register a moment after the document is there
   await expect(async () => {
     const isThere = (await action.count()) > 0 || (await lookInto(page, async () => (await action.count()) > 0))
@@ -82,7 +85,8 @@ export async function documentAction(page: Page, id: string): Promise<Locator> {
 }
 
 export async function runDocumentAction(page: Page, id: string): Promise<void> {
-  await (await documentAction(page, id)).click()
+  // the bar folds an action into its menu once somebody else comes or the page is longer: it is looked for again then
+  await expect(async () => await (await documentAction(page, id)).click({ timeout: 5_000 })).toPass({ timeout: 40_000 })
   if (id !== 'agent.chat' || !(await hasFrame(page))) return
   // on a phone the one button opens the tab that was used last
   const tab = page.locator('[data-frame-tab="agent"]')
@@ -92,7 +96,7 @@ export async function runDocumentAction(page: Page, id: string): Promise<void> {
 
 export async function focusDocumentAction(page: Page, id: string): Promise<void> {
   await expectDocumentAction(page, id)
-  const button = toolbar(page).locator(`[data-document-action="${id}"]`)
+  const button = toolbar(page).locator(`[data-document-action="${id}"]${SHOWN}`)
   if ((await button.count()) > 0) return await button.focus()
   await focusEntry(page, `[data-document-action="${id}"]`)
 }
@@ -129,7 +133,7 @@ export async function expectNoDocumentAction(page: Page, id: string): Promise<vo
 }
 
 export async function expectFocusAt(page: Page, id: string): Promise<void> {
-  const button = toolbar(page).locator(`[data-document-action="${id}"]`)
+  const button = toolbar(page).locator(`[data-document-action="${id}"]${SHOWN}`)
   if ((await button.count()) > 0) return await expect(button).toBeFocused()
   const focused = menus(page).and(page.locator(':focus'))
   await expect(focused).toHaveCount(1)

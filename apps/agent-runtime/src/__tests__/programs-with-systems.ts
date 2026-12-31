@@ -51,7 +51,8 @@ export type SlowLine = ReturnType<typeof slowLine>
 export interface FallingSystem {
   /** Without `app` and `made_up`. */
   settings: object
-  key: string
+  /** Left out for a system without accounts. */
+  key?: string
   /** The secret that shows that an event comes from this system. */
   events?: string
   /** For a system where somebody has to agree (`sign_in: { area: … }`): with whose account over there an administrator does it. */
@@ -77,6 +78,12 @@ async function agree(program: Program, admin: TestCaller, name: string, account:
   if (done.status !== 200) throw new Error(`${name}: ${done.status} ${String(done.body).slice(0, 500)}`)
 }
 
+/**
+ * For `fallWhile`: three programs that fall for less than a minute, each as soon as something is on its way, or after four seconds. A call that was killed goes again after 70 seconds,
+ * and after its third time a run says that nothing happened, or asks a person to look.
+ */
+export const LESS_THAN_A_MINUTE = { copies: 3, patienceMs: 4_000, mostMs: 55_000 }
+
 export class ProgramsWithSystems extends FallingPrograms {
   private readonly ways: Array<Awaited<ReturnType<typeof cable>>> = []
   private front: { stop(isNow: boolean): unknown } | null = null
@@ -100,12 +107,12 @@ export class ProgramsWithSystems extends FallingPrograms {
     }) : null
     const address = `http://localhost:${front?.port ?? 4100}/agents`
     const all = Object.entries<FallingSystem>(systems).map(([name, system]) => ({ name, ...system, env: `KEY_OF_${name.toUpperCase()}` }))
-    const connections = all.map(({ name, settings, env, events }) => `      ${name}: ${JSON.stringify({ kind: 'app', settings: { app: name, ...settings, made_up: line.url }, secret: { env }, ...(events && { events: { secret: { env: `${env}_EVENTS` } } }), test: true })}\n`).join('')
+    const connections = all.map(({ name, settings, key, env, events }) => `      ${name}: ${JSON.stringify({ kind: 'app', settings: { app: name, ...settings, made_up: line.url }, ...(key !== undefined && { secret: { env } }), ...(events && { events: { secret: { env: `${env}_EVENTS` } } }), test: true })}\n`).join('')
     let text = ''
     // a made-up system sends a browser back to this machine only
     const isAgreed = all.some(({ agreesAs }) => agreesAs !== undefined)
     const t = await createInstallation((sound) => (text = (isAgreed ? sound.replace('https://tools.example.com/agents', address) : sound).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    features: [${parts.join(', ')}]\n${more}    connections:\n${connections}    roles:\n      administrator: { people: [owner@acme.test] }\n`)))
-    for (const { env, key, events } of all) Object.assign(t.env, { [env]: key, ...(events && { [`${env}_EVENTS`]: events }) })
+    for (const { env, key, events } of all) Object.assign(t.env, { ...(key !== undefined && { [env]: key }), ...(events && { [`${env}_EVENTS`]: events }) })
     const program = await t.start({ fetch: undefined, env: t.env })
     await activate(program, files)
     const ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
@@ -117,7 +124,7 @@ export class ProgramsWithSystems extends FallingPrograms {
     }
     const [otto, lea] = [await addPerson(program, 'Otto', { finance: ['operator'] }), await addPerson(program, 'Lea', { finance: ['shop-lead'] })]
     await program.stop()
-    answers = new ProgramsWithSystems(t, text, line, all.flatMap(({ key, events = key }) => [key, events]), otto, lea)
+    answers = new ProgramsWithSystems(t, text, line, all.flatMap(({ key, events = key }) => [key, events].filter((one) => one !== undefined)), otto, lea)
     answers.front = front
     return answers
   }
@@ -175,6 +182,8 @@ export class ProgramsWithSystems extends FallingPrograms {
    * it lives before that, at most. `mostMs`: on a slow machine they stop to fall after this time, once all the work was begun. `copies`: so many programs at once.
    */
   async fallWhile(kills: number, work: () => Promise<unknown>, { patienceMs = 1_500, lifeMs = 300, mostMs = Infinity, copies = 2 } = {}): Promise<number> {
+    // the last ones of a round before are still there. They would do the work, while the new ones fall beside it
+    await this.stopAll()
     let falls = 0
     let working = true
     const began = Date.now()

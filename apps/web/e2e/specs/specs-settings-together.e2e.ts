@@ -31,7 +31,7 @@ test('settings that somebody else saved meanwhile keep both changes', async ({ b
 
   // the writing standard: German from this person, the terms from the other one
   const standard = page.locator('[data-writing-standard]')
-  await openShown(page, team, `${specsPaths.settings(team.orgSlug, KEY)}/templates`, standard)
+  await openShown(page, team, `${specsPaths.settings(team.orgSlug, KEY)}/templates?tab=change`, standard)
   await standard.locator('[data-writing-standard-language-choice="de"]').check()
   const before = await other.call('specs.writingStandard.get', { params: at })
   await other.call('specs.writingStandard.put', { params: at, body: { ...before, terminology: true } })

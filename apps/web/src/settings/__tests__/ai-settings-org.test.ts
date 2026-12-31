@@ -37,7 +37,6 @@ import {
   defaultPermissionModes,
   emptyConnectionForm,
   keyHint,
-  LAST_ERROR_KEYS,
   lastErrorView,
   linesOf,
   modelIdVerdict,
@@ -65,6 +64,7 @@ import {
   modelDetailsOf,
   takesModelDetails,
 } from '../ai-settings-org-model'
+import { LAST_ERROR_KEYS } from '../ai-last-error'
 
 setupI18n()
 

@@ -1,7 +1,7 @@
 /**
  * Reviews of the fake's pull requests with comments beside the lines (PRQ-1), as strict as GitHub:
  *
- * - `GET` and `POST /repos/:owner/:repo/pulls/:n/reviews`, `GET …/reviews/:id/comments`
+ * - `GET` and `POST /repos/:owner/:repo/pulls/:n/reviews`, `GET …/reviews/:id` and `…/reviews/:id/comments`
  *   (https://docs.github.com/en/rest/pulls/reviews): `body` is needed for `COMMENT` and `REQUEST_CHANGES`, nobody approves their own pull request, and one
  *   comment whose line is not in the difference refuses the whole review with 422.
  * - `PUT …/pulls/:n/reviews/:id/dismissals` with a `message` (PRQ-9, https://docs.github.com/en/rest/pulls/reviews#dismiss-a-review-for-a-pull-request): an approval or a request
@@ -16,6 +16,7 @@
  * | Route                                                                          | Changes                                    | Webhook sent                              |
  * |--------------------------------------------------------------------------------|--------------------------------------------|-------------------------------------------|
  * | `POST /_dev/pulls/:owner/:repo/:n/answer` `{ comment, body, login? }`          | an answer under a comment beside a line    | `pull_request_review_comment` `created`   |
+ * | `POST /_dev/pulls/:owner/:repo/:n/beside` `{ path, line, body, login? }`       | a comment beside a line of the change      | `pull_request_review_comment` `created`   |
  * | `POST /_dev/pulls/:owner/:repo/:n/resolve` `{ comment, resolved?, login? }`    | the conversation closed, or open again     | `pull_request_review_thread` `resolved` / `unresolved` |
  * | `POST /_dev/pulls/:owner/:repo/:n/delete-comment` `{ comment }`                | the comment is gone                        | `pull_request_review_comment` `deleted`   |
  */
@@ -23,7 +24,7 @@ import type { DevPullsContext } from './dev-pulls.ts'
 import { mergeIntoBase, unverifiedFor } from './git-data.ts'
 import { git } from './repos.ts'
 import { authorJson, changedFilesJson, nodeId, pullJson, repoJson, type Bases } from './rest.ts'
-import type { Actor, FakeState, Pull, PullReview, ReviewComment } from './state.ts'
+import type { Actor, FakeState, Pull, PullReview, Reaction, ReviewComment } from './state.ts'
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } })
 const DOCS = 'https://docs.github.com/rest'
@@ -34,6 +35,27 @@ const refused = (errors: unknown[], documentation = `${DOCS}/pulls/comments#crea
 const BODY_MAX = 65_536
 
 const REACTIONS = new Set(['+1', '-1', 'laugh', 'confused', 'heart', 'hooray', 'rocket', 'eyes'])
+
+/** One of each kind for each account: the one that is there already is given again. */
+export function reactTo(s: FakeState, to: { reactions?: Reaction[] }, login: string, content: string): Reaction & { isNew: boolean } {
+  const known = to.reactions?.find((r) => r.login === login && r.content === content)
+  const made = known ?? { id: s.id(), content, login }
+  if (!known) (to.reactions ??= []).push(made)
+  return { ...made, isNew: !known }
+}
+/** How many of each kind a comment has, as GitHub's REST API says it in the comment (`reactions`, "Reaction Rollup"). */
+export function rollup(url: string, reactions: readonly Reaction[] = []) {
+  const each = Object.fromEntries([...REACTIONS].map((content) => [content, reactions.filter((r) => r.content === content).length]))
+  return { url: `${url}/reactions`, total_count: reactions.length, ...each }
+}
+/** The answer of the two REST routes: 201, or 200 for one that was there. */
+export async function reactionRoute(s: FakeState, actor: Actor, req: Request, to: { reactions?: Reaction[] }, b: Bases, docs: string): Promise<Response> {
+  const { content } = (await req.json().catch(() => ({}))) as { content?: unknown }
+  if (typeof content !== 'string' || !REACTIONS.has(content)) return refused(['Content is not included in the list'], `${DOCS}/reactions/reactions#${docs}`)
+  const login = s.actorLogin(actor)
+  const made = reactTo(s, to, login, content)
+  return json({ id: made.id, node_id: nodeId('REA', made.id), content, user: authorJson(s, login, b), created_at: s.iso() }, made.isNew ? 201 : 200)
+}
 
 type Side = 'LEFT' | 'RIGHT'
 interface HunkLines { LEFT: Set<number>; RIGHT: Set<number> }
@@ -89,8 +111,9 @@ export function reviewCommentJson(s: FakeState, p: Pull, c: ReviewComment, b: Ba
   const isFile = c.subject === 'file'
   const line = lineNow(s, p, c, b)
   const start = c.startLine && line !== null ? c.startLine + line - c.line : null
+  const url = `${b.api}/repos/${p.repo}/pulls/comments/${c.id}`
   return {
-    id: c.id, node_id: nodeId('PRRC', c.id), url: `${b.api}/repos/${p.repo}/pulls/comments/${c.id}`, html_url: `${b.web}/${p.repo}/pull/${p.number}#discussion_r${c.id}`,
+    id: c.id, node_id: nodeId('PRRC', c.id), url, reactions: rollup(url, c.reactions), html_url: `${b.web}/${p.repo}/pull/${p.number}#discussion_r${c.id}`,
     pull_request_url: `${b.api}/repos/${p.repo}/pulls/${p.number}`, body: c.body, path: c.path, line, side: c.side ?? 'RIGHT', subject_type: isFile ? 'file' : 'line',
     original_line: isFile ? null : c.line, start_line: start, original_start_line: c.startLine ?? null, start_side: c.startLine ? (c.side ?? 'RIGHT') : null,
     user: authorJson(s, c.author, b), created_at: c.createdAt, updated_at: c.updatedAt ?? c.createdAt, commit_id: s.headSha(p), original_commit_id: c.commitId ?? s.headSha(p),
@@ -156,13 +179,7 @@ export async function reviewsRoute(s: FakeState, actor: Actor, req: Request, ful
     const c = s.pullsOf(fullName).flatMap((x) => x.reviewComments).find((x) => x.id === Number(rest[2]))
     if (!c) return notFound()
     if (!canWrite) return forbidden()
-    const { content } = (await req.json().catch(() => ({}))) as { content?: unknown }
-    if (typeof content !== 'string' || !REACTIONS.has(content)) return refused(['Content is not included in the list'], `${DOCS}/reactions/reactions#create-reaction-for-a-pull-request-review-comment`)
-    const login = s.actorLogin(actor)
-    const known = c.reactions?.find((r) => r.login === login && r.content === content)
-    const made = known ?? { id: s.id(), content, login }
-    if (!known) (c.reactions ??= []).push(made)
-    return json({ id: made.id, node_id: nodeId('REA', made.id), content, user: authorJson(s, login, b), created_at: s.iso() }, known ? 200 : 201)
+    return reactionRoute(s, actor, req, c, b, 'create-reaction-for-a-pull-request-review-comment')
   }
   const p = /^[1-9]\d*$/.test(rest[1]!) ? s.pull(fullName, Number(rest[1])) : undefined
   if (rest[2] === 'merge' && rest.length === 3 && req.method === 'PUT') {
@@ -211,6 +228,10 @@ export async function reviewsRoute(s: FakeState, actor: Actor, req: Request, ful
       Object.assign(review, { state: 'DISMISSED', dismissal: { by: s.actorLogin(actor), message } })
       p.updatedAt = s.iso()
       return json(reviewJson(s, p, review, b))
+    }
+    if (rest.length === 4 && req.method === 'GET') {
+      const review = p.reviews.find((r) => r.id === Number(rest[3]))
+      return review ? json(reviewJson(s, p, review, b)) : notFound()
     }
     if (rest.length !== 3) return null
     if (req.method === 'GET') return paged(p.reviews.map((r) => reviewJson(s, p, r, b)))
@@ -285,9 +306,21 @@ export const threadsOf = (p: Pull): Array<{ root: ReviewComment; comments: Revie
 
 /** What a person does at GitHub with a comment; null when `what` is something else. */
 export async function devReviewsRoute(ctx: DevPullsContext, p: Pull, what: string, said: Record<string, unknown>, b: Bases, installation: unknown): Promise<{ event: string; payload: unknown } | Response | null> {
-  if (what !== 'answer' && what !== 'resolve' && what !== 'delete-comment') return null
+  if (what !== 'answer' && what !== 'beside' && what !== 'resolve' && what !== 'delete-comment') return null
   const s = ctx.state
   const login = typeof said.login === 'string' && said.login ? said.login : ctx.author
+  if (what === 'beside') {
+    const at = checked(said, linesOf(s, p, s.headSha(p)!, b))
+    if (typeof at === 'string') return json({ message: at }, 422)
+    const made: ReviewComment = { id: s.id(), author: login, ...at, commitId: s.headSha(p)!, createdAt: s.iso(), resolved: false }
+    p.reviewComments.push(made)
+    p.updatedAt = s.iso()
+    const sender = login.endsWith('[bot]') ? { login, id: 0, type: 'Bot' } : authorJson(s, login, b)
+    return {
+      event: 'pull_request_review_comment',
+      payload: { action: 'created', comment: { ...reviewCommentJson(s, p, made, b), user: sender }, pull_request: pullJson(s, p, b), repository: repoJson(s, s.repo(p.repo)!, b), sender, ...(installation ? { installation } : {}) },
+    }
+  }
   const c = p.reviewComments.find((x) => x.id === said.comment)
   if (!c) return json({ message: `no comment ${String(said.comment)} beside a line of ${p.repo}#${p.number}` }, 404)
   const root = c.answers ? p.reviewComments.find((x) => x.id === c.answers)! : c

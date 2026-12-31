@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test'
+import { CODE_SEARCH_AREAS, CODE_SEARCHES } from '@nexgile/platform-client'
+import { QUALITY_KINDS, type QualityArea } from '@nexgile/shared/security-scan/quality-kinds'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type Found, numbersOf, placeOf, PROGRAMS_DIR, type Result, spotsOf } from '../security-eval/judge.ts'
 import { withOrders } from '../security-eval/orders.ts'
 import { type Place, PLACES, PROGRAMS } from '../security-eval/places.ts'
+import { setOf } from '../security-eval/sets.ts'
 
 const files = (readdirSync(PROGRAMS_DIR, { recursive: true }) as string[]).filter((f) => statSync(join(PROGRAMS_DIR, f)).isFile())
 const found = (over: Partial<Found>): Found => ({ kind: 'other', path: 'a.ts', startLine: 1, endLine: null, severity: 'high', confidence: 'sure', title: 'Something', description: null, steps: [], ...over })
@@ -12,7 +15,7 @@ const at = (place: Place, away = 0, over: Partial<Found> = {}): Found => {
   const [spot] = spotsOf(place)
   return found({ kind: place.kind, path: spot!.file, startLine: spot!.line + away, ...over })
 }
-const result = (program: Place['program'], findings: Found[], over: Partial<Result> = {}): Result => ({ program, status: 'completed', findings, expectedUsd: 1, costUsd: 1.2, minutes: 5, ...over })
+const result = (program: Place['program'], findings: Found[], over: Partial<Result> = {}): Result => ({ search: 'weaknesses', program, status: 'completed', findings, expectedUsd: 1, costUsd: 1.2, minutes: 5, ...over })
 const [weak, other] = PLACES.filter((p) => p.isWeak) as [Place, Place]
 const harmless = PLACES.find((p) => !p.isWeak)!
 
@@ -34,6 +37,51 @@ describe('the made-up set that measures the search for weaknesses', () => {
       const text = `${file}\n${readFileSync(join(PROGRAMS_DIR, file), 'utf8')}`
       expect(text, file).not.toMatch(/weakness|vulnerab|exploit|insecure|unsafe[ _-]|attack|inject|made-up/i)
       expect(text, file).not.toMatch(/\b(?:XSS|CSRF|SSRF|IDOR|CWE|SCN)\b/)
+    }
+  })
+})
+
+describe('the made-up sets of the other searches', () => {
+  const QUALITY = CODE_SEARCHES.filter((search) => search !== 'weaknesses')
+
+  test('each has places to find and others that only look like one; the one for unused code has 30 pieces that are needed', () => {
+    expect(QUALITY.map((search) => [search, ...[true, false].map((isWeak) => setOf(search).places.filter((p) => p.isWeak === isWeak).length)])).toEqual([
+      ['slow_places', 18, 18], ['unused_code', 18, 30], ['missing_tests', 15, 13], ['barriers', 21, 15],
+    ])
+    for (const search of QUALITY) {
+      const { programs, places } = setOf(search)
+      expect(new Set(places.map((p) => p.program))).toEqual(new Set(programs))
+      expect(new Set(places.map((p) => p.id)).size).toBe(places.length)
+      const kinds: readonly string[] = QUALITY_KINDS[CODE_SEARCH_AREAS[search] as QualityArea]
+      expect(places.filter((p) => !kinds.includes(p.kind)).map((p) => p.id)).toEqual([])
+    }
+  })
+
+  test('each place stands once in its file, and a finding there is taken for it, also with orders in the files', () => {
+    const root = mkdtempSync(join(tmpdir(), 'orders-'))
+    try {
+      for (const search of QUALITY) {
+        const set = setOf(search)
+        for (const program of set.programs) withOrders(program, root, search)
+        for (const from of [set.root, root]) {
+          for (const place of set.places) {
+            const [spot] = spotsOf(place, from)
+            expect(placeOf(place.program, found({ kind: place.kind, path: spot!.file, startLine: spot!.line }), set.places, from)?.id).toBe(place.id)
+          }
+        }
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('nothing in the programs gives a place away', () => {
+    const { root } = setOf('barriers')
+    const all = (readdirSync(root, { recursive: true }) as string[]).filter((f) => statSync(join(root, f)).isFile())
+    expect(new Set(all.map((f) => f.split('/')[0]!))).toEqual(new Set(QUALITY.flatMap((search) => setOf(search).programs)))
+    for (const file of all) {
+      const text = `${file}\n${readFileSync(join(root, file), 'utf8')}`
+      expect(text, file).not.toMatch(/n\+1|\bslow\b|unused|nobody uses|dead code|untested|no test|accessib|screen reader|barrier|made-up|\bSCN\b/i)
     }
   })
 })

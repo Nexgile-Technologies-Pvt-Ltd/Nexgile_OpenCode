@@ -217,13 +217,17 @@ export interface Room {
   close(): Promise<void>
 }
 
+/** `bytes`: somebody outside has encrypted or signed it before the test begins (STP-1), so its text is not what stands in it any more. */
+export type GivenFile = TestFile & { bytes?: Uint8Array }
 /** The files of the input of a test, by their numbers. */
-export type GivenFiles = ReadonlyMap<string, TestFile>
+export type GivenFiles = ReadonlyMap<string, GivenFile>
 
 /** Where tests run. */
 export interface Bench {
   /** Whether a connection of the package leads to a system for tests. Null: the bench does not know it. */
   isForTests(connection: string, pkg: AgentPackage): boolean | null
+  /** Why a system that is there for tests cannot be reached all the same, in a whole sentence: nobody has given its key yet. Null: nothing is known. */
+  whyNoWay?(connection: string): string | null
   /** Whether each room has the systems of this package for itself. Without it, cases that share a system run one after the other. */
   hasOwnSystems(pkg: AgentPackage): boolean
   /** `files`: what an agent reads under the numbers that the input of the test names. */

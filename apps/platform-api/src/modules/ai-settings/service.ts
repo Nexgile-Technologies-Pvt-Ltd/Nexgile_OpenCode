@@ -259,6 +259,11 @@ export async function aiSettingsVersion(tx: OrgTx): Promise<number> {
   return Number(rows[0]?.version ?? 0)
 }
 
+/** One change of the organisation's AI settings after the other, until the end of the transaction. */
+export async function lockAiSettings(tx: OrgTx): Promise<void> {
+  await tx.named('ai_settings.lock')`select pg_advisory_xact_lock(hashtextextended(${`ai-settings:${tx.orgId}`}, 0))`
+}
+
 export class AiSettingsService {
   private readonly o: AiSettingsServiceOptions
   readonly connectionsPerOrg: number
@@ -634,8 +639,8 @@ export class AiSettingsService {
   async forRunner(tx: OrgTx, workspaceId: string): Promise<{ answer: RunnerAiSettingsResponse; connectionIds: string[]; hostedModel: boolean }> {
     const version = await aiSettingsVersion(tx)
     const p = await this.getPolicy(tx)
-    // an organisation without AI: no key leaves the store, and no connection of a member counts either; MCH-3: no agent works in the machine of a build
-    const [build] = await tx.named('ai_settings.is_build')`select 1 from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and kind = 'environment_build'`
+    // an organisation without AI: no key leaves the store, and no connection of a member counts either; no agent works in the machine of a build (MCH-3) or of the code index (WIS-1)
+    const [build] = await tx.named('ai_settings.is_build')`select 1 from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and kind in ('environment_build', 'code_index')`
     if (!p.usesAi || build) return { answer: { version, connections: [], policy: { allowedModels: [], allowWorkspaceConnections: false } }, connectionIds: [], hostedModel: false }
     // BRN-4: an agent workspace of only some people's repositories uses the connections of its project's own
     const scoped = await connectionScopeWorkspace(tx, workspaceId)
@@ -684,9 +689,7 @@ export class AiSettingsService {
   }
 
   /** One writer of an organisation's AI settings at a time: the limit, the slugs and the versions stay true until commit. */
-  private async lock(tx: OrgTx): Promise<void> {
-    await tx.named('ai_settings.lock')`select pg_advisory_xact_lock(hashtextextended(${`ai-settings:${tx.orgId}`}, 0))`
-  }
+  private lock = lockAiSettings
 
   private async find(tx: OrgTx, connectionId: string, forUpdate: boolean): Promise<ConnectionRow> {
     const rows = forUpdate

@@ -10,6 +10,7 @@
  * flag is added here (with its desktop value) by the issue that needs it, never in a host only.
  * See packages/app-ui/README.md, "Hosts".
  */
+import type { AnswerCard } from '@nexgile/shared/databases/answer'
 import type { ComponentType, ReactNode } from 'react'
 import type { SourceSignInCard } from '@nexgile/core/types'
 import type { ElectronAPI } from '../../shared/types'
@@ -154,9 +155,10 @@ export type WorkspaceAccess = 'owner' | 'editor' | 'viewer'
 
 /**
  * The switches that the shared screens follow. OPS-16's kill switches (WEB-08): the workspace's terminal and its browser,
- * on until somebody turns them off. `cloud.prompt_hints` (EVR-6) is off until somebody turns it on.
+ * on until somebody turns them off. `cloud.prompt_hints` (EVR-6), `cloud.page_edits`
+ * (SHW-5), `cloud.code_completion` (SHW-7) and `cloud.workstream_goal` (AUT-7) are off until somebody turns them on.
  */
-export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints'
+export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits' | 'cloud.code_completion' | 'cloud.workstream_goal'
 
 /**
  * Which of OPS-16's switches are on for the person (WEB-08). The platform's refusal (`FEATURE_DISABLED`) and the
@@ -224,11 +226,23 @@ export interface HostTaskRun {
  * What starts a scheduled task from outside (AUT-1, docs/cloud/start-a-task.md): the platform's part of a task's page. The page gives
  * each part its place and opens a run; what stands in the parts is the host's.
  */
+/** AUT-2: a start that is a setting of the task itself: its times, or an event of GitHub. */
+export interface HostOwnStart {
+  type: 'schedule' | 'once' | 'github_event'
+  /** What it is, in words: "Every Monday at 08:00", "Europe/Berlin". */
+  details: readonly string[]
+}
+
 export interface HostTaskStarts {
   /** A React hook: whether the person has it here now. Without it the page is as it always was. */
   useOn(): boolean
-  /** A React hook: how many messages of a task the platform skipped by itself while a limit held it back (AUT-5), how many wait there, and whether it has an address; null while that is not known. */
-  useOutside(taskId: string): { skipped: number; waiting: number; hasAddress: boolean } | null
+  /** A React hook: how many messages of a task the platform skipped by itself while a limit held it back (AUT-5), how many wait there, and whether anything out there can start it; null while that is not known. */
+  useOutside(taskId: string): { skipped: number; waiting: number; canStart: boolean } | null
+  /**
+   * **When …**: everything that starts the task in one list, with a search for another one (AUT-2). `own`: the task's own settings, which the page changes:
+   * `onOwn` opens their form, null for who may not. `hasGitHub`: whether the task can be started by an event of GitHub, which needs a project with a folder.
+   */
+  When: ComponentType<{ taskId: string; own: readonly HostOwnStart[]; onOwn: ((type: HostOwnStart['type']) => void) | null; hasGitHub: boolean }>
   /** Below **When**: the address that starts the task. */
   Address: ComponentType<{ taskId: string }>
   /** Beside it: what came in, and what became of it. */
@@ -264,6 +278,14 @@ export interface HostPreviews {
   /** Whether apps can be shared here now: what is about sharing alone is hidden otherwise. */
   useIsOffered(): boolean
   Share: ComponentType<HostPreviewsProps>
+}
+
+/** SHW-3: **Publish** in the menus of a creation of this workspace: it gets an address that others open while the workspace sleeps. */
+export interface HostPublishing {
+  /** A React hook: whether the person may publish the creations of this workspace now. */
+  useIsOffered(): boolean
+  /** The page on which they say for whom, and look at what is in it. */
+  open(creationId: string): void
 }
 
 /**
@@ -317,6 +339,13 @@ export interface HostDatabases {
   useIsOffered(): boolean
   /** `isWorking`: the chat's agent works, so there can be a new question at any moment. */
   Panel: ComponentType<{ sessionId: string | undefined; isWorking: boolean }>
+  /**
+   * WIS-5: what can be done with an answer in a chat, in its card: keep it as a page, ask it by the clock, ask it again. `onKept` makes a creation of the page in this
+   * workspace, and is not there for somebody who cannot make one. `chat`: where the answer stands.
+   */
+  AnswerActions: ComponentType<{ card: AnswerCard; /** The one that the chat keeps: the card before it was asked again. */ first: AnswerCard; onCard(card: AnswerCard): void; chat: string | null; onKept: ((page: { id: string; title: string }) => Promise<void>) | null }>
+  /** WIS-5: a page that somebody kept, which asks the database with the rights of whoever reads it. */
+  KeptPage: ComponentType<{ pageId: string; title: string }>
 }
 
 /**
@@ -326,6 +355,17 @@ export interface HostDatabases {
 export interface HostRules {
   useIsOffered(): boolean
   List: ComponentType
+}
+
+/**
+ * CLI-8: the list of all chats and threads of the person, where the host has a page for it (docs/cloud/all-work.md). It asks the platform, which
+ * knows them without opening a workspace. Not set on desktop, which joins those of the computer with them and has the page itself.
+ */
+export interface HostAllWork {
+  /** How many wait for the person; null: there is no such list here. */
+  useWaiting(): number | null
+  /** `goesToNext`: to the next one that waits. */
+  open(goesToNext: boolean): void
 }
 
 export interface AppHost {
@@ -397,6 +437,8 @@ export interface AppHost {
   threadMachines?: HostThreadMachines
   /** SHW-2: sharing the apps that run here. Not set on desktop, whose apps run on the person's own computer. */
   previews?: HostPreviews
+  /** SHW-3: publishing its creations at an address. Not set on desktop, whose creations are files of the person's own computer. */
+  publishing?: HostPublishing
   /** CLI-6: a chat goes on at the person's computer. Not set on desktop, which brings it itself. */
   computer?: HostComputer
   /** SHW-6: the editor in the browser. Not set on desktop, whose person has their own editor beside the app. */
@@ -407,6 +449,8 @@ export interface AppHost {
   databases?: HostDatabases
   /** CTL-6: the rules that hold here, on the page Permissions. Not set on desktop, whose workspaces have no organisation. */
   rules?: HostRules
+  /** CLI-8: the list of all work. Not set on desktop, which has its own. */
+  allWork?: HostAllWork
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

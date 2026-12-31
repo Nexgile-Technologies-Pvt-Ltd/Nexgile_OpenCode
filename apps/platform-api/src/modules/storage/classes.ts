@@ -1,7 +1,7 @@
 /**
  * Object classes (PLT-17 step 4): what each consumer stores, in which bucket, with which limits and lifetime, and who
  * may read it. One registry; each consumer adds its class in its own change with the values its issue gives (SAG-02
- * `knowledge`, DRD-14 `knowledge_recording`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, OLD-7 `old_system_file`, DBR-1.2 `code_import_upload`, RPO-17 `code_upload` and `code_import_pack`, DSI-5 `figma_picture`, FIL-1 `studio_try_file`, CWK-5 `run_film` and `run_film_picture`, WEB-14
+ * `knowledge`, DRD-14 `knowledge_recording`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, OLD-7 `old_system_file`, DBR-1.2 `code_import_upload`, RPO-17 `code_upload` and `code_import_pack`, DSI-5 `figma_picture`, FIL-1 `studio_try_file`, CWK-5 `run_film` and `run_film_picture`, SHW-4 `shared_chat_file`, WEB-14
  * `workspace_upload` and `workspace_download`): a name in `OBJECT_CLASS_NAMES`, an entry in `OBJECT_CLASSES`. classes.test.ts checks every
  * entry (a `canRead`, the size limit of browser uploads, the bucket, the content types).
  *
@@ -25,11 +25,14 @@ import { KNOWLEDGE_RECORDING_OBJECT_CLASS } from '../../knowledge/recordings/obj
 import { FEEDBACK_ATTACHMENT_OBJECT_CLASS } from '../../feedback/object-class.ts'
 import { SKILL_BUNDLE_OBJECT_CLASS } from '../../skills-library/object-class.ts'
 import { AGENT_CHAT_ATTACHMENT_OBJECT_CLASS } from '../../specs/agent-chat/attachment-class.ts'
+import { CODE_INDEX_OBJECT_CLASS } from '../../code-index/hosted/object-class.ts'
 import { CHAT_MOVE_OBJECT_CLASS } from '../chat-moves/object-class.ts'
+import { PUBLISHED_PAGE_OBJECT_CLASS } from '../publications/object-class.ts'
 import { CODE_IMPORT_PACK_OBJECT_CLASS, CODE_IMPORT_UPLOAD_OBJECT_CLASS, CODE_UPLOAD_OBJECT_CLASS } from '../../specs/code-imports/object-class.ts'
 import { FIGMA_PICTURE_OBJECT_CLASS } from '../../specs/frames/object-class.ts'
 import { SPEC_DOCUMENT_FILE_OBJECT_CLASS, WORD_TEMPLATE_OBJECT_CLASS } from '../../specs/doc-files/object-classes.ts'
 import { OLD_SYSTEM_FILE_OBJECT_CLASS } from '../../specs/old-system-files/object-classes.ts'
+import { SHARED_CHAT_FILE_OBJECT_CLASS } from '../../cowork/shares/object-class.ts'
 import { RUN_FILM_OBJECT_CLASS, RUN_FILM_PICTURE_OBJECT_CLASS } from '../../handoff/films/object-classes.ts'
 import { RELAY_FILE_OBJECT_CLASS } from '../../relay/object-class.ts'
 import { STUDIO_TRY_FILE_OBJECT_CLASS } from '../../studio/tries/object-class.ts'
@@ -69,6 +72,7 @@ export const OBJECT_CLASS_NAMES = [
   'code_upload',
   'code_import_pack',
   'chat_move',
+  'published_page',
   'figma_picture',
   'relay_file',
   'studio_try_file',
@@ -76,6 +80,8 @@ export const OBJECT_CLASS_NAMES = [
   'test_data',
   'run_film',
   'run_film_picture',
+  'code_index',
+  'shared_chat_file',
 ] as const
 export type ObjectClass = (typeof OBJECT_CLASS_NAMES)[number]
 
@@ -288,6 +294,7 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   // RPO-17: the same for a folder of code, and the files that came out of one, which only the server reads.
   code_upload: CODE_UPLOAD_OBJECT_CLASS,
   chat_move: CHAT_MOVE_OBJECT_CLASS,
+  published_page: PUBLISHED_PAGE_OBJECT_CLASS,
   code_import_pack: CODE_IMPORT_PACK_OBJECT_CLASS,
   // DSI-5: the picture of a frame in Figma that a requirement shows, stored by the job that reads it and shown to who has
   // a role on the project (src/specs/frames/object-class.ts); kept as long as the version of the frame.
@@ -301,6 +308,9 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   // CWK-5: how the change of a cloud run was tried out, sent by the workspace of the run and shown to who may see it
   run_film: RUN_FILM_OBJECT_CLASS,
   run_film_picture: RUN_FILM_PICTURE_OBJECT_CLASS,
+  code_index: CODE_INDEX_OBJECT_CLASS,
+  // SHW-4: a picture, a file, a film or a creation in the copy of a shared chat, shown to who may read it
+  shared_chat_file: SHARED_CHAT_FILE_OBJECT_CLASS,
 }
 
 export type ObjectClassRegistry = Readonly<Record<string, ObjectClassSpec>>

@@ -96,6 +96,7 @@ test(`${KILLS} kills in the middle of a question: it is asked once, ends once, a
   const next = numbers(2366)
   const ids: string[] = []
   const first: Array<string | null> = []
+  const before = ((await x.w.t.admin`select id from data_questions`) as Array<{ id: string }>).map(({ id }) => id)
   // how long one takes when nobody is killed
   const whole = Bun.randomUUIDv7()
   const begun = performance.now()
@@ -119,7 +120,7 @@ test(`${KILLS} kills in the middle of a question: it is asked once, ends once, a
   }
   const cut = first.filter((state) => state === null).length
   expect(cut).toBeGreaterThan(KILLS / 3)
-  const stateOf = async () => (await x.w.t.admin`select id, state, reason, stated_bytes::float8 as bytes from data_questions where title = 'Killed' order by asked_at`) as Array<{ id: string; state: string; reason: string | null; bytes: number }>
+  const stateOf = async () => ((await x.w.t.admin`select id, state, reason, stated_bytes::float8 as bytes from data_questions where title = 'Killed' order by asked_at`) as Array<{ id: string; state: string; reason: string | null; bytes: number }>).filter(({ id }) => !before.includes(id))
   const open = (await stateOf()).filter(({ state }) => state === 'running').length
   // nobody waits for them any more
   await x.w.t.admin`update data_questions set seen_at = seen_at - interval '5 minutes' where state = 'running'`
@@ -129,7 +130,7 @@ test(`${KILLS} kills in the middle of a question: it is asked once, ends once, a
   console.info(`[wis-4] ${KILLS} kills within ${Math.round(takes * 1.2)} ms: ${cut} answers were cut, ${open} questions had to be ended`)
   expect(all.map(({ id }) => id).sort()).toEqual([whole, ...ids].sort())
   expect(all.filter(({ state, reason }) => !(state === 'ok' || (state === 'stopped' && reason === 'connection_lost')))).toEqual([])
-  const told = (await x.w.t.admin`select details->>'question' as id, details->>'state' as state from audit_events where action = 'data.asked'`) as Array<{ id: string; state: string }>
+  const told = ((await x.w.t.admin`select details->>'question' as id, details->>'state' as state from audit_events where action = 'data.asked'`) as Array<{ id: string; state: string }>).filter(({ id }) => !before.includes(id))
   expect(told.map(({ id, state }) => `${id} ${state}`).sort()).toEqual(all.map(({ id, state }) => `${id} ${state}`).sort())
   // each one counts for the day, also those whose rows were lost
   const { myDayBytes } = await x.get(made.id, x.P.editor)

@@ -11,8 +11,9 @@ import { type AgentStepRequest, type AgentStepResult, type AnswerReader, type Ch
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
 import { answerOf, inputFile, ownErrors, programOf, runCode, takenFrom } from '../code/index.ts'
+import { markOf } from '../content-checks/opened.ts'
 import { notPutBack } from '../content-checks/signs.ts'
-import { type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, isBusy, longestBusyMs, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal } from '../contracts/index.ts'
+import { KINDS_FOR_WORK, type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, isBusy, longestBusyMs, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal, type OpenedMark } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { inputDigest, spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
@@ -24,7 +25,8 @@ import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { subjectOf } from './case-name.ts'
 import { type ChatBefore, type ChatHistory, type ChatTurn, type ChatTurns, chatTurnOf, historyOf } from './chat-turn.ts'
 import { lengthOf } from './checked.ts'
-import { holdsSigns, knownValues } from './hidden.ts'
+import { holdsSigns, knownValues, signOpened } from './hidden.ts'
+import { openedByValues } from './opened-results.ts'
 import { stopThatCounts } from './next.ts'
 import { aboveOther, asksOther, broughtByOther, failedThere, isOther, lookedAtByOther, MOST_LEVELS, nameOfCalled, otherFor, tooDeep, whenThereIsRoom } from './others.ts'
 import { notReadable, placeOf, StepProblem } from './problems.ts'
@@ -35,6 +37,7 @@ import { computer } from './computers.ts'
 import { keepInKnowledge } from './keeping.ts'
 import { workbench } from './workbenches.ts'
 import { plan } from './plans.ts'
+import { protect } from './protecting.ts'
 import { tooLarge } from './size.ts'
 import { eventSignal, goOnSignal, runSignal, type RunStart, type TrySupport } from './services.ts'
 import type { FileRow } from '../store/index.ts'
@@ -62,7 +65,7 @@ const TURN_MS = 20
 const NAMED_ITEMS = 20
 
 const KINDS: { [Kind in Step['kind']]: (run: WorkflowRun, work: Work<Extract<Step, { kind: Kind }>>) => Promise<Done> } = {
-  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, script, 'write-file': writeFile, code, classify, rank, improve, plan, computer, workbench, remember, 'keep-in-knowledge': keepInKnowledge, workflow, end,
+  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, script, 'write-file': writeFile, code, classify, rank, improve, plan, computer, workbench, remember, 'keep-in-knowledge': keepInKnowledge, protect, workflow, end,
 }
 export const doStep = (run: WorkflowRun, work: Work): Promise<Done> => KINDS[work.step.kind](run, work as never)
 
@@ -225,7 +228,7 @@ async function code(run: WorkflowRun, work: Work<CodeStep>): Promise<Done> {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const { areaId, caseId } = run.scope
       if (run.start.trial && !(await run.services.tries?.isForTests(areaId, connection))) throw new StepProblem('no_access', notForTests(connection))
-      const { value: sent, unknown } = await content.reveal({ areaId, caseId, value: (await run.looked(work, 'to_system', value, signal)) as JsonObject })
+      const { value: sent, unknown } = await content.reveal({ areaId, caseId, value: (await run.looked(work, 'to_system', value, signal)) as JsonObject, kinds: KINDS_FOR_WORK })
       if (unknown[0]) throw new StepProblem('content_refused', notPutBack(unknown[0].sign))
       const result = await functions.call({
         scope: run.scope, requestKey: name.key, retries: ctx.retries, afterStop: comesBack, package: run.checked.pkg.manifest.name, workflow: run.start.workflow,
@@ -239,11 +242,11 @@ async function code(run: WorkflowRun, work: Work<CodeStep>): Promise<Done> {
           return { stopId: result.stopId, failures: failed }
         case 'failed':
           failed++
-          throw new StepProblem(result.code, await wordsOfFunction(run, result.message, signal), result.again)
+          throw new StepProblem(result.code, await wordsOfFunction(run, result.message, value, signal), result.again)
         case 'done': {
           const output = fitData(step.output, await run.keptFiles(work, connection, result, signal))
           if (!output.ok) throw new StepProblem('output', `The function "${step.function}" gave something else than the step says${placeOf(output.problems[0]!)}`)
-          return run.writeDone(work, await run.looked(work, 'from_outside', output.value, signal), rests)
+          return run.writeDone(work, await run.looked(work, 'from_outside', output.value, signal, value), rests)
         }
       }
     }
@@ -286,7 +289,7 @@ async function script(run: WorkflowRun, work: Work<ScriptStep>): Promise<Done> {
     const answer = await runCode(desk!, {
       ctx, scope, actor: { kind: 'workflow', id: start.workflow }, workflowId: start.workflow, agentId: null, step: name.key, key, writtenBy: 'people', language, program: programOf(language, text), files: [inputFile(value)],
       known: async () => {
-        const known = await knownValues(content, scope, value)
+        const known = await knownValues(content, scope, value, KINDS_FOR_WORK)
         return { files: [inputFile(known.value)], taken: files => takenFrom(files, output), said: errors => ownErrors(language, errors, { file: filePath(language, step.script), text }), hide: made => known.hide(made) }
       },
       // the one file is its result
@@ -341,12 +344,12 @@ async function writeFile(run: WorkflowRun, work: Work<WriteFileStep>): Promise<D
     const title = (name as Extract<typeof name, { value: string }>).value
     const as = kindToWrite(step)
     if (!writtenFiles) throw new StepProblem('files_not_here', 'Files cannot be written on this server.')
-    const { value: known, unknown } = await content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value })
+    const { value: known, unknown } = await content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value, kinds: KINDS_FOR_WORK })
     if (unknown[0]) throw new StepProblem('content_refused', notPutBack(unknown[0].sign))
     const type = from === 'rows' ? run.checked.partOf('expression', step, 'rows')!.checked.type : run.checked.partOf('value', step, from)?.type
     const by = { scope, by: { kind: 'workflow', id: start.workflow }, step: key } as const
     const own = await writtenFiles.write(by, {
-      name: title, as: as === 'pdf' ? printedFrom(step) : as, template: step.template ?? null,
+      name: title, as: as === 'pdf' ? printedFrom(step) : as, template: step.template ?? null, ...withMark(value),
       order: { source: sourceOf(step, pkg, title, start.trial !== undefined), data: known, type: type ?? { kind: 'object', fields: {} }, ...(step.language !== undefined && { language: step.language }), timeZone },
     }, signal)
     let file = await written(own, signal)
@@ -355,6 +358,12 @@ async function writeFile(run: WorkflowRun, work: Work<WriteFileStep>): Promise<D
     return run.writeDone(work, output, together((name as Extract<typeof name, { value: string }>).rests, rests))
   }, triesOf(step.retry, ATTEMPT_MS))
   return done === null ? OVERDUE : { kind: 'done', ...done.value }
+}
+
+/** Only the work itself, and people with the right, get what a step has opened: also out of a file that was written with it. */
+const withMark = (data: Json) => {
+  const opened = markOf(data)
+  return opened && { opened }
 }
 
 /** Of which kind the file is that a PDF is made of. */
@@ -380,9 +389,9 @@ function sourceOf(step: WriteFileStep, pkg: AgentPackage, name: string, isTrial:
 }
 
 /** What a function says about its failure stands in the record and on pages, so it is looked at as everything from outside. */
-async function wordsOfFunction(run: WorkflowRun, message: string, signal: AbortSignal): Promise<string> {
+async function wordsOfFunction(run: WorkflowRun, message: string, sent: Json, signal: AbortSignal): Promise<string> {
   const { areaId, caseId } = run.scope
-  const { verdict, value } = await run.services.content.check({ areaId, caseId, place: 'from_outside', value: message, about: { run: run.scope.runId, workflow: run.start.workflow } }, signal)
+  const { verdict, value } = await run.services.content.check({ areaId, caseId, place: 'from_outside', value: message, sent, about: { run: run.scope.runId, workflow: run.start.workflow } }, signal)
   return verdict === 'refuse' ? 'The words of the function are left out.' : value
 }
 
@@ -617,27 +626,31 @@ async function data(run: WorkflowRun, work: Work<DataStep>): Promise<Done> {
   /** The results that hold something out of an opened text or a file, also those that use such a one. */
   const fromOpened = new Set([...places.filter(path => opensText(checkedAt(path).expr)).map(([, name]) => name!), ...resultsOfFiles(step)].flatMap(name => [...behind(name)]))
   const done = await run.first(work, { value: null, rests }, async signal => {
-    const known = signs && (await knownValues(run.services.content, run.scope, signs))
+    const files = new Map<string, OpenedMark>()
+    const known = signs && (await knownValues(run.services.content, run.scope, signs, KINDS_FOR_WORK))
     const keys = await hashKeysOf(run, places.flatMap(path => hashKeysIn(checkedAt(path).expr)))
     const all = { ...values, ...known?.value, ...(known?.hides && { hides: known.hides }), hashKey: (name: string) => keys.get(name) }
-    const outcome = await inTurns(calculateResults(step, checkedAt, all), signal, wanted => rowsOf(run, work, wanted, signal))
+    const outcome = await inTurns(calculateResults(step, checkedAt, all), signal, wanted => rowsOf(run, work, wanted, files, signal))
     if (!outcome.ok) throw notReadable(outcome.problem.path, outcome.problem)
     const those = (areOpened: boolean): JsonObject => Object.fromEntries(Object.entries(outcome.value).filter(([name]) => fromOpened.has(name) === areOpened))
     // Nobody has looked at what stood in an opened text. It is looked at with the true values: a sign that stands in it is somebody else's.
     const looked = fromOpened.size > 0 ? ((await run.looked(work, 'from_outside', those(true), signal)) as JsonObject) : {}
     // the names in it are not those of the package
-    const output: JsonObject = known ? { ...known.hide(those(false)), ...known.hide(looked, 'names too') } : { ...those(false), ...looked }
-    return run.writeDone(work, Object.fromEntries(Object.keys(outcome.value).map(name => [name, output[name]!])), rests)
+    const shown: JsonObject = known ? { ...known.hideOthers(those(false)), ...known.hideOthers(looked, 'names too') } : { ...those(false), ...looked }
+    const output = Object.fromEntries(Object.keys(outcome.value).map(name => [name, shown[name]!]))
+    // what comes out of a value that a step has opened is one too, also when it was calculated
+    return run.writeDone(work, await signOpened(run.services.content, run.scope, outcome.value, openedByValues({ step, type: run.checked.outputType(step.id), places, checkedAt, values, files }), output), rests)
   })
   return done === null ? OVERDUE : { kind: 'done', ...done.value }
 }
 
 /** The rows of a file of this case. The record says that they were taken, and what they are is in what the step gives. */
-async function rowsOf(run: WorkflowRun, { name }: Work<DataStep>, { result, file, table }: RowsWanted, signal: AbortSignal): Promise<RowsRead> {
+async function rowsOf(run: WorkflowRun, { name }: Work<DataStep>, { result, file, table, only }: RowsWanted, opened: Map<string, OpenedMark>, signal: AbortSignal): Promise<RowsRead> {
   const { files, record } = run.services
-  const read = await files.rows(run.scope, file, { table, timeZone: run.checked.workflow.time_zone }, signal)
+  const read = await files.rows(run.scope, file, { table, timeZone: run.checked.workflow.time_zone, ...(only && { only }) }, signal)
   if (read === null) return { ok: false, code: 'wrong_value', message: 'Nobody has given this case such a file.' }
   if (read.ok) {
+    if (read.opened) opened.set(result, read.opened)
     const sheet = table.sheet === undefined ? null : String(table.sheet)
     await record.append({ scope: run.scope, eventKey: `file.rows:${name.key}:${name.retries}:${result}`, actor: run.actor, event: { type: 'file.rows', v: 1, step: name.key, file, result, sheet, rows: read.rows.length } })
   }
@@ -768,7 +781,7 @@ async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: strin
   const takes = step.output ?? NOTHING
   const expect = async () => {
     const { value: said } = key as { value: Json }
-    const { value } = await knownValues(services.content, scope, said)
+    const { value } = await knownValues(services.content, scope, said, KINDS_FOR_WORK)
     await services.events.expect({ scope, step: name.key, event, key: typeof value === 'string' ? value : JSON.stringify(value), isHidden: value !== said, takes, until: earlier(frame.deadline, later(services.clock.now(), longestMs)) })
     await services.journal.stepWaits(scope, name)
     return { retries: ctx.retries }

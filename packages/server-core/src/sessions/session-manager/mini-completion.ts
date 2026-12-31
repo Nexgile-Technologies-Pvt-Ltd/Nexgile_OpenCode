@@ -10,7 +10,7 @@
 import { createBackendFromConnection, resolveSessionConnection } from '@nexgile/shared/agent/backend'
 import { NO_ANSWER_WITHIN_LIMIT, SIDE_REQUEST_MAX_TOKENS, type LLMQueryOptions } from '@nexgile/shared/agent'
 import { modelBeside, withoutAutoModel } from '@nexgile/shared/agent/model-router'
-import { getActiveWorkspace, getDefaultModelsForConnection, getHookModel, getHookProfile, getLlmConnection, getUtilityModel, getWorkspaces, type LlmConnection } from '@nexgile/shared/config'
+import { getActiveWorkspace, getAllowedConnectionModel, getDefaultModelsForConnection, getHookModel, getHookProfile, getLlmConnection, getUtilityModel, getWorkspaces, type LlmConnection } from '@nexgile/shared/config'
 import { modelPricesOf, priceBilledTokens } from '@nexgile/shared/config/profile-settings'
 import type { HookProfileRequest } from '@nexgile/shared/hooks/profile-asker'
 import type { RunModel } from '@nexgile/shared/threads/run-models'
@@ -106,10 +106,16 @@ export interface SessionModelRequest extends AskOptions {
   onCost?: (usd: number, model?: string) => void
 }
 
-/** The model that a session works with now: with "Auto", the one that its turn was given. */
+/** The model that a session works with now: with "Auto", the one that its turn was given; where nobody chose one, the one that its agent has. */
 export function sessionModelNow(managed: ManagedSession): string | undefined {
-  const model = managed.turnModelRoute?.model ?? withoutAutoModel(managed.model) ?? connectionOf(managed)?.defaultModel
+  const model = managed.turnModelRoute?.model ?? withoutAutoModel(managed.model) ?? managed.agent?.getModel() ?? defaultModelOf(managed)
   return model?.startsWith('pi/') ? model.slice(3) : model
+}
+
+/** What a chat where nobody chose a model gets: the default of its connection, or one that the rules allow (CTL-6). */
+function defaultModelOf(managed: ManagedSession): string | undefined {
+  const connection = connectionOf(managed)
+  return connection ? getAllowedConnectionModel(connection, managed.id) ?? connection.defaultModel : undefined
 }
 
 const connectionOf = (managed: ManagedSession) => resolveSessionConnection(managed.llmConnection, loadWorkspaceConfig(managed.workspace.rootPath)?.defaults?.defaultLlmConnection)

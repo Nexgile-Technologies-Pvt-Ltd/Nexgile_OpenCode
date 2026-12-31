@@ -13,7 +13,8 @@ number is the same in all of these places.
 
 - **On top** stands how many places say different things, when a check looked last, and at which commit: "15 places say different
   things. Last checked today at 14:20 on a1b2c3d." The commit is a link to the Git host for who may see the code. With nothing in the
-  list it says "Code and documents say the same", and when nobody compared them yet, that no check has looked. As long as answers wait for
+  list it says "Code and documents say the same", or only "No difference is open" when the last check was that of a pull request, which
+  reads what the pull request changes and not every document. When nobody compared them yet, it says that no check has looked. As long as answers wait for
   their change it says that instead: "Nothing waits for a decision. 3 are decided, and the changes are still to come.", with how many of them the
   code and how many the documents still have to follow, and the way to them.
 - **While a repository cannot be read** the list names it above everything else, with the reason and since when: the GitHub App was taken away from it or
@@ -120,6 +121,9 @@ repository's hourly limit still apply. The line is for Nexgile alone: a thread t
 told it, only what stands below it. The GitHub App must be subscribed to the **Issue comment** event
 ([docs/cloud/github-app.md](../cloud/github-app.md)); an App registered before December 2026 needs it ticked once.
 
+Where [commands in the comments of pull requests](../cloud/pull-request-commands.md) are on (`cloud.comment_commands`), the
+same line works on every code host, also beside a line of the change, and the person who wrote it gets a mark and an answer.
+
 #### On GitLab merge requests
 
 A repository of a GitLab connection (organisation settings, Git; [docs/cloud/git-hosts.md](../cloud/git-hosts.md)) that is
@@ -131,8 +135,9 @@ checked at all.
 - **When**: a merge request is opened or reopened, gets a new commit, or is marked ready (no longer a draft), and
   names a work item as above (its title, description or source branch). The rules above apply, with one difference:
   a merge request from a fork is never checked, whatever **Check pull requests from forks** says, because its head
-  commit is in another project, whose statuses the connection cannot set. `/nexgile drift` and **Re-run** are
-  GitHub's: on GitLab, push a commit, or close and reopen the merge request after its head changed.
+  commit is in another project, whose statuses the connection cannot set. **Re-run** is GitHub's, and so is `/nexgile drift`
+  while [commands in comments](../cloud/pull-request-commands.md) are off: then, on GitLab, push a commit, or close and reopen the
+  merge request after its head changed.
 - **The commit status** "Nexgile drift check" on the head commit, on the merge request's source branch, links to the
   check in Nexgile. GitLab has no queued, in progress or neutral state, so:
 
@@ -487,7 +492,8 @@ several criteria for one constant, the places are simply fewer or more.
 
 **When two sides say the same** is told by what their values mean, not by their letters: "more than 60 days late", "after 60 days" and "from the
 61st day" are one value, "at least 60 days" and "more than 60 days" are two, and `90 days`, `ninety days` and `2160 hours` are one. What stands in
-brackets behind a value explains it and does not count. When a text gets other words, its value follows them.
+brackets behind a value explains it and does not count. When a text gets other words, its value follows them. That holds for a name too: where the
+text said `points` and says `card_points` now, the value is `card_points`, and a longer name never counts as the shorter one that stands in it.
 
 **A side may say more than the question asks.** "Two letters from more than 28 days late" says what "28 days" says beside code that has 35:
 the sides differ in the days, and the two texts agree in these. So they are one side of the question, nothing has to change in the one that

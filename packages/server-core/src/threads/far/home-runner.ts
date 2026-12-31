@@ -9,14 +9,18 @@ import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
 import type { FollowUpDelivery } from '@nexgile/shared/threads/coordinator-actions'
 import { appClosedThreads, resumable, resumeRefusal } from '@nexgile/shared/threads/lifecycle'
+import { waitsForBudget } from '@nexgile/shared/threads/state'
 import { budgetReached } from '@nexgile/shared/threads/waits'
+import type { ThreadGoal } from '@nexgile/shared/threads/types'
 import { outsideMessageText } from '@nexgile/shared/threads/outside'
 import { wantsWorktree } from '@nexgile/shared/threads/worktrees'
 import {
   onOwnMachine, projectThreadSettings, readThreadsIndex, threadWorksOn, waitsForMachine,
   type ThreadMachineRecord, type ThreadRecord,
 } from '@nexgile/shared/threads'
-import { heldBackRefusal } from '../rules'
+import { workstreamChat } from '@nexgile/shared/message-rules'
+import { lookAtWords } from '../../message-rules/words'
+import { heldBackRefusal, threadFrom } from '../rules'
 import { fallbackReport, takeOutside, ThreadRunner, ThreadTakesNoWords, type MessageBetweenThreads, type PersonMessageExtra, type ThreadEventType, type ThreadRunnerHost } from '../runner'
 import type { FarChats } from './chats'
 import type { FarSend, FarSender } from '../../sessions/session-manager/far-sessions'
@@ -67,7 +71,7 @@ const HEARS_MS = 120_000
 
 /** Whether what a thread's machine is told begins a turn. */
 const setsToWork = (body: NoteBody): boolean =>
-  body.do === 'person' || body.do === 'wake' || body.do === 'resume' || body.do === 'round' || (body.do === 'message' && !body.options.holdIfIdle) || (body.do === 'thread_message' && body.run) || (body.do === 'budget' && body.approve)
+  body.do === 'person' || body.do === 'wake' || body.do === 'resume' || body.do === 'round' || (body.do === 'message' && !body.options.holdIfIdle) || (body.do === 'thread_message' && body.run) || (body.do === 'budget' && body.approve) || body.do === 'goal_money'
 
 export class HomeThreadRunner extends ThreadRunner {
   readonly far: FarThreads
@@ -158,7 +162,8 @@ export class HomeThreadRunner extends ThreadRunner {
     const { stopped, heldBack } = thread as ThreadRecord
     this.patch(project, thread.id, th => { th.heldBack = undefined })
     this.host.changed(workspaceId, project.config.id)
-    if (stopped?.reason === 'rules') this.note(workspaceId, project, thread.id, { do: 'resume' })
+    // Its record says that it stopped until its machine heard this
+    if (stopped?.reason === 'rules' && !this.far.waiting(workspaceId, project, thread.id).some(note => note.do === 'resume')) this.note(workspaceId, project, thread.id, { do: 'resume' })
     for (const body of (heldBack?.waits ?? []) as NoteBody[]) {
       this.givePlace(project, thread.id, Date.now() + HEARS_MS)
       this.far.note(workspaceId, project, thread.id, body)
@@ -229,6 +234,7 @@ export class HomeThreadRunner extends ThreadRunner {
       case 'stop':
       case 'round':
       case 'open':
+      case 'goal_money':
       case 'end_merge_grant': break
     }
   }
@@ -347,10 +353,12 @@ export class HomeThreadRunner extends ThreadRunner {
     if (!at) return super.sendFromPerson(workspaceId, projectIdOrSlug, threadId, text, extra)
     const { project, thread } = at
     if (thread.movedToFolderAt) throw new ThreadTakesNoWords('moved', 'This thread moved back to your folder as a chat. Write to it there.')
-    const { chat, ...kept } = extra ?? {}
-    const { outside } = kept
+    const { chat, ...rest } = extra ?? {}
+    const { outside } = rest
     if (!(outside ? outsideMessageText(text) : text.trim())) throw new Error('A message needs words.')
     this.assertTakesWords(project)
+    // CTL-13: they wait in a file until the other machine takes them, where its chat looks at them once more
+    const { texts: kept } = chat ? { texts: [text] } : await lookAtWords([text], { chat: thread.sessionId ?? workstreamChat(project.config.id), work: [...threadFrom(thread), ...(rest.author ? [`person:${rest.author.id}`] : [])] })
     const isAtBudget = !thread.running && !!thread.budget && budgetReached(thread.budget)
     const noPlace = thread.running ? undefined : this.heldByRules(project, thread)
     if (noPlace && !outside) throw new Error(heldBackRefusal(noPlace))
@@ -362,8 +370,8 @@ export class HomeThreadRunner extends ThreadRunner {
       th.resolvedBy = undefined
       if (outside) takeOutside(th, outside.id)
     })
-    if (chat) await chat.deliver(text, { ...chat.options, ...kept })
-    else this.note(workspaceId, project, threadId, { do: 'person', text, ...(Object.keys(kept).length ? { extra: kept } : {}) })
+    if (chat) await chat.deliver(text, { ...chat.options, ...rest })
+    else this.note(workspaceId, project, threadId, { do: 'person', text: kept[0]!, ...(Object.keys(rest).length ? { extra: rest } : {}) })
     this.host.changed(workspaceId, project.config.id)
     return noPlace ? 'added' : thread.running ? 'steered' : isAtBudget ? 'budget' : 'resumed'
   }
@@ -391,6 +399,13 @@ export class HomeThreadRunner extends ThreadRunner {
     if (!at.thread.budget?.ask) throw new Error('This thread is not waiting on its budget.')
     this.note(workspaceId, at.project, threadId, { do: 'budget', approve })
     return at.thread
+  }
+
+  override giveGoalMoney(workspaceId: string, project: LoadedProject, threadId: string, goal: ThreadGoal): void {
+    const isWaiting = waitsForBudget(this.threadOf(project, threadId))
+    super.giveGoalMoney(workspaceId, project, threadId, goal)
+    // A machine that rests while its thread waits is woken by a note
+    if (isWaiting) this.note(workspaceId, project, threadId, { do: 'goal_money' })
   }
 
   override endMergeGrant(sessionId: string | undefined): void {

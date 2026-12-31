@@ -1,0 +1,15 @@
+/*
+ * CLI-8: how the shared list of all work looks on its page of the web app. It loads with that page, not with the first one. Its classes count
+ * only inside the page, so none of them stands behind a class of the shell with the same name.
+ */
+@reference "tailwindcss";
+@reference "../../../../../packages/ui/src/styles/tokens.css";
+@source "../../../../../packages/app-ui/src/renderer/components/all-work/*.tsx";
+@source "../../../../../packages/app-ui/src/renderer/components/ui/{button,input,textarea}.tsx";
+@source "../../../../../packages/app-ui/src/renderer/components/WaitsForOthers.tsx";
+
+@layer utilities {
+  [data-all-work-area] {
+    @tailwind utilities source(none);
+  }
+}

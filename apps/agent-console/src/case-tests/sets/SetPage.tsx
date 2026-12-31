@@ -69,6 +69,12 @@ function OneSet({ area, me, known, page, asked, leaving, onGone }: OneSetProps) 
   const { t, language } = texts
   const { set, covers, look, may, why, timeZone } = page
   const [isRenaming, setRenaming] = useState(false)
+  const id = useId()
+  /** Back to the button that opened it: whoever has only the keyboard goes on from there. */
+  const renamed = (): void => {
+    setRenaming(false)
+    document.getElementById(`${id}-rename`)?.focus()
+  }
   const times = timesIn(language, timeZone, set.made.at, set.sentAt ?? set.agreed?.at ?? set.asked?.at ?? set.made.at)
   const test = asked.get('test')
   const filtered = Object.fromEntries(['state', 'says', 'after'].flatMap((name) => (asked.get(name) ? [[name, asked.get(name)!]] : [])))
@@ -84,7 +90,7 @@ function OneSet({ area, me, known, page, asked, leaving, onGone }: OneSetProps) 
       above={<Ways area={area.id} round={round?.id ?? null} runs={filter === null ? null : filterOf(new URLSearchParams(filter))} />}
       actions={
         <div className="flex flex-wrap gap-2">
-          {may.includes('rename') && <Button aria-expanded={isRenaming} onClick={() => setRenaming(!isRenaming)}>{t('caseSets.rename')}</Button>}
+          {may.includes('rename') && <Button id={`${id}-rename`} aria-expanded={isRenaming} onClick={() => setRenaming(!isRenaming)}>{t('caseSets.rename')}</Button>}
           {may.includes('withdraw') && <Delete area={area.id} set={set} known={known} leaving={leaving} onGone={onGone} />}
         </div>
       }
@@ -93,7 +99,7 @@ function OneSet({ area, me, known, page, asked, leaving, onGone }: OneSetProps) 
         {t('caseSets.by', { who: byName(texts, set.made), at: times.moment(set.made.at), package: visible(set.packageTitle ?? set.package) })}{round !== null && ` ${t(round.byReason ? 'caseSets.which.reason' : 'caseSets.which.round', { name: visible(round.name) })}`}
       </p>
       <KnownPart known={known}>
-        <Lingers isShown={isRenaming}><Rename area={area.id} set={set} known={known} onDone={() => setRenaming(false)} /></Lingers>
+        <Lingers isShown={isRenaming}><Rename area={area.id} set={set} known={known} onDone={renamed} /></Lingers>
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-6">
             <Card title={t('caseSets.numbers', { count: set.runs })} data="set-numbers">

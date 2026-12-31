@@ -36,8 +36,8 @@ export interface PushedBrowser {
   messages(): Promise<PushPayload[]>
   /** Opens the tab that hands messages over. It takes the front, so this comes before `bringToFront` of the page that the person looks at. */
   ready(): Promise<void>
-  /** Hands the messages over that this browser did not get yet; how many. */
-  bring(): Promise<number>
+  /** Hands the messages over that this browser did not get yet, and says which they were. */
+  bring(): Promise<PushPayload[]>
   /** What stands on the screen now, as the service worker sees it. */
   shown(): Promise<Shown[]>
   /** A press on the message with this title, or on one of its buttons (0 or 1). Resolves with the addresses that the worker opened. */
@@ -115,7 +115,7 @@ export async function pushBrowser(context: BrowserContext): Promise<PushedBrowse
     ready: async () => void (await deskOf()),
     async bring() {
       const waiting = (await messages()).slice(brought)
-      if (waiting.length === 0) return 0
+      if (waiting.length === 0) return []
       const { cdp, registrations } = await deskOf()
       const ours = () => [...registrations.values()].find((r) => !r.isDeleted && r.scopeURL === `${stack.web}/`)
       await expect.poll(() => ours() !== undefined, { message: 'the service worker of the web app' }).toBe(true)
@@ -123,7 +123,7 @@ export async function pushBrowser(context: BrowserContext): Promise<PushedBrowse
         await cdp.send('ServiceWorker.deliverPushMessage', { origin: new URL(stack.web).origin, registrationId: ours()!.registrationId, data: JSON.stringify(payload) })
         brought++
       }
-      return waiting.length
+      return waiting
     },
     async press(title, button) {
       // a browser lets a worker open a window only after a person's own press, which a test cannot make on a notification: what it would open is noted,

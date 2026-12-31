@@ -2,7 +2,7 @@
 import { PACKAGES_FROM, WORKBENCH_IMAGES } from '@nexgile/agent-spec/schema'
 import { WORKBENCH_DOES, WORKBENCH_ENDS } from '@nexgile/agent-runtime/contracts'
 import { CHECKS_NOW, listActsOnWorkbench, numbersOfPackages, REPOSITORY_STATES } from '@nexgile/agent-runtime/store'
-import type { BenchWatcher, WorkbenchNow, WorkbenchRefusal } from '@nexgile/agent-runtime/workbenches'
+import type { BenchTaker, BenchWatcher, WorkbenchNow, WorkbenchRefusal } from '@nexgile/agent-runtime/workbenches'
 import { z } from 'zod'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
@@ -64,6 +64,8 @@ const Repository = z.object({
   /** Since then it waits for the checks. No box is held meanwhile. */
   waitsSince: Time.nullable(),
   why: z.string().nullable(),
+  /** The newest commit in its folder, when it is not on the server. A person can have made it while the last one waited for a yes. */
+  unsent: z.string().nullable(),
 })
 const Workbench = z.object({
   step: Step,
@@ -113,6 +115,8 @@ const Workbench = z.object({
   /** For what it waits: `package`, one that the package does not name, or `action`, something that the agent wants to do, such as a pull request. */
   asksFor: z.enum(['package', 'action']).nullable(),
   running: z.array(Running),
+  /** The folder in which the next command begins. */
+  place: z.string(),
   /** Empty: the package names none. */
   repositories: z.array(Repository),
   /** What was handed out. They are files of the case. */
@@ -153,6 +157,7 @@ const nothing = (): HttpError => new HttpError('not_found', 'This does not exist
 
 const watcherOf = async ({ runtime, area, caller }: Context, run: string): Promise<BenchWatcher> =>
   ({ person: caller.kind === 'person' ? caller.id : null, seesValues: (await wordsFor(runtime, area, run, caller)) === 'shown' })
+const takerOf = async (ctx: Context, run: string): Promise<BenchTaker> => ({ ...(await watcherOf(ctx, run)), person: personOf(ctx.caller).id })
 
 /** Whoever may watch none of them hears of the run only when they see it in the list. */
 async function benchesOf(ctx: Context, run: string, signal: AbortSignal): Promise<WorkbenchNow[]> {
@@ -288,7 +293,7 @@ export const runWorkbenchRoutes = [
     async handle(ctx) {
       const { runtime, area, params, body: { step }, caller, request } = ctx
       await benchesOf(ctx, params.run, request.signal)
-      done(await runtime.workbenches.take({ areaId: area, runId: params.run, step, person: personOf(caller).id }))
+      done(await runtime.workbenches.take({ areaId: area, runId: params.run, step, ...(await takerOf(ctx, params.run)) }))
     },
   }),
   route({
@@ -305,7 +310,7 @@ export const runWorkbenchRoutes = [
     async handle(ctx) {
       const { runtime, area, params, body: { step }, caller, request } = ctx
       await benchesOf(ctx, params.run, request.signal)
-      done(await runtime.workbenches.giveBack({ areaId: area, runId: params.run, step, person: personOf(caller).id }))
+      done(await runtime.workbenches.giveBack({ areaId: area, runId: params.run, step, ...(await takerOf(ctx, params.run)) }))
     },
   }),
   route({
@@ -322,7 +327,7 @@ export const runWorkbenchRoutes = [
     async handle(ctx) {
       const { runtime, area, params, body: { step, act }, caller, request } = ctx
       await benchesOf(ctx, params.run, request.signal)
-      done(await runtime.workbenches.hand({ areaId: area, runId: params.run, step, person: personOf(caller).id, act, key: idempotencyKey(request) ?? crypto.randomUUID() }, request.signal))
+      done(await runtime.workbenches.hand({ areaId: area, runId: params.run, step, ...(await takerOf(ctx, params.run)), act, key: idempotencyKey(request) ?? crypto.randomUUID() }, request.signal))
     },
   }),
 ]

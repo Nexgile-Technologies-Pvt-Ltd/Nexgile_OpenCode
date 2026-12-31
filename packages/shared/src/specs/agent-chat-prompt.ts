@@ -45,6 +45,9 @@ import { flagRules, SOURCE_ORDER_RULES } from '@nexgile/spec-model/source-trust'
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { FEATURE_SECTIONS, featureSectionsIn } from '@nexgile/spec-model/features';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
+import { agentChatHeadingSlug } from './heading-slug.ts';
+
+export { agentChatHeadingSlug } from './heading-slug.ts';
 
 export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code', 'item', 'file', 'web'] as const;
 export type AgentChatCitationKind = (typeof AGENT_CHAT_CITATION_KINDS)[number];
@@ -80,20 +83,6 @@ export const AGENT_CHAT_PARSE_LIMITS = {
 } as const;
 
 export const AGENT_CHAT_WORK_ITEM_TYPES = ['feature', 'bug', 'chore', 'test', 'docs'] as const;
-
-/**
- * The slug of a heading's text, as citations name it and the editor finds it: lower case, letters and digits of any
- * script kept, everything else one hyphen, at most 100 characters ("Requirement 3: Account lockout" →
- * `requirement-3-account-lockout`). Empty when the text has no letter or digit.
- */
-export function agentChatHeadingSlug(text: string): string {
-  const slug = text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, '-')
-    .replace(/^-+|(?<!-)-+$/g, '');
-  return [...slug].slice(0, 100).join('').replace(/(?<!-)-+$/, '');
-}
 
 /** The slugs of a Markdown document's ATX headings (`#` to `######`), in order, each once. */
 export function agentChatHeadingSlugs(markdown: string): string[] {
@@ -1167,7 +1156,7 @@ export const AGENT_CHAT_DIFFERENCES_TOOL_LINE =
   '- report_difference: the code and the documents, or two documents, say different things about one question (the requirement keeps a basket for 90 days, the code for 60). Report it with the words of each place in place of a comment; people decide which side is right, and you say what you think and why. Read each place yourself first, and call it once for each question. Never change a document or say that the code is wrong instead.';
 
 export const AGENT_CHAT_ITEM_CHANGES_TOOL_LINE =
-  "- propose_work_item_changes: changes of several work items at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), a cancel, or a merge of a duplicate into the item it duplicates. When the person presses Apply changes, all of them are made or none; a canceled item can be restored.";
+  "- propose_work_item_changes: changes of several work items at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), a cancel, a merge of a duplicate into the item it duplicates, or lines that are added to an item's Done when. When the person presses Apply changes, all of them are made or none; a canceled item can be restored. When the person asks for the criteria of an item that is there, propose its lines with this tool (addDoneWhen), never as a comment: they would have to copy them. What is still open about a line is a question to the person first.";
 
 /** DSI-4: the lines of the instructions on the project's terms, while `specs.terms` is on: what to read, and what to propose. */
 export const AGENT_CHAT_TERMS_READ_LINE =

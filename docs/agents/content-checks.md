@@ -294,8 +294,12 @@ The Console shows an area these limits on its first page, beside what is looked 
 - Sound and video, and text in pictures. A text that holds a picture is noted in the record. The text that is [read from a scan or a photo](files.md#scans-and-photos) is looked at as every other one, and what it hides is black in a [picture for a model](files.md#a-model-that-can-see).
 - Names, postal addresses, dates of birth and the numbers of a person, until the area [asks for them](personal-data.md#switch-it-on). Then a few
   names in a hundred are still missed. Only the words for a [picture](pictures.md#nobody-real) are looked through for names in every area.
+- Dates, links, towns, countries, regions, organisations and jobs, until the area or the organisation [asks for them](personal-data.md#what-is-found) one by
+  one. Then about one in ten regions, organisations and jobs is still missed, and a few towns in a hundred.
 - Hate, threats, sexual content and self-harm, until the area [asks for it](harmful-content.md#switch-it-on). Then a few sentences in a hundred are
   still missed, and all in another language than English and German.
+- What is encrypted. A step that [decrypts](protect.md) opens it, and what comes out is looked at like the value of a system. It stays hidden from
+  models until the package names it.
 - A password without a known shape.
 - A number that is spread over several fields of a system, or written in words.
 - A file at the moment in which somebody hands it in, with a start or with an answer, and its name. Its text and its name are looked at when an agent, a program or a step reads it.

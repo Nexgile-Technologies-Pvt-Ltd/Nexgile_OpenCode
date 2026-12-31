@@ -11,7 +11,7 @@ import { BadCommand, basicOf, bearerOf, formOf, isRecord, onlyFields, personOf, 
 // ── Signed tokens ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface SigningKey { kid: string; privateKey: KeyObject; publicKey: KeyObject }
-const makeKey = (): SigningKey => {
+export const makeKey = (): SigningKey => {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const der = publicKey.export({ type: 'spki', format: 'der' })
   return { kid: createHash('sha256').update(der).digest('base64url').slice(0, 27), privateKey, publicKey }

@@ -904,8 +904,8 @@ export class Reconciler {
         kind: VOLUME_DELETE_JOB,
         // Each deletion has a job of its own: a workspace may be restored and deleted again before the first one runs
         payload: { workspace_id: ws.id, deleted_at: at.toISOString() },
-        // The disk of a build's machine is copied by then, or worth nothing, and what a thread's was for is on its branch: nobody asks for them back
-        runAt: new Date(at.getTime() + (ws.kind === 'environment_build' || ws.threadOf ? 0 : this.o.config.runners.volumeRetentionDays * 86_400_000)),
+        // The disk of a build's machine is copied by then, or worth nothing, that of the code index held clones, and what a thread's was for is on its branch: nobody asks for them back
+        runAt: new Date(at.getTime() + (ws.kind === 'environment_build' || ws.kind === 'code_index' || ws.threadOf ? 0 : this.o.config.runners.volumeRetentionDays * 86_400_000)),
         dedupeKey: `${VOLUME_DELETE_JOB}:${ws.id}:${at.getTime()}`,
       },
       tx,
@@ -950,7 +950,7 @@ export class Reconciler {
       tx,
     )
     // Whoever looks after environments hears of the build, not of its machine, and a thread says itself that its machine did not start
-    if (this.o.onFailed && ws.kind !== 'environment_build' && !ws.threadOf) await this.o.onFailed(tx, ws, reason, at)
+    if (this.o.onFailed && ws.kind !== 'environment_build' && ws.kind !== 'code_index' && !ws.threadOf) await this.o.onFailed(tx, ws, reason, at)
     return 'settled'
   }
 }

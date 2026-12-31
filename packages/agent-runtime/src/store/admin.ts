@@ -17,6 +17,7 @@ import type { KeyRole } from './people.ts'
 import type { StopRow } from './stops.ts'
 import type { StudioDay } from './studio.ts'
 import type { Stop } from '../contracts/stops.ts'
+import type { OutsideSessionRow } from './outside-sessions.ts'
 import type { DoorGrant } from './door.ts'
 import type { GuardGrant } from './guard.ts'
 import type { KeyUseRow } from './encrypted.ts'
@@ -1369,4 +1370,39 @@ export async function countInHour(tx: AdminTx, { name, perHour }: { name: string
   const row = one(await sqlOf(tx)<{ ms: number }>`
     select greatest(0, extract(epoch from next_at - clock_timestamp()) * 1000 - ${ahead - each}::float8)::int as ms from shared_paces where name = ${name}`)
   return row?.ms ?? 0
+}
+
+/**
+ * Those that nobody has held for a while, for whoever ends them now: until then it holds them, so two programs do not take the same ones. What the service
+ * has ended itself by now leaves the list.
+ */
+export async function takeLeftOutsideSessions(tx: AdminTx, { holdSeconds, limit }: { holdSeconds: number; limit: number }): Promise<OutsideSessionRow[]> {
+  const sql = sqlOf(tx)
+  await sql`delete from outside_sessions where ends_at < now() - interval '1 minute' and held_until < now()`
+  const rows = all(await sql<Omit<OutsideSessionRow, 'settings'> & { settings: string }>`
+    update outside_sessions s set held_until = now() + make_interval(secs => ${holdSeconds})
+    from (select area_id, id from outside_sessions where held_until < now() order by held_until limit ${limit} for update skip locked) one
+    where s.area_id = one.area_id and s.id = one.id
+    returning s.area_id as "areaId", s.id::text as id, s.place, s.settings::text as settings, s.theirs, extract(epoch from now() - s.began_at)::float8 as "beganSecondsAgo"`)
+  return rows.map((row) => ({ ...row, settings: JSON.parse(row.settings) as Json }))
+}
+
+/** The holder lives. Gives those that it still has and that somebody wants. */
+export async function holdOutsideComputers(tx: AdminTx, holder: string, holdSeconds: number): Promise<Array<{ areaId: string; id: string }>> {
+  return all(await sqlOf(tx)<{ areaId: string; id: string }>`
+    update outside_computers set held_until = now() + make_interval(secs => ${holdSeconds}) where holder = ${holder} and not is_unwanted returning area_id as "areaId", id`)
+}
+
+/** The acts that wait for this holder, the oldest first. */
+export async function listOutsideActs(tx: AdminTx, holder: string): Promise<Array<{ areaId: string; computer: string; id: string }>> {
+  return all(await sqlOf(tx)<{ areaId: string; computer: string; id: string }>`
+    select a.area_id as "areaId", a.computer, a.id::text as id from outside_computer_acts a join outside_computers c on c.area_id = a.area_id and c.id = a.computer
+    where c.holder = ${holder} and a.answer is null order by a.asked_at limit 100`)
+}
+
+/** Those that nobody holds any more, and the answers that nobody has fetched. */
+export async function cleanOutsideComputers(tx: AdminTx): Promise<void> {
+  const sql = sqlOf(tx)
+  await sql`delete from outside_computers where held_until < now() - interval '1 minute'`
+  await sql`delete from outside_computer_acts where asked_at < now() - interval '10 minutes'`
 }

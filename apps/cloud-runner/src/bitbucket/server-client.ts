@@ -12,6 +12,7 @@
  *   (https://confluence.atlassian.com/bitbucketserver/http-access-tokens-939515499.html). It is tried all the same, for the
  *   servers that take a person's token, and the refusal says what to do.
  */
+import { bitbucketStatusAt, type CheckAt } from '@nexgile/shared/threads/check-at'
 import { bitbucketBuildsOf, bitbucketServerMergeChecksOf } from '@nexgile/shared/threads/host-checks'
 import { Kept } from '../host-pull-requests.ts'
 import { cutText, type HostAnswer, type HostMethod } from '../host-rest.ts'
@@ -106,6 +107,10 @@ export class BitbucketServerClient implements BitbucketClient {
     // of the commit, in whatever repository of the server; the newer addresses answer one build of a key that one knows
     const a = await this.api.request('pr_statuses', r, 'GET', `/build-status/latest/commits/${enc(sha)}?limit=100`)
     return bitbucketBuildsOf(a.json)
+  }
+
+  async statusAt(r: BitbucketRepoRef, sha: string, name: string): Promise<CheckAt> {
+    return bitbucketStatusAt((await this.api.request('commit_statuses', r, 'GET', `/build-status/latest/commits/${enc(sha)}?limit=100`)).json, name)
   }
 
   async mergeChecks(r: BitbucketRepoRef, number: number): Promise<BitbucketMergeChecks | null> {

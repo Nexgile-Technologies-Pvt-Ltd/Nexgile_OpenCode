@@ -7,8 +7,9 @@
  * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
- * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`; MCH-5
- * `containers.used` and `containers.changed`.
+ * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`;
+ * AUT-7 `workstream_goal.changed`; MCH-5
+ * `containers.used` and `containers.changed`; CTL-13 `message_rule.hit`, and `side_service.changed` (MCH-6).
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -18,9 +19,12 @@ import { AI_CONNECTION_ERROR_CODES } from '../schemas/ai-settings.ts'
 import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, CloudRunLeft, CloudRunStepNumbers } from '../schemas/cloud-run-steps.ts'
 import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
 import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS, CoworkThreadPlanStep } from '../schemas/cowork-threads.ts'
+import { IncidentReport } from '../schemas/incidents.ts'
+import { MESSAGE_FOUND_KINDS, MESSAGE_OUTCOMES, MESSAGE_PLACES, MESSAGE_RULE_LIMITS } from '../schemas/message-rules.ts'
 import { COMMIT_NAMES } from '../schemas/git-commits.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
+import { CodeMeasurement } from '../schemas/code-findings.ts'
 import { UsageSpendFields } from './spend.ts'
 import { TASK_LIMITED_BY, TASK_RUN_STATES } from '../schemas/task-starts.ts'
 
@@ -243,8 +247,30 @@ export const OutsideThreadChangedData = z.strictObject({
   /** DOR-7: it finished and its folder holds no change, so no pull request will follow. */
   changedNothing: z.literal(true).optional(),
   branch: z.string().min(1).max(300).optional(),
+  /** DOR-9: the branch of an open pull request onto which it puts its commits, and the newest of them that the code host has there. */
+  landed: z.strictObject({ branch: z.string().min(1).max(300), commit: z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/) }).optional(),
   /** DOR-7: the steps of its plan, only of a thread that was started with `tellPlan`. */
   plan: z.array(CoworkThreadPlanStep).max(COWORK_THREAD_LIMITS.planSteps).optional(),
+  /** AUT-6: what it found out about an alarm, only of a thread that was started with `tellIncident`. */
+  incident: IncidentReport.optional(),
+  /** SCN-5: the numbers of its repair, before it and after it, only of a thread that was started with `tellMeasured`. */
+  measured: z
+    .array(
+      z.strictObject({
+        finding: z.int().min(1).max(20),
+        moment: CodeMeasurement.shape.moment,
+        way: CodeMeasurement.shape.way,
+        value: CodeMeasurement.shape.value,
+        unit: CodeMeasurement.shape.unit,
+        of: CodeMeasurement.shape.of,
+        by: CodeMeasurement.shape.by,
+        passed: CodeMeasurement.shape.passed,
+        missing: CodeMeasurement.shape.missing,
+        at: iso,
+      }),
+    )
+    .max(40)
+    .optional(),
   spentUsd: z.number().min(0).finite(),
   /** DOR-3: its model has no price, so what it cost is not known, and its budget does not stop it. */
   withoutPrice: z.literal(true).optional(),
@@ -383,6 +409,20 @@ export const TaskLimitsChangedData = z.strictObject({
 })
 
 /**
+ * AUT-7: a person set the goal of a workstream, changed it, or paused, resumed or ended it; `counted`: the values count from now on although what
+ * measures them was changed; `round`: measured at once. The event's `userId` is the person. No words of the goal. Audit row
+ * `workspace.workstream_goal_changed`.
+ */
+export const WorkstreamGoalChangedData = z.strictObject({
+  projectId: z.string().min(1).max(100),
+  goalId: z.string().min(1).max(100),
+  change: z.enum(['set', 'changed', 'paused', 'resumed', 'ended', 'counted', 'round']),
+  measure: z.enum(['command', 'check', 'source']),
+  target: z.number().finite(),
+  weeklyUsd: z.number().min(0).finite(),
+})
+
+/**
  * MCH-5: what Docker and the system packages of the workspace used since the last such event: at a start when there is something new, every ten
  * minutes while Docker runs, and when it ends. `can`: whether this machine can have Docker, and `reason` why not.
  */
@@ -412,7 +452,31 @@ export const ContainersChangedData = z.strictObject({
   count: z.number().int().min(1).optional(),
 })
 
+/**
+ * MCH-6: a person turned a database beside the workspace on or off, changed its version, port, file or variables, or emptied it; the event's `userId` is the
+ * person. Audit row `workspace.side_service_changed`.
+ */
+export const SideServiceChangedData = z.strictObject({
+  service: z.enum(['postgres', 'mysql', 'redis']),
+  change: z.enum(['on', 'off', 'changed', 'emptied']),
+  version: z.string().min(1).max(20),
+})
+
 /** Every event type and the schema of its `data`. */
+/** CTL-13: a rule for messages found something. Never what it was; the event's `userId` is whoever the work was for. */
+export const MessageRuleHitData = z.strictObject({
+  ruleId: z.uuid(),
+  ruleName: z.string().max(MESSAGE_RULE_LIMITS.name),
+  kind: z.enum(MESSAGE_FOUND_KINDS),
+  count: z.number().int().min(1).max(1_000_000),
+  outcome: z.enum(MESSAGE_OUTCOMES),
+  place: z.enum(MESSAGE_PLACES),
+  /** Some words around it, with a sign in the place of whatever a rule finds; only where the organisation switched that on. */
+  excerpt: z.string().max(MESSAGE_RULE_LIMITS.excerpt + 2).optional(),
+  /** The id of an earlier event: this is what came of that find, not one more. */
+  of: z.uuid().optional(),
+})
+
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
   'repository.untrusted': RepositoryUntrustedData,
@@ -444,8 +508,11 @@ export const RUNNER_EVENT_TYPES = {
   'task_start.changed': TaskStartChangedData,
   'task_limits.reached': TaskLimitsReachedData,
   'task_limits.changed': TaskLimitsChangedData,
+  'workstream_goal.changed': WorkstreamGoalChangedData,
   'containers.used': ContainersUsedData,
   'containers.changed': ContainersChangedData,
+  'side_service.changed': SideServiceChangedData,
+  'message_rule.hit': MessageRuleHitData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

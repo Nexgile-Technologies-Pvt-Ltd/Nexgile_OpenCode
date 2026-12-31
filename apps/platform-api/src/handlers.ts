@@ -22,6 +22,7 @@ import { gitSignInHandlers } from './modules/git/person/sign-in-handlers.ts'
 import { gitSigningHandlers } from './modules/git/signing/handlers.ts'
 import { commitSigningRunnerHandlers } from './modules/git/signing/runner-routes.ts'
 import { reviewHandlers } from './review/handlers.ts'
+import { commentCommandHandlers } from './cowork/commands/handlers.ts'
 import { gitConnectionHandlers } from './modules/git/connection-handlers.ts'
 import { companyHandlers } from './modules/company/handlers.ts'
 import { homeHandlers } from './modules/home/handlers.ts'
@@ -41,7 +42,10 @@ import { threadLineHandlers } from './modules/runners/threads/line-routes.ts'
 import { storageHandlers } from './modules/storage/handlers.ts'
 import { webEditorHandlers } from './modules/web-editor/index.ts'
 import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
+import { allWorkHandlers } from './cowork/all-work/handlers.ts'
+import { sharedChatHandlers } from './cowork/shares/handlers.ts'
 import { chatMoveHandlers } from './modules/chat-moves/index.ts'
+import { publicationHandlers } from './modules/publications/index.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { sourceSignInHandlers } from './modules/source-sign-ins/handlers.ts'
 import { ssoAuthHandlers } from './modules/sso/auth-handlers.ts'
@@ -64,6 +68,9 @@ import { unusedCodeHandlers } from './specs/unused-code/routes.ts'
 import { figmaHandlers } from './specs/frames/routes.ts'
 import { ownMachineHandlers } from './modules/own-machines/handlers.ts'
 import { ownRoleHandlers } from './modules/own-roles/handlers.ts'
+import { messageRuleHandlers } from './modules/message-rules/handlers.ts'
+import { messageRuleRunnerHandlers } from './modules/message-rules/runner-routes.ts'
+import { settingsApiHandlers } from './modules/settings-api/handlers.ts'
 import { ruleSetHandlers } from './modules/rule-sets/handlers.ts'
 import { relayHandlers } from './relay/routes.ts'
 import { networkHandlers } from './relay/systems/routes.ts'
@@ -94,6 +101,7 @@ import { personSourceHandlers } from './modules/person-sources/handlers.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { receiveHandler } from './cowork/task-starts/receive.ts'
 import { taskStartHandlers } from './cowork/task-starts/routes.ts'
+import { taskTriggerHandlers } from './cowork/task-triggers/routes.ts'
 import { chatEnvOf } from './cowork/chat/jobs.ts'
 import { chatProgramHandlers } from './cowork/chat/routes.ts'
 import { ticketStartHandlers } from './automations/ticket-starts/routes.ts'
@@ -124,6 +132,8 @@ import { subprocessorListHandlers } from './legal/subprocessor-handlers.ts'
 import { mcpHandlers } from './mcp/route.ts'
 import { studioAccessHandlers } from './studio/access/routes.ts'
 import { studioBranchHandlers } from './studio/branches/routes.ts'
+import { studioPromotionHandlers } from './studio/promotions/routes.ts'
+import { studioWayHandlers } from './studio/ways/routes.ts'
 import { studioLockHandlers } from './studio/locks/routes.ts'
 import { studioUnitHandlers } from './studio/units/routes.ts'
 import { studioNoteHandlers } from './studio/notes/routes.ts'
@@ -161,6 +171,8 @@ import { studioBuildersHandlers } from './studio/builders/routes.ts'
 import { studioRegistryHandlers } from './studio/registry/routes.ts'
 import { codeFindingHandlers } from './security/findings/routes.ts'
 import { codeSearchHandlers } from './security/search/index.ts'
+import { incidentHandlers } from './incidents/index.ts'
+import { publicCodeHandlers, publicCodeRunnerHandlers } from './security/public-code/index.ts'
 import { findingSourceHandlers } from './security/sources/routes.ts'
 import { studioTextHandlers } from './studio/texts/routes.ts'
 import { studioSkillHandlers } from './studio/skills/routes.ts'
@@ -169,6 +181,7 @@ import { studioGitHandlers } from './studio/git/routes.ts'
 import { studioMapHandlers } from './studio/ontology/routes.ts'
 import { studioToolTextsHandlers } from './studio/tool-texts/routes.ts'
 import { studioProgressHandlers } from './studio/progress/routes.ts'
+import { studioProtectHandlers } from './studio/protect/routes.ts'
 import { studioPipelineHandlers } from './studio/programs/routes.ts'
 import { studioProjectHandlers } from './studio/projects/routes.ts'
 import { withPlaces } from './studio/reading/places.ts'
@@ -182,12 +195,13 @@ import { studioTriesHandlers } from './studio/tries/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
 import { dataHandlers } from './data-connections/handlers.ts'
 import { allPullRequestHandlers } from './pull-requests/index.ts'
+import { hostedCodeHandlers } from './code-index/hosted/handlers.ts'
 import { wikiHandlers } from './wiki/handlers.ts'
 import { wikiRunnerHandlers } from './wiki/runner-routes.ts'
 import { dataRunnerHandlers } from './data-connections/runner-routes.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
-  return {
+  const pages: Omit<Handlers<typeof ROUTES>, `settingsApi.${string}`> = {
     ...healthHandlers(deps),
     ...identityHandlers(deps),
     ...emailSignInHandlers(deps),
@@ -208,6 +222,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...gitSigningHandlers(deps),
     ...gitConnectionHandlers(deps),
     ...reviewHandlers(deps),
+    ...commentCommandHandlers(deps),
     ...workspaceHandlers(deps),
     ...threadMachineHandlers(deps),
     ...threadLineHandlers(deps),
@@ -223,6 +238,8 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...ownMachineHandlers(deps),
     ...ownRoleHandlers(deps),
     ...ruleSetHandlers(deps),
+    ...messageRuleHandlers(deps),
+    ...messageRuleRunnerHandlers(deps),
     ...networkHandlers(deps),
     ...knowledgeRemovalHandlers(deps),
     ...knowledgeMailHandlers(deps),
@@ -257,9 +274,11 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...coworkRunnerHandlers(deps),
     ...personGitRunnerHandlers(deps),
     ...commitSigningRunnerHandlers(deps),
+    ...publicCodeRunnerHandlers(deps),
     ...personSourceHandlers(deps),
     ...addressListHandlers(deps),
     ...taskStartHandlers(deps),
+    ...taskTriggerHandlers(deps),
     ...ticketStartHandlers(deps),
     ...chatProgramHandlers(deps, chatEnvOf(deps)),
     ...receiveHandler(deps, taskStartsEnvOf(deps)),
@@ -280,6 +299,9 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...previewHandlers(deps),
     ...webEditorHandlers(deps),
     ...chatMoveHandlers(deps),
+    ...publicationHandlers(deps),
+    ...allWorkHandlers(deps),
+    ...sharedChatHandlers(deps),
     ...orgPreviewHandlers(deps),
     ...runnerPreviewHandlers(deps),
     ...sourceSignInHandlers(deps),
@@ -309,12 +331,15 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...dictationHandlers(deps),
     ...agentLimitsHandlers(deps),
     ...wikiHandlers(deps),
+    ...hostedCodeHandlers(deps),
     ...dataHandlers(deps),
     ...allPullRequestHandlers(deps),
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),
       ...studioAccessHandlers(deps),
       ...studioBranchHandlers(deps),
+      ...studioPromotionHandlers(deps),
+      ...studioWayHandlers(deps),
       ...studioLockHandlers(deps),
       ...studioUnitHandlers(deps),
       ...studioPipelineHandlers(deps),
@@ -356,6 +381,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioBuildersHandlers(deps),
       ...studioAgentHandlers(deps),
       ...studioProgressHandlers(deps),
+      ...studioProtectHandlers(deps),
       ...studioGitHandlers(deps),
       ...studioMapHandlers(deps),
       ...studioToolTextsHandlers(deps),
@@ -369,7 +395,11 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     }),
     ...codeFindingHandlers(deps),
     ...codeSearchHandlers(deps),
+    ...publicCodeHandlers(deps),
     ...findingSourceHandlers(deps),
+    ...incidentHandlers(deps),
     ...opsHandlers(deps),
   }
+  // CLI-10: the settings through the API are done by the routes of the pages, so they get all of them
+  return { ...pages, ...settingsApiHandlers(deps, pages) }
 }

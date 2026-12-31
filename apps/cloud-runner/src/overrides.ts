@@ -179,6 +179,8 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.workbench.EXPLORER_STATUS]: firstArg,
   [RPC_CHANNELS.workbench.SEARCH_TEXT]: searchArgs,
   [RPC_CHANNELS.workbench.REPLACE_TEXT]: searchArgs,
+  // SHW-7: what an editor asks a suggestion for, and the other files that go with it
+  [RPC_CHANNELS.workbench.COMPLETE_CODE]: both(field(0, 'root'), field(0, 'path'), field(0, 'open')),
   // Git in a folder: fileDiff shows an untracked file's text, init and stage would take in any folder
   [RPC_CHANNELS.sourceControl.STATUS]: firstArg,
   [RPC_CHANNELS.sourceControl.INIT]: firstArg,

@@ -1,4 +1,4 @@
-import { writeFileSync, readFileSync, unlinkSync, existsSync, readlinkSync } from 'node:fs'
+import { writeFileSync, readFileSync, unlinkSync, existsSync, readlinkSync, renameSync, linkSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { uptime as osUptime } from 'node:os'
 import { join, basename } from 'node:path'
@@ -8,6 +8,7 @@ import { ensureConfigDir, loadStoredConfig, saveConfig } from '@nexgile/shared/c
 import { ensureDefaultPermissions } from '@nexgile/shared/agent/permissions-config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getBundledAssetsDir, setBundledAssetsRoot } from '@nexgile/shared/utils'
+import { hasEnded } from '../sessions/session-manager/process-mark'
 import { WsRpcServer, type WsRpcServerOptions, type WsRpcTlsOptions } from '../transport/server'
 import type { EventSink, Principal, RequestContext, RequestInstrument, RpcServer } from '../transport/types'
 import { createHeadlessPlatform } from '../runtime/platform-headless'
@@ -149,7 +150,7 @@ type LockPayload = LockIdentity
 function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0)
-    return true
+    return !hasEnded(pid)
   } catch {
     return false
   }
@@ -272,11 +273,75 @@ function isLockFromPreviousBoot(startedAt: number): boolean {
   return startedAt < bootTime
 }
 
-/** Exported for tests (a subprocess with its own NEXGILE_CONFIG_DIR); the server calls it at start. */
+/** Another process holds the lock and runs: it is the engine of this computer (CLI-1), or a server for development. */
+export class ServerRunningError extends Error {
+  constructor(readonly pid: number) {
+    super(
+      `Another server instance is already running (PID ${pid}). ` +
+      `If this is stale, delete ${LOCK_FILE} and retry. ` +
+      `To run a parallel instance (e.g. for dev), set NEXGILE_CONFIG_DIR to a different path.`
+    )
+    this.name = 'ServerRunningError'
+  }
+}
+
+/** How often two processes that start in the same moment look again whose lock it is. */
+const LOCK_ATTEMPTS = 5
+
+/**
+ * Exported for tests (a subprocess with its own NEXGILE_CONFIG_DIR); the server calls it at start. Of several processes that start in the
+ * same moment one gets the lock (two terminals opened at once, CLI-1): the file is made only where there is none, and a stale one is
+ * moved away first, so that nobody removes the lock that another one just made.
+ */
 export function acquireServerLock(logger: Pick<PlatformServices['logger'], 'warn'>): void {
+  for (let attempt = 1; ; attempt++) {
+    const stale = staleLock(logger)
+    if (stale !== null) moveLockAway(stale)
+    const payload: LockPayload = { pid: process.pid, startedAt: Date.now(), execName: basename(process.execPath) }
+    try {
+      putLock(JSON.stringify(payload))
+      break
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || attempt >= LOCK_ATTEMPTS) throw error
+    }
+  }
+
+  // Safety net: release the lock on unexpected exits (SIGKILL, uncaught exceptions, etc.).
+  // process.on('exit') only allows synchronous code — releaseServerLock is fully sync.
+  process.on('exit', () => { releaseServerLock() })
+}
+
+/** Makes the lock where there is none, with all that stands in it at once: nobody ever reads half of it. */
+function putLock(content: string): void {
+  const own = `${LOCK_FILE}.new.${process.pid}`
+  writeFileSync(own, content, 'utf-8')
+  try {
+    linkSync(own, LOCK_FILE)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw error
+    // A file system without links
+    writeFileSync(LOCK_FILE, content, { encoding: 'utf-8', flag: 'wx' })
+  } finally {
+    rmSync(own, { force: true })
+  }
+}
+
+/** Moves the lock with this content away. One that another process wrote meanwhile goes back to its place. */
+function moveLockAway(content: string): void {
+  const away = `${LOCK_FILE}.${process.pid}`
+  try {
+    renameSync(LOCK_FILE, away)
+    if (readFileSync(away, 'utf-8') !== content) linkSync(away, LOCK_FILE)
+  } catch { /* another process moved it first */ }
+  rmSync(away, { force: true })
+}
+
+/** What stands in a lock that nobody holds any more, or null when there is none. Throws when a server holds it. */
+function staleLock(logger: Pick<PlatformServices['logger'], 'warn'>): string | null {
+  let content = ''
   if (existsSync(LOCK_FILE)) {
     try {
-      const content = readFileSync(LOCK_FILE, 'utf-8')
+      content = readFileSync(LOCK_FILE, 'utf-8')
       const lock = parseLockContent(content)
 
       if (lock) {
@@ -301,11 +366,7 @@ export function acquireServerLock(logger: Pick<PlatformServices['logger'], 'warn
             // brick the app (#978).
             logger.warn(`[bootstrap] Lock PID ${lock.pid} is alive but is not the lock's writer (recycled PID), overwriting`)
           } else {
-            throw new Error(
-              `Another server instance is already running (PID ${lock.pid}). ` +
-              `If this is stale, delete ${LOCK_FILE} and retry. ` +
-              `To run a parallel instance (e.g. for dev), set NEXGILE_CONFIG_DIR to a different path.`
-            )
+            throw new ServerRunningError(lock.pid)
           }
         } else {
           logger.warn(`[bootstrap] Stale lock file found (PID ${lock.pid}), overwriting`)
@@ -314,17 +375,12 @@ export function acquireServerLock(logger: Pick<PlatformServices['logger'], 'warn
         logger.warn('[bootstrap] Could not parse lock file, overwriting')
       }
     } catch (err) {
-      if (err instanceof Error && err.message.includes('Another server instance')) throw err
+      if (err instanceof ServerRunningError) throw err
       logger.warn('[bootstrap] Could not read lock file, overwriting')
     }
+    return content
   }
-
-  const payload: LockPayload = { pid: process.pid, startedAt: Date.now(), execName: basename(process.execPath) }
-  writeFileSync(LOCK_FILE, JSON.stringify(payload), 'utf-8')
-
-  // Safety net: release the lock on unexpected exits (SIGKILL, uncaught exceptions, etc.).
-  // process.on('exit') only allows synchronous code — releaseServerLock is fully sync.
-  process.on('exit', () => { releaseServerLock() })
+  return null
 }
 
 /**

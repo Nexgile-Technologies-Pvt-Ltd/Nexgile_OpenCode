@@ -20,12 +20,12 @@ const nothing = async () => undefined
 
 const many = (over: Partial<ManyPages> = {}): ManyPages => ({ take: null, busy: null, problem: null, begin: nothing, undo: nothing, again: nothing, ...over })
 const list = (items: PageToTake[], over: Partial<PagesToTake> = {}): PagesToTake => ({ projectId: MIA.id, title: 'The shop', items, more: 0, mayTake: true, whoMay: [], take: null, ...over })
-const drawn = (pages: PagesToTake, of: PagesOf = { chat: CHAT, answer: ANSWER }) =>
+const drawn = (pages: PagesToTake, of: PagesOf = { chat: CHAT, answer: ANSWER }, next?: string) =>
   render(createElement(PagesList, {
     list: pages, of, place: PLACE, owner: 'views', many: many(),
     pages: { state: { status: 'ready', pages }, reload: () => {}, busy: new Set<string>(), problems: new Map(), said: null, take: async () => null },
     sending: { send: nothing, takeBack: nothing, busy: new Set<string>(), problem: null, said: null },
-    onAsk: () => {},
+    onAsk: () => {}, next,
   }))
 const at = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(html)?.[1] ?? null
 const panel = (html: string, id: string) => new RegExp(`data-take-over-panel="${id}" data-count="(\\d+)"`).exec(html)?.[1] ?? null
@@ -50,10 +50,20 @@ describe('the list', () => {
     const html = drawn(list([own[0]!, flagged(2), flagged(3, { isLookedAt: true }), flagged(4, { sent: { to: ADAM, by: MIA, at: AT, isToMe: false } }), flagged(5, { documentType: 'spec', oneByOne: true })]))
     expect([at(html, 'data-take-over-all-clean'), at(html, 'data-take-over-all-flagged'), panel(html, 'take-over-flagged')]).toEqual(['1', '2', '3'])
     expect(textOf(html)).toContain('Accept 2 with their flags')
-    expect(textOf(html)).toContain('each flag stands open at its sentence in the page')
+    expect(textOf(html)).toContain('a flag at a sentence stays open there until somebody decides it')
     expect(html).toContain('aria-describedby="take-over-flags-mean"')
     // for whoever may only read there is none
     expect(at(drawn(list([flagged(2), flagged(3)], { mayTake: false })), 'data-take-over-all-flagged')).toBeNull()
+  })
+  test('how it goes on stands there once every page is in the project, and not while one waits, is with somebody else, or was never written (WLK-1)', () => {
+    const has = (pages: PagesToTake) => textOf(drawn(pages, undefined, 'And now this')).includes('And now this')
+    const done = page({ proposalId: 'p1', state: 'taken' })
+    expect(has(list([done]))).toBe(true)
+    expect(has(list([done, page({ proposalId: 'p2' })]))).toBe(false)
+    expect(has(list([done, page({ proposalId: 'p2', flag, flags: 1 })]))).toBe(false)
+    expect(has(list([done, page({ proposalId: 'p2', sent: { to: ADAM, by: MIA, at: AT, isToMe: false } })]))).toBe(false)
+    expect(has(list([]))).toBe(false)
+    expect(textOf(drawn(list([done])))).toContain('All of them are in the project.')
   })
   test('what a run suggested on a page that was there before is named, also when every page of the run is taken over (WLK-2)', () => {
     const RUN = '00000000-0000-4000-8000-0000000000d1'

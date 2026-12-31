@@ -190,7 +190,7 @@ with `invalid_input` when it proposes one.
   When the item's ticket in Jira sets its status, the box only follows: one that was changed here is put back.
 
 - Deleting a task line from the document leaves its item without a line. The item page says so, its title and
-  requirements can then be changed there, and it offers **Cancel item** or **Put back in tasks.md**, which writes a
+  requirements can then be changed there, and it offers **Cancel item** or **Put back in the tasks**, which writes a
   new line for it under its parent's line (or at the end of the plan) with its key. Undoing the deletion in the editor
   links the line again.
 - Canceling an item removes its line. When the line has sub-tasks with open items, the page asks first: **Cancel it
@@ -215,7 +215,9 @@ Below the specs, the same choice has the [features](features.md) that the produc
 feature in its [Context](#context), and **Rule** then says which of the feature's rules it is about: the item shows the words of that rule, and the
 rule's [connections](connections.md) show the item. (By the API: `contextDocumentId` beside `requirementIds` when an item is made.)
 Type, priority, assignee and what it is for are optional: the type is Bug for the feature of a bug fix and Feature
-otherwise, and without a purpose the item starts from the project's work item [template](templates.md). **Create item** opens its page.
+otherwise, and without a purpose the item starts from the project's work item [template](templates.md). A list under **Done when** (or **Acceptance
+criteria**) in that text becomes the item's own lines, which are checked one by one; with anything beside the list it stays in the text as it was
+written. **Create item** opens its page.
 
 The item page (`/o/<organisation>/specs/<project key>/items/<key>`) shows every field, sub-tasks, Waits for and Blocks,
 the description, the linked criteria, links, the discussion and the history. Viewers and Commenters read it;
@@ -342,7 +344,7 @@ then, so that nobody agrees to words that they did not read. It is for people wh
 
 A coding agent, an automation or a script with an API token changes work items without anybody's press. When it changed forty of them and the
 team wants yesterday back, one press does it: on the project's page **What happened**, the newest line of the program's work has **Take back**
-for everybody who may edit work items (**Who did it** narrows the page to a coding agent or a script).
+for everybody who may edit work items (**Who** narrows the page to a coding agent or a script).
 
 - **One piece of work** is what the same program changed for the same person until it paused for more than half an hour, a day before and after
   the line at most. It can be taken back for 30 days, up to 200 work items with each press.

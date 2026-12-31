@@ -11,7 +11,8 @@
       "webhook": [8,".StartRequest.Webhook"],
       "try_again": [9,".StartRequest.TryAgain"],
       "key": [10,"string"],
-      "connections": [11,"map string"]
+      "connections": [11,"map string"],
+      "class": [12,"string"]
     },
     "StartRequest.Webhook": {
       "address": [1,"string"],
@@ -30,7 +31,8 @@
       "run_id": [1,"string"],
       "is_new": [2,"bool"],
       "waits_for": [3,".LimitWait"],
-      "calls_webhook": [4,"bool"]
+      "calls_webhook": [4,"bool"],
+      "is_seen": [5,"bool"]
     },
     "LimitWait": {
       "for_what": [1,"string"],
@@ -110,7 +112,8 @@
       "name": [5,"string"],
       "key": [6,"string"],
       "since": [7,"string"],
-      "until": [8,"string"]
+      "until": [8,"string"],
+      "pages": [9,".Waiting.Pages"]
     },
     "Door": {
       "agent": [1,"string"],
@@ -393,7 +396,8 @@
       "type": [5,"string"],
       "file": [6,"string"],
       "received": [7,"int64"],
-      "data": [8,"bytes"]
+      "data": [8,"bytes"],
+      "class": [9,"string"]
     },
     "File": {
       "id": [1,"string"],
@@ -416,7 +420,9 @@
       "read": [18,".File.Read"],
       "recognised": [19,".File.Recognised"],
       "has_pictures": [20,"bool"],
-      "base": [21,".File.Base"]
+      "base": [21,".File.Base"],
+      "is_shut": [22,"bool"],
+      "linked": [23,".File.Linked"]
     },
     "FileMaker": {
       "agent": [1,"string"],
@@ -794,7 +800,8 @@
       "run": [54,".RunOfCase"],
       "you": [55,".Approval.You"],
       "names": [56,".Names"],
-      "account": [57,".Run.Connection"]
+      "account": [57,".Run.Connection"],
+      "is_theirs_alone": [58,"bool"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -855,7 +862,8 @@
       "who": [1,"string"],
       "about": [2,"string"],
       "before": [3,"string"],
-      "after": [4,"string"]
+      "after": [4,"string"],
+      "stands_for": [5,"string"]
     },
     "Approval.Shows.Version": {
       "version": [1,"string"],
@@ -1227,7 +1235,9 @@
       "tries": [7,".SearchRequest.Tries"],
       "as_whom": [8,"Value"],
       "where": [9,"list .Condition"],
-      "is_for_decision": [10,"bool"]
+      "is_for_decision": [10,"bool"],
+      "age": [11,".SearchRequest.Tries.Age"],
+      "age_as_read": [12,".SearchRequest.AgeAsRead"]
     },
     "SearchRequest.Tries": {
       "by": [1,"string"],
@@ -1240,7 +1250,8 @@
       "draft_usd": [8,"double"],
       "where": [9,"list .SearchRequest.Tries.Where"],
       "length": [10,"int64"],
-      "shared": [11,"int64"]
+      "shared": [11,"int64"],
+      "age": [12,".SearchRequest.Tries.Age"]
     },
     "SearchRequest.Tries.Where": {
       "field": [1,"string"],
@@ -1291,7 +1302,8 @@
       "likeness": [10,"double"],
       "also_in": [11,"list string"],
       "words": [12,"list string"],
-      "is_what": [13,"string"]
+      "is_what": [13,"string"],
+      "aged": [14,".FoundPart.Aged"]
     },
     "FoundPart.Document": {
       "name": [1,"string"],
@@ -1314,7 +1326,9 @@
       "versions": [6,"map int64"],
       "as_whom": [7,"Value"],
       "where": [8,"list .Condition"],
-      "is_for_decision": [9,"bool"]
+      "is_for_decision": [9,"bool"],
+      "age": [10,".SearchRequest.Tries.Age"],
+      "age_as_read": [11,".SearchRequest.AgeAsRead"]
     },
     "SearchGroupRequest.In": {
       "label": [1,"string"],
@@ -1369,7 +1383,8 @@
       "words": [12,"list string"],
       "is_what": [13,"string"],
       "base": [14,"string"],
-      "also_in_bases": [15,"list .GroupFound.Part.AlsoInBase"]
+      "also_in_bases": [15,"list .GroupFound.Part.AlsoInBase"],
+      "aged": [16,".FoundPart.Aged"]
     },
     "GroupFound.Part.AlsoInBase": {
       "base": [1,"string"],
@@ -1416,6 +1431,34 @@
       "name_title": [2,"string"],
       "key": [3,"string"],
       "title": [4,"string"]
+    },
+    "Waiting.Pages": {
+      "read": [1,"int64"],
+      "of": [2,"int64"]
+    },
+    "File.Linked": {
+      "place": [1,"string"],
+      "path": [2,"string"],
+      "stays": [3,"bool"]
+    },
+    "SearchRequest.Tries.Age": {
+      "days": [1,"int64"],
+      "floor": [2,"double"],
+      "day": [3,"string"],
+      "field": [4,"string"]
+    },
+    "SearchRequest.AgeAsRead": {
+      "counts": [1,"string"],
+      "half_after_days": [2,"int64"],
+      "never_below": [3,"double"],
+      "day": [4,"string"],
+      "field": [5,"string"]
+    },
+    "FoundPart.Aged": {
+      "fits": [1,"double"],
+      "weight": [2,"double"],
+      "day": [3,"string"],
+      "place": [4,"int64"]
     }
   },
   "calls": {

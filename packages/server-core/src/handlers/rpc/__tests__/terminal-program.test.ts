@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'bun:test'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import type { RpcServer } from '@nexgile/server-core/transport'
+import type { HandlerDeps } from '../../handler-deps'
+import { endRunsOfClient, registerTerminalProgramHandlers } from '../terminal-program'
+
+type Handler = (ctx: { clientId: string }, ...args: unknown[]) => Promise<unknown>
+
+function engine(more: Partial<HandlerDeps> = {}) {
+  const handlers = new Map<string, Handler>()
+  const stopped: string[] = []
+  const envs: Array<[string, unknown]> = []
+  const warned: string[] = []
+  const limits: Array<[string, number | null]> = []
+  registerTerminalProgramHandlers({ handle: (channel: string, handler: Handler) => handlers.set(channel, handler) } as unknown as RpcServer, {
+    sessionManager: {
+      setSessionShellEnv: (id: string, env: unknown) => { envs.push([id, env]); return id !== 'gone' },
+      setStepLimit: (id: string, steps: number | null) => { limits.push([id, steps]); return true },
+      cancelProcessing: async (id: string) => { stopped.push(id); if (id === 'stuck') throw new Error('no such chat') },
+    },
+    platform: { logger: { warn: (message: string) => warned.push(message) } },
+    ...more,
+  } as unknown as HandlerDeps)
+  const ask = (channel: string, client: string, ...args: unknown[]) => handlers.get(channel)!({ clientId: client }, ...args)
+  return { stopped, envs, warned, limits, shell: (client: string, ...args: unknown[]) => ask(RPC_CHANNELS.terminalProgram.SHELL, client, ...args), handOver: (...args: unknown[]) => ask(RPC_CHANNELS.terminalProgram.HAND_OVER, 'a', ...args) }
+}
+
+describe('what the program for the terminal asks of the engine (CLI-1)', () => {
+  it('stops a run with the client that started it, and no other chat', async () => {
+    const { shell, stopped } = engine()
+    expect(await shell('a', 'run-1', {}, { endsWithClient: true })).toBe(true)
+    expect(await shell('a', 'run-2', {}, { endsWithClient: true })).toBe(true)
+    expect(await shell('a', 'chat', {})).toBe(true)
+    expect(await shell('b', 'run-3', {}, { endsWithClient: true })).toBe(true)
+    endRunsOfClient('a')
+    expect(stopped).toEqual(['run-1', 'run-2'])
+    endRunsOfClient('a')
+    endRunsOfClient('nobody')
+    expect(stopped).toHaveLength(2)
+    endRunsOfClient('b')
+    expect(stopped).toEqual(['run-1', 'run-2', 'run-3'])
+  })
+
+  it('limits the steps of a run, and takes the limit away when the chat is opened again', async () => {
+    const { shell, limits } = engine()
+    await shell('a', 'run', {}, { endsWithClient: true, maxSteps: 3 })
+    await shell('a', 'gone', {}, { maxSteps: 3 })
+    await shell('b', 'run', {})
+    expect(limits).toEqual([['run', 3], ['run', null]])
+  })
+
+  it('stops the others too when one cannot be stopped, and remembers nothing of a chat that is not there', async () => {
+    const { shell, stopped, warned } = engine()
+    await shell('c', 'stuck', {}, { endsWithClient: true })
+    await shell('c', 'run', {}, { endsWithClient: true })
+    expect(await shell('c', 'gone', { PATH: '/x' }, { endsWithClient: true })).toBe(false)
+    endRunsOfClient('c')
+    await Promise.resolve()
+    expect(stopped).toEqual(['stuck', 'run'])
+    expect(warned.join()).toContain('Could not stop stuck')
+  })
+
+  it.each([
+    ['no chat', ['', {}]],
+    ['a number in the environment', ['chat', { PATH: 5 }]],
+    ['more variables than a system has', ['chat', Object.fromEntries(Array.from({ length: 10_001 }, (_, i) => [`V${i}`, '']))]],
+    ['a value that no system passes on', ['chat', { BIG: 'x'.repeat(262_145) }]],
+    ['a limit of no steps', ['chat', {}, { maxSteps: 0 }]],
+    ['an option that does not exist', ['chat', {}, { runsForever: true }]],
+  ])('refuses %s', async (_name, args) => {
+    const { shell, envs } = engine()
+    await expect(shell('d', ...args)).rejects.toThrow()
+    expect(envs).toEqual([])
+  })
+
+  it('makes room only where the engine is one that does, and stops only when it was told so', async () => {
+    await expect(engine().handOver(true)).rejects.toThrow('makes no room')
+    const asked: boolean[] = []
+    const { handOver } = engine({ handOver: async (isStopping) => { asked.push(isStopping); return { working: [] } } })
+    for (const value of [false, true, 'yes', undefined, 1]) await handOver(value)
+    expect(asked).toEqual([false, true, false, false, false])
+  })
+})

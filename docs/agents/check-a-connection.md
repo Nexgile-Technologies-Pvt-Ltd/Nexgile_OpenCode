@@ -21,7 +21,7 @@ With `--reads-only` it makes nothing. It looks at what the account has: a list g
 
 - **Take an account that is there for tests.** Most vendors give one for nothing: a sandbox, a developer edition, a free workspace. The check makes things, changes them and deletes them.
 - **It changes only what it has made itself.** Each thing is called "Nexgile check" and a number, such as `Nexgile check 480213 a task`. A change of something that has neither this name nor a number from this check is refused inside the program, before a request goes out.
-- **It begins only when you type the name of the account** that it has signed in to. Any other word ends it, and nothing was changed.
+- **It begins only when you type the name of the account** that it has signed in to. Any other word ends it, and nothing was changed. A system that knows no accounts, such as arXiv or Hacker News, is only read, so there it begins at once.
 
 ## What it asks
 
@@ -121,7 +121,7 @@ In DynamoDB, the policy of the login that reads has to name the tables of the ch
 | Neptune Database | index | a made-up copy | 31 December 2026 | 1.4.6.0 | 5 | 12 |
 | OpenSearch | index | the program itself | 31 December 2026 | 3.10.1 | 11 | 6 |
 | Pinecone | index | the program itself | 31 December 2026 | it has none | 11 | 6 |
-| PostgreSQL with pgvector | index | the program itself | 31 December 2026 | 1.0.0 | 11 | 6 |
+| PostgreSQL (pgvector) | index | the program itself | 31 December 2026 | 1.0.0 | 11 | 6 |
 | Qdrant | index | the program itself | 31 December 2026 | 1.21.0 | 11 | 6 |
 | RAG Engine | index | a made-up copy | 31 December 2026 | it has none | 8 | 9 |
 | SingleStore | index | the program itself | 31 December 2026 | 10.10.0 | 11 | 6 |
@@ -135,6 +135,7 @@ In DynamoDB, the policy of the login that reads has to name the tables of the ch
 | OpenAI and compatible services | model | a made-up copy | 31 December 2026 | made-up-1-20260930 | 8 | 3 |
 | Amazon Bedrock Guardrails | check of texts | a made-up copy | 31 December 2026 | 3 | 19 | 4 |
 | Azure AI Content Safety | check of texts | a made-up copy | 31 December 2026 | it has none | 19 | 4 |
+| Azure AI Language | check of texts | a made-up copy | 31 December 2026 | it has none | 18 | 5 |
 | Google Model Armor | check of texts | a made-up copy | 31 December 2026 | it has none | 19 | 4 |
 | NVIDIA NeMo Guardrails | check of texts | a made-up copy | 31 December 2026 | it has none | 19 | 4 |
 <!-- end of tried -->

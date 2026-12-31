@@ -50,7 +50,7 @@ function world(over: Partial<WorkerBrowser> & { api?: Record<string, () => Respo
     sleep: async () => undefined,
     maxActions: 2,
     mustShowEach: false,
-    words: WORDS,
+    words: async () => WORDS,
     ...rest,
   }
   const worker = createPushWorker(browser)

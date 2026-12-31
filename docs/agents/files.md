@@ -87,6 +87,10 @@ areas:
 
 What stands in the settings file is the most that a person can choose on the page. A change holds within five seconds for every file that comes from then on, needs no second administrator, and stands in the record of the area. Files that are here stay. A field of a form asks for less with [`max_bytes`](#a-field-for-a-file), and never gets more. An area that says nothing refuses 51 MB as it always did.
 
+A larger file is handed in [by a link](#a-link-to-a-larger-file).
+
+[Files of connected systems](#how-large-they-can-be) go up to 100 MB too, where the system takes that much.
+
 **What stays at 50 MB:** a file in an [answer to a question](approvals.md), and a file that the Runtime [makes itself](written-files.md). **What stays at 25 MB:** what comes in by a [chat program](conversations.md).
 
 ### What it takes to read one
@@ -104,15 +108,91 @@ The Runtime never has a large file in its memory. It lies in the object store in
 | ZIP | 100 MB | 40 PDFs | 277 MB | 8 s |
 | Email | 100 MB | a PDF as its attachment | 280 MB | 3 s |
 
-The program itself grows by less than 30 MB meanwhile. At most three such processes run at once, so [plan 1 GB for them](sizing.md) in an area with large files. An agent gets the text of a file in pieces and never the whole of it: for a table of a million rows it [asks for rows](#files-that-an-agent-opens).
+The page **Files** in the Console says the same under **Kinds and sizes**, with some room, and tests hold those numbers. The program itself grows by less than 30 MB meanwhile. At most three such processes run at once, so [plan 1 GB for them](sizing.md) in an area with large files. An agent gets the text of a file in pieces and never the whole of a large one, and hears what is missing. Of a table it gets the first 100,000 cells: for one with a million rows, let a step [take the rows that are needed](reshape-data.md#only-the-rows-that-are-needed), and give the agent these.
 
-**What a table cannot do.** A question to the rows of a file is answered from at most 200,000 rows, because all of them have to be compared. With more, it is refused with that reason: ask for rows by their numbers, or split the file.
+**What a table cannot do.** A question to the rows of a file is answered from at most 200,000 rows, because all of them have to be compared. With more, it is refused with that reason. In a workflow, a step can [take the rows that are needed](reshape-data.md#only-the-rows-that-are-needed) out of a table of any length.
 
 **In front of the Runtime.** The Console and the [four libraries](program-libraries.md#files) send a file in pieces of 1 MB, which every proxy lets through. Only a program that sends a whole file in one request, or [a start with its files](#a-start-with-its-files-in-one-request), needs [a proxy that takes that much](runtime.md#behind-a-proxy).
+
+## A link to a larger file
+
+Some files are larger than any area takes: a table of 3 GB, or a drawing that nobody wants to copy. Whoever hands in such a file says where it lies, in a system that the area knows. The file stays there. The Runtime reads the parts that it needs, and nobody has to copy the rest.
+
+### Say from where
+
+An administrator does it on the page **Files**, in the card **Larger files by a link**, or you write it into the settings file:
+
+```yaml
+areas:
+  engineering:
+    features: [files, connections] # "connections" is for the sign-in of AWS
+    connections:
+      plans-store: { kind: http, settings: { url: "https://plans.s3.eu-central-1.amazonaws.com", sign_in: { aws: { region: eu-central-1, service: s3, access: machine } } } }
+    linkPlaces:
+      plans: { title: "Store · Plans", connection: plans-store, below: "halls" }
+```
+
+| Part of a place | Meaning |
+| --- | --- |
+| `title` | What people call it. They choose it in a form, and read it wherever the file is named |
+| `connection` | A [connection](connections.md) of the area to one of the systems below. Its account reads the files. Where each person signs in, it is the account of the person who hands in the file, and events and programs cannot use the place |
+| `below` | The folder. No file outside of it is handed in. SharePoint, Google Drive and Box need it: the address that the browser shows when the folder is open. For a store that speaks HTTP it is the way from the address of the connection |
+| `looksItself` | The system looks for viruses itself. An area with [a program for viruses](#look-for-viruses) can look at no file that stays there, so it takes one only when an administrator says this |
+
+**Whoever may start a workflow here can let it read every file below this folder that the account may read.** So name a folder of which all of them may know everything. To lead a place to another folder or connection, or to believe a system that it looks for viruses, needs a second administrator; so does adding a place that says `looksItself`. A change holds within five seconds, and a run that has begun with a file cannot read it any more when its place is taken away. An area has 20 places at most.
+
+| System | Connection | How it is asked |
+| --- | --- | --- |
+| SharePoint, OneDrive | the app Microsoft 365, or [a source of documents](document-systems.md) | Microsoft Graph, with `cTag` as the version of the content |
+| Google Drive | the app Google Workspace, or a source of documents | Drive, with `headRevisionId`. A document of Google itself has no parts: hand in the file that it exports |
+| Box | the app Box | Its API, with the version of the file |
+| Amazon S3, and every server that gives parts | [`http`](http.md) | `HEAD` and `GET` with `Range`. The server has to say how large the file is and which version (`ETag` or `Last-Modified`), and to answer `Range` with 206 |
+
+### Hand one in
+
+In a form and in a conversation, **Hand in a link** stands beside the place where files are dropped, and opens by itself when a file is too large. A program does it in one request, and names the number in the input of a start as that of every other file:
+
+```sh
+FILE=$(curl -X POST "$RUNTIME/api/v1/areas/engineering/files/links" \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{ "place": "plans", "path": "Hall 2/measurements.csv" }' | jq -r .id)
+```
+
+`path` is the way to the file below the folder of the place, or its whole address. The [libraries for programs](program-libraries.md#files) have it as `linkFile`. An event names it in the place of the file:
+
+```json
+{ "measurements": { "link": { "place": "plans", "path": "Hall 2/measurements.csv" } } }
+```
+
+A file that is no larger than the area takes comes in as a copy, and is from then on as every other one: `linked.stays` is `false`. Only a larger one stays where it is. A field takes a link to any size when it takes the largest files there are (`max_bytes: 104857600`). With a smaller number, that number holds for a link too.
+
+| Answer | `reason` | Why |
+| --- | --- | --- |
+| 422 | `link_not_there` | Nothing lies there, or the account may not see it |
+| 422 | `link_not_below` | It lies outside of the folder of the place |
+| 422 | `link_not_a_file`, `link_not_one` | It is a folder, or more than one file has this name |
+| 422 | `link_not_allowed`, `link_no_sign_in`, `link_virus` | The system does not give it to this account, nobody is signed in, or the system has found a virus in it |
+| 422 | `link_only_whole`, `link_no_version` | The system gives no parts, or does not say which version it gives |
+| 422 | `link_not_looked_at` | It would stay there, and this area takes no file without a look for viruses |
+| 400 | `place_unknown` | The area has no place of this name |
+| 422 | `link_wrong_place` | The connection of the place leads nowhere |
+| 503 | `link_away` | The system gives no answer within 15 seconds, or a person holds the connection back. Ask again after `Retry-After` |
+
+The sender of an event with a refused link reads the same sentence, with the code `file_wrong`. While the system is away, the event is answered with 503 and `files_wait`.
+
+### What is read, and what is not
+
+- **An agent and a step read it as they read a file that is here**: a table row by row, a PDF page by page, one document out of an archive. At most 256 MB come over the line for one reading. What needs more is not read, and the case says so. A PDF has at most 2 GB. Of an email, a picture, JSON and the files of old Office programs, a program needs every byte at once, so such a file has at most 100 MB.
+- **It is the same file to the end.** Before the first part and after the last one, the system says which version it has. When somebody has changed the file meanwhile, nobody reads a mixture of two: the reading ends, and the case says that somebody has changed the file.
+- **While the system is away, the run waits** and goes on when it is back, as with every [system that gives no answer](runtime.md). It waits as well while a person [holds the connection back](stops.md).
+- **The bytes do not leave this way.** The Runtime does not send such a file to another system, puts it on no workbench and gives nobody its bytes. Each of them says where the file lies instead. A knowledge base takes no link.
+- **The record** has the place, the way, the version and the size of the file in `file.given`, and no digest, because nobody has read all of it. When files are deleted, what the Runtime knows of the way goes too; the file in the other system stays.
 
 ## In the Console
 
 The [form that starts a run](console.md#starts) has a place for each file: drop it there, choose it, or take a photo on a phone. The page sends it in pieces and goes on by itself after a break, and the run can be started when all files were looked into.
+
+**When the page is closed in the middle,** the browser asks first. What has arrived stays for a day. Somebody who opens the form again in the same tab, or loads the page again, and chooses the same file once more goes on behind that, and the row says so: "A part of it was here already. It went on at 94 MB." In another tab or browser the file begins anew. The tab remembers the name, the size and the time of the file and the number that the Runtime gave it, never what stands in it, and forgets them when it is closed.
 
 ## A start with its files in one request
 
@@ -144,6 +224,7 @@ An [event of another system](starts.md#an-event-of-another-system) can bring its
 | --- | --- |
 | `"https://…"`, or `{ "url", "name", "digest" }` | Fetches the file. Without a `name` it takes the one that the other system gives with it, or the end of the address |
 | `{ "base64", "name", "digest" }` | Takes the file as it stands there: 5 MB at most |
+| `{ "link": { "place", "path" } }` | Takes the file [by a link](#a-link-to-a-larger-file) in a system that the area knows |
 | `"file-…"` | Takes the file that the same access key has handed in before |
 
 With `digest`, the SHA-256 of the file, it is refused when something else arrives. One event brings 50 files at most.
@@ -271,7 +352,7 @@ An archive is refused as a whole, in under a second and without unpacking it, wh
 
 | What | Limit |
 | --- | --- |
-| All files in it together, unpacked | 500 MB. The archive says how large its files are, and a file that is larger than it says is damaged |
+| All files in it together, unpacked | 1 GB more than the archive itself has. The archive says how large its files are, and a file that is larger than it says is damaged |
 | Entries | 10,000 |
 | Archives in archives | 2 |
 | The way of a file | No `..`, and no beginning with `/` or with a drive such as `C:`. A second file with the same way gets a number |
@@ -377,6 +458,18 @@ areas:
 
 **How long it takes.** 3 to 6 seconds for an A4 page at 300 dots an inch on one processor. Two pages are read at the same time, each in a process of its own that has no secret, and ends after 90 seconds or 1 GB of memory. Such a page counts as not read, and the others go on. A page is read once: a second agent, a step that is tried again and a second copy of the Runtime get what was kept. So change `languages` before the papers come: a page that was read stays as it is.
 
+### A long scan
+
+Of each file 30 pages that are pictures are read, and in an area that [takes more than 50 MB for a file](#how-large-files-can-be) 500. The rest is named as not read, so the agent never takes the part for the whole.
+
+With five pages or more that nobody has read yet, the run does not hold a worker while they are read:
+
+1. The step says which pages it needs, and the run waits. It takes no memory meanwhile, and a stop, a new version or a restart of the Runtime does it no harm.
+2. Every copy of the Runtime reads pages of it, eight of one file before the next file has its turn. Each page is kept as soon as it is read, so after a crash only the pages go again that somebody had in hand.
+3. When all are read, the run goes on by itself. A stop of the area holds the reading too. When the run is ended, its other pages are left. When the time of the run is over before all pages are read, the run ends as overdue and says so.
+
+Whoever looks sees how far it is: the page of the run says "Reading "plans-hall-2.pdf"", "Page 212 of 640" and that the run waits, with a bar, and so does the answer in a [conversation](conversations.md). The lists of runs say the same in one line. For a program, `waitsFor` of `GET /runs/{run}` has an entry with `about: file` and `pages: { read, of }`, and an answer of a conversation has `reads`. Who may not see the values of the run sees the numbers without the name of the file.
+
 ### A person says what a word is
 
 **Where:** the page of a run has the tab **Files**, and the page of an approval the button **Look at the pages** at each file of the run that holds pages. The page of a question has it at each file that the text of the question names, so whoever is asked whether the numbers are right puts a wrong one right on the photo itself.
@@ -414,7 +507,7 @@ A stamp, a ticked box, a drawing or the form of a table says something that no t
 
 **What a black place does not cover.** The program covers words that it has recognised. A signature, a face, a logo or a note by hand beside the print is no word for it, so a model sees them. In an area in which nobody outside may see those, leave `toModels` off.
 
-**What it does not do.** Of one file, 30 such pages are read, and the agent hears which ones were left out. A TIFF that holds JPEG pictures is not opened, and neither is a picture with more than 80 million dots.
+**What it does not do.** Of one file, 30 such pages are read, or 500 in an area that takes large files ([a long scan](#a-long-scan)), and the agent hears which ones were left out. A TIFF that holds JPEG pictures is not opened, and neither is a picture with more than 80 million dots.
 
 ### Everything on a page
 
@@ -547,6 +640,28 @@ A read or an action can hand a file of the case to its system, and get files bac
 - **On the page of a run**, below its files, stands where they went: "Put into SharePoint, folder Claims/2026, at 09:12", with a way to the page over there. A person opens it with their own account.
 - **When something fails while a file is on its way,** the rules of every call hold, and no file is in the other system twice ([The same work is done once](gateway.md#the-same-work-is-done-once)). When the line breaks after 80 of 90 MB, a system that knows our key gets everything once more. With another one the Runtime looks whether the file is there, and the run ends when it is not. When the system says that a file is too large, nothing is sent again, and the run says what the system said. A [stop](stops.md) lets the file that is on its way arrive, and sends nothing new.
 - **A database of the Runtime that is away for a moment** ends no run. The time for which it holds a file up, 5 minutes at most, does not count as a part of the 30 seconds that a system has for a read, or of the 60 for an action.
+
+### How large they can be
+
+As much as [the area takes](#how-large-files-can-be): 50 MB as it comes, and up to 100 MB. A large file goes part by part in both directions, so it does not fill the memory of the Runtime. Some systems take less, and the step says so before anything leaves:
+
+| System | It comes from there | It goes there |
+| --- | --- | --- |
+| Box, Dropbox, Google Drive, OneDrive, SharePoint and the entries of its lists | 100 MB | 100 MB. Box gets one above 50 MB in parts, and nobody sees it there before the last one |
+| [SFTP, ServiceNow, SharePoint](file-places.md), and [your own API](http.md#files) | 100 MB | 100 MB |
+| Jira, Confluence | 100 MB | 100 MB, or what their administrators allow |
+| Asana, ClickUp, Trello, Linear | 100 MB | 100 MB, or what your plan with them allows. Linear gets none |
+| Notion | 100 MB | 20 MB |
+| GitHub: a file of a release, what a workflow has made | 100 MB | 100 MB, of a release only |
+| GitHub: a file of a branch | 50 MB | 50 MB for one commit |
+| Salesforce | 100 MB | 20 MB, because it wants the file as a text |
+| Slack, Contentful, a video for YouTube, a document for LinkedIn | - | 100 MB |
+| Mails of Microsoft 365 and Gmail, Docusign | What a mail or an envelope holds | 25 MB together |
+| Dynamics 365, SAP | 20 MB | 20 MB for Dynamics 365. SAP gets none |
+| [Tools of an MCP server](mcp.md#files-in-an-answer) | 50 MB, because it comes as a text | - |
+| [Chat programs](conversations.md) | 25 MB, or what the program gives | What the program takes |
+
+A document that Google makes out of its own ones (Word, Excel, PowerPoint, PDF) ends at 10 MB: Google sets that limit.
 
 ### Links to a file
 

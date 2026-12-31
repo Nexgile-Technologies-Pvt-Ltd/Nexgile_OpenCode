@@ -21,6 +21,7 @@
  */
 
 import { spawn } from 'node:child_process'
+import type { CheckAt } from '@nexgile/shared/threads/check-at'
 import type { LogReader } from '@nexgile/shared/threads/check-logs'
 import type { HostJob, JobLog, LogLines, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
 import { jobsOfChecks } from '@nexgile/shared/threads/host-jobs'
@@ -419,6 +420,20 @@ export class ThreadGitHub {
     return parseBaseFailures(branch, runs.stdout, statuses.stdout)
   }
 
+  /** AUT-7: one check of a commit, by its name, for a goal that is measured by it. `_branch`: where the commit is, for a host that asks. */
+  async checkAt(cwd: string, sha: string, name: string, _branch?: string): Promise<CheckAt> {
+    if (!SHA.test(sha)) throw new GitHubCliError(`"${sha}" is not a commit.`)
+    // gh reads the owner, the repository and the host from the folder's own remote
+    const api = (endpoint: string) => this.run(this.binary, ['api', `repos/{owner}/{repo}/commits/${sha}/${endpoint}`], { cwd, timeoutMs: VIEW_MS })
+    const runs = await api(`check-runs?per_page=100&filter=latest&check_name=${encodeURIComponent(name)}`)
+    if (runs.code !== 0) throw failure(runs, `Could not read the check "${name}"`)
+    const found = checkRunAt(runs.stdout, name)
+    if (found.state !== 'none') return found
+    const statuses = await api('status?per_page=100')
+    if (statuses.code !== 0) throw failure(statuses, `Could not read the check "${name}"`)
+    return statusAt(statuses.stdout, name)
+  }
+
   /** **Merge when ready**'s merge, at the head commit that was read. The branch is left on the remote. */
   async prMerge(cwd: string, pr: PrAddress, options: { method: ThreadMergeMethod; head: string }): Promise<void> {
     const target = prTarget(pr)
@@ -428,6 +443,36 @@ export class ThreadGitHub {
     const result = await this.run(this.binary, ['pr', 'merge', String(pr.number), '-R', target.repo, `--${options.method}`, '--match-head-commit', options.head], { cwd, timeoutMs: CREATE_MS })
     if (result.code !== 0) throw failure(result, `Pull request #${pr.number} was not merged`)
   }
+}
+
+const PASSED_CONCLUSIONS = new Set(['success', 'neutral'])
+const jsonOf = (text: string, name: string): Record<string, unknown> => {
+  try {
+    return JSON.parse(text) as Record<string, unknown>
+  } catch {
+    throw new GitHubCliError(`The check "${name}" could not be read.`)
+  }
+}
+
+/** One that failed measures nothing: a build that stops at once is not a fast one. */
+export function checkRunAt(json: string, name: string): CheckAt {
+  interface Run { name?: unknown; status?: unknown; conclusion?: unknown; started_at?: unknown; completed_at?: unknown; output?: { title?: unknown; summary?: unknown } | null }
+  const runs = ((jsonOf(json, name).check_runs ?? []) as Run[]).filter(run => run.name === name)
+  if (runs.length === 0) return { state: 'none' }
+  if (runs.some(run => run.status !== 'completed')) return { state: 'running' }
+  if (runs.some(run => !PASSED_CONCLUSIONS.has(String(run.conclusion)))) return { state: 'failed' }
+  const times = runs.map(run => [Date.parse(String(run.started_at)), Date.parse(String(run.completed_at))] as const)
+  const minutes = (Math.max(...times.map(([, end]) => end)) - Math.min(...times.map(([start]) => start))) / 60_000
+  const texts = runs.flatMap(run => [run.output?.title, run.output?.summary]).filter((one): one is string => typeof one === 'string' && !!one.trim())
+  return { state: 'done', ...(Number.isFinite(minutes) && minutes >= 0 ? { minutes } : {}), texts }
+}
+
+/** The same for a commit status, which knows no times: the newest of its name. */
+export function statusAt(json: string, name: string): CheckAt {
+  const status = ((jsonOf(json, name).statuses ?? []) as Array<{ context?: unknown; state?: unknown; description?: unknown }>).find(one => one.context === name)
+  if (!status) return { state: 'none' }
+  if (status.state !== 'success') return { state: status.state === 'pending' ? 'running' : 'failed' }
+  return { state: 'done', texts: typeof status.description === 'string' ? [status.description] : [] }
 }
 
 const BASE_FAILED_CONCLUSIONS = new Set(['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure'])

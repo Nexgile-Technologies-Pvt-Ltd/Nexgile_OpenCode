@@ -5,7 +5,7 @@
  * started unless the package says so with a reason.
  */
 export { MOST_ASKED_BACK, PostgresApprovals } from './approvals.ts'
-export { MOST_PICTURES, type PicturesOfCases, type ShownToModels, StoredCaseFiles } from './case-files.ts'
+export { MOST_PICTURES, MOST_PICTURES_OF_LARGE, type PicturesOfCases, type ShownToModels, StoredCaseFiles } from './case-files.ts'
 export { type CasePicturesOptions, StoredCasePictures } from './case-pictures.ts'
 export { FileLinks, type FileLinksOptions, type LinkedCall, MOST_OPENINGS } from './file-links.ts'
 export { type FilesToSendOptions, MOST_TO_LOOK_THROUGH, StoredFilesToSend } from './files-to-send.ts'
@@ -35,7 +35,7 @@ export { EFFECT_WORDS, filesShown, shownText, type AskedBack } from './shown.ts'
 export { type MayAnswer, mayAnswerNow, mayDecideNow, type Seen, SEES_VALUES, seesAll, sightOfApproval, sightOfQuestion } from './sight.ts'
 export { askedIn, tellRun } from './signals.ts'
 export { heldFor, type HeldAsked, STOPPED_WORKER, takeBack } from './taken-back.ts'
-export { PLAYED_WITH_NAME, type PlayedPerson, playedPerson, roleOfPlayed, TESTER_ROLE, TESTERS } from './testers.ts'
+export { PLAYED_WITH_NAME, type PlayedPerson, playedPerson, roleOfPlayed, TESTER_ROLE, TESTERS, VISITORS_ROLE } from './testers.ts'
 export { dueNow, nextStep, planAskedLate, planHandedOver, planOf, stepDue, stepsOf, type DueStep, type Plan } from './times.ts'
 export type { ApprovalSubject, SubjectPart } from './types.ts'
 export { mayDecide, namesOf, personIn, whoOf, type Asked, type MayDecide, type MayNot, type PersonNow } from './who.ts'

@@ -2,6 +2,8 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { codeToHtml, bundledLanguages, type BundledLanguage } from 'shiki'
 import { Check, Copy, Play } from 'lucide-react'
+import { readableCodeColors } from '../../lib/code-colors'
+import { codeSurfaces, useCodeLook } from '../../lib/code-surface'
 import { cn } from '../../lib/utils'
 import { TurnIconButton } from '../chat/turn/TurnIconButton'
 import { useShikiTheme } from '../../context/ShikiThemeContext'
@@ -79,6 +81,9 @@ export function CodeBlock({ code, language = 'text', className, mode = 'full', f
   // Get shiki theme from context (set by ShikiThemeProvider in the app).
   // This correctly handles edge cases like dark-only themes in light system mode.
   const contextShikiTheme = useShikiTheme()
+  // The code stands in a well of its own, or on whatever is behind it: its colours are made readable there
+  const rootRef = React.useRef<HTMLDivElement & HTMLPreElement>(null)
+  const look = useCodeLook()
 
   // Resolve language alias - keep as string to allow 'text' fallback
   const langLower = language.toLowerCase()
@@ -101,7 +106,11 @@ export function CodeBlock({ code, language = 'text', className, mode = 'full', f
         const isDark = document.documentElement.classList.contains('dark')
         theme = isDark ? 'github-dark' : 'github-light'
       }
-      const cacheKey = getCacheKey(code, resolvedLang, theme)
+      // Not before the next turn: when the theme was switched, the page has its new colours only then
+      await Promise.resolve()
+      if (cancelled) return
+      const surfaces = codeSurfaces([rootRef.current])
+      const cacheKey = getCacheKey(code, resolvedLang, `${theme} ${surfaces.join(' ')}`)
 
       const cached = highlightCache.get(cacheKey)
       if (cached) {
@@ -119,6 +128,7 @@ export function CodeBlock({ code, language = 'text', className, mode = 'full', f
         const html = await codeToHtml(code, {
           lang,
           theme,
+          colorReplacements: await readableCodeColors(theme, surfaces),
         })
 
         // Cache the result
@@ -147,7 +157,7 @@ export function CodeBlock({ code, language = 'text', className, mode = 'full', f
     return () => {
       cancelled = true
     }
-  }, [code, resolvedLang, forcedTheme, contextShikiTheme])
+  }, [code, resolvedLang, forcedTheme, contextShikiTheme, look])
 
   const handleCopy = React.useCallback(async () => {
     try {
@@ -179,7 +189,7 @@ export function CodeBlock({ code, language = 'text', className, mode = 'full', f
   if (mode === 'minimal') {
     if (isLoading || !highlighted) {
       return (
-        <pre className={cn('font-mono text-sm whitespace-pre-wrap', className)}>
+        <pre ref={rootRef} className={cn('font-mono text-sm whitespace-pre-wrap', className)}>
           <code>{code}</code>
         </pre>
       )
@@ -187,6 +197,7 @@ export function CodeBlock({ code, language = 'text', className, mode = 'full', f
 
     return (
       <div
+        ref={rootRef}
         className={cn('font-mono text-sm [&_pre]:!bg-transparent [&_pre]:!p-0 [&_pre]:whitespace-pre-wrap [&_pre]:break-all [&_code]:!bg-transparent', className)}
         dangerouslySetInnerHTML={{ __html: highlighted }}
       />
@@ -196,7 +207,7 @@ export function CodeBlock({ code, language = 'text', className, mode = 'full', f
   // Full mode: sunken well with a 32px header (language · Copy); long lines scroll inside the
   // well so a code block never widens the page (spec §7.4 code blocks)
   return (
-    <div className={cn('relative overflow-hidden rounded-md border border-subtle bg-sunken', className)}>
+    <div ref={rootRef} className={cn('relative overflow-hidden rounded-md border border-subtle bg-sunken', className)}>
       <div className="flex h-8 items-center gap-2 border-b border-subtle pl-3 pr-1 text-label-sm text-tertiary">
         <span className="min-w-0 truncate font-mono text-secondary">
           {resolvedLang !== 'text' ? resolvedLang : 'plain text'}

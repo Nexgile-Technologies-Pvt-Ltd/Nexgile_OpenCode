@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Drawing, KnowledgeFile, KnowledgeFolder, KnowledgeSource, KnowledgeTreeItem } from '@nexgile/platform-client'
 import type { TreeArrow } from '../../contents/spec-tree'
 import {
-  applyMove, arrowMove, canMove, drawingKey, DRAWINGS_KEY, dropMove, fileKey, flatRows, folderKey, groupKey, holdsOthers, knowledgeRows, levelKey, moveInto, needOf, ONLY_YOU, openAt, openedToAll, OURS, placeAt, placeHere, placeInTree, refOf, refusesIn, rulesOf, sourceKey,
+  applyMove, arrowMove, canMove, drawingKey, DRAWINGS_KEY, dropMove, fileKey, flatRows, folderKey, groupKey, holdsOthers, knowledgeRows, knowsSomething, levelKey, moveInto, needOf, ONLY_YOU, openAt, openedToAll, OURS, placeAt, placeHere, placeInTree, refOf, refusesIn, rulesOf, sourceKey,
   type KnowledgeRow, type MovePlan, type NewPlace, type TreeLevel, type TreeSource,
 } from '../tree-model'
 
@@ -472,5 +472,24 @@ describe('what only the person sees (KNW-3)', () => {
   test('has its row among its own in a list of files, too', () => {
     const [row, other] = flatRows(place, [theFile({ name: 'Idea', kind: 'note' }), theFile({ id: 'shared', private: undefined, name: 'Shared' })], false)
     expect([row!.key, other!.key]).toEqual([idea, fileKey(OURS, 'shared')])
+  })
+})
+
+describe('WLK-1: whether a project knows something that an agent can read', () => {
+  const read = { reading: 0, needs: { secret: 0, unread: 0, personal_data: 0, old: 0 } }
+  const top = (items: KnowledgeTreeItem[], of: string = OURS) => new Map([[levelKey(of, null), level(items)]])
+  test('one file that is read, or a folder that holds some, is enough', () => {
+    expect(knowsSomething({ levels, place: read })).toBe(true)
+    expect(knowsSomething({ levels: top([aFile('brief')]), place: read })).toBe(true)
+    expect(knowsSomething({ levels: top([aFolder('briefs', 1)]), place: read })).toBe(true)
+    expect(knowsSomething({ levels: top([aFile('rules', { connected: true })], 'sp'), place: read })).toBe(true)
+  })
+  test('nothing yet, an empty folder, a file that could not be read, and what only the person sees are not', () => {
+    for (const items of [[], [aFolder('empty', 0)], [aFile('locked', { status: 'failed' })]]) expect(knowsSomething({ levels: top(items), place: read })).toBe(false)
+    expect(knowsSomething({ levels: top([aFile('diary')], ONLY_YOU), place: read })).toBe(false)
+  })
+  test('while files are being read, and before the tree is here, nobody can tell', () => {
+    expect(knowsSomething({ levels: top([aFile('brief')]), place: { ...read, reading: 2 } })).toBe(false)
+    expect(knowsSomething({ levels: top([aFile('brief')]), place: null })).toBe(false)
   })
 })

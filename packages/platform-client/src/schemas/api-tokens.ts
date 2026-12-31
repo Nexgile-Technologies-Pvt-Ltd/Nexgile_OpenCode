@@ -16,13 +16,13 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { memberAllows, type MemberStanding, type OrgRole } from './roles.ts'
 
-export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'studio:read', 'studio:write', 'studio:release', 'security:read', 'security:write', 'directory:sync', 'machines:read', 'machines:write', 'wiki:read', 'data:read', 'roles:write', 'rules:write', 'pull_requests:read', 'threads:read', 'threads:write'] as const
+export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'studio:read', 'studio:write', 'studio:release', 'security:read', 'security:write', 'incidents:read', 'incidents:write', 'directory:sync', 'machines:read', 'machines:write', 'wiki:read', 'code_index:read', 'code_index:write', 'data:read', 'roles:write', 'rules:write', 'pull_requests:read', 'threads:read', 'threads:write', 'settings_general:read', 'settings_general:write', 'settings_people:read', 'settings_people:write', 'settings_git:read', 'settings_git:write', 'settings_secrets:read', 'settings_secrets:write', 'settings_network:read', 'settings_network:write', 'settings_tools:read', 'settings_tools:write', 'settings_budgets:read', 'settings_budgets:write', 'settings_rules:read', 'settings_rules:write', 'settings_workspaces:read', 'settings_workspaces:write', 'settings_protected:write'] as const
 export type ApiTokenScope = (typeof API_TOKEN_SCOPE_NAMES)[number]
 
 export interface ApiTokenScopeInfo {
   scope: ApiTokenScope
   /** Where the page groups it. */
-  area: 'organization' | 'members' | 'repositories' | 'workspaces' | 'audit' | 'usage' | 'specs' | 'studio' | 'machines'
+  area: 'organization' | 'members' | 'repositories' | 'workspaces' | 'audit' | 'usage' | 'specs' | 'studio' | 'machines' | 'settings'
   /** The en.json key of its one-line description. */
   descriptionKey: string
   /** The lowest role the scope is for (an editor's `members:write` token gets 403 on every members route). */
@@ -33,6 +33,8 @@ export interface ApiTokenScopeInfo {
   personalOnly?: true
   /** Made on a page of its own and never offered with the others: a token with it can end the membership of an owner. */
   madeElsewhere?: true
+  /** A token with it lasts at most so many days, and whoever asks for every scope does not get this one (CLI-10). */
+  mostDays?: number
 }
 
 export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
@@ -56,9 +58,12 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   { scope: 'studio:read', area: 'studio', descriptionKey: 'web.apiTokens.scopes.studioRead', minRole: 'viewer', personalOnly: true },
   { scope: 'studio:write', area: 'studio', descriptionKey: 'web.apiTokens.scopes.studioWrite', minRole: 'editor', opens: ['studio.project.create', 'studio.package.edit'], personalOnly: true },
   { scope: 'studio:release', area: 'studio', descriptionKey: 'web.apiTokens.scopes.studioRelease', minRole: 'editor', opens: ['studio.package.edit'], personalOnly: true },
-  // SCN-1: the security findings of the repositories that the token's person may open; a service token reads all of the organisation
+  // SCN-1: the security findings of the repositories that the token's person may open; a service token reads as its role does
   { scope: 'security:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.securityRead', minRole: 'viewer' },
   { scope: 'security:write', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.securityWrite', minRole: 'editor', opens: ['security.write'] },
+  // AUT-6: the incidents of the Specs projects that the token's person may read; a service token reads as its role does
+  { scope: 'incidents:read', area: 'specs', descriptionKey: 'web.apiTokens.scopes.incidentsRead', minRole: 'viewer' },
+  { scope: 'incidents:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.incidentsWrite', minRole: 'editor', opens: ['incidents.write'] },
   // the company's directory over SCIM (directory.ts): the owners make its token under Single sign-on
   { scope: 'directory:sync', area: 'members', descriptionKey: 'web.apiTokens.scopes.directorySync', minRole: 'admin', opens: ['directory.sync'], madeElsewhere: true },
   // MCH-9: the organisation's own machines (own-machines.ts). Not part of `workspaces:write`: whoever pairs a machine decides where code runs
@@ -66,6 +71,9 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   { scope: 'machines:write', area: 'machines', descriptionKey: 'web.apiTokens.scopes.machinesWrite', minRole: 'admin', opens: ['machine.read', 'machine.manage'] },
   // WIS-3: a scope of its own, because a wiki says what is in the code; `repos:read` gives the names of the repositories only
   { scope: 'wiki:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.wikiRead', minRole: 'viewer' },
+  // WIS-1: scopes of their own, because the search shows lines of the code; `repos:read` gives the names of the repositories only
+  { scope: 'code_index:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.codeIndexRead', minRole: 'viewer' },
+  { scope: 'code_index:write', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.codeIndexWrite', minRole: 'admin', opens: ['git.installation.manage'] },
   // WIS-4: what a chat can ask, and the record of the questions. No scope asks one: whoever asks is a person in front of their chat, or in the app
   { scope: 'data:read', area: 'organization', descriptionKey: 'web.apiTokens.scopes.dataRead', minRole: 'editor', opens: ['data.ask'] },
   // PRQ-4: a scope of its own, because a difference is code
@@ -78,7 +86,32 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   // administrator named for it. Not part of `workspaces:write`: whoever starts a thread spends money and writes code
   { scope: 'threads:read', area: 'workspaces', descriptionKey: 'web.apiTokens.scopes.threadsRead', minRole: 'viewer' },
   { scope: 'threads:write', area: 'workspaces', descriptionKey: 'web.apiTokens.scopes.threadsWrite', minRole: 'editor', opens: ['cowork.threads.start'] },
+  // CLI-10: the settings of the organisation (settings-api.ts), read and written apart, area by area. No older scope opens one of them, and what a person has to sign in again for has a scope of its own
+  { scope: 'settings_general:read', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsGeneralRead', minRole: 'viewer' },
+  { scope: 'settings_general:write', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsGeneralWrite', minRole: 'admin', opens: ['org.update'] },
+  { scope: 'settings_people:read', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsPeopleRead', minRole: 'admin', opens: ['member.invite', 'role.manage', 'guest.manage', 'studio.people.manage', 'org.sso.manage'] },
+  { scope: 'settings_people:write', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsPeopleWrite', minRole: 'admin', opens: ['member.invite', 'member.remove', 'member.role.update', 'role.manage', 'guest.manage', 'studio.people.manage', 'org.sso.manage'] },
+  { scope: 'settings_git:read', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsGitRead', minRole: 'viewer' },
+  { scope: 'settings_git:write', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsGitWrite', minRole: 'admin', opens: ['git.installation.manage', 'org.update', 'wiki.manage'] },
+  { scope: 'settings_secrets:read', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsSecretsRead', minRole: 'admin', opens: ['secret.org.read'] },
+  { scope: 'settings_secrets:write', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsSecretsWrite', minRole: 'admin', opens: ['secret.org.read', 'secret.org.manage'] },
+  { scope: 'settings_network:read', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsNetworkRead', minRole: 'admin', opens: ['org.update', 'org.addresses.manage'] },
+  { scope: 'settings_network:write', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsNetworkWrite', minRole: 'admin', opens: ['org.update', 'org.addresses.manage'] },
+  { scope: 'settings_tools:read', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsToolsRead', minRole: 'viewer' },
+  { scope: 'settings_tools:write', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsToolsWrite', minRole: 'admin', opens: ['org.update', 'secret.org.manage', 'billing.manage', 'skills.review', 'knowledge.connect', 'data.manage'] },
+  { scope: 'settings_budgets:read', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsBudgetsRead', minRole: 'admin', opens: ['org.update', 'usage.read'] },
+  { scope: 'settings_budgets:write', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsBudgetsWrite', minRole: 'admin', opens: ['org.update', 'usage.read', 'budget.manage'] },
+  { scope: 'settings_rules:read', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsRulesRead', minRole: 'viewer' },
+  { scope: 'settings_rules:write', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsRulesWrite', minRole: 'admin', opens: ['org.update', 'rules.manage', 'knowledge.connect', 'test_data.real', 'security.manage'] },
+  { scope: 'settings_workspaces:read', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsWorkspacesRead', minRole: 'viewer' },
+  { scope: 'settings_workspaces:write', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsWorkspacesWrite', minRole: 'admin', opens: ['environment.manage', 'machine.read', 'machine.manage', 'automations.pause', 'incidents.manage'] },
+  { scope: 'settings_protected:write', area: 'settings', descriptionKey: 'web.apiTokens.scopes.settingsProtectedWrite', minRole: 'admin', opens: ['org.addresses.manage', 'org.sso.manage', 'git.installation.manage', 'skills.review'], mostDays: 1 },
 ]
+
+/** What a program that asks for every scope gets: not what a token has for a day only. */
+export const EVERYDAY_TOKEN_SCOPES: readonly ApiTokenScope[] = API_TOKEN_SCOPES.filter((info) => info.mostDays === undefined).map((info) => info.scope)
+/** For how many days a token with these scopes may be made. */
+export const mostTokenDays = (scopes: readonly string[]): number => Math.min(API_TOKEN_EXPIRY_DAYS.max, ...API_TOKEN_SCOPES.flatMap((info) => (info.mostDays !== undefined && scopes.includes(info.scope) ? [info.mostDays] : [])))
 
 /** Whether a scope would open anything for them that it is for. A token never has more than its person (or, a service token, its role). */
 export const scopeFits = (info: Pick<ApiTokenScopeInfo, 'opens'>, who: MemberStanding): boolean => !info.opens || info.opens.some((action) => memberAllows(who, action))
@@ -130,11 +163,14 @@ export type ApiToken = z.infer<typeof ApiToken>
 
 export const ApiTokensPage = Page(ApiToken)
 
-export const CreatePersonalTokenBody = z.strictObject({ name: ApiTokenName, scopes: ApiTokenScopes, expiresInDays: ExpiresInDays })
+const lastsTooLong = { message: 'is too long for one of these scopes: settings_protected:write is for one day', path: ['expiresInDays'] }
+const lastsAsAllowed = (b: { scopes: readonly string[]; expiresInDays: number }): boolean => b.expiresInDays <= mostTokenDays(b.scopes)
+
+export const CreatePersonalTokenBody = z.strictObject({ name: ApiTokenName, scopes: ApiTokenScopes, expiresInDays: ExpiresInDays }).refine(lastsAsAllowed, lastsTooLong)
 export const CreateServiceTokenBody = z.strictObject({
   name: ApiTokenName,
   scopes: ApiTokenScopes.refine((scopes) => !API_TOKEN_SCOPES.some(({ scope, personalOnly }) => personalOnly && scopes.includes(scope)), { message: 'holds a scope that is only for the token of a person' }),
-  role: z.enum(API_TOKEN_ROLES), expiresInDays: ExpiresInDays })
+  role: z.enum(API_TOKEN_ROLES), expiresInDays: ExpiresInDays }).refine(lastsAsAllowed, lastsTooLong)
 
 /** The only answer that holds the token (`Cache-Control: no-store`). */
 export const CreatedApiToken = z.strictObject({ token: z.string().regex(/^ng[ps]_[A-Za-z0-9_-]{49}$/), apiToken: ApiToken })

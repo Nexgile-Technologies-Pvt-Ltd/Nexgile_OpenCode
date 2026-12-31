@@ -11,7 +11,6 @@ import { WORKFLOWS } from '../../__tests__/programs-world.ts'
 import { recordedRun } from '../../__tests__/recorded-run.ts'
 import { createInstallation, type TestInstallation, withFeatures } from '../../__tests__/test-program.ts'
 import { until } from '../../__tests__/test-runs.ts'
-import { decode, encode } from '../codec.ts'
 import { type Came, type Company, company, freePorts, grpcPart, type Json, type Port, TestClient } from './grpc-world.ts'
 
 setDefaultTimeout(60_000)
@@ -105,23 +104,7 @@ describe('without a sign-in', () => {
   })
 
   test('nobody hears what there is; with an access key and only where the settings allow it, a tool does', async () => {
-    const look = async (port: number, isPlain: boolean, who: TestCaller | null, version = 'v1'): Promise<unknown> => {
-      const client = clientOf(port, { isPlain })
-      const metadata = new grpc.Metadata()
-      if (who) metadata.set('authorization', who.headers.authorization!)
-      const same = (value: Buffer): Buffer => value
-      const open = client.line.makeBidiStreamRequest(`/grpc.reflection.${version}.ServerReflection/ServerReflectionInfo`, same, same, metadata, { deadline: Date.now() + 5_000 })
-      const { promise, resolve } = Promise.withResolvers<unknown>()
-      let services: unknown = null
-      open.on('data', (bytes: Buffer) => {
-        services = ((decode('grpc.reflection.v1.ServerReflectionResponse', bytes, { isRequest: false }) as Json).listServicesResponse.service as Json[]).map(({ name }) => name).sort()
-        open.end()
-      })
-      open.on('error', () => {})
-      open.on('status', ({ code }) => resolve(code === status.OK ? services : status[code]))
-      open.write(encode('grpc.reflection.v1.ServerReflectionRequest', { listServices: '*' }))
-      return await promise
-    }
+    const look = async (port: number, isPlain: boolean, who: TestCaller | null, version = 'v1') => await clientOf(port, { isPlain }).services({ who, version })
     expect(await look(ports!.port, false, shop)).toBe('UNIMPLEMENTED')
     expect(await look(others!.port, true, null)).toBe('UNAUTHENTICATED')
     expect(await look(others!.port, true, { id: '', headers: { authorization: 'Bearer nxr_wrong' } })).toBe('UNAUTHENTICATED')

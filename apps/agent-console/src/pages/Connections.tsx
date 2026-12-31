@@ -3,7 +3,7 @@
  * - All connections of the area, and `connections/all/<name>`: one of them, whatever its kind. `connections/new-connection` adds one (docs/agents/connections.md).
  *   `connections/all/<name>/questions`: what the tables of a database mean, and a place to ask it in plain language (docs/agents/questions.md#in-the-console).
  * - The catalogue of ready connections, in `connections?list=ready`, and `connections/ready/<system>`: all that one of them can do (docs/agents/ready-connections.md).
- *   `connections/together/<project>`: what several of them do together in a ready project of the app store.
+ *   `connections/together/<id>`: several of them on one page, such as those that work together in a ready project of the app store.
  * - The agents of other platforms, in `connections?list=agents`, `connections/new-a2a`: add one, and `connections/a2a/<name>`: one of them
  *   (docs/agents/other-agents.md).
  * - Where a start chooses one of several connections, in `connections?list=choices` (docs/agents/connection-choices.md).
@@ -50,7 +50,7 @@ export function Connections(props: ConsolePageProps) {
   const [hasAll, hasAgents, hasServers] = [isHere({ feature: 'connections' }, area), isHere({ feature: 'a2a' }, area), isHere({ feature: 'mcp' }, area)]
   const [part, name, tab = ''] = rest
   if (hasAll && part === 'ready' && name !== undefined) return <OpenPage key={name} page={SYSTEM} area={area} app={name} tab={tab} />
-  if (hasAll && part === 'together' && name !== undefined) return <OpenPage key={name} page={TOGETHER} area={area} project={name} />
+  if (hasAll && part === 'together' && name !== undefined) return <OpenPage key={name} page={TOGETHER} area={area} id={name} />
   if (hasAll && part !== undefined && NEW.includes(part)) return <OpenPage key={part} page={ADD} {...props} />
   if (hasAgents && (part === 'new-a2a' || (part === 'a2a' && name !== undefined))) return <OpenPage key={rest.join('/')} page={AGENTS} {...props} />
   const isOne = hasAll && part !== undefined && ONE.includes(part) && name !== undefined

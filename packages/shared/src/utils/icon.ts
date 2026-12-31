@@ -120,6 +120,9 @@ function getExtensionFromUrl(url: string): string | null {
   return null;
 }
 
+/** Somebody waits for what the icon belongs to. */
+const ICON_DOWNLOAD_MS = 10_000;
+
 /**
  * Download an icon from a URL and save it to a directory.
  * Returns the path to the downloaded icon, or null on failure.
@@ -142,6 +145,7 @@ export async function downloadIcon(
       headers: {
         'User-Agent': 'Craft-Agent/1.0',
       },
+      signal: AbortSignal.timeout(ICON_DOWNLOAD_MS),
     });
 
     if (!response.ok) {

@@ -22,11 +22,11 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useUnsentHold } from '../editor/unsent-hold'
 import { type SpecsClient, usePageIsAbout, useProjectEvents } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { designDocPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { ProjectDocScreen } from './ProjectDocScreen'
-import { docCalled, TAB_KIND, TAB_PATH, type NamedDoc, type ProjectDocTab } from './project-doc'
+import { docCalled, MOST_NAME, TAB_KIND, TAB_PATH, type NamedDoc, type ProjectDocTab } from './project-doc'
 import './product-document.css'
 // every tab, button and bar of a document
 import '../editor/document-parts'
@@ -84,9 +84,10 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
       try {
         // a system design document (the Design tab) and a skill (the Skills tab) are listed by their kind; the others are the default list
         const kind = TAB_KIND[tab]
-        const list = await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: kind === 'feature' || kind === 'system_design' ? { kind, retired: 'include' } : kind ? { kind } : {} })
+        const query = { ...(kind ? { kind } : {}), ...(kind === 'feature' || kind === 'system_design' ? { retired: 'include' as const } : {}), called: name, ...(shownId.current ? { shown: shownId.current } : {}) }
+        const { items } = name.length <= MOST_NAME ? await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query }) : { items: [] }
+        const found = projectDocOfName(items, name, shownId.current)
         if (mine !== round.current) return
-        const found = projectDocOfName(list.items, name, shownId.current)
         const place = !found && tab === 'design' && hasPlaces ? await placeCalled(client, { orgId: org.orgId, projectId: project.id, name }) : null
         if (mine !== round.current) return
         if (place && place.name !== name) return hold.leave('document', () => navigateShell(designDocPath(org.slug, project.key, place.name), { replace: true }))

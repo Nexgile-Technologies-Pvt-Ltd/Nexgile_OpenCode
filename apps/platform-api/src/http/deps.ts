@@ -1,6 +1,7 @@
 /**
  * Everything the HTTP layer depends on, passed in once so tests can swap any part (test/helpers/test-app.ts).
  */
+import { createHostedCodeSearch, type HostedCodeSearch } from '../code-index/hosted/search/index.ts'
 import { createJobQueue, useOwnRolesSwitch, type Db } from '@nexgile/db'
 import { SOURCE_CALLBACK_PATH, SYSTEM_CALLBACK_PATH } from '@nexgile/platform-client'
 import type { PlatformConfig } from '../config.ts'
@@ -12,6 +13,7 @@ import { notConnectedDb } from '../database.ts'
 import { FlagService } from '../flags/flags.ts'
 import { hostedModelGate } from '../modules/ai-settings/hosted-model.ts'
 import { dbFlagSource } from '../flags/store.ts'
+import { SHARED_CHATS_CHANNEL } from '../cowork/shares/store.ts'
 import { ThreadFollowers } from '../cowork/threads/api/follow.ts'
 import { Lifecycle } from '../lifecycle.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
@@ -54,6 +56,8 @@ import type { KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { embedderFor } from '../knowledge/embed/service.ts'
 import { transcriberFor, type KnowledgeTranscriber } from '../knowledge/recordings/transcriber.ts'
 import { developmentRules, FAKE_SERVICE_FILE_HOSTS } from '../knowledge/connections/development.ts'
+import { madeUpWebhooks } from '../incidents/development.ts'
+import type { FetchRules } from '../knowledge/connections/session.ts'
 import { AZURE_HOSTS } from '../modules/git/azure-devops/connection.ts'
 import type { ConnectionDeps } from '../knowledge/connections/service.ts'
 import { createRelayMetrics } from '../relay/metrics.ts'
@@ -119,6 +123,7 @@ import { createNotificationMetrics, type NotificationMetrics } from '../notifica
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
 import { olderFilesOff, withKnowledgeLimits } from '../knowledge/object-class.ts'
+import { MESSAGE_RULES_FLAG, useMessageRulesSwitch } from '../modules/message-rules/switch.ts'
 import { RULE_SETS_FLAG, useRuleSetsSwitch } from '../modules/rule-sets/switch.ts'
 import { useBudgets } from '../modules/usage/budget-gate.ts'
 import { BUDGETS_FLAG } from '../modules/usage/budgets.ts'
@@ -218,10 +223,14 @@ export interface AppDeps {
   objects: ObjectsService
   /** MCH-9: the machines that organisations connect themselves. */
   ownMachines: OwnMachineServices
+  /** WIS-1: questions to the code of an organisation without a workspace. */
+  hostedCode: HostedCodeSearch
   /** SRC-10: the relays in the customers' networks. */
   relays: RelayService
   /** DOR-2: the calls that wait for the next change of a thread. */
   threadFollowers: ThreadFollowers
+  /** The same for the pages of shared chats (SHW-4, cowork/shares/). */
+  sharedChatFollowers: ThreadFollowers
   /** Studio's requests that read whole packages wait here, so that they never hold every connection to the database (#1544). */
   packagePlaces: PackagePlaces
   /** STU-12: the Runtimes in the customers' networks that are connected with Studio. */
@@ -281,6 +290,8 @@ export interface AppDeps {
   knowledgeConnections: ConnectionDeps
   /** How Studio reads the file of a service at an address (CNX-12), beside the rules of `safeFetch`. Tests have a network of their own. */
   serviceFiles: ServiceFileRules
+  /** How the message about an incident reaches the address that a team gave (AUT-6), beside the rules of `safeFetch`. Tests have a network of their own. */
+  incidentWebhooks: FetchRules
   /**
    * Single sign-on (PLT-18): the DNS resolver of PLATFORM_SSO_DNS_RESOLVER that verifies domains (tests pass their
    * own), the `sso_*` metrics, and the organisation providers' clients and outbound rules (tests replace the latter).
@@ -353,6 +364,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })
   useOwnRolesSwitch((orgId) => flags.isEnabled(OWN_ROLES_FLAG, { orgId }))
   useRuleSetsSwitch((orgId) => flags.isEnabled(RULE_SETS_FLAG, { orgId }))
+  useMessageRulesSwitch((orgId) => flags.isEnabled(MESSAGE_RULES_FLAG, { orgId }))
   useAreasSwitch((orgId, userId) => flags.isEnabled('specs.areas', { orgId, userId }))
   usePassagesSwitch((orgId) => flags.isEnabled('specs.knowledge_passages', { orgId }))
   useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
@@ -614,6 +626,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   )
   const lifecycle = overrides.lifecycle ?? new Lifecycle()
   const threadFollowers = overrides.threadFollowers ?? new ThreadFollowers({ db, logger, isDraining: () => lifecycle.draining })
+  const sharedChatFollowers = overrides.sharedChatFollowers ?? new ThreadFollowers({ db, logger, isDraining: () => lifecycle.draining, channel: SHARED_CHATS_CHANNEL })
   const threadCopies = overrides.threadCopies ?? new ThreadCopies({ db, queue: runners.queue, runners, callRunner: runnerCalls.callRunner, logger, metrics, now })
   return {
     knowledgeConnectors,
@@ -695,9 +708,12 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     gitTokens,
     knowledgeConnections,
     serviceFiles: overrides.serviceFiles ?? (config.knowledge.connectionsFakeUrl ? developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: FAKE_SERVICE_FILE_HOSTS }]) : {}),
+    incidentWebhooks: overrides.incidentWebhooks ?? (config.chatProgramsFakeUrl ? madeUpWebhooks(config.chatProgramsFakeUrl) : {}),
     relays,
     threadFollowers,
+    sharedChatFollowers,
     ownMachines,
+    hostedCode: overrides.hostedCode ?? createHostedCodeSearch({ config, db, now, logger, metrics, objects, keys, flags, git }),
     packagePlaces,
     studioLink,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),

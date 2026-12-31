@@ -69,13 +69,15 @@ function loadedBy(page: string): Map<string, string | null> {
 
 const EDITOR = /^(@tiptap\/|prosemirror-|yjs$|y-)/
 const CHAT = /agent[\\/]chat[\\/]AskAgentPanel\.tsx$/
+/** What opens over or beside a page with a press, or is a page of its own: each is as much code as the page that names it. */
+const LATER = /[\\/]specs[\\/](connections[\\/]ConnectionsSheet|items[\\/]WorkItemContent|design-map[\\/]BoxSheet|pages[\\/]ProjectHomePage|releases[\\/]ReleasePage)\.tsx$|[\\/]settings[\\/]AiConnectionDialog\.tsx$/
 
-/** The ways from the page to the editor or to the chat; none is right. */
+/** The ways from the page to the editor, to the chat or to what opens later; none is right. */
 function waysToThem(page: string): string[] {
   const from = loadedBy(page)
   // a file or package that is not found any more would make every answer "none"
   expect(from.size).toBeGreaterThan(300)
-  return [...from.keys()].filter((file) => EDITOR.test(file) || CHAT.test(file)).slice(0, 3).map((file) => {
+  return [...from.keys()].filter((file) => EDITOR.test(file) || CHAT.test(file) || (LATER.test(file) && file !== join(WEB, page))).slice(0, 3).map((file) => {
     const way = []
     for (let at: string | null = file; at; at = from.get(at) ?? null) way.unshift(at.startsWith(ROOT) ? relative(ROOT, at) : at)
     return way.join(' > ')
@@ -97,16 +99,20 @@ describe('what a page of Specs loads first', () => {
     'specs/pages/ProjectSettingsPage.tsx',
     'specs/product-docs/ProductPage.tsx',
     'specs/features/FeaturesPage.tsx',
+    'specs/views/WorkItemsPage.tsx',
+    'specs/plan/EpicsPage.tsx',
+    'specs/design-map/MapPage.tsx',
     'specs/tests/TestCasesPage.tsx',
     'specs/tests/TestRunsPage.tsx',
     'specs/releases/ReleasesPage.tsx',
+    'specs/releases/ReleaseComparePage.tsx',
     'specs/results/ResultsPage.tsx',
     'specs/knowledge/KnowledgeScreen.tsx',
     'specs/skills/SkillsPage.tsx',
     'specs/automations/AutomationsPage.tsx',
     'specs/feedback/FeedbackInboxPage.tsx',
     'specs/search/SearchPage.tsx',
-  ])('%s: neither the text editor nor the agent\'s chat', (page) => {
+  ])('%s: neither the text editor nor the agent\'s chat, nor what opens with a press', (page) => {
     expect(waysToThem(page)).toEqual([])
   })
 })

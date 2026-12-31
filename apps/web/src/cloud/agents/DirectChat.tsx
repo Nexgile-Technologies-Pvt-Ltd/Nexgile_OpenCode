@@ -7,7 +7,10 @@ import { withoutEmptyFormLines } from '@/components/app-shell/input/PromptHintLi
 import type { RichTextInputHandle } from '@/components/ui/rich-text-input'
 import { NewChatEmptyState } from '@/components/app-shell/chat-display/TranscriptStates'
 import { NewChatSuggestions } from '@/components/app-shell/chat-display/NewChatSuggestions'
+import { MessageRuleBeforeSend } from '@/components/app-shell/input/structured/MessageRuleRequest'
 import { pickNewChatSuggestions, newChatSuggestionMessage } from '@/components/app-shell/chat-display/new-chat-suggestions'
+import { UnderRulesNote } from '@nexgile/ui/chat/under-rules-note'
+import { TextWithSigns } from '@nexgile/ui/hidden-sign'
 import { Notice } from '../../pages/page-parts'
 import { AnswerMarkdown } from '../../specs/agent/chat/AnswerMarkdown'
 import { platform } from '../../shell/platform'
@@ -18,7 +21,7 @@ import { orgDictation } from '../../dictation/host'
 import { settingsPath } from '../../settings/registry'
 import { workspacePath, usagePath } from './agents-model'
 import { addFiles } from './chat-files'
-import { allowAnswersInWorkspace, ANSWERS_IN_WORKSPACE, contextFor, mayAnswerInWorkspace, type Draft, type Turn } from './direct-chat'
+import { allowAnswersInWorkspace, ANSWERS_IN_WORKSPACE, contextFor, mayAnswerInWorkspace, ownWords, type Draft, type Turn } from './direct-chat'
 import { onHomeMessage, takeHomeMessage } from './direct-home'
 import { CHAT_START_TIMEOUT_MS, ChatProblem, StartClock } from './chat-start'
 import { defaultSettings, keepLimit } from './chat-settings'
@@ -41,7 +44,7 @@ const suggestions = pickNewChatSuggestions([])
 
 export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayConnect }: Props) {
   const { t } = useTranslation()
-  const { active, pending, error, draft, repository, lost, storageFailed, retryExecution, modelId, selection } = useSyncExternalStore(book.subscribe, book.snapshot)
+  const { active, pending, error, asks, draft, repository, lost, storageFailed, retryExecution, modelId, selection } = useSyncExternalStore(book.subscribe, book.snapshot)
   const store = workspacesStoreFor(orgId)
   const { items } = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const [settings, setSettings] = useState(defaultSettings)
@@ -115,8 +118,8 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
     if (pane && follow.current) pane.scrollTop = pane.scrollHeight
   }, [active, pending, last])
   useEffect(() => {
-    if (!busy && workspaceVisibility.isActive()) input.current?.focus()
-  }, [busy, active])
+    if (!busy && !asks && workspaceVisibility.isActive()) input.current?.focus()
+  }, [busy, active, asks])
   const edit = useCallback((text: string) => {
     const current = book.snapshot()
     if (current.selection === selection && !current.pending) book.edit({ ...current.draft, text })
@@ -143,12 +146,11 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
     const prior = contextFor(thread).slice(-4)
     void book.run(task, async (signal, onLine) => {
       const workspace = await workspaceFor(task, signal)
-      const context = prior.length ? '\n\nPrevious discussion for context only:\n' + JSON.stringify(prior).slice(-16000) : ''
       const controller = new AbortController()
       const clock = new StartClock(controller)
       return executeInChat({
         client: platform, orgId, slug, userId, workspaceId: workspace.id, repository: repository?.fullName,
-        text: task.text + context, files: task.files, costLimitUsd: settings.limitUsd,
+        text: task.text, before: prior.length ? JSON.stringify(prior).slice(-16000) : '', files: task.files, costLimitUsd: settings.limitUsd,
         signal: AbortSignal.any([signal, controller.signal]),
         onLine: line => {
           clock.onLine(line)
@@ -225,7 +227,8 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
         </div>}
         {(thread || pending) && <div className="home-chat-turn">
           {thread?.turns.map((turn, index) => <div key={index} className="flex min-w-0 flex-col gap-5">
-            <p className="home-chat-bubble" dir="auto">{turn.question.split('\n\nAttached document ')[0]}</p>
+            <p className="home-chat-bubble" dir="auto"><TextWithSigns text={ownWords(turn.question)} /></p>
+            {turn.underRules && <UnderRulesNote underRules={turn.underRules} className="-mt-3 self-end" />}
             {turn.answer && <div className="min-w-0 overflow-x-auto [overflow-wrap:anywhere]" data-direct-answer="">
               <AnswerMarkdown text={turn.answer} citations={[]} place={null} />
             </div>}
@@ -248,7 +251,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
             </button>}
           </div>)}
           {pending && <>
-            {!pending.session && (!pending.execution || pending.text !== offer?.question) && <p className="home-chat-bubble" dir="auto" data-direct-message="">{pending.text}</p>}
+            {!pending.session && (!pending.execution || pending.text !== offer?.question) && <p className="home-chat-bubble" dir="auto" data-direct-message=""><TextWithSigns text={pending.text} /></p>}
             {pending.line ? <MessageInLine orgId={orgId} line={pending.line} onOut={() => book.stop()} /> : pending.answer ? <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{pending.answer}</p> : (
               <p role="status" className="flex items-center gap-2 text-label text-secondary">
                 <LoaderCircle aria-hidden="true" className="size-4 text-accent motion-safe:animate-spin" />
@@ -298,14 +301,15 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
           <button type="button" onClick={() => book.letGo()} className="px-2 font-medium text-accent">{t('cloud.cowork.direct.withoutLost')}</button>
         </div>}
         {fileError && <p role="alert" className="chat-files-problem mb-2 text-label-sm text-destructive">{fileError}</p>}
+        {asks && !busy && <div className="mb-3" data-rule-asks=""><MessageRuleBeforeSend asked={{ of: asks.of, names: asks.rules }} onAnswer={({ goesOn }) => void book.answerRule(goesOn)} onCancel={() => { book.letRuleGo(); input.current?.focus() }} /></div>}
         {error && !error.silent && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-sunken px-3 py-2 text-label-sm">
-          <p role="alert">{t(error.key, error.values)}</p>
+          <p role="alert">{t(error.key, error.values)}{error.contact && ` ${t('chat.hidden.whomToAsk', { contact: error.contact })}`}</p>
           {error.usageLink && <a className="text-accent underline" href={usagePath(slug)}>{t('cloud.start.usage')}</a>}
           {invalidModel && mayConnect && (missing?.isFirst
             ? <button type="button" onClick={event => connectHere(event.currentTarget)} className="px-2 font-medium text-accent underline" data-no-model-connect="">{t('cloud.start.noModel.connect')}</button>
             : <ShellLink href={settingsPath(slug, 'ai')} className="text-accent underline">{t(error.key === 'cloud.cowork.direct.credentials' ? 'cloud.cowork.direct.settingsAI' : 'cloud.start.noModel.connect')}</ShellLink>)}
           {error.key === ANSWERS_IN_WORKSPACE ? <button type="button" onClick={() => run(draft)} className="px-2 font-medium text-accent">{t('cloud.cowork.direct.workspaceStart')}</button>
-            : draft.text.trim() && !invalidModel && <button type="button" onClick={() => retryExecution ? run(draft, offer?.question === draft.text ? offer : undefined) : void book.ask()} className="px-2 font-medium text-accent">{t('common.retry')}</button>}
+            : draft.text.trim() && !invalidModel && !error.isFinal && <button type="button" onClick={() => retryExecution ? run(draft, offer?.question === draft.text ? offer : undefined) : void book.ask()} className="px-2 font-medium text-accent">{t('common.retry')}</button>}
         </div>}
         {!busy && draft.files.map((file, i) => <button key={i} type="button" className="mb-2 me-2 inline-flex max-w-full items-center gap-2 rounded-lg bg-accent-tint px-3 py-1 text-label-sm"
           data-chat-file="" aria-label={t('cloud.start.files.remove', { name: file.name })}

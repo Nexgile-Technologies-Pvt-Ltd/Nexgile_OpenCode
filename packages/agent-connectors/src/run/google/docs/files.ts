@@ -2,7 +2,7 @@
 import { BadInput } from '../../../calls/fill.ts'
 import type { JsonObject } from '../../../json.ts'
 import { sent } from '../../asking.ts'
-import { isText } from '../../common.ts'
+import { inAnswer, isText } from '../../common.ts'
 import type { AppFunction, FunctionParts } from '../../index.ts'
 import { type DriveFile, EVERYWHERE, folderIn, KINDS, nameIn, nameIsFree } from '../drive.ts'
 import { copyWith, MARK } from '../templates.ts'
@@ -21,7 +21,7 @@ async function madeOnce(parts: FunctionParts, name: string, folder: string, make
       await nameIsFree(parts, name, folder)
       await writeDown({ begun: true })
     }
-    file = (await make({ name, parents: [folder], appProperties: { [MARK]: run.uuid! } })).id
+    file = inAnswer((await make({ name, parents: [folder], appProperties: { [MARK]: run.uuid! } })).id, 'the number of the document')
   }
   if (known?.file !== file) await writeDown({ file })
   return file

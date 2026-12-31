@@ -24,6 +24,9 @@ export const FLAG_KEYS = [
   'cloud.cowork.direct',
   'cloud.findings',
   'cloud.weakness_search',
+  'cloud.incident_agent',
+  // SCN-7: new code is compared with public code before a pull request
+  'cloud.public_code_check',
   'cloud.environments',
   // MCH-5: Docker and system packages in a workspace
   'cloud.containers',
@@ -39,6 +42,8 @@ export const FLAG_KEYS = [
   'cloud.terminal',
   'cloud.signin',
   'cloud.code_graph',
+  // WIS-1: the code index of the connected repositories on the platform
+  'cloud.platform_code_index',
   'cloud.code_history',
   'cloud.azure_devops',
   'cloud.bitbucket',
@@ -62,12 +67,26 @@ export const FLAG_KEYS = [
   'cloud.own_roles',
   // CTL-6: named sets of rules for repositories, groups, workspaces, automations and doors
   'cloud.rule_sets',
+  // CTL-13: what people write, files and results are checked before they go to a model
+  'cloud.message_rules',
+  // CLI-10: the settings of an organisation through the API
+  'cloud.settings_api',
+  // EVR-5: the app in other languages
+  'cloud.languages',
   // CTL-7: sources that each person signs in to with their own account
   'cloud.personal_sign_ins',
   'cloud.previews',
+  // SHW-4: one chat shared with people of the organisation, to read or to work in
+  'cloud.shared_chats',
   // SHW-6: an open build of VS Code in the browser, for each person of a workspace
   'cloud.web_editor',
+  // SHW-5: a page in the Browser panel changed by hand, for the agent to write into the code
+  'cloud.page_edits',
+  // SHW-7: suggestions while somebody types in the code editor
+  'cloud.code_completion',
   'cloud.handoff',
+  // SHW-3: a creation with an address that others open without a workspace
+  'cloud.published_creations',
   'cloud.private_network',
   // PRQ-4: the open pull requests, and a page that shows and explains one
   'cloud.pull_request_page',
@@ -76,6 +95,8 @@ export const FLAG_KEYS = [
   // WIS-4: databases and warehouses that a chat can ask
   'cloud.data_agent',
   'cloud.thread_machines',
+  // AUT-7: a workstream with a goal that is a number, and regular work on it
+  'cloud.workstream_goal',
   // CTL-4: the addresses from which an organisation is reached
   'cloud.ip_list',
   'specs.enabled',
@@ -304,8 +325,10 @@ export const FLAG_KEYS = [
   'cloud.desktop_workspaces',
   // DOR-1: threads of Cowork that are started from outside the app
   'cloud.start_outside',
+  'cloud.comment_commands',
   // MCH-7: a workspace's screen for programs that are no web page
   'cloud.desktop_screen',
+  'cloud.side_services',
   // STU-1: the Studio area and every route of it, off until the owner opens it
   'studio.enabled',
   'studio.given_projects',

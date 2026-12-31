@@ -1,11 +1,11 @@
 /** The words and the address of findings (EVA-7): a sentence for each state, reason, line and problem, the choices of a look, and what the address may say. */
 import { describe, expect, test } from 'bun:test'
-import { STUDIO_FINDING_KINDS, STUDIO_FINDING_STATES, STUDIO_SEVERITIES, type StudioAgentFinding, type StudioFindingEvent, type StudioWatch } from '@nexgile/platform-client'
+import { STUDIO_FINDING_KINDS, STUDIO_FINDING_STATES, STUDIO_SEVERITIES, type StudioAgentFinding, type StudioFindingEvent, type StudioWatch, type StudioWatchProblem } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { matchStudioRoute, studioAllFindingsPath, studioFindingPath, studioFindingsPath } from '../../paths'
 import { askedOf, askedPath, isAsked, queryOf } from '../address'
 import { daysBetween } from '../Where'
-import { agentName, amounts, becauseWords, dayWords, eventWords, factWords, isSoon, KINDS, MISSES, PROPOSE_FROM, rhythmKey, rhythms, rhythmWords, shareWords, SIGNS, STATES, WATCH_PROBLEMS } from '../words'
+import { agentName, amounts, becauseWords, dayWords, eventWords, factWords, isSoon, KINDS, MISSES, nextLookWords, PROPOSE_FROM, rhythmKey, rhythms, rhythmWords, shareWords, SIGNS, STATES, WATCH_PROBLEMS, watchProblemInShort } from '../words'
 
 const t = i18n.t.bind(i18n)
 setupI18n()
@@ -58,6 +58,8 @@ describe('the words', () => {
   test('what stands under the name', () => {
     expect(factWords(t, finding(), NOW)).toMatch(/^Refunds · kind “wrong value” · first on Jan \d, last on Jan 1\d, .+ · 31 of 412 runs \(7\.5%\)$/)
     expect(factWords(t, finding({ agent: null, agentTitle: null }), NOW)).toStartWith('Nobody knows which agent · ')
+    // "something else" says nothing beside its sentence
+    expect(factWords(t, finding({ kind: 'other' }), NOW)).toMatch(/^Refunds · first on /)
     expect(agentName(finding({ agentTitle: null }))).toBe('refunds')
     // nobody has told how many runs there were
     expect(shareWords(t, finding({ runs: 0, cases: 1 }))).toBe('1 case')
@@ -83,10 +85,13 @@ describe('the words', () => {
     [event('nothing_helped'), 'changes were tried, and none of them helped'],
     [event('needs'), 'something is missing that a text cannot repair'],
     [event('taken', { version: 4 }), 'Eddie Editor took the change over as version 4'],
+    [event('taken', { version: 4, branch: 'repair' }), 'Eddie Editor took the change over into the branch “repair” as its version 4'],
+    [event('arrived', { version: 1234, branch: 'repair' }), 'the branch “repair” came in with the change: version 1,234 has it'],
     [event('refused'), 'Eddie Editor said no to the change'],
-    [event('back', { back: 'release', release: '1.9.0', cases: 1 }), 'back again: release 1.9.0 has the repair and does it too, 1 case'],
-    [event('back', { back: 'time', cases: 2 }), 'back again: it happened after the repair, 2 cases'],
-    [event('back', { back: 'grew', cases: 30 }), 'back again: it is more or worse than it was then, 30 cases'],
+    [event('back', { back: 'release', release: '1.9.0', cases: 1 }), 'back again: release 1.9.0 has the repair and does it too, 1 case in all'],
+    [event('back', { back: 'taken_back', release: '1.8.0', cases: 12 }), 'back again: the release with the repair was taken back, and 1.8.0 does it still, 12 cases in all'],
+    [event('back', { back: 'time', cases: 2 }), 'back again: it happened after the repair, 2 cases in all'],
+    [event('back', { back: 'grew', cases: 30 }), 'back again: it is more or worse than it was then, 30 cases in all'],
     [event('joined', { name: 'The whole sum' }), '“The whole sum” turned out to be the same'],
   ] as const)('a line of the history: %#', (one, words) => {
     if (words instanceof RegExp) expect(eventWords(t, one)).toMatch(words)
@@ -115,6 +120,19 @@ describe('the look at an agent', () => {
     expect(watch({ nextAt: null })).toBe(false)
     expect(watch({ isOn: false })).toBe(false)
     expect(watch({ isOn: false, isLooking: true })).toBe(true)
+  })
+  test('the next look has a time as long as that is to come, then begins now, and says nothing when something keeps it from it', () => {
+    const next = (over: Partial<StudioWatch>) => nextLookWords(t, { isOn: true, isLooking: false, nextAt: '2027-01-12T11:59:00.000Z', problem: null, timeZone: 'Europe/Berlin', ...over }, NOW)
+    expect(next({ nextAt: '2027-01-13T05:00:00.000Z' })).toMatch(/^Next look: Jan 13.*Its days begin by the clock of /)
+    expect(next({ nextAt: '2027-01-13T05:00:00.000Z', problem: 'failed' })).toMatch(/^Next look: Jan 13/)
+    expect(next({})).toBe('The next look begins within a minute.')
+    for (const over of [{ problem: 'silent' as const }, { isLooking: true }, { isOn: false }, { nextAt: null }]) expect(next(over)).toBeNull()
+  })
+  test('in the table a look that came to nothing is one thing, and none that begins another', () => {
+    const short = (...problems: StudioWatchProblem[]) => [...new Set(problems.map((problem) => t(watchProblemInShort(problem))))]
+    expect(short('failed', 'no_model', 'not_taken')).toEqual(['the last look failed'])
+    expect(short('money')).toEqual(['the money of the month is used up'])
+    expect(short('silent', 'not_connected', 'not_allowed', 'no_package', 'too_old', 'too_many')).toEqual(['no look at the moment'])
   })
 })
 

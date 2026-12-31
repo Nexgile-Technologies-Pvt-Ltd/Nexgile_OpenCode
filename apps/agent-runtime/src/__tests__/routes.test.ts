@@ -76,7 +76,7 @@ describe('the description of the API', () => {
     expect(door.responses['429'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/RpcError' })
     expect(create.responses['401'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/Error' })
     expect(api.components.schemas.RpcError).toMatchObject({ required: ['jsonrpc', 'id', 'error'], properties: { error: { required: ['code', 'message', 'data'], properties: { data: { required: ['code', 'requestId'] } } } } })
-    expect(ROUTES.filter(({ errorsAs }) => errorsAs !== undefined).map(({ id }) => id)).toEqual(['a2a.call', 'door.mcp', 'ready_tool.workflow', 'ready_tool.agent'])
+    expect(ROUTES.filter(({ errorsAs }) => errorsAs !== undefined).map(({ id }) => id)).toEqual(['a2a.call', 'a2a_visitors.call', 'door.mcp', 'ready_tool.workflow', 'ready_tool.agent'])
   })
 
   test('an example is one that the route would take and give, and every route of a conversation has one', () => {

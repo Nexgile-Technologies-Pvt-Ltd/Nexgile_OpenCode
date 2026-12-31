@@ -293,6 +293,10 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.browserPane.PICK_ELEMENT,
   RPC_CHANNELS.browserPane.CANCEL_PICK,
   RPC_CHANNELS.browserPane.ELEMENT_AT,
+  RPC_CHANNELS.browserPane.LOOK_AT_ELEMENT,
+  RPC_CHANNELS.browserPane.PAGE_EDITS,
+  RPC_CHANNELS.browserPane.EDIT_PAGE,
+  RPC_CHANNELS.browserPane.EDIT_PICTURES,
   RPC_CHANNELS.browserPane.CAPTURE_FOR_ANNOTATE,
   RPC_CHANNELS.browserPane.LIST,
   RPC_CHANNELS.browserPane.NAVIGATE,
@@ -343,6 +347,11 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.containers.REMOVE_PACKAGES,
   RPC_CHANNELS.containers.RESET_PACKAGES,
   RPC_CHANNELS.containers.STATE_CHANGED,
+  RPC_CHANNELS.sideServices.STATE,
+  RPC_CHANNELS.sideServices.SET,
+  RPC_CHANNELS.sideServices.EMPTY,
+  RPC_CHANNELS.sideServices.LOG,
+  RPC_CHANNELS.sideServices.STATE_CHANGED,
 
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
@@ -495,6 +504,17 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatToCloud.GO_ON,
   RPC_CHANNELS.chatToCloud.STOP,
   RPC_CHANNELS.chatToCloud.CHANGED,
+
+  // allWork — the list of all work: this computer's chats and threads, and this computer's Nexgile Cloud account (CLI-8)
+  RPC_CHANNELS.allWork.LIST,
+  RPC_CHANNELS.allWork.FIND,
+  RPC_CHANNELS.allWork.REPLY,
+  RPC_CHANNELS.allWork.AGAIN,
+  RPC_CHANNELS.allWork.CHANGED,
+
+  // terminalProgram — the program for the terminal at the engine of this computer (CLI-1)
+  RPC_CHANNELS.terminalProgram.SHELL,
+  RPC_CHANNELS.terminalProgram.HAND_OVER,
 
   // chatToComputer — a chat of a cloud workspace comes into a folder of this computer, with this computer's Nexgile Cloud account (CLI-6)
   RPC_CHANNELS.chatToComputer.GET_OVERVIEW,
@@ -691,6 +711,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.settings.SET_SUBAGENT_MODEL,
   RPC_CHANNELS.settings.GET_HOOK_MODEL,
   RPC_CHANNELS.settings.SET_HOOK_MODEL,
+  RPC_CHANNELS.settings.GET_CODE_COMPLETION,
+  RPC_CHANNELS.settings.SET_CODE_COMPLETION,
   RPC_CHANNELS.settings.GET_INTENT_DETECTION,
   RPC_CHANNELS.settings.SET_INTENT_DETECTION,
   RPC_CHANNELS.settings.GET_DELEGATION_AUTO_APPROVALS,
@@ -1048,6 +1070,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
   RPC_CHANNELS.threads.SET_THREAD_MACHINE,
   RPC_CHANNELS.threads.ANSWER_MEMORY_NOTE,
+  RPC_CHANNELS.threads.GET_GOAL,
+  RPC_CHANNELS.threads.SET_GOAL,
+  RPC_CHANNELS.threads.ACT_ON_GOAL,
+  RPC_CHANNELS.threads.TRY_GOAL,
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
   RPC_CHANNELS.threads.REMEMBER_INSIGHTS,
@@ -1181,6 +1207,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codebaseIndex.REFRESH,
   RPC_CHANNELS.codebaseIndex.SEARCH,
   RPC_CHANNELS.codebaseIndex.API_CALLS,
+  RPC_CHANNELS.codebaseIndex.PACK,
+  RPC_CHANNELS.codebaseIndex.PACK_READ,
   // codeGraph — DBR-4: what uses a piece of code or data; IMP-1: what a change reaches; DBR-2: tables that look like settings; on the cloud runner, for the same service
   RPC_CHANNELS.codeGraph.USES,
   RPC_CHANNELS.codeGraph.REACH,
@@ -1235,6 +1263,19 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatMoves.GIVE,
   RPC_CHANNELS.chatMoves.GONE,
 
+  // publications — SHW-3: the page of a creation that a person publishes, on the cloud runner, for platform-api's publications service
+  RPC_CHANNELS.publications.MAKE,
+  RPC_CHANNELS.publications.PIECE,
+
+  // allWork — CLI-8: a person's answer from the list of all work, on the cloud runner, for platform-api's all-work service
+  RPC_CHANNELS.allWork.ANSWER,
+
+  // sharedChats — SHW-4: a chat that is shared alone, on the cloud runner, for platform-api's shared-chats service
+  RPC_CHANNELS.sharedChats.FOLLOW,
+  RPC_CHANNELS.sharedChats.LOOK,
+  RPC_CHANNELS.sharedChats.SAY,
+  RPC_CHANNELS.sharedChats.ANSWER,
+
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live
   RPC_CHANNELS.workbench.READ_TEXT_FILE,
@@ -1247,6 +1288,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.workbench.FOLDERS_CHANGED,
   RPC_CHANNELS.workbench.LIST_FILES,
   RPC_CHANNELS.workbench.SEARCH_TEXT,
+  RPC_CHANNELS.workbench.COMPLETE_CODE,
   RPC_CHANNELS.workbench.REPLACE_TEXT,
   RPC_CHANNELS.git.GET_BRANCH,
   RPC_CHANNELS.git.LIST_REPOS,

@@ -4,8 +4,8 @@
  * servers outside have here, without what nobody reads: the names and addresses of people, the messages of commits, addresses.
  *
  * - **GitLab**: the fields of `Push Hook`, `Tag Push Hook` and `Merge Request Hook` that this service reads (`gitlabContent`), so that
- *   `gitlabPush` makes the common shape of a push (`modules/git/push.ts`) of it as of the whole message. Of a comment (`Note Hook`) only one
- *   that begins with `/nexgile`, and only that line (PRQ-3).
+ *   `gitlabPush` makes the common shape of a push (`modules/git/push.ts`) of it as of the whole message. Of a comment (`Note Hook`) that
+ *   begins with `/nexgile` only that line (PRQ-3); of any other, and of pipelines, releases, deployments and issues, only that there is one (AUT-3).
  * - **Bitbucket Data Center**: a `HostEvent` (`modules/git/ref-updates.ts`), which is all that is kept of one anyway.
  *
  * Pure, and used in both programs.
@@ -15,7 +15,9 @@ import { BITBUCKET_PUSH_EVENTS, BITBUCKET_SERVER_EVENTS, bitbucketEventOf } from
 import { askingNoteOf, GITLAB_NOTE_EVENT } from '../modules/git/gitlab-note.ts'
 import { objectOf, textOf, type Obj } from '../modules/git/ref-updates.ts'
 
-export const GITLAB_EVENTS = ['Push Hook', 'Tag Push Hook', 'Merge Request Hook', GITLAB_NOTE_EVENT] as const
+/** AUT-3: passed on as a sign that something is there to look at, without what it says. */
+const GITLAB_SIGNS = ['Pipeline Hook', 'Release Hook', 'Deployment Hook', 'Issue Hook', 'Work Item Hook'] as const
+export const GITLAB_EVENTS = ['Push Hook', 'Tag Push Hook', 'Merge Request Hook', GITLAB_NOTE_EVENT, ...GITLAB_SIGNS] as const
 
 /** What an event is about, and what is passed on of it. */
 export interface PassedEvent {
@@ -58,19 +60,23 @@ function picked(value: unknown, shape: true | Shape | readonly [Shape]): unknown
 }
 
 export const gitlabContent = (body: Obj): Obj => picked(body, GITLAB_FIELDS) as Obj
+/** Of a sign: which repository, and whether a pipeline or a deployment is over. */
+const SIGN_FIELDS: Shape = { object_kind: true, project: { id: true, default_branch: true }, status: true, object_attributes: { status: true } }
+const signContent = (body: Obj): Obj => picked(body, SIGN_FIELDS) as Obj
+const isSign = (event: string): boolean => (GITLAB_SIGNS as readonly string[]).includes(event)
 
 /** GitLab's event; null for one that nobody reads. */
 export function gitlabPassed(event: string, body: Obj): PassedEvent | null {
   const repository = textOf(objectOf(body.project)?.path_with_namespace)
   if (!(GITLAB_EVENTS as readonly string[]).includes(event) || !repository) return null
-  const content = event === GITLAB_NOTE_EVENT ? noteContent(body) : gitlabContent(body)
-  return content && { event, repository, content }
+  return { event, repository, content: event === GITLAB_NOTE_EVENT ? noteContent(body) : isSign(event) ? signContent(body) : gitlabContent(body) }
 }
 
-/** A comment is passed on only when it asks something of us, and of its text only the line that does. */
-function noteContent(body: Obj): Obj | null {
+/** Of a comment only the line that asks something of us; of one that does not, that there is one. */
+function noteContent(body: Obj): Obj {
   const asking = askingNoteOf(GITLAB_NOTE_EVENT, body)
-  return asking && { project: gitlabContent(body).project, object_attributes: { id: asking.id, note: asking.asks, noteable_type: 'MergeRequest' }, merge_request: { iid: asking.mergeRequest } }
+  if (!asking) return { project: gitlabContent(body).project }
+  return { project: gitlabContent(body).project, object_attributes: { id: asking.id, note: asking.asks, noteable_type: 'MergeRequest', ...(asking.edited ? { action: 'update' } : {}) }, merge_request: { iid: asking.mergeRequest } }
 }
 
 /** Bitbucket Data Center's event; null for one that nobody reads. */
@@ -101,7 +107,13 @@ const HostEventContent = z.strictObject({
 
 /** What came from a relay, as platform-api keeps it; null: it is not of this shape. A relay runs at a customer's, so it is read as strictly as a webhook. */
 export function contentFromRelay(kind: 'gitlab' | 'bitbucket', event: string, content: Obj): Obj | null {
-  if (kind === 'gitlab') return event === GITLAB_NOTE_EVENT ? noteContent(content) : (GITLAB_EVENTS as readonly string[]).includes(event) ? gitlabContent(content) : null
+  if (kind === 'gitlab') {
+    if (!(GITLAB_EVENTS as readonly string[]).includes(event)) return null
+    if (event !== GITLAB_NOTE_EVENT && !isSign(event)) return gitlabContent(content)
+    // a sign without the number of its project is about nothing
+    const sign = isSign(event) ? signContent(content) : noteContent(content)
+    return typeof objectOf(sign.project)?.id === 'number' ? sign : null
+  }
   if (!(BITBUCKET_SERVER_EVENTS as readonly string[]).includes(event)) return null
   const read = HostEventContent.safeParse(content)
   return read.success && Boolean(read.data.refs?.length) !== Boolean(read.data.pullRequest) ? (read.data as unknown as Obj) : null

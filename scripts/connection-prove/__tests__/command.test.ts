@@ -67,6 +67,13 @@ describe('it begins', () => {
     expect(one.read()).toContain(words)
     expect(way.count).toBe(0)
   })
+  test('a system that knows no accounts is asked at once: nobody has to say whose it is, and nothing is made there', async () => {
+    const one = its.start(['hacker-news', ...toCopy()])
+    expect(await one.ended).toBe(0)
+    expect(one.read()).toContain('Hacker News knows no accounts, and the check only reads there.')
+    expect(one.read()).toContain('It made nothing.')
+    expect(one.read()).not.toMatch(/type its name|makes things in it/)
+  }, 60_000)
   test('it begins only with the name of the account, typed by somebody', async () => {
     const before = JSON.stringify(apps.state('todoist'))
     const one = todoist()

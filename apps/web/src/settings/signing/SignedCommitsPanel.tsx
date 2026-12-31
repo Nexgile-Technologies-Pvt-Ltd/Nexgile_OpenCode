@@ -193,7 +193,7 @@ export function SignedCommitsView({ signing, canEdit, said, problem, onOpen }: S
         id={`${id}-title`}
         icon={BadgeCheck}
         title={t('web.settings.git.signing.title')}
-        subtitle={key ? <p data-signing-made=""><MadeLine signingKey={key} /></p> : <p>{t('web.settings.git.signing.help')}</p>}
+        subtitle={key ? <p className="wrap-anywhere" data-signing-made=""><MadeLine signingKey={key} /></p> : <p>{t('web.settings.git.signing.help')}</p>}
         toolbar={mark ? <Pill tone={mark.tone} data-signing-mark={mark.tone}>{mark.text}</Pill> : undefined}
         accent
       >

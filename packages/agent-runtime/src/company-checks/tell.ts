@@ -24,7 +24,9 @@ const WHY: Readonly<Record<string, string>> = {
 /** Of the service of a cloud, where the same status has another reason. */
 const WHY_CLOUD: Readonly<Record<string, string>> = {
   too_large: 'What it had to look at has more than a million characters, and so much is not sent.',
+  not_allowed: 'Nothing was sent to it.',
   partial: 'It did not look at everything, and says so.',
+  half: 'It answered for a part of the text and failed with the rest, twice.',
   no_access: 'The Runtime has no access to it.',
   http_400: 'It refused the request with 400: look at its version, its lists and its names in the settings.',
   http_401: 'It refused the request with 401: it does not know the key or the identity of the Runtime.',

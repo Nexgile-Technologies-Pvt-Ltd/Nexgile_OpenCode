@@ -39,7 +39,7 @@ export const signingRefusal = (reason: keyof typeof SAID): SigningRefusal => new
 
 export interface SigningConnection {
   /** Null: nothing is known, as the platform never answered. */
-  of(personId: string | null): Promise<RunnerCommitSigning | null>
+  of(personId: string | null, keptMs?: number): Promise<RunnerCommitSigning | null>
   forget(personId: string | null): void
   /** Throws a `SigningRefusal`. */
   sign(commit: RunnerSignRequest): Promise<string>

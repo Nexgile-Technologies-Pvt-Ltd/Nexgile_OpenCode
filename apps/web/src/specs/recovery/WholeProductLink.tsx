@@ -6,7 +6,6 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { useSetFlag } from '../../shell/flags'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { recoveryPath } from '../paths'
@@ -45,12 +44,10 @@ export function useWholeWay(client: SpecsClient, { orgId, projectId }: { orgId: 
   return isAsked ? found : null
 }
 
-export function WholeProductLink({ org, project, client }: { org: CurrentOrg; project: { id: string; key: string }; client: SpecsClient }) {
+export function WholeProductLink({ org, project, way, className = SECONDARY_BUTTON_CLASS }: { org: CurrentOrg; project: { key: string }; way: WholeWay['way']; className?: string }) {
   const { t } = useTranslation()
-  const way = useWholeWay(client, { orgId: org.orgId, projectId: project.id }, useSetFlag('specs.full_depth', org.orgId))?.way
-  if (!way) return null
   return (
-    <ShellLink href={`${recoveryPath(org.slug, project.key)}${way === 'write' ? '?plan=new' : ''}`} className={`${SECONDARY_BUTTON_CLASS} no-underline`} data-whole-product={way}>
+    <ShellLink href={`${recoveryPath(org.slug, project.key)}${way === 'write' ? '?plan=new' : ''}`} className={`${className} no-underline`} data-whole-product={way}>
       {t(way === 'write' ? START_TITLE : 'specs.wholeProduct.underWay')}
     </ShellLink>
   )

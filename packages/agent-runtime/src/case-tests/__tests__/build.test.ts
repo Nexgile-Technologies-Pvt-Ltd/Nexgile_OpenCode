@@ -71,6 +71,15 @@ describe('what a person has to know of it', () => {
     expect(notes({ state: 'failed', problem: { code: 'output', message: 'It brought something else' } })).toEqual(['waited_for_event'])
     expect([notes({ output: {} }), notes({ state: 'failed', problem: { code: 'no_event', message: 'It did not come' } }), notes({ state: 'skipped' })]).toEqual([[], [], []])
   })
+  test('that something came in locked or signed, because a test has other keys', () => {
+    const pkg = { ...PACKAGE, workflows: { letter: { ...PACKAGE.workflows.letter!, steps: [...(['decrypt', 'check', 'encrypt', 'sign'] as const).map((does) => ({ id: does, kind: 'protect', do: does, way: 'openpgp', key: 'north', value: '${input.letter}' })), { id: 'end', kind: 'end', result: 'sent' }] } } } as unknown as AgentPackage
+    const notes = (id: string, own: Partial<SeenStep> = {}) => {
+      const made = buildCase(pkg, seen(run({ steps: [step({ key: id, step: id, kind: 'protect', ...own })] })), { rolesOfStarter: [] })
+      return 'problem' in made ? made.problem : made.notes
+    }
+    expect([notes('decrypt'), notes('check'), notes('decrypt', { state: 'failed', problem: { code: 'not_opened', message: 'It cannot be opened' } })]).toEqual([['encrypted'], ['encrypted'], ['encrypted']])
+    expect([notes('encrypt'), notes('sign'), notes('decrypt', { state: 'skipped' })]).toEqual([[], [], []])
+  })
   test('that nobody knows how an action ended', () => {
     const { notes, shape } = built(seen(run({ events: [asked('s1', { to: 'x' }, 1, 'action')] })))
     expect([notes, shape.recorded]).toEqual([['no_known_end'], []])

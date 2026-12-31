@@ -283,9 +283,9 @@ const RepositoryIds = AgentWorkspaceInput.shape.repositoryIds
 const ReadingIds = AgentWorkspaceInput.shape.readingRepositoryIds.unwrap()
 
 /** `workspace_repositories.position` ends at 99: the repositories opened on demand after it share it (their name orders them). */
-const readingPosition = (position: number) => Math.min(position, 99)
+export const readingPosition = (position: number) => Math.min(position, 99)
 
-async function insertRepository(tx: OrgTx, workspaceId: string, repositoryId: string, position: number, reading: boolean): Promise<void> {
+export async function insertRepository(tx: OrgTx, workspaceId: string, repositoryId: string, position: number, reading: boolean): Promise<void> {
   await tx.named('runners.repository_insert')`
     insert into workspace_repositories (workspace_id, org_id, repository_id, position, reading) values (${workspaceId}, ${tx.orgId}, ${repositoryId}, ${position}, ${reading})`
 }

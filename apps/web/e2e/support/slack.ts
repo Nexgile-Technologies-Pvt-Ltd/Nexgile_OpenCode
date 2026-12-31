@@ -2,21 +2,10 @@
  * DOR-5: the made-up Slack of the stack (`infra/dev/fake-apps.ts`, port 4145; docs/cloud/local-stack.md, "Fake chat programs"), as its people use it.
  * It is one for all tests, so only one test at a time uses it.
  */
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { expect } from '@playwright/test'
-import { REPO_ROOT } from './people.ts'
+import { inChats, MADE_UP_CHATS } from './made-up-chats.ts'
 
-const ADDRESS = 'http://127.0.0.1:4145'
-/** Where the made-up Slack of the stack answers, from `infra/.env.local`. */
-export const MADE_UP_SLACK: string = (() => {
-  try {
-    const port = /^NEXGILE_DEV_CHATS_PORT=(\d+)/m.exec(readFileSync(join(REPO_ROOT, 'infra', '.env.local'), 'utf8'))?.[1]
-    return port ? `http://127.0.0.1:${port}` : ADDRESS
-  } catch {
-    return ADDRESS
-  }
-})()
+export const MADE_UP_SLACK = MADE_UP_CHATS
 
 export interface SlackButton { id: string; words: string; link: string | null }
 export interface SlackMessage {
@@ -33,13 +22,6 @@ export interface SlackMessage {
 }
 interface RawMessage { ts: string; thread: string | null; user: string; bot?: boolean; only: string | null; text: string; blocks: Array<Record<string, unknown>> | null; files: string[]; deleted?: boolean }
 interface RawState { channels: Array<{ id: string; name: string; type: string; members: string[]; messages: RawMessage[] }>; homes: Record<string, { blocks: Array<Record<string, unknown>> }>; opened: unknown[]; problems: string[] }
-
-async function call<T>(method: 'GET' | 'POST', path: string, body?: object): Promise<T> {
-  const answer = await fetch(`${MADE_UP_SLACK}/_dev${path}`, { method, ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) })
-  const text = await answer.text()
-  if (!answer.ok) throw new Error(`the made-up Slack answered ${answer.status} to ${path}: ${text.slice(0, 300)}`)
-  return JSON.parse(text) as T
-}
 
 /** Every text in blocks, in the order in which it stands there. A Markdown block reads as Slack shows it, without the signs that keep its words as they were typed. */
 export function wordsOf(value: unknown): string {
@@ -61,10 +43,10 @@ export function buttonsOf(value: unknown): SlackButton[] {
 const shown = ({ ts, thread, user, only, text, blocks, files }: RawMessage): SlackMessage => ({ ts, thread, user, only, text: blocks ? wordsOf(blocks) : text, blocks: blocks ?? [], files, buttons: buttonsOf(blocks ?? []) })
 
 export const slack = {
-  reset: () => call<unknown>('POST', '/reset', {}),
+  reset: () => inChats<unknown>('POST', '/reset', {}),
   /** Somebody does something: the commands of `GET /_dev`. */
-  does: <T = { channel: string; ts: string; sent: boolean }>(command: string, input: object) => call<T>('POST', `/slack/${command}`, input),
-  state: () => call<RawState>('GET', '/state?service=slack'),
+  does: <T = { channel: string; ts: string; sent: boolean }>(command: string, input: object) => inChats<T>('POST', `/slack/${command}`, input),
+  state: () => inChats<RawState>('GET', '/state?service=slack'),
   /** What stands in a channel, or in the direct messages of the app with somebody (their number). */
   async messages(place: string): Promise<SlackMessage[]> {
     const { channels } = await slack.state()

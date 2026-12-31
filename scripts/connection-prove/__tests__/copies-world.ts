@@ -42,9 +42,19 @@ export async function copyWorld() {
         if (of !== system) continue
         world.reset()
         await (await world.check(name, { recorder })).run()
+        await world.again(name, { recorder })
         await world.look(name, { recorder })
       }
       return recorder.record
+    },
+    /** The second check of an account. What the first one took away lies among the deleted things now, such as a folder of mails, and there is more to turn pages for. */
+    async again(one: string, more: MoreOfCheck = {}): Promise<CheckReport> {
+      world.reset()
+      await (await world.check(one)).run()
+      // what the first one has asked counts no more for how much one may ask in a minute
+      world.later(120_000)
+      await apps.settle()
+      return (await (await world.check(one, { number: 4712, ...more })).run()).report
     },
     /** A check that changes nothing, of an account in which everything lies that a round makes. */
     async look(one: string, more: MoreOfCheck = {}): Promise<{ report: CheckReport; hasChanged: boolean }> {

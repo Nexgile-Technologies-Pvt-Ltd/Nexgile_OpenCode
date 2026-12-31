@@ -1,0 +1,29 @@
+{
+  "name": "@nexgile/terminal",
+  "version": "0.15.11",
+  "private": true,
+  "description": "nexgile, the program for the terminal: the agent of the desktop app on the own computer, without a window (docs/terminal/README.md).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/main.ts",
+  "scripts": {
+    "start": "bun run src/main.ts",
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
+    "test": "bun test",
+    "lint": "eslint src/"
+  },
+  "dependencies": {
+    "@nexgile/app-ui": "workspace:*",
+    "@nexgile/core": "workspace:*",
+    "@nexgile/protocol": "workspace:*",
+    "@nexgile/server-core": "workspace:*",
+    "@nexgile/shared": "workspace:*",
+    "@nexgile/ui": "workspace:*",
+    "diff": "8.0.4",
+    "i18next": "^27.2.17",
+    "marked": "^17.0.6"
+  },
+  "devDependencies": {
+    "@xterm/headless": "6.0.0"
+  }
+}

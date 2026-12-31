@@ -5,11 +5,12 @@
  *
  * An agent takes the notes for our own words, so a base stands there with its id, which has small letters and no space.
  */
-import { searchWords } from '@nexgile/agent-spec/documents'
-import type { BasesAsOne } from '@nexgile/agent-spec/schema'
+import { ageAsked, searchWords } from '@nexgile/agent-spec/documents'
+import type { BasesAsOne, SearchAge } from '@nexgile/agent-spec/schema'
+import type { ClassDesk } from '../../classes/index.ts'
 import type { Clock, DocumentPart, FoundDocument, ToolCall, ToolOutcome } from '../../contracts/index.ts'
 import type { Drafts } from '../../knowledge-bases/drafts.ts'
-import { choose, documentsIn } from '../../knowledge-bases/for-decision.ts'
+import { choose, documentsIn, idsIn } from '../../knowledge-bases/for-decision.ts'
 import { askGroup, type AskedBase, type GroupAnswer, type GroupParts } from '../../knowledge-bases/group/ask.ts'
 import type { NotChosen } from '../../knowledge-bases/group/chooser.ts'
 import type { DocumentSearch, FoundPart } from '../../search/index.ts'
@@ -22,7 +23,7 @@ import { fitted, outputSchemaOf } from '../output.ts'
 import { operationOf, questionOf } from '../search.ts'
 import { baseOfNumber } from './account.ts'
 import { aboutOf, type AddressOf, approvedOf, notAsked, type Open, openBases, type OpenParts, whyNotApproved } from './open.ts'
-import { conditionsOf, whichDocuments } from './where.ts'
+import { conditionsOf, newerFirst, whichDocuments } from './where.ts'
 
 export interface GroupReaderParts extends OpenParts {
   clock: Clock
@@ -30,6 +31,7 @@ export interface GroupReaderParts extends OpenParts {
   drafts?: Pick<Drafts, 'of'>
   group: Pick<GroupParts, 'chooser' | 'again' | 'slowerByMs'>
   addressOf: AddressOf
+  classes?: Pick<ClassDesk, 'tookDocuments'>
 }
 
 /** So many names of bases stand in a note. */
@@ -40,7 +42,7 @@ const rowIn = (base: string, row: FoundDocumentRow): FoundDocumentRow => ({ ...r
 const baseOfRow = ({ id }: FoundDocumentRow): string => id.slice(0, id.indexOf('/'))
 
 /** `ends`: by `performance.now`. */
-export function createGroupReader({ search, drafts, group: { chooser, again, slowerByMs }, addressOf, ...parts }: GroupReaderParts): (call: ToolCall, group: BasesAsOne, ends: number, signal: AbortSignal) => Promise<ToolOutcome> {
+export function createGroupReader({ search, drafts, group: { chooser, again, slowerByMs }, addressOf, classes, ...parts }: GroupReaderParts): (call: ToolCall, group: BasesAsOne, ends: number, signal: AbortSignal) => Promise<ToolOutcome> {
   const asks: GroupParts = { search, clock: parts.clock, chooser, again, ...(drafts && { drafts }), ...(slowerByMs !== undefined && { slowerByMs }) }
   return async (call, group, ends, signal) => {
     const { search: searched, where = [], ...own } = operationOf(call.operation)
@@ -57,12 +59,12 @@ export function createGroupReader({ search, drafts, group: { chooser, again, slo
     }, `There is no knowledge base ${'label' in group ? `with the label "${group.label}"` : 'of this connection'} in this area in which this work may search.`)
     // one without a document would only take the place of another one
     const open = new Map(all.flatMap((one) => (one.version || one.index ? [[one.base.id, one] as const] : [])))
-    const { day } = all[0]!
+    const { day, timeZone } = all[0]!
     const only = conditionsOf(where, day)
     if (open.size === 0) return { kind: 'done', at, version: null, more: false, output: fitted(schema, [], SYSTEM), documents: [], notes: [`There is no document in ${SYSTEM} yet, so nothing was found. Say that you do not know.`] }
 
     const answer = await askGroup(asks, {
-      areaId: call.areaId, choosing, question, day, ...own, where: only, isForDecision, withinMs: Math.max(1, ends - performance.now()), signal, ...(call.from?.release !== undefined && { forRelease: call.from.release }),
+      areaId: call.areaId, choosing, question, day, timeZone, ...own, where: only, isForDecision, withinMs: Math.max(1, ends - performance.now()), signal, ...(call.from?.release !== undefined && { forRelease: call.from.release }),
       bases: [...open.values()].map(({ base: { id, title, about, examples }, version, settings, reader }) => ({ id, title, about, examples, version: version?.number ?? 0, settings, reader })),
     })
     if (answer.asked.every(({ trouble }) => trouble !== null)) throw answer.asked.find(({ trouble }) => trouble?.error)?.trouble!.error ?? new CallFailure('not_known', 'timeout', `The search in ${SYSTEM} took too long.`)
@@ -76,6 +78,9 @@ export function createGroupReader({ search, drafts, group: { chooser, again, slo
     })
     const { chosen, left } = choose({ parts: usable }, answer.limit, isForDecision)
     const held = isForDecision ? documentsIn({ parts: seen }).filter(isHeld) : []
+    // what an index of the company has found says its class in its text
+    const ofBases = idsIn(chosen, [...left, ...held]).filter((id) => open.get(id.slice(0, id.indexOf('/')))!.index === null).map((id) => id.slice(id.indexOf('/') + 1))
+    await classes?.tookDocuments(call.areaId, ofBases)
     const about = (row: FoundDocumentRow): AboutRow => {
       const one = open.get(baseOfRow(row))!
       return { ...aboutOf(addressOf, call.areaId, one)(row), base: one.base.title }
@@ -89,7 +94,7 @@ export function createGroupReader({ search, drafts, group: { chooser, again, slo
     const named = (row: FoundDocumentRow): ReadDocument => ({ ...about(row), title: row.title, parts: [] })
     return {
       kind: 'done', at, version: versionsSaid(answer, open), output: fitted(schema, found.output, SYSTEM), more: found.more,
-      notes: notesOn(answer, open, { found, isSilent: chosen.length === 0 && held.length + left.length > 0, conditions: where.map(({ field }) => field) }),
+      notes: notesOn(answer, open, { found, isSilent: chosen.length === 0 && held.length + left.length > 0, conditions: where.map(({ field }) => field), age: own.age }),
       documents: [...[...found.shown].map((one) => said(one as ReadDocument, null)), ...left.map((row) => said(named(row), 'no_room')), ...held.map((row) => said(named(row), whyNotApproved(open.get(baseOfRow(row))!), false))],
     }
   }
@@ -115,9 +120,11 @@ interface Told {
   isSilent: boolean
   /** The fields by which the read itself says which documents may be found. */
   conditions: readonly string[]
+  /** What the read itself says of the age. */
+  age: SearchAge | undefined
 }
 /** What whoever reads the answer has to know: where it was looked, where not and why, and what did not work. */
-function notesOn({ chosen, asked, alike, notSorted }: GroupAnswer, open: ReadonlyMap<string, Open>, { found, isSilent, conditions }: Told): string[] {
+function notesOn({ chosen, asked, alike, notSorted }: GroupAnswer, open: ReadonlyMap<string, Open>, { found, isSilent, conditions, age }: Told): string[] {
   const [there, inTrouble] = [asked.filter(({ got }) => got !== null), asked.filter(({ trouble }) => trouble !== null)]
   const placeOf = ({ base }: AskedBase): string => {
     const { version, index } = open.get(base)!
@@ -139,6 +146,7 @@ function notesOn({ chosen, asked, alike, notSorted }: GroupAnswer, open: Readonl
       ...(onlyWords.length > 0 ? [`In ${namesOf(onlyWords.map(({ base }) => base))} only words were compared this time, not meanings. What says the same in other words can be missing.`] : []),
     ]),
     ...whichDocuments(conditions, SYSTEM),
+    ...(isEmpty || isSilent ? [] : newerFirst(there.map(({ base }) => ageAsked(age, settingsOf(base)?.age ?? null)))),
     ...there.flatMap(({ base, got }) => {
       const { least = 0, where = [] } = settingsOf(base) ?? {}
       const answer = got!.answer

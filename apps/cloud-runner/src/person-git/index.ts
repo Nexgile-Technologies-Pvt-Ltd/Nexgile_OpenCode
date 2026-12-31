@@ -26,6 +26,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { RunnerCommitSigning, RunnerPersonGit, RunnerPersonGitServer, RunnerPersonPull } from '@nexgile/platform-client/internal'
 import type { PullRequestBy } from '@nexgile/server-core/github-host-hooks'
+import { verifySshSignature } from '@nexgile/shared/git/ssh-signature'
 import { isAccountNeed, type AccountAsk, type ActingAt, type GitTurnPerson, type PersonGitHost, type PersonGitSession, type PullRequestName } from '@nexgile/shared/git/person-git'
 import { gitSettingsEnv, OTHER_COMMANDS, SESSION_GIT_FILES, sessionGitEnv, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
 import type { GitHubHost } from '../github/host.ts'
@@ -46,6 +47,8 @@ import { startSigningSocket } from './signing-socket.ts'
 /** What a turn started may still push this long after it. */
 export const GRACE_MS = 2 * 60_000
 export const LOOK_MS = 15_000
+/** So long the answer "the organisation has no key" holds; what begins at one time asks once. */
+export const NO_KEY_MS = 2_000
 /** Git asks the platform for the branches first: by then a server that took the access back has said so. */
 export const PUSH_LOOK_MS = 3_000
 /** Nobody links an account hours later without writing again, which asks anew. */
@@ -193,8 +196,8 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     return answer
   }
   /** Null: nobody signs here. */
-  const signingFor = async (who: Who): Promise<RunnerCommitSigning | null> => {
-    const answer = signing.isOn() ? await signing.connection.of(signerId(who)) : null
+  const signingFor = async (who: Who, keptMs?: number): Promise<RunnerCommitSigning | null> => {
+    const answer = signing.isOn() ? await signing.connection.of(signerId(who), keptMs) : null
     signs = answer ?? NO_SIGNING
     hasSigned = signs !== NO_SIGNING && (hasSigned || signs.organisation !== null || signs.person !== null)
     return answer
@@ -497,18 +500,28 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
 
   // ── signatures ─────────────────────────────────────────────────────────────
 
+  /** The keys that signed here: for each of them it is asked once at most. */
+  const seen = new Set<string>()
+  async function asksAgain(userId: string | null, again: () => Promise<unknown>): Promise<void> {
+    signing.connection.forget(userId)
+    await again().catch(() => undefined)
+  }
   const signingSocketOf = (folder: string, who: () => Who, again: () => Promise<unknown>): Promise<LineSocket> => startSigningSocket({
     path: join(folder, SESSION_GIT_FILES.signing),
     async sign({ repository, commit }) {
       const userId = signerId(who())
       try {
-        return await signing.connection.sign({ userId, repositoryId: repository, commit })
+        const signature = await signing.connection.sign({ userId, repositoryId: repository, commit })
+        // another key signs since the settings were asked: from here on Git knows its signatures as good
+        const by = verifySshSignature(signature, Buffer.from(commit, 'base64'))?.publicKey.split(' ')[1]
+        if (by && !seen.has(by)) {
+          seen.add(by)
+          if (!signs.signers.some(({ publicKey }) => publicKey.split(' ')[1] === by)) await asksAgain(userId, again)
+        }
+        return signature
       } catch (error) {
         // the key is another one, or it is gone: with the settings of now the next try goes well
-        if (error instanceof SigningRefusal && (error.reason === 'committer' || error.reason === 'no_key')) {
-          signing.connection.forget(userId)
-          await again().catch(() => undefined)
-        }
+        if (error instanceof SigningRefusal && (error.reason === 'committer' || error.reason === 'no_key')) await asksAgain(userId, again)
         throw error
       }
     },
@@ -588,7 +601,8 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   /** Asks what holds now; what was chosen since the last time holds in every folder. */
   async function follow(who: Who): Promise<void> {
     await answerFor(who)
-    await signingFor(who)
+    // who made the first key and then sends a message expects signed commits of it: "no key" is asked again
+    await signingFor(who, isSigning() ? undefined : NO_KEY_MS)
     const holds = JSON.stringify([isActive(), choice, isSigning(), signs.organisation])
     const isNew = holds !== held
     held = holds

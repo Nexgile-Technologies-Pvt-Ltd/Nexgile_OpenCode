@@ -78,8 +78,10 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
+import * as shellEnv from './session-manager/shell-env'
 import * as automations from './session-manager/automations'
 import * as taskLimits from './session-manager/task-limits'
+import * as chatCostLimit from './session-manager/chat-cost-limit'
 import * as taskStarts from './session-manager/task-starts'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
@@ -120,8 +122,11 @@ import type { PendingPermissionAsk } from '../handlers/session-manager-interface
 import * as transfer from './session-manager/transfer'
 import * as moves from './session-manager/moves'
 import type { MoreOfChat, NewChat, Partner } from '../chat-moves/take'
+import * as allWork from './session-manager/all-work'
+import * as sharedChats from './session-manager/shared-chats'
 import * as farSessions from './session-manager/far-sessions'
 import * as computerUse from './session-manager/computer-use'
+import * as messageRules from './session-manager/message-rules'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
 import * as userQuestions from './session-manager/user-questions'
 import { onComputerUseAllowedAppsRemoved, setComputerUsePlace, setComputerUseUnavailableReason, type ComputerUseController, type ComputerUseHost, type ComputerUsePermissionAnswer, type ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
@@ -209,7 +214,7 @@ export class SessionManager implements ISessionManager {
     /** Full displayed prompt, populated only once it is ready to show. */
     request?: import('@nexgile/shared/protocol').PermissionRequest
     sessionId: string
-    type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands'
+    type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands' | 'message_rule'
     commandHash?: string
     /** For the tool_decision telemetry event (#80) */
     toolName?: string
@@ -306,6 +311,8 @@ export class SessionManager implements ISessionManager {
   computerUseControllers = new Map<string, ComputerUseController>()
   private stopRevokingComputerUseGrants: (() => void) | null = null
   /** Open computer-use prompts, keyed by permission request id. */
+  /** CTL-13: the open cards of rules that ask before something goes to a model. */
+  textAsks = new Map<string, { sessionId: string; close: (isYes: boolean) => void }>()
   pendingComputerUsePrompts = new Map<string, computerUse.PendingComputerUsePrompt>()
   /** The session using the computer right now (one at a time). */
   computerUseClaim: computerUse.ComputerUseClaim | null = null
@@ -331,6 +338,8 @@ export class SessionManager implements ISessionManager {
   readonly sessionActivityListeners = new Map<string, Set<(event?: SessionActivityEvent) => void>>()
   readonly turnCompleteListeners = new Set<(sessionId: string) => void>()
   readonly turnUsageListeners = new Set<TurnUsageListener>()
+  /** CLI-8: something of a chat may have changed. Nobody listens where the list of all work is off. */
+  readonly chatEventListeners = new Set<() => void>()
 
   applyAutoLabelMatches(managed: ManagedSession, matches: AutoLabelMatch[], labelTree: LabelConfig[]): void {
     return decisionLayer.applyAutoLabelMatches.call(this, managed, matches, labelTree)
@@ -600,6 +609,10 @@ export class SessionManager implements ISessionManager {
     await turnLifecycle.stopTurnsNotAllowed.call(this)
   }
 
+  modelNotAllowedNow(sessionId: string): turnLifecycle.ModelNotAllowed | null {
+    return turnLifecycle.modelNotAllowedNow.call(this, sessionId)
+  }
+
   alsoFrom(sessionId: string, from: readonly string[]): void {
     const managed = this.sessions.get(sessionId)
     if (managed) alsoFrom(managed, from, this.spendingOf(sessionId).work)
@@ -686,8 +699,8 @@ export class SessionManager implements ISessionManager {
     return userQuestions.askUserQuestion.call(this, managed, question)
   }
 
-  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer): boolean {
-    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer)
+  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer, note?: string): boolean {
+    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer, note)
   }
 
   cancelPendingUserQuestions(sessionId: string): void {
@@ -1016,12 +1029,41 @@ export class SessionManager implements ISessionManager {
     return queries.getSessions.call(this, workspaceId)
   }
 
+  /** CLI-8: every chat of a workspace as the list of all work reads it. */
+  chatsNow(workspaceId: string): allWork.ChatNow[] {
+    return allWork.chatsNow.call(this, workspaceId)
+  }
+
+  /** SHW-4: a chat that is shared alone, and what its readers answer. */
+  chatToShare(workspaceId: string, sessionId: string): ReturnType<typeof sharedChats.chatToShare> {
+    return sharedChats.chatToShare.call(this, workspaceId, sessionId)
+  }
+  lastTurnOfReader(sessionId: string): { mayChange: boolean } | null {
+    return sharedChats.lastTurnOfReader.call(this, sessionId)
+  }
+  answerOfReader(sessionId: string, requestId: string, answer: Parameters<typeof sharedChats.answerOfReader>[2], by: sharedChats.ChatReader): boolean {
+    return sharedChats.answerOfReader.call(this, sessionId, requestId, answer, by)
+  }
+
+  onChatEvent(listener: () => void): () => void {
+    this.chatEventListeners.add(listener)
+    return () => this.chatEventListeners.delete(listener)
+  }
+
   getUnreadSummary(): UnreadSummary {
     return queries.getUnreadSummary.call(this)
   }
 
   refreshBadge(): void {
     return queries.refreshBadge.call(this)
+  }
+
+  /** What the list of all work counts (CLI-8); null where nobody has that list. */
+  waitingEverywhere: number | null = null
+
+  countOnIcon(waiting: number | null): void {
+    this.waitingEverywhere = waiting
+    this.refreshBadge()
   }
 
   emitUnreadSummaryChanged(): void {
@@ -1084,8 +1126,8 @@ export class SessionManager implements ISessionManager {
   }
 
   /** Whether the runner has the memory for one more turn, which then counts as begun (idle-agents.ts). */
-  bookTurn(): boolean {
-    return idleAgents.bookTurn.call(this)
+  bookTurn(options?: idleAgents.BookTurnOptions): boolean {
+    return idleAgents.bookTurn.call(this, options)
   }
 
   tryRefreshAgentRuntime(managed: ManagedSession, reason: string): Promise<void> {
@@ -1482,6 +1524,10 @@ export class SessionManager implements ISessionManager {
     return asks
   }
 
+  askAboutText(sessionId: string, ask: import('@nexgile/shared/message-rules').AskAboutText, signal?: AbortSignal): Promise<boolean> {
+    return messageRules.askAboutText.call(this, sessionId, ask, signal)
+  }
+
   onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void {
     return turnLifecycle.onSessionActivity.call(this, sessionId, listener)
   }
@@ -1574,6 +1620,7 @@ export class SessionManager implements ISessionManager {
   ): boolean {
     // Computer use asks per app from the session layer, not the agent: its answers end here.
     if (computerUse.resolveComputerUsePermission.call(this, requestId, allowed, alwaysAllow)) return true
+    if (messageRules.answerTextAsk.call(this, requestId, allowed)) return true
     return permissions.respondToPermission.call(this, sessionId, requestId, allowed, alwaysAllow, options)
   }
 
@@ -1657,6 +1704,14 @@ export class SessionManager implements ISessionManager {
 
   setSessionCostLimit(sessionId: string, usd: number | null): void {
     return sessionState.setSessionCostLimit.call(this, sessionId, usd)
+  }
+
+  setSessionShellEnv(sessionId: string, env: Readonly<Record<string, string>>): boolean {
+    return shellEnv.setSessionShellEnv.call(this, sessionId, env)
+  }
+
+  setStepLimit(sessionId: string, steps: number | null): boolean {
+    return chatCostLimit.setStepLimit.call(this, sessionId, steps)
   }
 
   isAboveTaskLimit(sessionId: string, usd: number | null): boolean {

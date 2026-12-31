@@ -101,7 +101,11 @@ async function askGitHub(git: NonNullable<PersonAccessDeps['git']>, token: strin
  * Which of `repositoryIds` (the organisation's) the agent may read for `userId`. Unknown ids are left out of both
  * lists. Never throws for GitHub's answers: a repository GitHub did not answer for is `github_unavailable`.
  */
-export async function personRepositoryAccess(deps: PersonAccessDeps, input: { orgId: string; userId: string; repositoryIds: readonly string[] }): Promise<PersonRepositoryAccess> {
+export async function personRepositoryAccess(
+  deps: PersonAccessDeps,
+  /** `maxAgeMs`: how old a kept answer may be; 10 minutes when left out. */
+  input: { orgId: string; userId: string; repositoryIds: readonly string[]; maxAgeMs?: number },
+): Promise<PersonRepositoryAccess> {
   const now = deps.now ?? Date.now
   if (input.repositoryIds.length === 0) return { readable: [], notRead: [] }
   const ids = input.repositoryIds.map((id) => id.toLowerCase())
@@ -136,7 +140,7 @@ export async function personRepositoryAccess(deps: PersonAccessDeps, input: { or
     else if (!linked) verdict.set(id, 'not_linked')
     else {
       const kept = cache.get(`${input.userId}:${linked.hostUserId}:${id}`)
-      if (kept && at - kept.at < PERSON_ACCESS_CACHE_MS) verdict.set(id, kept.readable || 'no_access')
+      if (kept && at - kept.at < (input.maxAgeMs ?? PERSON_ACCESS_CACHE_MS)) verdict.set(id, kept.readable || 'no_access')
       else if (!deps.git?.tokens || !r.installationId) verdict.set(id, 'github_unavailable')
       else ask.set(r.installationId, [...(ask.get(r.installationId) ?? []), r])
     }

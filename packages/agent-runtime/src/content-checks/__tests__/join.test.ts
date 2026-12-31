@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import * as inStudio from '@nexgile/agent-spec/content'
 import { FIT_AWAY, FIT_RULES, SEVERAL_TOPICS, SURENESS } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '../../contracts/index.ts'
-import { chosenLines, type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, parseContentPolicy, SHAPES_FOR_PEOPLE, withAtLeast, withoutChosen, writeContentPolicy } from '../index.ts'
+import { chosenLines, type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, parseContentPolicy, KINDS_FOR_PEOPLE, withAtLeast, withoutChosen, writeContentPolicy } from '../index.ts'
 import { movesDays } from '../policy.ts'
 
 const policy = (input: Parameters<typeof parseContentPolicy>[0]): ContentPolicy => parseContentPolicy(input)
@@ -97,7 +97,7 @@ describe('joined', () => {
       const both = joinPolicies(one, other)
       expect([wordsOf(one, both), wordsOf(other, both)]).toEqual([[], []])
       expect(wordsOf(both, joinPolicies(other, one))).toEqual([])
-      const lists = () => ({ readable: ['Acme', 'Rose', 'Mill'].slice(next(4)), shownToPeople: SHAPES_FOR_PEOPLE.filter(() => next(2) === 0) })
+      const lists = () => ({ readable: ['Acme', 'Rose', 'Mill'].slice(next(4)), shownToPeople: KINDS_FOR_PEOPLE.filter(() => next(2) === 0) })
       const [file, own] = [some(lists()), some(lists())]
       const joined = joinPolicies(file, own)
       expect([wordsOf(file, joined), wordsOf(own, joined)]).toEqual([[], []])

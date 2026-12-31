@@ -11,7 +11,7 @@ import type { Json, JsonObject, Question, QuestionRequest, Questions } from '../
 import { fileName, ScannerAway, whyRefused } from '../files/index.ts'
 import {
   addDecision, addNotices, addQuestion, addQuestionFile, getOutside, getQuestion, isOfStoppedWorker, listQuestionFiles, listSameQuestions, lockInboxOfRun, outsidePerson, packageBehind, settleRunState, sha256,
-  type AreaTx, type OutsideRow, type PersonInArea, type QuestionFile, type QuestionRow,
+  type AreaTx, type ClassSaid, type OutsideRow, type PersonInArea, type QuestionFile, type QuestionRow,
 } from '../store/index.ts'
 import { askFirst, finishQuestion, stepQuestion } from './change.ts'
 import { type PeopleDeps, scopeOf } from './deps.ts'
@@ -81,7 +81,7 @@ export class PostgresQuestions implements Questions {
       if ((note?.verdict === 'refuse' || note?.verdict === 'ask') && given.outside && !isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
       // Whoever knows it is outside. Half of the time later, people of the area hear of it too
       const isOutside = !isTry && request.outside !== undefined && (await askOutside(this.deps, tx, row, request.outside, people, new Date(deadline), now))
-      if (!isOutside) await askFirst(tx, 'question', row, now)
+      if (!isOutside) await askFirst(this.deps, tx, 'question', row, now)
       return newId
     }, 'questions.ask')
     const question = (await this.get(areaId, id))!
@@ -169,7 +169,7 @@ export class PostgresQuestions implements Questions {
         const how = await countOutside(this.deps, tx, row, now)
         // the others are asked still: too few have said yes, or this one does not answer
         if (how === null || how.kind === 'open') {
-          await askInstead(tx, row, now)
+          await askInstead(this.deps, tx, row, now)
           return { row, no: null }
         }
       }
@@ -232,6 +232,7 @@ export class PostgresQuestions implements Questions {
     if (first.kind !== 'open') return first
     const id = `file-${Bun.randomUUIDv7()}`
     let { type } = input
+    let ofClass: ClassSaid | undefined
     if (lookInto) {
       const found = await lookInto({ id, name, bytes: input.bytes, person: nameOf(who) }).catch((error: unknown) => {
         if (error instanceof ScannerAway) return null
@@ -240,6 +241,7 @@ export class PostgresQuestions implements Questions {
       if (found === null) return refused('file_not_looked_at', 'Nobody can look for viruses in this file at the moment, and none is taken without. Choose it again in a few minutes.')
       if (found.state === 'refused') return refused('file_refused', whyRefused(found))
       type = found.type
+      ofClass = found.ofClass
       const second = await this.deps.store.inArea(areaId, tx => look(tx, 'no', type), 'questions.file')
       if (second.kind !== 'open') return second
     }
@@ -253,6 +255,7 @@ export class PostgresQuestions implements Questions {
         digest, size: input.bytes.length, told, reading: detailsOf(details, input.field).reading ?? null, addedAt: this.deps.clock.now(),
       }
       await addQuestionFile(tx, file)
+      if (ofClass) await this.deps.classes?.raiseByFile(tx, now.row.runId, file, ofClass)
       return { kind: 'taken', file }
     }, 'questions.file')
   }

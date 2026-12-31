@@ -37,6 +37,8 @@ export interface Made {
   comments(number: number): Promise<Comment[]>
   /** How the check of the review stands on the newest commit. */
   check(number: number): Promise<string | undefined>
+  /** What else happens there (AUT-3), as `POST /_dev/news` of the host takes it: a run of the checks, a release, an issue. Not there: the host has none by hand. */
+  news?(body: object): Promise<{ id: number | string }>
   /** Takes the right to comment away from the connection; not there where whoever reads may comment. */
   weaken?(): Promise<void>
   /** Takes away what the made-up host would keep for its next start. */
@@ -90,6 +92,7 @@ async function onGitlab(): Promise<Made> {
     into: async (branch) => (await requests()).flatMap((mr) => (mr.targetBranch === branch ? [mr.iid] : [])),
     comments: async (n) => (await request(n)).discussions.map((d) => d.notes[0]!).flatMap((c) => (c.position ? [{ path: c.position.path, line: c.position.line, text: c.body, isResolved: c.resolved === true }] : [])),
     check: async (n) => (await request(n)).statuses.findLast((s) => s.name === 'Nexgile review')?.status,
+    news: (body) => command('news', { project, ...body }),
     weaken: () => command('token', { token, project, scopes: ['read_api', 'read_repository', 'write_repository'] }),
     end: async () => {
       await command('token', { token, revoke: true })
@@ -131,6 +134,7 @@ async function onAzureDevOps(): Promise<Made> {
     into: async (branch) => (await requests()).flatMap((pr) => (pr.target.replace('refs/heads/', '') === branch ? [pr.id] : [])),
     comments: async (n) => (await request(n)).threads.flatMap((t) => (t.file ? [{ path: t.file.path.replace(/^\//, ''), line: t.file.line, text: t.comments[0]!.content, isResolved: t.status !== 'active' && t.status !== 'pending' }] : [])),
     check: async (n) => (await request(n)).statuses.at(-1)?.state,
+    news: (body) => command('news', { ...at, ...body }),
     weaken: () => command('user', { organisation, identity: app.clientId, projects: { Shop: 'reader' } }),
   }
 }

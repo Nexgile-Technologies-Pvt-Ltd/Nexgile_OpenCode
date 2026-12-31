@@ -108,7 +108,7 @@ export function getUnreadSummary(this: SessionManager): UnreadSummary {
  */
 export function refreshBadge(this: SessionManager): void {
   const summary = this.getUnreadSummary()
-  sessionRuntimeHooks.updateBadgeCount(summary.totalUnreadSessions)
+  sessionRuntimeHooks.updateBadgeCount(this.waitingEverywhere ?? summary.totalUnreadSessions)
 }
 
 /**
@@ -118,7 +118,7 @@ export function emitUnreadSummaryChanged(this: SessionManager): void {
   const summary = this.getUnreadSummary()
 
   // Update badge via runtime hook — host decides whether/how to render badges
-  sessionRuntimeHooks.updateBadgeCount(summary.totalUnreadSessions)
+  sessionRuntimeHooks.updateBadgeCount(this.waitingEverywhere ?? summary.totalUnreadSessions)
 
   if (!this.eventSink) return
 

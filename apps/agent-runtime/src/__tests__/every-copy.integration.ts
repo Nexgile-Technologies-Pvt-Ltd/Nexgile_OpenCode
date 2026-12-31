@@ -58,9 +58,12 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   checks: [],
   secrets: [['shop-key', { title: 'Shop key', renewBy: '2027-06-30' }]],
   confirmWithinDays: [[null, 77]],
-  connections: [['made', { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' }, test: true }]],
-  // it leads to the one before
-  connectionChoices: [['letters_shop', { title: 'Shop', choices: { made: { connection: 'made' } } }]],
+  connections: [
+    ['made', { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' }, test: true }],
+    ['plans', { kind: 'http', settings: { url: 'https://tools.example.com/plans', sign_in: 'none' }, test: true }],
+  ],
+  // it leads to the one before, and is for a package that comes later: what an active one has no connection for is refused
+  connectionChoices: [['trips_shop', { title: 'Shop', choices: { made: { connection: 'made' } } }]],
   content: [[null, { places: { to_model: { email: 'hide' } }, own: [{ name: 'Project', words: ['Bluebird'], then: 'refuse' }] }]],
   doorRequestsPerMinute: [[null, 77]],
   eventAddresses: [['shop_returns__k3f9a2xy', { title: 'Issues', sign: { form: 'github' } }]],
@@ -68,6 +71,8 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   fileSizes: [[null, { file: 77, start: 300 }]],
   guards: [['shop', { rules: { data: [{ kinds: ['card'], places: ['input'], then: 'hide' }] } }]],
   improvesIn: [[null, false]],
+  // over a connection that is made before
+  linkPlaces: [['plans', { title: 'Store · Plans', connection: 'plans' }]],
   memoryServices: [['mem0', { address: 'https://api.mem0.ai', key: 'stored', textsLeaveTheNetwork: true }]],
   modelConnections: [['made', { kind: 'anthropic', key: 'stored' }]],
   modelFacts: [['one', { connection: 'house', model: 'changed', prices: { input: '2.40', output: '12.00' }, ends: '2027-06-30', instead: 'larger' }]],

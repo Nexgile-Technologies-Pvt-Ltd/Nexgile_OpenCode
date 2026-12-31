@@ -40,7 +40,7 @@ import { useSearchAndAgent } from '../../components/useSearchAndAgent'
 import { useStandAtLastRead, type StandProps } from '../../components/walk/last-read'
 import { WalkNote, WalkSteps } from '../../components/walk/WalkSteps'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
-import { WithProject } from '../../pages/ProjectHomePage'
+import { WithProject } from '../../pages/WithProject'
 import { compareCasesPath, feedbackConnectPath, feedbackItemPath, feedbackPath, themePath, themesPath } from '../../paths'
 import { ALARMS_REFRESH_MS } from '../alarm-model'
 import FeedbackItemPage, { FeedbackItemPane } from '../FeedbackItemPage'
@@ -397,6 +397,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
             <PlaceEmpty
               place="feedback"
               mayMake={canTriage}
+              note={canSend ? t('specs.help.empty.feedback.whoConnects') : undefined}
               ways={[
                 canTriage && { label: t(senders?.some(({ workItem, lastHeardAt }) => workItem || lastHeardAt) ? 'specs.help.empty.feedback.connectOn' : 'specs.help.empty.feedback.connect'), href: connectHref },
                 canSend && { label: t('specs.help.empty.feedback.write'), onPress: newFeedback },

@@ -19,7 +19,7 @@ import { peopleWho } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import { orgSuspended } from '../../modules/runners/store.ts'
 import { RESOURCE_CLASSES } from '../../modules/runners/provider.ts'
-import { type ModelAnswer, ModelRefused, type WikiModel } from '../../wiki/model.ts'
+import { isKeptFrom, type ModelAnswer, ModelRefused, type WikiModel } from '../../wiki/model.ts'
 import { connected, SourceError } from '../../wiki/source.ts'
 import { repositoryById, type RepositoryRow } from '../../wiki/store.ts'
 import { startBuild } from '../due.ts'
@@ -167,11 +167,13 @@ async function write(held: Held): Promise<Next> {
   const at = connected(env.sources, orgId, repository)
   // Twenty minutes of builds for a pull request that cannot be opened help nobody
   if (p.tries.length === 0) await connected({ ...env.sources, host: env.writeHost }, orgId, repository).host.assertCanWrite?.(at.ref)
-  const read = await readRepository(env.sources, at, p.folder)
+  const all = await readRepository(env.sources, at, p.folder)
+  // CTL-13: a file that a rule for messages names is none for a model
+  const read = { ...all, files: all.files.filter((file) => !isKeptFrom(model, file.path)) }
   if (read.isEmpty) return inOrg(held, (tx, now) => failed(held, tx, now, 'nothing', 'The repository has no files.', { commitSha: read.commit }))
   const size = RESOURCE_CLASSES[p.resourceClass]
   const known: WhatIsKnown = {
-    repository: repository.fullName, folder: p.folder, files: read.files, paths: read.paths, hosts: offer.hosts, hasPackages: offer.hasPackages, secrets: offer.secrets,
+    repository: repository.fullName, folder: p.folder, files: read.files, paths: read.paths, hosts: offer.hosts, hasPackages: offer.hasPackages, hasDatabases: offer.hasDatabases, secrets: offer.secrets,
     machine: `${size.cpus} processors and ${Math.round(size.memoryMiB / 1024)} GB of memory`,
   }
   const tries = failedTries(p.tries, last)

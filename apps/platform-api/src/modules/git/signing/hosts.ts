@@ -149,7 +149,7 @@ export async function remoteOf(deps: AppDeps, orgId: string, repository: SignedR
     const { user, token, rules } = await accessTo(deps, orgId, repository)
     return { cloneUrl, authorization: basic(user, token), rules }
   }
-  const { authorization } = await ownAccess({ deps, who: { orgId, workspaceId: '' }, repository: { ...repository, defaultBranch: null } as PersonRepository })
+  const { authorization } = await ownAccess({ deps, who: { orgId }, repository: { ...repository, defaultBranch: null } as PersonRepository })
   // GitHub's address is the deployment's own, which may be in its own network; the others are the customers'
   return { cloneUrl, authorization, rules: repository.provider === 'github' ? { via: (url, init) => fetch(url, init) } : rulesOf(deps.gitTokens) }
 }

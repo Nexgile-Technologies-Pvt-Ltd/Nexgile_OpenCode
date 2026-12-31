@@ -57,6 +57,8 @@ export interface ArtifactExportFile {
   name: string
   bytes: Uint8Array
   mime: string
+  /** A slide's or a frame's text, when `pictureBytes` was asked for. */
+  words?: string
 }
 
 export type ArtifactVisualFormat = 'pdf' | 'png' | 'svg' | 'pptx'
@@ -72,6 +74,10 @@ export interface ArtifactVisualExportRequest {
   document?: string
   /** data: the data store's series, laid over the content's as the viewer does. */
   store?: { series: Record<string, unknown> }
+  /** PNGs of slides and frames for one page: the bytes that they may have together (`VisualExportRequest` of `@nexgile/ui`). */
+  pictureBytes?: number
+  /** Hears after each picture how many bytes all of them have; throws when that is too much. */
+  onBytes?: (total: number) => void
 }
 
 export type ArtifactVisualExporter = (request: ArtifactVisualExportRequest) => Promise<ArtifactExportFile[]>
@@ -199,6 +205,10 @@ export interface ArtifactExportBuilders {
   /** data: the store's series. */
   store?: () => Promise<{ series: Record<string, unknown> } | undefined>
   visual?: ArtifactVisualExporter | null
+  /** For slides and frames that go into one page: the bytes that their pictures may have together. */
+  pictureBytes?: number
+  /** Hears after each picture of a deck or design how many bytes all of them have; throws when that is too much. */
+  onBytes?: (total: number) => void
 }
 
 export interface ArtifactExportSource {
@@ -331,6 +341,8 @@ export async function buildArtifactExportFiles(
     const store = await builders.store()
     if (store) request.store = store
   }
+  if (format === 'png' && builders.pictureBytes) request.pictureBytes = builders.pictureBytes
+  if (format === 'png' && builders.onBytes) request.onBytes = builders.onBytes
   const files = await visual(request)
   if (files.length === 0) throw new ArtifactExportError('failed', `Nothing was drawn for the ${artifactExportFormatLabel(format)} export of "${name}".`)
   return files
@@ -470,12 +482,18 @@ export async function exportArtifact(request: ExportArtifactRequest, deps: Expor
     folder = await exportFolder(request.folder)
   }
 
+  const limit = request.destination === 'download' ? request.maxDownloadBytes : undefined
   const files = await buildArtifactExportFiles(
     { type: config.type, name: config.name, language: config.language, content, version: { n, createdAt: read.version.createdAt, author: read.version.author } },
     request.format,
     {
       offlineHtml: () => offlineHtmlDocument(deps, config, n),
       store: () => dataStore(deps.workspace.rootPath, config.id),
+      // A deck of many photos: said as soon as it is known, not after the memory went for the rest of them
+      ...(limit !== undefined && { onBytes: (size: number) => {
+        // (without the size: nobody knows yet how large all of it would be)
+        if (size > limit) throw new CodedError('TRANSFER_TOO_LARGE', `This export is larger than one download from here can carry (${formatAttachmentBytes(limit)}).`, { limit })
+      } }),
       ...(deps.kit && { kit: deps.kit }),
       ...deps.builders,
     },

@@ -1,17 +1,18 @@
 # Searches of a whole repository
 
 A review looks at what changes. What has stood in the code for years nobody looks at. A search reads all of a repository, looks for weaknesses, tries to
-disprove each one, and puts what holds into the [list of security findings](security-findings.md) (SCN-2).
+disprove each one, and puts what holds into the [list of security findings](security-findings.md) (SCN-2). Four more searches work in the same way and look for something else:
+[slow places, unused code, missing tests and barriers](quality-searches.md). This page is about what all five have in common, and about the one for weaknesses.
 
 The switch is `cloud.weakness_search`, off by default ([kill-switches.md](../runbooks/kill-switches.md#cloudweakness_search)). It needs `cloud.findings` too, because
 that is where the results go.
 
 ## For the person who uses it
 
-Open **Searches** in Cowork, choose a repository and press **Start**. The page says before that what the search will probably cost, and offers a limit that has room
+Open **Searches** in Cowork, choose a repository and one of the five searches, and press **Start**. The page says before that what the search will probably cost, and offers a limit that has room
 for it. Nothing of your code changes: a search only reads.
 
-### The five steps
+### The five steps of the search for weaknesses
 
 1. **Understand the program and what comes in.** A program, not a model, lists every file with code, the ways in (routes, handlers, commands, messages) and the
    places where harm is done (a statement for the database, a command, a file, an address). This takes seconds and costs nothing.
@@ -53,6 +54,11 @@ because whoever can change the file could hide something that way. A comment in 
 
 What a person marked in the list as **Not a problem** or **Accepted** is not reported again. The same code in another file is a finding of its own.
 
+## On the same page: copied from public code?
+
+The card at the lower right belongs to another check, with a switch of its own: before a thread opens a pull request, its new lines are compared with open source projects
+([new code against public code](public-code-check.md)).
+
 ## Who may do what
 
 | | Viewer | Editor | Owner, Admin |
@@ -89,7 +95,7 @@ Measured on 31 December 2026 with a small and cheap model (0.30 US dollars for a
 | Six made-up programs in six languages (`scripts/security-eval/programs`) | 9 to 17 files, 350 to 540 lines each | 0.06 to 0.14 US dollars each |
 | Code of our own that is used every day | 26 files, 6,700 lines | 0.87 US dollars, 25 minutes |
 
-A large model costs ten to twenty times as much. `bun scripts/security-eval/run.ts` measures it again, with how many of the 50 weak places are found and how many of the 50 harmless ones are reported.
+A large model costs ten to twenty times as much. `bun scripts/security-eval/run.ts` (with `--search=` for another search) measures it again, with how many of the 50 weak places are found and how many of the 50 harmless ones are reported.
 
 ## What the agents can reach
 
@@ -108,7 +114,7 @@ command before it runs. It cannot write and cannot run the code of the repositor
 - **Log events**: `code_search.surveyed`, `code_search.trouble`, `code_search.part_failed`, `code_search.ended`. None holds code or what was found.
 - **Kept**: what agents said of single lines goes 30 days after the end, a search after a year. The findings stay as long as the repository.
 - **Audit log**: started, stopped, gone on, ended, and settings changed ([audit-log.md](audit-log.md)).
-- **How good it is** is measured with a made-up set of six programs (`scripts/security-eval`).
+- **How good it is** is measured with made-up programs (`scripts/security-eval`), six for weaknesses and ten for the other searches.
 
 | Why it stands still or waits | What helps |
 | --- | --- |
@@ -140,10 +146,11 @@ Everything is in `apps/platform-api/src/security/search`:
 | `finish.ts` | What holds goes into the list, in one transaction with the end of the search. |
 | `service.ts`, `routes.ts` | What a person or a token may start, stop and change. |
 | `schedule.ts` | Nights, months and versions. |
-| `kinds.ts` | What is looked for, and what each language brings. |
+| `profiles.ts`, `kinds.ts` | What makes one search differ from another; for weaknesses what is looked for, and what each language brings. |
+| `unused.ts` | From the code graph's list of unused code to claims. |
 
 The program that lists a repository is `packages/shared/src/security-scan/survey`; the runner answers it at one exact commit (`security:surveyRepository`, `security:readCode`). The three questions are in
 `packages/spec-model/src/agent-jobs-search.ts`. The tables are `code_searches`, `code_search_parts` and `code_search_settings` ([database.md](database.md)).
 
-**Another kind of search** (SCN-5) is a word in `CODE_SEARCHES`, its kinds beside `kinds.ts`, its own texts for the questions, and an `area` for `addFindings`. Steps, limits, schedule, routes and the page are the
-same.
+**Another kind of search** is a word in `CODE_SEARCHES` with its area, a profile in `profiles.ts` with its kinds beside `quality-kinds.ts`, its own texts for the questions
+(`agent-jobs-search-texts.ts`), and marks for the program that lists the files. Steps, limits, schedule, routes and the page are the same.

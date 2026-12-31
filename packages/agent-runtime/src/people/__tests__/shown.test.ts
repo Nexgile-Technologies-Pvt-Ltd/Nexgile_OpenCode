@@ -229,3 +229,13 @@ test('two different requests never have the same text, for thousands of made-up 
   }
   expect(seen.size).toBeGreaterThan(5000)
 })
+
+test('a line of the rights that is no single person says so, and so does a closed page above', () => {
+  const shows: ShownBefore = {
+    parts: [{ title: 'Prices' }], facts: [{ kind: 'closed_above', value: 'Contracts' }],
+    rights: [{ who: 'Sales', standsFor: 'everybody', before: 'read', after: null }, { who: 'Olivia Owner', standsFor: 'us', before: null, after: 'change' }, { who: 'Finance', standsFor: 'group', before: null, after: 'read' }],
+  }
+  const text = shownText({ ...request, shows })
+  for (const line of ['  Everybody who may open Sales: may read, afterwards nothing', '  Olivia Owner, the account of this connection: nothing, afterwards may change', '  The group Finance: nothing, afterwards may read']) expect(text).toContain(line)
+  expect(text).toMatch(/: Contracts/)
+})

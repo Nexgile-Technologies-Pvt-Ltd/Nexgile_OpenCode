@@ -69,6 +69,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
       one('setup.handover_ending', { ...SAMPLE_PAYLOADS['setup.handover_ending'], step, personName, opened: personName !== null }, ctx)
     }
   }
+  // SHW-4: to write in it, and nobody's name
+  for (const detail of ['full', 'minimal'] as const) for (const actorName of ['Mia Member', null]) one('chat.shared', { ...SAMPLE_PAYLOADS['chat.shared'], can: 'write', actorName }, { ...ctx, detail })
   one('join_request.made', { ...SAMPLE_PAYLOADS['join_request.made'], personName: null }, ctx)
   one('role_request.made', { ...SAMPLE_PAYLOADS['role_request.made'], personName: null }, ctx)
   one('member.joined', { ...SAMPLE_PAYLOADS['member.joined'], memberName: null }, ctx)
@@ -156,7 +158,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], rules: { agree: 40, person: 3 } }, ctx)
   // WHL-5: the report of a run, with one page, without a price, with nothing to decide, and of a run that was stopped
   const report = { pages: 42, requirements: 161, criteria: 1284, minutes: 52, costUsd: 7.8, differs: 9, nobody: 5 }
-  for (const [state, more] of [['done', {}], ['stopped', {}], ['stopped', { differs: 0, nobody: 0 }], ['done', { differs: 1, nobody: 0, pages: 1, costUsd: null }], ['done', { differs: 0, nobody: 0, minutes: null }], ['done', { newProduct: true }], ['done', { newProduct: true, differs: 0, nobody: 0 }]] as const) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], state, failed: 0, report: { ...report, ...more } }, ctx)
+  for (const [state, more] of [['done', {}], ['stopped', {}], ['stopped', { differs: 0, nobody: 0 }], ['done', { differs: 1, nobody: 0, pages: 1, costUsd: null }], ['done', { differs: 0, nobody: 0, minutes: null }], ['done', { newProduct: true }], ['done', { newProduct: true, differs: 0, nobody: 0 }], ['done', { pages: 0, requirements: 0, criteria: 0 }], ['done', { pages: 0, requirements: 0, criteria: 0, costUsd: null }]] as const) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], state, failed: 0, report: { ...report, ...more } }, ctx)
   one('specs.recovery_run.budget_low', { ...SAMPLE_PAYLOADS['specs.recovery_run.budget_low'], kind: 'check' }, ctx)
   one('specs.recovery_run.paused', { ...SAMPLE_PAYLOADS['specs.recovery_run.paused'], kind: 'check' }, ctx)
   for (const state of ['done', 'stopped'] as const) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], kind: 'check', state, done: 0, failed: 0, documents: 0, rules: { agree: 1, person: 1 } }, ctx)
@@ -272,6 +274,9 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const detail of ['full', 'minimal'] as const) {
     one('studio.release.waits', { ...SAMPLE_PAYLOADS['studio.release.waits'], actorName: null }, { ...ctx, detail })
     for (const what of ['approved', 'refused', 'signed', 'taken_back'] as const) one('studio.release.decided', { ...SAMPLE_PAYLOADS['studio.release.decided'], what }, { ...ctx, detail })
+    // BLD-9: a branch that comes into another one. Without a name it happened at the host
+    one('studio.promotion.waits', { ...SAMPLE_PAYLOADS['studio.promotion.waits'], actorName: null }, { ...ctx, detail })
+    for (const what of ['yes', 'no', 'came_in', 'closed', 'withdrawn', 'undone'] as const) for (const actorName of ['Ada Admin', null]) one('studio.promotion.decided', { ...SAMPLE_PAYLOADS['studio.promotion.decided'], what, actorName }, { ...ctx, detail })
     one('studio.rules.waits', { ...SAMPLE_PAYLOADS['studio.rules.waits'], actorName: null }, { ...ctx, detail })
     for (const what of ['approved', 'refused', 'signed'] as const) one('studio.rules.decided', { ...SAMPLE_PAYLOADS['studio.rules.decided'], what }, { ...ctx, detail })
     for (const what of ['number', 'time', 'rows'] as const) one('studio.answer.not_right', { ...SAMPLE_PAYLOADS['studio.answer.not_right'], what, actorName: what === 'rows' ? null : 'Eddie Editor' }, { ...ctx, detail })
@@ -434,6 +439,13 @@ test('an automation that nobody watches: the email names it, says what to do by 
   }
   for (const e of [of('automations.run_waits', {}, 'minimal'), of('automations.run_waits', { kind: 'last_day' }, 'minimal'), of('automations.needs_look', {}, 'minimal'), of('automations.needs_look', { reason: 'month_limit', date: '2027-01-01' }, 'minimal')]) {
     expect(`${e.subject}${e.text}${e.html}`).not.toContain(automationName)
+  }
+})
+
+test('a finding whose kind is none of the others says no kind, because "something else" tells nobody anything (EVA-8)', () => {
+  for (const type of ['studio.finding.critical', 'studio.finding.back', 'studio.finding.given'] as const) {
+    const said = (kind: 'value' | 'other') => renderEmail(type, { ...SAMPLE_PAYLOADS[type], kind } as never, ctxRecording().ctx).text
+    expect([type, said('value').includes('What is wrong: wrong value'), said('other').includes('What is wrong')]).toEqual([type, true, false])
   }
 })
 
@@ -943,7 +955,7 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
   /** Emails that say what an agent did or asks, or what its connection or budget does: none of it happens there, so none of them is written. */
   const OF_AGENTS = (type: string) =>
     ['thread.', 'studio.', 'automations.', 'budget.', 'specs.recovery_run.', 'specs.agent_work.'].some((group) => type.startsWith(group)) ||
-    ['ai.connection_failing', 'environment.proposal_ended', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
+    ['ai.connection_failing', 'chat.shared', 'environment.proposal_ended', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
   /** What the others may say, and why. */
   const STAYS: Readonly<Record<string, RegExp>> = {
     'privacy.breach_notice': /files or chats\.$/, // chats of before are kept, so they can be affected

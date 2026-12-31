@@ -29,7 +29,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and each token sees what it is for', async () => {
     const { body } = await own('/_dev')
     expect(body).toMatchObject({ workspace: 'https://bitbucket.org/fabrikam', tokens })
-    expect(Object.keys(body.commands)).toEqual(['repository', 'token', 'commit', 'pull_request', 'comment', 'pipeline', 'webhook', 'near_limit', 'fail', 'server_repository', 'server_token', 'server_commit', 'server_pull_request', 'server_build', 'server_comment', 'server_webhook'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['repository', 'token', 'commit', 'pull_request', 'comment', 'pipeline', 'news', 'webhook', 'near_limit', 'fail', 'server_repository', 'server_token', 'server_commit', 'server_pull_request', 'server_build', 'server_comment', 'server_webhook'].map(c => `POST /_dev/${c}`))
     const all = [...body.repositories].sort()
     expect(all).toEqual(['fabrikam/empty', 'fabrikam/infrastructure', 'fabrikam/order-service', 'fabrikam/web'])
     expect(await names('fabrikam', tokens.workspace)).toEqual(all)
@@ -55,6 +55,29 @@ describe('commands', () => {
     expect((await api('/repositories/e2e-one/web-shop', 'one')).status).toBe(404)
     await own('/_dev/token', { token: 'one', revoke: true })
     expect((await api('/repositories/e2e-one', 'one')).status).toBe(401)
+  })
+
+  it('AUT-3: a deployment, as its list shows it, and the message of a build that ended', async () => {
+    const at = { workspace: 'e2e-news', name: 'web' }
+    const got: Array<{ event: string | null; body: any }> = []
+    const hook = Bun.serve({ port: 0, hostname: '127.0.0.1', async fetch(req) {
+      got.push({ event: req.headers.get('x-event-key'), body: await req.json() })
+      return new Response(null, { status: 202 })
+    } })
+    try {
+      await own('/_dev/token', { token: 'news', target: 'e2e-news' })
+      const { body: made } = await own('/_dev/commit', { ...at, files: { 'README.md': '# Shop\n' } })
+      await own('/_dev/webhook', { workspace: 'e2e-news', url: `http://127.0.0.1:${hook.port}/` })
+      expect((await own('/_dev/news', { ...at, what: 'deployment', environment: 'production', result: 'failed', by: 'Mia' })).body.what).toBe('deployment')
+      expect((await api('/repositories/e2e-news/web/deployments', 'news')).body.values).toMatchObject([{ state: { status: { name: 'FAILED' }, deployer: { display_name: 'Mia' } } }])
+      expect((await api('/repositories/e2e-news/web/environments', 'news')).body.values).toMatchObject([{ name: 'production' }])
+      expect((await own('/_dev/news', { ...at, what: 'release', tag: 'v1' })).body.error).toStartWith('Bitbucket has deployments')
+      await own('/_dev/pipeline', { ...at, branch: 'main', steps: [{ name: 'Tests', state: 'failed' }] })
+      for (let i = 0; i < 200 && got.length === 0; i++) await Bun.sleep(10)
+      expect(got).toMatchObject([{ event: 'repo:commit_status_updated', body: { commit_status: { state: 'FAILED', links: { commit: { href: expect.stringContaining(`/commit/${made.commit}`) } } } } }])
+    } finally {
+      hook.stop(true)
+    }
   })
 
   it('commits on branches; a pull request, merged or declined', async () => {

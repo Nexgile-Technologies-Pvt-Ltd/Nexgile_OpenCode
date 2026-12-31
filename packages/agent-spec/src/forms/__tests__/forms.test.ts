@@ -11,7 +11,7 @@ import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
 import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input } from '../index.ts'
 
-const EXAMPLES = (['refund', 'everything', 'countries', 'credit', 'claims', 'complaints', 'judges', 'judged-desk', 'severe-desk', 'bills', 'lending', 'talks', 'incoming-letters', 'parts-offer', 'supplier-portal', 'data-delivery', 'small-repair', 'many-repositories', 'letters', 'offer', 'price-check', 'opening-hours', 'customs-news', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'tasks', 'notes', 'freight', 'parcels', 'helpdesk', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer', 'delays', 'waiting-orders', 'lamp-help'] as const).map(good)
+const EXAMPLES = (['refund', 'everything', 'countries', 'credit', 'claims', 'complaints', 'judges', 'judged-desk', 'severe-desk', 'bills', 'lending', 'talks', 'incoming-letters', 'parts-offer', 'supplier-portal', 'data-delivery', 'small-repair', 'many-repositories', 'letters', 'offer', 'open-invoices', 'price-check', 'opening-hours', 'customs-news', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'tasks', 'notes', 'freight', 'parcels', 'helpdesk', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer', 'delays', 'waiting-orders', 'lamp-help', 'salaries'] as const).map(good)
 const refund = EXAMPLES[0]!
 const FLOW = 'workflows/refund.yaml'
 const ACTION = 'ontology/actions/book-refund.yaml'
@@ -238,6 +238,15 @@ describe('a field that would say nothing', () => {
     expect(field(', format: file')).toEqual(['currency', 'currency_field', 'database', 'maximum', 'minimum', 'sent_as'])
     expect(field(', format: sql')).not.toContain('database')
   })
+  test('is not offered: the age of a document counts in one way and by one day', () => {
+    const age = (says: string) => idle('ontology/reads/x.yaml', `id: x\ncall: { connection: handbook, search: "\${input.question}", age: {${says}} }\n`, ['call', 'age'])
+    expect(age('')).toEqual(['never_below'])
+    expect(age('counts: much')).toEqual(['half_after_days', 'never_below'])
+    expect(age('counts: not_at_all')).toEqual(['day', 'field', 'half_after_days', 'never_below'])
+    expect(age('half_after_days: 90')).toEqual(['counts'])
+    expect(age('half_after_days: 90, day: made')).toEqual(['counts', 'field'])
+    expect(age('half_after_days: 90, field: valid from')).toEqual(['counts', 'day'])
+  })
   test('and one that is written all the same stays to be seen', () => {
     expect(idle('workflows/x.yaml', 'id: x\nsteps:\n  - { id: a, kind: wait, for: 2d, key: "${input.a}" }\n', ['steps', 0])).toEqual(['deadline', 'event', 'output', 'until'])
   })
@@ -450,6 +459,12 @@ describe('files that are not whole', () => {
     const file = 'ontology/objects/x.yaml'
     const files: PackageFiles = new Map([[file, bytes('id: x\nfields: { a: { type: integer, enum: [1] } }\n')]])
     expect([fieldAt(files, file, ['fields', 'a', 'enum', 0]).input, fieldAt(refund, 'agents/letter-reader.yaml', ['max_tool_calls']).input]).toEqual([{ kind: 'number' }, { kind: 'number', least: 0, most: 1000 }])
+  })
+  test('a decimal says that it is one, and has its ends too', () => {
+    const file = 'ontology/reads/x.yaml'
+    const files: PackageFiles = new Map([[file, bytes('id: x\ncall: { connection: handbook, search: "${input.question}", age: { half_after_days: 90, never_below: 0.3 } }\n')]])
+    expect(fieldAt(files, file, ['call', 'age', 'never_below']).input).toEqual({ kind: 'number', isDecimal: true, least: 0.05, most: 0.95 })
+    expect(fieldAt(files, file, ['call', 'age', 'half_after_days']).input).toEqual({ kind: 'number', least: 1, most: 36_500 })
   })
   test('a file that is not there has an empty form, one with a mistake has none, and a policy is a text', () => {
     expect(form(refund, 'agents/new.yaml').input).toMatchObject({ kind: 'group' })

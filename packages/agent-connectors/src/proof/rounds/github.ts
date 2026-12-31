@@ -172,11 +172,11 @@ export const github: Round = {
       await read('read-artifact', { repo, artifact: await firstArtifact(here, repo, runs) })
       const { run } = await change('start-workflow', { repo, workflow: given('workflow') })
       const found = run ?? (pick(await read('list-workflow-runs', { repo, workflow: given('workflow') }, { within: '1m', has: (all: any[]) => all.some((one) => one.because === 'workflow_dispatch') }), (one: any) => one.because === 'workflow_dispatch', 'the run that was started')).run
-      await change('stop-workflow-run', { repo, run: found }, { mayBeOver: true })
+      await change('stop-workflow-run', { repo, run: found }, { elseMissing: 'a run that still goes' })
       await read('read-workflow-run', { repo, run: found }, { within: '5m', has: { result: (result: string) => result !== 'runs' && result !== 'waits' } })
       await read('list-workflow-runs', { repo, workflow: given('workflow') })
       await change('run-again', { repo, run: found, all: true })
-      await change('stop-workflow-run', { repo, run: found }, { mayBeOver: true })
+      await change('stop-workflow-run', { repo, run: found }, { elseMissing: 'a run that still goes' })
     })
     await start('workflow-run-failed', { repo, alsoOwn: true }, null)
 

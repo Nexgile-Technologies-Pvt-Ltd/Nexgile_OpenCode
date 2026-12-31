@@ -19,6 +19,7 @@ import { redactExportValue } from './export-archive.ts'
 import type { ExportPartContext } from './export-job.ts'
 import { CODE_TABLE_FILES } from './export-code-tables.ts'
 import { COWORK_TABLE_FILES } from './export-cowork-tables.ts'
+import { PUBLICATION_TABLE_FILES } from './export-publication-tables.ts'
 import { KNOWLEDGE_TABLE_FILES } from './export-knowledge-tables.ts'
 import { PLAN_TABLE_FILES } from './export-plan-tables.ts'
 import { REPLACEMENT_TABLE_FILES } from './export-replacement-tables.ts'
@@ -29,7 +30,9 @@ import { TEST_TABLE_FILES } from './export-test-tables.ts'
 import { DATA_ORG_COLUMNS, DATA_PERSONAL_COLUMNS } from '../data-connections/export-columns.ts'
 import { ENVIRONMENT_ORG_COLUMNS, ENVIRONMENT_PERSONAL_COLUMNS } from '../environments/export-columns.ts'
 import { SECURITY_ORG_COLUMNS, SECURITY_PERSONAL_COLUMNS } from '../security/findings/export-columns.ts'
+import { PUBLIC_CODE_ORG_COLUMNS } from '../security/public-code/export-columns.ts'
 import { SEARCH_ORG_COLUMNS, SEARCH_PERSONAL_COLUMNS } from '../security/search/export-columns.ts'
+import { INCIDENT_ORG_COLUMNS, INCIDENT_PERSONAL_COLUMNS } from '../incidents/export-columns.ts'
 import { PULL_REQUEST_PERSONAL_COLUMNS } from '../pull-requests/export-columns.ts'
 import { WIKI_ORG_COLUMNS, WIKI_PERSONAL_COLUMNS } from '../wiki/export-columns.ts'
 import type { ExportKind } from './exports.ts'
@@ -377,10 +380,10 @@ export const TABLE_FILES: Record<string, TableFile> = {
   // DOR-1: threads of Cowork that somebody started from outside the app, the states they were in and the messages that came for them; what was asked
   // and written is in the workspace's own export of its chats
   cowork_threads: {
-    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'sources', 'budget_usd', 'spent_usd', 'without_price', 'level', 'started_in', 'state', 'state_at', 'plan', 'question', 'report', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
+    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'onto_base', 'landed_commit', 'sources', 'budget_usd', 'spent_usd', 'without_price', 'level', 'started_in', 'state', 'state_at', 'plan', 'question', 'report', 'alarm_rules', 'incident_report', 'measured', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_threads')<Row>`
-      select id, org_id, workspace_id, repository_id, acts_for, door, is_service, token_id, from_name, from_url, title, workspace_choice, permission_mode, open_pull_request, base_branch, sources,
-        budget_usd, spent_usd, without_price, level, started_in, state, state_at, plan, question, report, error_code, error_message, branch, pr_url, pr_number, stopped_by, created_at, started_at, ended_at, updated_at
+      select id, org_id, workspace_id, repository_id, acts_for, door, is_service, token_id, from_name, from_url, title, workspace_choice, permission_mode, open_pull_request, base_branch, onto_base, landed_commit, sources,
+        budget_usd, spent_usd, without_price, level, started_in, state, state_at, plan, question, report, alarm_rules, incident_report, measured, error_code, error_message, branch, pr_url, pr_number, stopped_by, created_at, started_at, ended_at, updated_at
       from cowork_threads where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
@@ -701,6 +704,7 @@ export const TABLE_FILES: Record<string, TableFile> = {
   ...CODE_TABLE_FILES,
   ...REVIEW_TABLE_FILES,
   ...COWORK_TABLE_FILES,
+  ...PUBLICATION_TABLE_FILES,
   // QAL-4: old and new system compared, the switch and the closing, recovery runs, the rules of features, where they are live, forks
   ...REPLACEMENT_TABLE_FILES,
   // STU-2, ONT-6: Studio's projects with every version of their files, and their business maps
@@ -808,6 +812,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...SECURITY_ORG_COLUMNS,
     // SCN-2's part (security/search/privacy.ts), which does the same
     ...SEARCH_ORG_COLUMNS,
+    // AUT-6's part (incidents/privacy.ts), which does the same
+    ...INCIDENT_ORG_COLUMNS,
+    ...PUBLIC_CODE_ORG_COLUMNS,
     ...ENVIRONMENT_ORG_COLUMNS,
     // WIS-3's part (wiki/privacy.ts), which does the same
     ...WIKI_ORG_COLUMNS,
@@ -816,7 +823,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
   },
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
-    users: ['id', 'primary_email', 'email_verified', 'display_name', 'work_area', 'accepts_at_once', 'quiet_use_sign', 'created_at', 'last_sign_in_at'],
+    users: ['id', 'primary_email', 'email_verified', 'display_name', 'work_area', 'accepts_at_once', 'quiet_use_sign', 'language', 'browser_language', 'created_at', 'last_sign_in_at'],
     user_identities: ['id', 'user_id', 'provider', 'subject', 'email', 'created_at'],
     // git-identities.json (BRN-4), only when the person linked an account
     user_git_identities: ['user_id', 'provider', 'host_user_id', 'login', 'display_name', 'commit_email', 'linked_at', 'updated_at'],
@@ -907,7 +914,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-case-tests.json (QUA-3): which tests of real cases the person took over or declined
     studio_case_tests: ['org_id', 'id', 'project_id', 'title', 'state', 'decided_by', 'decided_at', 'project_version'],
     // studio-improve-decisions.json (QUA-5, studio/improve/privacy.ts): which changes the person took over or refused, and why
-    studio_improve_decisions: ['org_id', 'id', 'project_id', 'decision', 'version', 'body_encrypted', 'decided_by', 'decided_at'],
+    studio_improve_decisions: ['org_id', 'id', 'project_id', 'decision', 'version', 'branch_id', 'body_encrypted', 'decided_by', 'decided_at'],
     // studio-findings.json (EVA-7, the same file): what the person said about findings
     studio_finding_events: ['org_id', 'id', 'finding_id', 'project_id', 'at', 'what', 'details', 'body_encrypted', 'by_user', 'to_user'],
     studio_finding_choices: ['org_id', 'user_id', 'every', 'at_hour', 'time_zone', 'of_all', 'sent_at'],
@@ -915,6 +922,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...SECURITY_PERSONAL_COLUMNS,
     // code-searches.json (SCN-2, security/search/privacy.ts): the searches that the person started
     ...SEARCH_PERSONAL_COLUMNS,
+    // incidents.json (AUT-6, incidents/privacy.ts): what the person did with incidents
+    ...INCIDENT_PERSONAL_COLUMNS,
     ...ENVIRONMENT_PERSONAL_COLUMNS,
     // wiki-pages.json (WIS-3, wiki/privacy.ts): the parts of a repository's wiki that the person wrote
     ...WIKI_PERSONAL_COLUMNS,
@@ -955,6 +964,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-locks.json (ORG-4): what the person locked in projects, unlocked and asked to unlock
     studio_project_locks: ['org_id', 'project_id', 'path', 'reason', 'locked_by', 'locked_at', 'ended_by', 'ended_at'],
     studio_unlock_asks: ['org_id', 'project_id', 'lock_id', 'user_id', 'words', 'asked_at'],
+    // studio-promotions.json (BLD-9): what the person brought from one branch of a project into another, took back or brought back, and what they said yes or no to
+    studio_promotions: ['org_id', 'id', 'project_id', 'source_name', 'target_name', 'state', 'message', 'asked_by', 'asked_at', 'ended_by', 'ended_at', 'undone_by', 'undone_at'],
+    studio_promotion_answers: ['org_id', 'promotion_id', 'user_id', 'said', 'note', 'at'],
     // differences.json (DFT-1's part, drift/differences/privacy.ts): whom the person asked which side is right, what they decided, and what they handed over
     drift_differences: ['org_id', 'project_id', 'number', 'state', 'asked_by', 'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason', 'responsible_by', 'responsible_at', 'responsible_words'],
     // skill-proposals.json (LRN-4's part, specs/skill-learning/privacy.ts): what the person decided about proposals for skills
@@ -1034,8 +1046,13 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // address-refusals.json and ways-back.json (CTL-4's part, modules/address-lists/privacy.ts): when the person came from an address that is not in a list, and the way back of an Owner
     org_address_refusals: ['org_id', 'refused', 'caller', 'app', 'address', 'user_agent', 'times', 'first_at', 'last_at'],
     org_address_ways_back: ['org_id', 'sent_at', 'used_at', 'let_in_until'],
+    // message-rules-found.json (CTL-13's part, modules/message-rules/privacy.ts): what rules found in what the person wrote, attached or had read
+    message_rule_hits: ['org_id', 'at', 'rule_name', 'kind', 'count', 'outcome', 'place', 'workspace_id'],
     // editor-settings.json (SHW-6's part, modules/web-editor/privacy.ts): what the person has in the editor of the workspaces, opened
     web_editor_profiles: ['org_id', 'user_id', 'updated_at', 'profile_encrypted'],
+    // published-pages.json (SHW-3's part, modules/publications/privacy.ts): the creations that the person published, and what they wrote into published pages
+    publications: ['org_id', 'id', 'title', 'type', 'audience', 'version', 'created_at', 'published_at', 'expires_at', 'ended_at'],
+    publication_rows: ['org_id', 'publication_id', 'collection', 'id', 'data', 'updated_at'],
     // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses that the person made for tasks, and what they started again
     cowork_tasks: ['task_id'],
     cowork_task_starts: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],

@@ -86,7 +86,7 @@ export function refusedByRules({ toolName, input, sessionId, workspaceRootPath, 
 }
 
 /** `git push`, however it is written. */
-function pushes(command: string): boolean {
+export function pushes(command: string): boolean {
   return /\b(?:push|sync)\b/.test(command) && wordsOf(command).some(([name, args]) => (name === 'git' && args.find((arg, i) => !arg.startsWith('-') && !GIT_VALUE_OPTIONS.has(args[i - 1] ?? '')) === 'push')
     || (name === 'gh' && args.includes('repo') && args.includes('sync')))
 }
@@ -98,15 +98,22 @@ const wordsOf = (command: string): Array<[name: string, args: string[]]> => coll
 
 const PULL_REQUESTS = /(?:^|\/)(?:pulls|pullrequests|merge_requests|pull-requests)(?:$|[/?])|\b(?:createPullRequest|updatePullRequest|markPullRequestReadyForReview|mergeRequestCreate)\b/i
 const PULL_REQUEST_TOOL = /(?:^|[_.-])(?:create|open|update|submit|ready|close|reopen)[_.-](?:.*[_.-])?(?:pull[_.-]?request|merge[_.-]?request|pr|mr)(?:$|[_.-])/i
+/** A tool of a source that opens one, or makes it ready to be reviewed (SCN-7). */
+export const OPENS_PULL_REQUEST_TOOL = /(?:^|[_.-])(?:create|open|submit|ready|reopen)[_.-](?:.*[_.-])?(?:pull[_.-]?request|merge[_.-]?request|pr|mr)(?:$|[_.-])/i
 /** What `gh pr`, `glab mr` and `az repos pr` do to one, beside reading it. */
 const CHANGES = new Set(['create', 'new', 'new-for', 'for', 'ready', 'edit', 'update', 'update-branch', 'close', 'reopen', 'merge', 'accept', 'comment', 'note', 'review', 'approve', 'revoke', 'rebase', 'revert', 'lock', 'unlock', 'delete', 'set-vote', 'reviewer', 'work-item'])
 const writes = (args: readonly string[]) => args.some((arg, i) => /^(?:-X|--method|--request)$/.test(arg) ? !/^get$/i.test(args[i + 1] ?? '') : /^(?:-X|--method=|--request=)(?!get$)\S/i.test(arg) || /^(?:-f|-F|--field|--raw-field|--input|-d|--data(?:-\w+)?|--json)(?:=|$)/.test(arg))
 
+/** What opens one, or makes it ready to be reviewed. */
+const OPENS = new Set(['create', 'new', 'new-for', 'for', 'ready', 'reopen'])
+/** A command that opens a pull request, or may do so through the API of the Git server (SCN-7). */
+export const opensPullRequest = (command: string): boolean => touchesPullRequest(command, OPENS)
+
 /** A command that opens or changes a pull request (or a merge request) at the Git server. */
-function touchesPullRequest(command: string): boolean {
+function touchesPullRequest(command: string, how: ReadonlySet<string> = CHANGES): boolean {
   return /\b(?:pr|mr)\b|pull[-_]?request|merge[-_]?request|\bpulls\b/i.test(command) && wordsOf(command).some(([name, args]) => {
     const isTool = name === 'gh' || name === 'glab'
-    if ((isTool || name === 'az') && args.includes(name === 'glab' ? 'mr' : 'pr') && args.some((arg) => CHANGES.has(arg))) return true
+    if ((isTool || name === 'az') && args.includes(name === 'glab' ? 'mr' : 'pr') && args.some((arg) => how.has(arg))) return true
     if (isTool && args.includes('api')) return args.some((arg) => PULL_REQUESTS.test(arg)) && (writes(args) || args.some((arg) => /\bmutation\b/.test(arg)))
     return (name === 'curl' || name === 'wget' || name === 'http') && args.some((arg) => PULL_REQUESTS.test(arg)) && (writes(args) || args.some((arg) => /^(?:post|put|patch)$/i.test(arg)))
   })

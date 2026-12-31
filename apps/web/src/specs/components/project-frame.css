@@ -169,13 +169,13 @@
   }
 }
 
+/* The six cards and the table under them stand on one screen of 1440 by 900 pixels. */
 [data-project-page] [data-results-cards] [data-result] {
-  gap: .75rem;
+  gap: .5rem;
   & h2 { font-weight: 600; color: var(--foreground); }
   & > p:last-child {
-    padding-block-start: .75rem;
+    padding-block-start: .5rem;
     border-block-start: 1px solid var(--border);
-    line-height: 1.5;
   }
 }
 

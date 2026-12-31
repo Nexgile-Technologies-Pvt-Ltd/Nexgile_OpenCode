@@ -32,6 +32,11 @@ export const DEV_REPOSITORIES: readonly TestRepository[] = [
     issues: [{ number: '214', title: 'The price of a lamp is far too high', text: 'A lamp for 100.00 net costs 190.00 in the shop. With 19 percent tax it has to be 119.00.' }],
     checks: [{ name: 'tests', takes: '20s' }, { name: 'documents', red_first: 1, words: 'README.md: it still says that a lamp for 100.00 net costs 190.00.', takes: '20s' }],
   },
+  {
+    name: 'acme/outlet',
+    files: { 'package.json': '{ "name": "outlet", "type": "module", "scripts": { "test": "node --test" } }\n', 'README.md': '# The outlet\n\nIt sells the lamps of last year, with the same tax as the shop.\n', 'src/price.js': PRICE, 'test/price.test.js': PRICE_TEST },
+    checks: [{ name: 'tests', takes: '20s' }],
+  },
   { name: 'acme/prices', files: { 'README.md': '# Prices\n', 'lamps.csv': 'article,net\nL-1,100.00\n' }, checks: [{ name: 'tests', takes: '20s' }] },
 ]
 

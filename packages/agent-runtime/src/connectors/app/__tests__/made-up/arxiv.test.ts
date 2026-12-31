@@ -40,6 +40,16 @@ describe('arXiv', () => {
     expect(await titles('find-papers', { authors: ['Carla Übermuth'], order: 'last_changed', most: 1 })).toHaveLength(1)
   })
 
+  test('on the days on which the clocks change, an hour is an hour: arXiv is asked in the time of Greenwich', async () => {
+    const asked: string[] = []
+    world.onTheWay(([, { searchParams }], send) => {
+      asked.push(/submittedDate:\[(.+?)\]/.exec(searchParams.get('search_query') ?? '')?.[1] ?? '')
+      return send()
+    })
+    await read('newest-papers', { subjects: ['cs.AI'], since: '2027-03-28T01:30:00+01:00', until: '2027-03-28T03:30:00+02:00' })
+    await read('newest-papers', { subjects: ['cs.AI'], since: '2026-10-25T02:30:00+02:00', until: '2026-10-25T02:30:00+01:00' })
+    expect(asked).toEqual(['202703280030 TO 202703280130', '202610250030 TO 202610250130'])
+  })
   test('an empty page is asked again, and one that stays empty is no "nothing found"', async () => {
     await does('empty_pages', { times: 2 })
     expect(await titles('newest-papers', { subjects: ['hep-th'] })).toEqual(['Strings and Other Threads'])
@@ -49,6 +59,14 @@ describe('arXiv', () => {
     expect(said).toMatchObject({ kind: 'refused', code: 'too_many_calls', message: 'There are 1 such papers, says arXiv, and gives an empty page. It does so at times, and gives them a little later.' })
     await does('empty_pages', { times: 1 })
     expect(await read('read-paper-facts', { paper: 'hep-th/9901999' })).toMatchObject({ title: 'Strings and Other Threads' })
+    await does('empty_pages', { times: 3 })
+    await notRead('read-paper-facts', { paper: 'hep-th/9901999' }, /^The paper hep-th\/9901999 is there, says arXiv, and gives an empty page\./, 'too_many_calls')
+  })
+  test('a question that arXiv does not take is refused in its words, and is no list of papers', async () => {
+    for (const status of [400, 200]) {
+      world.onTheWay(async () => new Response('<feed><totalResults>1</totalResults><entry><id>https://arxiv.org/api/errors#x</id><title>Error</title><summary>incorrect id format for x</summary></entry></feed>', { status, headers: { 'content-type': 'application/xml' } }))
+      await notRead('find-papers', { words: 'lamps' }, 'This question is none for arXiv: incorrect id format for x.')
+    }
   })
   test('a list goes on over pages, says when there is more, and ends where arXiv ends', async () => {
     await does('add', { title: 'Lamp', subject: 'econ.GN', times: 130 })

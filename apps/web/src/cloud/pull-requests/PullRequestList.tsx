@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, RefreshCw, Search } from 'lucide-react'
 import { memberAllows, PULL_REQUEST_CHECKS, PULL_REQUEST_REVIEWS, PULL_REQUEST_SORTS, PULL_REQUEST_VIEWS, type PullRequestEntry } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { hintRoom } from '../../languages/hint-room'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -68,7 +69,7 @@ function Filters({ asked, about, onAsked }: { asked: Asked; about: ListAbout | n
   const isKnown = asked.repository === null || repositories.some((one) => one.id === asked.repository)
   return (
     <search className="flex min-w-0 flex-wrap items-end gap-3 p-3 sm:p-4" data-filters="">
-      <span className="relative flex w-full min-w-0 sm:w-80">
+      <span className="relative flex w-full min-w-0 sm:w-80" style={hintRoom(t('web.pullRequests.filter.find'))}>
         <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" />
         <input
           type="search" value={words} maxLength={2_048} dir="auto" aria-label={t('web.pullRequests.filter.find')} placeholder={t('web.pullRequests.filter.find')} onChange={({ target }) => setWords(target.value)}

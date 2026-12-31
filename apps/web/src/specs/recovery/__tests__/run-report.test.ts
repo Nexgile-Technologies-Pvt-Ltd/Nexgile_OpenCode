@@ -165,6 +165,13 @@ describe('the first sentence', () => {
     expect(headline(report({ state: 'paused', endedAt: null }), t)).toStartWith('The shop is written in part: the run is paused.')
     expect(headline(report({ early: 'budget', written: { ...report().written, features: 0, designs: 0 } }), t)).toStartWith('Nothing of The shop is written.')
   })
+  test('of a run that had no page to write, because every feature has one, says that and not that nothing is written (#2420)', () => {
+    const none = { ...report().written, features: 0, designs: 0, products: 0, requirements: 0, criteria: 0, edges: 0, taken: 0, waiting: 0, gone: 0 }
+    expect(headline(report({ state: 'done', early: null, missing: [], written: none }), t)).toBe('The shop: every feature has a page already. 10 things need you.')
+    // pages that were deleted since, pages that are missing, and a run that stopped or waits are something else
+    for (const over of [{ written: { ...none, gone: 2 } }, { missing: [{ what: 'areas_failed' as const, count: 1, names: ['src'] }] }, { state: 'stopped' as const, early: 'person' as const }, { state: 'paused' as const, endedAt: null }])
+      expect(headline(report({ state: 'done', early: null, missing: [], written: none, ...over }), t)).toStartWith('Nothing of The shop is written.')
+  })
 })
 
 test('a run has a report once it wrote and is over, or waits', () => {

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, CircleAlert, CircleCheck, CircleDashed, PenLine, Search, Settings, type LucideIcon } from 'lucide-react'
 import type { WikiEntry } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { hintRoom } from '../../languages/hint-room'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -84,7 +85,7 @@ export function WikiList({ client, isWrongAddress, onOff }: { client: WikiClient
       )}
       <section aria-label={t('web.wiki.list.title')} className={`${CARD} flex flex-col`}>
         {(items === null || items.length > 0 || asked !== '' || words !== '') && (
-          <search className="relative m-3 flex sm:m-4 sm:w-80">
+          <search className="relative m-3 flex sm:m-4 sm:w-80" style={hintRoom(t('web.wiki.list.find'))}>
             <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" />
             <input type="search" value={words} maxLength={100} dir="auto" aria-label={t('web.wiki.list.find')} placeholder={t('web.wiki.list.find')} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8`} data-find-wiki="" />
           </search>

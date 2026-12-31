@@ -10,6 +10,7 @@ import type { Changed, Exception } from './asked.ts'
 const FACTS: Readonly<Record<string, TextKey>> = {
   record_days: 'evidence.fact.record_days', session_hours: 'evidence.fact.session_hours', idle_minutes: 'evidence.fact.idle_minutes', plain_lines: 'evidence.fact.plain_lines', record_copies: 'evidence.fact.record_copies',
   record_stream: 'evidence.fact.record_stream', alerts_on: 'evidence.fact.alerts_on', budgets_on: 'evidence.fact.budgets_on', files_unscanned: 'evidence.fact.files_unscanned', network_limited: 'evidence.fact.network_limited',
+  class_rules: 'evidence.fact.class_rules',
 }
 /** What a check could not look at, in the words that a run has for it. */
 const GAPS: Readonly<Record<string, TextKey>> = {

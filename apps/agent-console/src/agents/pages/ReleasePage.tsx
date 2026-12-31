@@ -178,6 +178,7 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
             ))}
         </Notice>
       )}
+      {release.missingKeys && <Notice>{t('agents.release.missing.keys', { names: list(release.missingKeys) })}</Notice>}
       {release.missingReserves.length > 0 && <Notice>{t('agents.release.missing.reserves', { names: list(release.missingReserves) })}</Notice>}
       {unapproved.length > 0 && (
         <Notice kind={release.isActive ? 'bad' : 'info'} title={t('agents.release.bases')}>

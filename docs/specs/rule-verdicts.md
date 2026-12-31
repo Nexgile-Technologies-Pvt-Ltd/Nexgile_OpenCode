@@ -80,7 +80,8 @@ what was found out about the lines of before is not written.
 - **As a part of a [long recovery run](recovery-runs.md).** When an area is over, its rules are checked, before anybody is told that its
   documents are ready. The run ends when all are checked.
 - **For rules that are there already**, by a run of its own that writes no documents: **Check the rules** on the page of the recovery runs, or the
-  step "Check" of an old system. It takes the rules of all features of the project. First you see how many rules there are and what
+  step "Check" of an old system. The button stands there before the first run too, once the project has code and a page of a feature, whoever
+  wrote it. It takes the rules of all features of the project. First you see how many rules there are and what
   they will cost about; nothing is spent before somebody starts it.
 
 **Nothing is paid for twice.** A rule is read again only when its words changed, or when the lines it rests on say something else.

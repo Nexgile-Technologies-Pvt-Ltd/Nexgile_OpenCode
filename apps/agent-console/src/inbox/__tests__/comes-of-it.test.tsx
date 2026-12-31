@@ -1,7 +1,7 @@
 /** What would come of a yes: whoever decides reads the finished text, who gets it and who is left out, in both languages. */
 import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { LEFT_OUT, SHOWN_FACTS } from '@nexgile/agent-spec/shown-before'
+import { LEFT_OUT, SEEN_BY, SHOWN_FACTS } from '@nexgile/agent-spec/shown-before'
 import type { Language } from '../../i18n/all.ts'
 import '../../i18n/all.ts'
 import { timesIn } from '../../runs/times.ts'
@@ -44,8 +44,16 @@ test('what everybody can see says so first, in the name of the account and with 
   const html = read({ as: { name: 'Acme lamps', handle: '@acme-lamps' }, parts: [letter({ to: null, title: null, text: 'Our reading lamp is back.', files: ['file_1', 'gone'] })] }, { asksFirst: ['public'], files: [file] })
   expect(textOf(html)).toMatch(/It goes out as @acme-lamps Public .*A Acme lamps @acme-lamps Our reading lamp is back\. lamp\.png/)
   expect(html).toContain('/files/file_1/pages/1')
+  // what is deleted goes nowhere
+  expect(textOf(read({ as: { name: 'Acme lamps', handle: '@acme-lamps' }, parts: [letter({ to: null, title: null, text: 'Our reading lamp is back.' })] }, { asksFirst: ['deletes'] }))).toContain('What it changes It is done as @acme-lamps ')
   // of another person only the name
   expect(read({ parts: [letter({ files: ['file_1'] })] }, { files: [{ ...file, values: 'other_person' }] })).not.toContain('<img')
+})
+
+test('the last day of an offer is a day without an hour, and the same one in every place', () => {
+  expect(textOf(read({ facts: [{ kind: 'until', value: '2027-04-30' }] }))).toContain('Possible until 30 Apr 2027')
+  expect(textOf(read({ facts: [{ kind: 'until', value: '2027-04-30' }] }))).not.toContain(':')
+  expect(textOf(read({ facts: [{ kind: 'until', value: '2027-04-30T00:00:00Z' }] }))).toContain('30 Apr 2027, 02:00')
 })
 
 test('what a picture shows stands there for people who cannot see it, and that nobody has written it', () => {
@@ -76,6 +84,17 @@ test('every reason and every fact has words in both languages, and nothing where
   expect(read(null)).toBe('')
 })
 
+test('who sees it is said in the language of whoever reads, and a name stays as it is', () => {
+  const said = (value: string, language: Language = 'en'): string => textOf(read({ facts: [{ kind: 'seen_by', value }] }, { language }))
+  for (const value of Object.values(SEEN_BY)) {
+    expect(said(value)).toContain(`Seen by ${value}`)
+    expect(said(value, 'de')).toMatch(/Sichtbar für (?:Alle|Ihre|Die|Nur|Niemand)/)
+    // only there: a page can have this name
+    expect(textOf(read({ facts: [{ kind: 'stands_in', value }] }, { language: 'de' }))).toContain(value)
+  }
+  for (const name of ['Office', 'Alle Mitarbeitenden', 'toString', 'inbox.comes.seen.nobody']) expect(said(name, 'de')).toContain(`Sichtbar für ${name}`)
+})
+
 test('nothing in a text from outside hides', () => {
   expect(read({ parts: [letter({ title: 'a\u202eb', text: '<b>x</b>' })], leftOut: [{ name: 'a\u202eb', why: 'twice' }] })).toMatch(/a\[U\+202E\]b.*&lt;b&gt;x&lt;\/b&gt;.*a\[U\+202E\]b/s)
 })
@@ -99,6 +118,14 @@ test('of rights: who may do what before and after, everybody for whom something 
   const many = textOf(read({ parts: [POLICY], rights: { rows: rows.map((one) => ({ ...one, after: null })), more: 0, moreChanges: 0 } }, { language: 'de' }))
   expect(many).toMatch(/Wer Vorher Nachher .*Team 20\..*Olivia Owner Vorher: darf alles Nachher: nichts/)
   expect(many).not.toContain('Alle 23')
+})
+
+test('of rights: a line that is no single person says so, and a closed page above stands beside it', () => {
+  const rows = [['Sales', 'everybody', 'read', null], ['Olivia Owner', 'us', null, 'change'], ['Finance', 'group', null, 'read']].map(([who, standsFor, before, after]) => ({ who: who!, about: null, standsFor: standsFor as 'us', before: before!, after: after! }))
+  const shown: Partial<Shows> = { parts: [POLICY], rights: { rows, more: 0, moreChanges: 3 }, facts: [{ kind: 'closed_above', value: 'Contracts' }] }
+  for (const words of ['Everybody who may open Sales Before: may read After: nothing', 'Olivia Owner', 'Finance', 'Contracts']) expect(textOf(read(shown))).toContain(words)
+  expect(textOf(read(shown))).not.toMatch(/undefined|closed_above/)
+  expect(textOf(read(shown, { language: 'de' }))).toContain('Alle, die Sales öffnen dürfen')
 })
 
 test('what goes into the bin does not "go out"', () => {

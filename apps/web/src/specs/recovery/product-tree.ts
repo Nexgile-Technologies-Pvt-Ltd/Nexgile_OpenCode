@@ -198,7 +198,10 @@ export interface FoundDifference {
   feature: RecoveryFeature
   text: string
 }
-export const differencesOf = (features: readonly RecoveryFeature[]): FoundDifference[] => features.filter((f) => f.state === 'in').flatMap((feature) => feature.differences.map(({ text }) => ({ feature, text })))
+/** What a feature's sources say differently, without what was there when an earlier run wrote its page (WLK-3): that run's report has it. */
+export const newDifferences = (f: Pick<RecoveryFeature, 'differences'>): RecoveryFeature['differences'] => f.differences.filter((d) => !d.known)
+export const differencesOf = (features: readonly RecoveryFeature[]): FoundDifference[] => features.filter((f) => f.state === 'in').flatMap((feature) => newDifferences(feature).map(({ text }) => ({ feature, text })))
+export const countKnown = (features: readonly RecoveryFeature[]): number => features.reduce((n, f) => n + (f.state === 'in' ? f.differences.length - newDifferences(f).length : 0), 0)
 
 // ---- a product that was planned before its code ----
 
@@ -376,10 +379,10 @@ export interface TreePlan {
 export const newOf = (tree: Pick<RecoveryTree, 'isNew' | 'productPages'>): { pages: number } | undefined => (tree.isNew ? { pages: tree.productPages ?? 0 } : undefined)
 
 /** What it will be, and whether `budget` is enough. */
-export function planOf(tree: Pick<RecoveryTree, 'rates' | 'factors' | 'shared' | 'spentUsd' | 'isNew' | 'productPages'>, features: readonly RecoveryFeature[], chosen: Chosen | null, model: ModelChoice, budget: number | null): TreePlan {
+export function planOf(tree: Pick<RecoveryTree, 'rates' | 'factors' | 'shared' | 'designPages' | 'spentUsd' | 'isNew' | 'productPages'>, features: readonly RecoveryFeature[], chosen: Chosen | null, model: ModelChoice, budget: number | null): TreePlan {
   const written = new Set(toWrite(features, chosen).map((f) => f.id))
   // what several features share is written with the whole
-  const o = { rates: tree.rates, factors: tree.factors, shared: chosen === null ? tree.shared.length : 0, model, isNew: newOf(tree) }
+  const o = { rates: tree.rates, factors: tree.factors, shared: chosen === null ? tree.shared.length : 0, system: chosen === null ? tree.designPages : 0, model, isNew: newOf(tree) }
   const estimate = treeEstimate(chosen === null ? features : features.filter((f) => written.has(f.id) || !isWaiting(f)), o)
   const left = budget === null ? null : Math.max(0, budget - tree.spentUsd)
   return { estimate, left, within: left !== null && estimate.highUsd > left ? familiesWithin(features, left, o) : null }

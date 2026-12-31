@@ -7,6 +7,7 @@
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { CODE_FINDING_SEVERITIES, type CodeFindingSeverity } from '@nexgile/platform-client'
+import { isQualityArea } from '@nexgile/shared/security-scan/quality-kinds'
 import { z } from 'zod'
 import { peopleWho } from '../../authz/own-roles.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -34,7 +35,8 @@ const RANK = (severity: CodeFindingSeverity): number => CODE_FINDING_SEVERITIES.
 /** What of the news the organisation wants to hear, or null. */
 export function worthTelling(news: NewFindings, from: CodeFindingSeverity | 'nothing'): TellPayload | null {
   if (from === 'nothing') return null
-  const serious = news.findings.filter(({ severity }) => RANK(severity) <= RANK(from))
+  // the message says "security findings": what the other searches find (SCN-5) waits in its own view
+  const serious = news.findings.filter(({ severity, area }) => RANK(severity) <= RANK(from) && !isQualityArea(area))
   if (serious.length === 0) return null
   const worst = serious.reduce((a, b) => (RANK(b.severity) < RANK(a.severity) ? b : a)).severity
   return { repositoryId: news.repository.id, why: news.why, by: news.by, count: serious.length, worst, findingId: serious.length === 1 ? serious[0]!.id : null }

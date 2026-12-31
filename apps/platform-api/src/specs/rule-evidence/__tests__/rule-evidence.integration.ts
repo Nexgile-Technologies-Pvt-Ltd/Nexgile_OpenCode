@@ -719,6 +719,15 @@ describe('DPH-4: a rule for which the agent names nothing', () => {
     expect(await states(documentId)).toEqual([['AC-BIL-001.1', 'without_evidence', null, 1], ['AC-BIL-001.2', 'concluded', WHY, 0], ['AC-BIL-001.3', 'concluded', NONE, 0], ['AC-BIL-001.4', 'concluded', NONE, 0]])
   })
 
+  test('WLK-1: the home of a product without code says nothing of code; once a repository is connected it says how sure the rules are', async () => {
+    const { projectId, documentId } = await deepPage((fileId) => ({ sources: [{ anchor: 'AC-BIL-001.1', fileId, quote: HANDBOOK }] }))
+    const home = async () => ProjectHome.parse((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/home`)).body).rules
+    expect((await states(documentId)).map((s) => s[1])).toContain('concluded')
+    expect(await home()).toBeNull()
+    await w.t.db.withOrg(A, (tx) => connectRepository(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, { gitRepositoryId: git.alpha }), { userId: P.owner.userId })
+    expect(await home()).toMatchObject({ features: 1, counts: { read: 0, observed: 0, confirmed: 0, concluded: 3 } })
+  })
+
   test('a page for which nothing at all is named: every rule, and no title of a requirement; in the language of the project', async () => {
     const { proposal, documentId } = await deepPage(() => ({ markdown: page(CRITERIA.slice(0, 2), '\n## Rules\n\n- REQ-BIL-002: A refund is in euros.\n') }))
     expect(named(proposal)).toEqual([['AC-BIL-001.1', NONE], ['AC-BIL-001.2', NONE], ['REQ-BIL-002', NONE]])

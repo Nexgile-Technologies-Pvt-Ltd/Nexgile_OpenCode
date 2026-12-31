@@ -62,8 +62,10 @@ import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './wor
 import { cleanupWorkbenchSearchForClient, registerWorkbenchSearchHandlers } from './workbench-search'
 import { detachTerminalClient } from './terminal'
 import { detachLspClient } from './lsp'
+import { cleanupCodeCompletionForClient } from './code-completion'
 import { detachDebugClient } from './debug'
 import { registerChatContextHandlers } from './chat-context'
+import { endRunsOfClient, registerTerminalProgramHandlers } from './terminal-program'
 
 export function registerCoreRpcHandlers(
   server: RpcServer,
@@ -126,6 +128,7 @@ export function registerCoreRpcHandlers(
   registerWorkbenchHandlers(server, deps)
   registerWorkbenchSearchHandlers(server, deps)
   registerChatContextHandlers(server, deps)
+  registerTerminalProgramHandlers(server, deps)
 }
 
 /** Per-client server state to drop when a client disconnects (session file watches, PR watches, terminal output). */
@@ -139,8 +142,11 @@ export function cleanupRpcClientResources(clientId: string): void {
   cleanupPrWatchForClient(clientId)
   cleanupWorkbenchWatchForClient(clientId)
   cleanupWorkbenchSearchForClient(clientId)
+  cleanupCodeCompletionForClient(clientId)
   // THR-23: the projects this window ran are free for the next window that opens them.
   releaseThreadsClient(clientId)
+  // CLI-1: what a program of the terminal started with `-p` ends with it.
+  endRunsOfClient(clientId)
   // RUN-11 step 7: a client that leaves has its GitHub Copilot device flow cancelled.
   cancelCopilotOAuthForClient(clientId)
 }

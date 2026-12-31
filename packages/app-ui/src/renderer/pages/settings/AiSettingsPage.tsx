@@ -10,6 +10,7 @@
  */
 
 import type { ProviderOptions } from '@config/provider-options'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, IconButton } from '@/components/ui/button'
@@ -74,6 +75,7 @@ import { connectionEditionBlock } from '@nexgile/shared/config/taa'
 import { Skeleton } from '@/components/ui/skeleton'
 import { loadAiSettings } from './ai-settings-loader'
 import { TerminalCommandTimeoutSection } from './TerminalCommandTimeoutSection'
+import { CodeCompletionSettings, type ModelChoice } from './CodeCompletionSettings'
 import { ProviderUsageLine } from './ProviderUsageLine'
 import { useAllowedModels } from '@/hooks/useManagedSettings'
 import { getDuplicateAnthropicConnectionSlugs } from './anthropic-connection-identity'
@@ -1486,6 +1488,9 @@ export default function AiSettingsPage() {
 
   // WEB-06: why a connection does not work from a hosted runner (none on the desktop)
   const cloudProblems = useMemo(() => new Map(llmConnections.map(conn => [conn.slug, connectionCloudProblem(conn, providerHost, devEndpointHosts)])), [llmConnections, providerHost, devEndpointHosts])
+  const suggestionModels = useMemo(() => llmConnections.filter(conn => !cloudProblems.get(conn.slug)).flatMap((conn): ModelChoice[] =>
+    getModelOptionsForConnection(conn, allowedModels.isAllowed).map(({ value, label }) => ({ connection: conn.slug, connectionName: conn.name, model: value, name: label }))),
+  [llmConnections, cloudProblems, allowedModels.isAllowed])
 
   // Get the default connection for display
   const defaultConnection = useMemo(() => {
@@ -1956,7 +1961,7 @@ export default function AiSettingsPage() {
               .sort((a, b) => {
                 if (a.isDefault && !b.isDefault) return -1
                 if (!a.isDefault && b.isDefault) return 1
-                return a.name.localeCompare(b.name)
+                return a.name.localeCompare(b.name, shownLocale())
               })
               .map((conn) => (
               <ConnectionRow
@@ -2052,6 +2057,9 @@ export default function AiSettingsPage() {
           </SettingsCard>
         </SettingsSection>
       )}
+
+      {/* Suggestions while somebody types in the code editor (SHW-7) */}
+      <CodeCompletionSettings models={suggestionModels} />
 
       {/* Advanced: what most people never change, folded away so the page shows the essentials
           (the default, the connections and the workspace overrides) first. */}

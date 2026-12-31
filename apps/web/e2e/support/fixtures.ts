@@ -89,11 +89,11 @@ export interface FakeGithubHelpers {
   /** The comments beside the lines of a pull request, and the answers under them (PRQ-1). */
   /** The reviews of a pull request: who approved which commit, and what was dismissed (PRQ-9). */
   pullRequestReviews(repo: string, number: number): Promise<Array<{ id: number; user: { login: string; type?: string } | null; state: string; commit_id: string | null; body: string }>>
-  reviewComments(repo: string, number: number): Promise<Array<{ id: number; path: string; line: number | null; start_line?: number | null; side?: 'LEFT' | 'RIGHT'; body: string; in_reply_to_id?: number; user: { login: string } }>>
+  reviewComments(repo: string, number: number): Promise<Array<{ id: number; path: string; line: number | null; start_line?: number | null; side?: 'LEFT' | 'RIGHT'; body: string; in_reply_to_id?: number; user: { login: string }; reactions?: { eyes: number } }>>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
   openPullRequest(repo: string, pr: { title: string; head: string; body?: string; base?: string; draft?: boolean; labels?: string[]; files?: Record<string, string | null>; author?: string }): Promise<number>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/<change>`: the change made and its webhook sent. */
-  changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'ask' | 'needs' | 'answer' | 'resolve' | 'close' | 'comment', body?: Record<string, unknown>): Promise<void>
+  changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'ask' | 'needs' | 'answer' | 'beside' | 'resolve' | 'close' | 'comment', body?: Record<string, unknown>): Promise<void>
   /** SYNC-6's `POST /_dev/repos/:owner/:repo/collaborators`: a person's role on the repository (`none` takes it away). */
   setCollaboratorRole(repo: string, login: string, role: 'admin' | 'maintain' | 'write' | 'triage' | 'read' | 'none'): Promise<void>
   /** QAL-1's `POST /_dev/repos/:owner/:repo/change`: the repository has another name from now on, and its webhook is sent. */
@@ -107,7 +107,7 @@ export interface FakeGithubHelpers {
   /** The check runs the fake recorded on a commit (`GET /repos/:owner/:repo/commits/:ref/check-runs`). */
   checkRuns(repo: string, ref: string): Promise<Array<{ id: number; name: string; status: string; conclusion: string | null; external_id?: string | null; details_url?: string | null; output?: { title?: string | null; summary?: string | null } | null }>>
   /** A pull request's issue comments (`GET /repos/:owner/:repo/issues/:number/comments`). */
-  issueComments(repo: string, number: number): Promise<Array<{ id: number; body: string; user?: { login?: string } | null }>>
+  issueComments(repo: string, number: number): Promise<Array<{ id: number; body: string; user?: { login?: string } | null; reactions?: { eyes: number } }>>
   /**
    * SAG-07: clones `owner/repo` over the fake's Git smart HTTP with an installation token, writes `files` (path → text;
    * null deletes the file), commits on the default branch and pushes it; resolves with the new commit. Send the `push` webhook after it. With

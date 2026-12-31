@@ -540,7 +540,7 @@ every tier; group webhooks need Premium or Ultimate. GitLab must be able to reac
      organisation; an `Idempotency-Key` is refused (the answer holds a secret).
 2. In GitLab (**Settings → Webhooks** of the project), the URL is the answered `url`
    (`<PLATFORM_PUBLIC_URL>/api/v1/webhooks/gitlab/<installationId>`); tick **Push events** (all branches), **Tag push
-   events**, **Merge request events** and, for the [automatic review](automatic-review.md), **Comments**; keep SSL verification on.
+   events**, **Merge request events** and, for the [automatic review](automatic-review.md) and [commands in comments](pull-request-commands.md), **Comments**; keep SSL verification on.
 
 Each delivery is checked before anything is stored: with a signing token, `webhook-signature` (`v1,<base64>` entries
 of HMAC-SHA256 over `{webhook-id}.{webhook-timestamp}.{body}`; one matching entry is enough) and a
@@ -555,7 +555,7 @@ and dropped, logged `gitlab_webhook_dropped`, because GitLab disables a webhook 
 The job publishes `Push Hook`, `Tag Push Hook` and `Merge Request Hook` events of the connection's projects on the Git event
 bus with `provider: 'gitlab'` (the code index, the link rechecks, automations, SPC-13's export follow-up, the drift checks, the
 automatic review and RUN-19's workspace wakes subscribe), and a `Note Hook` about a merge request only as the numbers of the comment and of the
-merge request (`modules/git/gitlab-note.ts`), when its text asks for something (`/nexgile fix`); other events, and projects that are not the connection's, end `ignored`. The body
+merge request (`modules/git/gitlab-note.ts`), when its text asks for something (its first line begins with `/nexgile`); other events, and projects that are not the connection's, end `ignored`. The body
 is dropped when the job ends.
 
 ### Service hooks of Azure DevOps

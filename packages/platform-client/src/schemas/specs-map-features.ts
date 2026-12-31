@@ -20,9 +20,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { DESIGN_MAP_LIMITS, SPEC_FEATURE_LIMITS } from './limits-and-names.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
-import { DESIGN_MAP_KINDS, DESIGN_MAP_LIMITS, DesignMapArrow, DesignMapDocument, DesignMapPlace, DesignMapWork } from './specs-design-map.ts'
-import { SPEC_FEATURE_LIMITS } from './specs-features.ts'
+import { DESIGN_MAP_KINDS, DesignMapArrow, DesignMapDocument, DesignMapPlace, DesignMapWork } from './specs-design-map.ts'
 import { FEATURE_WORK_STATES } from './specs-page-depth.ts'
 
 const Count = z.number().int().min(0)

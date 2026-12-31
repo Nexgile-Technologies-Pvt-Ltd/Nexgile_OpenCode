@@ -785,6 +785,9 @@ export class ThreadGuest {
     // Its title is the name of its chat
     const after = this.thread()
     if (after?.sessionId && after.title !== before?.title) await this.host.rename(after.sessionId, after.title).catch(() => undefined)
+    // AUT-7: the note that wakes a thread which waits for the goal's money comes before the money
+    const project = this.project()
+    if (project && (after?.goal?.usd ?? 0) > (before?.goal?.usd ?? 0)) runner.goalMoneyCame(workspaceId, project, [threadId])
     // One that waited for a place, or was reopened before it began
     if (after && !after.sessionId) void runner.schedule(workspaceId, projectId)
   }

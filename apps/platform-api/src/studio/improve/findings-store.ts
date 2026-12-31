@@ -5,6 +5,7 @@ import type { OrgTx } from '@nexgile/db'
 import { STUDIO_FINDING_LIMITS as L, STUDIO_OPEN_FINDINGS, STUDIO_SEVERITIES, type StudioFindingEvent, type StudioFindingQuery, type StudioFindingState, type StudioAgentFinding } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { runsStudio } from '../access/store.ts'
+import { isSaidOf } from './store.ts'
 
 /** What is encrypted, each with its own word, so that one cannot take the place of another. */
 export const NAME_LABEL = 'studio-finding'
@@ -21,6 +22,7 @@ export interface Needs {
 export interface EventBody {
   why?: string
   name?: string
+  branch?: string
 }
 
 /** Where the work is that a finding comes from. */
@@ -51,6 +53,8 @@ export interface FindingRow extends FindingPlace, Omit<Finding, 'group' | 'name'
   changeOrder: 'waiting' | 'taken' | 'done' | 'failed' | 'stopped' | null
   verdict: NonNullable<StudioAgentFinding['change']>['verdict']
   decision: 'taken' | 'refused' | null
+  /** The other branch that has it, while it is not here. */
+  branch: { id: string; name: string; version: number } | null
 }
 
 /** The line in the file of an agent that says how it is called. `titleIn` reads it. */
@@ -73,20 +77,22 @@ export const isFor = (tx: OrgTx, reader: string) => tx.fragment`(${keeperOf(tx)}
 /** The groups for which the newest change has a proposal to which nobody has said yes or no. */
 export const proposalWaits = (tx: OrgTx) => tx.fragment`
   select one.project_id, one.runtime_id, one.area, one.group_id from (
-    select distinct on (w.project_id, o.runtime_id, w.area, w.group_id) w.project_id, o.runtime_id, w.area, w.group_id, o.state = 'done' and w.verdict in ('better', 'unknown') and d.decision is null as waits
-    from studio_improvements w join studio_runtime_orders o on o.org_id = w.org_id and o.id = w.id left join studio_improve_decisions d on d.org_id = w.org_id and d.improvement_id = w.id
+    select distinct on (w.project_id, o.runtime_id, w.area, w.group_id) w.project_id, o.runtime_id, w.area, w.group_id, o.state = 'done' and w.ended not in ('no_way', 'no_model', 'no_cases') and w.verdict in ('better', 'unknown') and d.decision is null as waits
+    from studio_improvements w join studio_runtime_orders o on o.org_id = w.org_id and o.id = w.id left join studio_improve_decisions d on ${isSaidOf(tx)}
     where w.org_id = ${tx.orgId} order by w.project_id, o.runtime_id, w.area, w.group_id, w.id desc) one where one.waits`
 
 const columns = (tx: OrgTx) => tx.fragment`
   f.id, f.project_id as "projectId", p.title as "projectTitle", f.runtime_id as "runtimeId", r.name as "runtimeName", f.area, f.group_id as "groupId", f.agent, ${titleOfAgent(tx)} as "agentTitle", f.name_encrypted as name, f.kind, f.cause,
   f.severity, f.because, f.state, f.first_at as first, f.last_at as last, f.cases, f.worst, f.is_money as "isMoney", f.versions, f.examples, f.dismissed, f.repaired, f.needs_encrypted as needs,
-  f.given_to as "givenTo", keeper.display_name as "givenToName", to_char(f.until, 'YYYY-MM-DD') as until, f.proposed_at as "proposedAt", f.proposed_tries::int as "proposedTries", f.version, c.id as "changeId", c.state as "changeOrder", c.verdict, c.decision,
+  f.given_to as "givenTo", keeper.display_name as "givenToName", to_char(f.until, 'YYYY-MM-DD') as until, f.proposed_at as "proposedAt", f.proposed_tries::int as "proposedTries", f.version, c.id as "changeId", c.state as "changeOrder", c.verdict, c.decision, c.branch,
   (select coalesce(sum(n.runs), 0)::int from studio_finding_runs n where n.org_id = f.org_id and n.project_id = f.project_id and n.runtime_id = f.runtime_id and n.area = f.area and n.agent = f.agent
     and n.day >= (f.first_at at time zone 'UTC')::date) as runs
   from studio_findings f join studio_projects p on p.org_id = f.org_id and p.id = f.project_id join studio_runtimes r on r.org_id = f.org_id and r.id = f.runtime_id left join users keeper on keeper.id = f.given_to
   left join lateral (
-    select w.id, o.state, w.verdict, d.decision from studio_improvements w join studio_runtime_orders o on o.org_id = w.org_id and o.id = w.id
-      left join studio_improve_decisions d on d.org_id = w.org_id and d.improvement_id = w.id
+    select w.id, o.state, w.verdict, d.decision, case when d.arrived_version is null and b.id is not null then jsonb_build_object('id', b.id, 'name', b.branch_name, 'version', d.version) end as branch
+    from studio_improvements w join studio_runtime_orders o on o.org_id = w.org_id and o.id = w.id
+      left join studio_improve_decisions d on ${isSaidOf(tx)}
+      left join studio_projects b on b.org_id = d.org_id and b.id = d.branch_id and b.deleted_at is null
     where w.org_id = f.org_id and w.project_id = f.project_id and w.area = f.area and w.group_id = f.group_id and o.runtime_id = f.runtime_id order by w.id desc limit 1
   ) c on true`
 
@@ -283,6 +289,8 @@ export async function putGiven(tx: OrgTx, id: string, { to, until }: { to: strin
 export type EventDetails = Partial<Pick<StudioFindingEvent, 'cases' | 'severity' | 'because' | 'back' | 'release' | 'state' | 'changeId' | 'version' | 'until'>> & {
   /** `given`: to nobody any more. Without it and without `to_user`, the one to whom it was given is gone. */
   isNobody?: true
+  /** `taken`: it went into this other branch, and nothing is repaired here yet. */
+  branchId?: string
 }
 export interface EventRow {
   id: string

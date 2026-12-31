@@ -518,6 +518,50 @@ describe('what the page of the run says', () => {
     expect(after).toMatchObject({ moreFiles: 0, closed: { files: 0, read: 0 }, tickets: [{ id: tracker, kind: 'jira_cloud', key: 'SHOP', name: 'Shop', tickets: 2, read: 1 }], onPaper: [], moreOnPaper: 0, closedOnPaper: 0 })
   })
 
+  test('what the person left out at the start is no file that will be read, also when a newer one came in its place', async () => {
+    const p = await s.project()
+    const [kept, left, newer] = [await s.file(p.projectId, { name: 'Kept.md', text: 'A refund takes a day.' }), await s.file(p.projectId, { name: 'Left.md', text: 'A refund takes a week.' }), await s.file(p.projectId, { name: 'Left, newer.md', text: 'A refund takes a year.' })]
+    const ids = await s.started(p, [REFUNDS])
+    await s.w.t.admin`update recovery_runs set left_out = ${{ files: [left], sources: [] }}::jsonb where id = ${ids.runId}`
+    await s.w.t.admin`update knowledge_files set superseded_by = ${newer}, superseded_at = now() where id = ${left}`
+    const whys = Object.fromEntries((await s.sources(ids)).files.map((f) => [f.id, f.why]))
+    expect(whys).toEqual({ [kept]: 'waiting', [left]: 'left_out', [newer]: 'left_out' })
+  })
+
+  test('WHL-6: no answer of the run is told of what was left out, neither those of the areas nor the one after them', async () => {
+    const p = await s.project()
+    const file = (name: string, text: string) => s.file(p.projectId, { name, text })
+    const [kept, left, newer, attached] = [await file('Kept.md', 'A refund takes a day.'), await file('Left.md', 'A refund takes a Zarquon week.'), await file('Left, newer.md', 'A refund takes a Zarquon year.'), await file('Left, attached.md', 'A refund by post takes a Zarquon month.')]
+    const ids = await s.started(p, [REFUNDS])
+    await s.w.t.admin`update recovery_runs set left_out = ${{ files: [left], sources: [] }}::jsonb where id = ${ids.runId}`
+    await s.w.t.admin`update knowledge_files set superseded_by = ${newer}, superseded_at = now() where id = ${left}`
+    await s.w.t.admin`update knowledge_files set attached_to = ${left} where id = ${attached}`
+    s.script = async (t) => {
+      expect(t.req.prompt).toContain('Kept.md')
+      for (const words of ['Zarquon', 'Left.md', 'Left, newer.md', 'Left, attached.md', left, newer, attached]) expect([words, t.req.prompt.includes(words)]).toEqual([words, false])
+      for (const fileId of [left, newer, attached]) expect(codeOf(await t.call('read_knowledge_file', { fileId }))).not.toBeNull()
+      expect(textOf(await t.call('search_knowledge', { query: 'refund' }))).not.toContain('Zarquon')
+      if (t.place) expect(codeOf(await t.propose({ title: 'Refunds', markdown: page(refund), evidence: ['REQ-REF-001'] }))).toBeNull()
+    }
+    await s.work(ids)
+    expect(s.problems).toEqual([])
+    expect(s.turns.map((t) => t.place)).toEqual(['src/refunds/', null])
+    expect((await s.w.t.admin`select distinct file_id as id from recovery_reads where run_id = ${ids.runId} and file_id is not null`) as unknown[]).toEqual([{ id: kept }])
+  })
+
+  test('WHL-6: nothing is asked after the areas when all that nobody read was left out', async () => {
+    const p = await s.project()
+    const left = await s.file(p.projectId, { name: 'Left.md', text: 'A refund takes a week.' })
+    const ids = await s.started(p, [REFUNDS])
+    await s.w.t.admin`update recovery_runs set left_out = ${{ files: [left], sources: [] }}::jsonb where id = ${ids.runId}`
+    s.script = async (t) => {
+      if (t.place) expect(codeOf(await t.propose({ title: 'Refunds', markdown: page(refund), evidence: ['REQ-REF-001'] }))).toBeNull()
+    }
+    await s.work(ids)
+    expect(s.problems).toEqual([])
+    expect([s.turns.map((t) => t.place), (await s.run(ids)).state]).toEqual([['src/refunds/'], 'done'])
+  })
+
   test('each person sees by name what they may open; the rest is a number, also of what is only on paper', async () => {
     const p = await s.project()
     const open = await s.file(p.projectId, { name: 'Open.md', text: 'A refund takes a day.' })

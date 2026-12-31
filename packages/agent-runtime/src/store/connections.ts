@@ -154,13 +154,14 @@ export async function putSecret(tx: AreaTx, secret: NewSecret): Promise<number> 
       version = secrets.version + 1, changed_by = excluded.changed_by, changed_at = excluded.changed_at, ends_at = excluded.ends_at,
       old_ciphertext = case when ${oldUntil}::timestamptz is not null then secrets.ciphertext end,
       old_key_id = case when ${oldUntil}::timestamptz is not null then secrets.key_id end,
+      old_by = case when ${oldUntil}::timestamptz is not null and secrets.ciphertext is not null then secrets.changed_by end,
       old_until = case when secrets.ciphertext is not null then ${oldUntil}::timestamptz end
     returning version`
   return row!.version
 }
 
-/** `old`: the one before, as long as it is here. */
-export type SecretRow = SecretSummary & { ciphertext: Uint8Array | null; old: { ciphertext: Uint8Array; keyId: string } | null }
+/** `old`: the one before, as long as it is here. `by`: who has given it. Null: nobody wrote that down. */
+export type SecretRow = SecretSummary & { ciphertext: Uint8Array | null; old: { ciphertext: Uint8Array; keyId: string; by: string | null } | null }
 
 /** A secret with its ciphertext, for the one connector that needs it now. */
 export async function getSecret(tx: AreaTx, name: string): Promise<SecretRow | null> {
@@ -181,13 +182,13 @@ export async function getSecret(tx: AreaTx, name: string): Promise<SecretRow | n
 /** What stands in the database, for whoever brings it to what the settings say. */
 export async function getSecretRow(tx: AreaTx, name: string): Promise<SecretRow | null> {
   const row = one(
-    await sqlOf(tx)<SecretSummary & { ciphertext: Uint8Array | null; oldCiphertext: Uint8Array | null; oldKeyId: string | null }>`
+    await sqlOf(tx)<SecretSummary & { ciphertext: Uint8Array | null; oldCiphertext: Uint8Array | null; oldKeyId: string | null; oldBy: string | null }>`
       select name, source, reference, ciphertext, key_id as "keyId", version, changed_by as "changedBy", changed_at as "changedAt", ends_at as "endsAt",
-        old_until as "oldUntil", old_ciphertext as "oldCiphertext", old_key_id as "oldKeyId" from secrets where area_id = ${tx.area} and name = ${name}`,
+        old_until as "oldUntil", old_ciphertext as "oldCiphertext", old_key_id as "oldKeyId", old_by as "oldBy" from secrets where area_id = ${tx.area} and name = ${name}`,
   )
   if (!row) return null
-  const { oldCiphertext, oldKeyId, ...secret } = row
-  return { ...secret, ciphertext: row.ciphertext && new Uint8Array(row.ciphertext), old: oldCiphertext && oldKeyId !== null ? { ciphertext: new Uint8Array(oldCiphertext), keyId: oldKeyId } : null }
+  const { oldCiphertext, oldKeyId, oldBy, ...secret } = row
+  return { ...secret, ciphertext: row.ciphertext && new Uint8Array(row.ciphertext), old: oldCiphertext && oldKeyId !== null ? { ciphertext: new Uint8Array(oldCiphertext), keyId: oldKeyId, by: oldBy } : null }
 }
 
 export async function listSecrets(tx: AreaTx): Promise<SecretSummary[]> {
@@ -200,7 +201,8 @@ export async function listSecrets(tx: AreaTx): Promise<SecretSummary[]> {
 export async function setSecretEnds(tx: AreaTx, name: string, { endsAt, oldUntil }: { endsAt: Date | null; oldUntil: Date | null }): Promise<boolean> {
   const rows = await sqlOf(tx)`
     update secrets set ends_at = ${endsAt}::timestamptz, old_until = case when old_until is not null then ${oldUntil}::timestamptz end,
-      old_ciphertext = case when ${oldUntil}::timestamptz is not null then old_ciphertext end, old_key_id = case when ${oldUntil}::timestamptz is not null then old_key_id end
+      old_ciphertext = case when ${oldUntil}::timestamptz is not null then old_ciphertext end, old_key_id = case when ${oldUntil}::timestamptz is not null then old_key_id end,
+      old_by = case when ${oldUntil}::timestamptz is not null then old_by end
     where area_id = ${tx.area} and name = ${name} and source = 'stored'
       and (ends_at is distinct from ${endsAt}::timestamptz or (old_until is not null and old_until is distinct from ${oldUntil}::timestamptz)) returning name`
   return rows.length > 0
@@ -210,7 +212,7 @@ export async function setSecretEnds(tx: AreaTx, name: string, { endsAt, oldUntil
 export async function deleteOldSecrets(tx: AreaTx, which: { name: string } | { until: Date }): Promise<string[]> {
   const [name, until] = 'name' in which ? [which.name, null] : [null, which.until]
   const rows = await sqlOf(tx)<{ name: string }>`
-    update secrets set old_ciphertext = null, old_key_id = null, old_until = null
+    update secrets set old_ciphertext = null, old_key_id = null, old_by = null, old_until = null
     where area_id = ${tx.area} and old_until is not null and (name = ${name}::text or old_until <= ${until}::timestamptz) returning name`
   return rows.map((row) => row.name).sort()
 }

@@ -10,6 +10,7 @@ import { packageOf } from '@nexgile/agent-runtime/triggers/testing'
 import { googleOf } from '../../../../infra/dev/__tests__/fake-apps/google-help.ts'
 import { type Asked, dataIn, type Script, type ScriptAnswer, type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import { AccountsWorld } from './accounts-world.ts'
+import { asksOperators } from './asked-runs.ts'
 import type { TestBrowser } from './browser.ts'
 import { agent, agentWorkflow, EDDIE, entry, FREE, GOOGLE, MIA, officeFiles, officeKey } from './google-office.ts'
 import { installedRelease } from './installed-release.ts'
@@ -37,8 +38,6 @@ const OWNED = { state: 'approved', owner: 'role:shop-lead' }
 const holds = (words: string, expect = '${output.count} > 0') => ({ check: { read: 'where', with: { ...IN, find: words }, expect } })
 const opens = { check: { read: 'paper', with: IN, expect: 'true' } }
 const known = (expect: string) => ({ check: { read: 'to-do', with: {}, expect } })
-/** Who says yes in this area. */
-const asksOperators = (files: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(files).map(([path, text]) => [path, text.replaceAll('role:shop-lead', 'role:operator')]))
 const files: Record<string, string> = asksOperators(officeFiles(
   entry('paper', { action: 'read-document', title: 'What a document says', takes: ['document', 'comments'], decides: DOC }),
   entry('where', { action: 'find-in-document', title: 'Where it says so', takes: ['document', 'find'], decides: DOC }),

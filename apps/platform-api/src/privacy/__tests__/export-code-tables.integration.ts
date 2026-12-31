@@ -260,8 +260,8 @@ describe('code, old systems and rules in the export of an organisation', () => {
       })
       const out = await exported(f.orgA.id, f.people.owner.userId)
       for (const table of TABLES) {
-        // what an organisation allows is of no project (NXT-1)
-        const ofNoProject = table === 'outside_action_kinds' ? 2 : 0
+        // what an organisation allows is of no project (NXT-1), nor is the code index of a repository (WIS-1)
+        const ofNoProject = ['outside_action_kinds', 'hosted_code_indexes', 'hosted_code_files'].includes(table) ? 2 : 0
         expect({ table, theirs: out.rows(table).filter((r) => JSON.stringify(r).includes('Zwickel two')).length }).toEqual({ table, theirs: ofNoProject })
         expect({ table, rows: out.rows(table).length > 0 }).toEqual({ table, rows: true })
       }

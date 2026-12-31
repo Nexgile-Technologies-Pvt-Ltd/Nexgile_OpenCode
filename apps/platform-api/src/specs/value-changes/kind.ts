@@ -19,7 +19,7 @@ import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { inTurn, nearRule, type NearRule } from '@nexgile/spec-model/decided-rules'
 import { splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { buildRuleMeaningPrompt, parseRuleMeaningReply, RULE_MEANING_LIMITS, type RuleMeaningAnswer, type RuleMeaningInput, type RulePlaceText } from '@nexgile/spec-model/rule-meaning'
-import { likeness, stemsIn } from '@nexgile/spec-model/value-places'
+import { likeness, namesBoth, stemsIn } from '@nexgile/spec-model/value-places'
 import { buildValueMeaningPrompt, parseValueMeaningReply, VALUE_MEANING_LIMITS, type MeaningPlace } from '@nexgile/spec-model/value-meaning'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { CODE_READING_LIMITS, type CodeReadingSearchRequest, type CodeReadingSearchResult } from '@nexgile/shared/protocol'
@@ -34,7 +34,7 @@ import { projectRepositories } from '../design-docs/project-repositories.ts'
 import { projectWritingStandard } from '../templates.ts'
 import type { ValueChangesEnv } from './env.ts'
 import { codePlaces, codeQuery, finderOf, findNearPlaces } from './find.ts'
-import { changesOfJob, insertPlaces, isAsked, nowOf, placeRows, readChange, readPlaces, waitsForReading, writeChange, writePlaces, type ChangeRow, type FoundPlace, type PlaceRow } from './store.ts'
+import { changesOfJob, dropPlaces, insertPlaces, isAsked, isExample, nowOf, placeRows, readChange, readPlaces, waitsForReading, writeChange, writePlaces, type ChangeRow, type FoundPlace, type PlaceRow } from './store.ts'
 
 export const SAME_VALUE_KIND = 'same_value'
 /** Lines of code that are asked about: more of them say that the number is no limit. */
@@ -58,6 +58,8 @@ interface NearPlace {
   /** The change whose rule it is near; with an old word, the one that this word is of. */
   changeId: string
   hasOldWord: boolean
+  /** It goes on after a sentence that says the rule itself, and may rest on it in words of its own. */
+  goesOn: boolean
 }
 /** Signs of a sentence that is asked about: one that is longer cannot be given back whole. */
 const NEAR_CHARS = RULE_MEANING_LIMITS.sentenceChars
@@ -146,9 +148,10 @@ export function sameValueKind(envOf: () => ValueChangesEnv): AgentJobKind {
           if (!change) return { error: 'target_gone', detail: 'change_over', status: 'canceled' }
           const asked = now.places.filter(isAsked).slice(0, VALUE_MEANING_LIMITS.places)
           if (now.changes.some(isDecidedRule)) {
-            // those with an old word first, and room for some that tell the old rule in other words
+            // those with an old word first, then what goes on after the rule itself, and room for some that tell the old rule in other words
             const old = now.near.filter((p) => p.hasOldWord).slice(0, RULE_MEANING_LIMITS.oldPlaces)
-            const more = [...old, ...now.near.filter((p) => !old.includes(p))].slice(0, Math.max(0, RULE_MEANING_LIMITS.places - asked.length))
+            const rest = now.near.filter((p) => !old.includes(p))
+            const more = [...old, ...rest.filter((p) => p.goesOn), ...rest.filter((p) => !p.goesOn)].slice(0, Math.max(0, RULE_MEANING_LIMITS.places - asked.length))
             if (asked.length + more.length === 0) return { suggestionCount: 0, skippedCount: 0 }
             context.places = new Map(asked.map((p, i) => [`P${i + 1}`, p]))
             const unknown = new Map(more.map((p, i) => [`P${asked.length + i + 1}`, p]))
@@ -157,7 +160,7 @@ export function sameValueKind(envOf: () => ValueChangesEnv): AgentJobKind {
             const input: RuleMeaningInput = {
               rules: now.changes.map((c, i) => ({ key: `C${i + 1}`, was: c.was, now: c.now, on: onOf(c, now.origins) })),
               also: now.also.filter((text) => !isAskedAbout(text)),
-              places: [...context.places, ...[...unknown].map(([key, p]) => [key, p.found] as const)].map(([key, p]): RulePlaceText => ({ key, name: placeName(p), text: p.written, row: p.sentence.includes(p.written) && p.sentence.length > p.written.length ? p.sentence : null, isName: p.foundOn === 'title' || p.field === 'title', oldWords: oldWords(p.written) })),
+              places: [...[...context.places].map(([key, p]): [string, FoundPlace] => [key, p]), ...[...unknown].map(([key, p]): [string, FoundPlace] => [key, p.found])].map(([key, p]): RulePlaceText => ({ key, name: placeName(p), text: p.written, row: p.sentence.includes(p.written) && p.sentence.length > p.written.length ? p.sentence : null, after: p.before ?? null, isName: p.foundOn === 'title' || p.field === 'title', oldWords: oldWords(p.written) })),
               language: EARS_LANGUAGES[language].englishName,
             }
             context.rules = { input, changes: new Map(input.rules.map((r, i) => [r.key, now.changes[i]!.id])), near: unknown, isMoreOld: now.near.some((p) => p.hasOldWord && !more.includes(p)) }
@@ -171,7 +174,7 @@ export function sameValueKind(envOf: () => ValueChangesEnv): AgentJobKind {
             was,
             now: next,
             origins: origins.slice(-3).map((o) => ({ name: [now.origins.get(o.documentId) ?? 'A page', o.ref].filter(Boolean).join(', '), was: o.was, now: o.now })),
-            places: [...context.places].map(([key, p]): MeaningPlace => ({ key, name: placeName(p), sentence: p.sentence, written: p.written, hint: p.fit === 'same' ? null : p.fit })),
+            places: [...context.places].map(([key, p]): MeaningPlace => ({ key, name: placeName(p), sentence: p.sentence, written: p.written, hint: isExample(p, change.facts) ? 'between' : p.fit === 'same' ? null : p.fit })),
             language: EARS_LANGUAGES[language].englishName,
           })
         },
@@ -201,9 +204,13 @@ export function sameValueKind(envOf: () => ValueChangesEnv): AgentJobKind {
           const meaning = answer.get(key)
           // somebody wrote another sentence there meanwhile, or said it already
           if (!p || !meaning || !isAsked(p) || p.sentence !== then.sentence) return []
-          return [{ ...p, means: meaning.same === null ? 'unsure' : meaning.same ? 'same' : 'other', why: meaning.why || null, judgedBy: 'agent' }]
+          const isUnsure = meaning.same === null || (meaning.same && change.facts.kind === 'value' && namesBoth(p.sentence, change.facts.was, change.facts.now))
+          return [{ ...p, means: isUnsure ? 'unsure' : meaning.same ? 'same' : 'other', why: meaning.why || null, judgedBy: 'agent' }]
         })
-        await writePlaces(tx, said, await nowOf(tx))
+        // an example that is as right as before never had the old value: nobody needs to read about it
+        const isNone = (p: PlaceRow) => p.means === 'other' && isExample(p, change.facts)
+        await writePlaces(tx, said.filter((p) => !isNone(p)), await nowOf(tx))
+        await dropPlaces(tx, said.filter(isNone).map((p) => p.id))
       })
       await saveReport(jobs, job, (r) => ({ ...r, counts: { places: asked.places.size, answered: answer.size } }))
       return { suggestionCount: 0, skippedCount: 0 }
@@ -249,7 +256,7 @@ async function nearPlaces(tx: OrgTx, changes: readonly ChangeRow[]): Promise<{ n
   return {
     near: inTurn(near, (p) => wordsKeyOf(p.found), RULE_MEANING_LIMITS.seen * RULE_MEANING_LIMITS.rules).map((p) => {
       const old = rules.find((r) => r.words.oldWords(p.found.written).length > 0)
-      return { ...p, changeId: old?.changeId ?? p.changeId, hasOldWord: old !== undefined }
+      return { ...p, changeId: old?.changeId ?? p.changeId, hasOldWord: old !== undefined, goesOn: rules.some((r) => r.words.goesOn(p.found)) }
     }),
     oldWords: (text) => [...new Set(rules.flatMap((r) => r.words.oldWords(text)))],
   }

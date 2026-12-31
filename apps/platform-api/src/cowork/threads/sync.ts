@@ -15,8 +15,10 @@ import type { OrgTx } from '@nexgile/db'
 import type { CoworkThreadError, CoworkThreadState } from '@nexgile/platform-client'
 import type { OutsideThreadChangedData } from '@nexgile/platform-client/internal'
 import { isWorkItemWaitReason } from '@nexgile/shared/threads/work-items'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { redactSecretsInMarkdown } from '@nexgile/shared/utils/redaction-in-markdown'
 import type { z } from 'zod'
+import { shownReport } from '../../incidents/clean.ts'
 import { registerRunnerEventSink } from '../../modules/runners/event-sinks.ts'
 import { changeThread, configuredThreadsEnv, enqueueStop, enqueueTrusted, loseAccess, mayWork, type CoworkThreadsEnv } from './service.ts'
 import { hasEnded, isUuid, readThreadRow, waitingMessages, type ThreadPatch, type ThreadRow } from './store.ts'
@@ -50,6 +52,7 @@ function errorOf(state: CoworkThreadState, change: OutsideChange): { code: Cowor
 }
 
 const text = (value: string | undefined): string | null => (value ? redactSecretsInMarkdown(value) : null)
+const words = (value: string | null): string | null => (value === null ? null : redactSecretsInText(value))
 
 export interface ApplyOptions {
   /** The runner's answer to a call of this moment, and not something that came by itself. */
@@ -80,8 +83,14 @@ export async function applyChange(env: CoworkThreadsEnv, tx: OrgTx, workspaceId:
     ...(change.budgetUsd !== undefined && change.budgetUsd > row.budgetUsd ? { budgetUsd: Math.min(Math.round(change.budgetUsd * 100) / 100, 99_999_999) } : {}),
     ...(change.branch ? { branch: change.branch } : {}),
     ...(change.pr ? { pullRequest: change.pr } : {}),
+    // only onto the branch that it was sent to
+    ...(change.landed && row.ontoBase && change.landed.branch === row.baseBranch ? { landedCommit: change.landed.commit } : {}),
     ...(change.report ? { report: text(change.report) } : {}),
     ...(change.plan ? { plan: change.plan.map((step) => ({ ...step, text: redactSecretsInMarkdown(step.text) })) } : {}),
+    // AUT-6: only of one that was started to look into an alarm
+    ...(change.incident && row.alarmRules?.looks ? { incident: shownReport(change.incident) } : {}),
+    // SCN-5: only of one that was asked for the numbers of its repair
+    ...(change.measured && row.measured ? { measured: change.measured.map((one) => ({ ...one, of: words(one.of), by: words(one.by), missing: words(one.missing) })) } : {}),
   }
   if (!row.isFollowed) {
     // nobody hears of it any more; one that was to be stopped and works all the same is told again

@@ -67,7 +67,7 @@ function hiddenAsOf(a: Content, b: Content): Content['hiddenAs'] {
 
 /**
  * `more` adds to `rules`. A rule or a subject whose name is there already stays as it is: somebody may have changed it on purpose. What would let more
- * through (`readable`, `shownToPeople`) and what belongs to one company alone (`checks`, `models`, `memory`, `outside`) is not taken from `more`.
+ * through (`readable`, `shownToPeople`) and what belongs to one company alone (`classes`, `checks`, `models`, `memory`, `outside`, `clouds`) is not taken from `more`.
  */
 export function addRules(rules: OrganizationRules, more: OrganizationRules): OrganizationRules {
   const [a, b]: [Content, Content] = [rules.content ?? {}, more.content ?? {}]
@@ -93,5 +93,5 @@ export function addRules(rules: OrganizationRules, more: OrganizationRules): Org
       : undefined,
     sources: a.sources && b.sources ? joinSourcesRules(sourcesRuleOf(a.sources), sourcesRuleOf(b.sources))! : (a.sources ?? b.sources),
   }) as Content | undefined
-  return { ...(content && { content }), ...(rules.checks && { checks: rules.checks }), ...(rules.models && { models: rules.models }), ...(rules.memory && { memory: rules.memory }), ...(rules.outside && { outside: rules.outside }) }
+  return { ...(content && { content }), ...(rules.checks && { checks: rules.checks }), ...(rules.models && { models: rules.models }), ...(rules.memory && { memory: rules.memory }), ...(rules.outside && { outside: rules.outside }), ...(rules.clouds && { clouds: rules.clouds }) }
 }

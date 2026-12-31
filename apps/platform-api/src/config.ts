@@ -19,7 +19,8 @@
 import { createPrivateKey, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
-import { resolve as resolvePath } from 'node:path'
+import { tmpdir } from 'node:os'
+import { join as joinPath, resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { searchUrlProblem, SPEC_AGENT_WEB_SEARCH_URL_DEFAULT } from '@nexgile/shared/specs/agent-web'
 import { PLAIN_RESOURCE_CLASS_NAMES, type PlainResourceClassName } from '@nexgile/platform-client'
@@ -241,6 +242,14 @@ export interface PlatformConfig {
   operatorToken: string | null
   publicUrl: string
   publicOrigin: string
+  /**
+   * PLATFORM_SINGLE_ORG=1 (CTL-10): the installation runs for one organisation only. A second organisation and a
+   * personal space cannot be made (403 `single_org`), and a first sign-in makes an account only for someone with an
+   * open invitation into an organisation (members join the one organisation by invitation). The one organisation is
+   * set up when the installation is built. Off (default) is the hosted product, unchanged. Logged `single_org_mode`
+   * at startup.
+   */
+  singleOrg: boolean
   /** Exact origins allowed for cookie requests and CORS; always holds `publicOrigin`. */
   allowedOrigins: readonly string[]
   trustProxyHops: number
@@ -284,6 +293,7 @@ export interface PlatformConfig {
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
   runners: RunnersConfig
   ownMachines: OwnMachinesConfig
+  codeIndex: CodeIndexConfig
   /** DICTATION_MODEL_DIR: a folder with the models that turn speech into text in the browser (EVR-3); null: they are copied from their publisher. */
   dictationModelDir: string | null
   /** The abuse detector (OPS-13 step 6, docs/runbooks/abuse.md). */
@@ -584,6 +594,16 @@ export interface AbuseConfig {
    * are refused in staging and production, and any other name everywhere. Null: no `abuse.detect` job.
    */
   source: AbuseSourceKind | null
+}
+
+/** The code index on the platform (WIS-1, docs/cloud/code-index-on-the-platform.md): what a copy of platform-api keeps near to it to search it. */
+export interface CodeIndexConfig {
+  /** CODE_INDEX_DIR: the folder for the sealed files; a folder of the system for things that may go when it is left out. */
+  dir: string
+  /** CODE_INDEX_DISK_MB: what they may take there. */
+  diskBytes: number
+  /** CODE_INDEX_MEMORY_MB: what the open ones may hold in memory. */
+  memoryBytes: number
 }
 
 /** Machines that organisations connect themselves (MCH-9, docs/cloud/own-machines.md). */
@@ -1404,6 +1424,9 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_HOSTED_MODEL_DAILY_COST_USD',
   'PLATFORM_HOSTED_MODEL_FAKE_URL',
   'PLATFORM_DIRECT_MODEL_FAKE_URL',
+  'CODE_INDEX_DIR',
+  'CODE_INDEX_DISK_MB',
+  'CODE_INDEX_MEMORY_MB',
   'DICTATION_MODEL_DIR',
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
   'PLATFORM_ALLOW_PRIVATE_DATA_HOSTS',
@@ -1415,6 +1438,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_SSO_DNS_RESOLVER',
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
+  'PLATFORM_SINGLE_ORG',
   'STUDIO_GIVEN_CHECKERS',
   'PLATFORM_OPERATORS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
@@ -1672,6 +1696,9 @@ const EnvSchema = z.object({
   RUNNER_EXTENSION_STORE_URL: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   OWN_MACHINES_DIR: z.string().max(500).optional(),
+  CODE_INDEX_DIR: z.string().max(500).optional(),
+  CODE_INDEX_DISK_MB: int(100, 1_000_000).default(4096),
+  CODE_INDEX_MEMORY_MB: int(64, 65_536).default(512),
   DICTATION_MODEL_DIR: z.string().max(500).optional(),
   OWN_MACHINES_PEER_URL: z.string().max(300).optional(),
   RUNNER_DIAL_PROXY: z.string().max(200).optional(),
@@ -1756,6 +1783,7 @@ const EnvSchema = z.object({
   STUDIO_GIVEN_CHECKERS: z.string().max(4096).optional(),
   PLATFORM_OPERATORS: z.string().max(4096).optional(),
   PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
+  PLATFORM_SINGLE_ORG: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
   OAUTH_ACCESS_TOKEN_TTL_SECONDS: int(60, 86_400).default(3600),
   OAUTH_REFRESH_IDLE_DAYS: int(1, 365).default(30),
   OAUTH_REFRESH_ABSOLUTE_DAYS: int(1, 365).default(90),
@@ -3352,6 +3380,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     operatorToken,
     publicUrl,
     publicOrigin,
+    singleOrg: e.PLATFORM_SINGLE_ORG === '1',
     allowedOrigins,
     trustProxyHops: e.PLATFORM_TRUST_PROXY_HOPS,
     edgeSecrets,
@@ -3473,6 +3502,11 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     gitHosts,
     dataHosts,
     ownMachines,
+    codeIndex: {
+      dir: resolvePath(process.cwd(), e.CODE_INDEX_DIR?.trim() || joinPath(tmpdir(), 'nexgile-code-index')),
+      diskBytes: e.CODE_INDEX_DISK_MB * 1024 ** 2,
+      memoryBytes: e.CODE_INDEX_MEMORY_MB * 1024 ** 2,
+    },
     dictationModelDir: e.DICTATION_MODEL_DIR?.trim() ? resolvePath(process.cwd(), e.DICTATION_MODEL_DIR.trim()) : null,
     directModelFakeUrl,
     sso,
@@ -3497,6 +3531,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     operator_routes_enabled: config.operatorToken !== null,
     public_url: config.publicUrl,
     allowed_origins: config.allowedOrigins,
+    single_org: config.singleOrg,
     trust_proxy_hops: config.trustProxyHops,
     edge_secret_required: config.edgeSecrets.length > 0,
     edge_secret_rotation: config.edgeSecrets.length > 1,

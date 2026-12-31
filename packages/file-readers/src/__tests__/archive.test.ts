@@ -113,8 +113,9 @@ describe('what nobody opens', () => {
 
   test('each limit: exactly the limit is taken, and one more is refused', () => {
     const says = (size: number): MadeFile[] => [{ name: 'a', says: { size } }, { name: 'b', says: { size: 1 } }]
-    expect(refusal(() => filesOfArchive(zipFile(says(ARCHIVE_LIMITS.allBytes - 1))))).toBeNull()
-    expect(refusal(() => filesOfArchive(zipFile(says(ARCHIVE_LIMITS.allBytes))))).toBe('archive_size')
+    const most = zipFile(says(0)).length + ARCHIVE_LIMITS.allBytes
+    expect(refusal(() => filesOfArchive(zipFile(says(most - 1))))).toBeNull()
+    expect(refusal(() => filesOfArchive(zipFile(says(most))))).toBe('archive_size')
     expect(refusal(() => filesOfArchive(zipFile(says(9)), 10))).toBeNull()
     expect(refusal(() => filesOfArchive(zipFile(says(10)), 10))).toBe('archive_size')
     const many = (count: number) => zipFile(Array.from({ length: count }, (_, index) => ({ name: `${index}/`, method: 0 })))

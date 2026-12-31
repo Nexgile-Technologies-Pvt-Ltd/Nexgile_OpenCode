@@ -73,6 +73,7 @@ describe('bidirectional controls in names (SEC-013)', () => {
       [/^pullRequestReview\.repair about\.name$/, 'the name of a check, as the Git host writes it, to find it there'],
       [/^(runner\.)?fileTransfers\.create /, "a file's own name: the runner writes it without them (files-upload.test.ts)"],
       [/^runner\.previews\.create title$/, "a chat's title: the server takes them out (previews-sharing.integration.ts)"],
+      [/^runner\.sharedChats\.tell /, "the copy of a chat, whose texts are the chat's own: the runner takes them out of the names (shared-chats/entries.test.ts), and the server out of the title (shared-chats.integration.ts)"],
       [/^specs\.agentChats\.update /, 'the server takes them out (agent-chat/history.integration.ts)'],
       [/^specs\.feedback\.(submit|publicSubmit|send) /, "a customer's words: the server takes them out (the test below, feedback.integration.ts, send.integration.ts)"],
       [/^specs\.themes\.(create|update) |^specs\.test(Cases|Runs|Bugs|Executions)\.(create|update) /, 'a check after the schema says which rule is broken (the test below)'],

@@ -285,7 +285,7 @@ export async function formsOf({ ask }: Pick<PrepareParts, 'ask'>, object: string
 export async function formNamed(parts: Pick<PrepareParts, 'ask'>, object: string, asked: string): Promise<string> {
   const all = await formsOf(parts, object)
   const found = all.find(({ id, name }) => name === asked || id.slice(0, 15) === asked.slice(0, 15)) ?? all.find(({ title }) => title === asked)
-  if (!found) throw new BadInput(`Salesforce has no form "${asked.slice(0, 80)}" for "${object}" here. ${all.length === 0 ? 'It has none.' : `There is ${all.map(({ name }) => `"${name}"`).join(', ')}.`}`)
+  if (!found) throw new BadInput(`Salesforce has no form "${asked.slice(0, 80)}" for "${object}" here. ${all.length === 0 ? 'It has none.' : `There is ${all.flatMap(({ name }) => (isText(name) ? [`"${name}"`] : [])).join(', ')}.`}`)
   return found.id
 }
 export const formIs = async (parts: PrepareParts, object: string, name: string): Promise<string> => `RecordTypeId = ${quoted(await formNamed(parts, object, name))}`

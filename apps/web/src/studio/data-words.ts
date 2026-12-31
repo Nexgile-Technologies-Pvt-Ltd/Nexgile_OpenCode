@@ -102,11 +102,12 @@ export const columnWords = (t: TFunction, { field, by, from, type, optional }: C
 
 /** The rows of a file: which sheet, and where each field comes from. */
 function rowsWords(result: Fields, file: string, say: Speaker): string {
-  const { sheet, header, language, columns } = result
+  const { sheet, header, language, columns, where: only } = result
   const where = [
     sheet === undefined ? say.t('studio.canvas.result.sheetFirst') : typeof sheet === 'number' ? say.t('studio.canvas.result.sheetAt', { number: sheet }) : say.t('studio.canvas.result.sheet', { sheet: v.plain(sheet, say) }),
     header === undefined ? '' : say.t('studio.canvas.result.header', { number: v.plain(header, say) }),
     language === undefined ? '' : say.t('studio.canvas.result.language', { language: formatLanguageName(v.plain(language, say)) }),
+    ...Object.entries(fieldsOf(only)).map(([field, is]) => say.t('studio.canvas.result.where', { field, value: typeof is === 'string' ? expressionWords(say.t, is, say.titles) : v.any(is, say) })),
   ]
   const lines = Object.entries(fieldsOf(columns)).map(([field, one]) => {
     const { heading = field, column, type = 'text', optional } = fieldsOf(one)

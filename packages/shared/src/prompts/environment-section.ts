@@ -21,6 +21,7 @@
  *   keeps the host's OS and shell, so only Windows gets a line for it.
  */
 
+import type { WorkspaceDatabase, WorkspaceMachineFacts } from '../agent/workspace-machine.ts';
 import { shellProfileNote, type TerminalProfile } from '../terminal/profiles.ts';
 import type { WindowsBash } from '../terminal/windows-bash.ts';
 
@@ -45,6 +46,8 @@ export interface EnvironmentFacts {
   cloudFolders?: { home: string; config: string };
   /** A cloud workspace: the memory of the whole workspace, in MB. */
   cloudMemoryMb?: number;
+  /** A cloud workspace: its Docker, its system packages and its databases. */
+  cloudMachine?: WorkspaceMachineFacts;
 }
 
 /**
@@ -99,20 +102,43 @@ function automaticShellLines(facts: EnvironmentFacts): string[] {
 /** More hosts than this are counted, not named: an organisation may list 200. */
 const NAMED_HOSTS = 60;
 
+/** How a thread begins again with nothing in its own database. */
+const EMPTY_ONE: Readonly<Record<WorkspaceDatabase['kind'], string>> = {
+  postgres: '`dropdb --force "$PGDATABASE" && createdb "$PGDATABASE"`',
+  mysql: '`mysql -e "DROP DATABASE $MYSQL_DATABASE; CREATE DATABASE $MYSQL_DATABASE"`',
+  redis: '`redis-cli FLUSHALL`',
+};
+
+/** MCH-6 (docs/cloud/databases-in-a-workspace.md); null where a workspace cannot have them. */
+function databaseLines(on: readonly WorkspaceDatabase[] | null): string[] {
+  if (on === null) return [];
+  // Without this line an agent put a database of its own together from archives, in every thread anew
+  if (on.length === 0) return ['- This workspace can have PostgreSQL, MySQL and Redis without Docker, and none is on. When the task needs one, tell the user to turn it on in the settings of the workstream, Environment, "Databases beside the workspace"; commands that start afterwards find it.'];
+  const named = (names: readonly string[]) => names.map((name) => `\`${name}\``).join(', ');
+  return [
+    `- Databases that run beside this workspace, without Docker: ${on.map((one) => `${one.name} at \`127.0.0.1:${one.port}\` (${named(one.variables)})`).join('; ')}. Every command has these variables with the address and the password, and the programs ${named(on.map((one) => ({ postgres: 'psql', mysql: 'mysql', redis: 'redis-cli' })[one.kind]))} connect without any. Take the address from the variables and write it into no file. A server that sleeps starts with the first connection.`,
+    `- Each thread has a database of its own there, made from the main one of the workspace when the thread first connects. So migrate, change and delete in it as the task needs: no other thread sees it. To begin again with an empty one: ${on.map((one) => `${one.name} ${EMPTY_ONE[one.kind]}`).join(', ')}.`,
+  ];
+}
+
 /**
  * What a cloud workspace has and reaches. Without these lines an agent asked to run a Java project's tests spent 80
  * commands on finding out that there is no root, no JDK and no way to Maven's repository, and was about to take the
  * packages from an unknown person's copy. In step with infra/Dockerfile.runner, `TOOL_FOLDERS` (apps/cloud-runner) and
  * infra/runner/etc/commands.sh.
  */
-function cloudWorkspaceLines(hosts: readonly string[], folders: EnvironmentFacts['cloudFolders'], memoryMb: number | undefined): string[] {
+function cloudWorkspaceLines({ cloudHosts: hosts = [], cloudFolders: folders, cloudMemoryMb: memoryMb, cloudMachine: machine }: EnvironmentFacts): string[] {
   const named = hosts.slice(0, NAMED_HOSTS).join(', ');
   const more = hosts.length > NAMED_HOSTS ? ` and ${hosts.length - NAMED_HOSTS} more` : '';
   return [
-    '- This is a cloud workspace: a Linux container without root, so there is no `sudo` and no `apt-get`. The code and what package managers and installers keep in their usual folders of the home folder (`~/.local`, `~/.cache`, `~/.cargo`, `~/.gradle`, `~/.m2`, `~/go` and others) stay; the rest of the home folder is read-only. `/tmp` is small, uses the memory, and is emptied; what `dev_server` runs has a `/tmp` of its own, so share files in the working folder.',
-    '- Installed: Node.js 22 with npm, npx, yarn and pnpm, Bun, Python 3.12 with uv, gcc, g++, make, git, gh, curl, jq, zip, unzip, ripgrep, and a Chromium for Playwright. Not installed: Docker, Java, Go, Rust, .NET, PHP, Ruby. When the task needs one of these, install it in the home folder and link its programs into `~/.local/bin`, which is on the PATH.',
-    // Asked for a service with tests against PostgreSQL, an agent wrote them for Testcontainers. All four were skipped, and it ended as blocked.
-    '- Without Docker, Testcontainers and Docker Compose do not start here, and tests that need them are skipped or fail: say which ones did not run, and never count them as passed. Where the repository has no tests with a database yet, write them so that they run here too, also when a plan names Testcontainers: with a database that starts as a normal program, for PostgreSQL in Java and Kotlin `io.zonky.test:embedded-postgres`. Say so in your summary.',
+    `- This is a cloud workspace: a Linux container ${machine?.packages ? 'in which `sudo apt-get install <package>` adds Debian packages, which stay' : 'without root, so there is no `sudo` and no `apt-get`'}. The code and what package managers and installers keep in their usual folders of the home folder (\`~/.local\`, \`~/.cache\`, \`~/.cargo\`, \`~/.gradle\`, \`~/.m2\`, \`~/go\` and others) stay; the rest of the home folder is read-only. \`/tmp\` is small, uses the memory, and is emptied; what \`dev_server\` runs has a \`/tmp\` of its own, so share files in the working folder.`,
+    `- Installed: Node.js 22 with npm, npx, yarn and pnpm, Bun, Python 3.12 with uv, gcc, g++, make, git, gh, curl, jq, zip, unzip, ripgrep, and a Chromium for Playwright${machine?.docker ? ', and Docker with Compose and Buildx' : ''}. Not installed: ${machine?.docker ? '' : 'Docker, '}Java, Go, Rust, .NET, PHP, Ruby. When the task needs one of these, install it in the home folder and link its programs into \`~/.local/bin\`, which is on the PATH.`,
+    ...databaseLines(machine?.databases ?? null),
+    machine?.docker
+      // Threads share the engine as they share localhost: two that started the same Compose project stopped each other's
+      ? '- Docker works as on a computer: `docker`, `docker compose` and Testcontainers need nothing set. Nothing has to be started first. All threads share one engine, so give a Compose project a name of its own (`docker compose -p <name>`), leave out fixed ports where a test can take a free one, and remove what you started when you are done. `--privileged` and mounts from outside the working folder are refused.'
+      // Asked for a service with tests against PostgreSQL, an agent wrote them for Testcontainers. All four were skipped, and it ended as blocked.
+      : `- Without Docker, Testcontainers and Docker Compose do not start here, and tests that need them are skipped or fail: say which ones did not run, and never count them as passed. Where the repository has no tests with a database yet, write them so that they run here too, also when a plan names Testcontainers: with ${machine?.databases?.length ? 'the databases named above, or with one' : 'a database'} that starts as a normal program, for PostgreSQL in Java and Kotlin \`io.zonky.test:embedded-postgres\`. Say so in your summary.`,
     // Its tests ran on H2 and passed. On MySQL the service did not start: a table option for MySQL alone had gone to every CREATE INDEX of the migration too.
     '- Tests on another database than the one the product runs on (H2 for MySQL) do not try what a migration does only there. After you add or change a migration, write its statements for the real one and read each of them; most tools do that without a server, such as Liquibase `updateSQL` with the URL `offline:mysql`. Say in your summary that the migration did not run on the real database.',
     // Four threads built with Gradle at once: the system ended their builds, `free` showed 16 GB of the host, and each started its build again as it was
@@ -144,7 +170,7 @@ export function environmentPromptSection(facts: EnvironmentFacts): string {
   if (facts.sandboxEnabled && facts.platform !== 'darwin') {
     lines.push('- A command\'s processes end with it: what `&`, `nohup` or `setsid` starts is stopped as soon as the Bash/bash call returns. Start what has to go on with `dev_server`, also a job that ends by itself.');
   }
-  if (facts.cloudHosts) lines.push(...cloudWorkspaceLines(facts.cloudHosts, facts.cloudFolders, facts.cloudMemoryMb));
+  if (facts.cloudHosts) lines.push(...cloudWorkspaceLines(facts));
   const shell = facts.profile ? `\n\n${shellProfileNote(facts.profile)}` : '';
   return `\n## Environment\n\n${lines.join('\n')}${shell}\n`;
 }

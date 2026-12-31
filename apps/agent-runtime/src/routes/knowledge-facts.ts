@@ -113,8 +113,8 @@ const Reading = z.object({
 const Step = z.object({ from: Kind, link: Link, /** It is gone the other way round. */ isBack: z.boolean(), to: Kind })
 const Named = z.object({ id: z.string(), kind: z.string(), name: z.string() })
 export const NotAsked = z.array(z.string())
-/** `empty`: no link is approved yet. `begins`, `fills`: the facts are being written there. `goes`: they are taken away there. */
-export const GraphState = z.enum(['empty', 'begins', 'fills', 'ready', 'goes'])
+/** `empty`: no link is approved yet. `begins`, `fills`: the facts are being written there. `goes`: they are taken away there. `classed`: a document has a class that may not lie there. */
+export const GraphState = z.enum(['empty', 'begins', 'fills', 'ready', 'goes', 'classed'])
 const View = z.object({
   may: z.object({ ask: z.boolean(), /** Approve and join. */ decide: z.boolean(), /** Let a model read documents. */ read: z.boolean(), /** Say which kinds are approved. */ set: z.boolean(), /** Say which sources are trusted. */ trust: z.boolean() }),
   /** Of the base: the one that answers. 0: there is none yet. */
@@ -367,6 +367,7 @@ export const knowledgeFactRoutes = [
   // ── Asking ─────────────────────────────────────────────────────────────────
   route({
     id: 'knowledge_facts.ask',
+    asks: true,
     method: 'POST',
     path: `${FACTS}/questions`,
     who,

@@ -131,6 +131,16 @@ describe('opening', () => {
 })
 
 describe('reading', () => {
+  test('AUT-7: a build by its name or key, with its words and without a time, which this address does not give', async () => {
+    const { head } = branch()
+    const build = (key: string, state: string, name: string, description: string) => ({ key, state, name, url: 'https://ci.example.test/7', description, ref: null, updates: 1 })
+    ;(repository.builds(head) as unknown[]).push(build('SHOP-MAIN', 'SUCCESSFUL', 'Size of the page', '412 kB'), build('ci', 'INPROGRESS', 'Build #7', ''), build('old', 'CANCELLED', 'old', ''), build('odd', 'UNKNOWN', 'odd', ''))
+    const check = (name: string) => host().checkAt!(cwd, head, name, 'main')
+    expect(await check('Size of the page')).toEqual({ state: 'done', texts: ['412 kB'] })
+    expect(await check('SHOP-MAIN')).toEqual({ state: 'done', texts: ['412 kB'] })
+    expect([await check('Build #7'), await check('old'), await check('odd'), await check('nothing')]).toEqual([{ state: 'running' }, { state: 'failed' }, { state: 'failed' }, { state: 'none' }])
+  })
+
   test('the card: builds, merge checks and comments with their answers; a resolved thread, a draft and what Nexgile wrote are left out', async () => {
     const t = host()
     const { name, head } = branch()

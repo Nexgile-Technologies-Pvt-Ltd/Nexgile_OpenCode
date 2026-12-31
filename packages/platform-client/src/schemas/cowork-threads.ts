@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { Id, Timestamp } from './common.ts'
 
 /** Where a thread came from. */
-export const COWORK_THREAD_DOORS = ['api', 'mcp', 'slack', 'teams', 'comment', 'cli', 'security', 'ticket'] as const
+export const COWORK_THREAD_DOORS = ['api', 'mcp', 'slack', 'teams', 'comment', 'cli', 'security', 'ticket', 'alert'] as const
 export type CoworkThreadDoor = (typeof COWORK_THREAD_DOORS)[number]
 
 /**
@@ -81,7 +81,7 @@ export const COWORK_THREAD_LIMITS = {
  */
 export const COWORK_THREAD_ERRORS = [
   'feature_disabled', 'runner_unavailable', 'quota_exceeded', 'workspace_unavailable', 'workspace_gone', 'workspace_too_old', 'person_gone', 'access_lost', 'repository_gone', 'start_failed',
-  'threads_off', 'invalid_input', 'folder_missing', 'folder_not_trusted', 'paused', 'daily_cap', 'cost_limit', 'budget_invalid', 'disk_full', 'thread_gone', 'moved',
+  'threads_off', 'invalid_input', 'folder_missing', 'folder_not_trusted', 'paused', 'daily_cap', 'cost_limit', 'budget_invalid', 'disk_full', 'thread_gone', 'moved', 'message_rules',
   'thread_failed', 'stopped_by_person', 'budget_reached', 'thread_stopped', 'silent',
 ] as const
 export type CoworkThreadError = (typeof COWORK_THREAD_ERRORS)[number]

@@ -470,6 +470,7 @@ host service and to `docker compose`. Rules:
 | `KNOWLEDGE_EXTRACT_MODE`, `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` | `process` (a child process with only PATH and TMPDIR); the URL and token are for `service` mode and empty here | SAG-02 |
 | `KNOWLEDGE_EMBED_MODEL_DIR`, `KNOWLEDGE_EMBED_THREADS`, `KNOWLEDGE_EMBED_MAX_RSS_MB`, `KNOWLEDGE_EMBED_FILL_PERCENT` | left out (the folder `bun run models:fetch` fills, 347 MB, once it is there; without it Knowledge is searched by words, and an empty value keeps it so), `2`, `1536`, `50`: the model of the [search by meaning](database.md#search-by-meaning), its threads and memory, and the part of the time files from before take | LNG-1.2 |
 | `KNOWLEDGE_RECORDING_MAX_BYTES`, `KNOWLEDGE_RECORDING_MAX_MINUTES`, `KNOWLEDGE_SPEECH_MODEL_DIR`, `KNOWLEDGE_SPEECH_THREADS`, `KNOWLEDGE_SPEECH_MAX_RSS_MB`, `KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS` | `503316480` (480 MiB) and `180` minutes a recording; the models' folder is left out (the one `bun run models:fetch-speech` fills, 733 MB, once it is there; without it no recording is taken, and an empty value keeps it so); `2` threads, `2560` MB, `1200000` for five minutes of a recording: [recorded meetings](../specs/knowledge.md#recorded-meetings), which also need the flag `specs.knowledge_recordings` | DRD-14 |
+| `CODE_INDEX_DIR`, `CODE_INDEX_DISK_MB`, `CODE_INDEX_MEMORY_MB` | empty (a folder of the system for temporary files), `4096`, `512` | Where platform-api keeps the files of the [code index on the platform](code-index-on-the-platform.md) that it searches, and what they may take there and in memory | WIS-1 |
 | `DICTATION_MODEL_DIR` | empty | A folder with the speech models of the browser ([dictation.md](dictation.md#an-installation-without-the-internet)). Empty: the first person who chooses a model has it copied from its publisher |
 | `FEEDBACK_SUBMITTER_RETENTION_DAYS` | `365`: days an outsider's name and email stay on a feedback item before `feedback.retention` removes them | SAG-05 |
 | `AUTOMATIONS_DISABLED`, `AUTOMATION_ORG_RUNS_PER_HOUR`, `AUTOMATION_PROJECT_MAX` | `false` (automations run), `120` runs an hour per organisation, `100` automations a project | SAG-04 |
@@ -799,6 +800,7 @@ and 1003, and the three Globex people installation 1002 as well.
 | `POST /_dev/repos/:owner/:repo/alerts` `{ code?, secret?, package?, off?, analysed?, fixed?, artifact?, permissions? }` | No auth (SCN-3). What GitHub itself found there: alerts about code, secrets and packages, a list that is not switched on, what is repaired, SARIF files as the artifact of a workflow, and the rights that the App has for them ([Made-up scanners](#made-up-scanners)). |
 | `GET /app/hook/deliveries[?status=failure&per_page=&cursor=]`, `POST /app/hook/deliveries/:id/attempts` | The App's JWT (QAL-1). What the App was sent, with what became of it, newest first; and one of them once more. Stop platform-api for a moment, and `github.deliveries.lost` has something to ask for. |
 | `POST /_dev/pulls/:owner/:repo/:n/checks` `{ conclusion }`, `.../reviews` `{ state }` | No auth (SPC-12). Sets the check run `ci` on its head (`pending`, `success` or `failure`; GraphQL's rollup follows) and sends `check_suite` `requested` or `completed` naming the pull request; or adds a review (`APPROVED` or `CHANGES_REQUESTED`, by `acme-owner`) and sends `pull_request_review` `submitted`. |
+| `POST /_dev/news/:owner/:repo/run` `{ name?, conclusion?, branch?, login?, fork?, id? }`, `.../release` `{ tag, name?, body? }`, `.../deployment` `{ environment, state?, branch? }`, `.../issue` `{ title, body?, labels? }`, `.../label` `{ number, label }`, `.../comment` `{ number, body }` | No auth (AUT-3). Makes what a [task can wait for](start-a-task.md#events-of-a-git-host) besides pull requests, by the person `login`, and sends the webhook of it. With `silent: true` nothing is sent, as to an App that is not told of it. |
 | `POST`, `GET`, `DELETE /_dev/faults` | Repository faults (WEB-04): `POST` `{ "kind": "git", "repository": "<owner>/<repo>", "status": 503 }` makes Git smart HTTP for that repository (clone, fetch, push) answer the status, 400 to 599, until cleared; a second fault for the same repository replaces the first. With `"delayMs": 45000` each Git request waits that long first, and with `"status": 0` it is then answered as usual (a slow host, or a very large repository). `GET` lists them; `DELETE` clears every fault. The API (`/repos/...`) is not touched. Tests started with `startFakeGitHub` use `setFault()` and `clearFaults()`. |
 
 Every `/api/v3` and GraphQL request without a `token` or `bearer` header answers 401, and an
@@ -957,6 +959,9 @@ gitlab merge_request -d '{"project":"acme/platform/api","source":"feature/a","ti
 gitlab pipeline -d '{"project":"acme/platform/api","iid":1,"status":"failed"}'
 gitlab approval -d '{"project":"acme/platform/api","iid":1,"required":1}'   # then "by":"ana"
 gitlab note -d '{"project":"acme/platform/api","iid":1,"body":"Why?","path":"src/a.ts","line":1}'
+# what else happens in a repository: a pipeline of a branch, a release, a deployment, an issue, a label, a comment below an issue
+gitlab news -d '{"project":"acme/platform/api","what":"run","branch":"main","result":"failed","by":"ana"}'
+gitlab news -d '{"project":"acme/platform/api","what":"issue","title":"The total is wrong","labels":["bug"],"by":"ana"}'
 gitlab fail -d '{"status":503,"times":3}'                          # the next three answers of its API
 ```
 
@@ -982,6 +987,26 @@ gitlab findings -d '{"project":"acme/platform/api","entries":[{"title":"SQL inje
 ```
 
 `http://127.0.0.1:4140/_dev` lists what else each command takes.
+
+## Made-up incidents
+
+[The agent for alerts and incidents](alerts-and-incidents.md) (AUT-6) can be tried without anything that really broke. `infra/dev/fake-incidents` holds eight stories of a shop
+(`infra/dev/fixtures/incidents-shop`), each with an alarm, the pull requests before it, its logs, its numbers and one true cause: `code`, `setting`, `outside`, `false-alarm`, `memory`, `packages`, and two
+whose cause nobody can find with what there is, `slow` and `sign-in`. `fake-oauth-mcp` gives each run a Grafana with the tools, the limits and the refusals of the real one, and it remembers who called a
+tool that writes.
+
+```sh
+# first make a repository at http://localhost:4110/new, connect it, and make a project in Specs for it with an address for its alarms
+# the shop with its pull requests, the logs and numbers of the run "night-1", and the alarm to the address of the project
+bun infra/dev/fake-incidents.ts night-1 code acme/shop http://localhost:5180/api/v1/feedback/alarms/<token>
+curl -d '{"run":"night-1","status":"resolved","address":"<address>"}' http://127.0.0.1:4130/incidents/_dev/alarm    # it is over; without "status" the alarm comes once more
+curl -d '{"run":"night-1","address":"<address>","count":60}' http://127.0.0.1:4130/incidents/_dev/storm             # 60 different alarms at once
+curl -d '{"run":"night-1","logs":"away"}' http://127.0.0.1:4130/incidents/_dev/away                                 # also "refused", "slow", null, and "numbers"
+curl 'http://127.0.0.1:4130/incidents/_dev/record?run=night-1'                                                       # what was asked, and how many of the calls would write
+```
+
+The source of the workspace is `http://host.docker.internal:4130/incidents/night-1/mcp` with the token `made-up-grafana-token` (a workspace in a container; `127.0.0.1` for the host runner). The fake AI
+model plays the agent (`infra/dev/made-up-investigator.ts`): it asks the sources and gives the report that a careful person would write.
 
 ## A made-up shop to ask
 
@@ -1179,6 +1204,9 @@ curl -d '{"organisation":"fabrikam","project":"Many","process":"Scrum","items":3
 curl -d '{"organisation":"fabrikam","project":"Shop","title":"Pay later","type":"User Story"}' http://127.0.0.1:4141/_dev/work_item
 curl -d '{"organisation":"fabrikam","id":<number>,"state":"Active"}' http://127.0.0.1:4141/_dev/work_item
 curl -d '{"organisation":"fabrikam","id":<number>,"comment":"Only in Germany."}' http://127.0.0.1:4141/_dev/work_item
+# a run of a pipeline on a branch that failed, and a deployment
+curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","what":"run","branch":"main","result":"failed","by":"person@example.test"}' http://127.0.0.1:4141/_dev/news
+curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","what":"deployment","environment":"production","by":"person@example.test"}' http://127.0.0.1:4141/_dev/news
 # the service hooks that an administrator makes by hand, with what the settings of the project show
 curl -d '{"organisation":"fabrikam","project":"Shop","url":"<address>","header":"X-Nexgile-Secret:<secret>"}' http://127.0.0.1:4141/_dev/service_hook
 # the secret stops working; the next answers ask to slow down, with status 200 as Azure DevOps does
@@ -1222,6 +1250,8 @@ curl -d '{"workspace":"fabrikam","name":"web","merge":<number>}' http://127.0.0.
 # the webhook of every repository of the workspace, with the address and the secret of the connection's webhook setup: from
 # then on `commit` and `pull_request` send it signed events
 curl -d '{"workspace":"fabrikam","url":"http://127.0.0.1:4100/api/v1/webhooks/bitbucket/<id>","secret":"<secret>"}' http://127.0.0.1:4142/_dev/webhook
+# a deployment
+curl -d '{"workspace":"fabrikam","name":"web","what":"deployment","environment":"production"}' http://127.0.0.1:4142/_dev/news
 # few calls are left of the hour's 1,000
 curl -d '{"limit":1000}' http://127.0.0.1:4142/_dev/near_limit
 # the same on the Data Center server: `server_repository`, `server_token`, `server_commit`, `server_pull_request`, and the
@@ -1265,21 +1295,32 @@ What is in it is gone when the server stops. An end-to-end test makes repositori
 
 ## Fake chat programs
 
-`infra/dev/fake-apps.ts` (port 4145) is the Slack of a made-up company, with channels, people, pictures, buttons and the page on which somebody installs an
-app ([made-up-apps.md](../agents/made-up-apps.md) has everything that it can do). It checks signatures, rights, the limits of blocks and the pace of calls as Slack
-does. The agent stack runs one of its own on 4154.
+`infra/dev/fake-apps.ts` (port 4145) is the Slack and the Microsoft Teams of a made-up company, with channels, people, pictures, buttons and the pages on which
+somebody installs an app ([made-up-apps.md](../agents/made-up-apps.md) has everything that it can do). It checks signatures, tokens, rights, the limits of blocks
+and cards and the pace of calls as Slack and Teams do. The agent stack runs one of its own on 4154.
 
 Switch it on for an organisation, `bun run admin flags set cloud.chat_programs --allow-org acme-dev`, and connect it in the app under **Settings, Chat programs**
-as [the guide](slack.md) says: **Make the app in Slack** opens the made-up page, which takes the file and then shows the three values to enter.
+as [the guide for Slack](slack.md) or [the one for Teams](teams.md) says. For Slack, **Make the app in Slack** opens the made-up page, which takes the file and then
+shows the three values to enter. For Teams, the number of the bot, its tenant and its secret stand on the page http://127.0.0.1:4145/_dev under "Microsoft Teams".
 
 ```sh
-curl http://127.0.0.1:4145/_dev                                    # what there is, and every command
-# the bot comes into a channel, somebody writes, and what stands there then
-curl -d '{"person":"mia","channel":"support"}' http://127.0.0.1:4145/_dev/slack/invite
-curl -d '{"person":"mia","channel":"support","text":"the total is wrong, repair it"}' http://127.0.0.1:4145/_dev/slack/say
-curl 'http://127.0.0.1:4145/_dev/state?service=slack'
+D=http://127.0.0.1:4145/_dev; J='content-type: application/json'
+curl $D                                    # what there is, and every command
+# Slack: the bot comes into a channel, somebody writes, and what stands there then
+curl -H "$J" -d '{"person":"mia","channel":"support"}' $D/slack/invite
+curl -H "$J" -d '{"person":"mia","channel":"support","text":"the total is wrong, repair it"}' $D/slack/say
+curl "$D/state?service=slack"
 # somebody takes the app out
-curl -d '{}' http://127.0.0.1:4145/_dev/slack/uninstall
+curl -H "$J" -d '{}' $D/slack/uninstall
+# Teams: the address from the form, the app file that the page gives, a team with a channel, its owner takes the app in, and somebody writes
+curl -H "$J" -d '{"messaging_endpoint":"http://localhost:5180/api/v1/webhooks/chat/…"}' $D/teams/bot
+curl -H "$J" -d "{\"base64\":\"$(base64 < nexgile-teams-app.zip | tr -d '\n')\"}" $D/teams/app_file
+curl -H "$J" -d '{"name":"Shop team","owner":"adam","channels":["bugs"]}' $D/teams/team
+curl -H "$J" -d '{"person":"adam","in":"Shop team/bugs"}' $D/teams/install
+curl -H "$J" -d '{"person":"adam","in":"Shop team/bugs","text":"the total is wrong, repair it"}' $D/teams/say
+curl "$D/state?service=teams"
+# the owner of the team takes the consent back
+curl -H "$J" -d '{"in":"Shop team/bugs","rights":[]}' $D/teams/consent
 ```
 
 What is in it is gone when the server stops.

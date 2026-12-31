@@ -319,7 +319,7 @@
   {
     "kind": "index",
     "system": "pgvector",
-    "title": "PostgreSQL with pgvector",
+    "title": "PostgreSQL (pgvector)",
     "with": "program",
     "on": "2026-12-31",
     "version": "1.0.0",
@@ -535,6 +535,22 @@
       "finds iban",
       "finds card",
       "finds phone"
+    ]
+  },
+  {
+    "kind": "cloud-check",
+    "system": "azure-ai-language",
+    "title": "Azure AI Language",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": null,
+    "works": 18,
+    "without": [
+      "finds hate",
+      "finds threats",
+      "finds sexual",
+      "finds self_harm",
+      "finds orders"
     ]
   },
   {

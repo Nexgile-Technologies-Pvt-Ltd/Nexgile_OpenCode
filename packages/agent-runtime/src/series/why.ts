@@ -16,7 +16,7 @@ const TIME_UP: ReadonlySet<string> = new Set(['timeout', 'overdue', 'not_in_time
 /** Of the gateway, all but the check that could not be made and the data that has changed: a new run decides by the data of now. */
 const BY_THE_GATEWAY: Readonly<Record<Refusal, FailedAs>> = {
   stopped: 'refused', not_valid: 'refused', no_person: 'refused', person_unknown: 'refused', not_named: 'refused', no_access: 'refused', not_approved: 'refused', outdated: 'refused', bad_input: 'other', content: 'refused', not_allowed: 'refused',
-  not_the_writer: 'refused', key_reused: 'other', approval_refused: 'refused', not_answered: 'other', data_changed: 'other', over_limit: 'refused', unavailable: 'away', cannot_undo: 'refused',
+  not_for_class: 'refused', not_the_writer: 'refused', key_reused: 'other', approval_refused: 'refused', not_answered: 'other', data_changed: 'other', over_limit: 'refused', unavailable: 'away', cannot_undo: 'refused', needs_proof: 'refused',
 }
 const REFUSED: ReadonlySet<string> = new Set([
   'content_refused', 'refused_by_owner', 'plan_refused', 'not_wanted', 'agent_refused', 'rule_not_in_use', 'needs_person', 'no_person_access', 'person_needed', 'action_not_allowed', 'value_not_allowed', 'read_only', 'right_missing',

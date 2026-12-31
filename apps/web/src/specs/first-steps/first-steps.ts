@@ -4,11 +4,12 @@
  * - Which steps are done is what the server says of the project now (`specs.projects.firstSteps`), never that a button was pressed.
  * - The next step is the first open one: somebody who began with the third is still shown the first. Documents alone are passed over once
  *   the agent has code to read and a change is begun: no step after them needs them, and whoever just agreed on a requirement was led back.
+ *   Code comes last but one while the agent plans a product that is new: whoever has none yet was sent to connect it (WLK-1).
  * - A step leads to the control that does it, or to the document with the first sentence in the agent's box. Nothing is sent.
  */
 import { PROJECT_FIRST_STEPS, type ProjectFirstStep, type ProjectFirstSteps, type SpecProjectDetail } from '@nexgile/platform-client'
 import { FIRST_DRAFT_REQUESTS } from '../agent/first-draft'
-import { connectAgentPath, designPath, featurePath, knowledgePath, projectSettingsPath, specPath, startChangePath, workItemPath, workItemsPath } from '../paths'
+import { connectAgentPath, designPath, featurePath, knowledgePath, projectPath, projectSettingsPath, specPath, startChangePath, workItemPath, workItemsPath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 
 /** The steps are for whoever may write in the whole project; the server answers others with none. */
@@ -42,8 +43,10 @@ export const FIRST_STEP_GROUPS: ReadonlyArray<{ id: 'read' | 'build'; title: str
 type Steps = ProjectFirstSteps['steps']
 export const doneOf = (steps: Steps): number => steps.filter((one) => one.done).length
 export const isAllDone = (steps: Steps): boolean => steps.length === PROJECT_FIRST_STEPS.length && steps.every((one) => one.done)
-export function nextOf(steps: Steps): ProjectFirstStep | null {
-  const open = steps.filter((one) => !one.done).map((one) => one.step)
+/** `isNew`: it is a product that nobody built yet. There is no code to connect before something is specified, and only the building needs it. */
+export function nextOf(steps: Steps, isNew = false): ProjectFirstStep | null {
+  const all = steps.filter((one) => !one.done).map((one) => one.step)
+  const open = isNew ? [...all.filter((step) => step !== 'code' && step !== 'build'), ...all.filter((step) => step === 'code' || step === 'build')] : all
   const isBegun = !open.includes('code') && FIRST_STEP_GROUPS[1]!.steps.some((step) => !open.includes(step))
   return open.find((step) => !(isBegun && step === 'documents')) ?? open[0] ?? null
 }
@@ -67,6 +70,8 @@ export interface StepsPlace {
   mayConnect: boolean
   /** Whether there is an agent to ask (`useMayAsk`); without one a step leads to the text itself. */
   mayAsk?: boolean
+  /** WLK-1: the agent can plan the whole product with this person: the first requirement comes from there, by the button on the home. */
+  plansProduct?: boolean
 }
 
 const TEXT = ['[data-spec-editor-content][contenteditable="true"]']
@@ -83,7 +88,7 @@ export function stepPlace(step: ProjectFirstStep, next: ProjectFirstSteps['next'
   return to?.ask && place.mayAsk === false ? { href: to.href, controls: TEXT } : to
 }
 
-function placeWithAgent(step: ProjectFirstStep, next: ProjectFirstSteps['next'], { orgSlug, projectKey, mayConnect }: StepsPlace): StepPlace | null {
+function placeWithAgent(step: ProjectFirstStep, next: ProjectFirstSteps['next'], { orgSlug, projectKey, mayConnect, plansProduct }: StepsPlace): StepPlace | null {
   switch (step) {
     case 'documents':
       return { href: knowledgePath(orgSlug, projectKey), controls: ['[data-knowledge-home] [data-piece-action="main"]', '[data-bar-action="add-files"]'] }
@@ -91,6 +96,7 @@ function placeWithAgent(step: ProjectFirstStep, next: ProjectFirstSteps['next'],
       return mayConnect ? { href: projectSettingsPath(orgSlug, projectKey, 'repositories'), controls: ['[data-repository-select]', '[data-repositories-settings] [data-git-settings-link]'] } : null
     case 'requirement': {
       const begun = next.requirement
+      if (!begun && plansProduct) return { href: projectPath(orgSlug, projectKey), controls: ['[data-get-started]'] }
       if (!begun) return { href: startChangePath(orgSlug, projectKey), controls: ['[data-change-form] textarea'] }
       return { href: begun.isFeature ? featurePath(orgSlug, projectKey, begun.slug) : specPath(orgSlug, projectKey, begun.slug, begun.begins), ask: { key: FIRST_DRAFT_REQUESTS[begun.begins], title: begun.title } }
     }

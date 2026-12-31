@@ -32,6 +32,7 @@ export function sendEvent(this: SessionManager, event: SessionEvent, workspaceId
     this.notifySessionActivity(event.sessionId, { type: 'permission_ask' })
     for (const delegator of delegatorsOf(event.sessionId)) this.notifySessionActivity(delegator, { type: 'subtask_ask' })
   }
+  if (event.type !== 'text_delta') for (const listener of this.chatEventListeners) listener()
   if (!this.eventSink) {
     sessionLog.warn('Cannot send event - no event sink')
     return

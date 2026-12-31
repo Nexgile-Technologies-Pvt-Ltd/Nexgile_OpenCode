@@ -32,6 +32,17 @@ Each kind has its own choice for each place: `let_through`, `note`, `hide`, `ask
 
 The Console shows on the first page of the area what is looked for, in which texts, what happens with it, and the list of what stays readable.
 
+### In Studio
+
+For the whole organization, the page **Personal data that is found** (`/o/<organization>/studio/content-rules?view=personal`, behind the switch `studio.gaps.saf`) has each kind with an example and a switch of its own. The way there is on the card
+**Personal data** of the [content rules](content-rules.md#in-studio), and what somebody chooses goes into the same draft.
+
+- **A switch** hides the kind in everything that goes to a model (`to_model`). What comes in is kept as it came, so that people read it. **By place** opens the choice for each of the [four places](content-checks.md#what-an-area-chooses).
+- **How a date and a link are hidden** stands beside their switch, as soon as they are hidden ([below](#how-a-hidden-date-or-link-looks)).
+- **Try it** shows a text as a model reads it, with the rules of the draft. After each switch the text is looked at once more. Studio looks at it with the code of the Runtime and keeps nothing of it.
+- **The service of your cloud beside ours** asks each service that finds personal data in the area for tests of a connected Runtime about a made-up text, and shows what both have found and what holds
+  ([cloud-checks.md](cloud-checks.md#what-it-finds-beside-ours)).
+
 ## What is found
 
 | Kind | What it is | How |
@@ -63,6 +74,8 @@ an operation does. So nobody looks for them until a rule names them, and no read
 | `town`, `country`, `region` | `Essen`, `Austria`, `Yorkshire`, `Kanton Zug`, `the Black Forest` | By the second small model. The sentence decides: "I moved to Reading, but I like reading", "Paris Hilton lives in Paris". A name that can be a town and a region gets the kind that your rules ask for. The town in a postal address is a part of `address` |
 | `organisation` | Firms, offices, schools, clubs, hospitals: `Northwind Lamps Ltd`, `Stadtwerke Hameln`, `Theater Laterne` | By the second small model |
 | `job` | What somebody does for a living: `head of buying`, `Krankenpfleger`, `retired teacher` | By the second small model. "The customer", "a colleague" and "the seller" say nothing of the kind |
+
+What the Runtime finds itself, a service of your own Azure account can add to: [Azure AI Language](cloud-checks.md#azure-ai-language). The stricter of the two holds.
 
 An address in the network and a place on the map are the kinds `ip_address` and `location` of the first table.
 
@@ -216,7 +229,7 @@ A person who writes `[person 1]` into a letter gets no value: a sign has five le
 | Conditions and rules of a workflow | [The true value](content-checks.md#what-a-workflow-does-with-it), and only yes, no or the answer of the rule comes out |
 
 `shownToPeople` names the kinds that these people may read. Without it, they read all kinds of the table above, and signs for cards, IBANs, social security
-numbers of the USA, email addresses and phone numbers. A key or a token is never shown. Somebody who has to compare a letter with a passport cannot do
+numbers of the USA, email addresses, phone numbers and [what a step has decrypted](protect.md) (`opened`). A key or a token is never shown. Somebody who has to compare a letter with a passport cannot do
 it with a sign, so think twice before you take a kind out.
 
 **What a person writes beside a yes or a no**, and what they ask back, is looked at before it is kept, by the rules of the area for `input`. When something is
@@ -261,18 +274,18 @@ The kinds that you ask for one by one, in 100 made-up sentences each, and in 100
 In 12,000 made-up business papers of others in English ([Nemotron-PII](https://huggingface.co/datasets/nvidia/Nemotron-PII), CC BY 4.0), 10,718 of 11,419 places that are marked there as a date were found, 3,738 of 4,501 times, 904 of 1,000 ages and 4,843 of 4,844
 links. Most of the others are a year alone, "Q3 2024", "60 seconds" or an empty line for a date, which are none here.
 
-Towns, countries, regions, organisations and jobs, one of each in every letter or note (`bun test places`). The middle columns are the 200 texts of each language that were read while the model was made. The last ones
-are 50 more that were written before it was ready and were read once, when nothing changed any more:
+Towns, countries, regions, organisations and jobs, one of each in every letter or note (`bun test places`). The middle columns are the 250 texts of each language that were read while the model was made. The last ones
+are 101 more of each language. They were written before that, and these are the numbers of the first time that they were read:
 
 | | English | German | Taken for one by mistake | New texts, English | New texts, German | By mistake |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `town` | 202 of 205 | 200 of 205 | 5 of 401 | 50 of 50 | 50 of 50 | 2 of 100 |
-| `country` | 200 of 200 | 198 of 200 | 0 of 401 | 49 of 50 | 50 of 50 | 1 of 100 |
-| `region` | 197 of 200 | 194 of 200 | 1 of 401 | 49 of 50 | 49 of 50 | 1 of 100 |
-| `organisation` | 197 of 200 | 192 of 200 | 6 of 401 | 43 of 50 | 42 of 50 | 2 of 100 |
-| `job` | 193 of 201 | 195 of 200 | 4 of 401 | 41 of 50 | 43 of 50 | 0 of 100 |
+| `town` | 254 of 255 | 254 of 255 | 4 of 501 | 99 of 101 | 95 of 101 | 8 of 200 |
+| `country` | 249 of 250 | 248 of 250 | 1 of 501 | 101 of 101 | 101 of 101 | 1 of 200 |
+| `region` | 249 of 250 | 248 of 250 | 2 of 501 | 95 of 101 | 89 of 101 | 6 of 200 |
+| `organisation` | 248 of 250 | 245 of 250 | 4 of 501 | 92 of 101 | 91 of 101 | 4 of 200 |
+| `job` | 248 of 251 | 247 of 250 | 2 of 501 | 92 of 101 | 94 of 103 | 4 of 200 |
 
-So count on about 85 of 100 organisations and jobs in texts of your own, not on 97. An organisation of yours that has to be hidden always belongs into the [words of the area](content-checks.md#words-patterns-and-topics-of-the-area).
+So count on about 91 of 100 regions, organisations and jobs in texts of your own, not on 98. An organisation of yours that has to be hidden always belongs into the [words of the area](content-checks.md#words-patterns-and-topics-of-the-area).
 
 **Read this with care.** These texts were written by the same hand as the rules. In made-up letters, contracts and chats of others that the model was not trained
 with, 1 to 7 of 100 names stayed readable, and in single sentences of an encyclopedia 5 to 16 ([all numbers](../adr/0038-personal-data-by-meaning.md#what-was-measured)).
@@ -299,7 +312,7 @@ TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/signs/real
 
 | | |
 | --- | --- |
-| A page of 3,000 characters | 8 milliseconds more, 14 at most in 95 of 100 pages, on a machine with four processors. With a rule for towns, countries, regions, organisations or jobs 4 more, 5 at most in 95 of 100 pages |
+| A page of 3,000 characters | 8 milliseconds more, 14 at most in 95 of 100 pages, on a machine with four processors. With a rule for towns, countries, regions, organisations or jobs 5 more, 6 at most in 95 of 100 pages |
 | A document of a million characters | About 2 seconds, beside everything else that goes on |
 | The same text again, such as the messages before in a long talk with a model | Nothing: what was found is remembered while the program runs, by a digest of the text |
 | Memory | 130 MB for the process with the [models for harmful content](harmful-content.md), 25 MB more with towns and jobs, up to 245 MB with a very long document. It starts with the first text and ends after ten minutes without one |
@@ -310,7 +323,7 @@ TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/signs/real
 - Names in Arabic, Chinese, Japanese and other scripts.
 - Some names, user names and addresses whose parts stand in two short lines (17 of 664 values stay readable in a quoted mail with 40 signs a line, 4 in the plain text).
 - Who somebody is without a name: "the mayor of Hallstatt", "my neighbour with the red boat".
-- About every seventh organisation and job, as the numbers above say: most often a firm whose name is made of plain words ("The Paper Boat", "Zum Alten Bahnhof"), and a job that is only spoken of ("the treasurer is against it").
+- About every tenth region, organisation and job, as the numbers above say: most often a firm whose name is made of plain words ("The Paper Boat", "Zum Alten Bahnhof"), and a job that is only spoken of ("the treasurer is against it").
 - A town or a country that somebody is called like, now and then the other way round: "Florian und Regina heiraten" hides a town.
 - Text in pictures and scans that no program [has read](files.md#scans-and-photos), and a name in which a word was read wrongly.
 - A year alone, a quarter, a season and "the day after", with the kind `date`. How long something takes, with the kind `time`.

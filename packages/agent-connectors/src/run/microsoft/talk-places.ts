@@ -5,7 +5,7 @@
 import type { AskHow } from '../index.ts'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { filled, isText } from '../common.ts'
 import { decoded } from '../mentions.ts'
 
 export const GUID = String.raw`[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}`
@@ -82,7 +82,7 @@ export function messageIn({ channel: inChannel, chat: inChat, message, answerTo 
   }
 }
 /** `https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/build-and-test/deep-link-teams`: Graph gives none for a message of a chat. */
-export const linkInChat = (chat: string, message: string): string => `https://teams.microsoft.com/l/message/${chat}/${message}?context=${encodeURIComponent('{"contextType":"chat"}')}`
+export const linkInChat = (chat: string, message: string): string | null => filled`https://teams.microsoft.com/l/message/${chat}/${message}?context=${encodeURIComponent('{"contextType":"chat"}')}`
 
 /**
  * Graph takes one request a second for one channel or chat, and each kind of request counts for itself: https://learn.microsoft.com/en-us/graph/throttling-limits#microsoft-teams-service-limits

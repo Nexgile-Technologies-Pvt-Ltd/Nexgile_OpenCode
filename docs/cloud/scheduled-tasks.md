@@ -6,7 +6,7 @@ says which clock they follow, what happens while the runner is stopped, and what
 is in [apps/cloud-runner/README.md](../../apps/cloud-runner/README.md), "Idle, wake and durable work" (RUN-08); the
 platform's in [workspaces-and-runners.md](workspaces-and-runners.md), "Idle stop and scheduled wakes" (PLT-07).
 
-A task can be started by a message from another program too, with what that message says: [start a task from outside](start-a-task.md). What one task may use, and when it switches itself off: [limits of a scheduled task](task-limits.md).
+A task can be started by a message from another program too, with what that message says, by an alarm, a ticket, a push or something that happens in Specs: [start a task from outside](start-a-task.md). It needs no times of its own then. What one task may use, and when it switches itself off: [limits of a scheduled task](task-limits.md).
 
 ## Who can do what
 
@@ -108,4 +108,6 @@ Runs started by a GitHub event (a task's GitHub trigger) come from the event wat
 held by `cloud.tasks.start`.
 
 A GitHub event can start a task only in a workstream whose repository is on GitHub. For a repository of GitLab, Bitbucket
-or Azure DevOps, a task with such a trigger is not saved, and the form says why.
+or Azure DevOps, a task with such a trigger is not saved, and the form says why. The page of a saved task has triggers
+for every connected Git host, which also start it while the workspace sleeps, where the switch `cloud.task_starts` is on:
+[Events of a Git host](start-a-task.md#events-of-a-git-host). When a task has both kinds, an event that both see starts it once.

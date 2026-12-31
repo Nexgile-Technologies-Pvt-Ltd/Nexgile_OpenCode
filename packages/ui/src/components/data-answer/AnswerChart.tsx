@@ -53,7 +53,7 @@ export function AnswerChart({ points, unit, row, language, title }: AnswerChartP
         : form === 'columns' ? <Columns labels={points.labels} values={own.values} written={written} strong={strong} title={title} />
         : form === 'bars' ? <Bars labels={points.labels} values={own.values} written={written} strong={strong} title={title} />
         : <Shared points={points} unit={unit} row={row} language={language} title={title} isLine={form === 'line'} />}
-      {points.isCut && <p className="mt-1 text-label-sm text-secondary" data-more-rows="">{t('dataAnswer.moreRows')}</p>}
+      {points.isCut && <div className="mt-1 text-label-sm text-secondary" data-more-rows="">{t('dataAnswer.moreRows')}</div>}
     </div>
   )
 }
@@ -70,17 +70,18 @@ const colour = (at: number, strong: number | null): string => (strong === null |
 function Columns({ labels, values, written, strong, title }: Marks) {
   const most = Math.max(...values.map((value) => Number(value ?? 0)), 0)
   return (
-    <ul aria-label={title} className="m-0 flex list-none items-end gap-2 p-0 sm:gap-3">
+    <div role="list" aria-label={title} className="flex items-end gap-2 sm:gap-3">
       {labels.map((label, at) => (
-        <li key={at} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${label}: ${values[at] ?? NONE}`} data-point={label} data-strong={strong === at || undefined}>
-          <span className={cn('text-label-sm tabular-nums', strong === at ? 'font-semibold text-foreground' : 'text-foreground')}>{written[at]}</span>
-          <span aria-hidden className="flex h-24 w-full max-w-28 items-end">
-            <span className={cn('w-full rounded-t-[4px] forced-colors:bg-[CanvasText]', colour(at, strong))} style={{ height: values[at] === null || most === 0 ? 1 : `${Math.max(1, (Number(values[at]) / most) * 100)}%` }} />
+        <div role="listitem" key={at} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${label}: ${values[at] ?? NONE}`} data-point={label} data-strong={strong === at || undefined}>
+          {/* the value stands right above its column, so the column has what the value leaves of the height */}
+          <span className="flex h-30 w-full max-w-28 flex-col items-center justify-end gap-1">
+            <span className={cn('text-label-sm leading-5 text-foreground tabular-nums', strong === at && 'font-semibold')}>{written[at]}</span>
+            <span aria-hidden className={cn('w-full shrink-0 rounded-t-[4px] forced-colors:bg-[CanvasText]', colour(at, strong))} style={{ height: values[at] === null || most === 0 ? 1 : `calc((100% - 1.5rem) * ${Math.max(0.01, Number(values[at]) / most)})` }} />
           </span>
           <span className="max-w-full text-center text-label-sm text-secondary wrap-anywhere">{label}</span>
-        </li>
+        </div>
       ))}
-    </ul>
+    </div>
   )
 }
 
@@ -90,18 +91,18 @@ function Bars({ labels, values, written, strong, title }: Marks) {
   const whole = most - least || 1
   const isLong = labels.length > BARS_SEEN
   const list = (
-    <ul aria-label={title} className="m-0 grid list-none grid-cols-[minmax(3rem,max-content)_minmax(2.5rem,1fr)_max-content] gap-x-3 gap-y-1 p-0">
+    <div role="list" aria-label={title} className="grid grid-cols-[minmax(3rem,max-content)_minmax(2.5rem,1fr)_max-content] gap-x-3 gap-y-1">
       {labels.map((label, at) => (
-        <li key={at} className="col-span-3 grid grid-cols-subgrid items-center" title={`${label}: ${values[at] ?? NONE}`} data-point={label} data-strong={strong === at || undefined}>
+        <div role="listitem" key={at} className="col-span-3 grid grid-cols-subgrid items-center" title={`${label}: ${values[at] ?? NONE}`} data-point={label} data-strong={strong === at || undefined}>
           <span className="max-w-[45cqw] text-label-sm text-secondary wrap-anywhere">{label}</span>
           <span aria-hidden className="relative h-3.5 min-w-0">
             <span className={cn('absolute inset-y-0 min-w-px forced-colors:bg-[CanvasText]', numbers[at]! < 0 ? 'rounded-l-[4px]' : 'rounded-r-[4px]', colour(at, strong))}
               style={{ left: `${((Math.min(numbers[at]!, 0) - least) / whole) * 100}%`, width: `${(Math.abs(numbers[at]!) / whole) * 100}%` }} />
           </span>
           <span className={cn('text-right text-label-sm tabular-nums', strong === at && 'font-semibold')}>{written[at]}</span>
-        </li>
+        </div>
       ))}
-    </ul>
+    </div>
   )
   // a list that scrolls is reached with the keyboard, too
   return isLong ? <div role="region" aria-label={title} tabIndex={0} className="@container max-h-80 overflow-y-auto overscroll-contain rounded-sm pr-2 focus-visible:outline-2 focus-visible:outline-focus-ring">{list}</div> : <div className="@container">{list}</div>

@@ -7,6 +7,7 @@ import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Decimal, JsonObject } from '../contracts/json.ts'
 import type { StudioShare } from './admin.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { VISITORS } from './public-agents.ts'
 
 export type BudgetSubjectKind = 'area' | 'package' | 'agent' | 'person' | 'key'
 export type BudgetWhat = 'money' | 'tokens' | 'runs'
@@ -347,7 +348,7 @@ export async function readBudgetSubjects(tx: AreaTx, asked: Pick<BudgetAsked, 'k
     select d.subject, trim_scale(d.used)::text as used, count(*) over ()::int as "of" from (
       select d.subject, sum(case b.what when 'money' then d.usd + d.guessed_usd when 'tokens' then d.tokens else d.runs end) as used
       from jsonb_to_record(${JSON.stringify({ ...asked, ...fineOf(asked.since) })}::text::jsonb) as b (kind text, what text, "from" date, "to" date, since timestamptz, minutes timestamptz, hours timestamptz) cross join lateral ${usesOf(tx, partOf(tx)`b.kind`, partOf(tx)`d.subject <> all(array(select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb)))`)} group by d.subject) d
-    where d.used > 0 and d.used >= ${least}::numeric order by d.used desc, d.subject limit ${limit}`)
+    where d.used > 0 and d.used >= ${least}::numeric and not (${asked.kind} = 'person' and starts_with(d.subject, ${`${VISITORS}:`})) order by d.used desc, d.subject limit ${limit}`)
 }
 
 // --- Who waits --------------------------------------------------------------------------------------------------------------------------------

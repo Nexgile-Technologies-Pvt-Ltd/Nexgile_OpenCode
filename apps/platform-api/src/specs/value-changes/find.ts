@@ -8,9 +8,9 @@
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES, testCaseKey, VALUE_CHANGE_LIMITS, workItemKey, type TestDataPlan, type ValuePlaceFoundOn } from '@nexgile/platform-client'
-import { namePattern, valuePattern } from '@nexgile/spec-model/value-search'
+import { betweenPattern, namePattern, valuePattern } from '@nexgile/spec-model/value-search'
 import { placesOfName, placesOfRule } from '@nexgile/spec-model/name-places'
-import { likeness, piecesWith, placeSays, placesOfValue, refsOf, stemsIn, textPieces, valueLanguageOf, type Place, type TextPiece, type ValueFit } from '@nexgile/spec-model/value-places'
+import { exampleSays, isBetweenAt, likeness, piecesWith, placeSays, placesBetween, placesOfValue, refsOf, stemsIn, textPieces, valueLanguageOf, type Place, type TextPiece, type ValueFit } from '@nexgile/spec-model/value-places'
 import { goneWords, nearRule, tellingWords, type NearRule } from '@nexgile/spec-model/decided-rules'
 import { splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { turnedFacts } from '@nexgile/spec-model/what-changed'
@@ -20,7 +20,7 @@ import { peopleOf, restrictedAmong } from '../restricted/files.ts'
 import type { WorkItemRow } from '../work-items/records.ts'
 import { hasTaskLine } from '../work-items/records.ts'
 import { LOOKED_AT } from './notice.ts'
-import { isForPeople, type Facts, type FoundPlace } from './store.ts'
+import { isExample, isForPeople, type Facts, type FoundPlace } from './store.ts'
 
 const L = VALUE_CHANGE_LIMITS
 const SENTENCE = 1200
@@ -37,13 +37,22 @@ export interface Hit extends Place {
 /** Finds the places of a text; `isTest`: the edges of a limit count too. */
 export type Finder = (pieces: readonly TextPiece[], options?: { isTest?: boolean; language?: ValueLanguage | null }) => Hit[]
 
-export function finderOf(facts: Facts): Finder {
+/**
+ * `withExamples`: of a value also the sentences with one between the old and the new one, which is on the other side of the limit now: "an invoice of
+ * 6,000 euros needs two approvals". Nothing in them says the old value; only an agent can tell whether the limit decides what they say (`isExample`).
+ */
+export function finderOf(facts: Facts, { withExamples = false }: { withExamples?: boolean } = {}): Finder {
   if (facts.kind === 'value') {
-    return (pieces, { isTest = false, language = null } = {}) =>
-      placesOfValue(pieces, facts.was, { isTest }).map((p) => {
+    return (pieces, { isTest = false, language = null } = {}) => [
+      ...placesOfValue(pieces, facts.was, { isTest }).map((p) => {
         const says = placeSays(p, facts.was, facts.now, language)
         return { ...p, nowText: says?.text ?? null, isGrammar: says?.grammar ?? false }
-      })
+      }),
+      ...(withExamples ? placesBetween(pieces, facts.was, facts.now).filter((p) => isBetweenAt(p.sentence, p.at, facts.was, facts.now)).map((p) => {
+        const says = exampleSays(p, facts.was, facts.now, language)
+        return { ...p, nowText: says?.text ?? null, isGrammar: says?.grammar ?? false, fit: 'like' as const }
+      }) : []),
+    ]
   }
   if (facts.kind === 'name') return (pieces, { language } = {}) => placesOfName(pieces, facts, language ?? facts.language).map(({ text, ...p }) => ({ ...p, nowText: text, isGrammar: false, fit: 'same' }))
   // something new has no old words that a page could still have
@@ -65,11 +74,11 @@ export function finderOf(facts: Facts): Finder {
 }
 
 /** What `textPieces` takes to read only what may have it; undefined: everything. */
-export const piecesOf = (facts: Facts): RegExp | undefined => (facts.kind === 'value' ? piecesWith(facts.was) : facts.kind === 'name' ? new RegExp(namePattern(facts.was), 'iu') : undefined)
+export const piecesOf = (facts: Facts, { withExamples = false }: { withExamples?: boolean } = {}): RegExp | undefined => (facts.kind === 'value' ? piecesWith(facts.was, withExamples ? facts.now : undefined) : facts.kind === 'name' ? new RegExp(namePattern(facts.was), 'iu') : undefined)
 
 const ESCAPE = /[.*+?^${}()|[\]\\]/g
 /** Whether a text of the database may have it. */
-function mayHave(tx: OrgTx, facts: Facts, isNear = false): (text: SqlFragment) => SqlFragment {
+function mayHave(tx: OrgTx, facts: Facts, { isNear = false, withExamples = false }: { isNear?: boolean; withExamples?: boolean } = {}): (text: SqlFragment) => SqlFragment {
   if (facts.kind === 'rule' && isNear) {
     const words = tellingWords(facts)
     const least = Math.max(1, Math.min(2, words.length))
@@ -78,7 +87,8 @@ function mayHave(tx: OrgTx, facts: Facts, isNear = false): (text: SqlFragment) =
     return (text) => tx.fragment`(${has(text, words)} >= ${least} or ${has(text, goneWords(facts))} > 0)`
   }
   if (facts.kind !== 'rule') {
-    const pattern = facts.kind === 'value' ? valuePattern(facts.was) : namePattern(facts.was)
+    const examples = facts.kind === 'value' && withExamples ? betweenPattern(facts.was, facts.now) : null
+    const pattern = facts.kind === 'value' ? [valuePattern(facts.was), ...(examples ? [examples] : [])].join('|') : namePattern(facts.was)
     return (text) => tx.fragment`${text} ~* ${pattern}`
   }
   const ref = facts.ref === null ? null : facts.ref.replace(ESCAPE, '\\$&')
@@ -129,6 +139,7 @@ function placeFrom(where: Where, hit: Hit, more: Partial<Pick<FoundPlace, 'ref' 
     nowText: hit.nowText,
     isGrammar: hit.isGrammar,
     fit: hit.fit,
+    ...(hit.before === undefined ? {} : { before: hit.before }),
   }
 }
 
@@ -146,8 +157,9 @@ export function placesStillThere(page: PageRow, facts: RuleFacts, written: Reado
   const near = nearRule(facts)
   return placesOnPage(page, facts, (pieces) => near.find(pieces).filter((p) => written.has(p.written)).map((p) => ({ ...p, nowText: null, isGrammar: false, fit: 'like' as const })))
 }
+const EXAMPLES = { withExamples: true } as const
 /** The places of one page. */
-export function placesOnPage(page: PageRow, facts: Facts, find: Finder = finderOf(facts), only = piecesOf(facts)): FoundPlace[] {
+export function placesOnPage(page: PageRow, facts: Facts, find: Finder = finderOf(facts, EXAMPLES), only = piecesOf(facts, EXAMPLES)): FoundPlace[] {
   const pieces = textPieces(page.markdown, only)
   if (pieces.length === 0) return []
   const hits = find(pieces, { language: valueLanguageOf(page.markdown.slice(0, 20_000)) })
@@ -232,6 +244,8 @@ export interface FoundPlaces {
   more: number
 }
 
+/** Examples beside the old limit that an agent is asked about: each one is a guess, and a wide change has hundreds. */
+const EXAMPLES_MOST = 60
 /** Passages of files that are named: nobody reads more of them beside a page. */
 const FILE_PLACES = 20
 
@@ -241,7 +255,12 @@ const FILE_PLACES = 20
  */
 export async function findPlaces(tx: OrgTx, projectId: string, facts: Facts, origin: { documentId: string }, inFiles?: { decidedIn: string | null }): Promise<FoundPlaces> {
   const search: Search = { facts, may: mayHave(tx, facts), find: finderOf(facts), only: piecesOf(facts), isNear: false }
-  const out = [...(await placesInTexts(tx, projectId, search, origin)), ...(await placesInTheRest(tx, projectId, search))]
+  // an example is for who writes the pages, the tests and the work: a comment, a drawing, a line of code and a release only say the old value
+  const texts: Search = { ...search, may: mayHave(tx, facts, EXAMPLES), find: finderOf(facts, EXAMPLES), only: piecesOf(facts, EXAMPLES) }
+  const inTexts = await placesInTexts(tx, projectId, texts, origin)
+  // read after everything that has the old value; where nobody can write, an example says what was true then
+  const examples = inTexts.filter((p) => isExample(p, facts) && isForPeople(p)).slice(0, EXAMPLES_MOST)
+  const out = [...inTexts.filter((p) => !isExample(p, facts)), ...(await placesInTheRest(tx, projectId, search)), ...examples]
   // the list is about what somebody can change: for a file alone nobody is asked to look at one
   if (inFiles && facts.kind === 'value' && out.some(isForPeople)) out.push(...(await placesInFiles(tx, projectId, search, inFiles.decidedIn)))
   const places = [...out.filter((p) => p.stays === null), ...out.filter((p) => p.stays !== null)]
@@ -251,10 +270,10 @@ export async function findPlaces(tx: OrgTx, projectId: string, facts: Facts, ori
 /** The sentences that speak of the same things as the rule that `near` knows, those that have most of it first: an agent reads which of them still tell the old one. */
 export async function findNearPlaces(tx: OrgTx, projectId: string, facts: RuleFacts, near: NearRule, origin: { documentId: string }, max: number): Promise<FoundPlace[]> {
   const find: Finder = (pieces) => near.find(pieces).map((p) => ({ ...p, nowText: null, isGrammar: false, fit: 'like' }))
-  const out = await placesInTexts(tx, projectId, { facts, may: mayHave(tx, facts, true), find, only: undefined, isNear: true }, origin)
+  const out = await placesInTexts(tx, projectId, { facts, may: mayHave(tx, facts, { isNear: true }), find, only: undefined, isNear: true }, origin)
   return out
-    .filter((p) => isForPeople(p) && near.isNear(p.written) && !near.saysNew(p.written))
-    .map((p, i) => ({ p, i, weight: near.weigh(p.written) }))
+    .filter((p) => isForPeople(p) && (near.isNear(p.written) || near.goesOn(p)) && !near.saysNew(p.written))
+    .map((p, i) => ({ p, i, weight: Math.max(near.weigh(p.written), near.goesOn(p) ? near.weigh(p.before!) : 0) }))
     .sort((a, b) => b.weight - a.weight || a.i - b.i)
     .slice(0, max)
     .map(({ p }) => p)

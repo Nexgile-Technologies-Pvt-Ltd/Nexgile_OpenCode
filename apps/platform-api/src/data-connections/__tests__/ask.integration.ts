@@ -1,6 +1,6 @@
 /** WIS-4 (#2366): a question to a database: what it may touch, its limits, its record, and what happens when something breaks in the middle. Against a real PostgreSQL. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { DataConnection, DataHidden } from '@nexgile/platform-client'
+import { DATA_LIMITS, type DataConnection, type DataHidden } from '@nexgile/platform-client'
 import { createDb } from '@nexgile/db'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { ask } from '../ask.ts'
@@ -95,6 +95,10 @@ describe('an answer', () => {
     expect((await x.ask(sales.id, 'select id from orders order by id')).answer).toMatchObject({ isCut: true, rows: { length: 7 } })
     expect((await x.ask(sales.id, 'select id from orders where id <= 7')).answer).toMatchObject({ isCut: false, rows: { length: 7 } })
     expect((await x.ask(sales.id, 'select id from orders where id < 0')).answer).toMatchObject({ isCut: false, rows: [], columns: [{ name: 'id' }] })
+    // 200,000 rows, with the most that an administrator can allow
+    await x.change(sales.id, { limits: { ...sales.limits, rows: DATA_LIMITS.rowsMax } })
+    const many = await x.ask(sales.id, 'select a.id, b.id as other from orders a cross join (select id from orders where id <= 40) b')
+    expect([many.answer!.isCut, many.answer!.rows.length <= DATA_LIMITS.rowsMax, many.answer!.rows.length > 1_000]).toEqual([true, true, true])
     await x.change(sales.id, { limits: sales.limits })
   })
 

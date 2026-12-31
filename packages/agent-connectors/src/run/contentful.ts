@@ -4,10 +4,11 @@
  * What somebody writes is a draft until it is published, and each change makes the next version. A change goes over with the version that it was made
  * from, and Contentful refuses it when somebody was faster. A new entry gets a number of ours, so sent twice it is there once.
  */
+import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type Asks, each, got, isSameJson, type Query, sent, textsIn } from './asking.ts'
-import { isText, mostOf, NOTHING_BEGUN, versionOf } from './common.ts'
+import { filled, inAnswer, isText, mostOf, NOTHING_BEGUN, versionOf } from './common.ts'
 import type { AppFile, AppFunction, AppFunctions, ChoiceReader, FunctionParts, PrepareParts } from './index.ts'
 import { type AppShows, beforeItGoes, type ShownBefore, type ShownPart } from './shown.ts'
 import { type Pages, richTextOf } from './texts/rich-text.ts'
@@ -58,13 +59,13 @@ function placeOf(parts: Pick<FunctionParts, 'input' | 'settings'>): Place {
 }
 const valuesOf = ({ space, environment }: Place, more: JsonObject = {}): JsonObject => ({ space, environment, ...more })
 const BASE = '/spaces/{space}/environments/{environment}'
-const pageOf = ({ app, space, environment }: Place, what: What, id: string): string => `${app}/spaces/${space}/environments/${environment}/${WHERE[what].path}/${id}`
+const pageOf = ({ app, space, environment }: Place, what: What, id: string): string | null => filled`${app}/spaces/${space}/environments/${environment}/${WHERE[what].path}/${id}`
 const linkIn = (address: string): { space: string; environment: string; what: What; id: string } | null => {
   const [, space, environment = 'master', kind, id] = /^https:\/\/app(?:\.eu)?\.contentful\.com\/spaces\/([\w-]+)(?:\/environments\/([\w.-]+))?\/(entries|assets)\/([\w.-]{1,64})(?:[/?#]\S*)?$/.exec(address.trim()) ?? []
   return space && id ? { space, environment, what: kind === 'entries' ? 'Entry' : 'Asset', id } : null
 }
 const pagesOf = (place: Place): Pages => ({
-  addressOf: (kind, id) => pageOf(place, kind, id),
+  addressOf: (kind, id) => inAnswer(pageOf(place, kind, id), 'the number of what a link leads to'),
   linkOf: (address) => {
     const found = linkIn(address)
     return found && found.space === place.space && found.environment === place.environment ? { kind: found.what, id: found.id } : null
@@ -96,7 +97,7 @@ async function listOf<One>(asks: Asks, place: Place, path: string, query: Query,
 }
 const languagesOf = async (asks: Asks, place: Place): Promise<Language[]> => {
   const { items } = await listOf<Language>(asks, place, 'locales', {})
-  if (items.length === 0) throw half()
+  if (items.length === 0 || !items.every(({ code }) => isText(code))) throw half()
   return items.toSorted((a, b) => Number(b.default === true) - Number(a.default === true))
 }
 const same = (one: string, other: string): boolean => one.trim().toLowerCase() === other.trim().toLowerCase()
@@ -116,12 +117,21 @@ async function kindsOf(asks: Asks, place: Place, things: readonly Thing[]): Prom
   return new Map(found.flatMap(({ items }) => items).map((one) => [one.sys.id, one]))
 }
 
+/** What they are called in a sentence. A name that the answer lacks is not made up. */
+const languageName = ({ code, name }: Language): string => (isText(name) && isText(code) ? `${name} (${code})` : inAnswer(name ?? code, 'the name of a language'))
+const fieldName = ({ name, id }: Field): string => inAnswer(name ?? id, 'the name of a field')
+const fieldsOf = ({ fields }: Kind): string => fields.flatMap(({ id }) => (isText(id) ? [`"${id}"`] : [])).join(', ')
+
+const withCode = (language: Language): Language => {
+  inAnswer(language.code, 'the code of a language')
+  return language
+}
 /** A language by its code, or by the name that the company has given it. */
 function languageIn(languages: readonly Language[], named: Json | undefined): Language {
-  if (!isText(named)) return languages[0]!
+  if (!isText(named)) return withCode(languages[0]!)
   const found = languages.find(({ code }) => same(code, named)) ?? languages.find(({ name }) => same(name, named) || same(name.replace(/\s*\(.*\)$/, ''), named))
-  if (!found) throw new BadInput(`This environment has no language "${named}". It has ${languages.map(({ code, name }) => `${code} (${name})`).join(', ')}.`)
-  return found
+  if (!found) throw new BadInput(`This environment has no language "${named}". It has ${languages.map(({ code, name }) => (isText(code) && isText(name) ? `${code} (${name})` : languageName({ code, name }))).join(', ')}.`)
+  return withCode(found)
 }
 
 // ── How far it is ───────────────────────────────────────────────────────────
@@ -130,7 +140,10 @@ function languageIn(languages: readonly Language[], named: Json | undefined): La
 const stateOf = ({ archivedVersion, publishedVersion, version }: Sys): string => (archivedVersion ? 'archived' : !publishedVersion ? 'draft' : version > publishedVersion + 1 ? 'changed' : 'published')
 const statesOf = ({ fieldStatus }: Sys): JsonObject => (fieldStatus?.['*'] ? { states: Object.entries(fieldStatus['*']).map(([language, state]) => ({ language, state })) } : {})
 /** The version of an environment says nothing about the same entry in another one. */
-const versionIn = ({ environment }: Place, { version }: Sys): string => `${environment}/${version}`
+function versionIn({ environment }: Place, { version }: Sys): string {
+  if (typeof version !== 'number') throw half()
+  return `${environment}/${version}`
+}
 function holds({ run }: Pick<FunctionParts, 'run'>, place: Place, sys: Sys, word: string): void {
   if (!isText(run.version ?? undefined)) return
   const isOfAnother = run.version!.includes('/') && !run.version!.startsWith(`${place.environment}/`)
@@ -140,7 +153,7 @@ function holds({ run }: Pick<FunctionParts, 'run'>, place: Place, sys: Sys, word
 async function thingBy(asks: Asks, place: Place, what: What, id: string): Promise<Thing | null> {
   const { status, value } = await asks.ask({ method: 'GET', path: `${BASE}/${WHERE[what].path}/{id}` }, valuesOf(place, { id }), { takes: [404] })
   if (status === 404) return null
-  if (!isObject(value) || !isObject(value.sys) || typeof value.sys.version !== 'number') throw half()
+  if (!isObject(value) || !isObject(value.sys) || typeof value.sys.version !== 'number' || !isText(value.sys.id)) throw half()
   return value as unknown as Thing
 }
 async function thingIn(asks: Asks, place: Place, what: What, named: Json | undefined): Promise<Thing> {
@@ -245,7 +258,8 @@ function changesIn(input: JsonObject, kind: Kind, languages: readonly Language[]
   if (asked.length === 0) throw new BadInput('"values" has nothing in it.')
   const changes = asked.map((one): Change => {
     const field = kind.fields.find(({ id }) => id === one.field.trim()) ?? kind.fields.find(({ name }) => same(name, one.field))
-    if (!field) throw new BadInput(`"${kind.name}" has no field "${one.field}". It has ${kind.fields.map(({ id }) => `"${id}"`).join(', ')}.`)
+    if (!field) throw new BadInput(`"${kind.name}" has no field "${one.field}". It has ${fieldsOf(kind)}.`)
+    inAnswer(field.id, 'the number of a field')
     const language = languageIn(languages, one.language)
     if (field.localized !== true && language.default !== true) throw new BadInput(`"${field.name}" is the same in all languages, so it stands only in ${languages[0]!.code}.`)
     if (language.contentManagementApi === false) throw new BadInput(`Nobody can write ${language.name} from outside: the settings of this language say so.`)
@@ -337,7 +351,8 @@ const findEntries: AppFunction = async (parts) => {
   const languages = await languagesOf(parts, place)
   const fields = where.map(({ field: named, language, is }): [string, string] => {
     const field = kind!.fields.find(({ id }) => id === named) ?? kind!.fields.find(({ name }) => same(name, named))
-    if (!field) throw new BadInput(`"${kind!.name}" has no field "${named}". It has ${kind!.fields.map(({ id }) => `"${id}"`).join(', ')}.`)
+    if (!field) throw new BadInput(`"${kind!.name}" has no field "${named}". It has ${fieldsOf(kind!)}.`)
+    inAnswer(field.id, 'the number of a field')
     if (field.type === 'Text' || field.type === 'RichText' || field.type === 'Object') throw new BadInput(`Contentful does not look for a whole "${field.name}". Look for words of it with "words".`)
     const path = `fields.${field.id}${field.type === 'Link' || field.items?.type === 'Link' ? '.sys.id' : ''}`
     return [language === undefined ? path : `fields.${field.id}.${languageIn(languages, language).code}${path.slice(`fields.${field.id}`.length)}`, is]
@@ -436,6 +451,12 @@ async function put(asks: Asks, method: 'PUT' | 'DELETE', path: string, { place, 
   return status === 409 ? null : ((value ?? null) as unknown as Thing)
 }
 const faster = (word: string) => new ChangedThere(`Somebody was faster and has changed this ${word}. Nothing was written. Read it again.`)
+/** Contentful has a newer version than the one that was read a moment ago: the try before this one has come through after all, or somebody else was faster. */
+async function oursThere(parts: Pick<FunctionParts, 'known'> & Asks, place: Place, what: What, id: string, isOurs: (there: Thing) => boolean | Promise<boolean>): Promise<Thing> {
+  const there = parts.known === null ? null : await thingBy(parts, place, what, id)
+  if (there && (await isOurs(there))) return there
+  throw faster(WHERE[what].word)
+}
 const madeFrom = (place: Place, what: What, { sys }: Thing): JsonObject => ({ [WHERE[what].word]: sys.id, version: versionIn(place, sys), state: stateOf(sys), ...statesOf(sys), link: pageOf(place, what, sys.id) })
 
 const makeEntry: AppFunction = async (parts) => {
@@ -448,7 +469,7 @@ const makeEntry: AppFunction = async (parts) => {
   }
   const kind = await kindIn(parts, place, String(input.kind))
   const languages = await languagesOf(parts, place)
-  const fields = changed({}, changesIn(input, kind, languages, place).filter(({ value }) => value !== null))
+  const fields = changed({}, changesIn(input, kind, languages, place))
   await writeDown({ entry: id, environment: place.environment })
   const { status, value } = await parts.ask({ method: 'PUT', path: `${BASE}/entries/{id}`, headers: { 'X-Contentful-Content-Type': '${input.kind}' }, body: { fields: '${input.fields}' } }, valuesOf(place, { id, kind: kind.sys.id, fields: fields as unknown as Json }), { takes: [409], only: ['VersionMismatch'] })
   // the try before this one has come through after all
@@ -493,10 +514,7 @@ const changeEntry: AppFunction = async (parts) => {
   await writeDown({ entry: entry.sys.id, version: entry.sys.version, wrote })
   const { sys, fields = {}, ...rest } = entry
   const now = await put(parts, 'PUT', 'entries/{id}', { place, id: sys.id, version: sys.version, body: { ...rest, fields: changed(fields, changes) } as unknown as Json })
-  if (now) return changedFrom(place, now, wrote)
-  const there = known === null ? null : await thingBy(parts, place, 'Entry', sys.id)
-  if (there && (await hasOurs(there, wrote))) return changedFrom(place, there, wrote)
-  throw faster('entry')
+  return changedFrom(place, now ?? (await oursThere(parts, place, 'Entry', sys.id, (there) => hasOurs(there, wrote))), wrote)
 }
 const changedFrom = (place: Place, entry: Thing, wrote: Json | undefined): JsonObject => ({ ...madeFrom(place, 'Entry', entry), changed: ((wrote ?? []) as Array<{ field: string; language: string }>).map(({ field, language }) => ({ field, language })) })
 const changedEntry: AppFunction = async (parts) => {
@@ -520,9 +538,9 @@ const ASSET: Kind = { sys: { id: '' }, name: 'Asset', displayField: 'title', fie
 const fileNamed = (value: Json | undefined): Json | undefined => (isObject(value) && isText(value.fileName) ? value.fileName : undefined)
 
 interface Public { place: Place; thing: Thing; kind: Kind; languages: Language[]; only: string[] | null; title: string }
-async function publicOf(parts: Pick<FunctionParts, 'input' | 'settings'> & Asks, what: What): Promise<Public> {
+async function publicOf(parts: Pick<FunctionParts, 'input' | 'settings'> & Asks, what: What, there?: Thing): Promise<Public> {
   const place = placeOf(parts)
-  const thing = await thingIn(parts, place, what, parts.input[WHERE[what].word])
+  const thing = there ?? (await thingIn(parts, place, what, parts.input[WHERE[what].word]))
   const [languages, kinds] = await Promise.all([languagesOf(parts, place), what === 'Entry' ? kindsOf(parts, place, [thing]) : null])
   const kind = kinds === null ? ASSET : kinds.get(thing.sys.contentType?.sys.id ?? '')
   if (!kind) throw half()
@@ -530,7 +548,7 @@ async function publicOf(parts: Pick<FunctionParts, 'input' | 'settings'> & Asks,
   const only = named.length === 0 ? null : [...new Set(named.map((one) => languageIn(languages, one).code))]
   return { place, thing, kind, languages, only, title: titleOf(thing, kind, languages[0]!.code) || thing.sys.id }
 }
-const namesOf = (all: readonly Lack[]): string => all.slice(0, 10).map(({ field, language }) => `"${field.name}" in ${language.name} (${language.code})`).join(', ')
+const namesOf = (all: readonly Lack[]): string => all.slice(0, 10).map(({ field, language }) => `"${fieldName(field)}" in ${languageName(language)}`).join(', ')
 /** Says no before anybody is asked for a yes to what cannot be. */
 function canBePublished({ thing, kind, languages, only }: Public, what: What): void {
   const { word } = WHERE[what]
@@ -555,11 +573,11 @@ function differencesOf({ kind, languages, place, only }: Public, before: Values,
     const [old, now] = [before[field.id]?.[code], after[field.id]?.[code]]
     if (isSameJson(old, now)) return []
     const words = (value: Json | undefined): string => (field.type === 'File' ? String(fileNamed(value) ?? '') : shownIn(field, value, pages, titles))
-    return [{ title: `${field.name} · ${name} (${code})`, ...(!isEmpty(old) && { before: words(old) }), text: words(now) }]
+    return [{ title: `${fieldName(field)} · ${languageName({ code, name })}`, ...(!isEmpty(old) && { before: words(old) }), text: words(now) }]
   }))
 }
 const titlesOf = (linked: readonly Linked[]): Map<string, string> => new Map(linked.map(({ id, title }) => [id, title === '' ? id : `${title} (${id})`]))
-const factsOf = ({ place, thing, kind, title }: Public, what: What) => [{ kind: 'belongs_to' as const, value: what === 'Entry' ? `${kind.name}: ${title}` : title }, { kind: 'stands_in' as const, value: pageOf(place, what, thing.sys.id) }]
+const factsOf = ({ place, thing, kind, title }: Public, what: What) => [{ kind: 'belongs_to' as const, value: what === 'Entry' ? `${kind.name ?? kind.sys.id}: ${title}` : title }, { kind: 'stands_in' as const, value: pageOf(place, what, thing.sys.id)! }]
 
 async function whatIsPublished(parts: PrepareParts, what: What): Promise<ShownBefore> {
   const its = await publicOf(parts, what)
@@ -574,7 +592,7 @@ async function whatIsPublished(parts: PrepareParts, what: What): Promise<ShownBe
   const [first = { title: its.title }, ...rest] = parts_
   return {
     parts: [{ ...first, raw: { version: thing.sys.version } }, ...rest], records: 1,
-    facts: [...factsOf(its, what), { kind: 'seen_by', value: 'Everybody' }, ...hidden.map(({ title, id }) => ({ kind: 'not_public' as const, value: title === '' ? id : title }))],
+    facts: [...factsOf(its, what), { kind: 'seen_by', value: SEEN_BY.everybody }, ...hidden.map(({ title, id }) => ({ kind: 'not_public' as const, value: title === '' ? id : title }))],
   }
 }
 const isPublic = ({ sys }: Thing, version: number, only: readonly string[] | null): boolean => (sys.publishedVersion ?? 0) >= version && (only === null || only.every((one) => (sys.fieldStatus?.['*']?.[one] ?? 'published') === 'published'))
@@ -591,10 +609,7 @@ const publish = (what: What): AppFunction => async (parts) => {
   canBePublished(its, what)
   await writeDown({ [word]: thing.sys.id, version: thing.sys.version })
   const now = await put(parts, 'PUT', `${path}/{id}/published`, { place, id: thing.sys.id, version: thing.sys.version, ...(only !== null && { body: { add: { fields: { '*': only } } } }) })
-  if (now) return madeFrom(place, what, now)
-  const there = known === null ? null : await thingBy(parts, place, what, thing.sys.id)
-  if (there && isPublic(there, thing.sys.version, only)) return madeFrom(place, what, there)
-  throw faster(word)
+  return madeFrom(place, what, now ?? (await oursThere(parts, place, what, thing.sys.id, (there) => isPublic(there, thing.sys.version, only))))
 }
 const published = (what: What): AppFunction => async (parts) => {
   const { known } = parts
@@ -622,7 +637,7 @@ async function whatIsTakenBack(parts: PrepareParts, what: What): Promise<ShownBe
   const { total } = await listOf<Thing>(parts, place, 'entries', { [`links_to_${WHERE[what].word}`]: thing.sys.id, 'sys.publishedAt[exists]': true }, 1)
   const gone = differencesOf(its, now.fields ?? {}, {}, titlesOf(linked)).map(({ title, before }) => ({ title: title!, before: before ?? '', text: '' }))
   if (total > 0) parts.note(`${total === 1 ? 'One public entry links' : `${total} public entries link`} to it, and this link will lead nowhere.`)
-  return { parts: gone.length > 0 ? gone : [{ title: its.title }], records: 1, facts: [...factsOf(its, what), { kind: 'seen_by', value: 'Nobody' }] }
+  return { parts: gone.length > 0 ? gone : [{ title: its.title }], records: 1, facts: [...factsOf(its, what), { kind: 'seen_by', value: SEEN_BY.nobody }] }
 }
 const takeBack = (what: What): AppFunction => async (parts) => {
   const its = await publicOf(parts, what)
@@ -633,13 +648,14 @@ const takeBack = (what: What): AppFunction => async (parts) => {
   canBeTakenBack(its, what)
   await parts.writeDown({ [word]: thing.sys.id })
   const now = await put(parts, only === null ? 'DELETE' : 'PUT', `${path}/{id}/published`, { place, id: thing.sys.id, version: thing.sys.version, ...(only !== null && { body: { remove: { fields: { '*': only } } } }) })
-  if (!now) throw faster(word)
-  return madeFrom(place, what, now)
+  return madeFrom(place, what, now ?? (await oursThere(parts, place, what, thing.sys.id, (there) => isTakenBack(there, only))))
 }
 const takenBack = (what: What): AppFunction => async (parts) => {
   const id = parts.known?.[WHERE[what].word]
   if (!isText(id)) return NOTHING_BEGUN
-  const { thing, place, only } = await publicOf(parts, what)
+  const there = await thingBy(parts, placeOf(parts), what, id)
+  if (there === null) return { found: [] }
+  const { thing, place, only } = await publicOf(parts, what, there)
   // nothing is taken away twice, so the same goes once more
   return isTakenBack(thing, only) ? { found: [madeFrom(place, what, thing)] } : NOTHING_BEGUN
 }
@@ -658,8 +674,7 @@ const store = (what: What, isIn: boolean): AppFunction => async (parts) => {
   if (isIn && thing.sys.publishedVersion) throw new BadInput(`This ${word} is public. "take-back-${word}" takes it back first.`)
   await parts.writeDown({ [word]: thing.sys.id })
   const now = await put(parts, isIn ? 'PUT' : 'DELETE', `${path}/{id}/archived`, { place, id: thing.sys.id, version: thing.sys.version })
-  if (!now) throw faster(word)
-  return madeFrom(place, what, now)
+  return madeFrom(place, what, now ?? (await oursThere(parts, place, what, thing.sys.id, ({ sys }) => Boolean(sys.archivedVersion) === isIn)))
 }
 const stored = (what: What, isIn: boolean): AppFunction => async (parts) => {
   const id = parts.known?.[WHERE[what].word]
@@ -674,15 +689,9 @@ const stored = (what: What, isIn: boolean): AppFunction => async (parts) => {
 /** "Uploads with MIME types text/html and text/javascript are forbidden": https://www.contentful.com/developers/docs/references/content-management-api/assets/ */
 const FORBIDDEN = ['text/html', 'text/javascript', 'application/javascript']
 const hasFile = ({ fields = {} }: Thing): boolean => Object.values(fields.file ?? {}).some((one) => isObject(one) && isText(one.url))
-async function bytesOf({ size, read }: AppFile): Promise<Uint8Array> {
-  if (size > MOST_BYTES) throw new BadInput(`The file has ${Math.ceil(size / 1_000_000)} MB, and ${MOST_BYTES / 1_000_000} MB go over at most.`)
-  const all = new Uint8Array(size)
-  let at = 0
-  for await (const part of read()) {
-    all.set(part, at)
-    at += part.length
-  }
-  return all
+function goesOver(file: AppFile): AppFile {
+  if (file.size > MOST_BYTES) throw new BadInput(`The file has ${Math.ceil(file.size / 1_000_000)} MB, and ${MOST_BYTES / 1_000_000} MB go over at most.`)
+  return file
 }
 const putAsset: AppFunction = async (parts) => {
   const { input, run, known, writeDown, wait } = parts
@@ -695,7 +704,7 @@ const putAsset: AppFunction = async (parts) => {
   const id = isText(known?.asset) ? known.asset : String(run.attempt)
   let there = known === null ? null : await thingBy(parts, place, 'Asset', id)
   if (!there) {
-    const upload = (await parts.ask({ method: 'POST', at: 'upload', path: `${BASE}/uploads` }, valuesOf(place), { bytes: { data: await bytesOf(file), type: 'application/octet-stream' }, prepares: true })).value as { sys?: { id?: string } } | undefined
+    const upload = (await parts.ask({ method: 'POST', at: 'upload', path: `${BASE}/uploads` }, valuesOf(place), { bytes: { data: goesOver(file), type: 'application/octet-stream' }, prepares: true })).value as { sys?: { id?: string } } | undefined
     if (!isText(upload?.sys?.id)) throw half()
     await writeDown({ asset: id })
     const fields = {

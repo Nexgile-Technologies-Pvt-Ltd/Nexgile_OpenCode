@@ -5,7 +5,7 @@ import type { Json, JsonObject } from '../../json.ts'
 import type { AppRequest } from '../../schema/index.ts'
 import { attemptOf } from '../../testing/index.ts'
 import type { RecordKind } from '../fields.ts'
-import type { FunctionParts } from '../index.ts'
+import { type FunctionParts, NotReady } from '../index.ts'
 import { FIELDS, HUBSPOT_MARK, PREPARE, RUN } from '../hubspot.ts'
 import { NO_FILES } from './no-files.ts'
 
@@ -158,5 +158,73 @@ test('the fields of the company come first, and what nobody can write is marked'
   expect(fields[0]).toMatchObject({ key: 'Größe', title: 'Größe', about: 'How large' })
   expect(fields.slice(1).map(({ name, type, isFixed }) => [name, type, isFixed === true])).toEqual([['subject', 'text', false], ['sum', 'decimal', true], ['closed', 'text', true], ['level', 'choice', false], ['parts', 'choices', false], ['owner', 'text', false], ['place', 'other', false]])
   expect(fields.find(({ name }) => name === 'level')!.choices).toEqual([{ value: 'gold', title: 'Gold' }])
-  expect(FIELDS.of('quotes', { ask: async () => ({ value: null, version: null }) } as never)).rejects.toThrow('HubSpot')
+  // quotes and kinds of the company have fields too. What HubSpot does not know is none, and what cannot be the name of a kind is not even asked for
+  const none = async () => ({ status: 404, value: null, version: null })
+  await expect(FIELDS.of('p_boats', { ask: none } as never)).rejects.toThrow('HubSpot')
+  await expect(FIELDS.of('../quotes', { ask: () => { throw new Error('It was asked.') } } as never)).rejects.toThrow('HubSpot')
+})
+
+test('a search ends at the 10,000 records that HubSpot shows, and says that there are more', async () => {
+  const search = async (there: number, limit: number) => {
+    const [noted, sizes]: [string[], number[]] = [[], []]
+    let given = 0
+    const base = parts({ object: 'contacts', conditions: [{ field: 'subject', is: 'not_empty' }] })
+    const found = await RUN['find-objects']!({
+      ...base, limit, note: (words: string) => void noted.push(words),
+      ask: async (_: AppRequest, values: JsonObject) => {
+        const size = Math.min(Number(values.limit), there - given)
+        sizes.push(size)
+        const results = Array.from({ length: size }, () => ({ id: String(++given), properties: {}, createdAt: AT, updatedAt: AT }))
+        return { status: 200, value: { total: there, results, ...(given < there && { paging: { next: { after: String(given) } } }) } as unknown as Json, version: null, headerOf: () => null, file: null }
+      },
+    } as unknown as FunctionParts)
+    return { found: (found as { records: Json[] }).records.length, noted, asked: sizes.length }
+  }
+  expect(await search(12_000, 20_000)).toEqual({ found: 10_000, noted: [expect.stringContaining('at most 10,000 results of one search')], asked: 50 })
+  expect(await search(9_999, 20_000)).toEqual({ found: 9_999, noted: [], asked: 50 })
+  // one more than wanted says that there are more, and that is all that is asked for
+  expect(await search(12_000, 300)).toMatchObject({ found: 301, noted: [], asked: 2 })
+})
+
+describe('many at once, when HubSpot takes no more calls', () => {
+  const tooMany = (policyName: string): Json => ({ status: 'error', category: 'RATE_LIMITS', policyName, message: 'You have reached your limit.' })
+  /** Two records are changed. `answers`: what comes to each of the requests that change something. */
+  async function changed(answers: Array<[status: number, value: Json]>) {
+    const waited: number[] = []
+    const written: JsonObject[] = []
+    let asked = 0
+    const base = parts({ object: 'contacts', records: ['1', '2'].map((record) => ({ record, values: [{ field: 'subject', value: 'New' }] })) })
+    const work = RUN['change-many']!({
+      ...base, wait: async (ms: number) => void waited.push(ms), writeDown: async (noted: JsonObject) => void written.push(structuredClone(noted)),
+      ask: async (request: AppRequest) => {
+        if (!request.path.endsWith('/batch/update')) throw new Error(`nobody answers ${request.path}`)
+        const [status, value] = answers[asked++]!
+        return { status, value, version: null, headerOf: () => null, file: null }
+      },
+    } as unknown as FunctionParts)
+    return { answer: await work.catch((error: unknown) => error), waited, written, asked: () => asked }
+  }
+  const DONE: [number, Json] = [200, { status: 'COMPLETE', results: ['1', '2'].map((id) => ({ id, properties: { subject: 'New' } })) }]
+
+  test('for a second or for ten: it waits so long, and sends the same part once more', async () => {
+    for (const [policy, ms] of [['SECONDLY', 1_000], ['TEN_SECONDLY_ROLLING', 10_000]] as const) {
+      const { answer, waited, written } = await changed([[429, tooMany(policy)], DONE])
+      expect(waited).toEqual([ms])
+      expect(answer).toMatchObject({ changed: 2, notSent: 0, calls: 2, again: 1 })
+      // before each request stands what is under way, so that a program that falls knows what to look for
+      expect(written.slice(0, 2).map(({ under }) => under)).toEqual([[0, 1], [0, 1]])
+    }
+  })
+  test('again and again: after three waits nothing was sent, and the whole step waits', async () => {
+    const { answer, waited, asked } = await changed(Array.from({ length: 4 }, () => [429, tooMany('TEN_SECONDLY_ROLLING')]))
+    expect([waited, asked()]).toEqual([[10_000, 10_000, 10_000], 4])
+    expect(answer).toBeInstanceOf(NotReady)
+  })
+  test('for the day, or without a word for how long: nobody waits and nothing more goes out', async () => {
+    for (const value of [tooMany('DAILY'), { status: 'error', message: 'Too many.' }]) {
+      const { answer, waited, asked } = await changed([[429, value]])
+      expect([waited, asked()]).toEqual([[], 1])
+      expect(answer).toBeInstanceOf(NotReady)
+    }
+  })
 })

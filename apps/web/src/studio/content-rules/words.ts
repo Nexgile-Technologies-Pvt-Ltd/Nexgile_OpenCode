@@ -1,6 +1,7 @@
 /** What the page about the content rules says, without React (SAF-1). */
 import type { TFunction } from 'i18next'
-import { CONTENT_PLACES, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, harmChoiceOf, type HarmLevels, type OrderMark, ORDER_MARKS } from '@nexgile/agent-spec/content'
+import { CONTENT_PLACES, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, harmChoiceOf, type HarmLevels, type KindForPeople, type OrderMark, ORDER_MARKS } from '@nexgile/agent-spec/content'
+import { type ClassRule, INFORMATION_CLASSES, isInformationClass, nameOfClass } from '@nexgile/agent-spec/classes'
 import { type FactWords, findLawSet, isLawSetId, type LawSetId, pointsOfSet, answerOfPoint, wantedOf, type Severity, USUAL_FOLLOWS, withNumber, wordsOfBound, wordsOfPoint, wordsOfRule } from '@nexgile/agent-spec/content-rules'
 import { type MakerOfRules, MAKERS_OF_RULES, nameOfMaker } from '@nexgile/agent-spec/model-makers'
 import { written } from '@nexgile/agent-spec/signs'
@@ -10,7 +11,7 @@ import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
 import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 import { whoWords, type Who } from '../who'
 import { awayWord, findName, followWord, lawTitle, questionName, roleWord, severityWord } from './severity-words'
-import { type Cloud, isCloud, isOwnKind, KNOWN_OF, type ListedChoice, type ListedPart, type OneCheck, type OwnKind } from './rules'
+import { findsPeopleOnly, isCloud, isOwnKind, KNOWN_OF, type ListedChoice, type ListedPart, type OneCheck, type OwnKind } from './rules'
 
 export const nameOr = (t: TFunction, person: Who | null): string => whoWords(t, person, t('studio.releases.somebody'))
 export const kindWord = (t: TFunction, kind: string): string => t(`studio.unit.contentKind.${kind}`, { defaultValue: kind })
@@ -20,7 +21,7 @@ export const ruleWord = (t: TFunction, rule: string): string => (rule === 'let_t
 const inSentence = (word: string): string => (word === '' || /^\p{Lu}{2}/u.test(word) ? word : word[0]!.toLowerCase() + word.slice(1))
 
 /** "Names of people, postal addresses, IP addresses": a list in a sentence. */
-export function kindsInWords(t: TFunction, kinds: readonly ContentShape[]): string {
+export function kindsInWords(t: TFunction, kinds: readonly KindForPeople[]): string {
   return formatList(kinds.map((kind, at) => (at === 0 ? kindWord(t, kind) : inSentence(kindWord(t, kind)))), { style: 'narrow' })
 }
 /** "All texts", or "What comes in, documents and systems". */
@@ -37,12 +38,11 @@ export function levelsWord(t: TFunction, levels: HarmLevels): string {
   return choice === null ? formatList(HARM_LEVELS.map((level) => t('studio.contentRules.harm.oneLevel', { level: t(`studio.contentRules.harm.level.${level}`), what: t(`studio.contentRules.harm.rule.${levels[level]}`) }))) : t(`studio.contentRules.harm.choice.${choice}`)
 }
 
-const CLOUD_NAMES: Readonly<Record<Cloud, string>> = { 'azure-content-safety': 'Azure AI Content Safety', 'bedrock-guardrail': 'Amazon Bedrock Guardrails', 'model-armor': 'Google Model Armor', 'nemo-guardrails': 'NVIDIA NeMo Guardrails' }
 const KIND_NAMES: Readonly<Record<OwnKind, string>> = { http: 'studio.contentRules.checks.allHttp', opa: 'studio.contentRules.checks.allOpa' }
-export const checkName = (t: TFunction, id: string): string => (isCloud(id) ? CLOUD_NAMES[id] : isOwnKind(id) ? t(KIND_NAMES[id]) : written(id))
+export const checkName = (t: TFunction, id: string): string => (isCloud(id) ? listedName('clouds', id) : isOwnKind(id) ? t(KIND_NAMES[id]) : written(id))
 /** What follows for a check: where it is asked, what its finds lead to, and, unless a list beside it says so, what happens while it is away. */
 export function checkWords(t: TFunction, id: string, { places, away, found }: OneCheck, saysAway = true): string {
-  const line = id === 'opa' ? t('studio.contentRules.checks.line.opa') : t(isCloud(id) ? 'studio.contentRules.checks.line.cloud' : 'studio.contentRules.checks.line.own', { places: placesWord(t, places), found: t(`studio.contentRules.checks.found.${found}`) })
+  const line = id === 'opa' ? t('studio.contentRules.checks.line.opa') : t(findsPeopleOnly(id) ? 'studio.contentRules.checks.line.people' : isCloud(id) ? 'studio.contentRules.checks.line.cloud' : 'studio.contentRules.checks.line.own', { places: placesWord(t, places), found: t(`studio.contentRules.checks.found.${found}`) })
   return saysAway ? `${line} ${t('studio.contentRules.checks.line.away', { away: t(`studio.contentRules.checks.away.${away}`) })}` : line
 }
 
@@ -57,7 +57,7 @@ export const wherePlaceWord = (t: TFunction, place: string): string => t(`studio
 /** One that this page does not know has its id. */
 export const listedName = (part: ListedPart, id: string): string => (Object.hasOwn(KNOWN_OF[part], id) ? KNOWN_OF[part][id]! : written(id))
 export const listedWord = (t: TFunction, part: ListedPart, choice: ListedChoice): string =>
-  choice === 'areas' ? t('studio.contentRules.areasDecide') : part === 'memory' ? t(`studio.contentRules.memory.${choice}`) : t(`studio.contentRules.runs.${choice}`)
+  choice === 'areas' ? t('studio.contentRules.areasDecide') : part === 'outside' ? t(`studio.contentRules.runs.${choice}`) : t(`studio.contentRules.${part}.${choice}`)
 
 // ── ready sets for laws ──────────────────────────────────────────────────────
 
@@ -89,6 +89,25 @@ export const fitWord = (t: TFunction, group: FitWords, value: string): string =>
 /** The chance from which on a text has no sense, as a percentage. */
 export const chanceWord = (t: TFunction, least: string): string => (Number.isFinite(Number(least)) ? t('studio.contentRules.fit.from', { least: formatPercent(Number(least) * 100) }) : least)
 
+// ── classes of information ───────────────────────────────────────────────────
+
+/** "PROTECTED", as it stands on a page. One that this page does not know has its id. */
+export const classWord = (one: string): string => (isInformationClass(one) ? nameOfClass(one) : written(one))
+const quoted = (t: TFunction, names: readonly string[]): string => formatList(names.map((name) => t('studio.contentRules.classes.name', { name: written(name) })))
+/** `PROTECTED and higher: only models of “own-au”, no other system, only the role case-officer.` */
+export function classRuleWords(t: TFunction, { from, models, systems, roles }: ClassRule): string {
+  const says = [
+    ...(models?.connections ? [t('studio.contentRules.classes.says.connections', { count: models.connections.length, names: quoted(t, models.connections) })] : []),
+    ...(models?.labels ? [t('studio.contentRules.classes.says.labels', { count: models.labels.length, names: quoted(t, models.labels) })] : []),
+    ...(systems ? [systems.length === 0 ? t('studio.contentRules.classes.says.noSystem') : t('studio.contentRules.classes.says.systems', { count: systems.length, names: quoted(t, systems) })] : []),
+    ...(roles ? [t('studio.contentRules.classes.says.roles', { count: roles.length, names: formatList(roles.map((role) => roleWord(t, role))) })] : []),
+  ]
+  return t(from === INFORMATION_CLASSES.at(-1) ? 'studio.contentRules.classes.says.line' : 'studio.contentRules.classes.says.lineUp', { class: nameOfClass(from), says: formatList(says, { style: 'narrow' }) })
+}
+const CLASS_LINES = {
+  class_connection: 'studio.contentRules.difference.classModel', class_label: 'studio.contentRules.difference.classLabel', class_system: 'studio.contentRules.difference.classSystem', class_role: 'studio.contentRules.difference.classRole',
+} as const
+
 // ── what is different ────────────────────────────────────────────────────────
 
 export interface Difference { key: string; what: string; before: string; after: string }
@@ -106,15 +125,19 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
   if (value === null && part === 'severity_asks') return t('studio.contentRules.severity.nobody')
   if (value === null && part === 'severity_of') return t('studio.contentRules.severity.usual')
   if (value === null && (part === 'judged_question' || part === 'judged_places')) return t('studio.contentRules.judged.notAsked')
+  // whoever hides a date and does not say how hides all of it
+  if (value === null && part === 'hidden_as') return t(`studio.contentRules.hiddenAs.${what}.whole`)
   if (value === null && (part === 'sources' || part === 'sources_below')) return t('studio.contentRules.sources.agents')
-  if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || part === 'memory' || part === 'outside_places' || part === 'hidden_as' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
+  if (value === null && part === 'class_unmarked') return t('studio.contentRules.classes.noClass')
+  if (value === null && part.startsWith('class')) return t('studio.contentRules.difference.notNamed')
+  if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || part === 'memory' || part === 'outside_places' || part === 'clouds' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
   switch (part) {
     case 'harm': return what === undefined ? t(value === 'on' ? 'studio.contentRules.difference.looks' : 'studio.contentRules.difference.nothing') : t(`studio.contentRules.harm.rule.${value}`, { defaultValue: value })
     case 'harm_away': return t(`studio.contentRules.harm.away.${value}`, { defaultValue: value })
     case 'mark': return t(`studio.contentRules.marks.then.${value}`, { defaultValue: value })
     case 'outside': return t(`studio.contentRules.outside.${value}`, { defaultValue: value })
-    case 'memory': case 'outside_places': return value === 'nowhere' || value === 'some' ? listedWord(t, part === 'memory' ? 'memory' : 'outside', value) : value
-    case 'memory_service': case 'outside_place': return t('studio.contentRules.difference.allowed')
+    case 'memory': case 'clouds': case 'outside_places': return value === 'nowhere' || value === 'some' ? listedWord(t, part === 'outside_places' ? 'outside' : part, value) : value
+    case 'memory_service': case 'cloud_service': case 'outside_place': return t('studio.contentRules.difference.allowed')
     case 'sources': return leastWord(t, value)
     case 'sources_below': return belowWord(t, value)
     case 'only_topic': return t('studio.contentRules.difference.allowed')
@@ -148,6 +171,8 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
     }
     case 'model': case 'label': return t(part === 'model' ? 'studio.contentRules.difference.allowed' : 'studio.contentRules.difference.needed')
     case 'maker_not': case 'place_not': return t('studio.contentRules.difference.noText')
+    case 'class_unmarked': return classWord(value)
+    case 'class_connection': case 'class_label': case 'class_system': case 'class_role': case 'class_nowhere': return t('studio.contentRules.difference.named')
     default: return ruleWord(t, value)
   }
 }
@@ -182,6 +207,12 @@ function subjectOf(t: TFunction, { part, what = '', level }: StudioContentRulesC
     case 'place_not': return t('studio.contentRules.difference.place', { place: wherePlaceWord(t, what) })
     case 'memory_service': return t('studio.contentRules.difference.memoryService', { name: listedName('memory', what) })
     case 'outside_place': return t('studio.contentRules.difference.outsidePlace', { name: listedName('outside', what) })
+    case 'cloud_service': return t('studio.contentRules.difference.cloudService', { name: listedName('clouds', what) })
+    case 'class_connection': case 'class_label': case 'class_system': case 'class_role': {
+      const [from = '', ...name] = what.split('/')
+      return t(CLASS_LINES[part], { class: classWord(from), name: part === 'class_role' ? roleWord(t, name.join('/')) : written(name.join('/')) })
+    }
+    case 'class_nowhere': return t('studio.contentRules.difference.classNowhere', { class: classWord(what) })
     case 'set': return t('studio.contentRules.difference.set', { name: setTitle(t, what) })
     case 'set_edition': return t('studio.contentRules.difference.setEdition', { name: setTitle(t, what) })
     case 'set_lawyer': return t('studio.contentRules.difference.setLawyer', { name: setTitle(t, what) })
@@ -261,10 +292,12 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
   if (has('only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says')) words.push(t('studio.contentRules.summary.onlyTopics'))
   if (has('sense', 'sense_least', 'sense_says')) words.push(t('studio.contentRules.summary.sense'))
   if (has('severity_then', 'severity_asks', 'severity_of')) words.push(t('studio.contentRules.summary.severity'))
+  if (changes.some(({ part }) => part.startsWith('class_'))) words.push(t('studio.contentRules.summary.classes'))
   if (changes.some(({ part }) => part.startsWith('judged_'))) words.push(t('studio.contentRules.summary.judged'))
   if (has('sources', 'sources_below')) words.push(t('studio.contentRules.summary.sources'))
   if (has('memory', 'memory_service')) words.push(t('studio.contentRules.summary.memory'))
   if (has('outside_places', 'outside_place')) words.push(t('studio.contentRules.summary.runs'))
+  if (has('clouds', 'cloud_service')) words.push(t('studio.contentRules.summary.clouds'))
   for (const part of ['readable', 'mark', 'shown', 'outside', 'label'] as const) if (has(part)) words.push(t(`studio.contentRules.summary.${part}`))
   if (has('maker_not', 'place_not')) words.push(t('studio.contentRules.summary.noText'))
   if (has('not_kept')) words.push(t('studio.contentRules.summary.notKept'))
@@ -289,8 +322,8 @@ export function reachWords(t: TFunction, { reach, lastSeenAt, problem }: StudioC
   return t(`studio.contentRules.reach.${reach}`)
 }
 
-const WHYS = ['not_known', 'no_server', 'no_places', 'no_judge', 'no_part'] as const
-const PARTS: Readonly<Record<string, string>> = { 'content.topics': 'studio.contentRules.topics.title', 'content.sources': 'studio.contentRules.sources.title', 'content.onlyTopics': 'studio.contentRules.onlyTopics.title', 'content.sense': 'studio.contentRules.sense.title', 'content.severity': 'studio.contentRules.severity.title', 'content.judged': 'studio.contentRules.judged.title', memory: 'studio.contentRules.memory.title', outside: 'studio.contentRules.runs.title' }
+const WHYS = ['not_known', 'not_allowed', 'no_server', 'no_places', 'no_judge', 'no_part'] as const
+const PARTS: Readonly<Record<string, string>> = { 'content.topics': 'studio.contentRules.topics.title', 'content.sources': 'studio.contentRules.sources.title', 'content.onlyTopics': 'studio.contentRules.onlyTopics.title', 'content.sense': 'studio.contentRules.sense.title', 'content.severity': 'studio.contentRules.severity.title', 'content.judged': 'studio.contentRules.judged.title', memory: 'studio.contentRules.memory.title', outside: 'studio.contentRules.runs.title', clouds: 'studio.contentRules.clouds.title' }
 /** A part of the rules by the title of its card, and everything else by its own name. */
 export const partName = (t: TFunction, what: string): string => (PARTS[what] ? t(PARTS[what]) : written(what))
 export function notHeldWords(t: TFunction, { what, why }: StudioContentRulesRuntime['notHeld'][number]): string {

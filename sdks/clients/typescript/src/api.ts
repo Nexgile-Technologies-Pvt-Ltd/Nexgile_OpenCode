@@ -19,6 +19,10 @@ secrets.change PUT /api/v1/areas/{area}/secrets/{secret}
 secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
 secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
 secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+secrets.key GET /api/v1/areas/{area}/secrets/{secret}/key
+secrets.make_key POST /api/v1/areas/{area}/secrets/{secret}/key
+secrets.add_old_key POST /api/v1/areas/{area}/secrets/{secret}/old-keys
+secrets.delete_old_key DELETE /api/v1/areas/{area}/secrets/{secret}/old-keys/{key}
 secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
 secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
 secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
@@ -73,6 +77,8 @@ quality_rounds.stop POST /api/v1/areas/{area}/quality/rounds/{round}/stop
 quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
 case_tests.list GET /api/v1/areas/{area}/case-tests
 case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+runs.class GET /api/v1/areas/{area}/runs/{run}/class
+class_changes.list GET /api/v1/areas/{area}/class-changes
 case_sets.list GET /api/v1/areas/{area}/case-sets
 case_sets.get GET /api/v1/areas/{area}/case-sets/{set}
 case_sets.runs GET /api/v1/areas/{area}/case-sets/{set}/runs
@@ -145,6 +151,7 @@ knowledge_bases.withdraw POST /api/v1/areas/{area}/knowledge-bases/{base}/withdr
 knowledge_bases.back POST /api/v1/areas/{area}/knowledge-bases/{base}/back
 knowledge_bases.settings GET /api/v1/areas/{area}/knowledge-bases/{base}/settings
 knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/settings
+knowledge_bases.days GET /api/v1/areas/{area}/knowledge-bases/{base}/days
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
@@ -155,6 +162,7 @@ knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
 knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
 knowledge_groups.choosing GET /api/v1/areas/{area}/knowledge-groups/choosing
 knowledge_groups.set_choosing PUT /api/v1/areas/{area}/knowledge-groups/choosing
+knowledge_groups.days GET /api/v1/areas/{area}/knowledge-groups/days
 knowledge_groups.measured GET /api/v1/areas/{area}/knowledge-groups/measured
 knowledge_groups.measure POST /api/v1/areas/{area}/knowledge-groups/measurements
 knowledge_groups.measurement GET /api/v1/areas/{area}/knowledge-groups/measurements/{id}
@@ -254,6 +262,7 @@ models.run_tests POST /api/v1/areas/{area}/models/release-tests
 models.test_search POST /api/v1/areas/{area}/models/roles/{role}/test
 models.connection GET /api/v1/areas/{area}/models/connections/{connection}
 checks.test POST /api/v1/areas/{area}/checks/{check}/test
+checks.compare POST /api/v1/areas/{area}/checks/{check}/compare
 tools.list_changes GET /api/v1/areas/{area}/tool-changes
 tools.get_change GET /api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}
 starts.list GET /api/v1/areas/{area}/starts
@@ -285,6 +294,7 @@ event_addresses.send_example POST /api/v1/areas/{area}/event-addresses/{address}
 event_addresses.arrivals GET /api/v1/areas/{area}/event-addresses/{address}/arrivals
 event_addresses.arrival GET /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}
 event_addresses.take_again POST /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}/again
+files.link POST /api/v1/areas/{area}/files/links
 files.go_on PATCH /api/v1/areas/{area}/files/{file}
 files.drop DELETE /api/v1/areas/{area}/files/{file}
 files.get GET /api/v1/areas/{area}/files/{file}
@@ -328,6 +338,8 @@ mail_designs.get GET /api/v1/areas/{area}/mail-designs
 mail_designs.shown GET /api/v1/areas/{area}/mail-designs/{design}/shown
 webhooks.list GET /api/v1/areas/{area}/webhooks
 webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+public_agents.list GET /api/v1/areas/{area}/public-agents
+public_agents.unanswered GET /api/v1/areas/{area}/public-agents/{agent}/unanswered
 libraries.get GET /api/v1/areas/{area}/libraries
 grpc.look GET /api/v1/areas/{area}/grpc
 telemetry.content GET /api/v1/areas/{area}/telemetry/content
@@ -354,12 +366,19 @@ export interface MeAreasSees {
 }
 
 /** Of `me.get`. */
+export interface MeAreasClasses {
+  id: 'unofficial' | 'official' | 'official-sensitive' | 'protected' | 'secret' | 'top-secret' | (string & {})
+  name: string
+}
+
+/** Of `me.get`. */
 export interface MeAreas {
   id: string
   name: string
   roles: Array<string>
   sees: MeAreasSees
-  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
+  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'public_agents' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
+  classes?: Array<MeAreasClasses>
   isCheck?: unknown
 }
 
@@ -711,11 +730,18 @@ export interface StartFormNeedsPerson {
 }
 
 /** Of `starts.form`. */
+export interface StartFormFilesLinks {
+  place: string
+  title: string
+}
+
+/** Of `starts.form`. */
 export interface StartFormFiles {
   most: number
   ofArea: number
   together: number | null
   lookedBy: string | null
+  links: Array<StartFormFilesLinks>
 }
 
 /** Of `starts.form`. */
@@ -763,6 +789,12 @@ export interface StartFormConnections {
 }
 
 /** Of `starts.form`. */
+export interface StartFormClasses {
+  id: 'unofficial' | 'official' | 'official-sensitive' | 'protected' | 'secret' | 'top-secret' | (string & {})
+  name: string
+}
+
+/** Of `starts.form`. */
 export interface StartForm {
   id: string
   kind: 'manual' | 'api' | 'event' | 'app' | 'schedule' | (string & {})
@@ -778,6 +810,7 @@ export interface StartForm {
   files: StartFormFiles | null
   examples: Array<StartFormExamples>
   connections: Array<StartFormConnections>
+  classes: Array<StartFormClasses>
 }
 
 /** Of `runs.start`. */
@@ -801,6 +834,7 @@ export interface StartRequestTryAgain {
 export interface StartRequest {
   input: Record<string, unknown>
   connections?: Record<string, string>
+  class?: 'unofficial' | 'official' | 'official-sensitive' | 'protected' | 'secret' | 'top-secret' | (string & {})
   package?: string
   trigger?: string
   inMyName?: boolean
@@ -841,6 +875,7 @@ export interface Started {
   isNew: boolean
   waitsFor?: StartedWaitsFor
   callsWebhook?: boolean
+  isSeen?: unknown
 }
 
 /** Of `events.tell`. */
@@ -874,6 +909,13 @@ export interface FileInfoMadeBy {
 export interface FileInfoProblem {
   code: string
   message: string
+}
+
+/** Of `files.get`. */
+export interface FileInfoLinked {
+  place: string
+  path: string
+  stays: boolean
 }
 
 /** Of `files.get`. */
@@ -950,8 +992,10 @@ export interface FileInfo {
   hasPassword: boolean
   lookedBy: string | null
   until: string | null
+  linked: FileInfoLinked | null
   run: string | null
   written: FileInfoWritten | null
+  isShut: boolean
   read: FileInfoRead | null
   recognised: FileInfoRecognised | null
   hasPictures: boolean
@@ -977,6 +1021,13 @@ export interface RunFileMadeBy {
 export interface RunFileProblem {
   code: string
   message: string
+}
+
+/** Of `runs.files`. */
+export interface RunFileLinked {
+  place: string
+  path: string
+  stays: boolean
 }
 
 /** Of `runs.files`. */
@@ -1038,8 +1089,10 @@ export interface RunFile {
   hasPassword: boolean
   lookedBy: string | null
   until: string | null
+  linked: RunFileLinked | null
   run: string | null
   written: RunFileWritten | null
+  isShut: boolean
   read: RunFileRead | null
   recognised: RunFileRecognised | null
   hasPictures: boolean
@@ -1059,8 +1112,14 @@ export interface RunRowStartedBy {
 }
 
 /** Of `runs.list`. */
+export interface RunRowWaitsForPages {
+  read: number
+  of: number
+}
+
+/** Of `runs.list`. */
 export interface RunRowWaitsFor {
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | (string & {})
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | (string & {})
   id: string
   role: string | null
   people: Array<string>
@@ -1068,6 +1127,7 @@ export interface RunRowWaitsFor {
   key: string | null
   since: string
   until: string | null
+  pages: RunRowWaitsForPages | null
 }
 
 /** Of `runs.list`. */
@@ -1138,8 +1198,14 @@ export interface RunInfoStartedBy {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoWaitsForPages {
+  read: number
+  of: number
+}
+
+/** Of `runs.get`. */
 export interface RunInfoWaitsFor {
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | (string & {})
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | (string & {})
   id: string
   role: string | null
   people: Array<string>
@@ -1147,6 +1213,7 @@ export interface RunInfoWaitsFor {
   key: string | null
   since: string
   until: string | null
+  pages: RunInfoWaitsForPages | null
 }
 
 /** Of `runs.get`. */

@@ -87,10 +87,10 @@ describe('registering', () => {
 
 describe("the web app's pages (pages/index.ts)", () => {
   test('owners see every page, admins all but Billing and Single sign-on, editors and viewers the read-only ones with AI, Usage, Activity, Knowledge, Automations, Chat programs and New parts of Studio (WEB-16, WEB-17, WEB-18, PLT-18, OPS-07, SAG-02, SAG-04, SRC-2, RDY-1, DOR-4)', () => {
-    const owner = ['setup', 'general', 'data', 'members', 'guests', 'roles', 'sso', 'workspaces', 'environments', 'machines', 'databases', 'git', 'automatic-review', 'ai', 'automations', 'chat-programs', 'new-parts', 'mail-designs', 'knowledge', 'connections', 'unread-files', 'rule-sets', 'sign-in-data', 'secrets', 'network', 'previews', 'api-tokens', 'audit', 'usage', 'billing', 'activity']
+    const owner = ['setup', 'general', 'languages', 'data', 'members', 'guests', 'roles', 'sso', 'workspaces', 'environments', 'machines', 'databases', 'git', 'automatic-review', 'ai', 'automations', 'chat-programs', 'new-parts', 'mail-designs', 'knowledge', 'connections', 'unread-files', 'rule-sets', 'message-rules', 'sign-in-data', 'secrets', 'network', 'previews', 'published-pages', 'shared-chats', 'api-tokens', 'audit', 'usage', 'billing', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages({ role: 'owner' }))).toEqual(owner)
     expect(ids(orgSettingsRegistry.allowedPages({ role: 'admin' }))).toEqual(owner.filter(id => id !== 'billing' && id !== 'sso'))
-    const readOnly = ['general', 'members', 'workspaces', 'environments', 'git', 'automatic-review', 'ai', 'automations', 'chat-programs', 'new-parts', 'mail-designs', 'knowledge', 'usage', 'activity']
+    const readOnly = ['general', 'languages', 'members', 'workspaces', 'environments', 'git', 'automatic-review', 'ai', 'automations', 'chat-programs', 'new-parts', 'mail-designs', 'knowledge', 'usage', 'activity']
     // an editor may ask the databases that an administrator opened (WIS-4)
     expect(ids(orgSettingsRegistry.allowedPages({ role: 'editor' }))).toEqual(readOnly.flatMap(id => id === 'git' ? ['databases', id] : [id]))
     expect(ids(orgSettingsRegistry.allowedPages({ role: 'viewer' }))).toEqual(readOnly)
@@ -99,8 +99,8 @@ describe("the web app's pages (pages/index.ts)", () => {
       expect(ids(orgSettingsRegistry.allowedPages({ role, auditor: true })).filter(id => !readOnly.includes(id) && id !== 'databases')).toEqual(['audit'])
       expect(ids(orgSettingsRegistry.allowedPages({ role, studioApprover: true }))).toEqual(ids(orgSettingsRegistry.allowedPages({ role })))
     }
-    // ADR 0014: the owner of a personal space sees an owner's pages without Members, Guests (SGN-2.2) and Single sign-on
-    expect(ids(orgSettingsRegistry.allowedPages({ role: 'owner' }, true))).toEqual(owner.filter(id => !['members', 'guests', 'roles', 'sso'].includes(id)))
+    // ADR 0014: the owner of a personal space sees an owner's pages without Members, Guests (SGN-2.2), Single sign-on and Shared chats (SHW-4)
+    expect(ids(orgSettingsRegistry.allowedPages({ role: 'owner' }, true))).toEqual(owner.filter(id => !['members', 'guests', 'roles', 'sso', 'shared-chats'].includes(id)))
   })
 
   test('each page names its group, and nobody sees a group without a page', () => {

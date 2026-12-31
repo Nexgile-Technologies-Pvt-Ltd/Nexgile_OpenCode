@@ -2,6 +2,7 @@
  * Measures how long a search in many documents takes (#1994, docs/agents/search.md#measured): made-up parts with made-up vectors on one shelf,
  * asked by words, by meaning and by both, through the search that agents use. Then by both as a knowledge base can want it (#1997): in the order of
  * its settings, with no part twice, with only a tenth of the documents, or a single one of them, and for somebody who may read one in a hundred.
+ * Last, the same questions with and without the age of the documents (KNW-9): nine of ten are three to twelve years old.
  *
  *     TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts              100,000 parts
  *     … --parts 50000   another number        --without-pgvector   as on a server that has none        --most 200   the target in milliseconds
@@ -9,8 +10,8 @@
  *     … --read docs     how long the model on this machine reads 1,000 pages (of 1,800 characters) of the Markdown files in a folder, and how many
  *                       of the nearest parts the index of PostgreSQL finds there. --pages 200   another number        --processes 2   others work too
  *
- * It makes a database of its own and drops it at the end. The exit code is 0 when 95 of 100 searches of each kind by both take less than the target, or when
- * the pages are read within 5 minutes, 1 when not, and 2 for a wrong call. The vector of the question is not in the numbers: the model on this
+ * It makes a database of its own and drops it at the end. The exit code is 0 when 95 of 100 searches of each kind by both take less than the target and
+ * the age adds less than 5 ms, or when the pages are read within 5 minutes, 1 when not, and 2 for a wrong call. The vector of the question is not in the numbers: the model on this
  * machine takes 20 to 40 ms for it.
  */
 import { Glob, SQL } from 'bun'
@@ -77,8 +78,9 @@ async function measure({ parts, most, neverPgvector }: { parts: number; most: nu
     await owner`insert into search_models (area_id, shelf_id, model, uses, made_at, ready_at) values ('finance', ${shelf}, ${model}, '{}', now(), now())`
     for (let first = 0; first < parts; first += AT_ONCE) {
       const documents = Array.from({ length: Math.ceil(Math.min(AT_ONCE, parts - first) / PARTS_IN_A_DOCUMENT) }, () => Bun.randomUUIDv7())
-      await owner`insert into search_documents (area_id, id, shelf_id, name, title, digest, parts, words, fields, readers)
-        select 'finance', x::uuid, ${shelf}, x, 'Text', x, ${PARTS_IN_A_DOCUMENT}, ${PARTS_IN_A_DOCUMENT * WORDS_IN_A_PART}, jsonb_build_object('tenth', jsonb_build_array((n % 10)::text), 'number', jsonb_build_array((n + ${first / PARTS_IN_A_DOCUMENT})::text)), array['role:most'] || case when n % 100 = 1 then array['role:few'] else '{}' end
+      await owner`insert into search_documents (area_id, id, shelf_id, name, title, digest, parts, words, fields, about, readers)
+        select 'finance', x::uuid, ${shelf}, x, 'Text', x, ${PARTS_IN_A_DOCUMENT}, ${PARTS_IN_A_DOCUMENT * WORDS_IN_A_PART}, jsonb_build_object('tenth', jsonb_build_array((n % 10)::text), 'number', jsonb_build_array((n + ${first / PARTS_IN_A_DOCUMENT})::text)),
+          jsonb_build_object('notes', '[]'::jsonb, 'changedAt', to_jsonb(now() - make_interval(days => case when n % 10 = 3 then 1 + floor(random() * 300)::int else 1100 + floor(random() * 3300)::int end))), array['role:most'] || case when n % 100 = 1 then array['role:few'] else '{}' end
         from jsonb_array_elements_text(${JSON.stringify(documents)}::text::jsonb) with ordinality o (x, n)`
       for (let from = 0; from < documents.length; from += 10) {
         const rows = documents.slice(from, from + 10).flatMap((id) =>
@@ -112,7 +114,7 @@ async function measure({ parts, most, neverPgvector }: { parts: number; most: nu
     const asked: VectorModel = { name: model, called: [model], isHere: true, labels: [], least: null, scale: null, atOnce: 1, sideBySide: 1, question: async () => vector, passages: () => Promise.reject(new Error('All parts have their vectors.')) }
     const search = new DocumentSearch({ store: t.store, clock: systemClock, models: { of: () => ({ model: asked, uses: { connection: 'made-up', model } }), again: () => null, by: () => null, sorting: () => null, close: async () => {} }, forVendor: async (_area, what) => what, neverPgvector })
     let isFast = true
-    const how: HowToOrder = { meaning: 0.6, least: 0, once: true, sort: false }
+    const how: HowToOrder = { meaning: 0.6, least: 0, once: true, sort: false, age: null }
     const only = (field: string, value: string) => ({ how, where: [{ field, is: 'equals' as const, orEmpty: false, values: [value] }] })
     const ways: Array<[string, Pick<SearchQuestion, 'by' | 'how' | 'where' | 'reader'>]> = [
       ...SEARCH_WAYS.map((by): [string, { by: SearchWay }] => [by, { by }]),
@@ -133,7 +135,23 @@ async function measure({ parts, most, neverPgvector }: { parts: number; most: nu
       console.log(`${name}: half of the searches within ${half} ms, 95 of 100 within ${nearlyAll} ms, the longest ${longest} ms`)
       if (asks.by === 'both') isFast &&= nearlyAll! < most
     }
-    return isFast
+    const age = { days: 400, floor: 0.3, day: 'changed' as const, field: null, today: new Date().toISOString().slice(0, 10), timeZone: 'UTC' }
+    const [without, withIt, more]: [number[], number[], number[]] = [[], [], []]
+    for (let i = -5; i < 100; i++) {
+      vector = about(anyOf(things))
+      const question = `${Array.from({ length: 2 + below(6) }, word).join(' ')} a${i + 5}?`
+      const ask = async (its: typeof age | null): Promise<number> => (await search.ask({ areaId: 'finance', shelf: { kind: 'release', owner: 'large' }, question, by: 'both', how: { ...how, age: its }, limit: 10 }))!.ms
+      // the second one finds more in the memory, so each is the second one as often as the other
+      const [none, some] = i % 2 === 0 ? [await ask(null), await ask(age)] : (([some, none]) => [none, some])([await ask(age), await ask(null)] as [number, number])
+      if (i < 0) continue
+      without.push(none!)
+      withIt.push(some!)
+      more.push(some! - none!)
+    }
+    const at = (all: number[], share: number): string => all.toSorted((a, b) => a - b)[Math.floor(all.length * share)]!.toFixed(1)
+    console.log(`the same questions without the age: half within ${at(without, 0.5)} ms, 95 of 100 within ${at(without, 0.95)} ms. With it: ${at(withIt, 0.5)} ms and ${at(withIt, 0.95)} ms. It adds ${at(more, 0.5)} ms in the middle`)
+    const isAgeQuick = Number(at(more, 0.5)) < 5
+    return isFast && isAgeQuick
   } finally {
     await owner.close()
     await t.drop()

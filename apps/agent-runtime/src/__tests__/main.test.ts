@@ -96,8 +96,8 @@ describe('the program', () => {
     expect(readTestCommand([...one, '--release', '--locked', 'c.json', '--area', 'try-out'])).toMatchObject({ area: 'try-out', release: { locked: 'c.json' } })
     expect(readTestCommand([...one, '--release', '--first-models'])).toMatchObject({ release: { before: null, firstModels: true } })
     expect(readTestCommand([...one, '--first-models'])).toBeNull()
-    expect(readTestCommand([...one, '--area', 'try-out', '--models-on-input'])).toEqual({ package: 'a.tar.gz', area: 'try-out', modelsOnInput: true, release: null })
-    expect(readTestCommand([...one, '--models-on-input'])).toBeNull()
+    expect(readTestCommand([...one, '--area', 'try-out', '--pages-on-input'])).toEqual({ package: 'a.tar.gz', area: 'try-out', pagesOnInput: true, release: null })
+    expect(readTestCommand([...one, '--pages-on-input'])).toBeNull()
   })
 
   test('test: beside a Runtime with real work, only in an area for tests and with a server for its databases. What is wrong is said to a program too', async () => {

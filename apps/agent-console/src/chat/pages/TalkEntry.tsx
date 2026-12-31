@@ -3,6 +3,7 @@ import { memo, useRef, useState, type ReactNode } from 'react'
 import { addressOf, type Answer, ApiError, Unreachable } from '../../api/client.ts'
 import { withLateTexts, type TextKey } from '../../i18n/index.ts'
 import { toldSentence } from '../../runs/budget.ts'
+import { FileIsRead } from '../../runs/pages/FileIsRead.tsx'
 import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -115,7 +116,14 @@ export function OfOthers({ messages, isOwn, label, times, className }: { message
 }
 
 function FileChip({ file, href }: { file: Part<'file'>; href: string }) {
-  const { language } = useTexts()
+  const { t, language } = useTexts()
+  if (file.staysIn !== undefined)
+    return (
+      <span className="inline-flex min-h-6 max-w-full flex-wrap items-center gap-x-1.5 rounded-2xl bg-paper px-3 text-label">
+        <Icon name="file" />
+        <bdi className="truncate">{visible(file.name)}</bdi> <span className="text-secondary">{sizeOf(language, file.size)} · {t('files.stays', { place: visible(file.staysIn) })}</span>
+      </span>
+    )
   return (
     <a href={href} target="_blank" rel="noopener" className="inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full bg-paper px-3 text-label underline-offset-2 hover:underline pointer-coarse:min-h-11">
       <Icon name="file" />
@@ -177,6 +185,7 @@ function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntr
     case 'in_line':
       return <Quiet>{answer.waitsFor ? toldSentence(texts, answer.waitsFor, { does: 'waits', isTheirs: true, moment: times.moment }) : t('chat.state.in_line')}</Quiet>
     case 'works': {
+      if (answer.reads) return <FileIsRead {...answer.reads} then="answer" />
       const tool = partsOf(answer, 'tool').findLast(({ state }) => state === 'works')
       return (
         <Quiet>

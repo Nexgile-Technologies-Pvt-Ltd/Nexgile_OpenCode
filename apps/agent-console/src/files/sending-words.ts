@@ -36,20 +36,23 @@ export function howFarText({ t, language }: Pick<Texts, 't' | 'language'>, { siz
 }
 /** In steps in which nobody sees it jump. */
 const timeLeft = (t: Texts['t'], seconds: number): string => (seconds <= 90 ? t('sending.left.seconds', { count: Math.max(1, Math.ceil(seconds / 5)) * 5 }) : t('sending.left.minutes', { count: Math.ceil(seconds / 60) }))
-/** `41 MB`: where it went on after a break. */
-export const wentOnText = ({ t, language }: Pick<Texts, 't' | 'language'>, at: number): string => t('sending.wentOn', { at: at >= 1e6 ? `${Math.floor(at / 1e6)} MB` : sizeOf(language, at) })
+/** `41 MB`: where it went on after a break, or with what was here before the page was closed. */
+export const wentOnText = ({ t, language }: Pick<Texts, 't' | 'language'>, at: number, isFromBefore: boolean): string => t(isFromBefore ? 'sending.wentOn.before' : 'sending.wentOn', { at: at >= 1e6 ? `${Math.floor(at / 1e6)} MB` : sizeOf(language, at) })
 
 const PROBLEMS: Record<Exclude<FileProblem, 'kind' | 'too_large' | 'together'>, TextKey> = {
   empty: 'sending.problem.empty', two_kinds: 'sending.problem.twoKinds', unreadable: 'sending.problem.unreadable', name: 'sending.problem.name', virus: 'sending.problem.virus', changed: 'sending.problem.changed',
   not_looked_at: 'sending.problem.notLookedAt', not_taken: 'sending.problem.notTaken', lost: 'sending.problem.lost', used: 'sending.problem.used', gone: 'sending.problem.gone', too_many: 'sending.problem.tooMany', full: 'sending.problem.full', runtime_full: 'sending.problem.runtimeFull',
-  may_not: 'sending.problem.mayNot', way: 'sending.problem.way', other: 'sending.problem.other',
+  only_whole: 'sending.problem.onlyWhole', not_given: 'sending.problem.notGiven', may_not: 'sending.problem.mayNot', way: 'sending.problem.way', other: 'sending.problem.other',
 }
 
 /** Why this one is not taken, and what to take instead. */
-export function problemOfFile(texts: Texts, { problem, size }: Pick<SentFile, 'problem' | 'size'>, { types, most, isOfArea = false, together = null }: FileLimits): string {
+export function problemOfFile(texts: Texts, { problem, size, linked = null }: Pick<SentFile, 'problem' | 'size'> & Partial<Pick<SentFile, 'linked'>>, { types, most, isOfArea = false, together = null, mostOfLink = 0 }: FileLimits): string {
   const { t, language } = texts
   if (problem === 'kind') return types ? t('sending.problem.kind', { kinds: kindsOf(texts, types) }) : t('sending.problem.program')
-  if (problem === 'too_large') return t(isOfArea ? 'sending.problem.tooLarge.area' : 'sending.problem.tooLarge', { size: sizeOf(language, size), most: limitOf(language, most) })
+  if (problem === 'too_large') {
+    if (linked?.stays) return Number.isFinite(mostOfLink) ? t('sending.problem.tooLarge', { size: sizeOf(language, size), most: limitOf(language, mostOfLink) }) : t('sending.problem.tooLarge.link')
+    return [t(isOfArea ? 'sending.problem.tooLarge.area' : 'sending.problem.tooLarge', { size: sizeOf(language, size), most: limitOf(language, most) }), linked === null && size <= mostOfLink && t('sending.problem.tooLarge.byLink')].filter(Boolean).join(' ')
+  }
   if (problem === 'together') return together === null ? t('sending.problem.other') : t('sending.problem.together', { most: limitOf(language, together) })
   return t(PROBLEMS[problem ?? 'other'])
 }

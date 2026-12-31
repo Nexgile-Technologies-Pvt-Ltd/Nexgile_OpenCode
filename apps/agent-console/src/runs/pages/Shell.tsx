@@ -15,11 +15,12 @@ export interface ShellProps {
   /** The newest first. */
   acts: readonly WorkbenchAct[]
   running: Workbench['running']
-  /** It waits for the next command. */
+  /** It waits for the next command, and this is the folder in which that begins. */
   isOpen: boolean
+  place: string
 }
 
-export function Shell({ title, acts, running, isOpen }: ShellProps) {
+export function Shell({ title, acts, running, isOpen, place }: ShellProps) {
   const { t } = useTexts()
   const now = useNow(1000)
   const box = useRef<HTMLDivElement>(null)
@@ -49,7 +50,7 @@ export function Shell({ title, acts, running, isOpen }: ShellProps) {
           ))}
         </ol>
       )}
-      {isWaiting && <p aria-hidden className="mt-1"><span className={DIM}>{last?.folder ?? '/work'} $ </span><span className="inline-block h-[1.1em] w-[1ch] bg-[#7fd6c2] align-text-bottom motion-safe:animate-pulse" /></p>}
+      {isWaiting && <p aria-hidden className="mt-1"><span className={DIM}>{visible(place)} $ </span><span className="inline-block h-[1.1em] w-[1ch] bg-[#7fd6c2] align-text-bottom motion-safe:animate-pulse" /></p>}
     </div>
   )
 }

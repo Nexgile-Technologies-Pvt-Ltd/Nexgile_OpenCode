@@ -66,6 +66,16 @@ export function withRelease(read: AgentChatCodeRead, release: AgentChatOpenedRel
   return releases.length >= CODE_RELEASES_OPENED_MAX ? read : { ...read, releases: [...releases, release] }
 }
 
+/** WIS-1: the repositories whose files the agent of a chat may have changed since the last push: those that its workspace always has open, and those that it opened. */
+export async function openInChat(tx: OrgTx, chatId: string, workspaceId: string): Promise<string[]> {
+  const rows = await tx.named('specs.agent_chat.code_open')<{ id: string }>`
+    select repository_id::text as id from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and not reading
+    union
+    select o ->> 'id' from spec_agent_chat_messages m cross join lateral jsonb_array_elements(case when jsonb_typeof(m.code_read -> 'opened') = 'array' then m.code_read -> 'opened' else '[]' end) o
+    where m.org_id = ${tx.orgId} and m.chat_id = ${chatId} and o ->> 'state' = 'open'`
+  return rows.map((r) => r.id)
+}
+
 /** RPO-10: the same for the code of a release. */
 export const noteRelease = (tx: OrgTx, turn: { chatId: string; messageId: string }, release: AgentChatOpenedRelease): Promise<boolean> => noteCodeRead(tx, turn, (read) => withRelease(read, release))
 

@@ -11,16 +11,18 @@
  */
 import type { ADDRESS_LIST_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { actingPerson } from '../../http/acting.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { languageToWrite, speaksFor } from '../../languages/index.ts'
 import { errorText } from '../../notifications/email/provider.ts'
 import { suppressionOf } from '../../notifications/email/suppressions.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { randomToken } from '../identity/tokens.ts'
 import { whereFrom } from './came-from.ts'
-import { type Actor, beginWayBack, dropWayBack, findWayBack, hashOfToken, readList, readRefusals, saveList, useWayBack } from './store.ts'
+import { type Actor, beginWayBack, dropWayBack, findWayBack, hashOfToken, readList, readRefusals, saveList, type SignedInActor, useWayBack } from './store.ts'
 import { wayBackMessage } from './way-back-email.ts'
 
 const MANAGES = { action: 'org.addresses.manage', orgFrom: 'params.orgId' } as const
@@ -33,10 +35,13 @@ const SEND_TIMEOUT_MS = 10_000
 
 const anybody = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? ('allow' as const) : ('deny' as const))
 
-function actorOf(ctx: RequestContext): Actor {
+/** Who changes the list: the signed-in person, or the one of a token that keeps the settings in code. */
+const changerOf = (ctx: RequestContext): Actor => ({ userId: actingPerson(ctx), requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null })
+
+function actorOf(ctx: RequestContext): SignedInActor {
   const { principal } = ctx
   if (principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return { userId: principal.userId, sessionId: principal.sessionId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null }
+  return { ...changerOf(ctx), sessionId: principal.sessionId }
 }
 
 /** `olivia@acme.test` as `o•••@acme.test`: enough to know which mailbox. */
@@ -64,7 +69,7 @@ export function addressListHandlers(deps: AppDeps): Handlers<typeof ADDRESS_LIST
       handle(ctx, { body }) {
         noStore(ctx)
         requireRecentAuth(ctx, RECENT_AUTH_SECONDS)
-        return saveList(orgScope(ctx).tx, auditSink, now(), actorOf(ctx), here(ctx), body)
+        return saveList(orgScope(ctx).tx, auditSink, now(), changerOf(ctx), here(ctx), body)
       },
     },
     'addressList.refusals': {
@@ -110,7 +115,7 @@ export function addressListHandlers(deps: AppDeps): Handlers<typeof ADDRESS_LIST
         }
         try {
           await deps.emailProvider.send(
-            wayBackMessage({ to: way.to, token, organisation: way.organisation, isPersonal: way.isPersonal, address: ctx.clientIp === 'unknown' ? null : ctx.clientIp, from: config.email.from, replyTo: config.email.replyTo, publicUrl: config.publicUrl, idempotencyKey: way.id }),
+            wayBackMessage({ to: way.to, token, language: languageToWrite(speaksFor(deps.flags), { orgId, userId: actor.userId }, way.languages, way.standard), organisation: way.organisation, isPersonal: way.isPersonal, address: ctx.clientIp === 'unknown' ? null : ctx.clientIp, from: config.email.from, replyTo: config.email.replyTo, publicUrl: config.publicUrl, idempotencyKey: way.id }),
             AbortSignal.timeout(SEND_TIMEOUT_MS),
           )
         } catch (err) {

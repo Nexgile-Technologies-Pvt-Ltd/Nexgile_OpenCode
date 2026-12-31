@@ -35,7 +35,7 @@ describe('the one start of the whole product', () => {
   })
 
   test('in Get started, while the project has code and a step is open', () => {
-    const steps = (done: readonly ProjectFirstStep[]) => ({ now: { steps: PROJECT_FIRST_STEPS.map((step) => ({ step, done: done.includes(step) })), files: 0, next: { requirement: null, design: null, workItems: null, build: null }, connectors: [] }, isFailed: false, hasEntry: true, isShown: true, retry() {}, open() {}, close() {}, leave() {}, goOn() {} })
+    const steps = (done: readonly ProjectFirstStep[]) => ({ now: { steps: PROJECT_FIRST_STEPS.map((step) => ({ step, done: done.includes(step) })), files: 0, next: { requirement: null, design: null, workItems: null, build: null }, connectors: [] }, isFailed: false, hasEntry: true, isShown: true, isNew: false, retry() {}, open() {}, close() {}, leave() {}, goOn() {} })
     const view = (done: readonly ProjectFirstStep[], props: Partial<FirstStepsViewProps>) => render(<FirstStepsView steps={steps(done)} mayConnect takesRecordings={false} ways={waysOn({ orgSlug: 'acme', projectKey: 'SHOP', mayAddPeople: true })} oldSystemHref="/o/acme/specs/SHOP/old-system" code="shop-web, 542 files" {...props} />)
     const html = view(['code'], { wholeHref: HREF })
     expect(html).toMatch(new RegExp(`href="${HREF}"[^>]*data-first-steps-whole`))

@@ -21,8 +21,8 @@ import { dayFrom, enterWords, NEW_KEY_LABELS, newKeyForm, newKeyProblems, placeN
 const TONES: Readonly<Record<Mark['tone'], string>> = { good: 'bg-success-tint text-success', bad: 'bg-info-tint text-info', open: 'bg-fill-selected text-secondary' }
 
 /** A few words on a tint, such as "Verified at GitHub". */
-export function Pill({ tone, children, ...props }: { tone: Mark['tone']; children: ReactNode; 'data-signed'?: string; 'data-signing-mark'?: string }) {
-  return <span className={`inline-flex w-fit max-w-full items-center rounded-full px-2.5 py-0.5 text-caption font-medium wrap-anywhere ${TONES[tone]}`} {...props}>{children}</span>
+export function Pill({ tone, children, ...props }: { tone: Mark['tone']; children: ReactNode; [data: `data-${string}`]: string | undefined }) {
+  return <span className={`inline-flex w-fit max-w-full items-center rounded-full px-2.5 py-0.5 text-caption font-medium wrap-break-word ${TONES[tone]}`} {...props}>{children}</span>
 }
 
 /** A refusal as the pages show it; one that nobody expected is reported. */
@@ -116,7 +116,7 @@ export function WhereToEnterDialog({ signingKey, account, places, onClose, onChe
       wide="lg"
       scrollBody
       title={t('web.settings.git.signing.whereTitle')}
-      description={<p>{account ? t('web.settings.git.signing.whereAccount', { name: apart(account.name), email: account.email }) : t('web.settings.git.signing.whereOwn')}</p>}
+      description={<p className="wrap-anywhere">{account ? t('web.settings.git.signing.whereAccount', { name: apart(account.name), email: account.email }) : t('web.settings.git.signing.whereOwn')}</p>}
       onClose={onClose}
       onSubmit={onCheck ?? onClose}
       actions={onCheck

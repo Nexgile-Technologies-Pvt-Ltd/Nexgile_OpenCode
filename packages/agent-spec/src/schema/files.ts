@@ -1,5 +1,6 @@
 /** The files that a package has once, and those that are no entry of the map: the head, the connections, the models, skills and policies. */
 import { z } from 'zod'
+import { INFORMATION_CLASSES } from '../classes/schemes.ts'
 import { FIELD_LIMITS } from '../documents/fields.ts'
 import { PackageContentRulesSchema } from './content-rules.ts'
 import { PACKAGE_FORMAT } from './format.ts'
@@ -76,6 +77,19 @@ export type Connection = z.infer<typeof ConnectionSchema>
 export type BasesAsOne = { bases: readonly string[] } | { label: string }
 /** Null: it leads to one base, or to none. */
 export const basesAsOne = ({ kind, bases, label }: Pick<Connection, 'kind' | 'bases' | 'label'>): BasesAsOne | null => (kind !== 'knowledge' ? null : bases ? { bases } : label !== undefined ? { label } : null)
+/** Where a document of several bases stands that says no base: in the first one, or in one that is called like the label. */
+export const firstBaseOf = (group: BasesAsOne): string => ('label' in group ? group.label : group.bases[0]!)
+/**
+ * The documents of the package that stand in the base `id` in tests, tries and `nexgile-agents dev`. Of several bases a document that is called like one of them stands in that one, and
+ * every other in the first. So an agent that may look into one of them alone finds there what it would find in the area.
+ */
+export function testDocumentsIn(connection: Pick<Connection, 'kind' | 'bases' | 'label' | 'test_documents'>, id: string): string[] {
+  const { test_documents: own = [] } = connection
+  const group = basesAsOne(connection)
+  if (group === null) return own
+  const ids = 'bases' in group ? group.bases : []
+  return own.filter((one) => (ids.includes(one) ? one : firstBaseOf(group)) === id)
+}
 
 /** Named things of one kind, with a maximum. */
 const named = <T extends z.ZodType>(item: T, max: number, what: string) =>
@@ -176,6 +190,7 @@ export const DocumentSchema = z
     title: TitleSchema.describe('What an answer names as its source.'),
     source: text({ max: PACKAGE_LIMITS.value, lines: 'one' }).describe('Where it comes from: the name of the file, or an address.').optional(),
     date: DateSchema.describe('From which day the text is. An agent hears it with each part.').optional(),
+    class: z.enum(INFORMATION_CLASSES).describe('The class of its information, such as "protected". The rules of the organisation for this class hold for the document and for every case that uses it. A marking in its text counts too: the higher one holds.').optional(),
     fields: DocumentFieldsSchema.optional(),
     body: bodyText(PACKAGE_LIMITS.documentBody).describe('The text below the head, in Markdown. A line with "#" is a heading: an answer names it as the place.'),
   })

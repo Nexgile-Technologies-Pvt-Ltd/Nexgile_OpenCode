@@ -189,6 +189,8 @@ const AREA_ERROR_KEYS: Readonly<Record<string, string>> = {
 const PAGE_ERROR_KEYS: Readonly<Record<string, string>> = {
   cost_limit: 'specs.recovery.failed.pageCostLimit',
   context_full: 'specs.recovery.failed.pageContextFull',
+  // no try failed: the program left it out (WLK-3)
+  unchanged: 'specs.recovery.failed.pageUnchanged',
 }
 /** WHL-3: the same of a branch of a tree, which nobody divides and which goes on where it stopped. */
 const BRANCH_ERROR_KEYS: Readonly<Record<string, string>> = {
@@ -197,7 +199,9 @@ const BRANCH_ERROR_KEYS: Readonly<Record<string, string>> = {
   canceled: 'specs.recovery.branch.failed.canceled',
   branch_budget: 'specs.recovery.branch.failed.limit',
 }
-export function areaErrorKey(code: string, of: 'area' | 'branch' | 'page' = 'area'): string {
+/** `mayTakeBack`: false where nobody can take it back in from here, as in a run that ended: then the words name the way that is left. */
+export function areaErrorKey(code: string, of: 'area' | 'branch' | 'page' = 'area', mayTakeBack = true): string {
+  if (code === 'unchanged' && of === 'page' && !mayTakeBack) return 'specs.recovery.failed.pageUnchangedThen'
   const own = of === 'page' ? PAGE_ERROR_KEYS : of === 'branch' ? BRANCH_ERROR_KEYS : AREA_ERROR_KEYS
   if (Object.hasOwn(own, code)) return own[code]!
   return Object.hasOwn(AREA_ERROR_KEYS, code) ? AREA_ERROR_KEYS[code]! : 'specs.recovery.failed.other'
@@ -217,12 +221,36 @@ export const BRANCH_NOW_KEYS = {
   waiting: { feature: 'specs.recovery.branch.next.page', system_design: 'specs.recovery.branch.next.design', product: 'specs.recovery.branch.next.product' },
 } as const
 
+/** How far the reading before the tree is; once the tree is made, how much of it is compared with what was read (WLK-1). The words of `text` take `count`, `read` and `parts`. */
+export const readProgress = ({ read, parts, compared }: NonNullable<RecoveryRun['reading']>): { done: number; of: number; label: string; text: string } =>
+  compared
+    ? { ...compared, label: 'specs.recovery.readCompareLabel', text: 'specs.recovery.readCompare' }
+    : { done: read, of: parts, label: 'specs.recovery.readProgressLabel', text: 'specs.recovery.readProgress' }
+
+/** Why fewer agents write at the same time than could; null where so few have something left to write that nobody waits for that (WLK-1). */
+export const fewerAtOnce = ({ state, atOnce, areas }: Pick<RecoveryRun, 'state' | 'atOnce' | 'areas'>): keyof typeof FEWER_KEYS | null =>
+  state === 'running' && atOnce?.why && areas.waiting + areas.running > atOnce.now ? atOnce.why : null
+
 /** WHL-3: why fewer branches write at the same time than could. */
 export const FEWER_KEYS = { plan: 'specs.recovery.atOnce.plan', organisation: 'specs.recovery.atOnce.organisation' } as const
 
 /** The area whose agent stopped last for no reason of its own: what the provider of the AI connection said then may be why. */
 export const lastStopped = (areas: readonly RecoveryArea[]): RecoveryArea | null =>
   areas.reduce<RecoveryArea | null>((last, area) => (area.lastError === 'turn_failed' && (area.startedAt ?? '') >= (last?.startedAt ?? '') ? area : last), null)
+
+/** Pauses that come from how the agents' work ended. */
+const PAUSES_OF_WORK: ReadonlySet<string | null> = new Set(['agent_unavailable', 'failures'])
+
+/**
+ * The work of a run that ended without a reason of its own, for `JobTrouble`: of an area, or of the reading before there is one. Of that only the
+ * run says that it failed, so what the provider said since the run began may be why. Null: nothing of the kind.
+ */
+export function endedWithoutReason(run: Pick<RecoveryRun, 'state' | 'pause' | 'createdAt' | 'restsUntil'>, areas: readonly RecoveryArea[]): { errorCode: string | null; at: string | null } | null {
+  const area = lastStopped(areas)
+  if (area) return { errorCode: area.lastError, at: area.startedAt }
+  if (areas.length > 0) return null
+  return run.restsUntil !== undefined || (run.state === 'paused' && PAUSES_OF_WORK.has(run.pause)) ? { errorCode: null, at: run.createdAt } : null
+}
 
 /** What the commit of an area says: that its files were read there, or only that they were counted for the plan. */
 export const commitKey = (area: Pick<RecoveryArea, 'startedAt'>) => (area.startedAt ? 'specs.recovery.area.commit' : 'specs.recovery.area.planned')
@@ -247,6 +275,11 @@ export const REPOSITORY_ERROR_KEYS = {
 
 /** US dollars, to the cent. */
 export const usd = (amount: number): string => formatDollars(amount)
+/** The text for what a step costs about, with its values: from one amount to another, or one amount when both are the same to the cent. */
+export function aboutCost({ lowUsd, highUsd }: { lowUsd: number; highUsd: number }): [key: string, values: { low: string; high: string }] {
+  const [low, high] = [usd(lowUsd), usd(highUsd)]
+  return [low === high ? 'specs.oldSystem.next.costOne' : 'specs.oldSystem.next.cost', { low, high }]
+}
 
 /** A range of time in the largest unit that says something: "3 to 5 hours". */
 export interface TimeWords {

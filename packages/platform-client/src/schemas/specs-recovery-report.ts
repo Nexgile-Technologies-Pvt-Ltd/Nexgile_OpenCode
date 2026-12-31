@@ -226,6 +226,8 @@ export const RECOVERY_REPORT_MISSING = [
   'rules',
   /** Pages whose requirements the second agent did not go through to the end, as when the budget was used up. */
   'cases',
+  /** Pages that wait with more flags than the lines of the report: what the second agent asks, and what it could not settle. */
+  'flags',
   /** Pages with a heading and nothing below it. */
   'sections',
 ] as const
@@ -234,8 +236,8 @@ export type RecoveryReportMissing = (typeof RECOVERY_REPORT_MISSING)[number]
 const Named = z.array(z.string()).max(L.named)
 /** What is no part of the documents on purpose. */
 export const RecoveryReportLeftOut = z.strictObject({
-  why: z.enum([...new Set([...RECOVERY_LEFT_OUT_REASONS, ...RECOVERY_NO_FEATURE_REASONS, 'person'] as const)] as [string, ...string[]]),
-  /** What it is, in a few words, or why a person left it out. */
+  why: z.enum([...new Set([...RECOVERY_LEFT_OUT_REASONS, ...RECOVERY_NO_FEATURE_REASONS, 'person', 'known'] as const)] as [string, ...string[]]),
+  /** What it is, in a few words, or why a person left it out. `known`: a feature that the last run knew, and made no page of. */
   text: z.string().max(600).nullable(),
   files: Count,
   names: Named,

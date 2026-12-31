@@ -89,7 +89,7 @@ it('tells the Claude CLI in the cloud that its commands get no system folders an
     const told = (required: string, keptApart: boolean) => {
       process.env.NEXGILE_SANDBOX_REQUIRED = required
       setSessionKeptApart('chat', keptApart)
-      return cliEnvOverrides('chat', { A: 'b' })
+      return cliEnvOverrides('chat', '/data/workspace', { A: 'b' })
     }
     expect([told('1', true), told('1', false), told('', true)]).toEqual([{ A: 'b', NEXGILE_SANDBOX_APART: '1' }, { A: 'b' }, { A: 'b' }])
   } finally {

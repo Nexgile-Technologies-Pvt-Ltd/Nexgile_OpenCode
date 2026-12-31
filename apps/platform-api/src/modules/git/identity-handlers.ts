@@ -18,6 +18,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { OrgGitSettings, ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { actingPerson } from '../../http/acting.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -42,10 +43,7 @@ export const LINK_STARTS_PER_10_MINUTES = 10
 
 const OWN_AUDIT = 'the git module writes its own audit rows in the same transaction as the change'
 
-const signedIn = (ctx: RequestContext): string => {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return ctx.principal.userId
-}
+const signedIn = actingPerson
 
 export function gitIdentityHandlers(deps: AppDeps): {
   'me.gitIdentities.list': HandlerDef<Routes['me.gitIdentities.list']>

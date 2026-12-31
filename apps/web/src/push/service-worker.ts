@@ -7,6 +7,7 @@
  */
 import { deviceIs, mustShowEach } from './device'
 import { renewSubscription, type RenewBrowser } from './renew'
+import { readWorkerLanguage } from './worker-language'
 import { createPushWorker, type NoteOptions, type PageAsks, type ShownNote, type WorkerWindow, type WorkerWords } from './worker'
 
 /** Put in by the build: the words in every language of the app (build/service-worker.ts). */
@@ -34,9 +35,9 @@ interface WorkerScope {
 }
 const worker = globalThis as unknown as WorkerScope
 
-function words(): WorkerWords {
-  const wanted = navigator.language.toLowerCase()
-  return __PUSH_WORKER_WORDS__.find((w) => wanted === w.lang || wanted.startsWith(`${w.lang}-`)) ?? __PUSH_WORKER_WORDS__[0]!
+async function words(): Promise<WorkerWords> {
+  const language = await readWorkerLanguage()
+  return __PUSH_WORKER_WORDS__.find((w) => w.lang === language) ?? __PUSH_WORKER_WORDS__[0]!
 }
 
 function windowOf(client: WindowClient): WorkerWindow {
@@ -71,7 +72,7 @@ const push = createPushWorker({
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   maxActions: (globalThis as { Notification?: { maxActions?: number } }).Notification?.maxActions ?? 0,
   mustShowEach: mustShowEach(navigator),
-  words: words(),
+  words,
 })
 
 worker.addEventListener('install', (event) => event.waitUntil(worker.skipWaiting()))

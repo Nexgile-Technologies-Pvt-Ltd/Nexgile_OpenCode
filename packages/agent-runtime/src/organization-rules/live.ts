@@ -86,6 +86,7 @@ const WHY: Record<Exclude<NotHeld['why'], 'no_part'>, string> = {
   not_known: 'This version of the Runtime does not know it. Install a newer one.',
   no_server: 'The settings file has no server with this id or of this kind under "checks".',
   no_places: 'The version does not say which texts go to this service of a cloud. Name the places in Studio.',
+  not_allowed: 'The same rules let no text go to this service of a cloud ("clouds"), so it is not asked. Take one of the two out in Studio.',
   no_judge: 'This area has no model for it ("models.judge", or the role that the rules name).',
 }
 const partOff = (part: string): string => `The part "${part}" is off in this area. ${howToTurnOn([part])}`

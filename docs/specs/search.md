@@ -305,8 +305,9 @@ opens one; Tab leads on to the panel.
 **The quick field** shows the first result of three kinds, then "See all results". It and the button in the bar of a page are called "Search
 everything". In a project, a result says its project's key only when it comes from another project.
 
-**Code** is searched on the machine of the project's agent alone, in one project at a time, as `search_code_all` does it. A search does not start the
-machine: the tab says that it sleeps, and an Owner or Admin starts it there. The tab is there while `specs.search_all_code` and
+**Code** is searched in one project at a time, as `search_code_all` does it: in the platform's own index where it has one
+([code-index-on-the-platform.md](../cloud/code-index-on-the-platform.md)), and for the rest on the machine of the project's agent. A search does not start the
+machine: the tab says that it sleeps, names what was not searched for that reason, and an Owner or Admin starts it there. The tab is there while `specs.search_all_code` and
 `specs.open_repository` are on. A repository that is being read for the first time, that the person may not open on its Git server, or that failed
 is named.
 

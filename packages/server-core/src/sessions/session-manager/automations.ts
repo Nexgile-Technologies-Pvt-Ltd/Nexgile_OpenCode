@@ -25,6 +25,7 @@ import { chosenTaskLimitsSchema } from '@nexgile/shared/automations/task-limits'
 import type { Admission } from '@nexgile/shared/automations/task-ledger'
 import { MAX_AUTOMATION_CHAIN_DEPTH } from './constants'
 import { costLimitRefusal } from './project-usage'
+import { onceForEvent } from './task-events'
 import { admitRun, limitsOfWorkspace, threadGoingOn } from './task-limits'
 import type { SessionManager } from '../SessionManager'
 
@@ -247,10 +248,12 @@ export class ScheduledTaskRefusal extends Error {
  * AUT-5: a run begins within the task's limits; one that does not says which (`limit`).
  * The run goes in the task's history, with what started it.
  */
-export async function runScheduledTask(
-  this: SessionManager,
-  input: RunScheduledTaskInput,
-): Promise<RunScheduledTaskResult> {
+export async function runScheduledTask(this: SessionManager, input: RunScheduledTaskInput): Promise<RunScheduledTaskResult> {
+  // AUT-3: an event of GitHub that comes on two ways has one run
+  return onceForEvent.call(this, input, () => runTask.call(this, input))
+}
+
+async function runTask(this: SessionManager, input: RunScheduledTaskInput): Promise<RunScheduledTaskResult> {
   const workspace = getWorkspaceByNameOrId(input.workspaceId)
   if (!workspace) throw new Error('Workspace not found')
   const { readFile } = await import('node:fs/promises')
@@ -358,7 +361,7 @@ export async function runScheduledTask(
       if (started) {
         admission?.began({ projectId, threadId: started.threadId, continued: started.continued === true })
         await writeHistory({ matcherId: input.taskId, ok: true, threadId: started.threadId, before: started.before, prompt })
-        return { threadId: started.threadId, ...(begun ? { projectId, ...(started.continued ? { continued: true as const } : {}) } : {}) }
+        return { threadId: started.threadId, ...(begun || input.event ? { projectId, ...(started.continued ? { continued: true as const } : {}) } : {}) }
       }
     }
     // A GitHub event runs a project's task only while it runs threads.

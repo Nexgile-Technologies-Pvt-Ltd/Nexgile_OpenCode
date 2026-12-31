@@ -11,6 +11,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build, type Plugin, type Rolldown } from 'vite'
+import type { TranslatedLanguage } from '@nexgile/shared/i18n/app-languages'
+import { problemsOf } from '@nexgile/shared/i18n/translation-check'
 import type { WorkerWords } from '../src/push/worker'
 
 /** Node (the Vite config) and Bun (tests) both have `import.meta.url`; only Bun has `import.meta.dir`. */
@@ -28,20 +30,26 @@ const WORDS: Record<Exclude<keyof WorkerWords, 'lang'>, string> = {
   offlineAgain: 'web.push.offline.again',
 }
 
-/** The worker's words in every language, English first: the one for a language that the app does not have. */
+/** The worker's words in every language that has all of them and has them right, English first: the one for everybody else. */
 export function workerWords(folder = LOCALES): WorkerWords[] {
+  const files = new Map<string, Record<string, string>>()
+  const read = (lang: string) => {
+    const there = files.get(lang) ?? (JSON.parse(readFileSync(join(folder, `${lang}.json`), 'utf8')) as Record<string, string>)
+    files.set(lang, there)
+    return there
+  }
   return readdirSync(folder)
     .filter((name) => name.endsWith('.json'))
     .map((name) => name.slice(0, -'.json'.length))
     .toSorted((a, b) => Number(b === 'en') - Number(a === 'en') || (a < b ? -1 : 1))
-    .map((lang) => {
-      const all = JSON.parse(readFileSync(join(folder, `${lang}.json`), 'utf8')) as Record<string, string>
+    .flatMap((lang) => {
+      const all = read(lang)
       const words = Object.entries(WORDS).map(([name, key]) => {
-        const text = all[key]
-        if (!text) throw new Error(`${lang}.json has no ${key}, which the service worker says (build/service-worker.ts)`)
+        const text = lang === 'en' || problemsOf({ key, english: read('en')[key] ?? '', text: all[key], language: lang as TranslatedLanguage }).length === 0 ? all[key] : undefined
+        if (!text && lang === 'en') throw new Error(`${lang}.json has no ${key}, which the service worker says (build/service-worker.ts)`)
         return [name, text]
       })
-      return { lang, ...Object.fromEntries(words) } as WorkerWords
+      return words.every(([, text]) => text) ? [{ lang, ...Object.fromEntries(words) } as WorkerWords] : []
     })
 }
 

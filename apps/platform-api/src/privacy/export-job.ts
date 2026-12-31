@@ -323,7 +323,7 @@ async function workspacesPart(ctx: ExportPartContext): Promise<void> {
     async (tx) => ({
       workspaces: await tx.named('privacy.export_workspaces')<WorkspaceFacts>`
         select id, name, kind, owner_user_id, spec_project_id, resource_class, idle_stop_minutes, time_zone, desired_state, created_at, last_active_at, own_machine_id, own_machine_pool_id
-        from workspaces where org_id = ${tx.orgId} and deleted_at is null and kind not in ('environment_build', 'thread', 'search_agent')
+        from workspaces where org_id = ${tx.orgId} and deleted_at is null and kind not in ('environment_build', 'thread', 'search_agent', 'code_index')
         order by created_at, id`,
       repos: await tx.named('privacy.export_workspace_repos')<{ workspace_id: string; repository_id: string; position: number; full_name: string; provider: string; html_url: string | null }>`
         select wr.workspace_id, wr.repository_id, wr.position, r.full_name, r.provider, r.html_url
@@ -476,8 +476,8 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
     ctx.userId,
     async (tx: Tx) => ({
       user: (
-        await tx.named('privacy.export_profile')<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null; work_area: string | null; accepts_at_once: boolean; quiet_use_sign: boolean; created_at: Date; last_sign_in_at: Date | null }>`
-          select id, primary_email, email_verified, display_name, work_area, accepts_at_once, quiet_use_sign, created_at, last_sign_in_at from users where id = ${ctx.userId}`
+        await tx.named('privacy.export_profile')<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null; work_area: string | null; accepts_at_once: boolean; quiet_use_sign: boolean; language: string | null; browser_language: string | null; created_at: Date; last_sign_in_at: Date | null }>`
+          select id, primary_email, email_verified, display_name, work_area, accepts_at_once, quiet_use_sign, language, browser_language, created_at, last_sign_in_at from users where id = ${ctx.userId}`
       )[0],
       identities: await tx.named('privacy.export_identities')<{ id: string; provider: string; subject: string; email: string | null; created_at: Date }>`
         select id, provider, subject, email, created_at from user_identities where user_id = ${ctx.userId} order by created_at, id`,
@@ -527,6 +527,8 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
     workArea: user.work_area,
     acceptsAtOnce: user.accepts_at_once,
     quietUseSign: user.quiet_use_sign,
+    language: user.language,
+    browserLanguage: user.browser_language,
     createdAt: iso(user.created_at),
     lastSignInAt: iso(user.last_sign_in_at),
   })

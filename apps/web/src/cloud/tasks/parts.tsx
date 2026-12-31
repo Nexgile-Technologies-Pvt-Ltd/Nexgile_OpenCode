@@ -1,5 +1,5 @@
 /** Small parts that the address of a task and the list of what came in share (AUT-1). They stand in the shared app's page, so they are made of its parts. */
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -68,6 +68,7 @@ export interface FormDialogProps {
   description?: string
   saveLabel: string
   busyLabel: string
+  cancelLabel?: string
   busy: boolean
   /** What is chosen cannot be saved yet. */
   cannotSave?: boolean
@@ -75,19 +76,39 @@ export interface FormDialogProps {
   problem: AgentsProblem | null
   onSave(): void
   onClose(): void
+  /** Another button, before Cancel. */
+  more?: ReactNode
+  /** A selector: what has the focus when it opens, in place of its first field. */
+  focusOn?: string
   children?: ReactNode
 }
 
 /** A dialog with one thing to save: Enter saves, Escape and Cancel close it, and neither does while it is being saved. */
-export function FormDialog({ name, title, description, saveLabel, busyLabel, busy, cannotSave = false, danger = false, problem, onSave, onClose, children }: FormDialogProps) {
+export function FormDialog({ name, title, description, saveLabel, busyLabel, cancelLabel, busy, cannotSave = false, danger = false, problem, onSave, onClose, more, focusOn, children }: FormDialogProps) {
   const { t } = useTranslation()
   const close = () => {
     if (!busy) onClose()
   }
   useRegisterModal(true, close)
+  const end = useRef<HTMLDivElement>(null)
+  // a long form is scrolled: what went wrong stands at its end, and has to be seen
+  useEffect(() => {
+    if (problem) end.current?.scrollIntoView({ block: 'nearest' })
+  }, [problem])
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent scrollBody className="max-h-[85vh] sm:max-w-xl" data-task-dialog={name} {...(description ? {} : { 'aria-describedby': undefined })}>
+      <DialogContent
+        scrollBody
+        className="max-h-[85vh] sm:max-w-xl"
+        data-task-dialog={name}
+        onOpenAutoFocus={(event) => {
+          const at = focusOn ? (event.target as HTMLElement).querySelector<HTMLElement>(focusOn) : null
+          if (!at) return
+          event.preventDefault()
+          at.focus()
+        }}
+        {...(description ? {} : { 'aria-describedby': undefined })}
+      >
         <form
           className="contents"
           onSubmit={(event) => {
@@ -101,10 +122,11 @@ export function FormDialog({ name, title, description, saveLabel, busyLabel, bus
           </DialogHeader>
           <DialogBody>
             {children}
-            <Problem problem={problem} />
+            <div ref={end} className="scroll-my-4 empty:hidden"><Problem problem={problem} /></div>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="ghost" disabled={busy} onClick={close}>{t('common.cancel')}</Button>
+            {more && <div className="mr-auto">{more}</div>}
+            <Button type="button" variant="ghost" disabled={busy} onClick={close}>{cancelLabel ?? t('common.cancel')}</Button>
             <Button type="submit" variant={danger ? 'danger-solid' : 'primary'} disabled={busy || cannotSave} aria-busy={busy || undefined}>{busy ? busyLabel : saveLabel}</Button>
           </DialogFooter>
         </form>

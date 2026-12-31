@@ -343,6 +343,7 @@ function messageToActivity(message: Message, existingActivities: ActivityItem[] 
     intent: message.toolIntent,
     displayName: message.toolDisplayName,  // LLM-generated human-friendly name
     ...(message.toolDiffStats ? { diffStats: message.toolDiffStats } : {}),
+    ...(message.underRules ? { underRules: message.underRules } : {}),
     ...(message.artifact ? { artifact: message.artifact } : {}),
     toolDisplayMeta: message.toolDisplayMeta,  // Embedded metadata with base64 icon for viewer
     timestamp: message.timestamp,

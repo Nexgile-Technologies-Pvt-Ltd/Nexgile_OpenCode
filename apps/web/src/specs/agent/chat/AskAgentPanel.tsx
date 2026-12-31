@@ -311,7 +311,7 @@ function BoxChips({ state, locale, onRemoveReference, onRemoveFile }: { state: C
   const { t } = useTranslation()
   if (state.references.length === 0 && state.files.length === 0) return null
   return (
-    <ul className="flex min-w-0 flex-wrap gap-1.5" aria-label={t('specs.agent.chat.refs.list')} data-chat-chips="">
+    <ul className="chat-chips flex min-w-0 flex-wrap gap-1.5" aria-label={t('specs.agent.chat.refs.list')} data-chat-chips="">
       {state.references.map((r) => (
         <li
           key={r.key}
@@ -547,7 +547,8 @@ function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, 
 
 /**
  * WI-2: the changes of a planning proposal, one row per item: its key (a link to it) and title, what happens to it (the
- * phase it goes in, out of its phase, canceled, or merged into the item kept) and the agent's reason.
+ * phase it goes in, out of its phase, canceled, or merged into the item kept) and the agent's reason. WLK-6: lines for its Done when
+ * stand below, each as it will be written, so that a person reads them before they press.
  */
 function ProposedItemChanges({ proposal, place, onFollow }: { proposal: Extract<AgentChatProposal, { kind: 'work_item_changes' }>; place: ChatPlace | null; onFollow?(): void }) {
   const { t } = useTranslation()
@@ -568,7 +569,17 @@ function ProposedItemChanges({ proposal, place, onFollow }: { proposal: Extract<
           <span className={c.cancel ? 'font-medium text-destructive' : 'font-medium'} data-proposal-change-what="">
             {itemChangeLine(c, t)}
           </span>
-          <br />
+          {c.addDoneWhen ? (
+            <ul className="my-1 flex min-w-0 list-disc flex-col gap-0.5 pl-5" data-proposal-change-lines="">
+              {c.addDoneWhen.map((line, i) => (
+                <li key={i} className="break-words">
+                  {line}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <br />
+          )}
           <span className="text-foreground/70" data-proposal-change-reason="">
             {c.reason}
           </span>
@@ -1672,6 +1683,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
                   <ChatModelChoice
                     offer={props.models}
                     work={work}
+                    isTyped={state.draft.trim() !== ''}
                     disabled={state.busy || state.opening || props.models.changing}
                     onChoose={props.onChooseModel}
                   />

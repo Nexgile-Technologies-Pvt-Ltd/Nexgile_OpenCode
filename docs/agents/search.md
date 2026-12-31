@@ -168,6 +168,8 @@ On a machine in the cloud with four virtual processors (Intel Xeon, 2.1 GHz), 16
 
 No question was worse off with `both` than with words. Of 20 questions that the documents do not answer, 15 found nothing by meaning.
 
+**And in another store?** The same 60 questions, with the vectors in each [vector store of your company](knowledge-bases.md): 58 in every one in which the Runtime keeps the index. In an index that a company fills itself, where the store looks for the words in its own way, 55 or 56. Vertex AI RAG Engine and Neptune Database compare no vectors of ours in an index that a company fills. What these two find by themselves is not measured, because the made-up services know only words. All stores but the databases in PostgreSQL were made-up services here (`own-index-everywhere.integration.ts`). In 10,292 tries, nobody found a part that was not for them.
+
 **What do the settings of a knowledge base change?** The same 60 questions, and 20 that no document answers:
 
 | Settings | Right part among the first five | Right part first | Nothing found for the 20 |
@@ -235,6 +237,22 @@ TEST_DATABASE_URL=postgres://… bun test ./packages/agent-runtime/src/knowledge
 TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts [--parts 100000] [--without-pgvector]
 TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts --read docs --pages 1000
 ```
+
+### Newer documents first
+
+[Newer documents count more](knowledge-bases.md#newer-documents-count-more) in a base that says so. 40 pairs of an old and a new text about the same thing, five to ten years apart, and a question to each (`scripts/knowledge-search-eval/newest.json`). How often is the new one the first part that is found? And for how many of the 60 questions above does the right part stand lower than before, when their documents have made-up days of the last ten years that say nothing about what is right?
+
+| Setting | The new one stands first, of 40 | Of 60 other questions are worse off |
+| --- | --- | --- |
+| Not at all | 1 | 0 |
+| `a_little` (730 days, never below 0.9) | 11 | **0** |
+| 90 days, never below 0.3 | 13 | 3 |
+| 400 days, never below 0.3 | 30 | 16 |
+| `much` (730 days, never below 0.3) | **38 (95 %)** | 22 |
+
+A short time is no stronger setting: after 90 days, a text of one year and one of three have both reached the floor, and nothing tells them apart but the last look at two that fit alike.
+
+**What it costs.** In 100,000 parts of 1,000 documents a search took 85 to 89 ms in the middle without the age and 86 to 90 ms with it: between 1.3 and 1.6 ms more. `apps/agent-runtime/scripts/measure-search.ts` measures it too, and fails at 5 ms.
 
 ### Several bases as one
 

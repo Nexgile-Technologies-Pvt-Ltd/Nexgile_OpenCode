@@ -269,6 +269,17 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
     }
   }
 
+  /** `POST …/decline?version=`: refused when somebody changed the pull request since its version was read. */
+  async closePullRequest(_repo: RepoRef, number: number): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      const { version } = objectOf(this.ok('pull_requests.get', await this.send('pull_requests.get', `/pull-requests/${number}`, { scope: READ })))
+      const res = await this.send('pull_requests.decline', `/pull-requests/${number}/decline?version=${Number(version)}`, { method: 'POST', json: {}, scope: WRITE })
+      if (res.status === 409 && attempt < CHANGE_TRIES) continue
+      this.ok('pull_requests.decline', res)
+      return
+    }
+  }
+
   async pullRequest(number: number): Promise<BitbucketPullRequest | null> {
     const found = await this.requestOf(number)
     if (!found) return null

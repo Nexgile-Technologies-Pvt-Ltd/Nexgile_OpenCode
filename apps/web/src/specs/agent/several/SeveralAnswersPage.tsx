@@ -27,7 +27,7 @@ import { openSheet, useSheet, type SheetRef } from '../../components/sheet-addre
 import { SideSheet } from '../../components/SideSheet'
 import { SPECS_PANEL } from '../../components/specs-styles'
 import { useSearchAndAgent } from '../../components/useSearchAndAgent'
-import { WithProject } from '../../pages/ProjectHomePage'
+import { WithProject } from '../../pages/WithProject'
 import { askPath, severalAnswersPath } from '../../paths'
 import { useMayAsk } from '../may-ask'
 import { costWords, type AgentProblem } from '../model'

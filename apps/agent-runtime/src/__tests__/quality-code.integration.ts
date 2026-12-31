@@ -118,9 +118,9 @@ test('the page says what it has: the program, its values in the file, those of t
     expect.objectContaining({ id: 'judge:long', title: 'Says enough', values: { least: 60 }, program: program_, severity: { critical: 1 }, ofPackage: { high: 1 } }),
   ])
   const choice = async () => (await get('/quality/choices', people.ada)).agents[0].judges.find((one: { id: string }) => one.id === 'judge:long')
-  expect(await choice()).toMatchObject({ role: null, costUsd: 0, program: program_, hasNoBox: false })
+  expect(await choice()).toMatchObject({ role: null, costUsd: 0, program: program_, hasNoBox: false, whyNoBox: null })
   await program.runtime.code.turn('finance', false, 'Nobody has read it', { kind: 'person', id: 'test' })
-  expect(await choice()).toMatchObject({ hasNoBox: true })
+  expect(await choice()).toMatchObject({ hasNoBox: true, whyNoBox: 'not_allowed' })
 })
 
 test('the box is away at night: the runs wait, the page says why, nobody counts them as bad, and they are judged when it is back, once each', async () => {
@@ -180,6 +180,22 @@ test('a round over chosen runs: other values than those of every day, nothing of
     [[1, 'answer: “you rude one.” has a word that is never written']],
   ])
   expect(await agent()).toMatchObject({ average: null, judged: 0 })
+})
+
+test('a judge that came with the newest release looks at the runs of older ones too: of one that did not have it, and of one that had another program under its name', async () => {
+  await begin({ quality: setting({ judge: 'polite' }), release: letterFiles() })
+  const [before] = await answered(program, people.olga, [SHORT])
+  await lettersIn(program, files('def judge(seen, least=1, never=()):\n    return {"mark": 3, "reason": "The program of before"}\n'))
+  const [other] = await answered(program, people.olga, [SHORT])
+  await lettersIn(program, files())
+  const [now] = await answered(program, people.olga, [SHORT])
+  const runs = [before!, other!, now!]
+  const { id } = await send('POST', '/quality/rounds', { runs, judges: [{ package: 'letters', judge: 'long' }] }, 201)
+  let found: any
+  await until('the end of the round', async () => (found = await get(`/quality/rounds/${id}`)).round.state !== 'working')
+  expect(found.round).toMatchObject({ state: 'done', judged: 3, noResult: 0, judges: [{ judged: 3, notFor: 0 }] })
+  const listed = (await get(`/quality/rounds/${id}/runs`)).runs as Array<{ run: string; judges: Array<{ result: number; reason: string }> }>
+  expect(runs.map((run) => listed.find((one) => one.run === run)!.judges.map(({ result, reason }) => [result, reason]))).toEqual(runs.map(() => [[5, '19 letters, and 10 are wanted']]))
 })
 
 test('a round is refused where there is no box, and nothing of it is there', async () => {

@@ -15,10 +15,11 @@
  * `git@host:group/project.git` or `ssh://git@host/…`) or a merge request's address (`…/project/-/merge_requests/12`);
  * `azureRepositoryOf` and `bitbucketRepositoryOf` a repository of those hosts from its clone URL or a pull request's address.
  */
-import type { CommandRunner, PrAddress, PrToCreate, PullRequestBy, TemplateFor, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import type { CodeToCheck, CommandRunner, PrAddress, PrToCreate, PullRequestBy, TemplateFor, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
 import type { ThreadPr } from '@nexgile/shared/threads/types'
 import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
 import { BITBUCKET_CLOUD_HOST, bitbucketAddressOf } from '@nexgile/shared/threads/bitbucket'
+import type { CheckAt } from '@nexgile/shared/threads/check-at'
 import type { HostJob, JobLog, LogLines, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
 import type { PrTemplate } from '@nexgile/shared/threads/pr-template'
 import type { BaseFailures } from '@nexgile/shared/threads/pr-watch'
@@ -167,6 +168,8 @@ export interface RunnerThreadGitHostOptions {
   run: CommandRunner
   /** PRQ-6: opens a pull request in the name of who asked, at the repository of a clone address; null: as without this. */
   openAsPerson?: (by: PullRequestBy, cloneUrl: string, pull: { title: string; body: string; head: string; base: string; draft: boolean }) => Promise<{ number: number; url: string } | null>
+  /** SCN-7: compares the new lines of a change with public code. */
+  codeCheck?: ThreadGitHost['codeCheck']
 }
 
 type Kind = 'github' | 'gitlab' | 'azure_devops' | 'bitbucket' | 'copy' | 'other'
@@ -222,6 +225,9 @@ export class RunnerThreadGitHost implements ThreadGitHost {
     if (!opened) return host.prCreate(cwd, options)
     return (await host.prForBranch(cwd, head)) ?? { number: opened.number, url: opened.url, repo: '', title, state: 'open', checks: 'none', review: 'none', at: new Date().toISOString() }
   }
+  async codeCheck(cwd: string, change: CodeToCheck) {
+    return this.o.codeCheck?.(cwd, change)
+  }
   async branchOnRemote(cwd: string, branch: string) {
     const kind = await this.kindAt(cwd)
     return kind === 'copy' ? false : this.hostOf(kind).branchOnRemote(cwd, branch)
@@ -257,6 +263,11 @@ export class RunnerThreadGitHost implements ThreadGitHost {
     const host = this.of(pr)
     if (!host.prJobLog) throw new HostRequestError(NOT_AVAILABLE_MESSAGE)
     return host.prJobLog(cwd, pr, job, lines)
+  }
+  async checkAt(cwd: string, sha: string, name: string, branch?: string): Promise<CheckAt> {
+    const host = await this.at(cwd)
+    if (!host.checkAt) throw new HostRequestError(NOT_AVAILABLE_MESSAGE)
+    return host.checkAt(cwd, sha, name, branch)
   }
   async prTemplate(cwd: string, change: TemplateFor): Promise<PrTemplate | undefined> {
     const kind = await this.kindAt(cwd)

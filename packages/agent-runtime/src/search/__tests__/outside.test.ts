@@ -203,6 +203,16 @@ describe('what leaves the Runtime', () => {
     expect(await failure(hidden.ask('refund', { where: [{ field: 'region', is: 'equals', values: ['Ann Miller'], orEmpty: false }] }))).toMatchObject({ code: 'kept' })
     expect([...refused.asked, ...hidden.asked]).toEqual([])
   })
+  test('a question about a case whose class may not go there asks nobody, neither the index nor a model (GRD-3)', async () => {
+    const asked: string[] = []
+    const { ask, asked: ofIndex } = world({ ...OPEN, parts_: { whyNotTo: (areaId, connection) => { asked.push(`${areaId} ${connection}`); return Promise.resolve('It has the class PROTECTED.') }, mayLeave: () => Promise.reject(new Error('it was asked')) } })
+    const before = ofIndex.length
+    expect(await failure(ask('refund'))).toMatchObject({ code: 'kept', mayPass: false, message: 'It has the class PROTECTED. Nothing was searched.' })
+    expect([ofIndex.length, new Set(asked).size]).toEqual([before, 1])
+    const open = world({ ...OPEN, parts_: { whyNotTo: () => Promise.resolve(null) } })
+    expect((await open.ask('refund')).parts.length).toBeGreaterThan(0)
+  })
+
   test('when nobody can look at it, it does not leave either', async () => {
     const { ask, asked } = world({ ...OPEN, parts_: { mayLeave: () => Promise.reject(new VectorProblem('away', 'The check does not answer.')) } })
     expect(await failure(ask('refund'))).toMatchObject({ code: 'check_away', mayPass: true, message: 'The check does not answer. So the question does not leave the Runtime, and nothing was searched.' })
@@ -326,6 +336,13 @@ describe('a store with an order of its own', () => {
     expect(names(got)[0]).toBe('refund')
     expect(got.parts[0]).toMatchObject({ by: 'both', inWords: 3 })
   })
+  test('what it found without the words of the question does not come before what the vectors found', async () => {
+    const small = Array.from({ length: 3 }, (_, n) => part(`small-${n}`, `How do I get there, and to the other house number ${n}?`))
+    const parts = [...small, part('refund', 'You get a refund within ten days.'), part('back', 'A reimbursement is on your card after a week.')]
+    const got = await world({ ...OPEN, parts, order: ['small-0', 'small-1', 'small-2', 'refund'] }).ask('Where do I find my money, when I get it back?')
+    expect(names(got)).toEqual(['refund', 'back', 'small-0', 'small-1', 'small-2'])
+    expect(got.parts.map(({ by }) => by)).toEqual(['both', 'meaning', 'words', 'words', 'words'])
+  })
   test('only the hidden text of a question goes there, and nobody gets what is for somebody else', async () => {
     const { ask, asked } = world({ order: ['refund-staff', 'refund'], fields: { ...WITHOUT_VECTORS, rights: 'groups' }, parts_: { mayLeave: (_, value) => Promise.resolve({ ...(value as object), question: 'refund for [hidden]' } as Json), readers: { groups: () => Promise.resolve(['staff']), email: () => Promise.resolve(null), known: () => Promise.resolve(0) } } })
     expect(names(await ask('refund for Ann Example'))).toEqual(['refund'])
@@ -387,6 +404,41 @@ describe('the settings of a base', () => {
     const away = await world({ ...OPEN, sorter: sorter(() => Promise.reject(new VectorProblem('away', 'away'))) }).ask('refund desk', { how: { ...HOW, sort: true } })
     expect(away).toMatchObject({ sortedBy: null, notSorted: 'away' })
     expect(names(away)[0]).toBe('refund-staff')
+  })
+  describe('newer documents count more (KNW-9): no store weighs a day, so it is done here', () => {
+    const age = { days: 90, floor: 0.3, day: 'changed' as const, field: null, today: '2026-12-31', timeZone: 'Europe/Berlin' }
+    const prices = [part('old', 'The price of a lamp is 40 euros.', { changed: '2024-01-10' }), part('new', 'The price of a lamp is now 45 euros.', { changed: '2026-12-12' }), part('none', 'A lamp has a price.', { changed: null })]
+    const lamp = 'price of a lamp'
+    test('by the field that the settings of the index name as its date, with the numbers that explain the order', async () => {
+      const its = world({ ...OPEN, parts: prices })
+      const before = await its.ask(lamp, { by: 'words', how: HOW })
+      const got = await its.ask(lamp, { by: 'words', how: { ...HOW, age } })
+      expect(names(got)).toEqual(['new', 'none', 'old'])
+      expect(got.parts.map(({ aged }) => aged!.day)).toEqual(['2026-12-12', null, '2024-01-10'])
+      expect(got.parts.map(({ aged }) => Number(aged!.weight.toFixed(3)))).toEqual([Number((0.5 ** (19 / 90)).toFixed(3)), 0.65, 0.3])
+      for (const { score, aged } of got.parts) expect(score).toBeCloseTo(aged!.fits * aged!.weight, 10)
+      expect(before.parts.every((one) => !('aged' in one))).toBe(true)
+      // with more to choose from, and one question to the store as before
+      expect(its.asked.filter(({ what }) => what === 'words').map(({ most }) => most)).toEqual([50, 150])
+    })
+    test('by a field of the index, which comes back with the parts, and one that is still to come is not new', async () => {
+      const parts = [part('now', 'The price of a lamp is 40 euros.', { valid_from: '2026-11-01' }), part('soon', 'The price of a lamp will be 45 euros.', { valid_from: '2027-02-01' }), part('stamp', 'The price of a lamp was 30 euros.', { valid_from: 1_577_836_800 })]
+      const its = world({ ...OPEN, parts, also: { valid_from: 'day' } })
+      const got = await its.ask(lamp, { by: 'words', how: { ...HOW, age: { ...age, day: 'field', field: 'valid_from' } } })
+      expect(got.parts.map(({ of, aged }) => [of.name, aged!.day, aged!.weight >= 0.5])).toEqual([['now', '2026-11-01', true], ['stamp', '2020-01-01', false], ['soon', '2027-02-01', false]])
+    })
+    test('a field that the index does not have, and the day on which a document was made: nothing is new or old, and the order stays', async () => {
+      for (const which of [{ day: 'field' as const, field: 'valid_from' }, { day: 'made' as const, field: null }]) {
+        const [before, got] = [await world({ ...OPEN, parts: prices }).ask(lamp, { by: 'words', how: HOW }), await world({ ...OPEN, parts: prices }).ask(lamp, { by: 'words', how: { ...HOW, age: { ...age, ...which } } })]
+        expect(names(got)).toEqual(names(before))
+        expect(got.parts.map(({ aged }) => [aged!.day, aged!.weight])).toEqual(got.parts.map(() => [null, 0.65]))
+      }
+    })
+    test('of the same text in two documents, the newer one says how old it is, and stands for both', async () => {
+      const text = 'The price of a lamp is 40 euros.'
+      const got = await world({ ...OPEN, parts: [part('a', text, { changed: '2020-01-01' }), part('b', text, { changed: '2026-12-31' })] }).ask(lamp, { by: 'words', how: { ...HOW, age } })
+      expect(got.parts.map(({ of, alsoIn, aged }) => [of.name, alsoIn.map(({ name }) => name), aged!.weight])).toEqual([['b', ['a'], 1]])
+    })
   })
   test('a draft of an answer is compared with the question together', async () => {
     const { ask, models } = world(OPEN)

@@ -30,19 +30,22 @@ export function setRulesOfSessions(rules: RulesOfSession | null, ofWork: RulesOf
 
 /** What is asked about now by code that names no chat itself. */
 let now: (() => RulesInForce | null | undefined) | null = null
-function during<T>(rules: typeof now, read: () => T): T {
-  const before = now
-  now = rules
+let chat: string | undefined
+function during<T>(rules: typeof now, read: () => T, of?: string): T {
+  const before = [now, chat] as const
+  ;[now, chat] = [rules, of]
   try {
     return read()
   } finally {
-    now = before
+    ;[now, chat] = before
   }
 }
+/** The chat inside whose `forChat` this is asked, for what else holds for one chat only (`agent/session-limits.ts`). */
+export const chatNow = (): string | undefined => chat
 /** What reads the rules without a chat inside `read` gets those of work that comes from there. Only for what answers at once, not for a promise. */
 export const forWorkFrom = <T>(from: readonly string[], read: () => T): T => during(() => sourceOfWork?.(from), read)
 /** The same for a chat. */
-export const forChat = <T>(sessionId: string | null | undefined, read: () => T): T => during(() => source?.(sessionId || null), read)
+export const forChat = <T>(sessionId: string | null | undefined, read: () => T): T => during(() => source?.(sessionId || null), read, sessionId || undefined)
 
 /** The same for rules that somebody put together, such as those of all the people at one terminal. */
 export const underRules = <T>(rules: HeldRules, read: () => T): T => during(() => ({ rules, saidBy: {} }), read)

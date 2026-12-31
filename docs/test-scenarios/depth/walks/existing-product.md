@@ -73,6 +73,9 @@ pushes another limit for the basket while the run writes, and a budget that is f
 | Someone pushed in the middle | The basket now takes 25 pieces and its test still expects 20. The report asks which one is right |
 | The budget | It ran out twice. The run said the smallest amount with which it goes on, refused less than what was spent, and went on where it stood |
 | Cost and time | 3.11 US dollars and 40 minutes of work, of which 1.59 dollars went to a second agent that looks for what is missing on a page |
+| Counted with `specs:depth count` | 99.7 percent of the criteria have a source, all names are ones that a customer would use, 20 of 20 planted differences found |
+| Cases with a criterion or a question | 63 percent, 77 with those that the page says are not needed. The target is 95. The search for missing cases had not ended on three of the pages when the money was used up, and of many other cases the judge itself says that they cannot come up ("it has no screen", "every visitor may look"), as in #2415 |
+| Sentences without a source | The judge names 20 of 200. Read by hand against the code: 9 only say on which page something else is described, 9 are so in the code or in its history, 1 is not exact (the sum of a return without the voucher, which the criterion two lines below takes off) and 1 is a conclusion that nobody wrote ("the customer places a new order") |
 | Not good | One page describes points for good customers, which no code calls. Its first sentences say so and the report asks whether they are wanted, but an owner would rather have had the question at the tree |
 
 ## A public system that we did not write
@@ -115,3 +118,4 @@ Both runs went as far as the tree, with `deepseek-flash`, and were stopped there
 | A second run in the same organisation stood still for minutes at "One agent now makes one tree", because each step of the first run took the place that got free before the second one looked again | A new job lets those that waited longer go first |
 | Each page of a run over code had a heading Rules with only its line of guidance under it, and the report said "9 pages have a heading with nothing below it" | A page of a run has no heading Rules or Words when nothing stands there, as in a run for a new product |
 | Two of four differences of the public system were none: the note of one service was held against the code of another, and the report said that "the code has no such flag" | What stands beside the code of a service is held against the code of that service only |
+| The page of an old system with 8,420 rules took up to 2.2 seconds to open: the server read all rules with their code twice for one page (found by the tests of the area, not by a walk) | It reads them once, and each step opens in under 1.5 seconds |

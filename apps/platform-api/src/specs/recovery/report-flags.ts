@@ -14,7 +14,7 @@ import { placesOf, type StoredPlace } from '../comment-kinds.ts'
 import type { ProposalFlag, SettledFlag } from '../flags/stored.ts'
 import { keyOf, type StoredFlag } from '../flags/threads.ts'
 import { uuidArray } from '../work-items/rules.ts'
-import type { ReportPage } from './report-pages.ts'
+import type { FlaggedEarlier, ReportPage } from './report-pages.ts'
 import { lineWith, type FlagAt } from './report-waiting.ts'
 import { sameQuote } from './source-store.ts'
 
@@ -133,8 +133,8 @@ type ThreadRow = Omit<FlagRow, 'id' | 'page' | 'files' | 'asked' | 'settled' | '
   askedAt: Date | null
 }
 
-/** The comments with a flag on the pages that are there. Who was asked: whoever was mentioned last, until they said something. */
-async function threads(tx: OrgTx, pages: readonly ReportPage[]): Promise<FlagRow[]> {
+/** The comments with a flag on the pages that are there. Who was asked: whoever was mentioned last, until they said something. `only`: these comments. */
+async function threads(tx: OrgTx, pages: readonly ReportPage[], only?: ReadonlySet<string>): Promise<FlagRow[]> {
   const there = new Map(pages.flatMap((p) => (p.documentId !== null && !p.isGone ? [[p.documentId, p] as const] : [])))
   if (there.size === 0) return []
   const rows = await tx.named('specs.recovery.report_flags')<ThreadRow>`
@@ -153,7 +153,7 @@ async function threads(tx: OrgTx, pages: readonly ReportPage[]): Promise<FlagRow
       ) m on t.status = 'open'
     where t.org_id = ${tx.orgId} and t.document_id = any(${uuidArray([...there.keys()])}::uuid[]) and t.flag is not null and t.kind is not null and not t.members_only
     order by t.created_at, t.id`
-  return rows.map(({ documentId, flag, isOpen, kept, now, why, by, at, askedId, askedAt, ...t }) => ({
+  return rows.filter((r) => !only || only.has(r.threadId)).map(({ documentId, flag, isOpen, kept, now, why, by, at, askedId, askedAt, ...t }) => ({
     ...t,
     id: t.threadId,
     page: there.get(documentId)!,
@@ -172,9 +172,9 @@ async function threads(tx: OrgTx, pages: readonly ReportPage[]): Promise<FlagRow
 const fromOf = (other: StoredPlace | null): FlagLine['from'] =>
   (other?.type === 'file' || other?.type === 'ticket') && other.quote ? (other.type === 'file' ? { fileId: other.fileId, quote: other.quote } : { ticket: other.key, quote: other.quote }) : null
 
-/** Every difference that is flagged on the pages of a run, as this person may read it; `closed`: those that they may not. */
-export async function flagsOfRun(tx: OrgTx, projectId: string, userId: string, pages: readonly ReportPage[]): Promise<{ flags: FlagLine[]; closed: number }> {
-  const found = [...(await threads(tx, pages)), ...(await proposed(tx, pages))]
+/** Every difference that is flagged on the pages of a run, and those that it found on pages of runs before (`earlier`), as this person may read it; `closed`: those that they may not. `without`: comments that a later run raised. */
+export async function flagsOfRun(tx: OrgTx, projectId: string, userId: string, pages: readonly ReportPage[], { earlier, without }: { earlier?: FlaggedEarlier; without?: ReadonlySet<string> } = {}): Promise<{ flags: FlagLine[]; closed: number }> {
+  const found = [...(await threads(tx, pages)).filter((f) => !without?.has(f.id)), ...(earlier ? await threads(tx, earlier.pages, earlier.threads) : []), ...(await proposed(tx, pages))]
   if (found.length === 0) return { flags: [], closed: 0 }
   const places = await placesOf(tx, userId, found.map((f) => ({ id: f.id, projectId, documentId: f.page.documentId ?? '', other: f.other })))
   const groups = new Map<string, FlagRow[]>()

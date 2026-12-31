@@ -33,10 +33,10 @@ from dataclasses import dataclass
 from typing import Literal, TypeAlias, overload
 
 from nexgile_adk._yaml import Json
-from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, maybe_duration, maybe_expression, value_with, written
+from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, maybe_duration, maybe_expression, share, value_with, written
 
 __all__ = [
-    "ActionCall", "AnyAnswer", "AnyCall", "Comparison", "Fits", "ReadAnswer", "ReadCall", "Record", "Soap", "Where", "app", "as_csv", "as_file", "as_json", "as_text", "as_xml",
+    "ActionCall", "Age", "AnyAnswer", "AnyCall", "Comparison", "Fits", "ReadAnswer", "ReadCall", "Record", "Soap", "Where", "age", "app", "as_csv", "as_file", "as_json", "as_text", "as_xml",
     "ask_facts", "ask_web", "browse", "create", "facts", "fetch", "files", "fits", "function", "git", "git_read", "http", "make_folder", "page", "prompt", "put", "query", "record", "remove_file", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
 ]  # fmt: skip
 
@@ -395,12 +395,49 @@ def fits(
     return Fits(written(field=field, is_=is_, value=fixed, case=case, today=today or None, or_empty=or_empty or None))
 
 
+@dataclass(frozen=True, slots=True)
+class Age:
+    """How much newer documents of a knowledge base count more in one search, from :func:`age`."""
+
+    value: Mapping[str, Json]
+
+
+@overload
+def age(counts: Literal["not_at_all"]) -> Age: ...
+@overload
+def age(counts: Literal["a_little", "much"], *, day: Literal["changed", "made"] | None = None, field: str | None = None) -> Age: ...
+@overload
+def age(
+    *, half_after_days: int, never_below: float | None = None, day: Literal["changed", "made"] | None = None, field: str | None = None
+) -> Age: ...
+def age(
+    counts: Literal["not_at_all", "a_little", "much"] | None = None,
+    *,
+    half_after_days: int | None = None,
+    never_below: float | None = None,
+    day: Literal["changed", "made"] | None = None,
+    field: str | None = None,
+) -> Age:
+    """Newer documents count more: ``call.age("a_little")``, or ``call.age(half_after_days=90, field="valid from")``.
+
+    With ``"a_little"``, of two parts that fit alike the one of the newer document comes first. With ``"much"``, a document counts half as much
+    after two years, but never less than 0.3. ``half_after_days`` says another number of days, for what is old sooner. However old a document
+    is, it counts at least ``never_below``, 0.3 when nothing is written. ``"not_at_all"`` holds also when the settings of the knowledge base say something else.
+
+    ``day`` says whether the day counts on which the document was changed or made, and ``field`` names a field of the documents that holds a day.
+    Without both, the settings of the knowledge base say it.
+    """
+    lowest = None if never_below is None else share(never_below, "never_below")
+    return Age(written(counts=counts, half_after_days=half_after_days, never_below=lowest, day=day, field=field))
+
+
 def search(
     text: str | Callable[[Requested], Value],
     *,
     limit: int | None = None,
     by: Literal["words", "meaning", "both"] | None = None,
     where: Sequence[Fits] | None = None,
+    age: Age | None = None,
     finds: Literal["pages", "news", "pictures", "videos"] | None = None,
     since: str | Callable[[Requested], Value] | None = None,
     until: str | Callable[[Requested], Value] | None = None,
@@ -414,14 +451,25 @@ def search(
     what stands high in one of the two comes first.
 
     For a knowledge base of the area, ``where`` searches only in the documents for which all of these are true, each from :func:`fits`.
-    ``by`` and ``limit`` can be left out there: then the settings of the knowledge base say them.
+    ``age`` says how much newer documents count more, from :func:`age`. It, ``by`` and ``limit`` can be left out there: then the settings of the
+    knowledge base say them.
 
     The others are only for the web. ``finds`` says what is looked for, ``"pages"`` when nothing is written; not every search finds the others.
     ``since`` is ``"day"``, ``"week"``, ``"month"``, ``"year"`` or a day such as ``"2027-01-31"``, and ``until`` the last day that counts beside a first
     one. ``country`` and ``language`` are two letters each, such as ``"DE"`` and ``"de"``.
     """
     only = None if where is None else [condition.value for condition in where]
-    return ReadCall(written(search=value_with(text, Requested()), by=by, where=only, limit=limit, finds=finds, **_of_the_web(since, until, country, language)))
+    return ReadCall(
+        written(
+            search=value_with(text, Requested()),
+            by=by,
+            where=only,
+            age=None if age is None else age.value,
+            limit=limit,
+            finds=finds,
+            **_of_the_web(since, until, country, language),
+        )
+    )
 
 
 def _of_the_web(*said: str | Callable[[Requested], Value] | None) -> dict[str, Json]:

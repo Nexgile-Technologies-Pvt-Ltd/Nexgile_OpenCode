@@ -19,9 +19,9 @@ import { Id, Page, Timestamp } from './common.ts'
  * The kinds of work that cost money, each with its own name in a budget and in a report:
  * - `chat`: a chat of a person, with or without a workspace; `thread`: a thread of a workstream; `automation`: what a schedule or an automation starts;
  * - `cloud_run`: a run in the cloud of a work item; `review`: a review of a pull request; `scan`: a scan of code for faults;
- * - `specs`: the agents of Specs; `studio`: Studio; `transcription`: speech that a paid model writes down; `other`: what has no name yet.
+ * - `specs`: the agents of Specs; `studio`: Studio; `transcription`: speech that a paid model writes down; `typing`: suggestions in the code editor; `other`: what has no name yet.
  */
-export const SPEND_WORKS = ['chat', 'thread', 'automation', 'cloud_run', 'review', 'scan', 'specs', 'studio', 'transcription', 'other'] as const
+export const SPEND_WORKS = ['chat', 'thread', 'automation', 'cloud_run', 'review', 'scan', 'specs', 'studio', 'transcription', 'typing', 'other'] as const
 export type SpendWork = (typeof SPEND_WORKS)[number]
 export const SpendWork = z.enum(SPEND_WORKS)
 

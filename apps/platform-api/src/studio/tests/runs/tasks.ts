@@ -6,6 +6,7 @@ import { checkPackage } from '@nexgile/agent-spec/check'
 import { idFrom } from '@nexgile/agent-spec/edit'
 import { bytesOfWords, valueOfFile, writeFile } from '@nexgile/agent-spec/files'
 import { asTable, choicesOfRun, type EndOfRun, endOfRun, fieldPlaces, inJsonLines, inputToShow, isAsItCame, readSaved, type SavedCase, testedOf, unpacked, withRight } from '@nexgile/agent-spec/make-tests'
+import { canJudge } from '@nexgile/agent-spec/places'
 import { type AgentPackage, filePath, type PackageTest, partOfPath, TestSchema } from '@nexgile/agent-spec/schema'
 import { STUDIO_TEST_SETS_LIMITS as L, type StudioRunChoices, type StudioSavedLooked, type StudioSetTests } from '@nexgile/platform-client'
 import { findInText } from '@nexgile/shared/personal-data'
@@ -111,9 +112,19 @@ function problemNow(pkg: AgentPackage, test: PackageTest): string | null {
 
 /** The test of a decided run, which expects what is right. */
 export const testOfRun = ({ test, right }: RunOfSet): PackageTest => withRight(test as unknown as PackageTest, (right ?? endOfRun(test as unknown as PackageTest)) as EndOfRun)
+/**
+ * The same test for the newest version. The Runtime wrote into it where the judges of every test look. A judge that is not there any more, or judges
+ * only tests that name it, is asked no longer, and one that finds this place no more looks at the end of the workflow, as in every other test.
+ */
+function inVersion(pkg: AgentPackage, test: PackageTest): PackageTest {
+  const { judges, ...expect } = test.expect
+  if (!judges) return test
+  const known = judges.filter(({ judge, of }) => judge !== undefined && Object.hasOwn(pkg.judges, judge) && pkg.judges[judge]!.for === 'every_test' && canJudge(of, test, pkg))
+  return known.length === judges.length ? test : { ...test, expect: { ...expect, ...(known.length > 0 && { judges: known }) } }
+}
 /** The decided runs that the newest version can run, each with a name of its own among the tests of a release. */
 export const testsOfRuns = (pkg: AgentPackage, cases: readonly RunOfSet[]): PackageTest[] =>
-  cases.flatMap((one) => (Object.hasOwn(pkg.workflows, String(one.test.workflow)) ? [{ ...testOfRun(one), id: `row-${one.id}` }] : []))
+  cases.flatMap((one) => (Object.hasOwn(pkg.workflows, String(one.test.workflow)) ? [{ ...inVersion(pkg, testOfRun(one)), id: `row-${one.id}` }] : []))
 
 function runs(pkg: AgentPackage, cases: readonly RunOfSet[]): { choices: StudioRunChoices[]; problems: Record<string, string> } {
   const workflows = [...new Set(cases.map(({ test }) => String(test.workflow)))]
@@ -135,7 +146,7 @@ function runFiles(files: Texts, pkg: AgentPackage, cases: readonly RunOfSet[]): 
   const taken = new Set(files.flatMap(([path]) => (path.startsWith('tests/') ? [partOfPath(path)?.id ?? ''] : [])))
   const [made, problems]: [RunFile[], Array<{ caseId: string; message: string }>] = [[], []]
   for (const one of cases) {
-    const test = testOfRun(one)
+    const test = inVersion(pkg, testOfRun(one))
     const problem = problemNow(pkg, test)
     if (problem !== null) problems.push({ caseId: one.id, message: problem })
     const id = taken.has(test.id) ? idFrom(test.id, 'case', taken) : test.id

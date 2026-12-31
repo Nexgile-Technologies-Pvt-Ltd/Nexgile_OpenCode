@@ -66,6 +66,10 @@ export interface ThereWorld extends BasesWorld {
   finds(who: Asker, question: string): Promise<string[]>
   /** The titles of the documents that somebody sees in the list of the base. */
   sees(who: Asker): Promise<string[]>
+  /** The day on which each document of the base was made and the one of its last change, as the systems say them (KNW-9). */
+  days(): Promise<Record<string, { made: number | null; changed: number | null }>>
+  /** The files of all documents that the base has or had. */
+  fileIds(): Promise<string[]>
   /** What became of the files, by the groups of the report, with the reason behind the title. */
   report(id: string, who?: Asker): Promise<Record<string, string[]>>
   source(id: string): Promise<SourceView>
@@ -180,6 +184,12 @@ export async function thereWorld({ news = false, ...options }: Parameters<typeof
     },
     ask: (who, question) => w.searching.search(AREA, who, BASE, { question, by: 'words' }),
     finds: async (who, question) => [...new Set((await world.ask(who, question)).parts.map(({ document }) => document.title))].toSorted(),
+    async days() {
+      const { documents } = await w.bases.documents(AREA, OLGA, BASE, { limit: 200 })
+      const time = (at: string | null | undefined): number | null => (at ? Date.parse(at) : null)
+      return Object.fromEntries(documents.map(({ title, about }) => [title, { made: time(about.madeAt), changed: time(about.changedAt) }]))
+    },
+    fileIds: async () => ((await w.sql`select distinct about->>'file' as id from search_documents where area_id = ${AREA} and about->>'file' is not null`) as Array<{ id: string }>).map(({ id }) => id),
     async sees(who) {
       const all: string[] = []
       for (let after: string | null = null; ; ) {

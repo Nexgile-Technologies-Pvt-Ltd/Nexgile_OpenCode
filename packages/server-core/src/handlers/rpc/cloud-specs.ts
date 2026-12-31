@@ -21,6 +21,8 @@ import { startCloudLibrarySkills, type CloudLibrarySkills } from '../../cloud/cl
 import { cloudSpecsService, type CloudSpecsService } from '../../cloud/cloud-specs-source'
 import type { ChatsToCloud } from '../../chat-moves/to-cloud'
 import type { ChatsToComputer } from '../../chat-moves/to-computer'
+import type { AllWork } from '../../all-work/service'
+import { makeAllWork, registerAllWorkHandlers } from './all-work'
 import { makeChatsToCloud, registerChatToCloudHandlers } from './chat-to-cloud'
 import { makeChatsToComputer, registerChatToComputerHandlers } from './chat-to-computer'
 import { DesktopCoworkSpecs } from '../../cloud/desktop-cowork-specs'
@@ -69,7 +71,7 @@ function addressOf(value: unknown): string {
 }
 
 /** Makes the process's account and service with the push and log wiring (once; later calls get the same). */
-export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service: CloudSpecsService; toCloud: ChatsToCloud | null; toComputer: ChatsToComputer | null } {
+export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service: CloudSpecsService; toCloud: ChatsToCloud | null; toComputer: ChatsToComputer | null; allWork: AllWork | null } {
   const logger = deps.platform.logger
   const log = { info: (message: string) => logger.info(message), warn: (message: string) => logger.warn(message) }
   const changed = (workspaceId: string | null) => pushTyped(server, RPC_CHANNELS.cloudSpecs.CHANGED, { to: 'all' }, workspaceId)
@@ -77,6 +79,7 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service:
   let library: CloudLibrarySkills | null = null
   let coworkSpecs: DesktopCoworkSpecs | null = null
   let toCloud: ChatsToCloud | null = null
+  let allWork: AllWork | null = null
   const account = nexgileCloudAccount({
     log,
     // Signing the computer out signs every workspace's source of that address out with it
@@ -85,6 +88,7 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service:
       changed(null)
       coworkSpecs?.accountChanged()
       toCloud?.accountChanged()
+      allWork?.accountChanged()
       // SAG-03: the Skills Library entries follow the account (its organisations, or none once signed out)
       void library?.accountChanged().catch(error => logger.warn(`[skills-library] ${error instanceof Error ? error.message : String(error)}`))
     },
@@ -124,15 +128,19 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service:
   const connected = service
   toCloud = makeChatsToCloud(server, deps, account, () => connected.connectedAddress())
   const toComputer = toCloud && makeChatsToComputer(server, deps, account, () => connected.connectedAddress(), toCloud.offer)
-  return { service, toCloud, toComputer }
+  allWork = makeAllWork(server, deps, account, () => connected.connectedAddress())
+  return { service, toCloud, toComputer, allWork }
 }
 
 export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps): void {
-  const { service, toCloud, toComputer } = wireCloudSpecs(server, deps)
+  const { service, toCloud, toComputer, allWork } = wireCloudSpecs(server, deps)
   registerChatToCloudHandlers(server, toCloud)
   registerChatToComputerHandlers(server, toComputer)
+  registerAllWorkHandlers(server, allWork)
   // What was on its way when the app was closed goes on, also before somebody opens the chat
   for (const moves of [toCloud, toComputer]) void moves?.start().catch(error => deps.platform.logger.warn(`[chat-move] ${error instanceof Error ? error.name : 'error'}`))
+  // Before its chats are loaded the computer would have none to show
+  if (allWork) void deps.sessionManager.waitForSessionsLoaded().then(() => allWork.start()).catch(error => deps.platform.logger.warn(`[all-work] ${error instanceof Error ? error.name : 'error'}`))
 
   server.handle(RPC_CHANNELS.cloudSpecs.GET_STATUS, async (ctx, workspaceId?: unknown): Promise<CloudSpecsStatus> =>
     service.getStatus(workspaceIdOf(ctx, workspaceId)))

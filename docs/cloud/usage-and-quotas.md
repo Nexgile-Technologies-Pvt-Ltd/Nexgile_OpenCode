@@ -105,6 +105,7 @@ checked.
 | `specs.agent_jobs.daily` | `specs.agent_jobs` today (UTC) | null |
 | `storage.bytes.max` | bytes of counted objects (PLT-17) | `PLATFORM_DEFAULT_STORAGE_BYTES_MAX` (10 GiB) |
 | `api_tokens.service.max` | active service tokens (PLT-14) | 50 |
+| `code_index.repositories.max` | repositories whose code index lies on the platform (WIS-1, [code-index-on-the-platform.md](code-index-on-the-platform.md)); null: every connected one | null |
 | `quota.grace_percent` | how far past 100% a monthly limit may go before running workspaces stop | 10 |
 
 - **Effective limits.** These are the plan's limits with the organisation's overrides on top; null means no limit. On
@@ -133,6 +134,7 @@ in the same transaction.
 | Inviting a guest, and sending an invitation again (SGN-2) | `guests.max` |
 | Upload before signing (PLT-17's `StorageQuotaPolicy`) | `storage.bytes.max`, adding the declared size |
 | Service token create (PLT-14) | `api_tokens.service.max`, wired when PLT-14 lands |
+| Which repositories have a code index on the platform (WIS-1) | `code_index.repositories.max`: nothing is refused, the others say that the plan has no room for them |
 | Agent job dispatch (SAG-01) | `specs.agent_jobs.daily`, `ai.cost_estimate_microusd.monthly`, wired by SAG-01 |
 
 A refusal is 402 `quota_exceeded` with `details: { limitKey, limit, used, resetsAt }`. `resetsAt` is the end of the

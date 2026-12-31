@@ -207,7 +207,7 @@ Every question names the groups, the address or the roles of the person for whom
 ```
 
 - What is no field there has a name of ours in brackets: `(text)`, `(title)` and `(address)` of a document, and `(row)` for everything in a row of a table.
-- It takes the whole question and puts what it finds in an order of its own. So the [weight of the words and of the meaning](knowledge-bases.md) that the base sets changes nothing here. For the same reason the page asks for no vector and no model.
+- It takes the whole question and puts what it finds in an order of its own. So the [weight of the words and of the meaning](knowledge-bases.md) that the base sets changes nothing here. For the same reason the page asks for no vector and no model. When the settings name a field with vectors of your own all the same, the Runtime compares these, too, and joins both orders as for every other store.
 - **Rights by person** are held by a field that is `indexable` and `retrievable` in the schema of the data store, as in every other index. A data store with access control, or of a connector to Google Workspace, is different: it shows each person what they may see at the source. The Runtime then asks in the name of the person, when an administrator ticks **Ask it in the name of each person** (`ask_as_person: true`). That needs a sign-in service whose addresses Google knows. A run that works for nobody finds nothing in it.
 - A condition with the beginning of a word compares 12 letters at most, and one with a time needs a field of the type `datetime`. The Runtime refuses the others with a sentence, and never leaves a condition out.
 - Google finds a document usually within seconds after it was put there, and sometimes only after hours.
@@ -307,6 +307,8 @@ The Runtime gives the index its name (`nexgile-…`), and never touches one that
 | `settles` | All of it was written, and the store needs its time until a search finds it: at Google sometimes hours. Searches are answered from the database of the Runtime meanwhile. After a day **Problems** names it |
 | `ready` | Searches by meaning ask the store. Words are always looked for in the database of the Runtime |
 
+The page counts the documents and parts of the newest version of the base. The older versions that are still kept lie in the index, too, so the store itself counts more.
+
 Nobody waits for this store: when it is away, slower than its share of the time, or behind with a new version, the same question is answered from the database of the Runtime. After two failures the page **Problems** says so (`index.own_away`), and it goes away when the store works again. An index that somebody deleted in the store is made and filled once more. When the area gets another model for vectors, a second index is filled beside the first one, and the first one goes when nobody searches with its model any more.
 
 **Take it away**, on the page or with `POST …/knowledge-bases/<base>/index/take-away`: first the index is deleted in the store, then the connection goes with its secret. When the store does not answer, nothing changes, unless you say that the index stays there. Then somebody has to delete it by hand.
@@ -314,6 +316,8 @@ Nobody waits for this store: when it is away, slower than its share of the time,
 **To another store**: take it away first, then connect the other one. Whoever only changes the address in the settings leaves the old index behind, because the Runtime has no way there any more. **Problems** names it for 30 days (`index.own_left`).
 
 A knowledge base with a connected index cannot be deleted before the index was taken away.
+
+**A document with a class that may not lie there**: when a document of the base gets a [class of information](classes-of-information.md) that your rules keep from this service, the Runtime takes its whole index away and searches in its own database. The page says so. The index comes back by itself when the document was erased, or when your rules allow the service.
 
 ### The texts of the documents
 

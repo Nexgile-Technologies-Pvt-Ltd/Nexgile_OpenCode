@@ -8,9 +8,12 @@
  */
 import { eventOfFile, whyRefused } from '@nexgile/agent-runtime/files'
 import { mayDecide } from '@nexgile/agent-runtime/people'
-import { type FileRow, getFile, getFiles, getPersonInArea, getQuestionFile, getQuestionFiles, listAskedWithFile, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase, runsForTalksOf } from '@nexgile/agent-runtime/store'
+import {
+  type FileRow, getApproval, getFile, getFiles, getPersonInArea, getQuestion, getQuestionFile, getQuestionFiles, listApprovalsWithFile, listAskedWithFile, listDecisions, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase, runsForTalksOf,
+} from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
+import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import { readerOf } from '../runs/may-see.ts'
 import { firstLooks, maySeeValuesOf } from '../runs/others-data.ts'
@@ -19,7 +22,7 @@ import { approvalView } from './approval-view.ts'
 import { giversOf, Holds, MadeBy, makerOf } from './begun-with.ts'
 import { questionView } from './question-view.ts'
 import { seenInList, SeenInList } from './recognised.ts'
-import { sightOfApproval } from './sight.ts'
+import { mayAnswerNow, mayDecideNow, sightOfApproval } from './sight.ts'
 import { type MadePlace, madeOfOthers, placesOf } from './files-of-others.ts'
 
 export const GivenFile = z.object({
@@ -49,6 +52,8 @@ export const GivenFile = z.object({
   lookedBy: z.string().nullable(),
   /** A file that no run has begun with is deleted then. */
   until: Time.nullable(),
+  /** Somebody has handed in a link to it: the system in which it lies, as people call it, and the way to it there. `stays`: its bytes are not here, and `files.content` does not give them. */
+  linked: z.object({ place: z.string(), path: z.string(), stays: z.boolean() }).nullable(),
   /** The run that has it. */
   run: Id.nullable(),
   /** Of a file that the Runtime has written from data, and of a picture that a model has made: one with the same name in the same case is its next version. */
@@ -63,13 +68,18 @@ export const GivenFile = z.object({
     /** No program that makes a PDF was there in a try or a test, and a text stands in for it. */
     standsIn: z.boolean(),
   }).nullable(),
+  /** A step has decrypted it, or has written into it what was decrypted, and this caller does not read it: they see that it is there, and `files.content` refuses. */
+  isShut: z.boolean(),
   ...SeenInList,
 })
 type GivenFile = z.input<typeof GivenFile>
 
 type QuestionFile = NonNullable<Awaited<ReturnType<typeof getQuestionFile>>>
-/** `ofBase`: a document of a knowledge base is made of it, and this one may read that (`readable-file.ts`). */
-export type Found = { kind: 'start'; file: FileRow; ofBase?: OfBase } | { kind: 'answer'; file: QuestionFile }
+/**
+ * `ofBase`: a document of a knowledge base is made of it, and this one may read that (`readable-file.ts`). `readsOpened`: also what a step has decrypted into
+ * it. Without it nobody has asked, and then such a file goes to nobody.
+ */
+export type Found = { kind: 'start'; file: FileRow; ofBase?: OfBase; readsOpened?: boolean } | { kind: 'answer'; file: QuestionFile }
 type OfBase = Omit<NonNullable<Awaited<ReturnType<Runtime['bases']['ofFile']>>>, 'file'>
 
 /** Null: there is no such file, or it is not this caller's business. */
@@ -80,7 +90,19 @@ export async function givenFile(runtime: Runtime, area: string, caller: Caller, 
     const answer = await getQuestionFile(tx, id)
     return answer && { kind: 'answer', file: answer }
   }, 'inbox.file')
-  return found && (await openAmong(runtime, area, caller, [found])).has(found) ? found : null
+  return found && (await openAmong(runtime, area, caller, [found])).has(found) ? await withRight(runtime, area, caller, found) : null
+}
+
+/** Whether a step has decrypted what is in it, and nobody has said that this caller reads it. */
+export const isShut = (found: Found): boolean => found.kind === 'start' && found.file.opened !== null && found.readsOpened !== true
+
+export const fileIsShut = (): HttpError =>
+  new HttpError('forbidden', 'A step has decrypted what is in this file. Only the people who are asked about it read that, and only when an administrator has allowed it for this area.', { reason: 'opened_file' })
+
+/** Whoever is asked something that shows it reads what a step has decrypted, and only in an area that says so (`shownToPeople`): as with the value behind a sign. A program never does. */
+async function withRight(runtime: Runtime, area: string, caller: Caller, found: Found): Promise<Found> {
+  if (found.kind !== 'start' || !isShut(found) || caller.kind !== 'person' || !runtime.areaSettings.of(area, 'content').shownToPeople.includes('opened')) return found
+  return (await decidesAbout(runtime, area, caller.id, found.file)) ? { ...found, readsOpened: true } : found
 }
 
 /** The files of a case that this caller may open, the oldest first: those with which its runs began, and those of the answers. `hidden`: how many others there are. */
@@ -91,7 +113,7 @@ export async function filesOfCase(runtime: Runtime, area: string, caller: Caller
   const open = await openAmong(runtime, area, caller, all)
   // what somebody has only put into the form of an answer belongs to nobody else yet
   const hidden = all.filter((found) => !open.has(found) && (found.kind === 'start' || found.file.isAnswered)).length
-  return { files: await viewsOfFiles(runtime, area, all.filter((found) => open.has(found))), hidden }
+  return { files: await viewsOfFiles(runtime, area, await Promise.all(all.filter((found) => open.has(found)).map((found) => withRight(runtime, area, caller, found)))), hidden }
 }
 
 /** Which of these files this caller may open. The others stand in lists with their name and their size alone. */
@@ -188,6 +210,35 @@ export async function askedAboutFile(runtime: Runtime, area: string, personId: s
   return file.runId !== null && file.caseId !== null && (await isAskedWith(runtime, area, personId, { id: file.id, runId: file.runId, caseId: file.caseId }))
 }
 
+/**
+ * Whether this person is asked something that shows the file, or has answered it: the same people read the true values there (`withTrueValues`). Whoever
+ * sees every case of the area is not one of them, nor is an approver who may not decide because it is their own.
+ */
+async function decidesAbout(runtime: Runtime, area: string, personId: string, { id, runId, caseId }: Pick<FileRow, 'id' | 'runId' | 'caseId'>): Promise<boolean> {
+  if (runId === null || caseId === null) return false
+  const theirs = await runtime.store.inArea(area, async (tx) => {
+    const person = await getPersonInArea(tx, personId)
+    if (person === null) return null
+    const [behind, naming] = [await listApprovalsWithFile(tx, { id, runId }), await listNamingFile(tx, { id, caseId, questionId: '' })]
+    const decides = async (approvalId: string): Promise<boolean> => {
+      const row = await getApproval(tx, approvalId)
+      return row !== null && (mayDecideNow(row, person).may || (await listDecisions(tx, approvalId)).some((one) => one.person === personId))
+    }
+    const answers = async (questionId: string): Promise<boolean> => {
+      const row = await getQuestion(tx, { id: questionId })
+      return row !== null && (mayAnswerNow(row, person).may || row.answeredBy?.id === personId || row.about?.askedBy === personId)
+    }
+    const found = { isBehind: false, approvals: [] as string[], questions: [] as string[] }
+    for (const one of behind) if ((found.isBehind = await decides(one))) break
+    for (const one of naming.approvals) if (await decides(one)) found.approvals.push(one)
+    for (const one of naming.questions) if (await answers(one)) found.questions.push(one)
+    return found
+  }, 'inbox.file')
+  if (theirs === null) return false
+  if (theirs.isBehind && !(await madeOfOthers(runtime, area, { person: personId, isAuditor: false }, [id])).has(id)) return true
+  return await isNamedIn(runtime, area, personId, id, theirs)
+}
+
 /** Whether this person reads the values of an approval that shows the file. */
 async function decidesWith(runtime: Runtime, area: string, personId: string, file: { id: string; runId: string }): Promise<boolean> {
   return await runtime.store.inArea(area, async (tx) => {
@@ -199,15 +250,17 @@ async function decidesWith(runtime: Runtime, area: string, personId: string, fil
 }
 
 /** Whether this person is asked something that names the file. */
-async function isNamedFor(runtime: Runtime, area: string, personId: string, file: { id: string; caseId: string; questionId: string }): Promise<boolean> {
-  const naming = await runtime.store.inArea(area, (tx) => listNamingFile(tx, file), 'inbox.file')
+const isNamedFor = async (runtime: Runtime, area: string, personId: string, file: { id: string; caseId: string; questionId: string }): Promise<boolean> =>
+  await isNamedIn(runtime, area, personId, file.id, await runtime.store.inArea(area, (tx) => listNamingFile(tx, file), 'inbox.file'))
+
+async function isNamedIn(runtime: Runtime, area: string, personId: string, id: string, naming: Awaited<ReturnType<typeof listNamingFile>>): Promise<boolean> {
   for (const approval of naming.approvals) {
     const view = await approvalView(runtime, area, personId, approval)
-    if (view?.values === 'shown' && names(view.input, file.id)) return true
+    if (view?.values === 'shown' && names(view.input, id)) return true
   }
   for (const question of naming.questions) {
     const view = await questionView(runtime, area, personId, question)
-    if (view?.values === 'shown' && names(view.text, file.id)) return true
+    if (view?.values === 'shown' && names(view.text, id)) return true
   }
   return false
 }
@@ -218,16 +271,18 @@ export const viewOfFile = async (runtime: Runtime, area: string, found: Found): 
 
 async function viewsOfFiles(runtime: Runtime, area: string, all: readonly Found[]): Promise<GivenFile[]> {
   const { giver, seen } = await runtime.store.inArea(area, async (tx) => ({ giver: await giversOf(tx, all.flatMap(({ kind, file }) => (kind === 'start' ? [file] : []))), seen: await seenInList(tx, runtime.files, all.map(({ file }) => file)) }), 'files.view')
-  return all.map(({ kind, file }) => {
+  return all.map((found) => {
+    const { kind, file } = found
     const { id, name, type, size, digest, addedAt, runId } = file
-    const both = { id, name, type, size, addedAt, run: runId, ...seen(file) }
-    if (kind === 'answer') return { ...both, givenBy: file.givenBy, madeBy: null, question: file.questionId, state: 'ready', received: size, digest, problem: null, hasPassword: false, lookedBy: null, until: null, written: null }
-    const { state, received, why, hasPassword, lookedBy, until, version, newer, madeFrom, holds, told } = file
+    const both = { id, name, type, size, addedAt, run: runId, isShut: isShut(found), ...seen(file) }
+    if (kind === 'answer') return { ...both, givenBy: file.givenBy, madeBy: null, question: file.questionId, state: 'ready', received: size, digest, problem: null, hasPassword: false, lookedBy: null, until: null, linked: null, written: null }
+    const { state, received, why, hasPassword, lookedBy, until, version, newer, madeFrom, holds, told, link } = file
     return {
       ...both, received, hasPassword, lookedBy, until, question: null, state: state === 'gone' ? 'refused' : state, givenBy: giver(file), madeBy: makerOf(file),
       // until somebody has looked, it is only what the sender said
       digest: state === 'ready' ? digest : null,
       problem: why && { code: why, message: whyRefused(file) },
+      linked: link && { place: link.title, path: link.path, stays: link.stays },
       written: version === null ? null : { version, newer, madeFrom, holds, standsIn: told !== null },
     }
   })

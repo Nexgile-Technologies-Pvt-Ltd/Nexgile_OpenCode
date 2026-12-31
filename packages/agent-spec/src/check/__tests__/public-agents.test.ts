@@ -2,12 +2,29 @@
 import { describe, expect, test } from 'bun:test'
 import { swap, write, type Change } from '../examples/index.ts'
 import { checkPackage } from '../index.ts'
+import { proofFieldsOf } from '../../public-agents/index.ts'
+import type { DataSchema, Read } from '../../schema/index.ts'
 import { changed, good } from './helpers.ts'
 
 const HELP = 'agents/help.yaml'
 const found = (...changes: Change[]) => checkPackage(changed('lamp-help', ...changes)).findings.map(({ code, path }) => `${code} ${path.join('.')}`)
 const says = (...changes: Change[]) => checkPackage(changed('lamp-help', ...changes)).findings.map(({ message, fix }) => `${message} ${fix}`)
 const ORDER = '{ use: read:get-order, proof: { email: email } }'
+
+describe('with which field somebody can prove that a thing is theirs', () => {
+  const text = { type: 'string' } as const
+  const input = { type: 'object', properties: { orderId: text } } as const
+  const of = (output: DataSchema) => proofFieldsOf({ input, output } as unknown as Read)
+  test('those that are always there: first the ones whose name says so, and never what has been asked with', () => {
+    const properties = { orderId: text, state: text, invoiceNo: { type: 'integer' }, customer: { type: 'object', properties: { number: text, eMail: text, phone: text }, required: ['number', 'eMail'] }, customerNumber: text, note: text, paid: { type: 'boolean' }, lines: { type: 'array', items: text } } as const
+    const all = { type: 'object', properties, required: ['orderId', 'state', 'invoiceNo', 'customer', 'customerNumber', 'paid', 'lines'] } as unknown as DataSchema
+    expect(of(all)).toEqual({ email: ['customer.eMail', 'orderId', 'state', 'customer.number', 'customerNumber'], number: ['customerNumber', 'customer.eMail', 'invoiceNo', 'customer.number', 'state'] })
+  })
+  test('none in a list, and none that can be empty', () => {
+    expect(of({ type: 'array', maxItems: 3, items: { type: 'object', properties: { email: text }, required: ['email'] } } as unknown as DataSchema)).toEqual({ email: [], number: [] })
+    expect(of({ type: 'object', properties: { email: { ...text, nullable: true } }, required: ['email'] } as unknown as DataSchema)).toEqual({ email: [], number: [] })
+  })
+})
 
 describe('an agent for people without an account', () => {
   test('the example is right, and an agent without "public" is looked at as before', () => {
@@ -65,7 +82,9 @@ describe('an agent for people without an account', () => {
     const proof = (to: string) => found(swap(HELP, 'proof: { email: email }', `proof: ${to}`))
     expect(proof('{ email: orderNo }')).toEqual(['PUBLIC_PROOF chat.public.tools.1.proof.email'])
     expect(proof('{ number: arrives, asks: { en: The day, de: Der Tag } }')).toEqual(['PUBLIC_PROOF chat.public.tools.1.proof.number'])
-    expect(proof('{ number: orderId, asks: { en: Your number } }')).toEqual(['PUBLIC_WORDS_MISSING chat.public.tools.1.proof.asks'])
+    // who asks for an order has said its number
+    expect(proof('{ number: orderId, asks: { en: Your number } }')).toEqual(['PUBLIC_PROOF chat.public.tools.1.proof.number', 'PUBLIC_WORDS_MISSING chat.public.tools.1.proof.asks'])
+    expect(says(swap(HELP, 'proof: { email: email }', 'proof: { number: orderId, asks: { en: Your number, de: Ihre Nummer } }'))[0]).toStartWith('Whoever asks "read:get-order" says "orderId" already, because it is in its "input".')
     // a list can belong to several people
     expect(found(swap('ontology/reads/get-order.yaml', ORDER_OUTPUT, 'output:\n  type: array\n  maxItems: 9\n  items: { type: object, properties: { orderId: { type: string }, email: { type: string } }, required: [orderId, email] }\n'))).toEqual(['PUBLIC_PROOF chat.public.tools.1.proof.email'])
   })
@@ -80,6 +99,10 @@ describe('an agent for people without an account', () => {
     expect(over('{ workflow: helpers, contact: contact, message: message }')).toEqual(['PUBLIC_HAND_OVER chat.public.hand_over.workflow'])
     expect(over('{ workflow: service, contact: phone, message: message }')).toEqual(['PUBLIC_HAND_OVER chat.public.hand_over.workflow', 'PUBLIC_HAND_OVER chat.public.hand_over.contact'])
     expect(over('{ workflow: service, contact: contact, message: message, talk: talk }', swap('workflows/service.yaml', 'talk: { type: string, title: What was said before, maxLength: 100000 }', 'talk: { type: integer }'))).toEqual(['PUBLIC_HAND_OVER chat.public.hand_over.talk'])
+  })
+
+  test('the workflow that hears of them starts with a button', () => {
+    expect(found(swap('workflows/service.yaml', '{ id: by-hand, kind: manual }', '{ id: by-hand, kind: api }'))).toContain('PUBLIC_HAND_OVER chat.public.hand_over.workflow')
   })
 
   test('visitors decide and start nothing in their own package, and in other packages the word means what it did', () => {

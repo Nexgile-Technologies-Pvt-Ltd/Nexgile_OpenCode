@@ -9,21 +9,21 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-43 systems with 1196 actions, of which 498 only read and 698 change something, and 112 starts.
+43 systems with 1376 actions, of which 563 only read and 813 change something, and 120 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
 | [Algolia](content-systems.md#algolia) | 5 | 3 | 0 | A made-up service |
 | [Apollo](visit-systems.md#apollo) | 12 | 14 | 2 | A made-up service |
-| [arXiv](content-systems.md#arxiv) | 5 | 0 | 0 | A made-up service |
+| [arXiv](content-systems.md#arxiv) | 5 | 0 | 0 | The real system, 31 December 2026 |
 | [Asana](work-systems.md#asana) | 24 | 42 | 6 | A made-up service |
 | [Box](file-systems.md) | 3 | 8 | 0 | A made-up service |
 | [Calendly](message-systems.md#calendly) | 4 | 2 | 0 | A made-up service |
 | [ClickUp](work-systems.md#clickup) | 6 | 11 | 4 | A made-up service |
-| [Confluence](work-systems.md#confluence) | 8 | 11 | 3 | A made-up service |
-| [Confluence Data Center](work-systems.md#confluence) | 8 | 11 | 3 | A made-up service |
+| [Confluence](work-systems.md#confluence) | 21 | 29 | 5 | A made-up service |
+| [Confluence Data Center](work-systems.md#confluence) | 20 | 25 | 5 | A made-up service |
 | [Contentful](content-systems.md#contentful) | 6 | 11 | 0 | A made-up service |
-| [Discord](message-systems.md#discord) | 1 | 1 | 0 | A made-up service |
+| [Discord](message-systems.md#discord) | 5 | 13 | 0 | A made-up service |
 | [Docusign](signature-systems.md) | 5 | 3 | 1 | A made-up service |
 | [Dropbox](file-systems.md) | 3 | 8 | 0 | A made-up service |
 | [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 8 | A made-up service |
@@ -31,8 +31,8 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [GitHub](work-systems.md#github) | 34 | 48 | 9 | A made-up service |
 | [Google Maps](visit-systems.md#google-maps) | 9 | 0 | 0 | A made-up service |
 | [Google Workspace](google-workspace.md) | 20 | 62 | 3 | A made-up service |
-| [Hacker News](content-systems.md#hacker-news) | 5 | 0 | 0 | A made-up service |
-| [HubSpot](customer-systems.md#hubspot) | 16 | 18 | 5 | A made-up service |
+| [Hacker News](content-systems.md#hacker-news) | 5 | 0 | 0 | The real system, 31 December 2026 |
+| [HubSpot](customer-systems.md#hubspot) | 44 | 62 | 9 | A made-up service |
 | [Instagram](social-systems.md#instagram) | 6 | 6 | 2 | A made-up service |
 | [Instantly](social-systems.md#instantly) | 9 | 12 | 1 | A made-up service |
 | [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
@@ -42,14 +42,14 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [LinkedIn](visit-systems.md#linkedin) | 5 | 5 | 1 | A made-up service |
 | [Microsoft 365](microsoft-365.md) | 60 | 127 | 6 | A made-up service |
 | [n8n](content-systems.md#n8n) | 4 | 3 | 0 | A made-up service |
-| [Notion](work-systems.md#notion) | 8 | 12 | 3 | A made-up service |
+| [Notion](work-systems.md#notion) | 11 | 26 | 3 | A made-up service |
 | [Salesforce](customer-systems.md#salesforce) | 43 | 54 | 10 | A made-up service |
 | [SAP S/4HANA](finance-systems.md#sap-s4hana) | 13 | 11 | 2 | A made-up service |
 | [SAP SuccessFactors](people-systems.md#sap-successfactors) | 9 | 2 | 2 | A made-up service |
 | [Shopify](finance-systems.md#shopify) | 8 | 4 | 3 | A made-up service |
 | [Slack](message-systems.md#slack) | 4 | 4 | 0 | A made-up service |
 | [Stripe](finance-systems.md#stripe) | 6 | 6 | 3 | A made-up service |
-| [Telegram](message-systems.md#telegram) | 1 | 1 | 0 | A made-up service |
+| [Telegram](message-systems.md#telegram) | 6 | 14 | 0 | A made-up service |
 | Todoist | 3 | 6 | 1 | A made-up service |
 | [Trello](work-systems.md#trello) | 11 | 38 | 6 | A made-up service |
 | [Workday](people-systems.md#workday) | 10 | 2 | 2 | A made-up service |
@@ -98,9 +98,10 @@ areas:
 | `sign_in` | `key`: with a key or a token, which is the `secret`. `channel`: [as the bot with which people of the area talk](message-systems.md#one-bot-for-the-channel-and-the-connection), without a secret of its own. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ certificate: { client_id } }`: [the same with a certificate](#a-certificate-in-place-of-a-secret), and the `secret` is its private key. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program. `{ service_account: { acts_for: [...] } }`: [a service account that works for the people on a list](#a-service-account-for-the-people-on-a-list), and the `secret` is the file with its key. `none`: [the system knows no account](content-systems.md), so there is no `secret` |
 | `actions` | The only actions that this area allows, whatever a package wants. Persons are asked for the rights of these actions and no others. Without it, all are allowed but those that are more private than the rest, such as [what was said in a meeting](microsoft-teams.md#meetings): an area has to name them here |
 | `starts` | The only starts that this area allows. When `actions` is there and `starts` is not, none is allowed |
-| `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only`. The description says how a list is meant: these values, addresses of these domains, or files in these folders (`of: values`, `mail_domains` or `paths`). On the page of a connection, one list stands for all actions that have the same field, when the catalogue has four or more of them, and an action that somebody allows later gets it too. A button gives each action a list of its own |
+| `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only`. The description says how a list is meant: these values, addresses of these domains, or files in these folders (`of: values`, `mail_domains` or `paths`). For some, what lies in a value of the list is allowed too: a Discord channel stands for its threads, and a category for its channels. On the page of a connection, one list stands for all actions that have the same field, when the catalogue has four or more of them, and an action that somebody allows later gets it too. A button gives each action a list of its own |
 | `asks_nobody` | The actions that go out without the yes of a person, although the catalogue [asks for one first](#a-person-says-yes-first). A package can still ask |
 | `fields` | What the system needs to know beside that, such as the name of the site or [the branches in which agents may write](work-systems.md#where-agents-may-write) |
+| `ca` | Only for a system on a server of the company, such as GitHub Enterprise Server or an own n8n: the certificate of the authority that signed the one of the server, as PEM. Then no other authority counts for the hosts that `fields` names. Without it, those that the [network of the Runtime](models.md#proxy-and-certificates) knows |
 | `at_once`, `per_second` | How many calls it gets at the same time, and in a second. The description has a number that suits the system |
 | `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test` beside `settings` |
 
@@ -245,7 +246,7 @@ The forms and [the editor](code-editor.md) know what the systems of the project 
 
 Which actions a connection allows stands in the settings file, so the page shows it and does not change it.
 
-"Tried with a made-up service" means that nobody has reported yet that the system works with a real account. The description says so in `tried_with`. "Tried with a real account" says when somebody [checked it with one](check-a-connection.md), and names what was not seen to work there.
+"Tried with a made-up service" means that nobody has reported yet that the system works with a real account. The description says so in `tried_with`. "Tried with a real account" (or "with the real system", where nobody has an account) says when somebody [checked it](check-a-connection.md), and names what was not seen to work there.
 
 ## Try it
 
@@ -268,7 +269,7 @@ areas:
 
 - **An action is really done**, in the system behind this connection: once for each press, also when the answer gets lost and somebody presses again. Take an account for tests over there, or a [made-up copy](made-up-apps.md).
 - **All limits hold:** the actions and values that the settings allow, the branches of [GitHub](work-systems.md#where-agents-may-write), the pace, the [content checks](content-checks.md). An action that the settings do not allow can be tried too: it shows the words of the refusal that an agent would get.
-- **What [asks a person first](#a-person-says-yes-first) asks here too.** Whoever tries it sees what would come of a yes, and answers. In real work, a person whom the package names is asked.
+- **What [asks a person first](#a-person-says-yes-first) asks here too.** Whoever tries it sees what would come of a yes, and answers. Nobody else can answer for them. In real work, a person whom the package names is asked.
 - **Where each person has an account of their own,** it is done with that of whoever tries it.
 - **A field for a file** takes a name, such as `plan.txt`. A small made-up file with this name is sent. The area needs the switch `files` for it.
 - Of a list, the first 20 entries are asked for.
@@ -400,7 +401,7 @@ renews_itself:
   after: 25h
 ```
 
-`rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `by_administrator: true` marks one to which a person cannot agree alone: the page of the actions says it, so that an administrator agrees for the whole company before the people connect their accounts. `by_vendor` marks one that the vendor gives only to programs that it has let in, with the page that says how to ask for it: the page of the actions, the guide of the system and a refusal name it. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too. Where a right has another name for a program that signs in without a person, it says so with `of_program`. `of_program: null` is a right that only a person can have, so an action that needs it is refused for a program. When a program can have the right and yet cannot do this one thing with it, the action says `person_only: true`. `account: { …, of_program: itself }` says that a program has no account over there that it could ask for.
+`rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `larger_plan: Enterprise` marks one that only accounts with this plan have. Where a service refuses the whole sign-in for the sake of such a right, `optional_as: optional_scope` in `consent` says the name behind the `?` with which these are asked for beside the others: an account without the plan signs in all the same, and the page names the right that is missing at the actions that need it. `by_administrator: true` marks one to which a person cannot agree alone: the page of the actions says it, so that an administrator agrees for the whole company before the people connect their accounts. `by_vendor` marks one that the vendor gives only to programs that it has let in, with the page that says how to ask for it: the page of the actions, the guide of the system and a refusal name it. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too. Where a right has another name for a program that signs in without a person, it says so with `of_program`. `of_program: null` is a right that only a person can have, so an action that needs it is refused for a program. When a program can have the right and yet cannot do this one thing with it, the action says `person_only: true`. `account: { …, of_program: itself }` says that a program has no account over there that it could ask for.
 
 An action whose field changes what it needs says so with `right_with`: `right: Mail.Read` and `right_with: { mailbox: Mail.Read.Shared }` asks for the second right in place of the first when the input names a mailbox. `acts_for` names this field for the whole system, with a title for people and `looks`: requests that change nothing and show whether the account gets into such a mailbox.
 
@@ -433,6 +434,8 @@ finish-task:
 ```
 
 **Each field has a `title`**, because people choose the fields by it, in Studio and in the Console.
+
+**What an administrator can hold to a list** stands under `bounds`, by the name of the field: `{ channel: { of: values, needed: true, within: above } }`. With `needed`, nothing is sent while there is no list. `within` names a function of the system that says in what a value lies, from the nearest place to the farthest: a thread in its channel, and that one in its category. When one of these is on the list, the value may go too. The function only asks. It says nothing for a value that is not there or that the account does not see, so such a value is refused.
 
 **A system with many actions puts them under headings.** `parts` of the system names them in their order, and `part` of each action names one of them:
 
@@ -474,9 +477,9 @@ asks_first: [{ because: many, when: { field: to, more_than: 1 } }]           # o
 asks_first: [{ because: public, when: { field: shown_to, is: [everybody] } }]
 ```
 
-`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what), `costs`, `starts` (it starts something over there that does more than the action itself, such as a workflow) or `team` (a whole team works with what it changes, such as a sprint). `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
+`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what), `costs`, `starts` (it starts something over there that does more than the action itself, such as a workflow) `team` (a whole team works with what it changes, such as a sprint) or `for_good` (nobody can ever bring it back, such as a person who is forgotten). `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
 
-The [gateway](gateway.md#approvals) asks then, and the person reads the reason. Those decide whom the approval of the package names. Where it names nobody, those who answer for the action (`owner`) are asked, and the operators when no answer comes. Nobody is asked a second time when the package asks already. Only an administrator of the area lets such an action go out without a yes: with `asks_nobody` in the settings of the connection, action by action, or on the page of the connection under "Without asking a person first". A connection that is there already gets one more only when a second administrator agrees.
+The [gateway](gateway.md#approvals) asks then, and the person reads the reason. Those decide whom the approval of the package names. Where it names nobody, those who answer for the action (`owner`) are asked, and the operators when no answer comes. Nobody is asked a second time when the package asks already. Only an administrator of the area lets such an action go out without a yes: with `asks_nobody` in the settings of the connection, action by action, or on the page of the connection under "Without asking a person first". A connection that is there already gets one more only when a second administrator agrees. For `for_good`, nobody can let it go: the settings refuse it, the page does not offer it, and also where a package lets people decide alone about [something of their own](approvals.md), somebody else says yes.
 
 **What an area has to name.** `when_named: true` marks an action that is more private than the rest of its system, such as the notes of a meeting. "Everything" does not open it: the settings of the area name it in `actions`, or somebody ticks it on the page of the connection, which says so beside it. The right for it is asked for only then.
 
@@ -501,8 +504,8 @@ The function stands in `SHOW` of the system's file in `src/run`, gets the same a
 | `parts` | What goes out, one by one: `to`, `title`, the finished `text`, `files` of the case. `before` holds the words that stand there now when `text` takes their place, so people see both below each other. `described` has a sentence for each picture, for people who cannot see it, and `null` where nobody has written one, so the page says that it is missing. `raw` is for the sender alone, such as the number of the receiver or the text with its layout |
 | `people`, `records` | To how many people it goes, how many records it changes |
 | `leftOut` | Who or what gets nothing of it, each with a reason: `wants_none`, `no_address`, `bounced` (mail to them comes back), `not_there`, `twice`, `not_allowed`, `closed`, `is_so_already`, `not_checked` (nobody has checked their address), `in_another` (such as another sequence of mails) |
-| `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `with_files` (files that lie in the system), `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `until` (how long the system takes it), `costs`, `left`, `into`, `lacks` (which value of the text is not there, and for how many), `not_public` (what a text leads to although the public does not see it yet), `begins`, `ends`, `runs_already` (what of the same kind runs at this moment), `keeps` (the version that stays in the history) |
-| `rights` | For a change of who may open something: `who`, `about` (such as the people of a group), and what they may do `before` and `after`: `read`, `change`, `own`, the name that the system has for it, or `null` for nothing. Everybody who may open it stands here, those with a difference first, and it is shown as a table |
+| `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `with_files` (files that lie in the system), `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `until` (how long the system takes it), `costs`, `left`, `into`, `lacks` (which value of the text is not there, and for how many), `not_public` (what a text leads to although the public does not see it yet), `begins`, `ends`, `runs_already` (what of the same kind runs at this moment), `keeps` (the version that stays in the history), `closed_above` (which page above keeps people out all the same) |
+| `rights` | For a change of who may open something: `who`, `about` (such as the people of a group), and what they may do `before` and `after`: `read`, `change`, `own`, the name that the system has for it, or `null` for nothing. Everybody who may open it stands here, those with a difference first, and it is shown as a table. `standsFor` says that a line is no single person: `everybody` who may open what `who` names (such as a space), `us` (the account of the connection) or a `group` |
 | `versions` | For a file that goes back to an older version: the one of now and that one, each with who made it, when, and the comment |
 
 - **It is asked when a person is**, before they are. A `BadInput` of it refuses the action, and nobody is asked about something that cannot be done. When the system does not answer, the action waits for it.
@@ -591,6 +594,16 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 
 `how` says more about one request: `link` is a whole address that the system has given (only one of its own is called), `bytes` go out as they are, `asFile` takes the answer as a file (with an `Accept` of the request, when the system wants one), `asXml` reads an answer in XML and gives it as if it were JSON, with `_` before the name of an attribute, and `takes` names refusals that are an answer here. A redirect is one too: `takes: [302]` gives its `location` in place of the page behind it. What only says "later" never comes as an answer, also with such a status: too many calls, the same call that is still running, a day whose calls are used up, and an access that has ended. The code under `refusals` tells them apart, and the function does not have to look for them. Where a system says every no with one status, `only` beside `takes` names the codes that are an answer (`takes: [409], only: [already_shared]`), and any other code is the failure that it is. `within: 15_000` ends the wait for this one answer after so many milliseconds with `TookLonger`, for a request that has arrived and whose answer can come much later. `costs: true` marks a `GET` for whose answer the system takes money: it goes once, and when no answer comes, nobody knows, as after a change. `ifVersion` is the version of the record that the function has just read itself: the change is then sent only when nobody was faster, as with the version that a step has read (see *The version of a record* above).
 
+**A system leaves out more than its documents say**: what is empty, what the account may not see, or what an old entry never had. A function never puts such a hole into a text, because a person or a model reads "undefined" in a link as a fact. `run/common.ts` has what it needs:
+
+| It says | When the value is not there |
+| --- | --- |
+| `` filled`https://box.com/file/${id}` ``, `textOrNull(one.id)` | The field is empty (`null`). Where the description says that the field is always there, the Runtime says that it is missing |
+| `inAnswer(one.id, 'the number of the page')`, `withId(one, 'the number of the page')` | The action stops and says: "The answer comes without the number of the page." For what the next request, a filter or a note for the next try needs |
+| `asAsked(page, id)` | The number is the one that was asked for |
+
+`run/__tests__/left-out.test.ts` holds every function to it: it plays each example again without one field of an answer, for one field after the other, and looks for `undefined`, `null` as a word, `NaN`, `Invalid Date` and `[object Object]` in everything that comes of it, also in what is asked next. A new function is in it as soon as it has an example.
+
 **An action can stop between any two requests.** What is known then depends on what came before:
 
 | The request | When it goes wrong |
@@ -670,7 +683,7 @@ actions:
 
 - **The value of a choice is what the action takes**: the name where that is clear, because people can read the package then, and the number where two have the same name. `nameOrNumber` and `eachOnce` in `src/run/choices.ts` do this.
 - **Only what a company sets up**, and never a person, a customer or a ticket. Those would go to Studio.
-- `choices` in `examples.yaml` holds what each function asks, with the answer from the vendor's documents, and what it gives. The common list plays it as it plays an action, and looks at refusals, an ended token and pages.
+- `choices` in `examples.yaml` holds what each function asks, with the answer from the vendor's documents, and what it gives. The common list plays it as it plays an action, and looks at refusals, an ended token and pages. When a 403 is no failure for it, because every account has some entries anyway, `refused` says what is there then. `fields_of.kinds` takes it too.
 - `within` names the field by the choice that it takes. The same action says where the project of its state stands: `choices: { project: project, to: state }`.
 - The table of rights in the guide of a system says "Choosing in Studio" beside a right that nothing else needs.
 
@@ -709,7 +722,7 @@ A system that refuses with a line of plain text has no code, and `unless` with `
 - `finer: [error, error_subcode]`, when a second code beside the first one says more. It counts when `codes` knows it, and the first one otherwise.
 - `unless: [{ code: REQUEST_LIMIT_EXCEEDED, says: concurrent, means: too_many_calls }]`, when one code has two meanings and only the words beside it tell them apart. `status` in place of `code` is for an answer without one, as from a gate in front of the system. It holds for a refusal inside of a good answer too. With `only_changes: true` it holds only for a request that changes something: some systems answer "not found" to an account that may read a record and not change it.
 - `statuses: { "409": still_running }`, when a status means something of its own. `still_running` says that the first request with the same key is not done yet, so nobody knows how it ends, and the Runtime asks again.
-- `resets: [{ header: x-ratelimit-reset, in: seconds, while: { header: x-ratelimit-remaining, is: "0" } }]`, when the system says with a header of its own until when a limit holds, and not with `Retry-After`. `in` is `seconds` or `milliseconds` since 1970, or `seconds_from_now`. `while` is for a header that every answer has.
+- `resets: [{ header: x-ratelimit-reset, in: seconds, while: { header: x-ratelimit-remaining, is: "0" } }]`, when the system says with a header of its own until when a limit holds, and not with `Retry-After`. `in` is `seconds` or `milliseconds` since 1970, or `seconds_from_now`. `while` is for a header that every answer has. When the answer itself says it, `at` names the place in place of `header`: `{ at: [parameters, retry_after], in: seconds_from_now }`.
 - `details: [{ at: [0, fieldErrors, "*"], says: "{field}: {message}" }]`, when the reason stands deeper in the answer. The step then says these words in place of the first sentence. `"*"` is every entry of a list and every field of an object. Without `says`, what stands there is the text itself: `{ at: [errorMessages, "*"] }`.
 
 `not_possible` means that no other right would help, such as when the store of the system is full; without it, a 403 tells people to ask for a right. `day_used_up` means that the system takes no more calls until its next day begins. The runs that need it wait and ask again about every ten minutes, for up to 26 hours. Then the step has failed, and the package says what comes next. The operators get one entry, `connection.day_used_up`, and not one for each run. It goes when a call works again.

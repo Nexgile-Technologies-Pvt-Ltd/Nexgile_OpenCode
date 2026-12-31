@@ -6,6 +6,7 @@
  */
 
 import { clampPermissionMode, setPermissionMode, parsePermissionMode, hydratePreviousPermissionMode, type PermissionMode } from '@nexgile/shared/agent'
+import { inheritSessionLimits } from '@nexgile/shared/agent/session-limits'
 import { resolveSessionConnection, resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { getDefaultThinkingLevel, resolveNewSessionThinkingLevel } from '@nexgile/shared/config'
 import { getWorkspaceByNameOrId, loadConfigDefaults } from '@nexgile/shared/config'
@@ -481,6 +482,8 @@ export async function createSession(
     // An automation's chat says so from its first write, so that a run whose app was killed right then is found again (AUT-1)
     triggeredBy: internal?.triggeredBy,
   })
+  // AUT-6: a session that another one starts gets no more secrets than that one
+  inheritSessionLimits(inheritFromSessionId, storedSession.id)
 
   // Branch: copy messages from source session up to and including the branch point
   if (validatedBranch) {

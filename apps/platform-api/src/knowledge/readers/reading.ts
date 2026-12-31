@@ -19,7 +19,7 @@ import { SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED } from '../connections/kinds.
 import { GROUP_LEVELS_MAX, GROUP_PEOPLE_MAX } from '../connectors/reader-rules.ts'
 import { isCompany, type ClosedReason, type FileReaders, type GroupProblem, type ReadersAsked, type ReadersFound, type ReadersKnown, type SourcePrincipal } from '../connectors/readers.ts'
 import { API_SOURCE } from '../source-kind.ts'
-import { noteChecked, readerList, setFileAccess, storeMembers, storePrincipals } from './store.ts'
+import { countMembers, noteChecked, readerList, setFileAccess, storeMembers, storePrincipals } from './store.ts'
 
 /** Shorter than a check before an answer allows, so a check that finds a group known leaves the file checked for a while. */
 const GROUPS_KNOWN_SECONDS = 45 * 60
@@ -175,6 +175,7 @@ export async function storeFound(tx: OrgTx, sourceId: string, asked: readonly Fi
   const ids = await storePrincipals(tx, sourceId, [...principals.values()])
   const idOf = (p: { externalId: string }) => ids.get(p.externalId)!
   for (const [id, group] of groups) await storeMembers(tx, idOf({ externalId: id }), group.members.map(idOf), asOf(group.readAt), group.problem ?? null)
+  await countMembers(tx, groups.reduce((sum, [, group]) => sum + group.members.length, 0))
   const stands = await groupStands(tx, sourceId, named)
   const readersOf = (file: FileAsked): FileReaders => {
     const readers = of(file)

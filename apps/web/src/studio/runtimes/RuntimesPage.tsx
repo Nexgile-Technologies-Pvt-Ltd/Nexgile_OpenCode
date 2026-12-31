@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { serverNow } from '../../server-clock'
 import { LoadingRows } from '../../shell/LoadingState'
 import { STUDIO_PAGE } from '../layout'
-import { ArrowLeft, Cable } from 'lucide-react'
+import { guideAddress } from '@nexgile/agent-spec/guides'
+import { ArrowLeft, Cable, ExternalLink } from 'lucide-react'
 import { memberAllows, type StudioRuntime, type StudioRuntimeList } from '@nexgile/platform-client'
 import { PrimaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -19,7 +20,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
-import { Problem } from '../changes/parts'
+import { LINK, Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { useGap } from '../gaps'
@@ -85,6 +86,7 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, o
           <span className="grid size-14 place-items-center rounded-2xl border border-accent/15 bg-accent-tint text-accent"><Cable aria-hidden="true" className="size-7" strokeWidth={1.75} /></span>
           <h2 id="studio-no-runtimes" className="text-label-lg font-semibold">{t('studio.runtimes.emptyTitle')}</h2>
           <p className="max-w-md text-label text-muted-foreground">{mayManage ? t('studio.runtimes.emptyManage') : t('studio.runtimes.emptyView')}</p>
+          {mayManage && <a href={guideAddress('install')} target="_blank" rel="noreferrer noopener" className={`${LINK} inline-flex items-center gap-1`} data-how-to-install="">{t('studio.runtimes.emptyHow')}<ExternalLink aria-hidden="true" className="size-3.5" /></a>}
           {connect}
           {byUs && <p className="flex max-w-md flex-col items-center text-label text-muted-foreground">{t('studio.runtimes.noServer')}{byUs}</p>}
         </section>

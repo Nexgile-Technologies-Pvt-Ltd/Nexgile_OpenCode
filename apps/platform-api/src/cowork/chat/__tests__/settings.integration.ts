@@ -26,7 +26,7 @@ describe('a program', () => {
     expect(admin).toMatchObject({ mayChange: true, items: [{ id: W.programId, title: 'Made-up chat', name: 'acme-dev', botName: 'Finance agents', state: 'works', word: null, rooms: 0, linked: 0, version: 1 }], mine: [] })
     expect(admin.items[0]!.address).toEndWith(`/api/v1/webhooks/chat/${W.programId}`)
     expect(admin.kinds.find(({ kind }) => kind === 'made_up')).toEqual({
-      kind: 'made_up', title: 'Made-up chat', guide: 'chat-programs.md', ways: [{ way: 'token', fields: [{ name: 'token', label: "The bot's token", hint: null, isSecret: true }], rights: [], hasFile: false, asksThere: false }],
+      kind: 'made_up', title: 'Made-up chat', guide: 'chat-programs.md', ways: [{ way: 'token', fields: [{ name: 'token', label: "The bot's token", hint: null, isSecret: true }], rights: [], hasFile: false, fileAfter: false, asksThere: false }],
     })
     expect(admin.items[0]).toMatchObject({ way: 'token', missing: [], appPage: null })
     const viewer = await list(W.T.P.viewer)
@@ -75,7 +75,7 @@ describe('a program', () => {
       expect([path, (await W.api(null, method, path, body)).status]).toEqual([path, 401])
     }
     // a token of a person or of a service opens none of it, whatever it may do elsewhere
-    const scopes = API_TOKEN_SCOPES.filter(({ scope, minRole }) => minRole !== 'owner' && scope !== 'directory:sync').map(({ scope }) => scope)
+    const scopes = API_TOKEN_SCOPES.filter(({ minRole, madeElsewhere, mostDays }) => minRole !== 'owner' && !madeElsewhere && mostDays === undefined).map(({ scope }) => scope)
     const own = await W.api(P.admin, 'POST', '/me/api-tokens', { name: 'everything', scopes })
     const service = await W.api(P.admin, 'POST', '/api-tokens', { name: 'service', role: 'admin', scopes: ['org:read', 'workspaces:write'] })
     for (const { body } of [own, service]) {

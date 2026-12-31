@@ -136,6 +136,8 @@ test('WHL-6: the form says what is there, leaves out what somebody unticks, and 
     await expect(owner.locator('[data-recovery-amount]')).toHaveCount(1)
     await expect(eddie.locator('[data-recovery-amount]')).toHaveCount(0)
     await expect(owner.locator('[data-start-document]')).toHaveCount(2, { timeout: 60_000 })
+    // OLD-3: nobody wrote a page yet, so there is no rule to check
+    await expect(owner.locator('[data-recovery-check]')).toHaveCount(0)
   })
   await test.step('light and dark, 390 and 320 pixels', async () => {
     const was = owner.viewportSize()!

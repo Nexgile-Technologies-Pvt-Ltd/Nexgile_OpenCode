@@ -12,11 +12,12 @@ import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { createProject } from '@nexgile/shared/projects'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { HeldRules } from '@nexgile/shared/rule-sets/join'
-import { type RulesInForce, setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
+import { getManagedSettings, isModelAllowed } from '@nexgile/shared/managed-settings'
+import { forWorkFrom, type RulesInForce, setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { newThreadsId, readThreadsIndex, type ThreadRecord, updateThreads } from '@nexgile/shared/threads'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import { stateToTell, threadState } from '@nexgile/shared/threads/state'
-import { threadStateLabelKey, threadStateLabelValues } from '@nexgile/shared/threads/waits'
+import { threadStateLabelKey, threadStateLabelValues, waitBlockedBy } from '@nexgile/shared/threads/waits'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { fromField, heldBackBy, heldBackRefusal, heldBackText, threadFrom, threadsADay } from './rules'
 import { ThreadsService } from './service'
@@ -39,7 +40,8 @@ function rulesFor(from: readonly string[]): RulesInForce | null {
     rules[kind] = least
     saidBy[kind] = held.filter(set => set.rules[kind] === least).map(set => set.name)
   }
-  return { rules, saidBy }
+  const models = held.flatMap(set => (set.rules.models ? [set.rules.models] : []))[0]
+  return { rules: { ...rules, ...(models && { models }) }, saidBy }
 }
 
 let dir: string
@@ -117,6 +119,7 @@ describe('threads', () => {
         getProjectUsage: async () => null as never,
         setSessionThinkingLevel: () => {},
         comesFrom: (id: string) => state.behind[id] ?? [],
+        modelNotAllowedNow: (id: string) => (forWorkFrom(state.behind[id] ?? [], () => isModelAllowed(getManagedSettings(), 'big')) ? null : { model: 'big', why: 'The model "big" is not allowed (set of rules: Strict).', isBySet: true }),
         alsoFrom: (id: string, from: readonly string[]) => { state.also.push([id, from]) },
       },
     }
@@ -251,6 +254,42 @@ describe('threads', () => {
     sets = {}
     await service.rulesChanged('ws')
     expect(threadState(of(shop, s2.id))).toBe('working')
+  })
+
+  it('a model that is not allowed any more stops a thread with the reason, once, and it goes on by itself when the model is allowed again', async () => {
+    const only = (...models: string[]) => { sets = { '*': { name: 'Strict', rules: { models } } } }
+    const stop = (id: string) => sessions.end(of(shop, id).sessionId!, { reason: 'interrupted', finalText: undefined, errorText: 'The model "big" is not allowed (set of rules: Strict).' })
+    const [a, b, c, d] = [add(shop, 'A'), add(shop, 'B'), add(shop, 'C'), add(shop, 'D')]
+    await service.runner.schedule('ws', shop.id)
+    only('small')
+    for (const id of [a, b, c]) stop(id)
+    // Its turn ended by itself in that moment: nothing stopped it
+    await finish(shop, d)
+    await service.rulesChanged('ws')
+    expect([a, b, c, d].map(id => threadState(of(shop, id)))).toEqual(['stopped', 'stopped', 'stopped', 'finished'])
+    expect(of(shop, a)).toMatchObject({ stopped: { reason: 'rules', model: 'big', why: 'The model "big" is not allowed (set of rules: Strict).' }, lastReport: { report: { outcome: 'stopped', summary: 'Stopped by a set of rules: The model "big" is not allowed (set of rules: Strict).' } } })
+    expect(threadStateLabelKey(of(shop, a))).toBe('threads.state.stoppedByRules')
+    expect(waitBlockedBy(of(shop, a))).toBeUndefined()
+    const sent = () => sessions.sent.length
+    const before = sent()
+    // Asked for by hand meanwhile: it is refused again, and not tried again and again
+    await service.runner.resumeStopped('ws', shop.id, [a])
+    expect(sent()).toBe(before + 1)
+    sessions.end(of(shop, a).sessionId!, { reason: 'error', finalText: undefined, errorText: 'no' })
+    await service.runner.schedule('ws', shop.id)
+    expect([threadState(of(shop, a)), sent()]).toEqual(['stopped', before + 1])
+    // The person ended this one
+    updateThreads(root, shop.slug, threads => { threads.find(one => one.id === c)!.resolvedAt = new Date().toISOString() })
+    only('small', 'b*')
+    sets['*']!.rules.threadsAtOnce = 1
+    await service.rulesChanged('ws')
+    expect([a, b, c].map(id => threadState(of(shop, id)))).toEqual(['working', 'stopped', 'resolved'])
+    expect(of(shop, a).stopped).toBeUndefined()
+    // After a restart too, as soon as there is a place
+    restart()
+    sets = {}
+    await service.rulesChanged('ws')
+    expect(threadState(of(shop, b))).toBe('working')
   })
 
   it('what a rule stopped goes on after a restart', async () => {

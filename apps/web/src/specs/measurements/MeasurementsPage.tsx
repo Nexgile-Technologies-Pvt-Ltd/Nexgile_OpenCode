@@ -26,7 +26,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { featuresPath, placeHref, sourcesToCheckPath, specPath } from '../paths'
 import { SYSTEM_KEYS } from '../quality/labels'
 import { spreadsheetOf } from '../spreadsheet'

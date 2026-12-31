@@ -35,6 +35,8 @@ export async function peopleReviewsWorld() {
     /** What the organisation's model answers. */
     model: (_message: string): ModelAnswer | Promise<ModelAnswer> => ({ text: '{"answer":"Yes."}', usd: 0.01, tokensIn: 100, tokensOut: 20, isCut: false }),
     asked: [] as Array<{ message: string; instructions: string }>,
+    /** The files that a rule of the organisation keeps from models. */
+    leavesOut: (_path: string): boolean => false,
     /** The files of the repository, as its host gives them to somebody who asks; null: it does not answer. */
     files: {} as Record<string, string | Uint8Array> | null,
     read: [] as Array<[path: string, commit: string]>,
@@ -78,7 +80,7 @@ export async function peopleReviewsWorld() {
   }
   const models: WikiModels = {
     names: async () => ['made-up'],
-    of: async () => ({ name: 'made-up', mostUsd: () => 0.1, ask: async (question) => (state.asked.push(question), state.model(question.message)) }),
+    of: async () => ({ name: 'made-up', mostUsd: () => 0.1, leavesOut: (path) => state.leavesOut(path), ask: async (question) => (state.asked.push(question), state.model(question.message)) }),
   }
   let sender!: Sender
   const makeApp = (over: Partial<PeopleReviewsEnv> = {}) => x.makeApp({}, (deps, own: PullRequestsEnv) => {

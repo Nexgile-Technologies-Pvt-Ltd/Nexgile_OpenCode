@@ -1,6 +1,7 @@
 /** What an area says about texts, as people write it: in the settings file, on a page, and in the rules of an organisation. */
 import { z } from 'zod'
 import { OnlyTopicsSchema, SenseSchema } from './fit.ts'
+import { CLASS_LIMITS, ClassRulesSchema } from '../classes/index.ts'
 import { JudgedSchema } from './judged/format.ts'
 import { QUESTION_IDS } from './judged/questions.ts'
 import { whyNoPattern } from './pattern.ts'
@@ -9,7 +10,7 @@ import { BY_SEVERITY, isTableInOrder, SEVERITIES } from './severity.ts'
 import { SourcesRuleSchema } from './sources.ts'
 import {
   CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_ANSWERS, HARM_LEVELS, HARM_RULES, harmLevels, HIDDEN_DATES, HIDDEN_LINKS, isInOrder, LONGEST_READABLE, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS, READABLE_MOST,
-  SHAPES_FOR_PEOPLE, TOPIC_RULES,
+  KINDS_FOR_PEOPLE, TOPIC_RULES,
 } from './words.ts'
 
 const partly = <K extends string, T extends z.ZodType>(names: readonly K[], value: T) => z.strictObject(Object.fromEntries(names.map((name) => [name, value.optional()])) as Record<K, z.ZodOptional<T>>)
@@ -81,7 +82,7 @@ const contentFields = {
   own: z.array(OwnRuleSchema).max(OWN_MOST).refine(...eachNameOnce).optional(),
   topics: z.array(TopicSchema).max(TOPICS_MOST).refine(...eachNameOnce).optional(),
   readable: z.array(z.string().trim().min(2, 'has fewer than 2 characters').max(LONGEST_READABLE, `has more than ${LONGEST_READABLE} characters`)).max(READABLE_MOST).optional(),
-  shownToPeople: z.array(z.enum(SHAPES_FOR_PEOPLE)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
+  shownToPeople: z.array(z.enum(KINDS_FOR_PEOPLE)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
   /** What a rule hides of these kinds is kept nowhere, not encrypted either: its sign stays, and nobody can put the value back (GRD-1). */
   notKept: z.array(z.enum(CONTENT_SHAPES)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
   /** What is left to read of a hidden date and a hidden link (GRD-7). Without it: nothing. */
@@ -97,6 +98,8 @@ const contentFields = {
   severity: SeverityRulesSchema.optional(),
   /** What the model of the area judges: the questions of laws and standards, and rules in words (GRD-4). */
   judged: JudgedSchema.optional(),
+  /** Which models read a text of a class such as PROTECTED, where it may go, and who sees it (GRD-3). */
+  classes: ClassRulesSchema.optional(),
 }
 /** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
 export const ContentSchema = z.strictObject({
@@ -105,6 +108,8 @@ export const ContentSchema = z.strictObject({
   onlyTopics: z.union([OnlyTopicsSchema, z.array(OnlyTopicsSchema).min(1).max(5)]).optional(),
   /** Several, when some questions are asked in other places than the others. */
   judged: z.union([JudgedSchema, z.array(JudgedSchema).min(1).max(20)]).optional(),
+  /** Several, when a page of the Runtime was written on top of the settings file: each of them has to be kept. */
+  classes: z.union([ClassRulesSchema, z.array(ClassRulesSchema).min(1).max(CLASS_LIMITS.lists)]).optional(),
 })
 export type Content = z.input<typeof ContentSchema>
 /** The same, for the rules of an organisation. */

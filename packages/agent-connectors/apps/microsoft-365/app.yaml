@@ -557,8 +557,8 @@ actions:
       en: "Say everybody in \"to\" and \"cc\", so that each address is seen before it goes. When somebody is missing whom the mail names, nothing goes out and the answer says who."
       de: "Nenn alle in \"to\" und \"cc\", damit jede Adresse vorher zu sehen ist. Fehlt jemand, den die E-Mail nennt, geht nichts hinaus, und die Antwort sagt, wer."
     words:
-      en: [reply to all, reply all, answer everyone on the thread, respond to all recipients]
-      de: [allen antworten, an alle zurückschreiben, Antwort an alle Empfänger]
+      en: [reply to all, reply all, answer everyone on the thread, respond to all recipients, reply to everybody in the mail, reply to all people of an email]
+      de: [allen antworten, an alle zurückschreiben, Antwort an alle Empfänger, allen auf eine Mail antworten, allen Empfängern antworten, auf die E-Mail an alle antworten]
     docs: https://learn.microsoft.com/en-us/graph/api/message-createreplyall
     changes: true
     undo: null
@@ -582,8 +582,8 @@ actions:
       en: "The whole mail stands below your text, with all its files. Whoever says yes sees both before it goes."
       de: "Die ganze E-Mail steht unter deinem Text, mit allen ihren Dateien. Wer Ja sagt, sieht vorher beides."
     words:
-      en: [send an email on, pass a mail to a colleague, forward with attachments, fwd]
-      de: [E-Mail weiterschicken, E-Mail an Kollegen geben, mit Anhängen weiterleiten, WG]
+      en: [send an email on, pass a mail to a colleague, forward with attachments, fwd, forward the mail to somebody]
+      de: [E-Mail weiterschicken, E-Mail an Kollegen geben, mit Anhängen weiterleiten, WG, die Mail an jemanden weiterleiten]
     docs: https://learn.microsoft.com/en-us/graph/api/message-createforward
     changes: true
     undo: null
@@ -608,8 +608,8 @@ actions:
       en: "From one mail or from several at once. A mail that hangs on another one comes as a file \".eml\". Pictures within the text stay out."
       de: "Aus einer E-Mail oder aus mehreren auf einmal. Eine E-Mail, die an einer anderen hängt, kommt als Datei \".eml\". Bilder im Text bleiben weg."
     words:
-      en: [download attachments, get the invoices out of the mails, attached files, extract attachments]
-      de: [Anhänge herunterladen, Rechnungen aus E-Mails holen, angehängte Dateien, Anlagen speichern]
+      en: [download attachments, get the invoices out of the mails, attached files, extract attachments, put the attachments of a mail into a folder, save mail attachments to OneDrive, keep the attached files, store the files that came with an email, keep the PDFs of a mail]
+      de: [Anhänge herunterladen, Rechnungen aus E-Mails holen, angehängte Dateien, Anlagen speichern, die Anhänge einer Mail in OneDrive ablegen, Anhänge der Mail speichern, Mailanhänge sichern, Dateien aus einer Mail sichern, die PDFs aus einer Mail behalten]
     docs: https://learn.microsoft.com/en-us/graph/api/attachment-get
     changes: false
     right: *mail_read
@@ -645,8 +645,8 @@ actions:
     title: { en: Copy a mail into a folder, de: Eine E-Mail in einen Ordner kopieren }
     about: { en: "The mail itself stays where it is.", de: "Die E-Mail selbst bleibt, wo sie ist." }
     words:
-      en: [duplicate an email, keep a copy of a mail, copy mail to another folder]
-      de: [E-Mail duplizieren, Kopie einer E-Mail ablegen, E-Mail in anderen Ordner kopieren]
+      en: [duplicate an email, keep a copy of a mail, copy mail to another folder, make a copy of an email in a folder]
+      de: [E-Mail duplizieren, Kopie einer E-Mail ablegen, E-Mail in anderen Ordner kopieren, eine E-Mail in einen Ordner kopieren]
     docs: https://learn.microsoft.com/en-us/graph/api/message-copy
     changes: true
     undo: delete-mail
@@ -664,8 +664,8 @@ actions:
     title: { en: Throw a mail away, de: Eine E-Mail wegwerfen }
     about: { en: "It goes to the deleted mails, and can come back from there.", de: "Sie kommt zu den gelöschten E-Mails und kann von dort zurück." }
     words:
-      en: [delete an email, move a mail to the bin, remove a mail, trash an email]
-      de: [E-Mail löschen, E-Mail in den Papierkorb, E-Mail entfernen]
+      en: [delete an email, move a mail to the bin, remove a mail, trash an email, clean up the mailbox, delete an unwanted mail]
+      de: [E-Mail löschen, E-Mail in den Papierkorb, E-Mail entfernen, unerwünschte Mail löschen]
     docs: https://learn.microsoft.com/en-us/graph/api/message-move
     changes: true
     undo: return-mail
@@ -683,8 +683,8 @@ actions:
     added: 2026-12-30
     title: { en: Make a mail folder, de: Einen Mailordner anlegen }
     words:
-      en: [new folder in outlook, create a folder for a supplier in the mailbox, subfolder of the inbox]
-      de: [neuer Ordner im Postfach, Ordner für einen Lieferanten in Outlook, Unterordner im Posteingang]
+      en: [new folder in outlook, create a folder for a supplier in the mailbox, subfolder of the inbox, set up a folder in the inbox, create a folder in the mailbox]
+      de: [neuer Ordner im Postfach, Ordner für einen Lieferanten in Outlook, Unterordner im Posteingang, Ordner im Posteingang anlegen, im Postfach einen Ordner anlegen]
     docs: https://learn.microsoft.com/en-us/graph/api/mailfolder-post-childfolders
     changes: true
     undo: delete-mail-folder
@@ -1182,7 +1182,7 @@ actions:
     version: "2"
     part: files
     title: { en: Read a file, de: Eine Datei lesen }
-    about: { en: "By its path, its number, or the address that a message of Teams gives. It comes into the case. At most 50 MB.", de: "Über ihren Pfad, ihre Nummer oder die Adresse, die eine Nachricht von Teams nennt. Sie kommt in den Fall. Höchstens 50 MB." }
+    about: { en: "By its path, its number, or the address that a message of Teams gives. It comes into the case. At most 100 MB.", de: "Über ihren Pfad, ihre Nummer oder die Adresse, die eine Nachricht von Teams nennt. Sie kommt in den Fall. Höchstens 100 MB." }
     words:
       en: [download a file, open a document, get a file from onedrive, get a file from sharepoint, content of a file, file behind a link, file in a teams message]
       de: [Datei herunterladen, Dokument öffnen, Datei aus OneDrive holen, Datei aus SharePoint holen, Inhalt einer Datei, Datei hinter einem Link, Datei in einer Teams-Nachricht]
@@ -1236,7 +1236,7 @@ actions:
     version: "1"
     part: files
     title: { en: Put a file into OneDrive or SharePoint, de: Eine Datei in OneDrive oder SharePoint ablegen }
-    about: { en: "At most 50 MB. The folder has to be there.", de: "Höchstens 50 MB. Den Ordner muss es schon geben." }
+    about: { en: "At most 100 MB. The folder has to be there.", de: "Höchstens 100 MB. Den Ordner muss es schon geben." }
     words:
       en: [upload a file, save a file in sharepoint, store a document, file an invoice, put a contract into a folder]
       de: [Datei hochladen, Datei in SharePoint speichern, Dokument ablegen, Rechnung ablegen, Vertrag in einen Ordner legen]
@@ -1366,7 +1366,7 @@ actions:
     added: 2026-12-30
     title: { en: Rename a file, de: Eine Datei umbenennen }
     about: { en: "Links to it go on working. The ending stays, such as \".pdf\".", de: "Links darauf gelten weiter. Die Endung bleibt, etwa \".pdf\"." }
-    words: { en: [change the name of a document, rename a folder], de: [Namen eines Dokuments ändern, Ordner umbenennen] }
+    words: { en: [change the name of a document, rename a folder, give the file another name], de: [Namen eines Dokuments ändern, Ordner umbenennen, der Datei einen anderen Namen geben] }
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-update
     changes: true
     undo: rename-file-back
@@ -1407,7 +1407,7 @@ actions:
     about:
       en: "Within the same library or the own OneDrive. It keeps its number, its versions, and those who may open it. For another library, copy it."
       de: "In derselben Bibliothek oder in der eigenen OneDrive. Sie behält ihre Nummer, ihre Versionen und alle, die sie öffnen dürfen. Für eine andere Bibliothek kopiere sie."
-    words: { en: [put a document into another folder, file a document away, move a folder], de: [Dokument in anderen Ordner legen, Dokument ablegen, Ordner verschieben] }
+    words: { en: [put a document into another folder, file a document away, move a folder, put the file into another folder], de: [Dokument in anderen Ordner legen, Dokument ablegen, Ordner verschieben, die Datei in einen anderen Ordner legen] }
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-move
     changes: true
     undo: move-file-back
@@ -1448,7 +1448,7 @@ actions:
     about:
       en: "Also into another library. SharePoint needs some minutes for a large file, and the action ends when the copy is there. The copy has no old versions and its own rights."
       de: "Auch in eine andere Bibliothek. Für eine große Datei braucht SharePoint einige Minuten, und die Aktion endet, wenn die Kopie da ist. Die Kopie hat keine alten Versionen und eigene Rechte."
-    words: { en: [duplicate a document, make a file from a template, copy to another site, copy a folder], de: [Dokument duplizieren, Datei aus einer Vorlage machen, in andere Website kopieren, Ordner kopieren] }
+    words: { en: [duplicate a document, make a file from a template, copy to another site, copy a folder, make a copy of the file, save a second one of the document, copy the file into another folder], de: [Dokument duplizieren, Datei aus einer Vorlage machen, in andere Website kopieren, Ordner kopieren, eine Kopie der Datei machen, die Datei in einen anderen Ordner kopieren, die Datei ins Archiv kopieren] }
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-copy
     changes: true
     undo: delete-file
@@ -1477,7 +1477,7 @@ actions:
     about:
       en: "In all sites and OneDrives that the account can open, or in one site. A change of the last minutes can still be missing. An area gets it only when its settings name it."
       de: "In allen Websites und OneDrives, die das Konto öffnen kann, oder in einer Website. Eine Änderung der letzten Minuten kann noch fehlen. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
-    words: { en: [recent documents, what was worked on lately, newest files], de: [letzte Dokumente, woran wurde zuletzt gearbeitet, neueste Dateien] }
+    words: { en: [recent documents, what was worked on lately, newest files, which files did I open lately, which files were opened last, what did I work on], de: [letzte Dokumente, woran wurde zuletzt gearbeitet, neueste Dateien, welche Dateien habe ich zuletzt geöffnet, woran habe ich zuletzt gearbeitet] }
     docs: https://learn.microsoft.com/en-us/graph/api/search-query
     changes: false
     when_named: true
@@ -1514,7 +1514,7 @@ actions:
     about:
       en: "Nobody else can change it until it is checked in. They see the version from before."
       de: "Niemand sonst kann sie ändern, bis sie eingecheckt ist. Alle anderen sehen die Fassung von vorher."
-    words: { en: [lock a document, reserve a file for editing, checkout], de: [Dokument sperren, Datei zum Bearbeiten reservieren, Auschecken] }
+    words: { en: [lock a document, reserve a file for editing, checkout, lock the file while I work on it, nobody else shall edit the file], de: [Dokument sperren, Datei zum Bearbeiten reservieren, Auschecken, "die Datei sperren, solange ich daran arbeite", niemand sonst soll die Datei bearbeiten] }
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-checkout
     changes: true
     undo: undo-check-out
@@ -1534,7 +1534,7 @@ actions:
     about:
       en: "The changes since the check-out are a new version that everybody sees. The versions of before stay, so \"go-back-to-version\" takes it back."
       de: "Die Änderungen seit dem Auschecken sind eine neue Version, die alle sehen. Die früheren bleiben, \"go-back-to-version\" nimmt es also zurück."
-    words: { en: [release a document, unlock a file, checkin with a comment], de: [Dokument freigeben, Datei entsperren, mit Kommentar einchecken] }
+    words: { en: [release a document, unlock a file, checkin with a comment, give the file free again, I have finished with the locked file], de: [Dokument freigeben, Datei entsperren, mit Kommentar einchecken, die gesperrte Datei wieder freigeben] }
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-checkin
     changes: true
     undo: null
@@ -1581,7 +1581,7 @@ actions:
     added: 2026-12-30
     title: { en: List the versions of a file, de: Die Versionen einer Datei auflisten }
     about: { en: "The newest first, with who made it and what they wrote at the check-in.", de: "Die neueste zuerst, mit wer sie gemacht und was er beim Einchecken geschrieben hat." }
-    words: { en: [version history, who changed the document, older versions, changes of a file], de: [Versionsverlauf, wer hat das Dokument geändert, ältere Versionen, Änderungen einer Datei] }
+    words: { en: [version history, who changed the document, older versions, changes of a file, which versions of the document are there], de: [Versionsverlauf, wer hat das Dokument geändert, ältere Versionen, Änderungen einer Datei, welche Fassungen des Dokuments gibt es] }
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-list-versions
     changes: false
     right: *files_read
@@ -1611,8 +1611,8 @@ actions:
     part: versions
     added: 2026-12-30
     title: { en: Read an older version of a file, de: Eine ältere Version einer Datei lesen }
-    about: { en: "It comes into the case, and the file itself stays as it is. At most 50 MB.", de: "Sie kommt in den Fall, und die Datei selbst bleibt, wie sie ist. Höchstens 50 MB." }
-    words: { en: [download an old version, compare with the version before, what stood there last week], de: [alte Version herunterladen, mit der Fassung von vorher vergleichen, was stand dort letzte Woche] }
+    about: { en: "It comes into the case, and the file itself stays as it is. At most 100 MB.", de: "Sie kommt in den Fall, und die Datei selbst bleibt, wie sie ist. Höchstens 100 MB." }
+    words: { en: [download an old version, compare with the version before, what stood there last week, open an earlier version of the document], de: [alte Version herunterladen, mit der Fassung von vorher vergleichen, was stand dort letzte Woche, eine frühere Fassung des Dokuments öffnen] }
     docs: https://learn.microsoft.com/en-us/graph/api/driveitemversion-get-contents
     changes: false
     right: *files_read
@@ -1642,7 +1642,7 @@ actions:
     about:
       en: "SharePoint makes a new version from the old one, so nothing is lost."
       de: "SharePoint macht aus der alten Version eine neue, es geht also nichts verloren."
-    words: { en: [restore a version, undo the changes of a document, revert a file, bring back what it was], de: [Version wiederherstellen, Änderungen an einem Dokument rückgängig machen, Datei zurücksetzen] }
+    words: { en: [restore a version, undo the changes of a document, revert a file, bring back what it was, bring back an earlier version of the document, return to the version of yesterday, the document was overwritten, get the file as it was on Monday], de: [Version wiederherstellen, Änderungen an einem Dokument rückgängig machen, Datei zurücksetzen, eine frühere Fassung des Dokuments zurückholen, zur Fassung von gestern zurückkehren, alten Stand der Datei wiederherstellen, das Dokument wurde überschrieben, den Stand der Datei vom Montag holen] }
     docs: https://learn.microsoft.com/en-us/graph/api/driveitemversion-restore
     changes: true
     undo: leave-older-version
@@ -1689,7 +1689,7 @@ actions:
     about:
       en: "What this account may see of it, the newest first. An area gets it only when its settings name it."
       de: "Was dieses Konto davon sehen darf, das Neueste zuerst. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
-    words: { en: [recycle bin of sharepoint, deleted files, who deleted the document], de: [Papierkorb von SharePoint, gelöschte Dateien, wer hat das Dokument gelöscht] }
+    words: { en: [recycle bin of sharepoint, deleted files, who deleted the document, what is in the recycle bin], de: [Papierkorb von SharePoint, gelöschte Dateien, wer hat das Dokument gelöscht, was liegt im Papierkorb] }
     docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#recyclebin-resource
     changes: false
     when_named: true
@@ -1721,7 +1721,7 @@ actions:
     about:
       en: "A file, a page, a list or an entry goes back to where it lay. An area gets it only when its settings name it."
       de: "Eine Datei, eine Seite, eine Liste oder ein Eintrag kommt dorthin zurück, wo es lag. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
-    words: { en: [restore a deleted file, undelete a document, recover a deleted list], de: [gelöschte Datei aus dem Papierkorb zurückholen, Dokument wiederherstellen, gelöschte Liste retten] }
+    words: { en: [restore a deleted file, undelete a document, recover a deleted list, bring back a file that was deleted by mistake], de: [gelöschte Datei aus dem Papierkorb zurückholen, Dokument wiederherstellen, gelöschte Liste retten, eine versehentlich gelöschte Datei zurückholen] }
     docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#recyclebinitem-resource
     changes: true
     undo: null
@@ -1742,7 +1742,7 @@ actions:
     about:
       en: "A site, a list, a library, or a file in one: people and groups by name, with who is in the groups of the site. An area gets it only when its settings name it."
       de: "Eine Website, eine Liste, eine Bibliothek oder eine Datei darin: Personen und Gruppen mit Namen, und wer in den Gruppen der Website ist. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
-    words: { en: [who has access, permissions of a file, who can see the list, sharepoint rights, access review], de: [wer hat Zugriff, Berechtigungen einer Datei, wer sieht die Liste, Rechte in SharePoint, Zugriffe prüfen] }
+    words: { en: [who has access, permissions of a file, who can see the list, sharepoint rights, access review, who may see the folder], de: [wer hat Zugriff, Berechtigungen einer Datei, wer sieht die Liste, Rechte in SharePoint, Zugriffe prüfen, wer darf den Ordner sehen] }
     docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#roleassignment-resource
     changes: false
     when_named: true
@@ -1842,7 +1842,7 @@ actions:
     about:
       en: "A person or a group of the company, or a group of the site. It needs rights of its own first. Nobody becomes an owner here, and nothing opens to everybody."
       de: "Eine Person oder Gruppe der Firma oder eine Gruppe der Website. Es braucht vorher eigene Rechte. Niemand wird hier Besitzer, und nichts öffnet sich für alle."
-    words: { en: [grant access to a list, give a colleague access, permission for a library, let a colleague see the site], de: [Zugriff auf eine Liste geben, Kollegin Zugriff geben, Berechtigung für eine Bibliothek, Kollegen die Website zeigen] }
+    words: { en: [grant access to a list, give a colleague access, permission for a library, let a colleague see the site, give somebody the right to edit, somebody may edit the folder, grant permission on a site or a list, somebody should be able to look into the folder, let the auditors see it], de: [Zugriff auf eine Liste geben, Kollegin Zugriff geben, Berechtigung für eine Bibliothek, Kollegen die Website zeigen, jemandem das Recht zum Bearbeiten geben, jemand darf den Ordner bearbeiten, Berechtigung auf eine Website oder Liste geben, jemand soll in den Ordner sehen dürfen, Prüfern Einblick geben] }
     docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/set-custom-permissions-on-a-list-by-using-the-rest-interface
     changes: true
     undo: put-rights-back
@@ -1873,7 +1873,7 @@ actions:
     about:
       en: "It says when they can still open it through a group. An owner stays, and so does whoever has only a link: for that there is \"unshare-file\"."
       de: "Es sagt, wenn jemand es noch über eine Gruppe öffnen kann. Ein Besitzer bleibt, und auch, wer nur einen Link hat: Dafür gibt es \"unshare-file\"."
-    words: { en: [revoke access, remove a permission, somebody may not see the list any more], de: [Zugriff entziehen, Berechtigung entfernen, jemand soll die Liste nicht mehr sehen] }
+    words: { en: [revoke access, remove a permission, somebody may not see the list any more, somebody may no longer see the folder, revoke a permission, remove somebody's access to a folder], de: [Zugriff entziehen, Berechtigung entfernen, jemand soll die Liste nicht mehr sehen, jemand darf den Ordner nicht mehr sehen, Berechtigung entziehen, jemandem den Zugriff auf einen Ordner entziehen] }
     docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#roleassignmentcollection-resource
     changes: true
     undo: put-rights-back
@@ -1932,7 +1932,7 @@ actions:
     added: 2026-12-30
     title: { en: Find sites, de: Websites finden }
     about: { en: "Those that the account can open. An area gets it only when its settings name it.", de: "Die, die das Konto öffnen kann. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
-    words: { en: [search sharepoint sites, which sites are there, site of a department, team site], de: [SharePoint-Websites suchen, welche Websites gibt es, Website einer Abteilung, Teamwebsite] }
+    words: { en: [search sharepoint sites, which sites are there, site of a department, team site, which SharePoint site does the department have], de: [SharePoint-Websites suchen, welche Websites gibt es, Website einer Abteilung, Teamwebsite, welche SharePoint-Website hat die Abteilung] }
     docs: https://learn.microsoft.com/en-us/graph/api/site-search
     changes: false
     when_named: true
@@ -1990,7 +1990,7 @@ actions:
     about:
       en: "In its pages, files, lists and entries, and in what is written in them. What is only some minutes old can still be missing. An area gets it only when its settings name it."
       de: "In ihren Seiten, Dateien, Listen und Einträgen und in dem, was darin steht. Was erst ein paar Minuten alt ist, kann noch fehlen. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
-    words: { en: [search the sharepoint site for a topic, look for a page, where is it written], de: [SharePoint durchsuchen, Seite suchen, wo steht das] }
+    words: { en: [search the sharepoint site for a topic, look for a page, where is it written, search the whole site for a word], de: [SharePoint durchsuchen, Seite suchen, wo steht das, die ganze Website nach einem Wort durchsuchen] }
     docs: https://learn.microsoft.com/en-us/graph/api/search-query
     changes: false
     when_named: true
@@ -2045,7 +2045,7 @@ actions:
     about:
       en: "Whoever may open the site above may open this one too. Microsoft advises against it, and many companies have switched it off. An area gets it only when its settings name it."
       de: "Wer die Website darüber öffnen darf, darf auch diese öffnen. Microsoft rät davon ab, und viele Firmen haben es abgeschaltet. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
-    words: { en: [create a subsite, new site for a project, sharepoint site for an audit], de: [Unterwebsite anlegen, neue Website für ein Projekt, SharePoint-Website für eine Prüfung] }
+    words: { en: [create a subsite, new site for a project, sharepoint site for an audit, set up a subsite], de: [Unterwebsite anlegen, neue Website für ein Projekt, SharePoint-Website für eine Prüfung] }
     docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn499819(v=office.15)#webinfocollection-resource
     changes: true
     undo: delete-site-below
@@ -2092,7 +2092,7 @@ actions:
     added: 2026-12-30
     title: { en: List the pages of a site, de: Die Seiten einer Website auflisten }
     about: { en: "The one that was changed last stands first. Each language of a page has a line.", de: "Die zuletzt geänderte steht zuerst. Jede Sprache einer Seite hat eine Zeile." }
-    words: { en: [sharepoint pages, news of a site, intranet pages, which pages are there], de: [SharePoint-Seiten, Neuigkeiten einer Website, Intranetseiten, welche Seiten gibt es] }
+    words: { en: [sharepoint pages, news of a site, intranet pages, which pages are there, which pages does the site have], de: [SharePoint-Seiten, Neuigkeiten einer Website, Intranetseiten, welche Seiten gibt es, welche Seiten hat die Website] }
     docs: https://learn.microsoft.com/en-us/graph/api/sitepage-list
     changes: false
     right: Sites.Selected
@@ -2124,7 +2124,7 @@ actions:
     added: 2026-12-30
     title: { en: Read a page, de: Eine Seite lesen }
     about: { en: "Block by block: headings, texts, tables, pictures and links. Each has a number for \"change-page\".", de: "Block für Block: Überschriften, Texte, Tabellen, Bilder und Links. Jeder hat eine Nummer für \"change-page\"." }
-    words: { en: [content of a sharepoint page, what does the page say], de: [Inhalt einer SharePoint-Seite, was steht auf der Seite] }
+    words: { en: [content of a sharepoint page, what does the page say, what does the SharePoint page say], de: [Inhalt einer SharePoint-Seite, was steht auf der Seite, was steht auf der SharePoint-Seite] }
     docs: https://learn.microsoft.com/en-us/graph/api/sitepage-get
     changes: false
     right: Sites.Selected
@@ -2160,7 +2160,7 @@ actions:
     about:
       en: "From headings, texts, lists, tables, pictures and links. It is a draft that nobody sees who only reads. \"publish-page\" shows it."
       de: "Aus Überschriften, Texten, Aufzählungen, Tabellen, Bildern und Links. Sie ist ein Entwurf, den niemand sieht, der nur liest. \"publish-page\" zeigt sie."
-    words: { en: [new sharepoint page, write news for the intranet, page about a case, put a report on the site], de: [neue SharePoint-Seite, Neuigkeit fürs Intranet schreiben, Seite über einen Fall, Bericht auf die Website stellen] }
+    words: { en: [new sharepoint page, write news for the intranet, page about a case, put a report on the site, set up a news page on SharePoint, write a page for the intranet], de: [neue SharePoint-Seite, Neuigkeit fürs Intranet schreiben, Seite über einen Fall, Bericht auf die Website stellen, eine neue Seite im SharePoint anlegen, Seite für das Intranet schreiben, Neuigkeiten im Intranet] }
     docs: https://learn.microsoft.com/en-us/graph/api/sitepage-create
     changes: true
     undo: delete-page
@@ -2204,7 +2204,7 @@ actions:
     about:
       en: "Its title, or blocks: new ones at the end, before or after a block, or in place of one. People who only read see the page of before until it is published again."
       de: "Ihren Titel oder Blöcke: neue am Ende, vor oder nach einem Block oder an seiner Stelle. Wer nur liest, sieht die Seite von vorher, bis sie wieder veröffentlicht ist."
-    words: { en: [edit a sharepoint page, add a table to a page, update the intranet page], de: [SharePoint-Seite bearbeiten, Tabelle auf eine Seite setzen, Intranetseite aktualisieren] }
+    words: { en: [edit a sharepoint page, add a table to a page, update the intranet page, update the text of the SharePoint page], de: [SharePoint-Seite bearbeiten, Tabelle auf eine Seite setzen, Intranetseite aktualisieren, den Text der SharePoint-Seite aktualisieren] }
     docs: https://learn.microsoft.com/en-us/graph/api/sitepage-update
     changes: true
     undo: put-page-back
@@ -2252,7 +2252,7 @@ actions:
     about:
       en: "Everybody who may read in the site sees it from then on. Whoever says yes sees the whole page before."
       de: "Von da an sieht sie jeder, der in der Website lesen darf. Wer Ja sagt, sieht vorher die ganze Seite."
-    words: { en: [make a page visible, release news on the intranet, go live with a page], de: [Seite sichtbar machen, Neuigkeit im Intranet freigeben, Seite live schalten] }
+    words: { en: [make a page visible, release news on the intranet, go live with a page, make the SharePoint page visible for everybody], de: [Seite sichtbar machen, Neuigkeit im Intranet freigeben, Seite live schalten, die SharePoint-Seite für alle sichtbar machen] }
     docs: https://learn.microsoft.com/en-us/graph/api/sitepage-publish
     changes: true
     undo: unpublish-page
@@ -2273,7 +2273,7 @@ actions:
     about:
       en: "It is a draft again, which nobody sees who only reads. An area gets it only when its settings name it."
       de: "Sie ist wieder ein Entwurf, den niemand sieht, der nur liest. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
-    words: { en: [unpublish, hide a page, take news off the intranet], de: [Veröffentlichung aufheben, Seite verstecken, Neuigkeit aus dem Intranet nehmen] }
+    words: { en: [unpublish, hide a page, take news off the intranet, hide the SharePoint page again], de: [Veröffentlichung aufheben, Seite verstecken, Neuigkeit aus dem Intranet nehmen, die SharePoint-Seite wieder verbergen] }
     docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn450841(v=office.15)
     changes: true
     undo: publish-page
@@ -2371,8 +2371,8 @@ actions:
       en: "At the end of the table. A column is named by its head or by its letter. One that calculates is left out, and Excel fills it in."
       de: "Am Ende der Tabelle. Eine Spalte wird mit ihrer Überschrift oder ihrem Buchstaben genannt. Eine, die rechnet, wird weggelassen, und Excel füllt sie aus."
     words:
-      en: [append to an excel list, log something in excel, new line in a list, record in a table]
-      de: [an eine Excel-Liste anhängen, in Excel festhalten, neue Zeile in einer Liste, in eine Liste eintragen]
+      en: [append to an excel list, log something in excel, new line in a list, record in a table, append a line to the end of the table, write a new line into the Excel table]
+      de: [an eine Excel-Liste anhängen, in Excel festhalten, neue Zeile in einer Liste, in eine Liste eintragen, eine Zeile unten an die Tabelle anhängen, eine neue Zeile in die Excel-Tabelle schreiben]
     docs: https://learn.microsoft.com/en-us/graph/api/table-post-rows
     changes: true
     undo: null
@@ -2424,8 +2424,8 @@ actions:
       en: "In their order, also the hidden ones: which cells are in use, whether a sheet is protected, and what may be done there all the same."
       de: "In ihrer Reihenfolge, auch die ausgeblendeten: welche Zellen benutzt sind, ob ein Blatt geschützt ist und was dort trotzdem erlaubt ist."
     words:
-      en: [which sheets are in this excel file, tabs of a workbook, is there a sheet for may, hidden sheets, how large is a sheet]
-      de: [welche Blätter hat diese Excel-Datei, Register einer Mappe, gibt es ein Blatt für Mai, ausgeblendete Blätter, wie groß ist ein Blatt]
+      en: [which sheets are in this excel file, tabs of a workbook, is there a sheet for may, hidden sheets, how large is a sheet, which sheets does the workbook have, names of the tabs in the Excel file, which sheets are in the file, sheets of the workbook]
+      de: [welche Blätter hat diese Excel-Datei, Register einer Mappe, gibt es ein Blatt für Mai, ausgeblendete Blätter, wie groß ist ein Blatt, welche Blätter hat die Arbeitsmappe, wie heißen die Tabellenblätter, welche Blätter hat die Datei, Blätter der Arbeitsmappe, die Blätter einer Arbeitsmappe]
     docs: https://learn.microsoft.com/en-us/graph/api/workbook-list-worksheets
     changes: false
     right: *files_write
@@ -2488,8 +2488,8 @@ actions:
       en: "The comments with their answers. Excel does not say over the internet in which cell one stands, and not who wrote it."
       de: "Die Kommentare mit ihren Antworten. Excel sagt über das Internet nicht, in welcher Zelle einer steht, und nicht, wer ihn geschrieben hat."
     words:
-      en: [comments in excel, what did colleagues remark in the workbook, notes at cells, open questions in a spreadsheet]
-      de: [Kommentare in Excel, was haben Kollegen in der Mappe angemerkt, Notizen an Zellen, offene Fragen in einer Tabelle]
+      en: [comments in excel, what did colleagues remark in the workbook, notes at cells, open questions in a spreadsheet, read the notes in the workbook, comments in an Excel file]
+      de: [Kommentare in Excel, was haben Kollegen in der Mappe angemerkt, Notizen an Zellen, offene Fragen in einer Tabelle, die Kommentare in der Arbeitsmappe lesen]
     docs: https://learn.microsoft.com/en-us/graph/api/workbook-list-comments
     changes: false
     right: *files_write
@@ -2509,8 +2509,8 @@ actions:
       en: 'A new sheet, empty or like another one of the workbook: with its values, its formulas and its formats of numbers. Colours, merged cells and charts are not copied.'
       de: "Ein neues Blatt, leer oder wie ein anderes der Mappe: mit seinen Werten, Formeln und Zahlenformaten. Farben, verbundene Zellen und Diagramme kommen nicht mit."
     words:
-      en: [new tab in excel, sheet for the next month, copy a sheet, duplicate a tab, add a worksheet]
-      de: [neues Register in Excel, Blatt für den nächsten Monat, Blatt kopieren, Register duplizieren, Arbeitsblatt hinzufügen]
+      en: [new tab in excel, sheet for the next month, copy a sheet, duplicate a tab, add a worksheet, add a tab to the workbook, new sheet for every month, add a sheet to the workbook]
+      de: [neues Register in Excel, Blatt für den nächsten Monat, Blatt kopieren, Register duplizieren, Arbeitsblatt hinzufügen, der Arbeitsmappe ein Blatt hinzufügen, neues Blatt für jeden Monat, der Arbeitsmappe ein Blatt geben]
     docs: https://learn.microsoft.com/en-us/graph/api/worksheetcollection-add
     changes: true
     undo: delete-sheet
@@ -2546,8 +2546,8 @@ actions:
       en: "Formulas that look into it get the new name by themselves."
       de: "Formeln, die hineinsehen, bekommen den neuen Namen von selbst."
     words:
-      en: [new name for a tab, change the name of a worksheet, call the sheet may]
-      de: [neuer Name für ein Register, Arbeitsblatt umbenennen, das Blatt Mai nennen]
+      en: [new name for a tab, change the name of a worksheet, call the sheet may, give the tab another name]
+      de: [neuer Name für ein Register, Arbeitsblatt umbenennen, das Blatt Mai nennen, dem Tabellenblatt einen anderen Namen geben]
     docs: https://learn.microsoft.com/en-us/graph/api/worksheet-update
     changes: true
     undo: put-sheet-back
@@ -2621,8 +2621,8 @@ actions:
       en: "Shows what is on it first. Nothing brings it back, and formulas in other sheets that look into it show an error then."
       de: "Zeigt vorher, was darauf steht. Nichts bringt es zurück, und Formeln in anderen Blättern, die hineinsehen, zeigen dann einen Fehler."
     words:
-      en: [remove a tab from excel, throw away a worksheet, delete the old sheet]
-      de: [Register aus Excel entfernen, Arbeitsblatt wegwerfen, das alte Blatt löschen]
+      en: [remove a tab from excel, throw away a worksheet, delete the old sheet, remove a tab from the workbook]
+      de: [Register aus Excel entfernen, Arbeitsblatt wegwerfen, das alte Blatt löschen, ein Tabellenblatt entfernen]
     docs: https://learn.microsoft.com/en-us/graph/api/worksheet-delete
     changes: true
     undo: null
@@ -2653,8 +2653,8 @@ actions:
       en: "Nobody can change its cells then, only what is allowed here. It has no password, so it holds back mistakes and no bad will."
       de: "Dann kann niemand seine Zellen ändern, nur was hier erlaubt wird. Es hat kein Kennwort, hält also Versehen auf und keine böse Absicht."
     words:
-      en: [lock a sheet in excel, make a tab read only, nobody may change the formulas]
-      de: [Blatt in Excel sperren, Register nur zum Lesen, niemand darf die Formeln ändern]
+      en: [lock a sheet in excel, make a tab read only, nobody may change the formulas, nobody may change the sheet]
+      de: [Blatt in Excel sperren, Register nur zum Lesen, niemand darf die Formeln ändern, niemand darf das Blatt ändern, Blatt sperren]
     docs: https://learn.microsoft.com/en-us/graph/api/worksheetprotection-protect
     changes: true
     undo: unprotect-sheet
@@ -2706,8 +2706,8 @@ actions:
       en: 'Each cell as what it is: a text, a number, a day, a percentage, a formula. A place is "April!C5:F20", a sheet alone for all that is in use there, or a named range. Empty cells are left out.'
       de: 'Jede Zelle als das, was sie ist: Text, Zahl, Tag, Prozentwert, Formel. Eine Stelle ist „April!C5:F20“, ein Blatt allein für alles, was darin steht, oder ein benannter Bereich. Leere Zellen fehlen.'
     words:
-      en: [look at a budget in excel, get the formulas of a sheet, value of one cell, range of a workbook, what stands in a cell]
-      de: [ein Budget in Excel ansehen, Formeln eines Blattes holen, Wert einer Zelle, Bereich einer Arbeitsmappe, was in einer Zelle steht]
+      en: [look at a budget in excel, get the formulas of a sheet, value of one cell, range of a workbook, what stands in a cell, what stands in cell B12, read the numbers out of the sheet]
+      de: [ein Budget in Excel ansehen, Formeln eines Blattes holen, Wert einer Zelle, Bereich einer Arbeitsmappe, was in einer Zelle steht, was steht in Zelle B12, Zahlen aus dem Blatt lesen]
     docs: https://learn.microsoft.com/en-us/graph/api/worksheet-range
     changes: false
     right: *files_write
@@ -2760,8 +2760,8 @@ actions:
       en: "Excel does the sum, and nothing is written. It counts what is in the cells now, also behind a filter."
       de: "Excel rechnet, und nichts wird geschrieben. Es zählt, was jetzt in den Zellen steht, auch hinter einem Filter."
     words:
-      en: [sum of a column in excel, average in a workbook, how many rows are open, highest value of a column, total without a formula, interest rate of payments]
-      de: [Summe einer Spalte in Excel, Durchschnitt in einer Arbeitsmappe, wie viele Zeilen sind offen, höchster Wert einer Spalte, Summe ohne Formel, Zinssatz von Zahlungen]
+      en: [sum of a column in excel, average in a workbook, how many rows are open, highest value of a column, total without a formula, interest rate of payments, sum up a column without writing it down, average of the numbers]
+      de: [Summe einer Spalte in Excel, Durchschnitt in einer Arbeitsmappe, wie viele Zeilen sind offen, höchster Wert einer Spalte, Summe ohne Formel, Zinssatz von Zahlungen, Summe einer Spalte ausrechnen, Durchschnitt der Zahlen]
     docs: https://learn.microsoft.com/en-us/graph/api/resources/excel#functions
     changes: false
     right: *files_write
@@ -2799,8 +2799,8 @@ actions:
       en: 'All other cells stay. A text stays a text, also "007" and "=A1". Say in "was" what you have read: then a cell that somebody has changed since is not overwritten.'
       de: 'Alle anderen Zellen bleiben. Ein Text bleibt ein Text, auch „007“ und „=A1“. Sag in „was“, was du gelesen hast: Dann wird nichts überschrieben, was inzwischen jemand geändert hat.'
     words:
-      en: [fill in a budget, write into excel, set a cell, enter a formula, update numbers in a spreadsheet, fill a template in excel]
-      de: [ein Budget ausfüllen, in Excel schreiben, eine Zelle setzen, eine Formel eintragen, Zahlen in einer Tabelle aktualisieren, eine Vorlage in Excel ausfüllen]
+      en: [fill in a budget, write into excel, set a cell, enter a formula, update numbers in a spreadsheet, fill a template in excel, write a value into a cell, write the total into cell B12, enter numbers into the sheet, fill in the workbook, the figure in a cell is wrong, enter a figure, correct a number in the sheet]
+      de: [ein Budget ausfüllen, in Excel schreiben, eine Zelle setzen, eine Formel eintragen, Zahlen in einer Tabelle aktualisieren, eine Vorlage in Excel ausfüllen, einen Wert in eine Zelle schreiben, die Summe in Zelle B12 schreiben, Zahlen in das Blatt eintragen, Arbeitsmappe ausfüllen, die Zahl in einer Zelle stimmt nicht, eine Zahl eintragen, Zahl im Blatt berichtigen]
     docs: https://learn.microsoft.com/en-us/graph/api/range-update
     changes: true
     undo: put-cells-back
@@ -2894,8 +2894,8 @@ actions:
       en: "Takes out what stands in the cells. Their looks stay, and no other cell moves."
       de: "Nimmt heraus, was in den Zellen steht. Ihr Aussehen bleibt, und keine andere Zelle rückt nach."
     words:
-      en: [clear a range in excel, remove values from cells, blank out a sheet, delete the content of cells]
-      de: [Bereich in Excel leeren, Werte aus Zellen entfernen, Blatt leeren, Inhalt von Zellen löschen]
+      en: [clear a range in excel, remove values from cells, blank out a sheet, delete the content of cells, empty the cells, remove the values of a range]
+      de: [Bereich in Excel leeren, Werte aus Zellen entfernen, Blatt leeren, Inhalt von Zellen löschen, Zellen leeren, Werte aus einem Bereich entfernen]
     docs: https://learn.microsoft.com/en-us/graph/api/range-clear
     changes: true
     undo: put-cells-back
@@ -2916,8 +2916,8 @@ actions:
       en: 'Puts empty cells there, and what stood there moves down or to the right. "April!5:7" makes room for three whole rows, "April!C:C" for a column.'
       de: 'Fügt dort leere Zellen ein, und was dort stand, rückt nach unten oder nach rechts. „April!5:7“ schafft Platz für drei ganze Zeilen, „April!C:C“ für eine Spalte.'
     words:
-      en: [insert rows in excel, insert a column in a sheet, new empty line between others, shift cells down]
-      de: [Zeilen in Excel einfügen, Spalte in ein Blatt einfügen, neue leere Zeile dazwischen, Zellen nach unten verschieben]
+      en: [insert rows in excel, insert a column in a sheet, new empty line between others, shift cells down, push the cells down to make room, insert cells above others]
+      de: [Zeilen in Excel einfügen, Spalte in ein Blatt einfügen, neue leere Zeile dazwischen, Zellen nach unten verschieben, "Zellen nach unten schieben, um Platz zu machen", Zellen über anderen einfügen]
     docs: https://learn.microsoft.com/en-us/graph/api/range-insert
     changes: true
     undo: delete-cells
@@ -3005,8 +3005,8 @@ actions:
       en: "Puts the rows of a range in another order. A list that is a table is sorted with the action for tables."
       de: "Bringt die Zeilen eines Bereichs in eine andere Reihenfolge. Eine Liste, die eine Tabelle ist, sortiert die Aktion für Tabellen."
     words:
-      en: [order a list in excel, sort rows by amount, highest first, alphabetical order in a sheet]
-      de: [Liste in Excel ordnen, Zeilen nach Betrag sortieren, höchster zuerst, alphabetisch in einem Blatt]
+      en: [order a list in excel, sort rows by amount, highest first, alphabetical order in a sheet, put the cells in order]
+      de: [Liste in Excel ordnen, Zeilen nach Betrag sortieren, höchster zuerst, alphabetisch in einem Blatt, die Zellen ordnen]
     docs: https://learn.microsoft.com/en-us/graph/api/rangesort-apply
     changes: true
     undo: put-cells-back
@@ -3040,8 +3040,8 @@ actions:
       en: "How numbers are shown, the letters, the colour, the width of the columns. What the cells hold stays. Excel does not tell how each cell looked before, so nothing brings that back."
       de: "Wie Zahlen aussehen, die Schrift, die Farbe, die Breite der Spalten. Was in den Zellen steht, bleibt. Excel sagt nicht, wie jede Zelle vorher aussah, also bringt nichts das zurück."
     words:
-      en: [make a heading bold in excel, show as currency, number format, colour a row, column width, wrap text]
-      de: [Überschrift in Excel fett machen, als Währung anzeigen, Zahlenformat, Zeile einfärben, Spaltenbreite, Text umbrechen]
+      en: [make a heading bold in excel, show as currency, number format, colour a row, column width, wrap text, make the header bold, colour the cells yellow, show the numbers as euros]
+      de: [Überschrift in Excel fett machen, als Währung anzeigen, Zahlenformat, Zeile einfärben, Spaltenbreite, Text umbrechen, Kopfzeile fett machen, Zellen gelb färben, Zahlen als Euro anzeigen]
     docs: https://learn.microsoft.com/en-us/graph/api/rangeformat-update
     changes: true
     undo: null
@@ -3081,8 +3081,8 @@ actions:
       en: "By what stands in one of its columns. A number is compared as a number, however Excel shows it. An empty text finds the rows where nothing stands there."
       de: "Nach dem, was in einer ihrer Spalten steht. Eine Zahl wird als Zahl verglichen, egal wie Excel sie zeigt. Ein leerer Text findet die Zeilen, in denen dort nichts steht."
     words:
-      en: [look up a row in excel, search in a table, which row has this number, find an entry in a list in excel, vlookup]
-      de: [Zeile in Excel nachschlagen, in einer Tabelle suchen, welche Zeile hat diese Nummer, Eintrag in einer Excel-Liste finden, SVERWEIS]
+      en: [look up a row in excel, search in a table, which row has this number, find an entry in a list in excel, vlookup, look up a customer in the table]
+      de: [Zeile in Excel nachschlagen, in einer Tabelle suchen, welche Zeile hat diese Nummer, Eintrag in einer Excel-Liste finden, SVERWEIS, einen Kunden in der Tabelle nachschlagen]
     docs: https://learn.microsoft.com/en-us/graph/api/table-databodyrange
     changes: false
     right: *files_write
@@ -3138,8 +3138,8 @@ actions:
       en: "Only the columns that are listed. The row is named by its number, or by what stands in one of its columns. With both, nothing is written when that number is another row by now."
       de: "Nur die genannten Spalten. Die Zeile wird mit ihrer Nummer genannt oder mit dem, was in einer Spalte steht. Mit beidem wird nichts geschrieben, wenn die Nummer jetzt eine andere Zeile ist."
     words:
-      en: [update a row in excel, set the status in a list, change an entry of a table, mark as paid in excel]
-      de: [Zeile in Excel aktualisieren, Status in einer Liste setzen, Eintrag einer Tabelle ändern, in Excel als bezahlt markieren]
+      en: [update a row in excel, set the status in a list, change an entry of a table, mark as paid in excel, correct a line of the table]
+      de: [Zeile in Excel aktualisieren, Status in einer Liste setzen, Eintrag einer Tabelle ändern, in Excel als bezahlt markieren, eine Zeile der Tabelle berichtigen]
     docs: https://learn.microsoft.com/en-us/graph/api/range-update
     changes: true
     undo: put-cells-back
@@ -3190,8 +3190,8 @@ actions:
       en: "Shows what stands in it first. The rows below move up, and nothing brings it back. What stands beside the table stays where it is."
       de: "Zeigt vorher, was darin steht. Die Zeilen darunter rücken nach, und nichts bringt sie zurück. Was neben der Tabelle steht, bleibt an seinem Platz."
     words:
-      en: [remove a row from an excel list, take an entry out of a table, delete a line in excel]
-      de: [Zeile aus einer Excel-Liste entfernen, Eintrag aus einer Tabelle nehmen, Zeile in Excel löschen]
+      en: [remove a row from an excel list, take an entry out of a table, delete a line in excel, take a line out of the table]
+      de: [Zeile aus einer Excel-Liste entfernen, Eintrag aus einer Tabelle nehmen, Zeile in Excel löschen, eine Zeile aus der Tabelle nehmen]
     docs: https://learn.microsoft.com/en-us/graph/api/tablerow-delete
     changes: true
     undo: null
@@ -3293,8 +3293,8 @@ actions:
       en: "By up to ten columns. The names of the columns and the row with the totals stay where they are. Rows that a filter hides are not moved."
       de: "Nach bis zu zehn Spalten. Die Namen der Spalten und die Zeile mit den Ergebnissen bleiben, wo sie sind. Zeilen, die ein Filter verbirgt, werden nicht verschoben."
     words:
-      en: [order a table in excel, newest entries first, sort a list by date, highest amount on top]
-      de: [Tabelle in Excel ordnen, neueste Einträge zuerst, Liste nach Datum sortieren, höchster Betrag oben]
+      en: [order a table in excel, newest entries first, sort a list by date, highest amount on top, put the table in order by date]
+      de: [Tabelle in Excel ordnen, neueste Einträge zuerst, Liste nach Datum sortieren, höchster Betrag oben, die Tabelle nach Datum ordnen]
     docs: https://learn.microsoft.com/en-us/graph/api/tablesort-apply
     changes: true
     undo: put-cells-back
@@ -3315,8 +3315,8 @@ actions:
       en: "Hides the rows that do not fit, for everybody who opens the workbook. No row is lost. Filters on several columns work together."
       de: "Verbirgt die Zeilen, die nicht passen, für alle, die die Mappe öffnen. Keine Zeile geht verloren. Filter auf mehreren Spalten wirken zusammen."
     words:
-      en: [show only open rows in excel, hide rows, autofilter, only amounts above, narrow down a list in excel]
-      de: [nur offene Zeilen in Excel zeigen, Zeilen ausblenden, Autofilter, nur Beträge über, Liste in Excel eingrenzen]
+      en: [show only open rows in excel, hide rows, autofilter, only amounts above, narrow down a list in excel, show only some rows of the table, hide the other rows]
+      de: [nur offene Zeilen in Excel zeigen, Zeilen ausblenden, Autofilter, nur Beträge über, Liste in Excel eingrenzen, nur manche Zeilen der Tabelle zeigen, andere Zeilen ausblenden]
     docs: https://learn.microsoft.com/en-us/graph/api/filter-apply
     changes: true
     undo: clear-table-filter
@@ -3377,8 +3377,8 @@ actions:
       en: "The first row has to have the names of the columns. A table grows with its rows, can be filtered, and is called by its name."
       de: "Die erste Zeile muss die Namen der Spalten haben. Eine Tabelle wächst mit ihren Zeilen, lässt sich filtern und wird mit ihrem Namen genannt."
     words:
-      en: [format as table in excel, turn a list into a table, new table in a workbook]
-      de: [als Tabelle formatieren in Excel, aus einer Liste eine Tabelle machen, neue Tabelle in einer Mappe]
+      en: [format as table in excel, turn a list into a table, new table in a workbook, turn the range into a table]
+      de: [als Tabelle formatieren in Excel, aus einer Liste eine Tabelle machen, neue Tabelle in einer Mappe, aus dem Bereich eine Tabelle machen]
     docs: https://learn.microsoft.com/en-us/graph/api/worksheet-post-tables
     changes: true
     undo: delete-table-keep-cells
@@ -3547,8 +3547,8 @@ actions:
       en: "A picture (PNG) as Excel draws the chart now, for a mail, a page or a look at it. The numbers behind it are read with the cells."
       de: "Ein Bild (PNG), wie Excel das Diagramm jetzt zeichnet, für eine E-Mail, eine Seite oder zum Ansehen. Die Zahlen dahinter liest man mit den Zellen."
     words:
-      en: [show me the chart, export a chart, chart as png, picture of a diagram, screenshot of a chart]
-      de: [zeig mir das Diagramm, Diagramm exportieren, Diagramm als PNG, Bild eines Diagramms]
+      en: [show me the chart, export a chart, chart as png, picture of a diagram, screenshot of a chart, save the chart as an image]
+      de: [zeig mir das Diagramm, Diagramm exportieren, Diagramm als PNG, Bild eines Diagramms, das Diagramm als Bild speichern]
     docs: https://learn.microsoft.com/en-us/graph/api/chart-image
     changes: false
     right: *files_write
@@ -3582,8 +3582,8 @@ actions:
       en: "Out of cells whose first row or column has the names. It follows them when they change."
       de: "Aus Zellen, deren erste Zeile oder Spalte die Namen hat. Es folgt ihnen, wenn sie sich ändern."
     words:
-      en: [add a chart in excel, draw a diagram, bar chart, line graph, pie chart, visualise numbers]
-      de: [Diagramm in Excel einfügen, Schaubild zeichnen, Balkendiagramm, Liniendiagramm, Tortendiagramm, Zahlen veranschaulichen]
+      en: [add a chart in excel, draw a diagram, bar chart, line graph, pie chart, visualise numbers, draw a pie chart, bar chart from the numbers, show the figures as bars, make a graph from the table]
+      de: [Diagramm in Excel einfügen, Schaubild zeichnen, Balkendiagramm, Liniendiagramm, Tortendiagramm, Zahlen veranschaulichen, Kreisdiagramm zeichnen, Balkendiagramm aus den Zahlen, Zahlen als Säulen darstellen, Säulendiagramm aus der Tabelle, Grafik aus Zahlen]
     docs: https://learn.microsoft.com/en-us/graph/api/worksheet-post-charts
     changes: true
     undo: delete-chart
@@ -3732,8 +3732,8 @@ actions:
       en: "An empty one, or one from a template: a workbook (.xlsx) or a template of Excel (.xltx). Fill it with the other actions, and let others open it with \"Share a file with somebody\"."
       de: "Eine leere oder eine aus einer Vorlage: einer Mappe (.xlsx) oder einer Excel-Vorlage (.xltx). Die anderen Aktionen füllen sie, und „Eine Datei für jemanden freigeben“ öffnet sie für andere."
     words:
-      en: [new excel file, create a spreadsheet, empty workbook, workbook from a template, start a new list]
-      de: [neue Excel-Datei, Tabelle erstellen, leere Mappe, Mappe aus einer Vorlage, neue Liste beginnen]
+      en: [new excel file, create a spreadsheet, empty workbook, workbook from a template, start a new list, start an empty Excel file, new spreadsheet]
+      de: [neue Excel-Datei, Tabelle erstellen, leere Mappe, Mappe aus einer Vorlage, neue Liste beginnen, eine leere Excel-Datei anlegen, neue Arbeitsmappe]
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-put-content
     changes: true
     undo: delete-file
@@ -3764,8 +3764,8 @@ actions:
       en: "With everything in it: sheets, formulas, tables, charts and looks. The original stays as it is. Without a folder, the copy lies beside it."
       de: "Mit allem, was darin ist: Blätter, Formeln, Tabellen, Diagramme und Aussehen. Das Original bleibt, wie es ist. Ohne Ordner liegt die Kopie daneben."
     words:
-      en: [duplicate an excel file, copy a spreadsheet, second version of a workbook, same workbook for next year]
-      de: [Excel-Datei duplizieren, Tabelle kopieren, zweite Fassung einer Mappe, gleiche Mappe für nächstes Jahr]
+      en: [duplicate an excel file, copy a spreadsheet, second version of a workbook, same workbook for next year, new workbook from a template]
+      de: [Excel-Datei duplizieren, Tabelle kopieren, zweite Fassung einer Mappe, gleiche Mappe für nächstes Jahr, neue Arbeitsmappe aus einer Vorlage]
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-put-content
     changes: true
     undo: delete-file
@@ -3954,7 +3954,7 @@ actions:
     added: 2026-12-30
     title: { en: Make a list, de: Eine Liste anlegen }
     about: { en: "With its columns. Every list has a column \"Title\" already.", de: "Mit ihren Spalten. Eine Spalte \"Titel\" hat jede Liste schon." }
-    words: { en: [new sharepoint list, create a register, list of open points, microsoft lists], de: [neue SharePoint-Liste, Register anlegen, Liste offener Punkte, Microsoft Lists] }
+    words: { en: [new sharepoint list, create a register, list of open points, microsoft lists, set up a SharePoint list], de: [neue SharePoint-Liste, Register anlegen, Liste offener Punkte, Microsoft Lists, eine SharePoint-Liste anlegen] }
     docs: https://learn.microsoft.com/en-us/graph/api/list-create
     changes: true
     undo: delete-list
@@ -4082,7 +4082,7 @@ actions:
     added: 2026-12-30
     title: { en: Add a column to a list, de: Eine Spalte zu einer Liste hinzufügen }
     about: { en: "It is empty in the entries that are there already.", de: "In den Einträgen, die es schon gibt, ist sie leer." }
-    words: { en: [new column in sharepoint, extend a list by a field], de: [neue Spalte in SharePoint, Liste um ein Feld erweitern] }
+    words: { en: [new column in sharepoint, extend a list by a field, the list needs one more column, add a column to a list], de: [neue Spalte in SharePoint, Liste um ein Feld erweitern, die Liste braucht noch eine Spalte, einer Liste eine Spalte geben] }
     docs: https://learn.microsoft.com/en-us/graph/api/list-post-columns
     changes: true
     undo: delete-list-column
@@ -4207,7 +4207,7 @@ actions:
     part: list-care
     added: 2026-12-30
     title: { en: Read a file at an entry, de: Eine Datei an einem Eintrag lesen }
-    about: { en: "It comes into the case. At most 50 MB. An area gets it only when its settings name it.", de: "Sie kommt in den Fall. Höchstens 50 MB. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    about: { en: "It comes into the case. At most 100 MB. An area gets it only when its settings name it.", de: "Sie kommt in den Fall. Höchstens 100 MB. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
     words: { en: [download an attachment of a list item], de: [Anlage eines Listeneintrags herunterladen] }
     docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest#working-with-files-attached-to-list-items-by-using-rest
     changes: false
@@ -4223,7 +4223,7 @@ actions:
     part: list-care
     added: 2026-12-30
     title: { en: Hang a file on an entry, de: Eine Datei an einen Eintrag hängen }
-    about: { en: "At most 50 MB. An area gets it only when its settings name it.", de: "Höchstens 50 MB. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    about: { en: "At most 100 MB. An area gets it only when its settings name it.", de: "Höchstens 100 MB. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
     words: { en: [attach a file to a list item, add an attachment], de: [Datei an den Listeneintrag hängen, Anlage hinzufügen, Angebot anhängen] }
     docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest#working-with-files-attached-to-list-items-by-using-rest
     changes: true
@@ -4690,8 +4690,8 @@ actions:
     title: { en: See who is in a team, de: "Sehen, wer in einem Team ist" }
     about: { en: "Or in one of its private or shared channels, or in a chat.", de: "Oder in einem seiner privaten oder geteilten Kanäle, oder in einem Chat." }
     words:
-      en: [members of a team, owners of a team, guests in a channel, people in a chat, who can read this channel]
-      de: [Mitglieder eines Teams, Besitzer eines Teams, Gäste in einem Kanal, Personen in einem Chat, wer kann diesen Kanal lesen]
+      en: [members of a team, owners of a team, guests in a channel, people in a chat, who can read this channel, who is in the team]
+      de: [Mitglieder eines Teams, Besitzer eines Teams, Gäste in einem Kanal, Personen in einem Chat, wer kann diesen Kanal lesen, wer ist im Team]
     docs: https://learn.microsoft.com/en-us/graph/api/team-list-members
     changes: false
     right: TeamMember.Read.All
@@ -4727,8 +4727,8 @@ actions:
       en: "Talk by talk, each with its answers, from the oldest to the newest. When there are more than fit, it gives the newest ones and says from where to read on."
       de: "Unterhaltung für Unterhaltung, jede mit ihren Antworten, von der ältesten zur neuesten. Passen nicht alle hinein, gibt sie die neuesten und sagt, ab wo es weitergeht."
     words:
-      en: [what did the channel decide, sum up a channel, messages of the last day, what was written in teams, read a conversation]
-      de: [was hat der Kanal entschieden, einen Kanal zusammenfassen, Nachrichten des letzten Tages, was wurde in Teams geschrieben, eine Unterhaltung lesen]
+      en: [what did the channel decide, sum up a channel, messages of the last day, what was written in teams, read a conversation, what was said in the channel today, what did people write in the channel, read the channel]
+      de: [was hat der Kanal entschieden, einen Kanal zusammenfassen, Nachrichten des letzten Tages, was wurde in Teams geschrieben, eine Unterhaltung lesen, was wurde heute im Kanal geschrieben, was haben die Leute im Kanal gesagt, den Kanal lesen]
     docs: https://learn.microsoft.com/en-us/graph/api/channel-list-messages
     changes: false
     right: ChannelMessage.Read.All
@@ -4773,8 +4773,8 @@ actions:
     title: { en: Read the answers to a message, de: Die Antworten auf eine Nachricht lesen }
     about: { en: "Of one talk in a channel, however long it is.", de: "Einer Unterhaltung in einem Kanal, wie lang sie auch ist." }
     words:
-      en: [thread in teams, replies to a post, whole conversation, what was the answer]
-      de: [Thread in Teams, Antworten auf einen Beitrag, ganze Unterhaltung, was war die Antwort]
+      en: [thread in teams, replies to a post, whole conversation, what was the answer, read the whole thread below a message]
+      de: [Thread in Teams, Antworten auf einen Beitrag, ganze Unterhaltung, was war die Antwort, den ganzen Thread unter einer Nachricht lesen]
     docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-list-replies
     changes: false
     right: ChannelMessage.Read.All
@@ -4799,8 +4799,8 @@ actions:
     title: { en: Read the messages of a chat, de: Die Nachrichten eines Chats lesen }
     about: { en: "Of a chat in which the account is, also the one of a meeting.", de: "Eines Chats, in dem das Konto ist, auch den einer Besprechung." }
     words:
-      en: [what was written in a chat, chat history, last messages with somebody, chat of a meeting]
-      de: [was wurde in einem Chat geschrieben, Chatverlauf, letzte Nachrichten mit jemandem, Chat einer Besprechung]
+      en: [what was written in a chat, chat history, last messages with somebody, chat of a meeting, what did they write in the chat]
+      de: [was wurde in einem Chat geschrieben, Chatverlauf, letzte Nachrichten mit jemandem, Chat einer Besprechung, was haben sie im Chat geschrieben]
     docs: https://learn.microsoft.com/en-us/graph/api/chat-list-messages
     changes: false
     right: Chat.Read
@@ -4874,8 +4874,8 @@ actions:
       en: "In all channels and chats that the account can read, the newest first. A message is found some minutes after it was written."
       de: "In allen Kanälen und Chats, die das Konto lesen kann, die neuesten zuerst. Eine Nachricht wird einige Minuten nach dem Schreiben gefunden."
     words:
-      en: [find a message in teams, who wrote about this invoice, where did we talk about it, messages that name me]
-      de: [Nachricht in Teams finden, wer hat über diese Rechnung geschrieben, wo haben wir darüber gesprochen, 'Nachrichten, die mich nennen']
+      en: [find a message in teams, who wrote about this invoice, where did we talk about it, messages that name me, who wrote about the invoice in Teams]
+      de: [Nachricht in Teams finden, wer hat über diese Rechnung geschrieben, wo haben wir darüber gesprochen, 'Nachrichten, die mich nennen', wer hat in Teams über die Rechnung geschrieben]
     docs: https://learn.microsoft.com/en-us/graph/search-concept-chat-messages
     changes: false
     right: [Chat.Read, ChannelMessage.Read.All]
@@ -4974,8 +4974,8 @@ actions:
       en: "It stands under the message that began the talk, also when it answers another answer. In the name of the account, once."
       de: "Es steht unter der Nachricht, mit der die Unterhaltung begann, auch wenn es eine andere Antwort beantwortet. Im Namen des Kontos, einmal."
     words:
-      en: [reply in a thread, answer a post in teams, reply to a message, write under a message]
-      de: [in einem Thread antworten, auf einen Beitrag in Teams antworten, auf eine Nachricht antworten, unter eine Nachricht schreiben]
+      en: [reply in a thread, answer a post in teams, reply to a message, write under a message, answer in the same thread of the channel, reply to the post in the channel]
+      de: [in einem Thread antworten, auf einen Beitrag in Teams antworten, auf eine Nachricht antworten, unter eine Nachricht schreiben, im selben Thread des Kanals antworten, auf den Beitrag im Kanal antworten]
     docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-post-replies
     changes: true
     undo: take-message-back
@@ -5051,8 +5051,8 @@ actions:
       en: "Only one that the account has written. Teams marks it as edited. Its card and its files stay."
       de: "Nur eine, die das Konto geschrieben hat. Teams kennzeichnet sie als bearbeitet. Ihre Karte und ihre Dateien bleiben."
     words:
-      en: [edit a teams message, correct a post, put another text into a message]
-      de: [Teams-Nachricht bearbeiten, Beitrag korrigieren, anderen Text in eine Nachricht schreiben]
+      en: [edit a teams message, correct a post, put another text into a message, correct my message in Teams]
+      de: [Teams-Nachricht bearbeiten, Beitrag korrigieren, anderen Text in eine Nachricht schreiben, meine Nachricht in Teams verbessern]
     docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-update
     changes: true
     undo: put-message-back
@@ -5113,8 +5113,8 @@ actions:
       en: "Only one that the account has written. Others see that a message was deleted, and its files stay where they lie."
       de: "Nur eine, die das Konto geschrieben hat. Andere sehen, dass eine Nachricht gelöscht wurde, und ihre Dateien bleiben, wo sie liegen."
     words:
-      en: [delete a teams message, remove a post, unsend a message, it was sent by mistake]
-      de: [Teams-Nachricht löschen, Beitrag entfernen, Nachricht zurückrufen, versehentlich gesendet]
+      en: [delete a teams message, remove a post, unsend a message, it was sent by mistake, delete my message in Teams]
+      de: [Teams-Nachricht löschen, Beitrag entfernen, Nachricht zurückrufen, versehentlich gesendet, meine Nachricht in Teams löschen]
     docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-softdelete
     changes: true
     undo: bring-message-back
@@ -5150,7 +5150,7 @@ actions:
     added: 2026-12-30
     title: { en: React to a message, de: Auf eine Nachricht reagieren }
     about: { en: "With one emoji, in the name of the account.", de: "Mit einem Emoji, im Namen des Kontos." }
-    words: { en: [like a message, thumbs up in teams, emoji on a post, say that it was seen], de: [Nachricht mit Gefällt mir, Daumen hoch in Teams, Emoji an einem Beitrag, zeigen dass es gesehen wurde] }
+    words: { en: [like a message, thumbs up in teams, emoji on a post, say that it was seen, give a thumbs up, put a heart below the message], de: [Nachricht mit Gefällt mir, Daumen hoch in Teams, Emoji an einem Beitrag, zeigen dass es gesehen wurde, einen Daumen hoch geben, ein Herz unter die Nachricht setzen] }
     docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-setreaction
     changes: true
     undo: take-reaction-back
@@ -5191,8 +5191,8 @@ actions:
       en: "The account owns it. Microsoft needs some moments for it, and the action ends only when the team is there."
       de: "Es gehört dem Konto. Microsoft braucht dafür einige Augenblicke, und die Aktion endet erst, wenn das Team da ist."
     words:
-      en: [create a team, new team in microsoft teams, team for a customer, team for a project, team from a template]
-      de: [Team erstellen, neues Team in Microsoft Teams, Team für einen Kunden, Team für ein Projekt, Team aus einer Vorlage]
+      en: [create a team, new team in microsoft teams, team for a customer, team for a project, team from a template, set up a new team with its owner, start a team for the project]
+      de: [Team erstellen, neues Team in Microsoft Teams, Team für einen Kunden, Team für ein Projekt, Team aus einer Vorlage, ein neues Team mit einem Besitzer anlegen, ein Team für das Projekt aufsetzen]
     docs: https://learn.microsoft.com/en-us/graph/api/team-post
     changes: true
     undo: archive-team
@@ -5275,8 +5275,8 @@ actions:
       en: "Everything in it can be read, and nobody writes any more. It ends only when Microsoft has done it."
       de: "Alles darin bleibt lesbar, und niemand schreibt mehr. Die Aktion endet erst, wenn Microsoft es erledigt hat."
     words:
-      en: [close a team, project is over, make a team read only, end a team]
-      de: [Team schließen, Projekt ist vorbei, Team nur noch lesen, Team beenden]
+      en: [close a team, project is over, make a team read only, end a team, "the project is over, close the team"]
+      de: [Team schließen, Projekt ist vorbei, Team nur noch lesen, Team beenden, "das Projekt ist vorbei, Team schließen"]
     docs: https://learn.microsoft.com/en-us/graph/api/team-archive
     changes: true
     undo: bring-team-back
@@ -5314,8 +5314,8 @@ actions:
       en: "Open for the whole team, private for some of it, or shared with other teams and companies. The account owns a private and a shared one."
       de: "Offen für das ganze Team, privat für einen Teil davon oder geteilt mit anderen Teams und Firmen. Ein privater und ein geteilter gehören dem Konto."
     words:
-      en: [create a channel, new channel in teams, channel for a customer, private channel, shared channel]
-      de: [Kanal erstellen, neuer Kanal in Teams, Kanal für einen Kunden, privater Kanal, geteilter Kanal]
+      en: [create a channel, new channel in teams, channel for a customer, private channel, shared channel, set up a channel in the team]
+      de: [Kanal erstellen, neuer Kanal in Teams, Kanal für einen Kunden, privater Kanal, geteilter Kanal, einen Kanal im Team anlegen]
     docs: https://learn.microsoft.com/en-us/graph/api/channel-post
     changes: true
     undo: delete-channel
@@ -5413,7 +5413,7 @@ actions:
     about:
       en: "The account is in it too. With one person it is the chat that they have already. Nobody sees it before something is written in it."
       de: "Das Konto ist auch darin. Mit einer Person ist es der Chat, den es schon gibt. Niemand sieht ihn, bevor etwas darin steht."
-    words: { en: [create a group chat, chat with several people, talk with these people, start a group chat], de: [Gruppenchat erstellen, Chat mit mehreren Personen, mit diesen Personen sprechen, Gruppenchat anfangen] }
+    words: { en: [create a group chat, chat with several people, talk with these people, start a group chat, start a group chat with three people], de: [Gruppenchat erstellen, Chat mit mehreren Personen, mit diesen Personen sprechen, Gruppenchat anfangen, einen Gruppenchat mit drei Leuten beginnen] }
     docs: https://learn.microsoft.com/en-us/graph/api/chat-post
     changes: true
     undo: null
@@ -5441,8 +5441,8 @@ actions:
       en: "Or to a private or shared channel, or to a chat with several people. They read then what is written there."
       de: "Oder in einen privaten oder geteilten Kanal, oder in einen Chat mit mehreren Personen. Dann lesen sie, was dort geschrieben wird."
     words:
-      en: [new member of a team, invite somebody to a channel, let somebody read a channel, add a colleague to a chat, make somebody owner, add a person to a team]
-      de: [neues Mitglied im Team, jemanden in einen Kanal einladen, jemanden einen Kanal lesen lassen, Kollegen in einen Chat holen, jemanden zum Besitzer machen, Person zum Team hinzufügen]
+      en: [new member of a team, invite somebody to a channel, let somebody read a channel, add a colleague to a chat, make somebody owner, add a person to a team, let somebody into the team]
+      de: [neues Mitglied im Team, jemanden in einen Kanal einladen, jemanden einen Kanal lesen lassen, Kollegen in einen Chat holen, jemanden zum Besitzer machen, Person zum Team hinzufügen, jemanden ins Team holen]
     docs: https://learn.microsoft.com/en-us/graph/api/team-post-members
     changes: true
     undo: remove-member
@@ -5481,7 +5481,7 @@ actions:
     added: 2026-12-30
     title: { en: Remove somebody from a team, de: Jemanden aus einem Team entfernen }
     about: { en: "Or from a private or shared channel, or from a chat. They read nothing there any more.", de: "Oder aus einem privaten oder geteilten Kanal, oder aus einem Chat. Sie lesen dort nichts mehr." }
-    words: { en: [take a member out of a team, somebody has left the project, remove a guest from a channel], de: [Mitglied aus einem Team nehmen, jemand hat das Projekt verlassen, Gast aus einem Kanal entfernen] }
+    words: { en: [take a member out of a team, somebody has left the project, remove a guest from a channel, somebody leaves the team], de: [Mitglied aus einem Team nehmen, jemand hat das Projekt verlassen, Gast aus einem Kanal entfernen, jemand verlässt das Team] }
     docs: https://learn.microsoft.com/en-us/graph/api/team-delete-members
     changes: true
     undo: add-member
@@ -5505,8 +5505,8 @@ actions:
       en: "It stands in no calendar, and nobody is told: the link goes to them in a mail or a message. For a meeting in the calendar, make an event."
       de: "Sie steht in keinem Kalender, und niemand erfährt davon: Der Link geht per E-Mail oder Nachricht hinaus. Für eine Besprechung im Kalender legen Sie einen Termin an."
     words:
-      en: [teams meeting link, video call link, join link, online meeting without an event]
-      de: [Link zu einer Teams-Besprechung, Link zu einem Videogespräch, Teilnahmelink, Online-Besprechung ohne Termin]
+      en: [teams meeting link, video call link, join link, online meeting without an event, invite people to a Teams call, set up a video call, link for an online meeting, invite everybody to a Teams call]
+      de: [Link zu einer Teams-Besprechung, Link zu einem Videogespräch, Teilnahmelink, Online-Besprechung ohne Termin, zu einer Teams-Besprechung einladen, Videoanruf ansetzen, Link für eine Online-Besprechung, alle zu einer Teams-Besprechung einladen]
     docs: https://learn.microsoft.com/en-us/graph/api/onlinemeeting-createorget
     changes: true
     undo: cancel-online-meeting
@@ -5541,7 +5541,7 @@ actions:
     added: 2026-12-30
     title: { en: Delete an online meeting, de: Eine Online-Besprechung löschen }
     about: { en: "Its link leads nowhere afterwards. Nobody is told.", de: "Ihr Link führt danach ins Leere. Niemand erfährt davon." }
-    words: { en: [cancel a teams meeting, remove a meeting link], de: [Teams-Besprechung absagen, Besprechungslink entfernen] }
+    words: { en: [cancel a teams meeting, remove a meeting link, call off the Teams call], de: [Teams-Besprechung absagen, Besprechungslink entfernen, die Teams-Besprechung absagen] }
     docs: https://learn.microsoft.com/en-us/graph/api/onlinemeeting-delete
     changes: true
     undo: null
@@ -5560,8 +5560,8 @@ actions:
       en: "What Teams has written down while people talked, by the names of those who spoke. An area gets it only when its settings name it."
       de: "Was Teams mitgeschrieben hat, mit den Namen derer, die gesprochen haben. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
     words:
-      en: [transcript of a meeting, notes of a teams meeting, what was said in the call, minutes of a meeting]
-      de: [Transkript einer Besprechung, Notizen einer Teams-Besprechung, was wurde im Gespräch gesagt, Protokoll einer Besprechung]
+      en: [transcript of a meeting, notes of a teams meeting, what was said in the call, minutes of a meeting, what was said in the meeting]
+      de: [Transkript einer Besprechung, Notizen einer Teams-Besprechung, was wurde im Gespräch gesagt, Protokoll einer Besprechung, was wurde in der Besprechung gesagt, Mitschrift]
     docs: https://learn.microsoft.com/en-us/graph/api/calltranscript-get
     changes: false
     when_named: true
@@ -5865,7 +5865,7 @@ older:
     - version: "1"
       part: files
       title: { en: Read a file, de: Eine Datei lesen }
-      about: { en: "It comes into the case. At most 50 MB.", de: "Sie kommt in den Fall. Höchstens 50 MB." }
+      about: { en: "It comes into the case. At most 100 MB.", de: "Sie kommt in den Fall. Höchstens 100 MB." }
       words:
         en: [download a file, open a document, get a file from onedrive, get a file from sharepoint, content of a file]
         de: [Datei herunterladen, Dokument öffnen, Datei aus OneDrive holen, Datei aus SharePoint holen, Inhalt einer Datei]

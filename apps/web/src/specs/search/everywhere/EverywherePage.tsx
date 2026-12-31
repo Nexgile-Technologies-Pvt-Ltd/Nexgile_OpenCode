@@ -12,6 +12,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as Reac
 import { useTranslation } from 'react-i18next'
 import { parseSpecsSearchQuery, type SearchEverywhereItem, type SearchTab, type SpecProjectListItem } from '@nexgile/platform-client'
 import { ChevronDown, CircleHelp, Search, SearchX } from 'lucide-react'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatList, formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { useFlag } from '../../../shell/flags'
@@ -82,6 +83,22 @@ export function EverywhereView(props: EverywhereViewProps) {
   const { tab } = address
   const project = projects.find((p) => p.key === address.project) ?? null
   const results = useRef<HTMLDivElement>(null)
+  /** Down goes into the list; false: there is none. */
+  const intoList = (): boolean => {
+    const first = results.current?.querySelector<HTMLAnchorElement>('[data-search-result-link]')
+    first?.focus()
+    return first !== null && first !== undefined
+  }
+  // who comes from the field in the header stands on the page's title: from there Down goes into the list as well
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'ArrowDown' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+      const at = document.activeElement
+      if ((isFocusLost() || at?.tagName === 'H1') && intoList()) event.preventDefault()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
   const counts = useMemo(() => state.page && new Map<PageTab, number>([['all', state.page.total], ...state.page.tabs.map(({ tab: one, count }) => [one, count] as const)]), [state.page])
   const offered = PAGE_TABS.filter((one) => one === 'all' || one === tab || (one === 'code' ? on.code : !state.page || state.page.tabs.some((had) => had.tab === one)))
   return (
@@ -110,10 +127,7 @@ export function EverywhereView(props: EverywhereViewProps) {
               onChange={(event) => onWords(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key !== 'ArrowDown' || event.nativeEvent.isComposing) return
-                const first = results.current?.querySelector<HTMLAnchorElement>('[data-search-result-link]')
-                if (!first) return
-                event.preventDefault()
-                first.focus()
+                if (intoList()) event.preventDefault()
               }}
               aria-describedby={`${id}-help`}
               className={`${SPECS_FIELD} bg-raised! ps-10 text-label!`}

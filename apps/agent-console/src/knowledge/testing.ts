@@ -29,7 +29,7 @@ export interface Sent {
   as: SearchAs
   tries: Tries
   /** The run whose search it is, with what it had then. Null: somebody asks themselves. */
-  run: Pick<OfRun, 'version' | 'by' | 'limit' | 'where' | 'isForDecision'> | null
+  run: Pick<OfRun, 'version' | 'by' | 'limit' | 'age' | 'where' | 'isForDecision'> | null
 }
 
 export const triesOf = ({ length: _, shared: __, draftUsd: ___, ...tries }: Partial<Settings>): Tries => tries
@@ -44,7 +44,7 @@ export function bodyOf({ question, as, tries, run }: Sent): NonNullable<CallInpu
     ...(as !== 'me' && { as }),
     ...(isSomething(tries) && { tries }),
     ...(run && {
-      isForDecision: run.isForDecision, ...(run.version !== null && { version: run.version }), ...(run.by !== null && { by: run.by }), ...(run.limit !== null && { limit: run.limit }), ...(run.where.length > 0 && { where: run.where }),
+      isForDecision: run.isForDecision, ...(run.version !== null && { version: run.version }), ...(run.by !== null && { by: run.by }), ...(run.limit !== null && { limit: run.limit }), ...(run.age !== null && { ageAsRead: run.age }), ...(run.where.length > 0 && { where: run.where }),
     }),
   }
 }

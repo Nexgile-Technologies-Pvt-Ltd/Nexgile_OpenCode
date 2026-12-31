@@ -55,9 +55,9 @@ export function DataAnswerCard({ card, actions, said, hasTitle = false, classNam
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
             {kind === 'number' && value !== null
-              ? <p className="m-0 text-[1.75rem] leading-tight font-semibold tracking-tight wrap-anywhere" title={value} data-answer-number={value}>{numberInWords(value, unit, language)}{beside !== null && ` ${beside}`}</p>
-              : <p className="m-0 text-title font-semibold wrap-anywhere" data-answer-title="">{kind === 'nothing' ? t('dataAnswer.doesNotSay') : hasTitle ? (beside ?? t('dataAnswer.rows')) : card.question}</p>}
-            {(time !== '' || change !== null) && <p className="m-0 text-label text-secondary wrap-anywhere" data-answer-time="">{[time, change && t(change.key, change.values)].filter(Boolean).join(' · ')}</p>}
+              ? <div className="text-[1.75rem] leading-tight font-semibold tracking-tight wrap-anywhere" title={value} data-answer-number={value}>{numberInWords(value, unit, language)}{beside !== null && ` ${beside}`}</div>
+              : <div className="text-title font-semibold wrap-anywhere" data-answer-title="">{kind === 'nothing' ? t('dataAnswer.doesNotSay') : hasTitle ? (beside ?? t('dataAnswer.rows')) : card.question}</div>}
+            {(time !== '' || change !== null) && <div className="text-label text-secondary wrap-anywhere" data-answer-time="">{[time, change && t(change.key, change.values)].filter(Boolean).join(' · ')}</div>}
           </div>
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             {said}
@@ -65,22 +65,22 @@ export function DataAnswerCard({ card, actions, said, hasTitle = false, classNam
           </span>
         </div>
         {points && <AnswerChart points={points} unit={unit} row={row} language={language} title={card.question} />}
-        {why !== null && <p className="m-0 text-body wrap-anywhere" data-answer-why="">{why}</p>}
-        {check.state === 'differs' && check.value !== null && <p className="m-0 text-label text-secondary wrap-anywhere" data-answer-differs="">{t('dataAnswer.other', { value: numberInWords(check.value, unit, language) })}{check.because !== null && ` ${check.because}`}</p>}
-        {(check.state === 'none' || (check.state === 'differs' && check.value === null)) && check.because !== null && <p className="m-0 text-label text-secondary wrap-anywhere" data-answer-because="">{check.because}</p>}
+        {why !== null && <div className="text-body wrap-anywhere" data-answer-why="">{why}</div>}
+        {check.state === 'differs' && check.value !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-differs="">{t('dataAnswer.other', { value: numberInWords(check.value, unit, language) })}{check.because !== null && ` ${check.because}`}</div>}
+        {(check.state === 'none' || (check.state === 'differs' && check.value === null)) && check.because !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-because="">{check.because}</div>}
         {card.statement !== null && <Statement statement={card.statement} check={check} />}
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
             {actions}
             {kind !== 'nothing' && <AsFile card={card} />}
           </div>
-          {facts.length > 0 && <p className="m-0 min-w-0 text-label-sm text-secondary wrap-anywhere" data-answer-facts="">{facts.join(', ')}</p>}
+          {facts.length > 0 && <div className="min-w-0 text-label-sm text-secondary wrap-anywhere" data-answer-facts="">{facts.join(', ')}</div>}
         </div>
       </div>
       {notes.length > 0 && (
-        <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-label-sm text-secondary" data-answer-notes="">
-          {notes.map(({ about, note, by }, at) => <li key={at} className="wrap-anywhere">{t(by === null ? 'dataAnswer.noteOfNobody' : 'dataAnswer.note', { about, note, name: by ?? '' })}</li>)}
-        </ul>
+        <div role="list" className="flex flex-col gap-0.5 text-label-sm text-secondary" data-answer-notes="">
+          {notes.map(({ about, note, by }, at) => <div role="listitem" key={at} className="wrap-anywhere">{t(by === null ? 'dataAnswer.noteOfNobody' : 'dataAnswer.note', { about, note, name: by ?? '' })}</div>)}
+        </div>
       )}
     </figure>
   )
@@ -97,7 +97,7 @@ function Statement({ statement, check }: { statement: string; check: AnswerCard[
       <Sql>{statement}</Sql>
       {check.statement !== null && (
         <>
-          <p className="m-0 mt-2 text-label-sm text-secondary wrap-anywhere" data-answer-how="">{check.how === null ? t('dataAnswer.secondWay') : t('dataAnswer.secondWayBy', { how: check.how })}</p>
+          <div className="mt-2 text-label-sm text-secondary wrap-anywhere" data-answer-how="">{check.how === null ? t('dataAnswer.secondWay') : t('dataAnswer.secondWayBy', { how: check.how })}</div>
           <Sql>{check.statement}</Sql>
         </>
       )}

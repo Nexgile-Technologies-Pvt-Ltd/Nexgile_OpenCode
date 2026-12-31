@@ -70,6 +70,10 @@ may say it, or the judge. Without it, the whole output is judged, and in a workf
 test leaves out the tests in which there is nothing for it: no agent worked, the field is not there, or the agent does not have the tool.
 When this shows only at the end of a run, the test gets a note.
 
+A test may also say of a judge of every test where it looks, by naming it: `{ judge: refund-letter-complete, of: "${steps.write.output}" }`. A
+test [out of real work](case-tests.md) does so by itself when the workflow has an output of its own. There the judges look at what the agent
+wrote, as they did in the real run, and not at what the workflow gave back.
+
 ## Ready judges
 
 They come with the program. Your file names one with its version, so an update of the program changes no test:

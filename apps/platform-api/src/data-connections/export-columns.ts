@@ -15,6 +15,8 @@ export const DATA_ORG_COLUMNS = {
 } as const satisfies Record<string, readonly string[]>
 
 export const DATA_PERSONAL_COLUMNS = {
+  // beside each page that the person kept
+  data_connections: ['name'],
   data_pages: ['org_id', 'title', 'statement', 'check_statement', 'opens_with', 'kept_at', 'created_by'],
   data_schedules: ['org_id', 'person_id', 'days', 'month_day', 'minute', 'time_zone', 'goes_to', 'when_away', 'paused'],
   data_notes: ['org_id', 'schema_name', 'table_name', 'term', 'note', 'state', 'person_id', 'is_from_agent', 'created_at', 'updated_at'],

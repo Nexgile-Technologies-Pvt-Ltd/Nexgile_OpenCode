@@ -55,6 +55,7 @@ import {
 } from '../mode-manager.ts';
 import { evaluateApiEndpointPolicy, evaluateMcpToolPolicy } from '../source-policy.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
+import { asksNobody, readCommandsOf } from '../session-limits.ts';
 import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
 import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
@@ -113,7 +114,9 @@ import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 import { getSessionPath } from '../../sessions/storage.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
 import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts';
-import { ownerSettingsRefusal } from './owner-settings-guard.ts';
+import { engineFolderRefusal } from './engine-folder-guard.ts';
+import { appRecordsRefusal, ownerSettingsRefusal } from './owner-settings-guard.ts';
+import { sharedChatRefusal } from './shared-chat-guard.ts';
 import { personToolRefusal } from './person-rights.ts';
 import { approvalByRules, approvalWords, refusedByRules, type RuledCall } from './rule-checks.ts';
 
@@ -868,6 +871,15 @@ export function projectSkillOffReason(slug: string): string {
 }
 
 export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
+  const result = checked(ctx);
+  // AUT-6: an agent that looks into an alarm never stands still because of a question that nobody reads at night
+  return result.type === 'prompt' && asksNobody(ctx.sessionId) ? { type: 'block', reason: NOBODY_IS_ASKED } : result;
+}
+
+/** For the agent. What it could not look at belongs into its report. */
+export const NOBODY_IS_ASKED = 'Refused: this is not known to only read, and nobody is asked here. Do not try it again in another form. Find it out with what you may read, or write into your report what you could not look at.';
+
+function checked(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
   if (isRunJourneysToolName(ctx.toolName)) return checkRunJourneysCall(ctx);
   const result = askedByRules(ctx, runChecks(ctx));
@@ -1174,6 +1186,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   const permissionsContext: PermissionsContext = {
     workspaceRootPath,
     activeSourceSlugs,
+    readCommands: readCommandsOf(sessionId),
   };
 
   // Canonical mode source of truth for this session.
@@ -1198,10 +1211,22 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (cloudFileToolRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, sessionId, sessionPath: getSessionPath(workspaceRootPath, sessionId) })) {
     return { type: 'block', reason: CLOUD_PATH_REFUSAL };
   }
+  // CLI-1: whoever has the engine's token answers approvals, so the agent never sees it
+  const engineOnly = engineFolderRefusal(toolName, input, workingDirectory ?? workspaceRootPath);
+  if (engineOnly) return { type: 'block', reason: engineOnly };
   // What only the workspace's owner may change (its sources, scheduled tasks, permissions) stays theirs
   // when somebody else asks the agent for it (#1116)
   const ownersOnly = ownerSettingsRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, workspaceRootPath, sessionId });
   if (ownersOnly) return { type: 'block', reason: ownersOnly };
+  // AUT-7: the goal of a workstream and the money of its threads change on a page, by a person
+  const appsOwn = appRecordsRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, workspaceRootPath, sessionId });
+  if (appsOwn) return { type: 'block', reason: appsOwn };
+  // SHW-4: somebody with whom this chat is shared alone asks, and has nothing else of the workspace, in every mode
+  const notForReaders = sharedChatRefusal(toolName, input, { sessionId, cwd: workingDirectory ?? workspaceRootPath });
+  if (notForReaders) {
+    onDebug?.(`Shared chat: blocking ${toolName}`);
+    return { type: 'block', reason: notForReaders };
+  }
   // CTL-3: what whoever the turn works for may not do themselves, in every mode
   const [, server = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
   const isSource = tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(server);

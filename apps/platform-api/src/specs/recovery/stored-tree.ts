@@ -32,6 +32,10 @@ export interface StoredTreeContext {
   sources: ReadonlyMap<string, { kind: RecoverySourceKind; title: string }>
   /** WLK-3: the features that pages tell of already, by their codes, with the titles of these pages (written-before.ts). */
   already?: ReadonlyMap<string, readonly string[]>
+  /** Those that a person left out of the last tree, with their reason. */
+  dropped?: ReadonlyMap<string, string | null>
+  /** What differs of a feature and was there when its page was written, by its place in the list. */
+  known?: ReadonlyMap<string, ReadonlySet<number>>
   newId(): string
   language?: SpecLanguage
 }
@@ -59,9 +63,9 @@ export function storedTree(tree: WrittenTree & { pageOf: ReadonlyMap<string, str
     const file = ctx.sources.get(s.id)
     return file ? [{ kind: file.kind, fileId: s.id, title: cut(file.title, 300), at: null }] : []
   }).slice(0, L.sources)
-  const differenceOf = (d: PlacedFeature['differs'][number]): ProductDifference => {
+  const differenceOf = (d: PlacedFeature['differs'][number], isKnown: boolean): ProductDifference => {
     const between = [d.a, d.b].filter((x): x is string => x !== null && x !== '')
-    return { kind: d.kind, short: cut(d.short || d.text, SHORT_CHARS), text: cut(between.length > 0 ? `${d.text} (${between.join('; ')})` : d.text, 1_000), ...(d.notBuilt ? { notBuilt: true as const } : {}) }
+    return { kind: d.kind, short: cut(d.short || d.text, SHORT_CHARS), text: cut(between.length > 0 ? `${d.text} (${between.join('; ')})` : d.text, 1_000), ...(d.notBuilt ? { notBuilt: true as const } : {}), ...(isKnown ? { known: true as const } : {}) }
   }
   const below = Map.groupBy(tree.features, (f) => f.under)
   const draftOf = (f: PlacedFeature): DraftFeature => ({
@@ -70,13 +74,14 @@ export function storedTree(tree: WrittenTree & { pageOf: ReadonlyMap<string, str
     sentence: f.sentence,
     places: placesOf(f.places),
     sources: sourcesOf(f),
-    differences: f.differs.slice(0, L.differences).map(differenceOf),
+    differences: f.differs.slice(0, L.differences).map((d, i) => differenceOf(d, ctx.known?.get(f.code)?.has(i) ?? false)),
     files: f.files,
     documentId: f.page === null ? null : (tree.pageOf.get(f.page) ?? null),
     ...(f.later ? { later: true as const } : {}),
     ...(f.idea === undefined ? {} : { idea: cut(f.idea, L.ideaChars) }),
     ...(f.requirements === undefined ? {} : { requirements: f.requirements }),
     ...(ctx.already?.has(f.code) ? { state: 'left_out' as const, reason: cut(ctx.already.get(f.code)!.join(', '), L.reasonChars) || null } : {}),
+    ...(ctx.dropped?.has(f.code) ? { state: 'left_out' as const, reason: ctx.dropped.get(f.code)!, isLeftByPerson: true as const } : {}),
     parts: (below.get(f.code) ?? []).map(draftOf),
   })
   return {

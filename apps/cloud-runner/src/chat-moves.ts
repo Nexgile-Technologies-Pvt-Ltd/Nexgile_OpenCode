@@ -327,9 +327,9 @@ export function reasonOf(error: unknown): string {
 }
 
 /** The person that platform-api asks for. */
-function personOf(ctx: RequestContext): string {
+export function personOf(ctx: RequestContext, refusal = 'A chat moves for a person; this call has none.'): string {
   const sub = ctx.principal?.kind === 'platform' ? ctx.principal.actingFor?.sub : undefined
-  if (!sub || !/^[0-9a-f-]{36}$/i.test(sub)) throw new CodedError('HANDLER_ERROR', 'A chat moves for a person; this call has none.', { reason: 'no_person' })
+  if (!sub || !/^[0-9a-f-]{36}$/i.test(sub)) throw new CodedError('HANDLER_ERROR', refusal, { reason: 'no_person' })
   return sub
 }
 

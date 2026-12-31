@@ -59,7 +59,7 @@ export function Beside({ org, item, tell, project, client, onOpen }: BesideProps
       {passage && (
         // it has a scrollbar when it is long: the keyboard reaches it
         <div tabIndex={0} role="group" aria-label={t('specs.search.beside.passage')} className="max-h-[50vh] overflow-y-auto rounded-lg bg-sunken p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" dir="auto" data-search-passage="">
-          <Snippet snippet={passage} className="text-label text-foreground" />
+          <Snippet snippet={passage} escapes={item.kind === 'passage'} className="text-label text-foreground" />
         </div>
       )}
       <p className="text-muted-foreground" data-search-day="">{dayOf(t, item)}</p>

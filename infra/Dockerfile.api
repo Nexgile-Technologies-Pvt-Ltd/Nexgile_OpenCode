@@ -32,6 +32,7 @@ COPY apps/cli/package.json apps/cli/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
 COPY apps/own-machine/package.json apps/own-machine/
+COPY apps/terminal/package.json apps/terminal/
 COPY apps/platform-api/package.json apps/platform-api/
 COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
@@ -195,6 +196,8 @@ COPY packages/agent-connectors/src packages/agent-connectors/src
 COPY packages/agent-connectors/scripts packages/agent-connectors/scripts
 # SAF-2: the content checks of the agent Runtime alone, with which Studio tries a rule on a text. Its package is no dependency of platform-api: that would
 # bring its engine and the drivers of its databases. packages/agent-runtime/src/content-checks/alone/__tests__/imports.test.ts says when a file is missing.
+# CTL-13: `content-checks/messages` looks at the messages of Cowork with the same code, and reads the answer of a model with that of a step.
+COPY packages/agent-runtime/src/agent-step packages/agent-runtime/src/agent-step
 COPY packages/agent-runtime/src/clock packages/agent-runtime/src/clock
 COPY packages/agent-runtime/src/content-checks packages/agent-runtime/src/content-checks
 COPY packages/agent-runtime/src/contracts packages/agent-runtime/src/contracts
@@ -245,9 +248,11 @@ COPY packages/tunnel/src packages/tunnel/src
 COPY packages/ui/src packages/ui/src
 COPY apps/platform-api/src apps/platform-api/src
 # STU-3: the guide of the package format, which Studio's assistant reads
-COPY docs/agents/package-format.md docs/agents/expressions.md docs/agents/questions.md docs/agents/scripts.md docs/agents/scores.md docs/agents/plans.md docs/agents/computer.md docs/agents/workbench.md docs/agents/xml.md docs/agents/other-packages.md docs/agents/fairness-tests.md docs/agents/knowledge-bases.md docs/agents/written-files.md docs/agents/
+COPY docs/agents/package-format.md docs/agents/expressions.md docs/agents/questions.md docs/agents/scripts.md docs/agents/scores.md docs/agents/plans.md docs/agents/computer.md docs/agents/workbench.md docs/agents/xml.md docs/agents/other-packages.md docs/agents/fairness-tests.md docs/agents/knowledge-bases.md docs/agents/protect.md docs/agents/written-files.md docs/agents/
 # OPS-10: the launch status, run as a one-off task of this image (`bun scripts/launch-status.ts`) for launch:check
 COPY apps/platform-api/scripts/launch-status.ts apps/platform-api/scripts/launch-status.ts
+# SCN-7: lays the set of fingerprints of open projects into the object storage (docs/cloud/public-code-check.md)
+COPY apps/platform-api/scripts/public-code-set.ts apps/platform-api/scripts/public-code-set.ts
 # OPS-13: the abuse detector's blocklist, read when the worker starts (so a deploy reloads it)
 COPY infra/abuse/blocklist.txt infra/abuse/blocklist.txt
 # RUN-09's runner profile, which startup checks whenever the Docker runner provider is chosen (the development default,

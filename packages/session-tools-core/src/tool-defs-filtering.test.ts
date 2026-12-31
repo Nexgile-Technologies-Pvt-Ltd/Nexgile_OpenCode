@@ -183,7 +183,7 @@ describe('session tool filtering helpers', () => {
       // THR-10). attempt_completion is in every chat, as in the Coding Agent. team_message and
       // team_tasks only to a team's members and to chats that can start a team (includeTeamTools).
       // ask_helpers only to an answer of the Specs agent that may have helpers (includeHelpers, LIV-3).
-      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeThreadReport: true, includeRunSteps: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true };
+      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeThreadReport: true, includeRunSteps: true, includeIncident: true, includeMeasure: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true };
       expect(names(everything)).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name)));
       // The agent that tries out what has no window does not get the screen (MCH-7)
       expect(names({ ...everything, includeTryOut: 'commands' })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && name !== 'computer_use'));
@@ -205,6 +205,16 @@ describe('session tool filtering helpers', () => {
       expect(names({ includeRunSteps: true })).not.toContain('report_step');
       expect(names({ includeThreadReport: true, includeRunSteps: true, forThread: true })).toContain('report_step');
       expect(SESSION_TOOL_DEFS.find(d => d.name === 'report_step')?.safeMode).toBe('allow');
+      // AUT-6: report_incident only where the thread looks into an alarm, also in the mode that only reads.
+      expect(names({ includeThreadReport: true, includeRunSteps: true })).not.toContain('report_incident');
+      expect(names({ includeIncident: true })).not.toContain('report_incident');
+      expect(names({ includeThreadReport: true, includeIncident: true, forThread: true })).toContain('report_incident');
+      expect(SESSION_TOOL_DEFS.find(d => d.name === 'report_incident')?.safeMode).toBe('allow');
+      // SCN-5: measure only where a thread's repair is proved by a number. It only reads and records.
+      expect(names({ includeThreadReport: true, includeIncident: true })).not.toContain('measure');
+      expect(names({ includeMeasure: true })).not.toContain('measure');
+      expect(names({ includeThreadReport: true, includeMeasure: true, forThread: true })).toContain('measure');
+      expect(SESSION_TOOL_DEFS.find(d => d.name === 'measure')?.safeMode).toBe('allow');
       // CWK-4: try_it_out only where a thread's change can be tried out, and what records it only for the agent that tries.
       expect(names({ includeThreadReport: true, includeRunSteps: true })).not.toContain('try_it_out');
       expect(names({ includeTryItOut: true })).not.toContain('try_it_out');
@@ -246,7 +256,7 @@ describe('session tool filtering helpers', () => {
       const artifacts = ['create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'export_artifact', 'write_artifact_data', 'read_rows', 'write_rows'];
       const prTools = ['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge', 'failed_checks'];
       expect(names({ profile: 'coding' })).toEqual([
-        'SubmitPlan', 'switch_mode', 'ask_followup_question', 'ask_questions', 'new_task', 'new_parallel_tasks', 'message_task', 'attempt_completion', 'run_slash_command', 'batch_start_workers', 'security_scan', 'run_journeys', 'plan_exit', 'spec_checkpoint', 'mermaid_validate', 'source_test', 'transform_data', 'send_developer_feedback', 'call_llm', 'spawn_session',
+        'SubmitPlan', 'switch_mode', 'ask_followup_question', 'ask_questions', 'new_task', 'new_parallel_tasks', 'message_task', 'attempt_completion', 'run_slash_command', 'batch_start_workers', 'look_at_3d_model', 'security_scan', 'run_journeys', 'plan_exit', 'spec_checkpoint', 'mermaid_validate', 'source_test', 'transform_data', 'send_developer_feedback', 'call_llm', 'spawn_session',
         'browser_tool', 'browser_request_takeover', 'browser_handle_dialog', 'dev_server', 'memory_read', 'update_folder_instructions', ...artifacts, ...pages, ...prTools, 'get_session_info', 'list_sessions', 'list_background_tasks',
       ]);
       expect(names({ profile: 'coding', includeDeveloperFeedback: false })).toEqual(names({ profile: 'coding' }).filter(name => name !== 'send_developer_feedback'));

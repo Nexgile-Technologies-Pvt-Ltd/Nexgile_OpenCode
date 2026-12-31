@@ -19,6 +19,7 @@ export async function listEverybody(tx: AreaTx): Promise<PersonInArea[]> {
 export interface OpenAsked {
   kind: InboxKind
   id: string
+  caseId: string
   /** Null when `toPeople` names somebody. */
   role: string | null
   toPeople: string[] | null
@@ -44,14 +45,14 @@ export async function listOpenAsked(tx: AreaTx, without: string): Promise<OpenAs
   const sql = sqlOf(tx)
   type Raw = Omit<OpenAsked, 'notBy' | 'wantedBy' | 'saidYes'> & { notBy: string[] | null; wantedBy: string[] | null; saidYes: string[] | null }
   const rows = await sql<Raw>`
-    select 'approval' as kind, id, role, null::text[] as "toPeople", stand_in_role as "standIn", stand_in_asked_at as "standInAskedAt", people_needed as "peopleNeeded", effect,
+    select 'approval' as kind, id, (select r.case_id from runs r where r.area_id = a.area_id and r.id = a.run_id) as "caseId", role, null::text[] as "toPeople", stand_in_role as "standIn", stand_in_asked_at as "standInAskedAt", people_needed as "peopleNeeded", effect,
       exists (select 1 from outside_people o where o.area_id = a.area_id and o.approval_id = a.id and o.state = 'asked' and o.can_settle) as "isOutsideOpen",
       not_by as "notBy", own_allowed as "ownAllowed", wanted_by as "wantedBy",
       case when people_needed > 1 then (select array_agg(coalesce('outside:' || d.outside_id, d.person_id)) from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.answer = 'yes') end as "saidYes"
     from approvals a where area_id = ${tx.area} and state = 'open' and goes_at is null and role <> ${without}
       and (effect = 'final' or people_needed > 1 or not exists (select 1 from outside_people o where o.area_id = a.area_id and o.approval_id = a.id and o.state = 'asked' and o.can_settle and (o.reminded_at is null or o.enough is not null)))
     union all
-    select 'question', id, role, to_people, stand_in_role, stand_in_asked_at, 1, null,
+    select 'question', id, (select r.case_id from runs r where r.area_id = q.area_id and r.id = q.run_id), role, to_people, stand_in_role, stand_in_asked_at, 1, null,
       exists (select 1 from outside_people o where o.area_id = q.area_id and o.question_id = q.id and o.state = 'asked' and o.can_settle), null, null, null, null
     from questions q where area_id = ${tx.area} and state = 'open' and role is distinct from ${without}
       and not exists (select 1 from access_questions x where x.area_id = q.area_id and x.question_id = q.id)

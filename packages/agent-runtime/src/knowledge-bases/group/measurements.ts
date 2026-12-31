@@ -4,6 +4,7 @@
  *
  * It tells what stands in the questions of every base of the group, so it is for whoever changes the documents of all of them.
  */
+import type { AgeSetting } from '@nexgile/agent-spec/documents'
 import type { BasesAsOne } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../../contracts/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
@@ -18,6 +19,8 @@ import { placeFrom, placeText } from './place.ts'
 
 /** Of all bases together, taken in turns. */
 export const MOST_OF_GROUP = 500
+/** Each one more asks all questions once more. */
+export const MOST_AGES = 2
 
 export interface GroupNumbers {
   /** Questions that are answered by now. All shares are of these. */
@@ -28,6 +31,10 @@ export interface GroupNumbers {
   /** Those with a right part among the first five, and how many that are when the right base alone is asked. */
   among: number
   alone: number
+  /** Those whose first part is a right one. */
+  firstPart: number
+  /** The same two numbers with each of the other weights of the age, in the order of `ages`. */
+  byAge: Array<{ firstPart: number; among: number }>
   /** Those for which something was missing, such as a base that gave no answer. They count. */
   lacking: number
   /** Milliseconds: 95 of 100 searches took no longer. Null: nothing was asked yet. */
@@ -75,15 +82,15 @@ export class GroupMeasurements {
     }, 'group_measurements.now')
   }
 
-  /** While one of this group is open, that one goes on, and nothing new begins. */
-  async start(areaId: string, asker: Asker, group: BasesAsOne): Promise<GroupMeasurementView> {
+  /** While one of this group is open, that one goes on, and nothing new begins. `ages`: every question is asked with these in all bases, too. */
+  async start(areaId: string, asker: Asker, group: BasesAsOne, ages: ReadonlyArray<AgeSetting | null> = []): Promise<GroupMeasurementView> {
     const { store, clock } = this.parts
     const place = placeText(group)
     const view = await store.inArea(areaId, async (tx) => {
       const bases = (await measurable(tx, asker, group)).map(({ id }) => id)
       const questions = await questionsOfBases(tx, bases, MOST_OF_GROUP)
       if (questions.length === 0) throw new BaseRefused('nothing_to_measure', 'None of these knowledge bases has a question of which somebody has said what the right part is.')
-      const id = await addGroupMeasurement(tx, { place, bases, by: (await getChoosing(tx)).by, madeBy: madeByOf(asker) }, questions, clock.now())
+      const id = await addGroupMeasurement(tx, { place, bases, ages: ages.slice(0, MOST_AGES), by: (await getChoosing(tx)).by, madeBy: madeByOf(asker) }, questions, clock.now())
       return viewOf(tx, id === null ? (await listGroupMeasurements(tx, place, 1))[0]! : (await getGroupMeasurement(tx, id))!)
     }, 'group_measurements.start')
     this.parts.ring()
@@ -108,7 +115,7 @@ export class GroupMeasurements {
       const wanted = rows.filter((one) => only === 'all' || (one.asked !== null && (only === 'not_asked' ? !one.asked.includes(one.base) : !isAmong(one.place))))
       return {
         measurement: shown(row, rows), count: wanted.length,
-        questions: wanted.slice(from, from + limit).map((one) => ({ id: one.question, question: one.text, base: one.base, found: one.asked === null ? null : { asked: one.asked, place: one.place, alone: one.alone, lacks: one.lacks, ms: one.ms, aloneMs: one.aloneMs } })),
+        questions: wanted.slice(from, from + limit).map((one) => ({ id: one.question, question: one.text, base: one.base, found: one.asked === null ? null : { asked: one.asked, place: one.place, alone: one.alone, byAge: one.byAge, lacks: one.lacks, ms: one.ms, aloneMs: one.aloneMs } })),
       }
     }, 'group_measurements.questions')
   }
@@ -147,7 +154,8 @@ function shown({ place: _place, tries: _tries, ...row }: GroupMeasurementRow, ro
     ...row, total: rows.length,
     numbers: {
       asked: done.length, right: done.filter(({ asked, base }) => asked.includes(base)).length, first: done.filter(({ asked, base }) => asked[0] === base).length,
-      among: done.filter(({ place }) => isAmong(place)).length, alone: done.filter(({ alone }) => isAmong(alone)).length, lacking: done.filter(({ lacks }) => lacks !== null).length,
+      among: done.filter(({ place }) => isAmong(place)).length, firstPart: done.filter(({ place }) => place === 1).length,
+      byAge: row.ages.map((_, at) => ({ firstPart: done.filter(({ byAge }) => byAge[at] === 1).length, among: done.filter(({ byAge }) => isAmong(byAge[at] ?? null)).length })), alone: done.filter(({ alone }) => isAmong(alone)).length, lacking: done.filter(({ lacks }) => lacks !== null).length,
       p95: timeOf(done.map(({ ms }) => ms), 0.95), aloneP95: timeOf(done.map(({ aloneMs }) => aloneMs), 0.95),
     },
   }

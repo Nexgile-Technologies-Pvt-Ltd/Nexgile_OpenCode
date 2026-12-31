@@ -365,6 +365,12 @@ timeout: 5m
 | `write_files.language` |  | `en`, `de`, `de-AT`, `de-CH`, `fr`, `es`, `it`, `nl`, `pl`, `pt`, `cs`, `hu`, `ro`, `da`, `sv`, `nb`, `fi`, `tr` | How numbers and dates are written in these files: "de" for 1.234,50 and 28.12.2026. Without it, as in the data: 1234.50 and 2026-12-28. |
 | `input` |  | [shape](#shapes-of-data) of the type `object` | What a step gives to the agent. Without it, the agent gets only its instructions. |
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | The shape of the answer. An answer of another shape is refused. |
+| `lists` |  | fields | How lists stand in what the model reads: as JSON, or in a short form that needs fewer tokens. For all places, or for one of them. Only the text for the model is another one: what is kept and shown stays as it is. Without it, everything is JSON. |
+| `lists.as` |  | `json`, `table`, `itself` | "json": as JSON, with the names of the fields at every entry. "table": in a short form, with the names once and one line for each entry. "itself": the short form for lists of similar objects with more than ten entries, and JSON for all others. |
+| `lists.input` |  | `json`, `table`, `itself` | Only for what a step gives to the agent. Without it, "as" holds. |
+| `lists.tools` |  | `json`, `table`, `itself` | Only for what its tools and helpers answer. Without it, "as" holds. |
+| `lists.knowledge` |  | `json`, `table`, `itself` | Only for the objects and rules of the package that it is told about. Without it, "as" holds. |
+| `lists.answer` |  | `json`, `table`, `itself` | Only for its own answer. "table" asks the model for the short form, "itself" lets it choose, and "json" takes nothing but JSON. Either is read back and checked against "output". Without it, "as" holds, and the model may choose. |
 | `sources` |  | fields | Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent. |
 | `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, a model the rest. "false" in a step switches it off for this step. |
 | `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
@@ -653,6 +659,7 @@ decides_about:
 | `case` | yes | fields | One piece of business work. The same case is not started twice. |
 | `case.key` | yes | text | What makes two starts the same case: "${input.invoiceId}". One value, because an expression does not put texts together. |
 | `case.keep` |  | text | For this time, the same key gives the run that is there. 30 days when nothing is written. |
+| `case.class` |  | `unofficial`, `official`, `official-sensitive`, `protected`, `secret`, `top-secret` or text | The class of its information, for the rules of the organisation: one that every case has, such as "protected", or the field that says it, such as "${input.class}". A marking in the texts of the case counts too: the higher one holds. What is no class counts as the highest that a rule names. |
 | `triggers` | yes | list: fields | What starts it. An empty list for a workflow that only other workflows use. |
 | `input` | yes | [shape](#shapes-of-data) of the type `object` | What is known at the start. |
 | `kept` |  | by name: fields | What this workflow keeps from one run for the next one, by its name. A step of the kind "remember" changes it, and "${kept.last-letter}" is the value as this run has found it when it began. |
@@ -801,13 +808,13 @@ For `agent`, `read`, `action`, `code`, `classify`, `rank`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`, `remember`, `keep-in-knowledge`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`, `remember`, `keep-in-knowledge`, `protect`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`, `remember`, `keep-in-knowledge`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`, `remember`, `keep-in-knowledge`, `protect`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -980,6 +987,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `results.<name>.columns.<name>.column` |  | text | Its letter, where a heading is missing or is there twice. |
 | `results.<name>.columns.<name>.type` |  | `text`, `whole`, `decimal`, `date`, `time`, `boolean` | What stands in its cells: text (when nothing is written), whole, decimal, date, time (a day with a time) or boolean. |
 | `results.<name>.columns.<name>.optional` |  | `true` | True: a cell may be empty. The field is left out then. |
+| `results.<name>.where` |  | by name: text | Only the rows in which each of these fields has this value, or one of this list: { part: "pick(${steps.order.output.lines}, \"part\")" }. The others are passed over while the file is read, so it can be much longer than the list that comes out. |
 
 **`kind: script`**
 
@@ -1194,6 +1202,27 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `hide` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number`, `town`, `country`, `region`, `organisation`, `job` | What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file. |
 | `then` |  | `wait`, `go_on` | "wait": the run waits until the document can be found, also when the owner of the base has to say yes first. "go_on": it goes on at once. "wait" when nothing is written. |
 | `deadline` |  | text | How long it waits at most. After it the step fails, and the document still comes into the base. Without it, the time of the run counts. |
+
+**`kind: protect`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `do` | yes | `encrypt`, `decrypt`, `sign`, `check` | What it does: "encrypt", "decrypt", "sign", or "check" a signature. |
+| `way` | yes | `aes-256-gcm`, `rsa-oaep-256`, `openpgp`, `hmac-sha256`, `rsa-sha256`, `rsa-pss-sha256`, `ed25519` | With what. To encrypt: "aes-256-gcm" (both sides have the same key), "rsa-oaep-256" (a public key) or "openpgp" (the usual form for files). To sign: "hmac-sha256", "rsa-sha256", "rsa-pss-sha256", "ed25519" or "openpgp". |
+| `key` | yes | text | The key: the name of a secret of the area, such as "north-pgp". An administrator gives it, with the purpose "lock" or "sign". The package never holds it. |
+| `more_keys` |  | list: text | Only for "openpgp": more keys. Each of them can open what is encrypted, signs too, or has to have signed too. |
+| `value` | yes | text | What it works on: a text, a number, an object, a list or a file: "${input.salaries}". |
+| `fields` |  | list: text | Only these fields of the object, or of each item of the list: [iban]. One that is missing somewhere is left out there. |
+| `signature` |  | text | Only for "check": the signature that stands beside the value, a text or a file. Items of a list have it in their field "signature". |
+| `sign_with` |  | text | Only for "encrypt" with "openpgp": the key that signs it too. |
+| `signed_by` |  | text | Only for "decrypt" with "openpgp": the key that has to have signed it. Without a right signature nothing is given out. |
+| `layout` |  | fields | A layout of the partner. Without it, the usual form, which says with which key it was locked. |
+| `layout.as` |  | `base64`, `base64url`, `hex`, `jws` | How the bytes are written: "base64" (when nothing is written), "base64url" or "hex". A signature can be "jws" too. |
+| `layout.order` |  | list: `nonce`, `text`, `tag` | Only for "aes-256-gcm": what stands behind what. [nonce, text, tag] when nothing is written. |
+| `bound_to` |  | text | What it belongs to, such as "contract ${input.number}". It opens only when the same is said again, so nobody can put it into another place. |
+| `output` |  | [shape](#shapes-of-data) | Only for "decrypt": the shape of what was in the text, when it is JSON. Without it, it is a text. |
+| `agents_may_read` |  | `true` or list: text | Only for "decrypt": what agents may read of it: true, or fields such as [number, until]; of a file, its columns. They read a sign in place of everything else. |
+| `file_name` |  | text | How the new file is called. Without it, the name of the file with another ending. |
 
 **`kind: workflow`**
 
@@ -2012,6 +2041,12 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | `where[].case` |  | text | A field of the case in place of a fixed value: of the input of the step, as the workflow gives it. No model can say it or change it. When the case has nothing in it, nothing is searched. |
 | `where[].today` |  | `true` | The day on which it is searched, in the time zone of the area, in place of a fixed value: "valid_from", at_most, today. |
 | `where[].or_empty` |  | `true` | A document that does not have the field fits, too. Without this, it does not. |
+| `age` |  | fields | Only for a connection of the kind "knowledge": how much newer documents count more in this search. Left out, the settings of the knowledge base say it. |
+| `age.counts` |  | `not_at_all`, `a_little`, `much` | "a_little": of two parts that fit alike, the one of the newer document comes first; what is new counts up to a tenth more. "much": after two years a document counts half as much, but never less than 0.3. "not_at_all": also when the settings of the knowledge base say something else. |
+| `age.half_after_days` |  | whole number | In place of "counts": after so many days, a document counts half as much. |
+| `age.never_below` |  | number | Only beside "half_after_days": however old a document is, it counts at least so much. 0.3 when nothing is written. |
+| `age.day` |  | `changed`, `made` | Which day counts: when the document was changed, or when it was made. Without this and without "field", what the settings of the knowledge base say, and else "changed". |
+| `age.field` |  | text | In place of "day": a field of the documents that holds a day, such as "valid from". Before that day has come, a document counts as an old one. |
 | `limit` |  | whole number | The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it. |
 | `finds` |  | `pages`, `news`, `pictures`, `videos` | Only for the web: what is looked for. "pages", when nothing is written. Not every search finds "news", "pictures" and "videos". |
 | `since` |  | text | Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose. |
@@ -2487,6 +2522,7 @@ id: closing-orders
 title: Closing orders
 source: closing-orders.pdf
 date: 2026-11-02
+class: official
 ---
 
 # Closing orders
@@ -2510,6 +2546,7 @@ Mia ordered number 7. Tom paid for it.
 | `title` | yes | text | What an answer names as its source. |
 | `source` |  | text | Where it comes from: the name of the file, or an address. |
 | `date` |  | day | From which day the text is. An agent hears it with each part. |
+| `class` |  | `unofficial`, `official`, `official-sensitive`, `protected`, `secret`, `top-secret` | The class of its information, such as "protected". The rules of the organisation for this class hold for the document and for every case that uses it. A marking in its text counts too: the higher one holds. |
 | `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about the document beside its text: "country: DE" or "country: [DE, AT]". For a read with "where" in tests and tries, in which this document stands in for one of a knowledge base (`test_documents`). |
 | `body` | yes | text | The text below the head, in Markdown. A line with "#" is a heading: an answer names it as the place. |
 
@@ -2630,6 +2667,19 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `kept[].is` |  | any value | The value. |
 | `kept[].has` |  | list: whole number or text | What is in the list. |
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
+| `protect` |  | list: fields | What of the input somebody outside has encrypted or signed before the case begins, one after the other. Everything here has keys that are made up for the test, under the names of the package. |
+| `protect[].at` | yes | text | The field of the input that is encrypted, or that gets the signature. |
+| `protect[].do` | yes | `encrypt`, `sign` | "encrypt" or "sign", as somebody outside has done it before the case began. |
+| `protect[].of` |  | text | Only for "sign": the field of the input that is signed. With "openpgp", the same field as in "at" gets its signature inside, as a letter that people can read. |
+| `protect[].way` | yes | `aes-256-gcm`, `rsa-oaep-256`, `openpgp`, `hmac-sha256`, `rsa-sha256`, `rsa-pss-sha256`, `ed25519` | With what. To encrypt: "aes-256-gcm" (both sides have the same key), "rsa-oaep-256" (a public key) or "openpgp" (the usual form for files). To sign: "hmac-sha256", "rsa-sha256", "rsa-pss-sha256", "ed25519" or "openpgp". |
+| `protect[].key` | yes | text | The key: the name of a secret of the area, such as "north-pgp". An administrator gives it, with the purpose "lock" or "sign". The package never holds it. |
+| `protect[].more_keys` |  | list: text | Only for "openpgp": more keys. Each of them can open what is encrypted, signs too, or has to have signed too. |
+| `protect[].sign_with` |  | text | Only for "encrypt" with "openpgp": the key that signs it too. |
+| `protect[].fields` |  | list: text | Only these fields of the object, or of each item of the list: [iban]. One that is missing somewhere is left out there. |
+| `protect[].layout` |  | fields | A layout of the partner. Without it, the usual form, which says with which key it was locked. |
+| `protect[].layout.as` |  | `base64`, `base64url`, `hex`, `jws` | How the bytes are written: "base64" (when nothing is written), "base64url" or "hex". A signature can be "jws" too. |
+| `protect[].layout.order` |  | list: `nonce`, `text`, `tag` | Only for "aes-256-gcm": what stands behind what. [nonce, text, tag] when nothing is written. |
+| `protect[].bound_to` |  | text | What it belongs to, as the step says it with the values of this test: "contract 7". |
 | `variants` |  | fields | This case for several variants of the decision table, one after the other. Only for a test of a rule whose table has variants. Without it, the input says which variant it is. |
 | `variants.in` | yes | `all` or list: text | "all", or a list with the ids of variants. "basis" is the table without its variants. The field that chooses the variant gets a value of each of them. |
 | `variants.but` |  | by name: fields | What is expected in single variants in place of "expect", by the id of the variant. |
@@ -2766,6 +2816,7 @@ For a connection of the kind `knowledge`, a document says less. A base is approv
 | `text` | yes | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
 | `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
 | `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+| `made_at` |  | moment | When it was made first, for a read whose "age" goes by that day. |
 | `base` |  | text | For a connection that searches several knowledge bases as one: in which of them it stands. In the first one when nothing is written, or in one that is called like the label. |
 | `key` |  | text | Its key, when a step "keep-in-knowledge" of this package has brought it before: "ticket-2091". The step finds it by that, and may replace it. |
 | `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about it beside its text, for a read with "where": "country: [DE, AT]". |

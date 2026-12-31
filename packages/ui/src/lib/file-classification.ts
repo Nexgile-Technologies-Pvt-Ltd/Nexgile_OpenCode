@@ -10,10 +10,11 @@
  * `.cbl` or `Makefile`, opens in the app too. The sets below hold what that table does not have.
  */
 import { FILE_TYPES, fileTypeOf } from '@nexgile/shared/codebase-index/file-types'
+import { MODEL_FORMATS } from '@nexgile/shared/model-3d/formats'
 import { fileNameParts } from './file-name'
 
 /** Preview types that map to specific overlay components */
-export type FilePreviewType = 'image' | 'code' | 'markdown' | 'json' | 'text' | 'pdf'
+export type FilePreviewType = 'image' | 'code' | 'markdown' | 'json' | 'text' | 'pdf' | 'model'
 
 export interface FileClassification {
   /** The preview type, or null if no in-app preview is available */
@@ -60,6 +61,9 @@ const NOT_TEXT_ON_A_COMPUTER = new Set(['app'])
 /** PDF files — rendered in PDFPreviewOverlay via embedded viewer */
 const PDF_EXTENSIONS = new Set(['pdf'])
 
+/** 3D models — turned and zoomed in the viewer for models (SHW-8) */
+const MODEL_EXTENSIONS: ReadonlySet<string> = new Set(MODEL_FORMATS)
+
 /**
  * External-only file extensions — recognized as file links but opened externally.
  * These are included in FILE_EXTENSIONS_PATTERN so linkify.ts detects them as file paths,
@@ -79,7 +83,7 @@ const EXTERNAL_EXTENSIONS = new Set([
 /**
  * Classify a file path by its name to determine preview capability.
  *
- * Priority order when a name matches several (e.g. svg): image > markdown > json > pdf > the table > text
+ * Priority order when a name matches several (e.g. svg): image > markdown > json > pdf > model > the table > text
  */
 export function classifyFile(filePath: string): FileClassification {
   const { name, extension } = fileNameParts(filePath)
@@ -87,6 +91,7 @@ export function classifyFile(filePath: string): FileClassification {
   if (MARKDOWN_EXTENSIONS.has(extension)) return { type: 'markdown', canPreview: true }
   if (JSON_EXTENSIONS.has(extension))     return { type: 'json', canPreview: true }
   if (PDF_EXTENSIONS.has(extension))      return { type: 'pdf', canPreview: true }
+  if (MODEL_EXTENSIONS.has(extension))    return { type: 'model', canPreview: true }
   if (TEXT_EXTENSIONS.has(extension) || TEXT_NAMES.has(name)) return { type: 'text', canPreview: true }
 
   const known = NOT_TEXT_ON_A_COMPUTER.has(extension) ? undefined : fileTypeOf(name, extension)
@@ -126,6 +131,7 @@ export const FILE_EXTENSIONS_PATTERN = [...new Set([
   ...JSON_EXTENSIONS,
   ...TEXT_EXTENSIONS,
   ...PDF_EXTENSIONS,
+  ...MODEL_EXTENSIONS,
   ...EXTERNAL_EXTENSIONS,
 ])].map(escaped).join('|')
 

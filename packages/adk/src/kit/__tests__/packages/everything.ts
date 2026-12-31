@@ -273,7 +273,7 @@ export const byTool = action('by-tool', {
 // --- The agent -------------------------------------------------------------------------------------------------------------------------------
 
 export const closingOrders = document('closing-orders', {
-  title: 'Closing orders', source: 'closing-orders.pdf', date: '2026-11-02',
+  title: 'Closing orders', source: 'closing-orders.pdf', date: '2026-11-02', class: 'official',
   body: '# Closing orders\n\n## When an order is closed\n\nAn order is closed when it was paid and sent. Until then it stays open.\n\n## An example\n\nMia ordered number 7. Tom paid for it.\n',
 })
 export const closingFacts = facts(closingOrders, {
@@ -361,7 +361,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
   {
     description: 'Every kind of step, with every field.',
     timeZone: 'Europe/Berlin',
-    case: { key: ({ input }) => input.orderId, keep: '7d' },
+    case: { key: ({ input }) => input.orderId, keep: '7d', class: 'official-sensitive' },
     triggers: [
       { id: 'by-hand', title: 'By hand', kind: 'manual', openTo: [LEAD], caseKey: '${run.id}', limit: { atOnce: 1, perHour: 10 } },
       { id: 'by-program', title: 'By a program', kind: 'api', caseKey: '${run.id}', limit: { atOnce: 1 } },

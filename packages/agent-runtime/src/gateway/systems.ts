@@ -4,7 +4,8 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { KINDS_FOR_WORK, type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { whoseTexts, withTextsOf } from '../classes/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
 import { NoRoom } from '../engine/large.ts'
@@ -58,6 +59,8 @@ export interface Asking {
   passOn?: ToolCall['passOn'] | null
   /** For the checks of what the system gives back. */
   about?: ContentAbout
+  /** What it is given, with the signs in it: a value that a step has opened, and that the system says again, gets its sign again. */
+  sent?: Json
   signal: AbortSignal
   note(answer: ContentAnswer): Promise<void>
   /** What was hidden before a call left, beside what the rules of the area say. */
@@ -113,7 +116,7 @@ type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
 type Refusal = Extract<ToolOutcome, { kind: 'refused' }>
 /** What the read of a check can show. */
 type CheckEvidence = Exclude<Evidence, { saw: 'at_work' }>
-type Parts = Pick<GatewayParts, 'aroundCalls' | 'cameAlong' | 'clock' | 'connectors' | 'content' | 'fileLinks' | 'filesToSend' | 'log' | 'signIns' | 'trySystems' | 'uses'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
+type Parts = Pick<GatewayParts, 'aroundCalls' | 'cameAlong' | 'clock' | 'connectors' | 'content' | 'fileLinks' | 'filesToSend' | 'log' | 'signIns' | 'trySystems' | 'uses' | 'whyNotTo'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
 
 export class Systems {
   constructor(private readonly parts: Parts) {}
@@ -127,14 +130,21 @@ export class Systems {
    * Why the settings of the area have nothing now that can speak with this system (`isThere: false`), or what of these operations an administrator
    * has not opened there. Null: nothing stands against it.
    */
-  async whyNot({ scope: { areaId }, accounts, onlyForTests }: Asking, { name, kind }: PreparedRead['connection'], operations: ReadonlyArray<{ operation: JsonObject; way: 'read' | 'write' }>): Promise<{ isThere: boolean; message: string } | null> {
+  async whyNot({ scope: { areaId, runId }, accounts, onlyForTests }: Asking, { name, kind }: PreparedRead['connection'], operations: ReadonlyArray<{ operation: JsonObject; way: 'read' | 'write' }>): Promise<{ isThere: boolean; message: string; isOfClass?: true } | null> {
     const account = accounts.get(name)
     if (account === undefined || (onlyForTests && this.parts.trySystems?.has(areaId, account))) return null
     const connector = await this.parts.connectors.of(areaId, account)
     if (!connector) return { isThere: false, message: notSetUp(name, account) }
     if (connector.kind !== kind) return { isThere: false, message: otherKind(name, connector.kind, kind) }
     const [message] = operations.flatMap(({ operation, way }) => connector.notAllowed?.(operation, way) ?? [])
-    return message === undefined ? null : { isThere: true, message }
+    if (message !== undefined) return { isThere: true, message }
+    const ofClass = await this.whyNotOfClass(areaId, runId, account)
+    return ofClass === null ? null : { isThere: true, message: ofClass, isOfClass: true }
+  }
+
+  /** Why nothing of this case may go to this system, because of a class such as PROTECTED. Null: it may. A knowledge base is a part of the Runtime. */
+  private async whyNotOfClass(areaId: string, runId: string, account: string): Promise<string | null> {
+    return isKnowledgeAccount(account) ? null : ((await this.parts.whyNotTo?.(areaId, { runId }, account)) ?? null)
   }
 
   /** One read. Rejects when the content of the answer cannot be checked. `onlyPages`: for a decision, the approved documents that may be in the answer. */
@@ -331,8 +341,8 @@ export class Systems {
     return typeof shown?.value === 'string' ? shown.value : 'The words of the system are left out.'
   }
 
-  private async shown({ scope, about, signal, note }: Asking, value: Json, personal?: PersonalFields): Promise<{ value: Json } | null> {
-    const answer = await this.parts.content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value, about, ...(personal && { personal }) }, signal)
+  private async shown({ scope, about, signal, note, sent }: Asking, value: Json, personal?: PersonalFields): Promise<{ value: Json } | null> {
+    const answer = await this.parts.content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value, about, ...(sent !== undefined && { sent }), ...(personal && { personal }) }, signal)
     await note(answer)
     return answer.verdict === 'refuse' ? null : { value: answer.value }
   }
@@ -348,7 +358,7 @@ export class Systems {
     if (to.leaves.length > 0) await asking.sends(tool.connection.name, to.call.attemptId, to.leaves.map((file) => ({ ...file, ...links.get(file.id) })))
     const told = links.size === 0 ? inside : { ...inside, files: new Map([...inside.files!].map(([id, file]) => [id, links.has(id) ? { ...file, link: links.get(id)!.address } : file])) }
     // what stands around the calls sees the true values, as with every other system
-    const send = async (): Promise<ToolOutcome> => withoutLinks(await to.connector[way](told, asking.signal), [...links.values()])
+    const send = async (): Promise<ToolOutcome> => withoutLinks(await withTextsOf({ ...whoseTexts(), runId: asking.scope.runId }, () => to.connector[way](told, asking.signal)), [...links.values()])
     const at = this.parts.clock.now()
     const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()), way === 'write'))
     if (plainWithinMs(tool.operation) !== null) await this.heard(asking, at, outcome)
@@ -413,7 +423,7 @@ export class Systems {
    * What goes to the web is read by strangers: the words of a search, an address, what is written into a field. A sign in the place of a value would
    * find nothing, so nothing of it leaves when something in it is hidden from models or from systems, or belongs to what its connection never tells.
    */
-  private async toldToWeb({ scope: { areaId, caseId }, about, signal, noteTold }: Asking, { hides = [] }: ToolConnector, call: ToolCall): Promise<ToolCall | Refusal> {
+  private async toldToWeb({ scope: { areaId, caseId }, about, signal, noteTold, sent }: Asking, { hides = [] }: ToolConnector, call: ToolCall): Promise<ToolCall | Refusal> {
     const { content } = this.parts
     // the words name kinds and no sign: they come back as words from outside, where nobody of this case may write one
     const refused = (signs: readonly string[]): Refusal => {
@@ -422,7 +432,7 @@ export class Systems {
     }
     const texts = eachText(call.person ? [call.input, { ...call.person }] : call.input, asWritten)
     // whatever the case hides stays here, also where a rule would not find it once more in these few words
-    const known = await content.knownIn({ areaId, caseId, value: texts })
+    const known = await content.knownIn({ areaId, caseId, value: texts, ...(sent !== undefined && { sent }) })
     if (known.length > 0) return refused(known)
     const looks = [
       { place: 'to_model' as const, onlyHere: true as const }, ...(hides.length > 0 ? [{ place: 'to_system' as const, onlyHere: true as const, hides }] : []),
@@ -444,18 +454,20 @@ export class Systems {
    * what its connection says, and signs stand in the place of it.
    */
   private async told(asking: Asking, connector: ToolConnector, call: ToolCall): Promise<ToolCall | NotSent | Refusal> {
-    const { scope: { areaId, caseId }, about, signal, noteTold } = asking
+    const { scope: { areaId, caseId }, about, signal, noteTold, sent } = asking
     const { kind, hides } = connector
     if (kind === 'web') return this.toldToWeb(asking, connector, call)
     if (kind !== 'a2a' && hides === undefined) return call
     const { content } = this.parts
+    // what a step has opened goes to a business system as it is, and to a model only where the package says so
+    const unread = kind === 'a2a' && sent !== undefined ? signsIn(JSON.stringify(sent)).filter((one) => one.kind === 'opened').map(({ sign }) => sign) : []
     const responses = call.answers?.map((round) => round.responses) ?? []
-    const checked = await content.check({ areaId, caseId, place: hides ? 'to_system' : 'to_model', value: [call.input, responses, ...(call.person ? [{ ...call.person }] : [])] as Json[], onlyHere: true, about, ...(hides && { hides }) }, signal)
+    const checked = await content.check({ areaId, caseId, place: hides ? 'to_system' : 'to_model', value: [call.input, responses, ...(call.person ? [{ ...call.person }] : [])] as Json[], onlyHere: true, about, ...(unread.length > 0 && { sent: unread }), ...(hides && { hides }) }, signal)
     if (checked.verdict === 'refuse') return { kind: 'not_sent', code: 'content', message: 'A rule of the area lets nothing of this go to a model, and so to no agent of another platform either.' }
     const signs = [...new Set(signsIn(JSON.stringify(checked.value)).map(({ sign }) => sign))]
     if (signs.length === 0) return call
     await noteTold?.({ ...checked, verdict: 'pass', marks: [], raisesApproval: false })
-    const { value: values } = await content.reveal({ areaId, caseId, value: signs })
+    const { value: values } = await content.reveal({ areaId, caseId, value: signs, kinds: KINDS_FOR_WORK })
     const [input, answers, person] = checked.value as [JsonObject, Array<AnsweredBack['responses']>, RunPerson?]
     return { ...call, input, ...(person && { person }), ...(call.answers && { answers: call.answers.map((round, at) => ({ ...round, responses: answers[at]! })) }), hidden: signs.flatMap((sign, at) => (values[at] === sign ? [] : [{ sign, value: String(values[at]) }])) }
   }
@@ -543,7 +555,7 @@ export class Systems {
   }
 
   /** The connector as it is now. Whatever was said or changed before does not count. */
-  private async connectorFor({ scope: { areaId, caseId }, accounts, onlyForTests }: Asking, tool: PreparedRead | PreparedAction): Promise<{ connector: ToolConnector; account: string } | NotSent> {
+  private async connectorFor({ scope: { areaId, caseId }, accounts, onlyForTests }: Asking, tool: PreparedRead | PreparedAction): Promise<{ connector: ToolConnector; account: string; isOfPackage: boolean } | NotSent> {
     const { name, kind } = tool.connection
     const own = tool.kind === 'read' ? (tool.own ?? (onlyForTests ? tool.inTries : null)) : null
     const account = accounts.get(name)
@@ -554,7 +566,7 @@ export class Systems {
     if ('problem' in found) return { kind: 'not_sent', code: 'no_test_system', message: found.problem }
     const { connector } = found
     if (!connector) return { kind: 'not_sent', code: 'no_connection', message: notSetUp(name, account) }
-    return connector.kind === kind ? { connector, account } : { kind: 'not_sent', code: 'other_connection', message: otherKind(name, connector.kind, kind) }
+    return connector.kind === kind ? { connector, account, isOfPackage: own !== null } : { kind: 'not_sent', code: 'other_connection', message: otherKind(name, connector.kind, kind) }
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
@@ -564,7 +576,10 @@ export class Systems {
     // the last moment before the call
     const found = await this.connectorFor(asking, tool)
     if ('code' in found) return found
-    const { connector, account } = found
+    const { connector, account, isOfPackage } = found
+    // a class goes up while a run works, also while somebody approves
+    const ofClass = isOfPackage ? null : await this.whyNotOfClass(scope.areaId, scope.runId, account)
+    if (ofClass !== null) return { kind: 'not_sent', code: 'no_access', message: ofClass }
     const closed = connector.notAllowed?.(tool.operation, tool.kind === 'read' ? 'read' : 'write') ?? null
     if (closed !== null) return { kind: 'not_sent', code: 'no_access', message: closed }
     const sent = hasInput ? sentData(tool.input, given.input) : { ok: true as const, value: given.input as Json }
@@ -576,7 +591,7 @@ export class Systems {
     const { opened, named } = hasInput ? filesOf(connector, tool, scope.areaId, input, person) : { opened: [], named: [] }
     const ids = [...opened, ...named]
     const those = ids.length === 0 ? null : ((await this.parts.filesToSend?.of(scope, ids)) ?? new Map<string, SentFile>())
-    if (those !== null && ids.some((id) => !those.has(id))) return { kind: 'not_sent', code: 'bad_input', message: NO_SUCH_FILE }
+    if (those !== null && ids.some((id) => !those.has(id))) return { kind: 'not_sent', code: 'bad_input', message: (await this.parts.filesToSend?.elsewhere?.(scope, ids)) ?? NO_SUCH_FILE }
     const own = new OwnTime()
     const files = those && new Map([...those].map(([id, file]) => [id, named.includes(id) ? { ...file, read: neverRead } : own.giving(file)]))
     const { cameAlong, aroundCalls } = this.parts

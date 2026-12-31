@@ -9,7 +9,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { attemptAt, CLOCKS_MS, isNotThere, isSameText, isText } from '../common.ts'
+import { attemptAt, CLOCKS_MS, inAnswer, isNotThere, isSameText, isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { type Asks, graph, isSamePerson, list, loginOf, nameOf, named, ownLogin, PAGE, pagesOf, REPO_PATH, type Repo, repoOf, textsIn } from './common.ts'
 import { canBeChanged, placeOf } from './place.ts'
@@ -35,7 +35,7 @@ const wantedRepository = (input: JsonObject): JsonObject => ({ description: line
 async function nameNow(parts: Asks, repo: Repo): Promise<string | null> {
   try {
     const { repository } = await graph(parts, 'query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner } }', { ...repo })
-    return isObject(repository) ? String(repository.nameWithOwner) : null
+    return isObject(repository) ? inAnswer(repository.nameWithOwner, 'the name of the repository') as string : null
   } catch (error) {
     if (isNotThere(error)) return null
     throw error
@@ -139,7 +139,7 @@ const makeLabel: AppFunction = async ({ input, ask, note, writeDown }) => {
   const { place } = await placeOf({ ask, note }, repoOf(input.repo))
   canBeChanged(place)
   const { status, value } = await ask({ method: 'GET', path: LABEL }, { ...place.repo, label }, { takes: [404] })
-  if (status !== 404) throw new BadInput(`"${nameOf(place.repo)}" has the label "${String((value as JsonObject).name)}" already.`)
+  if (status !== 404) throw new BadInput(`"${nameOf(place.repo)}" has the label "${textOrNull((value as JsonObject).name) ?? label}" already.`)
   await writeDown({ wasFree: true })
   const { value: made } = await ask({ method: 'POST', path: `${REPO_PATH}/labels`, body: '${input.body}' }, { ...place.repo, body: { name: label, ...(color !== null && { color }), ...(about !== '' && { description: about }) } })
   return labelFrom(place.repo, made as JsonObject)
@@ -169,7 +169,7 @@ const nameIn = (input: JsonObject, field: 'title' | 'milestone'): string => {
 }
 const milestoneFrom = (repo: Repo, one: JsonObject): JsonObject => ({ repo: nameOf(repo), milestone: one.title!, due: isText(one.due_on) ? one.due_on.slice(0, 10) : null, isClosed: one.state === 'closed', issues: { open: one.open_issues ?? 0, closed: one.closed_issues ?? 0 }, link: one.html_url! })
 const milestonesOf = ({ ask }: Asks, repo: Repo): Promise<JsonObject[]> => pagesOf((page) => ask({ method: 'GET', path: MILESTONES, query: { state: 'all', per_page: PAGE, page } }, { ...repo }), { most: 10 * PAGE })
-const isCalled = (title: string) => (one: JsonObject): boolean => String(one.title).toLowerCase() === title.toLowerCase()
+const isCalled = (title: string) => (one: JsonObject): boolean => isText(one.title) && one.title.toLowerCase() === title.toLowerCase()
 /** GitHub says of a second one with the same name only that something is wrong. */
 function isFree(all: readonly JsonObject[], repo: Repo, title: string): void {
   const there = all.find(isCalled(title))
@@ -200,7 +200,7 @@ function wantedMilestone(input: JsonObject): JsonObject {
 }
 function milestoneNamed(all: readonly JsonObject[], repo: Repo, title: string): JsonObject {
   const one = all.find(isCalled(title))
-  if (!one) throw new BadInput(`"${nameOf(repo)}" has no milestone "${title}". ${all.length === 0 ? 'It has none.' : `Its milestones: ${named(all.map((each) => String(each.title)))}.`}`)
+  if (!one) throw new BadInput(`"${nameOf(repo)}" has no milestone "${title}". ${all.length === 0 ? 'It has none.' : `Its milestones: ${named(all.flatMap((each) => (isText(each.title) ? [each.title] : [])))}.`}`)
   return one
 }
 const changeMilestone: AppFunction = async ({ input, ask, note }) => {
@@ -211,7 +211,7 @@ const changeMilestone: AppFunction = async ({ input, ask, note }) => {
   const all = await milestonesOf({ ask }, place.repo)
   const { number } = milestoneNamed(all, place.repo, nameIn(input, 'milestone'))
   if (isText(body.title)) isFree(all.filter((one) => one.number !== number), place.repo, body.title)
-  const { value } = await ask({ method: 'PATCH', path: `${MILESTONES}/{number}`, body: '${input.body}' }, { ...place.repo, number: number!, body })
+  const { value } = await ask({ method: 'PATCH', path: `${MILESTONES}/{number}`, body: '${input.body}' }, { ...place.repo, number: inAnswer(number, 'the number of the milestone'), body })
   return milestoneFrom(place.repo, value as JsonObject)
 }
 const changedMilestone: AppFunction = async ({ input, ask }) => {

@@ -12,6 +12,8 @@ export interface ContentHit {
   end: number
   /** A card, an account or a phone number in one spelling, and everything else as it is written. */
   value: string
+  /** How sure a small model is of it, from 0 to 1. Without it, the value has its shape, and nobody had to guess. */
+  sure?: number
 }
 
 /** Places that one finding, mark or gap names; `count` says how many there are in all. */

@@ -82,7 +82,7 @@ const answerOf = (done: readonly ProjectFirstStep[], over: Partial<ProjectFirstS
 })
 const FIRST_STEPS = /\/first-steps$/
 
-test('the steps stand beside every page of the project, the same after a reload and in a second tab; closed they stay closed, and Help opens them', async ({ page, browser, specsTeam }) => {
+test('the steps stand beside every page of the project, and are the same after a reload', async ({ page, browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [])
   const project = await shop(team)
@@ -126,7 +126,21 @@ test('the steps stand beside every page of the project, the same after a reload 
   await page.setViewportSize({ width: 1720, height: 900 })
   await openShown(page, team, document, step(page, 'documents'))
   expect(await doneSteps(page)).toEqual(['documents', 'work_items'])
+})
+
+// a test of its own: after the thirty pages of the one above, Firefox stood still for a minute once the second tab was closed
+test('the steps are the same in a second tab; closed there they are closed here and stay closed, and Help opens them', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await shop(team)
+  await note(team, project.id)
+  const spec = await createSpec(team, project.id, { name: 'Keep the basket', type: 'feature' })
+  await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Make the table' } })
+  const base = home(team)
+  const document = specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, 'requirements')
   await page.setViewportSize({ width: 1440, height: 900 })
+  await openSteps(page, team)
+  await expect(drawer(page).locator('[data-first-steps-count]')).toHaveText('2 of 6')
 
   // a second tab shows the same, and closing them there closes them here
   const second = await page.context().newPage()
@@ -430,9 +444,11 @@ test('an answer that fails, one that is late, and a button that is pressed twice
   const project = await shop(team)
   const spec = await createSpec(team, project.id, { name: 'Keep the basket', type: 'feature' })
   team.owner.consoleGuard.allow(/status of 500/)
-  let how: 'fails' | 'late' | 'well' = 'fails'
+  let how: 'fails' | 'held' | 'late' | 'well' = 'fails'
+  const pressed = Promise.withResolvers<void>()
   await page.route(FIRST_STEPS, async (route) => {
     if (how === 'fails') return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong' } } })
+    if (how === 'held') await pressed.promise
     if (how === 'late') await new Promise((done) => setTimeout(done, 3_000))
     return route.continue().catch(() => {})
   })
@@ -444,8 +460,11 @@ test('an answer that fails, one that is late, and a button that is pressed twice
   await expect(count(page)).toHaveCount(0)
   await expect(drawer(page).locator('[data-first-step]')).toHaveCount(0)
   await expectNoSeriousViolations(page)
-  how = 'well'
+  // the page also asks again by itself, and the button would be gone before the press: nothing is answered until then
+  how = 'held'
   await failed.getByRole('button', { name: en('specs.firstSteps.retry') }).click()
+  how = 'well'
+  pressed.resolve()
   await expect(step(page, 'documents')).toBeVisible()
   await expect(failed).toHaveCount(0)
   await expect(count(page)).toHaveAttribute('data-get-started-count', '0')

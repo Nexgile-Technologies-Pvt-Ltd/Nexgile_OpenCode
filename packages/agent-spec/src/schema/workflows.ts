@@ -13,6 +13,7 @@
  *   nobody gave). Without it, the run stops as failed. PKG-4 asks for it at every action.
  */
 import { z } from 'zod'
+import { INFORMATION_CLASSES } from '../classes/schemes.ts'
 import { CONTENT_SHAPES, type ContentShape } from '../content-rules/words.ts'
 import { FIELD_LIMITS } from '../documents/fields.ts'
 import { LANGUAGE_NAMES } from '../expr/languages.ts'
@@ -24,6 +25,7 @@ import { AppVersionSchema } from './calls.ts'
 import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } from './others.ts'
+import { type ProtectFields, protectFields, protectProblems } from './protect-step.ts'
 import { STEP_KINDS, type StepKind } from './step-kinds.ts'
 import { DescriptionSchema, DocumentFieldNameSchema, FieldNameSchema, IdSchema, noneTwice, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { type AnswerSources, AnswerSourcesSchema } from './answer-sources.ts'
@@ -123,7 +125,9 @@ export interface FileTable {
   columns: Record<string, TableColumn>
 }
 /** One result: what an expression gives, that with its shape, a list in which each item gets fields, or the rows of a file. */
-export type DataResult = string | { value: string; schema: DataSchema } | { each: string; fields: Record<string, string>; only?: true } | ({ rows_of: string } & FileTable)
+export type DataResult = string | { value: string; schema: DataSchema } | { each: string; fields: Record<string, string>; only?: true } | RowsResult
+/** The rows of a file. `where`: only those in which each of these fields has the value of its expression, or one of its list. */
+export type RowsResult = { rows_of: string; where?: Record<string, string> } & FileTable
 /** Reshapes what is there: joins lists, groups them, turns dates and numbers into another form. It reads and changes nothing outside. */
 export interface DataStep extends Failing { kind: 'data'; results: Record<string, DataResult> }
 /** A short program of the package, in a sealed box: no network, no secret, no file. It gives a result and changes nothing outside. */
@@ -357,6 +361,8 @@ export interface KeepStep extends Failing {
 /** Whether the step changes the base, or only looks. */
 export const changesBase = (step: Pick<KeepStep, 'look'>): boolean => step.look === undefined
 export const waitsForBase = (step: Pick<KeepStep, 'look' | 'then'>): boolean => changesBase(step) && step.then !== 'go_on'
+/** Encrypts, decrypts, signs or checks a signature, with a key that the area keeps (docs/agents/protect.md). What was decrypted is hidden from people, from agents and in the record. */
+export interface ProtectStep extends Failing, ProtectFields { kind: 'protect' }
 interface WorkflowStepBase extends Failing { kind: 'workflow'; workflow: string; connections?: Record<string, string>; with?: StepInput }
 /** A workflow of this package. */
 export interface OwnWorkflowStep extends WorkflowStepBase, OfOwn {}
@@ -367,7 +373,7 @@ export interface EndStep extends StepBase { kind: 'end'; result: string; state?:
 
 export type Step =
   | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | DataStep | ScriptStep | WriteFileStep | CodeStep
-  | ClassifyStep | RankStep | ImproveStep | PlanStep | ComputerStep | WorkbenchStep | RememberStep | KeepStep | WorkflowStep | EndStep
+  | ClassifyStep | RankStep | ImproveStep | PlanStep | ComputerStep | WorkbenchStep | RememberStep | KeepStep | ProtectStep | WorkflowStep | EndStep
 
 /** A fixed word and never a reference: neither an agent nor a text of the case chooses an account. */
 const ChosenConnectionsSchema = z.record(IdSchema, IdSchema).refine((all) => Object.keys(all).length > 0, 'Name at least one connection, or take it out.')
@@ -454,6 +460,9 @@ const DataResultSchema: z.ZodType<DataResult> = z
         header: z.int().min(1).max(MOST_SHEET_ROWS).describe('The number of the row with the headings. Without it, the first row that has all of them.').optional(),
         language: z.enum(LANGUAGE_NAMES as [string, ...string[]]).describe('How numbers are written that stand in the file as a text: "de" for 1.234,50. Without it: 1234.50.').optional(),
         columns: atMost(z.record(FieldNameSchema, TableColumnSchema), 1, PACKAGE_LIMITS.resultFields, 'columns').describe('The columns that are needed. Each one becomes a field of the item.'),
+        where: atMost(z.record(FieldNameSchema, ExpressionSchema), 1, PACKAGE_LIMITS.resultFields, 'fields').describe('Only the rows in which each of these fields has this value, or one of this list: { part: "pick(${steps.order.output.lines}, \\"part\\")" }. The others are passed over while the file is read, so it can be much longer than the list that comes out.').optional(),
+      }).superRefine(({ columns, where }, ctx) => {
+        for (const field of Object.keys(where ?? {})) if (!Object.hasOwn(columns, field)) ctx.addIssue({ code: 'custom', message: `There is no field "${field}" among the columns.`, path: ['where', field] })
       }),
     ],
     { error: 'A result is an expression, { value, schema } for something whose shape has to be said, { each, fields } for a list whose items get new fields, or { rows_of, columns } for the rows of a file.' },
@@ -878,6 +887,7 @@ const STEP_SCHEMAS = [
       for (const field of ['then', 'deadline'] as const) if (value.look !== undefined && value[field] !== undefined) ctx.addIssue({ code: 'custom', message: `Who only looks has the answer at once. Take "${field}" out.`, path: [field] })
       if (value.then === 'go_on' && value.deadline !== undefined) ctx.addIssue({ code: 'custom', message: 'A step that goes on at once waits for nothing. Take "deadline" out, or write "then: wait".', path: ['deadline'] })
     }),
+  z.strictObject({ ...head('protect'), ...protectFields, on_failure }).superRefine(protectProblems),
   z
     .strictObject({
       ...head('workflow'),
@@ -1065,7 +1075,7 @@ export interface Workflow {
   title: string
   description?: string
   time_zone: string
-  case: { key: string; keep?: string }
+  case: { key: string; keep?: string; class?: string }
   triggers: Trigger[]
   input: ObjectData
   kept?: Record<string, KeptValue>
@@ -1130,6 +1140,7 @@ export const WorkflowSchema: z.ZodType<Workflow> = z
       .strictObject({
         key: ExpressionSchema.describe('What makes two starts the same case: "${input.invoiceId}". One value, because an expression does not put texts together.'),
         keep: DurationSchema.describe('For this time, the same key gives the run that is there. 30 days when nothing is written.').optional(),
+        class: z.union([z.enum(INFORMATION_CLASSES), ExpressionSchema]).describe('The class of its information, for the rules of the organisation: one that every case has, such as "protected", or the field that says it, such as "${input.class}". A marking in the texts of the case counts too: the higher one holds. What is no class counts as the highest that a rule names.').optional(),
       })
       .describe('One piece of business work. The same case is not started twice.'),
     triggers: z

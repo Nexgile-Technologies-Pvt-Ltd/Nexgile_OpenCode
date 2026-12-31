@@ -208,6 +208,9 @@ async function failed(env: ChatEnv, orgId: string, s: ToSend, problem: ChannelPr
   })
 }
 
+/** Whether the bot hears only what names it there. Nobody waits for a message because this is not known. */
+export const onlyNamedIn = (channel: Channel, place: string): Promise<boolean> => (channel.limits?.(place) ?? Promise.resolve(null)).then((found) => found === 'named', () => false)
+
 async function sendOne(env: ChatEnv, orgId: string, s: ToSend): Promise<boolean> {
   const { message: m, program } = s
   const done = async (o: { again: Date | null; forget: boolean; problem?: string }) =>
@@ -235,7 +238,8 @@ async function sendOne(env: ChatEnv, orgId: string, s: ToSend): Promise<boolean>
       if (privatePlace === null) await inOrg(env, orgId, 'private_place', (tx) => saveAccount(tx, id, { privatePlace: place }, new Date(env.now())))
     }
     const any = { kind: m.kind, content: m.content } as unknown as AnyContent
-    await sendParts(env, orgId, { ...s, channel: s.channel }, place, messageOf(any, { id: m.id, shows: s.shows, now: new Date(env.now()) }))
+    const onlyNamed = m.kind === 'state' && (await onlyNamedIn(s.channel, place))
+    await sendParts(env, orgId, { ...s, channel: s.channel }, place, messageOf(any, { id: m.id, shows: s.shows, now: new Date(env.now()), onlyNamed }))
     if (m.kind === 'state') await lookIntoApp(env, orgId, s)
     const works = any.kind === 'state' && !any.content.isOver && ['queued', 'starting', 'working'].includes(any.content.thread.state)
     env.said.inc({ kind: program.kind, result: 'sent' })

@@ -68,7 +68,7 @@ export function Documents(of: OfBase) {
       {may.change && (
         <>
           {arrived.length > 0 && <ArrivedCard desk={desk} arrived={arrived} />}
-          <DropPlace desk={desk} most={base.mostOfAFile} isFirst={isNothingYet} everyKind={area.features?.includes('files') ?? false} />
+          <DropPlace desk={desk} most={base.mostOfAFile} isFirst={isNothingYet} everyKind={area.features?.includes('files') ?? false} classes={area.classes ?? []} />
           {adding && <AddingCard desk={desk} adding={adding} needsApproval={base.needsApproval && !may.approve} />}
           {hasUnread.current && <Unreadable {...of} named={named} />}
         </>

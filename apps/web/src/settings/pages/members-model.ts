@@ -8,6 +8,7 @@
  * - The words of every refusal by its code (`settingsProblem`), with the field it belongs under.
  */
 import { AUDITOR_ACTIONS, Email, isOwner, mayChangeMember, mayGiveRole, memberAllows, MEMBERSHIP_DAYS_MAX, ORG_ROLES, roleAllows, STUDIO_APPROVER_ACTIONS, type InvitableRole, type InvitationStartRef, type InvitationSummary, type Member, type MemberStanding, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { isHandledBySession } from '../../shell/errors'
 import { handoverProblem } from '../../specs/handover/model'
 import { folded } from '../../shell/find-words'
@@ -139,7 +140,7 @@ export function inviterName(invitedBy: string, members: readonly Pick<Member, 'u
 
 /** The invitations the pending table shows: open first by when they expire, expired ones last. */
 export function sortInvitations(items: readonly InvitationSummary[]): InvitationSummary[] {
-  return [...items].sort((a, b) => Number(a.expired) - Number(b.expired) || a.expiresAt.localeCompare(b.expiresAt))
+  return [...items].sort((a, b) => Number(a.expired) - Number(b.expired) || a.expiresAt.localeCompare(b.expiresAt, shownLocale()))
 }
 
 export type InviteOutcome =

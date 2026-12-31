@@ -54,6 +54,8 @@ export interface SharedAppHostExtras {
   threadMachines?: AppHost['threadMachines']
   /** SHW-2: sharing its apps */
   previews?: AppHost['previews']
+  /** SHW-3: publishing its creations (`cloud/published/host-publishing.ts`) */
+  publishing?: AppHost['publishing']
   /** CLI-6: its chats go on at the person's computer (`cloud/chat-moves/host-computer.tsx`). */
   computer?: AppHost['computer']
   /** SHW-6: the editor in the browser (`cloud/web-editor/`). */
@@ -64,6 +66,8 @@ export interface SharedAppHostExtras {
   databases?: AppHost['databases']
   /** CTL-6: the rules that hold in it, and what makes them so (`rule-sets/host-rules.tsx`). */
   rules?: AppHost['rules']
+  /** CLI-8: the way to the list of all work (`cloud/all-work/waiting.ts`). */
+  allWork?: AppHost['allWork']
 }
 
 export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extras: SharedAppHostExtras = {}): AppHost {
@@ -89,11 +93,13 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.dictation ? { dictation: extras.dictation } : {}),
     ...(extras.threadMachines ? { threadMachines: extras.threadMachines } : {}),
     ...(extras.previews ? { previews: extras.previews } : {}),
+    ...(extras.publishing ? { publishing: extras.publishing } : {}),
     ...(extras.computer ? { computer: extras.computer } : {}),
     ...(extras.webEditor ? { webEditor: extras.webEditor } : {}),
     ...(extras.sourceSignIns ? { sourceSignIns: extras.sourceSignIns } : {}),
     ...(extras.databases ? { databases: extras.databases } : {}),
     ...(extras.rules ? { rules: extras.rules } : {}),
+    ...(extras.allWork ? { allWork: extras.allWork } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
     ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),
   }

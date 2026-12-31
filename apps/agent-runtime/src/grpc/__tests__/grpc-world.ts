@@ -21,6 +21,9 @@ export interface Company {
   newServer: Certificate
   erp: Certificate
   letters: Certificate
+  till: Certificate
+  /** Of the company, and the settings of no test join it to a key. */
+  unknown: Certificate
   strange: Certificate
   ended: Certificate
   remove(): Promise<void>
@@ -40,6 +43,7 @@ export async function company(): Promise<Company> {
     folder, ca: await readFile(at('ca.pem')),
     server: await made('server', 'DNS:localhost', { days: 90 }), newServer: await made('new-server', 'DNS:localhost'),
     erp: await made('erp', 'URI:spiffe://acme.test/erp'), letters: await made('letters.acme.test', 'DNS:letters.acme.test'),
+    till: await made('till', 'URI:spiffe://acme.test/till'), unknown: await made('unknown', 'URI:spiffe://acme.test/unknown'),
     strange: await made('strange', 'URI:spiffe://acme.test/erp', { ca: 'other-ca' }), ended: await made('ended', 'URI:spiffe://acme.test/erp', { days: -1 }),
     remove: () => rm(folder, { recursive: true, force: true }),
   }
@@ -171,6 +175,22 @@ export class TestClient {
   }
 
   /** Whether this program is ready, as Kubernetes asks it. */
+  /** The services that the interface names when a tool asks (`grpcurl … list`), or the status of the no. */
+  async services({ who = this.who ?? null, version = 'v1' }: { who?: TestCaller | null; version?: string } = {}): Promise<string[] | string> {
+    const metadata = new grpc.Metadata()
+    if (who) metadata.set('authorization', who.headers.authorization!)
+    return await new Promise((done) => {
+      const open = this.line.makeBidiStreamRequest(`/grpc.reflection.${version}.ServerReflection/ServerReflectionInfo`, same, same, metadata, { deadline: Date.now() + 5_000 })
+      let names: string[] = []
+      open.on('data', (bytes: Buffer) => {
+        names = ((decode('grpc.reflection.v1.ServerReflectionResponse', bytes, { isRequest: false }) as Json).listServicesResponse.service as Json[]).map(({ name }) => name).sort()
+        open.end()
+      })
+      open.on('error', () => {})
+      open.on('status', ({ code }) => done(code === grpc.status.OK ? names : grpc.status[code]!))
+      open.write(encode('grpc.reflection.v1.ServerReflectionRequest', { listServices: '*' }))
+    })
+  }
   async health(service = ''): Promise<string> {
     return await new Promise((done) => this.line.makeUnaryRequest('/grpc.health.v1.Health/Check', same, same, encode('grpc.health.v1.HealthCheckRequest', { service }), new grpc.Metadata(), { deadline: Date.now() + 10_000 },
       (error, value) => done(error ? grpc.status[error.code] : String(decode('grpc.health.v1.HealthCheckResponse', value!, { isRequest: false }).status))))

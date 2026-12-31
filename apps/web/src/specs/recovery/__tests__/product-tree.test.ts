@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { RECOVERY_UNREAD_KINDS, type RecoveryFeature, type RecoveryTreeFeatureChange, type RecoveryTreeRead } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { again, newOf, answerWords, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, differencesOf, doneWords, dropOn, ideasOf, isUnsent, leftName, leftOutOf, localProblem, markOf, planOf, questionShown, readInOrder, readWords, refusedBefore, releasesOf, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
+import { again, newOf, answerWords, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, countKnown, differencesOf, doneWords, dropOn, ideasOf, isUnsent, leftName, leftOutOf, localProblem, markOf, newDifferences, planOf, questionShown, readInOrder, readWords, refusedBefore, releasesOf, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
 import { bigTree, newTree, refusedWith, tree, treeRun } from './tree-fixtures'
 
 const shop = tree()
@@ -48,6 +48,15 @@ describe('the rows', () => {
     // its parts went with it and come back with it: one line, not four
     expect(leftOutOf(now).map((f) => f.code)).toEqual(['ORD'])
     expect(differencesOf(now)).toHaveLength(3)
+  })
+  test('say what differs without what an earlier run told, which is counted beside it, and nothing of a feature that is out', () => {
+    const now = features.map((f) => (f.code === 'BSK' ? { ...f, differences: f.differences.map((d, i) => (i === 0 ? { ...d, known: true as const } : d)) } : f.code === 'FUL-S' ? { ...f, differences: f.differences.map((d) => ({ ...d, known: true as const })) } : f))
+    expect([differencesOf(features).length, countKnown(features)]).toEqual([5, 0])
+    expect(differencesOf(now).map((d) => d.feature.code)).toEqual(['BSK', 'ORD', 'ORD-C'])
+    expect(countKnown(now)).toBe(2)
+    expect(newDifferences(by('BSK', now)).map((d) => d.short)).toEqual(['99 or 50'])
+    expect(newDifferences(by('FUL-S', now))).toEqual([])
+    expect(countKnown(now.map((f) => (f.code === 'BSK' ? { ...f, state: 'left_out' as const } : f)))).toBe(1)
   })
   test('count what is under a part too', () => {
     const now = make(features, { do: 'move', id: by('ORD').id, version: 1, parentId: by('CAT').id })
@@ -170,6 +179,8 @@ describe('what it will be', () => {
     expect(planOf(shop, features, null, 'quick', 25).estimate.highUsd).toBeLessThan(all.estimate.lowUsd)
     const part = planOf(shop, features, ids('ORD'), 'strong', 25)
     expect(part.estimate).toMatchObject({ pages: 4, requirements: 29, designs: 4 })
+    // DGN-2: a run that knows what it will write of the design of the system says that number, and only with the whole
+    expect([null, ids('ORD')].map((chosen) => planOf({ ...shop, designPages: 1 }, features, chosen, 'strong', 50).estimate.designs)).toEqual([23 + 1, 4])
     const without = make(features, { do: 'leave_out', id: by('ORD').id, version: 1 })
     expect(planOf(shop, without, null, 'strong', 25).estimate.requirements).toBe(153 - 29)
   })

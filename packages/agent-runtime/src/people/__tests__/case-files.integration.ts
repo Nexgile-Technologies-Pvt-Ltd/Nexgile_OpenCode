@@ -197,6 +197,36 @@ describe('pictures, where the area has them read (FIL-2)', () => {
     expect(read).toMatchObject({ notes: [expect.any(String), 'The pages 31, 32 of 32 are pictures too, and nobody has read them: of one file, 30 such pages are read. What stands there is not known.'], recognised: { pages: 30, unread: 2 } })
   })
 
+  test('for a run that can wait, the pages of a long scan are asked for, as many as the area takes; without somebody who reads them it reads them itself', async () => {
+    const wanted: unknown[] = []
+    let waitId: string | null = 'w-1'
+    const files = new StoredCaseFiles({
+      store: w.t.store, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) },
+      pictures: {
+        isOn: () => true, pages: { read: async (_owner, _file, pages) => (asked.push({ form: 'pdf', pages }), pages.map((number) => answer(number))) }, mostPages: () => 40,
+        waits: { ask: async ({ owner, ...what }) => (wanted.push({ ...what, of: owner.areaId }), waitId) },
+      },
+    })
+    // the second page is a text, so nobody has to recognise it
+    const { id, scope } = await given('long.pdf', pdfFile(Array.from({ length: 50 }, (_, index) => (index === 1 ? { lines: ['A written page'] } : { isScan: true }))))
+    const run = { ...scope, runId: 'run-of-the-step' }
+    expect(await files.readOrWait(run, id, 'draft/file-1')).toEqual({ waitsForPages: 'w-1' })
+    const pages = Array.from({ length: 41 }, (_, index) => index + 1).filter((page) => page !== 2)
+    expect(wanted).toEqual([{ of: 'finance', runId: 'run-of-the-step', stepKey: 'draft/file-1', fileId: id, pages }])
+    expect(asked).toEqual([])
+    // they are read
+    waitId = null
+    expect(await files.readOrWait(run, id, 'draft/file-1')).toMatchObject({ file: { kind: 'text', recognised: { pages: 40, unread: 9 } } })
+    // whoever only looks does not ask
+    expect(await files.read(scope, id)).toMatchObject({ kind: 'text' })
+    expect([wanted.length, asked]).toEqual([2, [{ form: 'pdf', pages }, { form: 'pdf', pages }]])
+    // a letter that is written, and a number that is none
+    const letter = await given('letter.pdf', pdfFile([{ lines: ['A written page'] }]))
+    expect(await files.readOrWait({ ...letter.scope, runId: 'r' }, letter.id, 'k')).toMatchObject({ file: { kind: 'text' } })
+    expect(await files.readOrWait(run, 'file-of-nobody', 'k')).toEqual({ file: null })
+    expect(wanted).toHaveLength(2)
+  })
+
   test('a file in which nobody could read anything says why', async () => {
     const why = async (one: (number: number) => PageOfFile, name = 'x.jpg', bytes: Uint8Array = new Uint8Array([0xff, 0xd8, 0xff])) => {
       answer = one

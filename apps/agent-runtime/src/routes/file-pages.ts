@@ -8,7 +8,7 @@ import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { tableOf, TableView } from '../inbox/file-table.ts'
 import { askForReading, correctPiece, correctWord, countOfPages, FilePage, FilePageSummary, mayCorrect, pagesOf, PaperInFile, papersOf, pictureOfPage, summaryOf, viewOfPage } from '../inbox/file-pages.ts'
-import { filesOfCase, type Found, GivenFile } from '../inbox/given-file.ts'
+import { fileIsShut, filesOfCase, type Found, GivenFile, isShut } from '../inbox/given-file.ts'
 import { readingOf, ReadingOfFile } from '../inbox/page-found.ts'
 import { readableFile } from '../inbox/readable-file.ts'
 import { runsOf } from '../runs/may-see.ts'
@@ -22,9 +22,17 @@ const Seen = z.string().max(200).regex(/^(?:[^\p{Cc}\p{Cf}\p{Cs}]|[\u200c\u200d]
 type Context = Pick<RouteContext<unknown>, 'runtime' | 'area' | 'caller'>
 const nothing = (): HttpError => new HttpError('not_found', 'This does not exist here, or it is not for you.')
 
-export async function fileOf({ runtime, area, caller }: Context, id: string): Promise<Found> {
+/** What it is, and not what is in it. */
+export async function aboutFile({ runtime, area, caller }: Context, id: string): Promise<Found> {
   const found = await readableFile(runtime, area, caller, id)
   if (!found) throw nothing()
+  return found
+}
+
+/** For whoever reads what is in it. */
+export async function fileOf(ctx: Context, id: string): Promise<Found> {
+  const found = await aboutFile(ctx, id)
+  if (isShut(found)) throw fileIsShut()
   return found
 }
 
@@ -88,6 +96,7 @@ export const filePageRoutes = [
       /** How much is read on the pages that are pictures. Null: no agent has read one of them yet. */
       reading: ReadingOfFile.nullable(),
     }),
+    errors: ['conflict', 'unavailable'],
     async handle(ctx) {
       const { runtime, area, caller, request: { signal } } = ctx
       // the limits of the area are shown beside the pages: another copy can have changed them a moment ago
@@ -106,6 +115,7 @@ export const filePageRoutes = [
     summary: 'What a program has read on one page of a scan or a photo: each word with its place and whether it is sure, and everything else that was found there.',
     params: Page,
     answer: FilePage,
+    errors: ['conflict', 'unavailable'],
     async handle(ctx) {
       const { runtime, area, caller, params } = ctx
       const found = await fileOf(ctx, params.file)
@@ -137,6 +147,7 @@ export const filePageRoutes = [
     params: z.object({ area: z.string(), file: Id }),
     query: z.object({ /** By its place among those that are shown. */ sheet: z.coerce.number().int().min(1).max(1000).default(1) }),
     answer: TableView,
+    errors: ['conflict', 'unavailable'],
     async handle(ctx) {
       const { runtime, area, params, query } = ctx
       return tableOf(runtime, area, await fileOf(ctx, params.file), query.sheet, ctx.request.signal)

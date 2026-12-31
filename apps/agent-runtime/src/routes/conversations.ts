@@ -147,7 +147,7 @@ const Heard = z.object({ by: z.string(), at: z.iso.datetime(), text: z.string() 
 const Part = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), text: z.string() }),
   /** What the person has sent with the message, or what the agent has made for its answer. `files.content` gives it. `type`: what a look into it has found. `isDrawn`: it is a picture that a model has made. */
-  z.object({ kind: z.literal('file'), id: Id, name: z.string(), type: z.string(), size: z.int(), isDrawn: z.boolean() }),
+  z.object({ kind: z.literal('file'), id: Id, name: z.string(), type: z.string(), size: z.int(), isDrawn: z.boolean(), /** Its bytes are not here, and `files.content` does not give them: how people call the system in which it lies. */ staysIn: z.string().optional() }),
   /**
    * The agent has read it beside the message, as data and not as the words of the person. `thread`: what others had written before in the same thread of a
    * chat program. `elsewhere`: what came to the conversation in the memory service of another company, where it goes on too.
@@ -246,6 +246,8 @@ const Message = z.discriminatedUnion('role', [
     problem: z.object({ code: z.string(), message: z.string() }).nullable(),
     /** Of an answer in the line that waits for a budget of the area, and begins by itself. */
     waitsFor: BudgetStop.nullable(),
+    /** Of an answer that `works`: a long scan whose pages are read first, and how many of them are. The answer goes on by itself. */
+    reads: z.object({ name: z.string(), pages: z.object({ read: z.int(), of: z.int() }) }).nullable(),
     /** `conversations.again` lets it be answered once more. */
     canTryAgain: z.boolean(),
     release: Release,
@@ -420,7 +422,7 @@ const EXAMPLE_MESSAGES = {
   messages: [
     { role: 'person', number: 1, turn: 1, at: '2027-01-04T08:00:00.000Z', isReadable: true, parts: [{ kind: 'text', text: 'Where is my new laptop?' }] },
     {
-      role: 'agent', number: 2, turn: 1, at: '2027-01-04T08:00:07.000Z', isReadable: true, state: 'answered', problem: null, waitsFor: null, canTryAgain: false, release: EXAMPLE_RELEASE, isNewer: false, tokens: 2050, costUsd: '0.0061', run: EXAMPLE_RUN,
+      role: 'agent', number: 2, turn: 1, at: '2027-01-04T08:00:07.000Z', isReadable: true, state: 'answered', problem: null, waitsFor: null, reads: null, canTryAgain: false, release: EXAMPLE_RELEASE, isNewer: false, tokens: 2050, costUsd: '0.0061', run: EXAMPLE_RUN,
       parts: [
         { kind: 'tool', id: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', call: 'call_1', tool: { kind: 'read', id: 'find-orders' }, title: 'Find orders', state: 'read', at: '2027-01-04T08:00:04.000Z', ms: 420, ofTables: false },
         { kind: 'text', text: 'It was sent on 2 January and arrives tomorrow [source 1].' },
@@ -464,7 +466,7 @@ export const conversationRoutes = [
       /** How a message takes files along (`files` of a message, handed in with `files.begin`). `most`: the largest one, in bytes. `ofArea`: the largest one that this area takes in a field that asks for it. `together`: so many bytes all files of one message may have, or null when nobody counts them. `lookedBy`: the program that looks for viruses in them, or null when nobody does. Null: the area takes none. */
       files: HowTaken.nullable(),
     }),
-    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.', examples: ['Where is my new laptop?'], keepMs: 2_592_000_000 }], files: { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null } } },
+    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.', examples: ['Where is my new laptop?'], keepMs: 2_592_000_000 }], files: { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null, links: [] } } },
     async handle({ runtime, area, caller }) {
       await runtime.areaSettings.look()
       return {
@@ -498,6 +500,7 @@ export const conversationRoutes = [
   }),
   route({
     id: 'conversations.list',
+    asks: true,
     method: 'GET',
     path: '/api/v1/areas/:area/conversations',
     who: OWN,

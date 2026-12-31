@@ -242,7 +242,9 @@ guest and somebody with a part of the project do not see them.
 
 - **The project decides, not the button.** A step that a colleague, the agent or a program does through the API is ticked for
   everybody within five seconds. A step that is undone, for example because the only file was deleted, opens again.
-- **Go on** stands beside the next step, which is the first one that is open. You may do the steps in another order.
+- **Go on** stands beside the next step, which is the first one that is open. You may do the steps in another order. With `specs.full_depth`, while the agent can
+  [plan a product with you](#start-with-the-agent) that is new, **Connect your code** is next only before the first build, and **Write a requirement** leads to
+  **Start planning** on the home (WLK-1).
 - **The first sentence in the agent's box** is yours to change. Nothing is sent before you press Send.
 - **The code and the agent's AI model belong to the organisation**, so two ways lead through its settings: **Connect GitHub or another Git
   server**, and the AI connection. **Back to the project** above those pages leads back to the page you came from, also after the trip
@@ -347,7 +349,8 @@ The order is always the same, for everybody and for the agent:
    [requirement says something else](work-items.md#when-a-requirement-changes) than when the work began. The bug waits for the person who has it. One that nobody has waits for the Owner and the Admins of
    the project, and for the person who decided.
 4. **Something of yours is not finished**: a [run that writes the whole product](recovery-runs.md) which you started: its tree waits for your
-   approval, it is paused and goes on only when you say so, or it is over and pages of it are not in the project yet (for five weeks); after it a chat in which the agent asked you something and goes on once you answered, for five
+   approval, it is paused and goes on only when you say so, it is over and pages of it are not in the project yet, or they are and flags on them are still open: **Decide** leads
+   to its [report](recovery-runs.md#the-report), which says what to decide first (for five weeks); after it a chat in which the agent asked you something and goes on once you answered, for five
    weeks and unless you archive it; then a page that you look after ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria
    without a test, a source that changed, a design that is out of date, work that was begun with other words, a page that is ready for approval; in this order. After
    them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It
@@ -366,7 +369,7 @@ then the code against a document and the other code that is wrong; they come bef
 
 | The button says | It leads to |
 | --- | --- |
-| **Decide** | the tree of the whole product that waits for your approval, the difference, the open point, the address that people cannot send feedback from, the call of the automation in its run, or the texts that wait for your word |
+| **Decide** | the tree of the whole product that waits for your approval, the report of the run with what it left open, the difference, the open point, the address that people cannot send feedback from, the call of the automation in its run, or the texts that wait for your word |
 | **Answer** | the comment in its document, your questions, the rules that you were asked about, the sample of rules that you are to grade, the questions of the agent in its chat, or an open point on which you may only comment |
 | **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
@@ -451,6 +454,10 @@ the team from what the project already knows to the first work items, one step a
 
 One page for each feature is there where the switch `specs.full_depth` is on for your organisation. While it is off, step 4 proposes a feature document and a spec of the
 same name, whose requirements are approved before the design, and whose design is approved before the work items.
+
+With `specs.full_depth` the way on stands where you are (WLK-1). **Start planning** is also on **Knowledge**, once the first files of a project without code are
+read. While a plan is under way the button stays, until the first feature is written, and reads **Go on with the plan**; it also stands on **Take over** once every
+page that the agent wrote for the plan is in the project. When a chat of yours waits for your answer, it opens that chat, and the agent does not ask again.
 
 It asks with a question card before each step, and writes nothing before you answer. Everything it writes is a
 suggestion you accept or reject in the document, or a proposal you **Create**: nothing changes before a person

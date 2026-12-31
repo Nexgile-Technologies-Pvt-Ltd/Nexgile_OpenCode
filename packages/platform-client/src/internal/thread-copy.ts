@@ -2,7 +2,8 @@
  * What the copy of a workspace's volume carries when a thread gets a machine of its own (MCH-1), as paths below `/data`.
  *
  * A copy carries the code with everything that was installed for it, the caches and programs that commands keep in the
- * home folder, and the system folders with the packages that were added to them (MCH-5). Everything else stays behind, because a list of what is allowed cannot forget a file that is added later:
+ * home folder, the system folders with the packages that were added to them (MCH-5), and which databases were chosen (MCH-6): their servers begin there with
+ * nothing in them and are filled again, because the files of a server that runs cannot be copied. Everything else stays behind, because a list of what is allowed cannot forget a file that is added later:
  * the engine's folder (chats, threads and their worktrees, the encrypted credentials, the saved sign-ins and the profiles
  * of the browser, its databases), the terminal's history, the AI programs' own folders, the runner's lease and its folders
  * of derived data, which the thread's machine makes again.
@@ -27,14 +28,14 @@ export const THREAD_COPY_HOME_FOLDERS: readonly string[] = Object.freeze([
 ])
 
 /** What a copy carries. */
-export const THREAD_COPY_KEEPS: readonly string[] = Object.freeze(['workspace', 'system', ...THREAD_COPY_HOME_FOLDERS.map((folder) => `home/${folder}`)])
+export const THREAD_COPY_KEEPS: readonly string[] = Object.freeze(['workspace', 'system', 'side-services/settings', ...THREAD_COPY_HOME_FOLDERS.map((folder) => `home/${folder}`)])
 
 /**
  * What the disk of an environment built ahead carries besides (MCH-3): the images of Docker that its steps fetched. A
  * thread's machine begins without them: in a workspace, containers and their volumes belong to somebody's work, and the
- * folder holds many gigabytes.
+ * folder holds many gigabytes. The same goes for what is in the databases (MCH-6), whose servers ended before the copy.
  */
-export const ENVIRONMENT_COPY_KEEPS: readonly string[] = Object.freeze([...THREAD_COPY_KEEPS, 'containers'])
+export const ENVIRONMENT_COPY_KEEPS: readonly string[] = Object.freeze([...THREAD_COPY_KEEPS, 'containers', 'side-services/data'])
 
 /**
  * What stays behind although a folder of `THREAD_COPY_KEEPS` holds it: the runner's derived folders of the workspace root,

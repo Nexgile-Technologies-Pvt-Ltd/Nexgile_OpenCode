@@ -27,6 +27,7 @@ import { applyEditorKeybindings } from './monaco-keybindings'
 import { trackEditorProblems } from './editor-problems'
 import { startLanguageFeatures } from './language-features'
 import { useDebugGutter } from './debug-editor'
+import { SuggestionKeys, SuggestionsHead, useSuggestionsIn } from './SuggestionsBar'
 import { useWorkbenchRoot } from './use-workbench-root'
 
 const NO_KEYBINDINGS: KeybindingEntry[] = []
@@ -331,6 +332,7 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
 
   const status = entry?.status ?? 'loading'
   const debugLine = useDebugGutter(editorRef, groupId, path, status === 'ready')
+  const suggestions = useSuggestionsIn(editorRef, groupId, status === 'ready' && mayWrite && !isReadOnlyWorkbenchPath(path) && entry?.readOnly !== true)
   return (
     <div className="relative flex-1 min-h-0 flex flex-col" data-testid="workbench-code-editor" data-path={path} data-debug-line={debugLine ?? undefined}>
       {entry?.changedOnDisk && (
@@ -343,6 +345,7 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
       {status === 'ready' && entry?.readOnly && (
         <div role="status" className="px-3 py-1.5 text-xs bg-info-tint text-foreground border-b border-separator">{t('workbench.brokenCharacters')}</div>
       )}
+      {suggestions.isShown && languageId && <SuggestionsHead path={path} languageId={languageId} />}
       <div ref={containerRef} className={status === 'ready' ? 'flex-1 min-h-0' : 'hidden'} />
       {status !== 'ready' && (
         <div className="flex-1 min-w-0 flex flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground text-center">
@@ -359,6 +362,7 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
           )}
         </div>
       )}
+      {suggestions.isShown && languageId && <SuggestionKeys editorRef={editorRef} path={path} languageId={languageId} isVisible={suggestions.isVisible} />}
       {status === 'ready' && <OpenThisFileIn place={placeHere} />}
     </div>
   )

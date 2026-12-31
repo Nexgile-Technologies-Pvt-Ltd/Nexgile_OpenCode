@@ -77,7 +77,7 @@ export interface OrgTx extends Tx {
 }
 
 /** Cross-organisation tasks. Extended only by code review, with a line in SYSTEM_DB_USES.md (step 6 of PLT-02). */
-export const SYSTEM_TASKS = ['webhook.route', 'runner.reconcile', 'jobs.claim', 'retention.sweep', 'identity.lookup', 'invitations.lookup', 'company.lookup', 'migrations', 'idempotency', 'audit.seal', 'audit.verify', 'audit.anchor', 'audit.retention', 'audit.count', 'audit.prove', 'keys.signing', 'keys.master', 'git.installation.attach', 'git.sync', 'settings.write', 'runner.auth', 'environments', 'storage.demo', 'flags', 'beta', 'legal.subprocessor_list', 'backups.snapshots', 'storage.sweep', 'storage.usage', 'storage.purge', 'email.send', 'usage.meter', 'plans', 'runners.capacity', 'auth.api_token_lookup', 'api_tokens.sweep', 'api_tokens.dev_script', 'suspension', 'abuse.detect', 'abuse.list', 'billing.webhook', 'billing.sweep', 'file_transfers.sweep', 'chat_moves.sweep', 'cowork_chat.due', 'previews.door', 'previews.sweep', 'source_sign_in.lookup', 'source_sign_ins.sweep', 'notifications.dev_script', 'sso.domains', 'sso.routing', 'sso.sessions', 'sso.cleanup', 'sso.saml_replay', 'sso.certificates', 'privacy.deletion', 'privacy.retention', 'oauth.clients', 'oauth.verify', 'launch.status', 'specs.work_items.count', 'specs.pr_sync.reconcile', 'specs.work_items.seed', 'knowledge.chunks.count', 'knowledge.rollback', 'knowledge.reconvert', 'knowledge.sync', 'specs.collab.copies', 'specs.search.verify', 'specs.search.count', 'specs.search.reindex', 'specs.document_facts', 'search.languages', 'specs.skills.seed', 'specs.sources.from_notes', 'specs.approvals.remind', 'specs.theme_cases.due', 'specs.theme_answers.due', 'specs.new_code', 'specs.standards.sweep', 'db.server_stats', 'knowledge.personal_data', 'knowledge.embed', 'specs.open_points.due', 'specs.closing.due', 'specs.retirement.due', 'specs.rule_checks', 'specs.source_questions', 'specs.urgent_fixes', 'specs.code_owners', 'specs.comments.kinds_from_labels', 'specs.project_requests', 'guests.lookup', 'guests.expire', 'knowledge.recognise_due', 'knowledge.transcribe_due', 'trackers.due', 'trackers.send_due', 'trackers.levels_due', 'specs.figma_due', 'specs.publications_due', 'knowledge.compare', 'knowledge.states', 'knowledge.validity', 'knowledge.source_changed', 'knowledge.removals', 'specs.controls', 'knowledge.readers', 'knowledge.connections', 'relay', 'own_machines', 'studio.runtimes', 'specs.question_sets', 'studio.git', 'studio.given', 'drift.differences', 'studio.registry', 'studio.skill_sources', 'studio.all_runtimes', 'specs.release_criteria', 'studio.trials', 'studio.hosted', 'studio.improve', 'specs.old_systems', 'connection_tries', 'git.person_accounts', 'git.signing', 'push.keys', 'push.devices', 'security.findings', 'security.searches', 'wiki.due', 'data.due', 'rule_reasons.follow', 'review.look_sweep', 'address_lists', 'address_lists.way_back', 'address_lists.sweep', 'review.approval_sweep'] as const
+export const SYSTEM_TASKS = ['webhook.route', 'runner.reconcile', 'jobs.claim', 'retention.sweep', 'identity.lookup', 'invitations.lookup', 'company.lookup', 'migrations', 'idempotency', 'audit.seal', 'audit.verify', 'audit.anchor', 'audit.retention', 'audit.count', 'audit.prove', 'keys.signing', 'keys.master', 'git.installation.attach', 'git.sync', 'settings.write', 'runner.auth', 'environments', 'storage.demo', 'flags', 'beta', 'legal.subprocessor_list', 'backups.snapshots', 'storage.sweep', 'storage.usage', 'storage.purge', 'email.send', 'usage.meter', 'plans', 'runners.capacity', 'auth.api_token_lookup', 'api_tokens.sweep', 'api_tokens.dev_script', 'suspension', 'abuse.detect', 'abuse.list', 'billing.webhook', 'billing.sweep', 'file_transfers.sweep', 'chat_moves.sweep', 'cowork_chat.due', 'previews.door', 'previews.sweep', 'publications.door', 'publications.sweep', 'shared_chats.sweep', 'source_sign_in.lookup', 'source_sign_ins.sweep', 'notifications.dev_script', 'sso.domains', 'sso.routing', 'sso.sessions', 'sso.cleanup', 'sso.saml_replay', 'sso.certificates', 'privacy.deletion', 'privacy.retention', 'oauth.clients', 'oauth.verify', 'launch.status', 'specs.work_items.count', 'specs.pr_sync.reconcile', 'specs.work_items.seed', 'knowledge.chunks.count', 'knowledge.rollback', 'knowledge.reconvert', 'knowledge.sync', 'specs.collab.copies', 'specs.search.verify', 'specs.search.count', 'specs.search.reindex', 'specs.document_facts', 'search.languages', 'specs.skills.seed', 'specs.sources.from_notes', 'specs.approvals.remind', 'specs.theme_cases.due', 'specs.theme_answers.due', 'specs.new_code', 'specs.standards.sweep', 'db.server_stats', 'knowledge.personal_data', 'knowledge.embed', 'specs.open_points.due', 'specs.closing.due', 'specs.retirement.due', 'specs.rule_checks', 'specs.source_questions', 'specs.urgent_fixes', 'specs.code_owners', 'specs.comments.kinds_from_labels', 'specs.project_requests', 'guests.lookup', 'guests.expire', 'knowledge.recognise_due', 'knowledge.transcribe_due', 'trackers.due', 'trackers.send_due', 'trackers.levels_due', 'specs.figma_due', 'specs.publications_due', 'knowledge.compare', 'knowledge.states', 'knowledge.validity', 'knowledge.source_changed', 'knowledge.removals', 'specs.controls', 'knowledge.readers', 'knowledge.connections', 'relay', 'own_machines', 'studio.runtimes', 'specs.question_sets', 'studio.git', 'studio.given', 'drift.differences', 'studio.registry', 'studio.skill_sources', 'studio.all_runtimes', 'specs.release_criteria', 'studio.trials', 'studio.hosted', 'studio.improve', 'specs.old_systems', 'connection_tries', 'git.person_accounts', 'git.signing', 'push.keys', 'push.devices', 'security.findings', 'security.searches', 'wiki.due', 'data.due', 'rule_reasons.follow', 'review.look_sweep', 'address_lists', 'address_lists.way_back', 'address_lists.sweep', 'review.approval_sweep', 'code_index.hosted'] as const
 export type SystemTask = (typeof SYSTEM_TASKS)[number]
 
 /** A LISTEN/NOTIFY channel; each user names its own (PLT-12, SPC-02). */
@@ -92,6 +92,15 @@ export interface TxOptions {
    * server ends a transaction that is silent for a minute, and gives its locks to the next one (let-go.ts).
    */
   silentMs?: number
+}
+
+export interface SystemTxOptions extends TxOptions {
+  /**
+   * `fn` asks one question, and a second one is refused. It goes to the database alone, in place of the four that begin a transaction, set it
+   * up, ask and end it. For what each request asks, and only where none of the settings of a transaction counts: not for a table whose rows
+   * depend on who reads (files, private areas). When the answer is lost nobody knows whether a change was made.
+   */
+  isOneQuestion?: boolean
 }
 
 export interface OrgTxOptions extends TxOptions {
@@ -134,7 +143,7 @@ export interface Db {
   /** Runs fn with only `app.user_id` set: queries across a person's own organisations (memberships, sessions). */
   withUser<T>(userId: string, fn: (tx: Tx) => Promise<T>, opts?: TxOptions): Promise<T>
   /** Cross-organisation access for named system tasks only (webhook routing, reconciler, retention). */
-  system<T>(task: SystemTask, fn: (tx: Tx) => Promise<T>, opts?: TxOptions): Promise<T>
+  system<T>(task: SystemTask, fn: (tx: Tx) => Promise<T>, opts?: SystemTxOptions): Promise<T>
   /** `pg_notify`; inside a transaction use `tx.sql\`select pg_notify(...)\`` so it is sent only on commit. */
   notify(channel: NotifyChannel, payload: string): Promise<void>
   listen(channel: NotifyChannel, onPayload: (payload: string) => void, opts?: ListenOptions): Promise<{ unlisten(): Promise<void> }>
@@ -150,4 +159,6 @@ export interface DbObserver {
   onPool?(pool: 'app' | 'system', inUse: number, waiting: number): void
   /** The database was silent for too long on one of its connections, or takes no changes any more, so the pool got new ones. */
   onPoolReplaced?(pool: 'app' | 'system' | 'ping' | 'listen', why: WhyReplaced): void
+  /** A statement with a kept plan took far too long, so for a while the statements of Specs are planned anew (kept-plans.ts). */
+  onPlansAnew?(name: string, durationMs: number): void
 }

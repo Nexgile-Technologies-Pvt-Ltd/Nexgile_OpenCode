@@ -232,6 +232,9 @@ export const routes = {
         ? `workflows/run/${run.workflowSlug}/${run.runId}` as const
         : 'workflows' as const,
 
+    /** Every chat and thread of the person, here and in the cloud (CLI-8, full width) */
+    allWork: () => 'all-work' as const,
+
     /** Work items (HND-03, full width). Pass an item's organisation slug and key to open its page. */
     workItems: (item?: { organisation: string; key: string }) =>
       item

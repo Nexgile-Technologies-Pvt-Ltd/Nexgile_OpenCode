@@ -30,10 +30,17 @@ const PIECES: RateLimitRule = { key: 'runner', limit: 6000, windowSeconds: 60 }
 const member = { authz: { action: 'workspace.list', orgFrom: 'params.orgId', transaction: 'authz-only' } } as const
 const OWN_AUDIT = 'the module writes its own audit rows (chat_move.*) in the transaction of the change'
 
-function moverOf(ctx: RequestContext): Mover {
+/** The person that asks. */
+export function moverOf(ctx: RequestContext, refusal = 'A chat belongs to a person, so a service token can not move one.'): Mover {
+  const { principal } = ctx
+  if (principal.kind === 'api_token' && principal.tokenKind === 'service') throw new ApiError('forbidden', refusal, { details: { reason: 'person_needed' } })
+  return callerOf(ctx)
+}
+
+/** Who asks, a person or a token of the organisation. */
+export function callerOf(ctx: RequestContext): Mover {
   const { principal } = ctx
   if (principal.kind !== 'user' && principal.kind !== 'oauth' && principal.kind !== 'api_token') throw new ApiError('unauthenticated')
-  if (principal.kind === 'api_token' && principal.tokenKind === 'service') throw new ApiError('forbidden', 'A chat belongs to a person, so a service token can not move one.', { details: { reason: 'person_needed' } })
   return {
     userId: principal.userId,
     actor: principal.kind === 'api_token' ? { type: 'api_token', id: principal.tokenId } : { type: 'user', id: principal.userId },

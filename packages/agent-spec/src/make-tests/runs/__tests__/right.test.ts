@@ -39,6 +39,11 @@ describe('what came out, and what would have been right', () => {
     expect(withRight(run(), { state: 'failed' }).expect).toMatchObject({ state: 'failed', actions: [{ times: 0 }, { times: 0 }] })
   })
 
+  test('whatever was right, the judges of every test look where they looked', () => {
+    const judges = [{ judge: 'polite', of: '${steps.write.output.letter}' }]
+    for (const right of [{ result: 'refused' }, { ...came, text: 'Says that it is sorry.' }] satisfies EndOfRun[]) expect(TestSchema.parse(withRight(run({ judges }), right)).expect.judges).toEqual(judges)
+  })
+
   test('only its words were wrong: a model looks at them', () => {
     const next = TestSchema.parse(withRight(run(), { ...came, text: `Says that it is sorry. ${'x'.repeat(5_000)}`.slice(0, 1_000) }))
     expect(next.expect).toMatchObject({ result: 'paid', state: 'done', actions: came.actions! })

@@ -229,7 +229,7 @@ actions:
     version: "1"
     part: talk
     title: { en: Get a file of a task, de: Eine Datei einer Aufgabe holen }
-    about: { en: "Up to 50 MB. A link to a file at another place is no file here.", de: "Bis 50 MB. Ein Link auf eine Datei an einem anderen Ort ist hier keine Datei." }
+    about: { en: "Up to 100 MB. A link to a file at another place is no file here.", de: "Bis 100 MB. Ein Link auf eine Datei an einem anderen Ort ist hier keine Datei." }
     words:
       en: [download an attachment, open a file, get a picture]
       de: [Anhang herunterladen, Datei öffnen, Bild holen]
@@ -611,8 +611,8 @@ actions:
       en: "New, or from a template. Asana then moves every date of the template to the new beginning, and whatever falls on one of the free days goes on to the next day of work. It can take some minutes."
       de: "Neu oder aus einer Vorlage. Asana rückt dann alle Termine auf den neuen Beginn, und was auf einen der freien Tage fällt, geht auf den nächsten Arbeitstag. Das kann Minuten dauern."
     words:
-      en: [create a project, new project, start a project, set up a project, project from a template, new board in Asana]
-      de: [Projekt erstellen, neues Projekt, Projekt beginnen, Projekt einrichten, Projekt aus einer Vorlage, neues Board in Asana]
+      en: [create a project, new project, start a project, set up a project, project from a template, new board in Asana, set up a project from our template, start a new project]
+      de: [Projekt erstellen, neues Projekt, Projekt beginnen, Projekt einrichten, Projekt aus einer Vorlage, neues Board in Asana, ein Projekt nach unserer Vorlage anlegen, ein neues Projekt beginnen]
     docs: https://developers.asana.com/reference/instantiateproject
     changes: true
     undo: archive-project
@@ -659,8 +659,8 @@ actions:
       en: "With its tasks, and with whatever you name. A new beginning or a new end moves every date by the same number of days. Members and followers come along only when you name them."
       de: "Mit seinen Aufgaben und allem, was Sie nennen. Ein neuer Beginn oder ein neues Ende rückt alle Termine gleich weit. Mitglieder und wer folgt kommen nur mit, wenn Sie es sagen."
     words:
-      en: [duplicate a project, same project again, use a project as a template, move all dates]
-      de: [Projekt duplizieren, dasselbe Projekt noch einmal, Projekt als Vorlage nehmen, alle Termine verschieben]
+      en: [duplicate a project, same project again, use a project as a template, move all dates, same project as last year]
+      de: [Projekt duplizieren, dasselbe Projekt noch einmal, Projekt als Vorlage nehmen, alle Termine verschieben, gleiches Projekt wie letztes Jahr]
     docs: https://developers.asana.com/reference/duplicateproject
     changes: true
     undo: archive-project
@@ -746,8 +746,8 @@ actions:
     title: { en: Archive a project, de: Ein Projekt archivieren }
     about: { en: "It leaves the lists of everybody. Its tasks stay, and it can be opened again.", de: "Es verschwindet aus den Listen von allen. Seine Aufgaben bleiben, und es lässt sich wieder öffnen." }
     words:
-      en: [close a project, project is over, put a project away, hide an old project]
-      de: [Projekt schließen, Projekt ist vorbei, Projekt weglegen, altes Projekt ausblenden]
+      en: [close a project, project is over, put a project away, hide an old project, the project is over]
+      de: [Projekt schließen, Projekt ist vorbei, Projekt weglegen, altes Projekt ausblenden, das Projekt ist vorbei]
     docs: https://developers.asana.com/reference/updateproject
     changes: true
     undo: open-project-again
@@ -806,8 +806,8 @@ actions:
     added: 2026-12-31
     title: { en: Make a section, de: Einen Abschnitt anlegen }
     words:
-      en: [new column, add a section, new list on the board, new heading in a project]
-      de: [neue Spalte, Abschnitt hinzufügen, neue Liste auf dem Board, neue Überschrift im Projekt]
+      en: [new column, add a section, new list on the board, new heading in a project, one more column on the project board]
+      de: [neue Spalte, Abschnitt hinzufügen, neue Liste auf dem Board, neue Überschrift im Projekt, noch eine Spalte im Projektboard]
     docs: https://developers.asana.com/reference/createsectionforproject
     changes: true
     undo: delete-section
@@ -880,8 +880,8 @@ actions:
     title: { en: Move many tasks to a section, de: Viele Aufgaben in einen Abschnitt verschieben }
     about: { en: 'All tasks of another section, or those that you name. A hundred at once: "areMore" says that others are left.', de: "Alle Aufgaben eines anderen Abschnitts oder die, die Sie nennen. Hundert auf einmal: „areMore“ sagt, dass noch welche da sind." }
     words:
-      en: [move all tasks, empty a column, everything to the next section, several tasks at once]
-      de: [alle Aufgaben verschieben, Spalte leeren, alles in den nächsten Abschnitt, mehrere Aufgaben auf einmal]
+      en: [move all tasks, empty a column, everything to the next section, several tasks at once, put the task into the column Done, move the task to another column]
+      de: [alle Aufgaben verschieben, Spalte leeren, alles in den nächsten Abschnitt, mehrere Aufgaben auf einmal, die Aufgabe in die Spalte Erledigt schieben, Aufgabe in eine andere Spalte]
     docs: https://developers.asana.com/reference/addtaskforsection
     changes: true
     undo: null
@@ -908,8 +908,8 @@ actions:
     title: { en: Write the state of a project, de: Den Stand eines Projekts schreiben }
     about: { en: "Whoever follows the project hears of it, and the project shows it at the top.", de: "Wer dem Projekt folgt, bekommt es mit, und das Projekt zeigt es ganz oben." }
     words:
-      en: [status update, project status, weekly report, on track, at risk, tell how it goes]
-      de: [Statusbericht, Projektstatus, Wochenbericht, im Plan, gefährdet, sagen wie es steht]
+      en: [status update, project status, weekly report, on track, at risk, tell how it goes, say that the project is at risk, weekly status of the project]
+      de: [Statusbericht, Projektstatus, Wochenbericht, im Plan, gefährdet, sagen wie es steht, "melden, dass das Projekt gefährdet ist", wöchentlicher Stand des Projekts]
     docs: https://developers.asana.com/reference/createstatusforobject
     changes: true
     undo: delete-state-of-project
@@ -936,7 +936,7 @@ actions:
     title: { en: "Read how a project stands", de: "Lesen, wie ein Projekt steht" }
     about: { en: "What people have written about it, the newest first.", de: "Was Personen darüber geschrieben haben, das Neueste zuerst." }
     words:
-      en: [status updates, last report, how does the project go, history of the status]
+      en: [status updates, last report, how does the project go, history of the status, how is the project going]
       de: [Statusberichte, letzter Bericht, wie läuft das Projekt, Verlauf des Stands]
     docs: https://developers.asana.com/reference/getstatusesforobject
     changes: false
@@ -987,8 +987,8 @@ actions:
     title: { en: Read who is in a project, de: "Lesen, wer in einem Projekt ist" }
     about: { en: "People and teams, with what each of them may do there.", de: "Personen und Teams, mit dem, was jede und jedes dort darf." }
     words:
-      en: [members of a project, who is in the project, who works on it, who has access to a project, rights in a project]
-      de: [Mitglieder eines Projekts, wer ist im Projekt, wer arbeitet mit, wer hat Zugriff auf ein Projekt, Rechte im Projekt]
+      en: [members of a project, who is in the project, who works on it, who has access to a project, rights in a project, who works on the project]
+      de: [Mitglieder eines Projekts, wer ist im Projekt, wer arbeitet mit, wer hat Zugriff auf ein Projekt, Rechte im Projekt, wer arbeitet an dem Projekt mit]
     docs: https://developers.asana.com/reference/getmemberships
     changes: false
     right: [*projects, *people, *teams, *names]
@@ -1010,8 +1010,8 @@ actions:
     title: { en: Add people to a project, de: Personen zu einem Projekt hinzufügen }
     about: { en: "They see it then, also when it is private. A person says yes first and sees who may do what afterwards.", de: "Sie sehen es dann, auch wenn es privat ist. Zuerst sagt eine Person ja und sieht, wer danach was darf." }
     words:
-      en: [share a project, invite to a project, members of a project, give access, rights in a project]
-      de: [Projekt teilen, zu einem Projekt einladen, Mitglieder eines Projekts, Zugriff geben, Rechte im Projekt]
+      en: [share a project, invite to a project, members of a project, give access, rights in a project, let somebody join the project]
+      de: [Projekt teilen, zu einem Projekt einladen, Mitglieder eines Projekts, Zugriff geben, Rechte im Projekt, jemanden ins Projekt holen]
     docs: https://developers.asana.com/reference/createmembership
     changes: true
     undo: remove-people-from-project
@@ -1045,8 +1045,8 @@ actions:
     title: { en: Take people out of a project, de: Personen aus einem Projekt nehmen }
     about: { en: "Their tasks stay with them. Of a private project they see nothing more.", de: "Ihre Aufgaben behalten sie. Von einem privaten Projekt sehen sie nichts mehr." }
     words:
-      en: [remove a member, take access away, no more access to a project]
-      de: [Mitglied entfernen, Zugriff entziehen, kein Zugriff mehr auf ein Projekt]
+      en: [remove a member, take access away, no more access to a project, remove somebody from the project, take a person off the project]
+      de: [Mitglied entfernen, Zugriff entziehen, kein Zugriff mehr auf ein Projekt, jemanden aus dem Projekt entfernen, eine Person aus dem Projekt nehmen]
     docs: https://developers.asana.com/reference/deletemembership
     changes: true
     undo: add-people-to-project
@@ -1069,8 +1069,8 @@ actions:
     title: { en: Find portfolios, de: Portfolios finden }
     about: { en: "They need the plan Advanced of Asana or a larger one. Without it, the answer says so.", de: "Sie brauchen den Tarif Advanced von Asana oder einen größeren. Ohne ihn sagt die Antwort das." }
     words:
-      en: [list portfolios, groups of projects, programme]
-      de: [Portfolios auflisten, Gruppen von Projekten, Programm]
+      en: [list portfolios, groups of projects, programme, which projects belong together]
+      de: [Portfolios auflisten, Gruppen von Projekten, Programm, welche Projekte gehören zusammen]
     docs: https://developers.asana.com/reference/getportfolios
     changes: false
     right: &with_portfolios [&portfolios "portfolios:read", *names, *people]
@@ -1169,8 +1169,8 @@ actions:
     title: { en: Find goals, de: Ziele finden }
     about: { en: "Those of a team, of a project, of a portfolio, or of everybody. They need the plan Advanced of Asana or a larger one.", de: "Die eines Teams, eines Projekts, eines Portfolios oder von allen. Sie brauchen den Tarif Advanced von Asana oder einen größeren." }
     words:
-      en: [goals of the company, objectives, targets of a team, goals of this quarter]
-      de: [Ziele der Firma, Vorgaben, Ziele eines Teams, Ziele dieses Quartals]
+      en: [goals of the company, objectives, targets of a team, goals of this quarter, what do we want to reach this year]
+      de: [Ziele der Firma, Vorgaben, Ziele eines Teams, Ziele dieses Quartals, was wollen wir dieses Jahr erreichen]
     docs: https://developers.asana.com/reference/getgoals
     changes: false
     right: &with_goals [&goals "goals:read", *names, *people, *projects, *teams, *portfolios]
@@ -1215,8 +1215,8 @@ actions:
     title: { en: Read a goal, de: Ein Ziel lesen }
     about: { en: "Its number, what it serves, and which goals, projects and tasks serve it.", de: "Seine Zahl, wozu es beiträgt und welche Ziele, Projekte und Aufgaben zu ihm beitragen." }
     words:
-      en: [how far is a goal, progress of a goal, what supports a goal]
-      de: [wie weit ist ein Ziel, Fortschritt eines Ziels, was trägt zu einem Ziel bei]
+      en: [how far is a goal, progress of a goal, what supports a goal, how far is the goal]
+      de: [wie weit ist ein Ziel, Fortschritt eines Ziels, was trägt zu einem Ziel bei, wie weit ist das Ziel]
     docs: https://developers.asana.com/reference/getgoal
     changes: false
     right: *everything
@@ -1243,8 +1243,8 @@ actions:
       en: "The number that is reached, its status, name or end. The whole company looks at it, so a person says yes first. A number that Asana works out itself cannot be written."
       de: "Die erreichte Zahl, der Status, der Name oder das Ende. Die ganze Firma sieht es, darum sagt zuerst eine Person ja. Eine Zahl, die Asana selbst berechnet, lässt sich nicht schreiben."
     words:
-      en: [update a goal, progress of a goal, number reached, close a goal, goal achieved]
-      de: [Ziel aktualisieren, Fortschritt melden, erreichte Zahl, Ziel abschließen, Ziel erreicht]
+      en: [update a goal, progress of a goal, number reached, close a goal, goal achieved, the goal is reached to 80 percent]
+      de: [Ziel aktualisieren, Fortschritt melden, erreichte Zahl, Ziel abschließen, Ziel erreicht, das Ziel ist zu 80 Prozent erreicht]
     docs: https://developers.asana.com/reference/updategoalmetric
     changes: true
     undo: null
@@ -1299,8 +1299,8 @@ actions:
     title: { en: Find who works how much on what, de: "Finden, wer wie viel woran arbeitet" }
     about: { en: "Of a project or of a person. Such plans need the plan Enterprise of Asana, and the answer says so without it.", de: "Zu einem Projekt oder einer Person. Solche Planungen brauchen den Tarif Enterprise von Asana. Ohne ihn sagt die Antwort das." }
     words:
-      en: [allocations, workload, capacity of a person, who has time, resource planning]
-      de: [Zuteilungen, Auslastung, Kapazität einer Person, wer hat Zeit, Ressourcenplanung]
+      en: [allocations, workload, capacity of a person, who has time, resource planning, how many hours does somebody have for the project, who has time next week]
+      de: [Zuteilungen, Auslastung, Kapazität einer Person, wer hat Zeit, Ressourcenplanung, wie viele Stunden hat jemand für das Projekt, wer hat nächste Woche Zeit]
     docs: https://developers.asana.com/reference/getallocations
     changes: false
     right: *everything
@@ -1330,8 +1330,8 @@ actions:
     added: 2026-12-31
     title: { en: Plan somebody for a project, de: Jemanden für ein Projekt einplanen }
     words:
-      en: [allocate a person, book somebody, plan capacity, half of the time on a project]
-      de: [Person zuteilen, jemanden buchen, Kapazität planen, halbe Zeit für ein Projekt]
+      en: [allocate a person, book somebody, plan capacity, half of the time on a project, plan somebody for the project with 20 hours]
+      de: [Person zuteilen, jemanden buchen, Kapazität planen, halbe Zeit für ein Projekt, jemanden mit 20 Stunden für das Projekt einplanen]
     docs: https://developers.asana.com/reference/createallocation
     changes: true
     undo: delete-allocation
@@ -1408,8 +1408,8 @@ actions:
     title: { en: Put a task below another one, de: Eine Aufgabe unter eine andere legen }
     about: { en: 'It becomes a part of that one. "parent: null" makes it a task of its own again.', de: "Sie wird ein Teil davon. „parent: null“ macht sie wieder zu einer eigenen Aufgabe." }
     words:
-      en: [subtask, make a subtask, part of a task, split a task, order of the subtasks]
-      de: [Unteraufgabe, zur Unteraufgabe machen, Teil einer Aufgabe, Aufgabe aufteilen, Reihenfolge der Unteraufgaben]
+      en: [subtask, make a subtask, part of a task, split a task, order of the subtasks, make it a subtask of another task]
+      de: [Unteraufgabe, zur Unteraufgabe machen, Teil einer Aufgabe, Aufgabe aufteilen, Reihenfolge der Unteraufgaben, zur Unteraufgabe einer anderen Aufgabe machen]
     docs: https://developers.asana.com/reference/setparentfortask
     changes: true
     undo: null
@@ -1433,8 +1433,8 @@ actions:
     title: { en: Let people follow a task, de: Personen einer Aufgabe folgen lassen }
     about: { en: "They hear of every comment and change, and they see the task from then on.", de: "Sie hören von jedem Kommentar und jeder Änderung und sehen die Aufgabe ab dann." }
     words:
-      en: [followers, collaborators of a task, keep somebody informed, watch a task, in copy]
-      de: [Follower, Beteiligte einer Aufgabe, jemanden informiert halten, Aufgabe beobachten, in Kopie]
+      en: [followers, collaborators of a task, keep somebody informed, watch a task, in copy, keep somebody informed about the task]
+      de: [Follower, Beteiligte einer Aufgabe, jemanden informiert halten, Aufgabe beobachten, in Kopie, jemanden über die Aufgabe auf dem Laufenden halten]
     docs: https://developers.asana.com/reference/addfollowersfortask
     changes: true
     undo: remove-followers
@@ -1471,8 +1471,8 @@ actions:
     title: { en: Copy a task, de: Eine Aufgabe kopieren }
     about: { en: "Into the same projects, with the tasks below it. Name what comes along to change that.", de: "In dieselben Projekte, mit den Aufgaben darunter. Nennen Sie, was mitkommt, um das zu ändern." }
     words:
-      en: [duplicate a task, same task again, use a task as a template]
-      de: [Aufgabe duplizieren, dieselbe Aufgabe noch einmal, Aufgabe als Vorlage nehmen]
+      en: [duplicate a task, same task again, use a task as a template, same task once more]
+      de: [Aufgabe duplizieren, dieselbe Aufgabe noch einmal, Aufgabe als Vorlage nehmen, gleiche Aufgabe noch einmal]
     docs: https://developers.asana.com/reference/duplicatetask
     changes: true
     undo: delete-task
@@ -1500,8 +1500,8 @@ actions:
     title: { en: Read the history of a task, de: Den Verlauf einer Aufgabe lesen }
     about: { en: "Who changed what and when, with the value before and after. The oldest first.", de: "Wer wann was geändert hat, mit dem Wert davor und danach. Das Älteste zuerst." }
     words:
-      en: [who changed a task, log of a task, when was it moved, why is it late, audit of a task]
-      de: [wer hat eine Aufgabe geändert, Protokoll einer Aufgabe, wann wurde sie verschoben, warum ist sie zu spät]
+      en: [who changed a task, log of a task, when was it moved, why is it late, audit of a task, who changed the task]
+      de: [wer hat eine Aufgabe geändert, Protokoll einer Aufgabe, wann wurde sie verschoben, warum ist sie zu spät, wer hat die Aufgabe geändert]
     docs: &stories_doc https://developers.asana.com/reference/getstoriesfortask
     changes: false
     right: [*stories, *tasks, *people]
@@ -1583,8 +1583,8 @@ actions:
     title: { en: Make a field, de: Ein Feld anlegen }
     about: { en: "For the whole company. A project shows it only after you have added it there.", de: "Für die ganze Firma. Ein Projekt zeigt es erst, wenn Sie es dort hinzufügen." }
     words:
-      en: [new custom field, add a column with values, drop-down field, number field]
-      de: [neues eigenes Feld, Spalte mit Werten, Auswahlfeld, Zahlenfeld]
+      en: [new custom field, add a column with values, drop-down field, number field, we want to store the priority with each task]
+      de: [neues eigenes Feld, Spalte mit Werten, Auswahlfeld, Zahlenfeld, zu jeder Aufgabe die Priorität speichern]
     docs: https://developers.asana.com/reference/createcustomfield
     changes: true
     undo: delete-field

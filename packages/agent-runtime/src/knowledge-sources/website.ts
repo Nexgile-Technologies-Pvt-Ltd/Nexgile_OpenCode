@@ -156,7 +156,11 @@ class WebsiteReading {
   /** Without one of its first pages, nobody knows whether the others are gone or only the way to them. */
   private async isThere(): Promise<void> {
     const { source, work: { reading } } = this
-    const all = await this.inArea<Awaited<ReturnType<typeof pagesBesideBase>>>('sources.starts', async (tx) => pagesBesideBase(tx, (await getBase(tx, source.base))!, source))
+    const all = await this.inArea<Awaited<ReturnType<typeof pagesBesideBase>>>('sources.starts', async (tx) => {
+      const base = await getBase(tx, source.base)
+      if (!base) throw new Taken()
+      return pagesBesideBase(tx, base, source)
+    })
     const why = noStartOf(all.filter(({ asked, depth }) => depth === 0 && asked === reading.number))
     if (why !== null) throw why === 'no_browser' ? new GivenUp(why, null) : new GivenUp('no_answer', why)
   }
@@ -301,7 +305,8 @@ class WebsiteReading {
     // the first line of a file can say what the document is called, and which fields it has. A site does not say that
     const file = !takes || before?.mark === mark ? null : await this.keep(nameOfPage(title), 'text/markdown', new TextEncoder().encode(read.text.startsWith('---') ? `\n${read.text}` : read.text))
     if (typeof file === 'object' && file !== null) return { saved: { said: 'other', why: file.why, status: 200, how }, links }
-    const about = { notes: read.notes, noticed: read.noticed, anchors: read.anchors } as unknown as JsonObject
+    const madeOn = dateOf(read.madeOn)
+    const about = { notes: read.notes, noticed: read.noticed, anchors: read.anchors, ...(madeOn && { madeAt: madeOn.toISOString() }) } as unknown as JsonObject
     const known = { ...said, canonical, digest, mark, changedOn: dateOf(read.changedOn) ?? dateOf(got.modified), file }
     // of what somebody has taken out, nothing is kept that a person can read
     return { saved: { said: 'page', status: 200, how, text: isLeftOut ? { ...known, title: null, marks: [], about: {} } : { ...known, title, marks: read.marks, about } }, links, isAll }

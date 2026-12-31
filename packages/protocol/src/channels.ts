@@ -306,6 +306,9 @@ export const RPC_CHANNELS = {
     SET_SUBAGENT_MODEL: 'settings:setSubagentModel',
     GET_HOOK_MODEL: 'settings:getHookModel',
     SET_HOOK_MODEL: 'settings:setHookModel',
+    /** Suggestions while somebody types (SHW-7): the settings with the model that holds, and changes of them */
+    GET_CODE_COMPLETION: 'settings:getCodeCompletion',
+    SET_CODE_COMPLETION: 'settings:setCodeCompletion',
     GET_INTENT_DETECTION: 'settings:getIntentDetection',
     SET_INTENT_DETECTION: 'settings:setIntentDetection',
     GET_DELEGATION_AUTO_APPROVALS: 'settings:getDelegationAutoApprovals',
@@ -916,6 +919,10 @@ export const RPC_CHANNELS = {
     SEARCH: 'codebaseIndex:search',
     // IMP-4 (protocol/api-calls.ts): (workspaceId, ApiCallsRequest) → ApiCallsAnswer
     API_CALLS: 'codebaseIndex:apiCalls',
+    // WIS-1 (protocol/code-packs.ts): (workspaceId, CodePackRequest) → CodePackAnswer
+    PACK: 'codebaseIndex:pack',
+    // (workspaceId, CodePackReadRequest) → CodePackPiece
+    PACK_READ: 'codebaseIndex:packRead',
   },
   /**
    * The code graphs of a cloud workspace for people (DBR-4: protocol/code-uses.ts, IMP-1: protocol/code-reach.ts,
@@ -1042,6 +1049,16 @@ export const RPC_CHANNELS = {
     CLOSE: 'webEditor:close',
   },
   /**
+   * The page of a creation that a person publishes (SHW-3); answered only by a cloud runner and called only by platform-api's publications
+   * service. The arguments and answers are in platform-client/internal publications.ts.
+   */
+  publications: {
+    // (PublicationsMakeArgs) → PublicationsMakeResult: draws the page of the newest version and looks for keys and personal data in it
+    MAKE: 'publications:make',
+    // (PublicationsPieceArgs) → PublicationsPieceResult: a piece of what was made
+    PIECE: 'publications:piece',
+  },
+  /**
    * Chats that move here from a person's computer (CLI-5) and to it (CLI-6); answered only by a cloud runner and called only by platform-api's
    * chat-moves service. The arguments and answers are in platform-client/internal chat-moves.ts.
    */
@@ -1081,6 +1098,8 @@ export const RPC_CHANNELS = {
     SEARCH_TEXT: 'workbench:searchText',
     /** Search view: replace matches in files, or preview what would change */
     REPLACE_TEXT: 'workbench:replaceText',
+    /** SHW-7: what could come next at the cursor (see protocol/code-completion.ts) */
+    COMPLETE_CODE: 'workbench:completeCode',
   },
   /** Source Control view: see protocol/source-control.ts. Each call takes the session's folder. */
   sourceControl: {
@@ -1139,6 +1158,14 @@ export const RPC_CHANNELS = {
     PICK_ELEMENT: 'browser-pane:pick-element',
     CANCEL_PICK: 'browser-pane:cancel-pick',
     ELEMENT_AT: 'browser-pane:element-at',
+    /** SHW-5, changes by hand on a page: the element at a path of the list (null: the panel is closed), */
+    LOOK_AT_ELEMENT: 'browser-pane:look-at-element',
+    /** the list of the changes as it is now, */
+    PAGE_EDITS: 'browser-pane:page-edits',
+    /** the whole list instead of the one with this number, */
+    EDIT_PAGE: 'browser-pane:edit-page',
+    /** and the page without them and with them, for the message to the agent. */
+    EDIT_PICTURES: 'browser-pane:edit-pictures',
     CAPTURE_FOR_ANNOTATE: 'browser-pane:capture-for-annotate',
     LIST: 'browser-pane:list',
     NAVIGATE: 'browser-pane:navigate',
@@ -1192,6 +1219,15 @@ export const RPC_CHANNELS = {
     REMOVE_PACKAGES: 'containers:remove-packages',
     RESET_PACKAGES: 'containers:reset-packages',
     STATE_CHANGED: 'containers:state-changed',
+  },
+
+  /** Databases beside the workspace (MCH-6, `side-services.ts`). */
+  sideServices: {
+    STATE: 'side-services:state',
+    SET: 'side-services:set',
+    EMPTY: 'side-services:empty',
+    LOG: 'side-services:log',
+    STATE_CHANGED: 'side-services:state-changed',
   },
   /** Cookie import into the built-in browser (issue #74) */
   browserCookies: {
@@ -1452,6 +1488,11 @@ export const RPC_CHANNELS = {
     /** MCH-2: where a thread that did not start will work, and what became of a note that one on a machine of its own wrote for the memory. */
     SET_THREAD_MACHINE: 'threads:setThreadMachine',
     ANSWER_MEMORY_NOTE: 'threads:answerMemoryNote',
+    /** AUT-7: the goal of a workstream that is a number: what the page Goal shows, setting and changing it, what people do with it, and one measurement to try it. */
+    GET_GOAL: 'threads:getGoal',
+    SET_GOAL: 'threads:setGoal',
+    ACT_ON_GOAL: 'threads:actOnGoal',
+    TRY_GOAL: 'threads:tryGoal',
     RUN_INSIGHTS: 'threads:runInsights',
     USE_INSIGHTS_CHANGE: 'threads:useInsightsChange',
     REMEMBER_INSIGHTS: 'threads:rememberInsights',
@@ -1718,6 +1759,43 @@ export const RPC_CHANNELS = {
     CHANGED: 'chatToCloud:changed',
   },
   /**
+   * One list of all chats and threads of a person (CLI-8: shared `all-work/types.ts`). ANSWER is on the runner of a workspace, for platform-api's
+   * all-work service. The others are local only, also in a window of a cloud workspace: they join what this computer has with what the
+   * workspaces of its cloud account have.
+   */
+  allWork: {
+    /** (AllWorkRunnerAnswer) → AllWorkAnswerResult */
+    ANSWER: 'allWork:answer',
+    /** (isOpen) → WorkList: `isOpen` keeps it as fresh as a page needs it, for a minute */
+    LIST: 'allWork:list',
+    /** (words) → FoundWork: in the cloud, also what is too old for the list */
+    FIND: 'allWork:find',
+    /** (key, askId, WorkAnswer) → WorkReply */
+    REPLY: 'allWork:reply',
+    /** () → void: asks every organisation again now */
+    AGAIN: 'allWork:again',
+    /** Push: a WorkChange */
+    CHANGED: 'allWork:changed',
+  },
+  /** One chat of a cloud workspace, shared alone (SHW-4: `internal/shared-chats.ts` of the platform client). On the runner, for platform-api only. */
+  sharedChats: {
+    /** () → void: what is shared has changed */
+    FOLLOW: 'sharedChats:follow',
+    /** (SharedChatAskedLook) → SharedChatLooked */
+    LOOK: 'sharedChats:look',
+    /** (SharedChatWords) → SharedChatTaken; only for the chat that the token names (`one-chat.ts`) */
+    SAY: 'sharedChats:say',
+    /** (SharedChatRunnerAnswer) → SharedChatAnswerResult; the same */
+    ANSWER: 'sharedChats:answer',
+  },
+  /** The program for the terminal (CLI-1) at the engine of this computer, which may be the desktop app's. Local only. */
+  terminalProgram: {
+    /** (sessionId, env, { endsWithClient? }) → boolean: the environment of the shell that the chat is used from, for the commands of its agent; whether it stops when this client is gone */
+    SHELL: 'terminalProgram:shell',
+    /** (isStopping) → HandOverAnswer: the desktop app opens, and the terminal's engine makes room for it */
+    HAND_OVER: 'terminalProgram:handOver',
+  },
+  /**
    * A chat of a cloud workspace comes to this computer (CLI-6: shared `chat-moves/to-computer.ts`). Local only, also in a window of a cloud
    * workspace: the folders, their Git and the cloud account are on this computer.
    */
@@ -1889,6 +1967,8 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.threads.REWIND_THREAD]: WORKTREE_TIMEOUT_MS,
   [RPC_CHANNELS.threads.UNDO_REWIND]: WORKTREE_TIMEOUT_MS,
   [RPC_CHANNELS.threads.KEEP_ATTEMPT]: WORKTREE_TIMEOUT_MS,
+  // It lays the repository out, runs the setup command and measures once, which may take 10 min
+  [RPC_CHANNELS.threads.TRY_GOAL]: 11 * 60_000,
   // It clones a repository that is not on the machine yet (10 min)
   [RPC_CHANNELS.git.CREATE_WORKTREE]: 12 * 60_000,
 }

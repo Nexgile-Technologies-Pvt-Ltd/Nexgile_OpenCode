@@ -2,9 +2,10 @@
  * What goes to the customer's own systems while the program runs (CNS-5): the record as a stream, traces, and numbers. A system that is away
  * holds nothing up. The program works on, says in its log and in its problems that the other one is away, and sends everything later.
  */
+import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
-import { addTrouble, putReceivers, type ReceiverName, type Store } from '@nexgile/agent-runtime/store'
+import { addTrouble, type AreaTx, putReceivers, type ReceiverName, type Store } from '@nexgile/agent-runtime/store'
 import { dayCounter } from '@nexgile/agent-runtime/studio-link'
 import { eventCounter, Follower, type FollowerOptions, MetricsSender, recordStream, traces, type Receiver, type Service } from '@nexgile/agent-runtime/telemetry'
 import { errorWords, type Log } from './log.ts'
@@ -12,6 +13,8 @@ import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 import { VERSION } from './version.ts'
 
+/** How a rule for classes names the systems that get the stream of the record and the traces. */
+const TELEMETRY = 'telemetry'
 const WORDS: Record<ReceiverName, string> = { record: 'the stream of the record', traces: 'the traces', metrics: 'the numbers', studio: 'the numbers of each day' }
 
 export interface TelemetryPart extends Part {
@@ -19,13 +22,14 @@ export interface TelemetryPart extends Part {
   readonly studioCounter: { readonly isTaken: boolean }
 }
 
-export function telemetryPart({ settings, network, programId, store, log, clock }: { settings: Settings; network: Network; programId: string; store: Store; log: Log; clock: Clock }): TelemetryPart {
+export function telemetryPart({ settings, network, classes, programId, store, log, clock }: { settings: Settings; network: Network; classes: Pick<ClassDesk, 'whyNotIn'>; programId: string; store: Store; log: Log; clock: Clock }): TelemetryPart {
   const { record, openTelemetry } = settings.telemetry
   const service: Service = { version: VERSION, instance: programId }
+  const staysHere = async (tx: AreaTx, caseId: string): Promise<boolean> => (await classes.whyNotIn(tx, caseId, TELEMETRY)) !== null
   const makers: Partial<Record<ReceiverName, (salt: Uint8Array) => Receiver>> = {}
-  if (record) makers.record = () => recordStream({ store, send: network.fetch, to: record.to, keys: record.personalData ? settings.encryptionKeys : null })
+  if (record) makers.record = () => recordStream({ store, send: network.fetch, to: record.to, keys: record.personalData ? settings.encryptionKeys : null, staysHere })
   if (openTelemetry?.traces) {
-    makers.traces = (salt) => traces({ store, send: network.fetch, target: openTelemetry.target, service, keys: settings.encryptionKeys, salt, onRefused: ({ areaId, spans }) => log.warn('spans_refused', { area: areaId, spans }) })
+    makers.traces = (salt) => traces({ store, send: network.fetch, target: openTelemetry.target, service, keys: settings.encryptionKeys, salt, staysHere, onRefused: ({ areaId, spans }) => log.warn('spans_refused', { area: areaId, spans }) })
   }
 
   if (openTelemetry?.metrics) makers.metrics = () => eventCounter(store)

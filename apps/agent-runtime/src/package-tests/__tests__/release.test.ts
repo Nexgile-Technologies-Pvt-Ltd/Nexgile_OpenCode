@@ -41,6 +41,14 @@ describe('the release of the tests', () => {
     expect(pkg).toEqual({ ...REFUND, workflows: plain, tests: {} })
   })
 
+  test('keeps the start by hand of the workflow to which an agent for people without an account hands over, or it could not be installed (#2211)', async () => {
+    const help = fixture('lamp-help')
+    const { agent, workflow } = Object.values(help.agents).flatMap(({ id, chat }) => (chat?.public?.hand_over ? [{ agent: id, workflow: chat.public.hand_over.workflow }] : []))[0]!
+    const timed = { ...help, workflows: { ...help.workflows, [workflow]: { ...help.workflows[workflow]!, triggers: [...help.workflows[workflow]!.triggers, { id: 'mornings', kind: 'schedule', cron: '0 6 * * 1-5', time_zone: 'Europe/Berlin' } as never] } } }
+    expect(startsOf(withoutStarts(timed))).toEqual(help.workflows[workflow]!.triggers.filter(({ kind }) => kind === 'manual').map(({ id }) => `${workflow}/${id}`))
+    expect((await installed((await releases.of(help, alone({ agent }))).archive)).agents[agent]).toEqual(help.agents[agent]!)
+  })
+
   test('has the judges that a step asks while it works, and of the programs those that a step or such a judge runs', async () => {
     const [bills, letters] = [fixture('bills'), fixture('incoming-letters')]
     const alone = await installed((await releases.of(bills, { ...AGENT, agent: 'bill-reader' })).archive)

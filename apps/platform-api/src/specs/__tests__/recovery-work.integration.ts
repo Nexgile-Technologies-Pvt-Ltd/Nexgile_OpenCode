@@ -1321,7 +1321,8 @@ describe('the page of a feature (DPH-2)', () => {
       // behind the skill, whose headings it takes the place of
       expect(prompt.indexOf(words)).toBeGreaterThan(prompt.indexOf('## This answer works on one area of a long run'))
       expect(promptWithoutTools).toBe(AREA_WITHOUT_TOOLS)
-      expect(await texts(ids)).toEqual([`## Owner\n\n_Who answers questions._\n\n## Overview\n\nWhat it does.\n\n## Rules\n\n_Limits._\n`])
+      // a heading Rules with nothing under it would only ask people to look at each page of the run (WHL-7)
+      expect(await texts(ids)).toEqual([`## Owner\n\n_Who answers questions._\n\n## Overview\n\nWhat it does.\n`])
       // the answer that compares the features writes none
       for (const t of turns) if (t.place === 'merge') expect(t.req.prompt).not.toContain(words)
       expect(problems).toEqual([])

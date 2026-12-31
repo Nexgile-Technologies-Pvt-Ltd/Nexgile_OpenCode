@@ -1200,7 +1200,7 @@ Out of [the act](https://www.legislation.gov.au/C2004A03712/latest/text). `APP-6
 Out of [the manual](https://www.cyber.gov.au/ism), edition of December 2026. `ISM-2113` is the number of a control, and `Chapter-5` stands for all controls of the fifth chapter that touch no agent.
 
 <!-- points: ism -->
-161 points: 44 held by the product, 36 to be set, 74 to be done by you, 7 not touched.
+163 points: 44 held by the product, 37 to be set, 75 to be done by you, 7 not touched.
 
 | Point | In our words | List | Rules |
 | --- | --- | --- | --- |
@@ -1249,7 +1249,7 @@ Out of [the manual](https://www.cyber.gov.au/ism), edition of December 2026. `IS
 | Chapter-11 | Machines: registers, labels, repairs, and what happens to them at the end. 35 controls | Not touched |  |
 | Chapter-12 | Disks and memory sticks: labels, cleaning and destruction. 56 controls | Not touched |  |
 | Chapter-13 | Hardening of operating systems, office programs, browsers and directories. 154 more controls | To be done by you |  |
-| ISM-2112 | AI that works with classified data cannot get at public sources by itself. From OFFICIAL: Sensitive on | To be set | Nexgile calls only the hosts that you name |
+| ISM-2112 | AI that works with classified data cannot get at public sources by itself. From OFFICIAL: Sensitive on | To be set | Nexgile calls only the hosts that you name; Each class of information has its own rules |
 | ISM-2113 | A person agrees before AI does something sensitive or of great effect | Held by the product | A second person says yes; People can ask a person to decide |
 | ISM-2114 | It is known how AI usually behaves, and somebody sees when it does not | To be set | Somebody is told when something is wrong; Somebody reads the alerts |
 | ISM-2169 | AI is set up so that your data trains no model | To be done by you | Your data trains no model of others |
@@ -1343,11 +1343,13 @@ Out of [the manual](https://www.cyber.gov.au/ism), edition of December 2026. `IS
 | ISM-2159 | Everything that an agent does, asks and answers is noted in one place | To be set | Everything is recorded; The record goes to your own log system |
 | ISM-2222 | Somebody else looks at a change before it goes into a release | Held by the product | A second person says yes |
 | ISM-2224 | Nobody puts their own change into use alone | Held by the product | A second person says yes |
-| Chapter-18 | Databases: apart from other servers, with few rights, and with a log. 10 more controls | To be done by you |  |
+| Chapter-18 | Databases: apart from other servers, with few rights, and with a log. 9 more controls | To be done by you |  |
+| ISM-0393 | A database has the class of what is in it | To be set | Each class of information has its own rules |
 | ISM-1255 | Whoever uses a database can do only what their work needs | Held by the product | An agent can do only what its package says |
 | ISM-1268 | In a database people see only what they need to know | Held by the product | Only people with a role get in |
 | ISM-1274 | What is in a real database is not used for tests, unless these are protected as well | Held by the product | Tests never touch real work |
-| Chapter-19 | Mail: servers, signatures of a domain, filters and markings. 26 controls | To be done by you |  |
+| Chapter-19 | Mail: servers, signatures of a domain, filters and markings. 25 more controls | To be done by you |  |
+| ISM-0270 | An email shows the highest class of its subject, its text and its files | To be done by you | What leaves shows its class as a word |
 | Chapter-20 | Networks: how they are divided, encrypted and watched. 78 more controls | To be done by you |  |
 | ISM-1181 | A network is divided by how much its parts count | To be done by you |  |
 | ISM-1182 | Between parts of a network only the traffic that is needed goes through | To be set | Nexgile calls only the hosts that you name |
@@ -1372,7 +1374,7 @@ Out of [the manual](https://www.cyber.gov.au/ism), edition of December 2026. `IS
 Out of [the framework](https://www.protectivesecurity.gov.au/pspf-annual-release), Release 2026. `PSPF-0062` is the number of a requirement, and `Part-16` stands for all requirements of the sixteenth part.
 
 <!-- points: pspf -->
-74 points: 6 held by the product, 4 to be set, 56 to be done by you, 8 not touched.
+74 points: 7 held by the product, 9 to be set, 50 to be done by you, 8 not touched.
 
 | Point | In our words | List | Rules |
 | --- | --- | --- | --- |
@@ -1391,24 +1393,24 @@ Out of [the framework](https://www.protectivesecurity.gov.au/pspf-annual-release
 | PSPF-0046 | You know which suppliers belong to somebody abroad | To be done by you | You know what your suppliers promise; You know in which country the data lies |
 | Part-7 | Other states and people inside who want to harm you. 4 requirements | To be done by you |  |
 | Part-8 | What happens in an emergency, and how work goes on. 6 requirements | To be done by you |  |
-| PSPF-0058 | Only whoever wrote something may change its class | To be done by you |  |
+| PSPF-0058 | Only whoever wrote something may change its class | Held by the product | A lower class needs a second person and a reason; Somebody looks at all roles twice a year |
 | PSPF-0059 | Whoever writes something thinks about the harm when others read it, and sets the class | To be done by you |  |
 | PSPF-0060 | The class is as low as it can be | To be done by you |  |
-| PSPF-0061 | Each text with a class shows it as a word | To be done by you |  |
-| PSPF-0062 | Each class is protected as its table says | To be done by you |  |
+| PSPF-0061 | Each text with a class shows it as a word | To be set | Each class of information has its own rules; What leaves shows its class as a word |
+| PSPF-0062 | Each class is protected as its table says | To be set | Each class of information has its own rules |
 | PSPF-0063 | What has a caveat is handled as its owner asks | To be done by you |  |
 | PSPF-0064 | A caveat never stands without a class | To be done by you |  |
 | PSPF-0065 | Accountable material has numbers on its pages | To be done by you |  |
 | PSPF-0066 | Accountable material is handled as its owner asks | To be done by you |  |
-| PSPF-0067 | A mail between offices shows its class as the standard for mail says | To be done by you |  |
-| PSPF-0068 | A system stores the class beside each piece of information | To be done by you |  |
+| PSPF-0067 | A mail between offices shows its class as the standard for mail says | To be done by you | What leaves shows its class as a word |
+| PSPF-0068 | A system stores the class beside each piece of information | To be set | Each class of information has its own rules |
 | PSPF-0069 | A system can store who may use a piece of information | To be done by you |  |
 | PSPF-0070 | Classified matters are talked about only in places that are approved | To be done by you |  |
 | PSPF-0071 | What you hold is protected as much as it is worth | Held by the product | Only people with a role get in; An agent can do only what its package says |
 | PSPF-0072 | There is a register of everything TOP SECRET and of accountable material | To be done by you |  |
 | PSPF-0073 | Information is destroyed as the rules for records say | To be set | People are deleted when they ask; Nothing is kept for ever |
 | PSPF-0074 | Classified information is destroyed when its time is over | To be set | People are deleted when they ask; Nothing is kept for ever |
-| PSPF-0075 | Others get classified information only when they are cleared and need to know it | To be done by you |  |
+| PSPF-0075 | Others get classified information only when they are cleared and need to know it | To be set | Each class of information has its own rules |
 | PSPF-0076 | The agreement between the Commonwealth, the states and the territories holds when they share | To be done by you |  |
 | PSPF-0077 | A contract is there before somebody outside of the government gets classified information | To be done by you | You know what your suppliers promise |
 | PSPF-0078 | What Australia has agreed with other states is kept | To be done by you |  |
@@ -1421,7 +1423,7 @@ Out of [the framework](https://www.protectivesecurity.gov.au/pspf-annual-release
 | PSPF-0084 | The principles of the ISM hold for the whole life of a system | To be done by you |  |
 | PSPF-0085 | The controls of the ISM are chosen by risk | To be done by you |  |
 | PSPF-0086 | Somebody with the right for it allows each system before it holds real data | To be done by you |  |
-| PSPF-0088 | A system is allowed for the highest class that it will hold | To be done by you |  |
+| PSPF-0088 | A system is allowed for the highest class that it will hold | To be done by you | The system is allowed for the highest class in it |
 | PSPF-0089 | There is a register of all systems that are allowed, with who allowed them | Held by the product | There is a list of agents, models and systems |
 | PSPF-0090 | A system is looked at again after a great change | Held by the product | Every change is tested and approved |
 | PSPF-0221 | The technology standard of the Commonwealth holds for systems up to SECRET | To be done by you |  |
@@ -1441,7 +1443,7 @@ Out of [the framework](https://www.protectivesecurity.gov.au/pspf-annual-release
 | Part-17 | Who gets access for a time or for ever, also from outside of the office. 16 more requirements | To be done by you |  |
 | PSPF-0129 | People get at the information that they need for their work | Held by the product | Only people with a role get in |
 | PSPF-0130 | It is decided who gets at which system, also from outside | Held by the product | Every role has somebody who gave it; An agent can do only what its package says |
-| PSPF-0131 | Only people who need to know get at classified information | To be done by you |  |
+| PSPF-0131 | Only people who need to know get at classified information | To be set | Each class of information has its own rules |
 | Part-18 | Clearances: who gives them, and who can get one. 14 requirements | Not touched |  |
 | Part-19 | How a person is looked at before they get a clearance. 8 requirements | Not touched |  |
 | Part-20 | How somebody with a clearance is looked at again. 20 requirements | Not touched |  |
@@ -1457,14 +1459,14 @@ Out of [the framework](https://www.protectivesecurity.gov.au/pspf-annual-release
 After [the papers of the program](https://www.cyber.gov.au/irap) of August 2026. The program does not number what it asks for, so these numbers are ours.
 
 <!-- points: irap -->
-58 points: 11 held by the product, 9 to be set, 38 to be done by you, 0 not touched.
+58 points: 11 held by the product, 10 to be set, 37 to be done by you, 0 not touched.
 
 | Point | In our words | List | Rules |
 | --- | --- | --- | --- |
 | Plan.1 | You have chosen an assessor whom ASD has endorsed, with a clearance as high as the system needs | To be done by you |  |
 | Plan.2 | The assessor has nothing to gain from the result, and has said so in writing | To be done by you |  |
 | Plan.3 | It is agreed which edition of the ISM holds: the newest one when the assessment begins | To be done by you |  |
-| Plan.4 | It is agreed up to which class the system is assessed | To be done by you |  |
+| Plan.4 | It is agreed up to which class the system is assessed | To be done by you | The system is allowed for the highest class in it |
 | Plan.5 | Somebody of your people answers questions and can show everything to the assessor | Held by the product | An auditor reads and changes nothing |
 | Plan.6 | No assessment is older than 24 months when an office relies on it | To be done by you |  |
 | Boundary.1 | It is written down what the system is for and who owns it | Held by the product | There is a list of agents, models and systems |
@@ -1472,7 +1474,7 @@ After [the papers of the program](https://www.cyber.gov.au/irap) of August 2026.
 | Boundary.3 | What is left out of the assessment is named, with the reason | To be done by you |  |
 | Boundary.4 | It is known in which places and countries data lies | To be done by you | You know in which country the data lies |
 | Boundary.5 | What the system takes over from others is named, with their own reports | To be done by you | You know what your suppliers promise |
-| Boundary.6 | It is known which kinds of data the system holds, and up to which class | To be done by you |  |
+| Boundary.6 | It is known which kinds of data the system holds, and up to which class | To be set | Each class of information has its own rules; The system is allowed for the highest class in it |
 | Boundary.7 | For each control it is clear whether you or the provider does it | To be done by you |  |
 | Boundary.8 | Development, tests and real use are shown apart | Held by the product | Tests never touch real work |
 | Papers.1 | The security plan of the system, with an annex that lists every control | To be done by you |  |

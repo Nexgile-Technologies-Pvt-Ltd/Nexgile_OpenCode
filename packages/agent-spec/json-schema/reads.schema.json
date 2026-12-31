@@ -833,6 +833,48 @@
               },
               "description": "Only for a connection of the kind \"knowledge\": only the documents for which all of these are true. The model hears that others are left out, and cannot ask for them."
             },
+            "age": {
+              "type": "object",
+              "properties": {
+                "counts": {
+                  "type": "string",
+                  "enum": [
+                    "not_at_all",
+                    "a_little",
+                    "much"
+                  ],
+                  "description": "\"a_little\": of two parts that fit alike, the one of the newer document comes first; what is new counts up to a tenth more. \"much\": after two years a document counts half as much, but never less than 0.3. \"not_at_all\": also when the settings of the knowledge base say something else."
+                },
+                "half_after_days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 36500,
+                  "description": "In place of \"counts\": after so many days, a document counts half as much."
+                },
+                "never_below": {
+                  "type": "number",
+                  "minimum": 0.05,
+                  "maximum": 0.95,
+                  "description": "Only beside \"half_after_days\": however old a document is, it counts at least so much. 0.3 when nothing is written."
+                },
+                "day": {
+                  "type": "string",
+                  "enum": [
+                    "changed",
+                    "made"
+                  ],
+                  "description": "Which day counts: when the document was changed, or when it was made. Without this and without \"field\", what the settings of the knowledge base say, and else \"changed\"."
+                },
+                "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "In place of \"day\": a field of the documents that holds a day, such as \"valid from\". Before that day has come, a document counts as an old one."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Only for a connection of the kind \"knowledge\": how much newer documents count more in this search. Left out, the settings of the knowledge base say it."
+            },
             "limit": {
               "type": "integer",
               "minimum": 1,
@@ -1317,7 +1359,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 104857600,
-              "description": "The largest file, in bytes."
+              "description": "The largest file, in bytes, up to 104857600 (100 MB). An area takes 50 MB until its administrator changes that."
             },
             "types": {
               "minItems": 1,

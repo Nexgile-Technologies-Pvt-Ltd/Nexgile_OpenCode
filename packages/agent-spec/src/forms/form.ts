@@ -10,6 +10,7 @@ import { actionOf, appOf, type AppActionFacts, type KnownSystems } from '../apps
 import { type QuestionId, questionsAt } from '../content-rules/judged/questions.ts'
 import type { DataSchema } from '../schema/data.ts'
 import { partOfPath, type PartName } from '../schema/package.ts'
+import { PROTECT_DOES, type ProtectWay, waysFor } from '../protect/index.ts'
 import { AnsweredBySchema } from '../schema/tests.ts'
 import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../schema/text.ts'
 import { DecimalSchema, DurationSchema, PositiveDecimalSchema, TIME_OR_DURATION_PATTERN, WholeDaysSchema } from '../schema/values.ts'
@@ -36,7 +37,8 @@ export interface Named {
 
 export type Input =
   | { kind: 'text'; form: TextForm; most?: number }
-  | { kind: 'number'; least?: number; most?: number }
+  /** A whole number, unless it is a decimal. */
+  | { kind: 'number'; isDecimal?: true; least?: number; most?: number }
   | { kind: 'yesNo' }
   | { kind: 'choice'; options: Json[] }
   /** The name of something. `names` are those that are there, `of` says what can be made new. */
@@ -143,7 +145,7 @@ const isShape = (value: unknown): value is DataSchema => isFields(value) && DATA
 const isRowsBack = (part: PartName, path: StepPath) => part === 'tests' && path.length === 4 && path[0] === 'talk' && path[3] === 'rows'
 const isStepList = (part: PartName, path: StepPath) => part === 'workflows' && path.at(-1) === 'steps'
 /** `-9007199254740991` says only that it is a whole number. */
-const bound = (value: number | undefined) => (value === undefined || !Number.isSafeInteger(value) || Math.abs(value) === Number.MAX_SAFE_INTEGER ? undefined : value)
+const bound = (value: number | undefined) => (value === undefined || !Number.isFinite(value) || Math.abs(value) >= Number.MAX_SAFE_INTEGER ? undefined : value)
 
 type More = Pick<FormField, 'isRequired'> & Partial<Pick<FormField, 'isFree' | 'title' | 'about' | 'isMark' | 'isIdle' | 'usual'>> & { shape?: unknown }
 
@@ -178,6 +180,15 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
       ...(has(value, 'look') ? ['then', 'deadline'] : value.then === 'go_on' ? ['deadline'] : []),
     ]
   }
+  // how much the age of a document counts: said in one way, and by one day
+  if (path.at(-1) === 'age' && (part === 'reads' || has(value, 'counts') || has(value, 'half_after_days'))) {
+    const hasDay = value.counts !== 'not_at_all'
+    return [
+      ...(has(value, 'half_after_days') ? ['counts'] : has(value, 'counts') ? ['half_after_days', 'never_below'] : ['never_below']),
+      ...(!hasDay || has(value, 'field') ? ['day'] : []), ...(!hasDay || has(value, 'day') ? ['field'] : []),
+    ]
+  }
+  if (value.kind === 'protect') return idleInProtect(value)
   if (value.kind === 'write-file') {
     const step = value as unknown as WriteFileStep
     const way = WRITING_WAYS.find((name) => has(value, name))
@@ -199,10 +210,29 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
   return []
 }
 
+/** The fields of a step `protect` that belong to something else than what it does here. The rest of the reasons stand in `../schema/protect-step.ts`. */
+export function idleInProtect(value: Readonly<Record<string, unknown>>): string[] {
+  const { do: does, way } = value
+  const isPgp = way === 'openpgp'
+  const isLocking = does === 'encrypt' || does === 'decrypt'
+  const isInside = does === 'check' && isPgp && !has(value, 'signature') && !has(value, 'fields')
+  return [
+    ...(isPgp && does !== 'decrypt' ? [] : ['more_keys']), ...(isPgp && does === 'encrypt' ? [] : ['sign_with']), ...(isPgp && does === 'decrypt' ? [] : ['signed_by']),
+    ...(does === 'check' && !has(value, 'fields') ? [] : ['signature']), ...(isPgp ? ['layout'] : []), ...(isLocking && !isPgp ? [] : ['bound_to']),
+    ...(does === 'decrypt' ? (has(value, 'fields') ? ['output'] : []) : ['output', 'agents_may_read']), ...(isLocking || isInside ? [] : ['file_name']),
+  ]
+}
+
 /** The choices that what stands around a place leaves of all of them: the kinds of files that fit beside `as`, the questions that a law has. Null: nothing there says it, or this place is another one. */
-function choicesBeside(part: PartName, path: StepPath, file: unknown): readonly (WrittenKind | QuestionId)[] | null {
+function choicesBeside(part: PartName, path: StepPath, file: unknown): readonly (WrittenKind | QuestionId | ProtectWay)[] | null {
   // the format has one list of all ready questions, and each law some of them
   if (part === 'manifest' && path[0] === 'content_rules') return questionsAt(path)?.map(({ id }) => id) ?? null
+  // each thing that the step does has ways of its own
+  if (path.at(-1) === 'way') {
+    const beside = at(file, path.slice(0, -1))
+    const does = isFields(beside) && (beside.kind === 'protect' || part === 'tests') ? PROTECT_DOES.find((one) => one === beside.do) : undefined
+    return does ? waysFor(does) : null
+  }
   if (path.at(-1) !== 'as') return null
   const beside = at(file, path.slice(0, -1))
   if (!isFields(beside)) return null
@@ -286,7 +316,7 @@ class Form {
     if (type === 'boolean') return open({ kind: 'yesNo' }, ways, way)
     if (type === 'integer' || type === 'number') {
       const [least, most] = [bound(schema.minimum), bound(schema.maximum)]
-      return open({ kind: 'number', ...(least !== undefined && { least }), ...(most !== undefined && { most }) }, ways, way)
+      return open({ kind: 'number', ...(type === 'number' && { isDecimal: true }), ...(least !== undefined && { least }), ...(most !== undefined && { most }) }, ways, way)
     }
     if (type === 'string') {
       const of = namedAt(part, path)

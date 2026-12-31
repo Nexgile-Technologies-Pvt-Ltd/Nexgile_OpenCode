@@ -1,8 +1,8 @@
 /** The API token scopes (PLT-14 step 4): registry rules, the export of packages/platform-client, the intersection. */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, DEFAULT_OAUTH_SCOPES, FIRST_PARTY_ONLY_OAUTH_SCOPES, OAUTH_SCOPES, ORG_ROLES, type OrgRole, rightOf, ROUTES, scopeFits } from '@nexgile/platform-client'
-import { isAction } from '../actions.ts'
+import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, EVERYDAY_TOKEN_SCOPES, DEFAULT_OAUTH_SCOPES, FIRST_PARTY_ONLY_OAUTH_SCOPES, OAUTH_SCOPES, ORG_ROLES, type OrgRole, rightOf, ROUTES, scopeFits } from '@nexgile/platform-client'
+import { type Action, isAction } from '../actions.ts'
 import { POLICY, roleAllows } from '../policy.ts'
 import { actionsOfScopes, isOAuthScope, isScope, OAUTH_SCOPE_ACTIONS, SCOPE_NAME, SCOPES, scopeRegistryProblems, scopesCover } from '../scopes.ts'
 
@@ -30,10 +30,13 @@ describe('scope registry', () => {
       const areas = name.startsWith('skills:') ? ['skills.'] : ['specs.', 'tests.', 'releases.']
       for (const a of actions) expect([name, a, isAction(a), areas.some((area) => a.startsWith(area))]).toEqual([name, a, true, true])
     }
-    // SAG-03: review and the library's settings have no scope (sessions only)
+    // SAG-03: review and the library's settings are part of neither skills scope (sessions only). CLI-10: only the scopes of the settings reach how the library
+    // is reviewed, and changing that takes `settings_protected:write` too, for a day at most; to review a skill stays a person's (modules/settings-api/kinds/words.ts)
     expect(OAUTH_SCOPE_ACTIONS['skills:read']).toEqual(['skills.read'])
     expect(OAUTH_SCOPE_ACTIONS['skills:write']).toEqual(['skills.publish', 'skills.install'])
-    expect(Object.values(SCOPES).flat()).not.toContain('skills.review')
+    const reviews = Object.entries(SCOPES).filter(([, actions]) => (actions as readonly string[]).includes('skills.review')).map(([scope]) => scope)
+    expect(reviews).toEqual(['settings_tools:read', 'settings_tools:write'])
+    for (const id of ['skills.library.approve', 'skills.library.reject', 'skills.library.settings.update'] as const) expect(ROUTES[id].auth).toBe('session')
     expect(OAUTH_SCOPE_ACTIONS['specs:read']).not.toContain('specs.workItem.write')
     // TST-1: reading and writing test cases; deleting them (tests.manage) has no scope
     expect(OAUTH_SCOPE_ACTIONS['specs:read']).toContain('tests.read')
@@ -73,23 +76,37 @@ describe('scope registry', () => {
 
   test("each scope's minRole is the lowest role allowed any of its actions that not every role has (else viewer)", () => {
     const order: OrgRole[] = ['viewer', 'editor', 'admin', 'owner']
+    // CLI-10: every member reads most settings of these areas, as on their pages. Which kinds take a right to read is asked for each of them, with the exact
+    // answers for a viewer and an editor (modules/settings-api/__tests__/rights.integration.ts)
+    const PARTLY: string[] = ['settings_git:read', 'settings_tools:read', 'settings_rules:read', 'settings_workspaces:read']
     for (const info of API_TOKEN_SCOPES) {
       // an action decided inside a resource (a spec project's roles) depends on no organisation role
-      const restricted = SCOPES[info.scope].filter((a) => POLICY[a] !== 'resource' && !ORG_ROLES.every((r) => roleAllows(r, a)))
-      const lowest = restricted.length === 0 ? 'viewer' : order.find((role) => restricted.some((a) => roleAllows(role, a)))
+      // `settings_protected:write` opens nothing by itself: it stands for the fresh sign-in, and is for whoever has one of the rights that ask for one
+      const actions: readonly Action[] = info.scope === 'settings_protected:write' ? ['org.addresses.manage', 'org.sso.manage', 'git.installation.manage', 'skills.review'] : SCOPES[info.scope]
+      // whoever may only ask a database a question changes nothing of the tools: `data.ask` is there because the page of the databases asks for it first
+      const restricted = actions.filter((a) => !(info.scope === 'settings_tools:write' && a === 'data.ask') && POLICY[a] !== 'resource' && !ORG_ROLES.every((r) => roleAllows(r, a)))
+      const lowest = restricted.length === 0 || PARTLY.includes(info.scope) ? 'viewer' : order.find((role) => restricted.some((a) => roleAllows(role, a)))
       expect([info.scope, info.minRole]).toEqual([info.scope, lowest as OrgRole])
       expect(info.descriptionKey).toMatch(/^web\.apiTokens\.scopes\.[a-zA-Z]+$/)
       // CTL-3: what somebody needs one of to choose it, whichever role gives it to them
-      expect([info.scope, info.opens]).toEqual([info.scope, restricted.length === 0 ? undefined : restricted])
+      const open = restricted.length === 0 || PARTLY.includes(info.scope)
+      expect([info.scope, info.opens]).toEqual([info.scope, open ? undefined : restricted])
       expect([info.scope, scopeFits(info, { role: lowest as OrgRole })]).toEqual([info.scope, true])
       for (const action of restricted) {
         const right = rightOf(action)
         if (right !== null) expect([info.scope, scopeFits(info, { role: 'viewer', rights: [right] })]).toEqual([info.scope, true])
       }
-      if (restricted.length > 0) expect([info.scope, scopeFits(info, { role: 'viewer', rights: [] })]).toEqual([info.scope, false])
+      if (!open) expect([info.scope, scopeFits(info, { role: 'viewer', rights: [] })]).toEqual([info.scope, false])
       // an auditor has the audit log's with any role
-      expect([info.scope, scopeFits(info, { role: 'viewer', auditor: true })]).toEqual([info.scope, restricted.length === 0 || info.scope === 'audit:read'])
+      expect([info.scope, scopeFits(info, { role: 'viewer', auditor: true })]).toEqual([info.scope, open || info.scope === 'audit:read'])
     }
+  })
+
+  test('settings_protected:write (CLI-10) gives nothing by itself, and is no scope that a token has for long', () => {
+    expect(SCOPES['settings_protected:write']).toEqual(['org.read'])
+    expect(API_TOKEN_SCOPES.filter((s) => s.mostDays !== undefined).map((s) => [s.scope, s.mostDays])).toEqual([['settings_protected:write', 1]])
+    expect(EVERYDAY_TOKEN_SCOPES).not.toContain('settings_protected:write')
+    expect(EVERYDAY_TOKEN_SCOPES.length).toBe(API_TOKEN_SCOPES.length - 1)
   })
 
   test('docs/cloud/api-tokens.md has a row for each scope, which names every place its routes reach', () => {

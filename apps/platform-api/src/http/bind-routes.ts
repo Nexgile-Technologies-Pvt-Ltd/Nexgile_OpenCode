@@ -128,6 +128,12 @@ export class WithStatus<T> {
   ) {}
 }
 
+/** An answer that the handler has as JSON already, because most of it is kept so. Where answers are checked against their schema, it is read for that. */
+export class JsonText<T> {
+  declare readonly of: T
+  constructor(readonly json: string) {}
+}
+
 export interface RedirectOutput {
   location: string
   /**
@@ -163,7 +169,7 @@ export interface HtmlOutput {
   status?: 200 | 404
 }
 
-type JsonOutput<Route> = Route extends { response: infer S extends z.ZodType } ? z.input<S> | WithStatus<z.input<S>> : never
+type JsonOutput<Route> = Route extends { response: infer S extends z.ZodType } ? z.input<S> | WithStatus<z.input<S>> | JsonText<z.input<S>> : never
 
 export type RouteOutput<Route extends AnyRouteDef = AnyRouteDef> = IsAnyRoute<Route> extends true
   ? unknown
@@ -281,7 +287,7 @@ export function pathPattern(path: string): RegExp {
   return new RegExp(`^${source}$`)
 }
 
-function rulesOf(routeId: string, rateLimit: AnyHandlerDef['rateLimit']): RateLimitRule[] {
+export function rulesOf(routeId: string, rateLimit: AnyHandlerDef['rateLimit']): RateLimitRule[] {
   if (rateLimit === undefined || rateLimit === null) throw new RouteBindingError(routeId, 'has no rateLimit; every route sets its own')
   if (typeof rateLimit === 'object' && 'exempt' in rateLimit) {
     if (!routeId.startsWith('health.')) {
@@ -482,14 +488,14 @@ export function deprecationHeaders(d: { since: string; sunset: string; link: str
 }
 
 /** 403 for an API token without the scopes a route needs (PLT-14 step 6). */
-function insufficientScope(requiredScopes: readonly string[]): ApiError {
+export function insufficientScope(requiredScopes: readonly string[]): ApiError {
   return new ApiError('forbidden', 'This token does not have the scope this route needs.', {
     headers: { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"` },
     details: { requiredScopes: [...requiredScopes] },
   })
 }
 
-function issuesToDetails(location: string, error: z.ZodError): ValidationIssue[] {
+export function issuesToDetails(location: string, error: z.ZodError): ValidationIssue[] {
   const out: ValidationIssue[] = []
   for (const issue of error.issues) {
     const base = [location, ...issue.path.map((p) => String(p))]
@@ -765,7 +771,8 @@ function buildResponse(
       return new Response((out as HtmlOutput).html, { status: (out as HtmlOutput).status ?? route.status ?? 200, headers })
     }
     default: {
-      const value = out instanceof WithStatus ? out.body : out
+      const isText = out instanceof JsonText
+      const value = isText ? (config.validateResponses ? JSON.parse(out.json) : undefined) : out instanceof WithStatus ? out.body : out
       const status = out instanceof WithStatus ? out.status : (route.status ?? 200)
       if (config.validateResponses && status !== 204) {
         const result = (route.response as z.ZodType).safeParse(value)
@@ -783,7 +790,7 @@ function buildResponse(
       let json: string
       try {
         // a name that was cut to a length for this answer may end with half of an emoji
-        json = value === undefined ? JSON.stringify(value) : wholeJson(JSON.stringify(value))
+        json = isText ? wholeJson(out.json) : value === undefined ? JSON.stringify(value) : wholeJson(JSON.stringify(value))
       } catch (err) {
         ctx.log.error('Response is not serialisable', { event: 'response_invalid', route: route.id, err })
         throw new ApiError('internal', undefined, { cause: err })
@@ -803,7 +810,7 @@ async function recordAudit(deps: AppDeps, event: AuditEvent, ctx: RequestContext
 }
 
 /** 403 `feature_disabled` when one of `keys` is off for the organisation and person (OPS-16). */
-function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext, orgId: string | null): void {
+export function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext, orgId: string | null): void {
   if (keys.length === 0) return
   const off = deps.flags.firstDisabled(keys, { orgId, userId: memberIdOf(ctx.principal) })
   if (!off) return

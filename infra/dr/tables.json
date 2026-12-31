@@ -753,6 +753,15 @@
   "org_git_settings": {
     "optional": true
   },
+  "hosted_code_indexes": {
+    "optional": true
+  },
+  "hosted_code_files": {
+    "optional": true
+  },
+  "code_index_copies": {
+    "optional": true
+  },
   "person_git_accounts": {
     "optional": true
   },
@@ -798,10 +807,25 @@
   "org_roles": {
     "optional": true
   },
+  "message_rule_days": {
+    "optional": true
+  },
+  "message_rule_hits": {
+    "optional": true
+  },
+  "org_message_rules": {
+    "optional": true
+  },
+  "org_message_rules_for_all": {
+    "optional": true
+  },
   "org_rule_set_places": {
     "optional": true
   },
   "org_rule_sets": {
+    "optional": true
+  },
+  "settings_marks": {
     "optional": true
   },
   "workspace_rules_held": {
@@ -978,10 +1002,55 @@
   "chat_moves": {
     "optional": true
   },
+  "work_lists": {
+    "optional": true
+  },
+  "work_entries": {
+    "optional": true
+  },
   "preview_rules": {
     "optional": true
   },
   "previews": {
+    "optional": true
+  },
+  "publication_people": {
+    "optional": true
+  },
+  "publication_rows": {
+    "optional": true
+  },
+  "publication_rules": {
+    "optional": true
+  },
+  "publication_versions": {
+    "optional": true
+  },
+  "publication_visitors": {
+    "optional": true
+  },
+  "publications": {
+    "optional": true
+  },
+  "shared_chat_entries": {
+    "optional": true
+  },
+  "shared_chat_files": {
+    "optional": true
+  },
+  "shared_chat_people": {
+    "optional": true
+  },
+  "shared_chat_reads": {
+    "optional": true
+  },
+  "shared_chat_rules": {
+    "optional": true
+  },
+  "shared_chat_words": {
+    "optional": true
+  },
+  "shared_chats": {
     "optional": true
   },
   "product_merge_features": {
@@ -1248,6 +1317,12 @@
     "optional": true
   },
   "review_kinds": {
+    "optional": true
+  },
+  "comment_command_repositories": {
+    "optional": true
+  },
+  "comment_commands": {
     "optional": true
   },
   "review_repositories": {
@@ -1804,6 +1879,21 @@
     "optional": true
   },
   "studio_branches": {
+    "optional": true
+  },
+  "studio_promotions": {
+    "optional": true
+  },
+  "studio_promotion_answers": {
+    "optional": true
+  },
+  "studio_ways": {
+    "optional": true
+  },
+  "studio_project_ways": {
+    "optional": true
+  },
+  "studio_step_values": {
     "optional": true
   },
   "studio_project_origins": {
@@ -2422,6 +2512,21 @@
   "studio_watch_limits": {
     "optional": true
   },
+  "incident_agents": {
+    "optional": true
+  },
+  "incident_alarms": {
+    "optional": true
+  },
+  "incident_events": {
+    "optional": true
+  },
+  "incident_messages": {
+    "optional": true
+  },
+  "incidents": {
+    "optional": true
+  },
   "code_search_parts": {
     "optional": true
   },
@@ -2429,6 +2534,12 @@
     "optional": true
   },
   "code_searches": {
+    "optional": true
+  },
+  "public_code_checks": {
+    "optional": true
+  },
+  "public_code_settings": {
     "optional": true
   },
   "security_finding_events": {
@@ -2489,6 +2600,9 @@
     "optional": true
   },
   "cowork_chat_rooms": {
+    "optional": true
+  },
+  "cowork_repository_looks": {
     "optional": true
   },
   "cowork_task_messages": {

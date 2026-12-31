@@ -5,6 +5,7 @@
  * The choices are the browser's own lists: a phone shows them as it shows every list, and they work above any dialog.
  */
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Mic, Settings2, X } from 'lucide-react'
 import { budgetEndLine } from '@nexgile/shared/budgets'
@@ -26,7 +27,7 @@ const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String
 /** Those of the person first, then every other by its own name. */
 export function languagesInOrder(likely: readonly string[], chosen: DictationLanguageChoice): DictationLanguage[] {
   const first = [...new Set([...(chosen === 'auto' ? [] : [chosen]), ...likely.flatMap((language) => dictationLanguage(language) ?? [])])]
-  const rest = DICTATION_LANGUAGES.filter((language) => !first.includes(language)).toSorted((a, b) => languageName(a).localeCompare(languageName(b)))
+  const rest = DICTATION_LANGUAGES.filter((language) => !first.includes(language)).toSorted((a, b) => languageName(a).localeCompare(languageName(b), shownLocale()))
   return [...first, ...rest]
 }
 

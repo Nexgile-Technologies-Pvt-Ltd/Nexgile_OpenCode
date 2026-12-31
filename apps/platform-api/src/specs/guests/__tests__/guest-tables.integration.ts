@@ -77,6 +77,7 @@ const WITHOUT: Record<string, string> = {
   relays: 'the program of a connection of the organisation (SRC-10): only its Owners and Admins see one, and no such route is open to a guest',
   shared_requirement_versions: 'read of a place of use in their project, which says what the newest version changed (SGN-6); no route open to a guest lists them',
   shared_requirements: 'the same',
+  settings_marks: 'which setting of the organisation a token keeps in code (CLI-10): read by the settings alone, which are closed to a guest',
   setup_handovers: 'a step of the setup handed to somebody by email, who may be such a guest: found by its link or by the person who accepted it; the routes that list them are closed to a guest',
   storage_usage: 'how much is stored, checked with each upload',
   usage_daily: 'what is used, checked with each answer of the agent',

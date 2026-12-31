@@ -11,6 +11,7 @@ import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Slug, Timestamp } from './co
 import { PersonalDataSettings, PersonalDataSettingsBody } from './personal-data.ts'
 import { OrgRoleSchema } from './roles.ts'
 import { AgentHelpersSettings } from './specs-agent-chat-helpers.ts'
+import { OrgLanguage } from './languages.ts'
 import { TimeZone } from './workspaces.ts'
 
 /** Slugs that are never given to an organisation (they name parts of the product). */
@@ -309,6 +310,25 @@ export const ORG_ROUTES = {
     params: OrgParams,
     body: OrgTimeZone,
     response: OrgTimeZone,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.language.get': defineRoute({
+    id: 'orgs.language.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/language',
+    params: OrgParams,
+    response: OrgLanguage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.language.set': defineRoute({
+    id: 'orgs.language.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/language',
+    params: OrgParams,
+    body: OrgLanguage,
+    response: OrgLanguage,
     auth: 'session',
     scope: 'org',
   }),

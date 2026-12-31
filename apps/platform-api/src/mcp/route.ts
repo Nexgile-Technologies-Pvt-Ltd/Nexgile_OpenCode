@@ -35,6 +35,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { isCoworkOAuthScope, type Routes } from '@nexgile/platform-client'
 import { COWORK_MCP_TOOLS, isCoworkMcpToolName, type CoworkMcpToolName } from '@nexgile/platform-client/cowork-mcp-tools'
 import { SPECS_MCP_PATH, SPECS_MCP_TOOLS, isSpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
+import { TASK_START_HEADER } from '@nexgile/shared/threads/task-starts'
 import { coworkCall } from '../cowork/access.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -286,7 +287,7 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
       const isThereWikis = await hasWikis(toolDeps, { principal, agentTurn, testTurn, programTurn, studioTurn, agentJob, cowork })
       const server = createSpecsMcpServer(toolDeps, {
         principal,
-        actor: specsActorOf(principal, client, agentTurn, testTurn, programTurn, studioTurn),
+        actor: specsActorOf(principal, client, agentTurn, testTurn, programTurn, studioTurn, ctx.headers.get(TASK_START_HEADER)),
         agentTurn,
         testTurn,
         programTurn,

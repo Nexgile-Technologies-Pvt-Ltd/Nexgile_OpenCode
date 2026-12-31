@@ -11,6 +11,7 @@
  */
 
 import { computeNextRuns, describeCron } from './utils'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { githubTriggerSchema, type GitHubTrigger } from '@nexgile/shared/threads/github-events'
 import type { PermissionMode } from '../../../shared/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
@@ -464,7 +465,7 @@ function deriveAutomationSummary(event: string, matcher: AutomationsConfigMatche
   if (matcher.runAt && !Number.isNaN(Date.parse(matcher.runAt))) {
     // Once: its own time, never the cron's next yearly match
     const tz = matcher.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-    const formatted = new Date(matcher.runAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: tz })
+    const formatted = new Date(matcher.runAt).toLocaleString(shownLocale('en-US'), { dateStyle: 'medium', timeStyle: 'short', timeZone: tz })
     return `Once: ${formatted}`
   }
   if (matcher.cron) {
@@ -475,7 +476,7 @@ function deriveAutomationSummary(event: string, matcher: AutomationsConfigMatche
       const next = runs[0]!
       const tz = matcher.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
       const tzCity = tz.split('/').pop()?.replace(/_/g, ' ') ?? tz
-      const formatted = next.toLocaleString('en-US', {
+      const formatted = next.toLocaleString(shownLocale('en-US'), {
         weekday: 'short',
         hour: 'numeric',
         minute: '2-digit',

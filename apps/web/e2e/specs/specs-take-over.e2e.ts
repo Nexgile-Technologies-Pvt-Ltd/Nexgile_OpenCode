@@ -5,6 +5,7 @@
  * - **The normal way**: from the chat to the list, a page read whole, a sentence changed, a requirement left out, one press; then the page has its
  *   text, its sources and no suggestion, the history says who wrote it and who took it over, and the next page that waits is open.
  * - **The chat**: Create makes the page with its text, and the card follows what is taken over on the page beside it.
+ * - **A design**: it reads as it will in the project, and has its front matter and its references to code when it is there.
  * - **From before**: a page whose text waits as suggestions is taken over in the same way, and is letter by letter the one of the new way. With
  *   the switch off everything is as it was.
  * - **Who may**: a Viewer reads and is told who may; nobody opens the pages of somebody else's chat, or of another organisation.
@@ -119,6 +120,44 @@ test('a page is read whole, changed and taken over with one press: its text, its
   await expect(page.locator(`[data-history-chat="${chat.chatId}"]`)).toBeVisible()
   await page.goto(`${specsPaths.project(team.orgSlug, KEY)}/history`)
   await expect(page.getByText(en('specs.project.activity.projectDocTaken', { actor: 'Olivia Owner', document: en('specs.project.activity.aFeatureDoc') }))).toBeVisible()
+})
+
+// #2288: seen by hand after a run with a real model, whose designs name their code behind each statement
+test('a design reads as it will in the project: its code by the names of its files, and nothing that is written for agents; both go with it', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  const project = await createProject(team, { name: 'Alpine Outfitters', key: KEY })
+  const front = '---\ninclusion: manual\nkind: system-design\nscope: module\n---\n'
+  const reference = '#[[file:acme/shop//services/orders/src/cancel-order.ts#L7-L14]]'
+  const design = (title: string) => ({ title, documentType: 'system_design' as const, scope: 'module' as const, markdown: `${front}\n## How it works\n\nIt refuses a late one at ${reference} and says why.\n` })
+  const chat = await chatWithPages(team, project.id, 'owner@acme.test', [[design('Cancel an order design'), design('Pay for an order design')]])
+  await openShown(page, team, path(team, `chat=${chat.chatId}&page=${chat.messageIds[0]}.p1`), reader(page))
+
+  await expect(reader(page).locator('.spec-code-ref-name')).toHaveText('cancel-order.ts')
+  await expect(reader(page).locator('[data-code-ref]').first()).toHaveAttribute('title', 'acme/shop: services/orders/src/cancel-order.ts:7-14')
+  expect(Math.max(...(await reader(page).locator('.spec-code-ref-cut').evaluateAll((cuts) => cuts.map((cut) => cut.getBoundingClientRect().width))))).toBeLessThan(1)
+  await expect(reader(page).getByText('inclusion: manual')).toBeHidden()
+  await expectNoSeriousViolations(page)
+  await accept(page).click()
+  await expect(heading(page)).toHaveText('Pay for an order design')
+
+  // all of the text is chosen and written anew: what is not shown stays
+  await reader(page).getByText('and says why').click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('How it works')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Only this.')
+  await expect(reader(page).locator('.spec-code-ref-name')).toHaveCount(0)
+  await accept(page).click()
+  await expect(taken(page)).toHaveCount(2)
+
+  const { items } = await clientOf(team).call('specs.projectDocs.list', { params: { orgId: team.orgId, projectId: project.id }, query: { kind: 'system_design' } })
+  const texts = await Promise.all(['Cancel an order design', 'Pay for an order design'].map((title) => storedMarkdown(team, items.find((d) => d.title === title)!.id)))
+  for (const text of texts) expect(text).toMatch(/^---\ninclusion: manual\nkind: system-design\nscope: module\n---\n/)
+  expect(texts[0]).toContain(`It refuses a late one at ${reference} and says why.`)
+  expect(texts[1]).toContain('Only this.')
+  expect(texts[1]).not.toContain('cancel-order')
 })
 
 test('Create in the chat makes the page with its text, and the card beside the list follows what is taken over there', async ({ page, browser, specsTeam }) => {

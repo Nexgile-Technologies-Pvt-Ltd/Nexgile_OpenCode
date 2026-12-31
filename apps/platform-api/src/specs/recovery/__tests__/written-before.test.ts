@@ -1,8 +1,8 @@
 /** WLK-3: what of a second run's tree the pages of the project tell already. */
 import { describe, expect, test } from 'bun:test'
 import type { TreeAnswer, TreeFeature, TreeFinding } from '@nexgile/spec-model/product-reading'
-import type { FoundThing, PlacedFeature, PlacedPath } from '../tree-places.ts'
-import { changedFiles, foundFeatures, leftOutAgain, toldFindings, treeAfterBefore, withNewFeatures, writtenBefore, type CodeNow, type ToldCode } from '../written-before.ts'
+import type { FoundThing, PlacedDifference, PlacedFeature, PlacedPath } from '../tree-places.ts'
+import { changedFiles, droppedBefore, foundFeatures, knownDifferences, leftOutAgain, toldFindings, treeAfterBefore, withNewFeatures, writtenBefore, type CodeNow, type ToldCode } from '../written-before.ts'
 
 const CODE = ['README.ts', 'src/basket/basket.ts', 'src/basket/merge.ts', 'src/basket/deep/limits.ts', 'src/orders/number.ts', 'src/orders/place.ts', 'src/stock/told.ts', 'src/routes.ts']
 const at = (path: string, over: Partial<PlacedPath> = {}): PlacedPath => ({ repositoryId: 'shop', path, files: 1, ...over })
@@ -10,9 +10,115 @@ const feature = (code: string, places: PlacedPath[], over: Partial<PlacedFeature
 const now = (over: Partial<CodeNow> = {}): CodeNow => ({ repositories: [{ repositoryId: 'shop', code: CODE }], compared: new Set(['shop']), changed: new Set(), ...over })
 const TITLES = new Map([['b', 'Shopping basket'], ['o', 'Placing an order'], ['v', 'Vouchers'], ['p', 'Paying'], ['s', 'Shipping']])
 /** Pages by the file, each with how often it names it. */
-const told = (pages: Record<string, Record<string, number>>, over: Partial<ToldCode> = {}): ToldCode => ({ pages: new Map(Object.entries(pages).map(([path, of]) => [`shop:${path}`, new Map(Object.entries(of))])), titles: TITLES, unwritten: [], documents: new Map([['handbook', new Map([['o', 2], ['b', 1]])], ['letter', new Map()]]), shared: [], leftOut: [], isWhole: true, ...over })
+const told = (pages: Record<string, Record<string, number>>, over: Partial<ToldCode> = {}): ToldCode => ({ pages: new Map(Object.entries(pages).map(([path, of]) => [`shop:${path}`, new Map(Object.entries(of))])), titles: TITLES, unwritten: [], documents: new Map([['handbook', new Map([['o', 2], ['b', 1]])], ['letter', new Map()]]), shared: [], leftOut: [], dropped: [], passed: [], isWhole: true, ...over })
 const BASKET = { 'src/basket/basket.ts': { b: 3, v: 1 }, 'src/basket/merge.ts': { b: 8 }, 'src/basket/deep/limits.ts': { b: 1 } }
 const out = (features: PlacedFeature[], t: ToldCode, n = now()) => Object.fromEntries(writtenBefore(features, n, t))
+
+describe('what a person left out of the last tree', () => {
+  const no = (reason: string | null, ...places: PlacedPath[]) => ({ reason, places })
+  const dropped = (features: PlacedFeature[], t: ToldCode, n = now()) => Object.fromEntries(droppedBefore(features, n, t))
+  const t = told({}, { dropped: [no('We sell no vouchers any more.', at('src/basket/merge.ts'), at('src/basket/deep/')), no(null, at('src/stock/'))] })
+
+  test('stays out with its reason under another name and in another cut, and one without a reason too', () => {
+    expect(dropped([feature('VCH', [at('src/basket/merge.ts')]), feature('LIM', [at('src/basket/deep/limits.ts'), at('src/routes.ts', { alsoRead: true })]), feature('STK', [at('src/stock/told.ts')])], t)).toEqual({ VCH: 'We sell no vouchers any more.', LIM: 'We sell no vouchers any more.', STK: null })
+    // of two that are one now the reason that was given counts
+    expect(dropped([feature('ONE', [at('src/stock/told.ts'), at('src/basket/merge.ts')])], t)).toEqual({ ONE: 'We sell no vouchers any more.' })
+  })
+
+  test('comes back when a file of it is new, says something else or was in no feature that was left out, and when a document came that speaks of it', () => {
+    const voucher = (over: Partial<PlacedFeature> = {}) => [feature('VCH', [at('src/basket/merge.ts')], over)]
+    expect(dropped(voucher(), t, now({ changed: new Set(['shop:src/basket/merge.ts']) }))).toEqual({})
+    expect(dropped([feature('VCH', [at('src/basket/')])], t)).toEqual({})
+    expect(dropped(voucher(), t, now({ compared: new Set() }))).toEqual({})
+    expect(dropped(voucher({ sources: [{ kind: 'knowledge', id: 'handbook', title: 'handbook.md' }] }), t)).toEqual({ VCH: 'We sell no vouchers any more.' })
+    expect(dropped(voucher({ sources: [{ kind: 'knowledge', id: 'minutes', title: 'minutes.md' }] }), t)).toEqual({})
+    // a page is there, or nothing of its own: nobody said no to that
+    expect(dropped(voucher({ page: 'P1' }), t)).toEqual({})
+    expect(dropped([feature('VCH', [at('src/basket/merge.ts', { alsoRead: true })])], t)).toEqual({})
+    expect(dropped(voucher(), told({}))).toEqual({})
+  })
+
+  test('a feature stays with a part that stays; one that holds nothing but what is out is not left empty in the tree', () => {
+    const tree = (part: string) => [feature('SHP', []), feature('VCH', [at('src/basket/merge.ts')], { under: 'SHP' }), feature('LIM', [at(part)], { under: 'VCH' })]
+    expect(dropped(tree('src/routes.ts'), t)).toEqual({})
+    const all = tree('src/basket/deep/limits.ts')
+    const no = droppedBefore(all, now(), t)
+    expect([...no.keys()].toSorted()).toEqual(['LIM', 'VCH'])
+    // nobody wrote a page of it, so none is named
+    expect(Object.fromEntries(writtenBefore(all, now(), t, no))).toEqual({ SHP: [] })
+    // beside a part that pages tell of
+    const beside = [...all, feature('BSK', [at('src/basket/basket.ts')], { under: 'SHP' })]
+    const both = told({ 'src/basket/basket.ts': { b: 3 } }, { dropped: t.dropped })
+    expect(Object.fromEntries(writtenBefore(beside, now(), both, droppedBefore(beside, now(), both)))).toEqual({ SHP: ['Shopping basket'], BSK: ['Shopping basket'] })
+  })
+})
+
+describe('what differed already when the pages were written', () => {
+  const HANDBOOK = { kind: 'knowledge' as const, id: 'handbook', title: 'handbook.md' }
+  const differs = (paths: string[], over: Partial<PlacedDifference> = {}, sources: PlacedFeature['sources'] = [HANDBOOK]): PlacedDifference => ({ kind: 'differs', short: '', text: '7 days or 30', a: 'handbook.md', b: 'code', rests: { sources, files: paths.map((path) => ({ repositoryId: 'shop', path })) }, ...over })
+  const basket = (of: PlacedDifference[], over: Partial<PlacedFeature> = {}) => feature('BSK', [at('src/basket/')], { page: 'P1', sources: [HANDBOOK], differs: of, ...over })
+  const known = (f: PlacedFeature, n = now(), t = told(BASKET), leftOut: Parameters<typeof knownDifferences>[4] = []) => Object.fromEntries([...knownDifferences([f], n, t, new Map([['P1', 'b'], ['P2', 'o']]), leftOut)].map(([code, list]) => [code, [...list]]))
+  const changed = (...paths: string[]) => now({ changed: new Set(paths.map((path) => `shop:${path}`)) })
+  const MERGE = differs(['src/basket/merge.ts'])
+  const BOTH = [MERGE, differs(['src/basket/basket.ts'])]
+
+  test('is known while both sides are as they were: a change beside it makes only that one new', () => {
+    expect(known(basket(BOTH))).toEqual({ BSK: [0, 1] })
+    expect(known(basket(BOTH), changed('src/basket/merge.ts'))).toEqual({ BSK: [1] })
+    expect(known(basket(BOTH), changed('src/basket/merge.ts', 'src/basket/basket.ts'))).toEqual({})
+    expect(known(basket(BOTH), changed('src/routes.ts'))).toEqual({ BSK: [0, 1] })
+  })
+
+  test('is new when a document came or changed since, also one of two that disagree with each other', () => {
+    const minutes = { kind: 'knowledge' as const, id: 'minutes', title: 'minutes.md' }
+    expect(known(basket([differs([], {}, [HANDBOOK, minutes]), differs([], {}, [HANDBOOK, { ...HANDBOOK, id: 'letter' }])], { sources: [HANDBOOK, minutes] }))).toEqual({ BSK: [1] })
+    // a guide in the repository
+    const readme = { kind: 'repository' as const, id: 'shop', title: 'README.ts' }
+    expect(known(basket([differs(['src/basket/merge.ts'], {}, [readme])]))).toEqual({ BSK: [0] })
+    expect(known(basket([differs(['src/basket/merge.ts'], {}, [readme])]), changed('README.ts'))).toEqual({})
+  })
+
+  test('with one side only, "nothing in the code does it", all of the feature and of what its page names has to be as it was', () => {
+    const missing = basket([differs([], { b: null, notBuilt: true })])
+    expect(known(missing)).toEqual({ BSK: [0] })
+    expect(known(missing, changed('src/routes.ts'))).toEqual({ BSK: [0] })
+    // built since, in a file of the feature
+    expect(known(missing, changed('src/basket/deep/limits.ts'))).toEqual({})
+    // in one that only its page names
+    expect(known(missing, changed('src/orders/place.ts'), told({ ...BASKET, 'src/orders/place.ts': { b: 1 } }))).toEqual({})
+    expect(known(missing, changed('src/orders/place.ts'), told({ ...BASKET, 'src/orders/place.ts': { o: 1 } }))).toEqual({ BSK: [0] })
+    // and one that the page names and that is gone
+    expect(known(missing, now(), told({ ...BASKET, 'src/basket/gone.ts': { b: 1 } }))).toEqual({})
+    // a test that it names was never read, and is there
+    const tests = told({ ...BASKET, 'src/basket/test/basket.test.ts': { b: 1 } })
+    expect(known(missing, now(), tests, [{ places: [at('src/basket/test/')] }])).toEqual({ BSK: [0] })
+    expect(known(missing, now(), tests, [{ places: [at('src/orders/test/'), at('src/basket/test/', { repositoryId: 'app' })] }])).toEqual({})
+    // left out by a person or an agent, and changed: that is code
+    expect(known(missing, changed('src/basket/merge.ts'), told(BASKET), [{ places: [at('src/basket/')] }])).toEqual({})
+    expect(known(basket([differs([], { b: null })], { sources: [HANDBOOK, { ...HANDBOOK, id: 'minutes' }] }))).toEqual({})
+    // the agent named neither side
+    expect(known(basket([differs([], { a: null, b: null }, [])]))).toEqual({ BSK: [0] })
+    expect(known(basket([differs([], { a: null, b: null }, [])]), changed('src/basket/merge.ts'))).toEqual({})
+  })
+
+  test('in doubt it is new: no page yet, a side that nobody can look up, a file that was not there, code that nobody compared', () => {
+    expect(known(basket(BOTH, { page: null }))).toEqual({})
+    expect(known(basket([{ ...MERGE, rests: null }]))).toEqual({})
+    expect(known(basket([differs(['src/basket/not-there.ts'])]))).toEqual({})
+    expect(known(basket(BOTH), now({ compared: new Set() }))).toEqual({})
+    expect(known(basket([]))).toEqual({})
+  })
+
+  test('90,000 files that pages name, and 1,000 features with ten differences each, take no time that anybody notices', () => {
+    const code = Array.from({ length: 90_000 }, (_, i) => `src/a${i % 1_000}/b${i % 7}/file${i}.ts`)
+    const features = Array.from({ length: 1_000 }, (_, i) => feature(`F${i}`, [at(`src/a${i}/`)], { page: `P${i}`, sources: [HANDBOOK], differs: Array.from({ length: 10 }, (_, k) => (k % 2 ? differs([], { b: null }) : differs([`src/a${i}/b${i % 7}/file${i}.ts`]))) }))
+    const t = { ...told({}), pages: new Map(code.map((path, i) => [`shop:${path}`, new Map([[`d${i % 1_000}`, 1]])])) }
+    const from = performance.now()
+    const all = knownDifferences(features, now({ repositories: [{ repositoryId: 'shop', code }], changed: new Set(['shop:src/a0/b0/file0.ts']) }), t, new Map(features.map((_, i) => [`P${i}`, `d${i}`])), [])
+    expect([all.size, all.get('F1')?.size, all.has('F0')]).toEqual([999, 10, false])
+    expect(performance.now() - from).toBeLessThan(2_000)
+  })
+})
 
 describe('what pages tell already', () => {
   test('all of its files are as they were and pages tell of them: it is left out, with the pages that tell most of it', () => {
@@ -70,7 +176,7 @@ describe('what pages tell already', () => {
     expect(out(basket(source('minutes')), told(BASKET))).toEqual({})
     // what is not built was not built then either, unless the document that asks for it says something else now
     const guide = { sources: [{ kind: 'repository' as const, id: 'shop', title: 'README.md' }] }
-    const differs = [{ kind: 'code_and_document' as never, short: '', text: '', a: null, b: null, notBuilt: true as const }]
+    const differs = [{ kind: 'code_and_document' as never, short: '', text: '', a: null, b: null, notBuilt: true as const, rests: null }]
     const readme = now({ changed: new Set(['shop:README.md']) })
     expect(out(basket({ ...guide, differs }), told(BASKET))).toEqual({ BSK: ['Shopping basket'] })
     expect(out(basket({ ...guide, differs }), told(BASKET), readme)).toEqual({})
@@ -121,6 +227,16 @@ describe('what pages tell already', () => {
     expect(out(both, told(BASKET, { shared }))).toEqual({ SHO: ['Shopping basket'] })
     expect(out(both, told(BASKET, { shared }), now({ changed: new Set(['shop:src/routes.ts']) }))).toEqual({})
     expect(out([feature('SHO', [at('src/routes.ts')])], told(BASKET, { shared }))).toEqual({ SHO: [] })
+  })
+
+  test('what the last run left out since an earlier one had it stays known, until its code changes', () => {
+    const loyalty = [feature('LOY', [at('src/routes.ts')])]
+    const t = told(BASKET, { passed: [at('src/routes.ts')] })
+    expect(out(loyalty, told(BASKET))).toEqual({})
+    expect(out(loyalty, t)).toEqual({ LOY: [] })
+    expect(out(loyalty, t, now({ changed: new Set(['shop:src/routes.ts']) }))).toEqual({})
+    // what the last run was to write and did not is missing, also when another feature of it was passed over
+    expect(out(loyalty, { ...t, unwritten: [at('src/routes.ts')] })).toEqual({})
   })
 
   test('90,000 files and 1,000 features take no time that anybody notices', () => {

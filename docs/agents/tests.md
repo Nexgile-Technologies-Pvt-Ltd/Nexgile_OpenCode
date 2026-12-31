@@ -206,6 +206,8 @@ In the first form, `leaveOut: [tokens, invoices.lastSeen]` names what changes th
 
 A ready connection [with one account for the area](ready-connections.md#one-account-for-the-area) needs `account` in the first form, such as `account: mia`: whose account over there is the one of the area. In production an administrator agrees on a page, and there is no page in a test.
 
+**On a page** an administrator marks a connection with **Tests of packages and drafts may use it too**, which is `test: true` ([Connections](connections.md)). It counts for tests that somebody [starts in Studio](connect-studio.md#the-tests-of-a-draft), for [simulated users](simulated-users.md) and for [tries](try-a-draft.md): these get its key, and the account of the area behind it, from the Runtime. The command `nexgile-agents test` reads the settings file alone and knows none of these connections.
+
 ### What makes a system for each test
 
 The made-up systems of [the local stack](local-stack.md#a-world-for-each-test) do it. For your own system, write a small service in front of a copy of it that answers these six requests. `<worlds>` is the address in the settings, and `<url>` is what it gave for this test.
@@ -435,7 +437,7 @@ start:
       seen_by: [ada]                        # Mia does not find it, and nothing says that it is there
 ```
 
-- **A connection that the test does not name has the documents of the package that it lists under `test_documents`**, or none.
+- **A connection that the test does not name has the documents of the package that it lists under `test_documents`**, or none. Of [several bases that are searched as one](knowledge-bases.md#several-bases-as-one), a document that is called like one of them stands in that one, and every other in the first. So an agent that may look into one of them alone finds only that.
 - **A read with `ask_facts` needs `facts` beside the text** ([knowledge-facts.md](knowledge-facts.md#in-the-tests-of-a-package)). Nothing is taken out of the text of a
   test by a model, so a test costs the same each time.
 - Its owner has approved all of it, so agents may decide by it.
@@ -473,6 +475,19 @@ expect:
 - **Everybody who may read the package sees the text**, and it goes into the release with the test. It has at most 100,000 characters, and the file of the test 1 MB. An agent reads [the first part of a long one](agent-step.md#a-file-in-the-input), as in production. Write a made-up letter, and never a real one.
 
 All fields are in [the format](package-format.md#a-file-in-a-test).
+
+### Files and values that are locked or signed
+
+A workflow that [decrypts or checks a signature](protect.md) needs something that is locked or signed. A test has no key of yours, and none belongs into a package. So it gives the value or the file as people can read it, and the list `protect` says what is done with it before the run starts. The keys are made for this test, and the run finds them under the same names:
+
+```yaml
+input:
+  file: { name: salaries.csv, text: "number,iban\n7,DE89370400440532013000\n" }
+protect:
+  - { at: file, do: encrypt, way: openpgp, key: payroll-pgp }
+```
+
+[In a test](protect.md#in-a-test) shows signatures, more than one key, and what goes wrong on purpose.
 
 ### Files that stand somewhere
 

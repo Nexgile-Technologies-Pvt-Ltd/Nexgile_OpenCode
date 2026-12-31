@@ -28,6 +28,8 @@ export interface VectorModel {
   readonly isHere: boolean
   /** What holds for all that it reads, by the settings of its connection, such as `eu`. */
   readonly labels: readonly string[]
+  /** The name of its connection in the settings, for the rules about classes such as PROTECTED. Missing: it has none, and is on this machine. */
+  readonly connection?: string
   /** A part that is less like the question than this says something else. Null: nobody has measured it for this model. */
   readonly least: number | null
   /** The same for a single sentence, such as what an agent remembers. Without it, `least`. */

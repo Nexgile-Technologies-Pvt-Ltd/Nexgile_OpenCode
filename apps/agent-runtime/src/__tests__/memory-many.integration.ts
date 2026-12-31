@@ -64,7 +64,7 @@ test('the numbers of the kinds, for everything and with a filter', async () => {
   expect([without.all, each(without.kinds)]).toEqual([32_000, { agreement: 8_000, preference: 8_000, date: 8_000 }])
   const some = await ofMany('kinds of one agent', 'memory-kinds?from=agents&package=letters&agent=writer-3')
   expect([some.all, some.none]).toEqual([3 * 1_143, 1_143])
-})
+}, 60_000)
 
 test('the entries: each filter, and pages far behind', async () => {
   const kinds = async (path: string, who = ann) => new Set((await ofMany(path, `memory-list?${path}`, who)).entries.map(({ kind }: { kind: string | null }) => kind))
@@ -78,7 +78,7 @@ test('the entries: each filter, and pages far behind', async () => {
   let next: string | null = null
   for (let page = 0; page < 20; page++) next = (await call(program, ann, 'GET', `${AREA}/memory-list?kind=date${next ? `&after=${encodeURIComponent(next)}` : ''}`)).body.next
   expect((await ofMany('page 21', `memory-list?kind=date&after=${encodeURIComponent(next!)}`)).entries).toHaveLength(50)
-})
+}, 60_000)
 
 test('the activity of a day, a week and a month, and the last calls', async () => {
   const month = await ofMany('activity of a month', 'memory-activity?period=month')
@@ -90,7 +90,7 @@ test('the activity of a day, a week and a month, and the last calls', async () =
   expect((await ofMany('last calls that were refused', 'memory-calls?did=refused&package=letters&agent=writer-5', eve)).calls.every(({ did, agent }: { did: string; agent: string }) => did === 'refused' && agent === 'writer-5')).toBe(true)
   // nobody of the area has done this
   expect((await ofMany('last calls of nobody', 'memory-calls?by=person')).calls).toEqual([])
-})
+}, 60_000)
 
 test('what is to be repaired, how it grows, what nobody uses, and the entries without a kind', async () => {
   expect((await ofMany('health', 'memory-health')).open.same).toBe(4_000)

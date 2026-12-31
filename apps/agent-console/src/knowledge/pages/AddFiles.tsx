@@ -3,7 +3,11 @@
  * is not taken. It goes on while its person is on another page of the Console (`knowledge/adding.ts`).
  */
 import { useEffect, useRef, useState } from 'react'
+import type { ClassFieldProps } from '../../classes/ClassField.tsx'
+import type { NamedClass } from '../../classes/words.ts'
 import { limitOf, problemOfFile } from '../../files/sending-words.ts'
+import { withLateTexts } from '../../i18n/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { sizeOf } from '../../ui/size.ts'
@@ -15,6 +19,9 @@ import { type AddedFile, type Adding, type Arrived, type BaseDesk, limitsOf } fr
 import { type Choice, fromDrop, fromInput } from '../choosing.ts'
 import { whyUnreadable } from '../words.ts'
 import { Refused } from './Refused.tsx'
+
+/** In an area with rules for classes of information. */
+const CLASS = { path: 'bases/class', load: async () => (await withLateTexts(import('../../classes/ClassField.tsx'), 'classes')).ClassField }
 
 /** Files that fall anywhere on the page. Without this, the browser opens one of them in the place of the page. */
 function useDropped(onDrop: (choice: Choice) => void): boolean {
@@ -51,11 +58,12 @@ function useDropped(onDrop: (choice: Choice) => void): boolean {
 }
 
 /** Large while nothing is in the base, and one line above the list later. `everyKind`: the area has the part `files`, so an Excel file is read here too. */
-export function DropPlace({ desk, most, isFirst, everyKind }: { desk: BaseDesk; most: number; isFirst: boolean; everyKind: boolean }) {
+export function DropPlace({ desk, most, isFirst, everyKind, classes }: { desk: BaseDesk; most: number; isFirst: boolean; everyKind: boolean; /** What somebody can say of the class of a file here. */ classes: readonly NamedClass[] }) {
   const { t, language } = useTexts()
   const files = useRef<HTMLInputElement>(null)
   const folder = useRef<HTMLInputElement | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const [ofClass, setOfClass] = useState(desk.ofClass)
   const add = (choice: Choice): void => {
     setNote(choice.chosen.length === 0 ? t(choice.leftOut > 0 || choice.lost > 0 ? 'bases.add.nothingLeft' : 'bases.add.nothing') : null)
     if (choice.chosen.length > 0) desk.add(choice, most)
@@ -88,6 +96,17 @@ export function DropPlace({ desk, most, isFirst, everyKind }: { desk: BaseDesk; 
           {t('bases.add.folder')}
         </Button>
       </div>
+      {classes.length > 0 && (
+        <div className="basis-full text-start">
+          <OpenPage<ClassFieldProps>
+            page={CLASS} of="documents" choices={classes} value={ofClass}
+            onChoose={(chosen) => {
+              desk.ofClass = chosen
+              setOfClass(chosen)
+            }}
+          />
+        </div>
+      )}
       <input {...input} ref={files} data-chooser="files" />
       <input
         {...input}
@@ -203,7 +222,7 @@ function FileRow({ file, language, onTakeOut }: { file: AddedFile; language: 'en
       </div>
       {!isWrong && <span className="shrink-0 text-secondary tabular-nums">{state === 'sends' ? new Intl.NumberFormat(language, { style: 'percent' }).format(percent) : t(state === 'broken' && isNoRoom ? 'bases.file.noRoom' : `bases.file.${state}`)}</span>}
       {(state === 'waits' || state === 'sends' || state === 'broken' || state === 'there' || state === 'refused') && (
-        <Button aria-label={t('starts.form.takeOut.of', { title: shown })} title={t('starts.form.takeOut')} className="-my-1 shrink-0 border-transparent bg-transparent px-2" onClick={onTakeOut}>
+        <Button aria-label={t('sending.takeOut.of', { title: shown })} title={t('sending.takeOut')} className="-my-1 shrink-0 border-transparent bg-transparent px-2" onClick={onTakeOut}>
           <Icon name="cross" />
         </Button>
       )}

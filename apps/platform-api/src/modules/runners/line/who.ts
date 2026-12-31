@@ -198,7 +198,7 @@ export async function whoIsBusy(env: { db: Db; line: Pick<Line, 'look'> }, orgId
       const since = state === 'works' && rows[0] ? rows[0].startedAt : w.stateChangedAt
       return {
         workspaceId: w.id,
-        of: w.kind === 'environment_build' ? 'build' : w.kind === 'studio_agent' ? 'studio' : isAgent ? 'agent' : w.kind === 'thread' ? 'thread' : 'person',
+        of: w.kind === 'environment_build' ? 'build' : w.kind === 'code_index' ? 'code_index' : w.kind === 'studio_agent' ? 'studio' : isAgent ? 'agent' : w.kind === 'thread' ? 'thread' : 'person',
         state,
         since: since.toISOString(),
         name: open.has(w.homeId) ? w.name.slice(0, TITLE) : null,

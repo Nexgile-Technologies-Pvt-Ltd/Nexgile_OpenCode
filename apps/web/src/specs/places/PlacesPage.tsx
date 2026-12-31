@@ -21,7 +21,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { featurePath, featuresPath } from '../paths'
 import { useVersionTimes } from '../versions/parts'
 import { AddDialog, DeleteDialog, ExportDialog, GroupDialog, RenameDialog, sameState, StateDialog, useSend, WordDialog } from './dialogs'

@@ -130,7 +130,8 @@ import { releaseLanguageClient, stopAllLanguageServers } from './lsp'
 import type { PlatformServices } from '../runtime/platform'
 import { createElectronPlatform } from './platform'
 import type { HandlerDeps } from './handlers/handler-deps'
-import { bootstrapServer, releaseServerLock } from '@nexgile/server-core/bootstrap'
+import { bootstrapServer, publishEndpoint, releaseServerLock, withdrawEndpoint } from '@nexgile/server-core/bootstrap'
+import { startInPlaceOfTerminalEngine } from './terminal-engine'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { initModelRefreshService, getModelRefreshService, setFetcherPlatform } from '@nexgile/server-core/model-fetchers'
 import { setSearchPlatform, setImageProcessor } from '@nexgile/server-core/services'
@@ -749,7 +750,7 @@ app.whenReady().then(async () => {
         : 0
 
       // Bootstrap the WS RPC server via shared bootstrap function.
-      const instance = await bootstrapServer<SessionManager, HandlerDeps>({
+      const instance = await startInPlaceOfTerminalEngine(() => bootstrapServer<SessionManager, HandlerDeps>({
         serverToken,
         rpcHost,
         rpcPort,
@@ -922,7 +923,7 @@ app.whenReady().then(async () => {
           cleanupRpcClientResources(clientId)
           releaseLanguageClient(clientId)
         },
-      })
+      }))
 
       // Capture module-level references for before-quit cleanup and deep-link handlers
       sessionManager = instance.sessionManager
@@ -934,6 +935,13 @@ app.whenReady().then(async () => {
         setArtifactWebHost({ server: instance.wsServer, windowManager })
       }
       moduleClientResolver = resolveClientId
+
+      // The program for the terminal works with this engine while the app runs (CLI-1)
+      try {
+        publishEndpoint({ kind: 'desktop', url: `ws://${instance.host}:${instance.port}`, token: instance.token, version: app.getVersion() })
+      } catch (error) {
+        mainLog.warn('[bootstrap] The program for the terminal will not find this app:', error instanceof Error ? error.message : error)
+      }
 
       // IPC handlers — preload uses sendSync to get WS connection details
 
@@ -1336,6 +1344,7 @@ async function performQuitCleanup(): Promise<void> {
   destroyAppTray()
 
   // Release the server lock file so the next launch doesn't see a stale PID.
+  withdrawEndpoint()
   releaseServerLock()
 }
 

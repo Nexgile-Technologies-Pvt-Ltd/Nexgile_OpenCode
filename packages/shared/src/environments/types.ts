@@ -4,6 +4,7 @@
  *
  * Browser-safe: no Node imports.
  */
+import type { SideServiceChoice, SideServiceKind } from '@nexgile/protocol/side-services'
 
 /** The file of ours, below the folder that is described. */
 export const ENVIRONMENT_FILE = '.nexgile/environment.yaml'
@@ -61,10 +62,15 @@ export interface EnvironmentPort {
   label?: string
 }
 
+/** Databases beside the workspace (MCH-6), with what the description says of each; the rest is as usual. `fill` is relative to the described folder. */
+export type EnvironmentServices = Partial<Record<SideServiceKind, Partial<Omit<SideServiceChoice, 'isOn'>>>>
+
 export interface EnvironmentDescription {
   name?: string
   /** Debian packages. They need the rights of an administrator (MCH-5). */
   packages: string[]
+  /** Those that every workspace has on, filled by the build. */
+  services?: EnvironmentServices
   /** Parts of the open format that install programs with the rights of an administrator (MCH-5, features.ts). */
   features: EnvironmentFeature[]
   /** `overrideFeatureInstallOrder`: features without a version, the first one first. */

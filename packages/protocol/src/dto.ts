@@ -642,14 +642,14 @@ export type SessionEvent =
   | { type: 'text_complete'; sessionId: string; text: string; isIntermediate?: boolean; turnId?: string; parentToolUseId?: string; timestamp?: number; messageId?: string }
   | { type: 'tool_start'; sessionId: string; toolName: string; toolUseId: string; toolInput: Record<string, unknown>; toolIntent?: string; toolDisplayName?: string; toolDisplayMeta?: ToolDisplayMeta; turnId?: string; parentToolUseId?: string; timestamp?: number }
   // toolInput: replaces the input sent with tool_start (a browser_tool password fill is redacted once its result is known)
-  | { type: 'tool_result'; sessionId: string; toolUseId: string; toolName: string; result: string; turnId?: string; parentToolUseId?: string; isError?: boolean; timestamp?: number; toolInput?: Record<string, unknown>; toolDiffStats?: { additions: number; deletions: number }; artifact?: import('@nexgile/core/types').ArtifactToolRef }
+  | { type: 'tool_result'; sessionId: string; toolUseId: string; toolName: string; result: string; turnId?: string; parentToolUseId?: string; isError?: boolean; timestamp?: number; toolInput?: Record<string, unknown>; toolDiffStats?: { additions: number; deletions: number }; artifact?: import('@nexgile/core/types').ArtifactToolRef; underRules?: import('@nexgile/core/types').MessageUnderRules }
   | { type: 'error'; sessionId: string; error: string; timestamp?: number }
   | { type: 'typed_error'; sessionId: string; error: TypedError; timestamp?: number }
   | { type: 'complete'; sessionId: string; tokenUsage?: Session['tokenUsage']; hasUnread?: boolean; backgroundTasksAlive?: boolean }
   | { type: 'interrupted'; sessionId: string; message?: Message; queuedMessages?: string[]; /** Who wrote each of `queuedMessages`, where several people share the workspace (`Message.author.id`): it goes back into that person's box only */ queuedMessageAuthors?: Array<string | null>; /** Bubbles the Stop took back (stored and optimistic ids) */ queuedMessageIds?: string[] }
   | { type: 'status'; sessionId: string; message: string; statusType?: 'compacting' | 'waiting_for_tools' | 'model_at_work' }
   /** `goalEvent`: a `/goal` line; the session's goal may have changed */
-  | { type: 'info'; sessionId: string; message: string; statusType?: 'compaction_complete'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number; goalEvent?: boolean; budgetEnd?: BudgetEndNotice }
+  | { type: 'info'; sessionId: string; message: string; statusType?: 'compaction_complete'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number; goalEvent?: boolean; budgetEnd?: BudgetEndNotice; /** Which limit of the chat ended the turn */ limit?: 'cost' | 'steps' }
   | { type: 'title_generated'; sessionId: string; title: string }
   /** A guess at the person's next message, shown grey in the empty message box while `messageId` (the reply it follows) is still the chat's last reply */
   | { type: 'prompt_suggestion'; sessionId: string; suggestion: string; messageId: string }
@@ -1522,6 +1522,8 @@ export interface CreateProjectScheduleInput {
   timezone?: string
   /** Once (PRJ-06): the one time the task runs (ISO 8601); it is turned off afterwards */
   runAt?: string
+  /** AUT-2: the task has no times of its own (`cron` is empty): only its address, a trigger, a GitHub event or **Run now** starts it */
+  noTimes?: boolean
   /** THR-20: each run continues the task's own thread, or starts a new thread (the default) */
   runMode?: 'inside_thread' | 'new_thread'
   /** THR-20: a GitHub event that also starts a run; null removes it on an edit, absent keeps it */
@@ -1753,6 +1755,8 @@ export interface BrowserInstanceInfo {
   stepsRevision?: number
   /** How many steps the step rail lists (BRW-05). */
   stepCount?: number
+  /** Changes by hand on the page (SHW-5): the number of their list, which goes up with each change of it, and how many there are. */
+  pageEdits?: { rev: number; count: number }
   /** The page's open dialog, file chooser or field picker, shown as a card (BRW-11). */
   pageCard?: import('./browser-page-cards').BrowserPageCard
   /** A GIF or video recording of this browser runs (BRW-08). */

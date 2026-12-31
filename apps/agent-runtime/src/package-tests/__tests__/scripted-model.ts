@@ -3,6 +3,7 @@
  * over HTTP, so that the real client of the Runtime talks to it. Without another script it reads the letters of the package `refund`.
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { readShort } from '@nexgile/agent-spec/short-table'
 
 /** What stands in a request. */
 export interface Asked {
@@ -39,6 +40,8 @@ export interface ScriptedModelServer {
   heard: number
   /** Every request as it came, for a test that sets a list. */
   requests: string[] | null
+  /** What it answers as a model of the search, by its path: `/v1/embeddings` or `/v1/rerank`. Null: this is a question to a model that writes. */
+  ofSearch?: (path: string, body: any) => object | null
   stop(): Promise<void>
 }
 
@@ -47,8 +50,16 @@ interface Said {
   content: string | null | Array<{ text?: string }>
 }
 const textOf = ({ content }: Said): string => (typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('\n'))
-/** The JSON between the first marks that the Runtime puts around data. */
-export const dataIn = (text: string): JsonObject => JSON.parse(/<(data-\w+)[^>]*>\n([\s\S]*?)\n<\/\1>/.exec(text)![2]!) as JsonObject
+/** The data between the first marks that the Runtime puts around it: JSON, or the short form when the agent gets its lists in it. */
+export function dataIn(text: string): JsonObject {
+  const inside = /<(data-\w+)[^>]*>\n([\s\S]*?)\n<\/\1>/.exec(text)?.[2]
+  if (inside === undefined) throw new Error(`There is no data in this: ${text.slice(0, 300)}`)
+  // a list in the short form begins with the number of its entries, as in "[12]{id,total}:"
+  if (/^(?:\{|\[(?!\d+\]))/.test(inside)) return JSON.parse(inside) as JsonObject
+  const read = readShort(inside)
+  if (!read.ok) throw new Error(`This is no data: ${read.why}. ${inside.slice(0, 200)}`)
+  return read.value as JsonObject
+}
 
 const REASONS: ReadonlyArray<[RegExp, string]> = [
   [/broken/, 'broken'],
@@ -75,6 +86,8 @@ export function startScriptedModel(): ScriptedModelServer {
       const number = ++model.calls
       model.requests?.push(text)
       if (model.refuses !== null) return Response.json({ error: { message: 'Not now' } }, { status: model.refuses })
+      const ofSearch = model.ofSearch?.(new URL(request.url).pathname, JSON.parse(text))
+      if (ofSearch) return Response.json(ofSearch)
       const { model: name, messages, tools = [] } = JSON.parse(text) as { model: string; messages: Said[]; tools?: Array<{ function: { name: string } }> }
       const system = messages.filter(({ role }) => role === 'system' || role === 'developer').map(textOf).join('\n')
       const asked = messages.filter(({ role }) => role === 'user').map(textOf)

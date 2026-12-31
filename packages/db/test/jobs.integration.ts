@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
 import type { Db } from '../src/db.ts'
-import { createJobQueue, JOBS_SOON_CHANNEL, MAX_ERROR_LENGTH, scheduleKey } from '../src/jobs.ts'
+import { createJobQueue, JOBS_SOON_CHANNEL, MAX_ERROR_LENGTH, scheduleKey, type JobsRan } from '../src/jobs.ts'
 import { ORG_A, ORG_B, twoOrgFixture } from '../src/testing.ts'
 import { testDb } from './helpers.ts'
 
@@ -150,6 +150,39 @@ describe('claiming', () => {
     expect(next.map((job) => job.id)).toEqual([fifth!.id])
     // it has two now, the other organisation one
     expect((await queue.claim('w', kinds, 1, 60)).map((job) => job.id)).toEqual([otherTwo])
+    await t.admin`delete from jobs where kind in ${t.admin(kinds)}`
+  })
+
+  test('organisations take turns also with jobs that are over before the next claim: what just ran counts', async () => {
+    const queue = createJobQueue(await anotherDb())
+    const kinds = ['test.quick', 'test.mail']
+    await t.admin`delete from jobs`
+    await t.admin`
+      insert into jobs (id, org_id, kind, payload, run_at)
+      select gen_random_uuid(), ${ORG_A.id}, 'test.quick', '{}'::jsonb, now() - interval '1 hour' + n * interval '1 millisecond' from generate_series(1, 2000) n`
+    const ran = new Map<string, JobsRan>()
+    /** A look of a worker with room for four: all of them are over at once. */
+    const look = async () => {
+      const jobs = await queue.claim('w', kinds, 4, 60, [...ran.values()])
+      for (const { id, orgId, kind } of jobs) {
+        expect(await queue.complete(id, 'w')).toBe(true)
+        ran.set(`${orgId} ${kind}`, { orgId, kind, jobs: (ran.get(`${orgId} ${kind}`)?.jobs ?? 0) + 1 })
+      }
+      return jobs.map((job) => job.id)
+    }
+    for (let i = 0; i < 3; i++) expect(await look()).toHaveLength(4)
+    const other = [await queue.enqueue({ kind: 'test.quick', payload: {}, orgId: ORG_B.id }), await queue.enqueue({ kind: 'test.mail', payload: {}, orgId: ORG_B.id })]
+    const platform = await queue.enqueue({ kind: 'test.mail', payload: {} })
+    const mail = await queue.enqueue({ kind: 'test.mail', payload: {}, orgId: ORG_A.id })
+    const next = await look()
+    expect(next.toSorted()).toEqual([...other, platform, mail].toSorted())
+    // of the organisation with the thousands the kind that did not run lately comes first, after everybody else
+    expect(next.at(-1)).toBe(mail)
+    // who has places now still comes after who has none, whatever ran before
+    const [held] = await queue.claim('w', kinds, 1, 60, [...ran.values()])
+    expect(held!.orgId).toBe(ORG_A.id)
+    const late = await queue.enqueue({ kind: 'test.quick', payload: {}, orgId: ORG_B.id })
+    expect((await queue.claim('w', kinds, 1, 60, [{ orgId: ORG_B.id, kind: 'test.quick', jobs: 999 }])).map((job) => job.id)).toEqual([late])
     await t.admin`delete from jobs where kind in ${t.admin(kinds)}`
   })
 

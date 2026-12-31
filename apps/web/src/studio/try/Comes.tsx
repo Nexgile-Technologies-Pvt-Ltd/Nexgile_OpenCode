@@ -3,9 +3,12 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { isMay, isShownMoment } from '@nexgile/agent-spec/shown-before'
 import type { TryAsk } from '@nexgile/agent-spec/studio-link'
-import { formatDateTime } from '../../format'
+import { formatDateTime, formatDay } from '../../format'
 
 type Comes = NonNullable<Extract<TryAsk['about'], { kind: 'approval' }>['shows']>
+
+/** The last day of an offer has no hour, and is the same day everywhere. */
+const whenOf = (value: string): string => (value.length === 10 ? formatDay(value) : formatDateTime(value))
 
 /** So many names are read in a line. */
 const MOST_NAMES = 20
@@ -35,7 +38,7 @@ export function WhatComes({ shows: { as, parts, others, people, records, leftOut
       {whom.length > 0 && <p dir="auto" className="wrap-anywhere">{hasTexts ? t('studio.try.comes.others', { names: namesOf(t, whom) }) : namesOf(t, whom)}</p>}
       <ul className="flex list-disc flex-col gap-1 ps-5">
         {versions.map(({ version, by, isNow }) => <li key={version} dir="auto" className="wrap-anywhere">{t(isNow ? 'studio.try.comes.versionNow' : 'studio.try.comes.version', { version, by: by ?? '?' })}</li>)}
-        {rights?.rows.map(({ who, before, after }, nth) => <li key={nth} dir="auto" className="wrap-anywhere">{t(before === after ? 'studio.try.comes.rightStays' : 'studio.try.comes.right', { who, before: may(before), after: may(after) })}</li>)}
+        {rights?.rows.map(({ who, standsFor, before, after }, nth) => <li key={nth} dir="auto" className="wrap-anywhere">{t(before === after ? 'studio.try.comes.rightStays' : 'studio.try.comes.right', { who: standsFor === undefined ? who : t(`studio.try.comes.standsFor.${standsFor}`, { who }), before: may(before), after: may(after) })}</li>)}
         {rights && rights.more > 0 && <li>{t('studio.try.comes.rightsMore', { count: rights.more, changes: rights.moreChanges })}</li>}
         {people !== null && <li>{t('studio.try.comes.people', { count: people })}</li>}
         {records !== null && <li>{t('studio.try.comes.records', { count: records })}</li>}
@@ -43,7 +46,7 @@ export function WhatComes({ shows: { as, parts, others, people, records, leftOut
           const names = leftOut.filter((one) => one.why === why).map(({ name }) => name)
           return <li key={why} dir="auto" className="wrap-anywhere" data-left-out={why}>{t(`studio.try.comes.leftOut.${why}`, { count: names.length, names: namesOf(t, names) })}</li>
         })}
-        {facts.map(({ kind, value }, nth) => <li key={nth} dir="auto" className="wrap-anywhere">{t(`studio.try.comes.fact.${kind}`, { value: isShownMoment(kind, value) ? formatDateTime(value) : value })}</li>)}
+        {facts.map(({ kind, value }, nth) => <li key={nth} dir="auto" className="wrap-anywhere">{t(`studio.try.comes.fact.${kind}`, { value: isShownMoment(kind, value) ? whenOf(value) : value })}</li>)}
       </ul>
     </div>
   )

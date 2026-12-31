@@ -74,6 +74,41 @@ describe('## Environment', () => {
     expect(environmentPromptSection(facts(linux))).not.toContain('cloud workspace')
   })
 
+  describe('the machine of a cloud workspace (MCH-5, MCH-6)', () => {
+    const on = (cloudMachine?: EnvironmentFacts['cloudMachine']) => environmentPromptSection(facts({ platform: 'linux', release: '6.8.0', sandboxEnabled: true, cloudHosts: ['github.com'], ...(cloudMachine ? { cloudMachine } : {}) }))
+    const POSTGRES = { name: 'PostgreSQL 16', kind: 'postgres', port: 5433, variables: ['DATABASE_URL', 'PGHOST'] } as const
+    const REDIS = { name: 'Redis 7', kind: 'redis', port: 6379, variables: ['REDIS_URL'] } as const
+
+    it('without any of it says what it always said', () => {
+      expect(on({ docker: false, packages: false, databases: null })).toBe(on())
+      expect(on()).toContain('Not installed: Docker, Java')
+      expect(on()).not.toContain('Databases beside')
+    })
+    // The section told an agent that there is neither, in a workspace that had both
+    it('with Docker and packages says so, and nothing that they are missing', () => {
+      const section = on({ docker: true, packages: true, databases: null })
+      expect(section).toContain('`sudo apt-get install <package>` adds Debian packages')
+      expect(section).toContain('and Docker with Compose and Buildx. Not installed: Java')
+      expect(section).toContain('Testcontainers need nothing set')
+      expect(section).not.toContain('no `sudo`')
+      expect(section).not.toContain('Without Docker')
+    })
+    it('with databases: which run, how a command reaches them, whose they are, and how one is emptied', () => {
+      const section = on({ docker: false, packages: false, databases: [POSTGRES, REDIS] })
+      expect(section).toContain('PostgreSQL 16 at `127.0.0.1:5433` (`DATABASE_URL`, `PGHOST`); Redis 7 at `127.0.0.1:6379` (`REDIS_URL`)')
+      expect(section).toContain('`psql`, `redis-cli` connect without any')
+      expect(section).toContain('Each thread has a database of its own')
+      expect(section).toContain('PostgreSQL 16 `dropdb --force "$PGDATABASE" && createdb "$PGDATABASE"`, Redis 7 `redis-cli FLUSHALL`')
+      expect(section).toContain('with the databases named above, or with one that starts as a normal program')
+      expect(section).not.toContain('MYSQL_DATABASE')
+    })
+    it('when none is on, says who turns one on', () => {
+      const section = on({ docker: false, packages: false, databases: [] })
+      expect(section).toContain('"Databases beside the workspace"')
+      expect(section).not.toContain('Each thread has a database')
+    })
+  })
+
   it('says how much memory all chats of a cloud workspace share, and what a killed command means (#1111)', () => {
     const cloud = { platform: 'linux' as const, release: '6.8.0', sandboxEnabled: true, cloudHosts: ['github.com'] }
     const section = environmentPromptSection(facts({ ...cloud, cloudMemoryMb: 4096 }))

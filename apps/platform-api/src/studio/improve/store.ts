@@ -29,6 +29,8 @@ export interface DecisionBody {
   missing: Missing | null
   /** Why the person said no. */
   reason: string | null
+  /** How the branch was called into which it was taken over. Left out: into the project itself. */
+  branch?: string
 }
 
 interface OfOrder {
@@ -153,9 +155,13 @@ export async function insertChange(tx: OrgTx, projectId: string, { id, area, gro
     values (${tx.orgId}, ${id}, ${projectId}, ${area}, ${groupId}, ${isOwn}, ${ways}, ${usd}::numeric, ${about}, ${watchId}, false)`
 }
 
+/** What a person said (`d`) of a change `w`, while it counts: what went into a branch that is gone does not (`isLost`). */
+export const isSaidOf = (tx: OrgTx) => tx.fragment`d.org_id = w.org_id and d.improvement_id = w.id
+    and (d.branch_id is null or d.arrived_version is not null or exists (select 1 from studio_projects taker where taker.org_id = d.org_id and taker.id = d.branch_id and taker.deleted_at is null))`
+
 const changesWith = (tx: OrgTx) => tx.fragment`
   ${ofOrder(tx)}, w.ways::int as ways, w.is_own as "isOwn", w.watch_id is not null as "isByItself", w.ended, w.verdict, w.about_encrypted as about, d.decision
-  from studio_improvements w ${itsOrder(tx)} left join studio_improve_decisions d on d.org_id = w.org_id and d.improvement_id = w.id`
+  from studio_improvements w ${itsOrder(tx)} left join studio_improve_decisions d on ${isSaidOf(tx)}`
 
 /** The newest of each group, the newest first. */
 export function newestChanges(tx: OrgTx, projectId: string): Promise<ChangeRow[]> {
@@ -202,13 +208,24 @@ export interface DecisionRow {
   groupId: string
   decision: 'taken' | 'refused'
   version: number | null
+  /** The branch in which it became that version, and whether it is there. Null: in the project itself. */
+  branchId: string | null
+  isBranchThere: boolean
+  /** The version of the project that has it since that branch was brought in. */
+  arrivedIn: number | null
   body: Uint8Array
   by: string | null
   byName: string | null
   at: Date
 }
+/** The branch went before it was brought in: nobody has the change, so it can be decided again. */
+export const isLost = ({ branchId, isBranchThere, arrivedIn }: Pick<DecisionRow, 'branchId' | 'isBranchThere' | 'arrivedIn'>): boolean => branchId !== null && !isBranchThere && arrivedIn === null
+/** The project itself has what somebody took over: at once, or since the branch came in that had it first. */
+export const isHere = ({ version, branchId, arrivedIn }: Pick<DecisionRow, 'version' | 'branchId' | 'arrivedIn'>): boolean => version !== null && (branchId === null || arrivedIn !== null)
 const decisionsWith = (tx: OrgTx) => tx.fragment`
-  d.id, d.improvement_id as "changeId", d.group_id as "groupId", d.decision, d.version, d.body_encrypted as body, d.decided_by as by, u.display_name as "byName", d.decided_at as at
+  d.id, d.improvement_id as "changeId", d.group_id as "groupId", d.decision, d.version, d.branch_id as "branchId", d.arrived_version as "arrivedIn",
+  exists (select 1 from studio_projects b where b.org_id = d.org_id and b.id = d.branch_id and b.deleted_at is null) as "isBranchThere",
+  d.body_encrypted as body, d.decided_by as by, u.display_name as "byName", d.decided_at as at
   from studio_improve_decisions d left join users u on u.id = d.decided_by`
 
 /** The newest first. `area`: only what came of the work of this area. */
@@ -222,14 +239,28 @@ export async function decisionOf(tx: OrgTx, projectId: string, changeId: string)
   return row ?? null
 }
 
-export type NewDecision = Pick<DecisionRow, 'id' | 'changeId' | 'groupId' | 'decision' | 'version' | 'body' | 'at'> & { area: string; by: string }
-export async function insertDecision(tx: OrgTx, projectId: string, { id, changeId, area, groupId, decision, version, body, by, at }: NewDecision): Promise<void> {
+export type NewDecision = Pick<DecisionRow, 'id' | 'changeId' | 'groupId' | 'decision' | 'version' | 'branchId' | 'body' | 'at'> & { area: string; by: string }
+export async function insertDecision(tx: OrgTx, projectId: string, { id, changeId, area, groupId, decision, version, branchId, body, by, at }: NewDecision): Promise<void> {
   await tx.named('studio.improve.decide')`
-    insert into studio_improve_decisions (org_id, id, project_id, improvement_id, area, group_id, decision, version, body_encrypted, decided_by, decided_at)
-    values (${tx.orgId}, ${id}, ${projectId}, ${changeId}, ${area}, ${groupId}, ${decision}, ${version}, ${body}, ${by}, ${at})`
+    insert into studio_improve_decisions (org_id, id, project_id, improvement_id, area, group_id, decision, version, branch_id, body_encrypted, decided_by, decided_at)
+    values (${tx.orgId}, ${id}, ${projectId}, ${changeId}, ${area}, ${groupId}, ${decision}, ${version}, ${branchId}, ${body}, ${by}, ${at})`
   await tx.named('studio.improve.oldest')`
     delete from studio_improve_decisions where org_id = ${tx.orgId} and id = any(array(
       select id from studio_improve_decisions where org_id = ${tx.orgId} and project_id = ${projectId} order by decided_at desc, id desc offset ${L.decided}))`
+}
+
+/** Those of this project that went into another branch and are not here yet, held until the end of the transaction. */
+export function waitingInBranches(tx: OrgTx, projectId: string): Promise<Array<{ id: string; changeId: string; runtimeId: string | null; area: string; groupId: string; branchId: string; version: number }>> {
+  return tx.named('studio.improve.waiting_in_branches')<{ id: string; changeId: string; runtimeId: string | null; area: string; groupId: string; branchId: string; version: number }>`
+    select d.id, d.improvement_id as "changeId", (select o.runtime_id from studio_runtime_orders o where o.org_id = d.org_id and o.id = d.improvement_id) as "runtimeId", d.area, d.group_id as "groupId", d.branch_id as "branchId", d.version
+    from studio_improve_decisions d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.branch_id is not null and d.arrived_version is null order by d.id for update of d`
+}
+export async function putArrived(tx: OrgTx, id: string, version: number, at: Date): Promise<void> {
+  await tx.named('studio.improve.arrived')`update studio_improve_decisions set arrived_version = ${version}, arrived_at = ${at} where org_id = ${tx.orgId} and id = ${id}`
+}
+/** One whose branch is gone counts for nothing any more. */
+export async function forgetDecision(tx: OrgTx, id: string): Promise<void> {
+  await tx.named('studio.improve.forget')`delete from studio_improve_decisions where org_id = ${tx.orgId} and id = ${id}`
 }
 
 /** What it said, or null when the project has no such decision. Only a refusal goes. */

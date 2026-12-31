@@ -248,6 +248,8 @@ describe('what does not go', () => {
         documents as (insert into spec_documents select (jsonb_populate_record(d, jsonb_build_object('id', m.document, 'title', m.name, 'name', m.document))).* from many m, spec_documents d where d.id = ${one.documentId}),
         files as (insert into knowledge_files select (jsonb_populate_record(f, jsonb_build_object('id', m.file, 'document_id', m.document, 'name', m.name))).* from many m, knowledge_files f where f.id = ${one.file.id})
       insert into knowledge_versions select (jsonb_populate_record(v, jsonb_build_object('file_id', m.file, 'object_id', null, 'original_ref', m.name))).* from many m, knowledge_versions v where v.file_id = ${one.file.id}`
+    // PostgreSQL counts tables by itself about once a minute. Until then it takes them for as small as they were, and a question reads 5,000 rows for each of 5,000
+    await sql`analyze knowledge_files, knowledge_versions, spec_documents`
     const asked = async () => {
       const res = await t.call('pia', 'GET', t.of(shop, '/archive.zip?knowledge=true'))
       expect(res.text).toContain('leave out Knowledge')

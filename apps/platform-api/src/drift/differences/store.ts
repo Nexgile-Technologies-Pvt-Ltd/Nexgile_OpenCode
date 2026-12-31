@@ -11,7 +11,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { DECIDED_DIFFERENCE_STATES, DIFFERENCE_LIMITS, type Difference, type DifferenceAskedTooWhy, type DifferenceAskedWhy, type DifferenceFinder, type DifferencePlaceKind, type DifferenceReopener, type DifferenceState, type ListDifferencesQuery } from '@nexgile/platform-client'
-import type { DifferencePlaceKey } from '@nexgile/spec-model/differences'
+import { codeIdentity, type DifferencePlaceKey } from '@nexgile/spec-model/differences'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
@@ -204,7 +204,8 @@ export const keyOf = (p: Omit<PlaceRow, 'differenceId' | 'position'>): Differenc
   anchor: p.anchor,
   repositoryId: p.repositoryId,
   path: p.path,
-  code: { names: p.names, shapes: p.shapes },
+  // what was kept before a way to give a name was known has none yet
+  code: { names: p.kind === 'code' && p.names.length === 0 && p.says ? codeIdentity(p.says, { value: p.value }).names : p.names, shapes: p.shapes },
   value: p.value,
 })
 

@@ -154,6 +154,7 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.modelChoice.ask', 'studio.modelChoice.get', 'studio.modelChoice.hints', 'studio.modelChoice.take', 'studio.modelChoice.try',
   'studio.pipeline.check', 'studio.pipeline.send',
   'studio.projects.create',
+  'studio.promotions.answer', 'studio.promotions.bring', 'studio.promotions.compare', 'studio.promotions.files', 'studio.promotions.get', 'studio.promotions.look', 'studio.promotions.renew', 'studio.promotions.undo',
   'studio.readySkills.newerIn', 'studio.readySkills.readers', 'studio.readySkills.takeInto', 'studio.readySkills.takeNewerIn', 'studio.readySkills.try',
   'studio.registry.agent', 'studio.registry.csv', 'studio.registry.fields', 'studio.registry.list', 'studio.registry.lookValuesFile', 'studio.registry.offerValues', 'studio.registry.takeValuesFile',
   'studio.releases.addReport', 'studio.releases.allow', 'studio.releases.approve', 'studio.releases.ask', 'studio.releases.get', 'studio.releases.page', 'studio.releases.runTests',
@@ -168,6 +169,7 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.texts.take',
   'studio.trial.release', 'studio.trial.send',
   'studio.versions.compare', 'studio.versions.download', 'studio.versions.restore', 'studio.versions.save',
+  'studio.ways.addValue', 'studio.ways.putValue', 'studio.ways.settings', 'studio.ways.values',
   'studio.toolTexts.calls', 'studio.toolTexts.estimate', 'studio.toolTexts.get', 'studio.toolTexts.start', 'studio.toolTexts.take', 'studio.toolTexts.work',
 ])
 

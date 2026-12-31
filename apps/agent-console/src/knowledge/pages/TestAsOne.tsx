@@ -17,17 +17,22 @@ import { visible } from '../../ui/outside.ts'
 import { Page, Waiting } from '../../ui/Page.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { type AsOne, asOneIn, asOnePath, basePath, basesPath } from '../address.ts'
+import { type Age, ageOf, agesToMeasure, isSameAge, type WrittenAge, wrongAge } from '../age.ts'
 import { asOfRun, LONGEST_QUESTION, type OfRun, type SearchAs } from '../testing.ts'
-import { type BaseInGroups, groupFrom, groupName, groupOf, type Groups, type SearchedAsOne, wordOf } from '../together.ts'
+import { type BaseInGroups, groupFrom, groupName, groupOf, type Groups, inQuery, type SearchedAsOne, wordOf } from '../together.ts'
 import { BackToBases } from './BackToBases.tsx'
 import { HowChosen } from './HowChosen.tsx'
 import { Refused } from './Refused.tsx'
 import { RightBase } from './RightBase.tsx'
 import { SearchAsField } from './SearchAs.tsx'
+import { useMoved } from './use-moved.ts'
 
 const CHOSEN = { path: 'knowledge-bases/as-one-chosen', load: async () => (await withLateTexts(import('./ChosenBases.tsx'), 'bases', 'bases.test', 'bases.together')).ChosenBases }
-const FOUND = { path: 'knowledge-bases/as-one-found', load: async () => (await withLateTexts(import('./FoundAsOne.tsx'), 'bases', 'bases.test', 'bases.together', 'documents', 'inbox.problem', 'inside', 'sending')).FoundAsOne }
+const FOUND = { path: 'knowledge-bases/as-one-found', load: async () => (await withLateTexts(import('./FoundAsOne.tsx'), 'bases', 'bases.age', 'bases.test', 'bases.together', 'documents', 'inbox.problem', 'inside', 'sending')).FoundAsOne }
 const FROM_RUN = { path: 'knowledge-bases/as-one-from-run', load: async () => (await withLateTexts(import('./FromRun.tsx'), 'bases', 'bases.test', 'inside', 'sending')).FromRun }
+
+const AGE = { path: 'knowledge-bases/as-one-age', load: async () => (await withLateTexts(import('./AgeOfGroup.tsx'), 'bases', 'bases.age', 'inside', 'sending')).AgeOfGroup }
+const AGAINST = { path: 'knowledge-bases/as-one-against', load: async () => (await withLateTexts(import('./AgainstKnown.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.measured', 'bases.test', 'bases.together')).AgainstKnown }
 
 export interface OfGroup {
   area: AreaOfMe
@@ -112,20 +117,26 @@ function SearchIn({ area, known, group }: { area: string; known: Groups; group: 
 export interface SentAsOne {
   question: string
   as: SearchAs
+  /** For all bases. Undefined: each counts it as its settings say. */
+  age: Age | null | undefined
   /** The run whose search it is, with what it had then. Null: somebody asks themselves. */
-  run: Pick<OfRun, 'by' | 'limit' | 'where' | 'isForDecision'> & { versions: Record<string, number> } | null
+  run: Pick<OfRun, 'by' | 'limit' | 'age' | 'where' | 'isForDecision'> & { versions: Record<string, number> } | null
 }
 interface State {
   sent: SentAsOne
   /** Of the question before, until the new one is there. */
   answer: { of: SentAsOne; found: SearchedAsOne } | null
   isBusy: boolean
+  /** Somebody moves the slider: what is there stays until the new order comes. */
+  isQuiet?: boolean
   /** `lost`: no answer came. */
   failure: ApiError | 'lost' | null
 }
 interface Remembered {
   question: string
   as: SearchAs
+  /** What the slider says. Null: nobody has moved it. */
+  written: WrittenAge | null
   state: State | null
 }
 /** What somebody has asked, for as long as the Console is open: whoever looks at a document comes back to what they have found. It is never written into the browser. */
@@ -148,7 +159,11 @@ function Tester({ known, ...of }: OfGroup & { known: Groups }) {
   const [question, setQuestion] = useState(before?.question ?? '')
   const [as, setAs] = useState<SearchAs>(before?.as ?? (may.search || !may.set ? 'me' : 'nobody'))
   const [state, setState] = useState<State | null>(before?.state && (before.state.answer || before.state.failure) ? { ...before.state, isBusy: false } : null)
-  useEffect(() => void rememberedBy(client).set(place, { question, as, state }), [client, place, question, as, state])
+  const [written, setWritten] = useState<WrittenAge | null>(before?.written ?? null)
+  useEffect(() => void rememberedBy(client).set(place, { question, as, written, state }), [client, place, question, as, written, state])
+  const ages = useAnswer('knowledge_groups.days', { params: { area: area.id }, query: inQuery(group) })
+  const isWrongAge = written !== null && wrongAge(written) !== undefined
+  const age = written === null || isWrongAge ? undefined : ageOf(written)
   const [isMissing, setMissing] = useState(false)
   const [marks, setMarks] = useState(0)
   const field = useRef<HTMLInputElement>(null)
@@ -156,11 +171,11 @@ function Tester({ known, ...of }: OfGroup & { known: Groups }) {
 
   const last = useRef<AbortController | null>(null)
   useEffect(() => () => last.current?.abort(), [])
-  const ask = async (sent: SentAsOne): Promise<void> => {
+  const ask = async (sent: SentAsOne, isQuiet = false): Promise<void> => {
     last.current?.abort()
     const own = new AbortController()
     last.current = own
-    setState((now) => ({ sent, answer: now?.answer ?? null, isBusy: true, failure: null }))
+    setState((now) => ({ sent, answer: now?.answer ?? null, isBusy: true, isQuiet, failure: null }))
     const settle = (next: Partial<State>): void => {
       if (last.current === own && !own.signal.aborted) setState((now) => ({ sent, answer: now?.answer ?? null, failure: null, ...next, isBusy: false }))
     }
@@ -171,8 +186,8 @@ function Tester({ known, ...of }: OfGroup & { known: Groups }) {
         {
           params: { area: area.id },
           body: {
-            in: 'label' in group ? group : { bases: [...group.bases] }, question: sent.question, ...(sent.as !== 'me' && { as: sent.as }),
-            ...(from && { isForDecision: from.isForDecision, versions: from.versions, ...(from.by !== null && { by: from.by }), ...(from.limit !== null && { limit: from.limit }), ...(from.where.length > 0 && { where: from.where }) }),
+            in: 'label' in group ? group : { bases: [...group.bases] }, question: sent.question, ...(sent.age !== undefined && { age: sent.age }), ...(sent.as !== 'me' && { as: sent.as }),
+            ...(from && { isForDecision: from.isForDecision, versions: from.versions, ...(from.by !== null && { by: from.by }), ...(from.limit !== null && { limit: from.limit }), ...(from.age !== null && { ageAsRead: from.age }), ...(from.where.length > 0 && { where: from.where }) }),
           },
         },
         { signal: own.signal, timeoutMs: 60_000 },
@@ -188,10 +203,13 @@ function Tester({ known, ...of }: OfGroup & { known: Groups }) {
     setMissing(asked === '')
     if (asked === '') return field.current?.focus()
     if (run !== null) address.go(asOnePath(area.id, group), { replace: true })
-    void ask({ question: asked, as, run: null })
+    void ask({ question: asked, as, age, run: null })
   }
 
   const answer = state?.answer ?? null
+  const shown = state?.isBusy === false && run === null ? answer : null
+  const isMoved = shown !== null && !isWrongAge && JSON.stringify(shown.of.as) === JSON.stringify(as) && (shown.of.age === undefined || age === undefined ? shown.of.age !== age : !isSameAge(shown.of.age, age))
+  useMoved(isMoved ? JSON.stringify(age ?? 'as it is') : null, () => void ask({ question: shown!.of.question, as, age, run: null }, true))
   const isStale = answer !== null && state?.isBusy === false && run === null && JSON.stringify(answer.of.as) !== JSON.stringify(as)
   useHeard(() => (answer ? (answer.found.parts.length === 0 ? t('bases.test.nothing') : t('bases.test.heard', { count: answer.found.parts.length })) : null), { when: answer, isAnswer: true })
   const owned = bases.find(({ maySet }) => maySet)
@@ -214,7 +232,7 @@ function Tester({ known, ...of }: OfGroup & { known: Groups }) {
             {t('bases.test.question.missing')}
           </p>
         )}
-        {answer && !state?.isBusy && <OpenPage page={CHOSEN} area={area.id} bases={bases} found={answer.found} />}
+        {answer && (!state?.isBusy || state.isQuiet) && <OpenPage page={CHOSEN} area={area.id} bases={bases} found={answer.found} />}
       </form>
       {run !== null && read !== null && (
         <OpenPage
@@ -231,17 +249,17 @@ function Tester({ known, ...of }: OfGroup & { known: Groups }) {
             const { as: whom } = asOfRun(asked, me, may.set)
             setQuestion(asked.question)
             setAs(whom)
-            void ask({ question: asked.question, as: whom, run: { ...asked, versions: asked.group?.versions ?? {} } })
+            void ask({ question: asked.question, as: whom, age: undefined, run: { ...asked, versions: asked.group?.versions ?? {} } })
           }}
           onToday={() => {
             address.go(asOnePath(area.id, group), { replace: true, isByPerson: true })
-            void ask({ question: question.trim(), as, run: null })
+            void ask({ question: question.trim(), as, age, run: null })
           }}
         />
       )}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
         <div className="min-w-0 space-y-4">
-          {state?.isBusy && <Waiting label={t('bases.test.searches')} />}
+          {state?.isBusy && !state.isQuiet && <Waiting label={t('bases.test.searches')} />}
           {state?.failure && (
             <div role="alert">
               {state.failure === 'lost' ? <Notice kind="bad">{t('bases.test.lost')}</Notice> : <Refused failure={{ error: state.failure, isHeard: true }} />}
@@ -253,10 +271,10 @@ function Tester({ known, ...of }: OfGroup & { known: Groups }) {
           {isStale && (
             <div className="flex flex-wrap items-center gap-3">
               <p className="min-w-0 text-label font-medium">{t('bases.together.stale')}</p>
-              <Button onClick={() => void ask({ question: answer.of.question, as, run: null })}>{t('bases.test.stale.go')}</Button>
+              <Button onClick={() => void ask({ question: answer.of.question, as, age, run: null })}>{t('bases.test.stale.go')}</Button>
             </div>
           )}
-          {answer && !state?.isBusy && (
+          {answer && (!state?.isBusy || state.isQuiet) && (
             <OpenPage
               page={FOUND}
               {...of}
@@ -276,7 +294,9 @@ function Tester({ known, ...of }: OfGroup & { known: Groups }) {
           )}
         </div>
         <aside aria-label={t('bases.together.choice')} className="min-w-0 space-y-4">
-          <RightBase {...of} marks={marks} />
+          {bases.length > 0 && <OpenPage page={AGE} area={area.id} bases={bases} known={ages} written={written} onChange={setWritten} />}
+          {bases.length > 0 && ages.data && <OpenPage page={AGAINST} area={area} group={group} bases={ages.data.bases} age={age} />}
+          <RightBase {...of} marks={marks} ages={agesToMeasure(age, ages.data?.bases ?? [])} />
           <HowChosen area={area} timeZone={timeZone} />
         </aside>
       </div>

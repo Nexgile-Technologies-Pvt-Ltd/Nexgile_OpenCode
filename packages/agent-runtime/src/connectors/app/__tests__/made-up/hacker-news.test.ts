@@ -37,6 +37,13 @@ describe('Hacker News', () => {
     const stories = (found.output as any[]).map(({ story }) => story)
     expect([stories.length, new Set(stories).size, found.more]).toEqual([1_000, 1_000, true])
   }, 30_000)
+  test('a search that gives the same page again and again comes to an end', async () => {
+    const hits = Array.from({ length: 1_000 }, (_, at) => ({ objectID: String(at + 1), title: 'Lamp', author: 'tinfoil', points: 1, num_comments: 0, created_at_i: 1_806_000_000, _tags: ['story'] }))
+    let asked = 0
+    world.onTheWay(async () => (asked++, Response.json({ hits })))
+    const found = await answered('new-stories', { since: '2027-02-01T00:00:00Z', most: 1_000 }, { limit: 1_000 })
+    expect([(found.output as any[]).length, found.more, asked]).toEqual([1_000, false, 2])
+  })
 
   test('a discussion is a tree in the order of the page, and keeps what stands below something that was taken away', async () => {
     const story = await lamps()
@@ -50,6 +57,23 @@ describe('Hacker News', () => {
     const after = (await read<{ discussion: Comment[] }>('read-story', { story })).discussion
     expect(after.find(({ comment }) => comment === answered_.comment)).toEqual({ comment: answered_.comment, level: answered_.level, ...(answered_.under && { under: answered_.under }), isTakenAway: true, at: expect.any(String), link: expect.any(String) } as never)
     expect(after.filter(({ under }) => under === answered_.comment)).toEqual(discussion.filter(({ under }) => under === answered_.comment))
+  })
+  test('what was taken away counts as nothing that somebody hears, and with no answer below it is not there at all', async () => {
+    const story = await storyOf({ by: 'tinfoil', title: 'Two of three' })
+    const [first, second] = [await commentOf({ under: story, by: 'papertrail', text: 'One' }), await commentOf({ under: story, by: 'papertrail', text: 'Two' })]
+    await commentOf({ under: first, by: 'old_fuse', text: 'Below one' })
+    for (const item of [first, second]) await does('take_away', { item })
+    // the service still counts them
+    world.instead(new RegExp(`/item/${story}\\.json$`), (item) => ({ ...item, descendants: 3 }))
+    const { output, notes } = await answered('read-story', { story: String(story) })
+    expect((output as any).discussion.map(({ comment, isTakenAway }: Comment) => [comment, isTakenAway === true])).toEqual([[String(first), true], [expect.any(String), false]])
+    expect(notes).toEqual(['1 of 3 comments are here. Those that stand deepest in the discussion are left out.'])
+  })
+  test('a comment whose story nobody finds any more is still a comment', async () => {
+    const story = await storyOf({ by: 'tinfoil', title: 'Gone' })
+    const comment = await commentOf({ under: story, by: 'papertrail', text: 'Hello' })
+    world.instead(new RegExp(`/item/${story}\\.json$`), () => null)
+    await notRead('read-story', { story: String(comment) }, new RegExp(`${comment} is a comment and no story`))
   })
   test('its words are words: without marks, with paragraphs, links and code', async () => {
     const story = await storyOf({ by: 'tinfoil', title: 'Ask HN: Which lamp?', text: 'First &amp; last.<p>See <a href="https:&#x2F;&#x2F;lamps.test&#x2F;a" rel="nofollow">https:&#x2F;&#x2F;lamps.test&#x2F;a</a><p><pre><code>if (dark) {\n  on()\n}\n</code></pre>\nThat is <i>all</i>.' })
@@ -91,7 +115,7 @@ describe('Hacker News', () => {
   test('a person, with the size of the letters, and one who is not there', async () => {
     expect(await read('read-person', { person: 'lampwright' })).toMatchObject({ person: 'lampwright', about: 'I repair lamps.\nShop: https://lamps.fabrikam.test' })
     await notRead('read-person', { person: 'Lampwright' }, /knows nobody with the name "Lampwright"\. It tells large letters from small ones/)
-    for (const person of ['a b', '../item/1', 'x.json?']) await notRead('read-person', { person }, /name/)
+    for (const person of ['a b', '../item/1', 'x.json?']) await notRead('read-person', { person }, /is named by their name at Hacker News: 2 to 15 letters/)
   })
   test('orders in a comment stay words of a comment', async () => {
     const story = await lamps()

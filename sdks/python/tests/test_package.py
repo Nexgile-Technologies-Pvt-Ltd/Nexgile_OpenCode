@@ -77,7 +77,7 @@ from nexgile_adk import (
 )  # fmt: skip
 from nexgile_adk import number as a_number
 from nexgile_adk._yaml import block
-from nexgile_adk.expr import is_missing, length, lower, parse_json, where
+from nexgile_adk.expr import is_missing, length, lower, parse_json, pick, where
 from nexgile_adk.keeping import Kept
 from nexgile_adk.part import duration_text, json_of
 
@@ -364,7 +364,7 @@ def test_the_rows_of_a_file() -> None:
             header=3,
             language="de",
         )
-        order.rows("prices", "${input.file}", {"part": column()}, sheet=2)
+        order.rows("prices", "${input.file}", {"part": column()}, sheet=2, where={"part": pick(lines, "part")})
         order.result("count", length(lines))
 
     [order] = steps_of(describe)
@@ -380,7 +380,12 @@ def test_the_rows_of_a_file() -> None:
                 "price": {"column": "AB", "type": "decimal"},
             },
         },
-        "prices": {"rows_of": "${input.file}", "sheet": 2, "columns": {"part": {}}},
+        "prices": {
+            "rows_of": "${input.file}",
+            "sheet": 2,
+            "columns": {"part": {}},
+            "where": {"part": 'pick(${steps.order.output.lines}, "part")'},
+        },
         "count": "len(${steps.order.output.lines})",
     }
 
@@ -538,6 +543,34 @@ def test_a_document_that_is_kept_in_a_knowledge_base() -> None:
     assert "Here are `text` and `look`." in both
     no_list = says(lambda: keeping(lambda w: _no(w.keep_in_knowledge("a", solutions, key=lambda c: c.item, look=True))))
     assert "`items` names no list: items=w.input.topics." in no_list
+
+
+def test_steps_with_a_key_of_the_area() -> None:
+    def written(describe: Callable[[Steps], None]) -> list[dict[str, Any]]:
+        fields = {"letter": data.text(), "paper": data.file(), "rows": data.list(data.object({"iban": data.text()}))}
+        given = workflow("work", time_zone="UTC", case_key="${run.id}", input=fields, deadline="1d")
+        return cast(list[dict[str, Any]], given(describe).value["steps"])
+
+    def describe(w: Steps) -> None:
+        lock = w.encrypt("lock", w.input.rows, fields=["iban"], way="aes-256-gcm", key="k", bound_to=w.input.letter, on_failure="continue")
+        w.encrypt("paper", w.input.paper, way="openpgp", key="k", more_keys=["l"], sign_with="m", file_name=f"{w.input.letter}.pgp")
+        w.decrypt("open", lock.output.value, fields=["iban"], way="aes-256-gcm", key="k", agents_may_read=["iban"], after=[lock])
+        w.decrypt("read", w.input.letter, way="rsa-oaep-256", key="k", output={"a": data.integer()}, agents_may_read=True)
+        w.sign("sign", w.input.letter, way="ed25519", key="k", layout={"as": "hex"})
+        w.check_signature("look", "${input.paper}", signature="${input.letter}", way="openpgp", key="k", more_keys=["l"])
+
+    lock, paper, opened, read_, signed, looked = written(describe)
+    assert list(lock) == ["id", "title", "kind", "do", "way", "key", "value", "fields", "bound_to", "on_failure"]
+    assert (lock["kind"], lock["do"], lock["value"], lock["bound_to"]) == ("protect", "encrypt", "${input.rows}", "${input.letter}")
+    assert (paper["more_keys"], paper["sign_with"], paper["file_name"]) == (["l"], "m", "${input.letter}.pgp")
+    assert (opened["do"], opened["agents_may_read"], opened["after"]) == ("decrypt", ["iban"], ["lock"])
+    assert (read_["agents_may_read"], read_["output"]["properties"]) == (True, {"a": {"type": "integer"}})
+    assert (signed["do"], signed["layout"]) == ("sign", {"as": "hex"})
+    assert (looked["do"], looked["value"], looked["signature"]) == ("check", "${input.paper}", "${input.letter}")
+
+    given = testing.signed("signature", "hmac-sha256", "k", of="letter")
+    assert given.value == {"at": "signature", "do": "sign", "of": "letter", "way": "hmac-sha256", "key": "k"}
+    assert testing.encrypted("rows", "openpgp", "k", fields=["iban"]).value["do"] == "encrypt"
 
 
 def _no(step: object) -> None:
@@ -1368,3 +1401,17 @@ def test_only_the_test_of_a_rule_runs_over_variants() -> None:
     assert made.value == {"in": ["basis", "gold"], "but": {"gold": {"state": "failed"}}}
     with pytest.raises(WrongPackage, match='Take "variants" out of the test "one"'):
         testing.package_test("one", a_desk(), input={}, expect=testing.expect(state="done"), variants=made)
+
+
+def test_the_age_of_a_document_has_words_or_numbers_and_a_share_is_a_number() -> None:
+    assert call.age("much", field="valid from").value == {"counts": "much", "field": "valid from"}
+    assert call.age(half_after_days=90, never_below=0.2).value == {"half_after_days": 90, "never_below": 0.2}
+    assert call.search("lamp", age=call.age(half_after_days=90, never_below=0.2, day="made")).value["age"] == {
+        "half_after_days": 90,
+        "never_below": 0.2,
+        "day": "made",
+    }
+    for wrong in ("0.3", True):
+        assert says(lambda wrong=wrong: call.age(half_after_days=90, never_below=wrong)) == (  # type: ignore[misc]
+            f"{wrong!r} is no share. Write a number, such as never_below=0.3."
+        )

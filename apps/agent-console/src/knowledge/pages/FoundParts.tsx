@@ -9,8 +9,10 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
-import { changedDayIn, dateIn } from '../../ui/time.ts'
+import { changedDayIn, dateIn, dayIn } from '../../ui/time.ts'
+import { useMoves } from '../../ui/use-moves.ts'
 import { documentPath } from '../address.ts'
+import { sumTexts, weightText } from '../age.ts'
 import { nameOfIndex } from '../name-of-index.ts'
 import { type Answered, BY_TONES, countBy, type Found, isInOwnOrder, lacksOf, msText, scoreText, type Sent, whyText } from '../testing.ts'
 import { type OneBase, quotedList, standsOutside } from '../words.ts'
@@ -35,7 +37,7 @@ export function FoundParts(props: FoundProps) {
   const lacks = lacksOf(found)
   const { id: ofBase, inUse, timeZone } = base
   const list = (of: readonly Found[], from: number) => (
-    <ol className="space-y-3">
+    <PartList>
       {of.map((part, at) => (
         <PartCard
           key={keyOf(part)}
@@ -51,7 +53,7 @@ export function FoundParts(props: FoundProps) {
           }}
         />
       ))}
-    </ol>
+    </PartList>
   )
   if (found.version === 0 && outside === null && !mayNot) return <Notice>{t('bases.documents.none')}</Notice>
   if (mayNot) return <Notice>{t('bases.test.mayNot')}</Notice>
@@ -116,6 +118,15 @@ export function FoundParts(props: FoundProps) {
   )
 }
 
+/** The best one first. A part that gets another place moves there, so that somebody sees what the slider does. */
+export function PartList({ children }: { children: ReactNode }) {
+  return (
+    <ol ref={useMoves<HTMLOListElement>('[data-part]')} className="space-y-3">
+      {children}
+    </ol>
+  )
+}
+
 /** What no agent gets, for whoever asks for it. */
 export function Also({ text, label, children }: { text: string; label: string; children: ReactNode }) {
   const { t } = useTexts()
@@ -162,7 +173,7 @@ const LONG_TEXT = 420
 export function PartCard({ area, base, bases = [], question, version, part, place, onMarked }: PartProps) {
   const texts = useTexts()
   const { t, language } = texts
-  const { document, text, by, score, alsoIn } = part
+  const { document, text, by, score, alsoIn, aged } = part
   const [isWhole, setWhole] = useState(false)
   const isLong = text.length > LONG_TEXT
   const id = useId()
@@ -196,10 +207,19 @@ export function PartCard({ area, base, bases = [], question, version, part, plac
             )}
           </span>
         </h3>
-        <Pill tone={BY_TONES[by]}>
-          <span className="sr-only">{t('bases.test.score')} </span>
-          {scoreText(texts, score)}
-        </Pill>
+        <div className="shrink-0 text-end text-label">
+          <Pill tone={BY_TONES[by]}>
+            <span className="sr-only">{t('bases.test.score')} </span>
+            {scoreText(texts, score)}
+          </Pill>
+          {aged && (
+            <p data-weight={aged.weight.toFixed(2)} className="mt-1">
+              <span className="sr-only">{t('bases.age.weight')} </span>
+              <span className="block font-semibold whitespace-nowrap">{weightText(texts, aged.weight)}</span>
+              <span className="block whitespace-nowrap text-secondary">{aged.day === null ? t('bases.age.noDay') : dayIn(language, aged.day)}</span>
+            </p>
+          )}
+        </div>
       </div>
       <p dir="auto" className={`mt-1 text-label break-words whitespace-pre-wrap ${isLong && !isWhole ? 'line-clamp-4' : ''}`}>
         <OutsideText text={text} />
@@ -212,6 +232,7 @@ export function PartCard({ area, base, bases = [], question, version, part, plac
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="min-w-0 text-label text-secondary wrap-anywhere">
           {t('bases.test.why', { why: whyText(texts, part) })}
+          {aged && <span className="block">{t('bases.age.why', { ...sumTexts(texts, { ...aged, score }), place: aged.place })}</span>}
           {alsoIn.length > 0 && <span className="block">{t('bases.test.alsoIn', { documents: new Intl.ListFormat(language, { type: 'conjunction' }).format(alsoIn.map(visible)) })}</span>}
         </p>
         {base.mayMark && <Marks area={area} base={base.id} question={question} version={version} part={part} onMarked={onMarked} />}

@@ -749,6 +749,11 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost, Reque
     this.ok('pull_requests.update', await this.send('pull_requests.update', `/pullrequests/${number}`, { method: 'PATCH', json: { description: description(body) } }))
   }
 
+  /** Abandoned, as it is called there (https://learn.microsoft.com/rest/api/azure/devops/git/pull-requests/update?view=azure-devops-rest-7.1, read 2026-12-31). */
+  async closePullRequest(_repo: RepoRef, number: number): Promise<void> {
+    this.ok('pull_requests.update', await this.send('pull_requests.update', `/pullrequests/${number}`, { method: 'PATCH', json: { status: 'abandoned' } }))
+  }
+
   async readPullRequest(_repo: RepoRef, number: number): Promise<PullRequestState | null> {
     const pr = await this.pullRequest(number)
     return pr ? { state: pr.state, branch: pr.sourceBranch, headSha: pr.sha, mergeCommitSha: pr.mergeCommitSha, body: pr.description } : null

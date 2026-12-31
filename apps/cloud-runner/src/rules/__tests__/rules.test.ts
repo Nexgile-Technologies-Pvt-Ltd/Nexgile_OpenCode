@@ -13,9 +13,10 @@ import { isModelAllowed, isPermissionModeAllowed } from '@nexgile/shared/managed
 import { getRuntimeManagedSettings } from '@nexgile/shared/managed-settings/runtime'
 import { forChat, hostAllowedByRules, rulesOfSession, rulesOfWork, saidBySets, setRulesOfSessions, sharingRefusal } from '@nexgile/shared/rule-sets/in-force'
 import { HELD_KINDS, type HeldRules } from '@nexgile/shared/rule-sets/join'
+import { atomicWriteJson } from '../../atomic-json.ts'
 import type { LocalKeySet } from '../../jwks.ts'
 import { gitHostsOf } from '../git-hosts.ts'
-import { setsFor, WorkspaceRules, type WorkspaceRulesOptions } from '../index.ts'
+import { type MessageRulesHere, NOT_KNOWN_YET, setsFor, WorkspaceRules, type WorkspaceRulesOptions } from '../index.ts'
 
 const [ORG, WS, OWNER, ERIN, MIA, AUTOMATION] = Array.from({ length: 6 }, () => Bun.randomUUIDv7()) as [string, string, string, string, string, string]
 const ISSUER = 'https://app.example.test'
@@ -150,6 +151,42 @@ describe('which sets hold', () => {
     expect(changes).toBe(2)
   })
 
+  test('the switch comes on while people work: nothing of their work is refused until the answer is there; without one for a minute, all of it', async () => {
+    const rules = await runner()
+    await rules.begin(undefined)
+    const held = () => [rulesOfSession('s1').mode, rulesOfWork([])?.rules.threadsAtOnce]
+    let send = () => {}
+    platform.answer = async () => { await new Promise<void>((resolve) => { send = resolve }); return sign(platform.content) }
+    const first = rules.onHeartbeat('v1')
+    await Bun.sleep(5)
+    expect(held()).toEqual([undefined, undefined])
+    send()
+    await first
+    expect([...held(), changes]).toEqual(['ask', undefined, 1])
+
+    // The same where the platform says that there are rules and does not give them
+    await rules.onHeartbeat(undefined)
+    platform.down = true
+    await rules.onHeartbeat('v1')
+    now += 59_000
+    await rules.onHeartbeat('v1')
+    expect([...held(), changes]).toEqual([undefined, undefined, 2])
+    now += 2_000
+    await rules.onHeartbeat('v1')
+    expect([...held(), changes]).toEqual(['safe', 0, 3])
+    await rules.onHeartbeat('v1')
+    expect(changes).toBe(3)
+    Object.assign(platform, { down: false, answer: null })
+    await rules.onHeartbeat('v1')
+    expect([...held(), changes]).toEqual(['ask', undefined, 4])
+
+    // One that is not genuine is no reason to wait
+    await rules.onHeartbeat(undefined)
+    platform.answer = async () => sign(platform.content, { by: theirs })
+    await rules.onHeartbeat('v1')
+    expect([...held(), changes]).toEqual(['safe', 0, 6])
+  })
+
   test('an answer without a set says nothing of anything', async () => {
     platform.content = CONTENT({ sets: [], here: [], people: [], tasks: [], automations: [], doors: [] })
     await (await runner()).begin('v1')
@@ -166,6 +203,30 @@ describe('a change', () => {
     platform.content = CONTENT({ version: 'v2', here: [{ set: 1, through: [] }] })
     await rules.onHeartbeat('v2')
     expect([rulesOfSession(null).mode, platform.asked, changes, platform.told.at(-1)]).toEqual(['safe', 2, 2, ['rules/held', { version: 'v2' }]])
+  })
+
+  test('holds on a full disk, too; what was kept before goes, and the new one is written as soon as there is room', async () => {
+    let isFull = false
+    const write: WorkspaceRulesOptions['write'] = (path, data) => { if (isFull) throw new Error('ENOSPC: no space left on device'); atomicWriteJson(path, data) }
+    const file = join(dir, 'rules.json')
+    const rules = await runner({ write })
+    await rules.begin('v1')
+    isFull = true
+    platform.content = CONTENT({ version: 'v2', here: [{ set: 1, through: [] }] })
+    await rules.onHeartbeat('v2')
+    expect([rulesOfSession(null).mode, platform.told.at(-1), existsSync(file)]).toEqual(['safe', ['rules/held', { version: 'v2' }], false])
+    // A start now, without the platform: not the looser rules of before
+    platform.down = true
+    await (await runner({ write, startWaitMs: 5 })).begin('v2')
+    expect(rulesOfWork([])!.because).toContain('has not got its rules yet')
+    platform.down = false
+    setRulesOfSessions(rules.ofSession, rules.ofWork)
+    isFull = false
+    await rules.onHeartbeat('v2')
+    expect([existsSync(file), platform.asked]).toEqual([true, 2])
+    platform.down = true
+    await (await runner({ write })).begin('v2')
+    expect(rulesOfSession(null).mode).toBe('safe')
   })
 
   test('two heartbeats at the same moment ask once', async () => {
@@ -357,6 +418,59 @@ describe('no kind is shown that nobody holds', () => {
     // The switch goes off
     await rules.onHeartbeat(undefined)
     expect(lets()).toBe(true)
+  })
+})
+
+describe('the rules for messages', () => {
+  const rule = (name: string, set: number | null, what: object = { kind: 'keys' }) => ({ id: Bun.randomUUIDv7(), name, set, what: what as { kind: string }, then: 'hide' as const })
+  const MESSAGES = { rules: [rule('Keys', null), rule('Ours', 0, { kind: 'words', words: ['Heron'] }), rule('Theirs', 1, { kind: 'words', words: ['Stork'] })], contact: 'security@acme.test', exceptions: ['Acme'], excerpts: false }
+  const names = (rules: ReturnType<WorkspaceRules['messagesOf']>) => (rules === null || rules === NOT_KNOWN_YET ? rules : rules.rules.map(({ name }) => name))
+  const looks = { looksAtMessages: () => true }
+
+  test('count for the work that their set holds for, all of them for work that nobody can name, and none without the switch', async () => {
+    const rules = await runner(looks)
+    expect(rules.messagesOf([])).toBeNull()
+    platform.content = CONTENT({ messages: MESSAGES })
+    await rules.begin('v1')
+    expect([names(rules.messagesOf([`person:${MIA}`])), names(rules.messagesOf([`person:${ERIN}`])), names(rules.messagesOf(null))]).toEqual([['Keys', 'Ours'], ['Keys', 'Ours', 'Theirs'], ['Keys', 'Ours', 'Theirs']])
+    const mia = rules.messagesOf([`person:${MIA}`]) as MessageRulesHere
+    expect(mia).toMatchObject({ contact: 'security@acme.test', exceptions: ['Acme'], excerpts: false })
+    // the same rules have the same key, others another one
+    expect((rules.messagesOf(['person:somebody', `person:${MIA}`]) as MessageRulesHere).key).toBe(mia.key)
+    expect((rules.messagesOf(null) as MessageRulesHere).key).not.toBe(mia.key)
+    platform.content = CONTENT({ version: 'v2' })
+    await rules.onHeartbeat('v2')
+    expect(rules.messagesOf(null)).toBeNull()
+  })
+
+  test('while nobody knows them nothing goes to a model, and after a day without the platform all of them count', async () => {
+    platform.down = true
+    const rules = await runner(looks)
+    await rules.begin('v1')
+    expect([rules.messagesOf([]), rules.messagesOf(null)]).toEqual([NOT_KNOWN_YET, NOT_KNOWN_YET])
+    platform.down = false
+    platform.content = CONTENT({ messages: MESSAGES })
+    await rules.onHeartbeat('v1')
+    now += 25 * HOUR
+    expect(names(rules.messagesOf([`person:${MIA}`]))).toEqual(['Keys', 'Ours', 'Theirs'])
+  })
+
+  test('the platform hears that they hold only where every one is known and requests are looked at', async () => {
+    let isLookedAt = false
+    platform.content = CONTENT({ messages: MESSAGES })
+    const rules = await runner({ looksAtMessages: () => isLookedAt })
+    await rules.begin('v1')
+    isLookedAt = true
+    await rules.onHeartbeat('v1')
+    await rules.onHeartbeat('v1')
+    // one of a newer platform, and a service: its address stays with the platform
+    const service = rule('Ours to ask', null, { kind: 'service', seconds: 5, away: 'stop', everywhere: false })
+    platform.content = CONTENT({ version: 'v2', messages: { ...MESSAGES, rules: [...MESSAGES.rules, service] } })
+    await rules.onHeartbeat('v2')
+    platform.content = CONTENT({ version: 'v3', messages: { ...MESSAGES, rules: [...MESSAGES.rules, rule('Smells', null, { kind: 'smell', of: 'gas' })] } })
+    await rules.onHeartbeat('v3')
+    expect(platform.told.map((one) => (one as [string, unknown])[1])).toEqual([{ version: 'v1' }, { version: 'v1', messages: true }, { version: 'v2', messages: true }, { version: 'v3' }])
+    expect(names(rules.messagesOf(null))).toEqual(['Keys', 'Ours', 'Theirs'])
   })
 })
 

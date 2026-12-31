@@ -1,6 +1,6 @@
 /** The services of clouds under `checks` in the settings file (SAF-6): what each of them needs to be found and to let the Runtime in. */
 import { z } from 'zod'
-import { bedrockAddress, type CloudServer, modelArmorAddress } from '@nexgile/agent-runtime/company-checks'
+import { AZURE_CATEGORIES, bedrockAddress, type CloudServer, modelArmorAddress } from '@nexgile/agent-runtime/company-checks'
 import { azureAccess, azureSignIn, OUTER_PLACES, outerPlace } from '@nexgile/agent-runtime/secrets'
 
 const KEY = z.strictObject({ key: outerPlace })
@@ -9,16 +9,27 @@ const accessBy = (words: string) => oneOf(`${words}. A key itself never stands i
 /** Without a slash at its end, so that a path can follow. */
 const address = <T extends z.ZodType<string>>(web: T) => web.transform((url) => url.replace(/\/+$/, ''))
 
+/** The same way in for every service of Azure AI. `signInAddress` and `audience`: other clouds of Azure have others. */
+const azure = <Web extends z.ZodType<string>>(web: Web) => ({
+  url: address(web),
+  access: z.union([...azureAccess.options, KEY], accessBy('machine, { tenant: …, clientId: …, secret: … }, { tenant: …, clientId: …, tokenFile: … } or { key: … }')),
+  signInAddress: azureSignIn, audience: address(web).default('https://cognitiveservices.azure.com'),
+})
+
 /** `web`: an address as the rest of the settings file reads one. `common`: what every server under `checks` has. */
 export function cloudChecks<Common extends z.core.$ZodLooseShape>({ web, common }: { web: z.ZodType<string>; common: Common }) {
   return [
     z.strictObject({
-      kind: z.literal('azure-content-safety'), ...common, url: address(web),
-      access: z.union([...azureAccess.options, KEY], accessBy('machine, { tenant: …, clientId: …, secret: … }, { tenant: …, clientId: …, tokenFile: … } or { key: … }')),
-      /** Other clouds of Azure have others. */
-      signInAddress: azureSignIn, audience: address(web).default('https://cognitiveservices.azure.com'),
+      kind: z.literal('azure-content-safety'), ...common, ...azure(web),
       lists: z.array(z.string().regex(/^[0-9A-Za-z._~-]{1,64}$/, 'is not the name of a list of blocked words')).max(100).default([]),
       orders: z.boolean().default(true),
+    }),
+    z.strictObject({
+      kind: z.literal('azure-ai-language'), ...common, ...azure(web),
+      language: z.string().regex(/^(?:auto|[a-z]{2,3}(?:-[A-Za-z]{2,4})?)$/, 'is not a language, such as de or pt-BR. With auto the service sees by itself which one a text has').default('auto'),
+      categories: z.array(z.string().refine((name) => AZURE_CATEGORIES.has(name), 'is no kind of personal data as Azure writes it, such as Person, Organization or City')).max(200).refine((names) => new Set(names).size === names.length, 'names a kind twice').default([]),
+      sure: z.number().min(0).max(1).default(0.5),
+      region: z.string().trim().min(1).max(60).optional(),
     }),
     z.strictObject({
       kind: z.literal('bedrock-guardrail'), ...common, url: address(web).optional(),
@@ -44,12 +55,16 @@ export const nemoCheck = {
 }
 
 type Given = z.output<ReturnType<typeof cloudChecks<{ name: z.ZodOptional<z.ZodString>; seconds: z.ZodNumber }>>[number]>
-/** The three that are reached at an address of the vendor, as the Runtime works with them. */
+/** Those that are reached at an address of the vendor, as the Runtime works with them. */
 export function cloudServer(server: Given, all: { id: string; name: string; timeoutMs: number }): CloudServer {
   const { name: _name, seconds: _seconds, url, ...rest } = server
   const target = (otherwise: string) => ({ target: { url: url ?? otherwise, headers: {}, tls: {} } })
   switch (rest.kind) {
     case 'azure-content-safety': return { ...rest, ...all, ...target('') }
+    case 'azure-ai-language': {
+      const { region, ...more } = rest
+      return { ...more, ...(region !== undefined && { region }), ...all, ...target('') }
+    }
     case 'bedrock-guardrail': return { ...rest, ...all, ...target(bedrockAddress(rest)) }
     case 'model-armor': return { ...rest, ...all, ...target(modelArmorAddress(rest)) }
   }

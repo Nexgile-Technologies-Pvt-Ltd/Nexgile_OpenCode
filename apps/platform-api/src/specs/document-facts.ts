@@ -32,7 +32,7 @@ import { designTemplateType, specTemplateType, type TemplateType } from '@nexgil
 import type { JobRegistry } from '../jobs/registry.ts'
 import type { Logger } from '../observability/logger.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from './collab/materialize.ts'
-import { caseRowsOf, depthFactsOf, lettersOf, writeDepth } from './depth/facts.ts'
+import { caseRowsOf, depthFactsOf, lettersOf, writeDepth, type DepthFacts } from './depth/facts.ts'
 import { projectTemplateTexts, projectWritingStandard, writtenFeatureTemplate, type SavedStandard } from './templates.ts'
 
 export const DOCUMENT_FACTS_HANDLER = 'specs.document_facts'
@@ -57,7 +57,7 @@ export const MAX_CRITERIA = 5_000
 /** Texts read in one transaction, which keeps their rows' locks short. */
 const TEXTS_AT_ONCE = 20
 /** Documents that one request catches up at most: about a second of work. The job does the rest. */
-export const CATCH_UP_IN_REQUEST = 600
+const CATCH_UP_IN_REQUEST = 600
 /** Documents that one run of the job catches up in one organisation, so that a large one does not hold up the others. */
 const CATCH_UP_IN_JOB = 5_000
 /** The time after which others get their turn between two texts. */
@@ -205,34 +205,46 @@ interface BehindRow extends Omit<FactSource, 'category'> {
 
 /** One transaction of it: how many documents were behind and are not any more. */
 export async function catchUpFacts(tx: OrgTx, of: { projectId?: string; documentId?: string }): Promise<number> {
+  // the twenty are chosen first: joined to all that is behind, PostgreSQL compared each text with each spec, half a million times for 500 new specs
   const rows = await tx.named('specs.document_facts.behind')<BehindRow>`
+    with d as materialized (
+      select d.id, d.org_id, d.project_id, d.spec_id, d.design_category_id, d.revision, d.kind, d.title, d.markdown, d.created_at, d.design_scope, d.facts_revision, d.depth_revision
+      from spec_documents d
+      where d.org_id = ${tx.orgId} ${of.projectId ? tx.fragment`and d.project_id = ${of.projectId}` : tx.fragment``} ${of.documentId ? tx.fragment`and d.id = ${of.documentId}` : tx.fragment``} and ${factsBehind(tx)}
+      order by d.id limit ${TEXTS_AT_ONCE}
+      for no key update of d
+    )
     select d.id, d.project_id as "projectId", d.revision::text as revision, d.kind, d.markdown, d.created_at as "createdAt", d.design_scope as scope,
       coalesce(s.title, d.title) as title, s.type as "specType", s.workflow ->> 'designLevel' as "designLevel", c.name as "categoryName", c.starting_text as "startingText",
       d.facts_revision is distinct from d.revision as "factsBehind", d.depth_revision is distinct from d.revision as "depthBehind"
-    from spec_documents d
+    from d
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     left join spec_design_categories c on c.org_id = d.org_id and c.id = d.design_category_id
-    where d.org_id = ${tx.orgId} and (${of.projectId ?? null}::uuid is null or d.project_id = ${of.projectId ?? null}::uuid)
-      and (${of.documentId ?? null}::uuid is null or d.id = ${of.documentId ?? null}::uuid) and ${factsBehind(tx)}
-    order by d.id limit ${TEXTS_AT_ONCE}
-    for no key update of d`
+    order by d.id`
   const settings = new Map<string, StarterSettings>()
   const caseRows = await caseRowsOf(tx, rows.filter((r) => r.depthBehind))
+  const depths: Array<{ id: string; revision: string; facts: DepthFacts }> = []
+  const written: Array<{ id: string; revision: string } & DocumentFacts> = []
   let since = performance.now()
   for (const row of rows) {
     if (performance.now() - since > TURN_MS) {
       await Bun.sleep(0)
       since = performance.now()
     }
-    if (row.depthBehind) await writeDepth(tx, row, depthFactsOf(row, caseRows.get(row.id)))
+    const depth = row.depthBehind ? depthFactsOf(row, caseRows.get(row.id)) : null
+    if (depth) depths.push({ id: row.id, revision: row.revision, facts: depth })
     if (!row.factsBehind) continue
     let own = settings.get(row.projectId)
     if (!own) settings.set(row.projectId, (own = await starterSettingsOf(tx, row.projectId)))
-    const facts = factsOf({ ...row, category: row.categoryName === null ? null : { name: row.categoryName, startingText: row.startingText ?? '' } }, own)
+    written.push({ id: row.id, revision: row.revision, ...factsOf({ ...row, category: row.categoryName === null ? null : { name: row.categoryName, startingText: row.startingText ?? '' } }, own) })
+  }
+  await writeDepth(tx, depths)
+  if (written.length > 0) {
     await tx.named('specs.document_facts.write')`
-      update spec_documents set facts_revision = ${row.revision}::bigint, is_written = ${facts.isWritten},
-        criterion_ids = (select coalesce(array_agg(x.id order by x.at), '{}') from jsonb_array_elements_text(${JSON.stringify(facts.criterionIds)}::text::jsonb) with ordinality x(id, at))
-      where org_id = ${tx.orgId} and id = ${row.id}`
+      update spec_documents d set facts_revision = x.revision, is_written = x."isWritten",
+        criterion_ids = (select coalesce(array_agg(c.id order by c.at), '{}') from jsonb_array_elements_text(x."criterionIds") with ordinality c(id, at))
+      from jsonb_to_recordset(${JSON.stringify(written)}::text::jsonb) as x(id uuid, revision bigint, "isWritten" boolean, "criterionIds" jsonb)
+      where d.org_id = ${tx.orgId} and d.id = x.id`
   }
   return rows.length
 }
@@ -246,6 +258,41 @@ export async function catchUpDocumentFacts(db: Pick<Db, 'withOrg'>, orgId: strin
     if (some < TEXTS_AT_ONCE) break
   }
   return done
+}
+
+interface Pass {
+  done: Promise<unknown>
+  /** What begins after it, for everybody who came while it worked. */
+  next?: Pass
+}
+/** The pass that works now, by database, organisation and project. */
+const working = new WeakMap<object, Map<string, Pass>>()
+
+/**
+ * The same for a request that is about to count a project. A page asks for its numbers in several requests at once: together they work
+ * out each text once, while one beside the other they would wait for each other's locks. Who comes while a pass works waits for it and
+ * then for one more, which knows what was written meanwhile and finds nothing as a rule.
+ */
+export async function catchUpInRequest(db: Pick<Db, 'withOrg'>, orgId: string, projectId: string): Promise<void> {
+  let passes = working.get(db)
+  if (!passes) working.set(db, (passes = new Map()))
+  const all = passes
+  const key = `${orgId}/${projectId}`
+  const begin = (after?: Promise<unknown>): Pass => {
+    const run = async () => {
+      all.set(key, pass)
+      try {
+        await catchUpDocumentFacts(db, orgId, { projectId }, CATCH_UP_IN_REQUEST)
+      } finally {
+        if (!pass.next) all.delete(key)
+      }
+    }
+    const pass: Pass = { done: Promise.resolve() }
+    pass.done = after ? after.then(run, run) : run()
+    return pass
+  }
+  const now = all.get(key)
+  await (now ? (now.next ??= begin(now.done)) : begin()).done
 }
 
 export interface DocumentFactsEnv {

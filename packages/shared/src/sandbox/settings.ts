@@ -208,6 +208,20 @@ export function dockerCommandEnv(home: string | undefined): Record<string, strin
   };
 }
 
+/**
+ * The folder of the databases beside the workspace (MCH-6), set by the cloud runner. A sandboxed command gets it read-only, and the bridge inside
+ * reads from it on which ports the databases answer and which variables programs look for. The bridge takes both variables out of the command's environment.
+ */
+export const SANDBOX_SERVICES_ENV = 'NEXGILE_SANDBOX_SERVICES';
+/** The database that the command works with: each thread has its own (`sideDatabaseName`). */
+export const SANDBOX_DATABASE_ENV = 'NEXGILE_SANDBOX_DATABASE';
+/** In that folder: a file for each open port, and the socket that says where its server is. */
+export const SERVICES_PORTS_FOLDER = 'ports';
+/** `PORT <n> <database>\n`; the answer is `AT <path of the server's socket>\n`, or `NO <kind> <why, in one line>\n`. The line stays open as long as the connection is used. */
+export const SERVICES_PORTS_SOCKET = 'ports.sock';
+/** In that folder: `{ "<name>": "<value>" }`, with `{database}` where the database is named. A command keeps a variable that it has already. */
+export const SERVICES_VARIABLES_FILE = 'variables.json';
+
 /** Comma-separated hosts the workspace may reach (RUN-09's allow-list, set by PLT-07). */
 export const EGRESS_ALLOWED_DOMAINS_ENV = 'NEXGILE_EGRESS_ALLOWED_DOMAINS';
 /** The fields forced mode fixes; a change to any of them is refused. */

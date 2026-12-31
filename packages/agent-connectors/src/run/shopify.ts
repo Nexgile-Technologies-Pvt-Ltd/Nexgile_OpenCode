@@ -19,7 +19,7 @@ import { BadInput, ChangedThere, NotDone } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { each, instant, refusalIn, timeIn } from './asking.ts'
 import type { ChoicesOf } from './choices.ts'
-import { isText, versionOf } from './common.ts'
+import { inAnswer, isText, textOrNull, versionOf } from './common.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { amountFrom, amountOf, currencyOf, fromCoins, inCoins, quantityFrom } from './money.ts'
 
@@ -150,7 +150,7 @@ async function withPeople<T>({ note }: Pick<FunctionParts, 'note'>, fields: stri
 
 const pageOf = ({ settings }: Pick<FunctionParts, 'settings'>, order: string): string => `https://${settings.shop}.myshopify.com/admin/orders/${order}`
 function orderFrom(parts: Pick<FunctionParts, 'settings'>, row: JsonObject): JsonObject {
-  const [order, currency, shopCurrency] = [keyOf(row.id), String(row.presentmentCurrencyCode), String(row.currencyCode)]
+  const [order, currency, shopCurrency] = [keyOf(row.id), String(inAnswer(row.presentmentCurrencyCode, 'the currency of the order')), String(inAnswer(row.currencyCode, 'the currency of the shop'))]
   return {
     order, name: row.name!, madeAt: time(row.createdAt), currency, total: amountIn(theirs(row.totalPriceSet), currency), paid: amountIn(theirs(row.totalReceivedSet), currency), refunded: amountIn(theirs(row.totalRefundedSet), currency),
     shopCurrency, shopTotal: amountIn(coinsOf(partOf(row.totalPriceSet, 'shopMoney', 'amount')), shopCurrency), payment: PAYMENT[String(row.displayFinancialStatus)] ?? null, sending: SENDING[String(row.displayFulfillmentStatus)] ?? 'not_sent',
@@ -179,7 +179,7 @@ const findOrders: AppFunction = async (parts) => {
 }
 
 /** The payments of an order that took money, with what is left of each. */
-interface Way { id: string; parent: string | null; gateway: string; title: string; isByHand: boolean; left: bigint }
+interface Way { id: string | null; parent: string | null; gateway: string | null; title: string; isByHand: boolean; left: bigint }
 interface Money { ways: Way[]; paid: bigint; back: bigint; left: bigint; isWhole: boolean }
 const TAKEN = new Set(['SALE', 'CAPTURE'])
 /** A refund counts from the moment in which it was made, until the bank has refused it. */
@@ -187,7 +187,7 @@ const IS_OVER = new Set(['FAILURE', 'ERROR'])
 const TRANSACTION = `id kind status gateway formattedGateway manualPaymentGateway amountSet ${THEIRS} parentTransaction { id }`
 function moneyOf(row: JsonObject): Money {
   const all = list(row.transactions)
-  const ways = all.filter(({ kind, status }) => TAKEN.has(String(kind)) && status === 'SUCCESS').map((one): Way => ({ id: String(one.id), parent: textOf(partOf(one.parentTransaction, 'id')), gateway: String(one.gateway), title: textOf(one.formattedGateway) ?? String(one.gateway), isByHand: one.manualPaymentGateway === true, left: theirs(one.amountSet) }))
+  const ways = all.filter(({ kind, status }) => TAKEN.has(String(kind)) && status === 'SUCCESS').map((one): Way => ({ id: textOrNull(one.id), parent: textOf(partOf(one.parentTransaction, 'id')), gateway: textOrNull(one.gateway), title: textOf(one.formattedGateway) ?? String(one.gateway), isByHand: one.manualPaymentGateway === true, left: theirs(one.amountSet) }))
   const paid = ways.reduce((sum, { left }) => sum + left, 0n)
   for (const one of all.filter(({ kind, status }) => (kind === 'REFUND' && !IS_OVER.has(String(status))) || (kind === 'CHANGE' && status === 'SUCCESS'))) {
     const parent = textOf(partOf(one.parentTransaction, 'id'))
@@ -314,11 +314,11 @@ function paidWith(refund: JsonObject): Paid {
   return { amount: sum(all), failed: sum(failed), byHand, state: failed.length > 0 ? (good.length === 0 ? 'failed' : 'partly_failed') : all.length > 0 && all.every(({ status }) => status === 'SUCCESS') ? 'done' : all.length === 0 ? 'no_money' : 'pending' }
 }
 function refundFrom(row: JsonObject, order: JsonObject): JsonObject {
-  const currency = String(order.presentmentCurrencyCode)
+  const currency = String(inAnswer(order.presentmentCurrencyCode, 'the currency of the order'))
   const { amount, failed, byHand, state } = paidWith(row)
   return {
     refund: keyOf(row.id), order: keyOf(order.id), orderName: order.name!, currency, amount: amountIn(amount - failed, currency), byHand: amountIn(byHand, currency), state, note: textOf(String(row.note ?? '').replace(MARK, '')),
-    items: nodesIn(row.refundLineItems).map((one) => ({ item: keyOf(partOf(one.lineItem, 'id')), title: String(partOf(one.lineItem, 'title')), sku: textOf(partOf(one.lineItem, 'sku')), quantity: one.quantity!, stock: STOCK[String(one.restockType)] ?? 'unchanged' })), madeAt: time(row.createdAt),
+    items: nodesIn(row.refundLineItems).map((one) => ({ item: keyOf(partOf(one.lineItem, 'id')), title: textOrNull(partOf(one.lineItem, 'title')), sku: textOf(partOf(one.lineItem, 'sku')), quantity: one.quantity!, stock: STOCK[String(one.restockType)] ?? 'unchanged' })), madeAt: time(row.createdAt),
   }
 }
 const newestFirst = (rows: JsonObject[]): JsonObject[] => rows.toSorted((a, b) => Date.parse(String(b.createdAt)) - Date.parse(String(a.createdAt)) || Number(BigInt(keyOf(b.id)) - BigInt(keyOf(a.id))))
@@ -393,7 +393,7 @@ const workOutRefund: AppFunction = async (parts) => {
   if (shipping !== null && coinsOf(shipping) > most) throw new BadInput(`Only ${amountIn(most, currency)} ${currency} were paid for the shipping and can still be given back.`)
   return {
     order: keyOf(id), orderName: whole.shown.name!, currency, amount: amountIn(amount, currency), tax: amountIn(theirs(found.totalTaxSet), currency), shipping: amountIn(there, currency), left: amountIn(money.left, currency),
-    items: list(found.refundLineItems).map((one) => ({ item: keyOf(partOf(one.lineItem, 'id')), title: String(partOf(one.lineItem, 'title')), quantity: one.quantity!, amount: amountIn(theirs(one.subtotalSet), currency), tax: amountIn(theirs(one.totalTaxSet), currency) })),
+    items: list(found.refundLineItems).map((one) => ({ item: keyOf(partOf(one.lineItem, 'id')), title: textOrNull(partOf(one.lineItem, 'title')), quantity: one.quantity!, amount: amountIn(theirs(one.subtotalSet), currency), tax: amountIn(theirs(one.totalTaxSet), currency) })),
   }
 }
 
@@ -436,7 +436,7 @@ const makeRefund: AppFunction = async (parts) => {
   let rest = asked
   for (const way of money.ways.toSorted((a, b) => (a.left === b.left ? 0 : a.left < b.left ? 1 : -1))) {
     const part = least(way.left, rest)
-    if (part > 0n) transactions.push({ orderId: id, parentId: way.id, gateway: way.gateway, kind: 'REFUND', amount: amountIn(part, currency) })
+    if (part > 0n) transactions.push({ orderId: id, parentId: inAnswer(way.id, 'the number of a payment'), gateway: inAnswer(way.gateway, 'the way of a payment'), kind: 'REFUND', amount: amountIn(part, currency) })
     rest -= part
   }
   const { done } = await change(parts, `mutation ($input: RefundInput!, $key: String!) { done: refundCreate(input: $input) @idempotent(key: $key) { refund { ${REFUND} } userErrors { field message } } }`, {
@@ -460,7 +460,7 @@ const findProducts: AppFunction = async (parts) => {
   let currency = ''
   const rows = await pagesOf(async (after) => {
     const { shop, productVariants } = await graph(parts, `query ($search: String, $after: String, $first: Int) { shop { currencyCode } productVariants(query: $search, after: $after, first: $first, sortKey: ID) { nodes { id sku barcode displayName price inventoryQuantity inventoryItem { tracked } product { id status } } ${PAGE_INFO} } }`, { search: terms.join(' '), after, first: Math.min(PAGE, sku === null ? limit + 1 : PAGE) })
-    currency = String(partOf(shop, 'currencyCode'))
+    currency = String(inAnswer(partOf(shop, 'currencyCode'), 'the currency of the shop'))
     return productVariants!
   }, limit + 1, sku === null ? undefined : (row) => String(row.sku).toLowerCase() === sku.toLowerCase())
   return {
@@ -488,7 +488,7 @@ const readStock: AppFunction = async (parts) => {
     return partOf(productVariant.inventoryItem, 'inventoryLevels')
   }, parts.limit + 1)
   if (!isCounted) parts.note('Shopify does not count the stock of these goods, so the numbers say nothing.')
-  return { levels: levels.map((level) => ({ variant: keyOf(id), location: keyOf(partOf(level.location, 'id')), locationName: String(partOf(level.location, 'name')), ...Object.fromEntries(Object.entries(QUANTITIES).map(([ours, name]) => [ours, numberOf(level, name) ?? 0])) })) }
+  return { levels: levels.map((level) => ({ variant: keyOf(id), location: keyOf(partOf(level.location, 'id')), locationName: textOrNull(partOf(level.location, 'name')), ...Object.fromEntries(Object.entries(QUANTITIES).map(([ours, name]) => [ours, numberOf(level, name) ?? 0])) })) }
 }
 
 /** One call less than a day, so that a key that Shopify still has never counts as forgotten. */
@@ -506,7 +506,7 @@ const changeStock: AppFunction = async (parts) => {
     if (partOf(found.inventoryItem, 'tracked') !== true) throw new BadInput(`Shopify does not count the stock of "${String(found.displayName)}", so there is no number to change.`)
     const from = isObject(level) && level.isActive === true ? numberOf(level, 'available') : null
     if (from === null) throw new BadInput(`"${String(found.displayName)}" is not kept at the location ${keyOf(location)}.`)
-    return { item: String(item), from }
+    return { item: String(inAnswer(item, 'the number under which Shopify counts the stock')), from }
   }
   const there = await read()
   const isAskedAgain = known !== null
@@ -565,5 +565,5 @@ export const RUN: Readonly<Record<string, AppFunction>> = {
   'orders-made': ordersMade, 'orders-cancelled': ordersCancelled, 'refunds-made': refundsMade,
 }
 export const CHOICES: ChoicesOf = {
-  location: async (parts) => (await locationsOf(parts, 2_000)).map(({ id, name }) => ({ value: keyOf(id), title: String(name) })),
+  location: async (parts) => (await locationsOf(parts, 2_000)).flatMap(({ id, name }) => (isText(name) ? [{ value: keyOf(id), title: name }] : [])),
 }

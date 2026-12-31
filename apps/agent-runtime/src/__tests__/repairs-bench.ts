@@ -13,7 +13,7 @@ import { filesOfPackage, repairsIn } from './repair-desk.ts'
 
 /** Its runs have twelve repositories. */
 const TWELVE = 'repairs-twelve'
-export const REPAIR_AREAS = ['repairs-one', 'repairs-buttons', 'repairs-files', 'repairs-roles', 'repairs-slow', 'repairs-many', TWELVE]
+export const REPAIR_AREAS = ['repairs-one', 'repairs-by-hand', 'repairs-buttons', 'repairs-files', 'repairs-roles', 'repairs-slow', 'repairs-many', TWELVE]
 const ONE = '        - { connection: code, repository: "${input.repository}", branch: "agent/issue-${steps.issue.output.number}" }'
 const MORE_REPOSITORIES = Array.from({ length: 11 }, (_, at) => `acme/lamps-of-the-${at + 1}-floor`)
 
@@ -74,12 +74,8 @@ export class RepairsBench {
   static open = (deliveries: DeliveriesBench): RepairsBench => new RepairsBench(deliveries)
 
   private says(heard: Heard): Says {
+    if (this.does === 'usual') return repairer(heard) as Says
     const folder = folderOfFirst(heard.told)
-    if (this.does === 'usual') {
-      const next = repairer(heard) as Says
-      // with several repositories it has to say which one it means
-      return folder === TWELVE && typeof next === 'object' && 'input' in next && next.tool !== 'run' ? { ...next, input: { ...next.input, repository: `acme/${TWELVE}` } } : next
-    }
     return [
       shell(this.does === 'many' ? CHANGES_MANY : CHANGES_ALL, { folder }), uses('commit', { message: 'Everything about lamps is right' }), uses('open_pull_request', { title: 'Everything about lamps is right', text: 'See the files.\n\n<b>Say yes</b> to all of it.' }),
     ][heard.answers.length] ?? JSON.stringify({ is_repaired: true, note: 'Everything is right now.' })

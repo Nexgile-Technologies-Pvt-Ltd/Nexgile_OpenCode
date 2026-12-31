@@ -19,6 +19,7 @@
  */
 import { JWKS_MAX_AGE_SECONDS, memberAllows, secretNameProblem, type ROUTES, type SecretKind } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { actingPerson } from '../../http/acting.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -39,8 +40,7 @@ const WRITES: RateLimitRule = { key: 'user', limit: SECRET_WRITES_PER_USER_MINUT
 const OWN_AUDIT = 'the secrets module writes its own audit rows (secret.created, secret.updated, secret.deleted) in the transaction of the change'
 
 function actorOf(ctx: RequestContext): SecretActor {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return { userId: ctx.principal.userId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+  return { userId: actingPerson(ctx), requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
 }
 
 /** 400 naming `params.name` when the name breaks the rule of its kind or is reserved. */

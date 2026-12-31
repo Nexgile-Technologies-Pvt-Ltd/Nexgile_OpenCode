@@ -3,6 +3,9 @@ import { type FormEvent, type ReactNode, useId, useMemo, useRef, useState } from
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { ApiError, type Answer, type BudgetTold } from '../../api/client.ts'
 import { useFileDesk } from '../../files/FileField.tsx'
+import type { ClassFieldProps } from '../../classes/ClassField.tsx'
+import type { UnseenProps } from '../../classes/Unseen.tsx'
+import type { NamedClass } from '../../classes/words.ts'
 import { type Chosen, missingIn, nameOfChoices, said, usualOf } from '../../choices/chosen.ts'
 import { isOnItsWay } from '../../files/sending.ts'
 import { problemOfCode } from '../../files/sending.ts'
@@ -37,6 +40,9 @@ const schemaOf = ({ input }: Pick<Form, 'input'>): ObjectData => input as unknow
 const FOR_PROGRAMS: readonly string[] = ['operator', 'builder', 'administrator']
 /** Loaded for a start that has something to choose: most have nothing. */
 const CHOOSE = { path: 'starts/choose', load: async () => (await withLateTexts(import('../../choices/pages/ChooseConnections.tsx'), 'choices', 'chosen', 'connect.kind', 'inbox.problem', 'starts.form')).ChooseConnections }
+/** In an area with rules for classes of information. */
+const CLASS = { path: 'starts/class', load: async () => (await withLateTexts(import('../../classes/ClassField.tsx'), 'classes')).ClassField }
+const UNSEEN = { path: 'starts/unseen', load: async () => (await withLateTexts(import('../../classes/Unseen.tsx'), 'classes')).Unseen }
 const RUNS = { path: 'starts/runs', load: async () => (await withLateTexts(import('../../choices/pages/RunsOfStart.tsx'), 'choices', 'runs.column')).RunsOfStart }
 
 /** What the page calls what it does. The pages for employees have words of their own for it, say nothing of packages and programs, and start everything in the name of the person. */
@@ -97,7 +103,7 @@ export function StartByHand({ area, id, words, tables }: { area: AreaOfMe; id: s
   )
 }
 
-function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id, input, connections, needsPerson, isInYourName, files, examples }, refresh, words, isInTheirName }: { area: string; chosen: Chosen; onChoose(next: Chosen): void; form: Form; refresh(): Promise<void>; words: StartWords; isInTheirName: boolean }) {
+function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id, input, connections, needsPerson, isInYourName, files, examples, classes }, refresh, words, isInTheirName }: { area: string; chosen: Chosen; onChoose(next: Chosen): void; form: Form; refresh(): Promise<void>; words: StartWords; isInTheirName: boolean }) {
   const texts = useTexts()
   const { t } = texts
   const { client, address, voice } = useConsole()
@@ -113,12 +119,16 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
   const [problems, setProblems] = useState<ReadonlyMap<string, string>>(new Map())
   /** What is wrong with a choice, by the name of the connection. */
   const [notChosen, setNotChosen] = useState<ReadonlyMap<string, string>>(new Map())
+  /** What the person says of the class of the case. */
+  const [ofClass, setOfClass] = useState<NamedClass['id'] | null>(null)
+  /** The case has a class that the person who has started it may not see. */
+  const [unseen, setUnseen] = useState<{ isNew: boolean } | null>(null)
   /** The run that the case had already. */
   const [there, setThere] = useState<string | null>(null)
   /** What is wrong stands in the row of a file. */
   const [isInRow, setIsInRow] = useState(false)
   const nameOf = useMemo(namesOfRequests, [])
-  const desk = useFileDesk(area, files)
+  const desk = useFileDesk(area, files, () => ofClass ?? undefined)
   /** Not every file is there yet, or somebody still looks into one. */
   const isComing = desk !== null && [...desk.known.values()].some(isOnItsWay)
   const isOff = state.kind === 'sends'
@@ -164,10 +174,11 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
     if (isComing) return
     const { input: given, unclear, files: sent } = inputOf(schema, draft, desk && ((key) => (desk.known.get(key)?.state === 'ready' ? desk.known.get(key)!.id : null)))
     setThere(null)
+    setUnseen(null)
     const without = missingIn(connections, chosen)
     if (unclear.length + without.length > 0) return show(new Map(unclear.map((place) => [place, t('inbox.field.unclear')])), false, new Map(without.map((one) => [one.name, t('starts.form.choice.missing')])))
     const choices = said(connections, chosen)
-    const body = { input: given, ...(connections.length > 0 && { connections: choices }), package: name, trigger: id.slice(id.lastIndexOf('.') + 1), ...((needsPerson || isInTheirName) && { inMyName: true }) }
+    const body = { input: given, ...(connections.length > 0 && { connections: choices }), ...(ofClass !== null && { class: ofClass }), package: name, trigger: id.slice(id.lastIndexOf('.') + 1), ...((needsPerson || isInTheirName) && { inMyName: true }) }
     void send(
       async () => {
         show(new Map())
@@ -178,7 +189,14 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
           throw error
         }
       },
-      ({ runId, isNew, waitsFor }) => {
+      ({ runId, isNew, waitsFor, isSeen }) => {
+        if (isSeen === false) {
+          if (isNew) {
+            desk?.files.handOver()
+            setDraft({})
+          }
+          return setUnseen({ isNew })
+        }
         if (!isNew) return setThere(runId)
         desk?.files.handOver()
         address.go(areaPath(area, 'runs', runId))
@@ -198,6 +216,7 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
     <form ref={element} onSubmit={submit} noValidate className="space-y-5 rounded-lg border bg-paper px-4 py-4">
       {examples.length > 0 && Object.keys(schema.properties).length > 0 && <Examples examples={examples} filled={example} isOff={isOff} onFill={fill} />}
       {Object.keys(schema.properties).length === 0 && <p>{t('starts.form.nothing')}</p>}
+      {classes.length > 0 && <OpenPage<ClassFieldProps> page={CLASS} of="start" choices={classes} value={ofClass} onChoose={setOfClass} isOff={isOff} />}
       <InputFields schema={schema} draft={draft} onWrite={setDraft} problems={problems} isOff={isOff} forget={forget} desk={desk} />
       {connections.length > 0 && (
         <OpenPage
@@ -231,6 +250,7 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
             {refusal.budget && <p className="break-words">{budgetSays(refusal.budget, 'refused')}</p>}
           </Notice>
         )}
+        {unseen && <OpenPage<UnseenProps> page={UNSEEN} {...unseen} />}
         {there !== null && (
           <Notice title={t(words.there)}>
             <Link to={areaPath(area, 'runs', there)} className="underline underline-offset-2">

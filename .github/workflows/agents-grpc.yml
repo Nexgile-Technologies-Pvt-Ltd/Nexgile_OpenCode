@@ -72,9 +72,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile --ignore-scripts
 
-      # Java and C# get their own one, and Python has it in a package
+      # Java and C# get their own one, and Python has it in a package. The files of Google that ours names, such as google/protobuf/struct.proto, are in libprotobuf-dev
       - name: Install protoc for Go
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends protobuf-compiler > /dev/null
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends protobuf-compiler libprotobuf-dev > /dev/null
 
       # Java, Maven, .NET and Go come with the runner's image, and Go fetches the version that go.mod names
       - name: Each example makes its client and talks with the real Runtime

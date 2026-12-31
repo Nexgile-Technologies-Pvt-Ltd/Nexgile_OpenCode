@@ -32,8 +32,8 @@ import { forgetRefused } from '../shell/steady-storage'
 /** The shared app's prefix for its `localStorage` keys. */
 export const SHARED_APP_KEY_PREFIX = 'craft-'
 
-/** `localStorage` keys kept on sign-out: the theme and the web app's own per-browser choices. */
-export const KEPT_LOCAL_KEYS: readonly string[] = ['craft-theme', 'nexgile.web.notifications.v1', 'nexgile.web.crashReporting.v1']
+/** `localStorage` keys kept on sign-out: the theme, the language of the last page (EVR-5, `languages/app-language.ts`) and the web app's own per-browser choices. */
+export const KEPT_LOCAL_KEYS: readonly string[] = ['craft-theme', 'nexgile.web.language', 'nexgile.web.notifications.v1', 'nexgile.web.crashReporting.v1']
 
 /** `sessionStorage` keys kept on sign-out. */
 export const KEPT_SESSION_KEYS: readonly string[] = [PENDING_INVITATION_KEY, PENDING_GUEST_INVITATION_KEY, PENDING_SETUP_STEP_KEY, PENDING_WAY_BACK_KEY]

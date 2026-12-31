@@ -36,6 +36,7 @@ export function vendorSorting(connectionName: string, connection: SortingConnect
     called: choice.knownAs === undefined ? [choice.model] : [choice.model, choice.knownAs],
     isHere: false,
     labels: connection.labels,
+    connection: connectionName,
     reads: READS,
     letters: null,
     withinMs: WITHIN_MS,

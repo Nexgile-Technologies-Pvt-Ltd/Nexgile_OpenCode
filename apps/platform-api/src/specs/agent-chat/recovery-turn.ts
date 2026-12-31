@@ -39,7 +39,8 @@ import { mapFor, mapPromptLines, systemLines } from '../recovery/run-map.ts'
 import { sourcesPromptLines, type SourcesPrompt } from '../recovery/source-lines.ts'
 import { leftToRead } from '../recovery/source-state.ts'
 import { noteRunRead } from '../recovery/source-store.ts'
-import { pagesToCompare, speakingTickets, textsToCompare } from '../recovery/compare.ts'
+import { featuresElsewhere, pagesToCompare, PAGES_CHARS, speakingTickets, textsToCompare } from '../recovery/compare.ts'
+import { earlierToCompare } from '../recovery/compare-earlier.ts'
 import { sourcesOfArea } from '../recovery/sources.ts'
 import { readArea, readAreas, readRunMap, type AreaPage, type AreaRow } from '../recovery/store.ts'
 import { readFeatures } from '../recovery/tree-store.ts'
@@ -389,8 +390,11 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   const who = { userId: input.userId, projectId: work.projectId, knowledge: on.knowledge, tickets: on.tickets }
   if (work.kind === 'sources') {
     const rest = await leftToRead(tx, who, work.runId)
-    const { texts, reads, left } = await textsToCompare(tx, who, work.runId)
-    const { pages, more } = await pagesToCompare(tx, work.runId, texts)
+    const { texts: own, reads, left } = await textsToCompare(tx, who, work.runId)
+    // before they are noted: a text is new when no answer of an earlier run compared it
+    const earlier = await tx.readFilesAs({ userId: who.userId }, () => earlierToCompare(tx, work, { texts: own, reads }))
+    const { texts } = earlier
+    const { pages, more } = await pagesToCompare(tx, work.runId, texts, PAGES_CHARS - earlier.chars)
     // they are in its prompt, so they were read as if a tool had given them
     for (const { what, chars } of reads) await noteRunRead(tx, { runId: work.runId, areaId: null, messageId: input.messageId }, what, chars)
     await noteFiles(tx, { messageId: input.messageId }, { given: reads.flatMap(({ what }) => ('fileId' in what ? [what.fileId] : [])) })
@@ -402,8 +406,9 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
       tickets: rest.tickets.filter((t) => !isHere.has(`${t.trackerId}:${t.key}`)),
       texts,
       left,
-      pages,
+      pages: [...pages, ...earlier.pages],
       morePages: more,
+      elsewhere: await featuresElsewhere(tx, work.runId, earlier.documents),
       speaking: await speakingTickets(tx, who, work.runId),
       features: await mergeCandidates(tx, work.runId),
       onDemand: input.readingNames,

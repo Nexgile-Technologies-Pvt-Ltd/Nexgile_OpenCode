@@ -2,9 +2,10 @@
  * What would come of a yes, as the system itself says it: the finished letter or post in the name of an account, who gets it, who is left out, what it
  * costs. Exactly this is done afterwards, so it stands before the input, on the page of the approval and in a conversation.
  */
+import type { SEEN_BY, SeenBy } from '@nexgile/agent-spec/shown-before'
 import { useState } from 'react'
 import { addressOf } from '../../api/client.ts'
-import type { Times } from '../../runs/times.ts'
+import { isDay, type Times } from '../../runs/times.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Icon } from '../../ui/Icon.tsx'
@@ -52,7 +53,7 @@ export function ComesOfIt({ area, view: { shows, files, asksFirst }, times }: Co
             {as && (
               // with several accounts of one company, this is what goes wrong
               <span className="min-w-0 break-words">
-                <span className="text-label text-secondary">{t('inbox.comes.as')}</span> <bdi className="text-title">{visible(as.handle ?? as.name)}</bdi>
+                <span className="text-label text-secondary">{t(asksFirst.includes('deletes') ? 'inbox.comes.by' : 'inbox.comes.as')}</span> <bdi className="text-title">{visible(as.handle ?? as.name)}</bdi>
               </span>
             )}
             {isPublic && <Pill tone="bad">{t('inbox.comes.public')}</Pill>}
@@ -228,6 +229,13 @@ function LeftOut({ all }: { all: Comes['leftOut'] }) {
   )
 }
 
+/** Who sees it, when it is no name: the sentence that stands in the record, and the end of the key of its words here. */
+const SEEN = {
+  Everybody: 'everybody', 'Everybody, from this time on': 'from_then_on', 'Everybody who has the address': 'with_the_address', 'Everybody who sees the goal': 'with_the_goal', 'Everybody in Asana': 'in_asana',
+  'Your contacts': 'contacts', 'The people whom the account lets in': 'let_in', 'Only you': 'only_you', 'Only the channel itself': 'only_the_channel', Nobody: 'nobody', 'Nobody any more': 'nobody_any_more',
+} as const satisfies Record<(typeof SEEN_BY)[SeenBy], SeenBy>
+const isSeenBy = (value: string): value is keyof typeof SEEN => Object.hasOwn(SEEN, value)
+
 function Facts({ shows, times }: { shows: Comes; times: Times }) {
   const { t } = useTexts()
   const facts = shows.facts.filter(({ kind }) => kind !== 'keeps')
@@ -236,7 +244,7 @@ function Facts({ shows, times }: { shows: Comes; times: Times }) {
     <dl className="@container divide-y divide-subtle text-label">
       {facts.map(({ kind, value }, index) => (
         <RuledRow key={index} name={t(`inbox.comes.fact.${kind}`)}>
-          {TIMES.includes(kind) && !Number.isNaN(Date.parse(value)) ? <time dateTime={value}>{times.moment(value)}</time> : <bdi className="wrap-anywhere">{visible(value)}</bdi>}
+          {TIMES.includes(kind) && !Number.isNaN(Date.parse(value)) ? <time dateTime={value}>{isDay(value) ? times.asOf(value) : times.moment(value)}</time> : <bdi className="wrap-anywhere">{kind === 'seen_by' && isSeenBy(value) ? t(`inbox.comes.seen.${SEEN[value]}`) : visible(value)}</bdi>}
         </RuledRow>
       ))}
     </dl>

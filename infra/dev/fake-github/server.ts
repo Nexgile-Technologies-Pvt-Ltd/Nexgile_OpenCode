@@ -23,8 +23,9 @@ import { refuseOutsideDevelopment } from '../guard.ts'
 import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
 import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
 import { LFS_PATH } from './large-files.ts'
-import { checkRunPayload, devPullsRoute, issueCommentsRoute, pullRequestPayload } from './dev-pulls.ts'
+import { checkRunPayload, devPullsRoute, installationOf, issueCommentsRoute, pullRequestPayload } from './dev-pulls.ts'
 import { changeTextsRoute, devIssuesRoute } from './issues.ts'
+import { devNewsRoute, newsRoute } from './news.ts'
 import { gitDataRoute } from './git-data.ts'
 import { handleGraphql } from './graphql.ts'
 import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
@@ -736,6 +737,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (answered) return answered
     }
 
+    // AUT-3: workflow runs, releases, deployments and issues made by hand, each with its signed webhook (news.ts)
+    const devNews = await devNewsRoute({ state, author: fixtures.users[0]?.login ?? state.botLogin, deliver }, installationOf, req, seg, b)
+    if (devNews) return devNews
+
     // DBR-3.2: issues made by hand (issues.ts)
     const devIssue = await devIssuesRoute(state, fixtures.users[0]?.login ?? state.botLogin, req, seg, b)
     if (devIssue) return devIssue
@@ -852,7 +857,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
           return json(pullJson(state, p, b), 201)
         }
       }
-      if (method === 'GET' && rest[0] === 'pulls' && rest.length === 2) {
+      // `pulls/comments`, those of all pull requests, stands in news.ts
+      if (method === 'GET' && rest[0] === 'pulls' && rest.length === 2 && rest[1] !== 'comments') {
         const p = /^[1-9]\d*$/.test(rest[1]!) ? state.pull(fullName, Number(rest[1])) : undefined
         // SAG-06: refs/pull/<n>/head follows a push made through Git too
         if (p && p.state === 'open') state.syncPullRef(p)
@@ -881,6 +887,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       // PRQ-1: reviews with comments beside the lines (reviews.ts)
       const reviews = await reviewsRoute(state, actor, req, repo.fullName, rest, b, paged)
       if (reviews) return reviews
+      const news = newsRoute(state, actor, req, repo.fullName, rest, b, paged)
+      if (news) return news
       const texts = changeTextsRoute(state, actor, req, repo.fullName, rest, b)
       if (texts) return texts
       const comments = await issueCommentsRoute(state, actor, req, repo.fullName, rest, b, url)
@@ -1020,7 +1028,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const pathInfo = gitPath.pathInfo.replace(`/${gitPath.fullName}.git`, `/${repo.fullName}.git`)
     // with `lazyRepos`, the bare repository is built on its first use, Git's included
     state.gitDir(repo.fullName)
-    return gitHttpBackend(req, { gitRoot, pathInfo, remoteUser: state.actorLogin(actor) })
+    return gitHttpBackend(req, { gitRoot, pathInfo, remoteUser: state.actorLogin(actor), ...(repo.protectedBranches ? { protectedBranches: repo.protectedBranches } : {}) })
   }
 
   const hostname = opts.hostname ?? '127.0.0.1'

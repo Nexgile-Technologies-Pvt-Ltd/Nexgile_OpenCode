@@ -22,6 +22,10 @@ describe('describeSchedule (PRJ-06: the schedule in words)', () => {
     expect(describeSchedule('0 9 25 12 *', '2026-12-25T09:00:00.000Z')).toEqual({ kind: 'once', at: Date.parse('2026-12-25T09:00:00.000Z') })
   })
 
+  it('AUT-2: a task without times of its own says so', () => {
+    for (const none of [undefined, '', '  ']) expect(describeSchedule(none)).toEqual({ kind: 'none' })
+  })
+
   it('anything else is shown as the cron itself', () => {
     expect(describeSchedule('0 9 1-7 * 1')).toEqual({ kind: 'custom', cron: '0 9 1-7 * 1' })
     expect(describeSchedule('0 9-17 * * *')).toEqual({ kind: 'custom', cron: '0 9-17 * * *' })

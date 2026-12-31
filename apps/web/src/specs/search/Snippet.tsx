@@ -5,8 +5,8 @@
 import type { SpecsSearchSnippet } from '@nexgile/platform-client'
 import { snippetParts } from './model'
 
-export function Snippet({ snippet, className = '', asWritten = false }: { snippet: SpecsSearchSnippet; className?: string; /** Code: with every sign. */ asWritten?: boolean }) {
-  const parts = snippetParts(snippet, asWritten)
+export function Snippet({ snippet, className = '', asWritten, escapes }: { snippet: SpecsSearchSnippet; className?: string; /** With every sign: code, and what is plain text already. */ asWritten?: boolean; /** False: its backslashes are characters of the text. */ escapes?: boolean }) {
+  const parts = snippetParts(snippet, { asWritten, escapes })
   if (parts.length === 0) return null
   return (
     <p className={`whitespace-pre-line break-words text-label-sm text-foreground/80 [overflow-wrap:anywhere] ${className}`} data-search-snippet="">

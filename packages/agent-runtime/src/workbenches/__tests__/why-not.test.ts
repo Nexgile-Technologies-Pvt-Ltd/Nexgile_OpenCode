@@ -15,3 +15,14 @@ test('an area whose settings do not turn workbenches on gets none, also when the
 test('a Runtime without the service of the sealed boxes gives none: no command runs anywhere else', async () => {
   expect(await why({ benches: null, isHere: () => true })).toContain('no service that makes sealed boxes with a workbench')
 })
+
+test('a case whose class does not name the connection of its network gets no workbench with one (GRD-3)', async () => {
+  const asked: unknown[] = []
+  const store = { inArea: async () => ({ row: { kind: 'web', forTests: false, settings: { browser: true, sites: ['registry.example.test'] } }, run: { isTry: false } }) }
+  const given = (says: string | null): WorkbenchesOptions => ({ benches: {}, isHere: () => true, store, whyNotTo: async (...them: unknown[]) => (asked.push(them), says) }) as unknown as WorkbenchesOptions
+  const bench = (network: boolean) => ({ image: 'node', ...(network && { network: { connection: 'registry', sites: ['registry.example.test'] } }) }) as unknown as Workbench
+  const whyNot = (says: string | null, network = true) => new StoredWorkbenches(given(says)).whyNot({ areaId: 'finance', runId: 'run-1' }, bench(network))
+  expect(await whyNot('Nothing of it may go to "registry".')).toBe('Nothing of it may go to "registry".')
+  expect(asked).toEqual([['finance', { runId: 'run-1' }, 'registry']])
+  expect(await whyNot('Nothing of it may go to "registry".', false)).toBeNull()
+})

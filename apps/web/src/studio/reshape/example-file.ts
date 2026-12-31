@@ -2,7 +2,7 @@
  * The table in a file that somebody chooses as an example (FIL-3): its sheets, a proposal for its columns, and the rows that a run would take
  * out of it. The file is read in the browser and is sent nowhere. Nothing here draws, and it runs in a worker (`example-worker.ts`).
  */
-import { noSheet, rowsOfFile, type RowsRead } from '@nexgile/agent-spec/data-step'
+import { noSheet, type OnlyRows, rowsOfFile, type RowsRead } from '@nexgile/agent-spec/data-step'
 import { proposeTable, type EachRow, type ProposedTable } from '@nexgile/agent-spec/example-table'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import type { FileTable } from '@nexgile/agent-spec/schema'
@@ -18,7 +18,7 @@ export const MOST_EXAMPLE_ROWS = 5_000
 
 export type ExampleQuestion =
   | { do: 'look'; name: string; sheet: string | number; header?: number }
-  | { do: 'rows'; name: string; table: FileTable; timeZone: string }
+  | { do: 'rows'; name: string; table: FileTable; timeZone: string; only?: OnlyRows }
 
 export type WhyNot = 'sheet' | 'password' | 'too_much' | 'damaged'
 export interface Look {
@@ -54,9 +54,9 @@ export function answerExample(files: PackageFiles, question: ExampleQuestion): E
         throw error
       }
     }
-    const { table, timeZone } = question
+    const { table, timeZone, only } = question
     try {
-      const read = rowsOfFile(table, timeZone, each(table.sheet ?? 1))
+      const read = rowsOfFile(table, timeZone, each(table.sheet ?? 1), only)
       return read.ok ? { do: 'rows', read: { ok: true, rows: read.rows.slice(0, MOST_EXAMPLE_ROWS) }, count: read.rows.length } : { do: 'rows', read, count: 0 }
     } catch (error) {
       if (error instanceof NoSuchSheet) return { do: 'rows', read: noSheet(table.sheet ?? 1, error.sheets), count: 0 }

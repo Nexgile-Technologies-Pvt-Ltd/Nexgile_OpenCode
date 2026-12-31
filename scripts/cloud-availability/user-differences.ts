@@ -37,6 +37,11 @@ export const USER_DIFFERENCES: readonly UserDifference[] = [
     match: ['chatToCloud', 'chatToComputer', 'transfer', 'sessions:exportRemoteTransfer', 'sessions:importRemoteTransfer'],
   },
   {
+    what: 'The chats and threads of your computer in the list **All work**',
+    instead: 'The web app lists the chats and threads of all your cloud workspaces. Those of your computer are in the list of the desktop app, together with the ones of the cloud.',
+    match: ['allWork'],
+  },
+  {
     what: 'Updating the app, choosing an update channel or an older version, and release notes',
     instead: 'Cloud is updated for you: there is nothing to install.',
     match: ['update', 'releaseNotes'],
@@ -155,7 +160,7 @@ export const USER_DIFFERENCES: readonly UserDifference[] = [
     // No person meets these: internal, deprecated or never called by a screen
     what: 'Internal',
     instead: '',
-    match: ['server:statusChanged', 'output:appended', 'file:grantHtmlPreviewFolder', 'onboarding', 'sources:startOAuth'],
+    match: ['server:statusChanged', 'output:appended', 'file:grantHtmlPreviewFolder', 'onboarding', 'sources:startOAuth', 'terminalProgram'],
     hidden: true,
   },
 ]
