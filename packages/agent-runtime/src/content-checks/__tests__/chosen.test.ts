@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ContentShape } from '../../contracts/index.ts'
 import { askedWith, findInText } from '../find.ts'
+import { CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY, limitsOf, parseContentPolicy } from '../policy.ts'
 import { type Chosen, type ChosenLanguage, chosenTexts } from './chosen-texts.ts'
 
 const BEFORE = /^(?:\p{L}+, (?:den )?|aged |at the age of |turned |in her |im Alter von |mit )?/u
@@ -82,4 +83,11 @@ describe('of a link, the part that names a person', () => {
   ])('%s', (text, wanted) => {
     expect(parts(text)).toEqual(wanted)
   })
+})
+
+test('an area reads how much is missed of towns, regions, organisations and jobs when it asks for one of them, and not before', () => {
+  const others = CONTENT_CHECK_LIMITS.filter((limit) => limit !== 'places')
+  expect(limitsOf(DEFAULT_CONTENT_POLICY)).toEqual(others)
+  expect(limitsOf(parseContentPolicy({ places: { input: { date: 'hide', link: 'hide', name: 'hide' } } }))).toEqual(others)
+  for (const kind of ['town', 'country', 'region', 'organisation', 'job']) expect(limitsOf(parseContentPolicy({ places: { from_outside: { [kind]: 'note' } } }))).toEqual([...CONTENT_CHECK_LIMITS])
 })

@@ -8505,6 +8505,7 @@
   "content.limit.own_words": "The words and patterns of this area in other words, or spelled letter by letter.",
   "content.limit.passwords": "A password without a known shape.",
   "content.limit.pictures": "Sound and video, and the text of pictures that no program has read.",
+  "content.limit.places": "About one in ten regions, organisations and jobs, and a few towns in a hundred. A name that has to be hidden each time belongs in the words of this area.",
   "content.limit.spread": "A number that is spread over several fields, or written in words.",
   "content.limits": "Nobody looks for this",
   "content.mark.coded_part": "A long part in code",

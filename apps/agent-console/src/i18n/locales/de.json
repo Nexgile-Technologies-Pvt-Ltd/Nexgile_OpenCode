@@ -8505,6 +8505,7 @@
   "content.limit.own_words": "Die Wörter und Muster dieses Bereichs in anderen Worten oder Buchstabe für Buchstabe geschrieben.",
   "content.limit.passwords": "Ein Passwort ohne bekannte Form.",
   "content.limit.pictures": "Ton und Video, und der Text von Bildern, die kein Programm gelesen hat.",
+  "content.limit.places": "Etwa jede zehnte Region, jede zehnte Organisation und jeder zehnte Beruf, und einige von hundert Orten. Ein Name, der jedes Mal verborgen sein muss, gehört in die Wörter dieses Bereichs.",
   "content.limit.spread": "Eine Nummer, die auf mehrere Felder verteilt oder in Worten geschrieben ist.",
   "content.limits": "Danach sucht niemand",
   "content.mark.coded_part": "Ein langer kodierter Teil",

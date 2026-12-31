@@ -5171,6 +5171,7 @@
                             "enum": [
                               "pictures",
                               "names",
+                              "places",
                               "passwords",
                               "spread",
                               "other_orders",
