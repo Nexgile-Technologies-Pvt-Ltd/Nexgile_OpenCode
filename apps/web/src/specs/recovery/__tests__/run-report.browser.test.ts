@@ -63,7 +63,7 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     await page.locator('[data-report-next-step="in-step"]').waitFor()
     await page.locator('[data-report-next-step="past-work"]').waitFor()
     await page.locator('[data-report-next-step="rule-reasons"]').waitFor()
-    expect(await page.locator('[data-report-next-step]').evaluateAll((all) => all.map((one) => [...one.querySelectorAll('span, button')].map((part) => part.textContent).join(' | ')))).toEqual(['Draft tests for 1,284 criteria | about $3.10 | Start', 'List the work already done | at most $3 | Start', 'Find out who asked for each requirement | at most $2.50 | Start', 'Send the 3 questions to Kim Fulfilment and Adam Orders | free | Start', 'Keep pages and code in step from now on | about $4 a month | Start'])
+    expect(await page.locator('[data-report-next-step]').evaluateAll((all) => all.map((one) => [...one.querySelectorAll('span, button')].map((part) => part.textContent).join(' | ')))).toEqual(['Draft tests for 1,284 criteria | about $3.10 | Start', 'List the work already done | at most $3 | Start', 'Find out who asked for each requirement | at most $2.50 | Start', 'Send 3 open questions to Kim Fulfilment and Adam Orders | free | Start', 'Keep pages and code in step from now on | about $4 a month | Start'])
     expect(await text(page, '[data-report-accept]')).toBe('Accept what is not flagged, 2 pages')
     // each number leads somewhere
     expect(await page.locator('[data-report-number]').evaluateAll((all) => all.every((one) => (one as HTMLAnchorElement).getAttribute('href')!.startsWith('/o/acme-dev/specs/SHOP/')))).toBe(true)
@@ -304,7 +304,7 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
   test('nobody sends a question to themselves: what the reader may know waits for their answer', () => open(`?me=${KIM.id}`, async (page) => {
     const step = page.locator('[data-report-next-step="questions"]')
     // three are open, one of them is Kim's own
-    await step.getByText('Send the 2 questions to Adam Orders').waitFor()
+    await step.getByText('Send 2 open questions to Adam Orders').waitFor()
     await step.locator('[data-report-start]').click()
     const dialog = page.locator('[data-settings-dialog="report-questions"]')
     await dialog.locator('[data-report-question]').nth(1).waitFor()
@@ -314,7 +314,7 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
 
   test('all of them are the reader\'s own: they still go to whom the reader chooses, and to nobody before', () => open(`?me=${KIM.id}&lines=30`, async (page) => {
     const step = page.locator('[data-report-next-step="questions"]')
-    await step.getByText('Send the 10 questions to people who may know').waitFor()
+    await step.getByText('Send 10 open questions to people who may know').waitFor()
     await step.locator('[data-report-start]').click()
     const dialog = page.locator('[data-settings-dialog="report-questions"]')
     await dialog.locator('[data-report-question]').nth(9).waitFor()
