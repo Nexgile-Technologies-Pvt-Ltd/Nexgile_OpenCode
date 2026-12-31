@@ -80,10 +80,11 @@ import { Nights } from './nights.ts'
 import { activeRepairs, sponsorRepairs, startLedgerly } from './repairs.ts'
 import { RepairsBench, type RepairPlay, REPAIR_AREAS } from './repairs-bench.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
+import { ALL_ON, partsHere } from './all-parts.ts'
 import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { MAY_ASK, SALES_KEY, salesLine } from './salesforce-office.ts'
-import { AREA_FEATURES } from '../features.ts'
+import { AREA_FEATURES, type AreaFeature } from '../features.ts'
 import { VISIT_KEYS, visitLines } from '../package-tests/__tests__/visit-connections.ts'
 import { TICKET, ticketFiles } from './ticket-desk.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
@@ -934,12 +935,33 @@ let helpLater = 0
 /** The program that is told by Studio which doors there are. The clock of the doors can go on, and nothing else with it. */
 const helpDoors = Object.assign(new HelpDoors({ file: join(installation.folder, 'help.json'), clock: { now: () => new Date(Date.now() + helpLater) }, store: () => program?.runtime.store ?? null, without: [] }), { isIn: (area: string) => hosted.has(area) })
 const helpLook = helpLooks({ doors: helpDoors, log: null, state: async () => ({}), program: () => program })
+/** In the mode "all on", an area has every part while a test is at work in it. The bench has 340 areas, and all parts looking for work in all of them at once keep a processor core busy. */
+const everyPart = new Set<string>()
+const partsWritten = new Map(installation.settings(undefined, 'as-written').areas.map(({ id, features }) => [id, features] as const))
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ help: helpDoors, partsFromStart: (area) => (area === BEGINS_WITH_PARTS ? partsFromStart({ 1: '9.8.7', 2: null }) : []), env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...wholeChecks.env, ...wholeProofs.env, ...suppliers.env, ...repairs?.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ help: helpDoors, partsFromStart: (area) => (area === BEGINS_WITH_PARTS ? partsFromStart({ 1: '9.8.7', 2: null }) : []), env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...wholeChecks.env, ...wholeProofs.env, ...suppliers.env, ...repairs?.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) }, installation.settings(undefined, 'as-written'))
+  for (const area of everyPart) turnIn(program, area)
 }
 await start()
+
+function turn(area: string, isOn: boolean): void {
+  if (!ALL_ON || everyPart.has(area) === isOn) return
+  if (isOn) everyPart.add(area)
+  else everyPart.delete(area)
+  if (program) turnIn(program, area)
+}
+function turnIn({ runtime }: Program, area: string): void {
+  const features = runtime.settings.areas.find(({ id }) => id === area)?.features as AreaFeature[] | undefined
+  if (!features) return
+  const [file, written] = [runtime.newParts.inFile(area) as AreaFeature[], partsWritten.get(area) ?? []]
+  file.splice(0, file.length, ...(everyPart.has(area) ? partsHere(area, written) : written))
+  // what a test has turned on in the Console stays on
+  const turned = AREA_FEATURES.filter((name) => runtime.areaSettings.stored(area).get(`parts.${name}`)?.row.value === true)
+  features.splice(0, features.length, ...new Set([...file, ...turned]))
+  runtime.areaSettings.renew(area, 'parts')
+}
 
 const hasEnded = (area: string, runId: string) => until('the run is over', async () => (await program!.runtime.store.inArea(area, (tx) => getRun(tx, runId)))!.endedAt !== null)
 
@@ -2814,6 +2836,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const { id } = (await readPublicKey(RELEASE_KEY.trust.public_key))!
     await installation.owner`update releases set key_ids = array[${id}] where key_ids = '{}' and not is_draft`
   },
+  /** This test is about an area that has only some parts. */
+  async asWritten({ area }) {
+    turn(area, false)
+  },
+  /** The next test begins with the parts that the settings of the bench write. */
+  async over() {
+    for (const area of [...everyPart]) turn(area, false)
+  },
   async start({ next }) {
     await start(next ? nextConsole() : undefined)
   },
@@ -2826,7 +2856,9 @@ const control = Bun.serve({
     try {
       const deed = DEEDS[new URL(request.url).pathname.slice(1)]
       if (!deed || request.method !== 'POST') return new Response('no such deed', { status: 404 })
-      return Response.json((await deed(await request.json())) ?? {})
+      const input = (await request.json()) as { area?: unknown; roles?: Record<string, unknown> }
+      for (const area of [input.area, ...Object.keys(input.roles ?? {})]) if (typeof area === 'string') turn(area, true)
+      return Response.json((await deed(input)) ?? {})
     } catch (err) {
       return new Response(err instanceof Error ? err.stack : String(err), { status: 500 })
     }
