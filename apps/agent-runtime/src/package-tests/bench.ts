@@ -20,7 +20,7 @@ import { giveRole, putApprovedPage, putConnection, putPerson, sha256, usedBy } f
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
 import { madeUpRows } from '@nexgile/agent-spec/own-tables'
 import type { LevelsPart } from '@nexgile/agent-spec/test-report'
-import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, startSchemaOf, type TestDocument, TestPagesSchema, type TestRepository, TestRepositoriesSchema, type TestStoredFile } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, startSchemaOf, type TestDocument, TestPagesSchema, type TestRepository, TestRepositoriesSchema, type TestStoredFile, VISITOR_ROLE } from '@nexgile/agent-spec/schema'
 import type { Lent } from '../connections-for-tests.ts'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { enginePart } from '../engine-part.ts'
@@ -374,7 +374,8 @@ export class ProgramBench implements Bench {
         await this.furnish(runtime, areaId, { roles: [...new Set([pkg, ...before.flatMap(({ real }) => (real ? [real] : []))].flatMap((one) => rolesFor(one, test.start)))].sort(), person, people, urls: systems.urls, shelves, pkg: all, bases, answered })
         await fillMemory({ ...runtime, keys: runtime.settings.encryptionKeys, search: runtime.search.memory }, areaId, memoryOf(pkg, test))
         await fillKept({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, givenKept(pkg, test))
-        if (person) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, idOf(person), given)
+        // somebody without an account in the company has none at its systems either
+        if (person && !person.roles?.includes(VISITOR_ROLE)) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, idOf(person), given)
         if (person) for (const name of answered) if (withPerson(pkg, name)) await runtime.personAccess.give(areaId, name, idOf(person), { access: 'nothing', refresh: null, seconds: null })
         for (const [name, given] of await systems.ownAccounts()) await runtime.areaAccess.give(areaId, name, STARTER, given)
         const actor = { kind: 'person' as const, id: STARTER }

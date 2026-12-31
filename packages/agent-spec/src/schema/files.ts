@@ -77,6 +77,19 @@ export type Connection = z.infer<typeof ConnectionSchema>
 export type BasesAsOne = { bases: readonly string[] } | { label: string }
 /** Null: it leads to one base, or to none. */
 export const basesAsOne = ({ kind, bases, label }: Pick<Connection, 'kind' | 'bases' | 'label'>): BasesAsOne | null => (kind !== 'knowledge' ? null : bases ? { bases } : label !== undefined ? { label } : null)
+/** Where a document of several bases stands that says no base: in the first one, or in one that is called like the label. */
+export const firstBaseOf = (group: BasesAsOne): string => ('label' in group ? group.label : group.bases[0]!)
+/**
+ * The documents of the package that stand in the base `id` in tests, tries and `nexgile-agents dev`. Of several bases a document that is called like one of them stands in that one, and
+ * every other in the first. So an agent that may look into one of them alone finds there what it would find in the area.
+ */
+export function testDocumentsIn(connection: Pick<Connection, 'kind' | 'bases' | 'label' | 'test_documents'>, id: string): string[] {
+  const { test_documents: own = [] } = connection
+  const group = basesAsOne(connection)
+  if (group === null) return own
+  const ids = 'bases' in group ? group.bases : []
+  return own.filter((one) => (ids.includes(one) ? one : firstBaseOf(group)) === id)
+}
 
 /** Named things of one kind, with a maximum. */
 const named = <T extends z.ZodType>(item: T, max: number, what: string) =>

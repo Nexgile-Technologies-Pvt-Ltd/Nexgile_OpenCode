@@ -35,6 +35,8 @@ interface World {
   invoices: { area: Record<string, object>; secrets: Record<string, string> } | null
   /** What somebody types into the page Channels, and the help site. Null without a help desk. */
   helpDesk: { bot: { appId: string; tenant: string; secret: string }; website: string } | null
+  /** What somebody types into the pages of a shop for lamps, its website, and the way there for a browser. Null without it. */
+  lampShop: { proxy: string; website: string; signIns: Record<'orders' | 'wiki' | 'office' | 'docs', Record<string, string>> } | null
   /** The area in which people work. */
   area: string
   commandLine: string
@@ -82,9 +84,15 @@ export class Company {
     })
   }
 
+  /** A browser of somebody of this company. That of a shop for lamps reaches its website, Microsoft and Google through the proxy, with the certificate of the company. */
+  newContext(browser: Browser, options: BrowserContextOptions = {}): Promise<BrowserContext> {
+    const { lampShop } = this.world
+    return browser.newContext({ ...options, ...(lampShop && { ignoreHTTPSErrors: true, proxy: { server: lampShop.proxy, bypass: '127.0.0.1,localhost' } }) })
+  }
+
   /** Signs somebody in on the page of the sign-in service, as they do it. */
   async signIn(browser: Browser, name: string, options: BrowserContextOptions = {}): Promise<Person> {
-    const context = await browser.newContext(options)
+    const context = await this.newContext(browser, options)
     if (this.isSlow) await this.slowDown(context)
     const page = await context.newPage()
     await page.goto(`${this.world.address}/areas/${this.world.area}`)
@@ -160,7 +168,7 @@ export class Company {
 /** One step of a journey, with who does it and how long it took. */
 export type Step = <T>(who: string, what: string, deed: () => Promise<T>) => Promise<T>
 
-export const test = base.extend<{ studio: string | null; handbook: boolean; claims: boolean; invoices: boolean; helpDesk: boolean; company: Company; step: Step }>({
+export const test = base.extend<{ studio: string | null; handbook: boolean; claims: boolean; invoices: boolean; helpDesk: boolean; lampShop: boolean; company: Company; step: Step }>({
   /** The address of Studio, for a company that has it. */
   studio: [null, { option: true }],
   /** Whether the company has a SharePoint with a handbook, an inventory and a service desk. */
@@ -171,9 +179,11 @@ export const test = base.extend<{ studio: string | null; handbook: boolean; clai
   invoices: [false, { option: true }],
   /** Whether it is an IT service with guides in SharePoint, a help site and Teams. */
   helpDesk: [false, { option: true }],
+  /** Whether it is a shop for lamps, which begins with nothing and makes its agents in Studio. */
+  lampShop: [false, { option: true }],
   company: [
-    async ({ studio, handbook, claims, invoices, helpDesk }, use) => {
-      const child = spawn('bun', [join(REPOSITORY, 'infra/acceptance/world.ts'), ...(studio ? ['--studio', studio] : []), ...(handbook ? ['--handbook'] : []), ...(claims ? ['--claims'] : []), ...(invoices ? ['--invoices'] : []), ...(helpDesk ? ['--help-desk'] : [])], { env: { ...process.env, TEST_DATABASE_URL: databaseAdmin() }, stdio: ['pipe', 'pipe', 'inherit'] })
+    async ({ studio, handbook, claims, invoices, helpDesk, lampShop }, use) => {
+      const child = spawn('bun', [join(REPOSITORY, 'infra/acceptance/world.ts'), ...(studio ? ['--studio', studio] : []), ...(handbook ? ['--handbook'] : []), ...(claims ? ['--claims'] : []), ...(invoices ? ['--invoices'] : []), ...(helpDesk ? ['--help-desk'] : []), ...(lampShop ? ['--lamp-shop'] : [])], { env: { ...process.env, TEST_DATABASE_URL: databaseAdmin() }, stdio: ['pipe', 'pipe', 'inherit'] })
       const over = new Promise<void>((done) => child.once('exit', () => done()))
       const first = await Promise.race([createInterface({ input: child.stdout })[Symbol.asyncIterator]().next(), over.then(() => null)])
       if (!first?.value) throw new Error('The company did not begin; its words are above')

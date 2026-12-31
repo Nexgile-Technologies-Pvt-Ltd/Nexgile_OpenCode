@@ -437,7 +437,7 @@ start:
       seen_by: [ada]                        # Mia does not find it, and nothing says that it is there
 ```
 
-- **A connection that the test does not name has the documents of the package that it lists under `test_documents`**, or none.
+- **A connection that the test does not name has the documents of the package that it lists under `test_documents`**, or none. Of [several bases that are searched as one](knowledge-bases.md#several-bases-as-one), a document that is called like one of them stands in that one, and every other in the first. So an agent that may look into one of them alone finds only that.
 - **A read with `ask_facts` needs `facts` beside the text** ([knowledge-facts.md](knowledge-facts.md#in-the-tests-of-a-package)). Nothing is taken out of the text of a
   test by a model, so a test costs the same each time.
 - Its owner has approved all of it, so agents may decide by it.

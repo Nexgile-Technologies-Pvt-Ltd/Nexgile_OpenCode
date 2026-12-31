@@ -12765,6 +12765,7 @@
   "outside.why.no_mail": "Hier geht keine E-Mail hinaus, darum kann niemand außerhalb gefragt werden.",
   "outside.why.twice": "Dieselbe Adresse wurde schon gefragt, und eine Antwort genügt.",
   "overview.newParts": "Neue Teile, die hier eingeschaltet sind",
+  "overview.newParts.all": "Alle {{number}} Teile zeigen",
   "overview.newParts.open": "Alle neuen Teile ansehen, ein- und ausschalten",
   "overview.newParts.where": "Jemand mit der Rolle „Verwaltung“ schaltet sie in diesem Bereich ein und aus.",
   "overview.roles": "Was Sie hier dürfen",

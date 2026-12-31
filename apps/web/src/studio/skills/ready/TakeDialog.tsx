@@ -35,8 +35,8 @@ const FEW = 8
 const MOST = 50
 const NAME = /^[a-z][a-z0-9-]{0,63}$/
 
-/** The projects that the person may change. */
-function Projects({ client, chosen, onChoose, disabled }: { client: StudioClient; chosen: string | null; onChoose(project: StudioProject): void; disabled: boolean }) {
+/** The projects that the person may change. Whoever comes out of one of them (`from`) finds it chosen. */
+function Projects({ client, from, chosen, onChoose, disabled }: { client: StudioClient; from: string | null; chosen: string | null; onChoose(project: StudioProject): void; disabled: boolean }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const id = useId()
@@ -44,6 +44,13 @@ function Projects({ client, chosen, onChoose, disabled }: { client: StudioClient
   const { value, error, reading, again } = useRead(useCallback((signal: AbortSignal) => client.call('studio.projects.list', { params: { orgId } }, { signal }), [client, orgId]))
   const plain = (text: string) => lowerCase(text.normalize('NFKC'))
   const all = useMemo(() => (value?.projects ?? []).filter((project) => studioRightAllows(project, 'studio.package.edit')), [value])
+  const start = useRef(from)
+  useEffect(() => {
+    if (!value) return
+    const project = all.find((one) => one.id === start.current)
+    start.current = null
+    if (project) onChoose(project)
+  }, [value, all, onChoose])
   if (error !== null) return <Problem error={error} reading={reading} onRetry={again} />
   if (!value) return <Reading text={t('studio.skills.share.reading')} />
   if (all.length === 0) return <p className="text-label-sm" data-take-no-project="">{t('studio.skills.ready.take.noProject')}</p>
@@ -105,11 +112,13 @@ export interface TakeDialogProps {
   /** The language of the words around it, and the one that the person looked at. */
   words: ReadyLanguage
   language: ReadyLanguage
+  /** The project out of which the person came. */
+  from: string | null
   onTaken(): void
   onClose(): void
 }
 
-export function TakeDialog({ client, skill, one, words, language: first, onTaken, onClose }: TakeDialogProps) {
+export function TakeDialog({ client, skill, one, words, language: first, from, onTaken, onClose }: TakeDialogProps) {
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const id = useId()
@@ -197,7 +206,7 @@ export function TakeDialog({ client, skill, one, words, language: first, onTaken
           </label>
         ))}
       </fieldset>
-      {where === 'project' && <Projects client={client} chosen={projectId} onChoose={(next) => { setProject(next); setReading(null); setName(null); setMissing(false) }} disabled={isBusy} />}
+      {where === 'project' && <Projects client={client} from={from} chosen={projectId} onChoose={(next) => { setProject(next); setReading(null); setName(null); setMissing(false) }} disabled={isBusy} />}
       {isMissing && <p role="alert" className="text-label-sm text-destructive" data-take-missing="">{t('studio.skills.ready.take.projectMissing')}</p>}
       {where === 'project' && project !== null && (
         <>

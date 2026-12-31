@@ -124,9 +124,11 @@ describe('the next release', () => {
       }),
     })
     contains(shown, [
-      'The check found 30 errors. Repair them first.', 'There is no tool "x".', 'These are the first 1 of 30 errors.', 'One of 5 entries isn’t approved yet.', 'One number no longer gives its known answer.', 'Turnover <b>', 'It gives 5.', 'The report for these files isn’t enough:', 'A rule of the tests is broken: must_pass.',
+      'The check found 30 errors. Repair them first.', 'There is no tool "x".', 'These are the first 1 of 30 errors.', 'One of 5 entries isn’t approved yet.', 'One number no longer gives its known answer.', 'Turnover <b>', 'It gives 5.', 'The report for these files isn’t enough:', 'The tests don’t allow a release yet. The test report on this page says which rule isn’t kept, and what didn’t pass.',
       'There is a release 1.4.0 already, with other files. Write a higher number into agent-package.yaml. It is lower than 1.10.0, the last release.', 'Nobody answers for 2 of 3 agents: booker and reader.', 'Every Owner and Admin changed something in it', 'There is no key to sign with yet.', '7 things are missing.',
     ])
+    // the report on the same page names each rule and case, so its long sentence does not stand here too (#2211)
+    expect(shown).not.toContain('is broken: must_pass')
     expect(missing(shown)).toEqual(['check', 'map', 'known_answers', 'tests', 'number', 'owners', 'second_person', 'key'])
     expect(shown).not.toContain('data-ask-form="real"')
     // each leads to where it is done

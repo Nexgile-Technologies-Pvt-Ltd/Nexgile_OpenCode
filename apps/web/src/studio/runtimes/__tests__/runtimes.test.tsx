@@ -72,8 +72,12 @@ describe('the page', () => {
   test('none yet: who may connect one has the button, once; others read who can', () => {
     expect(page([]).match(/data-connect-runtime/g)).toHaveLength(1)
     expect(page([FRESH]).match(/data-connect-runtime/g)).toHaveLength(1)
+    // whoever has none finds how one is installed (#2211)
+    expect(page([])).toMatch(/<a href="[^"]+\/docs\/agents\/install\.md"[^>]*data-how-to-install/)
+    expect(page([FRESH])).not.toContain('data-how-to-install')
     const viewer = page([], { mayManage: false })
     expect(viewer).not.toContain('data-connect-runtime')
+    expect(viewer).not.toContain('data-how-to-install')
     expect(textOf(viewer)).toContain('Owners and admins can connect one.')
   })
   test('before the first answer it says so; after a failure the last list stays beside the problem', () => {

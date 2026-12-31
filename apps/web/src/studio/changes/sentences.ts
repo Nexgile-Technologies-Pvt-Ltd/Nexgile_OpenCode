@@ -222,7 +222,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['call.order', { as: v.order }],
   ['call.person', { as: v.callPerson }],
   // agents, connections and the business map
-  ['agent', { facts: { mode: inside('mode', v.word('mode')), tools: v.toolsOfTeam, money: (value, say) => v.money(of(of(value, 'budget'), 'money'), say) } }],
+  ['agent', { facts: { mode: inside('mode', v.word('mode')), tools: v.toolsOfTeam, money: (value, say) => v.money(of(of(value, 'budget'), 'money'), say) }, other: ({ kind, after }) => (kind === 'added' && of(of(after, 'chat'), 'public') ? 'public' : null) }],
   ['agent.calculate', { as: v.calculates }],
   ['agent.calculate.memory_mb', { as: v.megabytes }],
   ['agent.calculate.seconds', { as: v.seconds }],

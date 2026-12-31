@@ -12765,6 +12765,7 @@
   "outside.why.no_mail": "No email goes out here, so nobody outside can be asked.",
   "outside.why.twice": "The same address was asked already, and one answer is enough.",
   "overview.newParts": "New parts that are switched on here",
+  "overview.newParts.all": "Show all {{number}} parts",
   "overview.newParts.open": "See all new parts, and turn them on and off",
   "overview.newParts.where": "An administrator of the area turns them on and off.",
   "overview.roles": "What you may do here",

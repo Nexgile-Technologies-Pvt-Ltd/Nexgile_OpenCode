@@ -178,7 +178,7 @@ export function ProjectTextsDialog({ client, project, files, onTaken, onClose }:
         <SaidHere>{said && <p className="text-label-sm font-medium" data-text-said="">{said}</p>}</SaidHere>
         {error !== null && <Problem error={error} onRetry={again} />}
         {!value && error === null && <LoadingRows label={t(library.loading)} />}
-        {!one && hasLibrary && <p className="text-label-sm">{t('studio.skills.ready.fromProject')} <ShellLink href={studioReadySkillsPath(slug)} className={LINK} data-texts-ready="">{t('studio.skills.ready.fromProjectLink')}</ShellLink></p>}
+        {!one && hasLibrary && <p className="text-label-sm">{t('studio.skills.ready.fromProject')} <ShellLink href={studioReadySkillsPath(slug, { project: project.id })} className={LINK} data-texts-ready="">{t('studio.skills.ready.fromProjectLink')}</ShellLink></p>}
         {value?.texts.length === 0 && <p className="text-label-sm" data-texts-none="">{t(library.none)} <ShellLink href={library.listOf(slug)} className={LINK}>{t('studio.texts.choose.write')}</ShellLink></p>}
         {value && one && (
           <Taking
