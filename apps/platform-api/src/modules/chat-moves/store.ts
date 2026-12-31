@@ -1,4 +1,4 @@
-/** The rows of `chat_moves` (migrations 0685 and 0713): every query of the module. Each runs in the organisation (`Db.withOrg`), except the sweep's. */
+/** The rows of `chat_moves` (migrations 0685 and 0714): every query of the module. Each runs in the organisation (`Db.withOrg`), except the sweep's. */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { ChatMoveFailure, ChatMoveState } from '@nexgile/platform-client'
 
