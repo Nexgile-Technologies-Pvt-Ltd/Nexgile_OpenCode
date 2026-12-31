@@ -672,6 +672,7 @@ message File {
   Recognised recognised = 19;
   bool has_pictures = 20;
   Base base = 21;
+  bool is_shut = 22;
 
   message Problem {
     string code = 1;
@@ -826,9 +827,9 @@ message Question {
   string state = 2;
   // One of: shown, not_yet, no_right, deleted, other_person, conversation.
   string values = 3;
-  // One of: card, iban, us_ssn, email, phone, secret, name, address, birth_date, user_name, tax_id, national_id,
-  // health_id, passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time,
-  // age, device_number, town, country, region, organisation, job.
+  // One of: card, iban, us_ssn, email, phone, name, address, birth_date, user_name, tax_id, national_id, health_id,
+  // passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time, age,
+  // device_number, town, country, region, organisation, job, opened.
   repeated string true_values = 4;
   string title = 5;
   string text = 6;
@@ -1092,9 +1093,9 @@ message Approval {
   string state = 2;
   // One of: shown, not_yet, no_right, deleted.
   string values = 3;
-  // One of: card, iban, us_ssn, email, phone, secret, name, address, birth_date, user_name, tax_id, national_id,
-  // health_id, passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time,
-  // age, device_number, town, country, region, organisation, job.
+  // One of: card, iban, us_ssn, email, phone, name, address, birth_date, user_name, tax_id, national_id, health_id,
+  // passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time, age,
+  // device_number, town, country, region, organisation, job, opened.
   repeated string true_values = 4;
   string title = 5;
   string action = 6;
@@ -1114,7 +1115,7 @@ message Approval {
   string asked_by = 19;
   optional string agent = 20;
   repeated Check checks = 21;
-  // One of: public, many, deletes, rights, costs, starts, team.
+  // One of: public, many, deletes, rights, costs, starts, team, for_good.
   repeated string asks_first = 22;
   bool has_open_documents = 23;
   bool is_marked = 24;
@@ -1203,13 +1204,14 @@ message Approval {
     message LeftOut {
       string name = 1;
       // One of: wants_none, no_address, bounced, not_there, twice, not_allowed, closed, is_so_already, not_checked,
-      // in_another.
+      // in_another, no_marketing, no_consent.
       string why = 2;
     }
 
     message Fact {
       // One of: belongs_to, written_down_at, from_template, with_files, keeps, takes, makes, goes_to, stands_in,
-      // seen_by, at, until, costs, left, into, lacks, begins, ends, runs_already, not_public.
+      // seen_by, at, until, costs, left, into, lacks, begins, ends, runs_already, not_public, discount, net, tax,
+      // total.
       string kind = 1;
       string value = 2;
     }
@@ -1267,7 +1269,7 @@ message Approval {
     optional string newer = 8;
     HoldsList holds = 9;
     optional string looked_by = 10;
-    // One of: shown, other_person.
+    // One of: shown, other_person, opened.
     string values = 11;
     .nexgile.runtime.v1.File.Read read = 12;
     .nexgile.runtime.v1.File.Recognised recognised = 13;

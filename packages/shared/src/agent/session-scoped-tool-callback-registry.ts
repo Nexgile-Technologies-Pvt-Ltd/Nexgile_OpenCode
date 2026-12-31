@@ -513,7 +513,7 @@ const threadBranchNames = new Map<string, import('../threads/approvals.ts').Thre
 
 /** Set (or, with undefined, clear) the branches of a thread's session, and the worktrees it has them in. */
 export function setThreadBranches(sessionId: string, own: import('../threads/approvals.ts').ThreadOwnBranches | undefined): void {
-  if (own) threadBranchNames.set(sessionId, { branches: [...own.branches], worktrees: [...own.worktrees] });
+  if (own) threadBranchNames.set(sessionId, { branches: [...own.branches], worktrees: [...own.worktrees], ...(own.onto ? { onto: { ...own.onto } } : {}) });
   else threadBranchNames.delete(sessionId);
 }
 

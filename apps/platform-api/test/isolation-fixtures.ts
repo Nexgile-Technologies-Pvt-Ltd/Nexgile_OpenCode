@@ -13,6 +13,7 @@
  * - or `exempt: '<reason>'` when the route holds no organisation data (public routes, the caller's own session).
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
+import { fingerprintOf, makeSshKey } from '@nexgile/shared/git/ssh-signature'
 import type { OrgTx } from '@nexgile/db'
 import { createHash, randomBytes } from 'node:crypto'
 import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
@@ -117,6 +118,7 @@ import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type
 import { makeAddress } from '../src/cowork/task-starts/address.ts'
 import { taskStartsEnvOf } from '../src/cowork/task-starts/env.ts'
 import { addMessages, putTasks } from '../src/cowork/task-starts/store.ts'
+import { insertTrigger } from '../src/cowork/task-triggers/store.ts'
 import { makeAlarmAddress } from '../src/feedback/alarms/address.ts'
 import { countAlarms } from '../src/feedback/alarms/count.ts'
 import { readAlarms } from '../src/feedback/alarms/read.ts'
@@ -584,6 +586,15 @@ async function aGitSignIn(ctx: TwoOrgContext): Promise<string> {
   return id
 }
 
+/** PRQ-7: the key that signs A's commits (`isOwn`: the own key of A's owner); its id and its account. */
+async function aSigningKey(ctx: TwoOrgContext, isOwn = false): Promise<{ id: string; publicKey: string; email: string }> {
+  const [id, publicKey, email] = [Bun.randomUUIDv7(), makeSshKey().publicKey, `iso-a-signer-${++n}@acme.test`]
+  await ctx.world.t.admin`
+    insert into commit_signing_keys (org_id, id, user_id, public_key, fingerprint, origin, signer_name, signer_email, private_key_encrypted, signs_from, created_at, updated_at)
+    values (${A(ctx)}, ${id}, ${isOwn ? ctx.members.A.owner.userId : null}, ${publicKey}, ${fingerprintOf(publicKey)}, 'made', ${isOwn ? null : 'A secret signer'}, ${isOwn ? null : email}, ${Buffer.from('not one')}, now(), now(), now())`
+  return { id, publicKey, email }
+}
+
 /** An open install attempt of A's admin; returns its state (only its hash is stored). */
 /** BRN-4: a GitHub account A's owner linked (a row, as the link's callback writes it); its login. */
 async function aGitIdentity(ctx: TwoOrgContext): Promise<string> {
@@ -690,6 +701,24 @@ async function ofChatMove(ctx: TwoOrgContext) {
   return { input: { params: { orgId: A(ctx), ...params } }, ids: m.ids, mixed: { params: { orgId: B(ctx), ...params } } }
 }
 
+/** CLI-8: what a chat of a workspace of A is now, as its runner said, with a secret question. */
+async function aWorkEntry(ctx: TwoOrgContext): Promise<{ workspaceId: string; id: string; askId: string; ids: string[] }> {
+  const ws = await aWorkspace(ctx)
+  const [id, title, text] = [`secret-chat-${++n}`, `a-secret-title-${n}`, `a-secret-question-${n}`]
+  const askId = `question:secret-${n}`
+  const list = Bun.randomUUIDv7()
+  const at = new Date(ctx.world.clock.now)
+  const entry = {
+    kind: 'chat', id, project: null, title, state: 'waits', isWaiting: true, isInTurn: false, ask: { id: askId, kind: 'question', text, choices: [] }, doing: null, result: null,
+    repository: null, folder: null, branch: null, costUsd: 0, pullRequest: null, isClosed: false, startedAt: at.toISOString(), changedAt: at.toISOString(),
+  }
+  await ctx.world.t.admin`insert into work_lists (org_id, workspace_id, runner_instance_id, list, n, is_complete, told_at) values (${A(ctx)}, ${ws.id}, ${Bun.randomUUIDv7()}, ${list}, 1, true, ${at})`
+  await ctx.world.t.admin`
+    insert into work_entries (org_id, workspace_id, kind, id, list, entry, words, is_waiting, is_running, is_in_turn, changed_at, told_at)
+    values (${A(ctx)}, ${ws.id}, 'chat', ${id}, ${list}, ${JSON.stringify(entry)}::text::jsonb, ${`${title} ${text}`}, true, false, false, ${at}, ${at})`
+  return { workspaceId: ws.id, id, askId, ids: [ws.id, ws.name, id, title, text] }
+}
+
 /** An environment that A builds ahead (MCH-3), with a build that is over and what it printed. */
 async function anEnvironment(ctx: TwoOrgContext): Promise<{ id: string; name: string; repositoryId: string; line: string }> {
   const { repoId: repositoryId } = await aInstallation(ctx)
@@ -771,7 +800,7 @@ async function aAccess(ctx: TwoOrgContext, workspaceId: string, userId: string, 
 }
 
 /** AUT-1: a scheduled task of one of A's workspaces, its address with a secret for signatures, and a message that waits. */
-let taskOfA: Promise<{ ids: string[]; workspaceId: string; taskId: string; messageId: string; madeAt: string }> | undefined
+let taskOfA: Promise<{ ids: string[]; workspaceId: string; taskId: string; messageId: string; madeAt: string; triggerId: string; repositoryId: string }> | undefined
 const aStartableTask = (ctx: TwoOrgContext) =>
   (taskOfA ??= (async () => {
     const ws = await aWorkspace(ctx)
@@ -782,20 +811,23 @@ const aStartableTask = (ctx: TwoOrgContext) =>
     const now = new Date(ctx.world.clock.now)
     const key = { workspaceId: ws.id, taskId }
     const actor = { userId: ctx.members.A.owner.userId, tokenId: null, requestId: `iso-${n}`, ip: null, userAgent: null }
-    const { secret, messageId, madeAt } = await ctx.world.t.db.withOrg(
+    // AUT-2: a trigger that listens to a repository of A
+    const { repoId: repositoryId, fullName } = await aInstallation(ctx)
+    const { secret, messageId, madeAt, triggerId } = await ctx.world.t.db.withOrg(
       ctx.orgA.id,
       async (tx) => {
         await putTasks(tx, ws.id, [{ id: taskId, name: 'A secret task', project, enabled: true, runs: 'thread', uses: ['a_secret_field'] }], now)
         const { secret, address } = await makeAddress(tx, env, actor, key, null)
         const { taken } = await addMessages(tx, key, [{ kind: 'address', title: 'A secret title', content: { kind: 'json', value: { a_secret_field: 'a secret value of a message' } }, bytes: 60, keyHash: null, inNameOf: actor.userId }], now)
-        return { secret, messageId: (taken[0] as { id: string }).id, madeAt: address.madeAt.toISOString() }
+        const triggerId = await insertTrigger(tx, key, { type: 'code_push', repositoryId, branches: ['a-secret-branch'] }, actor.userId, now)
+        return { secret, messageId: (taken[0] as { id: string }).id, madeAt: address.madeAt.toISOString(), triggerId }
       },
       { userId: actor.userId },
     )
-    return { ids: [secret, messageId, taskId, ws.id, 'A secret task', project.id, project.slug, project.name, 'a_secret_field', 'A secret title', 'a secret value of a message'], workspaceId: ws.id, taskId, messageId, madeAt }
+    return { ids: [secret, messageId, taskId, ws.id, 'A secret task', project.id, project.slug, project.name, 'a_secret_field', 'A secret title', 'a secret value of a message', triggerId, 'a-secret-branch', fullName, repositoryId], workspaceId: ws.id, taskId, messageId, madeAt, triggerId, repositoryId }
   })())
 type StartableTaskOfA = Awaited<ReturnType<typeof aStartableTask>>
-const taskFixture = (of: (t: StartableTaskOfA) => { params?: Record<string, string>; body?: unknown }): IsolationFixture => ({
+const taskFixture = (of: (t: StartableTaskOfA) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture => ({
   setup: async (ctx) => {
     const t = await aStartableTask(ctx)
     const { params, ...rest } = of(t)
@@ -5071,7 +5103,7 @@ function studioPromotionFixture(request: { of: 'project' | 'asked' | 'done'; bod
   return {
     setup: async (ctx) => {
       const p = await aStudioProject(ctx)
-      const [branchId, askedId, doneId, name, message] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), `a-secret-branch-${++n}`, `a secret reason ${n}`]
+      const [branchId, askedId, doneId, name, message] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), `a-secret-branch-${++n}`, `a secret sentence about a branch ${n}`]
       const { admin } = ctx.world.t
       const { userId } = ctx.members.A.editor
       await admin`insert into studio_projects (id, org_id, title, description, version, file_count, size_bytes, stored_bytes, created_by, branch_of, branch_name)
@@ -5091,6 +5123,33 @@ function studioPromotionFixture(request: { of: 'project' | 'asked' | 'done'; bod
     },
   }
 }
+
+/** BLD-9: a fixture of a route about the ways of the organisation, or about the way of a project of A and the values of its steps. Only A knows the names of its way. */
+function studioWayFixture(request: { of: 'ways' | 'way' | 'project' | 'value'; body?: (p: { projectId: string }) => unknown; query?: Record<string, string> }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [wayId, valueId, name, live, first, second] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `A secret way ${++n}`, `A secret step ${n}`, Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const needs = { tests: false, second: false, people: [], title: null, judge: null }
+      const steps = [{ id: first, name: 'Development', branch: { kind: 'others' }, needs, places: [] }, { id: second, name: live, branch: { kind: 'main' }, needs: { ...needs, people: [ctx.members.A.admin.userId] }, places: [] }]
+      const { admin } = ctx.world.t
+      const by = ctx.members.A.admin.userId
+      await admin`insert into studio_ways (org_id, id, name, steps, made_by, made_at, changed_by, changed_at) values (${A(ctx)}, ${wayId}, ${name}, ${steps}::jsonb, ${by}, now(), ${by}, now())`
+      await admin`insert into studio_project_ways (org_id, project_id, way_id, set_by, set_at) values (${A(ctx)}, ${p.projectId}, ${wayId}, ${by}, now())`
+      await admin`insert into studio_step_values (org_id, id, project_id, file, path, added_by, added_at) values (${A(ctx)}, ${valueId}, ${p.projectId}, 'agent-package.yaml', '["title"]'::jsonb, ${by}, now())`
+      const ofOrg = request.of === 'ways' || request.of === 'way'
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, ...(!ofOrg && { projectId: p.projectId }), ...(request.of === 'way' && { wayId }), ...(request.of === 'value' && { valueId }) },
+        ...(request.query && { query: request.query }), ...(request.body && { body: request.body(p) }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, wayId, valueId, name, live, first, second], ...(request.of !== 'ways' && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+const TWO_STEPS = [
+  { id: null, name: 'Development', branch: { kind: 'others' }, needs: { tests: false, second: false, people: [], title: null, judge: null }, places: [] },
+  { id: null, name: 'Live', branch: { kind: 'main' }, needs: { tests: true, second: true, people: [], title: null, judge: null }, places: [] },
+]
 
 /** BLD-8: a fixture of a route about the branches of a project. A's project has a second one, whose name only A knows, and one that somebody deleted. */
 function studioBranchFixture(request: { of: 'project' | 'branch' | 'deleted'; body?: (b: { branchId: string; name: string }) => unknown; query?: Record<string, string> }): IsolationFixture {
@@ -6571,6 +6630,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'tasks.messages.list': taskFixture((t) => ({ params: { taskId: t.taskId } })),
   'tasks.messages.read': taskFixture((t) => ({ params: { taskId: t.taskId, messageId: t.messageId } })),
   'tasks.messages.again': taskFixture((t) => ({ params: { taskId: t.taskId, messageId: t.messageId }, body: {} })),
+  'tasks.triggers.offer': taskFixture((t) => ({ params: { taskId: t.taskId } })),
+  'tasks.triggers.choices': taskFixture((t) => ({ params: { taskId: t.taskId }, query: { of: 'repositories' } })),
+  'tasks.triggers.try': taskFixture((t) => ({ params: { taskId: t.taskId }, body: { trigger: { type: 'code_push', repositoryId: t.repositoryId } } })),
+  'tasks.triggers.add': taskFixture((t) => ({ params: { taskId: t.taskId }, body: { trigger: { type: 'code_push', repositoryId: t.repositoryId } } })),
+  'tasks.triggers.update': taskFixture((t) => ({ params: { taskId: t.taskId, triggerId: t.triggerId }, body: { version: 1, enabled: false } })),
+  'tasks.triggers.remove': taskFixture((t) => ({ params: { taskId: t.taskId, triggerId: t.triggerId } })),
   'starts.receive': { exempt: "AUT-1: opened by the secret in a task's address, which holds its organisation's id and can only start that task; a wrong one and another organisation's are in src/cowork/task-starts/__tests__/addresses.integration.ts", signedOut: { request: { params: { secret: `nxs_${'A'.repeat(54)}` } }, status: 404, code: 'not_found' } },
   'runner.tasks': { exempt: "a runner's session token names its workspace and organisation; takes no id of either (src/cowork/task-starts/__tests__/starts.integration.ts)" },
   // PLT-15: runner routes take no organisation or workspace id; the runner's credential names both. A token of one
@@ -6598,6 +6663,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.personGitPush': { exempt: "a runner's session token names its workspace and organisation; a person who is not in that workspace, or a repository that is not, is 404 (person-git-push.integration.ts)" },
   'runner.personGitRead': { exempt: "a runner's session token names its workspace and organisation; a repository that is not in that workspace is 404 (person-git-servers.integration.ts)" },
   'runner.personGitPull': { exempt: "a runner's session token names its workspace and organisation; a person who is not in that workspace, or a repository that is not, is 404 (person-git-push.integration.ts)" },
+  'runner.commitSigning': { exempt: "a runner's session token names its workspace and organisation; the person it names counts only while they are in that workspace, and only public halves are given (commit-signing.integration.ts)" },
+  'runner.commitSigningSign': { exempt: "a runner's session token names its workspace and organisation; a repository that is not in that workspace is 404, and only the organisation's own key or the person's signs (commit-signing.integration.ts)" },
   'runner.spend': { exempt: "a runner's session token names its workspace and organisation; a purse of another workspace is 404, and one of another organisation is another purse (budgets.integration.ts)" },
   'runner.repositoryWiki': { exempt: "a runner's session token names its workspace and organisation; only the wikis of that workspace's own repositories are given, and the person it names must be able to open them where the organisation wants that (wiki/__tests__/agents.integration.ts)" },
   'runner.data': { exempt: "a runner's session token names its workspace and organisation, and the person it names must be in that workspace and may ask databases; only what is open for that person is given (data-connections/__tests__/runner.integration.ts)" },
@@ -6618,6 +6685,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.personSources': { exempt: "a runner's session token names its workspace and organisation; takes no id of either, and what it tells is kept for that workspace alone (modules/person-sources/__tests__/person-sources.integration.ts)" },
   'runner.personSourceStates': { exempt: "a runner's session token names its workspace and organisation; a person who does not work in that workspace is nobody, and a source that it does not have is left out (modules/person-sources/__tests__/person-sources.integration.ts)" },
   'runner.sourceSignIns.create': { exempt: "a runner's session token names its workspace and organisation; a userId not on that workspace's access list is 403 (source-sign-ins.integration.ts)" },
+  'runner.allWork': { exempt: "a runner's session token names its workspace and organisation, and the list is written for these alone (all-work.integration.ts)" },
   'runner.chatMoves.content': { exempt: "a runner's session token names its workspace and organisation; a move into another workspace or organisation is 404 (chat-moves.integration.ts)" },
   'runner.chatMoves.begin': { exempt: "a runner's session token names its workspace and organisation; a move out of another workspace or organisation is 404 (chat-moves-out.integration.ts)" },
   'runner.chatMoves.part': { exempt: "a runner's session token names its workspace and organisation; a move out of another workspace or organisation is 404 (chat-moves-out.integration.ts)" },
@@ -6952,6 +7020,46 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx) } }, ids: [id, sha, title, ws.name] }
     },
   },
+  'git.signing.get': {
+    setup: async (ctx) => {
+      const key = await aSigningKey(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: [key.id, key.publicKey, key.email] }
+    },
+  },
+  'git.signing.add': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { replaces: null, account: { name: 'Signer', email: 'signer@globex.test' } } }, ids: [(await aSigningKey(ctx)).id] }) },
+  'git.signing.update': {
+    setup: async (ctx) => {
+      const { id: keyId } = await aSigningKey(ctx)
+      const body = { account: { name: 'Signer', email: 'signer@globex.test' } }
+      return { input: { params: { orgId: A(ctx), keyId }, body }, ids: [keyId], mixed: { params: { orgId: B(ctx), keyId }, body } }
+    },
+  },
+  'git.signing.remove': {
+    setup: async (ctx) => {
+      const { id: keyId } = await aSigningKey(ctx)
+      return { input: { params: { orgId: A(ctx), keyId } }, ids: [keyId], mixed: { params: { orgId: B(ctx), keyId } } }
+    },
+  },
+  'git.signing.check': {
+    setup: async (ctx) => {
+      const [{ id: keyId }, { repoId: repositoryId }] = [await aSigningKey(ctx), await aWorkspace(ctx)]
+      return { input: { params: { orgId: A(ctx) }, body: { keyId, repositoryId } }, ids: [keyId, repositoryId], mixed: { params: { orgId: B(ctx) }, body: { keyId, repositoryId } } }
+    },
+  },
+  // B's person never finds A's keys, whichever organisation they name
+  'me.gitSigning.add': { setup: async (ctx) => ({ input: { body: { orgId: A(ctx), replaces: null } }, ids: [(await aSigningKey(ctx, true)).id], expect: 404 }) },
+  'me.gitSigning.update': {
+    setup: async (ctx) => {
+      const { id: keyId } = await aSigningKey(ctx, true)
+      return { input: { params: { orgId: A(ctx), keyId }, body: { signsNow: true } }, ids: [keyId], expect: 404, mixed: { params: { orgId: B(ctx), keyId }, body: { signsNow: true } } }
+    },
+  },
+  'me.gitSigning.remove': {
+    setup: async (ctx) => {
+      const { id: keyId } = await aSigningKey(ctx, true)
+      return { input: { params: { orgId: A(ctx), keyId } }, ids: [keyId], expect: 404, mixed: { params: { orgId: B(ctx), keyId } } }
+    },
+  },
   'git.signIns.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aGitSignIn(ctx)] }) },
   'git.signIns.save': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { baseUrl: 'https://gitlab.com', clientId: 'an-application', clientSecret: 'not-a-secret' } }, ids: [await aGitSignIn(ctx)] }) },
   'git.signIns.remove': {
@@ -7084,6 +7192,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
   // PRQ-1: the automatic review
+  // DOR-9: commands in the comments of pull requests
+  'commentCommands.repositories.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aReview(ctx)).ids.slice(0, 2) }) },
+  'commentCommands.repositories.update': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), repositoryId: r.repoId }, body: { isOn: false } })),
   'reviews.repositories.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aReview(ctx)).ids }) },
   'reviews.repositories.update': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), repositoryId: r.repoId }, body: { isOn: false } })),
   'reviews.overview': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aReview(ctx)).ids }) },
@@ -7404,6 +7515,26 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       await ctx.world.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${ws.id}`
       const body = { repositoryId: ws.repoId }
       return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name, ws.repoId, ws.fullName], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  // CLI-8: what the chats and threads of A's workspaces are now
+  'allWork.list': {
+    setup: async (ctx) => {
+      const { ids } = await aWorkEntry(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids }
+    },
+  },
+  'allWork.waiting': {
+    setup: async (ctx) => {
+      const { ids } = await aWorkEntry(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids }
+    },
+  },
+  'allWork.answer': {
+    setup: async (ctx) => {
+      const { workspaceId, id, askId, ids } = await aWorkEntry(ctx)
+      const body = { kind: 'chat', id, askId, answer: { text: 'Yes' } }
+      return { input: { params: { orgId: A(ctx), workspaceId }, body }, ids, mixed: { params: { orgId: B(ctx), workspaceId }, body } }
     },
   },
   // CLI-5: the chats that A's people move into their workspaces
@@ -10008,6 +10139,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.promotions.undo': studioPromotionFixture({ of: 'done', body: () => ({ target: 1 }) }),
   'studio.promotions.request': studioPromotionFixture({ of: 'asked' }),
   'studio.promotions.merge': studioPromotionFixture({ of: 'asked', body: () => ({ head: 'a'.repeat(40), way: 'merge' }) }),
+  'studio.ways.list': studioWayFixture({ of: 'ways' }),
+  'studio.ways.create': studioWayFixture({ of: 'ways', body: () => ({ name: `Made by B ${++n}`, isDefault: false, steps: TWO_STEPS }) }),
+  'studio.ways.change': studioWayFixture({ of: 'way', query: { version: '1' }, body: () => ({ name: `Changed by B ${++n}`, isDefault: false, steps: TWO_STEPS }) }),
+  'studio.ways.delete': studioWayFixture({ of: 'way', query: { version: '1' } }),
+  'studio.ways.get': studioWayFixture({ of: 'project' }),
+  'studio.ways.choose': studioWayFixture({ of: 'project', body: () => ({ choice: 'none' }) }),
+  'studio.ways.values': studioWayFixture({ of: 'project' }),
+  'studio.ways.settings': studioWayFixture({ of: 'project' }),
+  'studio.ways.addValue': studioWayFixture({ of: 'project', body: () => ({ file: 'agent-package.yaml', path: ['name'] }) }),
+  'studio.ways.putValue': studioWayFixture({ of: 'value', body: ({ projectId }) => ({ branch: projectId, version: 1, value: 'Changed by B' }) }),
+  'studio.ways.removeValue': studioWayFixture({ of: 'value' }),
   'studio.locks.list': studioLockFixture({ of: 'project' }),
   'studio.locks.lock': studioLockFixture({ of: 'project', body: { reason: 'Locked by B' } }),
   'studio.locks.unlock': studioLockFixture({ of: 'lock' }),
@@ -10343,6 +10485,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.assistant.addDocument': studioProjectFixture({ query: { name: 'procedure.txt' } }),
   'studio.assistant.removeDocument': studioDocumentFixture(),
   'studio.documents.read': studioProjectFixture({ query: { name: 'handbook.txt' } }),
+  'studio.protect.try': studioProjectFixture({ body: { step: { do: 'encrypt', way: 'aes-256-gcm', key: 'north' }, clear: 'made up', file: null, boundTo: null, isInside: false, theirs: null } }),
   'studio.assistant.chat': studioChatFixture(),
   'studio.assistant.send': studioChatFixture({ body: { text: 'And then?' } }),
   'studio.assistant.events': studioChatFixture(),

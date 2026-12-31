@@ -9,7 +9,7 @@
  *
  * Load it only after the runner's config folder is set (it loads the engine).
  */
-import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost, IContainersHost, IScreenHost } from '@nexgile/server-core/handlers'
+import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost, IContainersHost, IScreenHost, ISideServicesHost } from '@nexgile/server-core/handlers'
 import { cleanupRpcClientResources, registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
 import { registerCodeGraphHandlers, type CodeUsesSource } from '@nexgile/server-core/handlers/rpc/code-graph'
 import { registerCodeHistoryHandlers, type CodeHistorySource } from '@nexgile/server-core/handlers/rpc/code-history'
@@ -19,6 +19,7 @@ import { registerCodeReleaseHandlers, type CodeReleases } from '@nexgile/server-
 import { registerSpecAgentWebHandlers, type SpecAgentWebReader } from '@nexgile/server-core/handlers/rpc/spec-agent-web'
 import { registerBrowserLiveViewHandlers, registerBrowserPaneHandlers, type BrowserPaneHandlerLog } from '@nexgile/server-core/handlers/rpc/browser-pane'
 import { registerContainersHandlers } from '@nexgile/server-core/handlers/rpc/containers'
+import { registerSideServicesHandlers } from '@nexgile/server-core/handlers/rpc/side-services'
 import { registerScreenHandlers } from '@nexgile/server-core/handlers/rpc/screen'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { getCredentialManager } from '@nexgile/shared/credentials'
@@ -32,6 +33,7 @@ import { registerTrustHandlers } from './trust/channels.ts'
 import { registerSandboxHandlers } from './handlers/sandbox.ts'
 import { registerArtifactHandlers } from './artifacts.ts'
 import { noMachine } from './containers/none.ts'
+import { noSideServices } from './side-services/none.ts'
 import { noScreen } from './screen/none.ts'
 import { registerUnavailableTerminalHandlers, type RunnerTerminals } from './terminal.ts'
 import { registerUnavailableEditorHandlers, type RunnerEditorServices } from './editor-services.ts'
@@ -48,6 +50,7 @@ import { registerMachineHandlers, type VolumeHold } from './volume-hold.ts'
 import { registerPreviewHandlers, type RunnerPreviews } from './previews.ts'
 import type { WebEditors } from './web-editor/editors.ts'
 import { registerWebEditorHandlers } from './web-editor/handlers.ts'
+import { registerAllWorkHandlers } from './all-work-handlers.ts'
 import { registerChatMoveHandlers } from './chat-moves.ts'
 import { registerSourceHandlers } from './sources/channels.ts'
 import { registerEnvironmentBuildHandlers, type EnvironmentBuilds } from './environment/channels.ts'
@@ -77,6 +80,8 @@ export interface RunnerHandlerOptions {
   screen?: IScreenHost | null
   /** MCH-5: the workspace's Docker and system packages; without a sandbox for the commands there is neither. */
   machine?: IContainersHost | null
+  /** MCH-6: the databases beside the workspace; without a sandbox for the commands there are none. */
+  sideServices?: ISideServicesHost | null
   /** Where a panel call's failure is written (default: the runner's log, URLs without query or path). */
   browserLog?: BrowserPaneHandlerLog
   /** RUN-07: the runner's terminals; without them each terminal channel answers `CAPABILITY_UNAVAILABLE`. */
@@ -128,6 +133,8 @@ export interface RunnerHandlerOptions {
   webEditors?: Pick<WebEditors, 'open' | 'state' | 'close'> | null
   /** CLI-5: takes the chats that people move here; without it (no platform) every call says so. */
   chatMoves?: Parameters<typeof registerChatMoveHandlers>[1]
+  /** CLI-8: takes what people answer in the list of all work; without it (no platform) every call says so. */
+  workTeller?: Parameters<typeof registerAllWorkHandlers>[1]
   /** WEB-16: the hosted callback (default `NEXGILE_SOURCE_OAUTH_CALLBACK_URL`); tests pass their own. */
   sourceOAuthCallbackUrl?: () => string | null
 }
@@ -171,6 +178,8 @@ export function registerRunnerHandlers(
   registerScreenHandlers(guarded, options.screen ?? noScreen())
   // MCH-5: Docker and the system packages, on the same guard (their state needs viewer, the rest editor)
   registerContainersHandlers(guarded, options.machine ?? noMachine())
+  // MCH-6: the databases beside the workspace, on the same guard (their state needs viewer, the rest editor)
+  registerSideServicesHandlers(guarded, options.sideServices ?? noSideServices())
   // RUN-18: recorded workflows, one recorder per member, on the same browsers (start, stop and the saves need editor)
   registerRunnerBrowserWorkflowHandlers(guarded, options.browser, deps)
   // RUN-07: the terminal channels on the same guard (list, getOutput and the pushes need viewer; the rest editor),
@@ -211,6 +220,8 @@ export function registerRunnerHandlers(
   registerWebEditorHandlers(guarded, options.webEditors ?? null)
   // CLI-5, CLI-6: chatMoves:prepare, take, drop, look, give and gone (platform-api's chat-moves service only)
   registerChatMoveHandlers(guarded, options.chatMoves ?? null)
+  // CLI-8: allWork:answer (platform-api's all-work service only)
+  registerAllWorkHandlers(guarded, options.workTeller ?? null)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.
   for (const channel of guard.unusedOverrides()) logEvent('runner.override_unused', { channel }, 'error')

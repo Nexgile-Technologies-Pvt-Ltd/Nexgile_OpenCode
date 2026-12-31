@@ -53,7 +53,9 @@ describe('n8n', () => {
 
   describe('a start', () => {
     test('gives the number of its run at once, and the run gives its result', async () => {
-      const { run, state, link } = await done('start-workflow', order('A-17'))
+      const { run, state, link, answer } = await done('start-workflow', order('A-17'))
+      // "Workflow was started" is what n8n says by itself, and no answer of the workflow
+      expect(answer).toBeUndefined()
       expect([state, link]).toEqual(['at_work', `https://${DEV_N8N.host}/workflow/${n8nWorkflow('check-order')}/executions/${run}`])
       expect(runsOf('check-order').at(-1)).toMatchObject({ id: Number(run), got: { order: 'A-17' } })
       later(5_000)
@@ -96,6 +98,8 @@ describe('n8n', () => {
       await does('run', { workflow: 'check-order', mode: 'webhook' })
       // one new run, and it can only be ours
       expect((await done('start-workflow', order('A-1'))).run).toMatch(/^\d+$/)
+      world.instead(/\/executions\/\d+$/, (one) => ({ ...one, data: null }))
+      expect((await done('start-workflow', order('A-2'))).run).toMatch(/^\d+$/)
     }, 15_000)
     test('is found among many that somebody else has started at the same time', async () => {
       const wants = Array.from({ length: 6 }, (_, index) => order(`B-${index}`))
@@ -103,6 +107,30 @@ describe('n8n', () => {
       later(MINUTE)
       const results = await Promise.all(all.map(({ run }) => read('read-run', { run })))
       expect(results.map(({ values }) => values[0].value)).toEqual(wants.map(({ values }) => values[0]!.value))
+    })
+
+    test('that n8n refuses in words of its own is said in these words, and is no start', async () => {
+      world.onTheWay(([method, { pathname }], send) => (method === 'POST' && /webhook/.test(pathname) ? Promise.resolve(Response.json({ message: 'The order has no number' }, { status: 422 })) : send()))
+      await notDone('start-workflow', order(''), /^This n8n has not started it\. It says: The order has no number$/, 'server_refused')
+    })
+    test('is not taken for one that began by itself at the same moment, also where n8n hides what its runs have seen', async () => {
+      await does('hide', { workflow: 'check-order', how: 'redacted' })
+      world.onTheWay(async ([method, { pathname }], send) => {
+        if (method === 'POST' && /webhook/.test(pathname)) await does('run', { workflow: 'check-order', mode: 'trigger' })
+        return send()
+      })
+      const { run } = await done('start-workflow', order('A-1'))
+      expect(runsOf('check-order').slice(-2).map(({ id, mode }) => [String(id) === run, mode])).toEqual([[false, 'trigger'], [true, 'webhook']])
+    })
+    test('that never arrived is not taken for the only one that somebody else has started since', async () => {
+      const wants = call('start-workflow', order('A-1'))
+      world.onTheWay(async ([method, { pathname }], send) => {
+        if (method !== 'POST' || !/webhook/.test(pathname)) return send()
+        await does('run', { workflow: 'check-order', mode: 'webhook' })
+        throw new TypeError('The line broke.')
+      })
+      expect((await world.connector.write(wants)).kind).toBe('not_known')
+      expect(await world.connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
     })
 
     test('needs a workflow that is on, one way in, and input that fits', async () => {
@@ -198,6 +226,21 @@ describe('n8n', () => {
       const hidden = await answered('read-run', { run })
       expect([(hidden.output as any).state, (hidden.output as any).result, hidden.notes]).toEqual(['done', undefined, [expect.stringMatching(/hides/)]])
     })
+    test('without a result has none, and says so of files, which n8n gives to nobody but people', async () => {
+      const { run } = await done('start-workflow', order('A-17'))
+      later(MINUTE)
+      const as = async (last: unknown) => {
+        world.instead(/\/executions\/\d+$/, (one) => ({ ...one, data: last === null ? null : { resultData: { lastNodeExecuted: 'End', runData: { End: [{ data: { main: last } }] } } } }))
+        const { output, notes } = await answered('read-run', { run })
+        return [(output as any).state, (output as any).result, notes]
+      }
+      expect(await as(null)).toEqual(['done', undefined, []])
+      expect(await as([[]])).toEqual(['done', undefined, []])
+      expect(await as([null, [{ json: { name: 'May' }, binary: { report: {}, table: {} } }]])).toEqual(['done', '{"name":"May"}', ['The run has made 2 files too. n8n gives no files of a run to anybody but people.']])
+      expect(await as([[{ json: {}, binary: { report: {} } }]])).toEqual(['done', '{}', [expect.stringContaining('has made a file too')]])
+      const [, long, notes] = await as([[{ json: { text: 'x'.repeat(250_000) } }]])
+      expect([(long as string).length, notes]).toEqual([200_000, ['The result has 250011 signs, and only the first 200000 stand here.']])
+    })
     test('that is not there any more is not found', async () => {
       await notRead('read-run', { run: '99999' }, /Not Found/, 'not_found')
       await notRead('read-run', { run: 'the last one' }, /by its number/)
@@ -210,6 +253,9 @@ describe('n8n', () => {
       await does('many', { runs: 700 })
       const many = await answered('list-runs', { most: 600 }, { limit: 1_000 })
       expect([(many.output as any[]).length, many.more]).toEqual([600, true])
+      const before = calls('GET', /\/executions\?/).length
+      await answered('list-runs', { most: 5 }, { limit: 1_000 })
+      expect(calls('GET', /\/executions\?/).length - before).toBe(1)
     })
   })
 
@@ -223,6 +269,29 @@ describe('n8n', () => {
       expect((await read('read-workflow', { workflow: 'Check an order' })).hasNewerDraft).toBe(true)
       await notDone('turn-on', { workflow: 'Check an order' }, /is on already/)
       await notDone('turn-off', { workflow: 'Import the price list' }, /is off already/)
+      await notDone('turn-on', { workflow: n8nWorkflow('old') }, /"Fax the order" is in the archive\. Somebody takes it out there first\./)
+    })
+    test.each([['turn-on', 'Import the price list', true], ['turn-off', 'Check an order', false]] as const)('%s that arrives late, before the second try, is seen and not said to have been so before', async (action, workflow, on) => {
+      const wants = call(action, { workflow })
+      let late: () => Promise<unknown> = async () => null
+      world.onTheWay(([method], send) => {
+        if (method === 'GET') return send()
+        late = send
+        return Promise.reject(new TypeError('The line broke.'))
+      })
+      expect((await world.connector.write(wants)).kind).toBe('not_known')
+      expect(await world.connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
+      await late()
+      let changes = 0
+      world.onTheWay(([method], send) => {
+        if (method !== 'GET') changes++
+        return send()
+      })
+      expect([(await world.connector.write(wants)).kind, changes, isOn(on ? 'import' : 'check-order')]).toEqual(['done', 0, on])
+    })
+    test('one of which only a part goes on says so', async () => {
+      world.instead(/\/publication-status$/, () => ({ status: 'partial', errorMessage: 'The mailbox does not answer.', liveVersionId: 'v-2' }))
+      expect(await world.good('turn-on', { workflow: 'Import the price list' })).toMatchObject({ output: { version: 'v-2' }, notes: ['Not everything that starts "Import the price list" could be turned on. n8n says: The mailbox does not answer.'] })
     })
     test('at an n8n from before version 2 too, which calls it otherwise', async () => {
       world.as('globex')
@@ -258,6 +327,8 @@ describe('n8n', () => {
     test('is shown with its steps before somebody says yes', async () => {
       const { parts } = await shown('turn-on', { workflow: 'Import the price list' })
       expect(parts[0]).toEqual({ title: 'Import the price list', text: 'Reads the list of Northwind and changes our prices.\n\n- Webhook\n- Read the list\n- Change the prices' })
+      world.as('globex')
+      expect((await shown('turn-on', { workflow: 'Save everything' })).parts[0].text).toMatch(/^- /)
     })
   })
 

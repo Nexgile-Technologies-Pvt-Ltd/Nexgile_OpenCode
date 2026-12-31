@@ -518,6 +518,16 @@ describe('what the page of the run says', () => {
     expect(after).toMatchObject({ moreFiles: 0, closed: { files: 0, read: 0 }, tickets: [{ id: tracker, kind: 'jira_cloud', key: 'SHOP', name: 'Shop', tickets: 2, read: 1 }], onPaper: [], moreOnPaper: 0, closedOnPaper: 0 })
   })
 
+  test('what the person left out at the start is no file that will be read, also when a newer one came in its place', async () => {
+    const p = await s.project()
+    const [kept, left, newer] = [await s.file(p.projectId, { name: 'Kept.md', text: 'A refund takes a day.' }), await s.file(p.projectId, { name: 'Left.md', text: 'A refund takes a week.' }), await s.file(p.projectId, { name: 'Left, newer.md', text: 'A refund takes a year.' })]
+    const ids = await s.started(p, [REFUNDS])
+    await s.w.t.admin`update recovery_runs set left_out = ${{ files: [left], sources: [] }}::jsonb where id = ${ids.runId}`
+    await s.w.t.admin`update knowledge_files set superseded_by = ${newer}, superseded_at = now() where id = ${left}`
+    const whys = Object.fromEntries((await s.sources(ids)).files.map((f) => [f.id, f.why]))
+    expect(whys).toEqual({ [kept]: 'waiting', [left]: 'left_out', [newer]: 'left_out' })
+  })
+
   test('each person sees by name what they may open; the rest is a number, also of what is only on paper', async () => {
     const p = await s.project()
     const open = await s.file(p.projectId, { name: 'Open.md', text: 'A refund takes a day.' })

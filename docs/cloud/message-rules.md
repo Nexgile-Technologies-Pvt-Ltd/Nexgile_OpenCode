@@ -15,7 +15,7 @@ what happens then, and a name. The name is what people read when a rule stops th
 | **Own words** | Words that you list, one to a line. Capital letters and accents make no difference, and a word is found only as a whole |
 | **Own pattern** | A regular expression, for numbers of your own such as `K-[0-9]{6}` |
 | **A subject** | You say in a sentence what a text must not be about. A model reads each text and says whether it is |
-| **Files by their name** | `*.pem`, `customers*.csv`, `secrets/**`. What is in the file does not matter |
+| **Files by their name** | `*.pem`, `customers*.csv`, `secrets/**`. What is in the file does not matter. Their lines are also left out where a search, a diff or `head` prints them |
 | **Your own checking service** | An address of yours gets the text and [decides](#your-own-checking-service) |
 
 | What happens then | |
@@ -43,6 +43,13 @@ Before each call to a model, in every chat, thread and automation of a workspace
 
 The quick chat is checked too. The checks run in your workspace itself, so a text with something to hide does not travel for it. Only two kinds of rules ask
 somebody else: a subject asks a model, and your own service is asked by Nexgile. Both get the text after everything that the other rules hide was taken out.
+
+**Nothing goes on that nobody could look at.** Where the rules of a workspace are not known yet, where a request cannot be read, and where the check itself
+fails, the request stays in the workspace and the agent says why. Names take more memory than anything else. When a workspace has too little of it left, a
+request with names to hide waits for up to 45 seconds and is then refused with a sentence that says what to do.
+
+A PDF that would travel whole to a model does not, while something is hidden: nobody can look into it on its way. A sentence stands in its place, and the agent
+can read the file's text with a command, which is looked at like any other.
 
 **Signs keep their meaning.** The same name has the same sign everywhere in a workspace, and two names have two signs, so a model can still tell them apart.
 When the agent changes a file that holds a hidden value, the value stays in the file. A command that would need the value itself is not run: the agent hears
@@ -116,6 +123,19 @@ const { text } = new Webhook(process.env.NEXGILE_SECRET).verify(body, headers)
 ```
 
 After **New secret** both secrets sign for a day, so that you can change it without a gap. When you move the rule to another host it gets a new secret at once.
+
+## How it works in a workspace
+
+- The platform hands the rules out together with the [sets of rules](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/rule-sets.md): signed, for each piece of work those that count for it, and kept beside the
+  workspace, so that they hold after a restart and while the platform is away. The address of your own service is not among them.
+- Every request of an agent to a model passes the key proxy of the runner (`apps/cloud-runner/src/key-proxy`), whichever agent and provider it is, because
+  only there is the key put in. It looks at every text in the request (`apps/cloud-runner/src/message-rules`), on a thread of its own. A text that was looked at
+  before is known, so of a long conversation only what is new costs time. A request in which nothing is found leaves byte for byte as it came.
+- Which value a sign stands for is known in the memory of that thread and nowhere else. What is kept in `message-rules.json` beside the workspace, so that each find
+  is written down once, are digests that only this workspace can make.
+- The checks are the same as those of agents (`packages/agent-runtime/src/content-checks`), and so is their quality: `accuracy.test.ts` measures it.
+- A workspace that runs a version of before these rules cannot hold them. The page names it, and it holds them after its next start.
+- `runner_message_rules_seconds` says how long the look took, and `runner_key_proxy_requests_total` with the result `message_rules` how many requests it stopped.
 
 ## Over the API
 

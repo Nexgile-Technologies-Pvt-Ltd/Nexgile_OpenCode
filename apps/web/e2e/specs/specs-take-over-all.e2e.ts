@@ -417,3 +417,56 @@ test('1,000 pages go with one press; the project can be used meanwhile, and Undo
   await expect(all(page)).toHaveAttribute('data-take-over-all-clean', String(count))
   expect(await made(team, project.id)).toEqual([])
 })
+
+test('WLK-1: once all of it is in the project the page says how it goes on: with the plan that a chat began, and with what the report of a run has to decide', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [])
+  await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  const project = await createProject(team, { name: 'Laundry room', key: KEY })
+  const home = specsPaths.project(team.orgSlug, KEY)
+  const goOn = page.getByRole('button', { name: en('specs.agent.getStarted.planGoOn'), exact: true })
+  const chat = await chatWithPages(team, project.id, OLIVIA, [[
+    { title: 'Problem and goals', documentType: 'product', name: 'problem', markdown: '# Problem and goals\n\n## The problem\n\nTwo flats stand in front of one machine.\n' },
+    { title: 'Measures of success', documentType: 'product', name: 'measures', markdown: '# Measures of success\n\n- Booked in a minute\n' },
+  ]])
+  const save = (step: string) => systemSql([`insert into spec_workflow_runs (org_id, project_id, workflow, state, started_by) values ('${team.orgId}', '${project.id}', 'get_started', '{"step": "${step}", "product": "new"}'::jsonb, '${team.owner.userId}')
+    on conflict (org_id, project_id, workflow) do update set state = excluded.state`])
+  await save('features')
+
+  await openShown(page, team, `${home}/take-over?chat=${chat.chatId}`, all(page))
+  await expect(goOn, 'two pages wait: they come first').toHaveCount(0)
+  await all(page).click()
+  await expect(taken(page)).toHaveCount(2, soon)
+  await expect(goOn).toBeVisible(soon)
+  await expectNoSeriousViolations(page)
+  // the same words on the home, which had none before: the product documents have text now
+  await openShown(page, team, home, page.locator('[data-get-started]'))
+  await expect(page.locator('[data-get-started]')).toHaveText(en('specs.agent.getStarted.planGoOn'))
+  await expect(page.locator('[data-get-started-resumes]')).toBeVisible()
+  // and the press opens the chat of the agent with the words that go on with it
+  await openShown(page, team, `${home}/take-over?chat=${chat.chatId}`, goOn)
+  await goOn.click()
+  await expect(page.locator('[data-agent-drawer]').filter({ visible: true }).first()).toBeVisible(soon)
+  // a plan that is over goes nowhere
+  await save('done')
+  await openShown(page, team, `${home}/take-over?chat=${chat.chatId}`, taken(page).first())
+  await expect(goOn).toHaveCount(0)
+
+  // a run that wrote two features: its report is the way on, and the home has what stands open in them
+  const against = await openPoint(team, project.id, 1, 'contradiction', 'The brief says two slots a week, the minutes say three')
+  const pages = shopPages(against, against)
+  const written = await chatWithPages(team, project.id, OLIVIA, [pages.slice(0, 2)])
+  const { runId } = await runOfPages(team, project.id, written, pages.slice(0, 2).map((p) => p.title))
+  await systemSql([`update recovery_runs set state = 'done', pause = null, way = 'tree', tree_version = 1, ended_at = now() where id = '${runId}'`])
+  const line = page.locator('[data-waits] [data-wait-kind="long_run"]')
+  await openShown(page, team, `${home}/take-over?run=${runId}`, page.locator('[data-take-over-list="2"]'))
+  const report = page.locator('[data-take-over-report]')
+  await expect(report).toHaveCount(0)
+  for (const press of [all(page), page.locator('[data-page-take]')]) if (await press.count()) await press.first().click()
+  await expect(taken(page)).toHaveCount(2, soon)
+  await expect(report).toHaveAttribute('href', `${home}/recovery/report?run=${runId}`)
+  await openShown(page, team, home, line)
+  await expect(line).toContainText(en('specs.project.waits.longRun.decisions'))
+  await line.locator('[data-wait-go="decide"]').click()
+  await expect(page).toHaveURL(new RegExp(`/recovery/report\\?run=${runId}$`))
+})

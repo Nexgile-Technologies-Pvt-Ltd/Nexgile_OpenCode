@@ -482,6 +482,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'runs.asked_by': 'the places in packages that asked for it: names of steps, of agents and of the releases above it',
   'runs.parent_step': 'the name of a step or of a call of an agent, of the package, and which item or round',
   'runs.repeats_from': 'the names of steps, of the package, and which item or round',
+  'runs.connections': 'with which connections of the settings its agents work: names of the area and of the package',
   'runs.cost_centre': 'the id of one of the cost centres in the settings of the area: a text of the case that is none of them does not count',
   'run_steps.key': 'the names of steps, of the package',
   'run_steps.taken_from': 'the id of a run',

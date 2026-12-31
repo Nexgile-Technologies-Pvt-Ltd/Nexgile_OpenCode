@@ -18,7 +18,8 @@
  * use it; nothing runs inside the transaction of the change). For each subscriber whose verbs include the event's,
  * `recordSpecsEvent` enqueues one PLT-02 job `specs.activity.<name>` (payload `{ activityId }`, dedupe key
  * `specs-activity:<name>:<activityId>`) in the change's transaction, so a rolled-back change runs nothing and a slow
- * or failing subscriber never slows or undoes the change. The worker reads the row inside `withOrg(orgId)` and calls
+ * or failing subscriber never slows or undoes the change. One that is `wanted` seldom says so with one quick question, asked in
+ * that transaction: a no enqueues nothing. The worker reads the row inside `withOrg(orgId)` and calls
  * `handle`; a handler that throws is retried with PLT-02's backoff until the job is `dead`. Handlers must be
  * idempotent: a job can run again after a crash.
  */
@@ -211,7 +212,7 @@ export async function recordSpecsEvent<V extends SpecsVerb>(tx: OrgTx, ctx: Spec
     tx,
   )
   for (const sub of SUBSCRIBERS.values()) {
-    if (!sub.verbs.has(event.verb)) continue
+    if (!sub.verbs.has(event.verb) || (sub.wanted && !(await sub.wanted(tx, event)))) continue
     await IN_TX.enqueue({ kind: sub.kind, payload: { activityId: row.id }, dedupeKey: `specs-activity:${sub.name}:${row.id}` }, tx)
     ctx.onActivityJob?.(sub.name)
   }
@@ -340,7 +341,10 @@ interface Subscriber {
   kind: string
   verbs: ReadonlySet<string>
   handle: SpecsActivityHandler
+  wanted?: Wanted | undefined
 }
+/** Whether a subscriber has anything to do with an event of this project; it may say yes without knowing. */
+type Wanted = (tx: OrgTx, event: Pick<SpecsEvent, 'projectId' | 'verb'>) => Promise<boolean>
 
 /** A subscriber name: dotted lower-case words, `-` allowed (`work-items.generate`), at most 60 characters. */
 const SUBSCRIBER_NAME = /^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$/
@@ -371,7 +375,7 @@ export const specsActivityJobKind = (name: string): string => `specs.activity.${
  * it at start-up, once per name (a second registration of a name throws). Returns a function that removes the
  * subscriber (tests).
  */
-export function onSpecsActivity(name: string, verbs: readonly string[], handle: SpecsActivityHandler): () => void {
+export function onSpecsActivity(name: string, verbs: readonly string[], handle: SpecsActivityHandler, opts: { wanted?: Wanted } = {}): () => void {
   if (name.length > 60 || !SUBSCRIBER_NAME.test(name)) throw new Error(`onSpecsActivity: "${name}" is not a subscriber name (lower-case words with dots or hyphens)`)
   if (SUBSCRIBERS.has(name)) throw new Error(`onSpecsActivity: a subscriber named "${name}" is already registered`)
   if (verbs.length === 0) throw new Error(`onSpecsActivity: "${name}" names no verb`)
@@ -380,7 +384,7 @@ export function onSpecsActivity(name: string, verbs: readonly string[], handle: 
   const kind = specsActivityJobKind(name)
   const clash = [...SUBSCRIBERS.values()].find((s) => s.kind === kind)
   if (clash) throw new Error(`onSpecsActivity: "${name}" and "${clash.name}" give the same job kind ${kind}`)
-  const sub: Subscriber = { name, kind, verbs: new Set(verbs), handle }
+  const sub: Subscriber = { name, kind, verbs: new Set(verbs), handle, wanted: opts.wanted }
   SUBSCRIBERS.set(name, sub)
   for (const registry of REGISTRIES) registerSubscriberJob(registry, sub)
   return () => {

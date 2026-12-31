@@ -29,7 +29,7 @@ import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts
 import { canDropRoot, giveToChild, isRoot, unprivilegedBun, unprivilegedPath } from '../src/__tests__/helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs, runnerEvents, spawnRunner, type RunnerProcess } from '../src/__tests__/helpers/runner-process.ts'
 import { storySteps } from '../src/__tests__/helpers/story.ts'
-import { ANSWER_MS } from '../src/person-git/connection.ts'
+import { ANSWER_MS } from '../src/person-git/answers.ts'
 
 const REPO = 'acme-dev/hello-world'
 const REPO_ID = randomUUID()

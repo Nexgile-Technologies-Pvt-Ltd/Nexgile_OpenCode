@@ -44,9 +44,11 @@ export async function madeOfOthers(runtime: Runtime, area: string, reader: Reade
 /** The name of a file is written with the same data as its text, so only its ending is left: `….csv`. */
 const withoutWords = (name: string): string => `…${/\.[A-Za-z0-9]{1,10}$/.exec(name)?.[0] ?? ''}`
 
-/** The files behind an approval, as this person may open them. */
-export async function asOpenTo(runtime: Runtime, area: string, reader: Reader, files: readonly FileBehind[], input: JsonObject): Promise<FileBehind[]> {
+/** The files behind an approval, as this person may open them. `isAsked`: they decide about it. */
+export async function asOpenTo(runtime: Runtime, area: string, reader: Reader, files: readonly FileBehind[], input: JsonObject, isAsked: boolean): Promise<FileBehind[]> {
   const written = JSON.stringify(input)
   const closed = await madeOfOthers(runtime, area, reader, files.flatMap(({ id, madeBy }) => (madeBy === null || written.includes(id) ? [] : [id])))
-  return closed.size === 0 ? [...files] : files.map((file) => (closed.has(file.id) ? { ...file, name: withoutWords(file.name), values: 'other_person' } : file))
+  // who is asked reads what a step has decrypted, where the area says so (docs/agents/protect.md)
+  const readsOpened = isAsked && runtime.areaSettings.of(area, 'content').shownToPeople.includes('opened')
+  return files.map((file) => (closed.has(file.id) ? { ...file, name: withoutWords(file.name), values: 'other_person' } : file.values === 'opened' && readsOpened ? { ...file, values: 'shown' } : file))
 }

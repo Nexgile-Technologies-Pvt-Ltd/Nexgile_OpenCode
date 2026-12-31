@@ -106,6 +106,12 @@ export async function countRules(tx: OrgTx): Promise<number> {
   return row!.n
 }
 
+/** How much text all of them look for. */
+export async function bytesOfRules(tx: OrgTx): Promise<number> {
+  const [row] = await tx.named('message_rules.bytes')<{ n: number }>`select coalesce(sum(octet_length(what::text)), 0)::float8 as n from org_message_rules where org_id = ${tx.orgId}`
+  return row!.n
+}
+
 /** The row, held until the change is through. */
 export async function holdRule(tx: OrgTx, id: string): Promise<(Omit<RuleRow, 'what'> & { what: unknown }) | null> {
   const [row] = await tx.named('message_rules.hold')<Omit<RuleRow, 'what'> & { what: unknown }>`

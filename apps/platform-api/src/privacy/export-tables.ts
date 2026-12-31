@@ -378,9 +378,9 @@ export const TABLE_FILES: Record<string, TableFile> = {
   // DOR-1: threads of Cowork that somebody started from outside the app, the states they were in and the messages that came for them; what was asked
   // and written is in the workspace's own export of its chats
   cowork_threads: {
-    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'sources', 'budget_usd', 'spent_usd', 'without_price', 'level', 'started_in', 'state', 'state_at', 'plan', 'question', 'report', 'alarm_rules', 'incident_report', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
+    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'onto_base', 'landed_commit', 'sources', 'budget_usd', 'spent_usd', 'without_price', 'level', 'started_in', 'state', 'state_at', 'plan', 'question', 'report', 'alarm_rules', 'incident_report', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_threads')<Row>`
-      select id, org_id, workspace_id, repository_id, acts_for, door, is_service, token_id, from_name, from_url, title, workspace_choice, permission_mode, open_pull_request, base_branch, sources,
+      select id, org_id, workspace_id, repository_id, acts_for, door, is_service, token_id, from_name, from_url, title, workspace_choice, permission_mode, open_pull_request, base_branch, onto_base, landed_commit, sources,
         budget_usd, spent_usd, without_price, level, started_in, state, state_at, plan, question, report, alarm_rules, incident_report, error_code, error_message, branch, pr_url, pr_number, stopped_by, created_at, started_at, ended_at, updated_at
       from cowork_threads where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
@@ -443,10 +443,18 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   agent_commits: {
-    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'committed_at', 'created_at'],
+    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'signature', 'signature_doubt', 'committed_at', 'created_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_agent_commits')<Row>`
-      select id, org_id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, why, committed_at, created_at
+      select id, org_id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, why, signature, signature_doubt, committed_at, created_at
       from agent_commits where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  commit_signing_keys: {
+    // never the private half
+    columns: ['id', 'org_id', 'user_id', 'public_key', 'fingerprint', 'origin', 'signer_name', 'signer_email', 'signs_from', 'ends_at', 'checks', 'created_by', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_commit_signing_keys')<Row>`
+      select id, org_id, user_id, public_key, fingerprint, origin, signer_name, signer_email, signs_from, ends_at, checks, created_by, created_at, updated_at
+      from commit_signing_keys where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
   runner_events: {
@@ -817,10 +825,12 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     user_git_identities: ['user_id', 'provider', 'host_user_id', 'login', 'display_name', 'commit_email', 'linked_at', 'updated_at'],
     // git-accounts.json (PRQ-6), only when they linked one for commits in their name
     person_git_accounts: ['org_id', 'user_id', 'provider', 'base_url', 'host_user_id', 'login', 'display_name', 'commit_email', 'state', 'linked_at', 'updated_at'],
+    // git-signing-keys.json (PRQ-7), only when they have a key of their own for commits in their name; never the private half
+    commit_signing_keys: ['id', 'org_id', 'user_id', 'public_key', 'fingerprint', 'origin', 'signs_from', 'ends_at', 'checks', 'created_at', 'updated_at'],
     // outside-accounts.json (NXT-1), only when they gave a token of their own for a connected system
     outside_action_accounts: ['org_id', 'user_id', 'connection_id', 'account_id', 'account_name', 'expires_at', 'ended_at', 'added_at'],
     // git-commits.json (PRQ-6), only when their name stands on one that is still listed
-    agent_commits: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'committed_at', 'created_at'],
+    agent_commits: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'signature', 'signature_doubt', 'committed_at', 'created_at'],
     user_sessions: [
       'id',
       'user_id',
@@ -950,6 +960,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-locks.json (ORG-4): what the person locked in projects, unlocked and asked to unlock
     studio_project_locks: ['org_id', 'project_id', 'path', 'reason', 'locked_by', 'locked_at', 'ended_by', 'ended_at'],
     studio_unlock_asks: ['org_id', 'project_id', 'lock_id', 'user_id', 'words', 'asked_at'],
+    // studio-promotions.json (BLD-9): what the person brought from one branch of a project into another, took back or brought back, and what they said yes or no to
+    studio_promotions: ['org_id', 'id', 'project_id', 'source_name', 'target_name', 'state', 'message', 'asked_by', 'asked_at', 'ended_by', 'ended_at', 'undone_by', 'undone_at'],
+    studio_promotion_answers: ['org_id', 'promotion_id', 'user_id', 'said', 'note', 'at'],
     // differences.json (DFT-1's part, drift/differences/privacy.ts): whom the person asked which side is right, what they decided, and what they handed over
     drift_differences: ['org_id', 'project_id', 'number', 'state', 'asked_by', 'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason', 'responsible_by', 'responsible_at', 'responsible_words'],
     // skill-proposals.json (LRN-4's part, specs/skill-learning/privacy.ts): what the person decided about proposals for skills

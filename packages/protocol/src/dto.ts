@@ -1522,6 +1522,8 @@ export interface CreateProjectScheduleInput {
   timezone?: string
   /** Once (PRJ-06): the one time the task runs (ISO 8601); it is turned off afterwards */
   runAt?: string
+  /** AUT-2: the task has no times of its own (`cron` is empty): only its address, a trigger, a GitHub event or **Run now** starts it */
+  noTimes?: boolean
   /** THR-20: each run continues the task's own thread, or starts a new thread (the default) */
   runMode?: 'inside_thread' | 'new_thread'
   /** THR-20: a GitHub event that also starts a run; null removes it on an edit, absent keeps it */

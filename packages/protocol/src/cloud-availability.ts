@@ -883,6 +883,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'webEditor:state': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-6: how the editor of one person is: its start, its memory, its extensions, from platform-api\'s web-editor service (runner token).' },
   'webEditor:close': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-6: ends the editor of one person, from platform-api\'s web-editor service (runner token).' },
 
+  // allWork (6): the list of all work (CLI-8). A person's answer reaches the runner for platform-api only; the others are the desktop app's own.
+  'allWork:answer': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-8: a person answers a chat or a thread from the list of all work, in words or whether it may do what it asked; from platform-api\'s all-work service, which checked their rights. What is asked each time is answered in the chat only.' },
+  'allWork:list': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
+  'allWork:find': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
+  'allWork:reply': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
+  'allWork:again': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
+  'allWork:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
   // chatMoves (6): Chats that move here from a person's computer (CLI-5) and to it (CLI-6), for platform-api only.
   'chatMoves:prepare': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: which commits and sources of a chat that a person wants to move here the workspace has already, from platform-api\'s chat-moves service (runner only).' },
   'chatMoves:take': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: makes the chat, its folder and its changes from what the person sent, once for each move, from platform-api\'s chat-moves service (runner only).' },
@@ -1001,6 +1008,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'containers:remove-packages': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'Removes system packages that were added.' },
   'containers:reset-packages': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'Takes all system packages that were added away: the system is the image\'s again.' },
   'containers:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: Docker started, ended or uses more, or the system packages changed.' },
+
+  // side-services (5): PostgreSQL, MySQL and Redis beside the workspace (MCH-6), behind the switch cloud.side_services.
+  'side-services:state': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Which databases the workspace has, whether they run, what they take of its disk and what filled them. No password.' },
+  'side-services:set': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'Turns one on or off, or changes its version, its port, the file that fills it and the variables that name it. The organisation is told who did it.' },
+  'side-services:empty': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'Deletes everything in one, of all threads, and fills it again.' },
+  'side-services:log': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'The last lines that one printed. A line may quote a statement of the workspace.' },
+  'side-services:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: a database started, ended, was filled or changed.' },
 
   // browserCookies (2): Cookies of browser profiles on the person's computer.
   'browser-cookies:list-sources': { host: 'none', status: 'available', kind: 'invoke', note: 'Browser profiles and the Chrome of the person\'s computer.' },

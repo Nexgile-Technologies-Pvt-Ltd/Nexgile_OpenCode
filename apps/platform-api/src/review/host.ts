@@ -113,6 +113,8 @@ export interface HostComment {
   conversation: number | null
   /** Null: a program wrote it, or nobody whom the host names. */
   writer: HostWriter | null
+  /** Written with the credential that this platform uses there; null: the host does not tell which account that is. */
+  isOurs: boolean | null
 }
 
 /** `accountId`: the host's own number or name of the account, which stays when the person takes another login. */

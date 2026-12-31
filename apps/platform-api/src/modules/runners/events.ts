@@ -63,6 +63,11 @@ function typeLabel(raw: unknown): string {
 
 /** The data that `runner_events` keeps: titles and ids, never what a person or an agent wrote (docs/privacy/data-inventory.md). */
 function withoutWords({ type, data }: Pick<RunnerEvent, 'type' | 'data'>): unknown {
+  if (type === 'message_rule.hit') {
+    // CTL-13: `message_rule_hits` has the words around a find, encrypted
+    const { excerpt: _excerpt, ...kept } = data as { excerpt?: string }
+    return kept
+  }
   if (type !== 'outside_thread.changed') return data
   // DOR-1: `cowork_threads` has the report and the question, until the thread ended and its text is taken away
   const { report: _report, question, ...kept } = data as { report?: string; question?: { needs: string } }

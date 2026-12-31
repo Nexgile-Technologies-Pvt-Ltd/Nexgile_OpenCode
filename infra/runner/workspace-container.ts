@@ -1,5 +1,5 @@
 /**
- * A workspace for the smoke tests of MCH-5 (`docker-smoke.ts`, `system-smoke.ts`): the runner image in `platform` mode with
+ * A workspace for the smoke tests of MCH-5 and MCH-6 (`docker-smoke.ts`, `system-smoke.ts`, `databases-smoke.ts`): the runner image in `platform` mode with
  * RUN-09's security profile on the host network, RUN-01's fake platform, a gateway, and members who type in its terminals
  * over the runner's WebSocket RPC.
  */
@@ -62,7 +62,7 @@ export class Member {
   private printed = new Map<string, string>()
   private typed = 0
 
-  constructor(readonly client: CliRpcClient, private readonly workspaceId: string) {
+  constructor(readonly client: CliRpcClient, readonly workspaceId: string) {
     client.on('containers:state-changed', (state: unknown) => { this.state = state as WorkspaceMachineState })
     client.on('terminal:data', (id: unknown, data: unknown) => { this.printed.set(String(id), (this.printed.get(String(id)) ?? '') + String(data)) })
   }
@@ -146,7 +146,7 @@ export async function startWorkspace(options: WorkspaceOptions) {
     NEXGILE_EGRESS_ALLOWED_DOMAINS: ['registry.npmjs.org', ...(options.hosts ?? []), ...Object.keys(options.here ?? {})].join(','),
   }
   /** The container, new, on the disk that is there. */
-  const run = (image = IMAGE, other: Partial<typeof env> = {}) => {
+  const run = (image = IMAGE, other: Record<string, string> = {}) => {
     docker('rm', '-f', container)
     const started = docker('run', '-d', '--name', container, '--network', 'host', '--user', '10001:10001', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
       '--security-opt', `seccomp=${join(ROOT, 'infra/runner/security/seccomp-runner.json')}`, '--security-opt', 'systempaths=unconfined',

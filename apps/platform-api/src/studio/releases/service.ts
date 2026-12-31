@@ -91,7 +91,7 @@ export const writersSinceRelease = async (tx: OrgTx, projectId: string, version:
  * Whose words the versions of a branch after `after`, up to `upTo`, brought in (BLD-9). `joint`: those that only brought other branches in, each with the
  * people who decided something there. The words of others that came in with one are counted where they were written.
  */
-export async function writersIn(tx: OrgTx, projectId: string, { after, upTo }: { after: number; upTo: number }, joint: ReadonlyMap<number, readonly string[]>): Promise<Array<string | null>> {
+export async function writersIn(tx: OrgTx, projectId: string, { after, upTo }: { after: number; upTo: number }, joint: ReadonlyMap<number, ReadonlyArray<string | null>>): Promise<Array<string | null>> {
   const versions = (await changedBy(tx, projectId, upTo)).map((one) => (joint.has(one.version) ? { ...one, madeBy: 'review' as const, writtenBy: joint.get(one.version)! } : one))
   return [...new Set(changesSinceRelease(versions, [after], upTo, await cameBack(tx, projectId, upTo)).map(({ userId }) => userId))]
 }

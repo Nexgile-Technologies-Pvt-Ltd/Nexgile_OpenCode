@@ -152,7 +152,7 @@ editor names the second.
 | Feedback arrives | A feedback item is created | A theme, kept as it was set. |
 | A test case is created | A test case of the project's [Tests](tests.md) is made (by hand, by a person accepting the agent's draft, or through the API) | — |
 | A test case is edited | A test case was changed and then left alone (also a change made to many cases at once) | The quiet minutes (5 to 240, default 10). It runs once nobody has changed the case for that long, and at most once an hour for each case. A case deleted meanwhile starts nothing. |
-| A test run ends | A test run is ended (**End run**) | — |
+| A test run ends | A test run is ended (**End run**) | Only runs in which something failed (a test case failed or was blocked), where `cloud.task_starts` is on (AUT-2). |
 | A bug is reported | A [bug](tests.md#bugs) is filed: with a result (**Report & file bug**), from an execution (**Log bug**), from a run (**+ Bug**) or on its own | — |
 | A review is asked for | Somebody asks people to review a phase of a spec ([Ask for a review](approvals.md)) | The phases: requirements, bugfix, design, tasks; none for each of them. |
 | A document is approved | A phase is approved: with several approvals or steps, once the last one is given | The phases, as above. |

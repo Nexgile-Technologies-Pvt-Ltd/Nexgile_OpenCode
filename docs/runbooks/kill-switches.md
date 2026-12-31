@@ -158,6 +158,18 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
 - **Command and back on**: `kill cloud.start_outside` (or `set cloud.start_outside --deny-org <slug>` for one organisation), then
   `set cloud.start_outside --enabled true --allow-org <slug>`.
 
+### cloud.comment_commands
+
+- **For one organisation**: `set cloud.comment_commands --enabled true --allow-org <slug>`. It needs `cloud.start_outside` too, and is off as well
+  where `cloud.ai` is.
+- **When to take it away**: comments on pull requests start work that nobody wants, or our answers fill the pull requests. For one repository it is
+  enough that an owner or admin of the organisation switches the commands off ([Commands in pull requests](../cloud/pull-request-commands.md)).
+- **Command**: `bun run admin flags set cloud.comment_commands --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.comment_commands …` for all.
+- **What people see**: a comment that begins with `/nexgile` gets no mark and no answer. **Settings**, **Git** does not show the commands.
+- **What keeps working**: `/nexgile fix` under a finding of the automatic review and `/nexgile drift` on GitHub, as before. Threads that work go on, and
+  our answers follow them; to end those, stop the threads.
+- **Back on**: `bun run admin flags set cloud.comment_commands --enabled true --allow-org <slug> …`. Comments that were written in between start nothing.
+
 ### cloud.task_starts
 
 - **For one organisation**: `set cloud.task_starts --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
@@ -302,6 +314,21 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 - **What keeps working**: the documents that the relay reads (`specs.knowledge_relay` stops those), the list of connections, removing one, and the files
   that a workspace already has.
 - **Back on**: `--allow-org <slug>` again. The next look (15 minutes) finds what was pushed to the default branches meanwhile.
+
+### cloud.signed_commits
+
+Not a kill switch: the rollout of signed commits (PRQ-7, [signed-commits.md](../cloud/signed-commits.md)), off by default. While it is on for an
+organisation, its Owners and Admins make a signing key under Settings, Git, or bring one, and every commit made in its workspaces is signed.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.signed_commits --allow-org <slug> …`.
+- **When to take it away**: commits fail because their signature cannot be made, or they carry a wrong committer. `bun run admin flags kill cloud.signed_commits …`,
+  or `--remove-allow-org <slug>` for one organisation. Workspaces hear of it with their next heartbeat (15 seconds), and commits are made without a signature
+  from then on, as before.
+- **What people see**: the card "Signed commits" under Settings, Git, the column "Signed" of the last commits and the own keys under Account, Git accounts are not there.
+- **What keeps working**: every commit and push. Commits that were signed stay verified at the Git server. An organisation whose server takes only signed
+  commits cannot push meanwhile, which its people see as the server's own words.
+- **If a private key may have leaked**: it is encrypted in our database only and is in no workspace, log or answer. The organisation presses **Change the key**, with
+  the new one from now on, and takes the old public half away at the Git server; at GitLab it presses **Revoke**, which makes what the old key signed unverified.
 
 ### cloud.person_commits
 
@@ -3504,12 +3531,25 @@ turned off as a kill switch is.
 - **Back on**: `bun run admin flags set cloud.desktop_screen --enabled true …`; the next program that opens a window
   starts the screen again.
 
+### cloud.side_services
+
+Not a kill switch but one that is off until the owner opens it (MCH-6, [databases-in-a-workspace.md](../cloud/databases-in-a-workspace.md)): for everybody with
+`set cloud.side_services --enabled true --percent 100`, for one organisation with `--enabled true --allow-org <slug>`.
+
+- **When**: the databases take the memory or the disk that the rest of a workspace needs, or one of the servers has a weakness that is used.
+- **Command**: `bun run admin flags set cloud.side_services --enabled false …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: with the next heartbeat (30 seconds) the servers write everything to the disk and end, and the card goes. A command that starts then has no
+  `DATABASE_URL` of ours, and finds nothing at the ports. One that is connected loses its connection.
+- **What keeps working**: everything else in the workspace, Docker with databases of its own too.
+- **Back on**: `bun run admin flags set cloud.side_services --enabled true …`. What was chosen is on again with its data, and starts with the next connection.
+
 ### cloud.handoff
 
 Off by default until the owner turns it on (`set cloud.handoff --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of
 [chats that go on in the cloud, and of those that come back to a computer](../cloud/move-a-chat.md).
 
-- **When**: a workspace takes chats that it should not take, a move fills the disks of workspaces or the storage, or a chat arrives in another state than it left.
+- **When**: a workspace takes chats that it should not take, a move fills the disks of workspaces or the storage, or a chat arrives in another state than it left; or the list of all work
+  shows what it should not, or its calls are too much for the database.
 - **Command and back on**: `set cloud.handoff --enabled false`, or `set cloud.handoff --deny-org <slug>` for one organisation, then
   `set cloud.handoff --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
 - **What people see**: the desktop app does not offer **Go on in the cloud** any more. A move that is on its way ends with "This is switched off
@@ -3517,6 +3557,8 @@ Off by default until the owner turns it on (`set cloud.handoff --enabled true`, 
 - **What stops**: `chatMoves.targets`, `ask`, `begin`, `part`, `finish`, `get`, `look`, `out` and `content` answer 403 `feature_disabled`, the job `chat_moves.take` makes no chat, and a runner refuses to
   make one or to store the file of one that goes to a computer. `chatMoves.drop` works, so that
   what was sent can be thrown away, and `chatMoves.arrived`, so that a chat that is on a computer already can say so. The rest is deleted after a day.
+  The list of all work ([CLI-8](../cloud/all-work.md)): `allWork.list`, `allWork.waiting` and `allWork.answer` answer 403 too, no page names it, and the runners tell nothing of their chats. When it is
+  on again each runner tells its whole list anew.
 - **How to check**: `select state, failure, count(*) from chat_moves where created_at > now() - interval '1 day' group by 1, 2` shows how the moves of today
   ended (add `way` for the two directions); the log lines are `chat_moved` and `chat_move_failed` (platform-api), `runner.chat_moved` and `runner.chat_given` (the runner).
 

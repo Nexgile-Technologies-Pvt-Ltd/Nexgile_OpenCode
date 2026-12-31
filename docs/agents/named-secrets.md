@@ -17,6 +17,14 @@ Nobody reads a value here, and no route, log, record or backup in plain text has
 
 An area has at most 1,000 of them.
 
+## A key for steps that encrypt and sign
+
+A step of a workflow can [encrypt, decrypt, sign and check](protect.md). Its key is a named secret with a purpose, and **What it is for** says which one: **Key: steps encrypt and open with it**, or **Key: steps sign and check with it**. It needs the switch `flows` too.
+
+- The Runtime can **make it here**. Then nobody has ever seen the private half, and the page shows the public one, for the other side. Or you **give one that you have**.
+- **It stays a key.** No place can sign in with it, so nobody reads it by a connection to a system of their own. A secret that a place uses cannot become one.
+- **A new key does not end the one before.** What was encrypted with it still has to be opened, so the page keeps the keys of before until you delete them. [Renew it](protect.md#renew-it) says how.
+
 ## Let a place use it
 
 These places can sign in with a named secret, and its page shows each of them with a link:
@@ -134,7 +142,7 @@ secrets:
 
 areas:
   finance:
-    features: [connections]
+    features: [connections, flows]
     secrets:
       shop-key:
         title: Shop key
@@ -142,6 +150,10 @@ areas:
         owner: operator
         renewBy: 2027-06-03
         place: { azure: shop-key }         # "stored" without it: an administrator gives the value on the page
+      north-pgp:
+        title: Key for the files of North
+        owner: operator
+        purposes: [lock]                   # a key for steps: "lock" to encrypt and open, "sign" to sign and check
     connections:
       shop:
         kind: http

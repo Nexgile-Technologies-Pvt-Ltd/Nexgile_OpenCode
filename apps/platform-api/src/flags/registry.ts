@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { AUDIT_OVERVIEW_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, ROUTES, type RouteTable, RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_PROMOTION_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup } from '@nexgile/platform-client'
+import { AUDIT_OVERVIEW_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, ROUTES, type RouteTable, RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_PROMOTION_ROUTES, STUDIO_PROTECT_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup, STUDIO_WAY_ROUTES } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -120,9 +120,9 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
     tokenRoutes: STUDIO_TOKEN_ROUTE_IDS,
     enforcedIn: 'modules/api-tokens/handlers.ts (a new token with a right for Studio)',
   },
-  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, notes on the picture, flows that call another project, decision tables that several projects use, and the design of emails to people outside. While it is off, no Runtime hears of a new design.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES), ...Object.keys(STUDIO_TRY_PIN_ROUTES), ...Object.keys(STUDIO_CLASS_ROUTES), ...Object.keys(STUDIO_PACKAGES_ROUTES), ...Object.keys(STUDIO_DECISION_TABLE_ROUTES), ...Object.keys(STUDIO_MAIL_DESIGN_ROUTES)], enforcedIn: 'studio/tries/routes.ts (the pinned answers of a try)' },
+  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, notes on the picture, flows that call another project, decision tables that several projects use, and the design of emails to people outside. While it is off, no Runtime hears of a new design.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES), ...Object.keys(STUDIO_TRY_PIN_ROUTES), ...Object.keys(STUDIO_CLASS_ROUTES), ...Object.keys(STUDIO_PACKAGES_ROUTES), ...Object.keys(STUDIO_DECISION_TABLE_ROUTES), ...Object.keys(STUDIO_MAIL_DESIGN_ROUTES), ...Object.keys(STUDIO_PROTECT_ROUTES)], enforcedIn: 'studio/tries/routes.ts (the pinned answers of a try)' },
   sbx: { about: 'Sealed box: code and a computer in a closed place. While it is off, nobody proposes a judge that is a program, approves one or tries one.', routes: [], enforcedIn: 'studio/judges/routes.ts (a judge that is a program)' },
-  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms. The library of skills holds folders with files and small programs, taken in from a zip, from Git or from the address of a public repository, whose versions a second person approves. 25 ready skills come with the service. Short tours show the first project and the larger new parts. The app store has ready projects for six industries, one list of all projects and a search in the words of people. A project has branches, on which people work side by side, each with the one of its name in the repository; one is brought into another when somebody has seen what changes and who has to say yes; and a new repository can be made for it.', routes: [...Object.keys(STUDIO_REGISTRY_ROUTES), ...Object.keys(STUDIO_SKILL_ROUTES), ...Object.keys(STUDIO_SKILL_SOURCE_ROUTES), ...Object.keys(STUDIO_READY_SKILL_ROUTES), ...Object.keys(STUDIO_TOUR_ROUTES), ...Object.keys(STUDIO_GIVEN_ROUTES), ...Object.keys(STUDIO_BRANCH_ROUTES), ...Object.keys(STUDIO_PROMOTION_ROUTES), 'studio.git.owners', 'studio.git.make'], enforcedIn: 'studio/git (the branches of the repository, and a first commit for an empty one), studio/texts (a new version of a shared text waits for its approval only while it is on), studio/store/routes.ts (the ready projects for one industry, and those that other organisations gave)' },
+  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms. The library of skills holds folders with files and small programs, taken in from a zip, from Git or from the address of a public repository, whose versions a second person approves. 25 ready skills come with the service. Short tours show the first project and the larger new parts. The app store has ready projects for six industries, one list of all projects and a search in the words of people. A project has branches, on which people work side by side, each with the one of its name in the repository; one is brought into another when somebody has seen what changes and who has to say yes; an organisation says what its way from development to live asks for; and a new repository can be made for it.', routes: [...Object.keys(STUDIO_REGISTRY_ROUTES), ...Object.keys(STUDIO_SKILL_ROUTES), ...Object.keys(STUDIO_SKILL_SOURCE_ROUTES), ...Object.keys(STUDIO_READY_SKILL_ROUTES), ...Object.keys(STUDIO_TOUR_ROUTES), ...Object.keys(STUDIO_GIVEN_ROUTES), ...Object.keys(STUDIO_BRANCH_ROUTES), ...Object.keys(STUDIO_PROMOTION_ROUTES), ...Object.keys(STUDIO_WAY_ROUTES), 'studio.git.owners', 'studio.git.make'], enforcedIn: 'studio/git (the branches of the repository, and a first commit for an empty one), studio/texts (a new version of a shared text waits for its approval only while it is on), studio/store/routes.ts (the ready projects for one industry, and those that other organisations gave)' },
   mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },
   hst: {
     about: 'Hosted Runtime: a first try on a Runtime that nobody has to install, and one for real work that Nexgile runs. Each also needs a place to run, which the settings of the installation name (STUDIO_TRIALS_PROVIDER, STUDIO_HOSTED_REAL). While it is off, nobody asks for a trial or opens one, and one that is there sleeps until its last day, when it is deleted; and nobody orders or changes a Runtime for real work, while one that is there goes on.',
@@ -284,6 +284,19 @@ export const FLAGS = [
     enforcedIn: 'cowork/threads/service.ts and dispatcher.ts (every start and every message, whatever the door), and the runner, through the heartbeat (packages/server-core/src/threads/outside.ts)',
   },
   {
+    key: 'cloud.comment_commands',
+    description:
+      'Commands in the comments of pull requests (DOR-9): `/nexgile <task>` gives an agent work on the branch, and `review`, `drift`, `stop` and `help`, on every code host, for people who may push to the repository there. Off: no comment starts or stops anything but `/nexgile fix` of the automatic review and `/nexgile drift` of the drift checks, as before; Settings, Git does not show the commands; what is set for a repository stays, and threads that work go on.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['commentCommands.repositories.list', 'commentCommands.repositories.update'] },
+    enforcedIn: '`commandsOn` of cowork/commands (webhooks.ts: no comment is taken; job.ts: one that waits does nothing). `cloud.start_outside` stops it too',
+  },
+  {
     key: 'cloud.task_starts',
     description:
       'What starts a scheduled task of a Cowork workspace from outside (#2299): its address, that any tool can send a message to, what came in for it, and starting it again. Off: the page of a task, its schedule and its runs are as before; an address answers 403 and nothing starts; addresses and messages stay.',
@@ -421,6 +434,19 @@ export const FLAGS = [
     expires: '2027-06-20',
     needsAi: true,
     enforcedIn: 'modules/git/person/service.ts (PersonGit.choiceOf, which every use asks) and modules/git/identity-handlers.ts (the choice, 403 feature_disabled), per organisation',
+  },
+  {
+    key: 'cloud.signed_commits',
+    description:
+      "Signed commits (PRQ-7, docs/cloud/signed-commits.md): while on for an organisation, its Owners and Admins make an SSH signing key under Settings, Git, or bring one, and every commit that agents and people make in its workspaces is signed with it, so that the Git server calls it verified; a person whose name stands on commits can add a key of their own. Off by default, because it changes who stands as the committer of every commit: it is turned on for one organisation at a time. Off: 403 feature_disabled for the page's routes, no commit is signed, and commits are made as before from the next turn; the keys stay, encrypted, until an Owner or Admin takes them away.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    needsAi: true,
+    gates: { routes: ['git.signing.get', 'git.signing.add', 'git.signing.update', 'git.signing.remove', 'git.signing.check'] },
+    enforcedIn: 'modules/git/signing/service.ts (CommitSigning.isOn, which the signatures, the keys of people and the jobs ask), per organisation; the runner reads it in person-git/signing.ts',
   },
   {
     key: 'cloud.private_network',
@@ -599,15 +625,15 @@ export const FLAGS = [
   {
     key: 'cloud.handoff',
     description:
-      'A chat goes from the desktop app into a workspace and on there, with its folder, its commits and its changes (CLI-5), and back (CLI-6). Off by default; it is turned on for one organisation at a time. While it is off the desktop app does not offer it, nothing can be sent, and what is on its way is not made into a chat (it is deleted after a day). Chats that moved before stay as they are.',
+      'A chat goes from the desktop app into a workspace and on there, with its folder, its commits and its changes (CLI-5), and back (CLI-6); and one list shows the chats and threads of the computer and of every cloud workspace (CLI-8). Off by default; it is turned on for one organisation at a time. While it is off the desktop app does not offer it, nothing can be sent, and what is on its way is not made into a chat (it is deleted after a day); no page names the list, and the runners tell nothing for it. Chats that moved before stay as they are.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     needsAi: true,
     created: '2026-12-31',
     expires: '2027-06-25',
-    gates: { routes: ['chatMoves.targets', 'chatMoves.ask', 'chatMoves.begin', 'chatMoves.part', 'chatMoves.finish', 'chatMoves.get', 'chatMoves.look', 'chatMoves.out', 'chatMoves.content'] },
-    enforcedIn: 'modules/chat-moves/service.ts (the job chat_moves.take), out.ts (the file that a runner stores), and the runner, through the heartbeat (apps/cloud-runner/src/chat-moves.ts)',
+    gates: { routes: ['chatMoves.targets', 'chatMoves.ask', 'chatMoves.begin', 'chatMoves.part', 'chatMoves.finish', 'chatMoves.get', 'chatMoves.look', 'chatMoves.out', 'chatMoves.content', 'allWork.list', 'allWork.waiting', 'allWork.answer'] },
+    enforcedIn: 'modules/chat-moves/service.ts (the job chat_moves.take), out.ts (the file that a runner stores), and cowork/all-work/service.ts (what a runner tells), and the runner, through the heartbeat (apps/cloud-runner/src/chat-moves.ts and all-work.ts)',
   },
   {
     key: 'cloud.push',
@@ -3313,6 +3339,18 @@ export const FLAGS = [
     expires: '2027-06-20',
     gates: { rpcChannels: [C.screen.START, C.screen.TAKEOVER, C.screen.SET_SIZE, C.screen.COPY, C.screen.WATCH, C.screen.INPUT] },
     enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/screen/screen.ts)',
+  },
+  {
+    key: 'cloud.side_services',
+    description:
+      'PostgreSQL, MySQL and Redis beside a cloud workspace, without Docker (MCH-6): the card in the environment of a workstream, the servers in the runner, the variables that every command gets, and a database of its own for each thread. Off by default until the owner opens it. While it is off no command finds a server; what a workspace had chosen, and its data, stay on its disk.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-20',
+    gates: { rpcChannels: [C.sideServices.SET, C.sideServices.EMPTY, C.sideServices.LOG] },
+    enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/side-services/service.ts)',
   },
   {
     key: 'studio.enabled',

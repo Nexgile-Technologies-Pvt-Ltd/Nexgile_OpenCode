@@ -541,6 +541,8 @@ export type RecoveryReadState = (typeof RECOVERY_READ_STATES)[number]
 
 /** Why a file was not read. */
 export const RECOVERY_NOT_READ = [
+  /** Whoever started the run left it out, or the agent of the tree saw that it is about another product. */
+  'left_out',
   /** The run has not come to it yet. */
   'waiting',
   /** It says nothing about now: a newer file is in its place, somebody withdrew it, its time is over or has not begun. */

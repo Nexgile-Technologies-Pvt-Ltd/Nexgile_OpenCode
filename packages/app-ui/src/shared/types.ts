@@ -1260,6 +1260,12 @@ export interface ElectronAPI {
   goOnWithChatToCloud(id: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay | null>
   stopChatToCloud(id: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay | null>
   onChatsToCloudChanged(callback: (overview: import('@nexgile/shared/chat-moves/to-cloud').MoveOverview) => void): () => void
+  /** CLI-8: the list of all work, of this computer and of the cloud workspaces of its cloud account. The desktop app only */
+  getAllWork(isOpen: boolean): Promise<import('@nexgile/shared/all-work/change').WorkList>
+  findWork(words: string): Promise<import('@nexgile/shared/all-work/cloud').FoundWork>
+  replyToWork(key: string, askId: string, answer: import('@nexgile/shared/all-work/types').WorkAnswer): Promise<import('@nexgile/shared/all-work/change').WorkReply>
+  readAllWorkAgain(): Promise<void>
+  onAllWorkChanged(callback: (change: import('@nexgile/shared/all-work/change').WorkChange) => void): () => void
   /** CLI-6: a chat of a cloud workspace comes to this computer. The desktop app only */
   getChatsToComputer(): Promise<import('@nexgile/shared/chat-moves/to-computer').ToComputerOverview>
   lookAtCloudChat(chat: import('@nexgile/shared/chat-moves/to-computer').CloudChat): Promise<import('@nexgile/shared/chat-moves/to-computer').ToComputerAnswer>
@@ -1518,6 +1524,17 @@ export interface ElectronAPI {
     /** The system of the image again, without any package that was added. */
     resetPackages(): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
     onStateChanged(callback: (state: import('@nexgile/shared/protocol').WorkspaceMachineState) => void): () => void
+  }
+
+  /** The databases beside a cloud workspace (MCH-6). The desktop's main process answers none of these. */
+  sideServices: {
+    state(): Promise<import('@nexgile/shared/protocol').SideServicesState>
+    /** Answers at once; the state says how it goes on. `seen`: what the person had before them; when somebody else changed it meanwhile, it is refused */
+    set(kind: import('@nexgile/shared/protocol').SideServiceKind, choice: import('@nexgile/shared/protocol').SideServiceChoice, seen?: import('@nexgile/shared/protocol').SideServiceChoice): Promise<import('@nexgile/shared/protocol').SideServicesState>
+    /** Deletes what is in it, of all threads, and fills it again */
+    empty(kind: import('@nexgile/shared/protocol').SideServiceKind): Promise<import('@nexgile/shared/protocol').SideServicesState>
+    log(kind: import('@nexgile/shared/protocol').SideServiceKind): Promise<import('@nexgile/shared/protocol').SideServiceLog>
+    onStateChanged(callback: (state: import('@nexgile/shared/protocol').SideServicesState) => void): () => void
   }
 
   // Cookie import into the built-in browser (issue #74)
@@ -2217,12 +2234,20 @@ export interface WorkItemsNavigationState {
   rightSidebar?: RightSidebarPanel
 }
 
+/** Full-width view: every chat and thread of the person, of this computer and of the cloud (CLI-8). What is selected is the page's own. */
+export interface AllWorkNavigationState {
+  navigator: 'allWork'
+  details: null
+  rightSidebar?: RightSidebarPanel
+}
+
 /**
  * Unified navigation state
  */
 export type NavigationState =
   | WorkflowsNavigationState
   | WorkItemsNavigationState
+  | AllWorkNavigationState
   | SessionsNavigationState
   | SourcesNavigationState
   | SettingsNavigationState
@@ -2285,6 +2310,10 @@ export const isWorkflowsNavigation = (
 export const isWorkItemsNavigation = (
   state: NavigationState
 ): state is WorkItemsNavigationState => state.navigator === 'workItems'
+
+export const isAllWorkNavigation = (
+  state: NavigationState
+): state is AllWorkNavigationState => state.navigator === 'allWork'
 
 export const DEFAULT_NAVIGATION_STATE: NavigationState = {
   navigator: 'sessions',
@@ -2355,6 +2384,7 @@ export const getNavigationStateKey = (state: NavigationState): string => {
     }
     return 'workflows'
   }
+  if (state.navigator === 'allWork') return 'all-work'
   if (state.navigator === 'workItems') {
     if (state.details?.type === 'item') return `work-items/item/${state.details.organisation}/${state.details.key}`
     return 'work-items'
@@ -2472,6 +2502,8 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
     }
     return { navigator: 'workflows', details: null }
   }
+
+  if (key === 'all-work') return { navigator: 'allWork', details: null }
 
   // Handle work items
   if (key === 'work-items') return { navigator: 'workItems', details: null }

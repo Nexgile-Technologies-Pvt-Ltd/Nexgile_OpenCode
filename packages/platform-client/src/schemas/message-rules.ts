@@ -20,6 +20,8 @@ import { BIDI_CONTROLS_MESSAGE, Id, isOneLine, noBidiControls, ONE_LINE_MESSAGE,
 export const MESSAGE_RULE_LIMITS = {
   /** Rules of an organisation. */
   rules: 200,
+  /** Bytes of what all of them look for: each workspace gets them with the answer that says its rules. */
+  allBytes: 2 * 1024 * 1024,
   /** Signs of a name, of what a rule about a subject means, and of whom to ask. */
   name: 200,
   about: 1_000,

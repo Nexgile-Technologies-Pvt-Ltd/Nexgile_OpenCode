@@ -27,6 +27,9 @@ ports:
 rebuild: [nightly, change]  # this is also what happens without it; `never` for neither
 watch: [requirements/*.txt] # more files whose change asks for a build; `*` and `**`, at most 8 in one pattern
 packages: [libpq-dev]       # Debian packages, installed before the first step, see below
+services:                   # databases beside the workspace, filled before the first step, see below
+  postgres: { version: 16, fill: db/seed.sql }
+  redis: {}
 ```
 
 **`.devcontainer/devcontainer.json`** (or `.devcontainer.json`), in the [open format](https://containers.dev/implementors/json_reference/). Used
@@ -42,6 +45,10 @@ another file of that format, or `none`.
   them the build fails with a sentence that says which is missing. New workspaces have everything that was installed.
 - A step may use Docker as well: images that it fetches or builds are there in every new workspace. A secret belongs into `docker build --secret`, not
   into `--build-arg`: the search for secrets looks at Docker's disk too.
+- `services` are [PostgreSQL, MySQL and Redis](databases-in-a-workspace.md), which need no Docker: `[postgres, redis]`, or for each one its `version`, the
+  `fill` that fills it (from the described folder), its `port`, and more `variables` for its address. They are there and filled before `setup` runs, so a step may
+  migrate them. A file that does not go through ends the build with the line where it stopped. Every new workspace begins with the data as the build left it, and
+  with a password of its own. The organisation needs databases turned on, or the build says so.
 
 ### Features
 

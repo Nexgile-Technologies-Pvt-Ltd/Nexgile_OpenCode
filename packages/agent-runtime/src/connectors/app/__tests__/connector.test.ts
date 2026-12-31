@@ -260,6 +260,9 @@ test('settings that are wrong say where and what is right', () => {
   expect(problem({ asks_nobody: ['send-mail'] })).toBeNull()
   expect(problem({ asks_nobody: ['send-mail', 'delete-record'] })).toBe('"asks_nobody.1": Nobody is asked before "delete-record" anyway, unless a package says so.')
   expect(problem({ asks_nobody: ['fly'] })).toBe('"asks_nobody.0": Odd Records has no action "fly".')
+  // what nobody can bring back waits for a second person, whatever an administrator writes
+  const forever: AppDescription = { ...ODD, actions: { ...ODD.actions, 'delete-record': { ...ODD.actions['delete-record']!, asks_first: [{ because: 'for_good' }] } } }
+  expect(appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), asks_nobody: ['send-mail', 'delete-record'] }, { odd: forever })).toBe('"asks_nobody.1": Nobody can ever bring back what "delete-record" does, so a second person always decides.')
   expect(problem({ only: { fly: {} } })).toBe('"only.fly": Odd Records has no action and no start "fly".')
   expect(problem({ only: { 'record-changed': { state: ['open'] } } })).toBeNull()
   expect(problem({ only: { 'record-changed': { id: ['r-1'] } } })).toBe('"only.record-changed.id": Nobody can hold "id" of "record-changed" to a list. That is possible for "state".')
@@ -426,7 +429,18 @@ test('without a made-up copy, every address is the one of the vendor', () => {
   expect(agreedTo({ told_in: 'permissions', answer_at: ['data', 0], renews_itself }).person).toMatchObject({
     rightsIn: 'permissions', answerAt: ['data', 0], renewsItself: { change: { url: 'https://acme.odd.example.test/long', grant: 'to_long' }, renew: { url: 'https://login.odd.example.test/again', grant: 'again' }, afterMs: 86_400_000 },
   })
-  for (const name of ['rightsIn', 'answerAt', 'renewsItself']) expect(agreedTo({}).person).not.toHaveProperty(name)
+  for (const name of ['rightsIn', 'answerAt', 'renewsItself', 'optional']) expect(agreedTo({}).person).not.toHaveProperty(name)
+  // a right that only a larger plan has is asked for behind a name of its own, and only where an allowed action needs it
+  const larger = (more: object, plan?: string) => {
+    const right = 'records.write'
+    const app = { ...ODD, rights: { ...ODD.rights, [right]: { ...ODD.rights[right]!, ...(plan !== undefined && { larger_plan: plan }) } }, sign_in: { consent: { ...consent, ...more } } }
+    return { right, person: (openApp({ app: 'odd', sign_in: { person: { client_id: 'c' } }, fields: { site: 'acme', mail: 'mia@acme.test' } }, { odd: app })!.sign_in as { person: JsonObject }).person }
+  }
+  const { right, person: withPlan } = larger({ optional_as: 'optional_scope' }, 'Enterprise')
+  expect(withPlan.optional).toEqual({ as: 'optional_scope', rights: [right] })
+  // it stays one of the rights that were asked for, so somebody hears when the account has it not
+  expect(String(withPlan.scope).split(' ')).toContain(right)
+  expect([larger({ optional_as: 'optional_scope' }).person, larger({}, 'Enterprise').person].some((one) => 'optional' in one)).toBeFalse()
   expect(hosts.files).toEqual({ url: 'https://files.odd.example.test', real: 'https://files.odd.example.test' })
   expect(at_once).toBe(50)
 })

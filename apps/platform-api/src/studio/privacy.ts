@@ -9,7 +9,7 @@
  * the versions of judges that they wrote or decided about and the answers that they marked for one, `studio-judges.json` (QUA-1, EVA-5); for which cases of a step they said
  * which class is right, `studio-class-cases.json` (FLW-6), without the cases; what they did with the content rules of the organisation, `studio-content-rules.json` (SAF-1), without the rules, and which examples for them they wrote (SAF-2), without the texts; the agents that they answer for
  * with the lists of agents that they keep and the notes about agents that name them, `studio-agents.json` (LIB-1, BLD-3); and what they locked, unlocked and asked to unlock in projects,
- * `studio-locks.json` (ORG-4). The files, the entries, the cases and the
+ * `studio-locks.json` (ORG-4); and what they brought from one branch of a project into another, brought back, and said yes or no to, `studio-promotions.json` (BLD-9). The files, the entries, the cases and the
  * reports belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
  *
  * A project that is shut to the person now (ORG-1) has no title in it. What they did there is theirs and stays: of a chat, what they wrote
@@ -192,6 +192,19 @@ interface LockStepRow {
   words: string | null
 }
 
+interface PromotionStepRow {
+  org_id: string
+  project_id: string
+  title: string | null
+  id: string
+  /** The names of the branches. Null, as the title: the project is shut to the person. */
+  source: string | null
+  target: string | null
+  step: string
+  at: Date
+  words: string | null
+}
+
 interface ChatRow {
   id: string
   org_id: string
@@ -229,6 +242,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   const rules: RulesStepRow[] = []
   const agents: AgentsRow[] = []
   const locks: LockStepRow[] = []
+  const promotions: PromotionStepRow[] = []
   const chats: Array<Record<string, unknown>> = []
   for (const { org_id } of orgs) {
     versions.push(
@@ -413,6 +427,21 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
         { name: 'studio.export' },
       )),
     )
+    promotions.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('studio.export_promotions')<PromotionStepRow>`
+          select r.org_id, r.project_id, ${titleFor(tx, ctx.userId)} as title, r.id, case when studio_project_shut_to(p.org_id, p.id::text, ${ctx.userId}) then null else r.source_name end as source,
+            case when studio_project_shut_to(p.org_id, p.id::text, ${ctx.userId}) then null else r.target_name end as target, s.step, s.at, s.words
+          from studio_promotions r join studio_projects p on p.org_id = r.org_id and p.id = r.project_id cross join lateral (
+            select 1 as n, 'asked' as step, r.asked_by as person, r.asked_at as at, r.message as words
+            union all select 2, case r.state when 'done' then 'brought_in' else 'taken_back' end, r.ended_by, r.ended_at, null
+            union all select 3, 'brought_back', r.undone_by, r.undone_at, null
+            union all select 2, 'said_' || a.said, a.user_id, a.at, a.note from studio_promotion_answers a where a.org_id = r.org_id and a.promotion_id = r.id) s
+          where r.org_id = ${tx.orgId} and s.person = ${ctx.userId} order by s.at, r.id, s.n, s.step`,
+        { name: 'studio.export' },
+      )),
+    )
     chats.push(...(await ctx.db.withOrg(org_id, (tx) => chatsOf(tx, ctx.userId), { name: 'studio.export' })))
   }
   ctx.archive.addRedactedJson(
@@ -493,6 +522,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
     locks.map((r) => ({ orgId: r.org_id, projectId: r.project_id, project: r.title, path: r.path, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
   )
   ctx.count('studioLocks', locks.length)
+  ctx.archive.addRedactedJson(
+    'studio-promotions.json',
+    promotions.map((r) => ({ orgId: r.org_id, projectId: r.project_id, project: r.title, id: r.id, from: r.source, into: r.target, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
+  )
+  ctx.count('studioPromotions', promotions.length)
   ctx.archive.addRedactedJson('studio-chats.json', chats)
   ctx.count('studioChats', chats.length)
 }
@@ -531,7 +565,7 @@ export async function deleteStudioChatsOf(db: Db, userId: string): Promise<numbe
   )
 }
 
-/** Takes a person out of the writers of versions that somebody else saved, and of those in the app store, of what goes to other organisations and of the content rules, in every organisation. That somebody wrote it stays. */
+/** Takes a person out of the writers of versions that somebody else saved, and of those in the app store, of what goes to other organisations and of the content rules, and out of those who decided what a branch says after another one came into it, in every organisation. That somebody wrote it stays. */
 export async function forgetWriter(db: Db, userId: string): Promise<number> {
   return db.system(
     'privacy.deletion',
@@ -539,6 +573,13 @@ export async function forgetWriter(db: Db, userId: string): Promise<number> {
       await tx.named('studio.person_store_writer')`update studio_store_versions set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by)`
       await tx.named('studio.person_given_writer')`update studio_given_versions set written_by = array_remove(written_by, ${userId}::uuid) where ${userId}::uuid = any(written_by)`
       await tx.named('studio.person_rules_writer')`update studio_content_rules set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by)`
+      await tx.named('studio.person_promotions_decider')`update studio_promotions set deciders = array_replace(deciders, ${userId}::uuid, null) where ${userId}::uuid = any(deciders)`
+      // a step that wants the yes of a person goes on wanting one, although nobody can say it now: an Owner or Admin names another one (BLD-9)
+      await tx.named('studio.person_ways')`
+        update studio_ways set version = version + 1, steps = (
+          select jsonb_agg(jsonb_set(s.value, '{needs,people}', coalesce((select jsonb_agg(case when e.value = to_jsonb(${userId}::text) then 'null'::jsonb else e.value end order by e.ordinality) from jsonb_array_elements(s.value->'needs'->'people') with ordinality e), '[]')) order by s.ordinality)
+          from jsonb_array_elements(steps) with ordinality s)
+        where exists (select 1 from jsonb_array_elements(steps) s where s.value->'needs'->'people' ? ${userId}::text)`
       return (await tx.named('studio.person_writer')`update studio_versions set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by) returning 1`).length
     },
     { name: 'studio.person_writer' },

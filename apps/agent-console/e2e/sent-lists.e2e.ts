@@ -114,10 +114,10 @@ test('a list with a thousand rows is there in less than a second, and all of the
   const took: number[] = []
   for (let n = 0; n < 20; n++) {
     await page.goto('about:blank')
-    const from = performance.now()
     await page.goto(`${address}/agents`, { waitUntil: 'commit' })
+    // the clock of the page, at the frame that has it: an assertion looks again only half a second later
+    took.push(await (await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent === '… 995 more lines') && performance.now(), null, { polling: 'raf' })).jsonValue() as number)
     await expect(more).toBeVisible()
-    took.push(performance.now() - from)
   }
   took.sort((one, other) => one - other)
   console.log(`a run whose model was sent 1,000 rows: ${took[9]!.toFixed(0)} ms (median), ${took[18]!.toFixed(0)} ms (p95)`)

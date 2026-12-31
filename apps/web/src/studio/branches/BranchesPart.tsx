@@ -1,14 +1,26 @@
-/** The part of the page about Git that is about the branches (BLD-8): the head of the page with its buttons, the list, and the dialogs. */
+/**
+ * The part of the page about Git that is about the branches: the head of the page with its buttons, the list and the dialogs (BLD-8), and what goes from one branch to
+ * another one: the panel beside the list, the way of the organisation and what came before (BLD-9).
+ */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { StudioGit, StudioGitMake, StudioProject } from '@nexgile/platform-client'
+import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
+import type { SpecsRepositoryProvider, StudioGit, StudioGitMake, StudioProject } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
+import { hostNameKey } from '../../shell/git-host-name'
 import { LoadingRows } from '../../shell/LoadingState'
+import { navigateShell, useShellSearch } from '../../shell/router'
+import { stepTitles } from '../changes/comparison'
 import { LINK, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { CARD } from '../layout'
 import { focusLater } from '../meanwhile'
-import { useKept } from '../tests/use-kept'
+import type { Around } from '../promotions/decide'
+import { History } from '../promotions/History'
+import { Panel } from '../promotions/Panel'
+import { Way } from '../promotions/Way'
+import { bringPath } from '../promotions/words'
+import { useKept, useKeptFresh } from '../tests/use-kept'
 import { Branches, NewBranchButton } from './Branches'
 import { BranchDialog, type BranchAction } from './dialogs'
 import { MakeRepository } from './MakeRepository'
@@ -24,6 +36,9 @@ export interface BranchesPartProps {
   project: StudioProject
   /** Null before the first answer about the repository. */
   git: StudioGit | null
+  /** The package of this branch, for the names of its places and its picture. */
+  model: PackageModel
+  files: PackageFiles
   /** May connect the project with a repository: `studio.git.manage`. */
   mayManage: boolean
   /** Makes a repository, and connects the project with it. */
@@ -34,7 +49,7 @@ export interface BranchesPartProps {
   children: ReactNode
 }
 
-export default function BranchesPart({ client, orgId, orgSlug, project, git, mayManage, onMake, onReload, children }: BranchesPartProps) {
+export default function BranchesPart({ client, orgId, orgSlug, project, git, model, files, mayManage, onMake, onReload, children }: BranchesPartProps) {
   const { t } = useTranslation()
   const { id: projectId, version } = project
   const connection = git?.connection ?? null
@@ -62,6 +77,23 @@ export default function BranchesPart({ client, orgId, orgSlug, project, git, may
     void onReload()
   }
   const here = list?.branches.find(({ id }) => id === projectId)
+  const search = useShellSearch()
+  const query = useMemo(() => new URLSearchParams(search), [search])
+  const around = useMemo<Around>(() => ({ t, model, titles: stepTitles(model) }), [t, model])
+  const open = query.get('bring')
+  const isBringing = open !== null || query.has('into')
+  const [below, setBelow] = useState<HTMLElement | null>(null)
+  // every version of every branch, and every press: what is read about them is another thing then
+  const [presses, setPresses] = useState(0)
+  const news = `${presses} ${list?.branches.map((branch) => `${branch.id} ${branch.version}`).join(' ') ?? ''}`
+  const isMany = (list?.branches.length ?? 1) > 1
+  const { value: came } = useKeptFresh(useMemo(() => (isMany ? (signal: AbortSignal) => client.call('studio.promotions.list', { params, query: { state: 'done', limit: 1 } }, { signal }) : null), [client, params, isMany, news])) // eslint-disable-line react-hooks/exhaustive-deps
+  const last = came?.promotions[0]
+  const brought = (words: string, promotion: string | null) => {
+    done(words)
+    setPresses((count) => count + 1)
+    navigateShell(bringPath(orgSlug, projectId, { bring: promotion }), { replace: true })
+  }
   const { repository } = connection ?? {}
   // the main one says where all are, and a project has one repository
   const mayMake = mayManage && git !== null && connection === null && project.branch?.isMain !== false
@@ -95,8 +127,14 @@ export default function BranchesPart({ client, orgId, orgSlug, project, git, may
             {mayMake && isMaking && <MakeRepository client={client} orgId={orgId} orgSlug={orgSlug} project={project} onMake={make} onClose={() => { setMaking(false); makeButton.current?.focus() }} />}
           </Branches> : error === null && <div className={CARD}><LoadingRows label={t('studio.branches.reading')} /></div>}
         </div>
-        {children}
+        <div className="flex min-w-0 flex-col gap-4">
+          {isBringing && list && here && <Panel model={model} below={below} client={client} params={params} orgSlug={orgSlug} list={list} here={here} query={query} files={files} host={t(hostNameKey(repository?.provider as SpecsRepositoryProvider | undefined))} onDone={brought} />}
+          {children}
+        </div>
       </div>
+      <div ref={setBelow} className="min-w-0 empty:hidden" data-bring-below="" />
+      {list && <Way client={client} params={params} orgSlug={orgSlug} around={around} news={news} last={last ? { id: last.id, target: last.target.name } : null} onChanged={() => { again(); void onReload() }} />}
+      {list && (isMany || (came?.total ?? 0) > 0) && <History client={client} params={params} orgSlug={orgSlug} open={open} news={news} />}
       {action && list && here && (
         <BranchDialog
           client={client} params={params} action={action} list={list} here={here} isInGit={connection !== null} onClose={() => setAction(null)}

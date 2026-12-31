@@ -81,6 +81,8 @@ export async function applyChange(env: CoworkThreadsEnv, tx: OrgTx, workspaceId:
     ...(change.budgetUsd !== undefined && change.budgetUsd > row.budgetUsd ? { budgetUsd: Math.min(Math.round(change.budgetUsd * 100) / 100, 99_999_999) } : {}),
     ...(change.branch ? { branch: change.branch } : {}),
     ...(change.pr ? { pullRequest: change.pr } : {}),
+    // only onto the branch that it was sent to
+    ...(change.landed && row.ontoBase && change.landed.branch === row.baseBranch ? { landedCommit: change.landed.commit } : {}),
     ...(change.report ? { report: text(change.report) } : {}),
     ...(change.plan ? { plan: change.plan.map((step) => ({ ...step, text: redactSecretsInMarkdown(step.text) })) } : {}),
     // AUT-6: only of one that was started to look into an alarm

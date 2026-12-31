@@ -26,7 +26,12 @@ import { ownSignInRuleOf, ownSignInsFor, ownSignInWords, type SourceTurn } from 
 import { perf } from '@nexgile/shared/utils'
 import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
 import { withMarketplaceSecrets } from '@nexgile/shared/mcp-config/marketplace'
+import { OUTSIDE_THREAD_HEADER } from '@nexgile/shared/threads/outside'
+import { TASK_START_HEADER } from '@nexgile/shared/threads/task-starts'
 import { getCredentialManager } from '@nexgile/shared/credentials'
+
+/** What only we may say to the platform: from which thread (DOR-3) and which run of a task (AUT-2) a call comes. */
+const HEADERS_OF_OURS: ReadonlySet<string> = new Set([OUTSIDE_THREAD_HEADER, TASK_START_HEADER])
 
 const NOBODYS_TURN: SourceTurn = { who: () => ({ kind: 'nobody' }), signInNeeded: ({ rule }) => ownSignInWords.page(rule) }
 
@@ -135,9 +140,9 @@ export async function buildServersFromSources(
     for (const server of Object.values(result.mcpServers)) {
       if (server.type === 'stdio') continue
       const ours = await turn.headersFor(server.url)
-      const names = new Set(Object.keys(ours).map(name => name.toLowerCase()))
-      // The source's own words for the same header do not count
-      if (names.size > 0) server.headers = { ...Object.fromEntries(Object.entries(server.headers ?? {}).filter(([name]) => !names.has(name.toLowerCase()))), ...ours }
+      // The source's own words for a header of ours do not count, also where we have nothing to say
+      const kept = Object.entries(server.headers ?? {}).filter(([name]) => !HEADERS_OF_OURS.has(name.toLowerCase()))
+      if (Object.keys(ours).length > 0 || kept.length < Object.keys(server.headers ?? {}).length) server.headers = { ...Object.fromEntries(kept), ...ours }
     }
   }
   span.mark('servers.built')

@@ -10,6 +10,7 @@ export type { AskAboutSubjects } from '../topics-asked.ts'
 export {
   type CheckedText, type CheckGap, type CheckOptions, checkText, type Found, type FoundKind, leftOut, type ReadyCheck, readyCheck, type RuleHere, ruleOfFile, type RuleWhat, type SaidByService, type ServiceAnswer, textKey, WHY_LEFT_OUT,
 } from './check.ts'
+export { withoutFiles } from './files.ts'
 export {
   type FoundByRule, LOOK_ACTIONS, lookAt, type LookAction, type Looked, type LookGap, type LookOptions, type LookRule, type LooksFor, type ReadyRules, readyRules, SignsHere, stricter, valueKey,
 } from './look.ts'

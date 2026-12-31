@@ -74,6 +74,8 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   'task_limits.changed': { taskId: 'a1b2c3', change: 'raised', limits: { runUsd: 2, perHour: 12, perDay: 40, monthUsd: 90, atOnce: 2, offAfter: 100, whenFull: 'skip' } },
   'containers.used': { can: true, seconds: 600, memoryBytes: 734_003_200, diskBytes: 3_328_599_654, packages: 2, packagesBytes: 48_234_496 },
   'containers.changed': { change: 'packages_added', packages: ['libvips42', 'postgresql-client'], count: 2 },
+  'side_service.changed': { service: 'postgres', change: 'on', version: '16' },
+  'message_rule.hit': { ruleId: '01890a5d-ac96-774b-bcce-b302099a8057', ruleName: 'Personal data', kind: 'iban', count: 2, outcome: 'hidden', place: 'command', excerpt: 'pay to [bank account 1 kfzqt] today' },
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) => ({

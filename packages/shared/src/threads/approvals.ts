@@ -210,6 +210,19 @@ export function ownBranchPushCommands(branch: string): string[] {
 export interface ThreadOwnBranches {
   branches: string[]
   worktrees: string[]
+  /** DOR-9: a branch of a person that commits of `own` go onto, as the thread was started for. */
+  onto?: { own: string; branch: string }
+}
+
+/**
+ * DOR-9: the push of a thread whose commits go onto the branch of an open pull request. Both branches are named, so that it means the
+ * same wherever it runs, and it is no push by force: a branch that moved on refuses it.
+ */
+export const pushOntoCommand = (own: string, branch: string): string => `git push origin ${own}:${branch}`
+
+/** The ways to say that push: by the branch or by what is checked out, and the other branch by its short or its whole name. */
+export function pushOntoCommands({ own, branch }: { own: string; branch: string }): string[] {
+  return ['', '-u ', '--set-upstream '].flatMap(flag => [own, `refs/heads/${own}`, 'HEAD'].flatMap(from => [branch, `refs/heads/${branch}`].map(to => `git push ${flag}origin ${from}:${to}`)))
 }
 
 /**
@@ -219,7 +232,7 @@ export interface ThreadOwnBranches {
  * is the only push auto mode still lets the reviewer decide, when no worktree's `origin` maps a
  * push elsewhere.
  */
-export function threadOwnBranches(thread: Pick<ThreadRecord, 'branch' | 'base' | 'worktree' | 'repos'>): ThreadOwnBranches {
+export function threadOwnBranches(thread: Pick<ThreadRecord, 'branch' | 'base' | 'worktree' | 'repos' | 'landsOn'>): ThreadOwnBranches {
   const baseName = (base: string | undefined) => base?.replace(/^(?:refs\/remotes\/|refs\/heads\/)?(?:origin\/)?/, '')
   const own = [
     { branch: thread.branch, base: thread.base, worktree: thread.worktree },
@@ -228,5 +241,6 @@ export function threadOwnBranches(thread: Pick<ThreadRecord, 'branch' | 'base' |
   return {
     branches: [...new Set(own.filter(({ branch, base }) => !!branch && branch !== baseName(base)).map(({ branch }) => branch!))],
     worktrees: [...new Set(own.map(({ worktree }) => worktree).filter((worktree): worktree is string => !!worktree))],
+    ...(thread.landsOn && thread.branch ? { onto: { own: thread.branch, branch: thread.landsOn.branch } } : {}),
   }
 }

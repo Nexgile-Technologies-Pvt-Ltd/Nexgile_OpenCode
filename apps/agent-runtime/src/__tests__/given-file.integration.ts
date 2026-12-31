@@ -40,7 +40,7 @@ async function given({ name = 'Vertrag „Müller“.pdf', type = 'application/p
 
 test('whoever sees the answer gets the file as it was given, with its name, and a browser only saves it', async () => {
   const { mia, file, question, role, run } = await given()
-  expect((await get(mia, `/files/${file}`)).body).toEqual({ id: file, name: 'Vertrag „Müller“.pdf', type: 'application/pdf', size: PDF.length, givenBy: 'Mia', addedAt: expect.any(String), question, state: 'ready', received: PDF.length, digest: sha256(PDF), problem: null, hasPassword: false, lookedBy: null, madeBy: null, until: null, run, read: null, recognised: null, hasPictures: true, written: null })
+  expect((await get(mia, `/files/${file}`)).body).toEqual({ id: file, name: 'Vertrag „Müller“.pdf', type: 'application/pdf', size: PDF.length, givenBy: 'Mia', addedAt: expect.any(String), question, state: 'ready', received: PDF.length, digest: sha256(PDF), problem: null, hasPassword: false, lookedBy: null, madeBy: null, until: null, run, read: null, recognised: null, hasPictures: true, written: null, isShut: false, base: null })
   const response = await open(mia, file)
   expect(new Uint8Array(await response.arrayBuffer())).toEqual(PDF)
   expect(Object.fromEntries(['content-type', 'content-length', 'x-content-type-options', 'cache-control', 'content-security-policy', 'content-disposition'].map((name) => [name, response.headers.get(name)]))).toEqual({

@@ -71,6 +71,8 @@ export type RunnerLogEvent =
   | 'runner.file_transfer'
   | 'runner.chat_moved'
   | 'runner.chat_given'
+  | 'runner.all_work'
+  | 'runner.all_work_answered'
   | 'runner.chat_moves_tidied'
   // CWK-5: how a film of a cloud run went to the platform (outcome, run id, round, bytes, reason; never a word of it, a name or a path)
   | 'runner.run_film'
@@ -94,6 +96,8 @@ export type RunnerLogEvent =
   | 'git.commits'
   | 'git.person_account'
   | 'git.person_choice'
+  | 'git.signing_choice'
+  | 'git.sign'
   | 'git.person_folder'
   | 'git.person_pull'
   | 'gitlab.request'
@@ -198,6 +202,12 @@ export type RunnerLogEvent =
   | 'system_packages.again'
   | 'system_packages.reset'
   | 'containers.host_refused'
+  // MCH-6: the databases beside the workspace (side-services/): their start with the time it took, why one ended, how long a file took to fill one; never a
+  // name, an address or a line of the file
+  | 'side_services.started'
+  | 'side_services.failed'
+  | 'side_services.filled'
+  | 'side_services.stopped'
   // A recording that ended (browser.ts, RUN-18): its format, who stopped it, the result, its length and size, never a
   // file name or a page
   | 'browser.recording'
@@ -213,6 +223,8 @@ export type RunnerLogEvent =
   | 'git.sandbox_refused'
   | 'runner.key_proxy'
   | 'key_proxy.refused'
+  // The rules for messages (message-rules/, CTL-13): results and reasons, never a text, a value or a name of a rule
+  | 'message_rules'
   | 'sandbox.file_tool_refused'
   // The artifact pages (artifacts.ts, RUN-15): kinds, results, times and sizes, never a name, a document or a page's content
   | 'runner.artifact_pages'

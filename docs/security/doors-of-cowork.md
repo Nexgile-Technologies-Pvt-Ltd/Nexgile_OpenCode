@@ -107,7 +107,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 
 ### The channels of a runner
 
-- **Addresses:** `LLM_Connection:*`, `agentIgnore:*`, `appearance:*`, `artifacts:*`, `auth:*`, `automations:*`, `browser-empty-state:*`, `browser-pane:*`, `browser-settings:*`, `browser-workflow:*`, `caching:*`, `catalog:*`, `chatContext:*`, `chatMoves:*`, `chatgpt:*`, `cloud-workspace:*`, `codeGraph:*`, `codeHistory:*`, `codeReading:*`, `codeRelease:*`, `codebaseIndex:*`, `containers:*`, `copilot:*`, `coworkSpecs:*`, `credentials:*`, `customAgents:*`, `debug:*`, `decisions:*`, `designSystem:*`, `drafts:*`, `environmentBuild:*`, `export:*`, `file:*`, `fs:*`, `git:*`, `hooks:*`, `input:*`, `labels:*`, `logo:*`, `lsp:*`, `machine:*`, `managedSettings:*`, `marketplaces:*`, `mcpConfig:*`, `memory:*`, `modes:*`, `oauth:*`, `onboarding:*`, `output:*`, `pages:*`, `permissions:*`, `pi:*`, `plugins:*`, `prWatch:*`, `preferences:*`, `previews:*`, `privacy:*`, `projects:*`, `resources:*`, `review:*`, `rtk:*`, `sandbox:*`, `screen:*`, `security:*`, `server:*`, `session:*`, `sessions:*`, `settings:*`, `shell:*`, `skills:*`, `sourceControl:*`, `sources:*`, `specs:*`, `statuses:*`, `steering:*`, `steeringDocs:*`, `system:*`, `tasks:*`, `telemetry:*`, `terminal:*`, `theme:*`, `threads:*`, `toolIcons:*`, `tools:*`, `trust:*`, `views:*`, `webEditor:*`, `window:*`, `workbench:*`, `workspace:*`, `workspaceSettings:*`, `workspaces:*`
+- **Addresses:** `LLM_Connection:*`, `agentIgnore:*`, `appearance:*`, `artifacts:*`, `auth:*`, `automations:*`, `browser-empty-state:*`, `browser-pane:*`, `browser-settings:*`, `browser-workflow:*`, `caching:*`, `catalog:*`, `chatContext:*`, `chatMoves:*`, `chatgpt:*`, `cloud-workspace:*`, `codeGraph:*`, `codeHistory:*`, `codeReading:*`, `codeRelease:*`, `codebaseIndex:*`, `containers:*`, `copilot:*`, `coworkSpecs:*`, `credentials:*`, `customAgents:*`, `debug:*`, `decisions:*`, `designSystem:*`, `drafts:*`, `environmentBuild:*`, `export:*`, `file:*`, `fs:*`, `git:*`, `hooks:*`, `input:*`, `labels:*`, `logo:*`, `lsp:*`, `machine:*`, `managedSettings:*`, `marketplaces:*`, `mcpConfig:*`, `memory:*`, `modes:*`, `oauth:*`, `onboarding:*`, `output:*`, `pages:*`, `permissions:*`, `pi:*`, `plugins:*`, `prWatch:*`, `preferences:*`, `previews:*`, `privacy:*`, `projects:*`, `resources:*`, `review:*`, `rtk:*`, `sandbox:*`, `screen:*`, `security:*`, `server:*`, `session:*`, `sessions:*`, `settings:*`, `shell:*`, `side-services:*`, `skills:*`, `sourceControl:*`, `sources:*`, `specs:*`, `statuses:*`, `steering:*`, `steeringDocs:*`, `system:*`, `tasks:*`, `telemetry:*`, `terminal:*`, `theme:*`, `threads:*`, `toolIcons:*`, `tools:*`, `trust:*`, `views:*`, `webEditor:*`, `window:*`, `workbench:*`, `workspace:*`, `workspaceSettings:*`, `workspaces:*`
 - **Switch:** per channel, in `gates.rpcChannels` of the switches
 - **Who may come:** a line to the workspace whose person has the role that the channel names; those marked `callers: platform` only the platform itself.
 - **What is behind it:** the files, the terminal, the agents and the browser of one workspace.
@@ -347,6 +347,18 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **What holds it:** a filter before the engine, and behind it the same sandbox and the same proxy as for a command. More in [docker-in-a-workspace.md](docker-in-a-workspace.md).
 - **Tests:** [`docker-smoke.ts`](../../infra/runner/docker-smoke.ts), [`43-docker.sh`](../../infra/runner/breakout/checks/43-docker.sh), [`44-system-packages.sh`](../../infra/runner/breakout/checks/44-system-packages.sh), [`containers.integration.ts`](../../apps/platform-api/src/containers/__tests__/containers.integration.ts)
 - **Tried:** dev223, 31 December 2026: the runner breakout suite — `docker` held (a container gets no more than a command and leaves only through the same proxy) and `system-packages` held. 0 escapes.
+- **Open:** nothing
+
+### Databases beside a workspace
+
+- **Addresses:** `apps/cloud-runner/src/side-services/gate.ts`
+- **Switch:** `cloud.side_services`
+- **Who may come:** every program in the workspace, through a port on its own `localhost`.
+- **What is behind it:** PostgreSQL, MySQL and Redis, with a user who may do everything in them.
+- **The worst:** a program makes a server read what a command cannot, or reach the network past the list; another workspace reads the data.
+- **What holds it:** each server runs in the sandbox of a command, without a network and with nothing but its own data to write; the runner alone reaches its socket, and carries only connections of this workspace's commands to it. More in [databases-in-a-workspace.md](../cloud/databases-in-a-workspace.md).
+- **Tests:** [`databases-smoke.ts`](../../infra/runner/databases-smoke.ts), [`45-databases.sh`](../../infra/runner/breakout/checks/45-databases.sh), [`service.test.ts`](../../apps/cloud-runner/src/side-services/__tests__/service.test.ts)
+- **Tried:** dev12, 31 December 2026: check 45 of the runner breakout suite held (a program that ran through a server found less than a command does, and nobody beside the workspace reached one), and `databases-smoke.ts` in a workspace container with 30 kills of the runner. 0 escapes.
 - **Open:** nothing
 
 ### Machines of threads

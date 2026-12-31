@@ -25,10 +25,9 @@ import { cut } from '../identity/store.ts'
 import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import { BUDGETS_FLAG } from '../usage/budgets.ts'
 import { organizationRules, rulesHere } from './here.ts'
-import { answerFor, noteHeld } from './runner.ts'
+import { answerFor, noteHeld, runnersGetRules } from './runner.ts'
 import { createSet, deleteSet, giveSet, takeSet, updateSet, type RuleActor, type RuleSetsEnv } from './service.ts'
 import { findPlaces, getSet, listPlaces, listSets } from './store.ts'
-import { ruleSetsOn } from './switch.ts'
 
 type Routes = typeof ROUTES
 type Ids =
@@ -155,7 +154,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
         const { orgId, homeWorkspaceId, workspaceId } = runnerPrincipal(ctx)
         noStore(ctx)
         // the switch is off: the runner takes what it holds away, as the heartbeat says to it
-        if (!ruleSetsOn(orgId)) throw new ApiError('not_found')
+        if (!runnersGetRules(orgId)) throw new ApiError('not_found')
         return { answer: await answerFor(deps, { orgId, workspaceId, homeWorkspaceId }) }
       },
     },

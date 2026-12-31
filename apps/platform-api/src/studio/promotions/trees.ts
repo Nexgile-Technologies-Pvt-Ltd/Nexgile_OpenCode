@@ -34,6 +34,12 @@ export interface Joined {
   decided: SeenDecision[]
 }
 
+/** A value of a step: a file, and the fields that lead there. Without fields it is the whole file (../ways/). */
+export interface ValueOfStep {
+  file: string
+  path: readonly string[]
+}
+
 /** `stuck`: files that still have something of what was brought back. */
 interface Cleaned {
   files: Tree
@@ -187,6 +193,38 @@ export class Trees {
     const [base, theirs, mine] = [await this.base(target, source, seen), await this.without(target, seen), await this.without(source, seen)]
     const stuck = base.stuck.union(theirs.stuck).union(mine.stuck)
     return { base: stuck.size === 0 ? base.files : new Map([...base.files].filter(([path]) => !stuck.has(path))), theirs: theirs.files, mine: mine.files }
+  }
+
+  /**
+   * The same three sides, but in these places all of them say what `theirs` says: they are values of the step into which it goes, and neither a change nor a question. A place that
+   * one of the two does not have is a change like every other. `kept`: those in which the two say something else.
+   */
+  async keeping({ base, theirs, mine }: { base: Tree; theirs: Tree; mine: Tree }, values: readonly ValueOfStep[]): Promise<{ base: Tree; theirs: Tree; mine: Tree; kept: ValueOfStep[] }> {
+    const [oldBase, newMine] = [new Map(base), new Map(mine)]
+    const kept: ValueOfStep[] = []
+    const inside = new Map<string, string[][]>()
+    for (const { file, path } of values) {
+      const [t, m] = [theirs.get(file), mine.get(file)]
+      if (!t || !m) continue
+      if (path.length > 0) {
+        if (t.sha256 !== m.sha256 || t.sha256 !== base.get(file)?.sha256) inside.set(file, [...(inside.get(file) ?? []), [...path]])
+        continue
+      }
+      if (t.sha256 !== m.sha256) kept.push({ file, path })
+      newMine.set(file, t)
+      if (oldBase.has(file)) oldBase.set(file, t)
+    }
+    if (inside.size > 0) {
+      const paths = [...inside.keys()]
+      const [was, now, comes] = await this.read([base, theirs, mine], paths)
+      const read = await packageReading().keepSingles({ files: paths.map((path) => ({ path, places: inside.get(path)!, theirs: now.get(path)!, mine: comes.get(path)!, base: was.get(path) ?? null })) })
+      for (const { path, mine: next, base: before, differ } of read) {
+        newMine.set(path, this.leaf(path, next))
+        if (before !== null) oldBase.set(path, this.leaf(path, before))
+        kept.push(...differ.map((place) => ({ file: path, path: place })))
+      }
+    }
+    return { base: oldBase, theirs, mine: newMine, kept }
   }
 
   /** Joins two sides, with what a person decided. */

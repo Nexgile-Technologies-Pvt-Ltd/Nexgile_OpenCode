@@ -14,7 +14,7 @@
  *
  * GRN-1.3: the web app reads a run with `specs.workflows.get` (anyone who may view the project; 404 while
  * `specs.agent_workflows` is off) for the drawer's progress strip: the step it is at (no names), with `offer`: whether the **Get started** button
- * shows for the person (no spec, no product or steering text of its own, the right to suggest, Ask the agent with its
+ * shows for the person (no spec, no product or steering text of its own or, with `specs.full_depth`, a run under way, the right to suggest, Ask the agent with its
  * skills and writes on (`OFFER_FLAGS`), and a run that is not done).
  */
 import type { OrgTx } from '@nexgile/db'
@@ -116,13 +116,15 @@ export function workflowRunHandlers(deps: AppDeps): Handlers<typeof SPECS_WORKFL
         const { role, allowed } = await allowedSpecsActions(tx, actor, project)
         if (!role) throw new ApiError('not_found')
         const run = await readWorkflowRun(tx, project.id, params.workflow)
+        const fullDepth = fullDepthOn(deps.flags, tx.orgId, actor.userId)
         const offer =
           params.workflow === 'get_started' &&
           OFFER_FLAGS.every(on) &&
           allowed.includes('document.suggest') &&
           run?.state.step !== 'done' &&
-          !(await hasFirstPage(tx, project.id, fullDepthOn(deps.flags, tx.orgId, actor.userId))) &&
-          (await needsProductOverview(tx, project.id))
+          !(await hasFirstPage(tx, project.id, fullDepth)) &&
+          // WLK-1: with the product's own pages written, the features come next: a run that is under way is gone on with
+          ((fullDepth && run !== null) || (await needsProductOverview(tx, project.id)))
         // the step only: the state's names (features, specs) stay with the chat's tools
         return { run: run ? { step: run.state.step, updatedAt: run.updatedAt } : null, offer }
       },

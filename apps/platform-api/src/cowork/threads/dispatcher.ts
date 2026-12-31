@@ -169,7 +169,7 @@ async function nextStep(env: CoworkThreadsEnv, tx: OrgTx, threadId: string, jobI
       ...filesOf(files),
       folder: `${REPOSITORY_MOUNT_ROOT}/${row.repository}`,
       repository: row.repository!,
-      ...(row.baseBranch ? { baseBranch: row.baseBranch } : {}),
+      ...(row.baseBranch ? { baseBranch: row.baseBranch, ...(row.ontoBase ? { ontoBase: true } : {}) } : {}),
       budgetUsd: row.budgetUsd,
       permissionMode: row.permissionMode,
       openPullRequest: row.openPullRequest,

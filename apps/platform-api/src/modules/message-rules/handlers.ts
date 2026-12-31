@@ -12,6 +12,7 @@ import { extractorFor, type KnowledgeExtractor } from '../../knowledge/extractor
 import { unpackEncrypted } from '../../notifications/email-data.ts'
 import { ruleActorOf } from '../rule-sets/handlers.ts'
 import { ruleSetsOn } from '../rule-sets/switch.ts'
+import { EXCERPT_LABEL } from './hits.ts'
 import { MessageChecks, type MessageServiceCall, rulesOfSet } from './check.ts'
 import { createRule, deleteRule, type MessageRulesEnv, newSecret, setForAll, updateRule } from './service.ts'
 import { listHits, listRules, notHeld, readForAll, ruleIsThere, setIsThere, setsByName } from './store.ts'
@@ -26,7 +27,6 @@ const TRIES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 const MANAGE = { action: 'rules.manage', orgFrom: 'params.orgId' } as const
 const OWN_AUDIT = { none: 'the handler writes message_rule.* or message_rules.changed_for_all in the transaction of the change (none when nothing changed)' }
 
-export const EXCERPT_LABEL = 'message-rule-excerpt'
 const DAY = 86_400_000
 
 export function messageRuleHandlers(deps: AppDeps, call: MessageServiceCall = {}): { [K in keyof Routes]: HandlerDef<Routes[K]> } {

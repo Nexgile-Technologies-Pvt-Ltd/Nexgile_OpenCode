@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { MessageRole, StoredMessage } from '@nexgile/core/types'
-import { forgetThreadSessions, getThreadReportCallbacks } from '@nexgile/shared/agent'
+import { forgetThreadSessions, getThreadBranches, getThreadReportCallbacks } from '@nexgile/shared/agent'
 import { mayHaveSecret, readCommandsOf } from '@nexgile/shared/agent/session-limits'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { createProject, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
@@ -28,6 +28,7 @@ import type { ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-re
 import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { threadState } from '@nexgile/shared/threads/state'
+import { threadTrailer } from '@nexgile/shared/threads/worktrees'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { throughService } from '../sessions/session-manager/turn-persons'
@@ -669,6 +670,89 @@ describe('what the platform hears', () => {
     await restarted()
     service.tellOutsideThreads('ws', loadWorkspaceProjects(root)[0]!.config.id)
     expect(told.map(t => [t.change.outsideId, t.change.state, t.change.report])).toEqual([['o1', 'finished', 'The build is green.']])
+  })
+})
+
+describe('a thread whose commits go onto the branch of an open pull request (DOR-9)', () => {
+  const HOSTED = 'https://github.com/acme/shop.git'
+  const commit = (thread: ThreadRecord, name: string) => {
+    writeFileSync(join(thread.worktree!, name), 'x\n')
+    git(thread.worktree!, ['add', '-A'])
+    git(thread.worktree!, ['commit', '-qm', `Add ${name}\n\n${threadTrailer(loadWorkspaceProjects(root)[0]!.config.id, thread.id)}`])
+    return git(thread.worktree!, ['rev-parse', 'HEAD'])
+  }
+  /** The code host is the folder beside it, under an address of a host. */
+  const onto = async (over: Partial<StartOutsideThreadRequest> = {}) => {
+    git(folder, ['config', `url.${join(dir, 'origin.git')}.insteadOf`, HOSTED])
+    git(folder, ['remote', 'set-url', 'origin', HOSTED])
+    return working({ baseBranch: 'next', openPullRequest: true, ontoBase: true, ...over })
+  }
+  const finished = () => told.filter(t => t.change.state === 'finished').map(t => t.change)
+
+  it('is told to push there and to open no other, and its record says where the branch stood', async () => {
+    const thread = await onto()
+    expect(thread).toMatchObject({ baseBranch: 'next', base: 'origin/next', opensPullRequest: true, landsOn: { branch: 'next', from: git(folder, ['rev-parse', 'origin/next']) } })
+    expect(thread.branch).toMatch(/^nexgile\/thread-/)
+    const [first] = sessions.sent
+    expect(first!.text).toContain(`\`git push origin ${thread.branch}:next\``)
+    expect(first!.text).toContain('beyond it only as the rules under Pull requests say')
+    expect(first!.text).not.toContain('Push to your own branch only')
+    // auto mode asks nobody about that one push, as the session's own check hears it
+    expect(getThreadBranches(thread.sessionId!)).toEqual({ branches: [thread.branch!], worktrees: [thread.worktree!], onto: { own: thread.branch!, branch: 'next' } })
+  })
+
+  it('tells the commit that the branch has, together with that it finished', async () => {
+    const thread = await onto()
+    commit(thread, 'a.ts')
+    const second = commit(thread, 'b.ts')
+    git(thread.worktree!, ['push', '-q', 'origin', `${thread.branch}:next`])
+    // somebody else goes on there at once
+    const other = join(dir, 'other')
+    git(dir, ['clone', '-q', '-b', 'next', join(dir, 'origin.git'), other])
+    git(other, ['-c', 'user.name=O', '-c', 'user.email=o@example.test', 'commit', '-q', '--allow-empty', '-m', 'Mine'])
+    git(other, ['push', '-q', 'origin', 'next'])
+    await reports(thread)
+    await until(() => finished().length > 0)
+    expect(finished()[0]).toMatchObject({ landed: { branch: 'next', commit: second } })
+    expect(finished()[0]!.changedNothing).toBeUndefined()
+    expect(record().landsOn!.commit).toBe(second)
+    // what it changed is still told, although the branch has it now
+    expect(await service.outside.read('ws', { id: 'o1', what: 'changes' })).toMatchObject({ files: [{ path: 'a.ts' }, { path: 'b.ts' }], base: 'origin/next' })
+  })
+
+  it('tells none that did not arrive, and none that somebody else pushed', async () => {
+    const thread = await onto()
+    commit(thread, 'a.ts')
+    const other = join(dir, 'other')
+    git(dir, ['clone', '-q', '-b', 'next', join(dir, 'origin.git'), other])
+    git(other, ['-c', 'user.name=O', '-c', 'user.email=o@example.test', 'commit', '-q', '--allow-empty', '-m', 'Mine'])
+    git(other, ['push', '-q', 'origin', 'next'])
+    git(thread.worktree!, ['fetch', '-q', 'origin', 'next'])
+    git(thread.worktree!, ['merge', '-q', '--no-edit', 'origin/next'])
+    await reports(thread)
+    await until(() => finished().length > 0)
+    expect(finished()[0]!.landed).toBeUndefined()
+  })
+
+  it('says so when it changed nothing, and that the branch was deleted is no commit of it', async () => {
+    const thread = await onto()
+    git(folder, ['push', '-q', 'origin', '--delete', 'next'])
+    await reports(thread)
+    await until(() => finished().length > 0)
+    expect(finished()[0]).toMatchObject({ changedNothing: true })
+    expect(finished()[0]!.landed).toBeUndefined()
+    expect(record().prLookup).toBeUndefined()
+  })
+
+  it('never lands on the default branch, whatever it was started with, and one that only reads lands nowhere', async () => {
+    const usual = await onto({ baseBranch: 'main' })
+    expect(usual).toMatchObject({ base: 'origin/main', opensPullRequest: true })
+    expect(usual.landsOn).toBeUndefined()
+    expect(sessions.sent[0]!.text).not.toContain(`${usual.branch}:main`)
+    const reads = await onto({ id: 'o2', permissionMode: 'safe' })
+    expect([reads.landsOn, reads.noPullRequest]).toEqual([undefined, true])
+    const none = await onto({ id: 'o3', openPullRequest: false })
+    expect([none.landsOn, none.noPullRequest]).toEqual([undefined, true])
   })
 })
 

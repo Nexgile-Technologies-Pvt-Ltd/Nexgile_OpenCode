@@ -1178,6 +1178,9 @@
  *
  * CTL-13 (2026-12-31): the rules for messages (what a rule looks for, its eight routes, what trying says and the record) add 8,490 bytes minified
  * and 2,139 gzip to main's 2,060,023 and 503,621, which had left 265 and 187. The budget is now 2,048 KB minified and 500 KB gzip.
+ *
+ * CLI-8 (2026-12-31): the list of all work (what an entry is, its three routes) adds 3,830 bytes minified and 1,310 gzip to main's 2,089,993 and
+ * 511,655, which had left 7,159 and 345. The plans go on, so the budget is now 2,072 KB minified and 508 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1193,7 +1196,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2048 * 1024, gzipBytes: 500 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2072 * 1024, gzipBytes: 508 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

@@ -83,6 +83,7 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
     const elsewhere = new Map([...actions.map((id) => [id, own(app.actions, id)] as const), ...starts.map((id) => [id, own(app.starts ?? {}, id)] as const)].flatMap(([id, one]) =>
       (one ? [one.right, ...Object.values(one.right_with ?? {})] : []).flatMap((right) => rightsOf({ right })).flatMap((right) => (ownTokenFor(app, right) ? unsaidFor(app, ownTokenFor(app, right)![0], fields) : [])).map((field) => [field, id] as const)))
     for (const [field, id] of elsewhere) say(['fields', field], `is missing: ${app.settings![field]!.title.en}, such as "${app.settings![field]!.example}". "${id}" needs it.`)
+    for (const [index, action] of asks_nobody.entries()) if (own(app.actions, action)?.asks_first?.some(({ because }) => because === 'for_good')) say(['asks_nobody', index], `Nobody can ever bring back what "${action}" does, so a second person always decides.`)
     for (const [index, action] of asks_nobody.entries()) if (!own(app.actions, action)?.asks_first) say(['asks_nobody', index], own(app.actions, action) ? `Nobody is asked before "${action}" anyway, unless a package says so.` : `${app.name} has no action "${action}".`)
     for (const [action, bounds] of Object.entries(only)) {
       // no start has the id of an action
@@ -201,12 +202,13 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
   }
   // the file with the key says which account it is
   if ('service_account' in signIn) return { oauth: { token_url: at(app.sign_in.service_account!.token_url), client_id: NO_OWNER, signed: { as: 'grant', algorithm: 'RS256' } } }
-  const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, scope: given, told_in, asks_in, asks_rights, pkce, answer_at, renews_itself: own } = app.sign_in.consent!
+  const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, scope: given, told_in, asks_in, asks_rights, optional_as: optionalAs, pkce, answer_at, renews_itself: own } = app.sign_in.consent!
   const { client_id, acts_for } = 'area' in signIn ? signIn.area : signIn.person
   const needed = asks_rights === false ? [] : rightsNeeded(app, allowed, { hasMailboxes: acts_for !== undefined })
   const elsewhere = elsewhereOf(app, needed, fields)
+  const optional = optionalAs === undefined ? [] : needed.filter((right) => app.rights[right]?.larger_plan !== undefined)
   const scope = given === undefined ? [...new Set([...always, ...needed.filter((right) => !isElsewhere(app, right))])].join(between_rights) : filledLine(given, { settings: fields })
-  const consent = { authorize_url: at(authorize_url), token_url: at(token_url), client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }), ...(elsewhere && { elsewhere }), ...(told_in === 'nowhere' && { saysNoRights: true as const, ...(rightsLackingIn({ app, allowed, way: 'area' in signIn ? 'area' : 'person', acts_for }, scope) !== null && { asksOtherwise: true as const }) }), ...(told_in === 'permissions' && { rightsIn: told_in }), ...(asks_in === 'json' && { asksInJson: true as const }), ...(pkce === false && { knowsNoPkce: true as const }), ...(answer_at && { answerAt: stepsOf(answer_at) }), ...(own && { renewsItself: { change: { ...own.change, url: at(own.change.url) }, renew: { ...own.renew, url: at(own.renew.url) }, afterMs: durationMs(own.after)! } }) }
+  const consent = { authorize_url: at(authorize_url), token_url: at(token_url), client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }), ...(optional.length > 0 && { optional: { as: optionalAs!, rights: optional } }), ...(elsewhere && { elsewhere }), ...(told_in === 'nowhere' && { saysNoRights: true as const, ...(rightsLackingIn({ app, allowed, way: 'area' in signIn ? 'area' : 'person', acts_for }, scope) !== null && { asksOtherwise: true as const }) }), ...(told_in === 'permissions' && { rightsIn: told_in }), ...(asks_in === 'json' && { asksInJson: true as const }), ...(pkce === false && { knowsNoPkce: true as const }), ...(answer_at && { answerAt: stepsOf(answer_at) }), ...(own && { renewsItself: { change: { ...own.change, url: at(own.change.url) }, renew: { ...own.renew, url: at(own.renew.url) }, afterMs: durationMs(own.after)! } }) }
   return 'area' in signIn ? { area: consent } : { person: consent }
 }
 

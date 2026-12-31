@@ -12,6 +12,7 @@ import type { Say } from '../../../pull-requests/talk/host.ts'
 import { gitWorld, type GitWorld } from '../../git/__tests__/git-world.ts'
 import type { AtHostEnv } from '../at-host.ts'
 import { sweepRequests } from '../request.ts'
+import { withPlaces } from '../../reading/places.ts'
 import { studioPromotionHandlers } from '../routes.ts'
 import { promotionsWorld } from './promotions-world.ts'
 
@@ -71,7 +72,7 @@ export async function promotionsGitWorld(tag: string, name: TalkingName) {
     }),
     hosts: { talk: () => host.talk, voice: (_org, _place, as) => host.voice(as && (as.login === host.names.vera ? 'vera' : 'olaf'), state.around) },
   }
-  const app = g.w.app({ deps: { flags: g.w.deps.flags }, handlers: studioPromotionHandlers({ ...g.w.deps }, own) })
+  const app = g.w.app({ deps: { flags: g.w.deps.flags }, handlers: withPlaces(g.w.deps.packagePlaces, studioPromotionHandlers({ ...g.w.deps }, own)) })
   const p = promotionsWorld({ call: (who, method, rest, body) => app.call(who, method, `/api/v1/orgs/${g.A}/studio${rest}`, body) }, eddie)
   const { git } = host
 
@@ -107,6 +108,11 @@ export async function promotionsGitWorld(tag: string, name: TalkingName) {
     async merge(one: StudioPromotion, isSquash = false): Promise<void> {
       await host.mergeThere(one.request!.number!, isSquash)
       await tell('pull_request', 'closed', one)
+    },
+    /** GitHub tells of the push that a merge is, with the account of whoever pressed the button there. */
+    async tellOfMerge(sender: number): Promise<void> {
+      const payload = { ref: 'refs/heads/main', before: '0'.repeat(40), after: git.head('main'), commits: [], sender: { id: sender, type: 'User' } }
+      await g.w.deps.git.bus.publish({ provider, orgId: g.A, repositoryId, event: 'push', action: null, deliveryId: Bun.randomUUIDv7(), payload })
     },
     async closeThere(one: StudioPromotion): Promise<void> {
       await host.closeThere(one.request!.number!)

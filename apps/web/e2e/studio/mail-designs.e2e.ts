@@ -27,15 +27,30 @@ const VIEWER = 'viewer@acme.test', OLIVIA = 'owner@acme.test', OLIVIA_OF_GLOBEX 
 /** 64 × 32, green and white squares. */
 const LOGO = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAAAc0lEQVR4nO3Q0QmAMADE0G7iRC7k8rqB/SqvYg7uMxAyjuu83z7b1/mhBTRfAC2g+QJoAc0XQAtofuwuuJovgBbQfAG0gOYLoAU0X4DdBVfzBdACmi+AFtB8AbSA5guwu+BqvgBaQPMF0AKaL4AW0PzvAzyc54Varc1dlgAAAABJRU5ErkJggg=='
 
-test.beforeEach(async ({ page, org }) => {
+/**
+ * Chromium's words when a frame without scripts is asked to run one. Playwright's recorder (a trace, as on GitHub) asks each preview of an email, so they
+ * come although nothing in the email could run. They are the same for a script in the email itself: `couldRun` looks for that.
+ */
+const REFUSED = /^Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed/
+/** What would run in the emails that are shown now, were it allowed to. */
+const couldRun = (page: Page): Promise<string[]> => page.evaluate(() =>
+  [...document.querySelectorAll('iframe')]
+    .flatMap((shown) => [...(shown.contentDocument?.querySelectorAll('*') ?? [])])
+    .filter((one) => /^(?:script|iframe|object|embed)$/i.test(one.tagName) || one.getAttributeNames().some((name) => /^on/i.test(name)) || /^\s*javascript:/i.test(one.getAttribute('href') ?? ''))
+    .map((one) => one.outerHTML.slice(0, 200)))
+
+test.beforeEach(async ({ page, org, consoleGuard }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
+  if (test.info().project.use.trace !== 'off') consoleGuard.allow(REFUSED)
   await openStudio(page.request, org)
   await setGaps(page.request, org, 'flw', true)
 })
 test.afterEach(async ({ page, org }) => {
+  const runs = await couldRun(page)
   await page.goto('about:blank').catch(() => {})
   await setGaps(page.request, org, 'flw', false)
   await leaveStudio(page, org)
+  expect(runs, 'what could run in the email that is shown').toEqual([])
 })
 
 // ── what the tests use ───────────────────────────────────────────────────────

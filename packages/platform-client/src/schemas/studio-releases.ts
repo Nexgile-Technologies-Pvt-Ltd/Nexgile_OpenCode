@@ -391,6 +391,8 @@ export const StudioRelease = z.strictObject({
   replacedBy: Id.optional(),
   /** The branch from which it comes. Only of a project that has had more than one. */
   branch: BranchOfRelease.optional(),
+  /** The areas that get it, because the step of its branch says so (docs/agents/ways.md). `runtime` null: it is gone, or the person does not see it. Left out: every Runtime that may have the project. */
+  places: z.array(z.strictObject({ runtime: z.string().nullable(), area: z.string() })).optional(),
 })
 export type StudioRelease = z.infer<typeof StudioRelease>
 

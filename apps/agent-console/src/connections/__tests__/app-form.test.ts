@@ -163,6 +163,10 @@ test('what waits for a person first can go out without one, action by action, an
   const empty = draftForApp(form, github)
   expect(waitingIn(github, { actions: null, starts: null })).toEqual(expect.arrayContaining(['publish-release', 'delete-release-draft']))
   expect(waitingIn(github, { actions: new Set(['find-issues', 'publish-release']), starts: null })).toEqual(['publish-release'])
+  // what nobody can ever bring back always waits, so nobody is offered to let it go
+  const hubspot = (await loadApp('hubspot'))!
+  expect(hubspot.actions['forget-person']!.asks_first).toMatchObject([{ because: 'for_good' }])
+  expect(waitingIn(hubspot, { actions: new Set(['forget-person', 'send-marketing-email']), starts: null })).toEqual(['send-marketing-email'])
   const free = withNobodyAsked(empty, ['publish-release', 'delete-release-draft'])
   expect(settingsOf(form, free)).toMatchObject({ app: 'github', asks_nobody: ['delete-release-draft', 'publish-release'] })
   expect([asksFewer(empty, free), asksFewer(free, empty), asksFewer(free, withNobodyAsked(free, ['publish-release']))]).toEqual([true, false, false])

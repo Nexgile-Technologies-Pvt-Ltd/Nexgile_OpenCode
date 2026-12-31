@@ -366,6 +366,8 @@ The machine of a thread starts on a copy of its workspace's volume. platform-api
   home folder in which programs and caches live. So `/data/config` with the chats, the other threads, their worktrees and
   `credentials.enc` goes, as do `~/.ssh`, `~/.config`, the shell's history and the files in which package managers keep a
   sign-in.
+- The databases beside the workspace ([guide](../../docs/cloud/databases-in-a-workspace.md)): a thread's machine keeps which ones are on, and fills servers of
+  its own. A workspace that begins with a build of an environment keeps their data too, with new passwords.
 - In each repository go the records and branches of the other threads' worktrees, and every credential in a remote's
   address or in Git's settings. A rebase that somebody had begun in the checkout stays as it is.
 - The identity of this machine is written last. A start that was cut off cleans again, and
@@ -687,6 +689,19 @@ session asks `<cloneUrl>/info/lfs/objects/batch` with the connection's token for
 address of the answer must be on the repository's own host, or a public one over HTTPS, and gets the headers of the answer, never
 the token. At most 50 MB, of source and documents by their name. The content is written only when its size and SHA-256 are the
 pointer's, and the file is marked (`--assume-unchanged`) so that Git goes on seeing the pointer.
+
+### Whose name and whose signature a commit has (PRQ-6, PRQ-7)
+
+Where the organisation puts its people's names on commits, or has a key that signs them, each session gets a folder of its own
+under `/run/nexgile/git/` (`src/person-git/`, whose `index.ts` says what is in it): Git settings that count more than a checkout's own, the
+credential socket with the session's rights, GitHub's API for `gh`, and `signing.sock`. What is allowed is the platform's to say each
+time ([person-git-tokens.md](../../docs/security/person-git-tokens.md), [signed-commits.md](../../docs/cloud/signed-commits.md)).
+
+**A signature.** Git runs `git-sign-nexgile` in place of `ssh-keygen`, which asks `signing.sock` with the text of the commit; the runner
+asks `POST commit-signing/sign`, and the platform signs. No private key comes to a workspace. A platform that does not answer is asked
+again for a minute, and then Git makes no commit. Only checkouts of the workspace's repositories are signed. What the runner commits by itself (the merge
+of the branches that a thread waited for, **Update from base**) gets the same settings from a folder without a person (`ownEnv`). `git.sign` lines have the
+result, the repository's id and the time, never the text.
 
 ### GitLab and other Git hosts (RUN-19)
 

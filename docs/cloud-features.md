@@ -17,14 +17,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1035 channels.
+1046 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 811 | 0 |
+| Served by runner | 817 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 159 | |
+| Not offered | 164 | |
 
 ### Planned, by issue
 
@@ -1620,6 +1620,20 @@ Works in the cloud:
 | `containers:reset-packages` | Served by runner | editor and up, with `cowork.settings` | Takes all system packages that were added away: the system is the image's again. |
 | `containers:state-changed` | Served by runner | sent to clients | To every client of the runner: Docker started, ended or uses more, or the system packages changed. |
 
+### sideServices
+
+5 channels: 5 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `side-services:state` | Served by runner | viewer and up | Which databases the workspace has, whether they run, what they take of its disk and what filled them. No password. |
+| `side-services:set` | Served by runner | editor and up, with `cowork.settings` | Turns one on or off, or changes its version, its port, the file that fills it and the variables that name it. The organisation is told who did it. |
+| `side-services:empty` | Served by runner | editor and up, with `cowork.settings` | Deletes everything in one, of all threads, and fills it again. |
+| `side-services:log` | Served by runner | editor and up, with `cowork.settings` | The last lines that one printed. A line may quote a statement of the workspace. |
+| `side-services:state-changed` | Served by runner | sent to clients | To every client of the runner: a database started, ended, was filled or changed. |
+
 ### browserCookies
 
 2 channels: 0 work, 2 not offered.
@@ -2164,6 +2178,26 @@ Not offered:
 | `chatToCloud:goOn` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
 | `chatToCloud:stop` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
 | `chatToCloud:changed` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
+
+### allWork
+
+6 channels: 1 work, 5 not offered.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `allWork:answer` | Served by runner | platform services only | CLI-8: a person answers a chat or a thread from the list of all work, in words or whether it may do what it asked; from platform-api's all-work service, which checked their rights. What is asked each time is answered in the chat only. |
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `allWork:list` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
+| `allWork:find` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
+| `allWork:reply` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
+| `allWork:again` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
+| `allWork:changed` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
 
 ### chatToComputer
 

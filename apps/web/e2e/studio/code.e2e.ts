@@ -126,11 +126,12 @@ const EACH_KIND: readonly (readonly [kind: StepKind, step: string, words: string
   ['workbench', 'bench', 'image: node', 'image: java', 'Java · 1 site · 10 minutes'],
   ['remember', 'one-more', 'add: 1', 'add: 2', 'Adds 2 to “rounds”'],
   ['keep-in-knowledge', 'kept', 'key: "order-${input.orderId}", name', 'key: "letter-${input.orderId}", name', 'shop-rules · key: letter-'],
+  ['protect', 'locked', 'key: order-box', 'key: letter-box', 'encrypt · key “letter-box”'],
   ['workflow', 'more', 'title: More', 'title: More of it', 'More of it'],
   ['end', 'over', 'result: closed', 'result: shut', 'Result: shut'],
 ]
 /** Kinds that are younger than the example, whose digest stays as it is. They stand before its last step. */
-const YOUNGER = '  - { id: reshape, title: Reshape, kind: data, after: [compute], results: { number: "base64_encode(${input.orderId})" } }\n  - { id: one-more, title: One more, kind: remember, name: rounds, add: 1 }\n'
+const YOUNGER = '  - { id: reshape, title: Reshape, kind: data, after: [compute], results: { number: "base64_encode(${input.orderId})" } }\n  - { id: one-more, title: One more, kind: remember, name: rounds, add: 1 }\n  - { id: locked, title: Lock it, kind: protect, do: encrypt, way: aes-256-gcm, key: order-box, value: "${input.orderId}" }\n'
 const KEPT = 'kept: { rounds: { schema: { type: integer }, begin: 0, keep: 30d } }\n'
 
 test('each kind of step: what is written in the text is in the picture, and what the picture changes is in the text', async ({ page, org }) => {

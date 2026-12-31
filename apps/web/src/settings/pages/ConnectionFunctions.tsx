@@ -8,7 +8,7 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GitConnection, GitInstallation } from '@nexgile/platform-client'
 import { CircleAlert, CircleCheck } from 'lucide-react'
-import { azureFunctions, bitbucketFunctions, gitlabFunctions, reviewFunction, type ConnectionFunction } from './git-model'
+import { azureFunctions, bitbucketFunctions, commandFunction, gitlabFunctions, reviewFunction, type ConnectionFunction } from './git-model'
 import { relayFunctions } from './relay-git-model'
 
 type Words = Record<ConnectionFunction['state'], string>
@@ -59,9 +59,11 @@ export interface ConnectionFunctionsProps {
   connection: Pick<GitConnection, 'host' | 'scopes' | 'canPush' | 'webhook' | 'credentialState' | 'relay'> & Partial<Pick<GitConnection, 'signIn'>>
   /** The automatic review is switched on for the organisation (PRQ-3). */
   hasReview?: boolean
+  /** Commands in the comments of pull requests are switched on (DOR-9). */
+  hasCommands?: boolean
 }
 
-export function ConnectionFunctions({ provider, connection, hasReview = false }: ConnectionFunctionsProps) {
+export function ConnectionFunctions({ provider, connection, hasReview = false, hasCommands = false }: ConnectionFunctionsProps) {
   const { t } = useTranslation()
   const id = useId()
   const host = hostWords(provider, connection)
@@ -71,7 +73,7 @@ export function ConnectionFunctions({ provider, connection, hasReview = false }:
     <section aria-labelledby={id} className="@container flex min-w-0 flex-col gap-2" data-connection-functions="">
       <h3 id={id} className="text-label font-medium">{t(title)}</h3>
       <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
-        {[...of(connection), ...(hasReview && provider !== 'generic' ? [reviewFunction(provider, connection)] : [])].map(f => {
+        {[...of(connection), ...(hasReview && provider !== 'generic' ? [reviewFunction(provider, connection)] : []), ...(hasCommands && provider !== 'generic' ? [commandFunction(provider, connection)] : [])].map(f => {
           const works = f.state === 'works' || f.state === 'later'
           const Icon = works ? CircleCheck : CircleAlert
           return (

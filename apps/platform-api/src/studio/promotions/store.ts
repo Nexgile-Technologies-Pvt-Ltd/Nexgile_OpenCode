@@ -1,5 +1,5 @@
 /**
- * What somebody brought from one branch into another, in the database (BLD-9; migration 0739_studio_promotions.sql says what each column is
+ * What somebody brought from one branch into another, in the database (BLD-9; migration 0745_studio_promotions.sql says what each column is
  * for). The rules are in service.ts. Every function runs in the caller's organisation transaction.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -14,8 +14,8 @@ import type { SeenDecision } from './trees.ts'
 export interface KnownEdge extends Edge {
   /** Null: a branch was made. */
   id: string | null
-  /** Who decided about a place that both had changed. */
-  deciders: string[]
+  /** Who decided about a place that both had changed. Null: somebody nobody knows any more. */
+  deciders: Array<string | null>
   at: Date
 }
 
@@ -90,7 +90,7 @@ export interface PromotionRow {
   state: StudioPromotionState
   message: string
   decisions: SeenDecision[]
-  deciders: string[]
+  deciders: Array<string | null>
   changedCount: number | null
   /** The entries of the map that were approved in the target before, of those that it changed. */
   approvedBefore: ApprovedWords[]

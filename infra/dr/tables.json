@@ -777,6 +777,9 @@
   "web_editor_profiles": {
     "optional": true
   },
+  "commit_signing_keys": {
+    "optional": true
+  },
   "agent_commits": {
     "optional": true
   },
@@ -985,6 +988,12 @@
     "optional": true
   },
   "chat_moves": {
+    "optional": true
+  },
+  "work_lists": {
+    "optional": true
+  },
+  "work_entries": {
     "optional": true
   },
   "preview_rules": {
@@ -1257,6 +1266,12 @@
     "optional": true
   },
   "review_kinds": {
+    "optional": true
+  },
+  "comment_command_repositories": {
+    "optional": true
+  },
+  "comment_commands": {
     "optional": true
   },
   "review_repositories": {
@@ -1813,6 +1828,21 @@
     "optional": true
   },
   "studio_branches": {
+    "optional": true
+  },
+  "studio_promotions": {
+    "optional": true
+  },
+  "studio_promotion_answers": {
+    "optional": true
+  },
+  "studio_ways": {
+    "optional": true
+  },
+  "studio_project_ways": {
+    "optional": true
+  },
+  "studio_step_values": {
     "optional": true
   },
   "studio_project_origins": {

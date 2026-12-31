@@ -35,6 +35,7 @@ export type RunEvent =
   | FileRead
   | FileReadWhole
   | FileRows
+  | ProtectUsed
   | FileCorrected
   | FilePageRead
   | FilePieceCorrected
@@ -381,6 +382,25 @@ interface FileReadWhole {
   noticed: Array<{ code: string; count: number }>
   /** What a program has recognised in the pictures. Null: it has none. */
   recognised: { pages: number; words: number; unsure: number; unread: number } | null
+}
+
+/** A step has worked with a key of the area (STP-1): the record says with which one and on how much, and never on what. */
+interface ProtectUsed {
+  type: 'protect.used'
+  v: 1
+  step: string
+  does: 'encrypt' | 'decrypt' | 'sign' | 'check'
+  /** `aes-256-gcm`, `openpgp`. */
+  way: string
+  /** The names of the keys with their numbers: `north-pgp.5f0c93ab12de7781`. */
+  keys: string[]
+  /** How many values. Null: it was a file. */
+  count: number | null
+  file: string | null
+  /** Of a signature that was checked. */
+  valid: boolean | null
+  /** Why it does not count: `changed`, `unknown_key`. */
+  why: string | null
 }
 
 /** A step has taken the rows of a table in a file as data (FIL-3). They are in what the step gives, and not here. */
@@ -1792,6 +1812,7 @@ export const RUN_EVENTS = {
   'sheet.made': [1],
   'file.read': [1, 2],
   'file.rows': [1],
+  'protect.used': [1],
   'file.corrected': [1],
   'file.page_read': [1],
   'file.piece_corrected': [1],

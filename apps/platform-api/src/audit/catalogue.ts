@@ -103,6 +103,9 @@ import {
   GIT_INSTALL_ERRORS,
   PULL_REQUEST_DECISIONS,
   PULL_REQUEST_HOSTS,
+  SIGNATURE_DOUBTS,
+  SIGNING_CHECK_RESULTS,
+  SIGNING_KEY_KINDS,
   PULL_REQUEST_MERGE_WAYS,
   PULL_REQUEST_SEND_PROBLEMS,
   GIT_PROVIDERS, GIT_SIGN_INS,
@@ -290,7 +293,7 @@ import {
   USAGE_LIST_KINDS,
   ADDRESS_LIST_MODES, CALLER_GROUPS,
 } from '@nexgile/platform-client'
-import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
+import { RUNNER_AUTH_REFUSALS, SIGN_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
 import type { ActivityVerb } from './activity.ts'
 
@@ -691,8 +694,13 @@ const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_@-]{1,64}$/)
 /** A Git host as connections store it: `hostname` or `hostname:port` (`unknown` before the URL could be read). */
 /** A Git host as `url-normalise.ts` writes it: a name or a bracketed IPv6 address, and a port other than 443. */
 const GitHost = z.string().max(253).regex(/^([a-z0-9.-]+|\[[0-9a-f:.]+\])(:\d{1,5})?$/)
+/** Of a public SSH key, as `ssh-keygen -l` shows it. */
+const KeyFingerprint = z.string().max(50).regex(/^SHA256:[A-Za-z0-9+/]{43}$/)
+const SigningOwner = z.enum(['organisation', 'person'])
 /** The id of a scheduled task in its workspace (AUT-1). */
 const CoworkTaskId = z.string().min(1).max(100)
+/** One of the types of `trigger-catalogue.ts` (AUT-2). */
+const TaskTriggerName = z.string().max(64).regex(/^[a-z][a-z_]{0,63}$/)
 const GitDeliveryId = z.string().max(100).regex(/^[0-9A-Za-z_.:-]{1,100}$/)
 /** WEB-17: an organisation AI connection by its slug (never its key, name or address). */
 const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
@@ -1364,6 +1372,37 @@ export const AUDIT_ACTIONS = {
     description: 'People cannot sign in at a Git server any more: an owner or admin took its application away, or detached the last connection to it. The accounts that people linked there are unlinked (PRQ-6).',
     sample: { provider: 'gitlab', host: 'gitlab.com', reason: 'person', accounts_unlinked: 3 },
   },
+  // PRQ-7: the keys that sign commits (the public half's fingerprint, never a key)
+  'git.signing_key_added': {
+    targetType: 'commit_signing_key',
+    details: z.strictObject({ owner: SigningOwner, origin: z.enum(['made', 'brought']), kind: z.enum(SIGNING_KEY_KINDS), fingerprint: KeyFingerprint, replaces: Uuid.nullable(), signs_from: z.iso.datetime() }),
+    description: 'A key that signs commits was made here or brought: the organisation\'s, by an owner or admin, or a person\'s own. With replaces it takes the place of another at signs_from (PRQ-7).',
+    sample: { owner: 'organisation', origin: 'made', kind: 'ssh-ed25519', fingerprint: 'SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU', replaces: null, signs_from: '2027-01-04T09:00:00.000Z' },
+  },
+  'git.signing_key_changed': {
+    targetType: 'commit_signing_key',
+    details: z.strictObject({ owner: SigningOwner, change: z.enum(['account', 'signs_now']), fingerprint: KeyFingerprint }),
+    description: 'Another account at the Git servers holds the key that signs commits now, or the new key took the place of the old one before its day (PRQ-7).',
+    sample: { owner: 'organisation', change: 'account', fingerprint: 'SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU' },
+  },
+  'git.signing_key_removed': {
+    targetType: 'commit_signing_key',
+    details: z.strictObject({ owner: SigningOwner, change: z.enum(['removed', 'change_cancelled']), fingerprint: KeyFingerprint }),
+    description: 'A key signs no commits any more, or a new one was taken away before it did, and the old one goes on (PRQ-7).',
+    sample: { owner: 'organisation', change: 'removed', fingerprint: 'SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU' },
+  },
+  'git.signing_checked': {
+    targetType: 'commit_signing_key',
+    details: z.strictObject({ provider: GitProvider, repository_id: Uuid, result: z.enum(SIGNING_CHECK_RESULTS), doubt: z.enum(SIGNATURE_DOUBTS).nullable() }),
+    description: 'An owner or admin had an empty signed commit pushed to a branch of its own, which was deleted again, to ask the Git server whether it is verified there (PRQ-7).',
+    sample: { provider: 'github', repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', result: 'verified', doubt: null },
+  },
+  'git.commit_signature_refused': {
+    targetType: 'workspace',
+    details: z.strictObject({ reason: z.enum(SIGN_REFUSALS) }),
+    description: 'A workspace asked for a signature that it does not get: for a text that is no commit, for a repository of another workspace, or for a committer who is not the account of the key. Told once in ten minutes for each workspace and reason (PRQ-7).',
+    sample: { reason: 'not_a_commit' },
+  },
   // PRQ-1: the automatic review of pull requests. Never what was found, nor the text of the pull request.
   'review.repository_changed': {
     targetType: 'repository',
@@ -1439,6 +1478,19 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ pr_number: Count }),
     description: 'A person asked for a new review of a pull request in Nexgile (PRQ-1).',
     sample: { pr_number: 214 },
+  },
+  'comment_command.taken': {
+    targetType: 'repository',
+    details: z.strictObject({ provider: Code, pr_number: Count, command: z.enum(['task', 'review', 'drift', 'stop']), acts_for: Uuid.optional(), thread_id: Uuid.optional() }),
+    description:
+      'A comment on a pull request gave Nexgile a command (DOR-9): work for a thread, a review, a comparison with the documents, or to stop. The actor is the person whose account on the code host is linked, else the comment by its number there (webhook); `acts_for` is the person whose rights and budget the work has. Never the words of the comment, nor the name of the account.',
+    sample: { provider: 'github', pr_number: 214, command: 'task', acts_for: '01a2273d-97a2-7000-9e62-918f72541c90', thread_id: '01a2273d-97a2-7000-9e62-918f72541c84' },
+  },
+  'comment_command.repository_changed': {
+    targetType: 'repository',
+    details: z.strictObject({ is_on: z.boolean(), was_on: z.boolean(), changed: z.array(Code), budget_usd: z.number().min(0).nullable(), acts_for: Uuid.nullable() }),
+    description: 'An owner or admin changed what a comment on a pull request of a repository may start: whether commands are on, what one may cost in US dollars, and for whom a command works whose writer has no linked account (DOR-9).',
+    sample: { is_on: true, was_on: true, changed: ['budget_usd'], budget_usd: 5, acts_for: null },
   },
   'review.finding_changed': {
     targetType: 'pull_request_review_finding',
@@ -1644,6 +1696,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ thread_id: z.string().max(200) }),
     description: 'A person answered a question of a thread in the message on their phone or computer (EVR-1); the answer itself is in the thread.',
     sample: { thread_id: 'th-1' },
+  },
+  'workspace.work_answered': {
+    targetType: 'workspace',
+    details: z.strictObject({ kind: z.enum(['chat', 'thread']), id: z.string().max(200), answer: z.enum(['words', 'allowed', 'refused']) }),
+    description: 'A person answered a chat or a thread of a workspace from the list of all work (CLI-8): in words, or whether it may do what it asked to do; what was asked and the words are in the chat.',
+    sample: { kind: 'thread', id: 'th-1', answer: 'allowed' },
   },
   'workspace.stopped': {
     targetType: 'workspace',
@@ -2035,6 +2093,25 @@ export const AUDIT_ACTIONS = {
     description: 'The address of a scheduled task was removed: it starts nothing any more.',
     sample: { task_id: 'k3xw9a' },
   },
+  // AUT-2: never what a trigger's filters say, which can hold words of a ticket or a name
+  'workspace.task_trigger_added': {
+    targetType: 'workspace',
+    details: z.strictObject({ task_id: CoworkTaskId, trigger_id: Uuid, type: TaskTriggerName, source_id: Uuid }),
+    description: 'A scheduled task got a trigger: something that happens in a project of Specs, in a repository, in a tracker or with an alarm starts it. `source_id`: that project, repository or tracker. It hears and starts with the rights of the person who added it.',
+    sample: { task_id: 'k3xw9a', trigger_id: '01a2273d-97a2-7000-9e62-918f72541c85', type: 'ticket_labeled', source_id: '01a2273d-97a2-7000-9e62-918f72541c86' },
+  },
+  'workspace.task_trigger_changed': {
+    targetType: 'workspace',
+    details: z.strictObject({ task_id: CoworkTaskId, trigger_id: Uuid, type: TaskTriggerName, changed: z.array(z.enum(['trigger', 'enabled', 'made_by'])).min(1).max(3), enabled: z.boolean() }),
+    description: 'A trigger of a scheduled task was changed, switched on or off, or saved by somebody else (`made_by`), whose rights count from then on.',
+    sample: { task_id: 'k3xw9a', trigger_id: '01a2273d-97a2-7000-9e62-918f72541c85', type: 'ticket_labeled', changed: ['trigger'], enabled: true },
+  },
+  'workspace.task_trigger_removed': {
+    targetType: 'workspace',
+    details: z.strictObject({ task_id: CoworkTaskId, trigger_id: Uuid, type: TaskTriggerName }),
+    description: 'A trigger of a scheduled task was removed: it starts nothing any more.',
+    sample: { task_id: 'k3xw9a', trigger_id: '01a2273d-97a2-7000-9e62-918f72541c85', type: 'ticket_labeled' },
+  },
   'workspace.task_started': {
     targetType: 'workspace',
     details: z.strictObject({
@@ -2043,10 +2120,12 @@ export const AUDIT_ACTIONS = {
       number: z.int().min(1),
       for_user_id: Uuid.optional(),
       again_of: z.int().min(1).optional(),
+      trigger_id: Uuid.optional(),
+      trigger: TaskTriggerName.optional(),
       thread_id: z.string().max(200).optional(),
       session_id: z.string().max(200).optional(),
     }),
-    description: 'A message to the address of a scheduled task started it. `for_user_id`: the person whose rights the run has; `number`: the message at this task.',
+    description: 'A message to the address of a scheduled task, or one of its triggers (`trigger`), started it. `for_user_id`: the person whose rights the run has; `number`: the message at this task.',
     sample: { task_id: 'k3xw9a', message_id: '01a2273d-97a2-7000-9e62-918f72541c85', number: 41, for_user_id: '01a2273d-97a2-7000-9e62-918f72541c84', thread_id: 'th_4mz2' },
   },
   'workspace.task_started_again': {
@@ -2067,6 +2146,19 @@ export const AUDIT_ACTIONS = {
     }),
     description: 'A person turned Docker on or off in a workspace, deleted its images, containers and volumes (`docker_reset`), or added or removed system packages (`packages`: the first 30, `count`: all). What a command installs with `apt-get` is not here.',
     sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', change: 'packages_added', packages: ['libvips42', 'postgresql-client'], count: 2 },
+  },
+  // MCH-6, from runner events (src/containers)
+  'workspace.side_service_changed': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      runner_event_id: Uuid,
+      runner_instance_id: Uuid,
+      service: z.enum(['postgres', 'mysql', 'redis']),
+      change: z.enum(['on', 'off', 'changed', 'emptied']),
+      version: z.string().max(20),
+    }),
+    description: 'A person turned a database beside a workspace on or off, changed its version, port, file or variables, or deleted what is in it (`emptied`). What commands write into it is not here.',
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', service: 'postgres', change: 'on', version: '16' },
   },
   // AUT-5: the limits of a scheduled task, from runner events (src/cowork/task-starts/limit-notices.ts). `null`: no limit.
   'workspace.task_limits_changed': {
@@ -8572,6 +8664,43 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ branchId: Uuid, version: Count }),
     description: 'A person brought a deleted branch of a project back.',
     sample: { branchId: '0192f0c1-1111-7000-8000-000000000007', version: 9 },
+  },
+  // BLD-9: the ways of an organisation from development to live, which one a project goes, and which places of a project are values of a step (ids and numbers, never a name or a value).
+  'studio.way.made': {
+    targetType: 'org',
+    details: z.strictObject({ wayId: Uuid, steps: Count, isDefault: z.boolean() }),
+    description: 'An Owner or Admin made a way: which steps an agent goes from development to live, and what each step asks for. `isDefault`: every project goes it that has chosen no other.',
+    sample: { wayId: '0192f0c1-1111-7000-8000-000000000011', steps: 3, isDefault: true },
+  },
+  'studio.way.changed': {
+    targetType: 'org',
+    details: z.strictObject({ wayId: Uuid, steps: Count, isDefault: z.boolean(), projects: Count }),
+    description: 'An Owner or Admin changed a way. `projects`: how many projects went it then.',
+    sample: { wayId: '0192f0c1-1111-7000-8000-000000000011', steps: 3, isDefault: true, projects: 12 },
+  },
+  'studio.way.deleted': {
+    targetType: 'org',
+    details: z.strictObject({ wayId: Uuid, projects: Count }),
+    description: 'An Owner or Admin deleted a way. Its projects (`projects`) go the default way again, or none.',
+    sample: { wayId: '0192f0c1-1111-7000-8000-000000000011', projects: 12 },
+  },
+  'studio.way.chosen': {
+    targetType: 'studio_project',
+    details: z.strictObject({ choice: z.enum(['default', 'own', 'none']), wayId: Uuid.nullable() }),
+    description: 'An Owner or Admin said which way a project goes: the default one of the organisation, another one (`wayId`), or none.',
+    sample: { choice: 'own', wayId: '0192f0c1-1111-7000-8000-000000000011' },
+  },
+  'studio.step_value.added': {
+    targetType: 'studio_project',
+    details: z.strictObject({ valueId: Uuid, isFile: z.boolean() }),
+    description: 'A person said that a place in the files of a project is a value of the step: it stays as it is there when something is brought in. `isFile`: the whole file.',
+    sample: { valueId: '0192f0c1-1111-7000-8000-000000000012', isFile: false },
+  },
+  'studio.step_value.removed': {
+    targetType: 'studio_project',
+    details: z.strictObject({ valueId: Uuid }),
+    description: 'A person said that a place is no value of the step any more: what is brought in changes it as every other place.',
+    sample: { valueId: '0192f0c1-1111-7000-8000-000000000012' },
   },
   // BLD-9: what was brought from one branch of a project into another (ids and numbers; never a name of a branch or what somebody wrote). The target is the project of the main branch.
   'studio.promotion.asked': {

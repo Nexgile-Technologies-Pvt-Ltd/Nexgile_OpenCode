@@ -20,7 +20,7 @@
  * | `feedback_created`     | `specs.feedback.created`                                                           | `themeId`                       |
  * | `test_case_created`    | `specs.test_case.created` (TST-1)                                                  | none                            |
  * | `test_case_edited`     | `specs.test_case.updated` (each saved change, also one of a bulk change)           | `quietMinutes`                  |
- * | `test_run_completed`   | `specs.test_run.completed` (TST-3: the run ended)                                  | none                            |
+ * | `test_run_completed`   | `specs.test_run.completed` (TST-3: the run ended)                                  | `failedOnly` (a case failed or was blocked) |
  * | `bug_reported`         | `specs.test_bug.created` (TST-5: filed with a result, from an execution or a run, or on its own) | none   |
  * | `review_requested`     | `specs.phase.review_requested` (each request, whomever it asks)                    | `phases`                        |
  * | `phase_approved`       | `specs.phase.approved` (its last approval; not each one on the way)                | `phases`                        |
@@ -56,28 +56,25 @@
  * threads `cloud-run:<id>` (the automation run that started the cloud run, its automation and depth plus one).
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { AUTOMATION_PHASES, buildsLabeledItems, documentKindsOf, testBugKey, testCaseKey, type AutomationAction, type AutomationTrigger, type AutomationTriggerType } from '@nexgile/platform-client'
+import { AUTOMATION_PHASES, buildsLabeledItems, testBugKey, testCaseKey, type AutomationAction, type AutomationTrigger, type AutomationTriggerType } from '@nexgile/platform-client'
+import type { TaskKey } from '../../cowork/task-starts/store.ts'
+import { startIn, taskOfStart } from '../../cowork/task-triggers/origin.ts'
 import type { SpecsActivityEntry } from '../../specs/activity.ts'
-import { startingLabels } from '../label-starts/checks.ts'
 import { labelAsked, labelsTakenOff } from '../label-starts/service.ts'
-import { labelNames } from '../label-starts/store.ts'
 import { loopGuardTrips } from '../rules.ts'
 import { startRun, type AutomationsEnv } from '../service.ts'
 import { readAutomation, recentChainDepth, runOfCloudRun } from '../store.ts'
+import { triggerMatches, type Facts } from './filters.ts'
 import { DEBOUNCE_MIN_GAP_MS, enqueueDebounce, enqueueDebounceAfterRun, enqueueEvent } from './queue.ts'
 import {
   begunBySwitch,
   automationsForEvent,
   creationRunSince,
-  documentFacts,
-  feedbackThemeOf,
   markDebounceRun,
   noteEdit,
   readDebounce,
   readEventActivity,
-  specDocumentKinds,
   testCaseFacts,
-  workItemFacts,
   type DebounceSubject,
   type EventActivity,
 } from './store.ts'
@@ -108,80 +105,12 @@ export const AUTOMATION_ACTIVITY_EVENTS: Readonly<Record<string, AutomationTrigg
   'specs.release.frozen': 'release_frozen',
 }
 export const AUTOMATION_ACTIVITY_VERBS = Object.keys(AUTOMATION_ACTIVITY_EVENTS)
-const typesOf = (verb: string): readonly AutomationTriggerType[] => [AUTOMATION_ACTIVITY_EVENTS[verb] ?? []].flat()
-
-type Facts = Pick<EventActivity, 'verb' | 'objectType' | 'objectId' | 'data'>
+/** The verbs of the activity that an event of this type is written with. */
+export const verbsOf = (type: string): string[] => AUTOMATION_ACTIVITY_VERBS.filter((verb) => (typesOf(verb) as readonly string[]).includes(type))
+export const typesOf = (verb: string): readonly AutomationTriggerType[] => [AUTOMATION_ACTIVITY_EVENTS[verb] ?? []].flat()
 
 const stringsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : [])
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null)
-
-/** The document kinds an event is about (one for a document, a spec's starter documents for a new spec). */
-async function eventDocumentKinds(tx: OrgTx, e: Facts): Promise<string[]> {
-  if (e.verb === 'specs.spec.created') return specDocumentKinds(tx, e.objectId)
-  if (e.verb === 'specs.design_document.created') return ['system_design']
-  if (e.verb === 'specs.project_document.created') {
-    const kind = str(e.data.kind)
-    if (kind) return [kind]
-  }
-  const doc = await documentFacts(tx, e.objectId)
-  return doc ? [doc.kind] : []
-}
-
-/** Whether `trigger` fires `action` for the event (its type is the event's; this checks its filters). */
-export async function triggerMatches(tx: OrgTx, trigger: AutomationTrigger, action: AutomationAction, e: Facts): Promise<boolean> {
-  switch (trigger.type) {
-    case 'document_created':
-    case 'document_edited': {
-      // every kind is each kind the trigger offers: a skill, a note or an API contract is none of them. An agent job
-      // on the document that fired it leaves out those it cannot work on
-      const wanted = documentKindsOf(trigger, action) as readonly string[]
-      return (await eventDocumentKinds(tx, e)).some((k) => wanted.includes(k))
-    }
-    case 'work_item_created': {
-      if (!trigger.specId && !trigger.labels?.length) return true
-      const item = await workItemFacts(tx, e.objectId)
-      if (!item) return false
-      if (trigger.specId && item.specId !== trigger.specId) return false
-      if (trigger.labels?.length && !trigger.labels.some((l) => item.labels.includes(l.toLowerCase()))) return false
-      return true
-    }
-    case 'work_item_labeled': {
-      const added = stringsOf(e.data.labelsAdded)
-      if (added.length === 0 || startingLabels(trigger, await labelNames(tx, added)).length === 0) return false
-      if (!trigger.specId && !trigger.phaseId && !trigger.itemTypes) return true
-      const item = await workItemFacts(tx, e.objectId)
-      return item !== null && (!trigger.specId || item.specId === trigger.specId) && (!trigger.phaseId || item.phaseId === trigger.phaseId) && (!trigger.itemTypes || (trigger.itemTypes as readonly string[]).includes(item.type))
-    }
-    case 'work_item_status': {
-      const to = str(e.data.statusTo)
-      const from = str(e.data.statusFrom)
-      if (!to || !from) return false
-      if (!(trigger.to as readonly string[]).includes(to)) return false
-      return !trigger.from || (trigger.from as readonly string[]).includes(from)
-    }
-    case 'knowledge_file_added':
-      // a project's file or note, its first version (a new version of a file is not a new file)
-      return e.data.version === 1
-    case 'feedback_created': {
-      if (!trigger.themeId) return true
-      return (await feedbackThemeOf(tx, e.objectId)) === trigger.themeId
-    }
-    case 'review_requested':
-    case 'phase_approved':
-    case 'phase_reopened':
-      return !trigger.phases?.length || (trigger.phases as readonly string[]).includes(String(e.data.phase))
-    // no filters: TRC-2's changed file, TST-6's, and a release
-    case 'release_frozen':
-    case 'knowledge_file_changed':
-    case 'test_case_created':
-    case 'test_case_edited':
-    case 'test_run_completed':
-    case 'bug_reported':
-      return true
-    default:
-      return false
-  }
-}
 
 /**
  * AUTO-3: the indexes of an automation's triggers that fire for the event (of one of its types, whose filters it meets), in
@@ -212,19 +141,26 @@ const ORIGIN_WINDOW_MS = 86_400_000
  * Where the work behind an event came from, for the loop guard: the automation it names (`automation:<id>`) and its
  * chain depth. An agent job of automation X records `automation:X` without a depth: its work is one deeper than X's
  * deepest run of the last day that did work. A cloud run's thread records `cloud-run:<id>`: when an automation run
- * started that cloud run, the event is that automation's, one deeper than the run. Never shallower than the event says.
+ * started that cloud run, the event is that automation's, one deeper than the run. A run of a task of Cowork records
+ * `cowork-start:<id>`: `task` is that task, and the event is one deeper than what started the run (AUT-2). Never
+ * shallower than the event says.
  */
-export async function eventOrigin(tx: OrgTx, e: { sourceRef?: string | null; chainDepth: number; at: Date | string }): Promise<{ sourceRef: string | null; chainDepth: number }> {
+export async function eventOrigin(tx: OrgTx, e: { sourceRef?: string | null; chainDepth: number; at: Date | string }): Promise<{ sourceRef: string | null; chainDepth: number; task: TaskKey | null }> {
   const ref = e.sourceRef ?? null
+  const start = startIn(ref)
+  if (start) {
+    const run = await taskOfStart(tx, start)
+    return { sourceRef: ref, chainDepth: Math.max(e.chainDepth, run ? run.chainDepth + 1 : 0), task: run?.task ?? null }
+  }
   if (ref?.startsWith('automation:')) {
     const deepest = await recentChainDepth(tx, ref.slice('automation:'.length), new Date(new Date(e.at).getTime() - ORIGIN_WINDOW_MS))
-    return { sourceRef: ref, chainDepth: Math.max(e.chainDepth, (deepest ?? 0) + 1) }
+    return { sourceRef: ref, chainDepth: Math.max(e.chainDepth, (deepest ?? 0) + 1), task: null }
   }
   if (ref?.startsWith('cloud-run:')) {
     const run = await runOfCloudRun(tx, ref.slice('cloud-run:'.length))
-    if (run) return { sourceRef: `automation:${run.automationId}`, chainDepth: Math.max(e.chainDepth, run.chainDepth + 1) }
+    if (run) return { sourceRef: `automation:${run.automationId}`, chainDepth: Math.max(e.chainDepth, run.chainDepth + 1), task: null }
   }
-  return { sourceRef: ref, chainDepth: e.chainDepth }
+  return { sourceRef: ref, chainDepth: e.chainDepth, task: null }
 }
 
 /** What an edit event's quiet period is about: the document a `document_edited` trigger reads, the case a `test_case_edited` one does. */

@@ -2,6 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
+import { type ProtectWay, WAY_NAMES } from '@nexgile/agent-spec/protect'
 import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, KEEPING_WAYS, nameOfHelper, QuestionOutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, USUAL_TRIES_OF_CHECKS, USUAL_WAIT_FOR_CHECKS, USUAL_WORKBENCH, wayOfWriting, type WriteFileStep, WRITING_WAYS, type WritingWay, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { factsOf, isError, isFields, textOf, type FactName, type Fields, type Picture, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
 import { formatLanguageName, formatList, formatNumber } from '../../format'
@@ -41,14 +42,14 @@ export const KIND_WORDS: Readonly<Record<StepKind, string>> = {
   agent: 'studio.canvas.kind.agent', read: 'studio.canvas.kind.read', rule: 'studio.canvas.kind.rule', action: 'studio.canvas.kind.action', ask: 'studio.canvas.kind.ask',
   choose: 'studio.canvas.kind.choose', parallel: 'studio.canvas.kind.parallel', each: 'studio.canvas.kind.each', repeat: 'studio.canvas.kind.repeat',
   classify: 'studio.canvas.kind.classify', rank: 'studio.canvas.kind.rank', improve: 'studio.canvas.kind.improve', plan: 'studio.canvas.kind.plan', computer: 'studio.canvas.kind.computer', workbench: 'studio.canvas.kind.workbench', wait: 'studio.canvas.kind.wait',
-  data: 'studio.canvas.kind.data', script: 'studio.canvas.kind.script', code: 'studio.canvas.kind.code', remember: 'studio.canvas.kind.remember', 'keep-in-knowledge': 'studio.canvas.kind.keep-in-knowledge', 'write-file': 'studio.canvas.kind.write-file', workflow: 'studio.canvas.kind.workflow', end: 'studio.canvas.kind.end',
+  data: 'studio.canvas.kind.data', script: 'studio.canvas.kind.script', code: 'studio.canvas.kind.code', remember: 'studio.canvas.kind.remember', 'keep-in-knowledge': 'studio.canvas.kind.keep-in-knowledge', 'write-file': 'studio.canvas.kind.write-file', protect: 'studio.canvas.kind.protect', workflow: 'studio.canvas.kind.workflow', end: 'studio.canvas.kind.end',
 }
 /** What a kind of step does, in a sentence for somebody who sees it for the first time. */
 export const KIND_ABOUT: Readonly<Record<StepKind, string>> = {
   agent: 'studio.canvas.about.agent', read: 'studio.canvas.about.read', rule: 'studio.canvas.about.rule', action: 'studio.canvas.about.action', ask: 'studio.canvas.about.ask',
   choose: 'studio.canvas.about.choose', parallel: 'studio.canvas.about.parallel', each: 'studio.canvas.about.each', repeat: 'studio.canvas.about.repeat',
   classify: 'studio.canvas.about.classify', rank: 'studio.canvas.about.rank', improve: 'studio.canvas.about.improve', plan: 'studio.canvas.about.plan', computer: 'studio.canvas.about.computer', workbench: 'studio.canvas.about.workbench', wait: 'studio.canvas.about.wait',
-  data: 'studio.canvas.about.data', script: 'studio.canvas.about.script', code: 'studio.canvas.about.code', remember: 'studio.canvas.about.remember', 'keep-in-knowledge': 'studio.canvas.about.keep-in-knowledge', 'write-file': 'studio.canvas.about.write-file', workflow: 'studio.canvas.about.workflow', end: 'studio.canvas.about.end',
+  data: 'studio.canvas.about.data', script: 'studio.canvas.about.script', code: 'studio.canvas.about.code', remember: 'studio.canvas.about.remember', 'keep-in-knowledge': 'studio.canvas.about.keep-in-knowledge', 'write-file': 'studio.canvas.about.write-file', protect: 'studio.canvas.about.protect', workflow: 'studio.canvas.about.workflow', end: 'studio.canvas.about.end',
 }
 /** Whether a step starts a flow of another project (FLW-5). */
 export const isOfOther = ({ known, value }: Pick<PictureStep, 'known' | 'value'>): boolean => known === 'workflow' && textOf(value.package) !== ''
@@ -123,6 +124,7 @@ export function whatWords(context: Context, step: PictureStep): string {
     case 'code': return t('studio.canvas.what.code', { name: given('function'), system: given('connection') })
     case 'remember': return keepWords(context, value)
     case 'keep-in-knowledge': return knowledgeWords(context, value)
+    case 'protect': return protectWords(t, value)
     case 'workflow': {
       if (!isOfOther(step)) return usedTitle(context, 'workflows', given('workflow'))
       const other = context.others?.(field('package'), field('release'))
@@ -181,6 +183,35 @@ function knowledgeWords({ t, model, titles }: Context, value: Fields): string {
   if (value.look !== undefined) return t('studio.canvas.what.knowledge.look', said)
   if (value.take_out !== undefined) return t('studio.canvas.what.knowledge.takeOut', said)
   return textOf(value.items) ? t('studio.canvas.what.knowledge.each', { ...said, items: expressionWords(t, textOf(value.items), titles) }) : t('studio.canvas.what.knowledge.one', said)
+}
+
+/** "decrypt · key “north-pgp”". Of a signature, with what it is made. */
+function protectWords(t: TFunction, value: Fields): string {
+  const { do: does } = value
+  const said = { key: textOf(value.key) || '…', way: WAY_NAMES[textOf(value.way) as ProtectWay] ?? (textOf(value.way) || '…') }
+  return does === 'encrypt' ? t('studio.canvas.what.protect.encrypt', said) : does === 'decrypt' ? t('studio.canvas.what.protect.decrypt', said)
+    : does === 'check' ? t('studio.canvas.what.protect.check', said) : t('studio.canvas.what.protect.sign', said)
+}
+/** What a step `protect` does, in words that stand before the text itself: whoever reads them decides who sees something that was locked. */
+function protectRows(context: Context, value: Fields, say: (field: string, label: string, text: string | string[] | null) => void, saying: Speaker): void {
+  const { t, titles } = context
+  const names = (list: unknown): string[] | null => (Array.isArray(list) ? list.map(textOf) : null)
+  const ofFields = names(value.fields)
+  say('value', t('studio.canvas.row.protectValue'), textOf(value.value) && expressionWords(t, textOf(value.value), titles))
+  say('way', t('studio.canvas.row.protectWay'), WAY_NAMES[textOf(value.way) as ProtectWay] ?? textOf(value.way))
+  say('more_keys', t('studio.canvas.row.protectMoreKeys'), names(value.more_keys))
+  say('fields', t('studio.canvas.row.protectFields'), ofFields)
+  say('signature', t('studio.canvas.row.protectSignature'), textOf(value.signature) && expressionWords(t, textOf(value.signature), titles))
+  say('sign_with', t('studio.canvas.row.protectSignWith'), textOf(value.sign_with))
+  say('signed_by', t('studio.canvas.row.protectSignedBy'), textOf(value.signed_by))
+  if (isFields(value.layout)) {
+    const { as, order } = value.layout
+    say('layout', t('studio.canvas.row.protectLayout'), [textOf(as) || 'base64', ...(names(order) ? [names(order)!.map((one) => t(`studio.form.choice.order_${one}`, one)).join(' · ')] : [])])
+  }
+  say('bound_to', t('studio.canvas.row.protectBoundTo'), templateWords(t, textOf(value.bound_to), titles))
+  if (isFields(value.output)) say('output', t('studio.canvas.row.protectOutput'), shapeLines(value.output as Json, saying))
+  if (value.do === 'decrypt') say('agents_may_read', t('studio.canvas.row.protectAgents'), value.agents_may_read === true ? t('studio.protect.read.everything') : names(value.agents_may_read) ?? t('studio.protect.read.nothing'))
+  say('file_name', t('studio.canvas.row.fileName'), templateWords(t, textOf(value.file_name), titles))
 }
 
 /** When a step is not skipped. */
@@ -363,7 +394,9 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
       say('allowed', t('studio.canvas.row.documentAllowed'), t('studio.canvas.knowledge.allowed'))
     }
   }
+  if (step.known === 'protect') protectRows(context, value, say, saying)
   if (isFields(value.with)) say('with', t('studio.canvas.row.with'), Object.entries(value.with).map(([name, given]) => `${name}: ${plain(context, given)}`))
+  if (isFields(value.connections)) say('connections', t('studio.form.label.workflow_connections'), Object.entries(value.connections).map(([name, given]) => `${name}: ${plain(context, given)}`))
   if (isOfOther(step)) otherRows(context, step, say, saying)
   if (isFields(value.retry)) {
     const count = Number(value.retry.attempts) || 1
@@ -379,9 +412,9 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
   }
   if (isFields(value.results)) say('results', t('studio.canvas.row.results'), Object.entries(value.results).map(([name, result]) => `${name}: ${resultWords(result as Json, saying)}`))
   if (step.known === 'parallel') say('at_once', t('studio.canvas.row.atOnce'), textOf(value.at_once))
-  say('key', t('studio.canvas.row.key'), value.key === undefined || step.known === 'keep-in-knowledge' ? null : plain(context, value.key))
+  say('key', t('studio.canvas.row.key'), value.key === undefined || step.known === 'keep-in-knowledge' || step.known === 'protect' ? null : plain(context, value.key))
   say('version', t('studio.canvas.row.version'), textOf(value.version))
-  if (isFields(value.output)) say('output', t('studio.canvas.row.output'), outputWords(context, step.known === 'each' || step.known === 'repeat', value.output, saying))
+  if (isFields(value.output) && step.known !== 'protect') say('output', t('studio.canvas.row.output'), outputWords(context, step.known === 'each' || step.known === 'repeat', value.output, saying))
   if (value.message) say('message', t('studio.canvas.row.message'), templateWords(t, textOf(value.message), titles))
   for (const field of FACT_FIELDS[step.known ?? ''] ?? []) said.add(field)
   // For a file with mistakes too: a field without words is shown with its own name
@@ -522,7 +555,7 @@ function benchRows({ t }: Context, { image, network, commands, command_seconds: 
 /** The fields that stand in the first sentence about a step already. */
 const FACT_FIELDS: Readonly<Record<string, readonly string[]>> = {
   each: ['items', 'at_once', 'max'], repeat: ['until', 'max'], wait: ['for', 'until', 'event'], code: ['function', 'connection'], remember: ['name', 'only_if', ...REMEMBER_WAYS], 'keep-in-knowledge': ['connection', 'items', 'key', 'look', 'take_out'], end: ['result', 'state'],
-  'write-file': ['template', 'rows', 'as'], improve: ['agent', 'good_from', 'at_once', 'max'], plan: ['agent', 'at_once', 'max'], computer: ['browser'],
+  'write-file': ['template', 'rows', 'as'], protect: ['do', 'key'], improve: ['agent', 'good_from', 'at_once', 'max'], plan: ['agent', 'at_once', 'max'], computer: ['browser'],
 }
 
 /** What the search looks at. */

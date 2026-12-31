@@ -405,14 +405,17 @@ async function codeDriftOf(deps: McpToolDeps, tx: OrgTx, projectId: string, work
   return codeDriftState(tx, { check: on('specs.code_drift'), hosts: hostsWithPushes(on) }, projectId)
 }
 
-type WholeProduct = { url: string; state: RecoveryRunState | null }
+/** `suggestions`: how many wait in the pages about the product, which the tree is made from; null where nobody is told of them. */
+type WholeProduct = { url: string; state: RecoveryRunState | null; suggestions?: number | null }
 
 /** WHL-7: the way to the whole product in one go, as the agent is told it; `hasCode`: of one that exists (WHL-6), in which this workflow writes one part. */
-export function wholeProductLine({ url, state }: WholeProduct, hasCode = false): string {
+export function wholeProductLine({ url, state, suggestions = null }: WholeProduct, hasCode = false): string {
   const from = hasCode ? 'the code and the documents' : 'the description, the product pages, the answers and Knowledge'
   const what = `an agent makes one tree of all features from ${from}, a person changes and approves it once, and helpers write the page of every feature`
   if (state === 'done') return `The whole product was written in one go: its features have their pages. The page of that run, with its report: ${url}`
-  if (state === null || RECOVERY_ENDED.includes(state)) return `The whole product can be written in one go: ${what}. You cannot start it: the person does, on this page: ${url}`
+  // WLK-1: whoever just took these pages over was told to accept suggestions in them, and there was none
+  const before = suggestions === null ? '' : suggestions === 0 ? '\nNo product document holds a suggestion that waits: do not ask the person to accept any there.' : `\n${suggestions} ${suggestions === 1 ? 'suggestion waits' : 'suggestions wait'} in the product documents: the person accepts those that are right first.`
+  if (state === null || RECOVERY_ENDED.includes(state)) return `The whole product can be written in one go: ${what}. You cannot start it: the person does, on this page: ${url}${before}`
   return `The whole product is being written in one go (${state}): ${what}. Write no page of a feature meanwhile. Its page, which says what it waits for: ${url}`
 }
 
@@ -425,7 +428,10 @@ async function wholeProduct(deps: McpToolDeps, tx: OrgTx, found: Found<Project>,
   if (!isPart && (workflow !== 'get_started' || (run?.state as GetStartedState | undefined)?.product === 'mixed')) return null
   const at = await wholeProductOf((key, who) => deps.app.flags.isEnabled(key, who), tx, { userId, projectId: found.hit.id })
   if (at && isPart && run !== null && run.state.step !== 'done' && (at.state === null || RECOVERY_ENDED.includes(at.state))) return null
-  return at && { url: `${projectUrl(deps, found.org.slug, found.hit.key)}/recovery${at.runId === null || at.state === 'stopped' || at.state === 'failed' ? '?plan=new' : `?run=${at.runId}`}`, state: at.state }
+  const waits = at && !isPart ? await tx.named('specs.recovery.product_suggestions')<{ n: number }>`
+    select count(*)::int as n from spec_suggestions s join spec_documents d on d.org_id = s.org_id and d.id = s.document_id
+    where d.org_id = ${tx.orgId} and d.project_id = ${found.hit.id} and d.deleted_at is null and (d.kind = 'product' or (d.kind = 'steering' and d.name = 'product')) and s.status = 'pending'` : []
+  return at && { suggestions: waits[0]?.n ?? null, url: `${projectUrl(deps, found.org.slug, found.hit.key)}/recovery${at.runId === null || at.state === 'stopped' || at.state === 'failed' ? '?plan=new' : `?run=${at.runId}`}`, state: at.state }
 }
 
 function answer(found: Found<Project>, workflow: SpecAgentWorkflow, run: SpecAgentWorkflowRun | null, saved: boolean, { held = null, codeDrift = null, whole = null }: { held?: HeldDocuments | null; codeDrift?: CodeDrift | null; whole?: WholeProduct | null } = {}) {
@@ -436,7 +442,7 @@ function answer(found: Found<Project>, workflow: SpecAgentWorkflow, run: SpecAge
     run: run ? { state: run.state, startedBy: run.startedBy, startedAt: run.startedAt, updatedBy: run.updatedBy, updatedAt: run.updatedAt } : null,
     ...(run && held ? { held: heldOut(heldState(workflow, run), held) } : {}),
     ...(codeDrift ? { codeDrift: { on: codeDrift.on.slice(0, 100), off: codeDrift.off.slice(0, 100), cannot: codeDrift.cannot.slice(0, 100) } } : {}),
-    ...(whole ? { wholeProduct: whole } : {}),
+    ...(whole ? { wholeProduct: { url: whole.url, state: whole.state } } : {}),
   }
   const role = project.mayCreate ? [] : [onlySuggests(workflow, run === null || run.state.step === 'done' ? null : run.state)]
   const inOneGo = whole ? [wholeProductLine(whole, workflow === 'reverse_engineering' || (run?.state as GetStartedState | undefined)?.product === 'existing')] : []

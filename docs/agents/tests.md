@@ -474,6 +474,19 @@ expect:
 
 All fields are in [the format](package-format.md#a-file-in-a-test).
 
+### Files and values that are locked or signed
+
+A workflow that [decrypts or checks a signature](protect.md) needs something that is locked or signed. A test has no key of yours, and none belongs into a package. So it gives the value or the file as people can read it, and the list `protect` says what is done with it before the run starts. The keys are made for this test, and the run finds them under the same names:
+
+```yaml
+input:
+  file: { name: salaries.csv, text: "number,iban\n7,DE89370400440532013000\n" }
+protect:
+  - { at: file, do: encrypt, way: openpgp, key: payroll-pgp }
+```
+
+[In a test](protect.md#in-a-test) shows signatures, more than one key, and what goes wrong on purpose.
+
 ### Files that stand somewhere
 
 A read or an action can fetch a file from ServiceNow, SharePoint or a server for files, and put one there ([file-places.md](file-places.md)). What stands there at the start is part of the test:

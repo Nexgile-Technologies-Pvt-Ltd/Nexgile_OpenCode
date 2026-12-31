@@ -11,7 +11,7 @@ test('every part of the guide is there, short enough to be read, without links a
   for (const part of FORMAT_PARTS) {
     const text = formatHelp(part)
     expect([part, text.length > 1_000 && text.length < 15_000, /\]\([^)]*\.md|\]\(#|<!--/.test(text)]).toEqual([part, true, false])
-    expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true }).filter((about) => about.startsWith(`${part}: `))).toHaveLength(1)
+    expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true, hasProtect: true }).filter((about) => about.startsWith(`${part}: `))).toHaveLength(1)
   }
 })
 
@@ -43,13 +43,13 @@ test('a step with code stands apart: its fields, its file and what it can use, a
   expect(kinds(steps).slice(kinds(steps).indexOf('wait'), kinds(steps).indexOf('wait') + 3)).toEqual(['wait', 'code', 'workflow'])
   expect(kinds(formatHelp('data'))).toEqual(['data', 'remember'])
   expect(kinds(formatHelp('templates'))).toEqual(['write-file'])
-  const all = formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true })
-  expect(formatPartsAbout({ hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true })).toEqual(all.filter((about) => !about.startsWith('scripts: ')))
-  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true })).toEqual(all.filter((about) => !about.startsWith('templates: ')))
-  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true })).toEqual(all.filter((about) => !about.startsWith('others: ')))
-  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true })).toEqual(all.filter((about) => !about.startsWith('groups: ')))
-  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasJudges: true, hasBases: true, hasContentRules: true })).toEqual(all.filter((about) => !/^(questions|numbers|examples): /.test(about)))
-  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasBases: true, hasContentRules: true })).toEqual(all.filter((about) => !/^(judges|talks): /.test(about)))
+  const all = formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true, hasProtect: true })
+  expect(formatPartsAbout({ hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true, hasProtect: true })).toEqual(all.filter((about) => !about.startsWith('scripts: ')))
+  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true, hasProtect: true })).toEqual(all.filter((about) => !about.startsWith('templates: ')))
+  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true, hasProtect: true })).toEqual(all.filter((about) => !about.startsWith('others: ')))
+  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true, hasProtect: true })).toEqual(all.filter((about) => !about.startsWith('groups: ')))
+  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasJudges: true, hasBases: true, hasContentRules: true, hasProtect: true })).toEqual(all.filter((about) => !/^(questions|numbers|examples): /.test(about)))
+  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasBases: true, hasContentRules: true, hasProtect: true })).toEqual(all.filter((about) => !/^(judges|talks): /.test(about)))
 })
 
 test('how a flow or an agent of another project is used stands apart, and its fields are not with the other steps and agents', () => {
@@ -68,8 +68,18 @@ test('a step that keeps a document in a knowledge base stands apart, with what t
   for (const words of ['**`kind: keep-in-knowledge`**', '| `take_out` |', 'key: ticket-${input.number}', 'Packages whose workflows bring documents', '| With `look: true` |']) expect([words, keeping.includes(words), steps.includes(words)]).toEqual([words, true, false])
   // how to make a base, and how it is searched, is nothing for a package
   for (const words of ['curl', 'DELETE']) expect(keeping).not.toContain(words)
-  const all = formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true })
-  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasContentRules: true })).toEqual(all.filter((about) => !about.startsWith('keeping: ')))
+  const all = formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true, hasProtect: true })
+  expect(formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasContentRules: true, hasProtect: true })).toEqual(all.filter((about) => !about.startsWith('keeping: ')))
+})
+
+test('a step that encrypts and signs stands apart, with who reads what was decrypted, and only where Studio offers it (STP-1)', () => {
+  const [steps, protect] = [formatHelp('steps'), formatHelp('protect')]
+  expect(protect).toStartWith('**`kind: protect`**\n')
+  for (const words of ['| `agents_may_read` |', '| `openpgp` | all four |', 'signed_by: provider-pgp', '`[opened 1 kfzqt]`', 'at: file, do: encrypt', 'SIGNATURE_NOT_ASKED']) expect([words, protect.includes(words), steps.includes(words)]).toEqual([words, true, false])
+  // how an administrator gives a key, and how a partner writes a program, is nothing for a package
+  for (const words of ['+ New secret', 'pip install', 'Renew it']) expect(protect).not.toContain(words)
+  const all = { hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true }
+  expect(formatPartsAbout(all)).toEqual(formatPartsAbout({ ...all, hasProtect: true }).filter((about) => !about.startsWith('protect: ')))
 })
 
 test('a question to a person stands apart, and each field of its email once for both languages (STP-3)', () => {
@@ -88,8 +98,8 @@ test('what the texts of a package may hold stands apart, and the head names only
   for (const field of ['data', 'own', 'topics', 'harm', 'orders_wait', 'only_topics', 'only_topics.topics[].examples', 'only_topics.away', 'sense', 'sense.least', 'severity.then.high', 'judged.own[].against', 'judged.most.usd']) expect([field, content.includes(`| \`content_rules.${field}\` |`), basics.includes(`| \`content_rules.${field}\` |`)]).toEqual([field, true, false])
   expect(basics).toContain('| `content_rules` |')
   expect(content).toStartWith('The fields below `content_rules` of the head:\n\n| Field |')
-  const all = formatPartsAbout({ hasBases: true, hasContentRules: true })
-  expect(formatPartsAbout({ hasBases: true })).toEqual(all.filter((about) => !about.startsWith('content: ')))
+  const all = formatPartsAbout({ hasBases: true, hasContentRules: true, hasProtect: true })
+  expect(formatPartsAbout({ hasBases: true, hasProtect: true })).toEqual(all.filter((about) => !about.startsWith('content: ')))
 })
 
 test('how groups of people are compared stands apart, and the part about tests names only the field', () => {
@@ -116,8 +126,8 @@ test('a step on a computer stands apart, with its fields, its sign-in and its pa
   // how somebody installs it, and how it is made, is nothing for a package
   for (const words of ['processors', 'agent-browser:dev']) expect(computers).not.toContain(words)
   expect(computers.length).toBeLessThan(14_000)
-  const all = formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true })
-  expect(formatPartsAbout({ hasScripts: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true })).toEqual(all.filter((about) => !/^(computers|workbenches): /.test(about)))
+  const all = formatPartsAbout({ hasScripts: true, hasComputers: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true, hasProtect: true })
+  expect(formatPartsAbout({ hasScripts: true, hasFiles: true, hasOthers: true, hasGroups: true, hasTables: true, hasJudges: true, hasBases: true, hasContentRules: true, hasProtect: true })).toEqual(all.filter((about) => !/^(computers|workbenches): /.test(about)))
 })
 
 test('a step on a workbench stands apart, with its fields, its tools and its files in a test, and an agent has only the name of the field', () => {

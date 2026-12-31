@@ -186,15 +186,17 @@ async function once(desk: CodeDesk, call: Call, isAgain: boolean, signal: AbortS
     const stop = await desk.options.stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, ...about }, isAside ? undefined : { scope, step: key, again: isAgain })
     if (stop) return { is: 'stopped', stopId: stop.stopId }
   }
-  const known = await call.known?.()
+  let known: KnownFiles | undefined
   let opened: readonly BoxFile[] | undefined
   try {
-    opened = await call.folder?.open()
+    known = await call.known?.()
+    // with the true values in them, the files come from `known`
+    opened = known ? undefined : await call.folder?.open()
   } catch (error) {
     if (error instanceof FolderFileLost) return refused('bad_call', error.message)
     throw error
   }
-  const given = { known, files: opened ?? known?.files ?? files }
+  const given = { known, files: known?.files ?? opened ?? files }
   // the next place takes what this one cannot: it is away, all of its boxes are at work, or its walls are too weak for this program
   let best: Saved | null = null
   let held: NoteOfContent[] = []

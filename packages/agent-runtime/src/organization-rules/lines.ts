@@ -1,7 +1,7 @@
 /** Which lines of what holds in an area come from the rules of the organisation, for the page that shows them: an area cannot make those looser. */
 import { type AskedQuestion, looserSense, looserSources, type OwnJudgedRule, SEVERITIES } from '@nexgile/agent-spec/content-rules'
 import type { AreaChecks } from '../company-checks/index.ts'
-import { type ContentPolicy, type HarmPolicy, NOTHING_ASKED } from '../content-checks/index.ts'
+import { type ContentPolicy, type HarmPolicy, type KindForPeople, NOTHING_ASKED } from '../content-checks/index.ts'
 import { CONTENT_PLACES, CONTENT_SHAPES, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
 import type { HeldRules } from './held.ts'
 
@@ -14,7 +14,7 @@ export interface RulesLines {
   /** What the organisation asks for about harmful content. Null: nothing. */
   harm: Pick<HarmPolicy, 'places' | 'away'> | null
   /** What the area lets stay readable, or lets people see, and the organisation does not. It counts for nothing. */
-  leftOut: { readable: string[]; shownToPeople: ContentShape[] }
+  leftOut: { readable: string[]; shownToPeople: KindForPeople[] }
 }
 
 /** A rule in words is the same one where it says the same, in the same places: the name of the second of two gets a number when they are put together. */

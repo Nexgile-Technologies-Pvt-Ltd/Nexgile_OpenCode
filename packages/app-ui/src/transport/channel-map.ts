@@ -260,6 +260,11 @@ export const CHANNEL_MAP = {
   goOnWithChatToCloud: invoke(RPC_CHANNELS.chatToCloud.GO_ON),
   stopChatToCloud: invoke(RPC_CHANNELS.chatToCloud.STOP),
   onChatsToCloudChanged: listener(RPC_CHANNELS.chatToCloud.CHANGED),
+  getAllWork: invoke(RPC_CHANNELS.allWork.LIST),
+  findWork: invoke(RPC_CHANNELS.allWork.FIND),
+  replyToWork: invoke(RPC_CHANNELS.allWork.REPLY),
+  readAllWorkAgain: invoke(RPC_CHANNELS.allWork.AGAIN),
+  onAllWorkChanged: listener(RPC_CHANNELS.allWork.CHANGED),
   getChatsToComputer: invoke(RPC_CHANNELS.chatToComputer.GET_OVERVIEW),
   lookAtCloudChat: invoke(RPC_CHANNELS.chatToComputer.LOOK),
   lookInFolderForCloudChat: invoke(RPC_CHANNELS.chatToComputer.FOLDER),
@@ -884,6 +889,11 @@ export const CHANNEL_MAP = {
   'containers.removePackages': invoke(RPC_CHANNELS.containers.REMOVE_PACKAGES),
   'containers.resetPackages': invoke(RPC_CHANNELS.containers.RESET_PACKAGES),
   'containers.onStateChanged': listener(RPC_CHANNELS.containers.STATE_CHANGED),
+  'sideServices.state': invoke(RPC_CHANNELS.sideServices.STATE),
+  'sideServices.set': invoke(RPC_CHANNELS.sideServices.SET),
+  'sideServices.empty': invoke(RPC_CHANNELS.sideServices.EMPTY),
+  'sideServices.log': invoke(RPC_CHANNELS.sideServices.LOG),
+  'sideServices.onStateChanged': listener(RPC_CHANNELS.sideServices.STATE_CHANGED),
 
   // Cookie import into the built-in browser
   'browserCookies.listSources': invoke(RPC_CHANNELS.browserCookies.LIST_SOURCES),

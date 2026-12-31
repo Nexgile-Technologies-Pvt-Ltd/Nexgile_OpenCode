@@ -25,17 +25,14 @@
  * - When the socket was closed between the connection and the request (`renewSocket`): `{ "error": "closed" }`.
  * - When the broker has no valid token: `{ "error": "unavailable", "message": <the broker's text> }`.
  * - Limits: one line of at most 4 KiB, read within 2 s, at most 32 connections at once; anything else gets
- *   `{ "error": "bad_request" }` and the connection is closed. A client keeps its side open until the answer
- *   arrives (Bun closes a Unix socket connection whose client half-closed, so its answer would be lost).
+ *   `{ "error": "bad_request" }` and the connection is closed (line-socket.ts).
  *
  * Each request is one `git.credential_request` line (op, host, repository, result), never the token.
  */
-import { chmodSync, lstatSync, mkdirSync, renameSync, unlinkSync } from 'node:fs'
-import { createServer, type Server, type Socket } from 'node:net'
-import { dirname } from 'node:path'
 import { z } from 'zod'
 import { logEvent } from '../log.ts'
 import { repositoryOfPath, type GitHubHost } from './host.ts'
+import { startLineSocket, type LineSocket, type SocketAnswer } from './line-socket.ts'
 import { GitHubAccessError, tokenForRepository, UNAVAILABLE_MESSAGE, type GitHubAccess } from './token-broker.ts'
 import type { GitHostTokens } from '../gitlab/host-tokens.ts'
 
@@ -73,10 +70,7 @@ export interface SessionCredentials {
   commitRefused(): Promise<void>
 }
 
-export interface CredentialSocket {
-  path: string
-  close(): Promise<void>
-}
+export type CredentialSocket = LineSocket
 
 const Request = z.discriminatedUnion('op', [
   z.strictObject({
@@ -90,19 +84,12 @@ const Request = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('refused'), password: z.string().min(1).max(MAX_REQUEST_BYTES) }),
 ])
 
-export type CredentialAnswer = Record<string, string | boolean>
+export type CredentialAnswer = SocketAnswer
 type Answer = CredentialAnswer
 type Result = 'ok' | 'not_connected' | 'unavailable' | 'bad_request'
 
 export async function startCredentialSocket(opts: CredentialSocketOptions): Promise<CredentialSocket> {
-  const maxBytes = opts.maxRequestBytes ?? MAX_REQUEST_BYTES
-  const timeoutMs = opts.readTimeoutMs ?? READ_TIMEOUT_MS
-  const maxConnections = opts.maxConnections ?? MAX_CONNECTIONS
   const webProtocol = opts.host.protocol.replace(/:$/, '')
-  let open = 0
-
-  mkdirSync(dirname(opts.path), { recursive: true, mode: 0o700 })
-  isSocketThere(opts.path)
 
   const log = (fields: { op: string; host?: string; repository?: string | null; result: Result; reason?: string }) => {
     logEvent('git.credential_request', {
@@ -202,107 +189,15 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
     return found
   }
 
-  const onConnection = (socket: Socket) => {
-    open++
-    let counted = true
-    // Counted until answered or gone (Bun does not always emit `close` on the server side after `end`).
-    const release = () => {
-      if (!counted) return
-      counted = false
-      open--
-    }
-    let done = false
-    let buffered = Buffer.alloc(0)
-    const finish = (body: Answer) => {
-      if (done) return
-      done = true
-      clearTimeout(timer)
-      release()
-      socket.end(`${JSON.stringify(body)}\n`)
-    }
-    const refuse = (reason: string) => {
-      if (done) return
-      log({ op: 'unknown', result: 'bad_request', reason })
-      finish({ error: 'bad_request' })
-    }
-    socket.on('close', release)
-    socket.on('error', release)
-    const timer = setTimeout(() => refuse('timeout'), timeoutMs)
-    if (open > maxConnections) {
-      // Answered on the next turn: a write inside the connection callback can be lost.
-      setImmediate(() => refuse('too_many_connections'))
-      return
-    }
-    const handle = (line: string) => {
-      if (done) return
-      clearTimeout(timer)
-      // One that connected before the socket was closed gets no token after it: `git-credential-nexgile` asks again at the address
-      if (isClosed) return finish({ error: 'closed' })
-      socket.pause()
-      void answer(line).then(finish, () => finish({ error: 'bad_request' }))
-    }
-    socket.on('data', (chunk: Buffer) => {
-      if (done) return
-      buffered = Buffer.concat([buffered, chunk])
-      const newline = buffered.indexOf(0x0a)
-      if (newline >= 0) {
-        if (newline > maxBytes) return refuse('too_large')
-        return handle(buffered.subarray(0, newline).toString('utf8'))
-      }
-      if (buffered.length > maxBytes) refuse('too_large')
-    })
-    socket.on('end', () => {
-      if (done) return
-      if (buffered.length === 0) return refuse('empty')
-      handle(buffered.toString('utf8'))
-    })
-  }
-
-  let isClosed = false
-  const server: Server = createServer({ allowHalfOpen: true }, onConnection)
-  // It listens under a name of its own and then takes the address in one step, also from the socket before it: whoever asks finds
-  // either the old one or the new one, never nothing. And Bun removes the name that a server listened on when it closes: the end
-  // of the old one must not take the address away.
-  const ownName = `${opts.path}.${(++sockets).toString(36)}`
-  if (isSocketThere(ownName)) unlinkSync(ownName)
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(ownName, () => {
-      server.off('error', reject)
-      resolve()
-    })
-  })
-  chmodSync(ownName, 0o600)
-  const { ino } = lstatSync(ownName)
-  renameSync(ownName, opts.path)
-  logEvent('git.credential_socket', { result: 'listening', path: opts.path })
-
-  return {
+  const socket = await startLineSocket({
     path: opts.path,
-    close: () => new Promise<void>(resolve => {
-      isClosed = true
-      // Bun does not always call close's callback once the last connection is gone; do not wait for it long.
-      const timer = setTimeout(resolve, 200)
-      server.close(() => { clearTimeout(timer); resolve() })
-      try {
-        // the address may be another socket's by now
-        if (lstatSync(opts.path).ino === ino) unlinkSync(opts.path)
-      } catch { /* already gone */ }
-    }),
-  }
-}
-
-/** How many this process has opened: no two of them have the same name of their own. */
-let sockets = 0
-
-/** Whether a socket is there, such as the one of a runner that was killed; anything else at that path is not touched. */
-function isSocketThere(path: string): boolean {
-  let stat
-  try {
-    stat = lstatSync(path)
-  } catch {
-    return false
-  }
-  if (!stat.isSocket()) throw new Error(`NEXGILE_GIT_CREDENTIAL_SOCKET: ${path} exists and is not a socket`)
-  return true
+    name: 'NEXGILE_GIT_CREDENTIAL_SOCKET',
+    maxBytes: opts.maxRequestBytes ?? MAX_REQUEST_BYTES,
+    readMs: opts.readTimeoutMs ?? READ_TIMEOUT_MS,
+    maxConnections: opts.maxConnections ?? MAX_CONNECTIONS,
+    answer,
+    refused: reason => log({ op: 'unknown', result: 'bad_request', reason }),
+  })
+  logEvent('git.credential_socket', { result: 'listening', path: opts.path })
+  return socket
 }

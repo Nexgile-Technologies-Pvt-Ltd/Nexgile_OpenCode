@@ -102,6 +102,14 @@ export interface Found {
   signIn: ConsentSignIn
 }
 
+/** Null: nobody agrees on this connection. */
+function foundOn(row: ConnectionRow | null, signInOf: Holder['signInOf']): Found | null {
+  const signIn = row && signInOf(row.settings)
+  return row && signIn && { row, signIn }
+}
+
+type KeptAccess = Pick<AccessRow, 'state' | 'sealed'>
+
 /** Whose access it is, and where it lies. */
 export interface Holder {
   connection: string
@@ -112,7 +120,7 @@ export interface Holder {
   signInOf(settings: ConnectionRow['settings']): ConsentSignIn | null
   /** Nobody can agree to anything on this connection. */
   noSuch: string
-  read(tx: AreaTx, options: { hold: boolean }): Promise<Pick<AccessRow, 'state' | 'sealed'> | null>
+  read(tx: AreaTx, options: { hold: boolean }): Promise<KeptAccess | null>
   /** Only of one that is ready. False: it is not. */
   change(tx: AreaTx, change: { sealed: NonNullable<AccessRow['sealed']> } | { end: 'over' | 'taken_back' }, at: Date): Promise<boolean>
   /** Whether this still is all that the settings need. Without it, too few rights are no reason to stop: the system says no itself. */
@@ -133,17 +141,17 @@ export class Consents {
   }
 
   async find(tx: AreaTx, { connection, signInOf }: Pick<Holder, 'connection' | 'signInOf'>): Promise<Found | null> {
-    const row = await getConnection(tx, connection)
-    const signIn = row && signInOf(row.settings)
-    return row && signIn && { row, signIn }
+    return foundOn(await getConnection(tx, connection), signInOf)
   }
 
   /** Where the browser goes, so that somebody agrees. The challenge is of PKCE (S256). */
-  urlOf({ signIn: { authorize_url, client_id, scope: own, audience, resource, extra, knowsNoPkce, elsewhere } }: Found, { state, challenge }: { state: string; challenge: string }): string {
+  urlOf({ signIn: { authorize_url, client_id, scope: own, audience, resource, extra, knowsNoPkce, optional, elsewhere } }: Found, { state, challenge }: { state: string; challenge: string }): string {
     const url = new URL(authorize_url)
+    // an account without the plan for one of these signs in all the same, and the service leaves it out
+    const always = optional ? wordsOf(own).filter((word) => !optional.rights.includes(word)).join(' ') : own
     // the page takes the rights of several interfaces at once, and the token is for one of them
-    const scope = elsewhere ? [own, ...Object.values(elsewhere.asked)].filter(Boolean).join(' ') : own
-    const asks = { ...extra, response_type: 'code', client_id, redirect_uri: this.deps.redirectUri, scope, ...(audience !== undefined && { audience }), resource, state, ...(!knowsNoPkce && { code_challenge: challenge, code_challenge_method: 'S256' }) }
+    const scope = elsewhere ? [always, ...Object.values(elsewhere.asked)].filter(Boolean).join(' ') : always
+    const asks = { ...extra, ...(optional && { [optional.as]: optional.rights.join(' ') }), response_type: 'code', client_id, redirect_uri: this.deps.redirectUri, scope, ...(audience !== undefined && { audience }), resource, state, ...(!knowsNoPkce && { code_challenge: challenge, code_challenge_method: 'S256' }) }
     for (const [name, value] of Object.entries(asks)) if (value !== undefined) url.searchParams.set(name, value)
     return url.href
   }
@@ -214,9 +222,15 @@ export class Consents {
   }
 
   /** How it stands and what it may do, without a question to the service. */
-  async stateOf(tx: AreaTx, holder: Holder): Promise<{ state: AccessState; scope: string | null }> {
+  async stateIn(tx: AreaTx, holder: Holder): Promise<{ state: AccessState; scope: string | null }> {
+    const row = await getConnection(tx, holder.connection)
+    return this.stateOf(tx, holder, row, row && (await holder.read(tx, { hold: false })))
+  }
+
+  /** The same for a connection and an access that this transaction has read: a list asks for all of them at once, and not for each. */
+  stateOf(tx: AreaTx, holder: Holder, row: ConnectionRow | null, access: KeptAccess | null): { state: AccessState; scope: string | null } {
     try {
-      const { scope = null } = await this.keptIn(tx, holder)
+      const { scope = null } = this.keptOn(tx, holder, foundOn(row, holder.signInOf), access)
       return { state: 'ready', scope }
     } catch (error) {
       if (error instanceof NoAccess) return { state: error.state, scope: null }
@@ -229,8 +243,11 @@ export class Consents {
   /** What is kept, or the reason why there is nothing to use. */
   private async keptIn(tx: AreaTx, holder: Holder, { hold = false } = {}): Promise<Kept & { found: Found }> {
     const found = await this.find(tx, holder)
+    return this.keptOn(tx, holder, found, found && (await holder.read(tx, { hold })))
+  }
+
+  private keptOn(tx: AreaTx, holder: Holder, found: Found | null, access: KeptAccess | null): Kept & { found: Found } {
     if (!found) throw new CallFailure('not_sent', 'bad_connection', holder.noSuch)
-    const access = await holder.read(tx, { hold })
     if (!access) throw holder.nothing('none')
     if (access.state !== 'ready' || !access.sealed) throw holder.nothing(access.state === 'taken_back' ? 'taken_back' : 'over')
     try {

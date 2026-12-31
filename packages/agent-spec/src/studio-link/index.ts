@@ -490,6 +490,8 @@ export const StudioLinkRelease = z.object({
   signedAt: Moment.optional(),
   /** Only when it was released for tests alone, without a second person: an area for the real work takes no such release, so nobody is offered it there. */
   forTests: z.literal(true).optional(),
+  /** Only when it is for some areas: those of this Runtime among them. Nobody is offered it in another one. Empty: none of this Runtime, which hears of it because it was taken back. */
+  areas: z.array(AreaId).max(L.areas).optional(),
 })
 export type StudioLinkRelease = z.infer<typeof StudioLinkRelease>
 /** A key with which the organisation signs its releases (FIN-6). The Runtime counts its id itself, and nothing here makes it trusted: two people there do. */

@@ -367,6 +367,8 @@ Some partners want proof that a message comes from you: a number out of the text
     signature: hash(${steps.supplier-list.output.table}, "partner")
 ```
 
+For a signature with a key pair, a file, or a key that an administrator gives on a page and renews, take the step [Protect](protect.md) instead.
+
 The package has only the name. The key itself stands in the settings of the area, in one of the [places for secrets](secrets.md#where-a-secret-can-lie):
 
 ```yaml

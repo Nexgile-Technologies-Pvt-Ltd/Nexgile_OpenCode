@@ -286,7 +286,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
         return insteadOf?.(areaId, connection, own) ?? own
       }
       if (row?.kind === 'app') {
-        const own: ToolConnector = { ...app, asksFirst: (call) => (asksNobodyIn(row.settings, call.operation) ? [] : app.asksFirst!(call)) }
+        const own: ToolConnector = { ...app, asksFirst: (call) => app.asksFirst!(call).filter((one) => one === 'for_good' || !asksNobodyIn(row.settings, call.operation)) }
         return insteadOf?.(areaId, connection, own) ?? own
       }
       const connector = row && byKind.get(row.kind)

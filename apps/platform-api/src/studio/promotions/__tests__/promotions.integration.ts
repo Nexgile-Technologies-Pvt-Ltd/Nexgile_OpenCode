@@ -8,7 +8,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { StudioComparison, StudioPromotion, StudioPromotionFiles, StudioReleasePage } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import type { ExportPartContext } from '../../../privacy/index.ts'
 import { accessWorld, FILE, type AccessWorld } from '../../access/__tests__/access-world.ts'
+import { forgetWriter, studioPersonalPart } from '../../privacy.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import { decide, promotionsWorld, refused } from './promotions-world.ts'
 
@@ -184,8 +186,8 @@ describe('a protected branch', () => {
     expect(asked).toMatchObject({ state: 'asked', ended: null, target: { before: null, version: null } })
     expect(await p.newest(main)).toBe(1)
     expect(refused(await p.ask(form, main), 409, 'conflict')).toMatchObject({ reason: 'waits_already', promotion: asked.id })
-    expect((await p.get(main, asked.id)).may).toEqual({ answer: false, renew: true, withdraw: true, undo: false, merge: false })
-    expect((await p.get(main, asked.id, adam)).may).toMatchObject({ answer: true })
+    expect((await p.get(main, asked.id)).may).toEqual({ answer: false, yes: false, renew: true, withdraw: true, undo: false, merge: false })
+    expect((await p.get(main, asked.id, adam)).may).toMatchObject({ answer: true, yes: true })
     refused(await p.step(main, asked.id, 'answer', mia, { said: 'yes', target: 1 }), 403, 'forbidden')
     const no = StudioPromotion.parse((await p.step(main, asked.id, 'answer', adam, { said: 'no', note: 'The title is not right yet' })).body)
     expect(no).toMatchObject({ state: 'asked', answers: [{ by: { id: adam.userId }, said: 'no', note: 'The title is not right yet' }] })
@@ -222,6 +224,51 @@ describe('a protected branch', () => {
     expect((await p.files(main))[AGENT({}).path]).toBe(AGENT({ title: 'Form', model: 'main' }).content)
     // Mia decided whose words stand there, so she is one of those who wrote it
     expect(StudioReleasePage.parse(await s.ok(adam, 'GET', `/projects/${main}/release`)).editors.people.map(({ person }) => person.id).sort()).toEqual([eddie.userId, mia.userId, olivia.userId].sort())
+  })
+
+  test('whoever has to say yes sees what was decided, and a newer version asks again only about what is new', async () => {
+    const { main, form } = await start('Seen')
+    await p.protect(main, main, olivia)
+    await p.save(main, [AGENT({ title: 'Main', model: 'main' })], olivia)
+    await p.save(form, [AGENT({ title: 'Form', model: 'main' })])
+    const { conflicts } = await p.look(form, main)
+    const asked = await p.bring(form, main, eddie, { decisions: decide(conflicts, 'mine') })
+    expect(asked).toMatchObject({ state: 'asked', decided: 1 })
+    // by itself the place is open; with the one that waits it is decided, and says whose words stand there
+    expect(await p.look(form, main, adam)).toMatchObject({ open: 1, decided: 0, chosen: [], waits: asked.id })
+    const seen = await p.look(form, main, adam, { waiting: asked.id })
+    expect(seen).toMatchObject({ open: 0, decided: 1, chosen: decide(conflicts, 'mine') })
+    expect(seen.needs.yes).toMatchObject({ because: ['protected'] })
+    const words = async (body: Record<string, unknown>) => (await s.ok(adam, 'POST', `/projects/${form}/promotions/files`, { into: main, paths: [AGENT({}).path], ...body })).after[0].content
+    expect([await words({ waiting: asked.id }), await words({})]).toEqual([AGENT({ title: 'Form', model: 'main' }).content, AGENT({ title: 'Main', model: 'main' }).content])
+    // what this person says now goes before what was decided
+    expect(await words({ waiting: asked.id, decisions: decide(conflicts, 'theirs') })).toBe(AGENT({ title: 'Main', model: 'main' }).content)
+    const changed = async (body: Record<string, unknown>) => StudioComparison.parse(await s.ok(adam, 'POST', `/projects/${form}/promotions/compare`, { into: main, ...body })).unreadable.map(({ file }) => file)
+    expect([await changed({ waiting: asked.id }), await changed({})]).toEqual([[AGENT({}).path], []])
+
+    // Eddie changes something else: the place stays decided, and nobody is asked about it twice
+    await p.save(form, [doc('new', 'New.\n')])
+    expect(StudioPromotion.parse((await p.step(main, asked.id, 'renew', eddie, { version: 3, target: 2 })).body)).toMatchObject({ state: 'asked', decided: 1, source: { version: 3 } })
+    // he changes this place: what was decided was about other words
+    await p.save(form, [AGENT({ title: 'Better', model: 'main' })])
+    const open = refused(await p.step(main, asked.id, 'renew', eddie, { version: 4, target: 2 }), 409, 'conflict')
+    expect(open).toMatchObject({ reason: 'both_changed', open: 1 })
+    expect(StudioPromotion.parse((await p.step(main, asked.id, 'renew', eddie, { version: 4, target: 2, decisions: decide(open.conflicts, 'mine') })).body)).toMatchObject({ decided: 1, source: { version: 4 } })
+    const done = StudioPromotion.parse((await p.step(main, asked.id, 'answer', adam, { said: 'yes', target: 2 })).body)
+    expect([done.state, (await p.files(main))[AGENT({}).path]]).toEqual(['done', AGENT({ title: 'Better', model: 'main' }).content])
+  })
+
+  test('one that waits somewhere else says nothing about these two branches', async () => {
+    const { main, form } = await start('Elsewhere')
+    const other = await start('Elsewhere too')
+    for (const [to, from] of [[main, form], [other.main, other.form]] as const) {
+      await p.protect(to, to, olivia)
+      await p.save(from, [AGENT({ title: 'X', model: 'main' })])
+    }
+    const [asked, elsewhere] = [await p.bring(form, main), await p.bring(other.form, other.main)]
+    refused(await s.call(eddie, 'POST', `/projects/${form}/promotions/look`, { into: main, waiting: elsewhere.id }), 404, 'not_found')
+    refused(await s.call(eddie, 'POST', `/projects/${main}/promotions/look`, { into: form, waiting: asked.id }), 404, 'not_found')
+    refused(await s.call(eddie, 'POST', `/projects/${form}/promotions/look`, { into: main, waiting: 'x' }), 400, 'validation_failed')
   })
 
   test('whoever asked takes it back, once', async () => {
@@ -289,5 +336,45 @@ describe('what went where', () => {
     expect((await p.list(main)).promotions[0]).toMatchObject({ id: done.id, source: { id: null, name: 'new-form' } })
     await p.undo(done)
     expect((await p.files(main))[AGENT({}).path]).toBe(AGENT({ title: 'Clerk', model: 'main' }).content)
+  })
+})
+
+describe('what people did with it', () => {
+  test('is in their own export, without the names of a project that is shut to them now', async () => {
+    const mine = await s.member('nia', 'editor')
+    const { main, form } = await start('Exported')
+    await p.protect(main, main, olivia)
+    await p.save(form, [TABLE(100, 40)])
+    const { id } = await p.bring(form, main, mine, { message: 'A better table' })
+    expect((await p.step(main, id, 'withdraw', mine)).status).toBe(200)
+    const partsOf = async (person: Person) => {
+      const files: Record<string, unknown> = {}
+      await studioPersonalPart({ db: s.w.t.db, userId: person.userId, archive: { addRedactedJson: (name: string, value: unknown) => { files[name] = value } }, count: () => {} } as unknown as ExportPartContext)
+      return files['studio-promotions.json'] as Array<Record<string, unknown>>
+    }
+    const same = { orgId: s.A, projectId: main, id, project: 'Exported', from: 'new-form', into: 'main', at: expect.any(String) }
+    expect(await partsOf(mine)).toEqual([{ ...same, step: 'asked', words: 'A better table' }, { ...same, step: 'taken_back', words: null }])
+    const again = await p.bring(form, main, mine)
+    expect((await p.step(main, again.id, 'answer', olivia, { said: 'yes', note: 'I read it', target: await p.newest(main) })).status).toBe(200)
+    expect((await partsOf(olivia)).filter((one) => one.id === again.id).map(({ step, words }) => [step, words]).sort()).toEqual([['brought_in', null], ['said_yes', 'I read it']])
+    await s.shut(main)
+    expect((await partsOf(mine)).map(({ project, from, into }) => [project, from, into])).toEqual([[null, null, null], [null, null, null], [null, null, null]])
+  })
+
+  test('a person who decided about a place and leaves for good is nobody whom one can name any more, and still counts as somebody else', async () => {
+    const gone = await s.member('gone', 'editor')
+    const { main, form } = await start('Decided')
+    await p.save(form, [TABLE(100, 40)])
+    await p.save(main, [TABLE(100, 30)])
+    const { id } = await p.bringWith(form, main, 'mine', gone)
+    await forgetWriter(s.w.t.db, gone.userId)
+    expect((await s.w.t.admin`select to_jsonb(deciders) as deciders from studio_promotions where id = ${id}`)[0]).toEqual({ deciders: [null] })
+    expect((await p.list(main)).promotions[0]).toMatchObject({ id, decided: 1 })
+    const { editors } = StudioReleasePage.parse(await s.ok(adam, 'GET', `/projects/${main}/release`))
+    expect([editors.people.map(({ person }) => person.id), editors.unknown]).toEqual([expect.arrayContaining([eddie.userId, gone.userId]), [3]])
+    // and another branch that gets it says so too
+    const old = await p.branch(main, 'old', eddie, { version: 1 })
+    await p.bring(main, old)
+    expect((await s.w.t.admin`select to_jsonb(written_by) as writers from studio_versions where project_id = ${old} and version = 2`)[0].writers).toEqual(expect.arrayContaining([null, eddie.userId]))
   })
 })

@@ -582,6 +582,51 @@ describe('the list', () => {
       await ok(w.call(P.mia, 'POST', `/api/v1/orgs/${A}/agent-chats/${chat}/messages/${answer}/apply`, { proposalId: `p${2 - left}` }))
       expect(await mine()).toEqual(left > 0 ? [[over, 'pages', 'read', left]] : [])
     }
+    // all of hers are in the project: what stands open in them is next, which is a comment that says what is wrong and nothing else
+    const [{ id: made }] = (await w.t.admin`select document_id as id from recovery_documents where run_id = ${over} and document_id is not null limit 1`) as [{ id: string }]
+    const thread = async (kind: string | null) => {
+      const row = Bun.randomUUIDv7()
+      await w.t.admin`insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, kind, created_by, updated_at) values (${row}, ${A}, ${p}, ${made}, '{}'::jsonb, ${kind}, ${P.mia.userId}, ${new Date(w.clock.now)})`
+      return row
+    }
+    await thread(null)
+    expect(await mine()).toEqual([])
+    const flags = [await thread('missing'), await thread('contradicts')]
+    expect(await mine()).toEqual([[over, 'decisions', 'decide', 2]])
+    expect(await mine(P.owner)).toEqual([])
+    await w.t.admin`update spec_comment_threads set status = 'resolved', resolved_at = now(), resolved_by = ${P.mia.userId} where id = ${flags[0]!}`
+    expect(await mine()).toEqual([[over, 'decisions', 'decide', 1]])
+    // a page that somebody deleted leaves nothing to decide
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${made}`
+    expect(await mine()).toEqual([])
+    await w.t.admin`update spec_documents set deleted_at = null where id = ${made}`
+    await w.t.admin`update spec_comment_threads set status = 'resolved', resolved_at = now(), resolved_by = ${P.mia.userId} where id = ${flags[1]!}`
+    expect(await mine()).toEqual([])
+    // an open point that two of its pages rest on is one thing to decide, until it is decided
+    const point = Bun.randomUUIDv7()
+    await w.t.admin`insert into open_points (id, org_id, project_id, number, kind, state, title, source, created_by) values (${point}, ${A}, ${p}, 1, 'contradiction', 'open', 'Two days or three', 'person', ${P.mia.userId})`
+    const pagesOf = (await w.t.admin`select document_id as id from recovery_documents where run_id = ${over} and document_id is not null`) as { id: string }[]
+    expect(pagesOf).toHaveLength(2)
+    for (const { id } of pagesOf) {
+      await w.t.admin`insert into requirement_sources (id, org_id, project_id, document_id, anchor, kind, ref_id, source, created_by, activated_at)
+        values (${Bun.randomUUIDv7()}, ${A}, ${p}, ${id}, 'REQ-1', 'open_point', ${point}, 'person', ${P.mia.userId}, now())`
+    }
+    expect(await mine()).toEqual([[over, 'decisions', 'decide', 1]])
+    await w.t.admin`update open_points set state = 'decided', decision = 'Three', decided_at = now(), decided_by = ${P.mia.userId} where id = ${point}`
+    expect(await mine()).toEqual([])
+    // no flag is open, and the report still has what the documents contradict each other about in a feature: the home says so until somebody decided it there
+    await w.t.admin`update recovery_runs set tree_version = 1, started_at = created_at where id = ${over}`
+    expect(await mine()).toEqual([])
+    const differences = [{ kind: 'contradicts', short: 'two days or three', text: 'brief.md says two days, minutes.md says three' }]
+    await w.t.admin`insert into recovery_features (id, org_id, project_id, run_id, position, code, name, sentence, differences, document_id, approved_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${p}, ${over}, 1, 'ROO', 'Room 1', 'A room is booked.', (${{ differences }}::jsonb) -> 'differences', ${made}, now())`
+    expect(await mine()).toEqual([[over, 'decisions', 'decide', 1]])
+    expect(await mine(P.owner)).toEqual([])
+    const { lines } = await ok(w.call(P.mia, 'GET', at(p, `/recovery-runs/${over}/report`)))
+    const asks = lines.filter((line: { state: string }) => line.state === 'open')
+    expect(asks).toHaveLength(1)
+    await ok(w.call(P.mia, 'POST', at(p, `/recovery-runs/${over}/report/decisions`), { line: asks[0].id, seen: asks[0].seen, choice: 'other', text: 'Three days', why: 'The minutes are newer' }))
+    expect(await mine()).toEqual([])
 
     // not today, forgotten after five weeks, of a colleague
     const again = await aLongRun(w.t.admin, o, { state: 'done', pages: 1 })

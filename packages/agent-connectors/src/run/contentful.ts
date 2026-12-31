@@ -436,6 +436,12 @@ async function put(asks: Asks, method: 'PUT' | 'DELETE', path: string, { place, 
   return status === 409 ? null : ((value ?? null) as unknown as Thing)
 }
 const faster = (word: string) => new ChangedThere(`Somebody was faster and has changed this ${word}. Nothing was written. Read it again.`)
+/** Contentful has a newer version than the one that was read a moment ago: the try before this one has come through after all, or somebody else was faster. */
+async function oursThere(parts: Pick<FunctionParts, 'known'> & Asks, place: Place, what: What, id: string, isOurs: (there: Thing) => boolean | Promise<boolean>): Promise<Thing> {
+  const there = parts.known === null ? null : await thingBy(parts, place, what, id)
+  if (there && (await isOurs(there))) return there
+  throw faster(WHERE[what].word)
+}
 const madeFrom = (place: Place, what: What, { sys }: Thing): JsonObject => ({ [WHERE[what].word]: sys.id, version: versionIn(place, sys), state: stateOf(sys), ...statesOf(sys), link: pageOf(place, what, sys.id) })
 
 const makeEntry: AppFunction = async (parts) => {
@@ -448,7 +454,7 @@ const makeEntry: AppFunction = async (parts) => {
   }
   const kind = await kindIn(parts, place, String(input.kind))
   const languages = await languagesOf(parts, place)
-  const fields = changed({}, changesIn(input, kind, languages, place).filter(({ value }) => value !== null))
+  const fields = changed({}, changesIn(input, kind, languages, place))
   await writeDown({ entry: id, environment: place.environment })
   const { status, value } = await parts.ask({ method: 'PUT', path: `${BASE}/entries/{id}`, headers: { 'X-Contentful-Content-Type': '${input.kind}' }, body: { fields: '${input.fields}' } }, valuesOf(place, { id, kind: kind.sys.id, fields: fields as unknown as Json }), { takes: [409], only: ['VersionMismatch'] })
   // the try before this one has come through after all
@@ -493,10 +499,7 @@ const changeEntry: AppFunction = async (parts) => {
   await writeDown({ entry: entry.sys.id, version: entry.sys.version, wrote })
   const { sys, fields = {}, ...rest } = entry
   const now = await put(parts, 'PUT', 'entries/{id}', { place, id: sys.id, version: sys.version, body: { ...rest, fields: changed(fields, changes) } as unknown as Json })
-  if (now) return changedFrom(place, now, wrote)
-  const there = known === null ? null : await thingBy(parts, place, 'Entry', sys.id)
-  if (there && (await hasOurs(there, wrote))) return changedFrom(place, there, wrote)
-  throw faster('entry')
+  return changedFrom(place, now ?? (await oursThere(parts, place, 'Entry', sys.id, (there) => hasOurs(there, wrote))), wrote)
 }
 const changedFrom = (place: Place, entry: Thing, wrote: Json | undefined): JsonObject => ({ ...madeFrom(place, 'Entry', entry), changed: ((wrote ?? []) as Array<{ field: string; language: string }>).map(({ field, language }) => ({ field, language })) })
 const changedEntry: AppFunction = async (parts) => {
@@ -591,10 +594,7 @@ const publish = (what: What): AppFunction => async (parts) => {
   canBePublished(its, what)
   await writeDown({ [word]: thing.sys.id, version: thing.sys.version })
   const now = await put(parts, 'PUT', `${path}/{id}/published`, { place, id: thing.sys.id, version: thing.sys.version, ...(only !== null && { body: { add: { fields: { '*': only } } } }) })
-  if (now) return madeFrom(place, what, now)
-  const there = known === null ? null : await thingBy(parts, place, what, thing.sys.id)
-  if (there && isPublic(there, thing.sys.version, only)) return madeFrom(place, what, there)
-  throw faster(word)
+  return madeFrom(place, what, now ?? (await oursThere(parts, place, what, thing.sys.id, (there) => isPublic(there, thing.sys.version, only))))
 }
 const published = (what: What): AppFunction => async (parts) => {
   const { known } = parts
@@ -633,8 +633,7 @@ const takeBack = (what: What): AppFunction => async (parts) => {
   canBeTakenBack(its, what)
   await parts.writeDown({ [word]: thing.sys.id })
   const now = await put(parts, only === null ? 'DELETE' : 'PUT', `${path}/{id}/published`, { place, id: thing.sys.id, version: thing.sys.version, ...(only !== null && { body: { remove: { fields: { '*': only } } } }) })
-  if (!now) throw faster(word)
-  return madeFrom(place, what, now)
+  return madeFrom(place, what, now ?? (await oursThere(parts, place, what, thing.sys.id, (there) => isTakenBack(there, only))))
 }
 const takenBack = (what: What): AppFunction => async (parts) => {
   const id = parts.known?.[WHERE[what].word]
@@ -658,8 +657,7 @@ const store = (what: What, isIn: boolean): AppFunction => async (parts) => {
   if (isIn && thing.sys.publishedVersion) throw new BadInput(`This ${word} is public. "take-back-${word}" takes it back first.`)
   await parts.writeDown({ [word]: thing.sys.id })
   const now = await put(parts, isIn ? 'PUT' : 'DELETE', `${path}/{id}/archived`, { place, id: thing.sys.id, version: thing.sys.version })
-  if (!now) throw faster(word)
-  return madeFrom(place, what, now)
+  return madeFrom(place, what, now ?? (await oursThere(parts, place, what, thing.sys.id, ({ sys }) => Boolean(sys.archivedVersion) === isIn)))
 }
 const stored = (what: What, isIn: boolean): AppFunction => async (parts) => {
   const id = parts.known?.[WHERE[what].word]

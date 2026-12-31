@@ -347,7 +347,8 @@ The order is always the same, for everybody and for the agent:
    [requirement says something else](work-items.md#when-a-requirement-changes) than when the work began. The bug waits for the person who has it. One that nobody has waits for the Owner and the Admins of
    the project, and for the person who decided.
 4. **Something of yours is not finished**: a [run that writes the whole product](recovery-runs.md) which you started: its tree waits for your
-   approval, it is paused and goes on only when you say so, or it is over and pages of it are not in the project yet (for five weeks); after it a chat in which the agent asked you something and goes on once you answered, for five
+   approval, it is paused and goes on only when you say so, it is over and pages of it are not in the project yet, or they are and flags on them are still open: **Decide** leads
+   to its [report](recovery-runs.md#the-report), which says what to decide first (for five weeks); after it a chat in which the agent asked you something and goes on once you answered, for five
    weeks and unless you archive it; then a page that you look after ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria
    without a test, a source that changed, a design that is out of date, work that was begun with other words, a page that is ready for approval; in this order. After
    them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It
@@ -366,7 +367,7 @@ then the code against a document and the other code that is wrong; they come bef
 
 | The button says | It leads to |
 | --- | --- |
-| **Decide** | the tree of the whole product that waits for your approval, the difference, the open point, the address that people cannot send feedback from, the call of the automation in its run, or the texts that wait for your word |
+| **Decide** | the tree of the whole product that waits for your approval, the report of the run with what it left open, the difference, the open point, the address that people cannot send feedback from, the call of the automation in its run, or the texts that wait for your word |
 | **Answer** | the comment in its document, your questions, the rules that you were asked about, the sample of rules that you are to grade, the questions of the agent in its chat, or an open point on which you may only comment |
 | **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
@@ -430,6 +431,9 @@ list: its empty pages say what to do first.
 A new project's home shows **Plan the whole product with the agent** with the button **Start planning** (GRN-1.3). The agent then walks
 the team from what the project already knows to the first work items, one step at a time
 ([the Get started skill](skills.md#get-started)):
+
+With `specs.full_depth` the button stays while such a plan is under way, until the first feature is written, and then reads **Go on with the plan**. The
+same button stands on **Take over** once every page that the agent wrote for the plan is in the project (WLK-1).
 
 1. It reads the project's knowledge notes and the files attached to the question, names each note it read, and asks
    whether this is a new product, an existing one with code, or partly built, partly new. An existing product is

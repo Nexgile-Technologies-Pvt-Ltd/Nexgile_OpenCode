@@ -583,3 +583,11 @@ jobs:
           RUNNER_IMAGE: ${{ env.IMAGE }}
           SYSTEM_SMOKE_DOCKER_ARGS: --security-opt apparmor=nexgile-runner
         run: bun infra/runner/system-smoke.ts
+
+      # MCH-6: PostgreSQL, MySQL and Redis beside a workspace: three projects, two threads, the kills, other versions, a full disk.
+      - name: Databases smoke
+        if: matrix.arch == 'amd64'
+        env:
+          RUNNER_IMAGE: ${{ env.IMAGE }}
+          DATABASES_SMOKE_DOCKER_ARGS: --security-opt apparmor=nexgile-runner
+        run: bun infra/runner/databases-smoke.ts

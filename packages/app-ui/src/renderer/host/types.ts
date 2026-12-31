@@ -225,11 +225,23 @@ export interface HostTaskRun {
  * What starts a scheduled task from outside (AUT-1, docs/cloud/start-a-task.md): the platform's part of a task's page. The page gives
  * each part its place and opens a run; what stands in the parts is the host's.
  */
+/** AUT-2: a start that is a setting of the task itself: its times, or an event of GitHub. */
+export interface HostOwnStart {
+  type: 'schedule' | 'once' | 'github_event'
+  /** What it is, in words: "Every Monday at 08:00", "Europe/Berlin". */
+  details: readonly string[]
+}
+
 export interface HostTaskStarts {
   /** A React hook: whether the person has it here now. Without it the page is as it always was. */
   useOn(): boolean
-  /** A React hook: how many messages of a task the platform skipped by itself while a limit held it back (AUT-5), how many wait there, and whether it has an address; null while that is not known. */
-  useOutside(taskId: string): { skipped: number; waiting: number; hasAddress: boolean } | null
+  /** A React hook: how many messages of a task the platform skipped by itself while a limit held it back (AUT-5), how many wait there, and whether anything out there can start it; null while that is not known. */
+  useOutside(taskId: string): { skipped: number; waiting: number; canStart: boolean } | null
+  /**
+   * **When …**: everything that starts the task in one list, with a search for another one (AUT-2). `own`: the task's own settings, which the page changes:
+   * `onOwn` opens their form, null for who may not. `hasGitHub`: whether the task can be started by an event of GitHub, which needs a project with a folder.
+   */
+  When: ComponentType<{ taskId: string; own: readonly HostOwnStart[]; onOwn: ((type: HostOwnStart['type']) => void) | null; hasGitHub: boolean }>
   /** Below **When**: the address that starts the task. */
   Address: ComponentType<{ taskId: string }>
   /** Beside it: what came in, and what became of it. */
@@ -336,6 +348,17 @@ export interface HostRules {
   List: ComponentType
 }
 
+/**
+ * CLI-8: the list of all chats and threads of the person, where the host has a page for it (docs/cloud/all-work.md). It asks the platform, which
+ * knows them without opening a workspace. Not set on desktop, which joins those of the computer with them and has the page itself.
+ */
+export interface HostAllWork {
+  /** How many wait for the person; null: there is no such list here. */
+  useWaiting(): number | null
+  /** `goesToNext`: to the next one that waits. */
+  open(goesToNext: boolean): void
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -415,6 +438,8 @@ export interface AppHost {
   databases?: HostDatabases
   /** CTL-6: the rules that hold here, on the page Permissions. Not set on desktop, whose workspaces have no organisation. */
   rules?: HostRules
+  /** CLI-8: the list of all work. Not set on desktop, which has its own. */
+  allWork?: HostAllWork
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

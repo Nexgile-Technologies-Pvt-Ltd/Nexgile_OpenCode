@@ -27,7 +27,7 @@ describe('what a program finds', () => {
     const { then, text, found, gaps } = await check(`Mail anna@example.com with ${KEY}, and anna@example.com again`, [KEYS, EMAIL])
     expect(then).toBe('hide')
     expect(text).toMatch(/^Mail (\[email 1 [a-z]{5}\]) with \[key 1 [a-z]{5}\], and \1 again$/)
-    expect(found).toEqual([{ rule: 'email', name: 'Email', kind: 'email', did: 'hide', count: 2 }, { rule: 'keys', name: 'Keys', kind: 'secret', did: 'hide', count: 1 }])
+    expect(found).toEqual([{ rule: 'email', name: 'Email', kind: 'email', did: 'hide', count: 2, keys: ['email:anna@example.com'] }, { rule: 'keys', name: 'Keys', kind: 'secret', did: 'hide', count: 1, keys: [`secret:${KEY}`] }])
     expect(gaps).toEqual([])
   })
 

@@ -194,6 +194,8 @@ With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrot
   somebody decided them (`there` of `GET …/recovery-runs/:runId/pages`).
 - **Nothing is forgotten.** A chat with pages that you did not take over yet is a line under [Waits for you](getting-started.md#waits-for-you) on the project's home, with
   the number of its pages; **Read** opens the list. So is a run that wrote the whole product, for the person who started it.
+- **How it goes on.** Once all of them are in the project the list says so and has the next step in the place of its buttons: **Go on with the plan** for the pages of
+  [a plan](getting-started.md#start-with-the-agent) that is under way, **Open the report** for those of a long run that is over.
 - **All without a flag at once** (BIG-3). **Accept all without a flag, 11 pages** takes over every page of the list that has no flag, without a dialog. "Without a
   flag" means: nothing contradicts the page, no question about it is open, nothing is missing in it, its sources can be opened, and no agent still looks at
   it. The words stand beside the button. Pages go in with parents before what is under them, and you can go on working meanwhile: a bar says how many are

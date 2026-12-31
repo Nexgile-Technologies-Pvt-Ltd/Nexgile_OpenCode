@@ -55,6 +55,8 @@ test.skipIf(!uv).each([
   ['credit', 'tests/packages/credit.py'],
   // documents that a workflow puts into a knowledge base, and takes out again
   ['closed-tickets', 'tests/packages/closed_tickets.py'],
+  // files and values that are encrypted, opened and signed, with keys of the area
+  ['salaries', 'tests/packages/salaries.py'],
   // a flow and an agent that another package may use, and the package that uses them
   ['credit-check', 'tests/packages/credit_check.py'],
   ['new-offer', 'tests/packages/new_offer.py'],

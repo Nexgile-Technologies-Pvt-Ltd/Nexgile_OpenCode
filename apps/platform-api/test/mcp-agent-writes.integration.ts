@@ -414,6 +414,24 @@ describe('what a turn writes', () => {
     })
   })
 
+  test('WLK-1: a passage with a link is found as read_spec_document shows it, and the link of its new words is one too', async () => {
+    const design = f.documents.find((d) => d.kind === 'design')!.id
+    const line = 'The caretaker gives each PIN in [Sign in with a PIN](https://x.test/sign-in) at the door.'
+    await applyServerChange(A, design, { kind: 'api', actorUserId: f.people.owner.userId, ref: 'wlk-1-test' }, ({ doc: live, adapter, kind }) => adapter.applyMarkdown(live, `# Design\n\n## Overview\n\n${line}\n`, kind, 'wlk-1-test'))
+    await withTurn(await turnOf(f.people.editor), async (c) => {
+      const comment = await call(c, 'comment_on_document', { document: design, quote: { exact: line }, body: 'At which door?' })
+      expect(comment.isError ? comment.structuredContent : null).toBeNull()
+      const made = await call(c, 'suggest_spec_change', suggestArgs(design, { quote: { exact: line }, text: line.replace('at the door', 'by letter') }))
+      expect(made.isError ? made.structuredContent : null).toBeNull()
+      const [sg] = (await w.t.admin`select before_text as before, after_text as after from spec_suggestions where id = ${made.structuredContent.suggestion.id}`) as Array<{ before: string; after: string }>
+      expect(sg).toEqual({ before: 'The caretaker gives each PIN in Sign in with a PIN at the door.', after: 'The caretaker gives each PIN in Sign in with a PIN by letter.' })
+      // taken by a person, the address is still there
+      await decideSuggestion(suggestionsEnv(w.deps), { userId: f.people.owner.userId, source: 'person' }, A, made.structuredContent.suggestion.id, 'accept')
+      const [doc] = (await w.t.admin`select markdown from spec_documents where id = ${design}`) as Array<{ markdown: string }>
+      expect(doc!.markdown).toContain(line.replace('at the door', 'by letter'))
+    })
+  })
+
   test('SYNC-2.1: a list item\'s sentence quoted across its line break, indentation and all, is found; joined with a space it is not', async () => {
     const designId = f.documents.find((d) => d.kind === 'design')!.id
     const design = '# Design\n\n## Components\n\n- **Invitations API.** `POST /invitations` with an email address stores an invitation and\n  queues its email (meets 1.1).\n- **Reminder sender.** Sends the one reminder.\n'

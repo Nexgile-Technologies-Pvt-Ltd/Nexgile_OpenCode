@@ -46,6 +46,8 @@ export const FLAG_KEYS = [
   'cloud.git_relay',
   // PRQ-6: commits and pull requests in the person's name
   'cloud.person_commits',
+  // PRQ-7: commits that a Git server calls verified
+  'cloud.signed_commits',
   'cloud.own_machines',
   // MCH-10: the size with a graphics card in our own cloud
   'cloud.gpu_size',
@@ -305,8 +307,10 @@ export const FLAG_KEYS = [
   'cloud.desktop_workspaces',
   // DOR-1: threads of Cowork that are started from outside the app
   'cloud.start_outside',
+  'cloud.comment_commands',
   // MCH-7: a workspace's screen for programs that are no web page
   'cloud.desktop_screen',
+  'cloud.side_services',
   // STU-1: the Studio area and every route of it, off until the owner opens it
   'studio.enabled',
   'studio.given_projects',

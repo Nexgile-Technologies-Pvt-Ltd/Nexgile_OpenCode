@@ -8,7 +8,7 @@ import type { Json } from '../contracts/json.ts'
 import { tableOf, withTable } from './follows.ts'
 import { joinHarm, looserHarm, writeHarmPolicy } from './harm/rules.ts'
 import type { OwnRule } from './own-rules.ts'
-import type { ContentPolicy, Topic } from './policy.ts'
+import type { ContentPolicy, KindForPeople, Topic } from './policy.ts'
 import { READABLE_KINDS } from './readable.ts'
 
 /** Each list goes from what lets the most through to what lets the least. */
@@ -27,8 +27,8 @@ const mayStay = (policy: ContentPolicy) => {
   const isOpen = !doesMore(policy, READABLE_KINDS, 'let_through')
   return (entry: string): boolean => isOpen || policy.readable.includes(entry)
 }
-/** Where nothing of a kind is hidden, whoever decides reads its true values anyway. */
-const maySee = (policy: ContentPolicy) => (kind: ContentShape): boolean => policy.shownToPeople.includes(kind) || !doesMore(policy, [kind], 'note')
+/** Where nothing of a kind is hidden, whoever decides reads its true values anyway. What a step has decrypted is always hidden, so there each side has to say it. */
+const maySee = (policy: ContentPolicy) => (kind: KindForPeople): boolean => policy.shownToPeople.includes(kind) || (kind !== 'opened' && !doesMore(policy, [kind], 'note'))
 
 type HidesAs = Parameters<typeof joinHiddenAs>[0]
 
@@ -84,7 +84,7 @@ export function joinEqual(one: ContentPolicy, other: ContentPolicy): ContentPoli
   return {
     ...joinPolicies(one, other),
     readable: all(other.readable, readable).filter((entry) => stays.every((may) => may(entry))),
-    shownToPeople: all(other.shownToPeople, one.shownToPeople.filter((kind) => doesMore(one, [kind], 'note'))).filter((kind) => seen.every((may) => may(kind))),
+    shownToPeople: all(other.shownToPeople, one.shownToPeople.filter((kind) => kind === 'opened' || doesMore(one, [kind], 'note'))).filter((kind) => seen.every((may) => may(kind))),
   }
 }
 

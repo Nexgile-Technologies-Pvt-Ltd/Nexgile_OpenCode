@@ -1,24 +1,31 @@
 /** The two forms for what stands about a secret: a new one, with its value or without, and the change of one that is there. */
 import { useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
-import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
+import { type Shown, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { dayOf } from '../../ui/time.ts'
 import { aboutOf, type Draft, draftOf, EMPTY, nameOfDraft } from '../draft.ts'
+import { type KeyDraft, keyProblems, keyToMake, kindsFor, NEW_KEY, USES } from '../keys.ts'
 import { type OneSecret, titleOf } from '../words.ts'
 import { AboutFields } from './AboutFields.tsx'
+import { KeyFields } from './KeyFields.tsx'
 import { Refused } from './Refused.tsx'
 import { useAbout } from './use-about.ts'
 import { VALUE, ValueFields } from './ValueFields.tsx'
 
-export function NewSecret({ area, known, refresh, open }: { area: string; known: Shown<Answer<'secrets.list'>>; refresh(): void; open(name: string): void }) {
+export function NewSecret({ area, known, hasKeys, refresh, open }: { area: string; /** Steps of the area can encrypt and sign. */ hasKeys: boolean; known: Shown<Answer<'secrets.list'>>; refresh(): void; open(name: string): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const [isOpen, setOpen] = useState(false)
   const [given, setGiven] = useState<Readonly<Record<string, string>>>({})
   const about = useAbout(area, EMPTY, { isNew: true, isOpen })
+  const [key, setKey] = useState<KeyDraft>(NEW_KEY)
+  const now = useNow(60_000)
   const made = useRef<Answer<'secrets.make'> | null>(null)
   const { draft } = about
-  const value = draft.place === 'stored' ? (given[VALUE] ?? '') : ''
+  const isStored = draft.place === 'stored'
+  const makes = isStored && draft.use !== '' && key.way === 'make'
+  const value = isStored && !makes ? (given[VALUE] ?? '') : ''
   return (
     <ReasonDialog
       label={t('secrets.new')}
@@ -31,6 +38,7 @@ export function NewSecret({ area, known, refresh, open }: { area: string; known:
         setOpen(true)
         about.begin(EMPTY)
         setGiven({})
+        setKey(NEW_KEY)
         made.current = null
       }}
       onClose={() => {
@@ -38,25 +46,39 @@ export function NewSecret({ area, known, refresh, open }: { area: string; known:
         // nothing of it stays in the memory of the page
         setGiven({})
       }}
-      isReady={() => about.isReady()}
-      send={(reason) => about.sending(async () => void (made.current = await client('secrets.make', { params: { area }, body: { name: nameOfDraft(draft), ...aboutOf(draft), ...(value !== '' && { value }), reason } })))}
+      isReady={() => about.isReady(makes ? keyProblems(t, key, value, { today: about.choices?.today ?? dayOf(now), isNeeded: false }) : undefined)}
+      send={(reason) => about.sending(async () => void (made.current = await client('secrets.make', { params: { area }, body: { name: nameOfDraft(draft), ...aboutOf(draft), ...(value !== '' && { value }), ...(makes && { newKey: keyToMake(key) }), reason } })))}
       failed={(failure) => <Refused failure={failure} />}
       refresh={refresh}
       at={known.at}
       hasArrived={() => known.data?.secrets.some(({ name }) => name === nameOfDraft(draft)) ?? false}
-      said={() => (made.current?.proposal ? t(value === '' ? 'changes.said.waits' : 'secrets.said.waits.value') : t('secrets.said.made'))}
+      said={() => (made.current?.proposal ? t(value === '' && !makes ? 'changes.said.waits' : 'secrets.said.waits.value') : t('secrets.said.made'))}
       onDone={() => {
         refresh()
         if (!made.current?.proposal) open(made.current?.name ?? nameOfDraft(draft))
       }}
     >
-      <AboutFields draft={draft} change={about.change} wrong={about.wrong} choices={about.choices} isNew />
-      {draft.place === 'stored' && <ValueFields label={t('secrets.value')} hint={t('secrets.value.later')} fields={null} given={given} change={(field, text) => setGiven({ [field]: text })} wrong={about.wrong} />}
+      <AboutFields draft={draft} change={about.change} wrong={about.wrong} choices={about.choices} isNew uses={hasKeys ? USES : undefined} />
+      {isStored && draft.use !== '' && (
+        <KeyFields
+          use={draft.use}
+          draft={kindsFor(draft.use).includes(key.kind) ? key : { ...key, kind: 'secret' }}
+          change={(more) => {
+            setKey((last) => ({ ...last, ...(kindsFor(draft.use).includes(last.kind) ? {} : { kind: 'secret' as const }), ...more }))
+            about.change({})
+          }}
+          value={given[VALUE] ?? ''}
+          setValue={(text) => setGiven({ [VALUE]: text })}
+          wrong={about.wrong}
+          mayWait
+        />
+      )}
+      {isStored && draft.use === '' && <ValueFields label={t('secrets.value')} hint={t('secrets.value.later')} fields={null} given={given} change={(field, text) => setGiven({ [field]: text })} wrong={about.wrong} />}
     </ReasonDialog>
   )
 }
 
-export function ChangeSecret({ area, one, at, refresh }: { area: string; one: OneSecret; at: number | null; refresh(): Promise<void> }) {
+export function ChangeSecret({ area, one, hasKeys, at, refresh }: { area: string; hasKeys: boolean; one: OneSecret; at: number | null; refresh(): Promise<void> }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const [isOpen, setOpen] = useState(false)
@@ -93,7 +115,7 @@ export function ChangeSecret({ area, one, at, refresh }: { area: string; one: On
       said={() => t(done.current?.proposal ? 'changes.said.waits' : 'changes.said.changed')}
       onDone={() => void refresh()}
     >
-      <AboutFields draft={about.draft} change={about.change} wrong={about.wrong} choices={about.choices} isNew={false} />
+      <AboutFields draft={about.draft} change={about.change} wrong={about.wrong} choices={about.choices} isNew={false} uses={one.purposes !== null ? USES.filter((use) => use !== '') : hasKeys && one.uses.length === 0 ? USES : undefined} />
     </ReasonDialog>
   )
 }
