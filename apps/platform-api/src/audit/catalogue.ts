@@ -647,8 +647,8 @@ const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_perm
 
 /** ONT-6: an entry of a business map as a file of a package names it. */
 const MapEntryName = z.string().max(80).regex(/^(object|link|number|example|read|rule|action)\/.{1,64}$/)
-/** EVL-4: what settled cases test. */
-const TestedName = z.string().max(80).regex(/^(rule|agent|workflow)\/.{1,64}$/)
+/** What the cases of a set test: one thing of the package (EVL-4), or whole runs of it (EVA-6). */
+const TestedName = z.string().max(80).regex(/^(rule|agent|workflow|runs)\/.{1,64}$/)
 const MapDigest = z.string().max(71).regex(/^sha256:[0-9a-f]{64}$/)
 const SAMPLE_MAP_DIGEST = 'sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'
 /** STU-8: the number of a package. */
@@ -7677,7 +7677,7 @@ export const AUDIT_ACTIONS = {
   'studio.tests.set_created': {
     targetType: 'studio_project',
     details: z.strictObject({ setId: Uuid, tests: TestedName, ownerId: Uuid }),
-    description: 'A person made a set of settled cases for a rule, an agent or a workflow of the project.',
+    description: 'A person made a set of settled cases for a rule, an agent or a workflow of the project, or a set of whole runs out of a saved file.',
     sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', tests: 'rule/refund-limit', ownerId: '01a2273d-97a2-7000-9e62-918f72541c98' },
   },
   'studio.tests.set_changed': {

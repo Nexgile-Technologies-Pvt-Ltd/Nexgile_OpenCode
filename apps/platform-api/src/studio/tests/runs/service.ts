@@ -46,7 +46,10 @@ export async function keepPart(env: Pick<StudioEnv, 'audit' | 'now'>, tx: OrgTx,
 
   const at = new Date(env.now())
   await dropUnfinished(tx, projectId, new Date(at.getTime() - UNFINISHED_DAYS * DAY_MS))
-  let setId = (await findSent(tx, sent.id))?.id
+  // asked again, now that the project is held: the same part can have come twice at the same moment
+  const begun = await findSent(tx, sent.id)
+  if (begun?.isWhole) return null
+  let setId = begun?.id
   const cases = sent.rows.map((row, index) => newCase(row, read[index]!))
   const all = (await countCases(tx, projectId)).reduce((sum, { count }) => sum + count, 0)
   const bytes = (await storedBytes(tx, projectId)) + cases.reduce((sum, { input, said, run }) => sum + Buffer.byteLength(JSON.stringify([input, said, run])), 0)
