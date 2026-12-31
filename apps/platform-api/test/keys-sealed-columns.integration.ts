@@ -73,6 +73,10 @@ test('rotate-org puts every one under the new key, page by page; one that does n
     t.admin`insert into org_ai_connections (id, org_id, slug, name, provider_type, preset_id, key_ciphertext, key_last4)
       values (${m.id}, ${orgId}, ${`model-${i}`}, 'Model', 'anthropic', 'anthropic', ${await seal(orgId, 'org-ai-connection', m.id, m.text)}, 'key0')`
   for (const [i, m] of models.entries()) await addModel(ORG, m, i)
+  // SCN-7: the one row of an organisation
+  await t.admin`
+    insert into public_code_settings (org_id, rules, changed_at, service_address, service_agreed_at, service_key)
+    values (${ORG}, '{}', now(), 'https://compare.example.test', now(), ${await seal(ORG, 'public-code-service', ORG, 'made-up-service-key')})`
   const theirs = { id: Bun.randomUUIDv7(), text: 'their-made-up-key' }
   await addModel(OTHER, theirs, 0)
   // a value of another row: it cannot be opened here
@@ -80,7 +84,7 @@ test('rotate-org puts every one under the new key, page by page; one that does n
   await t.admin`update org_ai_connections set key_ciphertext = (select key_ciphertext from org_ai_connections where id = ${models[0]!.id}) where id = ${bad}`
 
   const done = await rotateOrg(t.db, keys.keyring, ORG, { batchSize: 2 })
-  expect(done).toMatchObject({ toVersion: 2, others: 7, failures: [{ kind: 'value', id: `org_ai_connections.key_ciphertext:${bad}`, reason: 'decrypt_failed' }] })
+  expect(done).toMatchObject({ toVersion: 2, others: 8, failures: [{ kind: 'value', id: `org_ai_connections.key_ciphertext:${bad}`, reason: 'decrypt_failed' }] })
   const versions = async (orgId: string) =>
     ((await t.admin`
       select encode(substring(v from 2 for 4), 'hex') as version, count(*)::int as n from (
@@ -91,11 +95,13 @@ test('rotate-org puts every one under the new key, page by page; one that does n
     const [row] = (await t.admin`select token_enc from org_domains where id = ${d.id}`) as { token_enc: Uint8Array }[]
     expect(await open(ORG, 'sso-domain-token', d.id, row!.token_enc)).toBe(d.text)
   }
+  const [compare] = (await t.admin`select service_key from public_code_settings where org_id = ${ORG}`) as { service_key: Uint8Array }[]
+  expect([await open(ORG, 'public-code-service', ORG, compare!.service_key), compare!.service_key[4]]).toEqual(['made-up-service-key', 2])
   const [audit] = (await t.admin`select details from audit_events where org_id = ${ORG} and action = 'keys.org_rotated'`) as { details: { values_reencrypted: number } }[]
-  expect(audit?.details.values_reencrypted).toBe(7)
+  expect(audit?.details.values_reencrypted).toBe(8)
 
   const checked = await verifyKeys(t.db, keys.keyring, { batchSize: 2 })
-  expect(checked).toMatchObject({ others: 8, failures: [{ kind: 'value', id: `org_ai_connections.key_ciphertext:${bad}`, reason: 'decrypt_failed' }] })
+  expect(checked).toMatchObject({ others: 9, failures: [{ kind: 'value', id: `org_ai_connections.key_ciphertext:${bad}`, reason: 'decrypt_failed' }] })
   await t.admin`delete from org_ai_connections where id = ${bad}`
   expect((await rotateOrg(t.db, keys.keyring, ORG, { batchSize: 2 })).failures).toEqual([])
   expect(await versions(ORG)).toEqual([[3, 7]])
