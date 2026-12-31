@@ -11,7 +11,7 @@ import { hasDocker } from './container.ts'
 import { runMonday } from './monday-run.ts'
 
 const MINUTE = 60_000
-const EACH_ONCE: ReadonlyArray<readonly Trouble[]> = [['program'], ['objects'], ['studio', 'boxes'], ['changeover'], ['index', 'model'], ['stands-still'], ['database', 'model-silent']]
+const EACH_ONCE: ReadonlyArray<readonly Trouble[]> = [['program'], ['objects'], ['studio', 'boxes'], ['clock'], ['disk'], ['disk-full'], ['changeover'], ['index', 'model'], ['stands-still'], ['database', 'model-silent']]
 
 let boxes: Awaited<ReturnType<typeof answeringBoxes>>
 beforeAll(async () => {
@@ -23,10 +23,10 @@ afterAll(() => boxes?.stop())
 it.skipIf(!(await hasDocker()))('nothing is lost or done twice while everything around the Runtime breaks, and each time all is normal again by itself', async () => {
   const result = await runMonday(
     {
-      people: 20, pageEveryMs: 3_000, talks: 3, talkPauseMs: 3_000, ordersPerSecond: 5, files: 1, fileBytes: 20 * 2 ** 20, searchers: 1, sums: 1, reports: 1, judged: 5,
-      ms: MINUTE, quietMs: 8_000, breaks: EACH_ONCE, awayMs: 8_000,
+      people: 20, pageEveryMs: 3_000, talks: 3, talkPauseMs: 3_000, ordersPerSecond: 5, files: 1, fileBytes: 20 * 2 ** 20, searchers: 1, sums: 1, reports: 1, judged: 5, waiting: 60, longTalk: 40, refusalsPerSecond: 20,
+      ms: 85_000, quietMs: 8_000, breaks: EACH_ONCE, awayMs: 8_000, backMs: 15_000,
     },
-    { programs: 2, parts: 20_000, boxes: { address: /http:[^']+/.exec(boxes.settings)![0], key: boxes.env.BOXES_KEY! }, log: (line) => console.log(line) },
+    { programs: 2, parts: 20_000, diskMb: 2_048, boxes: { address: /http:[^']+/.exec(boxes.settings)![0], key: boxes.env.BOXES_KEY! }, log: (line) => console.log(line) },
   )
   // it says what is wrong with its own words
   expect(result.broken.filter(({ normalAfterMs }) => normalAfterMs === null || normalAfterMs > 2 * MINUTE)).toEqual([])
@@ -34,8 +34,17 @@ it.skipIf(!(await hasDocker()))('nothing is lost or done twice while everything 
   expect(result.books.examples).toEqual([])
   expect(wrong(result.books)).toBe(0)
   expect(result.books.right).toBe(result.books.cases)
-  expect(result.missing).toEqual({ orders: 0, doubled: 0, talks: 0, sums: 0, reports: 0, files: 0, judged: 0, open: 0 })
+  expect(result.missing).toEqual({ orders: 0, doubled: 0, talks: 0, sums: 0, reports: 0, files: 0, judged: 0, open: 0, waiting: 0 })
   expect(result.studio.told).toBe(result.studio.there)
   expect(result.recordIsWhole).toBe(true)
+  expect(result.refused).toEqual({ count: expect.any(Number), weaker: 0 })
+  expect(result.refused.count).toBeGreaterThan(1_000)
+  // then back to a copy of 15 seconds before the end
+  const { books, outside, ...restored } = result.restored!
+  expect(books.examples).toEqual([])
+  expect(books.right).toBe(books.cases)
+  expect(outside).toBeGreaterThan(0)
+  expect(restored).toMatchObject({ notListed: 0, bookedTooEarly: 0, repeated: 0, recordIsWhole: true, notes: [] })
+  expect(restored.normalAfterMs!).toBeLessThan(2 * MINUTE)
   for (const [what, count] of Object.entries(result.count)) expect([what, count > 0]).toEqual([what, true])
 }, 15 * MINUTE)

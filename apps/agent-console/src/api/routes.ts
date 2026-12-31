@@ -9553,7 +9553,8 @@ export interface ApiRoutes {
         actions: Array<{
           at: string
           action: string
-          key: string
+          about: Array<string>
+          key: string | null
           runId: string
           isSure: boolean
         }>

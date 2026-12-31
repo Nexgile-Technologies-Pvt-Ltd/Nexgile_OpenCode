@@ -4,6 +4,7 @@
  */
 import { SQL } from 'bun'
 import { randomBytes } from 'node:crypto'
+import { sentKey } from '../ledger/key.ts'
 import { decrypt, encrypt, type RuntimeKeys } from '../record/case-keys.ts'
 import { openSecret, sealSecret } from '../secrets/stored.ts'
 import { allOpenSince, type ObjectStore, readInstallation, type Store, waitsSince } from '../store/index.ts'
@@ -12,7 +13,10 @@ import { SILENT_AFTER_MS } from './installation.ts'
 export interface Done {
   at: string
   action: string
-  key: string
+  /** The key fields of the action, such as the number of an invoice: what a person looks for. */
+  about: string[]
+  /** What the business system got as the key of the call. Null: it takes none. */
+  key: string | null
   runId: string
   /** False: it left, and nobody knows whether it happened. */
   isSure: boolean
@@ -31,7 +35,7 @@ export async function findDoneSince(sql: SQL, after: Date, without: readonly str
   // one that failed did nothing. Of one without an answer nobody knows it
   const found = await sql<Array<Row & { count: number }>>`
     select * from (
-      select area_id as area, coalesce(ended_at, sent_at) as at, action, key, run_id as "runId", state, count(*) over (partition by area_id)::int as count, row_number() over (partition by area_id order by sent_at, id) as n
+      select area_id as area, coalesce(ended_at, sent_at) as at, action, key, key_fields as about, is_repeatable as "keyIsSent", run_id as "runId", state, count(*) over (partition by area_id)::int as count, row_number() over (partition by area_id order by sent_at, id) as n
       from action_attempts where sent_at is not null and state in ('sent', 'done', 'unknown') and coalesce(ended_at, now()) > ${after} and area_id <> all(array(select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb)))) as one
     where n <= ${MOST} order by area, n`
   const areas: DoneSince['areas'] = {}
@@ -44,16 +48,18 @@ interface Row {
   at: Date
   action: string
   key: string
+  about: string[]
+  keyIsSent: boolean
   runId: string
   state: string
 }
-const doneOf = ({ at, action, key, runId, state }: Row): Done => ({ at: at.toISOString(), action, key, runId, isSure: state === 'done' })
+const doneOf = ({ at, action, about, key, keyIsSent, runId, state }: Row): Done => ({ at: at.toISOString(), action, about, key: keyIsSent ? sentKey(key) : null, runId, isSure: state === 'done' })
 
 const AT_ONCE = 5_000
 /** All of it, in the same order: for a list outside of the Runtime. In a transaction. */
 async function eachDoneSince(tx: SQL, after: Date, tell: (area: string, done: Done) => void): Promise<void> {
   await tx.unsafe(`declare done_since no scroll cursor for
-    select area_id as area, coalesce(ended_at, sent_at) as at, action, key, run_id as "runId", state from action_attempts
+    select area_id as area, coalesce(ended_at, sent_at) as at, action, key, key_fields as about, is_repeatable as "keyIsSent", run_id as "runId", state from action_attempts
     where sent_at is not null and state in ('sent', 'done', 'unknown') and coalesce(ended_at, now()) > '${after.toISOString()}'::timestamptz order by area_id, sent_at, id`)
   for (;;) {
     const rows = (await tx.unsafe(`fetch ${AT_ONCE} from done_since`)) as Row[]

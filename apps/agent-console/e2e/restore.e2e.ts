@@ -89,7 +89,9 @@ const actions = (count: number) =>
   Array.from({ length: count }, (_, n) => ({
     at: new Date(Date.parse('2026-12-24T09:00:00Z') - n * 1_000).toISOString(),
     action: 'book-refund',
-    key: `INV-${n}`,
+    about: [`INV-${n}`, '2026'],
+    // what the finance system got, of which 40 signs are the digest
+    key: n === 2 ? null : `nxg-${String(n).padStart(40, '3a71f0c036')}`,
     runId: crypto.randomUUID(),
     isSure: n !== 1,
   }))
@@ -105,7 +107,9 @@ test('the banner lists what was done outside after the moment, for whoever compa
   await list.click()
   const rows = banner.getByRole('table', { name: '1,204 actions were done outside after that moment' }).getByRole('row')
   await expect(rows).toHaveCount(51)
-  await expect(rows.nth(1)).toContainText('INV-0')
+  await expect(rows.nth(1)).toContainText('INV-0, 2026')
+  await expect(rows.nth(1)).toContainText('nxg-3a71f0c0363a71f0c0363a71f0c0363a71f0c030')
+  await expect(rows.nth(3)).toContainText('None')
   await expect(rows.nth(1)).toContainText('Done')
   await expect(rows.nth(2)).toContainText('Sent, but no answer came')
   await expectAccessible(page)
@@ -114,7 +118,7 @@ test('the banner lists what was done outside after the moment, for whoever compa
   await banner.getByRole('button', { name: 'Show more' }).click()
   await expect(rows).toHaveCount(121)
   await expect(banner.getByRole('button', { name: 'Show more' })).toHaveCount(0)
-  await expect(banner).toContainText('The newest 120 stand here.')
+  await expect(banner).toContainText('The oldest 120 stand here.')
 
   // on a phone, in German
   const phone = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 } })
@@ -122,7 +126,7 @@ test('the banner lists what was done outside after the moment, for whoever compa
   const small = await phone.newPage()
   await small.goto(`${bench.address}/areas/finance/overview`)
   await small.getByText('1.204 Aktionen sind nach diesem Zeitpunkt außerhalb geschehen', { exact: true }).first().click()
-  await expect(small.getByRole('table').first()).toContainText('Schlüssel: INV-0')
+  await expect(small.getByRole('table').first()).toContainText('Für: INV-0, 2026')
   await fits(small)
   await expectAccessible(small)
   await phone.close()

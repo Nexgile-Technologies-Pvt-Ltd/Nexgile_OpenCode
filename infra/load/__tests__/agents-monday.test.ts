@@ -1,31 +1,49 @@
 /** The parts of A8 (END-4, #2214) that need no installation: a mistake here would hide a break that was never there, or time that nobody waited. */
 import { afterEach, describe, expect, it } from 'bun:test'
 import { readPackage } from '@nexgile/agent-spec/files'
-import { TROUBLES, TWENTY } from '../agents/breaks.ts'
+import { CHANGES, isChange, type Trouble, TROUBLES, TWENTY, WITH_A_SMALL_DISK } from '../agents/breaks.ts'
 import { type Behaviour, type Books, type Company, RARE, serveCompany, VECTOR_SIZE, vectorOf } from '../agents/company.ts'
+import { olderVersions } from '../../agent-runtime/older.ts'
 import { mondayFiles, mondaySettings } from '../agents/monday-package.ts'
 import { outside } from '../agents/monday.ts'
-import { A8, breaksOf, partsOf } from '../scenarios/A8-agents-monday.ts'
+import { A8, backOf, breaksOf, partsOf } from '../scenarios/A8-agents-monday.ts'
 
 describe('A8', () => {
   it('is what the issue asks for at scale 1, and a small run has some of everything', () => {
     // 2 GB of files at the same moment: no file has more than 50 MB
-    expect(A8.plan(1)).toEqual({ people: 2_000, conversations: 300, eventsPerSecond: 50, filesAtOnce: 40, searchers: 20, programsInBoxes: 20, reportsAtOnce: 10 })
+    expect(A8.plan(1)).toEqual({ people: 2_000, conversations: 300, eventsPerSecond: 50, filesAtOnce: 40, searchers: 20, programsInBoxes: 20, reportsAtOnce: 10, approvalsThatWait: 5_000, messagesOfOneTalk: 500, refusalsPerSecond: 20 })
     expect(Object.values(A8.plan(0.001)).every((many) => many >= 1)).toBe(true)
   })
 
   it('breaks each kind of thing twice, and two at once four times', () => {
     expect(TWENTY).toHaveLength(20)
     const times = Map.groupBy(TWENTY.flat(), (one) => one)
-    for (const one of TROUBLES) expect([one, times.get(one)!.length >= 2]).toEqual([one, true])
+    const once: readonly Trouble[] = ['clock', ...WITH_A_SMALL_DISK]
+    for (const one of TROUBLES.filter((one) => !isChange([one]) && !once.includes(one))) expect([one, times.get(one)!.length >= 2]).toEqual([one, true])
     expect(TWENTY.filter((some) => some.length === 2)).toHaveLength(4)
   })
 
   it('takes other breaks from the environment, and refuses one that there is not', () => {
-    expect(breaksOf({})).toBe(TWENTY)
+    expect(breaksOf({})).toEqual([...CHANGES, ...TWENTY, ['clock']])
     expect(breaksOf({ AGENTS_LOAD_BREAKS: 'none' })).toEqual([])
     expect(breaksOf({ AGENTS_LOAD_BREAKS: 'program,changeover+model' })).toEqual([['program'], ['changeover', 'model']])
     expect(() => breaksOf({ AGENTS_LOAD_BREAKS: 'program,moon' })).toThrow('"moon"')
+    // nobody fills the disk of a whole machine
+    expect(() => breaksOf({ AGENTS_LOAD_BREAKS: 'disk' })).toThrow('"disk"')
+  })
+
+  it('is updated from the last version and goes back to it before anything breaks, and the last version knows every part that it names', () => {
+    expect(CHANGES).toEqual([['update'], ['back'], ['update'], ['new-parts']])
+    expect(TWENTY.some(isChange)).toBe(false)
+    const last = olderVersions().findLast(({ everyPart }) => everyPart)!
+    expect(last).toMatchObject({ back: true, comparesTeams: true })
+  })
+
+  it('goes back by half an hour, by less in a short run, or not at all', () => {
+    expect(backOf({}, 2 * 3_600_000)).toBe(30 * 60_000)
+    expect(backOf({}, 20 * 60_000)).toBe(5 * 60_000)
+    expect(backOf({ AGENTS_LOAD_BACK_MINUTES: '0' }, 60_000)).toBe(0)
+    for (const wrong of ['-1', 'soon', '90']) expect(() => backOf({ AGENTS_LOAD_BACK_MINUTES: wrong }, 3_600_000)).toThrow('AGENTS_LOAD_BACK_MINUTES')
   })
 
   it('has a handbook as large as the company, or as large as it is told', () => {

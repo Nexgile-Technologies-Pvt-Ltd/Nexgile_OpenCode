@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { verifyArea } from '@nexgile/agent-runtime/record'
 import { dropDoneSince, SILENT_AFTER_MS } from '@nexgile/agent-runtime/recovery'
-import { listAreaEvents, listTroubles, startStep } from '@nexgile/agent-runtime/store'
+import { listAreaEvents, listTroubles, sha256, startStep } from '@nexgile/agent-runtime/store'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { main } from '../main.ts'
 import type { Program } from '../program.ts'
@@ -210,17 +210,20 @@ test('the database of before, beside the one that came back, is asked what was d
 
   // one thing was done before the backup, and four came after it: one is done, of two nobody knows it, and one failed. The way of an attempt is guarded: these come as they were in the end
   const [before, at] = [new Date(Date.now() - 2 * 3_600_000), new Date(Date.now() - 1_800_000)]
+  // as the ledger has it: the digest of the fields, of which the business system gets the beginning
+  const keyOf = (n: string): string => sha256(`claim-${n}`)
+  const sentOf = (n: string): string => `nxg-${keyOf(n).slice(0, 40)}`
   await t.owner.begin(async (sql) => {
     await sql`set local session_replication_role = replica`
     for (const [n, state, sent, ended] of [['0', 'done', before, before], ['1', 'done', before, at], ['2', 'sent', at, null], ['3', 'unknown', at, null], ['4', 'failed', at, at], ['5', 'claimed', null, null]] as const)
-      await sql`insert into action_attempts (area_id, id, run_id, case_id, release_digest, request_key, action, key, key_fields, input, input_canonical, input_digest, state, claimed_at, sent_at, ended_at)
-        select area_id, ${n}, id, case_id, 'x', ${n}, 'book', ${`claim-${n}`}, '[]', '{}', '{}', 'x', ${state}, ${before}, ${sent}, ${ended} from runs where id = ${runId}`
+      await sql`insert into action_attempts (area_id, id, run_id, case_id, release_digest, request_key, action, key, is_repeatable, key_fields, input, input_canonical, input_digest, state, claimed_at, sent_at, ended_at)
+        select area_id, ${n}, id, case_id, 'x', ${n}, 'book', ${keyOf(n)}, ${n !== '3'}, ${JSON.stringify([`claim-${n}`, '2026'])}::text::jsonb, '{}', '{}', 'x', ${state}, ${before}, ${sent}, ${ended} from runs where id = ${runId}`
   })
   const LAST = 'The operators of each area find the list in the Console, above its pages, until a week after the last area was opened.'
   expect(await since()).toEqual({ code: 0, out: [expect.stringMatching(/^finance: 3 actions after \d{4}-.*Z\. Of 2 of them nobody knows whether it happened\.$/), LAST], err: [] })
   // all of it as a table, for the lists of the business systems, and the words beside it
   const list = await command('since', '--before', 'BEFORE', '--list')
-  expect(list).toEqual({ code: 0, out: ['area,at,action,key,run,sure', `finance,${at.toISOString()},book,claim-1,${runId},yes`, `finance,${at.toISOString()},book,claim-2,${runId},no`, `finance,${at.toISOString()},book,claim-3,${runId},no`], err: [expect.stringMatching(/^finance: 3 actions after /), LAST] })
+  expect(list).toEqual({ code: 0, out: ['area,at,action,about,key,run,sure', `finance,${at.toISOString()},book,"claim-1, 2026",${sentOf('1')},${runId},yes`, `finance,${at.toISOString()},book,"claim-2, 2026",${sentOf('2')},${runId},no`, `finance,${at.toISOString()},book,"claim-3, 2026",,${runId},no`], err: [expect.stringMatching(/^finance: 3 actions after /), LAST] })
   const kept = await Bun.file(join(t.folder, 'objects', 'installation', 'since.json')).text()
   expect(kept).not.toMatch(/claim-|book/)
   expect(Buffer.from((JSON.parse(kept) as { done: string }).done, 'base64').toString('latin1')).not.toContain('claim-')
@@ -230,7 +233,7 @@ test('the database of before, beside the one that came back, is asked what was d
   const [otto, mia] = [await addPerson(program, 'Otto', { finance: ['operator'], sales: ['operator'] }), await addPerson(program, 'Mia', { finance: ['employee'] })]
   expect(await get(program, otto)).toMatchObject({
     recovery: { openedAt: null },
-    since: { count: 3, actions: [{ action: 'book', key: 'claim-1', runId, isSure: true, at: at.toISOString() }, { key: 'claim-2', isSure: false }, { key: 'claim-3', isSure: false }] },
+    since: { count: 3, actions: [{ action: 'book', about: ['claim-1', '2026'], key: sentOf('1'), runId, isSure: true, at: at.toISOString() }, { about: ['claim-2', '2026'], isSure: false }, { about: ['claim-3', '2026'], key: null, isSure: false }] },
   })
   expect(await get(program, mia)).toMatchObject({ since: null })
   expect((await call(program, otto, 'GET', '/api/v1/areas/sales/recovery')).body).toMatchObject({ since: { count: 0, actions: [] } })

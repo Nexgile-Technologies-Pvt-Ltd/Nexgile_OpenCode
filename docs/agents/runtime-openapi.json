@@ -78360,8 +78360,17 @@
                                   "action": {
                                     "type": "string"
                                   },
+                                  "about": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
                                   "key": {
-                                    "type": "string"
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   },
                                   "runId": {
                                     "type": "string",
@@ -78376,6 +78385,7 @@
                                 "required": [
                                   "at",
                                   "action",
+                                  "about",
                                   "key",
                                   "runId",
                                   "isSure"

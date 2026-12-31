@@ -174,13 +174,15 @@ export async function talk(installation: Installation, people: readonly Headers[
 /** Signed events of the shop, evenly. One that gets no answer, or "later", is sent again, as every sender does. `orders`: those that were taken. */
 export async function sendOrders(
   installation: Installation,
-  { ratePerSecond, count, tries = 8, signal }: { ratePerSecond: number; count: number; tries?: number; signal?: AbortSignal },
+  { ratePerSecond, names, count = names?.length ?? 0, tries = 8, signal }: { ratePerSecond: number; count?: number; /** These orders, such as some that are sent once more. */ names?: readonly string[]; tries?: number; signal?: AbortSignal },
 ): Promise<Done & { skipped: number; orders: Set<string> }> {
   const [done, orders] = [nothingYet(), new Set<string>()]
   const secret = keyOfSecret(installation.eventSecret)!
   const { skipped } = await paced({ ratePerSecond, durationMs: (count / ratePerSecond) * 1000 + 0.001, maxInFlight: 1_000, ...(signal && { signal }) }, async (index) => {
-    const id = `order-${index}`
-    const body = new TextEncoder().encode(JSON.stringify({ order: `inv-order-${index}` }))
+    const order = names?.[index] ?? `inv-order-${index}`
+    // whoever sends an order once more gives the message the same number
+    const id = order.replace(/^inv-/, '')
+    const body = new TextEncoder().encode(JSON.stringify({ order }))
     for (let attempt = 0; attempt < tries; attempt++) {
       const timestamp = String(Math.floor(installation.now() / 1000))
       const headers = { 'content-type': 'application/json', 'webhook-id': id, 'webhook-timestamp': timestamp, 'webhook-signature': signatureOf(secret, { id, timestamp, body }) }
@@ -190,7 +192,7 @@ export async function sendOrders(
       if (response?.status === 202) {
         done.tookMs.push(performance.now() - from)
         done.given.add(((await response.json()) as { runId: string }).runId)
-        orders.add(`inv-order-${index}`)
+        orders.add(order)
         return
       }
       if (response && response.status < 500 && response.status !== 429) return

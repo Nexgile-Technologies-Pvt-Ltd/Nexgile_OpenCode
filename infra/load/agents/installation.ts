@@ -382,7 +382,7 @@ export class Installation {
     const out = openSync(program.logFile, 'a')
     const env = this.environment(place)
     const from = performance.now()
-    const command = place.from ? inContainer(place, env, 'run') : [...pin, 'bun', '--no-env-file', ...(this.options.movesClock ? ['--preload', MOVED_CLOCK] : []), ...(main ? [main] : [join(REPO, 'apps/agent-runtime/src/main.ts'), 'run'])]
+    const command = place.from ? inContainer(place, env, 'run') : [...pin, 'bun', '--no-env-file', ...(env.MOVED_CLOCK ? ['--preload', MOVED_CLOCK] : []), ...(main ? [main] : [join(REPO, 'apps/agent-runtime/src/main.ts'), 'run'])]
     const child = (place.child = Bun.spawn([...command, '--settings', place.settings], { cwd: place.folder, stdin: 'ignore', stdout: out, stderr: out, env }))
     program.pid = child.pid
     await until(`the program (${program.logFile})`, async () => {
@@ -403,6 +403,13 @@ export class Installation {
     const late = setTimeout(kill, 40_000)
     await child.exited
     clearTimeout(late)
+  }
+
+  /** One more program, on a machine whose clock is wrong by so many minutes. Not for a program from an image. */
+  async addProgramWithWrongClock(minutes: number): Promise<void> {
+    const file = join(this.folder, `clock-${this.places.size + 1}`)
+    writeFileSync(file, `${minutes * 60_000} 0`)
+    await this.addProgram({ MOVED_CLOCK: file }, null)
   }
 
   /** Ends one program at once, as a machine does that loses its power. The others go on. */
@@ -536,11 +543,11 @@ export class Installation {
   }
 
   /** The same, for a command that asks something of this process, such as a made-up Studio. */
-  async commandMeanwhile(args: string[], from: Version | null = this.from, more: Record<string, string> = {}): Promise<{ status: number; said: string }> {
+  async commandMeanwhile(args: string[], from: Version | null = this.from, more: Record<string, string> = {}): Promise<{ status: number; said: string; out: string }> {
     const { line, options } = this.commandLine(args, from, more)
     const child = Bun.spawn(line, { ...options, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
-    const said = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
-    return { status: await child.exited, said: said.join('') }
+    const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
+    return { status: await child.exited, said: out + err, out }
   }
 
   private commandLine(args: string[], from: Version | null, more: Record<string, string> = {}): { line: string[]; options: { cwd: string; env: Record<string, string> } } {
@@ -576,18 +583,21 @@ export class Installation {
 
   /** More people of the area with one role, all of them signed in: what their browsers send. */
   async crowd(count: number, role: string): Promise<Array<Record<string, string>>> {
-    const at = new Date(this.now())
     const crowd: Array<Record<string, string>> = []
-    for (let number = 1; number <= count; number++) {
-      const id = `${role}-${number}`
-      await this.owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
-      await this.owner`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${AREA}, ${id}, ${role}, 'hand', 'load', ${at})`
-      crowd.push(await this.signIn(id))
-    }
+    for (let number = 1; number <= count; number++) crowd.push(await this.personOf(`${role}-${number}`, AREA, [role]))
     return crowd
   }
 
-  private async signIn(personId: string): Promise<Record<string, string>> {
+  /** Somebody new with these roles, signed in: what their browser sends. */
+  async personOf(id: string, area: string, roles: readonly string[]): Promise<Record<string, string>> {
+    const at = new Date(this.now())
+    await this.owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
+    for (const role of roles) await this.owner`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${area}, ${id}, ${role}, 'hand', 'load', ${at})`
+    return this.signIn(id)
+  }
+
+  /** What the browser of this person sends from now on. */
+  async signIn(personId: string): Promise<Record<string, string>> {
     const [token, at] = [newSessionToken(), new Date(this.now())]
     await this.owner`
       insert into sign_ins (id, person_id, token_hash, started_at, checked_at, last_seen_at, ends_at)
@@ -629,10 +639,10 @@ export class Installation {
   headersOf = (who: Who): Readonly<Record<string, string>> => this.headers[who]
 
   /** A request to the area, to the programs in turn. */
-  async call(who: Who, method: string, path: string, body?: unknown): Promise<{ status: number; body: unknown }> {
+  async call(who: Who, method: string, path: string, body?: unknown, area = AREA): Promise<{ status: number; body: unknown }> {
     const { address } = this.programs[this.next++ % this.programs.length]!
     const isFile = body instanceof Uint8Array
-    const response = await fetch(`${address}/api/v1/areas/${AREA}${path}`, {
+    const response = await fetch(`${address}/api/v1/areas/${area}${path}`, {
       method,
       headers: { ...this.headers[who], ...(body === undefined ? {} : { 'content-type': !isFile ? 'application/json' : path === '/releases' ? 'application/gzip' : 'application/octet-stream' }) },
       ...(body === undefined ? {} : { body: isFile ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }),
@@ -642,6 +652,9 @@ export class Installation {
   }
 
   books = async (): Promise<Books> => (await fetch(`${this.companyUrl}/_books`)).json() as Promise<Books>
+
+  /** Each booking of the finance system: the key that came with the call, and the invoice. */
+  bookings = async (): Promise<Array<[key: string, invoiceId: string]>> => (await fetch(`${this.companyUrl}/_keys`)).json() as Promise<Array<[string, string]>>
 
   async set(behaviour: Partial<Behaviour>): Promise<void> {
     await fetch(`${this.companyUrl}/_set`, { method: 'POST', body: JSON.stringify(behaviour) })

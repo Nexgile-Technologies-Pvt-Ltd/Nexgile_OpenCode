@@ -41,7 +41,7 @@ import type { RunFileDesk } from '@nexgile/agent-runtime/run-files'
 import type { PageReaders } from './page-reading/readers.ts'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
+import type { Done, Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import type { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { RunSeries } from '@nexgile/agent-runtime/series'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
@@ -103,7 +103,7 @@ export interface Runtime {
   /** Who of those who run this Runtime for its customer may look inside, and for how long. Null: nobody runs it for others. */
   readonly help: HelpDoors | null
   /** After a restore: the actions of an area that went out after the moment of the copy, the oldest first. Null: nobody knows. */
-  doneSince(areaId: string, restore: { id: string; beganAt: Date }): Promise<{ count: number; actions: ReadonlyArray<{ at: string; action: string; key: string; runId: string; isSure: boolean }> } | null>
+  doneSince(areaId: string, restore: { id: string; beganAt: Date }): Promise<{ count: number; actions: readonly Done[] } | null>
   /** It is a copy beside the Runtime that people only look into: nothing in it works, and nothing can be changed. */
   readonly isLook: boolean
   /** The settings of an area that people may change in the Console, as they hold now. Whoever needs one of them asks here and not `settings`. */

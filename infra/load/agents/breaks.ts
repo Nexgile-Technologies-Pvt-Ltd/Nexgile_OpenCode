@@ -7,7 +7,7 @@ import { AREA } from './installation.ts'
 import { BASE } from './monday-package.ts'
 import { RARE } from './company.ts'
 
-export const TROUBLES = ['program', 'stands-still', 'changeover', 'database', 'objects', 'index', 'boxes', 'model', 'model-silent', 'studio'] as const
+export const TROUBLES = ['program', 'stands-still', 'changeover', 'database', 'objects', 'index', 'boxes', 'model', 'model-silent', 'studio', 'clock', 'disk', 'disk-full', 'update', 'back', 'new-parts'] as const
 export type Trouble = (typeof TROUBLES)[number]
 export const SAYS: Readonly<Record<Trouble, string>> = {
   program: 'a program loses its power',
@@ -20,7 +20,18 @@ export const SAYS: Readonly<Record<Trouble, string>> = {
   model: 'the model refuses every call',
   'model-silent': 'the model says nothing',
   studio: 'the line to Studio is cut',
+  clock: 'the clock of one machine is five minutes ahead, and that of another one five minutes behind',
+  disk: 'the disk of the database is 95 percent full',
+  'disk-full': 'and then it is full, until somebody makes room',
+  update: 'the programs are updated, one after the other',
+  back: 'they go back to the version of before',
+  'new-parts': 'the parts that only the new version has are turned on',
 }
+/** Only where the database has a disk of a size of its own (`diskMb`): nobody fills the disk of a whole machine for a test. */
+export const WITH_A_SMALL_DISK: readonly Trouble[] = ['disk', 'disk-full']
+/** What people do on purpose, while the work goes on. */
+export const CHANGES: ReadonlyArray<readonly Trouble[]> = [['update'], ['back'], ['update'], ['new-parts']]
+export const isChange = (troubles: readonly Trouble[]): boolean => troubles.some((one) => CHANGES.some(([change]) => change === one))
 /** The Monday of the plan: each kind twice, and two at once. 20 in all. */
 export const TWENTY: ReadonlyArray<readonly Trouble[]> = [
   ['program'], ['objects'], ['model'], ['changeover'], ['index'], ['boxes'], ['studio'], ['stands-still'],
@@ -62,6 +73,30 @@ async function happens(monday: Monday, trouble: Trouble, awayMs: number): Promis
       await Bun.sleep(awayMs)
       await installation.set({ modelAway: 'no' })
       return now()
+    case 'clock': {
+      for (const minutes of [5, -5]) {
+        await installation.addProgramWithWrongClock(minutes)
+        await installation.leave(0)
+      }
+      // nobody puts it right: everything has to work with it
+      return now()
+    }
+    case 'disk':
+      // it stays so: everything has to be right with it
+      await databases.fill(0.95)
+      return now()
+    case 'disk-full':
+      await databases.fill(1)
+      await Bun.sleep(awayMs)
+      await databases.fill(0)
+      return now()
+    case 'update':
+    case 'back':
+      await monday.changeTo(trouble)
+      return now()
+    case 'new-parts':
+      await monday.turnOnNewParts()
+      return now()
     case 'objects':
     case 'index':
       await monday[trouble === 'objects' ? 'objects' : 'base'].away(awayMs)
@@ -74,6 +109,8 @@ async function happens(monday: Monday, trouble: Trouble, awayMs: number): Promis
 
 /** One person and one program that try everything. */
 export interface Trier {
+  /** The person, and what their browser sends. */
+  id: string
   person: Headers
   /** The orders that it gave. One whose start got no answer may be there or not. */
   given: Set<string>
@@ -160,7 +197,12 @@ const LONGEST_MS = 10 * 60_000
 export async function breaks(monday: Monday, troubles: readonly Trouble[], trier: Trier, { awayMs, usualFirstWordMs }: { awayMs: number; usualFirstWordMs: number }): Promise<Broken> {
   const from = performance.now()
   const ends = await Promise.all(troubles.map((trouble) => happens(monday, trouble, awayMs)))
-  const since = Math.max(...ends.map((one) => one.since))
+  const { to, normalAfterMs, after } = await untilNormal(monday, trier, usualFirstWordMs, Math.max(...ends.map((one) => one.since)))
+  return { what: troubles.map((one) => SAYS[one]).join(', and '), from, to, normalAfterMs, after }
+}
+
+/** Asks for everything again and again, until all of it works at the same moment. */
+export async function untilNormal(monday: Monday, trier: Trier, usualFirstWordMs: number, since: number): Promise<Pick<Broken, 'to' | 'normalAfterMs' | 'after'>> {
   const after: Broken['after'] = {}
   for (;;) {
     const at = performance.now()
@@ -170,10 +212,9 @@ export async function breaks(monday: Monday, troubles: readonly Trouble[], trier
       if (!works[name]) delete after[name]
       else after[name] ??= Math.round(done - since)
     }
-    const what = troubles.map((one) => SAYS[one]).join(', and ')
     // the moment at which the round began in which everything worked: what it asked for came then
-    if (Object.values(works).every(Boolean)) return { what, from, to: done, normalAfterMs: Math.max(0, Math.round(at - since)), after }
-    if (done - since > LONGEST_MS) return { what, from, to: done, normalAfterMs: null, after }
+    if (Object.values(works).every(Boolean)) return { to: done, normalAfterMs: Math.max(0, Math.round(at - since)), after }
+    if (done - since > LONGEST_MS) return { to: done, normalAfterMs: null, after }
     await Bun.sleep(500)
   }
 }

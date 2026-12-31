@@ -67,7 +67,7 @@ export function Restored({ area, known: { recovery, waiting, otherRuns, since },
   )
 }
 
-const COLUMNS = ['action', 'key', 'at', 'was'] as const
+const COLUMNS = ['action', 'about', 'key', 'at', 'was'] as const
 /** So many rows are added at a time. */
 const STEP = 50
 
@@ -83,10 +83,11 @@ function Since({ since: { count, actions } }: { since: NonNullable<Answer<'recov
       <div className="mt-2 space-y-2 text-foreground">
         <p className="max-w-prose">{t('restore.since.more')}</p>
         <Table label={t('restore.since', { count })} columns={columns}>
-          {actions.slice(0, shown).map(({ at, action, key, runId, isSure }) => (
-            <Row key={`${runId} ${action} ${key}`}>
+          {actions.slice(0, shown).map(({ at, action, about, key, runId, isSure }) => (
+            <Row key={`${runId} ${action} ${about.join(' ')}`}>
               <RowName className="font-medium">{action}</RowName>
-              <Cell of="key">{key}</Cell>
+              <Cell of="about">{about.join(', ')}</Cell>
+              <Cell of="key">{key ?? t('restore.since.no_key')}</Cell>
               <Cell of="at">{momentIn(language, Date.parse(at))}</Cell>
               <Cell>{t(isSure ? 'restore.since.done' : 'restore.since.unclear')}</Cell>
             </Row>
