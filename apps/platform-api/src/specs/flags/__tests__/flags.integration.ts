@@ -98,6 +98,15 @@ describe('what a proposal takes', () => {
     expect([code(wrong), said(wrong)]).toEqual(['source_refused', expect.stringContaining('quote is not in REQ-ORD-')])
   })
 
+  test('words that a rule says are flagged at the rule, not over the section it stands in; a heading without such words may have one', async () => {
+    const { projectId, fileId } = await shop()
+    const turn = await s.turn(projectId)
+    const wide = await s.propose(turn, 'Cancel an order', pageOf(cancelRule, 'An email is sent.'), [flagOf(fileId, { at: '#requirements' })])
+    expect([code(wide), said(wide)]).toEqual(['source_refused', expect.stringMatching(/#requirements is a heading: name the rule that says these words, REQ-ORD-001\./)])
+    const whole = await s.propose(turn, 'Cancel an order', pageOf(cancelRule, 'An email is sent.'), [flagOf(fileId, { kind: 'missing', at: '#requirements', quote: undefined, other: undefined, answers: undefined, recommended: undefined, question: 'What about an order that is paid twice?' })])
+    expect([code(whole), said(whole)]).toEqual([null, expect.stringContaining('Its flag stands at its line')])
+  })
+
   test('what does not hold refuses the page and names each; nothing is kept', async () => {
     const { projectId, fileId } = await shop()
     const turn = await s.turn(projectId)
