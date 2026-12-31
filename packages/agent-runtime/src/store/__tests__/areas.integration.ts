@@ -519,7 +519,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   settleBudgetCall: { call: (tx) => store.settleBudgetCall(tx, 'call', { usd: 0, tokens: 0 }), answer: undefined },
   addStudioCounts: { call: (tx) => store.addStudioCounts(tx, [{ at, package: 'refunds', started: 1, ended: 'failed', costUsd: '2' }]), answer: undefined },
   // studio-agents.ts
-  addStudioScore: { call: (tx) => store.addStudioScore(tx, { day: '2026-12-04', package: 'refunds', score: '1' }), answer: undefined },
+  addStudioScore: { call: (tx) => store.addStudioScore(tx, { day: '2026-12-04', package: 'refunds', agent: 'refund-clerk', score: '1' }), answer: undefined },
   readWaitingForPeople: { call: (tx) => store.readWaitingForPeople(tx), answer: { runs: 0, since: null } },
   readProofs: { call: (tx) => store.readProofs(tx, ['run.started'], 5), answer: { events: [], deletedRuns: 0, keepsDays: null, list: null } },
   // proofs.ts: a sign-in, a changed release and more of `sales` stand on that day
@@ -2683,7 +2683,7 @@ beforeAll(async () => {
     await store.addEventCounts(tx, [COUNT])
     await store.addStudioCounts(tx, [{ at, package: 'refunds', started: 1, ended: 'done', costUsd: '1' }])
     await store.addAgentCounts(tx, { calls: [{ at, package: 'refunds', agent: 'reader', costUsd: '1' }], ends: [] })
-    await store.addStudioScore(tx, { day: '2026-12-04', package: 'refunds', score: '5' })
+    await store.addStudioScore(tx, { day: '2026-12-04', package: 'refunds', agent: 'refund-clerk', score: '5' })
     await store.noteFactsOfDay(tx, at, { administrators: 1 })
     await store.noteSettingsFile(tx, { digest: 'theirs', numbers: { session_hours: 12 } })
     await store.holdDueSign(tx, { ...ASKED, now: at })

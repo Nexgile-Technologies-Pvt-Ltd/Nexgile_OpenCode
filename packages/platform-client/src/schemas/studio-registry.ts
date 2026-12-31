@@ -90,7 +90,7 @@ export type StudioOwnerInput = z.infer<typeof StudioOwnerInput>
 
 /** As it stands in an address: `nobody`, `person:<id>` or `role:<name>`. */
 export const ownerKey = (owner: StudioOwnerInput | null): string => (owner === null ? 'nobody' : owner.kind === 'person' ? `person:${owner.id}` : `role:${owner.name}`)
-const OwnerKey = z.string().max(5 + L.role).regex(NoControls).refine((key) => key === 'nobody' || (key.startsWith('person:') && Id.safeParse(key.slice(7)).success) || (key.startsWith('role:') && key.length > 5), { message: 'is nobody, person:<id> or role:<name>' })
+export const StudioOwnerKey = z.string().max(5 + L.role).regex(NoControls).refine((key) => key === 'nobody' || (key.startsWith('person:') && Id.safeParse(key.slice(7)).success) || (key.startsWith('role:') && key.length > 5), { message: 'is nobody, person:<id> or role:<name>' })
 
 export const StudioFolder = z.strictObject({ id: Id, name: z.string() })
 export type StudioFolder = z.infer<typeof StudioFolder>
@@ -190,7 +190,7 @@ const filters = {
   kind: z.enum(STUDIO_REGISTRY_KINDS).optional(),
   folder: z.union([z.literal('none'), Id]).optional(),
   tag: z.string().trim().min(1).max(L.tag).regex(NoControls).optional(),
-  owner: OwnerKey.optional(),
+  owner: StudioOwnerKey.optional(),
   /** The role of a model in the packages. */
   model: z.string().min(1).max(100).regex(NoControls).optional(),
   /** `read:get-invoice` */

@@ -498,6 +498,24 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_finding_events set body_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and body_encrypted = ${r.value}`,
   },
   {
+    name: 'studio_finding_chats.address_encrypted',
+    label: 'studio-finding-chat',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_finding_chat_address_read')<SealedRow>`
+      select id::text as id, address_encrypted as value from studio_finding_chats
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(address_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_finding_chat_address_write')`
+      update studio_finding_chats set address_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and address_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_finding_chats.secret_encrypted',
+    label: 'studio-finding-chat-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_finding_chat_secret_read')<SealedRow>`
+      select id::text as id, secret_encrypted as value from studio_finding_chats
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_finding_chat_secret_write')`
+      update studio_finding_chats set secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and secret_encrypted = ${r.value}`,
+  },
+  {
     name: 'cowork_task_starts.signing_secret_encrypted',
     label: 'cowork-task-start',
     read: (tx, before, after, limit) => tx.named('keys.sealed_task_start_read')<SealedRow>`

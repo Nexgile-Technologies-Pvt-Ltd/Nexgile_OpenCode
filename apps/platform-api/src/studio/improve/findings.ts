@@ -4,14 +4,18 @@
  * repaired, it does not matter. Each step stands in the history, and what a person wrote there is encrypted.
  */
 import { filePath } from '@nexgile/agent-spec/schema'
-import { casesOf, type Finding, type GroupsReport, type LookStep, takeReport } from '@nexgile/agent-spec/improve'
-import type { OrgTx } from '@nexgile/db'
-import type { StudioAgentFinding, StudioFindingEvent, StudioFindingList, StudioFindingLook, StudioFindingQuery, StudioFindingSay, StudioFindingState } from '@nexgile/platform-client'
+import { casesOf, type Finding, type GroupsReport, type LookStep, takeReport, type Taken } from '@nexgile/agent-spec/improve'
+import { forNobody, type OrgTx } from '@nexgile/db'
+import type { StudioAgentFinding, StudioFindingEvent, StudioFindingGive, StudioFindingKind, StudioFindingList, StudioFindingLook, StudioFindingQuery, StudioFindingSay, StudioFindingState, StudioSeverity } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
+import type { Notifier } from '../../notifications/notify.ts'
+import { reaches } from '../access/store.ts'
 import { knownVersion, openProject, type StudioActor, tokenIdOf } from '../projects/service.ts'
 import { person, readFiles } from '../projects/store.ts'
+import { namesOf } from '../releases/store.ts'
+import { todayOf } from './days.ts'
 import * as db from './findings-store.ts'
 import { open, seal } from './sealed.ts'
 import { STATE_OF_ORDER, takeTurns } from './store.ts'
@@ -22,6 +26,22 @@ export interface FindingsEnv {
   encryptForOrg: EncryptForOrg
   decryptForOrg: DecryptForOrg
 }
+/** What of a look somebody should hear of at once (EVA-8): `critical`: one that is critical is new, came back, or became it. `back`: any other one came back. */
+export interface FindingNews {
+  id: string
+  what: 'critical' | 'back'
+  isBack: boolean
+  agent: string | null
+  kind: StudioFindingKind
+  severity: StudioSeverity
+  cases: number
+}
+/** `../improve/all/news.ts`, after each look that changed something. It runs in the transaction of the look, so what a look has not changed nobody is told. */
+export type TellNews = (tx: OrgTx, place: db.FindingPlace, news: readonly FindingNews[], at: Date) => Promise<void>
+/** For whoever takes the answers of Runtimes. */
+export interface LookedEnv extends FindingsEnv {
+  tellNews: TellNews
+}
 
 const missing = () => new ApiError('not_found', 'This project has no such finding.')
 
@@ -31,12 +51,14 @@ interface NewEvent extends db.EventDetails {
   what: StudioFindingEvent['what']
   why?: string | undefined
   name?: string | undefined
+  /** `given`: null for nobody any more. */
+  to?: string | null
 }
-async function tell(env: FindingsEnv, tx: OrgTx, { id: findingId, projectId }: Pick<db.FindingRow, 'id' | 'projectId'>, { what, why, name, ...details }: NewEvent, actor: StudioActor | null = null, at = new Date(env.now())): Promise<void> {
+async function tell(env: FindingsEnv, tx: OrgTx, { id: findingId, projectId }: Pick<db.FindingRow, 'id' | 'projectId'>, { what, why, name, to, ...details }: NewEvent, actor: StudioActor | null = null, at = new Date(env.now())): Promise<void> {
   const id = Bun.randomUUIDv7()
   const body: db.EventBody | null = why === undefined && name === undefined ? null : { ...(why !== undefined && { why }), ...(name !== undefined && { name }) }
   await db.insertEvent(tx, {
-    id, findingId, projectId, at, what, details, body: body && (await seal(env, tx, db.EVENT_LABEL, id, body)), by: actor?.userId ?? null, tokenId: actor && tokenIdOf(actor),
+    id, findingId, projectId, at, what, details: { ...details, ...(to === null && { isNobody: true }) }, body: body && (await seal(env, tx, db.EVENT_LABEL, id, body)), by: actor?.userId ?? null, to: to ?? null, tokenId: actor && tokenIdOf(actor),
   })
 }
 
@@ -52,7 +74,7 @@ function lineOf(step: LookStep): NewEvent {
 // ── a look changes the findings ──────────────────────────────────────────────
 
 /** The findings of this place, after a look at it. It holds what it changes until the end of the transaction. */
-export async function takeLook(env: FindingsEnv, tx: OrgTx, place: db.FindingPlace & { timeZone: string }, { groups, joined = [], runs }: GroupsReport): Promise<void> {
+export async function takeLook(env: LookedEnv, tx: OrgTx, place: db.FindingPlace & { timeZone: string }, { groups, joined = [], runs }: GroupsReport): Promise<void> {
   // a Runtime from before this tells groups without a kind and without days, of which nothing can be made
   if (!runs) return
   await takeTurns(tx, place.projectId)
@@ -80,6 +102,15 @@ export async function takeLook(env: FindingsEnv, tx: OrgTx, place: db.FindingPla
     for (const step of steps) await tell(env, tx, { id: finding.id, projectId: place.projectId }, lineOf(step), null, at)
   }
   if (taken.some(({ isNew }) => isNew)) await db.dropOldest(tx, place.projectId)
+  const news = taken.flatMap((one) => newsOf(one) ?? [])
+  if (taken.length > 0) await env.tellNews(tx, place, news, at)
+}
+
+function newsOf({ finding, steps }: Taken): FindingNews | null {
+  const isBack = steps.some(({ what }) => what === 'back')
+  const { id, agent, kind, severity } = finding
+  const isCritical = severity === 'critical' && steps.some((step) => step.what === 'opened' || step.what === 'back' || (step.what === 'severity' && step.severity === 'critical'))
+  return isCritical || isBack ? { id, what: isCritical ? 'critical' : 'back', isBack, agent, kind, severity, cases: casesOf(finding) } : null
 }
 
 /** The ones that the Runtime should know, before it looks. */
@@ -140,6 +171,44 @@ export async function sayOfFinding(env: FindingsEnv & { audit: AuditSink }, tx: 
   return findingJson(env, tx, (await db.findFinding(tx, projectId, findingId))!)
 }
 
+/** Who looks after it from now on, by when, and what they should know. The one to whom it is given hears of it. */
+export async function giveFinding(env: FindingsEnv & { audit: AuditSink; notifier: Pick<Notifier, 'notify'> }, tx: OrgTx, actor: StudioActor, projectId: string, findingId: string, { to, until, note, version, timeZone }: StudioFindingGive): Promise<StudioAgentFinding> {
+  const project = await openProject(tx, projectId)
+  if (until && until < todayOf(env, timeZone, 'body.timeZone')) throw new ApiError('validation_failed', 'This day is over. Take today, or a later one.', { details: [{ path: 'body.until', message: 'is a day that is over' }] })
+  const row = await db.holdFinding(tx, projectId, findingId)
+  if (!row) throw missing()
+  const [now, day] = [to === undefined ? row.givenTo : to, until === undefined ? row.until : until]
+  const [isMoved, isSameDay] = [now !== row.givenTo, day === row.until]
+  // pressed twice, or two people had the same idea
+  if (!isMoved && isSameDay && note === undefined) return findingJson(env, tx, row)
+  if (row.version !== version) throw new ApiError('conflict', 'Somebody else has said something to this finding, or a look has changed it. Look at it again.', { details: { reason: 'changed', version: row.version } })
+  if (isMoved && now !== null && !(await seesProject(tx, projectId, now))) {
+    throw new ApiError('validation_failed', 'This person does not see the project, so they cannot look after a finding of it.', { details: [{ path: 'body.to', message: 'is nobody who sees this project' }] })
+  }
+  const at = new Date(env.now())
+  await db.putGiven(tx, row.id, { to: now, until: day }, at)
+  if (isMoved || !isSameDay) await tell(env, tx, row, { what: 'given', to: now, until: day, why: note }, actor, at)
+  else await tell(env, tx, row, { what: 'note', why: note }, actor, at)
+  await env.audit.record({
+    orgId: tx.orgId, actor: actor.audit, action: 'studio.finding.given', target: { type: 'studio_project', id: projectId }, outcome: 'success', ...actor.meta, details: { findingId, to: now, until: day, hasNote: note !== undefined },
+  }, tx)
+  if (isMoved && now !== null) {
+    await env.notifier.notify(tx, {
+      type: 'studio.finding.given', orgId: tx.orgId, recipients: [now], actorId: actor.userId, dedupeKey: `studio:finding:given:${row.id}:${row.version + 1}`,
+      payload: {
+        projectId, name: project.title.slice(0, 200), findingId: row.id, agent: (db.titleIn(row.agentTitle) ?? row.agent)?.slice(0, 200) ?? null, severity: row.severity, kind: row.kind, until: day,
+        actorName: actor.userId === null ? null : ((await namesOf(tx, [actor.userId])).get(actor.userId)?.slice(0, 200) ?? null),
+      },
+    })
+  }
+  return findingJson(env, tx, (await db.findFinding(tx, projectId, findingId))!)
+}
+/** Whether this member of the organisation sees the project. */
+async function seesProject(tx: OrgTx, projectId: string, userId: string): Promise<boolean> {
+  return (await forNobody(tx, () => tx.named('studio.findings.sees')`
+    select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} and (m.ends_at is null or m.ends_at > now()) and ${reaches(tx, projectId, 'look')}`)).length > 0
+}
+
 // ── one, and the list ────────────────────────────────────────────────────────
 
 const PARTS = { read: 'reads', action: 'actions', rule: 'rules', object: 'objects' } as const
@@ -168,7 +237,7 @@ async function findingJson(env: Pick<FindingsEnv, 'decryptForOrg'>, tx: OrgTx, r
     // the numbers of the runs can be kept back, or come later than those of the cases
     runs: row.runs >= row.cases ? row.runs : 0, firstAt: row.first.toISOString(), lastAt: row.last.toISOString(),
     needs: needs && { kind: needs.kind, what: needs.what, at: needs.at ?? null, goesTo: await goesTo(tx, row, needs.at) },
-    repairedIn: row.repaired?.version ?? null, version: row.version,
+    repairedIn: row.repaired?.version ?? null, givenTo: person(row.givenTo, row.givenToName), until: row.until, version: row.version,
     change: row.changeId === null ? null : { id: row.changeId, state: STATE_OF_ORDER[row.changeOrder!], verdict: row.verdict, decision: row.decision },
   }
 }
@@ -186,9 +255,9 @@ async function withWord(env: Pick<FindingsEnv, 'decryptForOrg'>, tx: OrgTx, rows
   return found
 }
 
-export async function findingsPage(env: Pick<FindingsEnv, 'decryptForOrg'>, tx: OrgTx, { state, after, limit, ...query }: StudioFindingQuery): Promise<StudioFindingList> {
+export async function findingsPage(env: Pick<FindingsEnv, 'decryptForOrg' | 'now'>, tx: OrgTx, reader: string, { state, after, limit, timeZone, ...query }: StudioFindingQuery): Promise<StudioFindingList> {
   if (query.projectId !== undefined) await openProject(tx, query.projectId)
-  const listed = await db.listFindings(tx, query)
+  const listed = await db.listFindings(tx, { ...query, reader, today: todayOf(env, timeZone) })
   const all = query.q ? await withWord(env, tx, listed, query.q) : listed
   const states = { new: 0, back: 0, seen: 0, working: 0, repaired: 0, dismissed: 0 }
   for (const one of all) states[one.state]++
@@ -200,8 +269,11 @@ export async function findingsPage(env: Pick<FindingsEnv, 'decryptForOrg'>, tx: 
   return { findings: await Promise.all(page.map((row) => findingJson(env, tx, row))), total: those.length, states, isMore: from + limit < those.length }
 }
 
-async function eventJson(env: Pick<FindingsEnv, 'decryptForOrg'>, tx: OrgTx, { id, at, what, details, body, by, byName, tokenName }: db.EventRow): Promise<StudioFindingEvent> {
-  return { id, at: at.toISOString(), what, by: person(by, byName, tokenName), ...details, ...(body && (await open<db.EventBody>(env, tx, db.EVENT_LABEL, id, body))) }
+async function eventJson(env: Pick<FindingsEnv, 'decryptForOrg'>, tx: OrgTx, { id, at, what, details, body, by, byName, tokenName, to, toName }: db.EventRow): Promise<StudioFindingEvent> {
+  const { isNobody, ...says } = details
+  // somebody whose account is gone has no name here any more
+  const given = what !== 'given' ? {} : isNobody ? { to: null } : to === null ? {} : { to: person(to, toName) }
+  return { id, at: at.toISOString(), what, by: person(by, byName, tokenName), ...says, ...given, ...(body && (await open<db.EventBody>(env, tx, db.EVENT_LABEL, id, body))) }
 }
 
 export async function findingLook(env: FindingsEnv, tx: OrgTx, projectId: string, findingId: string): Promise<StudioFindingLook> {

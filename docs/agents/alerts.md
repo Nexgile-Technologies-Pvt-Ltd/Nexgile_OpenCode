@@ -65,6 +65,8 @@ With `from: critical` there is no daily message, and with `from: high` it has on
 
 A message names the agent, the judge and the numbers, and never what the judge has written. Whoever may read that finds it behind the link. `forMinutes` has no meaning here and is refused.
 
+This alert is of the Runtime, about what one judge said of one run. When [the look at the real work](improve.md#it-begins-by-itself) puts the same mistake of many runs together, it is a finding in Studio, and Studio tells [whoever looks after the agent](improve.md#messages), by email, as a notice or in a chat. You can have both: they go to other people.
+
 ## Who is told, and how
 
 `tell` has up to five ways. All of them are told at once. A way with `onlyIfFailed: true` is only taken when the one before it does not work.

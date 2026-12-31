@@ -210,4 +210,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('studio.given.answered', 'agents', true, true, false),
   entry('studio.given.waits', 'agents', false, true, true),
   entry('studio.all_runtimes.weekly', 'agents', false, false, false),
+  entry('studio.finding.critical', 'agents', true, true, false),
+  entry('studio.finding.back', 'agents', true, true, false),
+  entry('studio.finding.given', 'agents', true, true, false),
+  entry('studio.findings.digest', 'agents', false, true, false),
 ]

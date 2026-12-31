@@ -12,7 +12,8 @@ import { holdsWords } from '../../../shell/find-words'
 export interface Option {
   key: string
   label: string
-  count: number
+  /** Left out: nobody counted. */
+  count?: number
 }
 
 /** A longer list has a field to find in it. */
@@ -140,7 +141,7 @@ function Choices({ id, label, options, now, onChoose, onClose, onOutside }: Omit
           >
             <Check aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${option?.key === now ? '' : 'invisible'}`} />
             <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">{option?.label ?? t('studio.registry.filter.all')}</span>
-            {option && <span className="shrink-0 text-secondary tabular-nums">{formatNumber(option.count)}</span>}
+            {option?.count !== undefined && <span className="shrink-0 text-secondary tabular-nums">{formatNumber(option.count)}</span>}
           </li>
         ))}
       </ul>

@@ -2149,6 +2149,24 @@
   "studio_watch_months": {
     "optional": true
   },
+  "notification_rules": {
+    "optional": true
+  },
+  "studio_finding_chats": {
+    "optional": true
+  },
+  "studio_finding_choices": {
+    "optional": true
+  },
+  "studio_finding_sends": {
+    "optional": true
+  },
+  "studio_look_costs": {
+    "optional": true
+  },
+  "studio_watch_limits": {
+    "optional": true
+  },
   "security_finding_events": {
     "optional": true
   },

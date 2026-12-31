@@ -256,6 +256,13 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'studio.given.answered': { givenId: '0197a000-0000-7000-8000-000000000057', name: 'Late delivery' },
   'studio.given.waits': { what: 'sent', name: 'Late delivery', maker: 'Globex' },
   'studio.all_runtimes.weekly': { from: '2026-12-21', to: '2026-12-27', runtimes: 3, notReached: 1, runs: 128402, runsBefore: 114600, failed: 1797, costUsd: '4310.2', costBefore: '3990', without: 0, nobody: 2, behind: 1 },
+  'studio.finding.critical': { projectId: TEST_CASE.projectId, name: 'Refunds', findingId: TEST_CASE.projectId, agent: 'Reads messages', severity: 'critical', kind: 'tool', cases: 14, runs: 412, more: 1, isBack: false },
+  'studio.finding.back': { projectId: TEST_CASE.projectId, name: 'Refunds', findingId: TEST_CASE.projectId, agent: 'Reads messages', severity: 'high', kind: 'value', cases: 6, runs: null, more: 0, isBack: true },
+  'studio.finding.given': { projectId: TEST_CASE.projectId, name: 'Refunds', findingId: TEST_CASE.projectId, agent: 'Reads messages', severity: 'high', kind: 'outdated', until: '2027-01-14', actorName: 'Olivia Owner' },
+  'studio.findings.digest': {
+    every: 'day', ofAll: false, fresh: 3, back: 1, proposals: 2, needs: 1, late: 1, moreAgents: 1, moreOpen: 2,
+    agents: [{ name: 'Refunds', agent: 'Reads messages', open: 4, worst: 'critical' }, { name: 'Help desk', agent: null, open: 1, worst: 'medium' }],
+  },
   'studio.access.let_in': { projectId: TEST_CASE.projectId, name: 'Payroll', actorName: 'Ada Admin', may: 'look' },
   'studio.lock.asked': { projectId: TEST_CASE.projectId, name: 'Refunds', actorName: 'Eddie Editor', part: 'project' },
   'studio.lock.ended': { projectId: TEST_CASE.projectId, name: 'Refunds', actorName: 'Olivia Owner', part: 'file' },

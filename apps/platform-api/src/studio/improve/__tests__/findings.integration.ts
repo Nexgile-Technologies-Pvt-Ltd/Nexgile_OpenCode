@@ -23,13 +23,6 @@ beforeEach(async () => {
 })
 afterAll(async () => w?.close())
 
-/** A release that was made of a version of the project. That its key is made up does not matter here. */
-const release = (version: string, projectVersion: number) => w.j.m.w.t.admin.begin(async (tx: typeof w.j.m.w.t.admin) => {
-  await tx`set local session_replication_role = replica`
-  await tx`
-  insert into studio_releases (id, org_id, project_id, project_version, package, version, digest, state, asked_at, asked_words, reviewed_at, reviewed_words, statement, taken_back_at, taken_back_words, published_at, signed_with, file_digest, file_bytes)
-  values (${Bun.randomUUIDv7()}, ${w.org}, ${w.project}, ${projectVersion}, ${`refund-${w.project}`}, ${version}, ${'a'.repeat(64)}, 'taken_back', now(), 'x', now(), 'x', 'x', now(), 'x', now(), gen_random_uuid(), ${'b'.repeat(64)}, 1)`
-})
 const history = async (id: string) => (await w.get(id)).events.map(({ what }) => what)
 /** Eddie took the change of `finding` over, and the project has the version with it. */
 async function takeOver(groupId: string): Promise<{ changeId: string; version: number }> {
@@ -139,7 +132,7 @@ describe('that is repaired', () => {
     const one = w.group(NAME, [2, 3])
     await w.look([one])
     const { finding: { id } } = await w.finding(NAME)
-    await release('1.0.0', 1)
+    await w.released('1.0.0', { projectVersion: 1 })
     const { version } = await takeOver(one.id)
     expect((await w.get(id)).finding).toMatchObject({ state: 'repaired', repairedIn: version })
     // the old release still does it until the new one is there: no surprise
@@ -147,7 +140,7 @@ describe('that is repaired', () => {
     const old = w.group(NAME, [2, 3, 4])
     await w.look([{ ...old, id: one.id }])
     expect((await w.get(id)).finding).toMatchObject({ state: 'repaired', cases: 9 })
-    await release('1.1.0', version)
+    await w.released('1.1.0', { projectVersion: version })
     await w.after(DAY_MS)
     const last = new Date(w.j.m.w.clock.now - 60_000).toISOString()
     const back = w.group(NAME, [2, 3, 4, 1], {}, { versions: [{ version: '1.1.0', cases: 1, last }, { version: '1.0.0', cases: 9, last: old.more!.last }] })
@@ -357,7 +350,7 @@ test('a release in the middle of a look, and two looks at the same moment, open 
   const groups = [w.group(NAME, [3]), w.group('Forgets the number', [2])]
   await w.j.ok(w.A.editor, 'POST', `/projects/${w.project}/improve/looks`, { runtimeId: w.runtime.id, area: 'finance', days: 14, usd: '1.50' }, 201)
   const order = await w.order<Groups>('groups')
-  await release('1.0.0', 1)
+  await w.released('1.0.0', { projectVersion: 1 })
   await w.j.m.save(w.project, [{ path: 'agents/refunds.yaml', content: (await w.j.files(w.project)).files.get('agents/refunds.yaml')!.replace('Refunds', 'Refunds now') }])
   // the answer goes out twice, because the first one was not confirmed
   await Promise.all([w.found(order, groups), w.found(order, groups), w.found(order, groups)])

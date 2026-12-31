@@ -84,6 +84,10 @@ an agent said or a credential.
 | `studio.given.ended` | agents | LIB-4 | the people who manage the project that was made from it, up to 20 | on | on | A project of another organisation was taken back, from which one here was made. That one stays as it is. |
 | `studio.given.answered` | agents | LIB-4 | the person who reported it | on | on | Somebody at Nexgile answered what they had reported about a project of another organisation. |
 | `studio.given.waits` | agents | LIB-4 | the addresses of `STUDIO_GIVEN_CHECKERS` | off | on | Mandatory, email only. A project waits for the check at Nexgile, or somebody reported one ([for the people who check](../agents/given-projects-operators.md)). |
+| `studio.finding.critical` | agents | EVA-8 | whoever looks after the finding, else the owner of the agent, else whoever made its project, else the project's managers or the owners and admins; and whoever wants to hear of all agents | on | on | An agent makes a critical mistake, or one became critical or came back ([improve.md](../agents/improve.md#messages)). Which agent, what kind and how often; never the sentence of the finding, and nothing out of a case. One for each agent and look. |
+| `studio.finding.back` | agents | EVA-8 | the same | on | on | A mistake that was repaired is there again, and is not critical. |
+| `studio.finding.given` | agents | EVA-8 | the person who is given it | on | on | Batched. Not when they took it themselves. |
+| `studio.findings.digest` | agents | EVA-8 | whoever looks after findings, or wants to hear of all agents | off | on | Everything new, proposals that wait and what is late, in one message a day or a week for all agents, at the hour that the person chose ([improve.md](../agents/improve.md#messages)). |
 | `specs.drift.differences_waiting` | specs | DFT-1, DFT-5 | the person who looks after a difference between code and documents or was asked about it, whoever is asked too when nobody answers, and the project's Owners and Admins when nobody looks after it | on | on | At most one for each person and day of an organisation, with the number of all that waits for them, also in their other projects ([who is asked](../specs/drift-checks.md#who-is-asked)). |
 | `specs.drift.person_left` | specs | DFT-5 | the project's Owners and Admins | on | on | Somebody who looked after differences or pages left the project or may not decide any more: how many there were. Once for each person who left. |
 | `specs.repositories.unread` | specs | QAL-2 | the Owners and Admins of the projects that use the repository, those of the organisation among them, but not the person who removed the connection in Nexgile | on | on | Nexgile cannot read a repository any more: the GitHub App was suspended, uninstalled or taken from it, it was deleted, or its connection was removed. Ten minutes later, when it still cannot be read; one for each person and end, with how many repositories and projects, never their names. Who may give the access again is led to Settings, Git, the others to the project's repositories. A refused token is `git.token_invalid`. |
@@ -155,9 +159,11 @@ Tests use `recordingNotifier()` from `notify.ts`, which records what was sent in
 Each person has a switch per type and channel (`in_app`, `email`, and `push` for the types with a kind of message on phones), for every organisation at once or for one
 organisation. For a notification in organisation O, the switch that counts is, in order:
 
-1. the person's switch for O;
-2. their switch for every organisation;
-3. the type's default.
+1. what O has fixed for this type and channel (`notification_rules`): it is on for whoever the type goes to, whatever they chose. Only the
+   four types `studio.findings.*` can be fixed today, on the page of the findings ([improve.md](../agents/improve.md#messages));
+2. the person's switch for O;
+3. their switch for every organisation;
+4. the type's default.
 
 A mandatory type's email is always sent; its in-app switch works as usual. Switches live in
 `notification_preferences` (`org_id` null for every organisation); a person reads and writes only their own, and a
@@ -212,6 +218,7 @@ with the first thing and `more`, the number of the others.
 |---|---|
 | `notifications` | One row per person per notification: type, payload, actor, resource, read and archive times, dedupe key. |
 | `notification_preferences` | The switches. |
+| `notification_rules` | The ways that an organisation has fixed for a type, with who did it and when. |
 | `email_outbox` | Emails to send and sent, one per address and template: status, attempts, the last error, the provider's message id; insert and read only for the app role (the `email.send` job updates them). |
 | `email_suppressions` | Addresses that must not get email (a hard bounce, a complaint). Global: the app role has no access. |
 | `push_…` | Five tables of the messages on phones and computers ([on-the-phone.md](on-the-phone.md#what-is-kept)). |

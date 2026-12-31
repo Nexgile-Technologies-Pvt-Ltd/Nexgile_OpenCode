@@ -56,6 +56,8 @@ const WITHOUT: Record<string, string> = {
   studio_watch_months: 'the same: what that has cost in a month (EVA-7)',
   studio_try_days: 'the same: how many tries and tests a person had on a day, and what they cost (SEE-4)',
   studio_findings: 'the same: a mistake that comes again and again in the work of its agents (EVA-7)',
+  studio_finding_sends: 'the same: what is on its way to a chat about such mistakes: numbers and names of agents (EVA-8)',
+  studio_look_costs: 'the same: what the looks that people began have cost in a month (EVA-8)',
   studio_finding_days: 'the same: how often on each day (EVA-7)',
   studio_finding_runs: 'the same: how many runs an agent of it had on each day (EVA-7)',
   studio_finding_events: 'the same: what became of such a mistake, and what people said (EVA-7)',

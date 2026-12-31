@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_GAPS_GROUPS, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS, type PushKind } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, STUDIO_SEVERITIES, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -247,6 +247,10 @@ const StudioReleasePayload = z.strictObject({
 })
 /** SAF-1 (#2033): a version of the organisation's content rules, by its number. */
 const StudioRulesPayload = z.strictObject({ number: z.number().int().positive(), actorName: Display.nullable() })
+/** EVA-8 (#2193): a finding of the work of an agent, by its project and its agent, with what it is and how often. Never its sentence, which comes out of cases, and never a word of one. */
+const StudioFindingPayload = z.strictObject({ projectId: Id, name: Display, findingId: Id, /** Null: several agents were at it. */ agent: Display.nullable(), severity: z.enum(STUDIO_SEVERITIES), kind: z.enum(STUDIO_FINDING_KINDS) })
+/** `runs`: of how many. Null: no Runtime says it. `more`: other findings of this agent of which the same can be said. */
+const StudioFindingNewsPayload = StudioFindingPayload.extend({ cases: Counted, runs: Counted.nullable(), more: Counted, isBack: z.boolean() })
 /** ORG-1: a project of Studio, for the people who may see it: checked when the notice is made, and again before its email is sent. */
 const ofStudioProject = { action: 'studio.project.view' as const, of: (p: { projectId: string }, orgId: string): ResourceRef => ({ type: 'studio_project', id: p.projectId, orgId }) }
 /** No document at all: somebody who is no member is not told. */
@@ -2090,6 +2094,25 @@ export const NOTIFICATION_TYPES = {
       without: Counted, nobody: Counted, behind: Counted,
     }),
     defaults: { inApp: false, email: false },
+  },
+  // EVA-8 (#2193): a critical finding is new, came back, or became critical: at once, to whoever looks after it.
+  'studio.finding.critical': { category: 'agents', owner: 'EVA-8', payload: StudioFindingNewsPayload, defaults: { inApp: true, email: true }, resource: ofStudioProject },
+  // EVA-8 (#2193): any other finding came back after somebody had repaired it.
+  'studio.finding.back': { category: 'agents', owner: 'EVA-8', payload: StudioFindingNewsPayload, defaults: { inApp: true, email: true }, resource: ofStudioProject },
+  // EVA-8 (#2193): somebody gave a finding to the recipient. Batched: whoever goes through a list gives several at one sitting.
+  'studio.finding.given': {
+    category: 'agents', owner: 'EVA-8', payload: StudioFindingPayload.extend({ until: z.iso.date().nullable(), actorName: Display.nullable() }), defaults: { inApp: true, email: true }, batch: true, resource: ofStudioProject,
+  },
+  // EVA-8 (#2193): new findings, proposals that wait and days that are over, once a day or once a week in one message, however many agents somebody looks after.
+  'studio.findings.digest': {
+    category: 'agents',
+    owner: 'EVA-8',
+    payload: z.strictObject({
+      every: z.enum(['day', 'week']), ofAll: z.boolean(), fresh: Counted, back: Counted, proposals: Counted, needs: Counted, late: Counted,
+      /** The worst first, with their findings that wait. */
+      agents: z.array(z.strictObject({ name: Display, agent: Display.nullable(), open: Counted, worst: z.enum(STUDIO_SEVERITIES) })).max(10), moreAgents: Counted, moreOpen: Counted,
+    }),
+    defaults: { inApp: false, email: true },
   },
 } as const satisfies Record<string, NotificationTypeSpec>
 
