@@ -1314,7 +1314,7 @@ What people read about it: [docs/specs/work-items.md](../../docs/specs/work-item
 | Method and path | Route id | Action |
 |---|---|---|
 | `GET …` | `specs.pastWork.get` | `specs.document.read` |
-| `GET …/items`, `…/items/:itemId`, `…/left-out` | `specs.pastWork.items`, `.item`, `.leftOut` | `specs.document.read` |
+| `GET …/items`, `…/items/:itemId`, `…/left-out`, `…/years` | `specs.pastWork.items`, `.item`, `.leftOut`, `.years` | `specs.document.read` |
 | `POST …/start`, `/stop` | `specs.pastWork.start`, `.stop` | `specs.document.edit` |
 | `DELETE …` | `specs.pastWork.delete` | `specs.document.edit` |
 | `POST …/corrections` | `specs.pastWork.correct` | `specs.workItem.write` |

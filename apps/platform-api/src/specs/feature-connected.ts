@@ -112,10 +112,10 @@ export async function featureConnected(tx: OrgTx, documentId: string, reader: Co
     })
     .sort((a, b) => a.title.localeCompare(b.title, 'en') || a.documentId.localeCompare(b.documentId))
 
-  // DPH-7: made from the page, which stands in the context of the item
-  const isOfPage = (id: string, specId: string | null) => reader.onePage === true && specId === null && own.some((r) => r.t === `work_item:${id}`)
+  // DPH-7: made from the page, which stands in the context of the item; what was finished before the project was planned here is under "How it came to be" (PAS-3)
+  const isOfPage = (id: string, { specId, fromPast }: { specId: string | null; fromPast: boolean }) => reader.onePage === true && specId === null && !fromPast && own.some((r) => r.t === `work_item:${id}`)
   const workItems = [...details.items]
-    .flatMap(([id, i]) => ((i.specId !== null && specOrder.has(i.specId)) || isOfPage(id, i.specId) ? [{ id, number: i.number, key: `${project.key}-${i.number}`, title: i.title, status: i.status as Connected['workItems'][number]['status'], statusName: i.statusName, specId: i.specId }] : []))
+    .flatMap(([id, i]) => ((i.specId !== null && specOrder.has(i.specId)) || isOfPage(id, i) ? [{ id, number: i.number, key: `${project.key}-${i.number}`, title: i.title, status: i.status as Connected['workItems'][number]['status'], statusName: i.statusName, specId: i.specId }] : []))
     .sort((a, b) => Number(a.specId === null) - Number(b.specId === null) || (a.specId !== null && b.specId !== null ? bySpec({ specId: a.specId }, { specId: b.specId }) : 0) || a.number - b.number)
     .map(({ number: _number, ...i }) => i)
 

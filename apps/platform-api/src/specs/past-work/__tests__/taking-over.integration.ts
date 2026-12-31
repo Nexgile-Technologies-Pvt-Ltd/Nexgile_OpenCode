@@ -493,9 +493,12 @@ describe('taken over', () => {
     expect((await takenOver(s)).items).toBe(1)
   })
 
-  test('the limit of work items of a project: nothing is made, and the sentence names it', async () => {
+  test('the limit of work items of a project: nothing is made, and the sentence names it; the past has room of its own (PAS-3)', async () => {
     const s = await small()
-    await w.t.admin`insert into work_items (id, org_id, project_id, number, title, created_by) select gen_random_uuid(), ${A}, ${s.projectId}, 100000 + i, 'x', ${P.owner.userId} from generate_series(1, 19997) i`
+    const [today, before] = [100_000, 200_000]
+    await w.t.admin`insert into work_items (id, org_id, project_id, number, title, created_by) select gen_random_uuid(), ${A}, ${s.projectId}, ${today}::int + i, 'x', ${P.owner.userId} from generate_series(1, 19997) i`
+    // what was taken over before is counted, and work of today is not: with it alone there is room
+    await w.t.admin`insert into work_items (id, org_id, project_id, number, title, status, from_past, created_by) select gen_random_uuid(), ${A}, ${s.projectId}, ${before}::int + i, 'x', 'done', true, ${P.owner.userId} from generate_series(1, 19997) i`
     const res = await takeOver(s)
     expect(res.body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'work_items_per_project' } })
     expect(res.status).toBe(422)
@@ -679,6 +682,55 @@ describe('what is left to build', () => {
 })
 
 // ---- who may ----
+
+describe('the features by year (PAS-3)', () => {
+  const years = async (s: Scene, query = '', who = P.viewer) => (ok(await app.call(who, 'GET', `${s.url}/years${query}`)) as { years: Array<{ year: number; features: number }> }).years.map((y) => [y.year, y.features])
+
+  test('each feature once, in the year of its first item, by its page or by its name; what has none, and what somebody took out, is not among them', async () => {
+    const s = await small()
+    expect(await years(s)).toEqual([[2022, 1], [2023, 1]])
+    // the item without a feature begins one; another writing of a name is the same one
+    await corrected(s, { change: 'feature', items: [seen(titled(await items(s), 'Search'))], feature: { name: 'Finding things' } })
+    await corrected(s, { change: 'feature', items: [seen(titled(await items(s), 'Prices'))], feature: { name: ' BASKET ' } })
+    expect(await years(s)).toEqual([[2022, 1], [2024, 1]])
+    // a page of the project with another name: the item from 2023 is of that one now
+    const prices = await feature(s, 'Prices with tax')
+    await corrected(s, { change: 'feature', items: [seen(titled(await items(s), 'Prices'))], feature: { id: prices } })
+    expect(await years(s)).toEqual([[2022, 1], [2023, 1], [2024, 1]])
+    await corrected(s, { change: 'take_out', items: [seen(titled(await items(s), 'Search'))] })
+    expect(await years(s)).toEqual([[2022, 1], [2023, 1]])
+    // that they are work items now changes nothing: it is told from the history of the code
+    await takenOver(s)
+    expect(await years(s)).toEqual([[2022, 1], [2023, 1]])
+  })
+
+  test('the year is the one of the person who asks', async () => {
+    const s = await past(await project(), [{ title: 'New at midnight', phase: 'One', feature: { name: 'Fireworks' }, sources: [{ request: 1, title: 'New', day: '2023-01-01' }] }])
+    // half past ten in the evening of the last day in London: the new year in Tokyo, and still the old one in New York
+    await w.t.admin`update past_work_items set from_at = '2022-12-31T22:30:00Z' where id = any(${s.items}::uuid[])`
+    expect([await years(s), await years(s, '?tz=Asia/Tokyo'), await years(s, '?tz=America/New_York'), await years(s, '?tz=Europe/Berlin')]).toEqual([[[2022, 1]], [[2023, 1]], [[2022, 1]], [[2022, 1]]])
+    expect((await app.call(P.viewer, 'GET', `${s.url}/years?tz=Mars/Olympus`)).status).toBe(400)
+    expect((await app.call(P.viewer, 'GET', `${s.url}/years?year=2022`)).status).toBe(400)
+  })
+
+  test('nothing of a repository that the person may not open, nothing for another organisation, and 404 where nobody read the history', async () => {
+    const s = await past(await project([api, shop]), [
+      { title: 'Orders by phone', phase: 'One', feature: { name: 'Orders' }, sources: [{ request: 3, title: 'Orders', day: '2021-01-01', repository: 0 }] },
+      { title: 'A ticket alone', phase: 'One', feature: { name: 'Orders' }, sources: [{ ticket: 'SHP-1', title: 'A ticket', day: '2024-02-01' }] },
+    ])
+    expect(await years(s)).toEqual([[2021, 1]])
+    clearPersonAccessCache()
+    await w.t.admin`insert into org_git_settings (org_id, agent_reads_person_access, updated_by, updated_at) values (${A}, true, ${P.owner.userId}, now()) on conflict (org_id) do update set agent_reads_person_access = true`
+    try {
+      expect(await years(s)).toEqual([[2024, 1]])
+    } finally {
+      await w.t.admin`update org_git_settings set agent_reads_person_access = false where org_id = ${A}`
+      clearPersonAccessCache()
+    }
+    for (const url of [s.url, s.url.replace(A, B)]) expect((await app.call(P.outsider, 'GET', `${url}/years`)).status).toBe(404)
+    expect((await app.call(P.viewer, 'GET', `${(await project()).url}/years`)).status).toBe(404)
+  })
+})
 
 describe('who may', () => {
   test('who may not make work items reads it and is told who may; another organisation finds nothing', async () => {

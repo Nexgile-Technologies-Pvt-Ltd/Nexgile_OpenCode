@@ -117,6 +117,7 @@ import { coverageOn, sourceCounts } from './source-coverage.ts'
 import { dayOf, URGENT_FIXES_FLAG } from './urgent-fixes/store.ts'
 import { menuCountHandlers } from './menu-counts.ts'
 import { PRODUCT_STARTER_LINES } from './where-to-begin.ts'
+import { ofToday } from './past-work/today.ts'
 
 // ---- prompts ----
 
@@ -262,7 +263,7 @@ export async function checklistFor(tx: OrgTx, projectId: string): Promise<Projec
           and (f.status in ('processing', 'ready') or (f.status = 'uploading' and f.current_version > 1))) as knowledge,
       exists (select 1 from spec_project_repositories c join repositories r on r.id = c.git_repository_id
               where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and not ${databaseCopySql(tx)}) as repository,
-      exists (select 1 from work_items where org_id = ${tx.orgId} and project_id = ${projectId}) as "workItems",
+      exists (select 1 from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and ${ofToday(tx, 'work_items')}) as "workItems",
       (
         exists (
           select 1 from specs

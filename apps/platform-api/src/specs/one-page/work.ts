@@ -12,6 +12,7 @@ import type { FeatureWorkState } from '@nexgile/platform-client'
 import { specFinished, type FinishItemStatus, type FinishWorkflow } from '@nexgile/spec-model/features'
 import { linkedSpecs } from '../feature-tree.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { ofToday } from '../past-work/today.ts'
 
 /** What is to be built for a feature: a change of it, or the work items that were made from its page. */
 export interface FeatureChange {
@@ -64,7 +65,7 @@ export async function changesOfFeatures(tx: OrgTx, projectId: string): Promise<M
       coalesce(case when i.status = 'done' then (select max(e.at) from work_item_events e where e.org_id = i.org_id and e.item_id = i.id and e.field = 'status') end, i.created_at) as since
     from work_item_context_links l
       join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null
-      join work_items i on i.org_id = l.org_id and i.id = l.item_id and i.spec_id is null
+      join work_items i on i.org_id = l.org_id and i.id = l.item_id and i.spec_id is null and ${ofToday(tx, 'i')}
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.document_id is not null`
   for (const [documentId, items] of Map.groupBy(own, (i) => i.documentId)) {
     for (const statuses of roundsOf(items.map((i) => ({ status: i.status, createdAt: i.createdAt.getTime(), since: i.since.getTime() })))) add(documentId, { workflow: FROM_PAGE, statuses })

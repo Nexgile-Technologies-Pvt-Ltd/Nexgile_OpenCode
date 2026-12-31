@@ -25,6 +25,7 @@ import { behindSources, summariesOn } from '../summaries/service.ts'
 import { valuesShownOn } from '../value-changes/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { cut } from '../home-waits/words.ts'
+import { ofToday } from '../past-work/today.ts'
 
 const TESTS_FLAG = 'specs.tests' satisfies FlagKey
 
@@ -134,7 +135,7 @@ async function untested({ tx, projectId, ids }: Question): Promise<FoundAlert[]>
   const rows = await tx.named('specs.alerts.untested')<{ documentId: string; criteria: string[]; total: number; since: Date }>`
     select n.*, coalesce(n.agreed, n.built, n.tested_at, n.updated_at) as since from (
       select d.id as "documentId", d.updated_at, (s.workflow -> 'approvals' -> d.kind ->> 'approvedAt')::timestamptz as agreed,
-        (select min(w.updated_at) from work_items w where w.org_id = s.org_id and w.spec_id = s.id and w.status in ('in_progress', 'in_review', 'done')) as built,
+        (select min(w.updated_at) from work_items w where w.org_id = s.org_id and w.spec_id = s.id and w.status in ('in_progress', 'in_review', 'done') and ${ofToday(tx)}) as built,
         (select min(c.created_at) from test_cases c join test_case_criteria cc on cc.org_id = c.org_id and cc.case_id = c.id
           where cc.org_id = s.org_id and cc.spec_id = s.id and c.deleted_at is null and c.status = 'active') as tested_at,
         k.criteria, k.total
@@ -240,7 +241,7 @@ async function workBehind({ tx, ids }: Question): Promise<FoundAlert[]> {
       where x.org_id = ${tx.orgId} and x.is_begun and x.changed_at is not null
         and x.spec_id in (select o.spec_id from spec_documents o where o.org_id = ${tx.orgId} and o.id = any(${uuidArray(ids)}::uuid[]))
       group by x.spec_id, x.work_item_id) k on k.spec_id = s.id
-    join work_items w on w.org_id = d.org_id and w.id = k.work_item_id and w.spec_id = s.id and w.status <> 'canceled'
+    join work_items w on w.org_id = d.org_id and w.id = k.work_item_id and w.spec_id = s.id and w.status <> 'canceled' and ${ofToday(tx)}
     join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
     where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) and d.deleted_at is null
     order by w.status = 'done', w.number`

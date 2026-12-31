@@ -5,6 +5,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { TRACKER_SYNC_LIMITS, TrackerNewTickets, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, type KnowledgeConnectionProblem, type TrackerOwners, type TrackerSync, type TrackerWebhookProblem, type WorkItemPriority, type WorkItemStatus, type WorkItemTicket, type WorkItemTicketField } from '@nexgile/platform-client'
+import { ofToday } from '../../specs/past-work/today.ts'
 import { ticketsBelow, type ReadyMapping } from '../client.ts'
 import { ticketKeyOf } from '../groups.ts'
 import { nameKey, priorityProposal } from '../mapping.ts'
@@ -157,7 +158,7 @@ async function linksWithoutPair(tx: OrgTx, tracker: Pick<TrackerRow, 'projectId'
   return tx.named('trackers.pairs.missing')<{ id: string; itemId: string; url: string }>`
     select l.id, l.item_id as "itemId", l.ref->>'url' as url
     from work_item_links l join work_items w on w.id = l.item_id and w.org_id = l.org_id
-    where l.org_id = ${tx.orgId} and l.project_id = ${tracker.projectId} and l.kind = 'external' and l.unlinked_at is null and starts_with(lower(l.ref->>'url'), ${start}) and w.status <> 'canceled' and not w.from_past
+    where l.org_id = ${tx.orgId} and l.project_id = ${tracker.projectId} and l.kind = 'external' and l.unlinked_at is null and starts_with(lower(l.ref->>'url'), ${start}) and w.status <> 'canceled' and ${ofToday(tx)}
       and not exists (select 1 from tracker_links t where t.org_id = l.org_id and t.item_id = l.item_id)
     order by w.number, l.created_at, l.id`
 }

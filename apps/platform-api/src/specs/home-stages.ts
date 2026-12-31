@@ -23,6 +23,7 @@ import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, factsBehind } from './docume
 import { fullDepthOn } from './full-depth.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
 import { uuidArray } from './work-items/rules.ts'
+import { ofToday } from './past-work/today.ts'
 
 const TESTS_FLAG = 'specs.tests' satisfies FlagKey
 
@@ -175,7 +176,7 @@ async function workOf(tx: OrgTx, projectId: string): Promise<NonNullable<Project
     select count(*)::int as total, count(*) filter (where w.status = 'done')::int as done, count(*) filter (where w.status = 'blocked')::int as waiting,
       count(*) filter (where w.status = 'in_progress')::int as "inProgress"
     from work_items w
-    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.status <> 'canceled'
+    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.status <> 'canceled' and ${ofToday(tx)}
       and (w.spec_id is null or not exists (select 1 from specs s where s.org_id = w.org_id and s.id = w.spec_id and s.deleted_at is not null))`
   return n && n.total > 0 ? { state: 'counted', total: n.total, done: n.done, waiting: n.waiting, inProgress: n.inProgress } : { state: 'unused' }
 }

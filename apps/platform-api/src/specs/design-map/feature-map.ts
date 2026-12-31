@@ -24,6 +24,7 @@ import { placesOfFeatures, sayPlaces, type PlacesOfFeature } from './feature-pla
 import { shortened } from './facts.ts'
 import { readMap, type MapOptions } from './read.ts'
 import { wayOf } from './way.ts'
+import { ofToday } from '../past-work/today.ts'
 
 export interface MapReader {
   userId: string
@@ -138,7 +139,7 @@ async function workOf(tx: OrgTx, projectId: string, features: readonly string[],
       ) x where ${runs} group by x.item)
     select i.id, p.key || '-' || i.number as key, left(i.title, 300) as title, i.status, run.status as run, count(*) over ()::int as count
     from tied join work_items i on i.org_id = ${tx.orgId} and i.id = tied.id join spec_projects p on p.org_id = i.org_id and p.id = i.project_id left join run on run.item = i.id
-    where i.status not in ('done', 'canceled')
+    where i.status not in ('done', 'canceled') and ${ofToday(tx, 'i')}
     order by (run.status = 'needs_you') desc nulls last, (run.status is not null) desc, (i.status in ('in_progress', 'in_review')) desc, i.number limit ${MAX}`
   return { count: rows[0]?.count ?? 0, items: rows.map(({ count: _, ...r }) => r) }
 }

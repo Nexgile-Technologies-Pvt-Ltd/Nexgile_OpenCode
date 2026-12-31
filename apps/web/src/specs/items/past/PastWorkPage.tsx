@@ -61,6 +61,7 @@ function PastWorkView({ org, project, client }: ViewProps) {
   const past = state.status === 'ready' ? state.data : null
   const may = (action: PastWork['allowed'][number]) => past?.allowed.includes(action) ?? false
   const left = useLoaded(`past-left:${project.id}`, () => client.call('specs.pastWork.leftToBuild', { params }))
+  const years = useLoaded(`past-years:${project.id}`, () => client.call('specs.pastWork.years', { params, query: { tz: browserTimeZone() ?? 'UTC' } }))
   const { features, ask } = useFeatureChoices(client, params)
   const [{ show, start }, setAddress] = useInAddress(readAddress, (value, search) => keepSheet(writeChoices(search, NO_CHOICE, value)))
   const setShow = (next: PastShow) => setAddress({ show: next, start: '' })
@@ -99,9 +100,12 @@ function PastWorkView({ org, project, client }: ViewProps) {
   }, [])
   const send = useCorrections(client, params, store, locale)
   const { refresh: readLeft } = left
+  const { refresh: readYears } = years
   useEffect(() => {
-    if (round > 0) readLeft()
-  }, [round, readLeft])
+    if (round === 0) return
+    readLeft()
+    readYears()
+  }, [round, readLeft, readYears])
 
   /** One request at a time of the buttons of the page itself. */
   const run = async (what: NonNullable<typeof busy>, action: () => Promise<void>) => {
@@ -244,7 +248,7 @@ function PastWorkView({ org, project, client }: ViewProps) {
                     </ul>
                   )}
                 </div>
-                <SidePanels past={past} show={show} onShow={setShow} left={left.state} canMake={may('takeOver')} onMake={() => setOpen({ kind: 'makeItems' })} />
+                <SidePanels past={past} show={show} onShow={setShow} years={years.state} left={left.state} canMake={may('takeOver')} onMake={() => setOpen({ kind: 'makeItems' })} />
               </div>
             )}
             {!hasItems && <h2 id="past-work-heading" className="sr-only">{t('specs.pastWork.title')}</h2>}

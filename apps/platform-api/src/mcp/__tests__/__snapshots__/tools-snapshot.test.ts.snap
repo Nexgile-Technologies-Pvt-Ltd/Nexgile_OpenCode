@@ -618,7 +618,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "object",
               },
-              "maxItems": 200,
+              "maxItems": 400,
               "type": "array",
             },
             "release": {
@@ -24208,6 +24208,19 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "required": [
                                   "code",
                                   "name",
+                                ],
+                                "type": "object",
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "code": {
+                                    "const": "from_past",
+                                    "type": "string",
+                                  },
+                                },
+                                "required": [
+                                  "code",
                                 ],
                                 "type": "object",
                               },

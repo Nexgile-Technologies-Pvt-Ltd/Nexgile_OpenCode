@@ -13,6 +13,7 @@ import { addContext } from '../work-items/context.ts'
 import { keyOf } from '../work-items/records.ts'
 import { createWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
 import { requirementsOf, type FeatureRequirement } from './requirements.ts'
+import { ofToday } from './today.ts'
 
 const L = PAST_WORK_LIMITS
 
@@ -36,9 +37,9 @@ async function leftIn(tx: OrgTx, projectId: string): Promise<Left[]> {
   const requirements = await requirementsOf(tx, features.map((f) => f.id))
   const [planned] = await tx.named('specs.past_work.planned')<{ refs: string[] | null; titles: string[] | null }>`
     select (select array_agg(distinct upper(substring(q from '[^:]*$'))) from work_items w cross join lateral unnest(w.requirement_ids) q
-             where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.status <> 'canceled' and not w.from_past) as refs,
+             where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.status <> 'canceled' and ${ofToday(tx)}) as refs,
            (select array_agg(distinct x.document_id || ' ' || lower(w.title)) from work_items w join work_item_context_links x on x.org_id = w.org_id and x.item_id = w.id and x.document_id is not null
-             where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.status <> 'canceled' and not w.from_past) as titles`
+             where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.status <> 'canceled' and ${ofToday(tx)}) as titles`
   const refs = new Set(planned!.refs)
   const titles = new Set(planned!.titles)
   return features.flatMap((feature) =>

@@ -85,6 +85,8 @@ export const ConnectionFact = z.discriminatedUnion('code', [
   z.strictObject({ code: z.literal('minute'), second: z.number().int().min(0) }),
   /** The project's own name of a status. */
   z.strictObject({ code: z.literal('status'), name: z.string().max(40) }),
+  /** A work item that was finished before the project was planned here (PAS-2). */
+  z.strictObject({ code: z.literal('from_past') }),
 ])
 export type ConnectionFact = z.infer<typeof ConnectionFact>
 

@@ -22,6 +22,16 @@
 .past-number:not(:disabled):hover { background: var(--fill-hover); }
 .past-number[aria-pressed="true"]:not(:disabled) { background: var(--accent-tint); color: var(--accent-text); }
 
+/* The features by year: the bars begin at one line, and each has its number behind it */
+.past-years { display: grid; min-width: 0; grid-template-columns: max-content minmax(0, 1fr); column-gap: .625rem; row-gap: .25rem; font-size: var(--fs-label-sm); }
+.past-years > li { display: grid; grid-column: 1 / -1; min-height: 1.5rem; align-items: center; grid-template-columns: subgrid; }
+.past-year-room { display: flex; min-width: 0; align-items: center; gap: .5rem; padding-inline-end: 2.5rem; }
+.past-year-bar { height: .75rem; min-width: 2px; flex: none; border-start-end-radius: .25rem; border-end-end-radius: .25rem; background: var(--accent-solid); }
+.past-year-room > :last-child { flex: none; }
+@media (forced-colors: active) {
+  .past-year-bar { background: CanvasText; forced-color-adjust: none; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .past-chevron { transition: rotate .12s ease-out; }
 }

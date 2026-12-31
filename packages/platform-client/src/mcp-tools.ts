@@ -3524,7 +3524,7 @@ const ListWorkItemsOutput = z.strictObject({
   items: z.array(WorkItemSummary).max(SPECS_MCP_LIMITS.itemsPageMax),
   nextCursor: z.string().max(512).nullable(),
   /** WI-2: with `project`, the project's phases in its order (absent when it has none). */
-  phases: z.array(PhaseSummary).max(VIEW_LIMITS.phasesPerProject).optional(),
+  phases: z.array(PhaseSummary).max(VIEW_LIMITS.phasesListed).optional(),
   /** #1723: with `release`, the items it recorded, as they were in that moment (`items` is then empty). `total`: all it holds; `matching`: those the filters keep. */
   release: z
     .strictObject({

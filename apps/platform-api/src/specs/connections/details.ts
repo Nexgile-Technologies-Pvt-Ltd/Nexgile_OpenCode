@@ -9,6 +9,7 @@ import { isReportOf, personKey } from '../../feedback/evidence.ts'
 import type { Said } from '@nexgile/file-readers/transcript-text'
 import { ACCEPTED_LINKS, FITS } from '../../testing/rule-rows.ts'
 import { productRun } from '../../testing/store.ts'
+import { ofToday } from '../past-work/today.ts'
 import { TELLING_RESULTS, type TellingResult } from '../controls/state.ts'
 import { withdrawalsShown } from '../source-changes/switch.ts'
 import { spokenBy, spokenRows } from '../spoken-sources.ts'
@@ -52,6 +53,8 @@ export interface ItemDetails {
   status: string
   statusName: string | null
   specId: string | null
+  /** Finished before the project was planned here: the last of its kind, and it says so (PAS-3). */
+  fromPast: boolean
 }
 export interface ThemeDetails {
   number: number
@@ -153,7 +156,7 @@ export async function readDetails(tx: OrgTx, reader: { projectId: string; userId
     select 'spec', s.id::text, jsonb_build_object('slug', s.slug, 'title', s.title, 'type', s.type, 'workflow', s.workflow, 'finishedAt', s.finished_at, 'total', w.total, 'done', w.done, 'canceled', w.canceled, 'statuses', coalesce(w.statuses, '{}'))
     from specs s cross join lateral (
       select count(*)::int as total, count(*) filter (where i.status = 'done')::int as done, count(*) filter (where i.status = 'canceled')::int as canceled, array_agg(distinct i.status) as statuses
-      from work_items i where i.org_id = s.org_id and i.spec_id = s.id) w
+      from work_items i where i.org_id = s.org_id and i.spec_id = s.id and ${ofToday(tx, 'i')}) w
     where s.org_id = ${org} and s.project_id = ${reader.projectId} and s.deleted_at is null
       and s.id in (select unnest(${uuids(specs)}::uuid[]) union select pd.spec_id from spec_documents pd where pd.org_id = ${org} and pd.id = any(${uuids(placeDocuments)}::uuid[]))`)
   const documents = [...ids('feature'), ...ids('design'), ...ids('page')]
@@ -170,7 +173,7 @@ export async function readDetails(tx: OrgTx, reader: { projectId: string; userId
 
   const items = ids('work_item')
   arm('work', items, tx.fragment`
-    select 'item', i.id::text, jsonb_build_object('number', i.number, 'title', i.title, 'status', i.status, 'statusName', st.name, 'specId', i.spec_id)
+    select 'item', i.id::text, jsonb_build_object('number', i.number, 'title', i.title, 'status', i.status, 'statusName', st.name, 'specId', i.spec_id, 'fromPast', i.from_past)
     from work_items i left join spec_work_item_statuses st on st.org_id = i.org_id and st.id = i.status_id
     where i.org_id = ${org} and i.project_id = ${reader.projectId} and i.id = any(${uuids(items)}::uuid[])`)
 

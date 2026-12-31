@@ -50365,6 +50365,19 @@
                                           "name"
                                         ],
                                         "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "code": {
+                                            "type": "string",
+                                            "const": "from_past"
+                                          }
+                                        },
+                                        "required": [
+                                          "code"
+                                        ],
+                                        "additionalProperties": false
                                       }
                                     ]
                                   },

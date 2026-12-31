@@ -1226,6 +1226,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.pastWork.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/past-work/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PAS-1 |
 | `specs.pastWork.takeBack` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/past-work/take-back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PAS-1 |
 | `specs.pastWork.takeOver` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/past-work/take-over) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PAS-1 |
+| `specs.pastWork.years` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/past-work/years) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PAS-1 |
 | `specs.phases.approve` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/approve) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.phases.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/phases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.phases.delete` (DELETE /api/v1/orgs/:orgId/phases/:phaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
@@ -3608,6 +3609,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Approval note | approval | 2,000 characters | — | 400 `validation_failed` | SPC-07 |
 | Reopen reason | reopen | 500 characters | — | 400 `validation_failed` | SPC-07 |
 | Work items | spec project | 20,000 | — | 422 `limit_reached` (`details.limit`: `work_items_per_project`) | SPC-10 |
+| Work items from the past, beside those | spec project | 20,000 | — | 422 `limit_reached` (`details.limit`: `work_items_per_project`) | PAS-3 |
 | Items a work item waits for | work item | 50 | — | 422 `limit_reached` (`details.limit`: `dependencies_per_item`) | SPC-10 |
 | Pull requests, threads and external links linked to a work item | work item | 50 | — | 422 `limit_reached` (`details.limit`: `links_per_item`) | SPC-10 |
 | External links (`https` addresses) of a work item | work item | 20 | — | 422 `limit_reached` (`details.limit`: `external_links_per_item`) | WI-7 |
@@ -3624,6 +3626,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Personal saved views | person and spec project (or "My work") | 100 | — | 422 `limit_reached` (`details.limit`: `saved_views_per_person`) | SPC-11 |
 | Shared saved views | spec project | 50 | — | 422 `limit_reached` (`details.limit`: `shared_views_per_project`) | SPC-11 |
 | Phases | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `phases_per_project`) | SPC-11 |
+| Phases from the past, beside those | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `phases_per_project`) | PAS-3 |
 | A saved view or a phase | view or phase | name 100 characters; a view's query and layout 16 KB each, 30 columns | — | 400 `validation_failed` | SPC-11 |
 | Work item comments written | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | Work item brief (`?include=brief`) | work item | 64 KiB; 2 s per added section | — | the text is cut with a note; a slower or failing section is left out and logged | SPC-10 |

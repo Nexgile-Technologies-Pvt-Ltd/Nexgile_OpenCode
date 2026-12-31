@@ -48,6 +48,7 @@ import { rewordedIds, wordsAreSettled } from '../work-items/begun-with.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { inOrder, weighed, weighedAlert } from './order.ts'
 import { cut, firstLine } from './words.ts'
+import { ofToday } from '../past-work/today.ts'
 
 const DAY_MS = 86_400_000
 
@@ -272,7 +273,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
         w.blocked_by is not null and w.blocked_by <> ${reader.userId}::uuid as "hasBy", (select left(p.display_name, 200) from users p where p.id = w.blocked_by) as by,
         coalesce(w.blocked_source, 'person') <> 'person' as "byAgent", (w.priority = 'urgent' or coalesce(w.due_date < ${reader.workDay}::date, false)) as "isUrgent", count(*) over ()::int as total
       from work_items w join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
-      where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.status = 'blocked' and ${ofLiveSpec(tx)} and ${asked(q, tx.fragment`w.id`)}
+      where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.status = 'blocked' and ${ofToday(tx)} and ${ofLiveSpec(tx)} and ${asked(q, tx.fragment`w.id`)}
       order by "isUrgent" desc, w.updated_at, w.id
       limit ${q.limit}`
     return found(rows, (r) => ({
@@ -299,7 +300,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       select w.id, sp.key || '-' || w.number::text as key, left(w.title, 300) as title, w.due_date::text as "dueOn", k.since, k.of, array(${rewordedIds(tx)}) as criteria, count(*) over ()::int as total
       from work_items w join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
       cross join lateral (select min(x.changed_at) as since, count(*)::int as of from work_item_requirement_words x where x.org_id = w.org_id and x.work_item_id = w.id and x.is_begun and x.changed_at is not null) k
-      where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.status in ('in_progress', 'in_review')
+      where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.status in ('in_progress', 'in_review') and ${ofToday(tx)}
         and w.id in (select y.work_item_id from work_item_requirement_words y where y.org_id = ${tx.orgId} and y.is_begun and y.changed_at is not null)
         and ${wordsAreSettled(tx, reader.now)} and ${ofLiveSpec(tx)} and ${asked(q, tx.fragment`w.id`)}
       order by k.since, w.id
@@ -330,7 +331,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       select count(*)::int as waiting, min(w.due_date)::text as first, min(sp.key) || '-' || min(w.number)::text as key, left(min(w.title), 300) as title
       from work_items w join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
       where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.due_date < ${reader.workDay}::date and w.status = any(${`{${LATE_ITEM_STATUSES.join(',')}}`}::text[])
-        and ${ofLiveSpec(tx)}`
+        and ${ofToday(tx)} and ${ofLiveSpec(tx)}`
     if (!row?.first) return NOTHING
     const isOne = row.waiting === 1
     return foundAll(q, [
