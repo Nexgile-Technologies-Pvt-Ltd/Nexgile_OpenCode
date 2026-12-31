@@ -60,7 +60,7 @@ describe('where a run is', () => {
     expect(said({ state: 'done', way: 'tree' }, false)).toContain('area by area')
     expect(said({ state: 'planned', allowed: [] })).toContain('nobody started the run yet')
     expect(said({ state: 'stopped' })).toContain('Somebody stopped the run')
-    expect(said({ state: 'stopped', startedAt: null })).toContain('discarded before the run started')
+    expect(said({ state: 'stopped', startedAt: null })).toContain('discarded before the run wrote anything')
     expect(said({ state: 'planned', budgetUsd: null, allowed: ['plan', 'start', 'budget'] })).toContain('Say what the run may cost')
     expect(said({ state: 'planned', budgetUsd: null, allowed: ['plan', 'start'] })).toContain('An owner or admin of the project says first')
     expect(said({})).toBe('The agent works on 1 area.')
