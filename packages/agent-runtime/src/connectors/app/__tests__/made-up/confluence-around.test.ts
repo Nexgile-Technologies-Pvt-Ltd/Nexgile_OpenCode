@@ -64,6 +64,16 @@ describe.each(CONFLUENCES)('$app', (kind) => {
       expect([await done('write-property', { page: at.page, key: at.key }), page(PRICES).properties]).toEqual([{ ...at, before: 'open', beforeIsJson: false }, {}])
       expect(page(PRICES).version).toBe(1)
     })
+    test('that has the value already is not written again', async () => {
+      const at = { page: id(PRICES), key: 'review.state', value: '{"by":"Finance","round":2}', isJson: true }
+      const writes = (): number => world.apps.log.filter(({ what }) => /^(?:POST|PUT|DELETE) .*property|^(?:POST|PUT|DELETE) .*properties/.test(what)).length
+      const before = writes()
+      await done('write-property', at)
+      expect(writes()).toBe(before + 1)
+      // the same value, with its fields in another order
+      expect(await done('write-property', { ...at, value: '{"round":2,"by":"Finance"}' })).toMatchObject({ before: '{"by":"Finance","round":2}' })
+      expect(writes()).toBe(before + 1)
+    })
     test('with a key or a value that Confluence does not take is refused before anybody is asked', async () => {
       const at = id(PRICES)
       await notDone('write-property', { page: at, key: 'a/../b', value: 'x' }, /letters, digits/)

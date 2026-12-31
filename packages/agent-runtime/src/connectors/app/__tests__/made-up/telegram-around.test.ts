@@ -144,6 +144,21 @@ describe('a question with buttons', () => {
     await meddle('elsewhere', { times: 50 })
     await notRead('read-choice', { chat: GROUP, message }, /Another program asks/, 'too_many_calls')
   })
+  test('is not sent with the bot of a channel, which hears no answer here; a poll still has its result', async () => {
+    await inGroup()
+    const bot = `${world.apps.at('api.telegram.org')}/bot${DEV_TELEGRAM_BOT.token}`
+    // where nobody listens: the program of the channel is not asked for anything
+    await fetch(`${bot}/setWebhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: 'http://127.0.0.1:9/hook', drop_pending_updates: true }) })
+    const before = state().messages.length
+    await notDone('send-choices', ASKED, /to one address, and that is the one of a channel/)
+    expect(state().messages).toHaveLength(before)
+    await notRead('read-choice', { chat: GROUP, message: '1' }, /to one address, and that is the one of a channel/, 'server_refused')
+    const { message, poll } = await done('send-poll', { chat: GROUP, question: 'When shall we load?', choices: ['At six', 'At eight'] })
+    await notRead('read-poll', { poll }, /to one address, and that is the one of a channel/, 'server_refused')
+    expect(await done('end-poll', { chat: GROUP, message })).toMatchObject({ poll, isOver: true })
+    await fetch(`${bot}/deleteWebhook`, { method: 'POST' })
+    await done('send-choices', ASKED)
+  })
   test('has two different buttons at least', async () => {
     await inGroup()
     await notDone('send-choices', { ...ASKED, choices: [...ASKED.choices, { choice: 'again', title: 'Once more' }] }, /same "choice"/)

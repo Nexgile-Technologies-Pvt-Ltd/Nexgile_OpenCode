@@ -119,7 +119,7 @@ describe.each([...KINDS])('$app', ({ app, service, fields, isCloud }) => {
       case 'make-space': return spaces.filter((space: any) => space.key === key).length
       case 'make-post': return posts.filter((post: any) => post.title === title).length
       // so many versions, and the line stands there once
-      case 'change-page': return one.version === 3 && one.text.split(title).length === 2 ? 1 : one
+      case 'change-page': return one.version === 3 && one.text.split('\n').filter((line: string) => line === title).length === 1 ? 1 : one
       case 'go-back-to-version': return one.version === 3 && one.text.includes('The first text') ? 1 : one
       case 'move-page': return one.parent === target ? 1 : one.parent
       case 'restrict-page': return one.may_open?.some((name: string) => name.includes('Finance')) ? 1 : one.may_open
@@ -130,7 +130,8 @@ describe.each([...KINDS])('$app', ({ app, service, fields, isCloud }) => {
   }
   async function expectDone(work: Work[]): Promise<void> {
     const titles = work.map(({ title }) => title)
-    const states = await programs.whenOver(titles)
+    // a post whose answer was cut is looked for until the search of the cloud must know it: three minutes
+    const states = await programs.whenOver(titles, 260_000)
     expect(titles.map((title) => [title, states[title]])).toEqual(allDone(titles))
     expect(work.map((one) => [one.title, there(one)])).toEqual(titles.map((title) => [title, 1]))
     expect(await programs.unknown()).toEqual([])

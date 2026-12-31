@@ -31,6 +31,9 @@ async function go(page: Page, bench: Bench, action: string): Promise<void> {
   await page.goto(address(bench, action))
   await expect(form(page)).toBeVisible()
   await settled(page)
+  // what the example leaves out comes with a button
+  const more = form(page).getByRole('button', { name: /more fields? that/ }).last()
+  if (await more.isVisible()) await more.click()
 }
 async function press(page: Page): Promise<Locator> {
   const before = await tries(page).count()
