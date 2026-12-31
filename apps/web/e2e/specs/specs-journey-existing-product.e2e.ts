@@ -260,6 +260,10 @@ test('WLK-2: an existing product, from its code through one approval to the repo
 
   await test.step('somebody pushes after the report: the run says it, and the next one begins with what is new', async () => {
     await fakeGithub.pushCommit(repository.fullName, { [placing.file]: `// ${placing.name}.\n${placing.line}\nexport const IS_WRAPPED = true\n` }, 'An order can be wrapped')
+    // the made-up GitHub tells of a push only when it is asked to; the count is a job, and the page of a run at rest reads once a minute
+    expect((await fakeGithub.sendWebhook('push', undefined, { repo: repository.fullName })).status).toBeLessThan(300)
+    const changed = async () => (await client.call('specs.recovery.areas', { params: { ...params, runId }, query: {} })).items.reduce((sum, a) => sum + (a.changedFiles ?? 0), 0)
+    await expect.poll(changed, { timeout: 60_000 }).toBe(2)
     await openShown(owner, team, `${home}/recovery?run=${runId}`, run(owner, 'done'))
     await expect(owner.locator('[data-recovery-changed]')).toHaveAttribute('data-recovery-changed', '2')
     await owner.locator('[data-recovery-go-on]').click()
