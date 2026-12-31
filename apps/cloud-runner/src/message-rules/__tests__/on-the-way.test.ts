@@ -47,7 +47,7 @@ let here: MessageRules
 let proxy: KeyProxy
 const people: Record<string, string> = { 'chat-1': id(50) }
 const start = () => createMessageRules({
-  configDir: dir, rulesOf: () => rules, sessionOf: (agent) => (agent === 'nobody' ? null : agent), personOf: (chat) => people[chat] ?? null, emit: (more) => { events.push(...more) }, log: (fields) => { logged.push(JSON.stringify(fields)) },
+  configDir: dir, rulesOf: () => rules, sessionOf: (agent) => (agent === 'nobody' ? null : agent), isBusy: () => false, personOf: (chat) => people[chat] ?? null, emit: (more) => { events.push(...more) }, log: (fields) => { logged.push(JSON.stringify(fields)) },
 })
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'nx-messages-'))

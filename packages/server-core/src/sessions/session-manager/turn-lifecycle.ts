@@ -11,6 +11,7 @@ import { getManagedSettings, modelNotAllowedMessage } from '@nexgile/shared/mana
 import { saidBySets } from '@nexgile/shared/rule-sets/in-force'
 import { appendToSessionDraft } from '@nexgile/shared/config'
 import { RESPONSE_INTERRUPTED } from '@nexgile/shared/sessions/turn-stopped'
+import { messageRulesOf } from '@nexgile/shared/message-rules'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
 import type { SessionActivityEvent } from '@nexgile/server-core/handlers'
@@ -58,6 +59,7 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
     }
     this.persistSession(managed)
     endTurnGit.call(this, managed)
+    messageRulesOf(managed.id)?.rests(managed.id)
     turnOfTaskEnded.call(this, managed)
     endTurnSignIns.call(this, managed)
   }

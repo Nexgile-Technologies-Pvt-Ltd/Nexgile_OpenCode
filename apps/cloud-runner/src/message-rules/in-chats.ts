@@ -1,0 +1,155 @@
+/**
+ * The rules for messages in the chats of this workspace (CTL-13), for the code that all products share (`@nexgile/shared/message-rules`): a text is looked at
+ * before the chat, the agent or a notification gets it, and here alone every kind of rule counts, a person is asked, and what came of it is written down.
+ */
+import { createHmac } from 'node:crypto'
+import { MESSAGE_RULE_LIMITS, type MessageFoundKind } from '@nexgile/platform-client'
+import type { LookedAt, MessageRulesInForce, RuleThatHolds, TextFrom } from '@nexgile/shared/message-rules'
+import { type MessageRulesHere, NOT_KNOWN_YET } from '../rules/index.ts'
+import type { AgentRecords } from './agent-records.ts'
+import type { MessageBook } from './book.ts'
+import { CheckFailed, type MessageChecker } from './checker.ts'
+import { type HitHere, hitId, holdsBack, hidesOwn, type MessageGate, OUTCOMES } from './gate.ts'
+import type { CheckedHere } from './protocol.ts'
+import { LEFT_OUT } from './says.ts'
+
+export interface InChatsOptions {
+  rulesOf: (sessionId: string) => MessageRulesHere | typeof NOT_KNOWN_YET | null
+  checker: MessageChecker
+  book: MessageBook
+  gate: MessageGate
+  records: AgentRecords
+  hits: (hits: HitHere[]) => void
+}
+
+/** What was written down lately, so that the second look at the same thing adds nothing. */
+const MOST_WRITTEN = 5_000
+const MOST_DONE = 5_000
+
+export class MessageRulesInChats implements MessageRulesInForce {
+  private readonly written = new Set<string>()
+  /** By what was looked at: the finds that somebody is asked about. */
+  private readonly asked = new Map<string, HitHere[]>()
+  private readonly done = new Set<string>()
+
+  constructor(private readonly o: InChatsOptions) {}
+
+  contact(sessionId: string): string {
+    const rules = this.o.rulesOf(sessionId)
+    return rules === null || rules === NOT_KNOWN_YET ? '' : rules.contact
+  }
+
+  async look(sessionId: string, texts: readonly string[], from: TextFrom, signal?: AbortSignal): Promise<LookedAt[]> {
+    const rules = this.o.rulesOf(sessionId)
+    if (rules === null) return texts.map(asItIs)
+    if (rules === NOT_KNOWN_YET) return texts.map(() => nobodyLooked(LEFT_OUT.notKnownYet))
+    const held = texts.map((text) => this.o.gate.standing(sessionId, text))
+    const isGiven = from.isGiven ?? false
+    const some = texts.filter((_, i) => held[i] === undefined)
+    let checked: CheckedHere[] | null
+    try {
+      checked = await this.o.checker.checkPatiently(rules, {
+        texts: some, isGiven, isPrinted: some.map(() => !isGiven), excerpt: rules.excerpts ? MESSAGE_RULE_LIMITS.excerpt : 0, through: this.o.book.through(sessionId),
+      }, signal)
+    } catch (error) {
+      if (!(error instanceof CheckFailed)) throw error
+      if (!holdsBack(rules)) return texts.map(asItIs)
+      return texts.map(() => nobodyLooked(LEFT_OUT.failed))
+    }
+    if (!checked) return texts.map(() => nobodyLooked(LEFT_OUT.namesAway))
+    this.writeDown(sessionId, checked, rules, from)
+    let at = 0
+    return texts.map((text, i) => (held[i] !== undefined ? asItIs(held[i]) : asLooked(text, checked[at++]!, rules)))
+  }
+
+  letThrough(sessionId: string, of: string, asked: readonly string[]): void {
+    this.o.book.letThrough(sessionId, asked)
+    const hits = this.asked.get(`${sessionId} ${of}`)
+    this.asked.delete(`${sessionId} ${of}`)
+    // the same lines of the record, with what came of them
+    if (hits) this.o.hits(hits.map((one) => ({ ...one, outcome: 'let_through' })))
+  }
+
+  isDone = (sessionId: string, of: string): boolean => this.done.has(`${sessionId} ${of}`)
+  isDoneWith(sessionId: string, of: string): void {
+    this.done.add(`${sessionId} ${of}`)
+    drop(this.done, MOST_DONE)
+  }
+
+  standsFor(sessionId: string, text: string, next: string): void {
+    this.o.gate.standsFor(sessionId, text, next)
+  }
+
+  async file(sessionId: string, path: string, of: string): Promise<(RuleThatHolds & { asked: string }) | null> {
+    const rules = this.o.rulesOf(sessionId)
+    if (rules === null || rules === NOT_KNOWN_YET || !rules.rules.some(({ what }) => what.kind === 'files')) return null
+    const rule = await this.o.checker.file(rules, path)
+    if (!rule) return null
+    const asked = `f${createHmac('sha256', this.o.book.secret).update(`${rule.id} ${path}`).digest('base64url').slice(0, 21)}`
+    if (rule.then === 'ask' && this.o.book.through(sessionId).includes(asked)) return null
+    this.write(sessionId, { place: 'file', of }, [{ id: hitId(sessionId, rule.id, 'file', of), sessionId, ruleId: rule.id, ruleName: rule.name, kind: 'file', count: 1, outcome: OUTCOMES[rule.then], place: 'file' }])
+    return { name: rule.name, then: rule.then, asked }
+  }
+
+  signsIn = (text: string): Promise<string[]> => this.o.checker.signsIn(text)
+  putBack = (text: string, holder: string): Promise<string> => this.o.checker.putBack(text, holder)
+
+  writesTo(sessionId: string, place: string): void {
+    this.o.records.writesTo(sessionId, place)
+  }
+  rests(sessionId: string): void {
+    this.o.records.rests(sessionId)
+  }
+
+  forget(sessionId: string): void {
+    for (const all of [this.done, this.asked]) for (const key of all.keys()) if (key.startsWith(`${sessionId} `)) all.delete(key)
+  }
+
+  /** One line for each rule and kind of each thing, however many texts it has. */
+  private writeDown(sessionId: string, checked: readonly CheckedHere[], rules: MessageRulesHere, from: TextFrom): void {
+    const hits = new Map<string, HitHere>()
+    for (const { found } of checked) {
+      for (const { rule, name, kind, did, count, ids, excerpt } of found) {
+        this.o.book.isNew(sessionId, rule, ids)
+        const id = hitId(sessionId, rule, kind, did, from.of)
+        const before = hits.get(id)
+        if (before) before.count += count
+        else hits.set(id, {
+          id, sessionId, ruleId: rule, ruleName: name || (rules.rules.find((one) => one.id === rule)?.name ?? ''), kind: kind as MessageFoundKind, count, outcome: OUTCOMES[did], place: from.place, ...(excerpt !== undefined && { excerpt }),
+        })
+      }
+    }
+    // a kill from here on: the same finds do not stand in the record a second time under another name
+    if (hits.size > 0) this.o.book.keep()
+    this.write(sessionId, from, [...hits.values()])
+  }
+
+  private write(sessionId: string, { of }: TextFrom, hits: HitHere[]): void {
+    const fresh = hits.filter(({ id }) => !this.written.has(id))
+    if (fresh.length === 0) return
+    for (const { id } of fresh) this.written.add(id)
+    drop(this.written, MOST_WRITTEN)
+    const asked = fresh.filter(({ outcome }) => outcome === 'hidden_asked')
+    if (asked.length > 0) {
+      this.asked.set(`${sessionId} ${of}`, asked)
+      drop(this.asked, MOST_DONE)
+    }
+    this.o.hits(fresh)
+  }
+}
+
+const asItIs = (text: string): LookedAt => ({ then: 'pass', text, rules: [], asked: [] })
+const nobodyLooked = (problem: string): LookedAt => ({ then: 'refuse', text: problem, rules: [], asked: [], problem })
+
+function asLooked(text: string, { then, text: next, found, gaps, asked }: CheckedHere, rules: MessageRulesHere): LookedAt {
+  if (gaps.some(({ gap }) => gap === 'pattern') && hidesOwn(rules)) return nobodyLooked(LEFT_OUT.pattern)
+  const names = new Map(found.map(({ name, did }) => [`${did} ${name}`, { name, then: did }]))
+  return { then, text: next ?? text, rules: [...names.values()], asked }
+}
+
+function drop(from: Set<string> | Map<string, unknown>, most: number): void {
+  for (const key of from.keys()) {
+    if (from.size <= most) return
+    from.delete(key)
+  }
+}

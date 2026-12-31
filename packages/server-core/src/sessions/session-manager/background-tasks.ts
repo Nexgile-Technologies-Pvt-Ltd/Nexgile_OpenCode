@@ -7,6 +7,7 @@
 
 import type { BackgroundTaskOutput, StopBackgroundTaskResult } from '@nexgile/shared/protocol'
 import { maskTexts, sessionSecretMask } from '@nexgile/shared/agent/secret-output'
+import { resultUnderRules } from '@nexgile/shared/message-rules'
 import { launchOutputFile, readBackgroundTaskOutput } from '../background-task-output'
 import { sessionLog } from './runtime'
 import type { RunningBackgroundTask, ManagedSession } from './managed-session'
@@ -65,7 +66,7 @@ export async function getBackgroundTaskOutput(this: SessionManager, sessionId: s
   try {
     const output = await readBackgroundTaskOutput(path, kind)
     const mask = sessionSecretMask(managed.envOverrides)
-    return mask ? maskTexts(output, mask) : output
+    return await resultUnderRules(sessionId, { tool: kind === 'shell' ? 'BashOutput' : 'TaskOutput', id: `task:${taskId}` }, mask ? maskTexts(output, mask) : output)
   } catch (error) {
     sessionLog.debug(`[bg-lifecycle] no readable output for task ${taskId} (${path}):`, error)
     return null

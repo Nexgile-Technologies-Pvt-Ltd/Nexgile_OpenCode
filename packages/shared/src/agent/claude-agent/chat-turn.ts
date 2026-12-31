@@ -76,6 +76,8 @@ import { describeRunToolScript } from '../tool-script/run-tool-script.ts'
 import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
+import { ASKED_FOR_SECONDS, messageRulesOf } from '../../message-rules/index.ts'
+import { lookAtFailure } from './turn-control.ts'
 
 export async function* chatTurn(
   this: ClaudeAgent,
@@ -865,9 +867,11 @@ export async function* chatTurn(
         // paths excluded by the agent ignore files (filterIgnoredSearchOutput). Hooks run in
         // parallel on the original output; they act on different tools.
         PostToolUse: [{
+          // a person may be asked about it (CTL-13)
+          ...(messageRulesOf(this.config.session?.id) && { timeout: ASKED_FOR_SECONDS }),
           hooks: [
             // Secrets by their names, large MCP outputs by a summary or preview
-            async (input) => this.replaceToolOutput(input),
+            async (input, _toolUseId, hookOptions) => this.replaceToolOutput(input, hookOptions?.signal),
             async (input) => this.pinCreatedPrHook(input),
             async (input) => this.enforceCommandTimeoutHook(input),
             // Agent ignore files (E6-4): Glob / Grep results without excluded paths
@@ -879,14 +883,25 @@ export async function* chatTurn(
           ],
         }],
         PostToolUseFailure: [{
+          ...(messageRulesOf(this.config.session?.id) && { timeout: ASKED_FOR_SECONDS }),
           hooks: [
+            async (input, _toolUseId, hookOptions) => lookAtFailure.call(this, input, hookOptions?.signal),
             async (input) => this.agentPostToolUseHook(input),
             async () => this.waitForRequestSlot(),
           ],
         }],
         // The profile's rate limit (PRV-04) for a turn's first request
         UserPromptSubmit: [{
-          hooks: [async () => this.waitForRequestSlot()],
+          hooks: [
+            async () => this.waitForRequestSlot(),
+            // What the engine writes down for itself is looked at when it rests (CTL-13)
+            async (input) => {
+              const chat = this.config.session?.id;
+              const { transcript_path: place } = input as { transcript_path?: unknown };
+              if (chat && typeof place === 'string') messageRulesOf(chat)?.writesTo(chat, place);
+              return { continue: true };
+            },
+          ],
         }],
 
         // ═══════════════════════════════════════════════════════════════════════════

@@ -37,6 +37,7 @@ import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
 import { TASK_COMPLETED_ACK } from '../../modes/completion/index.ts'
 import { mcpResultImagesFor } from '../../mcp/mcp-pool.ts'
 import { fileChangePreview } from '../core/file-change-preview.ts'
+import { messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
 
 /**
  * Handle a pre_tool_use_request from the subprocess.
@@ -290,7 +291,7 @@ export async function handlePreToolUseRequest(
   // Pre Tool Use hooks (E7-2, KR-84) on the call the pipeline allowed, with its final input:
   // a failing shell hook blocks it; other output, and whether Post Tool Use hooks match, go
   // back to the subprocess, which adds the hooks' output after the tool's result.
-  let hookFields: { hookContext?: string; postToolHooks?: boolean } = {};
+  let hookFields: { hookContext?: string; postToolHooks?: boolean; looksAtResults?: boolean } = {};
   const passesUserHooks = async (finalInput: Record<string, unknown>): Promise<boolean> => {
     const earlier = toolCallId ? this.preToolHooksRunByCallId.get(toolCallId) : undefined;
     if (earlier) {
@@ -314,7 +315,9 @@ export async function handlePreToolUseRequest(
         if (oldest !== undefined) this.preToolHooksRunByCallId.delete(oldest);
       }
     }
-    hookFields = { ...(joined ? { hookContext: joined } : {}), ...(postToolHooks ? { postToolHooks: true } : {}) };
+    // CTL-13: the rules for messages hold for its answer too (handleLookAtResultRequest)
+    const looksAtResults = messageRulesOf(sessionId) !== null;
+    hookFields = { ...(joined ? { hookContext: joined } : {}), ...(postToolHooks ? { postToolHooks: true } : {}), ...(looksAtResults && { looksAtResults }) };
     return true;
   };
 
@@ -782,5 +785,28 @@ export async function executeSessionTool(
     const msg = error instanceof Error ? error.message : String(error);
     this.debug(`Session tool ${toolName} failed: ${msg}`);
     return { content: `Session tool error: ${msg}`, isError: true };
+  }
+}
+
+export interface LookAtResultRequest {
+  requestId: string;
+  toolName: string;
+  toolCallId: string;
+  input: Record<string, unknown>;
+  value: unknown;
+}
+
+/** What a call answered, under the organisation's rules for messages (CTL-13), before the subprocess keeps it or a model reads it. Always answers. */
+export async function handleLookAtResultRequest(this: PiAgent, { requestId, toolName, toolCallId, input, value }: LookAtResultRequest): Promise<void> {
+  const sessionId = this.config.session?.id || this._sessionId;
+  const signal = this.turnAbort.signal;
+  try {
+    const next = await resultUnderRules(sessionId, { tool: toolName, id: toolCallId, input }, value, { asks: true, signal });
+    signal.throwIfAborted();
+    if (sessionId) messageRulesOf(sessionId)?.isDoneWith(sessionId, toolCallId);
+    this.send({ type: 'look_at_result_response', requestId, value: next });
+  } catch (error) {
+    this.debug(`The answer of ${toolName} could not be looked at: ${error instanceof Error ? error.name : 'unknown'}`);
+    this.send({ type: 'look_at_result_response', requestId, error: 'The answer of this tool was not looked at, so it was left out.' });
   }
 }

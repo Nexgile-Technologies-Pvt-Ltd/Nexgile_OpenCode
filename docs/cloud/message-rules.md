@@ -131,6 +131,10 @@ After **New secret** both secrets sign for a day, so that you can change it with
 - Every request of an agent to a model passes the key proxy of the runner (`apps/cloud-runner/src/key-proxy`), whichever agent and provider it is, because
   only there is the key put in. It looks at every text in the request (`apps/cloud-runner/src/message-rules`), on a thread of its own. A text that was looked at
   before is known, so of a long conversation only what is new costs time. A request in which nothing is found leaves byte for byte as it came.
+- What a tool answers is looked at before that, as soon as it answered and before the chat keeps it: a command, a file, a source. The one place where an agent
+  does not allow this is a failed command of the Claude engine. Its output is looked at too, and the request that brings it to the model gets what came out.
+- An agent writes down for itself what happened in a chat, in files beside the workspace. About a second after each turn the workspace looks at what is new in
+  them, and takes out what a rule holds back.
 - Which value a sign stands for is known in the memory of that thread and nowhere else. What is kept in `message-rules.json` beside the workspace, so that each find
   is written down once, are digests that only this workspace can make.
 - The checks are the same as those of agents (`packages/agent-runtime/src/content-checks`), and so is their quality: `accuracy.test.ts` measures it.

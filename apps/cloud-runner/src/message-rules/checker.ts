@@ -22,6 +22,9 @@ export interface CheckerOptions {
   log?: (fields: Record<string, unknown>, level: 'warn' | 'error') => void
   /** How long one check may take, with whatever it asks. */
   mostMs?: number
+  /** Between two tries while the names in a text cannot be looked for, and for how long it is tried. */
+  againMs?: number
+  patienceMs?: number
 }
 
 interface Waiting {
@@ -31,6 +34,7 @@ interface Waiting {
 }
 
 const MOST_MS = 180_000
+const hidesNames = ({ rules }: RulesList): boolean => rules.some(({ what, then }) => what.kind === 'personal' && then !== 'note' && what.kinds.some((kind) => kind === 'name' || kind === 'address' || kind === 'user_name'))
 
 export class MessageChecker {
   private thread: Worker | null = null
@@ -44,6 +48,18 @@ export class MessageChecker {
   check(rules: RulesList, what: TextsToCheck, signal?: AbortSignal): Promise<CheckedHere[]> {
     this.knows(rules)
     return this.ask<CheckedHere[]>((id) => ({ id, do: 'check', rules: rules.key, what }), signal)
+  }
+
+  /** The same, tried for a while where a rule hides names and they cannot be looked for now (too little memory). Null: still not. */
+  async checkPatiently(rules: RulesList, what: TextsToCheck, signal?: AbortSignal): Promise<CheckedHere[] | null> {
+    const until = performance.now() + (this.o.patienceMs ?? 45_000)
+    for (;;) {
+      const checked = await this.check(rules, what, signal)
+      if (!hidesNames(rules) || !checked.some(({ gaps }) => gaps.some(({ gap }) => gap === 'names'))) return checked
+      if (performance.now() > until) return null
+      await Bun.sleep(this.o.againMs ?? 5_000)
+      signal?.throwIfAborted()
+    }
   }
 
   /** The rule for a file, by its path; null: none names it. */

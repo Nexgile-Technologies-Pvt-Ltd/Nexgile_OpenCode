@@ -535,7 +535,8 @@
     "./managed-settings/runtime": "./src/managed-settings/runtime.ts",
     "./managed-settings/own-servers": "./src/managed-settings/own-servers.ts",
     "./rule-sets": "./src/rule-sets/join.ts",
-    "./rule-sets/in-force": "./src/rule-sets/in-force.ts"
+    "./rule-sets/in-force": "./src/rule-sets/in-force.ts",
+    "./message-rules": "./src/message-rules/index.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",
