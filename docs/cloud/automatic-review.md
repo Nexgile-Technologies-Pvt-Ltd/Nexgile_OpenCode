@@ -185,6 +185,8 @@ Everything is in `apps/platform-api/src/review`. A code host is one implementati
   `bun scripts/review-eval/run.ts` opens the pull requests, waits for the reviews and says how many mistakes were found, how much was written on the clean
   ones, how long it took and what it cost. All 60 take about 12 minutes and less than 1 US dollar; `--only=ts-merged,py-folder` runs some of them,
   and `--lines=200` makes each one that long, to measure the time.
+  `--rules=on` opens eight others in a repository with files `REVIEW.md` (`rules.ts`): six break one rule each and have to be told which one, two keep to all of
+  them. `--rules=off` opens the same without the files; then nothing names a rule.
 - **Try it.** The made-up GitHub (`infra/dev/fake-github`) opens a pull request with files, pushes to it, answers under a comment and closes a conversation
   (`dev-pulls.ts` and `reviews.ts` list the addresses).
 

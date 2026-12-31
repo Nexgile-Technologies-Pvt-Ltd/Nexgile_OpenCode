@@ -89,7 +89,7 @@ export interface FakeGithubHelpers {
   /** The comments beside the lines of a pull request, and the answers under them (PRQ-1). */
   reviewComments(repo: string, number: number): Promise<Array<{ id: number; path: string; line: number | null; body: string; in_reply_to_id?: number }>>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
-  openPullRequest(repo: string, pr: { title: string; head: string; body?: string; draft?: boolean; labels?: string[] }): Promise<number>
+  openPullRequest(repo: string, pr: { title: string; head: string; body?: string; base?: string; draft?: boolean; labels?: string[]; files?: Record<string, string | null> }): Promise<number>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/<change>`: the change made and its webhook sent. */
   changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'close' | 'comment', body?: Record<string, unknown>): Promise<void>
   /** SYNC-6's `POST /_dev/repos/:owner/:repo/collaborators`: a person's role on the repository (`none` takes it away). */
