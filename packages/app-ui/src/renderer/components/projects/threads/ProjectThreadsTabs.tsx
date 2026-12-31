@@ -41,6 +41,7 @@ import { threadPrAction } from './thread-pr-action'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { ThreadStartedLine } from './ThreadStarted'
 import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWaits'
+import { ThreadOutside } from './ThreadOutside'
 import { FolderAnswerLine, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { LIMIT_EVENTS, LimitEventLine, PausedBanner, ThreadLimitLine } from './ThreadLimitLines'
 import { AppClosedBanner, resumeHeld, RunningElsewhereBanner, ThreadResumeLine } from './ThreadLifecycle'
@@ -489,6 +490,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         {thread && (
           <div className="flex flex-col gap-1 px-3 pb-2 empty:hidden">
             <ThreadStartedLine thread={thread} />
+            {/* DOR-1: who started it from outside the app, the words that came, and the way back. */}
+            <ThreadOutside thread={thread} />
             <ThreadWaitsLine thread={thread} threads={[...threads.values()]} ways />
             <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
             {/* THR-22: what it asks to approve, with Approve, Allow for this thread and Deny. */}
