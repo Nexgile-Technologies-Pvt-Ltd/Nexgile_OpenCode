@@ -608,6 +608,11 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       pr.messages++
       return { status: 200, body: { user: userJson(token.user), role: roleOf(token.user), approved: status === 'APPROVED', status, lastReviewedCommit: headOf(r, pr) } }
     }
+    if (at.sub === 'decline' && !at.third && method === 'POST') {
+      if (pr.state !== 'OPEN' || Number(query.get('version')) !== pr.version) return error(409, 'This pull request has already been closed, or somebody changed it.', 'pull.PullRequestOutOfDateException')
+      Object.assign(pr, { head: headOf(r, pr), state: 'DECLINED', closedAt: now(), version: pr.version + 1 })
+      return { status: 200, body: pullRequestJson(r, pr) }
+    }
     if (at.sub === 'merge') {
       if (pr.state !== 'OPEN') return error(409, 'This pull request has already been closed.', 'pull.IllegalPullRequestStateException')
       const conflicted = conflictsIn(r, pr)

@@ -23,7 +23,7 @@ export type StudioScope = (typeof STUDIO_SCOPES)[number]
  * - `store`: what everybody may take from the app store;
  * - `skills`: what every project may take from the library of skills;
  * - `runtimes`: connect a Runtime, give it a new code, disconnect it;
- * - `git`: connect a project with a repository, and choose a side when both were changed;
+ * - `git`: connect a project with a repository, bring one of its branches into another one or bring that back, and choose a side when both were changed;
  * - `assistant`: talk with the assistant, and take or refuse what it proposes, and what a Runtime proposes after real work;
  * - `settings`: what holds for the agents of the whole organisation.
  */

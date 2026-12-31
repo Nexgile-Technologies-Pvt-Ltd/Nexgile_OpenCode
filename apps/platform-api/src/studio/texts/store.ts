@@ -301,5 +301,6 @@ export async function setUse(tx: OrgTx, projectId: string, textId: string, versi
 export async function copyUses(tx: OrgTx, from: string, to: string, at: Date): Promise<void> {
   await tx.named('studio.texts.copy_uses')`
     insert into studio_text_uses (org_id, project_id, text_id, version, at)
-    select org_id, ${to}, text_id, version, ${at} from studio_text_uses where org_id = ${tx.orgId} and project_id = ${from}`
+    select org_id, ${to}, text_id, version, ${at} from studio_text_uses where org_id = ${tx.orgId} and project_id = ${from}
+    on conflict (org_id, project_id, text_id) do update set version = excluded.version, at = excluded.at where excluded.version > studio_text_uses.version`
 }

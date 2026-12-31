@@ -68,6 +68,8 @@ const WITHOUT: Record<string, string> = {
   studio_finding_events: 'the same: what became of such a mistake, and what people said (EVA-7)',
   studio_try_pins: 'answers of its tries that somebody keeps for the next ones (FLW-10): the same, and one that is somebody\'s own is told to them alone (studio/tries/pins.ts)',
   studio_branches: 'the same: what a branch of it is called after, and what may be done with it (BLD-8)',
+  studio_promotions: 'the same: which branch of it goes into which, with what people wrote about it (BLD-9)',
+  studio_promotion_answers: 'the same: who said yes or no to that',
   studio_answer_marks: 'the same: whether an answer of its tries was right (DAT-6)',
   studio_versions: 'the same',
   studio_class_cases: 'the same: a case of a step whose right class people say (FLW-6)',

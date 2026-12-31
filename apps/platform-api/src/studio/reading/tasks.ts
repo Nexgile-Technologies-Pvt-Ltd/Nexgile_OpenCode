@@ -1,6 +1,6 @@
 /** What a package is read for (STU-2, STU-3, STU-7, STU-12). Pure: it runs on a thread (`worker.ts`), in a process (`child.ts`), or at once for a small text (`index.ts`). */
 import { bytesOfWords, type FileProblem, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
-import { joinPackages, type JoinedPackage } from '@nexgile/agent-spec/merge'
+import { joinPackages, type Decision, type JoinedPackage, type Words } from '@nexgile/agent-spec/merge'
 import { newlyNamed, type NewlyNamed } from '@nexgile/agent-spec/notes'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { saveAsFile, type SavedAsFile, type SaveAsFileTask } from '../projects/as-file.ts'
@@ -33,7 +33,7 @@ export type ReadingTask =
   /** What each of these templates needs, in words for the assistant; null for a file that is none (FIL-4). */
   | { task: 'templates'; files: Texts }
   /** Two changes of the same files in one. */
-  | { task: 'join'; base: Texts; theirs: Texts; mine: Texts; prefer?: 'mine' | 'theirs' }
+  | { task: 'join'; base: Texts; theirs: Texts; mine: Texts; prefer?: Words | readonly Decision[] }
   /** What is different between two versions (STU-7). */
   | ({ task: 'compare' } & ComparisonTask)
   /** One archive with all files, without a signature (STU-12). Null when the package cannot be packed. */

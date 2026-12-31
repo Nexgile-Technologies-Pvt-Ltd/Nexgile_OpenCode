@@ -2459,6 +2459,18 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.projects.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.list` (GET /api/v1/orgs/:orgId/studio/projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.update` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
+| `studio.promotions.answer` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/promotions/:promotionId/answer) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.promotions.bring` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/promotions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.promotions.compare` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/promotions/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.promotions.files` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/promotions/files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.promotions.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/promotions/:promotionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.promotions.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/promotions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.promotions.look` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/promotions/look) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.promotions.merge` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/promotions/:promotionId/merge) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.promotions.renew` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/promotions/:promotionId/renew) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.promotions.request` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/promotions/:promotionId/request) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.promotions.undo` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/promotions/:promotionId/undo) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
+| `studio.promotions.withdraw` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/promotions/:promotionId/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-9 |
 | `studio.protect.try` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/protect/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STP-1 |
 | `studio.readySkills.get` (GET /api/v1/orgs/:orgId/studio/ready-skills/:readyId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
 | `studio.readySkills.inProject` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/ready-skills) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
@@ -3061,6 +3073,12 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.pipeline.check` | request | 32 MiB | — | 413 `payload_too_large` | OPN-1 |
 | A request body of `studio.pipeline.send` | request | 32 MiB | — | 413 `payload_too_large` | OPN-1 |
 | A request body of `studio.projects.create` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
+| A request body of `studio.promotions.bring` | request | 4 MiB | — | 413 `payload_too_large` | BLD-9 |
+| A request body of `studio.promotions.compare` | request | 4 MiB | — | 413 `payload_too_large` | BLD-9 |
+| A request body of `studio.promotions.files` | request | 4 MiB | — | 413 `payload_too_large` | BLD-9 |
+| A request body of `studio.promotions.look` | request | 4 MiB | — | 413 `payload_too_large` | BLD-9 |
+| A request body of `studio.promotions.renew` | request | 4 MiB | — | 413 `payload_too_large` | BLD-9 |
+| A request body of `studio.promotions.undo` | request | 4 MiB | — | 413 `payload_too_large` | BLD-9 |
 | A request body of `studio.protect.try` | request | 1 MiB | — | 413 `payload_too_large` | STP-1 |
 | A request body of `studio.registry.lookValuesFile` | request | 5,657,944 bytes | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.registry.note` | request | 512 KiB | — | 413 `payload_too_large` | LIB-1 |
@@ -4368,6 +4386,8 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Time until a lock ends by itself, when it has an end | request | 366 days | — | 400 `validation_failed` | ORG-4 |
 | Branches of a project of Studio, the main one among them | project | 200 | — | 422 `limit_reached` (`details.limit`: `studio_branches`) | BLD-8 |
 | Characters of the name of a branch, and bytes, because Git makes a file with it | request | 200 and 244 | — | 400 `validation_failed` | BLD-8 |
+| Places that both branches changed and about which one person decides when a branch of a project of Studio is brought into another one, and characters of the words that go with it and with a yes or a no | request | 5,000; 500 and 500 | — | 400 `validation_failed` | BLD-9 |
+| Of a pull request with which a branch of a project of Studio is brought into another one, shown in Studio: conversations, comments of one, characters of one comment | request | 50; 20; 4,000 | — | the page says that there are more at the Git server | BLD-9 |
 | Units of an organisation, and levels of their tree | organisation | 1,000 and 4 | — | 422 `limit_reached` (`details.limit`: `org_units` or `org_unit_levels`) | ORG-3 |
 | People and groups that a unit names | unit | 1,000 | — | 422 `limit_reached` (`details.limit`: `org_unit_people`) | ORG-3 |
 | Characters of the name of a unit | request | 200 | — | 400 `validation_failed` | ORG-3 |

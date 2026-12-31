@@ -591,6 +591,9 @@ describe('what the report reads', () => {
     // the reason and the words are read
     studio_project_locks: 'path',
     studio_unlock_asks: '',
+    // the names, the message, the decisions and the address at the Git host are read
+    studio_promotions: 'way state approved_before',
+    studio_promotion_answers: 'said',
     studio_versions: 'made_by kept_for',
     studio_files: 'path sha256',
     studio_git_links: 'folder branch mode place request others decision pushed_commit start start_commit outside',

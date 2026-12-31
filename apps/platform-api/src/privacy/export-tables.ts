@@ -960,6 +960,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-locks.json (ORG-4): what the person locked in projects, unlocked and asked to unlock
     studio_project_locks: ['org_id', 'project_id', 'path', 'reason', 'locked_by', 'locked_at', 'ended_by', 'ended_at'],
     studio_unlock_asks: ['org_id', 'project_id', 'lock_id', 'user_id', 'words', 'asked_at'],
+    // studio-promotions.json (BLD-9): what the person brought from one branch of a project into another, took back or brought back, and what they said yes or no to
+    studio_promotions: ['org_id', 'id', 'project_id', 'source_name', 'target_name', 'state', 'message', 'asked_by', 'asked_at', 'ended_by', 'ended_at', 'undone_by', 'undone_at'],
+    studio_promotion_answers: ['org_id', 'promotion_id', 'user_id', 'said', 'note', 'at'],
     // differences.json (DFT-1's part, drift/differences/privacy.ts): whom the person asked which side is right, what they decided, and what they handed over
     drift_differences: ['org_id', 'project_id', 'number', 'state', 'asked_by', 'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason', 'responsible_by', 'responsible_at', 'responsible_words'],
     // skill-proposals.json (LRN-4's part, specs/skill-learning/privacy.ts): what the person decided about proposals for skills

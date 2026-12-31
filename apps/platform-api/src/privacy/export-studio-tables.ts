@@ -28,10 +28,28 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // BLD-8: from where each branch was made, and what holds for it
   studio_branches: {
-    columns: ['org_id', 'project_id', 'made_from', 'made_from_name', 'made_from_version', 'main_version', 'own_version', 'ahead_before', 'is_protected', 'may_release', 'made_by', 'made_at'],
+    columns: ['org_id', 'project_id', 'made_from', 'made_from_name', 'made_from_version', 'main_version', 'own_version', 'ahead_before', 'counted_own', 'counted_main', 'ahead_then', 'behind_then', 'is_protected', 'may_release', 'made_by', 'made_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_branches')<Row>`
-      select org_id, project_id, made_from, made_from_name, made_from_version, main_version, own_version, ahead_before, is_protected, may_release, made_by, made_at
+      select org_id, project_id, made_from, made_from_name, made_from_version, main_version, own_version, ahead_before, counted_own, counted_main, ahead_then, behind_then, is_protected, may_release, made_by, made_at
       from studio_branches where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid) order by project_id limit ${limit}`,
+  },
+  // BLD-9: what was brought from one branch into another. `decisions` says for each place that both had changed whose words were taken, and has no words of the package
+  studio_promotions: {
+    columns: [
+      'id', 'org_id', 'project_id', 'source_id', 'source_name', 'source_version', 'target_id', 'target_name', 'target_before', 'target_version', 'way', 'state', 'message', 'decisions', 'deciders',
+      'changed_count', 'approved_before', 'request', 'asked_by', 'asked_at', 'ended_by', 'ended_at', 'undone_version', 'undone_by', 'undone_at',
+    ],
+    pageRows: 20,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_promotions')<Row>`
+      select id, org_id, project_id, source_id, source_name, source_version, target_id, target_name, target_before, target_version, way, state, message, decisions, to_jsonb(deciders) as deciders,
+        changed_count, approved_before, request, asked_by, asked_at, ended_by, ended_at, undone_version, undone_by, undone_at
+      from studio_promotions where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_promotion_answers: {
+    columns: ['org_id', 'promotion_id', 'project_id', 'user_id', 'said', 'note', 'at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_promotion_answers')<Row>`
+      select org_id, promotion_id, project_id, user_id, said, note, at from studio_promotion_answers where org_id = ${tx.orgId}
+        and (${id(after, 'promotion_id')}::uuid is null or (promotion_id, user_id) > (${id(after, 'promotion_id')}::uuid, ${id(after, 'user_id')}::uuid)) order by promotion_id, user_id limit ${limit}`,
   },
   // ORG-1: who may see and change it, with the groups that the organisation made
   studio_project_people: {

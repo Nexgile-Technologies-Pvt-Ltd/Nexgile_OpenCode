@@ -8665,6 +8665,49 @@ export const AUDIT_ACTIONS = {
     description: 'A person brought a deleted branch of a project back.',
     sample: { branchId: '0192f0c1-1111-7000-8000-000000000007', version: 9 },
   },
+  // BLD-9: what was brought from one branch of a project into another (ids and numbers; never a name of a branch or what somebody wrote). The target is the project of the main branch.
+  'studio.promotion.asked': {
+    targetType: 'studio_project',
+    details: z.strictObject({ promotionId: Uuid, from: Uuid, version: Count, into: Uuid, decided: Count }),
+    description: 'A person asked for a branch of a project (`from`, up to `version`) to be brought into another one (`into`), which only those change who may release the project. `decided`: about how many places that both branches changed they decided.',
+    sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', from: '0192f0c1-1111-7000-8000-000000000007', version: 14, into: '0192f0c1-1111-7000-8000-000000000001', decided: 1 },
+  },
+  'studio.promotion.answered': {
+    targetType: 'studio_project',
+    details: z.strictObject({ promotionId: Uuid, said: z.enum(['yes', 'no']) }),
+    description: 'A person who may release a project said yes or no to what waits for one of its branches.',
+    sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', said: 'yes' },
+  },
+  'studio.promotion.renewed': {
+    targetType: 'studio_project',
+    details: z.strictObject({ promotionId: Uuid, version: Count, decided: Count }),
+    description: 'What waits for a branch is about a newer version now, or about other decisions. Every answer that it had is gone.',
+    sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', version: 15, decided: 2 },
+  },
+  'studio.promotion.done': {
+    targetType: 'studio_project',
+    details: z.strictObject({ promotionId: Uuid, from: Uuid, version: Count, into: Uuid, newVersion: Count, changedFiles: Count, approvals: Count, cases: Count }),
+    description: 'A branch of a project (`from`, up to `version`) was brought into another one (`into`), which has it since its version `newVersion`. `approvals`: entries of the business map that people had approved with the same words; `cases`: cases of test sets that came along.',
+    sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', from: '0192f0c1-1111-7000-8000-000000000007', version: 14, into: '0192f0c1-1111-7000-8000-000000000001', newVersion: 23, changedFiles: 4, approvals: 1, cases: 46 },
+  },
+  'studio.promotion.merged': {
+    targetType: 'studio_project',
+    details: z.strictObject({ promotionId: Uuid, into: Uuid, number: Count, way: z.enum(['merge', 'squash', 'rebase', 'rebase_merge', 'fast_forward']), state: z.enum(['merged', 'asked']) }),
+    description: 'A person merged the pull request with which one branch of a project comes into another one (`into`), from Studio and with their own account at the Git host. `asked`: the host still worked on it.',
+    sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', into: '0192f0c1-1111-7000-8000-000000000001', number: 14, way: 'merge', state: 'merged' },
+  },
+  'studio.promotion.ended': {
+    targetType: 'studio_project',
+    details: z.strictObject({ promotionId: Uuid, state: z.enum(['withdrawn', 'closed']) }),
+    description: 'What waited for a branch does not come: a person took it back (`withdrawn`), or its pull request was closed at the host without merging it (`closed`).',
+    sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', state: 'withdrawn' },
+  },
+  'studio.promotion.undone': {
+    targetType: 'studio_project',
+    details: z.strictObject({ promotionId: Uuid, into: Uuid, newVersion: Count, changedFiles: Count, decided: Count, approvals: Count }),
+    description: 'A person brought back what had come into a branch of a project (`into`), as its new version `newVersion`. What others changed since then stayed.',
+    sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', into: '0192f0c1-1111-7000-8000-000000000001', newVersion: 24, changedFiles: 4, decided: 0, approvals: 1 },
+  },
   'studio.project.placed': {
     targetType: 'studio_project',
     details: z.strictObject({ from: Uuid.nullable(), to: Uuid.nullable() }),
