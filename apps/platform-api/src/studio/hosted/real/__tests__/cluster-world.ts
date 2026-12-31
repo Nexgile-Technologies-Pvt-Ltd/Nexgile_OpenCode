@@ -116,6 +116,8 @@ export async function clusterWorld(invoices: ReadonlyArray<{ id: string; custome
           await machines.removeSpace(spaceId)
         }
       }
+      // a volume that waits for its seven days has no machine any more
+      kubectl(['--namespace', place.namespace, 'delete', 'persistentvolumeclaims', '--selector', 'nexgile.managed=1', '--wait=false'])
       servers.forceClose()
       front.stop()
       door.stop()

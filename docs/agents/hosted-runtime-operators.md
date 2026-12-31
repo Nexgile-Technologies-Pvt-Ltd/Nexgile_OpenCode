@@ -244,15 +244,17 @@ What you promise of all this in a contract is your decision: there are [drafts](
 
 ## Try it on a cluster of your computer
 
-It takes about ten minutes, and needs Docker, [kind](https://kind.sigs.k8s.io), a PostgreSQL and a service with buckets that can make users (the one of `infra/compose.yaml` does).
+It takes about twenty minutes, and needs Docker, [kind](https://kind.sigs.k8s.io), a PostgreSQL and a service with buckets that can make users (the one of `infra/compose.yaml` does).
 
 ```sh
 kind create cluster --name hosted --config infra/hosted/kubernetes/kind/cluster.yaml --wait 180s
 bun infra/hosted/kubernetes/kind/prepare.ts hosted <the image of step 1>
 ```
 
-The second line makes the place ready, with names and certificates of its own, and prints the command of the test. The test orders a Runtime, signs in, installs a release, lets it book at a system on an allowed address, changes the size while a run waits, and ends it. From the inside of the machine
+The second line makes the place ready, with names and certificates of its own, and prints the command of the test. The test orders a Runtime, signs in, installs a release, lets it book at a system on an allowed address, changes the size while a run waits, and ends it. In between it breaks the database on purpose and waits until it is back from its copies, goes back to a moment with a copy beside the Runtime, and gives it a version that is broken and then a good one. From the inside of the machine
 it also tries more than forty ways out: to the Runtime of another organisation (its machine, database, gateway, bucket, keys, names and processes), to the platform, to the cluster and to the internet. The systems outside are programs of your computer, and nothing leaves it.
+
+To know how long a large database takes to come back in your place, set `NEXGILE_HOSTED_CLUSTER_GB=10` for the test: it puts so many gigabytes into the database before it breaks it, and prints the times at the end. It needs three times as much room on the disk.
 
 ## The first one
 

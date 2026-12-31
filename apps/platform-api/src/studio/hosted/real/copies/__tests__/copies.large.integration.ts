@@ -107,7 +107,7 @@ test('everything of it is as it was at the moment, row by row', async () => {
   const there = await databaseOf(restore!.id)
   const now = await countRows(there)
   const differs = differences(then, now)
-  const bytes = (await copies()).whole!.bytes
+  const bytes = (await copies()).whole!.bytes!
   console.log(`${then['public.runs']!.rows} runs, ${Object.values(then).reduce((sum, { rows }) => sum + rows, 0)} rows, a whole copy of ${Math.round(bytes / 1e6)} MB: beside it after ${took} ms. What differs: ${differs.join(', ')}`)
   expect(differs.filter((table) => !NOTES.has(table))).toEqual([])
   expect(records.length).toBeGreaterThan(0)

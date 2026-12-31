@@ -231,8 +231,8 @@ describe.skipIf(!HAS_POSTGRES)('the machine and its copies', () => {
       await copyOf(sql, 'runs', { area_id: 'nexgile-check', id: 'open', ended_at: null, state: 'waiting' })
     })
     await third.stop()
-    const left = JSON.parse(await readFile(join(folder, 'three', 'left.json'), 'utf8')) as { version: string; runs: string[]; conversations: string[] }
-    expect(left).toEqual({ version: '0.0.0', runs: ['open'], conversations: [] })
+    const left = JSON.parse(await readFile(join(folder, 'three', 'left.json'), 'utf8')) as { version: string; runs: string[]; answers: number; conversations: string[] }
+    expect(left).toEqual({ version: '0.0.0', runs: ['open'], answers: 0, conversations: [] })
     await writeFile(join(folder, 'three', 'left.json'), JSON.stringify({ ...left, runs: ['open', 'not-there'] }))
     lines = []
     const fourth = await start('three')

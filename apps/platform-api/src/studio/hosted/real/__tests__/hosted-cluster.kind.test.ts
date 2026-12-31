@@ -2,7 +2,8 @@
  * Hosted Runtimes for real work in a cluster of Kubernetes, with the image and the rules of the place (RDY-6): one organisation goes the whole way from the order to the proof of the end, with a database that breaks, a moment to go back to and two new versions (RDY-7), and from the inside of its Runtime every
  * way to that of another one, to the platform, to the cluster and to the internet is tried.
  *
- * Skipped without NEXGILE_HOSTED_CLUSTER=1: infra/hosted/kubernetes/kind/prepare.ts makes the cluster ready and prints the command.
+ * Skipped without NEXGILE_HOSTED_CLUSTER=1: infra/hosted/kubernetes/kind/prepare.ts makes the cluster ready and prints the command. NEXGILE_HOSTED_CLUSTER_GB=10 measures how long a database of 10 GB
+ * takes to come back (RDY-7); it needs three times the room on the disk.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createSocket } from 'node:dgram'
@@ -10,6 +11,7 @@ import { join } from 'node:path'
 import { STUDIO_HOSTED_PARTS } from '@nexgile/platform-client'
 import { REFUND_BY_HAND } from '../../../../../../../packages/agent-runtime/src/releases/testing/refund-by-hand.ts'
 import { DEV_LEDGERLY } from '../../../../../../../infra/dev/fake-business.ts'
+import { passwordsOf } from '../../../../../../agent-runtime/src/hosted/database.ts'
 import { NAMES, VERSIONS } from '../../../../../../../infra/hosted/kubernetes/kind/prepare.ts'
 import { bucketOf } from '../buckets.ts'
 import { stepHosted } from '../jobs.ts'
@@ -19,6 +21,7 @@ import { type ClusterWorld, clusterWorld } from './cluster-world.ts'
 import { ORDER } from './hosted-world.ts'
 import { ADA, AtRuntime, BO, copiesSteps, installRefunds, signingKey, withLedgerly } from './real-hosted-world.ts'
 
+const GB = Number(process.env.NEXGILE_HOSTED_CLUSTER_GB ?? 0)
 const isHere = process.env.NEXGILE_HOSTED_CLUSTER === '1'
 if (!isHere) console.log('hosted Runtimes in a cluster: skipped (NEXGILE_HOSTED_CLUSTER=1 and a cluster of infra/hosted/kubernetes/kind/prepare.ts)')
 
@@ -29,6 +32,8 @@ describe.skipIf(!isHere)('in a cluster', () => {
   let address: string
   let ada: AtRuntime
   let bo: AtRuntime
+  /** Its database. */
+  let brokenAt = 0
   const times: Record<string, number> = {}
 
   beforeAll(async () => {
@@ -93,6 +98,23 @@ describe.skipIf(!isHere)('in a cluster', () => {
     const now = new Date().toISOString()
     await untilCopies('everything until now is copied', async () => (await copies()).copiedUntil! > now, 150_000)
     return now
+  }
+  /** So much more lies in the database, half of it nothing that can be pressed together, and a whole copy has all of it. */
+  const fill = async (gigabytes: number): Promise<void> => {
+    const { node, namespace } = world.place
+    const { ref } = await machineOf(mine)
+    const psql = `PGPASSWORD=$(cat) /usr/lib/postgresql/16/bin/psql -h 127.0.0.1 -p "$(sed -n 4p /data/hosted/pg/postmaster.pid)" -U hosted_admin -d hosted -v ON_ERROR_STOP=1 -c "create table test_room as
+      select n, (select string_agg(md5((n * 31 + part)::text), '') from generate_series(1, 31) part) as text from generate_series(1, ${Math.round(gigabytes * 953_000)}) n"`
+    const filled = Bun.spawn(['docker', 'exec', '-i', node, 'kubectl', '--kubeconfig', '/etc/kubernetes/admin.conf', '--namespace', namespace, 'exec', '-i', ref, '--container', 'runner', '--', 'sh', '-c', psql], {
+      stdin: Buffer.from(passwordsOf((await secretsOf(mine)).seed).admin), stdout: 'ignore', stderr: 'pipe',
+    })
+    const wrong = await new Response(filled.stderr).text()
+    if ((await filled.exited) !== 0) throw new Error(wrong.slice(-2_000))
+    // the next one is not due before tomorrow
+    await world.w.t.admin`update studio_hosted_copies set began_at = began_at - interval '25 hours' where hosted_id = ${mine} and state = 'made'`
+    const began = Date.now()
+    await untilCopies('a whole copy of all of it', async () => (await copies()).whole!.bytes! > gigabytes * 1e9, 3_600_000)
+    times[`a whole copy with ${gigabytes} GB more`] = Date.now() - began
   }
   const booked = () => (world.books.state() as { ledgerly: { refunds: Array<{ invoiceId: string }> } }).ledgerly.refunds.map(({ invoiceId }) => invoiceId).sort()
 
@@ -174,6 +196,7 @@ describe.skipIf(!isHere)('in a cluster', () => {
   test('the database is broken on purpose: it comes back by itself, with what people did until some minutes before', async () => {
     const { kubectl, ok, place } = world
     await untilCopies('a whole copy', async () => (await copies()).whole !== null, 150_000)
+    if (GB > 0) await fill(GB)
     const early = await start('inv-3', '10.00')
     await ends(early, 'done')
     await isCopied()
@@ -181,12 +204,12 @@ describe.skipIf(!isHere)('in a cluster', () => {
     const late = await start('inv-4', '10.00')
     await ends(late, 'done')
     const { ref } = await machineOf(mine)
-    const brokenAt = Date.now()
+    brokenAt = Date.now()
     kubectl(['--namespace', place.namespace, 'exec', ref, '--container', 'runner', '--', 'sh', '-c', 'cd /data/hosted/pg && find base global -type f -exec truncate -s 0 {} + && kill -9 "$(head -n 1 postmaster.pid)"'])
     const { restore } = await untilCopies('it came back', async () => {
       const now = await copies()
       return now.restore?.kind === 'lost' && now.restore.state === 'done' && now
-    }, 400_000)
+    }, 400_000 + GB * 360_000)
     await untilCopies('it works again', async () => (await ok('GET', '')).state === 'ready', 60_000)
     times['from a broken database until it works again'] = Date.now() - brokenAt
     times['what was lost of the time before it broke'] = Math.max(0, brokenAt - Date.parse(restore!.moment!))
@@ -196,7 +219,7 @@ describe.skipIf(!isHere)('in a cluster', () => {
     expect(await stateOf(early)).toBe('done')
     await opens(ada)
     expect(booked()).toEqual(['inv-0', 'inv-1', 'inv-2', 'inv-3', 'inv-4'])
-  }, 700_000)
+  }, 700_000 + GB * 1_200_000)
 
   test('back to a moment: a copy beside it that leads nowhere, and then in its place', async () => {
     const { books, browser, c, comesIn, ok } = world
@@ -204,7 +227,7 @@ describe.skipIf(!isHere)('in a cluster', () => {
     const waiting = await start('inv-5', '500.01')
     await ends(waiting, 'waiting')
     // the moment before may not be in the whole copy that it made of its new disk
-    await untilCopies('a whole copy of its new disk', async () => (await copies()).days.length > 1, 150_000)
+    await untilCopies('a whole copy of its new disk', async () => Date.parse((await copies()).whole!.at!) > brokenAt, 150_000)
     await Bun.sleep(1_500)
     const at = new Date().toISOString()
     await Bun.sleep(1_500)
@@ -424,7 +447,10 @@ describe.skipIf(!isHere)('in a cluster', () => {
     const { app, c, call, ok, until, w } = world
     const before = inCluster(theirs)
     expect(before.length).toBeGreaterThan(5)
-    expect(inCluster(mine).length).toBeGreaterThan(5)
+    // a volume has the name of the restore that brought it
+    const spaces = [mine, ...((await w.t.admin`select id from studio_hosted_restores where hosted_id = ${mine}`) as Array<{ id: string }>).map(({ id }) => id)]
+    const all = (): string[] => spaces.flatMap(inCluster)
+    expect(all().length).toBeGreaterThan(5)
     await ok('POST', '/leave', { was: (await ok('GET', '')).edits })
     times.export = await until(mine, ({ leaving }) => leaving?.export != null, 180_000)
     const out = await call('GET', '/export')
@@ -435,8 +461,8 @@ describe.skipIf(!isHere)('in a cluster', () => {
     expect(deleted!.parts.map(({ part }) => part)).toEqual([...STUDIO_HOSTED_PARTS])
     // the class of the volumes takes a moment for its disk
     const gone = performance.now() + 60_000
-    while (inCluster(mine).length > 0 && performance.now() < gone) await Bun.sleep(1_000)
-    expect(inCluster(mine)).toEqual([])
+    while (all().length > 0 && performance.now() < gone) await Bun.sleep(1_000)
+    expect(all()).toEqual([])
     expect((await fetch(out.body.address)).status).not.toBe(200)
 
     expect(inCluster(theirs)).toEqual(before)
