@@ -239,6 +239,20 @@ export class ScreenServer {
     manager.once('exit', ended)
     manager.once('error', ended)
     for (let waited = 0; waited < 2_000 && !gone && running && !(await running.driver.managed()); waited += 20) await pause(20)
+    if (running && !gone) void this.giveKeyboard(running.driver).catch(() => undefined)
+  }
+
+  /**
+   * The program that started the screen has its window there before the manager, which gives the keyboard to new windows only: without
+   * this its keys go nowhere until somebody clicks in it.
+   */
+  private async giveKeyboard(driver: ScreenDriver): Promise<void> {
+    for (let tries = 0; tries < 10; tries++) {
+      if (await driver.activeWindow()) return
+      const window = (await driver.windows()).find(one => !one.popup && !one.minimized)
+      if (window) return driver.activate(window.id)
+      await pause(100)
+    }
   }
 
   /** Ends the screen and the programs on it; it stays offered. */

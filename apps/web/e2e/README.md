@@ -253,6 +253,9 @@ NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_PROVIDER=deepseek NEXGILE_E2E_MOD
 
 Without the key they skip. Each run makes its own organisation and repository on the fake and deletes them.
 
+`screen-real.nightly.e2e.ts` runs the same way (a minute and about 2 cents with DeepSeek): the model looks at a desktop program on
+the workspace's screen, repairs the wrong label it finds there and shows a film of it.
+
 ## The idea-to-code eval
 
 The suites above say whether each part works. This run says how good the whole product is: it takes one idea through

@@ -105,8 +105,10 @@ export class XConnection {
         else reject(error)
       }
       const timer = setTimeout(() => fail(new Error('The screen\'s server did not answer in time.')), timeoutMs)
-      socket.on('error', error => fail(error))
-      socket.on('close', () => fail(new Error('The connection to the screen\'s server ended.')))
+      // In the middle of an action this is what its agent reads
+      const over = () => new Error('The screen ended, and the programs on it with it.')
+      socket.on('error', error => fail(connection ? over() : error))
+      socket.on('close', () => fail(over()))
       socket.on('connect', () => {
         // 'l': little-endian; protocol 11.0; no authorization (the socket is reached from this workspace only)
         socket.write(pack([0x6c, 1], [0, 1], [11, 2], [0, 2], [0, 2], [0, 2], [0, 2]))

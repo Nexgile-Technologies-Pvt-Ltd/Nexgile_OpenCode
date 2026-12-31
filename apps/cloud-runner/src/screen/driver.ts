@@ -42,6 +42,23 @@ export interface ScreenWindow {
 
 type Pointer = Awaited<ReturnType<XConnection['input']>>
 
+/**
+ * A dialog is its program's, whatever class it names itself (Tk's file dialog calls itself "TkFDialog"): one question before an agent uses
+ * the program covers it. Only within one program, so that no other can take a name that somebody allowed.
+ */
+export function nameDialogs(windows: ScreenWindow[], programOf: (id: number) => number): void {
+  const byId = new Map(windows.map(window => [window.id, window]))
+  for (const window of windows) {
+    let owner = window
+    for (let steps = 0; steps < 8 && owner.ownerId; steps++) {
+      const next = byId.get(owner.ownerId)
+      if (!next || programOf(next.id) !== programOf(window.id)) break
+      owner = next
+    }
+    window.app = owner.app
+  }
+}
+
 export class ScreenDriver {
   private readonly held = new Set<Modifier>()
   /** The key codes a person holds, by the `code` of the event that pressed them. */
@@ -162,6 +179,7 @@ export class ScreenDriver {
     const byTop = new Map(known.flatMap(entry => (entry ? [[entry.top, entry.window] as const] : [])))
     // Windows of one program share the high bits of their ids, so a menu without a name is its program's
     const programOf = (id: number) => (id & ~this.x.setup.idMask) >>> 0
+    nameDialogs([...byTop.values()], programOf)
     const appByProgram = new Map([...byTop.values()].map(window => [programOf(window.id), window.app]))
     const found = await Promise.all([...stack.children].reverse().map(async (id): Promise<ScreenWindow | null> => {
       const window = byTop.get(id)

@@ -1998,13 +1998,15 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     this.inputQueues.set(instance, queue)
     const pointer = this.pointers.get(instance) ?? { buttons: 0 }
     this.pointers.set(instance, pointer)
+    // On the picture this person has now; the queue may take a while
+    const seen = this.liveView.frameGeometry(id, caller.clientId)
     const result = await queue.run(async () => {
       if (events.length === 0) return { accepted: true, applied: 0 } as BrowserPanelInputResult
       instance.busy++
       try {
         const live = await this.use(instance)
         const geometry = () => {
-          const frame = this.liveView.frameGeometry(id)
+          const frame = seen ?? this.liveView.frameGeometry(id)
           const page = this.pageSizeOf(instance)
           return frame
             ? { frameWidth: frame.width, frameHeight: frame.height, pageWidth: frame.pageWidth, pageHeight: frame.pageHeight }

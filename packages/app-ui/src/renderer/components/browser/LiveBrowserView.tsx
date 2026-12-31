@@ -15,7 +15,7 @@
  *   except, while the person's own Select element runs (`picking`), the mouse and the wheel: RUN-14 lets those reach
  *   the picker without the browser, so the next click picks an element.
  *   A refusal from the runner is said once and noted as `browser_input_refused` with its reason (no keys or text).
- * - The tab hidden stops the stream; shown again, a new picture comes at once.
+ * - The tab hidden stops the stream; shown again, a new picture comes at once. The connection away: the last picture stays, and says so.
  * - The workspace's screen (MCH-7) is shown and driven the same way, from its own channels and with its own words (`source`).
  */
 
@@ -23,6 +23,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { BrowserPanelFrame, BrowserPanelInput, BrowserPanelInputResult } from '@nexgile/shared/protocol'
+import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
 import { cn } from '@/lib/utils'
 import { workspaceBreadcrumb } from '../../../shared/workspace-breadcrumbs'
 import { buttonOf, createClickCounter, createLiveInput, createLiveKeys, fitFrameInArea, modifiersOf, refusalText, toFramePoint, watchBox, type LiveInput, type LiveInputRefusal, type LiveKeys } from './live-input'
@@ -62,6 +63,14 @@ function browserSource(): LiveViewSource {
   }
 }
 
+/** What a button beside the view does with it. */
+export interface LiveViewControls {
+  /** Pastes the person's clipboard into what is shown. */
+  paste(): void
+  /** Resolves once the input so far has arrived. */
+  settled(): Promise<void>
+}
+
 export interface LiveBrowserViewProps {
   instanceId: string
   /** Default: the workspace's browser. It must stay the same object while the view shows. */
@@ -86,8 +95,8 @@ export interface LiveBrowserViewProps {
   onClosed?: () => void
   /** Escape twice: focus goes back to the panel. */
   onLeave?: () => void
-  /** Gets what pastes the person's clipboard, for a button beside the view. */
-  pasteRef?: { current: (() => void) | null }
+  /** For buttons beside the view. */
+  controlsRef?: { current: LiveViewControls | null }
   className?: string
 }
 
@@ -103,7 +112,7 @@ function wheelPixels(delta: number, mode: number, page: number): number {
   return mode === 1 ? delta * 16 : mode === 2 ? delta * page : delta
 }
 
-export function LiveBrowserView({ instanceId, source, pageName, interactive, picking = false, fitted, held = false, withheld, pageRevision, onNotHolder, onClosed, onLeave, pasteRef, className }: LiveBrowserViewProps) {
+export function LiveBrowserView({ instanceId, source, pageName, interactive, picking = false, fitted, held = false, withheld, pageRevision, onNotHolder, onClosed, onLeave, controlsRef, className }: LiveBrowserViewProps) {
   const { t } = useTranslation()
   // The stream lives as long as the browser shown, not as long as one `t` (a new one when translations load)
   const tRef = React.useRef(t)
@@ -117,11 +126,14 @@ export function LiveBrowserView({ instanceId, source, pageName, interactive, pic
   const inputRef = React.useRef<LiveInput | null>(null)
   const frameSizeRef = React.useRef({ width: 0, height: 0 })
   const [state, setState] = React.useState<LiveStreamState>({ kind: 'starting' })
+  // While the connection is away nothing is sent, now or later: a click or a word that arrives a minute late hits what is there by then
+  const connection = useTransportConnectionState()
+  const away = connection?.mode === 'remote' && connection.status !== 'connected'
   const interactiveRef = React.useRef(interactive)
-  interactiveRef.current = interactive
+  interactiveRef.current = interactive && !away
   // The mouse and the wheel also go while the person's element picker runs
   const pointerRef = React.useRef(interactive || picking)
-  pointerRef.current = interactive || picking
+  pointerRef.current = (interactive || picking) && !away
   const callbacksRef = React.useRef({ onNotHolder, onClosed, onLeave })
   callbacksRef.current = { onNotHolder, onClosed, onLeave }
   const keysRef = React.useRef<LiveKeys | null>(null)
@@ -135,10 +147,13 @@ export function LiveBrowserView({ instanceId, source, pageName, interactive, pic
   }
   const keys = keysRef.current
   React.useEffect(() => {
-    if (!pasteRef) return
-    pasteRef.current = () => { void keys.paste().then(() => sinkRef.current?.focus({ preventScroll: true })) }
-    return () => { pasteRef.current = null }
-  }, [keys, pasteRef])
+    if (!controlsRef) return
+    controlsRef.current = {
+      paste: () => { void keys.paste().then(() => sinkRef.current?.focus({ preventScroll: true })) },
+      settled: () => inputRef.current?.settled() ?? Promise.resolve(),
+    }
+    return () => { controlsRef.current = null }
+  }, [keys, controlsRef])
 
   const areaSize = () => {
     const area = areaRef.current
@@ -321,7 +336,10 @@ export function LiveBrowserView({ instanceId, source, pageName, interactive, pic
     if (sinkRef.current) sinkRef.current.value = ''
   }
 
-  const message = state.kind === 'restarting'
+  // Without a word the last picture would look like one that is live
+  const shown = away && state.kind === 'live' ? 'restarting' : state.kind
+
+  const message = shown === 'restarting'
     ? t(words.reconnecting)
     : state.kind === 'stalled'
       ? t(words.stalled)
@@ -338,7 +356,7 @@ export function LiveBrowserView({ instanceId, source, pageName, interactive, pic
     <div
       ref={areaRef}
       data-browser-live-view=""
-      data-live-state={state.kind}
+      data-live-state={shown}
       data-interactive={interactive ? '' : undefined}
       data-picking={picking ? '' : undefined}
       data-takes-keys={interactive && takesKeys ? '' : undefined}

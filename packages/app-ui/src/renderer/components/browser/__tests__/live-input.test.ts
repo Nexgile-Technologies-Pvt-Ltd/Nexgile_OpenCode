@@ -201,6 +201,31 @@ describe('sending input', () => {
     expect(t.calls.map(c => c.events)).toEqual([[key('a')], [key('b')]])
   })
 
+  test('settled: a call made after it finds everything typed before it, also when nothing waits or the input was refused', async () => {
+    const { input, calls, advance, settle } = setup(events => (events.some(e => e.kind === 'text') ? { accepted: false, applied: 0, reason: 'not-holder' } : { accepted: true, applied: events.length }))
+    const seen: string[] = []
+    await input.settled()
+    input.push(key('a'))
+    await advance(0)
+    input.push(key('c'))
+    void input.settled().then(() => { seen.push(`after ${calls.length} calls`) })
+    await settle()
+    expect(seen).toEqual([])
+    await advance(40)
+    expect(seen).toEqual(['after 2 calls'])
+    input.push({ kind: 'text', text: 'x' })
+    input.push(key('d'))
+    void input.settled().then(() => { seen.push('refused') })
+    await advance(40)
+    expect(seen.at(-1)).toBe('refused')
+    input.resume()
+    input.push(key('e'))
+    void input.settled().then(() => { seen.push('disposed') })
+    input.dispose()
+    await settle()
+    expect(seen.at(-1)).toBe('disposed')
+  })
+
   test('more than 50 events go in calls of 50, in order', async () => {
     const t = setup()
     const keys = Array.from({ length: 120 }, (_, i) => key(String(i)))

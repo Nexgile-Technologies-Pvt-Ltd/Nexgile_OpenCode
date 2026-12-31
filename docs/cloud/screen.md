@@ -41,6 +41,8 @@ The rules are the Browser panel's:
 - Only the workspace's owner takes it from another member. Viewers only watch.
 - What was copied or marked on the screen comes to the person's own clipboard with **Copy text**, and what they paste goes
   to the program that has the keyboard. Both only for the person who may drive it.
+- While somebody's connection is away, the panel says so over the last picture, and what they click or type then goes nowhere,
+  also not later. They still have the screen when they are back.
 
 ## What an agent does on it
 
@@ -52,7 +54,7 @@ questions (`packages/shared/src/computer-use/`), on this screen instead of a per
   owner turns it off for the workspace, and names programs that are always allowed or always blocked, under Settings,
   Computer use; the others see the settings there and cannot change them.
 - **Questions.** Before an agent uses a program for the first time in a chat, and before it looks at the whole screen, the
-  chat asks. **Allow** is for this chat. A thread that runs without a person is refused instead, unless the program is on
+  chat asks. A program's dialogs are the program's. **Allow** is for this chat. A thread that runs without a person is refused instead, unless the program is on
   the owner's list. Terminals, password managers and password windows are always refused.
 - **One at a time.** A second chat's agent waits until the first one's turn ends or it has done nothing for two minutes, and
   a person who takes the screen over goes before both. After a person had it, the agent's next click is not done: it looks
@@ -96,4 +98,6 @@ The runner's log has `screen.started` (`ms`, `width`, `height`), `screen.ended` 
 `screen.takeover` (`result`, `holderSub`); never what was typed or copied. A server that fails three times in a row is not started again by programs, only by a person's
 **Start**. How to turn it off: [kill-switches.md](../runbooks/kill-switches.md#clouddesktop_screen).
 
-The container test is `infra/runner/screen-smoke.ts`; its first lines say how to run it.
+The container test is `infra/runner/screen-smoke.ts`; its first lines say how to run it. In the browser, against real
+workspaces: `apps/web/e2e/screen-panel.e2e.ts` (the panel and the agent), `screen-recovery.e2e.ts` (a connection, a screen, a
+runner that goes away) and `screen-real.nightly.e2e.ts` (a real model repairs a label and shows the film).
