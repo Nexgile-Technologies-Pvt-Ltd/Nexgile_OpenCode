@@ -1335,7 +1335,7 @@ function valueChangeFixture(make: (c: { projectId: string; changeId: string; pla
 
 /** NXT-1: a list of A's project of what to do in a connected tracker, with an entry that waits, or was not done, and the owner's account there. */
 function outsideActionsFixture(
-  make: (o: { projectId: string; listId: string; entryId: string; connectionId: string }) => { params?: Record<string, string>; body?: unknown },
+  make: (o: { projectId: string; listId: string; entryId: string; connectionId: string }) => { params?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true },
   state: 'waiting' | 'failed' = 'waiting',
 ): IsolationFixture {
   return {
@@ -1353,9 +1353,9 @@ function outsideActionsFixture(
       await admin`
         insert into outside_action_accounts (org_id, id, connection_id, user_id, credential_encrypted, account_id, account_name, added_at)
         values (${A(ctx)}, ${Bun.randomUUIDv7()}, ${t.connectionId}, ${by}, ${new Uint8Array([1, 2, 3])}, ${accountId}, ${`Olivia ${secret}`}, now()) on conflict do nothing`
-      const { params, ...rest } = make({ projectId: t.projectId, listId, entryId, connectionId: t.connectionId })
+      const { params, namesNothing, ...rest } = make({ projectId: t.projectId, listId, entryId, connectionId: t.connectionId })
       const input = (orgId: string) => ({ params: { orgId, ...params }, ...rest })
-      return { input: input(A(ctx)), ids: [...t.ids, listId, entryId, accountId, secret], mixed: input(B(ctx)) }
+      return { input: input(A(ctx)), ids: [...t.ids, listId, entryId, accountId, secret], ...(!namesNothing && { mixed: input(B(ctx)) }) }
     },
   }
 }
@@ -7291,9 +7291,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.outsideActions.change': outsideActionsFixture(({ projectId, listId, entryId }) => ({ params: { projectId, listId, entryId }, body: { version: 1, title: 'Another title' } })),
   'specs.outsideActions.again': outsideActionsFixture(({ projectId, listId, entryId }) => ({ params: { projectId, listId, entryId } }), 'failed'),
   'specs.outsideActions.back': outsideActionsFixture(({ projectId, listId, entryId }) => ({ params: { projectId, listId, entryId } })),
-  'specs.outsideActionKinds.get': outsideActionsFixture(() => ({})),
-  'specs.outsideActionKinds.set': outsideActionsFixture(() => ({ body: { kinds: ['ticket_create'] } })),
-  'specs.outsideActionAccounts.list': outsideActionsFixture(() => ({})),
+  'specs.outsideActionKinds.get': outsideActionsFixture(() => ({ namesNothing: true })),
+  'specs.outsideActionKinds.set': outsideActionsFixture(() => ({ namesNothing: true, body: { kinds: ['ticket_create'] } })),
+  'specs.outsideActionAccounts.list': outsideActionsFixture(() => ({ namesNothing: true })),
   'specs.outsideActionAccounts.set': outsideActionsFixture(({ connectionId }) => ({ params: { connectionId }, body: { credential: { token: 'a-token-of-the-other' } } })),
   'specs.outsideActionAccounts.remove': outsideActionsFixture(({ connectionId }) => ({ params: { connectionId } })),
   'specs.wordChanges.list': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),

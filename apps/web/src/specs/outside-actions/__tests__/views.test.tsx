@@ -148,6 +148,10 @@ describe('one entry', () => {
     const done = card(changed(2, { state: 'done', allowed: ['back'], doneAt: '2026-12-23T10:00:00.000Z', approvedBy: { id: ID(1), name: 'Eddie Editor' }, result: { key: 'SHOP-2', url: null, isAsSeen: true } }))
     expect(all$(done, 'data-outside-act')).toEqual(['back'])
     expect(done).not.toContain('data-outside-edit')
+    // what is over is not told as something that is still to come
+    for (const words of ['card.asDone', 'card.thereBefore'] as const) expect(textOf(done)).toContain(said(words))
+    for (const words of ['card.asWritten', 'card.thereNow', 'card.ifNothing'] as const) expect(textOf(done)).not.toContain(said(words))
+    expect(textOf(card(page(3, { state: 'done', allowed: ['back'] })))).toContain(said('card.insteadDone'))
     const unsure = textOf(card(entry(1, { state: 'unsure', reason: 'not_reached', allowed: ['again'] })))
     expect(unsure).toContain(said('act.againUnsure'))
     expect(unsure).toContain(said('card.againUnsure', { system: 'Jira' }))
