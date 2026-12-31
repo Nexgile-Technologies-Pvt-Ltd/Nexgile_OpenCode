@@ -8,7 +8,7 @@
  * `callNeeds(channel, args)` is the one question. The gateway of platform-api asks it before a call reaches a runner, so a runner of an older
  * image is safe too; the runner's channel guard asks it again; the web app asks it for what it offers.
  *
- * Some calls do several things. What their arguments say decides for these (`BY_ARGUMENTS`).
+ * Some calls do several things. What their arguments say decides for these (`MORE_BY_ARGUMENTS`, `OTHER_BY_ARGUMENTS`).
  *
  * Browser-safe: no Node imports.
  */
@@ -99,9 +99,16 @@ const CARD_ACTIONS: Readonly<Record<string, readonly CloudNeed[]>> = {
   update_setup: [APPROVE, SETTINGS],
 }
 
-type ByArguments = (args: readonly unknown[], usual: readonly CloudNeed[]) => readonly CloudNeed[]
-const BY_ARGUMENTS: Readonly<Record<string, ByArguments>> = {
-  'sessions:create': ([, options], usual) => [...usual, ...permissionModeNeeds(fieldOf(options, 'permissionMode')), ...(isEmpty(fieldOf(options, 'enabledSourceSlugs')) ? [] : [SOURCES] as const)],
+/** The channels whose arguments ask for more than the channel does: what it usually needs is needed by every call. */
+const MORE_BY_ARGUMENTS: Readonly<Record<string, (args: readonly unknown[]) => readonly CloudNeed[]>> = {
+  'sessions:create': ([, options]) => [...permissionModeNeeds(fieldOf(options, 'permissionMode')), ...(isEmpty(fieldOf(options, 'enabledSourceSlugs')) ? [] : [SOURCES] as const)],
+  // the mode that every new chat begins in
+  'projects:create': ([, input]) => permissionModeNeeds(fieldOf(fieldOf(input, 'sessionDefaults'), 'permissionMode')),
+  'projects:update': ([, , patch]) => permissionModeNeeds(fieldOf(fieldOf(patch, 'sessionDefaults'), 'permissionMode')),
+  'workspaceSettings:update': ([, key, value]) => (key === 'permissionMode' ? permissionModeNeeds(value) : []),
+}
+/** The channels of which some calls need something else: whoever lacks what the channel usually needs may still make those. */
+const OTHER_BY_ARGUMENTS: Readonly<Record<string, (args: readonly unknown[], usual: readonly CloudNeed[]) => readonly CloudNeed[]>> = {
   'sessions:command': ([, command], usual) => {
     const type = fieldOf(command, 'type')
     return typeof type === 'string' && Object.hasOwn(SESSION_COMMANDS, type) ? SESSION_COMMANDS[type]!(command) : usual
@@ -115,18 +122,16 @@ const BY_ARGUMENTS: Readonly<Record<string, ByArguments>> = {
   // to turn it off again merges nothing
   'threads:setPrSwitch': ([, , , name, on], usual) => (name !== 'mergeWhenReady' ? usual : on === false ? [[START, MERGE]] : [MERGE]),
   'prWatch:setAutoMerge': ([, , on], usual) => (on === false ? [[START, MERGE]] : usual),
-  // the mode that every new chat begins in
-  'projects:create': ([, input], usual) => [...usual, ...permissionModeNeeds(fieldOf(fieldOf(input, 'sessionDefaults'), 'permissionMode'))],
-  'projects:update': ([, , patch], usual) => [...usual, ...permissionModeNeeds(fieldOf(fieldOf(patch, 'sessionDefaults'), 'permissionMode'))],
-  'workspaceSettings:update': ([, key, value], usual) => (key === 'permissionMode' ? [...usual, ...permissionModeNeeds(value)] : usual),
 }
 /** The channels whose arguments decide; a test names each. */
-export const CHANNELS_BY_ARGUMENTS: readonly string[] = Object.keys(BY_ARGUMENTS)
+export const CHANNELS_BY_ARGUMENTS: readonly string[] = [...Object.keys(OTHER_BY_ARGUMENTS), ...Object.keys(MORE_BY_ARGUMENTS)]
 
 /** What a call needs beside the place in the workspace: all of these. Without `args`: what the channel usually needs. */
 export function callNeeds(channel: string, args?: readonly unknown[], table: Readonly<Record<string, CloudChannelEntry>> = CLOUD_CHANNELS): readonly CloudNeed[] {
   const usual = cloudChannel(channel, table)?.rights ?? []
-  return args !== undefined && Object.hasOwn(BY_ARGUMENTS, channel) ? BY_ARGUMENTS[channel]!(args, usual) : usual
+  if (args === undefined) return usual
+  if (Object.hasOwn(OTHER_BY_ARGUMENTS, channel)) return OTHER_BY_ARGUMENTS[channel]!(args, usual)
+  return Object.hasOwn(MORE_BY_ARGUMENTS, channel) ? [...usual, ...MORE_BY_ARGUMENTS[channel]!(args)] : usual
 }
 
 /** What of `needs` somebody with these rights does not have; empty: they may. */
@@ -134,11 +139,11 @@ export const missingRights = (needs: readonly CloudNeed[], rights: readonly stri
   needs.filter((need) => (typeof need === 'string' ? !rights.includes(need) : !need.some((one) => rights.includes(one))))
 
 /**
- * Whether a channel is there at all for somebody with these rights: what a call without its arguments can say. A channel whose arguments decide is there
- * when any call of it is allowed, so the page asks again for the call it means.
+ * Whether a channel is there at all for somebody with these rights: what a call without its arguments can say. A channel of which some
+ * calls need something else is there for everybody, so the page asks again for the call it means.
  */
 export const mayUseChannel = (channel: string, rights: readonly string[], table: Readonly<Record<string, CloudChannelEntry>> = CLOUD_CHANNELS): boolean =>
-  Object.hasOwn(BY_ARGUMENTS, channel) || missingRights(callNeeds(channel, undefined, table), rights).length === 0
+  Object.hasOwn(OTHER_BY_ARGUMENTS, channel) || missingRights(callNeeds(channel, undefined, table), rights).length === 0
 
 /** Somebody at a workspace, as its runner and the page know them. `rights` is absent when their place there alone decides. */
 export interface AtWorkspace {

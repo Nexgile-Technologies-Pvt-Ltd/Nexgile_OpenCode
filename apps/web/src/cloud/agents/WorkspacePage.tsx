@@ -36,7 +36,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
+import { leavePageKeeping, leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
 import { memberAllows, type PlatformApiError, type Workspace } from '@nexgile/platform-client'
 import { CloudRpcClient } from '../../host/connectors/cloud-client'
 import { ConnectionWatch, type WatchDeps, type WatchSnapshot } from '../../host/connectors/connection-watch'
@@ -377,7 +377,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     }
     if (roleChanged(mountedAccess.current, standing, knownWorkspace !== null)) {
       log(`[cloud-connect] the role changed (${mountedAccess.current || 'none'} to ${standing || knownWorkspace?.myAccess || 'none'}): loading the page again`)
-      window.location.reload()
+      void leavePageKeeping(() => window.location.reload())
     }
   }, [phase, standing, knownWorkspace])
 
