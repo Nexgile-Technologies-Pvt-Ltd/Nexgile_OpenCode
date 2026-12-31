@@ -5,6 +5,7 @@ import { offeredToolName, toolResultTexts, type FakeTurn } from '../../../../ele
  * - `START <title> :: <task>`: the coordinator starts that thread. ` // ` in the task is a new line.
  * - `OFFER <title> :: <task>`: the coordinator offers that thread on a card, and the person starts it.
  * - `RUN <command>`: a thread runs that command.
+ * - `STEPS <count>`: a thread runs so many small commands, twenty at a time.
  * - `PROPOSE <name>`: it makes the file `<name>.txt`, commits and pushes it, and opens the pull request "Add <name>".
  * - `REMEMBER <text>`: it writes that into the memory of its workstream.
  * - `REPORT <words>`: after all of it, it reports that it is finished. With `DELIVER <path>` lines it hands those files over.
@@ -19,7 +20,7 @@ export function doesWhatIsWritten(body: unknown): FakeTurn | undefined {
   // What the person said is told to a thread beside its task: the task alone counts
   const written = messages.slice(0, at + 1).filter(message => message.role === 'user').map(message => textOf(message).replace(/<person_message>[\s\S]*?<\/person_message>/g, ''))
   // A thread that goes on after its machine stopped does what it was told before that
-  const isTold = (words: string) => /^\s*(START|OFFER|RUN|PROPOSE|ASK|REMEMBER|REPORT|SAY) /m.test(words)
+  const isTold = (words: string) => /^\s*(START|OFFER|RUN|STEPS|PROPOSE|ASK|REMEMBER|REPORT|SAY) /m.test(words)
   const text = offeredToolName(body, /report_to_project$/) ? written.findLast(isTold) ?? '' : written.at(-1) ?? ''
   const did = messages.slice(at + 1)
   const lines = (word: string) => [...text.matchAll(new RegExp(`^\\s*${word} (.+)$`, 'gm'))].map(match => match[1]!)
@@ -47,7 +48,8 @@ export function doesWhatIsWritten(body: unknown): FakeTurn | undefined {
     `git push -u origin ${branch}`,
     `gh pr create --head ${branch} --base main --title 'Add ${name}' --body 'By the agent'`,
   ]) : []
-  const steps = [first, ...propose.map(command => [{ name: bash!, arguments: { command } }]), report].filter(step => step.length)
+  const many = bash ? lines('STEPS').flatMap(count => Array.from({ length: Math.ceil(Number(count) / 20) }, (_, i) => Array.from({ length: Math.min(20, Number(count) - i * 20) }, (_, k) => ({ name: bash, arguments: { command: `echo ${i * 20 + k + 1}` } })))) : []
+  const steps = [first, ...many, ...propose.map(command => [{ name: bash!, arguments: { command } }]), report].filter(step => step.length)
   const done = did.filter(message => message.role === 'assistant').length
   if (steps[done]) return { toolCalls: steps[done] }
   const said = lines('SAY').join('\n')

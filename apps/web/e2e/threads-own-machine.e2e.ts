@@ -265,7 +265,7 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     await startThreadsWithoutAsking(page, route)
     await chooseMachine(page, ownMachine('small'))
     await closeSettings(page)
-    await say(page, `Please.\nSTART Many steps :: ${Array.from({ length: 1_000 }, (_, i) => `RUN echo ${i}`).join(' // ')} // REPORT All 1,000.`)
+    await say(page, 'Please.\nSTART Many steps :: STEPS 1000 // REPORT All 1,000.')
     await expect(cardState(page, 'Many steps')).toHaveAttribute('data-thread-state', 'finished', { timeout: 900_000 })
     const took: number[] = []
     for (let n = 0; n < 20; n++) {
