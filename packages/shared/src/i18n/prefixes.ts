@@ -829,6 +829,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.sets.proofState.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
   'studio.contentRules.sets.repair.*': 'apps/web/src/studio/content-rules/RuleParts.tsx',
   'studio.contentRules.sets.report.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
+  'studio.contentRules.sets.request.answer.*': 'apps/web/src/studio/content-rules/TimeReportPage.tsx',
+  'studio.contentRules.sets.request.what.*': 'apps/web/src/studio/content-rules/TimeReportPage.tsx',
   'studio.contentRules.sets.says.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
   'studio.contentRules.sets.state.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
   'studio.contentRules.sets.time.*': 'apps/web/src/studio/content-rules/TimeReportPage.tsx',
