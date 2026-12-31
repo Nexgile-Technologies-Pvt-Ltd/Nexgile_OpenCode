@@ -499,6 +499,14 @@ test('DFT-6: when a check looked and nothing waits, the list says so; a new one 
   const { items } = await overviewOf(shop)
   for (const { number } of items) await decideDifference(shop, { answer: 'not_a_difference', reason: 'Both mean the same.' }, number)
   await openList(page, team)
+  // the last check was that of a pull request, which reads only what that one changes
+  await expect(page.locator('[data-differences-of-pull]')).toHaveText(new RegExp(`^No difference is open\\. Checked today at \\d{1,2}:\\d{2}.* on ${shop.commit.slice(0, 7)}.*That was the check of pull request \\d+\\.`))
+  await wellMade(page)
+  // a check after a merge reads the documents: once nothing of it is open either, both say the same
+  await shop.push({ 'shop/shelves.ts': 'export const SHELVES = 4\n' }, 'The shelves of the shop')
+  await found(shop, [{ question: 'How many shelves are there?', passages: [{ documentId: shop.design, anchor: 'Overview', says: 'The baskets are in one table.', value: 'one shelf' }], code: [{ path: 'shop/shelves.ts', text: 'export const SHELVES = 4\n', line: 'export const SHELVES = 4', value: '4 shelves' }] }])
+  await decideDifference(shop, { answer: 'not_a_difference', reason: 'Shelves are no tables.' }, PLACES + 1)
+  await openList(page, team)
   await expect(page.locator('[data-differences-same]')).toHaveText(new RegExp(`^Code and documents say the same\\. Checked today at \\d{1,2}:\\d{2}.* on ${shop.commit.slice(0, 7)}`))
   await wellMade(page)
   await expect(page.locator('[data-differences-line]')).toHaveCount(0)
@@ -509,7 +517,7 @@ test('DFT-6: when a check looked and nothing waits, the list says so; a new one 
   // it came while the page was open: nobody chose it
   await expect(bar(page)).toHaveCount(0)
   // the code is wrong, and says it still: nothing waits for a decision, and they are not the same
-  await decideDifference(shop, { answer: 'code_wrong' }, PLACES + 1)
+  await decideDifference(shop, { answer: 'code_wrong' }, PLACES + 2)
   await expect(page.locator('[data-differences-to-put-right="1"]')).toContainText('Nothing waits for a decision. 1 is decided, and the change is still to come.', { timeout: 15_000 })
   await expect(page.locator('[data-differences-same]')).toHaveCount(0)
   await wellMade(page)

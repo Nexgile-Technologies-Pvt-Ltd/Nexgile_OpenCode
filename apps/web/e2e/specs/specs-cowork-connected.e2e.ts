@@ -328,14 +328,15 @@ test('what Cowork opens first has no repository: it knows the projects that the 
     const client = clientOf(team)
     const shop = await createProject(team, { name: 'Storefront checkout', key: 'SHOP' })
     await createProject(team, { name: 'Back office', key: 'BACK' })
-    await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: shop.id }, body: { title: 'Empty old baskets', status: 'ready' } })
+    await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: shop.id }, body: { title: 'Empty old baskets', status: 'ready', description: { purpose: 'Nobody finds a basket of last year.', acceptance: ['A basket that nobody touched for 30 days is empty'] } } })
     await addProjectMember(team, shop.id, eddie.email, 'editor')
 
     await eddie.page.goto(`/o/${team.orgSlug}/agents/open`)
     await expect(eddie.page.locator('[contenteditable="true"]').first()).toBeVisible({ timeout: 60_000 })
     await say(eddie.page, 'Start the next item')
     await expect(eddie.page.getByText(/^Next is SHOP-1\. Cowork builds it at http/)).toBeVisible({ timeout: 180_000 })
-    // the project that Eddie cannot open is not named, neither to them nor to the agent
+    // the project that Eddie cannot open is not named, neither to them nor to the agent; the line stands in the conversation itself
+    await eddie.page.getByRole('link', { name: en('cloud.cowork.direct.openTask'), exact: true }).click()
     await expect(line(eddie.page)).toHaveText(en('chat.coworkSpecs.knows_zero', { name: 'Storefront checkout' }))
     const told = model.requests.map(request => toldOf(request.body)).find(text => text !== '')!
     expect(told).toContain('- SHOP: "Storefront checkout"')
