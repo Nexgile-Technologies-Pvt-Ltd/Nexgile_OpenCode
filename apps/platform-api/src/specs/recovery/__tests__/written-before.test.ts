@@ -166,7 +166,7 @@ describe('what pages tell already', () => {
     expect(out(basket(source('minutes')), told(BASKET))).toEqual({})
     // what is not built was not built then either, unless the document that asks for it says something else now
     const guide = { sources: [{ kind: 'repository' as const, id: 'shop', title: 'README.md' }] }
-    const differs = [{ kind: 'code_and_document' as never, short: '', text: '', a: null, b: null, notBuilt: true as const }]
+    const differs = [{ kind: 'code_and_document' as never, short: '', text: '', a: null, b: null, notBuilt: true as const, rests: null }]
     const readme = now({ changed: new Set(['shop:README.md']) })
     expect(out(basket({ ...guide, differs }), told(BASKET))).toEqual({ BSK: ['Shopping basket'] })
     expect(out(basket({ ...guide, differs }), told(BASKET), readme)).toEqual({})
