@@ -106,6 +106,7 @@ Everything is in `apps/platform-api/src/review/approvals`.
 | A look at a pull request, giving, taking back, and the look at everything that waits | `job.ts` (`handleApproval`, `approvalSweep`) |
 | What the code hosts tell | `watch.ts` |
 | Rows, the lock, and the locks between two looks | `store.ts` |
+| The page in Settings | `apps/web/src/settings/pages/automatic-review/Approvals.tsx` and the files beside it that begin with `Approval` |
 | The routes under `/api/v1/orgs/:orgId/review/approvals` | `handlers.ts`, `packages/platform-client/src/schemas/review-approvals.ts` |
 | Approving at a code host | `ReviewApprovals` in `../host.ts`, and each host's file |
 | An agent's own approvals are refused | `packages/shared/src/agent/core/person-rights.ts`, `apps/cloud-runner/src/agent-approvals.ts`, `apps/cloud-runner/src/person-git/github-api.ts` |
@@ -118,4 +119,5 @@ Everything is in `apps/platform-api/src/review/approvals`.
 bun test ./apps/platform-api/src/review/__tests__/approval-rules.test.ts   # what fits, also with made-up pull requests by chance
 bun run test:platform review-approvals                                     # rules, lock, days, new commits, routes
 bun run test:platform review-hosts-approvals                               # the same on all five products
+bun run test:e2e:web -- approval-rules.e2e.ts --project=chromium            # the page; `-g @slow` with real workspaces
 ```

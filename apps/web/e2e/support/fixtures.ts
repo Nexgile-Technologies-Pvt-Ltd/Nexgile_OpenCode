@@ -87,6 +87,8 @@ export interface FakeGithubHelpers {
   /** `GET /repos/:owner/:repo/pulls/:number/files`: the files a pull request changes. */
   pullRequestFiles(repo: string, number: number): Promise<Array<{ filename: string; status: string; additions: number; deletions: number }>>
   /** The comments beside the lines of a pull request, and the answers under them (PRQ-1). */
+  /** The reviews of a pull request: who approved which commit, and what was dismissed (PRQ-9). */
+  pullRequestReviews(repo: string, number: number): Promise<Array<{ id: number; user: { login: string; type?: string } | null; state: string; commit_id: string | null; body: string }>>
   reviewComments(repo: string, number: number): Promise<Array<{ id: number; path: string; line: number | null; body: string; in_reply_to_id?: number }>>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
   openPullRequest(repo: string, pr: { title: string; head: string; body?: string; base?: string; draft?: boolean; labels?: string[]; files?: Record<string, string | null>; author?: string }): Promise<number>
@@ -322,6 +324,9 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     },
     async pullRequestFiles(repo, number) {
       return get(repo, `/pulls/${number}/files?per_page=100`)
+    },
+    async pullRequestReviews(repo, number) {
+      return get(repo, `/pulls/${number}/reviews?per_page=100`)
     },
     async reviewComments(repo, number) {
       return get(repo, `/pulls/${number}/comments?per_page=100`)
