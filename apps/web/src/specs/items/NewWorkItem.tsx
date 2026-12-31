@@ -27,6 +27,7 @@ import { onPartsOnly, projectAllows } from '../permissions'
 import type { ProjectPerson } from '../project-people'
 import { Submitter } from '../submission'
 import { FIELD, Labelled, TEXT_AREA } from '../urgent/parts'
+import { withDoneWhen } from './done-when-text'
 import { workItemProblem, type WorkItemProblem } from './errors'
 import { ITEM_TYPE_KEYS, PRIORITY_KEYS } from './model'
 import { FeatureGroups, RuleOfFeature, useProductFeatures, type ProductFeature } from './ProductFeatureFields'
@@ -69,7 +70,7 @@ export function typeOf(values: Pick<NewItemValues, 'type' | 'specId'>, features:
 
 /** What is sent: only what was filled in, so the server's own defaults (type, status, the template's purpose) stand for the rest. */
 export function newItemBody(values: NewItemValues): CreateWorkItemBody {
-  const purpose = values.purpose.trim()
+  const { purpose, acceptance } = withDoneWhen(values.purpose)
   const requirement = requirementOf(values)
   return {
     title: values.title.trim(),
@@ -79,7 +80,7 @@ export function newItemBody(values: NewItemValues): CreateWorkItemBody {
     ...(values.type ? { type: values.type } : {}),
     ...(values.priority !== 'none' ? { priority: values.priority } : {}),
     ...(values.assigneeId ? { assigneeId: values.assigneeId } : {}),
-    ...(purpose ? { description: { purpose } } : {}),
+    ...(purpose || acceptance.length > 0 ? { description: { ...(purpose ? { purpose } : {}), ...(acceptance.length > 0 ? { acceptance } : {}) } } : {}),
   }
 }
 

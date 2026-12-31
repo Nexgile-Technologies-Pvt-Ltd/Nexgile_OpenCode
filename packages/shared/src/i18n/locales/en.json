@@ -45677,7 +45677,7 @@
   "specs.workItems.new.noFeature": "No feature (backlog of the project)",
   "specs.workItems.new.productHint": "It goes into the backlog of the project, with this feature in its context.",
   "specs.workItems.new.purpose": "What it is for (optional)",
-  "specs.workItems.new.purposeHint": "Left empty, it starts from the project's work item template, if there is one.",
+  "specs.workItems.new.purposeHint": "A list under the words “Done when” becomes the lines that are checked one by one. Left empty, it starts from the project's work item template, if there is one.",
   "specs.workItems.new.requirementHint": "It is linked to {{requirement}}. If the feature has a list of tasks, the item gets a line in it.",
   "specs.workItems.new.rule": "Rule (optional)",
   "specs.workItems.new.ruleHint": "The item shows the words of the rule, and the connections of the rule show the item.",
