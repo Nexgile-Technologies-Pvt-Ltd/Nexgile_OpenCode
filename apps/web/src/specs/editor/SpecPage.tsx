@@ -51,8 +51,9 @@ import { useConnectionsAction } from '../connections/useConnectionsAction'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
 import { useNameWords } from '../hooks/useDocumentNames'
-import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { type SpecsClient, usePageIsAbout, useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
+import { AgentWritesNote } from '../agent/chat/AgentWorks'
 import { approverNames, documentStateWords, headerPhaseWords, stepsOf } from '../approvals/model'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
 import { SpecLine } from '../approvals/SpecSteps'
@@ -68,6 +69,7 @@ import { RehearsalsSection } from '../migration/RehearsalsSection'
 import { DocumentSignatures } from '../signatures/DocumentSignatures'
 import { SpecOverlaps } from '../overlaps/SpecOverlaps'
 import { ImpactTab } from '../impact/ImpactTab'
+import { movedAddress } from '../one-page/moved-address'
 import { PlanTab } from '../plan/PlanTab'
 import { onPartsOnly, seesLess, projectAllows } from '../permissions'
 import { RepoSyncStatus, SpecDownload } from '../repo/RepoSyncStatus'
@@ -169,6 +171,9 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const hold = useUnsentHold()
   const [firstHeading, setFirstHeading] = useState<string | null>(null)
 
+  /** Read when an answer comes, and no reason to read. */
+  const askedKind = useRef(documentKind)
+  askedKind.current = documentKind
   const loadSpec = useCallback(async (quiet: boolean) => {
     const mine = ++specRound.current
     const id = `${project.id}:${specSlug}`
@@ -186,10 +191,14 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       if (mine !== specRound.current) return
       // A quiet read that fails keeps what is shown
       if (quiet && specsProblem(error).retryable) return
-      if (specsProblem(error).gone) hold.leave('spec', () => setSpec({ status: 'notFound' }))
+      // DPH-7: it was joined with its feature: the page of the feature has all of it now
+      const { search, hash } = window.location
+      const there = movedAddress(error, { orgSlug: org.slug, projectKey: project.key, documentKind: askedKind.current, search, hash })
+      if (there) hold.leave('spec', () => navigateShell(there, { replace: true }))
+      else if (specsProblem(error).gone) hold.leave('spec', () => setSpec({ status: 'notFound' }))
       else setSpec({ status: 'error', error })
     }
-  }, [client, hold, org.orgId, project.id, specSlug])
+  }, [client, hold, org.orgId, org.slug, project.id, project.key, specSlug])
 
   useEffect(() => {
     void loadSpec(false)
@@ -235,6 +244,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
 
   // DSI-1: the spec's API contracts, for their tabs (null until they are first read)
   const specId = ready?.id ?? null
+  usePageIsAbout(project.id, [specId])
   const [contracts, setContracts] = useState<Loaded<SpecContractList>>({ status: 'loading' })
   const [adding, setAdding] = useState(false)
   /** The person pressed **+ API contract** while the approved design keeps it from being added: the page says so. */
@@ -582,6 +592,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                   // DFT-5: at the name, whether the page writes that or the text has it as its first line
                   underTitle={{ isInText: isNameInText, children: (
                     <>
+                      <AgentWritesNote orgId={org.orgId} projectId={project.id} documentId={doc.value.id} />
                       <LooksAfterThis client={client} orgId={org.orgId} project={project} documentId={doc.value.id} />
                       {doc.value.kind === 'design' && !onPartsOnly(project) && <MarksBeside client={client} orgId={org.orgId} orgSlug={org.slug} project={project} of={{ documentId: doc.value.id }} />}
                     </>

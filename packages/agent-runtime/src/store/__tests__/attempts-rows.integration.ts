@@ -135,9 +135,26 @@ describe('whether an attempt goes on with what the one before has written down',
 test('the looks at failures with the key end, and no others', async () => {
   const later = { look_at: hour(12) }
   await attempts({ meant: later, 'meant too': later, 'another action': { ...later, action: 'send-letter' }, 'another key': { ...later, key: 'invoice 2' }, 'not known yet': { ...later, state: 'unknown', ended_at: null } })
-  await inFinance((tx) => endLooksAtFailures(tx, 'book-refund', 'invoice 1'))
+  expect(await inFinance((tx) => endLooksAtFailures(tx, 'book-refund', 'invoice 1'))).toBe(false)
   const left = (await owner`select id from action_attempts where look_at is not null order by id`) as Array<{ id: string }>
   expect(left.map(({ id }) => id)).toEqual(['another action', 'another key', 'not known yet'])
+})
+
+test('it says whether a failure with the key has written something down, which the new attempt could go on with', async () => {
+  await attempts({ meant: {}, 'another key': { key: 'invoice 2' } })
+  const has = async (id: string, change: object) => {
+    await owner.begin(async (sql) => {
+      await sql`set local session_replication_role = replica`
+      await sql`update action_attempts set note = '{"memory":{"chart":"c-1"}}', sends = 1, settled_by = 'check' where id = ${id}`
+      if (Object.keys(change).length > 0) await sql`update action_attempts set ${sql(change)} where id = ${id}`
+    })
+    return inFinance((tx) => endLooksAtFailures(tx, 'book-refund', 'invoice 1'))
+  }
+  expect(await has('another key', {})).toBe(false)
+  expect(await has('meant', { settled_by: 'answer' })).toBe(false)
+  expect(await has('meant', { sends: 0 })).toBe(false)
+  expect(await has('meant', { note: {} })).toBe(false)
+  expect(await has('meant', {})).toBe(true)
 })
 
 describe('the lists of attempts', () => {

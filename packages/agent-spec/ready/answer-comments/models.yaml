@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Reads short comments in any language and writes short answers. A small and fast model is enough.

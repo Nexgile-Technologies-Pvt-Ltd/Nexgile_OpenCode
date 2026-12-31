@@ -45,6 +45,7 @@ may read it.
 | `old_system_file` | OLD-7 | `exports` | 500 MiB | ZIP, Excel, PDF, JSON | the service | 30 days | no | nobody through the object routes: `specs.oldSystemFiles.download` checks that the reader may open every feature and every handbook file whose words are in it | 5 minutes |
 | `word_template` | SGN-3 | `objects` | 20 MiB | Word (`.docx`) | the service, as a cleaned copy of the upload | until it is replaced or taken away | yes | nobody (the file maker alone) | none |
 | `code_import_upload` | DBR-1.2 | `objects` | 128 MiB | `text/plain`, `.zip`, `.gz` | a browser or an API client | until it was read: minutes, or 1 day when its upload stopped | no | nobody (the job that reads it alone: a secret in it is not hidden yet) | none |
+| `chat_move` | CLI-5 | `objects` | 500 MiB | `application/octet-stream` | platform-api, from the parts of 5 MiB that the desktop app sends it, or a runner for a chat that goes to a computer (CLI-6) | until the workspace made the chat of it: seconds, or 1 day when it did not | no | nobody (the workspace's runner reads it over the internal API) | — |
 | `code_upload` | RPO-17 | `objects` | 2 GiB | `application/octet-stream` (a zip, tar or tar.gz) | platform-api, from the parts of 8 MiB that a browser or an API client sends it | until it was read: minutes, or 1 day when its upload stopped | no | nobody (the job that reads it alone) | none |
 | `code_import_pack` | RPO-17 | `objects` | 116 MiB (16 MiB as a rule) | `application/octet-stream` | platform-api (the job that reads an upload) | as long as the uploaded code | yes | nobody (platform-api alone: it answers a file with its secrets masked, and a runner's `git fetch`) | none |
 | `figma_picture` | DSI-5 | `objects` | 20 MiB | PNG | the service, from Figma | as long as the version of the frame it shows | yes | nobody through the object routes: `specs.figma.picture` checks for a role on the project | none |
@@ -62,7 +63,7 @@ where files live.
 
 **Adding a class** (SAG-02 `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, WEB-14
 `workspace_upload` and `workspace_download`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, OLD-7 `old_system_file`, DBR-1.2 `code_import_upload`,
-RPO-17 `code_upload` and `code_import_pack`, DSI-5 `figma_picture`, DRD-14 `knowledge_recording`, FIL-1 `studio_try_file`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
+RPO-17 `code_upload` and `code_import_pack`, CLI-5 `chat_move`, DSI-5 `figma_picture`, DRD-14 `knowledge_recording`, FIL-1 `studio_try_file`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
 in the consumer's own change, with the values its issue gives:
 
 ```ts
@@ -122,6 +123,23 @@ organisation and downloads as `x`.
    `missing`, its bytes leave the quota, and the stored object is deleted with every version. A storage service that
    does not answer fails the attempt; the job runs again with PLT-02's backoff and the object stays `verifying`.
 
+### Large files in parts
+
+A file of 16 MiB or more (`OBJECT_IN_PARTS_BYTES`) that a person adds to the knowledge comes in parts of 8 MiB instead of
+one signed PUT, so that one that stopped goes on where it stopped (EAS-4). After step 1 the browser asks
+`GET …/objects/:objectId/parts` which parts have arrived, and sends the others one after another to
+`PUT …/objects/:objectId/parts/:part?sha256=…`. platform-api streams each into the storage service's own multipart upload
+and checks its length and SHA-256 as it passes; a part that arrived differently is refused (`checksum_mismatch`) and does
+not count. `complete` answers 409 `parts_missing` until all are there, and `storage.verify` joins them before its checks
+of step 4, the SHA-256 of the whole file among them.
+
+- Only the person who started the upload sends or sees its parts, and only while the object is `pending`; everybody else
+  gets 404. Two pages that send the same file share one upload, and a part sent twice replaces itself.
+- Each part gives the object a new hour. After an hour without one, `storage.sweep` removes it with what had arrived.
+- When the storage service has dropped the upload (its lifecycle rule does after a day), a part answers 409
+  `upload_gone`, and the file is sent again from its first part.
+- A client that knows nothing of parts goes on using the signed PUT, for files of any size.
+
 Files the service makes itself (exports) go through `putFromServer`: streamed to the store with their SHA-256
 computed on the way, stopped above the class's size, and stored `ready`.
 
@@ -149,13 +167,17 @@ compared first, and a changed object answers 409 with `object_changed`. A downlo
   check, so a refusal is always counted, and an upload to an organisation with many files stays quick (SRC-5). A
   refusal is 402 `quota_exceeded` with `details: { limitKey: 'storage.bytes.max', limit, used, resetsAt: null }`. A rejected or
   deleted object frees its bytes in the same transaction.
-- Route limits: `complete` and `download-url` 60 a minute per person, the object 120, the usage 60.
+- Route limits: `complete` and `download-url` 60 a minute per person, the object and its parts 120, one part 600, the
+  usage 60.
 
 ## Routes
 
 | Route | Who | Answer |
 |---|---|---|
 | `POST /api/v1/orgs/:orgId/objects/:objectId/complete` | the person who started the upload; `Idempotency-Key` supported | `{ object: { id, state } }` |
+| `POST /api/v1/orgs/:orgId/objects/complete` | the same for up to 20 uploads (`{ objectIds }`) | `{ objects: [{ id, state }] }` |
+| `GET /api/v1/orgs/:orgId/objects/:objectId/parts` | the person who started the upload | `{ partBytes, parts, here }` |
+| `PUT /api/v1/orgs/:orgId/objects/:objectId/parts/:part?sha256=` | the person who started the upload | `{ part, sizeBytes }` |
 | `GET /api/v1/orgs/:orgId/objects/:objectId` | the class's `canRead` | `{ id, class, fileName, contentType, sizeBytes, state, createdAt }` |
 | `GET /api/v1/orgs/:orgId/objects/:objectId/download-url` | the class's `canRead` | `{ url, expiresAt }` |
 | `GET /api/v1/me/objects/:objectId/download-url` | the person a personal export belongs to | `{ url, expiresAt }` |

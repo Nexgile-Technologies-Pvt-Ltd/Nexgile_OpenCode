@@ -66,7 +66,7 @@ const conflict = async (reason: string, who: Person, method: string, rest: strin
   expect([rest, error.details?.reason, error.message]).toEqual([rest, reason, expect.stringMatching(/\w+ \w+.*\.$/)])
 }
 
-const NONE = { low_score: 0, mark: 0, repair: 0, said_no: 0, test: 0 }
+const NONE = { low_score: 0, mark: 0, repair: 0, said_no: 0, test: 0, error: 0, asked_again: 0, handed_over: 0 }
 const group = (name: string, over: Partial<WrongGroup> = {}): WrongGroup => ({
   id: crypto.randomUUID(), name, cause: 'instructions', cases: 14, from: { ...NONE, low_score: 14 }, agent: 'refunds', since: { version: '1.0.0', isNew: true }, last: '2026-12-27', ...over,
 })
@@ -136,7 +136,8 @@ describe('a look at what goes wrong', () => {
     const done = await page()
     expect(done.now).toBeNull()
     expect(done.look).toMatchObject({ id: look.id, state: 'done', costUsd: '0.08', report: { end: 'all', looked: { low_score: 38, test: 3 }, alone: 4, waiting: 0, unreadable: 1 } })
-    expect(done.look!.report!.groups).toEqual(groups)
+    // this Runtime says no days, so nothing is a finding
+    expect(done.look!.report!.groups).toEqual(groups.map((one) => ({ ...one, findingId: null })))
     expect(await audited('studio.runtime.ordered')).toEqual([{ kind: 'groups', orderId: look.id, projectId: project, version: 1 }])
   })
 

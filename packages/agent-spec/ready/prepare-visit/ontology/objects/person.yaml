@@ -1,0 +1,12 @@
+id: person
+title: Person
+description: Somebody who works at the company.
+key: [contact]
+fields:
+  contact: { type: string, title: Number at Apollo }
+  name: { type: string, title: Name }
+  title: { type: string, title: Job title }
+state: approved
+source: { kind: service, ref: apollo, place: find-saved-people }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

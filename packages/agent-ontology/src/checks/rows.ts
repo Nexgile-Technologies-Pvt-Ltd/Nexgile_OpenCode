@@ -7,11 +7,12 @@
 import { SqlFailed, type SqlConnection, type WhyOf } from '../from-sql/connection.ts'
 import type { NotRead, TableDescription } from '../from-sql/describe.ts'
 import type { Exact } from '../questions/exact.ts'
+import type { NumberPipeline } from '../questions/number-pipeline.ts'
 import type { NumberQuery } from '../questions/number.ts'
 import type { QuestionSql } from '../questions/sql.ts'
 
-/** Why there is no answer. That is no answer about the entry. */
-export type NoAnswer = NotRead['why']
+/** Why there is no answer. That is no answer about the entry. `too_much`: the connection does not allow a question that goes through so many documents. */
+export type NoAnswer = NotRead['why'] | 'too_much'
 export type Answer<T> = { ok: true; value: T } | { ok: false; why: NoAnswer }
 
 /** Wrong rows that are shown for one question. */
@@ -84,6 +85,8 @@ export interface Partners {
 /** What the functions of a formula come to, in one row (`writeNumber` of `../questions`). It goes through the whole table. */
 export interface ValuesQuestion {
   write(sql: QuestionSql): NumberQuery
+  /** For documents. */
+  pipeline(): NumberPipeline
 }
 
 export interface RowQuestions {
@@ -103,7 +106,7 @@ export const numberFrom = (connection: SqlConnection, sql: QuestionSql, whyOf: W
 }
 
 /** The answer, or why the database refused this question. Everything else is thrown: the connection is gone, or a query of ours is wrong. */
-export async function answered<T>(work: () => Promise<T>, whyOf: WhyOf): Promise<Answer<T>> {
+export async function answered<T>(work: () => Promise<T>, whyOf: (error: SqlFailed) => NoAnswer | null): Promise<Answer<T>> {
   try {
     return { ok: true, value: await work() }
   } catch (error) {

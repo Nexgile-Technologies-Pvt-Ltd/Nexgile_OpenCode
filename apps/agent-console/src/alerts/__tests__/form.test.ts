@@ -1,9 +1,10 @@
 /** What a person writes for an alert, and what becomes of it: the setting, the secrets of its ways, and what is still missing. */
 import { expect, test } from 'bun:test'
-import { type AlertDraft, draftOf, emptyDraft, fieldOf, isKept, isSame, MOST_WAYS, newName, newSecret, newWay, type Problems, valueOf, waysOn, withKind } from '../form.ts'
+import { type AlertDraft, draftOf, emptyDraft, fieldOf, isKept, isSame, MOST_WAYS, newName, newWay, type Problems, valueOf, waysOn, withKind } from '../form.ts'
+import { newSecret } from '../shared.ts'
 import { type Alert, type Kind, TIMED, type Way } from '../words.ts'
 
-const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'finding', 'connection_away', 'model_away', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown', 'tries_over']
+const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'finding', 'rule_found', 'connection_away', 'model_away', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown', 'tries_over']
 /** What a settings file has to say of an alert, and what it may leave out. */
 interface Given { when: object; tell?: object[]; forMinutes?: number; againMinutes?: number | null; on?: boolean; quiet?: object }
 /** With what the Runtime puts where a rule says nothing. That it takes every rule of the form is a test in the browser (`e2e/alerts.e2e.ts`). */
@@ -39,7 +40,11 @@ test('an alert that is saved comes back the same, whatever is in it', () => {
     { when: { kind: 'cost', usd: '12.345', per: 'month' }, tell: [{ by: 'webhook', address: 'https://a.test/1' }, { by: 'webhook', address: 'https://a.test/2' }] },
     { when: { kind: 'budget', budget: 'area-day', percent: 80 }, tell: [{ by: 'webhook', address: 'https://a.test/1' }, { by: 'email', roles: ['operator'], onlyIfFailed: true }] },
     { when: { kind: 'score', under: 3.5 }, tell: [{ by: 'email', owner: true }] },
+    { when: { kind: 'score', package: 'refunds', agent: 'clerk', work: 'call', under: 4 }, tell: [{ by: 'email', owner: true }] },
+    { when: { kind: 'finding', work: 'talk', from: 'low' }, tell: [{ by: 'email', owner: true }] },
     { when: { kind: 'finding', package: 'refunds', from: 'high' }, tell: [{ by: 'email', owner: true }] },
+    { when: { kind: 'rule_found', from: 'high', withinMinutes: 60, atLeast: 1 }, tell: [{ by: 'email', owner: true }], againMinutes: null },
+    { when: { kind: 'rule_found', package: 'refunds', from: 'low', rule: 'Discounts, large ones', withinMinutes: 1440, atLeast: 25 }, tell: [{ by: 'email', owner: true }] },
     { when: { kind: 'connection_away', connection: 'orders' }, forMinutes: 2880, tell: [{ by: 'email', roles: ['operator'] }], quiet: { weekends: true } },
     { when: { kind: 'approval_waits', role: 'finance-lead' }, forMinutes: 90, tell: [{ by: 'email', group: true }], quiet: { from: '22:00', to: '07:00' } },
     { when: { kind: 'ends_soon', days: 7 }, tell: [{ by: 'email', roles: ['operator'] }] },
@@ -137,6 +142,15 @@ test('another question gets its own time, and no way that only an approval has',
   // what judges find is told at once, or at the hour of the day
   expect(ruleFrom({ ...withKind({ ...emptyDraft('approval_waits', true) }, 'finding'), lasts: { count: '10', unit: 'minutes' } }).rule).toMatchObject({ when: { kind: 'finding', from: 'low' }, forMinutes: 0 })
   expect([other.lasts, problemsOf(other).map(([, problem]) => problem)]).toEqual([{ count: '10', unit: 'minutes' }, ['alerts.form.who.missing']])
+})
+
+test('a rule for texts is told from a high severity on, at once and once for its time; another question gets back what it had', () => {
+  const draft = withKind(emptyDraft('approval_waits', true), 'rule_found')
+  expect(ruleFrom(draft).rule).toMatchObject({ when: { kind: 'rule_found', from: 'high', withinMinutes: 60, atLeast: 1 }, forMinutes: 0, againMinutes: null })
+  expect(ruleFrom({ ...draft, rule: 'promises-return', from: 'low', atLeast: '3' }).rule.when).toMatchObject({ from: 'low', rule: 'promises-return', atLeast: 3 })
+  expect([['atLeast', '0'], ['atLeast', '1.5'], ['atLeast', '100001'], ['atLeast', '']].map(([field, value]) => problemsOf({ ...draft, [field!]: value }).map(([where]) => where))).toEqual([['atLeast'], ['atLeast'], ['atLeast'], ['atLeast']])
+  expect(ruleFrom(withKind({ ...draft, from: 'critical' }, 'runs_failed')).rule).toMatchObject({ when: { kind: 'runs_failed', atLeast: 3 }, againMinutes: 240 })
+  expect(ruleFrom(withKind(draft, 'finding')).rule.when).toMatchObject({ kind: 'finding', from: 'low' })
 })
 
 test('the name of a new alert says what it is, fits, and is none that was there before', () => {

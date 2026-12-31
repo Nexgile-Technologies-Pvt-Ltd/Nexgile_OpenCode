@@ -64,10 +64,12 @@ interface Common<Value> {
  */
 export interface SettingUsers<Value> {
   hold(tx: AreaTx): Promise<void>
-  problems(tx: AreaTx, change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after'>): Promise<SettingProblem[]>
+  problems(tx: AreaTx, change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after' | 'by'>): Promise<SettingProblem[]>
+  /** Why whoever makes this change may not make it, though they may change settings: a sentence. Null: they may. Asked again when a second administrator agrees, of whoever proposed it. */
+  mayNot?(tx: AreaTx, change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after' | 'by'>): Promise<string | null>
   /** What speaks against the change and does not forbid it: whoever makes it, and whoever agrees to it, says that they know. `now`: other settings of the area. */
   doubts?(tx: AreaTx, change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after'>, now: (name: string) => unknown): Promise<SettingDoubt[]>
-  /** Whether a second administrator has to agree to this change, because of what else becomes looser with it: beside `second`, and never in place of it. */
+  /** Whether a second administrator has to agree to this change, because of what else becomes looser with it: beside `second`, and never in place of it. Asked after `problems`, which may have looked at the database for it. */
   asksTwo?(change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after'>): boolean
 }
 
@@ -107,7 +109,10 @@ export interface KeyedKind<Value> extends Common<Value> {
   readonly keyed: true
   /** What a key looks like: `^…$`. */
   readonly key: RegExp
+  /** What holds without a change. */
   ofFile(areaId: string): Readonly<Record<string, Value>>
+  /** Whether the file says it. Without this, it says everything that `ofFile` has. */
+  isInFile?(areaId: string, key: string): boolean
   /** As above. `would` has all of them, with the change of `key` in it. */
   needs?(areaId: string, would: Readonly<Record<string, Value>>, now: (name: string) => unknown, key: string): SettingProblem[]
   /** Asked before the database is held, because what it looks at can lie outside of it. A change that takes something away from a user is refused with what `problems` says. */
@@ -150,7 +155,7 @@ export function kindOf(kinds: SettingKinds, name: string): NamedKind | null {
 export function inFile({ kind, key }: Pick<NamedKind, 'kind' | 'key'>, areaId: string): { value: unknown } | undefined {
   if (!kind.keyed) return kind.isInFile(areaId) ? { value: kind.ofFile(areaId) } : undefined
   const all = kind.ofFile(areaId)
-  return Object.hasOwn(all, key!) ? { value: all[key!] } : undefined
+  return Object.hasOwn(all, key!) && (kind.isInFile?.(areaId, key!) ?? true) ? { value: all[key!] } : undefined
 }
 
 /** A value of a page that takes the place of what the file says under the same name. */
@@ -162,7 +167,9 @@ export const isOfFileAlone = (named: Pick<NamedKind, 'kind' | 'key'>, areaId: st
 
 /** What holds without any change: what the file says, or what the program takes when it says nothing. Undefined: nothing. */
 export function withoutChange({ kind, key }: Pick<NamedKind, 'kind' | 'key'>, areaId: string): { value: unknown } | undefined {
-  return kind.keyed ? inFile({ kind, key }, areaId) : { value: kind.ofFile(areaId) }
+  if (!kind.keyed) return { value: kind.ofFile(areaId) }
+  const all = kind.ofFile(areaId)
+  return Object.hasOwn(all, key!) ? { value: all[key!] } : undefined
 }
 
 /** What a value from a page may not be looser than. Undefined: it may be anything. */

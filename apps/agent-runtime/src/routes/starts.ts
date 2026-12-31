@@ -7,14 +7,15 @@ import { type FileBeside, type FileRefused, MOST_OF_A_FILE, MOST_WITH_A_START, U
 import { CALLED_FOR } from '@nexgile/agent-runtime/programs'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { tryAgainSchema, type TryAgainSetting } from '@nexgile/agent-runtime/series'
-import { type AreaTx, listConnections, listRunWebhooks, listSecrets, sha256 } from '@nexgile/agent-runtime/store'
+import { type AreaTx, listConnections, listRunWebhooks, listSecrets, type ProgramGrant, sha256 } from '@nexgile/agent-runtime/store'
 import { SIGN_FORMS } from '@nexgile/agent-runtime/event-addresses'
+import { CALL_PACKAGE } from '@nexgile/agent-runtime/schedules'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
 import { addressOfEvents } from '../event-secrets.ts'
 import { MAX_BODY } from '../http/body.ts'
 import { MOST_OF_AN_EVENT, mostOfAnEvent } from '../http/event-size.ts'
-import { actorOf, type Caller, keyCaller } from '../http/caller.ts'
+import { actorOf, type Caller, isProgramKey, keyCaller, notForThisKey } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode, limitHeaders, overBudget } from '../http/errors.ts'
 import { BudgetStop, Id, Time } from '../http/fields.ts'
 import { boundaryOf, type FormPart, partsOfForm } from '../http/multipart.ts'
@@ -34,6 +35,7 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
   say_which: 'bad_request',
   release_revoked: 'conflict',
   release_unusable: 'conflict',
+  no_connection: 'conflict',
   input_wrong: 'bad_request',
   no_case_key: 'bad_request',
   case_key_hidden: 'bad_request',
@@ -78,7 +80,7 @@ const Webhook = z.strictObject({
 /** Which starts a caller may use. Null: every one. The others are open to a person by a role that the start itself names (`open_to`), never to an access key. */
 function openFor(caller: Caller, area: string): readonly string[] | null {
   const roles = rolesOf(caller, area)
-  if (MAY_START.some((role) => roles.has(role))) return null
+  if (isProgramKey(caller) || MAY_START.some((role) => roles.has(role))) return null
   if (caller.kind !== 'person') throw new HttpError('forbidden', `This needs the role ${MAY_START.join(' or ')} in this area.`)
   return [...roles]
 }
@@ -161,8 +163,21 @@ interface StartFields {
   tryAgain?: TryAgainSetting
 }
 
-async function startRun({ runtime, request, caller, area, params }: StartContext, { input, package: name, trigger, inMyName, trial, webhook, tryAgain }: StartFields, filesBeside?: readonly FileBeside[]): Promise<Response> {
+/** The package of the workflow that a key which was made for one example may start. Every other one is refused, whether it is there or not. */
+function packageForKey({ program }: { program: ProgramGrant }, { workflow, package: name, trial, tryAgain }: { workflow: string } & Pick<StartFields, 'package' | 'trial' | 'tryAgain'>): string {
+  if (program.kind !== 'workflow' || workflow !== program.name || (name !== undefined && name !== program.package) || trial || tryAgain) throw notForThisKey({ program })
+  return program.package
+}
+
+async function startRun(ctx: StartContext, fields: StartFields, filesBeside?: readonly FileBeside[]): Promise<Response> {
+  const { own, ...started } = await beginRun(ctx, fields, filesBeside)
+  return Response.json(Started.parse(started), { status: started.isNew ? 201 : 200, ...(own && { headers: limitHeaders(own) }) })
+}
+
+/** Begins a run for this caller, by the rules that hold for every start. Throws the answer to whoever may not, or whose input is wrong. */
+export async function beginRun({ runtime, request, caller, area, params }: StartContext, { input, package: named, trigger, inMyName, trial, webhook, tryAgain }: StartFields, filesBeside?: readonly FileBeside[]): Promise<z.input<typeof Started> & { own?: Parameters<typeof limitHeaders>[0] }> {
   if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
+  const name = isProgramKey(caller) ? packageForKey(caller, { workflow: params.workflow, package: named, trial, tryAgain }) : named
   if (inMyName && caller.kind !== 'person') throw new HttpError('bad_request', 'An access key has no rights of a person. Leave out "inMyName".')
   const openTo = openFor(caller, area)
   if (openTo && trial) throw new HttpError('forbidden', `A trial needs the role ${MAY_START.join(' or ')} in this area.`)
@@ -177,7 +192,7 @@ async function startRun({ runtime, request, caller, area, params }: StartContext
   })
   if (result.kind === 'refused') throw refusedStart(result.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchWorkflow(params.workflow) : result)
   const { runId, isNew, waitsFor, own } = result
-  return Response.json(Started.parse({ runId, isNew, waitsFor, ...(called && { callsWebhook: isNew || (await called.isOf(runId)) }) }), { status: isNew ? 201 : 200, ...(own && { headers: limitHeaders(own) }) })
+  return { runId, isNew, waitsFor, ...(called && { callsWebhook: isNew || (await called.isOf(runId)) }), ...(own && { own }) }
 }
 
 /** The address that a start names, looked at before anything begins. */
@@ -343,14 +358,14 @@ export const startRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/starts',
     who: { kind: 'any_role' },
-    summary: 'What starts runs in the area, as its active releases say: people, programs, events and the clock, each with its limit and the runs that wait in its line. Whoever has only a role that a package names gets the starts that are open to them.',
+    summary: 'What starts runs in the area, as its active releases say: people, programs, events and the clock (a schedule that only calls a web address has no release, and stands in `schedules.list`), each with its limit and the runs that wait in its line. Whoever has only a role that a package names gets the starts that are open to them.',
     answer: z.object({ starts: z.array(Start) }),
     async handle({ runtime, area, caller }) {
       const { origin, path } = runtime.settings.address
       const [seesAll, roles] = [seesAllRuns(caller, area), rolesOf(caller, area)]
       const mayStart = MAY_START.some((role) => roles.has(role))
       const isForYou = ({ kind, openTo }: StartToSee): boolean => (caller.kind === 'person' ? kind === 'manual' && (mayStart || openTo.some((role) => roles.has(role))) : kind === 'api' && mayStart)
-      const starts = (await listStarts(runtime.store, area)).filter((start) => seesAll || isForYou(start))
+      const starts = (await listStarts(runtime.store, area)).filter((start) => start.package !== CALL_PACKAGE && (seesAll || isForYou(start)))
       const titleOf = await workflowTitles(runtime, area)
       const appOf = await appsToSee(runtime, area, starts)
       const isSetUpHere = hasFeature(runtime.settings, area, 'event_addresses') && starts.some(({ kind }) => kind === 'event')
@@ -383,7 +398,7 @@ export const startRoutes = [
     id: 'runs.start',
     method: 'POST',
     path: '/api/v1/areas/:area/workflows/:workflow/runs',
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['start'] },
     summary: 'Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. For an operator, a builder, and who has a role that the start is open to. With the header Idempotency-Key, the same request can be sent again.',
     params: z.object({ area: z.string(), workflow: Id }),
     body: z.strictObject({
@@ -410,7 +425,7 @@ export const startRoutes = [
     id: 'runs.start_with_files',
     method: 'POST',
     path: '/api/v1/areas/:area/workflows/:workflow/runs/with-files',
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['files'] },
     feature: 'files',
     summary: 'The same with the files in the request: a form (multipart/form-data) whose part `input` is the input as JSON, and in which each file has the name of its field. Several files for a list have the same name. For small programs; whoever has large files or a slow line sends them first, with files.begin. A release and a start are named with `package` and `trigger`, as in runs.start.',
     params: z.object({ area: z.string(), workflow: Id }),

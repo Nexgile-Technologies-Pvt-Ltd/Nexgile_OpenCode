@@ -2,14 +2,14 @@
  * MAP-4: on the page of a feature, how it works inside: the design that says it, and how new that is. On the page of that design, the
  * feature it belongs to. It is one of the facts under the name (PGE-5, `editor/FactsLine.tsx`). When a finished spec has decided
  * something that the design does not say, a card asks to bring it up to date; without a design, people who edit let the agent write one
- * or write it themselves.
+ * or write it themselves: at the place that the design has already (DGN-5), or with the window for a new one where the switch is off.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoaderCircle, Workflow } from 'lucide-react'
 import type { FeatureDesign, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
-import { SecondaryButton } from '../../pages/page-parts'
+import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { navigateShell } from '../../shell/router'
 import { useFlag } from '../../shell/flags'
 import type { AgentProblem } from '../agent/model'
@@ -23,7 +23,8 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { designDocPath, featurePath } from '../paths'
 import { projectAllows } from '../permissions'
 import type { T } from '../product-docs/facts'
-import { behindLine, canWrite, notUpdatedKey, saysOldValue, stateLine, writeProblem } from './model'
+import { askFirstWords } from './first-words'
+import { behindLine, canWrite, notUpdatedKey, saysOldValue, stateLine, writeProblem, writtenSum } from './model'
 import { useFeatureDesigns } from './useFeatureDesigns'
 
 /** The entry of the page's menu that has a design brought up to date. */
@@ -42,12 +43,27 @@ export interface WorksInsideProps {
   on: 'feature' | 'design'
 }
 
+export interface WorksInside {
+  fact: Fact | null
+  isReading: boolean
+  design: FeatureDesign | null
+  /** Has the agent write it. */
+  write(): Promise<void>
+  /** Why the agent did not begin when somebody pressed that. */
+  problem: AgentProblem | null
+  /** The agent began since the page is open, because somebody pressed that here. */
+  isAsked: boolean
+  /** Reads it again. */
+  refresh(): void
+}
+
 /** The fact, null when there is nothing to say: a feature that is retired has none, and a list that cannot be read is no reason to disturb the text. */
-export function useWorksInside({ client, orgId, orgSlug, project, featureId, on }: WorksInsideProps): { fact: Fact | null; isReading: boolean } {
+export function useWorksInside({ client, orgId, orgSlug, project, featureId, on }: WorksInsideProps): WorksInside {
   const { t } = useTranslation()
   const { state, refresh } = useFeatureDesigns(client, orgId, featureId === undefined ? null : project.id, featureId)
   const [isWriting, setWriting] = useState(false)
-  const { busy, problem, run } = useOneAction<AgentProblem>(writeProblem)
+  const { busy, problem, setProblem, run } = useOneAction<AgentProblem>(writeProblem)
+  const [isAsked, setAsked] = useState(false)
   const design = state.status === 'ready' ? state.data[0] : undefined
   // the agent writes it: where the organisation uses no AI, a person does
   const usesAi = useFlag('cloud.ai', orgId)
@@ -55,7 +71,10 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
   const write = () =>
     run(async () => {
       if (featureId === undefined) return
-      await client.call('specs.featureDesigns.write', { params: { orgId, projectId: project.id }, body: { featureIds: [featureId] } })
+      const { items } = await client.call('specs.featureDesigns.write', { params: { orgId, projectId: project.id }, body: { featureIds: [featureId] } })
+      const [not] = writtenSum(items, () => '').not
+      if (not) setProblem({ key: not.key })
+      else setAsked(true)
       refresh()
     })
   const card = design && mayWrite ? behindAlert(design, problem, write, t) : null
@@ -66,9 +85,12 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
   // the card asks also while the facts are closed, and says there why the agent did not begin
   const reason = design && card && notUpdated(design, problem, t)
   useDocumentAlerts('feature-design', [isInMenu && on === 'design' ? (reason ? notBegun(reason, write, t) : null) : card])
-  if (!design) return { fact: null, isReading: featureId !== undefined && state.status === 'loading' }
+  const given = { write, problem, isAsked, refresh }
+  if (!design) return { fact: null, isReading: featureId !== undefined && state.status === 'loading', design: null, ...given }
   return {
     isReading: false,
+    design,
+    ...given,
     fact: {
       id: 'inside',
       words: insideWords(design, on, t),
@@ -187,7 +209,10 @@ export function HowItWorksInsideView({ orgSlug, projectKey, design, on, mayWrite
         {design.state !== 'behind' && canWrite(design) && (
           <span className="flex min-w-0 flex-wrap gap-2 empty:hidden">
             {mayWrite && <SecondaryButton disabled={busy} onClick={() => void onWrite()} data-feature-design-write="">{t('specs.featureDesigns.write')}</SecondaryButton>}
-            {mayCreate && design.state === 'none' && <SecondaryButton disabled={busy} onClick={onWriteMyself} data-feature-design-write-myself="">{t('specs.featureDesigns.writeMyself')}</SecondaryButton>}
+            {mayCreate && design.state === 'none' && design.place && (
+              <ShellLink href={designDocPath(orgSlug, projectKey, design.place.name)} className={SECONDARY_BUTTON_CLASS} onClick={() => askFirstWords(design.featureId)} data-feature-design-write-myself="">{t('specs.featureDesigns.writeMyself')}</ShellLink>
+            )}
+            {mayCreate && design.state === 'none' && !design.place && <SecondaryButton disabled={busy} onClick={onWriteMyself} data-feature-design-write-myself="">{t('specs.featureDesigns.writeMyself')}</SecondaryButton>}
           </span>
         )}
       </div>

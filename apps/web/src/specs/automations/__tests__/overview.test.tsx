@@ -210,6 +210,11 @@ describe('what an automation of the team says beside its name', () => {
 })
 
 describe('the six lines', () => {
+  test('SWI-1: an automation that a line or an offer makes has the name that the page gives the line', () => {
+    // the server cannot read the page's texts, so the names stand twice
+    expect(IDEA_TO_CODE_LINES.map((id) => LINES[id].name)).toEqual(IDEA_TO_CODE_LINES.map((id) => en(`specs.automations.lines.${id}.name`)))
+  })
+
   test('in the order of the work, each with its name, what starts it and a switch with words', () => {
     const html = lines()
     expect([...html.matchAll(/data-automation-line="(\w+)"/g)].map((m) => m[1]!)).toEqual([...IDEA_TO_CODE_LINES])

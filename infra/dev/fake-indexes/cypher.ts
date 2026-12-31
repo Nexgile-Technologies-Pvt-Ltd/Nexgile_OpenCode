@@ -14,6 +14,7 @@ const refusal = (of: string, message: string): Refused => new Refused(`Neo.Clien
 /** Under which names an answer comes. */
 const COLUMNS: Readonly<Record<string, readonly string[]>> = {
   'db.index.vector.querynodes': ['node', 'score'], 'db.index.fulltext.querynodes': ['node', 'score'], 'dbms.components': ['name', 'versions', 'edition'], 'db.awaitindexes': [], 'db.create.setnodevectorproperty': [],
+  'db.labels': ['label'], 'db.relationshiptypes': ['relationshipType'],
 }
 
 export class Question extends Terms {
@@ -202,6 +203,9 @@ export class Question extends Terms {
   /** Null: it only does something. */
   private answered(name: string, [first = null, second = null, third = null]: Value[]): Env[] | null {
     if (name === 'dbms.components') return [{ name: 'Neo4j Kernel', versions: [this.version], edition: 'community' }, { name: 'Cypher', versions: ['5', '25'], edition: '' }]
+    // it knows each one that was ever used, also when nothing has it any more
+    if (name === 'db.labels') return [...this.graph.labels].map((label) => ({ label }))
+    if (name === 'db.relationshiptypes') return [...this.graph.types].map((relationshipType) => ({ relationshipType }))
     if (name === 'db.index.vector.querynodes') {
       try {
         return this.graph.near(first, second, third)
@@ -308,7 +312,7 @@ export class Question extends Terms {
     const done = (work: () => void) => (): Answer => { work(); return { names: [], rows: [] } }
     if (reader.take('SHOW')) return this.shown()
     this.changes = 'schema'
-    const { indexes, nodes } = this.graph
+    const { indexes } = this.graph
     if (reader.take('DROP')) {
       const isRule = reader.take('CONSTRAINT')
       if (!isRule) reader.need('INDEX')
@@ -327,9 +331,12 @@ export class Question extends Terms {
     const name = this.name()
     const isLoose = this.words('IF', 'NOT', 'EXISTS')
     for (const one of ['FOR', '(']) reader.need(one)
+    // `()-[r:BUILT_INTO]-()`
+    const isOfRelations = reader.take(')')
+    if (isOfRelations) for (const one of ['-', '[']) reader.need(one)
     const variable = this.name()
     const [label] = this.labels()
-    reader.need(')')
+    for (const one of isOfRelations ? [']', '-', '(', ')'] : [')']) reader.need(one)
     const field = (): string => { if (this.name() !== variable) throw syntax('Variable not defined'); reader.need('.'); return this.name() }
     let fields: string[]
     if (isRule) {
@@ -349,22 +356,24 @@ export class Question extends Terms {
     return done(() => {
       const given = (options?.({}) as Env | undefined)?.indexConfig
       const config = (isObject(given) ? given : {}) as Env
-      const index: Index = { name, type, label: label!, fields, config: type === 'VECTOR' ? { ...config, 'vector.similarity_function': String(config['vector.similarity_function'] ?? 'cosine').toUpperCase() } : config, rule: isRule ? name : null, isReady: true }
+      const index: Index = { name, type, isOfRelations, label: label!, fields, config: type === 'VECTOR' ? { ...config, 'vector.similarity_function': String(config['vector.similarity_function'] ?? 'cosine').toUpperCase() } : config, rule: isRule ? name : null, isReady: true }
       if (Number(config['vector.dimensions'] ?? 1) > 4_096) throw refusal('General.InvalidArguments', "'vector.dimensions' must be between 1 and 4096 inclusively")
-      const other = indexes.get(name) ?? [...indexes.values()].find((one) => one.type === type && one.label === label && one.fields.join('|') === fields.join('|'))
+      const isLike = (one: Index): boolean => one.type === type && one.isOfRelations === isOfRelations && one.label === label && one.fields.join('|') === fields.join('|')
+      const other = indexes.get(name) ?? [...indexes.values()].find(isLike)
       if (other && isLoose) return
-      if (other?.name === name && other.type === type && other.label === label && other.fields.join('|') === fields.join('|') && (other.rule !== null) === isRule) throw refusal('Schema.EquivalentSchemaRuleAlreadyExists', `An equivalent one already exists, '${name}'.`)
+      if (other?.name === name && isLike(other) && (other.rule !== null) === isRule) throw refusal('Schema.EquivalentSchemaRuleAlreadyExists', `An equivalent one already exists, '${name}'.`)
       if (other) throw refusal(`Schema.${isRule ? 'Constraint' : 'Index'}${other.name === name ? 'WithNameAlreadyExists' : 'AlreadyExists'}`, `There already exists one called '${other.name}'.`)
       if (isRule) {
-        const has = [...nodes].filter(({ labels }) => labels.has(label!)).flatMap(({ values }) => (values[fields[0]!] === undefined ? [] : [keyOf(values[fields[0]!]!)]))
-        if (new Set(has).size < has.length) throw refusal('Schema.ConstraintCreationFailed', 'Unable to create the constraint: two nodes have the same value.')
+        const has = this.graph.all(label!, isOfRelations).flatMap(({ values }) => (values[fields[0]!] === undefined ? [] : [keyOf(values[fields[0]!]!)]))
+        if (new Set(has).size < has.length) throw refusal('Schema.ConstraintCreationFailed', 'Unable to create the constraint: two of them have the same value.')
       }
       indexes.set(name, index)
     })
   }
   private shown(): () => Answer {
     const { reader } = this
-    for (const one of ['SHOW', 'INDEXES']) reader.take(one)
+    const isRules = reader.take('CONSTRAINTS')
+    if (!isRules) reader.need('INDEXES')
     reader.need('YIELD')
     do this.variable(true)
     while (reader.take(','))
@@ -373,8 +382,9 @@ export class Question extends Terms {
     return () => {
       // two that every database has from the beginning belong to no label
       const every = ['NODE', 'RELATIONSHIP'].map((entityType, n): Env => ({ name: `index_${n}`, type: 'LOOKUP', state: 'ONLINE', entityType, labelsOrTypes: null, properties: null, options: { indexConfig: {} }, owningConstraint: null }))
-      const all = [...this.graph.indexes.values()].map(({ name, type, label, fields, config, rule, isReady }): Env => ({ name, type, state: isReady ? 'ONLINE' : 'POPULATING', entityType: 'NODE', labelsOrTypes: [label], properties: fields, options: { indexConfig: config }, owningConstraint: rule }))
-      return { names: list.names, rows: list.step([...every, ...all].filter(fits)).map((row) => list.names.map((name) => row[name] ?? null)) }
+      const all = [...this.graph.indexes.values()].map(({ name, type, isOfRelations, label, fields, config, rule, isReady }): Env => ({ name, type, state: isReady ? 'ONLINE' : 'POPULATING', entityType: isOfRelations ? 'RELATIONSHIP' : 'NODE', labelsOrTypes: [label], properties: fields, options: { indexConfig: config }, owningConstraint: rule }))
+      const rules = all.filter(({ owningConstraint }) => owningConstraint !== null).map(({ name, entityType, labelsOrTypes, properties }): Env => ({ name, type: `${entityType === 'NODE' ? 'NODE' : 'RELATIONSHIP'}_PROPERTY_UNIQUENESS`, entityType: entityType!, labelsOrTypes: labelsOrTypes!, properties: properties!, ownedIndex: name! }))
+      return { names: list.names, rows: list.step((isRules ? rules : [...every, ...all]).filter(fits)).map((row) => list.names.map((name) => row[name] ?? null)) }
     }
   }
 }

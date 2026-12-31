@@ -1,0 +1,26 @@
+id: work-in-asana
+title: Read the work of a project in Asana
+object: task
+connection: asana
+call: { action: find-tasks, version: "1", limit: 1000 }
+input:
+  type: object
+  properties:
+    project: { type: string, title: Number of the project, maxLength: 300 }
+    isDone: { type: boolean, title: "Only what is done, or only what is open" }
+  required: [project]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      task: { type: string, title: Its number }
+      title: { type: string, title: What to do }
+      isDone: { type: boolean, title: It is done }
+      link: { type: string, title: Its address, format: uri }
+    required: [task, title, isDone, link]
+  maxItems: 1000
+state: approved
+source: { kind: service, ref: asana, place: find-tasks }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

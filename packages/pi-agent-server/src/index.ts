@@ -119,6 +119,7 @@ import { createWebFetchTool } from './tools/web-fetch.ts';
 import { createUpdateTodoListTool } from './tools/todo/update-todo-list.ts';
 import { createLiveSearchProvider } from './tools/search/resolve-provider.ts';
 import { createSearchTool } from './tools/search/create-search-tool.ts';
+import { searchCostUsd } from './tools/search/use.ts';
 import { allowCraftMetadataProperties, stripCraftMetadata } from './craft-metadata-schema.ts';
 import {
   createCraftResourceLoader,
@@ -760,7 +761,12 @@ async function createMainSession(): Promise<AgentSession> {
   // (piAuth), set_model (the model the ChatGPT backend searches with, instead of a
   // hardcoded one, craft-agents-oss#1023) and update_runtime_config (baseUrl; it
   // replaces initConfig) take effect without recreating the session.
-  const searchTool = createSearchTool(createLiveSearchProvider(() => initConfig));
+  // What a search at the model's provider used is in no turn's usage: it is told like the other requests beside the turns
+  const searchTool = createSearchTool(createLiveSearchProvider(() => initConfig, use => {
+    const provider = initConfig && connectionPiProvider(initConfig);
+    const prices = provider ? modelRegistry.find(provider, use.model)?.cost : undefined;
+    send({ type: 'side_usage', model: use.model, tokens: use.tokens, costUsd: searchCostUsd(use, prices) });
+  }));
   const webFetchTool = createWebFetchTool(() =>
     initConfig ? getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId) : null
   );

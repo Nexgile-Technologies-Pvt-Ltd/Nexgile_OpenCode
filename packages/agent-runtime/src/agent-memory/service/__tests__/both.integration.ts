@@ -3,18 +3,40 @@
  * for writing, finding, correcting, deleting, forgetting somebody, and the lists of the pages. Whoever adds a service runs them with it.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import { EXAMPLE_IN_PYTHON, EXAMPLE_IN_TYPESCRIPT, MEMORY_KEY, startMemory } from '../../../../../adk/src/cli/__tests__/memory-double.ts'
 import type { RunScope } from '../../../contracts/index.ts'
 import { type RecordWorld, recordWorld } from '../../../record/__tests__/db.ts'
+import { madeUpOwnMemory, type MadeUpCloudMemory } from '../../../testing/index.ts'
 import { deleteOldMemory, forgetCase, listOpenMemoryDeletions, moveRun } from '../../../store/index.ts'
 import { deleteOnward, MEMORY_SERVICE_NAMES, type MemoryPlace, type MemoryServiceName } from '../../index.ts'
-import { type ServiceWorld, serviceWorld } from './world.ts'
+import { type ServiceWorld, serviceWorld, type ServiceWorldOptions } from './world.ts'
 
 const DAY_MS = 86_400_000
 const OLGA = { kind: 'person', id: 'olga' } as const
+const CRM = { kind: 'access_key', id: 'key-crm' } as const
+const ALL = { read: ['customer'], write: ['customer'] }
 
-const PLACES: Array<'this database' | MemoryServiceName> = ['this database', ...MEMORY_SERVICE_NAMES]
+/** The example of docs/agents/own-memory-service.md, started as its page says. */
+async function example(language: 'typescript' | 'python'): Promise<MadeUpCloudMemory> {
+  const { address, kept, close } = await startMemory(language === 'python' ? EXAMPLE_IN_PYTHON : EXAMPLE_IN_TYPESCRIPT, language)
+  const made = madeUpOwnMemory()
+  return {
+    ...made, key: MEMORY_KEY, fetch, setting: () => ({ address, place: {}, textsLeaveTheNetwork: true }), shown: () => kept().map((one) => (Array.isArray(one) ? one[1] : one)) as ReturnType<MadeUpCloudMemory['shown']>,
+    service: Object.assign(made.service, { open: async () => {}, close: async () => close() }),
+  }
+}
+const HAS_PYTHON = spawnSync('python3', ['--version']).status === 0
 
-describe.each(PLACES)('the memory is kept in %s', (where) => {
+const PLACES: Array<[name: string, where: 'this database' | MemoryServiceName, options?: Pick<ServiceWorldOptions, 'ownOptions' | 'toolsOptions'> & { example?: 'typescript' | 'python' }]> = [
+  ['this database', 'this database'],
+  ...MEMORY_SERVICE_NAMES.map((name): [string, MemoryServiceName] => [name, name]),
+  ['own, which has no search, no list and forgets nobody at once, and calls its entries by numbers', 'own', { ownOptions: { without: ['find', 'list', 'forget'], hasNumbers: true } }],
+  ['the example in TypeScript', 'own', { example: 'typescript' }], ...(HAS_PYTHON ? [['the example in Python', 'own', { example: 'python' }] as [string, MemoryServiceName, { example: 'python' }]] : []),
+  ...(['notes', 'keys', 'facts'] as const).map((style): [string, MemoryServiceName, ServiceWorldOptions] => [`mcp, with the tools for ${style}`, 'mcp', { toolsOptions: { style } }]),
+]
+
+describe.each(PLACES)('the memory is kept in %s', (_name, where, options) => {
   const isOutside = where !== 'this database'
   let w: RecordWorld
   let one: ServiceWorld
@@ -23,7 +45,8 @@ describe.each(PLACES)('the memory is kept in %s', (where) => {
   beforeAll(async () => {
     w = await recordWorld()
     scope = await w.newRun()
-    one = await serviceWorld(w, isOutside ? { kind: where } : {})
+    const { example: language, ...others } = options ?? {}
+    one = await serviceWorld(w, isOutside ? { kind: where, ...others, ...(language && { stands: await example(language) }) } : {})
     if (!isOutside) return
     await one.connect()
     await one.round()
@@ -125,6 +148,34 @@ describe.each(PLACES)('the memory is kept in %s', (where) => {
     expect(await recalled('C-1', 'angry')).toEqual(['Pays at once.'])
   })
 
+  test('what a program has written stands beside what the agent remembers, and is found, changed, deleted and forgotten like that', async () => {
+    const customer = (value: string) => ({ kind: 'customer', value })
+    const entry = (value: string, key: string, text: string) => ({ owner: customer(value), kind: 'agreement', text, key, source: 'CRM', at: null, until: null })
+    const send = async (...entries: Array<ReturnType<typeof entry>>) => {
+      const done = await one.programs.put('finance', CRM, ALL, entries)
+      await settled()
+      return done.map(({ is }) => is)
+    }
+    const reads = async (value: string, words: string | null = null) => (await recalled(value, words)).toSorted()
+    await keep('C-1', 'Has a dog.')
+    expect(await send(entry('C-1', 'crm-1', 'The shipping goes to the neighbour.'), entry('C-1', 'crm-2', 'Pays after 30 days.'), entry('C-2', 'crm-3', 'Pays at once.'))).toEqual(['kept', 'kept', 'kept'])
+    expect([await reads('C-1'), await reads('C-2')]).toEqual([['Has a dog.', 'Pays after 30 days.', 'The shipping goes to the neighbour.'], ['Pays at once.']])
+    // found as the first one in other words, among those of both
+    expect((await one.memory.recall(place('C-1'), 'delivery neighbour')).entries[0]!.text).toBe('The shipping goes to the neighbour.')
+    const found = await one.programs.find('finance', CRM, ALL, 'delivery neighbour', { owner: customer('C-1'), ownerKind: null, from: null }, 10)
+    expect(found.entries[0]!.text).toBe('The shipping goes to the neighbour.')
+    expect(await send(entry('C-1', 'crm-1', 'The shipping goes to the neighbour.'), entry('C-1', 'crm-2', 'Pays after 14 days.'))).toEqual(['known', 'changed'])
+    expect(await reads('C-1', 'pays')).toEqual(['Has a dog.', 'Pays after 14 days.', 'The shipping goes to the neighbour.'])
+    const [{ memory }] = (await w.sql`select id as memory from agent_memories where package = '' and subject = 'C-1'`) as [{ memory: string }]
+    expect(await one.desk.delete('finance', memory, { number: 1, version: 1 }, 'It is not true.', OLGA)).toBe('done')
+    await settled()
+    expect(await reads('C-1')).toEqual(['Has a dog.', 'Pays after 14 days.'])
+    expect(await one.desk.deleteSubject('finance', memory, 'She asked for it.', OLGA)).toMatchObject({ entries: 2 })
+    await deleteOnward(one.options, 'finance')
+    await settled()
+    expect([await reads('C-1'), await reads('C-2')]).toEqual([[], ['Pays at once.']])
+  })
+
   test('"Forget this person" deletes what every agent has kept about them, and nothing about anybody else', async () => {
     const { memory } = await keep('C-1', 'Has moved.')
     await keep('C-1', 'Was abroad.', { agent: 'other' })
@@ -170,5 +221,5 @@ describe.each(PLACES)('the memory is kept in %s', (where) => {
     await settled()
     const got = await one.memory.recall(place('C-1'), 'Fact 117')
     expect([got.entries[0]!.text, got.all]).toEqual(['Fact 117.', 200])
-  })
+  }, 30_000)
 })

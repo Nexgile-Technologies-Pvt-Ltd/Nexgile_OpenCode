@@ -8,7 +8,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { WorkItemLine, WorkItemTick } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { wordingKey } from '../rule-certainty.ts'
-import { criterionIdOf, requireLine, specLinesOf } from './lines.ts'
+import { criterionPlace, requireLine } from './lines.ts'
 import { readItem, type WorkItemRow } from './records.ts'
 import { recordTick, type WorkItemActor, type WorkItemsContext } from './service.ts'
 
@@ -32,8 +32,8 @@ export async function tickLine(tx: OrgTx, c: WorkItemsContext, actor: WorkItemAc
   // one change of the item at a time: the line is the one that is there when the tick is kept
   const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
-  const spec = line.criterion !== null && row.specId ? ((await specLinesOf(tx, [row.specId])).get(row.specId) ?? null) : null
-  const key = requireLine(row, line, spec)
+  const at = line.criterion === null ? null : await criterionPlace(tx, row, line.criterion)
+  const key = requireLine(row, line, at)
   const criterion = line.criterion ?? ''
   const changed = isTicked
     ? await tx.named('specs.work_items.tick')`
@@ -43,7 +43,7 @@ export async function tickLine(tx: OrgTx, c: WorkItemsContext, actor: WorkItemAc
         delete from work_item_ticks where org_id = ${tx.orgId} and work_item_id = ${row.id} and criterion = ${criterion} and words_key = ${key} returning criterion`
   if (changed.length === 0) return row
   // the history names the place, not the words: what the lines say is the team's text (`historyValue`)
-  const place = line.criterion !== null && spec ? criterionIdOf(line.criterion, spec) : `#${row.acceptance.findIndex((text) => wordingKey(text) === key) + 1}`
+  const place = at ? ('rule' in at ? at.rule.ref : at.id) : `#${row.acceptance.findIndex((text) => wordingKey(text) === key) + 1}`
   await recordTick(tx, c, actor, row, place, isTicked)
   return row
 }

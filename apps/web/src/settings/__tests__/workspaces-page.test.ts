@@ -64,13 +64,13 @@ describe('row controls', () => {
 
   test('an organisation owner or admin who was added as an editor or viewer keeps what they had before', () => {
     for (const myAccess of ['editor', 'viewer'] as const) {
-      expect(workspaceControls(ws({ myAccess }), 'admin')).toEqual(['settings', 'stop', 'delete'])
-      expect(workspaceControls(ws({ myAccess, owner: { userId: id(9), displayName: null, left: true } }), 'owner')).toEqual(['transfer', 'settings', 'stop', 'delete'])
-      expect(workspaceControls(ws({ myAccess }), 'editor')).toEqual([])
+      expect(workspaceControls(ws({ myAccess }), { role: 'admin' })).toEqual(['settings', 'stop', 'delete'])
+      expect(workspaceControls(ws({ myAccess, owner: { userId: id(9), displayName: null, left: true } }), { role: 'owner' })).toEqual(['transfer', 'settings', 'stop', 'delete'])
+      expect(workspaceControls(ws({ myAccess }), { role: 'editor' })).toEqual([])
     }
   })
 
-  test.each(['specs_agent', 'studio_agent'] as const)('workspaces of agents (%s): Stop and Delete only, never an access list, secrets or Transfer', kind => {
+  test.each(['specs_agent', 'studio_agent', 'review_agent'] as const)('workspaces of agents (%s): Stop and Delete only, never an access list, secrets or Transfer', kind => {
     const agent = ws({ kind, myAccess: 'manage', owner: { userId: id(9), displayName: null, left: true } })
     expect(workspaceControls(agent)).toEqual(['settings', 'stop', 'delete'])
     expect(workspaceControls({ ...agent, myAccess: 'owner' })).toEqual(['settings', 'stop', 'delete'])
@@ -96,7 +96,7 @@ describe('row controls', () => {
   })
 
   test('only organisation owners and admins see the specs agent filter', () => {
-    expect(ORG_ROLES.filter(canSeeSpecsAgentWorkspaces)).toEqual(['owner', 'admin'])
+    expect(ORG_ROLES.filter(role => canSeeSpecsAgentWorkspaces({ role }))).toEqual(['owner', 'admin'])
   })
 })
 
@@ -104,8 +104,11 @@ describe('the access list', () => {
   const members = [member(1, 'owner', 'Olivia Owner', 'owner@acme.test'), member(2, 'editor', 'Eddie Editor'), member(3, 'viewer', 'Victor Viewer'), member(4, 'admin', '', 'admin@acme.test')]
 
   test('an organisation viewer is offered Viewer only; others Editor and Viewer', () => {
-    expect(accessRoleOptions('viewer')).toEqual(['viewer'])
-    for (const role of ['owner', 'admin', 'editor'] as const) expect(accessRoleOptions(role)).toEqual(['editor', 'viewer'])
+    expect(accessRoleOptions({ role: 'viewer' })).toEqual(['viewer'])
+    for (const role of ['owner', 'admin', 'editor'] as const) expect(accessRoleOptions({ role })).toEqual(['editor', 'viewer'])
+    // CTL-3: a Viewer whose own roles let them work in a workspace
+    expect(accessRoleOptions({ role: 'viewer', worksIn: ['cowork'] })).toEqual(['editor', 'viewer'])
+    expect(accessRoleOptions({ role: 'viewer', worksIn: ['specs'] })).toEqual(['viewer'])
     expect(accessRoleOptions(undefined)).toEqual(['editor', 'viewer'])
   })
 
@@ -145,6 +148,7 @@ describe('refusals', () => {
       [apiError(409, 'conflict', { reason: 'workspace_deleted' }), 'web.settings.workspaces.beingDeleted'],
       [apiError(409, 'conflict', { reason: 'specs_agent' }), 'web.settings.workspaces.specsAgentNoAccess'],
       [apiError(409, 'conflict', { reason: 'studio_agent' }), 'web.settings.workspaces.studioAgentNoAccess'],
+      [apiError(409, 'conflict', { reason: 'review_agent' }), 'web.settings.workspaces.reviewAgentNoAccess'],
     ]
     for (const [error, key] of cases) {
       expect(workspacesProblem(error).key).toBe(key)

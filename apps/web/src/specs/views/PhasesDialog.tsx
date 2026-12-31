@@ -21,6 +21,7 @@ import { useWordHelp } from '../help/useWordHelp'
 import { useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { FromPastMark } from './FromPastMark'
 import type { TableClient } from './model/table-store'
 
 export interface PhasesDialogProps {
@@ -208,6 +209,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
               <div className="flex flex-wrap items-center gap-2">
                 <label className="sr-only" htmlFor={`${id}-${p.id}-name`}>{t('specs.views.phases.name')}</label>
                 <TextSave id={`${id}-${p.id}-name`} className={`${field} min-w-0 flex-1`} value={p.name} required onSave={(name, _version, from) => save(p.id, 'name', name, from)} data-phase-name={p.id} />
+                {p.fromPast && <FromPastMark />}
                 <span className="text-caption text-foreground/70" data-phase-counts={p.id}>{t('specs.views.phases.items', { count: p.itemCount })}{p.doneCount + p.openCount > 0 && `, ${t('specs.views.phases.doneOf', { done: p.doneCount, count: p.doneCount + p.openCount })}`}</span>
               </div>
               <div className="flex flex-wrap items-end gap-2">

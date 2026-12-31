@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Garden forum</title></head>
+<body>
+<p class="saying">{{ .Saying }}</p>
+<ul>
+{{ range .Topics }}<li><a href="/topics/{{ .ID }}">{{ .Title }}</a> ({{ .Answers }})</li>
+{{ end }}</ul>
+</body>
+</html>

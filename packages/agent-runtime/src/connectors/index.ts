@@ -2,27 +2,29 @@
  * The connectors to business systems, and which one belongs to a connection of an area. Only the gateway and the program may import from
  * this folder: nothing else calls a business system.
  */
+import type { DoorNeeds } from '@nexgile/agent-connectors/proof'
 import { skillKey } from '@nexgile/agent-spec/a2a'
-import type { ConnectionTest, TestAsked, ToolConnector } from '../contracts/index.ts'
+import type { ConnectionTest, GitRepositories, TestAsked, ToolConnector } from '../contracts/index.ts'
 import type { DocumentReader } from '../documents/index.ts'
 import type { SecretsToTry } from '../secrets/index.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { type A2aConnector, type A2aConnectorOptions, type A2aSettings, createA2aConnector, notAllowed as skillNotAllowed, skillsSeen, StoredTalks, type TalkBook } from './a2a/index.ts'
-import { confirmedToolDigests, getConnection, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
-import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, headersOfSite, type HeadersOfSite, type HttpConnector, isBelow } from './http/index.ts'
-import { type AppConnector, type AppConnectorOptions, asksNobodyIn, createAppConnector, type DayLimitsHeard } from './app/index.ts'
+import { confirmedToolDigests, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
+import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, headersOfSite, type HeadersOfSite, type HttpConnector, isBelow, storedPaces } from './http/index.ts'
+import { type AppConnector, type AppConnectorOptions, asksNobodyIn, createAppConnector, type DayLimitsHeard, timed } from './app/index.ts'
 import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
 import { CallFailure } from './failure.ts'
+import { createGitConnector, createGitRepositories, type GitConnectorOptions, type GivenInTests, type GitSettings, USUALLY_NOT_IN_CODE } from './git/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions, notAllowed } from './mcp/index.ts'
-import { baseOfAccount } from './knowledge/account.ts'
-import { mayGoOn } from './secret-look.ts'
+import { isKnowledgeAccount } from './knowledge/account.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
 import { createSftpConnector } from './sftp/index.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
 import { needsNoSecret } from './settings.ts'
-import { areaSignInOf, personSignInOf, settingsAt } from './sign-in.ts'
+import { areaSignInOf, digestOf, personSignInOf, settingsAt } from './sign-in.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
+import { rowNow, secretFor, together } from './together.ts'
 import { createWebConnector, USUALLY_HIDDEN, type WebConnectorOptions, type WebSettings } from './web/index.ts'
 
 /** `madeUp`: the bot of a test talks with a made-up copy at this address, and its key goes nowhere else. */
@@ -48,6 +50,8 @@ export interface ConnectorsParts {
   mayReadWeb?(areaId: string): boolean
   /** How the program reaches the internet. Without it, by the names that this machine knows and by the proxy of its environment. */
   web?: Pick<WebConnectorOptions, 'browserFor' | 'fetch' | 'lookUp' | 'pagesFor' | 'reach'>
+  /** What workbenches have prepared for a push (TOL-5). Without it, nothing is pushed. `fetch`: in the tests of a package, the server that stands in the test. */
+  git?: Pick<GitConnectorOptions, 'changes' | 'serverFor'> & GivenInTests
   /** Whether the new parts of MCP are on in this area: texts, prompts, and what a server asks back. */
   hasNewMcp?(areaId: string): boolean
   /** The area reads Excel, PowerPoint, emails and more in documents that it finds (FIL-3). */
@@ -60,6 +64,8 @@ export interface ConnectorsParts {
   eventsOf?: AppConnectorOptions['eventsOf']
   /** Tests a connection of the kind `index`: the lines to it belong to the search. */
   testIndex?(asked: TestAsked): Promise<ConnectionTest | null>
+  /** Of a Neo4j in which facts of a knowledge base lie (KNW-4). */
+  testGraph?(asked: TestAsked): Promise<ConnectionTest | null>
   /** The document systems from which knowledge bases read (KBS-8). No agent calls them either. */
   testDocuments?(asked: TestAsked): Promise<ConnectionTest | null>
   /** With what the program shows at a sign-in service that its client is its own. */
@@ -79,6 +85,16 @@ export interface ConnectorsParts {
   /** For systems that are made for one try: where each connection leads there. One without an address there does not exist: it may lead to a real system. */
   urlOf?(connection: string): string | null
 }
+
+/** What a check needs of the connector of the catalogue (RDY-3). */
+export interface ConnectorOfCheck extends Pick<DoorNeeds, 'app' | 'hears' | 'took'> {
+  /** `digestOf` the connection for which somebody wanted the check. Leads it somewhere else by now, nothing goes there. */
+  of: string
+  /** For what takes away again what the check has made: the settings may allow others to make something there, and nobody to delete it. */
+  takesAway: boolean
+}
+/** What a call of a check hears when its connection is another one by now. */
+export const CHANGED_SINCE = 'changed_since'
 
 export interface Connectors {
   /** The connector for a connection of the area, or null when there is no such connection or nobody can speak with its kind. */
@@ -103,6 +119,8 @@ export interface Connectors {
   choicesOf: AppConnector['choices']
   /** What has happened since a time, for a start of the kind `app`. It changes nothing. */
   happened: AppConnector['happened']
+  /** For a check of a ready connection, whose calls the gateway makes (`gateway/of-check.ts`). */
+  ofCheck(needs: ConnectorOfCheck): AppConnector
   /** For the watch: all tools that a server offers now, or the skills on the card of another agent. */
   lookAtTools: McpConnector['look']
   /** The agents of other platforms: for the page that adds one, and for the program that follows their tasks. */
@@ -123,6 +141,8 @@ export interface Connectors {
   fetchFile(file: { areaId: string; from: readonly string[]; address: string; signal?: AbortSignal }, take: (file: ComingFile) => Promise<void>): Promise<FetchedFile | null>
   /** What goes along when a knowledge base reads a website with this connection. Null: the area has no such one, or it signs in in a way that fits no site, or its secret is not there. Rejects while the place of the secret is away. */
   signInOfSite(areaId: string, connection: string): Promise<HeadersOfSite | null>
+  /** For the workbenches: the way to the repositories of a Git server, for the service of the boxes. */
+  repositories: GitRepositories
   /** Reads that run end first. */
   close(): Promise<void>
 }
@@ -132,40 +152,38 @@ export { type ShownCertificate, showsCertificate } from './certificates.ts'
 export { certificateIn, lookAtSecret, mayGoOn, ownParts, partsOf, type SecretLook, secretText } from './secret-look.ts'
 export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
-export { areaSignInOf, calledTo, type Lacking, personSignInOf, rightsLacking, settingsAt, systemWithFields } from './sign-in.ts'
+export { connectionWithSecret, rowNow } from './together.ts'
+export { areaSignInOf, calledTo, digestOf, type Lacking, personSignInOf, rightsLacking, settingsAt, systemWithFields } from './sign-in.ts'
 export type { FormField } from './form-fields.ts'
 export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms, formsOfArea, titleOfDatabase, type WayToSignIn } from './forms.ts'
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, testDocuments, eventsOf, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, git: ofGit, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, testGraph, testDocuments, eventsOf, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
-    const row = await store.inArea(areaId, (tx) => getConnection(tx, name), 'connectors.connection')
+    const row = await rowNow(store, areaId, name)
     return row && url !== undefined ? { ...row, settings: settingsAt(row.settings, url) } : row
   }
-  /** The one before may have been for another way to sign in, which the settings do not say any more. */
-  const secretsOf = async (areaId: string, row: ConnectionRow, name: string): Promise<SecretsToTry> => {
-    const { value, old } = await secretOf(areaId, name)
-    return { value, old: old && mayGoOn(row) ? old : null }
-  }
+  const secretsOf = (areaId: string, row: ConnectionRow, name: string) => secretFor(row, { secretOf, again: () => rowOf(areaId, row.name) }, areaId, name)
   const sql = createSqlConnector({
-    async connectionOf(areaId, name) {
+    connectionOf: together(async (areaId, name) => {
       const row = await rowOf(areaId, name)
       if (row?.kind !== 'sql') return null
       // the machine proves who it is, so nothing is stored
       if (row.secret === null) return needsNoSecret(row.settings) ? { settings: row.settings, password: '' } : null
       const { value, old } = await secretsOf(areaId, row, row.secret)
       return { settings: row.settings, password: value, old }
-    },
+    }),
     addressOf: async (areaId, person) => (await store.inArea(areaId, (tx) => getPersonInArea(tx, person), 'connectors.person'))?.email ?? null,
     fetch,
     now,
   })
-  const connectionsOf = (kind: 'http' | 'mcp' | 'a2a' | 'servicenow' | 'sharepoint' | 'app' | 'web') => async (areaId: string, name: string, forPerson: string | null) => {
+  const connectionsOf = (kind: 'http' | 'mcp' | 'a2a' | 'servicenow' | 'sharepoint' | 'app' | 'git' | 'web', isRight: (row: ConnectionRow) => void = () => {}) => together(async (areaId: string, name: string, forPerson: string | null) => {
     const row = await rowOf(areaId, name)
     if (row?.kind !== kind) return null
+    isRight(row)
     const { settings } = row
     if (personSignInOf(settings) || forPerson !== null) {
       // the account of the connection never stands in for a person. The connector refuses a call that mixes the two ways
@@ -188,12 +206,13 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     if (row.secret === null) return { settings, secret: null }
     const { value, old } = await secretsOf(areaId, row, row.secret)
     return { settings, secret: value, old }
-  }
+  })
   const httpOf = connectionsOf('http')
   const http = createHttpConnector({ connectionOf: httpOf, fetch, now })
   const fileFetcher = createFileFetcher({ connectionOf: httpOf, fetch, now })
   const servicenow = createServiceNowConnector({ connectionOf: connectionsOf('servicenow'), fetch, now })
   const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch, now, ...(readsEveryKind && { readsEveryKind }), ...(documents && { reader: documents }) })
+  const git = createGitConnector({ connectionOf: connectionsOf('git'), fetch, now, ...ofGit })
   const connectionToWeb = connectionsOf('web')
   const web = createWebConnector({
     async connectionOf(areaId, name, forPerson) {
@@ -204,13 +223,13 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     fetch, now, dayLimits, ...ofWeb, ...(readsEveryKind && { readsEveryKind }), ...(documents && { reader: documents }),
   })
   const sftp = createSftpConnector({
-    async connectionOf(areaId, name) {
+    connectionOf: together(async (areaId, name) => {
       const row = await rowOf(areaId, name)
       if (row?.kind !== 'sftp') return null
       if (row.secret === null) return { settings: row.settings, secret: null }
       const { value, old } = await secretsOf(areaId, row, row.secret)
       return { settings: row.settings, secret: value, old }
-    },
+    }),
     now,
   })
   const mcp = createMcpConnector({
@@ -233,11 +252,27 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     fetch,
     now,
   })
-  const app = createAppConnector({ connectionOf: connectionsOf('app'), fetch, now, dayLimits, eventsOf })
-  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sftp', sftp], ['sharepoint', sharepoint], ['app', app], ['web', web]])
+  // a check goes beside the other calls to the same system, and all of them together keep its limits
+  const ofApps = { gates: new Map(), now, dayLimits, paces: storedPaces(store) }
+  const app = createAppConnector({ ...ofApps, connectionOf: connectionsOf('app'), fetch, eventsOf })
+  const ofCheck = ({ app: description, hears, took, of, takesAway }: ConnectorOfCheck): AppConnector => {
+    const theSame = connectionsOf('app', (row) => {
+      if (digestOf(row) !== of) throw new CallFailure('not_sent', CHANGED_SINCE, `Somebody has changed the connection "${row.name}" since the check began.`)
+    })
+    return createAppConnector({
+      ...ofApps, hears, apps: { [description.id]: description }, fetch: timed(fetch ?? globalThis.fetch, now ?? (() => new Date()), took),
+      async connectionOf(areaId, name, forPerson) {
+        const connection = await theSame(areaId, name, forPerson)
+        if (!connection || !takesAway) return connection
+        const { only: _only, ...settings } = connection.settings
+        return { ...connection, settings: { ...settings, actions: Object.keys(description.actions) } }
+      },
+    })
+  }
+  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sftp', sftp], ['sharepoint', sharepoint], ['app', app], ['git', git], ['web', web]])
   return {
     async of(areaId, connection) {
-      if (baseOfAccount(connection) !== null) return basesOf?.(areaId) ?? null
+      if (isKnowledgeAccount(connection)) return basesOf?.(areaId) ?? null
       const row = await rowOf(areaId, connection)
       if (row?.kind === 'mcp') return { ...mcp, notAllowed: (operation) => notAllowed(row.settings, operation) }
       if (row?.kind === 'a2a') {
@@ -246,6 +281,10 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
         return { ...agents, notAllowed: (operation, way) => skillNotAllowed(settings, way, operation), ...(settings.hide && { hides: settings.hide }) }
       }
       if (row?.kind === 'web') return mayReadWeb?.(areaId) ? { ...web, hides: (row.settings as unknown as WebSettings).hide ?? USUALLY_HIDDEN } : null
+      if (row?.kind === 'git') {
+        const own: ToolConnector = { ...git, hides: (row.settings as unknown as GitSettings).hide ?? USUALLY_NOT_IN_CODE }
+        return insteadOf?.(areaId, connection, own) ?? own
+      }
       if (row?.kind === 'app') {
         const own: ToolConnector = { ...app, asksFirst: (call) => (asksNobodyIn(row.settings, call.operation) ? [] : app.asksFirst!(call)) }
         return insteadOf?.(areaId, connection, own) ?? own
@@ -258,6 +297,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       const row = await rowOf(asked.areaId, asked.connection)
       // the search asks an index of the company, and no agent does. Whoever has the lines to it tests it
       if (row?.kind === 'index') return (await testIndex?.(asked)) ?? null
+      if (row?.kind === 'graph') return (await testGraph?.(asked)) ?? null
       if (row?.kind === 'document_system') return (await testDocuments?.(asked)) ?? null
       if (row?.kind === 'a2a') return mayAskAgents?.(asked.areaId) ? agents.test(asked) : null
       return (await (row && byKind.get(row.kind))?.test?.(asked)) ?? null
@@ -269,6 +309,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     fieldsOf: app.fields,
     choicesOf: app.choices,
     happened: app.happened,
+    ofCheck,
     async lookAtTools(areaId, connection, signal, prompts) {
       const row = await rowOf(areaId, connection)
       if (row?.kind !== 'a2a') return mcp.look(areaId, connection, signal, prompts)
@@ -288,6 +329,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       const best = urls.toSorted((a, b) => b.url.length - a.url.length)[0]
       return best ? fileFetcher({ areaId, connection: best.name, address, signal }, take) : null
     },
+    repositories: createGitRepositories({ connectionOf: connectionsOf('git'), fetch, now, ...(ofGit?.serverFor && { serverFor: ofGit.serverFor }), ...(ofGit?.givenFor && { givenFor: ofGit.givenFor }) }),
     async signInOfSite(areaId, name) {
       try {
         const connection = await httpOf(areaId, name, null)

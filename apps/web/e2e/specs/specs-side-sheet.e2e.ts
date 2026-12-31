@@ -19,6 +19,7 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { tabOpenedBy } from '../support/new-tab.ts'
 import { PAGE_SCROLLER, pageScroller } from '../support/page-scroller.ts'
 import { REPO_ROOT } from '../support/people.ts'
 import { budgetCounts, onDevelopmentServer } from '../support/perf.ts'
@@ -255,9 +256,8 @@ test.describe('the side sheet', () => {
 
     // Ctrl and a press: the item's page in a new tab, and nothing opens here
     await victor.keyboard.press('Escape')
-    const [tab] = await Promise.all([team.people[VICTOR]!.context.waitForEvent('page'), link(victor, 'SHOP-5').click({ modifiers: ['ControlOrMeta'] })])
-    await expect(tab).toHaveURL((url) => url.pathname === specsPaths.item(team.orgSlug, 'SHOP', 'SHOP-5'))
-    await tab.close()
+    const opened = await tabOpenedBy(victor, () => link(victor, 'SHOP-5').click({ modifiers: ['ControlOrMeta'] }))
+    expect(opened.pathname).toBe(specsPaths.item(team.orgSlug, 'SHOP', 'SHOP-5'))
     await expect(sheet(victor)).toHaveCount(0)
     const second = await context.newPage()
     await openShown(second, team, address, sheet(second))
@@ -492,8 +492,8 @@ test.describe('the side sheet', () => {
     await page.locator('[data-agent-drawer] [data-agent-drawer-close]').click()
     await expect(drawer(page)).toHaveCount(0)
 
-    // A tablet, turned while it is open; a browser at 200 %; phones
-    for (const [width, height, place] of [[820, 1180, 'over'], [1180, 820, 'beside'], [720, 450, 'over'], [640, 400, 'over'], [390, 844, 'page'], [320, 640, 'page']] as const) {
+    // Tablets, a small one beside the project's menu, turned while it is open; a browser at 200 %; phones
+    for (const [width, height, place] of [[1024, 1366, 'over'], [820, 1180, 'page'], [1180, 820, 'beside'], [720, 450, 'over'], [640, 400, 'over'], [390, 844, 'page'], [320, 640, 'page']] as const) {
       await page.setViewportSize({ width, height })
       await expect(sheet(page)).toHaveAttribute('data-sheet-place', place)
       expect(await sideways(page), `sideways at ${width}`).toBeLessThanOrEqual(0)

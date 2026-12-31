@@ -6,6 +6,7 @@
 
 import { createScopedLogger, CONSOLE_LOGGER, type PlatformServices, type Logger } from '@nexgile/server-core/runtime'
 import type { BackendHostRuntimeContext } from '@nexgile/shared/agent/backend'
+import type { StampedStart, TaskStart } from '@nexgile/shared/threads/task-starts'
 
 // Module-level platform ref — set once during init via setSessionPlatform()
 export let _platform: PlatformServices | null = null
@@ -36,11 +37,17 @@ export interface SessionRuntimeHooks {
    * project). Throws why the run could not start. Null where nothing runs threads.
    */
   startScheduledThread: ((input: ScheduledThreadInput) => Promise<ScheduledThreadStart | null>) | null
+  /** AUT-1: the thread that a start from outside has already, or null */
+  threadOfStart?: ((input: { workspaceId: string; projectId: string; taskId: string; start: StampedStart }) => Promise<Extract<ScheduledThreadStart, { threadId: string }> | null>) | null
+  /** AUT-1: where a thread has the start, or null while it is on its way to the thread's chat; `chat` is the one to write to the disk */
+  startKeptIn?: ((input: { workspaceId: string; projectId: string; threadId: string; start: StampedStart }) => { chat?: string } | null) | null
   /**
    * THR-23: shows a project's notification (Project settings > Notifications); a click opens the
    * project. Absent where the host shows none.
    */
   notifyThreads?: (notification: { workspaceId: string; projectId: string; projectSlug: string; kind: string; title: string; body: string; threadId?: string }) => void
+  /** EVR-1: a thread that waited on the person does not any more (the cloud runner sends it as `thread.wait_over`; absent on the desktop). */
+  threadWaitOver?: (over: import('../../threads/notifier').ThreadWaitOver) => void
   /** THR-23: whether the app is in front, and the RPC client of the window that has the focus. */
   threadsFocus?: () => { focused: boolean; clientId: string | null }
   /**
@@ -52,6 +59,25 @@ export interface SessionRuntimeHooks {
   workItemThreadStepsChanged?: (steps: import('../../threads/work-item-events').WorkItemThreadStepsChanged) => void
   /** CWK-4: how a cloud run's change was tried out in the running application: the cloud runner sends it as `work_item_thread.tried`. */
   workItemThreadTried?: (tried: import('../../threads/work-item-events').WorkItemThreadTried) => void
+  /** AUT-1: how the run stands that something from outside started: the cloud runner sends it as `task_start.changed`; the desktop has none. */
+  taskRunChanged?: (change: import('../../threads/task-run-events').TaskRunChanged) => void
+  /** AUT-1: tells `taskRunChanged` how a thread's run stands, also when nothing changed since it was told last */
+  tellThreadRun?: (input: { workspaceId: string; projectId: string; threadId: string; taskId: string; startId: string }) => void
+  /** AUT-5: a message for the owner of a task: its limits skipped starts (once a day), or it switched itself off. */
+  taskLimitReached?: (notice: import('@nexgile/shared/automations/task-limits').TaskLimitNotice & { workspaceId: string }) => void
+  /** AUT-5: a person changed the limits of a task, or raised them for today: the cloud runner writes it to the audit log. */
+  taskLimitsSet?: (change: { workspaceId: string; taskId: string; change: 'set' | 'raised' | 'raise_ended'; limits: import('@nexgile/shared/automations/task-limits').TaskLimits; by?: string }) => void
+  /**
+   * AUT-5: which tasks are full is different now: the cloud runner tells the platform, which then keeps back what comes in. `now`: a person changed
+   * a limit and waits for the answer, which comes when the platform keeps to it.
+   */
+  taskFullChanged?: (workspaceId: string, now?: boolean) => void | Promise<void>
+  /** DOR-1: a thread that somebody started from outside the app changed (`threads/outside-events.ts`). Only the cloud runner sets it. */
+  outsideThreadChanged?: (changed: import('../../threads/outside-events').OutsideThreadChanged) => void
+  /** DOR-1: whether the platform switched work from outside the app off. */
+  outsideThreadsOff?: () => boolean
+  /** DOR-3: the public address of the platform this runner belongs to, whose own MCP server hears which thread calls. Only the cloud runner sets it. */
+  platformAddress?: () => string | null
   /**
    * Spec task runs (the Specs panel's Run all Tasks), for `spec_checkpoint`: whether a spec's tasks
    * are running, and starting a run (resolves with what started, throws why it did not).
@@ -71,13 +97,19 @@ export interface ScheduledThreadInput {
   name: string
   prompt: string
   /** What started the run (absent: its time came). */
-  trigger?: 'run_now' | 'wake_link' | 'github'
+  trigger?: 'schedule' | 'run_now' | 'wake_link' | 'github' | 'start'
   /** A wake link's text from the script. */
   scriptText?: string
   /** The GitHub event a `github` run is for. */
   event?: import('@nexgile/shared/threads/github-events').GitHubEvent
+  /** AUT-1: what came in from outside, for a `start` run */
+  start?: TaskStart
   /** Each run continues the task's own thread (`inside_thread`) or starts a new one. */
   runMode?: 'inside_thread' | 'new_thread'
+  /** AUT-5: what the run may cost, in US dollars; null for no limit. */
+  runUsd?: number | null
+  /** AUT-5: the id of a start that waited for the task's limits. */
+  waited?: string
 }
 
 /**
@@ -85,9 +117,9 @@ export interface ScheduledThreadInput {
  * (the previous run still going, the project paused, the Daily cap).
  */
 export type ScheduledThreadStart =
-  | { threadId: string; continued?: undefined; before?: undefined }
+  | { threadId: string; continued?: undefined; before?: undefined; repeated?: true }
   /** `before`: how the thread stood when the run went to it, which is the result of the run before */
-  | { threadId: string; continued: true; before: import('@nexgile/shared/threads/scheduled-tasks').ScheduledRunThread }
+  | { threadId: string; continued: true; before: import('@nexgile/shared/threads/scheduled-tasks').ScheduledRunThread; repeated?: true }
   | { skipped: string }
 
 export const defaultSessionRuntimeHooks: SessionRuntimeHooks = {

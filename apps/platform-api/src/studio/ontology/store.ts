@@ -60,7 +60,8 @@ export async function digestOf(entry: Pick<MapEntry, 'kind' | 'content'>): Promi
 const sourcesOf = ({ content: { source } }: MapEntry): Source[] => (Array.isArray(source) ? source : source ? [source] : []).filter((one) => typeof one === 'object' && one !== null)
 
 /** `database orders`: the filter of the list, and what a person reads in it. */
-export const sourceNames = (entry: MapEntry): string[] => [...new Set(sourcesOf(entry).map((source) => clip(`${String(source.kind)} ${String(source.ref)}`, 1_100)))].slice(0, 20)
+const sourceName = (kind: unknown, ref: unknown): string => clip(`${String(kind)} ${String(ref)}`, 1_100)
+export const sourceNames = (entry: MapEntry): string[] => [...new Set(sourcesOf(entry).map(({ kind, ref }) => sourceName(kind, ref)))].slice(0, 20)
 
 // ── the map of a project ─────────────────────────────────────────────────────
 
@@ -155,6 +156,40 @@ export async function readEntries(tx: OrgTx, projectId: string, keys: readonly S
   return rows.map(fromRow)
 }
 
+/** What an agent calls out of this source: its reads and actions that are not out, with their content. */
+export async function callsOfSource(tx: OrgTx, projectId: string, { kind, ref }: Pick<Source, 'kind' | 'ref'>): Promise<MapRow[]> {
+  const rows = await tx.named('studio.map.calls_of_source')<EntryRow>`
+    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.kind in ('read', 'action') and e.state <> 'removed' and ${sourceName(kind, ref)} = any(e.sources)
+    order by e.kind desc, e.entry_id`
+  return rows.map(fromRow)
+}
+
+/** What every read and every action is called, also those that are out. */
+export async function namesOfCalls(tx: OrgTx, projectId: string): Promise<{ read: Set<string>; action: Set<string> }> {
+  const rows = await tx.named('studio.map.names_of_calls')<{ kind: 'read' | 'action'; id: string }>`
+    select kind, entry_id as id from studio_map_entries where org_id = ${tx.orgId} and project_id = ${projectId} and kind in ('read', 'action')`
+  const of = (kind: 'read' | 'action') => new Set(rows.filter((row) => row.kind === kind).map(({ id }) => id))
+  return { read: of('read'), action: of('action') }
+}
+
+/** Those sources, the one with the most calls first. */
+export async function sourcesOfCalls(tx: OrgTx, projectId: string, kinds: readonly Source['kind'][], limit: number): Promise<Array<{ kind: Source['kind']; ref: string; calls: number }>> {
+  const rows = await tx.named('studio.map.sources_of_calls')<{ name: string; calls: number }>`
+    select s.name, count(*)::int as calls from studio_map_entries e, unnest(e.sources) s(name)
+    where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.kind in ('read', 'action') and e.state <> 'removed' and split_part(s.name, ' ', 1) = any(${textList(tx, kinds)})
+    group by s.name order by count(*) desc, s.name limit ${limit}`
+  return rows.map(({ name, calls }) => ({ kind: name.slice(0, name.indexOf(' ')) as Source['kind'], ref: name.slice(name.indexOf(' ') + 1), calls }))
+}
+
+/** What the map knows about the variants of these rules, also about those that are out. */
+export async function readVariants(tx: OrgTx, projectId: string, rules: readonly string[]): Promise<MapRow[]> {
+  if (rules.length === 0) return []
+  const rows = await tx.named('studio.map.variants')<EntryRow>`
+    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.kind = 'variant' and split_part(e.entry_id, '.', 1) = any(${textList(tx, rules)})
+    order by e.entry_id`
+  return rows.map(fromRow)
+}
+
 /** The links that have one of these objects on each side. */
 export async function linksAmong(tx: OrgTx, projectId: string, objects: readonly string[]): Promise<MapRow[]> {
   const rows = await tx.named('studio.map.links_among')<EntryRow>`
@@ -169,7 +204,7 @@ const nameOrNull = (value: unknown): string | null => (typeof value === 'string'
 export async function entriesOfSource(tx: OrgTx, projectId: string, { kind, ref }: Pick<Source, 'kind' | 'ref'>): Promise<Array<StudioMapKey & { title: string; state: StudioMapState; place: string | null; connection: string | null }>> {
   const rows = await tx.named('studio.map.of_source')<{ kind: EntryKind; id: string; title: string; state: StudioMapState; source: unknown; connection: unknown }>`
     select e.kind, e.entry_id as id, e.title, e.state, e.content->'source' as source, e.content->'connection' as connection
-    from studio_map_entries e where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and ${clip(`${kind} ${ref}`, 1_100)} = any(e.sources)
+    from studio_map_entries e where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and ${sourceName(kind, ref)} = any(e.sources)
     order by e.kind, e.entry_id`
   return rows.flatMap(({ source, connection, ...row }) => {
     const first = (Array.isArray(source) ? source[0] : source) as Partial<Source> | null
@@ -467,4 +502,16 @@ function burstsOf(moments: readonly BurstRow[]): StudioMapReviewers['people'][nu
     } else bursts.push({ from: began.getTime(), to: at.getTime(), count: within })
   }
   return bursts.slice(-20).map(({ from, to, count }) => ({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), count }))
+}
+
+/** Gives entries another id, with everything that people decided about them. The row and its content are written afterwards. */
+export async function renameEntries(tx: OrgTx, projectId: string, names: ReadonlyArray<StudioMapKey & { to: string }>): Promise<void> {
+  if (names.length === 0) return
+  const rows = names.map(({ kind, id, to }) => ({ kind, id, to }))
+  await tx.named('studio.map.rename')`
+    update studio_map_entries e set entry_id = n."to" from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as n(kind text, id text, "to" text)
+    where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.kind = n.kind and e.entry_id = n.id`
+  await tx.named('studio.map.rename_decisions')`
+    update studio_map_decisions d set entry_id = n."to" from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as n(kind text, id text, "to" text)
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = n.kind and d.entry_id = n.id`
 }

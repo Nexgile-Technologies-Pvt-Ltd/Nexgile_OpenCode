@@ -6,7 +6,9 @@
  * (`openStore`) a row only says that the connection is there, whether it is paused, and what the encrypted value of a stored secret is.
  */
 import type { Json } from '../contracts/json.ts'
+import { deleteConnectionProofs } from './connection-proofs.ts'
 import { all, one, setByOf, sqlOf, type AreaTx } from './internal.ts'
+import type { Store } from './open.ts'
 
 export interface ConnectionRow {
   name: string
@@ -37,6 +39,28 @@ export interface SetConnections {
   secret(areaId: string, name: string): SetPlace | null
   /** A row says something else. While another version of the settings is rolled out this is normal for a moment. */
   onOther?(row: { area: string; what: 'connection' | 'secret'; name: string; changedAt: Date }): void
+  /** Looks whether another copy of the program has changed the settings since they were read here. */
+  look?(): Promise<void>
+}
+
+/** The transactions in which something stood otherwise than the settings say it. */
+const others = new WeakSet<AreaTx>()
+/**
+ * Reads connections and secrets as they are set. Another copy of the program may have changed them a moment ago, with their rows, and this one looks at
+ * the settings only every two seconds: when a row is not as they say, it looks now, and reads once more. `isNewer`: it did so. `read` changes nothing.
+ */
+export async function readAsSet<T>(store: Pick<Store, 'inArea'>, areaId: string, read: (tx: AreaTx) => Promise<T>, name: string): Promise<{ read: T; isNewer: boolean }> {
+  let setBy: SetConnections | null = null
+  const first = await store.inArea(areaId, async (tx) => {
+    const got = await read(tx)
+    if (others.has(tx)) setBy = setByOf(tx)
+    return got
+  }, name)
+  const { look } = (setBy as SetConnections | null) ?? {}
+  if (!look) return { read: first, isNewer: false }
+  // the database that does not answer now is told to whoever reads next
+  await look().catch(() => {})
+  return { read: await store.inArea(areaId, read, name), isNewer: true }
 }
 
 /** The row with what the settings say in place of what it says itself. */
@@ -45,7 +69,10 @@ function asSet(tx: AreaTx, row: ConnectionRow): ConnectionRow | null {
   if (!setBy) return row
   const set = setBy.connection(tx.area, row.name)
   const { kind, settings, secret, forTests } = row
-  if (!set || !Bun.deepEquals({ kind, settings, secret, forTests }, { ...set })) setBy.onOther?.({ area: tx.area, what: 'connection', name: row.name, changedAt: row.changedAt })
+  if (!set || !Bun.deepEquals({ kind, settings, secret, forTests }, { ...set })) {
+    others.add(tx)
+    setBy.onOther?.({ area: tx.area, what: 'connection', name: row.name, changedAt: row.changedAt })
+  }
   return set && { ...row, ...set }
 }
 
@@ -89,10 +116,12 @@ export async function pauseConnection(tx: AreaTx, name: string, pausedAt: Date |
 }
 
 export async function deleteConnection(tx: AreaTx, name: string): Promise<boolean> {
+  await deleteConnectionProofs(tx, name)
   return (await sqlOf(tx)`delete from connections where area_id = ${tx.area} and name = ${name} returning name`).length > 0
 }
 
-export type SecretSource = 'stored' | 'file' | 'environment' | 'vault' | 'aws' | 'azure'
+/** `named`: it is one of the area's named secrets, and `reference` says which (named-secrets.ts). */
+export type SecretSource = 'stored' | 'file' | 'environment' | 'vault' | 'aws' | 'azure' | 'google' | 'named'
 
 export interface SecretSummary {
   name: string
@@ -136,9 +165,14 @@ export type SecretRow = SecretSummary & { ciphertext: Uint8Array | null; old: { 
 /** A secret with its ciphertext, for the one connector that needs it now. */
 export async function getSecret(tx: AreaTx, name: string): Promise<SecretRow | null> {
   const [row, setBy] = [await getSecretRow(tx, name), setByOf(tx)]
-  if (!row || !setBy) return row
+  if (!setBy) return row
   const place = setBy.secret(tx.area, name)
+  if (!row) {
+    if (place) others.add(tx)
+    return null
+  }
   if (place?.source === row.source && (place.source === 'stored' || place.reference === row.reference)) return row
+  others.add(tx)
   setBy.onOther?.({ area: tx.area, what: 'secret', name, changedAt: row.changedAt })
   // a value that was never stored here is not there yet
   return place && place.source !== 'stored' ? { ...row, ...place, ciphertext: null, keyId: null, endsAt: null, oldUntil: null, old: null } : null

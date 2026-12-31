@@ -1,12 +1,12 @@
 /**
  * What the files of a package may say, for the assistant's model (STU-3): the pages that people read, docs/agents/package-format.md,
- * expressions.md, questions.md, scripts.md, scores.md, plans.md, computer.md, workbench.md, xml.md, other-packages.md, fairness-tests.md and knowledge-bases.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
+ * expressions.md, questions.md, scripts.md, scores.md, plans.md, computer.md, workbench.md, xml.md, other-packages.md, fairness-tests.md, knowledge-bases.md and written-files.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
  */
 import { readFileSync } from 'node:fs'
 import { STUDIO_FORMAT_PARTS, type StudioFormatPart } from '@nexgile/platform-client'
 
 interface Texts {
-  page?: 'package-format' | 'expressions' | 'questions' | 'scripts' | 'scores' | 'plans' | 'computer' | 'workbench' | 'xml' | 'other-packages' | 'fairness-tests' | 'knowledge-bases'
+  page?: 'package-format' | 'expressions' | 'questions' | 'scripts' | 'scores' | 'plans' | 'computer' | 'workbench' | 'xml' | 'other-packages' | 'fairness-tests' | 'knowledge-bases' | 'written-files'
   /** Headings of the page. A part has the text under each of them, up to the next heading. */
   headings: readonly string[]
 }
@@ -20,11 +20,12 @@ interface Part extends Texts {
 
 const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   basics: { about: 'the files of a package, the words that hold everywhere, the head and the shapes of data', headings: ['The files', 'Words that hold everywhere', 'The head', 'Shapes of data', 'What the text holds'] },
-  content: { about: 'what the texts of a package may hold, "content_rules" in agent-package.yaml: personal data, own words, subjects that agents keep away from, the only subjects that they speak about, and texts without sense', headings: [] },
+  content: { about: 'what the texts of a package may hold, "content_rules" in agent-package.yaml: personal data, own words, subjects that agents keep away from, the only subjects that they speak about, texts without sense, rules in words that a model judges, and how bad each find is', headings: [] },
   agents: { about: 'an agent: its instructions, tools, answer and budget', headings: ['Agents'] },
   skills: { about: 'a skill: a text that an agent reads always, or only when a case needs it', headings: ['Skills'] },
   workflows: { about: 'a workflow: a whole example, and what starts it', headings: ['Workflows', 'Starting a workflow'] },
-  steps: { about: 'the kinds of steps, but for those with a part of their own, and the form of a question to a person', headings: ['The kinds of steps', 'The form of a question'] },
+  steps: { about: 'the kinds of steps, but for those with a part of their own', headings: ['The kinds of steps'] },
+  asking: { about: 'a step "ask", which asks a person, inside the company or outside it: its fields, the form that the person fills in, and the email in your own words', kinds: ['ask'], headings: ['The form of a question'] },
   data: { about: 'two kinds of steps: "data", which sorts, groups, joins and cuts lists and texts into named results, and "remember", which keeps a value for the next run', kinds: ['data', 'remember'], headings: [] },
   keeping: { about: 'a step "keep-in-knowledge", which puts a text or a file of the case into a knowledge base of the company, so that later cases find it, looks whether a document is there, or takes it out', page: 'knowledge-bases', kinds: ['keep-in-knowledge'], headings: ['A step that keeps a document', 'Who lets a package write into a base', 'In tests and tries'] },
   scores: { about: 'three kinds of steps with a score: "classify", which says to which class something belongs and how sure that is, "rank", which puts a list in the order of what counts, and "improve", where an agent answers several times until a judge or a rule finds one good enough', kinds: ['classify', 'rank', 'improve'], headings: [], also: { page: 'scores', headings: ['Which one is it?', 'What comes first?', 'Until it is good enough'] } },
@@ -38,7 +39,7 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   examples: { about: 'a question whose answer was right, with its query, that later questions like it follow', headings: ['Examples'] },
   documents: { about: 'the documents of a package that a read can search, and the facts out of them, for questions whose answer goes over several documents, and the documents of a test', headings: ['Documents', 'Facts', 'The documents of a test'] },
   actions: { about: 'actions: key, check, limit and approval', headings: ['Actions'] },
-  templates: { about: 'a step that writes a file: a letter, a table or slides from a template of the package, or from a text or a list, and the fields of an agent that writes files itself ("write_files")', kinds: ['write-file'], headings: ['Templates'] },
+  templates: { about: 'a step that writes a file: a letter, a table, slides or a page of HTML from a template of the package, or from blocks, a text or a list, JSON for a program in the shape that it expects, and the fields of an agent that writes files itself ("write_files")', kinds: ['write-file'], headings: ['Templates'], also: { page: 'written-files', headings: ['A page of HTML', 'JSON'] } },
   scripts: { about: 'a step with a few lines of Python or JavaScript of its own: its fields and its file, what it gets, gives and can use, and its limits', kinds: ['script'], headings: ['Scripts'], also: { page: 'scripts', headings: ['What it gets and what it gives', 'What it can use', 'Limits'] } },
   calls: { about: 'the calls of reads and actions: what is sent, and what comes back', headings: ['Calls'] },
   connections: { about: 'the connections and models that a package names, and policies', headings: ['Connections and models', 'Policies'] },
@@ -68,6 +69,9 @@ const AS_AT_AN_AGENT = /^\| `sources\..*\n/gm
 const OF_OTHERS = /^\| `(?:(?:team\.helpers\[\]\.)?(?:package|release|expects(?:\.\w+)*)|open_to|others(?:\[\][^`]*)?)`.*\n/gm
 /** What the workbench of an agent is like has the same fields as that of a step: the part "workbenches" says them. */
 const OF_WORKBENCHES = /^\| `workbench\..*\n/gm
+/** The texts of an email have the same fields in each language, so they stand here once. */
+const IN_GERMAN = /^\| `(?:\S+\.)?texts\.de\..*\n/gm
+const SAME_IN_GERMAN = /^(\| `(?:\S+\.)?texts\.de` .*\| In German)\./gm
 /** What an agent may write into files: the part about files says it. */
 const OF_FILES = /^\| `write_files\..*\n/gm
 /** How groups of people are compared: a part of its own says it. */
@@ -116,10 +120,11 @@ export const FORMAT_PAGES: readonly string[] = [...new Set(Object.values(PARTS).
 export function formatHelp(part: StudioFormatPart): string {
   const { kinds = [], also, ...own } = PARTS[part]
   const steps = textUnder(KINDS, 'package-format')
+  const inOneLanguage = (text: string) => text.replace(IN_GERMAN, '').replace(SAME_IN_GERMAN, '$1, with the same fields as in English.')
   const fields = kinds.map((kind) => fieldsOf(kind).exec(steps)![0].trim())
   const withoutOthers = (text: string) => (part === 'others' ? text : text.replace(OF_OTHERS, '')).replace(OF_GROUPS, '').replace(OF_WORKBENCHES, '').replace(OF_FILES, '').replace(OF_CONTENT, '')
   const texts = [own, ...(also ? [also] : [])].flatMap(({ headings, page = 'package-format' }) => headings.map((heading) => withoutOthers(textUnder(heading, page))))
   const below = (heading: string, rows: RegExp, of: string) => `The fields below ${of}:\n\n| Field | Needed | What stands there | Meaning |\n| --- | --- | --- | --- |\n${textUnder(heading, 'package-format').match(rows)!.join('').trim()}`
   const apart = part === 'groups' ? [below('Tests', OF_GROUPS, '`expect` of a test')] : part === 'templates' ? [below('Agents', OF_FILES, '`write_files` of an agent')] : part === 'content' ? [below('The head', OF_CONTENT, '`content_rules` of the head')] : []
-  return [...fields, ...apart, ...texts.map((text) => (text === withoutOthers(steps) ? APART.reduce((left, one) => left.replace(fieldsOf(one), ''), text).replace(AS_AT_AN_AGENT, '') : text))].join('\n\n')
+  return inOneLanguage([...fields, ...apart, ...texts.map((text) => (text === withoutOthers(steps) ? APART.reduce((left, one) => left.replace(fieldsOf(one), ''), text).replace(AS_AT_AN_AGENT, '') : text))].join('\n\n'))
 }

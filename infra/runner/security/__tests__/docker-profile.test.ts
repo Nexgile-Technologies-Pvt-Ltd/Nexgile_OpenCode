@@ -10,13 +10,15 @@
  * otherwise.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { chmodSync, mkdtempSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
 import { join } from 'path'
 import { DEFAULT_SECCOMP_FILE, dockerHostProblems, dockerRunArgs } from '../docker-run-args.ts'
 
 const REPO = join(import.meta.dir, '..', '..', '..', '..')
 const BACKENDS = join(REPO, 'packages', 'shared', 'src', 'sandbox', 'backends.ts')
-// What backends.ts imports (since RUN-21), at the path its `../utils/` import names from /probe
-const BUN_START_FLAGS = join(REPO, 'packages', 'shared', 'src', 'utils', 'bun-start-flags.ts')
+// backends.ts with everything it imports as one file, which a container reads at /probe/backends.ts
+let probeDir = ''
 const image = process.env.RUNNER_SECURITY_IMAGE ?? ''
 
 function run(args: string[], timeout = 120_000): { code: number; out: string; err: string } {
@@ -44,8 +46,7 @@ function inRunner(command: string[], extra: string[] = []): { code: number; out:
   return run([
     'docker', 'run', '--rm',
     ...dockerRunArgs({ seccompFile: DEFAULT_SECCOMP_FILE, network }),
-    '-v', `${BACKENDS}:/probe/backends.ts:ro`,
-    '-v', `${BUN_START_FLAGS}:/utils/bun-start-flags.ts:ro`,
+    '-v', `${join(probeDir, 'backends.ts')}:/probe/backends.ts:ro`,
     // A working folder uid 10001 can enter: a spawn from a folder it cannot open fails with EACCES
     '-w', '/tmp',
     ...extra,
@@ -76,12 +77,19 @@ console.log(JSON.stringify(out))
 
 describe.skipIf(Boolean(skipReason))('a container started with dockerRunArgs()', () => {
   beforeAll(() => {
+    probeDir = mkdtempSync(join(tmpdir(), 'run09-probe-'))
+    const built = run([process.execPath, 'build', '--target=bun', BACKENDS, '--outfile', join(probeDir, 'backends.ts')])
+    if (built.code !== 0) throw new Error(`bun build: ${built.err}`)
+    chmodSync(probeDir, 0o755)
     run(['docker', 'network', 'rm', network])
     const created = run(['docker', 'network', 'create', '--internal', network])
     if (created.code !== 0) throw new Error(`docker network create: ${created.err}`)
     console.log(`docker-profile: host kernel ${dockerInfo?.KernelVersion}, ${dockerInfo?.OperatingSystem}, AppArmor ${hostAppArmor ? 'on' : 'off'}`)
   })
-  afterAll(() => { run(['docker', 'network', 'rm', network]) })
+  afterAll(() => {
+    run(['docker', 'network', 'rm', network])
+    rmSync(probeDir, { recursive: true, force: true })
+  })
 
   it('passes the engine\'s bubblewrap probe (detectSandboxBackend gives bwrap)', () => {
     const result = inRunner(['bun', '-e', 'const { detectSandboxBackend } = await import("/probe/backends.ts"); console.log(JSON.stringify(await detectSandboxBackend("linux")))'])

@@ -1,5 +1,5 @@
 /** Teams: what is written in a channel and in a chat, and a team of its own, from its first channel to its archive. */
-import type { Ask, Here, Round } from '../round.ts'
+import { about, type Ask, type Here, type Round } from '../round.ts'
 import { has } from './help.ts'
 
 /** What nobody can make for the check: a picture comes into a message only by hand, and Teams writes down only what people have said. */
@@ -42,7 +42,7 @@ export async function teamsRound(here: Here): Promise<void> {
     const { message } = first
     const answer = await make('answer-in-thread', { channel, message, text: name('an answer') })
     await read('read-message', { channel, message }, { has: { subject: name('a message'), text: (text: string) => text.replaceAll('\\', '') === name('a **message** & more <b>') } })
-    await read('read-channel-messages', { channel, since: at(-30) }, { within: '1m', has: (all: any[]) => [message, answer.message].every((one) => all.some((each) => each.message === one)) })
+    await read('read-channel-messages', { channel, since: at(-30) }, { within: '1m', has: about([message, answer.message], (all: any[]) => [message, answer.message].every((one) => all.some((each) => each.message === one))) })
     await read('read-answers', { channel, message }, { within: '1m', has: has('message', answer.message) })
     await start('message-came', { channel, words: mark, own: true }, { message }, { within: '5m' })
     const { before, now } = await change('change-message', { channel, message, text: name('a changed message') })
@@ -86,6 +86,9 @@ export async function teamsRound(here: Here): Promise<void> {
   await part(async () => {
     const { chat, message } = await make('write-in-chat', { person: given('colleague'), text: name('a message') })
     await read('read-chat-messages', { chat, since: at(-30) }, { within: '1m', has: has('message', message) })
+    // a chat of two people has no name, and a message in it no channel
+    await read('find-chats', {}, { within: '1m', has: has('chat', chat) })
+    await read('find-messages', { words: mark }, { within: '30m', has: has('message', message) })
     await make('make-chat', { people: [given('colleague'), account.name], name: name('a chat') })
   })
   await part(async () => {

@@ -52,8 +52,8 @@ export function DatabaseForm({ systems = [], chooseSystem, heard, children, ...p
   const [found, setFound] = useState<{ of: string; is: Found } | 'asks' | null>(null)
 
   /** Another limit alone needs no test: the account and its rights are those that were tested. */
-  const needsTest = ({ settings, secret }: ToTry): boolean => {
-    if (held === null || secret !== null) return true
+  const needsTest = ({ settings, secret, named }: ToTry): boolean => {
+    if (held === null || secret !== null || named !== undefined) return true
     return held.parts.length === 0 && leadsElsewhere(held.settings, settings)
   }
   const last = (now: ToTry): Found | null => (found !== null && found !== 'asks' && found.of === whatOf(now) ? found.is : null)
@@ -182,7 +182,7 @@ export function DatabaseForm({ systems = [], chooseSystem, heard, children, ...p
 }
 
 /** What was tested: another name for it, or that tests may use it, changes nothing about that. */
-const whatOf = ({ settings, secret }: ToTry): string => inOrder([settings, secret])
+const whatOf = ({ settings, secret, named = {} }: ToTry): string => inOrder([settings, secret, named])
 
 /** The most that one question may cost, together in one place: `20 s`, `500 MB read`, `1,000 rows`. */
 function Limits({ fields, draft, change, wrong, words }: Omit<FieldsProps, 'place' | 'words'> & { words?: FormWords | undefined }) {

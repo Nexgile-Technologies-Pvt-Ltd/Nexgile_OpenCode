@@ -38,6 +38,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { OnItsWay, partCode, useFetchedAhead, useOnDemand } from '../../components/on-demand'
 import { useAgentWorks, WorkingAgentIcon } from './AgentWorks'
 import { ChatTabs } from './ChatHistory'
+import { pageSlot } from './page-slot'
 import { DrawerGetStartedStrip } from './GetStarted'
 import { chatTabsKey, chatThatGoesOn, closeChatTab, openChatTab, readChatTabs, writeChatTabs } from './history'
 import {
@@ -438,7 +439,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   const removed = chip === null && s.removed !== null ? shown : null
   // AGT-6: Share on work item offers the item the page shows
   const itemKey = shown?.itemKey ?? null
-  const share = useMemo(() => ({ client, orgId: project.orgId, canShare: project.canShare === true, itemKey }), [client, project.orgId, project.canShare, itemKey])
+  const share = useMemo(() => ({ client, orgId: project.orgId, canShare: project.canShare === true, canAsk: project.canWrite === true, itemKey }), [client, project.orgId, project.canShare, project.canWrite, itemKey])
 
   return (
     <aside
@@ -461,6 +462,8 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
       {/* GRN-1.3: where the project's Get started run is, while it is under way */}
       {!project.part && <DrawerGetStartedStrip client={client} orgId={project.orgId} projectId={project.projectId} store={store} />}
       <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-sunken/50 p-3.5 [scrollbar-width:thin]" data-agent-drawer-body="">
+        {/* DPH-5: a card of the page beside it */}
+        <div className="empty:hidden" ref={pageSlot.give} data-agent-page-slot="" />
         <Chat
           store={store}
           place={place}
@@ -473,6 +476,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           skills={skills}
           share={share}
           part={project.part === true}
+          mayKeep={project.canKeepFiles === true}
           starters={project.canWrite === true && offersStarters(looking?.context)}
           models={pick}
           tabs={tabs}

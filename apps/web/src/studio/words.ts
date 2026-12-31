@@ -4,7 +4,7 @@
  */
 import type { TFunction } from 'i18next'
 import { functionOf, parseExpression, type Expr, type Reference } from '@nexgile/agent-spec/expr'
-import { limitsOf, type Action, type AskMail, type Limit, type MailLanguage, type Outside, type SumLimit } from '@nexgile/agent-spec/schema'
+import { limitsOf, type Action, type AskMail, type Enough, type Limit, type MailLanguage, type Outside, type SumLimit } from '@nexgile/agent-spec/schema'
 import { isReshape, reshapeWords } from './reshape/words'
 import { activeLanguage, formatDate, formatDateTime, formatLanguageName, formatList, numberFormat } from '../format'
 
@@ -293,7 +293,7 @@ export function approvalWords(t: TFunction, approval: Action['approval']): strin
       : !isTwo ? t('studio.words.approval.when', { who, when }) : outside ? t('studio.words.approval.whenTwoOutside', { who, when }) : t('studio.words.approval.whenTwo', { who, when }),
     t('studio.words.approval.standIn', { time: durationWords(t, approval.deadline), who: roleWords(approval.stand_in) }),
   ]
-  if (outside) sentences.push(t('studio.words.approval.outside', { who: formatList(outsideWords(t, outside, 'action')) }), ...outsideFiles(t, outside, 'action'))
+  if (outside) sentences.push(t('studio.words.approval.outside', { who: formatList(outsideWords(t, outside, 'action')) }), ...outsideRule(t, outside), ...outsideFiles(t, outside, 'action'))
   if (approval.give_up) sentences.push(t('studio.words.approval.giveUp', { time: durationWords(t, approval.give_up) }))
   if (approval.own) sentences.push(t(approval.own.only ? 'studio.words.approval.ownOnly' : 'studio.words.approval.own', { reason: approval.own.reason }))
   if (approval.together) sentences.push(t('studio.words.approval.together', { amount: amountWords(approval.together.max_amount.amount, approval.together.max_amount.currency), reason: approval.together.reason }))
@@ -306,25 +306,40 @@ const IN_MAILS = { en: true, de: true } satisfies Record<MailLanguage, true>
 
 /** People outside the company who may answer, each with the address, the name for the greeting and the language. */
 export const outsideWords = (t: TFunction, { people }: Outside, titles: StepTitles = NONE): string[] =>
-  people.map(({ email, name, language }) => {
+  people.map(({ email, name, language, group }) => {
     const address = templateWords(t, email, titles)
-    const who = name ? t('studio.changes.value.outsidePerson', { name: templateWords(t, name, titles), email: address }) : address
+    const person = name ? t('studio.changes.value.outsidePerson', { name: templateWords(t, name, titles), email: address }) : address
+    const who = group ? t('studio.words.outside.group', { who: person, group }) : person
     return language ? t('studio.words.mail.reads', { who, language: languageWords(t, language, titles) }) : who
   })
+/** How many of them have to say yes, when they are reminded, and when their links end (STP-3). Nothing: the first answer counts, and the deadline holds. */
+export function outsideRule(t: TFunction, { enough, yes, remind, end }: Outside): string[] {
+  const sentences: string[] = []
+  if (typeof enough === 'number') sentences.push(t('studio.words.outside.enough.count', { count: enough, number: numberWords(enough) }))
+  else if (enough) sentences.push(t(ENOUGH[enough]))
+  if (yes) sentences.push(t('studio.words.outside.yes', { is: yes.is, field: yes.field }))
+  if (remind) sentences.push(t('studio.words.outside.remind', { time: durationWords(t, remind) }))
+  if (end) sentences.push(t('studio.words.outside.end', { time: durationWords(t, end) }))
+  return sentences
+}
+const ENOUGH: Readonly<Record<Exclude<Enough, number>, string>> = { one: 'studio.words.outside.enough.one', all: 'studio.words.outside.enough.all', each_group: 'studio.words.outside.enough.eachGroup' }
 /** The files that they may open on their page. */
 export const outsideFiles = (t: TFunction, { files }: Outside, titles: StepTitles = NONE): string[] =>
   files ? [t('studio.words.mail.files', { files: formatList(files.map((file) => templateWords(t, file, titles))) })] : []
 
 /** The whole email of a question or an approval, in each language: a person who approves an entry of the map reads what goes out in their name. */
-export function mailWords(t: TFunction, { texts, allow }: AskMail, titles: StepTitles = NONE): string[] {
+export function mailWords(t: TFunction, { texts, allow, design }: AskMail, titles: StepTitles = NONE): string[] {
   const lines = Object.entries(texts).flatMap(([one, words]) => {
     if (!words) return []
-    const say = (key: 'subject' | 'text' | 'page' | 'field', text: string, more: object = {}): string => t(`studio.words.mail.${key}`, { language: formatLanguageName(one), text: templateWords(t, text, titles), ...more })
+    const say = (key: 'subject' | 'text' | 'fact' | 'button' | 'no' | 'page' | 'field', text: string, more: object = {}): string => t(`studio.words.mail.${key}`, { language: formatLanguageName(one), text: templateWords(t, text, titles), ...more })
     const fields = Object.entries(words.fields ?? {}).map(([field, { label, help, options }]) =>
       say('field', formatList([label, help, ...Object.entries(options ?? {}).map(([value, option]) => t('studio.words.mail.option', { value, option }))].filter((part) => part !== undefined)), { field }))
-    return [say('subject', words.subject), say('text', words.text), ...(words.page ? [say('page', words.page)] : []), ...fields]
+    const facts = (words.facts ?? []).map(({ label, value }) => say('fact', value, { label }))
+    return [say('subject', words.subject), say('text', words.text), ...facts, ...(words.button ? [say('button', words.button)] : []), ...(words.no ? [say('no', words.no)] : []), ...(words.page ? [say('page', words.page)] : []), ...fields]
   })
-  return allow ? [...lines, t('studio.words.mail.allow', { kinds: formatList(allow.map((kind) => t(`studio.changes.word.inMail.${kind}`))) })] : lines
+  if (allow) lines.push(t('studio.words.mail.allow', { kinds: formatList(allow.map((kind) => t(`studio.changes.word.inMail.${kind}`))) }))
+  if (design) lines.push(t('studio.words.mail.design', { name: design }))
+  return lines
 }
 
 const DAYS: Readonly<Record<string, string>> = { '*': 'studio.words.schedule.everyDay', '1-5': 'studio.words.schedule.workingDays', 'MON-FRI': 'studio.words.schedule.workingDays' }

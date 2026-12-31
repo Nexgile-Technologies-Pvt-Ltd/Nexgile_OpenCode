@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { bunStartFlags } from '@nexgile/shared/utils/bun-start-flags'
 import type { RunnerConfig } from '../config.ts'
-import { pathWithout, type LaunchOutcome, type RunnerSandboxPaths } from '../sandbox-launcher.ts'
+import { pathWithout, sessionGitDirOf, type LaunchOutcome, type RunnerSandboxPaths } from '../sandbox-launcher.ts'
 import type { GitSandboxHostConfig, GitSandboxHostMessage } from './host.ts'
 import { PLAN_SOCKET_NAME, type GitCallOutcome } from './server.ts'
 import { SHIM_PROBE_FLAG } from './shim.ts'
@@ -86,7 +86,7 @@ export async function startRunnerGitSandbox(opts: StartRunnerGitSandboxOptions):
     configDir: opts.cfg.configDir,
     homeDir: opts.cfg.homeDir,
     workspaceRoot: opts.cfg.workspaceRoot,
-    ...(opts.gitCredentialSocket ? { gitCredentialSocket: opts.gitCredentialSocket } : {}),
+    ...(opts.gitCredentialSocket ? { gitCredentialSocket: opts.gitCredentialSocket, sessionGitDir: sessionGitDirOf(opts.gitCredentialSocket) } : {}),
     tokenFiles: opts.tokenFiles,
   }
   mkdirSync(dir, { recursive: true, mode: 0o700 })

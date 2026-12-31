@@ -9,7 +9,8 @@
  * `wake` takes a full spec. A provider never logs the bootstrap token and puts only ids in names and labels: no
  * value a person typed (workspace or repository names) is ever passed to the provider's tooling.
  */
-import { RESOURCE_CLASS_SIZES, type ResourceClassName } from '@nexgile/platform-client'
+import { RESOURCE_CLASS_SIZES, type GraphicsCardKind, type ResourceClassName } from '@nexgile/platform-client'
+import type { VolumeCopies } from './volume-copies.ts'
 
 export type ResourceClass = ResourceClassName
 
@@ -25,13 +26,18 @@ export const RESOURCE_CLASSES: Readonly<Record<ResourceClass, Readonly<ResourceL
   small: Object.freeze({ ...RESOURCE_CLASS_SIZES.small, pids: 1024 }),
   medium: Object.freeze({ ...RESOURCE_CLASS_SIZES.medium, pids: 2048 }),
   large: Object.freeze({ ...RESOURCE_CLASS_SIZES.large, pids: 4096 }),
+  gpu: Object.freeze({ ...RESOURCE_CLASS_SIZES.gpu, pids: 4096 }),
 })
+/** The largest disk of a size, with or without those that have a graphics card. */
+export const largestDiskGiB = (withCard: boolean): number => Math.max(...Object.entries(RESOURCE_CLASSES).filter(([size]) => withCard || size !== 'gpu').map(([, r]) => r.diskGiB))
 
 /** One volume per workspace, mounted at /data (RUN-04's layout below it: /data/config, /data/home, /data/workspace). */
 export interface RunnerVolumeSpec {
   name: 'data'
   sizeGiB: number
   mountPath: '/data'
+  /** MCH-1: the volume of a thread's machine is made from this copy (`volume-copies.ts`), never empty. */
+  from?: { copyRef: string }
 }
 
 /** How a runner is confined, from the provider's `runnerSecurity` (`runnerSpec` in env.ts). */
@@ -70,6 +76,9 @@ export interface RunnerEndpoint {
   healthUrl: string
 }
 
+/** RUNNER_DIAL_PROXY for the way to `url`. An address of this computer, such as the bridge to a customer's machine, is reached without it. */
+export const proxyTo = (url: string, proxy: string | null | undefined): { proxy?: string } => (proxy && new URL(url).hostname !== '127.0.0.1' ? { proxy } : {})
+
 export interface RunnerStatus {
   phase: RunnerPhase
   startedAt?: string
@@ -100,6 +109,8 @@ export interface RunnerProvider {
    * Docker provider sets RUN-09's profile; the hosted provider applies its own whatever the spec says.
    */
   readonly runnerSecurity?: RunnerSecuritySpec
+  /** False: its runners send no traces and metrics to us, because they stand in a customer's network (MCH-9). */
+  readonly sendsTelemetry?: boolean
   ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }>
   create(spec: RunnerSpec): Promise<{ providerRef: string }>
   start(providerRef: string): Promise<void>
@@ -126,6 +137,22 @@ export interface RunnerProvider {
   deleteWorkspaceResources?(workspaceId: string): Promise<void>
   /** Called once by the reconciler when the instance becomes running (the Docker provider deletes the bootstrap file). */
   onRunning?(providerRef: string): Promise<void>
+  /** Optional: copies of a workspace's volume for its threads (MCH-1). Without it no thread gets a machine of its own. */
+  readonly copies?: VolumeCopies
+  /** MCH-10: the graphics card that a runner of the size `gpu` gets here. Without it there is no such size. */
+  readonly card?: GraphicsCardKind | null
+}
+
+/**
+ * What runs the runners cannot be asked now, and that is no fault of it: a machine of a customer has no connection (MCH-9). Whether the work was done is not
+ * known. The reconciler waits, without counting an error.
+ */
+export class RunnersAwayError extends Error {
+  readonly code = 'machine_away'
+  constructor(message = 'the machine is away') {
+    super(message)
+    this.name = 'RunnersAwayError'
+  }
 }
 
 /** The labels of a runner: ids only. */

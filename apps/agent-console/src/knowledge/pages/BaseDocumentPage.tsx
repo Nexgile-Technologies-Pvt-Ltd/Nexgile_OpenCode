@@ -1,13 +1,15 @@
 /**
  * One document of a knowledge base as an agent reads it, in the version that answers or in an older one: `?name=…&version=3`. The record of a
  * run leads here, so an old run still shows what stood there then (docs/agents/knowledge-bases.md). With `&from=2` it shows what is different to that version, and with
- * `&part=4` it begins at the place that a fact comes from.
+ * `&part=4` it begins at the place that a fact comes from, or that a search has found. Of a scan or a photo, the picture of the page stands there too.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { addressOf, ApiError } from '../../api/client.ts'
 import { isNotInText, noticedTexts } from '../../files/holds.ts'
+import { isOnPaper } from '../../files/on-paper.ts'
+import { OnPaper } from '../../files/OnPaper.tsx'
 import { OutsideBox } from '../../inbox/pages/Values.tsx'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
@@ -46,7 +48,7 @@ export interface OfDocument {
   refresh(): Promise<void>
 }
 
-export function BaseDocumentPage({ area, me, base: id, name, version, from, part }: PageOfDocument) {
+export function BaseDocumentPage({ area, me, base: id, name, version, from, part, at }: PageOfDocument) {
   const { t } = useTexts()
   const { address } = useConsole()
   const params = { area: area.id, base: id }
@@ -90,7 +92,7 @@ export function BaseDocumentPage({ area, me, base: id, name, version, from, part
           ) : from !== null && from !== data.inVersion ? (
             <Compared area={area.id} base={id} name={name} from={from} document={data} texts={data.texts} />
           ) : (
-            <Text document={data} texts={data.texts} area={area.id} base={id} part={part} />
+            <Text document={data} texts={data.texts} area={area} base={id} part={part} at={at} />
           )}
           <AreaClock timeZone={base?.timeZone} />
         </>
@@ -235,9 +237,12 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
   )
 }
 
-function Text({ document: { name, title, type, inVersion, version }, texts, area, base, part }: { document: OneDocument; texts: Texts; area: string; base: string; part: number | null }) {
+function Text({ document: { name, title, type, inVersion, version, recognised }, texts, area, base, part, at }: { document: OneDocument; texts: Texts; area: AreaOfMe; base: string; part: number | null; at: string | null }) {
   const { t } = useTexts()
   const id = useId()
+  const hasPages = isHere({ feature: 'files' }, area)
+  // whoever goes on from here to put the page right comes back to the version that answers then
+  const document = { name, title, version: inVersion }
   return (
     <section aria-labelledby={id} className="mb-6 max-w-3xl">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
@@ -245,13 +250,18 @@ function Text({ document: { name, title, type, inVersion, version }, texts, area
           {t('documents.text')}
         </h2>
         {version > 1 && (
-          <Link to={documentPath(area, base, { name, version: inVersion, from: version - 1 })} className="text-label underline underline-offset-2">
+          <Link to={documentPath(area.id, base, { name, version: inVersion, from: version - 1 })} className="text-label underline underline-offset-2">
             {t('bases.document.compare', { version: version - 1 })}
           </Link>
         )}
       </div>
       <OutsideBox source={visible(title)} note={t('documents.outside')}>
-        <DocumentText texts={texts} type={type} part={part} />
+        <DocumentText
+          texts={texts}
+          type={type}
+          part={part}
+          below={(number) => hasPages && isOnPaper(recognised, texts[number - 1]!.place) && <OnPaper area={area.id} base={base} document={document} part={number} words={number === part ? at : null} isOpenFirst={number === part} />}
+        />
       </OutsideBox>
     </section>
   )

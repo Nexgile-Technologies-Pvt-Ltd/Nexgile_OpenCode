@@ -97,7 +97,7 @@ export interface RuleDecisions {
 }
 
 /** A rule in the text that nobody asked about, or that was to stay and is another one since. While its code is said to be wrong the question is answered. */
-const mayAsk = (rule: FeatureRuleView): boolean => rule.inText && !rule.codeWrong && (!rule.decision || (rule.decision.verdict === 'keep' && rule.decision.changed))
+const mayAsk = (rule: FeatureRuleView): boolean => rule.inText && !rule.hasCriteria && !rule.codeWrong && (!rule.decision || (rule.decision.verdict === 'keep' && rule.decision.changed))
 /** Whether all its lines of code were named for words that it no longer has. */
 const isAheadOfCode = ({ certainty }: Pick<FeatureRuleView, 'certainty'>): boolean => !!certainty && certainty.evidence.pieces > 0 && certainty.evidence.earlierWording === certainty.evidence.pieces
 /** What the window of **It looks wrong** is told of the rule. */

@@ -2,15 +2,16 @@
  * What the Runtime asks a package again, although somebody checked and signed it: whether it runs here. The machine of the builder may have
  * had an older check, or none.
  */
-import { basesIn } from '../knowledge-bases/users.ts'
+import { basesIn, groupsIn } from '../knowledge-bases/users.ts'
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage, WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import type { OpenPackage } from '@nexgile/agent-spec/files'
+import { SHAPES_BY_CHOICE } from '@nexgile/agent-spec/content-rules'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
-import { type Agent, type AgentPackage, agentsOfTeam, modelLabelsOf, needsApproval, OWN_KINDS, type Read, walkSteps } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentsOfTeam, isAppCall, modelLabelsOf, needsApproval, OWN_KINDS, type Read, scriptsOfWork, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
@@ -53,10 +54,14 @@ export function problemsOf(opened: OpenPackage<AgentPackage>): ReleaseProblem[] 
 /** The names in `connections.yaml`: each has to be set up in an area before the release is active there. The documents and tables of the package came with it, and a knowledge base is no matter of the settings (`basesOf`). */
 export const connectionsOf = (pkg: AgentPackage): string[] => Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (OWN_KINDS.has(kind) || kind === 'knowledge' ? [] : [name])).sort()
 
-/** The knowledge bases of the area that it names, with the connections that lead there. `decides`: a read with one of them is for a decision. */
+/** Its connections through which something is read for a decision. */
+export const decidingOf = (pkg: AgentPackage): ReadonlySet<string> => new Set(Object.values(pkg.reads).flatMap(({ connection, use }) => (use === 'decide' ? [connection] : [])))
+
+/** The knowledge bases of the area that it names, one by one or as several that are searched as one, with the connections that lead there. `decides`: a read with one of them is for a decision. */
 export function basesOf(pkg: AgentPackage): Array<{ base: string; connections: string[]; decides: boolean }> {
-  const deciding = new Set(Object.values(pkg.reads).flatMap(({ connection, use }) => (use === 'decide' ? [connection] : [])))
-  return [...Map.groupBy(basesIn(pkg), ([, base]) => base)].map(([base, named]) => ({ base, connections: named.map(([name]) => name).sort(), decides: named.some(([name]) => deciding.has(name)) })).sort((a, b) => (a.base < b.base ? -1 : 1))
+  const deciding = decidingOf(pkg)
+  const named = [...basesIn(pkg), ...[...groupsIn(pkg)].flatMap(([name, group]) => ('bases' in group ? group.bases.map((base) => [name, base] as const) : []))]
+  return [...Map.groupBy(named, ([, base]) => base)].map(([base, named]) => ({ base, connections: named.map(([name]) => name).sort(), decides: named.some(([name]) => deciding.has(name)) })).sort((a, b) => (a.base < b.base ? -1 : 1))
 }
 
 /** For its answers, for the summary of a long conversation, for what is worth keeping of a case, and for the sources of its sentences. */
@@ -70,6 +75,14 @@ export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: strin
   return { needed: [...needed].sort(), reserves: [...new Set(reserves)].sort() }
 }
 
+/** Whether it does something with a kind of value that is found by choice (GRD-7): in its head, before it keeps a document, or in what a connection may not tell. */
+export function asksForChosen({ manifest: { content_rules: rules }, workflows, connections }: Pick<AgentPackage, 'manifest' | 'workflows' | 'connections'>): boolean {
+  if (rules?.hidden_as !== undefined) return true
+  const kinds: unknown[] = (rules?.data ?? []).flatMap((rule) => rule.kinds)
+  for (const workflow of Object.values(workflows)) walkSteps(workflow, (step) => void (step.kind === 'keep-in-knowledge' && kinds.push(...(step.hide ?? []))))
+  for (const connection of Object.values(connections?.connections ?? {})) if ('hide' in connection && Array.isArray(connection.hide)) kinds.push(...connection.hide)
+  return kinds.some((kind) => SHAPES_BY_CHOICE.some((one) => one === kind))
+}
 /** Whether it names the topics that its agents speak about alone. The model `judge` sorts the texts, or the search by meaning, so an area needs one of the two. */
 export const sortsTopics = ({ manifest }: Pick<AgentPackage, 'manifest'>): boolean => manifest.content_rules?.only_topics !== undefined
 
@@ -103,9 +116,12 @@ export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: re
   })
 }
 
-/** What of it runs in a sealed box: its scripts, or programs that its agents write (docs/agents/calculate.md). The area has to allow that before such a release is installed. */
-export const codeOf = ({ python, javascript, agents }: Pick<AgentPackage, 'python' | 'javascript' | 'agents'>): 'scripts' | 'agents' | null =>
-  Object.keys(python).length + Object.keys(javascript).length > 0 ? 'scripts' : Object.values(agents).some(({ calculate }) => calculate !== undefined) ? 'agents' : null
+/**
+ * What of its work runs in a sealed box: its scripts, or programs that its agents write (docs/agents/calculate.md). The area has to allow that before such a release is installed. A program that is
+ * only a judge of tests and of work that is over holds up no case: where no code runs it judges nothing, and says so (EVA-5).
+ */
+export const codeOf = (pkg: Pick<AgentPackage, 'python' | 'javascript' | 'agents' | 'workflows' | 'judges'>): 'scripts' | 'agents' | null =>
+  Object.values(scriptsOfWork(pkg)).some((scripts) => scripts.length > 0) ? 'scripts' : Object.values(pkg.agents).some(({ calculate }) => calculate !== undefined) ? 'agents' : null
 
 /** No name of the list `features`: a setting of its own, `areas.<id>.files.links`. */
 export const FILE_LINKS = 'files.links'
@@ -119,6 +135,15 @@ export function onWith(names: readonly string[]): string {
   ].join(' ')
 }
 
+/** Whether a ready connection hands a file over as an address, because its system takes no bytes. */
+const appFetches = ({ connections, actions }: AgentPackage): boolean =>
+  Object.values(actions).some(({ call, connection, input }) => {
+    const app = connections?.connections[connection]?.app
+    if (!isAppCall(call) || app === undefined) return false
+    const { fetches = [] } = ALL_FACTS[app]?.actions[call.action]?.find(({ version }) => version === call.version) ?? {}
+    return fetches.some((name) => Object.hasOwn(call.values ?? {}, name) || Object.hasOwn(input.properties, name))
+  })
+
 /**
  * The parts of the Runtime that a package uses and that an area can have switched off, by their names in the settings (`areas.<id>.features`).
  * Such a release can be installed, and is not activated before they are on. A new part adds its line here.
@@ -127,21 +152,22 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   // the sentences of an answer are held against what was read (docs/agents/sources-of-answers.md)
   answer_sources: (pkg) => holdsSentences(pkg),
   // its agents speak about their topics alone, or nobody asks them with a text without sense (docs/agents/only-these-topics.md)
-  organization_rules: (pkg) => sortsTopics(pkg) || pkg.manifest.content_rules?.sense !== undefined,
+  // or it does something with links, dates, times, ages or numbers of devices (docs/agents/personal-data.md)
+  organization_rules: (pkg) => sortsTopics(pkg) || pkg.manifest.content_rules?.sense !== undefined || asksForChosen(pkg),
   // it asks agents of other platforms
   a2a: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'a2a'),
   // its reads compare what the question means, and not only its words, or search in a knowledge base of the area
   knowledge: ({ reads, connections }) => Object.values(reads).some(isByMeaning) || Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
   // it asks the facts out of the documents of a knowledge base (docs/agents/knowledge-facts.md)
   knowledge_facts: ({ reads }) => Object.values(reads).some(({ call }) => 'ask_facts' in call),
-  // a ready connection, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
-  connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => 'xml' in call || 'soap' in call || ('answer' in call && call.answer?.kind !== 'file')),
+  // a ready connection, a server of Git repositories, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
+  connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app' || kind === 'git') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => 'xml' in call || 'soap' in call || ('answer' in call && call.answer?.kind !== 'file')),
   // it uses flows or agents of other packages, lets others use its own, or has a team of more than two levels (docs/agents/other-packages.md)
   flows: (pkg) => usesOthers(pkg),
   // its steps or its agents write files (docs/agents/written-files.md), or a system gets one or gives one (docs/agents/http.md#files)
   files: (pkg) => writesFiles(pkg) || [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(movesFiles),
   // a system gets an address and fetches the file by itself (docs/agents/files.md#links-to-a-file)
-  [FILE_LINKS]: ({ reads, actions }) => [...Object.values(reads), ...Object.values(actions)].some(linksFiles),
+  [FILE_LINKS]: (pkg) => [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(linksFiles) || appFetches(pkg),
   // its agents work on a computer of their own (docs/agents/computer.md)
   computers: (pkg) => usesComputers(pkg),
   // its agents work with a shell and files on one (docs/agents/workbench.md)
@@ -176,19 +202,19 @@ function usesComputers({ workflows }: Pick<AgentPackage, 'workflows'>): boolean 
   for (const workflow of Object.values(workflows)) walkSteps(workflow, ({ kind }) => void (found ||= kind === 'computer'))
   return found
 }
-function usesWorkbenches({ agents, workflows }: Pick<AgentPackage, 'agents' | 'workflows'>): boolean {
-  if (Object.values(agents).some(({ workbench }) => workbench !== undefined)) return true
-  let found = false
-  for (const workflow of Object.values(workflows)) walkSteps(workflow, ({ kind }) => void (found ||= kind === 'workbench'))
+function benchesOf({ agents, workflows }: Pick<AgentPackage, 'agents' | 'workflows'>): Workbench[] {
+  const found = Object.values(agents).flatMap(({ workbench }) => workbench ?? [])
+  for (const workflow of Object.values(workflows)) walkSteps(workflow, (step) => void (step.kind === 'workbench' && found.push(step.workbench)))
   return found
 }
+const usesWorkbenches = (pkg: Pick<AgentPackage, 'agents' | 'workflows'>): boolean => benchesOf(pkg).length > 0
 export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_FEATURE).flatMap(([name, needs]) => (needs(pkg) ? [name] : []))
 
 /** Whether this read asks the index of the documents (docs/agents/search.md). */
 export const isByMeaning = ({ call }: Pick<Read, 'call'>): boolean => 'search' in call && call.by !== undefined && call.by !== 'words'
 
 /** The emails in its own words, and the people outside the company: of every question and every approval together. Null: it has none. */
-export function asksOf(pkg: AgentPackage): { kinds: MailKind[]; /** Of the addresses that stand in it. */ domains: string[]; asksOutside: boolean } | null {
+export function asksOf(pkg: AgentPackage): { kinds: MailKind[]; /** Of the addresses that stand in it. */ domains: string[]; asksOutside: boolean; /** Of the organisation, by their names. */ designs: string[] } | null {
   const asking = Object.values(pkg.actions).flatMap(({ approval }) => (needsApproval(approval) ? [approval] : []))
   const steps = Object.values(pkg.workflows).flatMap((workflow) => {
     const found: Array<Pick<(typeof asking)[number], 'mail' | 'outside'>> = []
@@ -200,5 +226,5 @@ export function asksOf(pkg: AgentPackage): { kinds: MailKind[]; /** Of the addre
   const people = all.flatMap(({ outside }) => outside?.people ?? [])
   const kinds = new Set(all.flatMap(({ mail }) => mail?.allow ?? []))
   const domains = people.flatMap(({ email }) => (email.includes('${') ? [] : (addressOf(email)?.domain ?? [])))
-  return { kinds: MAIL_KINDS.filter((kind) => kinds.has(kind)), domains: [...new Set(domains)].sort(), asksOutside: people.length > 0 }
+  return { kinds: MAIL_KINDS.filter((kind) => kinds.has(kind)), domains: [...new Set(domains)].sort(), asksOutside: people.length > 0, designs: [...new Set(all.flatMap(({ mail }) => mail?.design ?? []))].sort() }
 }

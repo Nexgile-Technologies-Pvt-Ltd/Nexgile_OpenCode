@@ -34,6 +34,7 @@
  * be deleted, as can its files.
  */
 import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_PREVIEW_MEDIA_TYPE, KNOWLEDGE_QUOTES_MAX, knowledgePreviewKind, type KNOWLEDGE_PRIVATE_ROUTES, type KNOWLEDGE_TREE_ROUTES, type KnowledgeUploadBody, type KnowledgeUploadResult, type SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
+import { isKnowledgeRecordingType } from '@nexgile/platform-client/schemas/knowledge-recordings'
 import { coveredExamples, PERSONAL_DATA_KINDS, scanPersonalData } from '@nexgile/shared/personal-data'
 import { quotePieces } from '@nexgile/spec-model'
 import { authorize, fileReaderOf, isServiceToken, orgScope } from '../authz/authorize.ts'
@@ -59,12 +60,12 @@ import {
   type KnowledgeCaller,
 } from './authz.ts'
 import { ExtractError, extractorFor, ExtractUnavailable, type KnowledgeExtractor, type PersonalDataExamples } from './extractor.ts'
-import { createNote, createUploads, deleteFile, fileDetail, fileJson, findFile, listFiles, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
+import { createNote, deleteFile, fileDetail, fileJson, findFile, listFiles, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
 import { noteMarkdown, noteOfDocument, openNoteDocument } from './documents.ts'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders.ts'
 import { recognisedText } from './file-pages.ts'
 import { conversionPlaces } from './ingest.ts'
-import { longFilesOf, storedLimit } from './long-files.ts'
+import { fileLimit, longFilesOf, storedLimit } from './long-files.ts'
 import { isKnowledgeImageType } from './limits.ts'
 import { createLink, deleteLink, documentProject, linksNotShared, listLinks, registerKnowledgeBriefSection } from './links.ts'
 import { pagesOf } from './page-store.ts'
@@ -94,25 +95,31 @@ import { setDeleteAfter } from './removal/gone.ts'
 import { askSync, setSyncEvery } from './sync.ts'
 import { removeSource } from './connections/choose.ts'
 import { knowledgeFilePassages } from './text.ts'
+import { maxBytesOf } from './sync-rules.ts'
 import { answerWithdrawal } from './sync-withdrawal.ts'
+import { listAdded } from './added.ts'
+import { checkFiles, createUploads } from './uploads.ts'
 import { completeVersion, createSource, deleteSourceFile, listNotCopied, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR, type SourceRights } from './sources.ts'
 
 type R = typeof SPECS_KNOWLEDGE_ROUTES & typeof KNOWLEDGE_PRIVATE_ROUTES & typeof KNOWLEDGE_TREE_ROUTES
 
-/** Step 14: per person. */
+/** Step 14: notes, per person. */
 const UPLOADS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 3600 }
 /**
- * SRC-1: a script asks about every file of a run, 20 at a time, so an upload with a token may ask four times as often as
- * a person in the app, within the 120 changes a minute of every route; how many files it may send is the source's own
- * limit (SOURCE_FILES_PER_HOUR).
+ * SRC-1: a script asks about every file of a run, 20 at a time, and EAS-4: the page about every file of a folder, a few at a time and
+ * again after the line broke, so both may ask often, within the 120 changes a minute of every route; how many files a script may
+ * send is the source's own limit (SOURCE_FILES_PER_HOUR).
  */
 const FILE_UPLOADS: readonly RateLimitRule[] = [
   { key: 'user', limit: 240, windowSeconds: 3600 },
   { key: 'user', limit: 120, windowSeconds: 60 },
-  { ...UPLOADS, callers: 'session' },
 ]
+/** EAS-4: a pick is looked at before it is sent, and again after a change of it. */
+const CHECKS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 600 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
-const RETRIES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
+/** Each reads a whole file again, as an upload does: whoever has a hundred that could not be read tries them all. */
+const RETRIES: RateLimitRule[] = [{ key: 'user', limit: 120, windowSeconds: 60 }, { key: 'user', limit: 240, windowSeconds: 3600 }]
+const PASSWORDS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
 const DOWNLOADS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 3600 }
 const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 /** Each reads and converts a whole file. */
@@ -219,6 +226,9 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
   const extractor = () => (converter ??= deps.knowledgeExtractor ?? extractorFor(deps.config.knowledge))
   const places = conversionPlaces(() => deps.config.knowledge.ingestConcurrency)
   const long = longFilesOf(deps)
+  /** The most bytes that a file of a type may have in this organisation, as the storage takes it. */
+  const mostBytes = (orgId: string) => (contentType: string) =>
+    maxBytesOf(contentType, (type) => (isKnowledgeRecordingType(type) ? deps.config.knowledge.recordingMaxBytes : fileLimit({ config: deps.config.knowledge, long }, orgId, type)))
 
   // DRD-13: a locked file is converted here, by the instance that got its password
   const unlocker = createUnlocker({
@@ -246,9 +256,10 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
     checkFiling(ctx, orgId, body.folderId)
     const pushed = body.files.flatMap((f) => (f.source ? [{ ...f, source: f.source }] : []))
     if (pushed.length === 0) {
-      const out = await createUploads(tx, context(ctx), deps.objects, actor, projectId, body.files, body.folderId ?? null)
-      logAdded(ctx, projectId, out.files)
-      return { files: out.files.map((f) => ({ ...f, unchanged: false })), uploads: out.uploads }
+      if (body.files.some((f) => (f.folderPath?.length ?? 0) > 0)) checkFiling(ctx, orgId, '')
+      const out = await createUploads(tx, context(ctx), deps.objects, actor, projectId, body.files, { folderId: body.folderId ?? null, onlyChanged: body.onlyChanged === true })
+      logAdded(ctx, projectId, out.files.filter((f) => !f.unchanged))
+      return out
     }
     if (!deps.flags.isEnabled('specs.knowledge_sources', { orgId, userId: actor.userId })) {
       throw new ApiError('feature_disabled', 'Documents from a source are turned off for now.', { details: { flag: 'specs.knowledge_sources' } })
@@ -307,6 +318,25 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       },
     },
 
+    'specs.knowledge.org.checkFiles': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: orgFiles },
+      rateLimit: CHECKS,
+      audit: { none: 'it is a question: it changes nothing' },
+      async handle(ctx, { params, body }) {
+        checkFiling(ctx, params.orgId, body.folderId)
+        return checkFiles(orgScope(ctx).tx, context(ctx), mostBytes(params.orgId), null, body)
+      },
+    },
+
+    'specs.knowledge.org.added': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: orgFiles },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params: _params, query }) {
+        return listAdded(orgScope(ctx).tx, null, knowledgeActor(ctx).userId, query.since)
+      },
+    },
+
     'specs.knowledge.org.createNote': {
       authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: orgFiles, transaction: 'authz-only' },
       rateLimit: UPLOADS,
@@ -317,6 +347,27 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         const file = await createNote(deps.db, context(ctx), deps.objects, actor, { orgId: params.orgId, projectId: null, name: body.name, markdown: body.markdown, documents: documentsOn(params.orgId, actor.userId), now: clock, folderId: body.folderId ?? null, personalData: { person: ctx.principal.kind !== 'api_token', keep: body.keepPersonalData ?? null } })
         logAdded(ctx, null, [file])
         return { file }
+      },
+    },
+
+    'specs.knowledge.project.checkFiles': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: placeFiles },
+      rateLimit: CHECKS,
+      audit: { none: 'it is a question: it changes nothing' },
+      async handle(ctx, { params, body }) {
+        traceProject(ctx, params.projectId)
+        checkFiling(ctx, params.orgId, body.folderId)
+        return checkFiles(orgScope(ctx).tx, context(ctx), mostBytes(params.orgId), params.projectId, body)
+      },
+    },
+
+    'specs.knowledge.project.added': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: placeFiles },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        traceProject(ctx, params.projectId)
+        return listAdded(orgScope(ctx).tx, params.projectId, knowledgeActor(ctx).userId, query.since)
       },
     },
 
@@ -507,7 +558,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
     'specs.knowledge.unlock': {
       // Its own transaction: the conversion with the password starts right after the commit, in this process.
       authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile, transaction: 'authz-only' },
-      rateLimit: RETRIES,
+      rateLimit: PASSWORDS,
       audit: { none: 'writes specs.knowledge.password_entered (never the password) in the transaction of the change' },
       async handle(ctx, { params, body }) {
         const actor = knowledgeActor(ctx)

@@ -9,6 +9,7 @@
  * (migration 0012) that the member functions run at once (`set constraints … immediate`) so its refusal is a 409.
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { buildStarterDocument, type SpecStarter } from '@nexgile/spec-model/starter-documents'
 import { createWorkflowState, defaultFlowForType, type DesignLevel, type SpecFlow, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { SPEC_DOC_KINDS_BY_TYPE, type SpecDocKind, type SpecType } from '@nexgile/spec-model/types'
@@ -19,10 +20,11 @@ import type { SpecDocumentRow, SpecProjectKind, SpecProjectMemberRow, SpecProjec
 import { AGENT_WORKSPACE_REPOSITORIES, PROGRAMME_LIMITS, PROJECT_REPOSITORIES_MAX, DEFAULT_APPROVAL_POLICY, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, SPEC_PROJECT_KEY_PATTERN, type AgentReads } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
+import { memberMay } from '../authz/own-roles.ts'
 import { ApiError } from '../http/errors.ts'
 import { hasAccount } from '../modules/identity/has-account.ts'
 import type { MemberRemoved } from '../modules/orgs/hooks.ts'
-import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
+import { effectiveRole, ownsProject, ownsProjectRow, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
 import { stepRulesOf } from './approval-policy.ts'
 import { copyApprovalDefault } from './approval-templates.ts'
@@ -33,6 +35,7 @@ import { formerNames, lastWithKey, namesArray } from './former-names.ts'
 import { freeKeyForProject } from './org-knowledge-project.ts'
 import { copyOrgTemplates, projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { addBuiltinSkills } from './builtin-skills.ts'
+import { uuidArray } from './work-items/rules.ts'
 
 /** The limits of SPC-01 step 6 (SPECS_* environment variables; PLT-11 may lower them per plan). */
 export interface SpecsLimits {
@@ -326,9 +329,9 @@ async function refuseLastOwner(tx: OrgTx, projectId: string, userId: string): Pr
   const rows = await tx.named('specs.member.other_owners')<{ kept: boolean }>`
     select exists (
       select 1 from spec_project_members o join memberships om on om.org_id = o.org_id and om.user_id = o.user_id
-      where o.org_id = ${tx.orgId} and o.project_id = ${projectId} and o.role = 'owner' and o.user_id <> ${userId}
+      where o.org_id = ${tx.orgId} and o.project_id = ${projectId} and ${ownsProjectRow(tx, tx.fragment`o`)} and o.user_id <> ${userId}
         and ${hasAccount(tx, tx.fragment`o.user_id`)}
-        and (om.role <> 'viewer' or exists (select 1 from memberships m where m.org_id = o.org_id and m.user_id = ${userId} and m.role = 'viewer'))) as kept`
+        and (${memberMay(tx, 'specs.work', tx.fragment`om`)} or exists (select 1 from memberships m where m.org_id = o.org_id and m.user_id = ${userId} and not ${memberMay(tx, 'specs.work')}))) as kept`
   if (!rows[0]?.kept) throw lastOwner()
 }
 
@@ -347,9 +350,9 @@ async function checkOwnersNow(tx: OrgTx): Promise<void> {
  * also an admin's): refused as `AuthzRefusal` (403, audited as `authz.denied`).
  */
 async function requireOwnerForOwnerChange(tx: OrgTx, actor: SpecsActor, project: SpecProjectRow, from: SpecsRole | null, to: SpecsRole | null): Promise<void> {
-  if (from !== 'owner' && to !== 'owner') return
+  if (!ownsProject(from) && !ownsProject(to)) return
   const role = await effectiveRole(tx, actor, { id: project.id, orgId: project.orgId, visibility: project.visibility })
-  if (role !== 'owner') throw new AuthzRefusal('specs.members.manage', 'owner_role_needs_owner', 'forbidden', { target: { spec_project_id: project.id } })
+  if (!ownsProject(role)) throw new AuthzRefusal('specs.members.manage', 'owner_role_needs_owner', 'forbidden', { target: { spec_project_id: project.id } })
 }
 
 export interface PutMemberResult {
@@ -373,7 +376,7 @@ export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   }
   refuseOtherRole(was, from)
   // The last owner first: of two owners demoting each other at once, the second one gets 409 whatever its role is now.
-  if (from === 'owner') await refuseLastOwner(tx, projectId, userId)
+  if (ownsProject(from)) await refuseLastOwner(tx, projectId, userId)
   await requireOwnerForOwnerChange(tx, actor, project, from, role)
   const at = new Date(ctx.now())
   let member: SpecProjectMemberRow | undefined
@@ -392,7 +395,7 @@ export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
       update spec_project_members set role = ${role}, updated_at = ${at} where project_id = ${projectId} and user_id = ${userId}
       returning ${MEMBER_COLUMNS(tx)}`
     member = rows[0]
-    if (from === 'owner') await checkOwnersNow(tx)
+    if (ownsProject(from)) await checkOwnersNow(tx)
   }
   if (!member) throw new Error('specs: the member row was not written')
   await recordSpecsEvent(tx, ctx, {
@@ -415,10 +418,10 @@ export async function removeMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   const project = await requireProject(tx, projectId, { forUpdate: true })
   const from = await memberRole(tx, projectId, userId)
   if (!from) throw new ApiError('not_found')
-  if (from === 'owner') await refuseLastOwner(tx, projectId, userId)
+  if (ownsProject(from)) await refuseLastOwner(tx, projectId, userId)
   await requireOwnerForOwnerChange(tx, actor, project, from, null)
   await tx.named('specs.member.delete')`delete from spec_project_members where project_id = ${projectId} and user_id = ${userId}`
-  if (from === 'owner') await checkOwnersNow(tx)
+  if (ownsProject(from)) await checkOwnersNow(tx)
   const at = new Date(ctx.now())
   await recordSpecsEvent(tx, ctx, {
     projectId,
@@ -445,7 +448,7 @@ export async function removeOrgMember(tx: OrgTx, events: SpecsEventContext, e: P
     where p.org_id = ${tx.orgId} order by p.id for no key update of p`
   const gone = await tx.named('specs.member.left_org')<{ projectId: string; role: SpecsRole }>`
     delete from spec_project_members pm where pm.org_id = ${tx.orgId} and pm.user_id = ${e.userId}::uuid
-      and (pm.role <> 'owner' or exists (select 1 from spec_project_members o where o.project_id = pm.project_id and o.role = 'owner' and o.user_id <> pm.user_id))
+      and (not ${ownsProjectRow(tx)} or exists (select 1 from spec_project_members o where o.project_id = pm.project_id and ${ownsProjectRow(tx, tx.fragment`o`)} and o.user_id <> pm.user_id))
     returning pm.project_id::text as "projectId", pm.role`
   const { userId, ...meta } = e.actor
   for (const { projectId, role } of gone.sort((a, b) => a.projectId.localeCompare(b.projectId))) {
@@ -492,6 +495,24 @@ export interface CreateSpecInput {
    * `tasks.md`). The routes never set it: a spec made through the API starts with the starter documents.
    */
   markdown?: Partial<Record<SpecDocKind, string>>
+  /** BIG-2: the document that starts with what an agent wrote. The routes never set it. */
+  written?: WrittenText & { kind: SpecDocKind }
+}
+
+/** BIG-2: what an agent wrote for a new document. Whoever makes the document has read it and takes it over. */
+export interface WrittenText {
+  /** The document's whole text, from the one that it would start with. */
+  compose: (start: string, kind: SpecDocumentKind) => string
+  /** The chat that it was written in, which the first version of the document names. */
+  agentChatId: string
+}
+
+/** The first version of a document: the text it starts with, by who made it; and, when an agent wrote it, that too. */
+export async function insertFirstVersion(tx: OrgTx, v: { documentId: string; projectId: string; markdown: string; sha: string; userId: string | null; at: Date; written?: WrittenText | undefined }): Promise<void> {
+  const by = v.written ? { authors: v.userId ? [v.userId] : [], sources: ['agent'], chats: [v.written.agentChatId] } : { authors: [], sources: [], chats: [] }
+  await tx.named('specs.version.insert')`
+    insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, authors, sources, agent_chats, created_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${v.documentId}, ${v.projectId}, 'auto', ${v.markdown}, ${v.sha}, ${v.userId}, ${uuidArray(by.authors)}::uuid[], ${`{${by.sources.join(',')}}`}::text[], ${uuidArray(by.chats)}::uuid[], ${v.at})`
 }
 
 /** The flow `createSpec` (packages/shared/src/specs/storage.ts) gives: a bugfix spec always gets `bugfix`. */
@@ -611,13 +632,15 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     if (template !== undefined && renderedTemplateBytes(template, { title, description: input.description }) > ctx.limits.maxDocumentBytes) {
       throw limitReached(ctx, 'document_bytes', ctx.limits.maxDocumentBytes)
     }
-    const markdown =
+    const start =
       input.markdown?.[kind] ??
       buildStarterDocument(kind, title, input.description, input.type, workflow.designLevel, template, {
         ...(standard?.language ? { language: standard.language } : {}),
         ...((kind === 'requirements' || starter) && standard ? { standard } : {}),
         ...(starter ? { starter } : {}),
       })
+    const written = input.written?.kind === kind ? input.written : undefined
+    const markdown = written ? written.compose(start, kind) : start
     const size = utf8Bytes(markdown)
     if (size > ctx.limits.maxDocumentBytes) throw limitReached(ctx, 'document_bytes', ctx.limits.maxDocumentBytes)
     const sha = sha256Hex(markdown)
@@ -626,9 +649,7 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
       insert into spec_documents (id, org_id, project_id, spec_id, kind, title, markdown, markdown_sha256, size_bytes, created_at, updated_at)
       values (${documentId}, ${tx.orgId}, ${projectId}, ${id}, ${kind}, ${DOCUMENT_TITLES[kind]}, ${markdown}, ${sha}, ${size}, ${at}, ${at})
       returning ${DOCUMENT_COLUMNS(tx)}`
-    await tx.named('specs.version.insert')`
-      insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, created_at)
-      values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${documentId}, ${projectId}, 'auto', ${markdown}, ${sha}, ${actor.userId}, ${at})`
+    await insertFirstVersion(tx, { documentId, projectId, markdown, sha, userId: actor.userId, at, written })
     documents.push(rows[0] as SpecDocumentRow)
   }
   await recordSpecsEvent(tx, ctx, {
@@ -638,7 +659,7 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     objectId: id,
     specId: id,
     ...eventActor(actor),
-    data: { project_id: projectId, type: input.type, flow: workflow.flow, documents: documents.length, ...(starter ? { template: starter } : {}) },
+    data: { project_id: projectId, type: input.type, flow: workflow.flow, documents: documents.length, ...(starter ? { template: starter } : {}), ...(input.written ? { by_agent: true } : {}) },
     meta: actor.meta,
   })
   await touchProject(tx, projectId, at)
@@ -718,6 +739,8 @@ export async function restoreSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   const nowMs = ctx.now()
   if (!spec.deletedAt) throw new ApiError('conflict', 'The spec is not deleted.', { details: { reason: 'not_deleted' } })
   if (spec.deletedAt.getTime() <= nowMs - RETENTION_MS) throw new ApiError('not_found')
+  const [joined] = await tx.named('specs.spec.joined')`select 1 from feature_joins where org_id = ${tx.orgId} and spec_id = ${specId} and state = 'joined'`
+  if (joined) throw new ApiError('conflict', 'The spec was joined with its feature. Take that back instead.', { details: { reason: 'joined' } })
   const taken = await liveSlugs(tx, spec.projectId)
   if (taken.has(spec.slug)) throw new ApiError('conflict', 'A newer spec of the project has this name.', { details: { reason: 'slug_taken', slug: spec.slug } })
   const [counts] = (await tx.named('specs.spec.restore_counts')<{ specs: number; documents: number; own: number }>`

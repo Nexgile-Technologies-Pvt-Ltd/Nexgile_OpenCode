@@ -16,6 +16,7 @@ import { refuseOtherFields, saveReport } from '../agent-jobs/kinds/report.ts'
 import { invalid, type AgentJobKind } from '../agent-jobs/service.ts'
 import { authorizeSpecs } from '../authz.ts'
 import { projectRepositories } from '../design-docs/project-repositories.ts'
+import { givenModel } from '../recovery/step-models.ts'
 import { readRun } from '../recovery/store.ts'
 import { codeRepositories } from '../rule-evidence/check.ts'
 import { projectWritingStandard } from '../templates.ts'
@@ -66,6 +67,7 @@ export function verdictKind(step: VerdictStep, envOf: () => RuleVerdictsEnv): Ag
   return {
     kind,
     automatable: false,
+    modelOf: async (tx, job) => givenModel(tx, job.projectId, (await verdictJobOf(tx, job.id))?.model),
 
     async authorize(tx, actor, input, env) {
       refuseOtherFields(input, ['target', 'instruction', 'selection', 'specId', 'documentId', 'workItemIds', 'sources'])

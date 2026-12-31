@@ -6,7 +6,7 @@ import type { Socket } from 'node:net'
 import { ConnectionLost, postgresLimits, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { sqlState } from '@nexgile/db/src/errors.ts'
 import pg from 'pg'
-import { MAX_READ_MS, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
+import { MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session, type TablePath } from './driver.ts'
 import { ownCertificateFailure, SqlFailure } from './failure.ts'
 import { connectionLost, guarded, openedInTime, Rows, tooSlow } from './guard.ts'
 import type { DatabaseSecret } from './secret.ts'
@@ -130,11 +130,14 @@ const AS_TEXT = { getTypeParser: () => (text: string) => text } as unknown as pg
 type Settings = SettingsOf<'postgresql'>
 
 /** For Redshift too, which speaks the same protocol. */
-export async function connect(settings: Pick<Settings, 'host' | 'port' | 'database' | 'user' | 'tls' | 'ca'>, { password, certificate }: DatabaseSecret, signal: AbortSignal, program = 'nexgile-agent'): Promise<{ client: pg.Client; destroy: () => void }> {
+export async function connect(settings: Pick<Settings, 'host' | 'port' | 'database' | 'user' | 'tls' | 'ca'>, { password, certificate }: DatabaseSecret, signal: AbortSignal, { connect: line }: Pick<Around, 'connect'> = {}, program = 'nexgile-agent'): Promise<{ client: pg.Client; destroy: () => void }> {
   signal.throwIfAborted()
+  const { host, port = 5432 } = settings
+  const stream = line && opened(await line({ host, port }, AbortSignal.any([signal, AbortSignal.timeout(CONNECT_MS)])).catch((error: unknown) => { throw signal.aborted ? signal.reason : connectFailure(error) }))
   const client = new pg.Client({
-    host: settings.host,
-    port: settings.port ?? 5432,
+    host,
+    port,
+    ...(stream && { stream: () => stream }),
     database: settings.database,
     user: settings.user,
     password,
@@ -150,6 +153,15 @@ export async function connect(settings: Pick<Settings, 'host' | 'port' | 'databa
   readsWithCare(client)
   await openedInTime(signal, () => client.connect(), destroy, connectFailure)
   return { client, destroy }
+}
+
+/** A line that is open already, for a client that opens its own. */
+function opened(line: Socket): Socket {
+  line.connect = () => {
+    process.nextTick(() => line.emit('connect'))
+    return line
+  }
+  return line
 }
 
 /** What the client cannot read, it throws while the bytes come in, where nobody could catch it: any server could end the program so. */
@@ -170,9 +182,9 @@ function readsWithCare(client: pg.Client): void {
   }
 }
 
-export async function openPostgres(settings: Settings, secret: DatabaseSecret, signal: AbortSignal): Promise<Session> {
-  const { client, destroy } = await connect(settings, secret, signal)
-  return new PostgresSession(settings, client, destroy, (at) => connect(settings, secret, at))
+export async function openPostgres(settings: Settings, secret: DatabaseSecret, signal: AbortSignal, around?: Around): Promise<Session> {
+  const { client, destroy } = await connect(settings, secret, signal, around)
+  return new PostgresSession(settings, client, destroy, (at) => connect(settings, secret, at, around))
 }
 
 class PostgresSession implements Session {
@@ -229,17 +241,31 @@ class PostgresSession implements Session {
     })
   }
 
-  /** What this cursor would read. It is planned as it runs, and not a row is read for it. Refuses it when that is too much. */
+  estimate(question: Extract<Question, { kind: 'query' }>, _tables: readonly TablePath[], signal: AbortSignal): Promise<number> {
+    return this.guarded(signal, async () => {
+      await this.run('begin isolation level repeatable read read only')
+      await this.run("select set_config('statement_timeout', $1, true)", [String(MAX_READ_MS)])
+      const { text, values } = postgresText(question, 0)
+      return await this.plannedBytes(`declare nexgile_read no scroll cursor for ${text}\n`, values)
+    })
+  }
+
+  /** What this cursor would read. Refuses it when that is too much. */
   private async statedBytes(read: string, values: Array<string | null>, { mostBytes }: Allowed): Promise<number> {
+    const stated = await this.plannedBytes(read, values)
+    if (stated > mostBytes) throw tooManyBytes('PostgreSQL', stated, mostBytes)
+    return stated
+  }
+
+  /** It is planned as it runs, and not a row is read for it. */
+  private async plannedBytes(read: string, values: Array<string | null>): Promise<number> {
     const [answer] = await this.run(`explain (format json, verbose) ${read}`, values)
     const [{ Plan: plan }] = JSON.parse(answer![0]!) as [{ Plan: PostgresPlan }]
     const names = tablesIn(plan)
     const sizes = await this.run(SIZES, [listText(names.map(({ schema }) => schema)), listText(names.map(({ name }) => name))])
     const [, , , block, page] = sizes[0] ?? []
     const tables = new Map(sizes.map(([schema, name, bytes]) => [nameOf(schema!, name!), Number(bytes)]))
-    const stated = Math.round(postgresBytes(plan, { tables, blockBytes: Number(block ?? 8192), pageCost: Math.max(0.1, Number(page ?? 4)) }))
-    if (stated > mostBytes) throw tooManyBytes('PostgreSQL', stated, mostBytes)
-    return stated
+    return Math.round(postgresBytes(plan, { tables, blockBytes: Number(block ?? 8192), pageCost: Math.max(0.1, Number(page ?? 4)) }))
   }
 
   private async readSoFar(): Promise<Map<string, { looked: number; size: number }>> {
@@ -281,6 +307,10 @@ class PostgresSession implements Session {
         throw error
       }
     })
+  }
+
+  change(statement: string, signal: AbortSignal): Promise<void> {
+    return this.guarded(signal, async () => { await this.run(statement) })
   }
 
   catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs = MAX_READ_MS): Promise<Array<Record<string, unknown>>> {
@@ -393,6 +423,7 @@ function readSince(before: ReadonlyMap<string, { looked: number }>, after: Reado
 /** Nothing was asked yet: whatever went wrong, no read has reached the database. */
 export const UNKNOWN_WAY = 'The database asks for the password in a way that this program does not have.'
 function connectFailure(error: unknown): Error {
+  if (error instanceof SqlFailure) return error
   const { code, message } = said(error)
   const own = ownCertificateFailure(`${code} ${message}`)
   if (own) return own

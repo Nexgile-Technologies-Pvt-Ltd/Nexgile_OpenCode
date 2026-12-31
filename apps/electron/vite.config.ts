@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'path'
+import { desktopStrings } from './vite/desktop-strings'
 import { productionCsp } from './vite/production-csp'
 import { bundledModules } from './vite-plugins/bundled-modules'
 import { editionViteDefine, resolveBuildEdition } from '../../scripts/build/edition'
@@ -13,6 +14,8 @@ const bundled = bundledModules({ root: resolve(__dirname, '../..'), outFile: res
 
 export default defineConfig({
   plugins: [
+    // The words of the web's own pages are not in the desktop app
+    desktopStrings(),
     react({
       babel: {
         plugins: [

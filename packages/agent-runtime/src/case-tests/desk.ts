@@ -9,14 +9,15 @@
 import { randomUUID } from 'node:crypto'
 import { type AgentPackage, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import type { CaseFiles } from '../agent-step/input-files.ts'
-import { type ContentPolicy, type MeaningFinder, MeaningsAway } from '../content-checks/index.ts'
-import { type Clock, CONTENT_MEANINGS, type ContentChecks, type JsonObject, type Stops } from '../contracts/index.ts'
+import type { ContentPolicy, MeaningFinder } from '../content-checks/index.ts'
+import type { Clock, ContentChecks, JsonObject, Stops } from '../contracts/index.ts'
 import { type AreaActor, addCaseTest, agreeToCaseTest, type AreaTx, askForCaseTest, type CaseTestRow, type CaseTestWithBody, changeCaseTest, dropCaseTest, getCaseTest, getPersonInArea, getRelease, getRun, listCaseTests, listCaseTestsForStudio, listJudgedRuns, noteCaseTestLeaves, noteCaseTestSent, noteCaseTestWaits, returnCaseTest, rolesOf, type SeenCaseTest, sha256, type Store } from '../store/index.ts'
 import { readCaseKey, type RuntimeKeys, type StoredRunRecord } from '../record/index.ts'
 import { type AskedFor, type Body, closeBody, openBody } from './body.ts'
-import { buildCase, canBeTest, type NoTestOf, type NotInTest } from './build.ts'
-import { type Finder, NotLookedAt, strictFinder } from './finder.ts'
-import { type MadeUpCase, makeUp, replacerOf, type Right, testFile, withRight } from './made-up-case.ts'
+import { buildCase, canBeTest, type NoTestOf, type NoteOfTest } from './build.ts'
+import { type Finder, strictFinder } from './finder.ts'
+import { leftIn, lookedAtByRules, type Refused, scopeOf, titleOfCase, whenLookedAt } from './given-out.ts'
+import { type MadeUpCase, makeUp, notesOf, replacerOf, type Right, testFile, withRight } from './made-up-case.ts'
 import { mapTexts, partsOf } from './marks.ts'
 import { PackageTexts } from './package-texts.ts'
 import type { Known } from './replace.ts'
@@ -52,7 +53,7 @@ export interface OpenCaseTest {
   /** Null: the data of its case is deleted, or its package is not there any more. */
   open: {
     shown: ShownCase
-    notes: NotInTest[]
+    notes: NoteOfTest[]
     /** Judges of the package that did not find the work of this run good. */
     judges: Body['judges']
     /** With the made-up values in the words of the person. */
@@ -73,8 +74,7 @@ export type CaseTestProblem =
   | { problem: 'not_usable'; field: 'text' | 'result' | 'actions' | 'unasked' | 'judge' | 'why'; message: string }
   /** Something of a real person is still in it. */
   | { problem: 'still_there'; texts: string[] }
-  /** A rule of the area does not let it leave. `by`: the server or the topic that said it. */
-  | { problem: 'refused'; by: string | null; reason: string | null }
+  | Refused
   /** It is no test that a package can hold. */
   | { problem: 'no_test'; message: string }
 
@@ -122,7 +122,7 @@ export class CaseTestDesk {
       return file !== null && result !== null && result < goodFrom && Object.hasOwn(pkg.judges, file) ? [[file, title] as const] : []
     }))
     const id = randomUUID()
-    const body: Body = { made, notes: built.notes, judges: [...judges].map(([judge, title]) => ({ judge, title })), right: null, why: null, asks: [], file: null }
+    const body: Body = { made, notes: notesOf(built, made, pkg), judges: [...judges].map(([judge, title]) => ({ judge, title })), right: null, why: null, asks: [], file: null }
     const closed = await this.close(areaId, { id, runId }, body)
     const kept = closed && (await store.inArea(areaId, (tx) => addCaseTest(tx, { id, runId, body: closed, by, at: clock.now() }), 'case_tests.add'))
     if (!kept) return { problem: 'gone' }
@@ -173,7 +173,7 @@ export class CaseTestDesk {
     const find = await this.finderOf(areaId, row.releaseDigest)
     const typed = await whenLookedAt(async () => {
       const [made, said] = await withRight(pkg, body.made, right, find, signal)
-      return { made, said, left: await leftIn(pkg, made, said, find, signal) }
+      return { made, said, left: await leftIn(new PackageTexts(pkg), made, said, find, signal) }
     })
     if ('problem' in typed) return typed
     const { made, said, left } = typed
@@ -181,25 +181,9 @@ export class CaseTestDesk {
     const written = testFile(`case-${row.id.slice(0, 8)}`, titleOf(pkg, made, said), made, said)
     if (!written.ok) return { problem: 'no_test', message: written.problem }
     if (Buffer.byteLength(written.text) > PACKAGE_LIMITS.fileBytes) return { problem: 'no_test', message: `The test has more than ${PACKAGE_LIMITS.fileBytes.toLocaleString('en')} bytes, and no file of a package may have more.` }
-    const checked = await this.check(areaId, row, { file: written.text }, signal)
+    const checked = await lookedAtByRules(this.options, areaId, row, { file: written.text }, signal)
     if ('problem' in checked) return checked
     return this.write(areaId, row, { ...body, made, right: said, why: null, asks: checked.asks, file: written.text }, (tx, closed, at) => askForCaseTest(tx, seen, { body: closed, by, at }))
-  }
-
-  /** What the area lets leave to a system, its own words and the servers of the company count here too. That kinds of data stand in it is no matter: they are made up. */
-  private async check(areaId: string, { runId, id }: Pick<CaseTestRow, 'runId' | 'id'>, value: JsonObject, signal: AbortSignal): Promise<{ asks: AskedFor[] } | CaseTestProblem> {
-    const { store, content } = this.options
-    const run = await store.inArea(areaId, (tx) => getRun(tx, runId), 'case_tests.run')
-    if (!run) return { problem: 'gone' }
-    const { found, checks = [], harms = [], refusedBy } = await content.check({ areaId, caseId: run.caseId, place: 'to_system', value, about: { run: runId, workflow: run.workflow, tool: { kind: 'action', id: `case-test:${id}` } } }, signal)
-    if (refusedBy) return { problem: 'refused', by: refusedBy.name, reason: refusedBy.reason }
-    const no = checks.find(({ says }) => says === 'refuse')
-    if (no) return { problem: 'refused', by: no.check, reason: no.reason }
-    const own = found.find(({ kind, rule }) => kind === 'own' && rule !== 'note' && rule !== 'let_through')
-    if (own) return { problem: 'refused', by: own.by ?? null, reason: null }
-    const harm = harms.find(({ rule }) => rule === 'refuse')
-    if (harm) return { problem: 'refused', by: `harm:${harm.harm}`, reason: null }
-    return { asks: [...checks.flatMap(({ says, check, reason }) => (says === 'ask' ? [{ check, reason }] : [])), ...harms.flatMap(({ rule, harm: subject }) => (rule === 'ask' ? [{ check: `harm:${subject}`, reason: null }] : []))] }
   }
 
   /** Somebody looked and does not agree, and says why. It is a draft again. Whoever asked can take it back without a word. */
@@ -224,7 +208,7 @@ export class CaseTestDesk {
     if (row.state !== 'asked' || row.revision !== seen.revision || body.file === null) return { problem: 'changed' }
     if (row.askedBy === by) return { problem: 'own' }
     // the rules can have become stricter since somebody asked
-    const checked = await this.check(areaId, row, { file: body.file }, signal)
+    const checked = await lookedAtByRules(this.options, areaId, row, { file: body.file }, signal)
     if ('problem' in checked) return checked
     const { made: { data, state }, file } = body
     const meanwhile = new Error('Somebody else was faster')
@@ -360,12 +344,6 @@ export interface CaseForStudio {
   test: string
 }
 
-async function scopeOf(tx: AreaTx, runId: string) {
-  const run = await getRun(tx, runId)
-  const release = run && (await getRelease(tx, run.releaseId))
-  return release && { areaId: tx.area, runId, caseId: run.caseId, releaseDigest: release.digest }
-}
-
 /** Who took part in the case: their names can stand in what they and the systems wrote. */
 export async function peopleOf(tx: AreaTx, { runs }: SeenCase): Promise<{ people: Known[]; rolesOfStarter: string[] }> {
   const starter = runs[0].startedBy.kind === 'person' ? runs[0].startedBy.id : null
@@ -378,28 +356,6 @@ export async function peopleOf(tx: AreaTx, { runs }: SeenCase): Promise<{ people
   return { people, rolesOfStarter: starter === null ? [] : (await rolesOf(tx, starter)).map(({ role }) => role) }
 }
 
-/** Where something could not be looked through, nothing of the case is given out. */
-async function whenLookedAt<T extends object>(look: () => Promise<T>): Promise<T | { problem: 'not_looked_at' }> {
-  try {
-    return await look()
-  } catch (error) {
-    if (error instanceof NotLookedAt || error instanceof MeaningsAway) return { problem: 'not_looked_at' }
-    throw error
-  }
-}
-
-/**
- * What has the form of personal data and is not made up: the last look before it leaves. The made-up values are taken out before, so whatever is found
- * was there in the case. Names have no form, and were looked for where they stood.
- */
-async function leftIn(pkg: AgentPackage, { data }: MadeUpCase, right: Right, find: Finder, signal: AbortSignal): Promise<string[]> {
-  const texts = new PackageTexts(pkg)
-  const open = mapTexts({ data, right: right.text, actions: right.actions.map(({ with: given = {} }) => given) }, (text) => partsOf(text).map((part) => (typeof part === 'string' ? part : ' … ')).join(''))
-  const { values } = await find(open, signal)
-  const byForm = [...values.values()].filter(({ kind, real }) => !(CONTENT_MEANINGS as readonly string[]).includes(kind) && kind !== 'birth_date' && !texts.has(real))
-  return [...new Set(byForm.map(({ real }) => real))]
-}
-
 const plainRight = (right: Right, { state: { pieces } }: MadeUpCase): Right => {
   const plain = <T extends JsonObject | string>(value: T): T => mapTexts(value, (text) => partsOf(text).map((part) => (typeof part === 'string' ? part : pieces[part]!.made)).join('')) as T
   return { ...right, text: plain(right.text), actions: right.actions.map((one) => ({ ...one, ...(one.with && { with: plain(one.with) }) })) }
@@ -408,7 +364,7 @@ const plainRight = (right: Right, { state: { pieces } }: MadeUpCase): Right => {
 const titleOf = (pkg: AgentPackage, { shape, state: { pieces } }: MadeUpCase, { isAsItWas, text }: Right): string => {
   const plain = partsOf(text).map((part) => (typeof part === 'string' ? part : pieces[part]!.made)).join('').replace(/\s+/g, ' ').trim()
   const [sentence = ''] = /^.*?[.!?](?=\s|$)/.exec(plain) ?? [plain]
-  return isAsItWas || sentence === '' ? `From a real case: ${pkg.workflows[shape.workflow]!.title}` : sentence.length <= 120 ? sentence.replace(/\.$/, '') : `${sentence.slice(0, 119).replace(/\s+\S*$/, '')}…`
+  return isAsItWas || sentence === '' ? titleOfCase(pkg, shape.workflow) : sentence.length <= 120 ? sentence.replace(/\.$/, '') : `${sentence.slice(0, 119).replace(/\s+\S*$/, '')}…`
 }
 
 /** Whether what a person says can be said of this case. */

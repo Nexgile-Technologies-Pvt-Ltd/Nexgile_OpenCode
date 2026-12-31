@@ -24,7 +24,7 @@ export interface ChangeWords {
 
 const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', documents: 'document', examples: 'example', links: 'link', manifest: 'manifest', models: 'model', numbers: 'number', objects: 'object', policies: 'policy', python: 'script', javascript: 'script', reads: 'read', rules: 'rule', skillFiles: 'skill_file', skills: 'skill', tables: 'table_file', templates: 'template', tests: 'test', workflows: 'workflow' }
 /** A thing inside a file, by the key under which its name stands. The rest are fields of something. */
-const INSIDE_THINGS: Readonly<Record<string, string>> = { step: 'step', trigger: 'trigger', branch: 'branch', class: 'class', row: 'row', form_field: 'form_field', connection: 'connection', model: 'model', statement: 'policy.statement' }
+const INSIDE_THINGS: Readonly<Record<string, string>> = { step: 'step', trigger: 'trigger', branch: 'branch', class: 'class', row: 'row', variant: 'variant', form_field: 'form_field', connection: 'connection', model: 'model', statement: 'policy.statement' }
 
 /** While a Runtime is replaced, a newer one can answer an older page: then the key itself stands there. */
 const nameOf = ({ t }: Texts, key: string): string => {
@@ -99,9 +99,9 @@ function standing(texts: Texts, value: Record<string, unknown>): string {
 
 /** Why the Runtime said no to something with a release, in words of the Console: `reason` of the answer (docs/agents/releases.md). */
 const REFUSALS = new Set([
-  'another_is_active', 'bad_signature', 'breaks_others', 'code_not_allowed', 'digest_differs', 'format_too_new', 'in_use', 'key_expired', 'key_revoked', 'missing_bases', 'missing_connections', 'missing_features', 'missing_labels', 'missing_models', 'missing_packages', 'not_a_release', 'package_invalid', 'packages_later', 'release_revoked', 'release_unusable', 'taken_back', 'test_report_missing',
+  'another_is_active', 'bad_signature', 'breaks_others', 'code_not_allowed', 'digest_differs', 'format_too_new', 'in_use', 'key_expired', 'key_revoked', 'missing_bases', 'missing_connections', 'missing_features', 'missing_labels', 'missing_models', 'missing_packages', 'missing_tools', 'not_a_release', 'package_invalid', 'packages_later', 'release_revoked', 'release_unusable', 'taken_back', 'test_report_missing',
   'tests_not_passed', 'unknown_key', 'used_by_others', 'version_taken',
 ])
 /** These only ask. The person ticks that they know it, and the same once more is done (`isConfirmed`). */
-export const ASKS_ONCE_MORE: ReadonlySet<string | null> = new Set(['packages_later', 'used_by_others'])
+export const ASKS_ONCE_MORE: ReadonlySet<string | null> = new Set(['missing_tools', 'packages_later', 'used_by_others'])
 export const refusalText = ({ t }: Texts, reason: string | null): string | null => (reason !== null && REFUSALS.has(reason) ? t(`agents.release.refused.${reason}` as TextKey) : null)

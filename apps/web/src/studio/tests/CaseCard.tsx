@@ -2,7 +2,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
-import type { StudioTestCase, StudioTested } from '@nexgile/platform-client'
+import type { StudioSetTests, StudioTestCase } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
@@ -14,6 +14,7 @@ import { decidedBy } from '../row-words'
 import { dayWords } from '../words'
 import { FIELD, LABEL, Refused, SUMMARY, ValueField, Values } from './parts'
 import { testsProblem } from './problems'
+import { LastTests } from './WithRelease'
 import { asTyped, decisionWords, fromPlaces, placesIn, typedValue, type Field, type Fields } from './values'
 
 interface CaseCardProps {
@@ -22,7 +23,7 @@ interface CaseCardProps {
   one: StudioTestCase
   number: number
   fields: { input: readonly Field[]; decision: readonly Field[] }
-  kind: StudioTested['kind']
+  kind: StudioSetTests['kind']
   mayDecide: boolean
   onChanged(one: StudioTestCase, words: string): void
   /** Somebody else was faster: the page shows what is true now. */
@@ -83,6 +84,7 @@ export function CaseCard({ client, params, one, number, fields, kind, mayDecide,
           {now?.result && <span className={now.result === 'passed' ? '' : 'text-destructive'} data-case-result={now.result}>{t(`studio.tests.case.result.${now.result}`)}</span>}
         </p>
       )}
+      {one.lastTests && <LastTests tests={one.lastTests} />}
       {one.decidedAt && (
         <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-case-decided={one.whoWasRight ?? 'nobody'}>
           {t(`studio.tests.case.decided.${one.whoWasRight ?? 'nobody'}`, { name: one.decidedBy?.name ?? t('studio.tests.somebody'), time: formatDateTime(one.decidedAt) })}{one.note && ` ${t('studio.tests.case.note', { note: one.note })}`}

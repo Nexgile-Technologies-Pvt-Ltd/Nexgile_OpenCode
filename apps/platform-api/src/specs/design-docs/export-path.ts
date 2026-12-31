@@ -129,4 +129,16 @@ export async function exportPathTaken(tx: OrgTx, projectId: string, roots: Desig
   return rows.length > 0
 }
 
+/** BIG-1: every path that a document of the project is written to, in lower case: for many new documents at once, in a project whose repository is that of `roots` or none. */
+export async function exportPathsTaken(tx: OrgTx, projectId: string, roots: DesignRoots): Promise<Set<string>> {
+  const rows = await wholeProject(
+    tx,
+    () => tx.named('specs.design_docs.export_paths_taken')<{ path: string }>`
+      select lower(case when d.kind = 'system_design' then coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md') else ${roots.steeringRoot} || '/' || d.name || '.md' end) as path
+      from spec_documents d left join spec_project_repositories r on r.org_id = d.org_id and r.id = d.repository_id
+      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind in ('system_design', 'product', 'steering')`,
+  )
+  return new Set(rows.map((r) => r.path))
+}
+
 export const exportPathTakenError = (path: string) => new ApiError('export_path_taken', undefined, { details: { path: path.slice(0, REPO_SYNC_LIMITS.pathChars) } })

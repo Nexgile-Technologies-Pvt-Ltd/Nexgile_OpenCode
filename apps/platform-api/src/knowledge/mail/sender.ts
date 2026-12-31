@@ -47,6 +47,8 @@ export interface HeaderField {
 /** The fields before the first empty line, in their order, each on one line. */
 export function headerFields(raw: Uint8Array): HeaderField[] {
   const text = new TextDecoder('latin1').decode(raw.subarray(0, HEADER_MAX_BYTES))
+  // an empty first line ends the header before it began
+  if (/^\r?\n/.test(text)) return []
   const end = /\r?\n\r?\n/.exec(text)
   if (!end && raw.byteLength > HEADER_MAX_BYTES) return []
   const out: HeaderField[] = []
@@ -114,7 +116,8 @@ export function resultsOf(value: string): { by: string; checks: CheckResult[] } 
     const [, method, result, more] = /^([a-z0-9-]+)(?:\s*\/\s*\d+)?\s*=\s*([a-z]+)(.*)$/is.exec(part) ?? []
     if (!method || !result) continue
     const properties = new Map<string, string>()
-    for (const [, name, quoted, plain] of (more ?? '').matchAll(/([a-z0-9-]+\.[a-z0-9._-]+)\s*=\s*(?:"([^"]*)"|([^\s;]+))/gi)) properties.set(name!.toLowerCase(), (quoted ?? plain ?? '').toLowerCase())
+    // a value may be quoted in part: `"ada@acme.test"@evil.test` is an address of evil.test, whatever its name says
+    for (const [, name, value] of (more ?? '').matchAll(/([a-z0-9-]+\.[a-z0-9._-]+)\s*=\s*((?:"(?:\\.|[^"\\])*"|[^\s;"])+)/gi)) properties.set(name!.toLowerCase(), value!.replace(/"((?:\\.|[^"\\])*)"/g, '$1').toLowerCase())
     checks.push({ method: method.toLowerCase(), result: result.toLowerCase(), properties })
   }
   return { by: first.split(/\s/)[0]!.toLowerCase(), checks }

@@ -15,8 +15,8 @@
  */
 import { createHash } from 'node:crypto'
 import { answerJson } from '../../packages/spec-model/src/answer-json.ts'
+import { CASES_FOR_ONE_CRITERION, CASE_STATES_SAY, caseLines, onOneSentence, partWith, wordsIn, type AskedCase } from '../../packages/spec-model/src/depth-shown.ts'
 import { ruleKey, ruleSimilarity } from '../../packages/spec-model/src/feature-rules.ts'
-import { quoteIndex } from '../../packages/spec-model/src/quote-find.ts'
 import { caseApplies, isProductCase, REQUIREMENT_CASES } from '../../packages/spec-model/src/requirement-cases.ts'
 import { escapeUntrustedData, untrustedAttr } from '../../packages/spec-model/src/untrusted.ts'
 import { inOrder, nameKey, openQuestionsOf, type ReadPage } from './count.ts'
@@ -48,8 +48,6 @@ const SENTENCES_AT_ONCE = 8
 const AT_ONCE = 8
 /** Signs of pages or material that one question holds; of more, the parts that share most words with the question are taken. */
 export const READ_MAX_CHARS = 600_000
-/** One criterion answers at most so many of the 13 cases: a sentence that claims more says nothing about any. */
-export const CASES_FOR_ONE_CRITERION = 4
 /** So many times the judge reads the same, in another order where there is one: what most of the readings say holds. */
 export const VOTES = 3
 /** After so many questions in a row without an answer, the judge is not asked again. */
@@ -84,12 +82,6 @@ function rowsOf(answer: string | null, key: string): Array<Record<string, unknow
 }
 
 const string = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
-
-/** The words of a judgement as the text has them, or null when they do not stand there. */
-export function wordsIn(text: string, words: string): string | null {
-  const found = quoteIndex([{ headingPath: [], text }]).find(words.replace(/^["„“«\s]+|["”“»\s]+$/g, ''))
-  return typeof found === 'string' ? null : found.exact
-}
 
 // ── asking ─────────────────────────────────────────────────────────────────
 
@@ -175,10 +167,6 @@ export function fitting(parts: readonly Part[], about: string, maxChars = READ_M
   return parts.filter((_, i) => out.has(i))
 }
 
-/** The part that holds the words: the one that the judge names, else any other. */
-const partWith = <P extends { id: string; text: string }>(parts: readonly P[], id: string, words: string): P | undefined =>
-  words ? [...parts.filter((p) => p.id === id), ...parts].find((p) => wordsIn(p.text, words) !== null) : undefined
-
 const shown = (parts: readonly Part[], name: string) => parts.map((p) => tag(name, { id: p.id, ...(p.kind ? { kind: p.kind } : {}), name: p.name }, p.text)).join('\n')
 
 // ── the 13 cases ───────────────────────────────────────────────────────────
@@ -196,36 +184,16 @@ export interface CaseJudgement {
   why: string
 }
 
-/** A case as the judge is asked about it. */
-export interface AskedCase {
-  id: string
-  name: string
-  question: string
-  notNeeded: string
-}
-
 /** The list of the project, or the 13 of the product. */
 export const casesAskedOf = (run: Pick<RunExport, 'cases'>): readonly AskedCase[] => run.cases ?? REQUIREMENT_CASES.map(({ id, texts: { en } }) => ({ id, name: en.name, question: en.question, notNeeded: en.notNeeded }))
 
-/** What has to stand there before a case counts as answered: where a judge would be too kind. */
-const ANSWERED_BY: Readonly<Record<string, string>> = {
-  normal_way: 'one criterion that says what happens when it goes well is enough.',
-  other_ways: 'another allowed way through or a second outcome, not an error.',
-  limits: 'a criterion for the value at or below the limit AND one for what happens above it. A limit that is only named does not answer the case.',
-  no_right: 'who may not do it, and what that person then sees or gets.',
-  taken_back: 'an undo, a cancelling or a later correction.',
-  recorded_told: 'what is kept about it, or who gets a message.',
-}
-
+// what counts as an answer is what the check of a page takes too (DPH-5): `depth-shown.ts` says it for both
 const casesAsk = (cases: readonly AskedCase[]): string => `Below are ${cases.length} cases. Say for each one what the specification says about it for THE REQUIREMENT that is named at the end.
 
-${cases.map((c) => `- ${c.id}: ${c.name}. ${c.question}${ANSWERED_BY[c.id] ? ` Answered by: ${ANSWERED_BY[c.id]}` : ''}${c.notNeeded ? ` Not needed: ${c.notNeeded}` : ''}`).join('\n')}
+${caseLines(cases)}
 
 The states:
-- "answered": a criterion says what happens in this case. Any criterion of this page counts, if it also holds for this requirement. The criterion must say the behaviour of this very case. It is not enough that it names the same thing, or that somebody could conclude it.
-- "open": an open question or a mark [open: ...] asks what shall happen in this case.
-- "not_needed": the case cannot come up for this requirement, whatever it is built like. Say why in "why". Use this only when you are sure; that nobody wrote about it is no reason.
-- "missing": it can come up, and nothing says what happens.
+${Object.entries(CASE_STATES_SAY).map(([state, says]) => `- "${state}": ${says}`).join('\n')}
 
 Answer: {"cases":[{"case":"${cases[0]?.id ?? ''}","state":"answered","where":"2.1","words":"...","why":""}, ... all ${cases.length} ...]}
 "where" is the number in front of the criterion, or the id of the question. "words" are copied from it. For "missing" and "not_needed" both are empty.`
@@ -234,18 +202,24 @@ interface Readable {
   requirement: ReadRequirement
   /** What the judge sees in front of each criterion */
   labels: string[]
+  /** Rules beside whole requirements: their words may answer a case of those, and nobody asks the cases of them */
+  isBeside: boolean
 }
 
-/** The requirements of a page as the judge reads them. Rules of one line are read together, as one requirement: each alone says one thing. */
+/**
+ * The requirements of a page as the judge reads them. Rules of one line are read together: each alone says one thing. On a page that has
+ * nothing else they are its one requirement. Beside whole requirements they are what holds for all of these ("There are 5,000 suppliers"),
+ * as the check of a page reads them too (`rest` of `DepthPage`): such a list has no normal way and no double press of its own.
+ */
 function readable(requirements: readonly ReadRequirement[]): Readable[] {
   const long = requirements.filter((r) => !r.oneLine)
   const short = requirements.filter((r) => r.oneLine)
   const all: ReadRequirement[] = [...long]
   if (short.length > 0) all.push({ id: null, title: 'Rules', line: short[0]!.line, story: null, criteria: short.flatMap((r) => r.criteria), oneLine: false })
-  return all.map((requirement, r) => ({ requirement, labels: requirement.criteria.map((_, c) => `${r + 1}.${c + 1}`) }))
+  return all.map((requirement, r) => ({ requirement, labels: requirement.criteria.map((_, c) => `${r + 1}.${c + 1}`), isBeside: long.length > 0 && r === long.length }))
 }
 
-const requirementText = ({ requirement, labels }: Readable, n: number) =>
+const requirementText = ({ requirement, labels }: Pick<Readable, 'requirement' | 'labels'>, n: number) =>
   [`Requirement ${n}: ${requirement.title}`, ...(requirement.story ? [`Story: ${requirement.story}`] : []), ...requirement.criteria.map((c, i) => `${labels[i]} ${c.text}`)].join('\n')
 
 export interface RequirementCases {
@@ -289,11 +263,7 @@ export function casesOfPage(asking: Asking, { page, requirements }: ReadPage, qu
       }
     }
     /** One sentence that is said to answer half of the list answers none of it. */
-    const tooMany = () => {
-      const by = new Map<string, string[]>()
-      for (const j of found.values()) if (j.state === 'answered') by.set(j.where, [...(by.get(j.where) ?? []), j.case])
-      return new Set([...by.values()].filter((ids) => ids.length > CASES_FOR_ONE_CRITERION).flat())
-    }
+    const tooMany = () => onOneSentence([...found.values()].flatMap((j) => (j.state === 'answered' ? [{ id: j.case, where: j.where }] : [])))
     await ask(null)
     const over = tooMany()
     const again = order.map((c) => c.id).filter((id) => (found.get(id)?.state ?? null) === null || over.has(id))
@@ -302,10 +272,10 @@ export function casesOfPage(asking: Asking, { page, requirements }: ReadPage, qu
     return found
   }
 
-  return read.map((r, n) => async () => {
+  return read.flatMap((r, n) => (r.isBeside ? [] : [async () => {
     const votes = await Promise.all(Array.from({ length: VOTES }, (_, v) => vote(n, turned(list, Math.floor((v * list.length) / VOTES)))))
     return { page, requirement: r.requirement, cases: list.map((c) => agreed(votes.map((v) => v.get(c.id)), c.id, asking.stopped)) }
-  })
+  }]))
 }
 
 const turned = <T>(list: readonly T[], by: number): T[] => [...list.slice(by), ...list.slice(0, by)]
@@ -355,6 +325,35 @@ export function counted(j: CaseJudgement, requirement: ReadRequirement, sheet: R
   if (j.state === null) return applies ? null : 'not_needed'
   if (j.state === 'answered' || j.state === 'open') return 'covered'
   return applies ? 'missing' : 'not_needed'
+}
+
+// ── cases that the writer left out with a reason ───────────────────────────
+
+/** Whether each reason holds, by its case; null: not judged. */
+export type ReasonJudgements = ReadonlyMap<string, { holds: boolean | null; why: string }>
+
+const REASONS_ASK = `The writer of a specification says that a requirement needs no criterion for some cases, and gives a reason for each. Say for each one whether the reason holds.
+
+- "holds": true when the case cannot come up for this requirement, whatever it is built like, and the reason says why.
+- "holds": false when the case can come up. It does not hold either when the reason only says that nobody wrote about the case, that it is rare or not important, or when it says what the system does then: that belongs into a criterion.
+
+Answer: {"reasons":[{"case":"...","holds":true,"why":"..."}, ...one for each case...]}`
+
+/**
+ * Whether what the writer gives as the reason for leaving a case out holds (DPH-5). It is asked only about cases that count as missing: the list
+ * of cases stays as long as the sheet or the rule of the product makes it, and this is counted as a number of its own.
+ */
+export async function judgeReasons(asking: Asking, { page, requirement }: Pick<RequirementCases, 'page' | 'requirement'>, given: ReadonlyArray<{ case: string; why: string }>, list: readonly AskedCase[]): Promise<ReasonJudgements> {
+  const asked = given.flatMap((g) => list.filter((c) => c.id === g.case).map((of) => ({ of, why: judged(g.why) }))).filter((g) => g.why)
+  if (asked.length === 0) return new Map()
+  const text = requirementText({ requirement, labels: requirement.criteria.map((_, i) => `1.${i + 1}`) }, 1)
+  const question: Question = {
+    system: SYSTEM,
+    text: `${REASONS_ASK}\n\nThe cases:\n${caseLines(asked.map((a) => a.of))}\n\n${tag('page', { name: page.name }, text)}`,
+    ask: tag('reasons', {}, asked.map((a) => `${a.of.id}: ${a.why}`).join('\n')),
+  }
+  const votes = await Promise.all(Array.from({ length: VOTES }, async () => new Map(rowsOf(await asking.ask(question), 'reasons').flatMap((r) => (typeof r.holds === 'boolean' ? [[string(r.case), { holds: r.holds, why: string(r.why) }] as const] : [])))))
+  return new Map(asked.map(({ of }) => [of.id, mostOf(votes.map((v) => v.get(of.id)), (v) => String(v.holds)) ?? { holds: null, why: `not judged: ${asking.stopped ?? NO_ANSWER}` }]))
 }
 
 // ── planted mistakes ───────────────────────────────────────────────────────

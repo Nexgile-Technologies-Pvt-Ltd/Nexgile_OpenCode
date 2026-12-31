@@ -67,6 +67,30 @@ test('the example is one that decides about a person', () => {
   expect(refund.decides_about?.review.by).toBe('role:finance-head')
 })
 
+describe('a rule whose table has variants (STP-2)', () => {
+  const rule = pkg.rules['refund-allowed']!
+  const [first] = rule.table!.rows.map(({ id }) => id) as [string]
+  const austria = { id: 'austria', title: 'Austria <b>', values: ['AT'], cells: { [first]: { note: 'Austria looks twice.' } }, rows: [{ id: 'own', when: {}, then: { allowed: false }, note: 'A row of Austria.' }], state: 'approved' as const }
+  const noted: AgentPackage = { ...pkg, rules: { ...pkg.rules, 'refund-allowed': { ...rule, table: { ...rule.table!, rows: rule.table!.rows.map((row, at) => ({ ...row, note: `Note ${at + 1}.` })), variants: { by: 'currency', when_none: 'basis', of: [austria] } } } } }
+  const recordWith = (more: object, of = noted) => recordOf([started, ...readBy({}), { ...ruled(false, first, 'No.')[0]!, v: 3, rows: null, gives: null, ...more } as RunEvent, end('refused', 'refused', 'No.')], of)
+  const reasonOf = (more: object, of?: AgentPackage) => recordWith(more, of).reasons.flatMap((reason) => (reason.kind === 'rule' ? [[reason.variant, reason.note]] : []))
+
+  test('the variant is named, and the note is the one of its own row', () => {
+    expect(reasonOf({ variant: 'austria' })).toEqual([['Austria <b>', 'Austria looks twice.']])
+    expect(reasonOf({ variant: 'austria', row: 'own' })).toEqual([['Austria <b>', 'A row of Austria.']])
+    expect(reasonOf({ variant: null })).toEqual([[undefined, 'Note 1.']])
+    // a later release can be without it: the record keeps its id
+    expect(reasonOf({ variant: 'south-tyrol' })).toEqual([['South tyrol', 'Note 1.']])
+  })
+
+  test('the page says it in both languages, and a title cannot change the page', () => {
+    expect(wordsOf(recordWith({ variant: 'austria' }))).toContain('It has its own values for “Austria <b>”, and they hold for your case.')
+    expect(wordsOf(recordWith({ variant: 'austria' }), { language: 'de' })).toContain('Für „Austria <b>“ hat sie eigene Werte, und die gelten für Ihren Fall.')
+    expect(decisionPage(recordWith({ variant: 'austria' }), { language: 'en', names: {}, reviewers: [] })).not.toContain('Austria <b>')
+    expect(wordsOf(recordWith({ variant: null }))).not.toContain('It has its own values')
+  })
+})
+
 describe('a person who was refused by a rule', () => {
   const record = recordOf(REFUSED)
   test('gets what was decided, the rule, who can look at it again and how to ask for that', () => {

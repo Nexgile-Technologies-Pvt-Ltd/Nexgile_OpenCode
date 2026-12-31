@@ -36,6 +36,10 @@ test('the page on which it is repaired is one of the Console', () => {
   // whatever is wrong with a connection, its own page is the place, also when only its new secret does not work
   for (const code of ['connection.refused', 'connection.secret_ends', 'connection.certificate_ends', 'connection.account', 'connection.day_used_up', 'worker.missing']) expect(page(code, { connection: 'crm' })).toEqual(['connections', 'all', 'crm'])
   expect(page('secret.new_refused', { secret: 'crm' })).toEqual(['connections', 'all', 'crm'])
+  // what a rule for texts found stands in the runs, and where only texts of other programs were not let in there is no run
+  expect(pageOf({ code: 'content.rule', about: { what: 'own', rule: 'Discounts & more' } })).toEqual({ parts: ['runs'], query: 'rule=own%2FDiscounts+%26+more', text: 'problems.to.runs' })
+  // one with a name of its own has a page of its own
+  expect(page('secret.renew_soon', { named: 'shop-key', days: '7' })).toEqual(['secrets', 'shop-key'])
   expect([pageOf({ code: 'connection.refused', about: { connection: 'crm' } })?.feature, pageOf({ code: 'tools.changed', about: { connection: 'crm' } })?.feature]).toEqual(['connections', undefined])
   expect([page('alert.not_sent', { alert: 'runs-fail' }), pageOf({ code: 'alert.not_sent', about: {} })?.feature]).toEqual([['alerts'], 'alerts'])
   expect([page('outside.not_asked', { why: 'domain', domain: 'weber.test' }), page('outside.not_asked', { why: 'account' }), page('outside.closed')]).toEqual([['outside'], null, null])

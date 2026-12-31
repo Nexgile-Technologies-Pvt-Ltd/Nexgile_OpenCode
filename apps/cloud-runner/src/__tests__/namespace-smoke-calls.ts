@@ -56,6 +56,8 @@ const none = () => []
 
 /** The smoke calls of each namespace (keys are `RPC_CHANNELS` namespace keys), run in order. */
 export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
+  screen: [{ channel: 'screen:state', args: none }],
+  containers: [{ channel: 'containers:state', args: none }],
   server: [{ channel: 'server:getStatus', args: none }],
   sessions: [
     { channel: 'sessions:get', args: none },
@@ -352,6 +354,8 @@ export const NO_WRITE_SMOKE: Readonly<Record<string, string>> = {
   catalog: 'Its writes install from, or add, an MCP registry on the internet.',
   marketplaces: 'Its writes add or refresh a plugin marketplace from a git host; none is set up on a new runner.',
   trust: 'Its writes take only a connected repository\'s checkout, cloned from a git host; trust-threads.test.ts trusts and untrusts one.',
+  screen: 'Its writes start or use the screen, whose programs only the image has, behind cloud.desktop_screen, which is off here; the tests in src/screen drive it.',
+  containers: 'Its writes start, end or change Docker, whose programs only the image has and which this runner does not have here; the tests in src/containers drive it.',
   chatgpt: 'Its writes sign in with OpenAI, and the sign-in is not offered in the cloud until the terms review allows it; provider-channels.test.ts and providers-run.test.ts check the refusal.',
   copilot: 'Its writes sign in with GitHub, and the sign-in is not offered in the cloud until the terms review allows it; provider-channels.test.ts and providers-run.test.ts check the refusal.',
 }

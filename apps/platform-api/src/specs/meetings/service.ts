@@ -6,9 +6,11 @@
  * - Each point says what the person may do with it: a page that they cannot open is not named, and one they may not suggest in goes as a
  *   question to somebody else (take.ts).
  * - Where the project keeps no names, nobody is named: neither who said it nor who has to do it.
+ * - SOU-4, in full depth: below each decision the criteria that it needs besides, and the questions that nobody answered (needs.ts).
  */
 import type { OrgTx } from '@nexgile/db'
 import { isFinalAgentJobStatus, MEETING_LIMITS, type MeetingPoint, type MeetingPoints, type MeetingReading, type UpdateMeetingPointBody } from '@nexgile/platform-client'
+import { MEETING_CASES } from '@nexgile/spec-model/meeting-cases'
 import { isDecision, meetingParts } from '@nexgile/spec-model/meeting-points'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
@@ -23,9 +25,11 @@ import { uuidArray } from '../work-items/rules.ts'
 import { listPhases } from '../work-items/views.ts'
 import type { MeetingsEnv } from './env.ts'
 import { meetingPassages, saidNow } from './passages.ts'
-import { pagesByIds, type Page } from './places.ts'
+import { casesOf, isDeep, problemOfCriterion, questionShown } from './needs.ts'
+import { outsideHeading } from './edits.ts'
+import { pagesByIds, withTexts, type Page } from './places.ts'
 import { startReading } from './reading.ts'
-import { holdPoint, jobOf, pointsOf, readingOf, updatePoint, wordsHash, type FoundPlace, type PointRow, type ReadingJob, type ReadingRow } from './store.ts'
+import { casesJobsOf, criteriaOf, holdPoint, jobOf, pointsOf, questionsOf, readingOf, updatePoint, wordsHash, type FoundPlace, type PointRow, type ReadingJob, type ReadingRow } from './store.ts'
 
 /** Who asks, about which file of which project. */
 export interface Asked {
@@ -102,6 +106,7 @@ function problemOf(reading: ReadingRow, job: ReadingJob | null): MeetingReading[
   return { code: job && job.status !== 'succeeded' ? (job.errorCode ?? 'turn_failed') : 'turn_failed', reason: null }
 }
 
+const askedOf = (p: PointRow): MeetingPoint['asked'] => (p.state === 'asked' ? { who: { id: p.askedUserId, name: p.askedName }, by: { id: p.askedBy, name: p.askedByName } } : null)
 const person = (id: string | null, name: string | null) => (id === null && name === null ? null : { id, name })
 const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('')
 
@@ -132,45 +137,65 @@ async function resultsOf(tx: OrgTx, points: readonly PointRow[]): Promise<Map<st
 const STATUSES = ['pending', 'accepted', 'rejected', 'open', 'resolved'] as const satisfies ReadonlyArray<Result['status']>
 const isStatus = (s: string | undefined): s is (typeof STATUSES)[number] => STATUSES.some((known) => known === s)
 
-/** Tokens that the agent reads and writes for one part of a meeting beside its words: the project's pages that the part may be about, and what it found. */
-const PAGES_TOKENS = 5_000
-const FOUND_TOKENS = 1_500
+/**
+ * Tokens that the agent reads and writes for one part of a meeting beside its words. Measured with a real model over half an hour of talk and a
+ * project of six pages (#2223): the pages are read again in each turn, and what is written is nearly all thinking.
+ */
+const PAGES_TOKENS = 30_000
+const FOUND_TOKENS = 14_000
 const CHARS_OF_TOKEN = 4
 
-async function priceOfReading(tx: OrgTx, passages: Parameters<typeof meetingParts>[0]): Promise<MeetingPoints['price']> {
+/** SOU-4: jobs that go through the cases of what one part decided, and what each reads and writes beside the words of the meeting. */
+const CASE_JOBS = 3
+const CASES_TOKENS = 40_000
+const NEEDS_TOKENS = 48_000
+
+async function priceOfReading(tx: OrgTx, passages: Parameters<typeof meetingParts>[0], inDepth: boolean): Promise<MeetingPoints['price']> {
   const { parts } = meetingParts(passages)
   const chars = parts.flat().reduce((n, p) => n + p.text.length, 0)
-  return priceOfQuestion(tx, { read: chars / CHARS_OF_TOKEN + parts.length * PAGES_TOKENS, write: parts.length * FOUND_TOKENS, turns: parts.length })
+  const jobs = inDepth ? parts.length * CASE_JOBS : 0
+  return priceOfQuestion(tx, {
+    read: chars / CHARS_OF_TOKEN + parts.length * PAGES_TOKENS + jobs * (Math.min(chars, MEETING_CASES.meetingChars) / CHARS_OF_TOKEN + CASES_TOKENS),
+    write: parts.length * FOUND_TOKENS + jobs * NEEDS_TOKENS,
+    turns: parts.length + jobs,
+  })
 }
 
 /** The meeting as this person sees it. */
 export async function see(tx: OrgTx, env: MeetingsEnv, asked: Asked): Promise<MeetingPoints> {
   const { actor, projectId, fileId } = asked
   const { project, isPrivate } = await opened(tx, asked)
-  const none = { fileId, reading: null, points: [], mayTake: false, isRestricted: false, price: null }
+  const none = { fileId, reading: null, points: [], mayTake: false, isRestricted: false, price: null, pages: [], mayAsk: false }
   if (isPrivate) return { ...none, notReadable: 'private' }
   const rights = new Rights(tx, actor.userId, project)
   const mayRead = await rights.inProject('document.suggest')
   const reading = await readingOf(tx, projectId, fileId)
   const text = await meetingPassages(tx, fileId)
   const base = { notReadable: !text?.passages.length ? ('no_text' as const) : mayRead ? null : ('role' as const), isRestricted: (await restrictedAmong(tx, projectId, await peopleOf(tx, projectId), [fileId])).length > 0 }
-  if (!reading) return { ...none, ...base, mayTake: mayRead, price: text && base.notReadable === null ? await priceOfReading(tx, text.passages) : null }
+  if (!reading) return { ...none, ...base, mayTake: mayRead, price: text && base.notReadable === null ? await priceOfReading(tx, text.passages, isDeep(env, asked)) : null }
 
+  const inDepth = isDeep(env, asked)
   const points = await pointsOf(tx, reading.id)
+  const criteria = inDepth ? await criteriaOf(tx, reading.id) : []
+  const questions = Map.groupBy(inDepth ? await questionsOf(tx, reading.id) : [], (q) => q.decisionId)
+  const casesJobs = await casesJobsOf(tx, inDepth ? points : [])
   const job = await jobOf(tx, reading)
   const state = stateOf(reading, job, env.now())
   const isOld = text !== null && text.version !== reading.fileVersion && wordsHash(text.passages) !== reading.wordsHash
   const hasNames = await keepsSpeakerNames(tx, projectId)
-  const pages = await pagesByIds(tx, projectId, points.flatMap((p) => p.documentId ?? []))
+  const pages = await pagesByIds(tx, projectId, [...points, ...criteria].flatMap((p) => p.documentId ?? []))
+  const texts = new Map(inDepth ? (await withTexts(tx, [...pages.values()])).map((p) => [p.documentId, p]) : [])
+  const isOutside = (p: PointRow) => p.kind === 'add' && p.documentId !== null && outsideHeading(texts.get(p.documentId)?.statements ?? [], p.at) !== undefined
   const folders = await readFolders(tx, projectId)
   const phases = new Map((await listPhases(tx, projectId)).map((p) => [p.id, p.name]))
-  const results = await resultsOf(tx, points)
+  const results = await resultsOf(tx, [...points, ...criteria])
+  // the names that somebody gave the voices since then
+  const saidBy = (p: PointRow) => (!hasNames || p.questionId !== null ? null : ((isOld || !text || text.version === reading.fileVersion ? null : saidNow(text.passages, p))?.speaker ?? p.speaker))
+  const isComing = state === 'reading' || (state === 'done' && env.now() - (job?.finishedAt?.getTime() ?? 0) < NEXT_PART_MS)
 
   const shown: MeetingPoint[] = []
   for (const p of points) {
     const page = p.documentId === null ? undefined : pages.get(p.documentId)
-    // the names that somebody gave the voices since then
-    const said = isOld || !text || text.version === reading.fileVersion ? null : saidNow(text.passages, p)
     const phase = p.phaseId === null ? undefined : phases.get(p.phaseId)
     shown.push({
       id: p.id,
@@ -186,13 +211,44 @@ export async function see(tx: OrgTx, env: MeetingsEnv, asked: Asked): Promise<Me
       who: hasNames ? p.who : null,
       quote: p.quote,
       second: p.second,
-      speaker: hasNames ? (said?.speaker ?? p.speaker) : null,
+      speaker: saidBy(p),
       droppedSecond: p.droppedSecond,
       maySuggest: await rights.take(p),
       result: results.get(p.id) ?? null,
       problem: p.state === 'open' && p.documentId === null && isDecision(p.kind) && p.kind !== 'page' && phase === undefined ? 'page_gone' : p.documentId !== null && !page && p.state !== 'done' ? 'page_gone' : p.problem,
       doneBy: p.state === 'done' ? person(p.doneBy, p.doneByName) : null,
-      asked: p.state === 'asked' ? { who: { id: p.askedUserId, name: p.askedName }, by: { id: p.askedBy, name: p.askedByName } } : null,
+      asked: askedOf(p),
+      why: inDepth ? p.why : null,
+      isOutside: isOutside(p),
+      criteria: [],
+      questions: (questions.get(p.id) ?? []).slice(0, MEETING_LIMITS.questions).map(questionShown),
+      cases: inDepth ? casesOf(p, casesJobs, isComing) : null,
+    })
+  }
+  const decisions = new Map(shown.map((p) => [p.id, p]))
+  for (const c of criteria) {
+    const decision = decisions.get(c.decisionId!)
+    if (!decision || decision.criteria.length >= MEETING_LIMITS.criteria) continue
+    const page = c.documentId === null ? undefined : pages.get(c.documentId)
+    decision.criteria.push({
+      id: c.id,
+      kind: c.kind as 'add' | 'change' | 'remove',
+      state: c.state,
+      ticked: c.ticked,
+      place: placeOf(c, page, undefined),
+      isOutside: isOutside(c),
+      was: page && c.was !== null ? cut(c.was, MEETING_LIMITS.textChars) : null,
+      text: c.text,
+      case: c.caseId,
+      quote: c.quote,
+      second: c.second,
+      speaker: saidBy(c),
+      questionId: c.questionId,
+      maySuggest: c.documentId === null ? decision.maySuggest : await rights.take(c),
+      result: results.get(c.id) ?? null,
+      problem: c.documentId !== null && !page && c.state !== 'done' ? 'page_gone' : problemOfCriterion(c, decision.result),
+      doneBy: c.state === 'done' ? person(c.doneBy, c.doneByName) : null,
+      asked: askedOf(c),
     })
   }
 
@@ -202,6 +258,8 @@ export async function see(tx: OrgTx, env: MeetingsEnv, asked: Asked): Promise<Me
     price: null,
     mayTake: mayRead || shown.some((p) => p.maySuggest),
     points: shown,
+    pages: [...texts.values()].map((p) => ({ documentId: p.documentId, criteria: p.statements.filter((s) => !s.isHeading).length })),
+    mayAsk: inDepth && env.questions.isOn({ orgId: asked.orgId, userId: actor.userId }) && (await rights.inProject('document.edit')),
     reading: {
       id: reading.id,
       state,
@@ -282,14 +340,14 @@ export async function changePoint(env: MeetingsEnv, asked: Asked, pointId: strin
     asked.orgId,
     async (tx) => {
       const { mayTake, points } = await see(tx, env, asked)
-      if (!points.some((p) => p.id === pointId)) throw new ApiError('not_found')
+      if (!points.some((p) => p.id === pointId || p.criteria.some((c) => c.id === pointId))) throw new ApiError('not_found')
       if (!mayTake) throw new ApiError('forbidden')
       const point = await holdPoint(tx, projectId, fileId, pointId)
       if (!point) throw new ApiError('not_found')
       if (point.state !== 'open' && point.state !== 'asked') throw new ApiError('conflict', 'Somebody suggested this already.', { details: { reason: 'point_taken' } })
       if (place) {
-        // what is taken out of a page is taken out nowhere else, and what was only said has no place
-        if (!isDecision(point.kind) || point.kind === 'remove' || (point.kind === 'page' && point.documentId !== null)) throw new ApiError('conflict', 'This has no other place.', { details: { reason: 'no_other_place' } })
+        // what is taken out of a page is taken out nowhere else, what was only said has no place, and a criterion goes with its decision
+        if (!isDecision(point.kind) || point.decisionId !== null || point.kind === 'remove' || (point.kind === 'page' && point.documentId !== null)) throw new ApiError('conflict', 'This has no other place.', { details: { reason: 'no_other_place' } })
         if (place.type === 'page' && !(await pagesByIds(tx, projectId, [place.documentId])).has(place.documentId)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.place.documentId', message: 'must be a page of this project' }] })
       }
       await updatePoint(tx, point, { ...(place ? movedTo(point, place) : {}), ...(ticked === undefined ? {} : { ticked }) })

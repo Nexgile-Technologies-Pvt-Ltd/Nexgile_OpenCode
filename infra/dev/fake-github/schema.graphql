@@ -35,6 +35,8 @@ type Mutation {
   convertPullRequestToDraft(input: ConvertPullRequestToDraftInput!): ConvertPullRequestToDraftPayload
   enablePullRequestAutoMerge(input: EnablePullRequestAutoMergeInput!): EnablePullRequestAutoMergePayload
   disablePullRequestAutoMerge(input: DisablePullRequestAutoMergeInput!): DisablePullRequestAutoMergePayload
+  resolveReviewThread(input: ResolveReviewThreadInput!): ResolveReviewThreadPayload
+  unresolveReviewThread(input: UnresolveReviewThreadInput!): UnresolveReviewThreadPayload
 }
 
 interface Node {
@@ -181,7 +183,14 @@ type Repository implements Node {
   pushedAt: DateTime
   ref(qualifiedName: String!): Ref
   pullRequest(number: Int!): PullRequest
+  pullRequestTemplates: [PullRequestTemplate!]
   pullRequests(states: [PullRequestState!], headRefName: String, baseRefName: String, labels: [String!], first: Int, last: Int, after: String, before: String, orderBy: IssueOrder): PullRequestConnection!
+}
+
+type PullRequestTemplate {
+  body: String
+  filename: String
+  repository: Repository!
 }
 
 type Ref implements Node {
@@ -475,10 +484,25 @@ type PullRequestReviewCommentConnection {
 type PullRequestReviewThread implements Node {
   id: ID!
   isResolved: Boolean!
+  resolvedBy: User
   isOutdated: Boolean!
   path: String!
   line: Int
+  originalLine: Int
+  startLine: Int
+  diffSide: DiffSide!
+  subjectType: PullRequestReviewThreadSubjectType!
   comments(first: Int, last: Int, after: String, before: String): PullRequestReviewCommentConnection!
+}
+
+enum DiffSide {
+  LEFT
+  RIGHT
+}
+
+enum PullRequestReviewThreadSubjectType {
+  FILE
+  LINE
 }
 
 type PullRequestReviewThreadConnection {
@@ -691,6 +715,26 @@ input EnablePullRequestAutoMergeInput {
 type EnablePullRequestAutoMergePayload {
   clientMutationId: String
   pullRequest: PullRequest
+}
+
+input ResolveReviewThreadInput {
+  threadId: ID!
+  clientMutationId: String
+}
+
+type ResolveReviewThreadPayload {
+  clientMutationId: String
+  thread: PullRequestReviewThread
+}
+
+input UnresolveReviewThreadInput {
+  threadId: ID!
+  clientMutationId: String
+}
+
+type UnresolveReviewThreadPayload {
+  clientMutationId: String
+  thread: PullRequestReviewThread
 }
 
 input DisablePullRequestAutoMergeInput {

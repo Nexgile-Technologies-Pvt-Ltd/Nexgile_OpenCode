@@ -18,7 +18,7 @@ import { isRecord } from '../fake-business/core.ts'
 export { basicOf, bearerOf, isRecord, jsonOf, WRONG_SHAPES, wrongShape, type WrongShape } from '../fake-business/core.ts'
 import type { WrongShape } from '../fake-business/core.ts'
 
-export const SERVICE_NAMES = ['sign_in', 'slack', 'telegram', 'discord', 'teams', 'microsoft', 'google', 'a2a', 'todoist', 'zendesk', 'hubspot', 'freshdesk', 'intercom', 'salesforce', 'dynamics', 'sap', 'stripe', 'shopify', 'workday', 'successfactors', 'jira', 'jira_data_center', 'confluence', 'confluence_data_center', 'github', 'github_enterprise_server', 'linear', 'asana', 'trello', 'clickup', 'notion', 'calendly', 'box', 'dropbox', 'docusign', 'google_maps', 'linkedin'] as const
+export const SERVICE_NAMES = ['sign_in', 'slack', 'telegram', 'discord', 'teams', 'microsoft', 'google', 'a2a', 'todoist', 'zendesk', 'hubspot', 'freshdesk', 'intercom', 'salesforce', 'dynamics', 'sap', 'stripe', 'shopify', 'workday', 'successfactors', 'jira', 'jira_data_center', 'confluence', 'confluence_data_center', 'github', 'github_enterprise_server', 'linear', 'asana', 'trello', 'clickup', 'notion', 'calendly', 'box', 'dropbox', 'docusign', 'google_maps', 'linkedin', 'apollo', 'x', 'instagram', 'instantly', 'arxiv', 'hacker_news', 'n8n', 'contentful'] as const
 export type ServiceName = (typeof SERVICE_NAMES)[number]
 
 export interface AppCall {
@@ -86,7 +86,7 @@ export interface AppService {
   readonly commands: Readonly<Record<string, Command>>
   /** Messages for the page `/_dev`, oldest first. */
   messages?(): readonly ShownMessage[]
-  /** What it holds at the beginning of a world, in place of what it starts with. Throws `BadCommand`. Without it, nobody can say it. */
+  /** What it holds at the beginning of a world, in place of what it starts with. Throws `BadCommand`. Without it, a world begins with what people `did` there: its commands, one after the other. */
   begin?(start: unknown): void
   /** The access of a person as a sign-in service gives it, for a test that runs for this person: `{ access_token, refresh_token?, expires_in? }`. */
   account?(person: Person): Record<string, unknown>

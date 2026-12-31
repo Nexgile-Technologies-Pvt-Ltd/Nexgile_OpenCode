@@ -40,3 +40,6 @@ Give a recommendation only when somebody asks for one. Then name the reason in o
 - **An offer that has run out:** name it, and do not leave it out.
 - **A cash discount** is only counted when the person says that you pay so early. Else name it beside the price.
 - Never tell one supplier what the other one offers. When somebody wants a letter to a supplier, prices of others stay out of it.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

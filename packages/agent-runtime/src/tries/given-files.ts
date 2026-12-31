@@ -7,7 +7,7 @@ import { mediaTypeOf, type ObjectData, type TestFile, withFilesAs } from '@nexgi
 import { putFilesIn, type StudioLinkFile } from '@nexgile/agent-spec/studio-link'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { bytesTold, fieldOf, filePlaces, fileProblems, type Files, USUAL_MOST_OF_A_FILE, whyRefused } from '../files/index.ts'
-import type { FileGiver, FileRow, ToldFile } from '../store/index.ts'
+import type { FileGiver, FileOfField, FileRow, ToldFile } from '../store/index.ts'
 
 /** What stands in the place of a file as long as nobody has brought it. */
 const HERE = 'file'
@@ -37,7 +37,7 @@ export function withPlaces(shape: ObjectData, value: unknown, files: readonly St
 }
 
 /** Brings the files in. Gives the value with their numbers, and what of them belongs to the run. */
-export async function bringIn(files: TryFiles, { areaId, shape, value, given, fetch }: { areaId: string; shape: ObjectData; value: JsonObject; given: readonly StudioLinkFile[]; fetch: FetchKept }): Promise<{ value: JsonObject; ofRun: Array<{ id: string; field: string }> }> {
+export async function bringIn(files: TryFiles, { areaId, shape, value, given, fetch }: { areaId: string; shape: ObjectData; value: JsonObject; given: readonly StudioLinkFile[]; fetch: FetchKept }): Promise<{ value: JsonObject; ofRun: FileOfField[] }> {
   if (given.length === 0) return { value, ofRun: [] }
   const found = new Map<string, FileRow>()
   const ids = new Map<string, string>()
@@ -48,9 +48,13 @@ export async function bringIn(files: TryFiles, { areaId, shape, value, given, fe
     ids.set(JSON.stringify(file.path), row.id)
   }
   const filled = withFilesAs(shape, value, (word, path) => ids.get(JSON.stringify(path)) ?? word) as JsonObject
-  const [problem] = fileProblems(filePlaces(shape, filled).filter(({ id }) => found.has(String(id))), found)
+  const places = filePlaces(shape, filled).filter(({ id }) => found.has(String(id)))
+  const [problem] = fileProblems(places, found)
   if (problem) throw new FileNotTaken(`"${fieldOf(problem)}": ${problem.message}`)
-  return { value: filled, ofRun: given.map((file) => ({ id: ids.get(JSON.stringify(file.path))!, field: nameOf(file) })) }
+  return { value: filled, ofRun: given.map((file) => {
+    const id = ids.get(JSON.stringify(file.path))!
+    return { id, field: nameOf(file), reading: places.find((place) => place.id === id)?.reading }
+  }) }
 }
 
 /** Those that come with a message of a chat: they stand in no form, so what is said of one names it by its own name. */

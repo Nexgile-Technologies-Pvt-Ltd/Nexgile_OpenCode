@@ -3,7 +3,7 @@
  * `bun run connection:copies` from a round against the copy, and a test holds it against the copy of today.
  */
 import type { Heard } from './doors.ts'
-import type { Difference } from './results.ts'
+import { type Difference, onceEach } from './results.ts'
 import { apart, type CompareHow, joined, readBack, type Shape, shapeOf, type Written, written } from './shape.ts'
 import { KNOWN } from './known.ts'
 
@@ -69,7 +69,7 @@ export function copyOf({ lines, ends }: CopyRecord): Copy {
 const EVERYWHERE = new Set([400, 401, 403, 429])
 /** Where answers are not as those of the copy. */
 export const unlikeCopy = (copy: Copy, heard: readonly Heard[], how: CompareHow = {}): Difference[] =>
-  heard.flatMap(({ line, status, value }): Difference[] => {
+  onceEach(heard.flatMap(({ line, status, value }): Difference[] => {
     const known = copy.statusesOf(line)
     if (known.length === 0 || EVERYWHERE.has(status) || status >= 500) return []
     const shape = copy.shapeOf(line, status)
@@ -81,7 +81,7 @@ export const unlikeCopy = (copy: Copy, heard: readonly Heard[], how: CompareHow 
     if (shape === null || (value === undefined && shape.kinds.includes('empty'))) return []
     if (value === undefined) return [{ what: 'kind', line, at: '', ours: shape.kinds.join('|'), theirs: 'empty' }]
     return apart(shape, value, how).map((one) => ({ ...one, line }))
-  })
+  }))
 
 /** Somebody has seen this difference with a real account already, and wrote down in `./known.ts` why it may stay. */
 export const isKnown = (system: string, name: string, { what, line, at }: Difference): boolean =>

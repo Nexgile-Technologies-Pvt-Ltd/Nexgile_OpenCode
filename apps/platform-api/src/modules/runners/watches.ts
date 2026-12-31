@@ -194,7 +194,7 @@ export async function workspacesToWake(db: Db, e: GitEvent): Promise<string[]> {
       join workspaces ws on ws.org_id = w.org_id and ws.id = w.workspace_id
       where r.org_id = ${tx.orgId} and r.id = ${e.repositoryId} and r.removed_at is null
         and ws.desired_state = 'stopped' and ws.state <> 'deleted'
-        and exists (select 1 from workspace_repositories wr where wr.org_id = w.org_id and wr.workspace_id = w.workspace_id and wr.repository_id = r.id)`,
+        and exists (select 1 from workspace_repositories wr where wr.org_id = w.org_id and wr.workspace_id = coalesce(ws.thread_of, ws.id) and wr.repository_id = r.id)`,
     { name: 'runners.watches_match' },
   )
   if (rows.length === 0) return []

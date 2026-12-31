@@ -2,9 +2,12 @@
  * What a person fills in for a connection to models, and what the settings have for it (docs/agents/models.md). The Runtime holds the value to its own
  * rules once more: here stands only what helps to fill in the form. `scripts/__tests__/model-provider-page.test.ts` holds the two beside each other.
  */
+import { isMaker, makerOf, type MakerId } from '@nexgile/agent-spec/model-makers'
 
-export const PROVIDERS = ['azure-openai', 'google-vertex', 'amazon-bedrock', 'anthropic', 'openai-compatible'] as const
+export const PROVIDERS = ['azure-openai', 'google-vertex', 'amazon-bedrock', 'anthropic', 'openai-compatible', 'google-gemini'] as const
 export type Provider = (typeof PROVIDERS)[number]
+/** Those that somebody fills in by hand. The makers that are ready to choose have a page of their own (BLD-1). */
+export const BY_HAND = PROVIDERS.filter((kind): kind is Exclude<Provider, 'google-gemini'> => kind !== 'google-gemini')
 export const isProvider = (kind: string): kind is Provider => (PROVIDERS as readonly string[]).includes(kind)
 
 /** `machine`: as who the program is in the cloud, without a key. `client`: as a program that the cloud knows, with its secret. */
@@ -16,8 +19,9 @@ export const WAYS: Readonly<Record<Provider, readonly Way[]>> = {
   'amazon-bedrock': ['key', 'client', 'machine'],
   anthropic: ['key'],
   'openai-compatible': ['key', 'none'],
+  'google-gemini': ['key'],
 }
-const BEGINS_WITH: Readonly<Record<Provider, Way>> = { 'azure-openai': 'machine', 'google-vertex': 'client', 'amazon-bedrock': 'key', anthropic: 'key', 'openai-compatible': 'key' }
+const BEGINS_WITH: Readonly<Record<Provider, Way>> = { 'azure-openai': 'machine', 'google-vertex': 'client', 'amazon-bedrock': 'key', anthropic: 'key', 'openai-compatible': 'key', 'google-gemini': 'key' }
 
 export type FieldName =
   | 'address' | 'project' | 'location' | 'region'
@@ -28,7 +32,13 @@ export interface Draft {
   way: Way
   /** As they are written. What is empty or missing is as usual. */
   fields: Readonly<Partial<Record<FieldName, string>>>
+  /** The secrets of the area that stand for parts of its sign-in, by the names of these parts. The others are its own. */
+  named?: Readonly<Partial<Record<string, string>>>
+  /** Who makes the models, where that is one of the makers that are ready to choose and answer in the form of OpenAI. */
+  maker?: MakerId
 }
+/** The one of them, whatever kind it has. */
+export const makerOfDraft = ({ kind, maker }: Pick<Draft, 'kind' | 'maker'>): MakerId | null => (kind === 'google-gemini' ? 'google-gemini' : (maker ?? null))
 export const YES = 'yes'
 
 export interface FormField {
@@ -41,14 +51,18 @@ export interface FormField {
   /** Shown in an empty field. */
   usual?: string
 }
-type OfDraft = Pick<Draft, 'kind' | 'way' | 'fields'>
+type OfDraft = Pick<Draft, 'kind' | 'way' | 'fields' | 'named' | 'maker'>
 
 /** Where it leads. */
-export function placeFields(kind: Provider): FormField[] {
+export function placeFields({ kind, maker }: Pick<Draft, 'kind' | 'maker'>): FormField[] {
+  const whose = makerOfDraft({ kind, ...(maker && { maker }) })
+  // the Runtime knows where a maker is
+  if (whose) return [{ name: 'address', usual: usualAddress(whose) }]
   if (kind === 'google-vertex') return [{ name: 'project', isRequired: true }, { name: 'location', isRequired: true }]
   if (kind === 'amazon-bedrock') return [{ name: 'region', isRequired: true }]
   return kind === 'anthropic' ? [] : [{ name: 'address', isRequired: true }]
 }
+export const usualAddress = (maker: MakerId): string => makerOf(maker).addresses.find(({ address }) => address !== null)!.address!
 /** What its way to sign in asks for, without the secrets. */
 export function wayFields({ kind, way, fields }: OfDraft): FormField[] {
   if (kind === 'azure-openai' && way === 'machine') return [{ name: 'identity' }]
@@ -56,7 +70,7 @@ export function wayFields({ kind, way, fields }: OfDraft): FormField[] {
   return kind === 'amazon-bedrock' && way === 'client' ? [{ name: 'isTemporary', isYes: true }] : []
 }
 /** What only some need. */
-export function moreFields({ kind, way, fields }: OfDraft): FormField[] {
+export function moreFields({ kind, way, fields, maker }: OfDraft): FormField[] {
   const ofKind: FormField[] =
     kind === 'azure-openai'
       ? [
@@ -66,13 +80,15 @@ export function moreFields({ kind, way, fields }: OfDraft): FormField[] {
           ...(way === 'client' ? [{ name: 'audience' } as const] : []),
         ]
       : kind === 'openai-compatible'
-        ? [{ name: 'api', choices: ['chat', 'responses'] }]
-        : [{ name: 'address' }]
+        ? [{ name: 'api', choices: maker && makerOf(maker).api === 'responses' ? ['responses', 'chat'] : ['chat', 'responses'] }]
+        : kind === 'google-gemini'
+          ? []
+          : [{ name: 'address' }]
   return [...ofKind, { name: 'firstAnswerWithin', usual: '120' }, { name: 'nextPieceWithin', usual: '120' }]
 }
 /** Of every one. It stands beside the place: agents ask for it. */
 const LABELS: FormField = { name: 'labels' }
-export const fieldsOf = (draft: OfDraft): FormField[] => [...placeFields(draft.kind), LABELS, ...wayFields(draft), ...moreFields(draft)]
+export const fieldsOf = (draft: OfDraft): FormField[] => [...placeFields(draft), LABELS, ...wayFields(draft), ...moreFields(draft)]
 
 export type PartName = 'key' | 'secret' | 'certificate' | 'password' | 'accessKeyId' | 'secretAccessKey' | 'sessionToken' | 'serviceAccount'
 /** A file, or more than one line. */
@@ -86,6 +102,9 @@ export function partsOf({ kind, way, fields }: OfDraft): PartName[] {
   return fields.proof === 'certificate' ? ['certificate', ...(fields.isLocked === YES ? ['password' as const] : [])] : ['secret']
 }
 
+/** The parts that somebody types here: those for which no secret of the area stands. */
+export const ownPartsOf = (draft: OfDraft): PartName[] => partsOf(draft).filter((part) => draft.named?.[part] === undefined)
+
 /** What stands in the settings in the place of a secret that an administrator gives. */
 const STORED = 'stored'
 type Values = Readonly<Record<string, unknown>>
@@ -96,14 +115,15 @@ export function valueOf(draft: Draft): Values {
   const shown = new Set(fieldsOf(draft).map(({ name }) => name))
   const text = (name: FieldName): string => (shown.has(name) ? (draft.fields[name] ?? '').trim() : '')
   const said = (...names: FieldName[]): Values => Object.fromEntries(names.flatMap((name) => (text(name) === '' ? [] : [[name, text(name)]])))
-  const stored = Object.fromEntries(partsOf(draft).map((part) => [part, STORED]))
+  const secretOf = (part: PartName): unknown => (draft.named?.[part] === undefined ? STORED : { named: draft.named[part] })
+  const stored = Object.fromEntries(partsOf(draft).map((part) => [part, secretOf(part)]))
   const numbers = (['firstAnswerWithin', 'nextPieceWithin'] as const).flatMap((name) => (text(name) === '' || text(name) === '120' ? [] : [[name, Number(text(name))]]))
   const labels = labelsIn(text('labels'))
   const access = kind === 'azure-openai' ? (way === 'machine' ? (text('identity') === '' ? 'machine' : { identity: text('identity') }) : { ...said('tenant', 'clientId'), ...stored }) : way === 'machine' ? 'machine' : stored
-  const signIn = kind === 'openai-compatible' || kind === 'anthropic' || (kind === 'azure-openai' && way === 'key') ? { key: way === 'none' ? 'none' : STORED } : { access }
+  const signIn = kind === 'openai-compatible' || kind === 'google-gemini' || kind === 'anthropic' || (kind === 'azure-openai' && way === 'key') ? { key: way === 'none' ? 'none' : secretOf('key') } : { access }
   const usual = fieldsOf(draft).flatMap(({ name, choices, usual }) => (text(name) !== '' && text(name) === (usual ?? choices?.[0]) ? [name] : []))
   const others = Object.fromEntries(Object.entries(said('address', 'project', 'location', 'region', 'api', 'apiVersion', 'signInAddress', 'audience')).filter(([name]) => !usual.includes(name as FieldName)))
-  return { kind, ...others, ...signIn, ...(labels.length > 0 && { labels }), ...Object.fromEntries(numbers) }
+  return { kind, ...(kind === 'openai-compatible' && draft.maker && { maker: draft.maker }), ...others, ...signIn, ...(labels.length > 0 && { labels }), ...Object.fromEntries(numbers) }
 }
 
 export function draftOf(value: Values): Draft {
@@ -121,8 +141,16 @@ export function draftOf(value: Values): Draft {
     ...('password' in inside && { isLocked: YES }),
     ...('sessionToken' in inside && { isTemporary: YES }),
   }
-  const usual = Object.fromEntries(fieldsOf({ kind, way, fields }).map((field) => [field.name, field.usual ?? field.choices?.[0]]))
-  return { kind, way, fields: Object.fromEntries(Object.entries(fields).filter(([name, text]) => text !== usual[name])) }
+  const whose = kind === 'openai-compatible' && typeof value.maker === 'string' && isMaker(value.maker) ? { maker: value.maker } : {}
+  const usual = Object.fromEntries(fieldsOf({ kind, way, fields, ...whose }).map((field) => [field.name, field.usual ?? field.choices?.[0]]))
+  const named = Object.fromEntries(partsOf({ kind, way, fields }).flatMap((part) => namedIn(texts[part as keyof typeof texts]).map((name) => [part, name])))
+  return { kind, way, ...whose, fields: Object.fromEntries(Object.entries(fields).filter(([name, text]) => text !== usual[name])), ...(Object.keys(named).length > 0 && { named }) }
+}
+const namedIn = (place: unknown): string[] => (typeof place === 'object' && place !== null && 'named' in place && typeof place.named === 'string' ? [place.named] : [])
+/** With another secret of the area for this part. Null: it gets its own. */
+export function withNamed(draft: Draft, part: string, name: string | null): Draft {
+  const { [part]: _, ...others } = draft.named ?? {}
+  return { ...draft, named: name === null ? others : { ...others, [part]: name } }
 }
 export const emptyDraft = (kind: Provider): Draft => ({ kind, way: BEGINS_WITH[kind], fields: {} })
 

@@ -13,6 +13,7 @@ import { bindEditor } from '@nexgile/spec-editor/__tests__/collab'
 import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
 import * as Y from 'yjs'
+import { HOME, OFFICE, onlyFromOffice } from '../../../../test/helpers/address-list.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { writeProjectFeed } from '../../../audit/project-feed.ts'
 import type { SpecsCollabConfig } from '../../../config.ts'
@@ -24,8 +25,9 @@ import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember,
 import { createProjectDoc, deleteProjectDoc } from '../../project-docs.ts'
 import { applyServerChange, notifyRightsChanged, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
 import { ProjectEventStreams, retryMs } from '../events.ts'
+import { LateCopies } from '../jobs.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from '../materialize.ts'
-import { compactDocument, loadDocument, loadDocumentInTx, readStoredAfter, storeUpdates } from '../persistence.ts'
+import { compactDocument, docOf, loadDocument, loadDocumentInTx, readStoredAfter, storeUpdates } from '../persistence.ts'
 import { registerCollabRightsHooks } from '../rights.ts'
 import { setActiveCollabService } from '../service.ts'
 import { issueTicket, ticketHash } from '../tickets.ts'
@@ -717,6 +719,67 @@ describe('the Markdown copy, versions and server changes', () => {
     await expect(applyServerChange(B, doc.id, { kind: 'system' }, () => undefined)).rejects.toMatchObject({ code: 'not_found' })
   })
 
+  test('a change that was stored by a process which ended before it wrote the copy: whoever opens the document next writes it (SOU-3)', async () => {
+    const doc = docs[8]!
+    await until(async () => (await service.roomOf(doc.id)) === null, 'unloaded', 3000)
+    const loaded = (await loadDocument(w.t.db, A, doc.id))!
+    expect(loaded.uncopied).toEqual([])
+    const copy = docOf(loaded)
+    const from = Y.encodeStateVector(copy)
+    append(copy, doc.kind, 'Stored, and then the process ended.')
+    await storeUpdates(w.t.db, A, doc.id, [{ update: Y.encodeStateAsUpdate(copy, from), actorUserId: P.owner.userId, source: 'server', sourceRef: { kind: 'suggestions', ref: Bun.randomUUIDv7() } }], [])
+    const before = await row(doc.id)
+    expect(before.markdown).not.toContain('Stored, and then')
+    expect((await loadDocument(w.t.db, A, doc.id))!.uncopied).toMatchObject([{ actorUserId: P.owner.userId, source: 'server' }])
+    const a = provider(P.viewer, doc.id, doc.kind)
+    await until(async () => (await row(doc.id)).markdown.includes('Stored, and then the process ended.'), 'the copy')
+    expect((await row(doc.id)).revision).toBe(before.revision + 1)
+    expect((await loadDocument(w.t.db, A, doc.id))!.uncopied).toEqual([])
+    a.destroy()
+  })
+
+  test('and when nobody opens it, the job writes the copy: once, a minute after the change, and tries again what failed (WLK-4)', async () => {
+    const doc = docs[8]!
+    const stored = async (text: string, mark = false) => {
+      await until(async () => (await service.roomOf(doc.id)) === null, 'unloaded', 3000)
+      const copy = docOf((await loadDocument(w.t.db, A, doc.id))!)
+      const from = Y.encodeStateVector(copy)
+      if (mark) copy.getMap('of nobody').set('mark', text)
+      else append(copy, doc.kind, text)
+      await storeUpdates(w.t.db, A, doc.id, [{ update: Y.encodeStateAsUpdate(copy, from), actorUserId: P.editor.userId, source: 'person' }], [])
+    }
+    const warned: string[] = []
+    const log = { warn: (_: string, fields?: { event?: string }) => void warned.push(fields?.event ?? '') } as unknown as Parameters<LateCopies['run']>[3]
+    const minute = () => Date.now() + 61_000
+    const job = new LateCopies()
+    await job.run(w.t.db, service, minute(), log)
+    await stored('Typed, and then the server was killed.')
+    const before = await row(doc.id)
+    expect(before.markdown).not.toContain('Typed, and then')
+    // the room that stored it may still write the copy
+    expect(await job.run(w.t.db, service, Date.now(), log)).toEqual({ looked: 0, written: 0, failed: 0 })
+    // a copy that cannot be written is tried again, not forgotten
+    const down = { writeCopy: () => Promise.reject(new Error('the database is away')) }
+    expect(await job.run(w.t.db, down, minute(), log)).toEqual({ looked: 1, written: 0, failed: 1 })
+    expect(warned).toEqual(['specs.collab.copy_failed'])
+    expect(await job.run(w.t.db, service, minute(), log)).toEqual({ looked: 1, written: 1, failed: 0 })
+    const after = await row(doc.id)
+    expect(after.markdown).toContain('Typed, and then the server was killed.')
+    expect(after.revision).toBe(before.revision + 1)
+    expect(await job.run(w.t.db, service, minute(), log)).toEqual({ looked: 0, written: 0, failed: 0 })
+    // a change that leaves the words as they are is compared once
+    await stored('m', true)
+    expect(await job.run(w.t.db, service, minute(), log)).toEqual({ looked: 1, written: 0, failed: 0 })
+    expect(await job.run(w.t.db, service, minute(), log)).toEqual({ looked: 0, written: 0, failed: 0 })
+    expect((await row(doc.id)).revision).toBe(after.revision)
+    // it gives up after five tries, and a new process looks at everything that is stored
+    await stored('Typed a second time.')
+    for (let i = 0; i < 5; i++) expect((await job.run(w.t.db, down, minute(), log)).failed).toBe(1)
+    expect((await job.run(w.t.db, down, minute(), log)).looked).toBe(0)
+    expect((await new LateCopies().run(w.t.db, service, minute(), log)).written).toBe(1)
+    expect((await row(doc.id)).markdown).toContain('Typed a second time.')
+  })
+
   test('a document over SPECS_MAX_DOCUMENT_BYTES keeps its last Markdown, and the next growing update closes with 4413', async () => {
     const doc = docs[8]!
     const a = provider(P.editor, doc.id, doc.kind)
@@ -1133,6 +1196,67 @@ const activityAfter = async (after: string) =>
 
 const newestActivity = async () => ((await w.t.admin`select coalesce(max(id), 0)::text as id from spec_activity where project_id = ${projectId}`) as Array<{ id: string }>)[0]!.id
 
+describe('the addresses from which an organisation is reached (CTL-4)', () => {
+  test('a ticket counts at one of them alone, and an open socket ends when its own is not in the list any more', async () => {
+    // a copy behind one proxy, which says from where a socket comes
+    const third = w.app({ config: { port: 0, internalPort: 0, trustProxyHops: 1 } })
+    const webSockets = new WebSocketRouteRegistry()
+    const lists = third.deps.addressLists
+    const more = await startCollab({ db: w.t.db, config: config(), logger: third.deps.logger, authenticator: third.deps.authenticator, audit: third.deps.auditSink, now: () => w.clock.now, webSockets, addresses: { lists, trustProxyHops: 1 } })
+    setActiveCollabService(service)
+    const running = startServers({ deps: third.deps, publicApp: third.publicApp, internalApp: third.internalApp, webSockets })
+    const list = (mode: 'watch' | 'on' | null) => onlyFromOffice(w, A, mode, [third])
+    const doc = docs[0]!
+    const from = async (ip: string, more: Record<string, string> = {}) => raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id, `ws://127.0.0.1:${running.public.port}`), { origin: ORIGIN, 'x-forwarded-for': ip, ...more })
+    const sockets: Raw[] = []
+    const works = async (r: Raw) => {
+      sockets.push(r)
+      expect(await r.opened).toBe(true)
+      await until(() => r.syncFrames > 0, 'the document')
+    }
+    try {
+      await list('watch')
+      const [home, office] = [await from(HOME), await from(OFFICE)]
+      await works(home)
+      await works(office)
+      await list('on')
+      expect(await home.closed).toEqual({ code: 4403, reason: 'address_refused' })
+      expect(await (await from(HOME)).closed).toEqual({ code: 4403, reason: 'address_refused' })
+      // what the caller writes itself in front of the proxy's word does not count
+      expect(await (await from(`${OFFICE}, ${HOME}`)).closed).toEqual({ code: 4403, reason: 'address_refused' })
+      await works(await from(OFFICE))
+      expect(await Promise.race([office.closed, tick(300).then(() => 'open')])).toBe('open')
+      await list(null)
+      await works(await from(HOME))
+    } finally {
+      await list(null)
+      for (const { ws } of sockets) ws.close()
+      await more.close()
+      running.forceClose()
+    }
+  })
+
+  test('the event stream of a project ends for who is elsewhere, and is not opened from there', async () => {
+    const path = `${BASE}${eventsPath()}`
+    const open = (ip: string) => w.fetch(path, { headers: { cookie: P.commenter.cookie, 'x-test-ip': ip } })
+    const readers = [HOME, OFFICE].map(async (ip) => (await open(ip)).body!.getReader())
+    const [home, office] = [await readers[0]!, await readers[1]!]
+    const isOver = async (reader: typeof home) => {
+      for (;;) if ((await reader.read()).done) return true
+    }
+    const over = [isOver(home), isOver(office)]
+    try {
+      await onlyFromOffice(w, A, 'on', [w])
+      expect(await over[0]).toBe(true)
+      expect((await open(HOME)).status).toBe(403)
+      expect(await Promise.race([over[1], tick(300).then(() => 'open')])).toBe('open')
+    } finally {
+      await onlyFromOffice(w, A, null, [w])
+      await office.cancel()
+    }
+  })
+})
+
 describe('the project event stream (M3)', () => {
   afterAll(async () => {
     await Promise.all(eventStreams.map((s) => s.close()))
@@ -1151,7 +1275,7 @@ describe('the project event stream (M3)', () => {
     const e = s.events.find((x) => x.documentId === doc.id)!
     expect(e).toMatchObject({ type: 'document.changed', verb: 'specs.document.changed', objectType: 'document', objectId: doc.id })
     expect(e.id).toMatch(/^[1-9][0-9]*$/)
-    expect(Object.keys(e).sort()).toEqual(['at', 'documentId', 'id', 'objectId', 'objectType', 'type', 'verb'])
+    expect(Object.keys(e).sort()).toEqual(['at', 'documentId', 'id', 'objectId', 'objectType', 'specId', 'type', 'verb'])
     expect(s.text.includes('A private line 42.')).toBe(false)
     await s.close()
   })

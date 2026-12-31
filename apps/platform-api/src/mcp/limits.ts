@@ -1,8 +1,8 @@
 /**
  * The per-grant limits of the Specs MCP endpoint (HND-01 step 7), counted in PLT-01's rate-limit store: every
  * `tools/call` message counts against `MCP_CALLS_PER_HOUR_PER_GRANT` (600), and a call of a write tool also against
- * `MCP_WRITES_PER_HOUR_PER_GRANT` (60). A personal API token (HND-04) has the same limits of its own. The person's own limit across clients (`MCP_CALLS_PER_HOUR_PER_USER`) is the
- * route's rule (route.ts), and the per-address rule is the gate's (gate.ts). Over a limit the whole request answers
+ * `MCP_WRITES_PER_HOUR_PER_GRANT` (60). A personal API token (HND-04) has the same limits of its own. The person's own limit across clients (`MCP_CALLS_PER_HOUR_PER_USER`, and
+ * `MCP_AGENT_CALLS_PER_HOUR_PER_USER` for the product's own agents) is the route's rule (route.ts), and the per-address rule is the gate's (gate.ts). Over a limit the whole request answers
  * 429 `rate_limited` with `Retry-After`, and no tool runs.
  *
  * An Ask the agent turn's token has these limits of its own (`limitKeyOf`), and its writes do not count against
@@ -14,7 +14,7 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitStore } from '../http/middleware/rate-limit.ts'
 import type { McpPrincipal } from './actor.ts'
 import type { AgentTurnRef } from './agent-turn.ts'
-import { messagesOf, writeToolsCalled } from './route.ts'
+import { coworkToolsCalled, messagesOf, writeToolsCalled } from './route.ts'
 
 export const MCP_GRANT_WINDOW_SECONDS = 3600
 
@@ -26,13 +26,13 @@ export interface GrantCharge {
 
 /**
  * The charge of a body: every `tools/call` message is a call; a write tool the client may call (with `scopes`, as its
- * token's scopes allow) is also a write, except in an Ask the agent turn (`turn`).
+ * token's scopes allow) is also a write, except in an Ask the agent turn (`turn`). DOR-3: so is a write tool for threads of Cowork.
  */
 export function chargeOf(body: unknown, clientId: string, scopes?: readonly string[], turn: Pick<AgentTurnRef, 'messageId'> | null = null): GrantCharge {
   let calls = 0
   for (const m of messagesOf(body)) if (typeof m === 'object' && m !== null && (m as { method?: unknown }).method === 'tools/call') calls++
   // AGT-2.3: a turn's writes are bounded by its own limits, not the grant's hourly writes
-  return { calls, writes: turn ? 0 : writeToolsCalled(body, clientId, scopes).length }
+  return { calls, writes: turn ? 0 : writeToolsCalled(body, clientId, scopes).length + (scopes?.includes('cowork:write') ? coworkToolsCalled(body, 'write').length : 0) }
 }
 
 /**

@@ -5,6 +5,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { TRACKER_SYNC_LIMITS, TrackerNewTickets, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, type KnowledgeConnectionProblem, type TrackerOwners, type TrackerSync, type TrackerWebhookProblem, type WorkItemPriority, type WorkItemStatus, type WorkItemTicket, type WorkItemTicketField } from '@nexgile/platform-client'
+import { ofToday } from '../../specs/past-work/today.ts'
 import { ticketsBelow, type ReadyMapping } from '../client.ts'
 import { ticketKeyOf } from '../groups.ts'
 import { nameKey, priorityProposal } from '../mapping.ts'
@@ -149,12 +150,15 @@ export async function lookAgain(tx: OrgTx, trackerId: string, only: 'all' | 'pro
     where org_id = ${tx.orgId} and tracker_id = ${trackerId} and (${all} or problems <> '[]'::jsonb or (${refused} and send_problems <> '[]'::jsonb))`
 }
 
-/** Links of work items of the project to a ticket at this address that are in no pair, the oldest first. */
+/**
+ * Links of work items of the project to a ticket at this address that are in no pair, the oldest first. Work that was taken over from
+ * the past (PAS-2) names the ticket that it was done for, and is kept in step with none: nothing of it is sent there.
+ */
 async function linksWithoutPair(tx: OrgTx, tracker: Pick<TrackerRow, 'projectId'>, start: string): Promise<Array<{ id: string; itemId: string; url: string }>> {
   return tx.named('trackers.pairs.missing')<{ id: string; itemId: string; url: string }>`
     select l.id, l.item_id as "itemId", l.ref->>'url' as url
     from work_item_links l join work_items w on w.id = l.item_id and w.org_id = l.org_id
-    where l.org_id = ${tx.orgId} and l.project_id = ${tracker.projectId} and l.kind = 'external' and l.unlinked_at is null and starts_with(lower(l.ref->>'url'), ${start}) and w.status <> 'canceled'
+    where l.org_id = ${tx.orgId} and l.project_id = ${tracker.projectId} and l.kind = 'external' and l.unlinked_at is null and starts_with(lower(l.ref->>'url'), ${start}) and w.status <> 'canceled' and ${ofToday(tx)}
       and not exists (select 1 from tracker_links t where t.org_id = l.org_id and t.item_id = l.item_id)
     order by w.number, l.created_at, l.id`
 }
@@ -387,12 +391,12 @@ export async function stopHearing(tx: OrgTx, trackerId: string): Promise<void> {
 
 // ── the webhook ──────────────────────────────────────────────────────────────
 
-export async function storeHook(tx: OrgTx, trackerId: string, hook: { id: string; secret: Uint8Array; externalId: string | null; checkAt: Date | null } | null, now: Date): Promise<void> {
+export async function storeHook(tx: OrgTx, trackerId: string, hook: { id: string; secret: Uint8Array; externalId: string | null; checkAt: Date | null; problem?: TrackerWebhookProblem | null } | null, now: Date): Promise<void> {
   await tx.named('trackers.hook.store')`
     insert into tracker_sync (org_id, tracker_id, updated_at) values (${tx.orgId}, ${trackerId}, ${now}) on conflict do nothing`
   await tx.named('trackers.hook.set')`
     update tracker_sync set hook_id = ${hook?.id ?? null}::uuid, hook_secret = ${hook?.secret ?? null}::bytea, hook_external_id = ${hook?.externalId ?? null}, hook_made_at = ${hook ? now : null},
-      hook_heard_at = null, hook_check_at = ${hook?.checkAt ?? null}, hook_failures = 0, hook_problem = null
+      hook_heard_at = null, hook_check_at = ${hook?.checkAt ?? null}, hook_failures = 0, hook_problem = ${hook?.problem ?? null}
     where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
 }
 

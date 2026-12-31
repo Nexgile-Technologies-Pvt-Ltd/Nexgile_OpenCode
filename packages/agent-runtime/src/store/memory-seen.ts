@@ -3,7 +3,8 @@
  * person, what people delete together, and what has to stay for a legal case. Triggers keep `agent_memory_state` (migration `memory_seen`).
  */
 import { all, one, sqlOf, type AreaTx } from './internal.ts'
-import type { MemoryEntryRow, MemoryRow } from './agent-memory.ts'
+import { type MemoryEntryRow, type MemoryRow, originColumns } from './agent-memory.ts'
+import { ofKind } from './memory-search.ts'
 
 const DAY_MS = 86_400_000
 
@@ -48,20 +49,19 @@ export async function countMemory(tx: AreaTx, { times, idleSince, now }: { times
 export interface MemoryEntryListed extends MemoryRow, Omit<MemoryEntryRow, 'reason' | 'agreedBy'> {
   /** The key of the case in which it was written, such as the number of a letter. Null: a person wrote it, or the record of the run is deleted. */
   caseKey: string | null
-  usedAt: Date | null
   idleSince: Date
   isHeld: boolean
 }
 
 /** Entries that nobody has read or written since then, those that lie there the longest first. */
-export async function listIdleMemory(tx: AreaTx, { before, now, after = null, limit }: { before: Date; now: Date; after?: ({ since: Date } & MemoryEntryKey) | null; limit: number }): Promise<MemoryEntryListed[]> {
+export async function listIdleMemory(tx: AreaTx, { before, now, after = null, without = [], limit }: { before: Date; now: Date; after?: ({ since: Date } & MemoryEntryKey) | null; without?: readonly string[]; limit: number }): Promise<MemoryEntryListed[]> {
   return all(await sqlOf(tx)<MemoryEntryListed>`
     select m.id, m.package, m.agent, nullif(m.field, '') as field, m.subject, s.number, s.version, e.text, e.person, e.run_id as "runId", c.key as "caseKey",
-      s.changed_at as at, s.until, s.used_at as "usedAt", s.idle_since as "idleSince", memory_is_held(s.area_id, s.memory_id, s.number) as "isHeld"
+      s.changed_at as at, s.until, s.idle_since as "idleSince", memory_is_held(s.area_id, s.memory_id, s.number) as "isHeld", ${originColumns(tx)}
     from agent_memory_state s join agent_memories m on m.area_id = s.area_id and m.id = s.memory_id
       join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version = s.version
       left join runs r on r.area_id = e.area_id and r.id = e.run_id left join cases c on c.area_id = r.area_id and c.id = r.case_id
-    where s.area_id = ${tx.area} and s.idle_since < ${before} and s.until > ${now} and s.deletion_id is null
+    where s.area_id = ${tx.area} and s.idle_since < ${before} and s.until > ${now} and s.deletion_id is null ${ofKind(tx, { without })}
       and (${after?.memory ?? null}::text is null or (s.idle_since, s.memory_id, s.number) > (${after?.since ?? null}::timestamptz, ${after?.memory ?? null}::text, ${after?.number ?? null}::int))
     order by s.idle_since, s.memory_id, s.number limit ${limit}`)
 }
@@ -95,7 +95,7 @@ export async function listEntriesOf(tx: AreaTx, memoryIds: readonly string[], { 
   if (memoryIds.length === 0) return []
   return all(await sqlOf(tx)<MemoryEntryListed>`
     select m.id, m.package, m.agent, nullif(m.field, '') as field, m.subject, s.number, s.version, e.text, e.person, e.run_id as "runId", c.key as "caseKey",
-      s.changed_at as at, s.until, s.used_at as "usedAt", s.idle_since as "idleSince", memory_is_held(s.area_id, s.memory_id, s.number) as "isHeld"
+      s.changed_at as at, s.until, s.idle_since as "idleSince", memory_is_held(s.area_id, s.memory_id, s.number) as "isHeld", ${originColumns(tx)}
     from agent_memory_state s join agent_memories m on m.area_id = s.area_id and m.id = s.memory_id
       join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version = s.version
       left join runs r on r.area_id = e.area_id and r.id = e.run_id left join cases c on c.area_id = r.area_id and c.id = r.case_id
@@ -116,7 +116,7 @@ export async function countEntriesOf(tx: AreaTx, memoryIds: readonly string[], n
 export async function listOlderVersions(tx: AreaTx, entries: readonly MemoryEntryKey[]): Promise<Array<MemoryEntryRow & { memory: string; caseKey: string | null }>> {
   if (entries.length === 0) return []
   return all(await sqlOf(tx)<MemoryEntryRow & { memory: string; caseKey: string | null }>`
-    select e.memory_id as memory, e.number, e.version, e.text, e.person, e.reason, e.run_id as "runId", e.agreed_by as "agreedBy", c.key as "caseKey", e.written_at as at, e.until
+    select e.memory_id as memory, e.number, e.version, e.text, e.person, e.reason, e.run_id as "runId", e.agreed_by as "agreedBy", c.key as "caseKey", e.written_at as at, e.until, ${originColumns(tx)}
     from jsonb_to_recordset(${JSON.stringify(entries)}::text::jsonb) as k(memory text, number int)
       join agent_memory_state s on s.area_id = ${tx.area} and s.memory_id = k.memory and s.number = k.number
       join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version < s.version
@@ -166,8 +166,8 @@ export async function listHeldMemory(tx: AreaTx, memoryId: string): Promise<numb
 
 export interface MemoryDeletion {
   id: string
-  /** `unused`: what nobody has used. `subject`: everything about one subject. `own`: a person said it of what is kept about them. */
-  what: 'unused' | 'subject' | 'own'
+  /** `unused`: what nobody has used. `subject`: everything about one subject. `own`: a person said it of what is kept about them. `found`: what the nightly look has found. */
+  what: 'unused' | 'subject' | 'own' | 'found'
   person: string
   reason: string
   entries: number
@@ -177,23 +177,29 @@ export interface MemoryDeletion {
 /** The most that people delete with one press of what nobody uses. */
 export const MOST_DELETED = 10_000
 
-/** Which entries: what was idle, without those that somebody took out, or what stands in these memories. */
-export type DeletedMemory = { idleBefore: Date; without: readonly MemoryEntryKey[] } | { memories: readonly string[] }
+/**
+ * Which entries: what was idle, without those that somebody took out, what stands in these memories, or what the nightly look has found and nobody has
+ * answered. `withoutKinds`: whoever deletes does not see entries of these, so they stay.
+ */
+export type DeletedMemory = { idleBefore: Date; without: readonly MemoryEntryKey[]; withoutKinds?: readonly string[] } | { memories: readonly string[] } | { found: 'old' | 'no_source' | 'left'; withoutKinds?: readonly string[] }
 
 /** From this moment on nobody gets these entries any more, and `deleteSomeMemory` deletes them. What has to stay is left out. Gives how many there are, and writes nothing when there is none. */
 export async function beginMemoryDeletion(tx: AreaTx, which: DeletedMemory, deletion: Omit<MemoryDeletion, 'entries'>, now: Date): Promise<number> {
   const sql = sqlOf(tx)
   const idleBefore = 'idleBefore' in which ? which.idleBefore : null
   const without = JSON.stringify('without' in which ? which.without : [])
+  const kinds = JSON.stringify('withoutKinds' in which ? (which.withoutKinds ?? []) : [])
   const memories = JSON.stringify('memories' in which ? which.memories : [])
+  const found = 'found' in which ? which.found : null
   const rows = await sql`
     update agent_memory_state s set deletion_id = ${deletion.id} from (
       select memory_id, number from agent_memory_state where area_id = ${tx.area} and until > ${now} and deletion_id is null
         and (${idleBefore}::timestamptz is null or idle_since < ${idleBefore}::timestamptz)
-        and (${idleBefore}::timestamptz is not null or memory_id in (select jsonb_array_elements_text(${memories}::text::jsonb)))
+        and (${idleBefore}::timestamptz is not null or ${found}::text is not null or memory_id in (select jsonb_array_elements_text(${memories}::text::jsonb)))
+        and (${found}::text is null or (${found}::text <> 'old' or used_at is null) and (memory_id, number, version) in (select memory_id, number, version from agent_memory_findings where area_id = ${tx.area} and what = ${found} and state = 'open'))
         and (memory_id, number) not in (select memory, number from jsonb_to_recordset(${without}::text::jsonb) as w(memory text, number int))
-        and not memory_is_held(area_id, memory_id, number)
-      order by idle_since, memory_id, number limit ${idleBefore === null ? null : MOST_DELETED}::bigint for update
+        and (kind is null or kind not in (select jsonb_array_elements_text(${kinds}::text::jsonb))) and not memory_is_held(area_id, memory_id, number)
+      order by idle_since, memory_id, number limit ${'memories' in which ? null : MOST_DELETED}::bigint for update
     ) going where s.area_id = ${tx.area} and s.memory_id = going.memory_id and s.number = going.number returning s.number`
   if (rows.length === 0) return 0
   await sql`

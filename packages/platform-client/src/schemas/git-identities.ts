@@ -13,10 +13,21 @@
  * callback (`/api/v1/git/github/callback`, the App's one callback URL), which tells a link from an install by its
  * `state`, keeps GitHub's user id and login (never a token) and redirects to `/account/git-accounts?linked=github`, or
  * `?error=<GIT_LINK_ERRORS code>`.
+ *
+ * PRQ-6: commits and pull requests in the person's name (docs/security/person-git-tokens.md). An organisation chooses whose name
+ * stands there (`OrgGitSettings.commits`), and a person links their account at each of its Git servers:
+ *
+ * POST   /api/v1/me/git-identities/accounts                     me.gitAccounts.link    the signed-in person
+ * DELETE /api/v1/me/git-identities/accounts/:orgId/:accountId   me.gitAccounts.unlink  the signed-in person
+ *
+ * POST   /api/v1/orgs/:orgId/git/settings/remind                git.settings.remind    git.installation.manage (owners, admins)
+ *
+ * Without the switch `cloud.person_commits` no answer has any of it.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, Slug, Timestamp } from './common.ts'
+import { PULL_REQUEST_HOSTS } from './git.ts'
 
 export const GIT_IDENTITY_PROVIDERS = ['github'] as const
 export type GitIdentityProvider = (typeof GIT_IDENTITY_PROVIDERS)[number]
@@ -25,9 +36,11 @@ export type GitIdentityProvider = (typeof GIT_IDENTITY_PROVIDERS)[number]
  * The codes of `/account/git-accounts?error=<code>`: `cancelled` (the person did not authorize the App on GitHub),
  * `state_invalid` (the link was not this person's, was used, or is older than 15 minutes; or GitHub refused the code),
  * `github_unavailable` (GitHub did not answer), `already_linked` (that GitHub account is linked to another Nexgile
- * account).
+ * account). PRQ-6: `host_unavailable` (the Git server did not answer, or does not know Nexgile any more), `turned_off` (the
+ * organisation does not keep anything of its people's accounts any more), `no_access` (the account may do nothing at the server, or
+ * has no confirmed address there).
  */
-export const GIT_LINK_ERRORS = ['cancelled', 'state_invalid', 'github_unavailable', 'already_linked'] as const
+export const GIT_LINK_ERRORS = ['cancelled', 'state_invalid', 'github_unavailable', 'already_linked', 'host_unavailable', 'turned_off', 'no_access'] as const
 export type GitLinkError = (typeof GIT_LINK_ERRORS)[number]
 
 /** How long a link the person started stays usable. */
@@ -41,10 +54,55 @@ export const GitIdentity = z.strictObject({
 })
 export type GitIdentity = z.infer<typeof GitIdentity>
 
+/**
+ * Whose name stands on what the agents commit and on the pull requests that they open: our bot's; our bot's, with the person beside
+ * it (`Co-authored-by`); or the person's, who needs a linked account for it.
+ */
+export const COMMIT_IDENTITIES = ['bot', 'bot_with_person', 'person'] as const
+export type CommitIdentity = (typeof COMMIT_IDENTITIES)[number]
+
+/**
+ * What is kept of a person's account: name and address (`identity`); also their access, which works (`valid`), which the server
+ * took back (`ended`), or which waits for the sign-in that an organisation wants at the server itself (`sso`).
+ */
+export const PERSON_GIT_STATES = ['identity', 'valid', 'ended', 'sso'] as const
+export type PersonGitState = (typeof PERSON_GIT_STATES)[number]
+
+/** A Git server of an organisation, and the person's account there. */
+export const PersonGitPlace = z.strictObject({
+  provider: z.enum(PULL_REQUEST_HOSTS),
+  baseUrl: z.url().max(500),
+  /** Its name as people know it: `github.com`. */
+  host: z.string().max(300),
+  /** Whether people can sign in there: GitHub's App is set up, or an Admin entered how. */
+  canSignIn: z.boolean(),
+  /** Name and address of the commits; null while nothing is linked. */
+  person: z.strictObject({ login: z.string().max(320), name: z.string().max(200), email: z.string().max(320) }).nullable(),
+  /** The account as this organisation keeps it; null: it keeps nothing (a GitHub account may be linked for what agents read). */
+  accountId: Id.nullable(),
+  state: z.enum(PERSON_GIT_STATES).nullable(),
+  linkedAt: Timestamp.nullable(),
+})
+export type PersonGitPlace = z.infer<typeof PersonGitPlace>
+
+export const PersonGitOrganisation = z.strictObject({
+  id: Id,
+  slug: Slug,
+  name: z.string().max(200),
+  /** The person's personal space (ADR 0014). */
+  personal: z.boolean(),
+  identity: z.enum(COMMIT_IDENTITIES),
+  required: z.boolean(),
+  places: z.array(PersonGitPlace).max(100),
+})
+export type PersonGitOrganisation = z.infer<typeof PersonGitOrganisation>
+
 export const GitIdentitiesAnswer = z.strictObject({
   identities: z.array(GitIdentity).max(GIT_IDENTITY_PROVIDERS.length),
   /** Whether this deployment's GitHub App is set up, so a GitHub account can be linked. */
   github: z.strictObject({ available: z.boolean() }),
+  /** The person's organisations that put their people's names on commits, with their Git servers. Left out when there is none. */
+  organisations: z.array(PersonGitOrganisation).max(1000).optional(),
 })
 export type GitIdentitiesAnswer = z.infer<typeof GitIdentitiesAnswer>
 
@@ -62,6 +120,21 @@ export const OrgGitSettings = z.strictObject({
    * repository.
    */
   agentReadsPersonAccess: z.boolean(),
+  /** Whose name stands on commits and pull requests (PRQ-6); left out while the feature is switched off. */
+  commits: z
+    .strictObject({
+      identity: z.enum(COMMIT_IDENTITIES),
+      /** With `person`: no pull request in another name. Somebody without a linked account is asked for it first. */
+      required: z.boolean(),
+      /** How many of those who may work in a workspace have linked an account; only for who may change it. */
+      people: z.strictObject({ linked: z.number().int().min(0), total: z.number().int().min(0) }).nullable(),
+    })
+    .optional(),
+  /**
+   * Whether people may approve a pull request of their own in Nexgile, or one that an agent opened for them (PRQ-5); not by default. Left out while the pages of
+   * pull requests are switched off.
+   */
+  approveOwn: z.boolean().optional(),
   /** The last change, or null while it was never changed. */
   updatedAt: Timestamp.nullable(),
 })
@@ -84,8 +157,21 @@ export const RepositoryNotRead = z.strictObject({
 })
 export type RepositoryNotRead = z.infer<typeof RepositoryNotRead>
 
-export const OrgGitSettingsBody = z.strictObject({ agentReadsPersonAccess: z.boolean() })
-export type OrgGitSettingsBody = z.infer<typeof OrgGitSettingsBody>
+/** What is left out stays as it is. */
+export const OrgGitSettingsBody = z
+  .strictObject({
+    agentReadsPersonAccess: z.boolean().optional(),
+    commits: z.strictObject({ identity: z.enum(COMMIT_IDENTITIES), required: z.boolean().default(false) }).optional(),
+    approveOwn: z.boolean().optional(),
+  })
+  .refine((b) => b.agentReadsPersonAccess !== undefined || b.commits !== undefined || b.approveOwn !== undefined, { message: 'nothing to change' })
+  .refine((b) => !b.commits?.required || b.commits.identity === 'person', { path: ['commits', 'required'], message: 'only with the name of the person' })
+export type OrgGitSettingsBody = z.input<typeof OrgGitSettingsBody>
+
+export const LinkGitAccountBody = z.strictObject({ orgId: Id, baseUrl: z.url().max(500) })
+
+/** How many people were asked now to link an account: those who have none, and were not asked today yet. */
+export const RemindedPeople = z.strictObject({ people: z.number().int().min(0) })
 
 export const GIT_IDENTITY_ROUTES = {
   'me.gitIdentities.list': defineRoute({
@@ -113,6 +199,25 @@ export const GIT_IDENTITY_ROUTES = {
     auth: 'session',
     scope: 'user',
   }),
+  'me.gitAccounts.link': defineRoute({
+    id: 'me.gitAccounts.link',
+    method: 'POST',
+    path: '/api/v1/me/git-identities/accounts',
+    body: LinkGitAccountBody,
+    response: StartGitLinkAnswer,
+    auth: 'session',
+    scope: 'user',
+  }),
+  'me.gitAccounts.unlink': defineRoute({
+    id: 'me.gitAccounts.unlink',
+    method: 'DELETE',
+    path: '/api/v1/me/git-identities/accounts/:orgId/:accountId',
+    params: z.strictObject({ orgId: Id, accountId: Id }),
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'user',
+  }),
   'git.settings.get': defineRoute({
     id: 'git.settings.get',
     method: 'GET',
@@ -129,6 +234,15 @@ export const GIT_IDENTITY_ROUTES = {
     params: z.strictObject({ orgId: Id }),
     body: OrgGitSettingsBody,
     response: OrgGitSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'git.settings.remind': defineRoute({
+    id: 'git.settings.remind',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/git/settings/remind',
+    params: z.strictObject({ orgId: Id }),
+    response: RemindedPeople,
     auth: 'session',
     scope: 'org',
   }),

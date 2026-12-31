@@ -24,10 +24,7 @@ const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
 const STORE = { action: 'studio.store.approve', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
 
-const by = (ctx: RequestContext): UnitsActor => {
-  const { role, studioApprover } = orgScope(ctx)
-  return { ...actorOf(ctx), role, studioApprover }
-}
+const by = (ctx: RequestContext): UnitsActor => ({ ...orgScope(ctx).standing, ...actorOf(ctx) })
 
 export function studioUnitHandlers(deps: AppDeps): Handlers<typeof STUDIO_UNIT_ROUTES & typeof STUDIO_UNIT_RULE_ROUTES> {
   const env: UnitsEnv = { ...studioEnv(deps), notifier: deps.notifier }

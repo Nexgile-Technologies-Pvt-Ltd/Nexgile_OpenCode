@@ -8,7 +8,7 @@ import type { FileLimits, FileProblem, SentFile } from './sending.ts'
 /** With its article, as one that somebody takes: `an Excel file`. */
 const ONE: Record<KindWord, TextKey> = {
   pdf: 'sending.one.pdf', picture: 'sending.one.picture', word: 'sending.one.word', excel: 'sending.one.excel', powerpoint: 'sending.one.powerpoint', text: 'sending.one.text', csv: 'sending.one.csv',
-  web: 'sending.one.web', zip: 'sending.one.zip', email: 'sending.one.email', sound: 'sending.one.sound', film: 'sending.one.film', program: 'sending.one.program', other: 'sending.one.other',
+  web: 'sending.one.web', json: 'sending.one.json', xml: 'sending.one.xml', zip: 'sending.one.zip', email: 'sending.one.email', sound: 'sending.one.sound', film: 'sending.one.film', program: 'sending.one.program', other: 'sending.one.other',
 }
 
 /** `a PDF, a picture or an Excel file`, for the kinds that a field takes. */

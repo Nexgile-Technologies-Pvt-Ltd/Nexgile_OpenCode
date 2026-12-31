@@ -1,7 +1,7 @@
 /**
  * RVW-2, above a document with open findings: how many there are of each kind, and **Hide**, which takes all marks out of the text
  * for reading. A press on a number shows only that kind in the text and in the list, and goes to the first passage of it; one more press shows all.
- * Without a finding there is no bar.
+ * Without a finding there is no bar. SOU-2: a page with many flags has them folded to their chips, and a button opens them all.
  *
  * It also draws the place that a finding contradicts in the side sheet (`PassageSheet`), because it stands on every page
  * with a document.
@@ -18,6 +18,7 @@ import { DifferenceSheets } from '../differences/DifferenceSheet'
 import { showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { COMMENT_BUTTON } from './buttons'
 import { COMMENTS_PANEL_ID, showThreadText } from './attach'
+import { countFlags, FLAG_ROWS_MOST } from './flags'
 import { inOrder, isOpenFinding, type KindCounts } from './kinds'
 import { PASSAGE, PassageSheet } from './PassageSheet'
 import type { CommentStore } from './store'
@@ -60,7 +61,8 @@ export function FindingsBar({ ctx }: { ctx: SpecDocumentContext }) {
 function Bar({ ctx }: { ctx: SpecDocumentContext }) {
   const { t } = useTranslation()
   const store = useDocumentComments(ctx)
-  const { counts, all, view, positions } = useFindings(store)
+  const { threads, counts, all, view, positions } = useFindings(store)
+  const flags = countFlags(threads)
   // Back, Forward and a link to this document say how it is looked at, as its address did when it opened
   const search = useShellSearch()
   useEffect(() => store.readView(search), [store, search])
@@ -79,6 +81,11 @@ function Bar({ ctx }: { ctx: SpecDocumentContext }) {
           >
             {t(view.hidden ? 'specs.comments.kinds.unhide' : 'specs.comments.kinds.hide')}
           </SecondaryButton>
+          {flags > FLAG_ROWS_MOST && !view.hidden && (
+            <SecondaryButton className={COMMENT_BUTTON} aria-pressed={view.isUnfolded} onClick={() => store.setView({ isUnfolded: !view.isUnfolded })} data-flags-unfold="">
+              {t(view.isUnfolded ? 'specs.comments.flags.fold' : 'specs.comments.flags.unfold', { count: flags })}
+            </SecondaryButton>
+          )}
         </div>
       )}
       {sheet?.kind === PASSAGE && <PassageSheet sheet={sheet} ctx={ctx} store={store} />}

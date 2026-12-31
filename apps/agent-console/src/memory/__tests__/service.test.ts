@@ -1,42 +1,45 @@
 /** What the page "Where memories lie" asks of a form and promises, and when it asks again. */
 import { describe, expect, test } from 'bun:test'
-import { draftFor, everyMs, fieldsOf, isServiceUsed, type Kept, keyOf, mayGiveUp, missingIn, needsAddress, type Offer, promisesOf, servicesOf, type SignInWay, usedOf, whereOf } from '../service.ts'
+import { callsNow, draftFor, everyMs, fieldsOf, isServiceUsed, type Kept, keyOf, mayGiveUp, missingIn, needsAddress, type Offer, promisesOf, servicesOf, type SignInWay, titleOf, usedOf, whereOf } from '../service.ts'
 
 const PROMISES: Offer['promises'] = { owner: 'there', ends: 'there', area: 'there', foundAfter: null, ownFacts: 'infer' }
-const OFFER: Offer = { id: 'mem0', title: 'Mem0', vendor: 'Mem0', address: 'https://api.mem0.ai', addressExample: 'https://api.mem0.ai', needsAddress: false, fields: [], signIn: ['key'], keyAt: 'https://app.mem0.ai', keyForm: null, promises: PROMISES, talks: null, change: null, whyNot: null, forbiddenBy: null }
+const OFFER: Offer = { id: 'mem0', title: 'Mem0', vendor: 'Mem0', address: 'https://api.mem0.ai', addressExample: 'https://api.mem0.ai', needsAddress: false, fields: [], signIn: ['key'], keyAt: 'https://app.mem0.ai', keyForm: null, promises: PROMISES, mayLack: false, joins: false, talks: null, change: null, whyNot: null, forbiddenBy: null }
 const field = (name: Offer['fields'][number]['name'], more: Partial<Offer['fields'][number]> = {}): Offer['fields'][number] => ({ name, example: 'x', choices: [], onlyWith: null, optionalWith: [], ...more })
 /** One that signs in with a role, and with a key asks for more. */
 const CLOUD: Offer = { ...OFFER, id: 'cloud', address: null, needsAddress: true, fields: [field('store'), field('tenant', { onlyWith: ['key'] }), field('client', { optionalWith: ['machine', 'workload'] })], signIn: ['machine', 'workload', 'key'] }
 /** Its address comes out of the region. */
 const REGIONAL: Offer = { ...OFFER, id: 'regional', address: null, fields: [field('region')], signIn: ['machine', 'key'] }
 const kept = (more: Partial<Kept> = {}): Kept => ({
-  id: 'mem0', title: 'Mem0', address: 'https://api.mem0.ai', place: {}, signIn: 'key', promises: PROMISES, state: 'used', since: '2026-12-28T10:00:00.000Z', counts: { there: 1, waiting: 0, kept: 0, changed: 0, deleting: 0 }, key: 'kept', keyGivenAt: null, away: null, change: null, isBroken: false, talks: null, ...more,
+  id: 'mem0', title: 'Mem0', address: 'https://api.mem0.ai', place: {}, signIn: 'key', promises: PROMISES, without: [], join: null, tried: null, state: 'used', since: '2026-12-28T10:00:00.000Z', counts: { there: 1, waiting: 0, kept: 0, changed: 0, deleting: 0 }, key: 'kept', secret: null, keyGivenAt: null, away: null, change: null, isBroken: false, talks: null, ...more,
 })
 const now = (service: Kept | null, ...others: Kept[]) => ({ service, others })
 const AWAY = { since: '2026-12-28T10:00:00.000Z', why: 'It answers 503.' }
 
 describe('the form that connects a service', () => {
   test('begins with the public address, without a key, and without the yes', () => {
-    expect(draftFor(OFFER)).toEqual({ service: 'mem0', address: 'https://api.mem0.ai', place: {}, signIn: 'key', way: 'value', keys: { value: '', vault: '', aws: '', azure: '' }, talks: false, isAgreed: false })
+    expect(draftFor(OFFER)).toEqual({ service: 'mem0', address: 'https://api.mem0.ai', place: {}, signIn: 'key', way: 'value', keys: { value: '', vault: '', aws: '', azure: '', google: '' }, named: null, talks: false, lacks: [], doesWithout: false, isAgreed: false })
     expect([...missingIn(OFFER, draftFor(OFFER))]).toEqual([['key', 'memoryService.key.missing'], ['agreed', 'memoryService.yes.missing']])
   })
 
   test('says everything that is missing, and a space is nothing', () => {
-    const draft = { ...draftFor(OFFER), address: ' ', way: 'vault' as const, keys: { value: 'typed before', vault: ' ', aws: '', azure: '' } }
+    const draft = { ...draftFor(OFFER), address: ' ', way: 'vault' as const, keys: { value: 'typed before', vault: ' ', aws: '', azure: '', google: '' } }
     expect([...missingIn(OFFER, draft)]).toEqual([['address', 'memoryService.address.missing'], ['key', 'memoryService.place.missing'], ['agreed', 'memoryService.yes.missing']])
     expect(missingIn(OFFER, { ...draft, address: 'x', keys: { ...draft.keys, vault: 'agents/memory#key' }, isAgreed: true }).size).toBe(0)
   })
 
   test('sends the key or its place, and never both', () => {
-    const draft = { ...draftFor(OFFER), keys: { value: ' m0-key\n', vault: 'agents/memory#key', aws: '', azure: '' } }
+    const draft = { ...draftFor(OFFER), keys: { value: ' m0-key\n', vault: 'agents/memory#key', aws: '', azure: '', google: '' } }
     expect(keyOf(draft)).toEqual({ value: 'm0-key' })
     expect(keyOf({ ...draft, way: 'vault' })).toEqual({ vault: 'agents/memory#key' })
+    // with a secret of the area nothing that somebody has typed goes along, and nothing is missing
+    expect(keyOf({ ...draft, named: 'memory-key' })).toEqual({ named: 'memory-key' })
+    expect([...missingIn(OFFER, { ...draftFor(OFFER), named: 'memory-key' }).keys()]).toEqual(['agreed'])
     // a service with one way to sign in and nothing else to say gets neither
     expect(whereOf(OFFER, draft)).toEqual({ address: 'https://api.mem0.ai', key: { value: 'm0-key' } })
   })
 
   test('says about the conversations only what the service can do', () => {
-    const chosen = { ...draftFor(OFFER), keys: { value: 'm0-key', vault: '', aws: '', azure: '' }, talks: true }
+    const chosen = { ...draftFor(OFFER), keys: { value: 'm0-key', vault: '', aws: '', azure: '', google: '' }, talks: true }
     expect(whereOf(OFFER, chosen)).not.toHaveProperty('talks')
     const both: Offer = { ...OFFER, talks: { title: 'Sessions' } }
     expect([whereOf(both, chosen).talks, whereOf(both, { ...chosen, talks: false }).talks]).toEqual([true, false])
@@ -47,7 +50,7 @@ describe('the form that connects a service', () => {
     expect([names('machine'), names('workload'), names('key')]).toEqual([['store', 'client'], ['store', 'client'], ['store', 'tenant', 'client']])
     const missing = (signIn: SignInWay) => [...missingIn(CLOUD, { ...draftFor(CLOUD), signIn, isAgreed: true }).keys()]
     expect([missing('machine'), missing('key')]).toEqual([['address', 'store'], ['address', 'store', 'tenant', 'client', 'key']])
-    const typed = { ...draftFor(CLOUD), address: ' https://acme.example/projects/agents ', place: { store: ' agents ', tenant: 'acme', client: ' ' }, keys: { value: 'secret', vault: '', aws: '', azure: '' } }
+    const typed = { ...draftFor(CLOUD), address: ' https://acme.example/projects/agents ', place: { store: ' agents ', tenant: 'acme', client: ' ' }, keys: { value: 'secret', vault: '', aws: '', azure: '', google: '' } }
     expect(whereOf(CLOUD, typed)).toEqual({ address: 'https://acme.example/projects/agents', place: { store: 'agents' }, signIn: 'machine' })
     expect(whereOf(CLOUD, { ...typed, signIn: 'key' })).toEqual({ address: 'https://acme.example/projects/agents', place: { store: 'agents', tenant: 'acme' }, signIn: 'key', key: { value: 'secret' } })
   })
@@ -57,6 +60,30 @@ describe('the form that connects a service', () => {
     const draft = { ...draftFor(REGIONAL), place: { region: 'eu-central-1' }, isAgreed: true }
     expect([missingIn(REGIONAL, draft).size, whereOf(REGIONAL, draft)]).toEqual([0, { place: { region: 'eu-central-1' }, signIn: 'machine' }])
     expect(whereOf(REGIONAL, { ...draft, address: 'https://private.example' }).address).toBe('https://private.example')
+  })
+})
+
+describe('a service of the company’s own', () => {
+  const OWN: Offer = { ...OFFER, id: 'own', title: 'Own service', vendor: null, address: null, needsAddress: true, keyAt: null, mayLack: true, promises: { ...PROMISES, ownFacts: null } }
+  const lines = (...missing: string[]) => ['write', 'find', 'list', 'forget'].map((id) => ({ id, is: missing.includes(id) ? ('missing' as const) : ('ok' as const), problem: null }))
+  const tried = (problem: string | null, ...missing: string[]) => ({ at: '2026-12-31T10:00:00.000Z', problem, message: null, lines: lines(...missing), slowestMs: 12, foundAfterMs: null })
+
+  test('has a name in the language of the page, and the others the one of their company', () => {
+    expect([titleOf(OWN), titleOf(OFFER)]).toEqual([{ key: 'memoryService.kind.own' }, { title: 'Mem0' }])
+  })
+  test('is connected without the calls that it lacks only when somebody has said so', () => {
+    const draft = { ...draftFor(OWN), address: 'https://memory.acme.example', keys: { value: 'made-up', vault: '', aws: '', azure: '', google: '' }, isAgreed: true, lacks: ['list' as const] }
+    expect(whereOf(OWN, draft)).toEqual({ address: 'https://memory.acme.example', key: { value: 'made-up' } })
+    expect(whereOf(OWN, { ...draft, doesWithout: true }).without).toEqual(['list'])
+    // whoever has repaired the service presses again and says nothing
+    expect(missingIn(OWN, draft).size).toBe(0)
+  })
+  test('has other calls than before: that is said only when nothing else is wrong', () => {
+    expect(callsNow({ without: [], tried: tried('lacks', 'list') })).toEqual(['list'])
+    expect(callsNow({ without: ['list'], tried: tried(null) })).toEqual([])
+    expect(callsNow({ without: ['forget', 'list'], tried: tried(null, 'list', 'forget') })).toBeNull()
+    for (const problem of ['wrong', 'away', 'key']) expect(callsNow({ without: [], tried: tried(problem, 'list') })).toBeNull()
+    expect([callsNow({ without: ['list'], tried: null }), callsNow({ without: ['list'], tried: { ...tried(null), lines: null } })]).toEqual([null, null])
   })
 })
 

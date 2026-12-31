@@ -29,7 +29,7 @@ import { connectedRepositories, readingSplit } from '../agent-jobs/project-repos
 import { invalid, type AgentJobKind } from '../agent-jobs/service.ts'
 import type { AgentJobRow } from '../agent-jobs/store.ts'
 import { attachmentsOfComments } from '../attachments.ts'
-import { authorizeSpecs, projectPeople, findLiveProject } from '../authz.ts'
+import { authorizeSpecs, findLiveProject, ownsProject, projectPeople } from '../authz.ts'
 import { checkedPlace, placeOfInput, placesOf, stillFits, type StoredPlace } from '../comment-kinds.ts'
 import { insertReply, writtenByAgent, type CommentActor, type CommentRow } from '../comments.ts'
 import { passagesNow } from '../review-walk/passages.ts'
@@ -123,7 +123,7 @@ async function whoMightKnow(tx: OrgTx, job: { projectId: string; documentId: str
   for (const id of doc?.writers ?? []) add(id, 'changed the text of this document')
   for (const { id, why } of wrote) add(id, why)
   // a document that its last author left behind: somebody who runs the project knows whom to ask
-  if (people.size === 0) for (const person of all.values()) if (person.role === 'owner') add(person.id, 'runs the project')
+  if (people.size === 0) for (const person of all.values()) if (ownsProject(person.role)) add(person.id, 'runs the project')
   return [...people.values()]
 }
 
@@ -150,6 +150,20 @@ async function documentPlace(env: CommentChecksEnv, userId: string, orgId: strin
   return null
 }
 
+/** What makes two places the same one. */
+function placeKey(place: StoredPlace): string {
+  switch (place.type) {
+    case 'document':
+      return JSON.stringify([place.type, place.documentId, place.anchor, place.quote])
+    case 'file':
+      return JSON.stringify([place.type, place.fileId, place.quote])
+    case 'code':
+      return JSON.stringify([place.type, place.repository, place.path, place.line])
+    default:
+      return JSON.stringify([place.type, place.refId, place.quote])
+  }
+}
+
 /** The places that are there and that the person may open, each once. */
 async function foundPlaces(env: CommentChecksEnv, job: { orgId: string; projectId: string; requestedBy: string }, named: readonly CheckPlace[], repositories: readonly string[]): Promise<StoredPlace[]> {
   const { orgId, projectId, requestedBy } = job
@@ -173,7 +187,7 @@ async function foundPlaces(env: CommentChecksEnv, job: { orgId: string; projectI
       const repository = place.repository === null && repositories.length === 1 ? repositories[0]! : place.repository
       if (repositories.length > 0 && (repository === null || repositories.includes(repository))) stored = { ...place, repository }
     }
-    if (stored) found.set(JSON.stringify([stored.type, 'documentId' in stored ? [stored.documentId, stored.anchor, stored.quote] : 'fileId' in stored ? [stored.fileId, stored.quote] : [stored.repository, stored.path, stored.line]]), stored)
+    if (stored) found.set(placeKey(stored), stored)
   }
   return [...found.values()]
 }

@@ -14,8 +14,9 @@ import {
   reminderNotice,
   resumable,
   resumeRefusal,
-  resumeText,
+  resumeText, unreadAtStop,
   RUNNING_ELSEWHERE_REFUSAL,
+  waitsOver,
   type NoticeView,
 } from '../lifecycle.ts'
 import { DEFAULT_PROJECT_NOTIFICATIONS } from '../project-settings.ts'
@@ -40,6 +41,21 @@ describe('Resume', () => {
     expect(resumable({ ...closed, resolvedAt: AT })).toBe(false)
     expect(resumable({ ...closed, sessionId: undefined })).toBe(false)
     expect(appClosedThreads([closed, base({ id: 't2', stopped: { reason: 'paused', at: AT } })]).map(t => t.id)).toEqual(['t1'])
+  })
+
+  it('tells it again what it may not have read, and only that', () => {
+    const said = (type: string, content: string) => ({ type, content })
+    expect(unreadAtStop([])).toEqual([])
+    expect(unreadAtStop([said('user', 'Do it'), said('assistant', 'Yes'), said('user', 'And blue. '), said('user', 'Or red.')])).toEqual(['And blue.', 'Or red.'])
+    // The agent began with them
+    for (const type of ['assistant', 'tool', 'plan']) expect(unreadAtStop([said('user', 'Do it'), said(type, 'x')])).toEqual([])
+    // What the thread hears in another way: the chat's own line, and the notes that go with the resume
+    expect(unreadAtStop([said('user', 'Do it'), { ...said('user', 'In the line.'), isQueued: true }])).toEqual(['Do it'])
+    expect(unreadAtStop([said('user', 'Do it'), said('user', 'Also the docs.')], ['Eddie wrote: Also the docs.'])).toEqual(['Do it'])
+    // A line of the app is no answer, and an earlier resume no words
+    expect(unreadAtStop([said('user', 'Do it'), said('status', 'Stopped'), said('user', resumeText('app_closed', { automatic: true })), said('info', 'x')])).toEqual(['Do it'])
+    expect(resumeText('app_closed', { unread: ['And blue.', 'Or red.'] })).toEndWith('They were:\n\nAnd blue.\n\nOr red.')
+    expect(resumeText('app_closed', { unread: [] })).toBe(resumeText('app_closed'))
   })
 
   it('says where it stopped, labels it, and tells the coordinator quietly', () => {
@@ -81,6 +97,26 @@ describe('notifications', () => {
 
   it('the first look tells nothing', () => {
     expect(projectNotices(undefined, noticeSnapshot([base({ needsYou: true })], []), [], DEFAULT_PROJECT_NOTIFICATIONS, away)).toEqual([])
+  })
+
+  it('EVR-1: a thread that waited and does not any more, however that came', () => {
+    const over = (before: ThreadRecord[] | undefined, after: ThreadRecord[]) => waitsOver(before && noticeSnapshot(before, []), noticeSnapshot(after, []))
+    const asks = base({ running: true, needsYou: true, asks: [{ id: 'a1', kind: 'bash', command: 'npm test', at: AT } as never] })
+    const asked = base({ lastReport: { at: AT, report: { ...report('blocked'), question: { text: 'Yes?', suggestions: ['Yes', 'No'] } } } })
+    // allowed, answered, resolved, deleted
+    expect(over([asks], [working])).toEqual(['t1'])
+    expect(over([asked], [{ ...asked, running: true }])).toEqual(['t1'])
+    expect(over([asked], [{ ...asked, personSaid: [{ text: 'Yes', at: '2026-11-11T10:05:00.000Z' }] }])).toEqual(['t1'])
+    expect(over([asks], [{ ...asks, resolvedAt: AT }])).toEqual(['t1'])
+    expect(over([asks], [])).toEqual(['t1'])
+    // it still waits, also for something else; or it never did
+    expect(over([asks], [asks])).toEqual([])
+    expect(over([asks], [{ ...asks, asks: [{ id: 'a2', kind: 'bash', command: 'npm run build', at: AT } as never] }])).toEqual([])
+    expect(over([working], [base({ lastReport: { at: AT, report: report('finished') } })])).toEqual([])
+    expect(over([working], [asks])).toEqual([])
+    // the first look says nothing, and only the thread that changed is named
+    expect(over(undefined, [working])).toEqual([])
+    expect(over([asks, { ...asks, id: 't2' }], [working, { ...asks, id: 't2' }])).toEqual(['t1'])
   })
 
   it('a thread that needs the person or hit an error, unless its project is on screen', () => {

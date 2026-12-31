@@ -29,7 +29,7 @@ const AI_ROLLUPS = ['model', 'connectionKind', 'workspaceId', 'userId'] as const
 const AI_TOKENS_PER_TURN = 1_000_000_000
 
 export const METERS = {
-  'runner.seconds': { unit: 'seconds', kind: 'counter', rollups: ['resourceClass', 'workspaceId'], cap: 3600, source: 'usage.runner_seconds (hourly)' },
+  'runner.seconds': { unit: 'seconds', kind: 'counter', rollups: ['resourceClass', 'workspaceId', 'threadMachineId'], cap: 3600, source: 'usage.runner_seconds (hourly)' },
   'ai.tokens.input': { unit: 'tokens', kind: 'counter', rollups: AI_ROLLUPS, cap: AI_TOKENS_PER_TURN, source: "PLT-15's usage.ai_tokens runner events" },
   'ai.tokens.output': { unit: 'tokens', kind: 'counter', rollups: AI_ROLLUPS, cap: AI_TOKENS_PER_TURN, source: "PLT-15's usage.ai_tokens runner events" },
   'ai.tokens.cache_read': { unit: 'tokens', kind: 'counter', rollups: AI_ROLLUPS, cap: AI_TOKENS_PER_TURN, source: "PLT-15's usage.ai_tokens runner events" },

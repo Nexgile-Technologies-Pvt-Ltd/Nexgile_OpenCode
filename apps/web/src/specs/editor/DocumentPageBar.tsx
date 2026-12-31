@@ -11,10 +11,14 @@ import { useTranslation } from 'react-i18next'
 import { LoaderCircle, X } from 'lucide-react'
 import { isMac } from '@/lib/platform'
 import { flagsStore } from '../../shell/flags'
+import { useAgentWritesHere } from '../agent/chat/AgentWorks'
+import { showDepth } from '../depth/depth-view'
+import { usePageCases } from '../depth/use-page-cases'
+import { depthMarks } from '../depth/words'
 import { PageBar, type PageBarAction, type PageBarProps } from '../components/PageBar'
 import { alsoCalled } from './also-called'
 import { useActionRuns } from './action-runs'
-import { DocumentMenuContext, menuGroups, useDocumentMenuEntries, useOwnBarOfPage, type DocumentMenuEntry } from './document-menu'
+import { DocumentMenuContext, menuGroups, useBarChipOfPage, useDocumentMenuEntries, useOwnBarOfPage, type DocumentMenuEntry } from './document-menu'
 import { actionsAt, useSpecDocumentActions, type SpecDocumentAction, type SpecDocumentContext } from './registries'
 import { reportEditorProblem } from './report'
 
@@ -36,6 +40,12 @@ export function DocumentPageBar({ bar, ctx = null, people }: { bar: DocumentBar;
   const registered = useSpecDocumentActions()
   const given = useDocumentMenuEntries()
   const own = useOwnBarOfPage()
+  // TIM-1: while the agent writes in this document that is its state
+  const writes = useAgentWritesHere(ctx)
+  const chip = useBarChipOfPage()
+  // DPH-6: how much the page says, and what is open on it
+  const cases = usePageCases()
+  const marks = cases && ctx ? depthMarks(cases.depth, cases.listed, t, (view) => showDepth(ctx.documentId, view)) : []
   const { running, said, clear, say, run } = useActionRuns()
   const menu = useContext(DocumentMenuContext)
   useEffect(() => {
@@ -79,7 +89,7 @@ export function DocumentPageBar({ bar, ctx = null, people }: { bar: DocumentBar;
   const [waiting] = running.values()
   return (
     <div className="frame-page-bar">
-      <PageBar {...bar} {...(own ? { state: own.state, fact: own.fact } : {})} isHeading={false} people={people} actions={[buttons[0], buttons[1]]} menu={menuGroups(entries, (group) => t(GROUP_KEYS[group]), (id) => { const key = alsoCalled(id); return key && t(key) })} />
+      <PageBar {...bar} {...(own ? { state: own.state, fact: own.fact } : {})} {...(writes ? { state: writes } : {})} isHeading={false} chip={chip} marks={marks} people={people} actions={[buttons[0], buttons[1]]} menu={menuGroups(entries, (group) => t(GROUP_KEYS[group]), (id) => { const key = alsoCalled(id); return key && t(key) })} />
       {said ? (
         <p role={said.isFailure ? 'alert' : 'status'} className="frame-said" {...(said.isFailure ? { 'data-action-failure': '' } : { 'data-action-said': '' })}>
           <span>{said.words}</span>

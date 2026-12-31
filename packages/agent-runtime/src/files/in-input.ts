@@ -1,6 +1,6 @@
 /** The files that the input of a workflow names: where they stand, and whether each of them may stand there. */
 import { takesType, wordsOfTypes } from '@nexgile/agent-spec/file-kinds'
-import type { DataSchema } from '@nexgile/agent-spec/schema'
+import type { DataSchema, ReadingLevel } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import type { FileRow } from '../store/index.ts'
 import { USUAL_MOST_OF_A_FILE } from './rules.ts'
@@ -15,6 +15,8 @@ export interface FilePlace {
   /** Of the field, as the package has them. */
   types: string[] | undefined
   maxBytes: number
+  /** How much is read on its pages that are pictures. Left out: the package says nothing about it. */
+  reading?: ReadingLevel | undefined
 }
 
 /** `invoice`, or `papers.2` for the second one of a list, as an agent reads it. */
@@ -22,7 +24,7 @@ export const fieldOf = ({ path }: Pick<FilePlace, 'path'>): string => path.map((
 
 export function filePlaces(schema: DataSchema, value: Json | undefined, path: FilePlace['path'] = []): FilePlace[] {
   if (value === undefined || value === null) return []
-  if (schema.type === 'string') return schema.format === 'file' ? [{ path, id: value, types: schema.types, maxBytes: schema.max_bytes ?? USUAL_MOST_OF_A_FILE }] : []
+  if (schema.type === 'string') return schema.format === 'file' ? [{ path, id: value, types: schema.types, maxBytes: schema.max_bytes ?? USUAL_MOST_OF_A_FILE, ...(schema.reading && { reading: schema.reading }) }] : []
   if (schema.type === 'array') return Array.isArray(value) ? value.flatMap((one, index) => filePlaces(schema.items, one, [...path, index])) : []
   if (schema.type !== 'object' || typeof value !== 'object' || Array.isArray(value)) return []
   return Object.entries(schema.properties).flatMap(([name, field]) => (Object.hasOwn(value, name) ? filePlaces(field, value[name], [...path, name]) : []))
@@ -134,6 +136,7 @@ const WHY_REFUSED: Record<NonNullable<FileRow['why']>, (finding: string) => stri
   not_looked_at: () => 'Nobody could look for viruses in this file, and this area takes none without. Send it again in a few minutes.',
   not_taken: (finding) => `The program that looks for viruses does not take this file. ${finding}`,
   lost: () => 'What arrived of this file is gone. Send it again.',
+  does_not_fit: () => 'What came does not fit the shape that the package says, so no file was written. People can look at it, and nothing gets it.',
 }
 export const whyRefused = ({ why, finding }: Pick<FileRow, 'why' | 'finding'>): string => WHY_REFUSED[why!](finding ?? '')
 

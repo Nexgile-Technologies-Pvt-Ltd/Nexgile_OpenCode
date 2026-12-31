@@ -186,7 +186,8 @@ finding as its source. The two belong together:
 
 - **Accept at once.** Whoever may decide on suggestions can have the same press accept the change. It is a choice of each person, off at first
   (`acceptsAtOnce` of `me.update`). For whoever may only suggest, and in an [approved](approvals.md) document, the change waits: an approved
-  document is never opened again by this press.
+  document is never opened again by this press. A change that belongs to a section which is itself only suggested yet, such as an answer to a
+  question at a requirement of a draft that nobody accepted, waits for that text too: alone it would stand in the document without its heading.
 - **A finding has one change that waits.** A second press, or a second person at the same moment, gets the one there is.
 - **Only where the words still stand.** The change goes to the passage wherever it is by now. When somebody changed the words it was offered
   for, nothing is written. The agent can then write it again: the finding gets the new change, for the words of now, and its thread says
@@ -313,6 +314,44 @@ The [API](../cloud/rest-api.md): `kind`, `offer` and `other` of `specs.comments.
 `specs.comments.listThreads` (kinds, or `none`), and `specs.comments.counts`, the open comments of each kind in a project and in each
 of its documents, of those that the caller may read. `notAProblem` of `specs.comments.resolveThread` takes the reason, a thread names the
 comment with it, and the list of threads answers `reviewedAt`.
+
+### Flags
+
+A flag is a comment with a kind that an agent sets **while it writes a page**: two of its sources do not agree, the code does something else, or
+nobody says what has to be said. The page says what holds for now, and the flag stands at the sentence with what the other place says, what was
+written for now and why, a question, and two or three answers of which one can be recommended. This is there while the switch `specs.full_depth` is on.
+
+- **Before the page is there** its flags wait with the proposal. The card in the chat has their number by kind and, under **What needs a decision**, each
+  with its place and its question. The answer names only the most important ones. Those of a long run can be
+  [decided before the page is there](recovery-runs.md#decide-before-you-accept-a-page): such a flag becomes a comment that is closed, with who decided it and why.
+- **Create** makes each one a comment at its words, once. When the program ends in the middle, those that are missing are made later, and the card says
+  how many still wait. A line that a person changed before keeps its flag; when the words are gone, it stands at the whole document.
+- **In the text** a flag has a row under its line: its kind, what the other place says, and **Decide**, which opens the answers. On a page with more
+  than 8 flags, and in a table, only the chips of the kinds stand at the margin, one for each kind of a line. **Open all … flags in the text**
+  above the text shows the rows, and the address keeps it (`?flags=open`). On paper only the text stands.
+- **Both sides are quoted.** The open flag has the words of this page and, below them, the name of the other place with its words. The name opens that
+  place beside the text, and from there the file at those words, the ticket on its own page, or the lines of code on the repository's host, in its
+  main branch as it is today. A place that the reader may not open is not named.
+- **One press decides.** Each answer is a button, on the card in the tab Comments and in the open flag. It keeps the text, puts other words in the
+  place of those it is about, adds some, or takes them away, here or at the other place. As with every offered change, a changed text waits as a
+  suggestion, or is in the text at once for who chose **Accept at once**, and **Undo** takes it back. **Both are right, because …** (or **It
+  stays as it is, because …**) keeps the text and resolves the flag with the reason. **Ask somebody** mentions a person who reads the page, with the
+  question and its answers.
+- **An answer that adds a whole criterion** makes it one of its own, with the next number: after the line of the flag, or after the last criterion when
+  the flag stands at the requirement. Other words that an answer adds follow in the same line.
+- **Answers that only say what is decided** ("At once, by email") and not what they change in the text cannot be done with a press. They stand as
+  "Possible answers" in what the flag says, and a person answers in their own words.
+- **When the sentence was changed** since, the answers do not fit any more and are not offered. The flag stays until somebody says why the text stays, or
+  resolves it.
+- **One difference is one flag.** A later answer of the same run does not add a flag again that has the same words of the same place at the same
+  line, or that names only a heading for them.
+- **The same difference in other places**, on this page or another one of the project, can be decided together with it when it rests on the same words of the
+  same source: each place that has such an answer gets it, and the others stay open. It is ticked where all of them are about the same words.
+- **Who may.** Whoever may edit the text decides. A Commenter's decision to change the text is a suggestion, and one to keep it a reply, and the flag stays open. Who
+  may not open the other place learns that there is one, and neither its name, its words nor the answers.
+- **It does not come back.** A flag that somebody closed is not made again for the same words and the same source, whatever it was closed with. Other
+  words, or another source, are another difference.
+- A coding agent and the agents of Nexgile can set one in a document that is there, with `question` and `answers` of `comment_on_document`.
 
 ## Only for members
 

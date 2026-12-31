@@ -4,7 +4,7 @@
  */
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { roleAllows, type StudioGapsGroup, type StudioPart, type StudioParts } from '@nexgile/platform-client'
+import { memberAllows, type StudioGapsGroup, type StudioPart, type StudioParts } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
 import { SettingsTableSkeleton } from '../../settings/components/SettingsLoading'
@@ -44,7 +44,7 @@ export function OpenParts({ client }: { client: StudioClient }) {
   const parts = partsHere(value?.parts ?? [])
   const states = parts.map(({ now }) => stateOf(now))
   const countOf = (...of: string[]) => formatNumber(states.filter((state) => of.includes(state)).length)
-  const mayTurn = roleAllows(org.role, 'org.update')
+  const mayTurn = memberAllows(org, 'org.update')
   const chosen = open && parts.find(({ name }) => name === open.name)
   const set = (part: StudioPart) => void store.act(async () => withPart(store.getSnapshot().value!, part))
   const dialog = chosen && {

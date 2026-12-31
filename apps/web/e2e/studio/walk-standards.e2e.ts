@@ -210,15 +210,15 @@ test('three standards from the switch to the report: cards that nobody keeps, fi
       await withRequest(ADMIN, (adam) => approveRules(adam, org))
       await page.goto(rulesPath(org))
       await expect(page.locator('[data-rules-badge="good"]')).toHaveText('Version 3 works everywhere', { timeout: 90_000 })
-      // a report is about days that are over: what happened today becomes yesterday, here and in both Runtimes
+      // a report is about days that are over: what happened today becomes a day that is over in both places. In the night of Kiel it is still the day before in Austin
+      const yesterday = (timeZone: string) => dayAfter(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()), -1)
+      const day = [yesterday('Europe/Berlin'), yesterday('America/Chicago')].toSorted()[0]!
       for (const place of both) {
         await place.tell('stop')
         await place.tell('start')
-        await place.tell('dayOver')
+        await place.tell('dayOver', { day })
       }
       await longAgo(org, 3)
-      const yesterday = (timeZone: string) => dayAfter(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()), -1)
-      const day = [yesterday('Europe/Berlin'), yesterday('America/Chicago')].toSorted()[0]!
       const asked = `?view=report&from=${day}&to=${day}`
       const texts = page.locator('[data-time-set="pci-dss"] [data-time-rule="cards"]')
       await expect(async () => {

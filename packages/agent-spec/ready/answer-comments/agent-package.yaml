@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: answer-comments
+version: "1.0.0"
+title: Answer mentions and comments
+description: People write about you on X, and under your videos and pictures. An agent sorts what is new and drafts an answer to each one, a table says which of them get one, and a person sees each answer as it will look before anybody else does. The page of the round says what went out, what somebody has to look at, which messages wait, and how the campaigns go.
+owner: role:service-lead

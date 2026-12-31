@@ -57,6 +57,7 @@ import { AuthzRefusal, bindAuthorizer, deniedError, isServiceToken, memberIdOf, 
 import { isOAuthScope, isScope, scopesCover } from '../authz/scopes.ts'
 import { studioProjectOf } from '../authz/studio-project.ts'
 import { ReadersToCheck } from '../knowledge/readers/fresh.ts'
+import { untilOutside } from '../modules/address-lists/streams.ts'
 import { recordBreakGlass } from '../modules/sso/break-glass.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
@@ -722,6 +723,8 @@ function buildResponse(
   ctx: RequestContext,
   config: PlatformConfig,
   redirectOrigins: ReadonlySet<string>,
+  /** What stays open ends when its caller may not be here any more (CTL-4). */
+  until?: (body: ReadableStream) => ReadableStream,
 ): Response {
   const headers = new Headers()
   mergeHeaders(headers, ctx.responseHeaders)
@@ -754,7 +757,7 @@ function buildResponse(
       headers.set('Content-Type', 'text/event-stream; charset=utf-8')
       headers.set('Cache-Control', 'no-store')
       headers.set('X-Accel-Buffering', 'no')
-      return new Response(o.body as ReadableStream, { status: 200, headers })
+      return new Response(until ? until(o.body as ReadableStream) : (o.body as ReadableStream), { status: 200, headers })
     }
     case 'html': {
       headers.set('Content-Type', 'text/html; charset=utf-8')
@@ -956,7 +959,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     }
 
     /** Logs `authz_denied` and writes the audit event `authz.denied` (action, reason). */
-    const writeDenied = async (denial: { action: string; reason: string; status: number; orgId?: string; target?: Record<string, string> }) => {
+    const writeDenied = async (denial: { action: string; reason: string; status: number; orgId?: string; target?: Record<string, string>; isRepeat?: boolean }) => {
       ctx.log.info('Authorization refused', {
         event: 'authz_denied',
         action: denial.action,
@@ -966,6 +969,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         route: route.id,
         status: denial.status,
       })
+      if (denial.isRepeat) return
       await recordAudit(
         deps,
         {
@@ -994,6 +998,9 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     }
 
     let handle = async (): Promise<unknown> => handler.handle(ctx, input)
+    // CTL-4: a stream of an organisation ends once its list keeps the caller out
+    const streamOf = orgRule && (input.params as { orgId: string }).orgId
+    const until = streamOf ? (body: ReadableStream) => untilOutside(body, deps.addressLists, ctx.principal, streamOf) : undefined
     if (orgRule) {
       const action = typeof orgRule.action === 'function' ? orgRule.action(input as never, ctx) : orgRule.action
       if (!isAction(action)) {
@@ -1017,7 +1024,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         // A caller outside the organisation gets a platform row (the organisation may not exist); members get theirs.
         const auditTarget: Record<string, string> =
           decision.reason === 'not_member' ? { organization_id: orgId } : resource ? { org_id: orgId, [`${resource.type}_id`]: resource.id } : { org_id: orgId }
-        await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget })
+        await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget, isRepeat: decision.isRepeat === true })
         if (decision.reason === 'scope') throw insufficientScope(route.scopes ?? [])
         if (decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
         throw deniedError(decision)
@@ -1035,7 +1042,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           target,
           async (scope) => {
             await breakGlass(scope)
-            return { orgId: scope.orgId, role: scope.role, ...(scope.studioApprover && { studioApprover: scope.studioApprover }), ...(scope.studioProject && { studioProject: scope.studioProject }), ...(scope.guest ? { guest: scope.guest } : {}), ...(scope.projectGuest ? { projectGuest: scope.projectGuest } : {}), ...(scope.handover ? { handover: scope.handover } : {}) }
+            return { orgId: scope.orgId, standing: scope.standing, ...(scope.studioProject && { studioProject: scope.studioProject }), ...(scope.guest ? { guest: scope.guest } : {}), ...(scope.projectGuest ? { projectGuest: scope.projectGuest } : {}), ...(scope.handover ? { handover: scope.handover } : {}) }
           },
           { name: `authz.${route.id}`, ...guests, areas, projectGuests, ...handover },
         )
@@ -1071,7 +1078,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
                 if (err instanceof ReadersToCheck) await release()
                 throw err
               }
-              const res = buildResponse(route, handler, out, ctx, config, redirectOrigins)
+              const res = buildResponse(route, handler, out, ctx, config, redirectOrigins, until)
               // The success row is part of the route's transaction (PLT-10): a failed audit write rolls the change back.
               if (auditAction && scope.tx) {
                 await deps.audit.record(routeEvent(auditAction, 'success', route.status ?? 200), scope.tx)
@@ -1112,7 +1119,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     await audit('success', route.status ?? 200)
     let res: Response
     try {
-      res = buildResponse(route, handler, out, ctx, config, redirectOrigins)
+      res = buildResponse(route, handler, out, ctx, config, redirectOrigins, until)
     } catch (err) {
       await release()
       throw err

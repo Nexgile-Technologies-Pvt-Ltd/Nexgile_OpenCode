@@ -6,7 +6,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import type { Ask } from '@nexgile/agent-connectors/proof'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
-import { fieldProblems, forServer, mailboxesOf, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
+import { fieldProblems, forServer, mailboxesOf, type SignInWay, unsaidFor, waysOf } from '@nexgile/agent-connectors/settings'
 import { appSettingsProblem, openApp } from '../../packages/agent-runtime/src/connectors/app/index.ts'
 import type { HttpConnection } from '../../packages/agent-runtime/src/connectors/http/way.ts'
 import type { AppConsentSignIn } from '../../packages/agent-runtime/src/connectors/settings.ts'
@@ -19,9 +19,10 @@ import { alsoNamed } from './doors.ts'
 import type { Terminal } from './terminal.ts'
 
 /** The ways as somebody writes them behind `--with`. The bot of a channel signs in with a key like any other. */
-export const WAYS = { key: 'key', browser: 'area', program: 'program', certificate: 'certificate', 'service-account': 'service_account' } as const satisfies Record<string, SignInWay>
+export const WAYS = { none: 'none', key: 'key', browser: 'area', program: 'program', certificate: 'certificate', 'service-account': 'service_account' } as const satisfies Record<string, SignInWay>
 export type WayName = keyof typeof WAYS
 const WAY_WORDS: Readonly<Record<WayName, string>> = {
+  none: 'without an account',
   key: 'with a key',
   browser: 'on a page in the browser',
   program: 'as a program, with its secret',
@@ -79,10 +80,14 @@ export async function signIn(wishes: SignInWishes): Promise<SignedIn> {
   }
   const actsFor = mailbox === null ? {} : { acts_for: [mailbox] }
 
+  if (way === 'none') return done('none', () => ({ secret: null }))
   if (way === 'key') {
-    const { title, from } = there.sign_in.key!
+    const { title, from, as } = there.sign_in.key!
     terminal.say(`Make a key here, for an account that is there for tests: ${from}`)
-    const secret = await hidden(terminal, title.en)
+    const key = await hidden(terminal, title.en)
+    // some of its addresses take a signature with other words
+    const signs = typeof as === 'object' && 'signs' in as ? as.signs : undefined
+    const secret = signs === undefined ? key : JSON.stringify({ key, signing_key: await hidden(terminal, signs.title.en) })
     return done('key', () => ({ secret }))
   }
   if (way === 'service_account') {
@@ -131,7 +136,9 @@ async function fieldsOf({ app, terminal }: SignInWishes, way: SignInWay): Promis
   const fields: Record<string, string> = {}
   for (const [field, { title, example, optional }] of Object.entries(app.settings ?? {})) {
     for (;;) {
-      const mayBeEmpty = !fieldProblems(app, fields, way).some((one) => one.field === field)
+      // all actions are tried, also those at another interface of the vendor, whose address has this in it
+      const isOfAddress = Object.keys(app.own_tokens ?? {}).some((name) => unsaidFor(app, name, {}).includes(field))
+      const mayBeEmpty = !isOfAddress && !fieldProblems(app, fields, way).some((one) => one.field === field)
       const answer = await terminal.ask(`${title.en}, such as "${example}"${optional && mayBeEmpty ? ' (Enter: none)' : ''}:`)
       if (answer === '' && mayBeEmpty) break
       const problem = fieldProblems(app, { ...fields, [field]: answer }, way).find((one) => one.field === field)
@@ -180,6 +187,8 @@ class Tokens {
   private tokens: GivenTokens | null = null
   private secret = ''
   private renewing: Promise<string> | null = null
+  /** Those for other interfaces of the vendor. */
+  private readonly others = new Map<string, Promise<GivenTokens>>()
 
   constructor(
     private readonly signIn: AppConsentSignIn,
@@ -192,15 +201,28 @@ class Tokens {
     this.secret = await hidden(terminal, 'The secret of the program')
     const [state, verifier] = [randomBytes(24).toString('base64url'), randomBytes(48).toString('base64url')]
     const code = await comeBack({ terminal, redirect, state, url: this.urlOf(state, createHash('sha256').update(verifier).digest('base64url')) })
-    this.tokens = await this.asks({ grant_type: 'authorization_code', code, redirect_uri: redirect, ...(!this.signIn.knowsNoPkce && { code_verifier: verifier }) })
+    this.tokens = await this.asks({ grant_type: 'authorization_code', code, redirect_uri: redirect, ...(!this.signIn.knowsNoPkce && { code_verifier: verifier }), ...(this.hasOthers && this.signIn.scope !== undefined && { scope: this.signIn.scope }) })
   }
-  async connection(): Promise<Pick<HttpConnection, 'secret' | 'renew'>> {
+  async connection(): Promise<Pick<HttpConnection, 'secret' | 'renew' | 'tokenFor'>> {
     if (Date.now() >= this.tokens!.renewAt && this.tokens!.refresh !== null) await this.renewed().catch(() => {})
-    return { secret: this.tokens!.access, ...(this.tokens!.refresh !== null && { renew: () => this.renewed() }) }
+    return { secret: this.tokens!.access, ...(this.tokens!.refresh !== null && { renew: () => this.renewed(), tokenFor: (scope: string, refused: string | null) => this.otherFor(scope, refused) }) }
   }
 
+  private get hasOthers(): boolean {
+    return Object.keys(this.signIn.elsewhere?.asked ?? {}).length > 0
+  }
+  /** A token holds at one interface, and the next one is asked for with what renews the first. */
+  private async otherFor(scope: string, refused: string | null): Promise<string> {
+    const held = await this.others.get(scope)?.catch(() => null)
+    if (held && held.access !== refused && Date.now() < held.renewAt) return held.access
+    const asking = this.asks({ grant_type: 'refresh_token', refresh_token: this.tokens!.refresh!, scope: `offline_access ${scope}` })
+    this.others.set(scope, asking)
+    const given = await asking
+    if (given.refresh !== null) this.tokens = { ...this.tokens!, refresh: given.refresh }
+    return given.access
+  }
   private renewed(): Promise<string> {
-    this.renewing ??= this.asks({ grant_type: 'refresh_token', refresh_token: this.tokens!.refresh! })
+    this.renewing ??= this.asks({ grant_type: 'refresh_token', refresh_token: this.tokens!.refresh!, ...(this.hasOthers && this.signIn.scope !== undefined && { scope: this.signIn.scope }) })
       .then((given) => {
         this.tokens = { ...given, refresh: given.refresh ?? this.tokens!.refresh }
         return given.access
@@ -209,7 +231,8 @@ class Tokens {
     return this.renewing
   }
   private urlOf(state: string, challenge: string): string {
-    const { authorize_url, client_id, scope, audience, extra, knowsNoPkce } = this.signIn
+    const { authorize_url, client_id, scope: own, audience, extra, knowsNoPkce, elsewhere } = this.signIn
+    const scope = elsewhere ? [own, ...Object.values(elsewhere.asked)].filter(Boolean).join(' ') : own
     const url = new URL(authorize_url)
     const asks = { ...extra, response_type: 'code', client_id, redirect_uri: this.wishes.redirect, scope, audience, state, ...(!knowsNoPkce && { code_challenge: challenge, code_challenge_method: 'S256' }) }
     for (const [name, value] of Object.entries(asks)) if (value !== undefined) url.searchParams.set(name, value)

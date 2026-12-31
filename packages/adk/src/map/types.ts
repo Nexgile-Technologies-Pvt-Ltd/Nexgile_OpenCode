@@ -16,7 +16,7 @@ export interface TypedPart {
 }
 
 export interface TypedEntry {
-  kind: Exclude<EntryKind, 'link' | 'number' | 'example'>
+  kind: Exclude<EntryKind, 'link' | 'number' | 'example' | 'variant'>
   id: string
   title: string
   description: string | undefined
@@ -122,7 +122,7 @@ export function mapTypes(map: BusinessMap, { drafts, day }: { drafts: boolean; d
 /** The entry that a name of an older file stood for, and whether it was a draft then. Null when no entry can have it. */
 export function entryOfName(map: BusinessMap, name: string): { entry: MapEntry; asDraft: boolean } | null {
   const isNameOf = ({ kind, content }: MapEntry, mark: string) => [short(content.id), whole(kind, content.id)].some((base) => (kind === 'object' ? [''] : ['Input', 'Output']).some((part) => base + mark + part === name))
-  for (const entry of map.entries) if (entry.kind !== 'link' && entry.kind !== 'number' && entry.kind !== 'example') for (const mark of ['', 'Draft']) if (isNameOf(entry, mark)) return { entry, asDraft: mark !== '' }
+  for (const entry of map.entries) if (entry.kind !== 'link' && entry.kind !== 'number' && entry.kind !== 'example' && entry.kind !== 'variant') for (const mark of ['', 'Draft']) if (isNameOf(entry, mark)) return { entry, asDraft: mark !== '' }
   return null
 }
 

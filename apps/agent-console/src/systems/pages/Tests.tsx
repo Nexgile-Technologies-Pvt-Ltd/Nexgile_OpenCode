@@ -1,13 +1,16 @@
 /** What the system said about each connection of the area the last time, question by question, and the button that asks it now. */
 import type { TextKey } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
+import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { momentIn } from '../../ui/time.ts'
-import { StatePill } from '../parts.tsx'
+import { checkPath } from '../address.ts'
+import { Checked, StatePill } from '../parts.tsx'
 import { type Connected, stateOf } from '../state.ts'
 import { mayTest, problemWords, TestConnection } from '../TestConnection.tsx'
-import { NoConnection, type OfSystemProps } from './SystemPage.tsx'
+import { NoConnection } from './NoConnection.tsx'
+import type { OfSystemProps } from './SystemPage.tsx'
 
 export function Tests({ area, app, connections, known, timeZone }: OfSystemProps) {
   const { t } = useTexts()
@@ -18,7 +21,7 @@ export function Tests({ area, app, connections, known, timeZone }: OfSystemProps
       <ul className="space-y-3">
         {connections.map((one) => (
           <li key={one.name}>
-            <One connection={one} area={area.id} system={app.name} isTester={mayTest(area.roles)} refresh={known.refresh} timeZone={timeZone} />
+            <One connection={one} area={area.id} app={app} isAdministrator={area.roles.includes('administrator')} isTester={mayTest(area.roles)} refresh={known.refresh} timeZone={timeZone} />
           </li>
         ))}
       </ul>
@@ -26,7 +29,7 @@ export function Tests({ area, app, connections, known, timeZone }: OfSystemProps
   )
 }
 
-function One({ connection, area, system, isTester, refresh, timeZone }: { connection: Connected; area: string; system: string; isTester: boolean; refresh(): Promise<void>; timeZone: string | undefined }) {
+function One({ connection, area, app: { id: app, name: system }, isAdministrator, isTester, refresh, timeZone }: { connection: Connected; area: string; app: Pick<OfSystemProps['app'], 'id' | 'name'>; isAdministrator: boolean; isTester: boolean; refresh(): Promise<void>; timeZone: string | undefined }) {
   const { t, language } = useTexts()
   const { name, ready: { way, look } } = connection
   return (
@@ -35,7 +38,8 @@ function One({ connection, area, system, isTester, refresh, timeZone }: { connec
         <h2 id={`test-${name}`} className="min-w-0 text-label-lg font-semibold break-words">
           {name}
         </h2>
-        <StatePill state={stateOf(connection)} />
+        <StatePill state={stateOf(connection)} isFree={way === 'none'} />
+        <Checked at={connection.checkedAt} timeZone={timeZone} />
       </div>
       {way === 'person' ? (
         <p>{t('connections.test.people')}</p>
@@ -57,6 +61,13 @@ function One({ connection, area, system, isTester, refresh, timeZone }: { connec
           {look?.problem && <p className="break-words">{problemWords(t, system, look.problem.code, look.problem.message)}</p>}
           {isTester && <TestConnection area={area} connection={connection} refresh={refresh} />}
         </>
+      )}
+      {isAdministrator && (
+        <p>
+          <Link to={checkPath(area, app, name)} aria-label={t('connections.checkWith', { connection: name })} className="inline-flex min-h-8 items-center underline underline-offset-2 pointer-coarse:min-h-11">
+            {t('connections.check')}
+          </Link>
+        </p>
       )}
     </section>
   )

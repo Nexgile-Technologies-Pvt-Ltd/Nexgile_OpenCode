@@ -2,9 +2,9 @@
  * How a real case becomes a test in Studio (QUA-3): somebody makes a draft, looks through it and says what would have been right, and a second
  * person agrees. docs/agents/case-tests.md is the page. What stood in the case before is in no answer: only what takes its place.
  */
-import { type CaseTestDone, type CaseTestProblem, LONGEST_RIGHT, LONGEST_WHY_BACK, NO_TEST_OF, NOT_IN_TEST, REPLACED_KINDS, type Right } from '@nexgile/agent-runtime/case-tests'
+import { type CaseTestDone, type CaseTestProblem, LONGEST_RIGHT, LONGEST_WHY_BACK, NO_TEST_OF, NOTES_OF_TEST, REPLACED_KINDS, type Right } from '@nexgile/agent-runtime/case-tests'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { CASE_TEST_STATES, type CaseTestRow, countCaseTests, getArea, getCaseTest, listCaseTests, listRuns } from '@nexgile/agent-runtime/store'
+import { CASE_TEST_STATES, type CaseTestRow, countCaseTests, getArea, getCaseSet, getCaseTest, listCaseTests, listRuns } from '@nexgile/agent-runtime/store'
 import { CALLED_KINDS } from '@nexgile/agent-spec/others'
 import { RECORDED_KINDS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
@@ -21,23 +21,23 @@ import { ChangedBy, namesIn, personOf } from './people.ts'
 import { isThere, noSuchRun, RunPath } from './runs.ts'
 
 const FEATURE = 'quality'
-const READERS = { kind: 'roles', roles: ['operator', 'auditor'] } as const
-const MAKERS = { kind: 'roles', roles: ['operator'], people: true } as const
+export const READERS = { kind: 'roles', roles: ['operator', 'auditor'] } as const
+export const MAKERS = { kind: 'roles', roles: ['operator'], people: true } as const
 const ON_A_PAGE = 50
 /** Longer than this nobody marks something to replace it. */
-const LONGEST_MARK = 2_000
+export const LONGEST_MARK = 2_000
 
 const params = z.object({ area: z.string(), test: z.uuid() })
 /** The revision that the person has before them: when somebody else was faster, they are told. */
-const revision = z.number().int().min(1).max(1_000_000_000)
+export const revision = z.number().int().min(1).max(1_000_000_000)
 /** Without the sign 0 and half of a character, which PostgreSQL does not take. */
-const typed = (most: number) => z.string().trim().max(most, `is longer than ${most.toLocaleString('en')} characters`)
+export const typed = (most: number) => z.string().trim().max(most, `is longer than ${most.toLocaleString('en')} characters`)
 
 /** `kind`: this is made up, and stands in the place of something of this kind. */
 const Text = z.array(z.object({ text: z.string(), kind: z.enum(REPLACED_KINDS).optional() }))
 const Field = z.object({ name: Text, value: Text, /** As it stands in the test, when it is one short value that a person can type anew. */ plain: z.union([z.string(), z.number(), z.boolean()]).optional() })
 const Named = z.object({ id: z.string(), title: z.string() })
-const Shown = z.object({
+export const Shown = z.object({
   workflow: Named,
   /** When the run begins in the test. The days of a case move together, so that the time between them stays. */
   at: z.string(),
@@ -54,6 +54,8 @@ const Shown = z.object({
   /** What came from outside while a step waited for it. `isLate`: after its deadline, so it came in vain. */
   events: z.array(z.object({ step: z.string(), title: z.string(), after: z.string().nullable(), isLate: z.boolean(), brings: z.array(Field) })),
   end: z.object({ result: z.string().nullable(), state: z.string(), actions: z.array(z.object({ action: z.string(), title: z.string(), times: z.int(), fields: z.array(Field) })) }),
+  /** In a set of tests: what people have written beside the run. */
+  said: z.array(Text),
   /** How many different values were replaced, by their kind. */
   replaced: z.array(z.object({ kind: z.enum(REPLACED_KINDS), count: z.int() })),
   /** What a person can say would have been right: every end of the workflow, and the actions that it can do. */
@@ -63,7 +65,7 @@ const RightAnswer = z.object({
   asItWas: z.boolean(), text: z.string(), result: z.string().nullable(), actions: z.array(z.object({ action: z.string(), times: z.int(), at: z.int().nullable(), with: z.record(z.string(), z.unknown()) })), unasked: z.array(z.int()), judge: z.string().nullable(),
 })
 
-const By = z.object({ by: ChangedBy, at: Time })
+export const By = z.object({ by: ChangedBy, at: Time })
 const Listed = {
   id: Id,
   run: Id,
@@ -81,24 +83,27 @@ const Listed = {
   /** Why Studio does not have it yet, as a word: such as `away`, `stopped`, `studio_too_old` or `package_unknown`. */
   waits: z.string().nullable(),
   sentAt: Time.nullable(),
+  /** The set with which it was made (EVA-6), and with which it is changed, agreed to and given out. Null: it goes alone. */
+  set: z.object({ id: z.uuid(), name: z.string() }).nullable(),
 }
 const May = z.enum(['change', 'agree', 'return', 'withdraw'])
 
 async function listed(runtime: Runtime, area: string, rows: readonly CaseTestRow[]): Promise<Array<z.input<z.ZodObject<typeof Listed>>>> {
-  const [runs, names, packages] = await Promise.all([
+  const [runs, names, packages, sets] = await Promise.all([
     rows.length === 0 ? [] : runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [...new Set(rows.map(({ runId }) => runId))], limit: rows.length }), 'case_tests.runs'),
     namesIn(runtime, area, rows.flatMap(({ madeBy, askedBy, returnedBy, agreedBy }) => [madeBy, askedBy, returnedBy, agreedBy].filter((one) => one !== null))),
     packagesForTitles(runtime, area),
+    runtime.store.inArea(area, async (tx) => new Map((await Promise.all([...new Set(rows.flatMap(({ setId }) => (setId === null ? [] : [setId])))].map((id) => getCaseSet(tx, id)))).flatMap((set) => (set ? [[set.id, { id: set.id, name: set.name }] as const] : []))), 'case_tests.sets'),
   ])
   const by = (id: string | null, at: Date | null) => (id === null || at === null ? null : { by: { id, name: names.get(id) ?? null }, at })
   return rows.map((row) => ({
     id: row.id, run: row.runId, ...runNames(runs.find(({ id }) => id === row.runId)), package: row.package, packageTitle: packages.find(({ manifest }) => manifest.name === row.package)?.manifest.title ?? null, version: row.version, state: row.state,
-    made: by(row.madeBy, row.madeAt)!, asked: by(row.askedBy, row.askedAt), returned: by(row.returnedBy, row.returnedAt), agreed: by(row.agreedBy, row.agreedAt), waits: row.state === 'agreed' ? row.problem : null, sentAt: row.sentAt,
+    made: by(row.madeBy, row.madeAt)!, asked: by(row.askedBy, row.askedAt), returned: by(row.returnedBy, row.returnedAt), agreed: by(row.agreedBy, row.agreedAt), waits: row.state === 'agreed' ? row.problem : null, sentAt: row.sentAt, set: (row.setId === null ? null : sets.get(row.setId)) ?? null,
   }))
 }
 
 function mayWith(runtime: Runtime, area: string, row: CaseTestRow, caller: Caller): Array<z.infer<typeof May>> {
-  if (!mayGiveOut(caller, area) || row.state === 'sent') return []
+  if (!mayGiveOut(caller, area) || row.state === 'sent' || row.setId !== null) return []
   const [me, isOn] = [personOf(caller).id, runtime.caseTests.isOn(area)]
   return [
     ...(row.state === 'draft' && isOn ? ['change' as const] : []), ...(row.state === 'asked' && row.askedBy !== me && isOn ? ['agree' as const] : []), ...(row.state === 'asked' ? ['return' as const] : []), 'withdraw',
@@ -106,7 +111,7 @@ function mayWith(runtime: Runtime, area: string, row: CaseTestRow, caller: Calle
 }
 
 const noSuchTest = () => new HttpError('not_found', 'There is no such test in this area.')
-const NOT_YOURS = () => new HttpError('forbidden', 'Something in this case was read with the access of another person, or said in their conversation, so you may not read it, and nobody can give it out through you.', { reason: 'others_data' })
+export const NOT_YOURS = () => new HttpError('forbidden', 'Something in this case was read with the access of another person, or said in their conversation, so you may not read it, and nobody can give it out through you.', { reason: 'others_data' })
 
 /** The test, for a person who may read what stands in it. */
 async function readable(runtime: Runtime, area: string, id: string, caller: Caller): Promise<void> {
@@ -153,7 +158,7 @@ function done(result: CaseTestDone | CaseTestProblem, field = (name: string) => 
 }
 
 /** For a page, which has its own words for the rest: which check it was, and what it said. A topic of harmful content has no name that a person knows. */
-function saidBy({ by, reason }: { by: string | null; reason: string | null }): { say?: string } {
+export function saidBy({ by, reason }: { by: string | null; reason: string | null }): { say?: string } {
   const said = [by?.startsWith('harm:') ? null : by, reason].filter((one) => one !== null)
   return said.length > 0 ? { say: said.join(': ') } : {}
 }
@@ -198,7 +203,7 @@ export const caseTestRoutes = [
       await runtime.areaSettings.look()
       const { rows, counts, timeZone } = await runtime.store.inArea(area, async (tx) => ({
         timeZone: (await getArea(tx))!.timeZone,
-        rows: await listCaseTests(tx, { ...(state && { states: [state] }), ...(search && { search }), ...(before && { before: { madeAt: before.at, id: before.id } }), limit: ON_A_PAGE + 1 }), counts: await countCaseTests(tx),
+        rows: await listCaseTests(tx, { isAlone: true, ...(state && { states: [state] }), ...(search && { search }), ...(before && { before: { madeAt: before.at, id: before.id } }), limit: ON_A_PAGE + 1 }), counts: await countCaseTests(tx),
       }), 'case_tests.list')
       const page = rows.slice(0, ON_A_PAGE)
       const last = page.at(-1)
@@ -223,7 +228,7 @@ export const caseTestRoutes = [
       open: z.object({
         shown: Shown,
         /** What stood in the case and cannot stand in a test. */
-        notes: z.array(z.enum(NOT_IN_TEST)),
+        notes: z.array(z.enum(NOTES_OF_TEST)),
         /** Judges of the package that did not find the work of this run good. */
         judges: z.array(z.object({ judge: z.string(), title: z.string() })),
         right: RightAnswer.nullable(),

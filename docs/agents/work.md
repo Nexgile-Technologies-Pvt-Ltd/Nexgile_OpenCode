@@ -45,13 +45,13 @@ Every [start by hand](starts.md#for-people-who-are-no-operators) that a package 
 
 ## My cases
 
-Above stands what **waits for the person**, or for one of their roles: approvals and questions, the next deadline first. Below stand the **cases in their name** with their state, whom they wait for, and a search by the name or the number of the case. A case says in sentences what has happened so far. Values that the person may not see stay hidden, as in the Console.
+Above stands what **waits for the person**, or for one of their roles: approvals and questions, the next deadline first. Below stand the **cases in their name** with their state, whom they wait for, and a search by the name or the number of the case. A case says in sentences what has happened so far. Values that the person may not see stay hidden, as in the Console. An employee can also own a tool, a source of a rule or an [approved document](knowledge.md#who-approves-a-page): when one of them needs its owner, a line above everything says so and leads to its page.
 
 A message to an agent is no case. A request that comes from a conversation leads back to that conversation.
 
 ## About me
 
-In an area with the part [`memory`](memory.md#what-is-kept-about-me), everybody finds here what agents remember about them from earlier cases. They put an entry right, delete it, delete all of it, or save it as a file.
+In an area with the part [`memory`](memory.md#what-is-kept-about-me), everybody finds here what agents and programs have kept about them. They put an entry right, delete it, delete all of it, or save it as a file.
 
 ## Name, colour and sign
 

@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 41
+version: 44
 points: 28
 pass: 23
 ---
@@ -167,6 +167,14 @@ gets its places and the names the others proposed, and nobody reads along. `reve
 them: an area only proposes features and designs, a module design for each feature; no two areas propose the same name or
 title, and each parent is there; every link and every line of evidence is of the area's own files; an area asks once at
 most, with at most 8 questions.
+
+Where the project writes its requirements in full depth (DPH-4, the switch `specs.full_depth`; the checkout of the shop,
+`CHECKOUT_IN_DEPTH` in `apps/platform-api/test/skill-harness/reverse-engineering.ts`), not scored in points: every requirement of a
+feature document is a heading with its id, has a story that says who wants what and what for, and at least five criteria, eight on
+average, each one thing that a tester can check and none twice. Each criterion has the lines that decide it, or is named among those
+without. What no line decides is asked, with two or three answers to choose from, and stands in no criterion. No rule of one line is
+left in Requirements (`reverseEngineeringDepthProblem`). What a normal user notices comes before what the machine does inside: a reader
+judges that.
 
 In a project with folders for its specification (DOC-7), not scored in points: every product, steering and system design document
 that the run proposes has a folder, and no feature document or note has one. A run with a real model on the shop, before version 35, left the

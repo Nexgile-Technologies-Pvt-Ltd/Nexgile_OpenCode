@@ -10,7 +10,8 @@ import type { ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { render, textOf } from '../../__tests__/fixtures'
 import { useSpecSidePanelRequest } from '../../editor/registries'
 import { COMMENTS_PANEL_ID, openThread, startComment } from '../attach'
-import { CommentsPanelView, plainSnippet, type CommentsPanelViewProps } from '../CommentsPanel'
+import { CommentsPanelView, type CommentsPanelViewProps } from '../CommentsPanel'
+import { plainSnippet } from '../read-markdown'
 import { commentErrorKey, COMMENT_FILTERS, draftKey, inDocumentOrder, inFilter, sessionDrafts, threadLink, threadOfSearch, unsentIn, type CommentFilter } from '../model'
 import { createCommentStore } from '../store'
 import { ANA, BEN, CHEN, comment, DOCUMENT, thread } from './fixtures'
@@ -220,6 +221,11 @@ describe('the store the panel and the highlights share', () => {
       readsAfter([{ ...here, status: 'resolved' }], DOCUMENT),
     ])
     expect(answers).toEqual([1, 1, 0, 0, 0, 0])
+    // SOU-2: the answers of a flag change the text too, here or there, and the flag itself offers nothing
+    const flag = { says: 'x', wrote: '', question: null, kept: false, alsoOn: [] }
+    const flagged = thread({ kind: 'contradicts', flag, other: { ...place, offer: null } })
+    expect(await Promise.all([DOCUMENT, OTHER].map((changed) => readsAfter([flagged], changed)))).toEqual([1, 1])
+    expect(await readsAfter([{ ...flagged, status: 'resolved' }], DOCUMENT)).toBe(0)
     expect(await Promise.all([DOCUMENT, OTHER, undefined].map((changed) => readsAfter([thread()], changed, 'agent_job.changed')))).toEqual([1, 0, 0])
     // QAL-2: what somebody decided about a difference is news where an open one stands
     const differs = thread({ kind: 'differs', difference: { projectKey: 'SC', number: 1, state: 'open' } })
@@ -246,6 +252,28 @@ describe('the store the panel and the highlights share', () => {
     answers[2]!([{ ...open, status: 'resolved', resolvedByName: 'Ana Silva' }, other])
     await again
     expect(store.get('t')).toMatchObject({ status: 'resolved', resolvedByName: 'Ana Silva' })
+  })
+
+  test('a thread that was opened has no dot again from an answer the server gave before it knew; a new comment brings it back', async () => {
+    let items = [thread({ id: 't', unread: true, comments: [comment({ id: 'c1' })] }), thread({ id: 'u', unread: true })]
+    const store = createCommentStore({ client: { call: async () => ({ items, nextCursor: null }) } as never, orgId: 'o', documentId: DOCUMENT, subscribe: (() => ({ close: noop })) as never })
+    const dots = () => store.list().map((one) => [one.id, one.unread])
+    store.opened('t', Promise.resolve())
+    await store.refresh()
+    expect(dots()).toEqual([['t', true], ['u', true]])
+    store.opened('t', Promise.resolve())
+    expect(dots()).toEqual([['t', false], ['u', true]])
+    await store.refresh()
+    expect(dots()).toEqual([['t', false], ['u', true]])
+    items = [{ ...items[0]!, comments: [comment({ id: 'c1' }), comment({ id: 'c2' })], newFrom: 'c2' }, items[1]!]
+    await store.refresh()
+    expect(dots()).toEqual([['t', true], ['u', true]])
+    expect(store.get('t')?.newFrom).toBe('c2')
+    // the server could not be told
+    store.opened('t', Promise.reject(new Error('offline')))
+    expect(dots()[0]).toEqual(['t', false])
+    await store.refresh()
+    expect(dots()[0]).toEqual(['t', true])
   })
 
   test('a failed read is kept for Retry; the next good read clears it', async () => {

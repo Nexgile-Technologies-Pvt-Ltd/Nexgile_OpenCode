@@ -1,5 +1,6 @@
-/** The memory of a process and of the container, where the system tells it (Linux). */
+/** The memory of a process and of the container, where the system tells it (Linux), and who goes first when there is too little for all. */
 import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { setPriority } from 'node:os'
 
 const read = (path: string): Promise<string> => readFile(path, 'utf8').catch(() => '')
 
@@ -20,6 +21,18 @@ export async function usedByAll(pid: number): Promise<number> {
 export async function endFirst(pid: number): Promise<void> {
   // it may have ended already, and other systems have no such file
   await writeFile(`/proc/${pid}/oom_score_adj`, '1000').catch(() => {})
+}
+
+/**
+ * When all processors have work, this process gets a third of what the Runtime gets: people wait for a page or for the first word of an agent, and
+ * a report takes its time anyway. With a processor to spare it is as quick as before. All that it starts comes behind the Runtime too.
+ */
+export function comesSecond(pid: number): void {
+  try {
+    setPriority(pid, 5)
+  } catch {
+    // it may have ended already
+  }
 }
 
 /**

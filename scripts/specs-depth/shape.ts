@@ -38,8 +38,12 @@ const Page = z.object({
   of: Text.nullish(),
   /** The folders above it, from the top */
   path: z.array(Text).default([]),
+  /** Nobody wrote in it yet: it holds the lines of guidance that a new project begins with. It is not counted. */
+  starter: z.boolean().default(false),
   markdown: Text.default(''),
   sources: z.array(PageSource).default([]),
+  /** Cases that the writer, or a second agent, says a requirement does not need, with the reason (DPH-5) */
+  leftOut: z.array(z.object({ requirement: Text, case: Text.min(1), why: Text.min(1) })).default([]),
 })
 
 const Question = z.object({
@@ -70,8 +74,21 @@ const Request = z.object({
   ended: z.enum(REQUEST_ENDS),
   /** The code of the error, or the sentence that the person saw */
   why: Text.nullish(),
+  /** Of what ended without a result, as the platform names it: `timeout`, `cost_limit`, and of the model `billing_error` */
+  code: Text.nullish(),
   seconds: z.number().nonnegative().default(0),
   usd: z.number().nonnegative().default(0),
+  /** What the agent did for it, in the words of the application */
+  steps: z.array(z.object({ name: Text, kind: Text.default(''), state: Text.default('') })).default([]),
+})
+
+/** Something that went wrong beside the requests: a page that could not be made, or the model itself. */
+const Problem = z.object({ at: Text.default(''), code: Text, what: Text })
+
+/** The map of the system, as the page **Designs** shows it. */
+const SystemMap = z.object({
+  boxes: z.array(z.object({ id: Text, name: Text, kind: Text.default(''), parent: Text.nullish(), line: Text.nullish(), state: Text.default('') })),
+  arrows: z.array(z.object({ from: Text, to: Text, word: Text.nullish() })),
 })
 
 const Material = z.object({
@@ -89,10 +106,14 @@ export const RunExport = z.object({
   part: z.enum(RUN_PARTS).default('page'),
   /** The model that wrote. The judge is never told. */
   model: Text.default(''),
+  /** What was switched on that not every customer has yet */
+  switches: z.array(Text).default([]),
   pages: z.array(Page).default([]),
   questions: z.array(Question).default([]),
   comments: z.array(Comment).default([]),
   requests: z.array(Request).default([]),
+  errors: z.array(Problem).default([]),
+  map: SystemMap.nullish(),
   /** What the agent was given to read: the brief, the handbook, the meeting, the tickets, the code */
   material: z.array(Material).default([]),
   /** The project's own list of cases, without those that are switched off; absent: the 13 of `requirement-cases.ts` */

@@ -105,6 +105,13 @@ describe('PiAgent steering and Stop', () => {
     expect(agent.takePendingSteers()).toEqual([{ message: 'Check the tests first', messageId: 'm1', sender: 'coordinator' }])
   })
 
+  it('tells the model the note that goes with a steer, and gives it back with the steer', () => {
+    const { agent, sent } = runningAgent()
+    agent.redirect('Check the tests first', { messageId: 'm1', note: 'From Slack, #shop' })
+    expect(sent.at(-1).message).toEndWith('(From Slack, #shop)\nCheck the tests first')
+    expect(agent.takePendingSteers()).toEqual([{ message: 'Check the tests first', messageId: 'm1', note: 'From Slack, #shop' }])
+  })
+
   it('tracks nothing for a refused steer', () => {
     const { agent, sent } = runningAgent()
     agent._isProcessing = false
@@ -161,5 +168,32 @@ describe('PiAgent steering and the end of a turn', () => {
     expect(events.at(-1)).toEqual({ type: 'complete' })
     expect(events.some(event => event.type === 'steer_undelivered')).toBe(false)
     expect(dropped).toEqual([])
+  })
+})
+
+describe('PiAgent says when its program has a message', () => {
+  beforeAll(() => ensureConfigDir())
+
+  it('for the prompt and for each message sent into the turn, not for what the model writes, and not after the turn', async () => {
+    const agent = makeAgent()
+    const heard: string[] = []
+    let now = 'before the prompt'
+    const ended = (role: string) => agent.handleSubprocessEvent({ type: 'message_end', message: { role, content: [{ type: 'text', text: 'x' }] } })
+    agent.subprocess = { kill: () => true } as any
+    agent.send = (msg: any) => {
+      if (msg.type !== 'prompt') return
+      agent.handleSubprocessEvent({ type: 'agent_start' })
+      now = 'the prompt'
+      ended('user')
+      now = 'the answer'
+      ended('assistant')
+      now = 'the message sent into the turn'
+      ended('user')
+      agent.handleSubprocessEvent({ type: 'agent_end', messages: [], willRetry: false })
+    }
+    for await (const _event of agent.chat('Say hello', undefined, { onPromptHeard: () => { heard.push(now) } })) { /* to its end */ }
+    now = 'after the turn'
+    ended('user')
+    expect(heard).toEqual(['the prompt', 'the message sent into the turn'])
   })
 })

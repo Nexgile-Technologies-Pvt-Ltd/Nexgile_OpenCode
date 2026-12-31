@@ -35,7 +35,7 @@ export function ServerPage({ area, name, known }: { area: AreaOfMe; name: string
     return (
       <>
         <BackToList area={area.id} />
-        <Page title={t('mcp.servers')}>
+        <Page title={t('connections.servers')}>
           <ErrorNotice error={{ code: 'not_found', requestId: null }} isPage />
         </Page>
       </>
@@ -140,7 +140,7 @@ function One({ area, connection, servers, known, onUnsure }: { area: AreaOfMe; c
       {mayLook ? (
         <ServerForm
           key={round}
-          area={area.id}
+          area={area}
           known={known}
           servers={servers}
           connection={connection}

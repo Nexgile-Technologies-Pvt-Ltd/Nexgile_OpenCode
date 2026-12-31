@@ -21,7 +21,7 @@ import { en } from '../support/session-checks.ts'
 import { Hands } from './support/hands.ts'
 import { mapPath } from './support/map.ts'
 import { example, makeProject } from './support/projects.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, type StudioOrg } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, noGaps, openStudio, type StudioOrg } from './support/studio.ts'
 
 const [ADMIN, EDITOR, VIEWER] = ['admin@acme.test', 'editor@acme.test', 'viewer@acme.test']
 /** An open page asks again every 30 seconds. */
@@ -33,6 +33,8 @@ const nexgile = (what: 'open' | 'close', part: StudioGapsGroup | 'all', org: Stu
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await openStudio(page.request, org)
+  // what turns a group on and off is tested from where each organisation begins
+  await noGaps(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})

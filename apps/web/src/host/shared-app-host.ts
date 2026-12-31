@@ -10,7 +10,9 @@
  * organisation's OPS-16 switches (`featureFlags`) turn the terminal and the browser off for now (WEB-08).
  * The shortcuts the browser keeps for itself have web defaults (`hotkeyDefaults`, WEB-12). A skill page publishes to
  * the workspace's organisation's Skills Library (`libraryOrganisation`, SAG-03) when the person may publish there. The
- * newest answer of a chat can go on in Specs or Studio (`useAnswerHandoffs`).
+ * newest answer of a chat can go on in Specs or Studio (`useAnswerHandoffs`). A card of a pull request shows what the
+ * automatic review found (`PullRequestReview`, PRQ-1). The page of a scheduled task has its address and what came in (`taskStarts`,
+ * AUT-1).
  */
 import type { ComponentType } from 'react'
 import { channelMinRole } from '@/host/channel-roles'
@@ -25,6 +27,8 @@ import { WEB_HOTKEY_DEFAULTS } from './hotkey-defaults'
 export interface SharedAppHostExtras {
   workspaceMenu?: HostWorkspaceMenu
   workspaceAccess?: WorkspaceAccess
+  /** What the organisation's own roles let the person do there (CTL-3, `myRights`); unset: all that the role allows. */
+  workspaceRights?: readonly string[]
   /** The signed-in person's platform user id: the gateway's `sub` for them (WEB-08). */
   memberId?: string
   /** The top bar's right end (WEB-15's notification bell). */
@@ -37,8 +41,27 @@ export interface SharedAppHostExtras {
   devEndpointHosts?: readonly string[]
   /** The organisation a skill page publishes to (SAG-03): the workspace's, when the person may publish there. */
   libraryOrganisation?: HostOrganisation
+  /** What the automatic review says of a pull request (`cloud/review/PullRequestReview.tsx`, PRQ-1). */
+  PullRequestReview?: AppHost['PullRequestReview']
   /** Where an answer can go on: Specs and Studio (`cloud/agents/answer-handoffs.ts`). */
   useAnswerHandoffs?: AppHost['useAnswerHandoffs']
+  /** What starts a scheduled task from outside (AUT-1, `cloud/tasks/host-task-starts.tsx`). */
+  taskStarts?: AppHost['taskStarts']
+  /** CTL-12: the person's own use, beside the box and the costs. */
+  ownUse?: AppHost['ownUse']
+  dictation?: AppHost['dictation']
+  /** MCH-1: the machines of its threads */
+  threadMachines?: AppHost['threadMachines']
+  /** SHW-2: sharing its apps */
+  previews?: AppHost['previews']
+  /** CLI-6: its chats go on at the person's computer (`cloud/chat-moves/host-computer.tsx`). */
+  computer?: AppHost['computer']
+  /** SHW-6: the editor in the browser (`cloud/web-editor/`). */
+  webEditor?: AppHost['webEditor']
+  /** CTL-7: signing in to its sources with an account of one's own (`cloud/source-sign-ins/host-source-sign-ins.tsx`). */
+  sourceSignIns?: AppHost['sourceSignIns']
+  /** WIS-4: the databases that its chats ask (`cloud/data/host-databases.tsx`). */
+  databases?: AppHost['databases']
 }
 
 export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extras: SharedAppHostExtras = {}): AppHost {
@@ -52,12 +75,22 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     // WEB-12: keys the browser keeps for itself move to others
     hotkeyDefaults: WEB_HOTKEY_DEFAULTS,
     ...(extras.workspaceMenu ? { workspaceMenu: extras.workspaceMenu } : {}),
-    ...(extras.workspaceAccess ? { workspaceAccess: extras.workspaceAccess, minRoleOf: channelMinRole, ...callbackOf(extras.origin) } : {}),
+    ...(extras.workspaceAccess ? { workspaceAccess: extras.workspaceAccess, ...(extras.workspaceRights && { workspaceRights: extras.workspaceRights }), minRoleOf: channelMinRole, ...callbackOf(extras.origin) } : {}),
     ...(extras.memberId ? { memberId: extras.memberId } : {}),
     ...(extras.topBarEnd ? { topBarEnd: extras.topBarEnd } : {}),
     ...(extras.featureFlags ? { featureFlags: extras.featureFlags } : {}),
     ...(extras.libraryOrganisation ? { libraryOrganisation: extras.libraryOrganisation } : {}),
+    ...(extras.PullRequestReview ? { PullRequestReview: extras.PullRequestReview } : {}),
     ...(extras.useAnswerHandoffs ? { useAnswerHandoffs: extras.useAnswerHandoffs } : {}),
+    ...(extras.taskStarts ? { taskStarts: extras.taskStarts } : {}),
+    ...(extras.ownUse ? { ownUse: extras.ownUse } : {}),
+    ...(extras.dictation ? { dictation: extras.dictation } : {}),
+    ...(extras.threadMachines ? { threadMachines: extras.threadMachines } : {}),
+    ...(extras.previews ? { previews: extras.previews } : {}),
+    ...(extras.computer ? { computer: extras.computer } : {}),
+    ...(extras.webEditor ? { webEditor: extras.webEditor } : {}),
+    ...(extras.sourceSignIns ? { sourceSignIns: extras.sourceSignIns } : {}),
+    ...(extras.databases ? { databases: extras.databases } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
     ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),
   }
@@ -75,10 +108,13 @@ export function workspaceAccessOf(access: Workspace['myAccess'] | undefined): Wo
   return access === 'owner' || access === 'editor' || access === 'viewer' ? access : undefined
 }
 
+/** What the shared app knows of the person's rights, in one text to compare: the role, and what their own roles leave of it. */
+export const standingKey = (workspace: Pick<Workspace, 'myAccess' | 'myRights'> | null | undefined): string => [workspaceAccessOf(workspace?.myAccess) ?? '', ...(workspace?.myRights ? ['only', ...workspace.myRights] : [])].join(' ')
+
 /**
- * Whether the role the shared app runs with is out of date (WEB-05 step 5): the platform's answer after a reconnect
- * names another one. Never before the app ran (`mounted` null), nor while the page has no answer yet (`known` false).
+ * Whether the role or the rights the shared app runs with (`standingKey`) are out of date (WEB-05 step 5): the platform's answer after a
+ * reconnect names others. Never before the app ran (`mounted` null), nor while the page has no answer yet (`known` false).
  */
-export function roleChanged(mounted: WorkspaceAccess | undefined | null, now: WorkspaceAccess | undefined, known: boolean): boolean {
+export function roleChanged(mounted: string | null, now: string, known: boolean): boolean {
   return mounted !== null && known && now !== mounted
 }

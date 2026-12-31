@@ -7,6 +7,8 @@
  */
 // SGN-3: Download as Word or PDF
 import '../doc-files'
+// DPH-6: the Depth tab
+import '../depth'
 // SPC-04: Suggesting, the Suggestions tab and the review bar
 import '../suggestions'
 // SPC-08: the Checks tab and Insert EARS criterion

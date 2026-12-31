@@ -3,18 +3,21 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, type StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
+import { TOLD_REQUESTS_OF_A_DAY } from '@nexgile/agent-spec/content-rules'
+import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkJudge, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, StudioLinkModelFacts, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress, type StudioLinkPrograms } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
+import type { MailDesigns, NotUsed } from '../mail-designs/index.ts'
 import type { OrganizationRules } from '../organization-rules/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { StudioTrust } from '../studio-trust/index.ts'
-import { addTrouble, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, listUntoldProofDays, markAgentDaysTold, markDaysTold, markProofDaysTold, noteStudioAnswer, putStudioContentRules, putStudioReleases, putStudioRules, putStudioShares, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioDay, type StudioLinkRow } from '../store/index.ts'
+import { addTrouble, countNewLowScores, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, listUntoldProofDays, markAgentDaysTold, markDaysTold, markProofDaysTold, noteStudioAnswer, type ProofDay, putStudioContentRules, putStudioMailDesigns, putStudioReleases, putStudioRules, putStudioShares, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioAgentDay, type StudioDay, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, type OrderInput, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
 import { type AreaProofs, type FactsNow, type SetsHeld, typesAsked } from './proofs.ts'
+import { type UseOfArea, UseTeller } from './use.ts'
 
 /** What the log says. No field has a text of Studio or of a run in it. */
 export type StudioSaying =
@@ -28,12 +31,21 @@ export type StudioSaying =
   /** The settings keep back the cost, and it goes to Studio all the same, for a budget of a unit alone. */
   | { event: 'studio_cost_counts' }
   | { event: 'studio_content_rules_not_taken'; number: number; why: string }
+  | { event: 'studio_mail_design_not_taken'; design: string; number: number; why: string }
   | { event: 'studio_numbers_left_out'; lines: number; mostOfDay: number }
   | { event: 'studio_order_taken'; order: string; kind: string; area: string }
   | { event: 'studio_order_answered'; order: string; answer: string }
   | { event: 'studio_order_stopped'; order: string }
   | { event: 'studio_case_sent'; test: string }
   | { event: 'studio_case_waits'; test: string; why: string }
+  | { event: 'studio_case_set_sent'; set: string }
+  | { event: 'studio_case_set_waits'; set: string; why: string }
+
+/** What an area for tests knows of its models by their role, and what one of another currency is in US dollars. */
+export interface FactsOfModels {
+  of: ReadonlyMap<string, StudioLinkModelFacts>
+  rates: Readonly<Record<string, string>>
+}
 
 export interface StudioLinkOptions {
   store: Store
@@ -47,12 +59,16 @@ export interface StudioLinkOptions {
   areas: ReadonlyArray<{ id: string; forTests: boolean; /** By their role, for areas for tests. */ models?: ReadonlyArray<{ role: string; model: string; writes?: false }>; /** It takes files. */ files?: boolean; /** People can talk with agents there. */ chat?: boolean; /** Its connections to databases for tests. */ databases?: readonly string[]; /** The areas with real work whose mistakes may be repaired in it. */ improves?: readonly string[]; /** Its ready connections that can say which fields the company has. */ systems?: readonly SystemWithFields[] }>
   /** Whether code of a package runs in an area now. */
   codeOf?(area: string): Promise<StudioLinkArea['code']>
-  /** The agents of the packages that are active in an area. */
-  agentsOf(area: string): Promise<Array<{ package: string; agent: string }>>
+  /** What Studio may know of the models of an area for tests, by their role (BLD-2). Empty: no administrator has turned that on. */
+  factsOfModels?(area: string): Promise<FactsOfModels>
+  /** The agents of the packages that are active in an area, with how people reach each beside the Console. */
+  agentsOf(area: string): Promise<Array<{ package: string; agent: string; doors?: Array<'channel' | 'public'> }>>
   /** The budget of money of a whole area, as it is now. Null: it has none. */
   budgetOf?(area: string): Promise<StudioLinkAreaBudget | null>
   /** Where the limits of units stand that Studio divides between Runtimes. Left out: this program holds none, and Studio hears so. */
   limits?(): Promise<StudioLinkLimitNow[]>
+  /** What an area lets Studio know of the use of its agents, as the settings say it now (SEE-4). Left out: no area tells anything of it. */
+  useOf?(area: string): UseOfArea
   /** The numbers that the settings keep back from Studio. */
   keepsBack?: readonly StudioLinkNumber[]
   /** The address of the Console. Null: the settings do not let Studio know it. */
@@ -62,12 +78,20 @@ export interface StudioLinkOptions {
   runners?: OrderRunners
   /** The content rules of the whole organisation (SAF-1). */
   contentRules?: Pick<OrganizationRules, 'now' | 'notHeldIn' | 'take' | 'offer' | 'onChange'>
+  /** The designs of the organisation for emails (STP-3). Null: no area here has the part that they belong to now, and Studio is not asked for them. */
+  mailDesigns?: () => Pick<MailDesigns, 'lacking' | 'takeOfStudio' | 'keepOnly'> | null
   /** How the settings, the people and the keys of an area stand, and what its record held on each day (GRD-1). Left out: nothing of it is told. */
   proofs?: Pick<AreaProofs, 'isOn' | 'look' | 'forStudio' | 'countDays'>
+  /** The models of an area that judge by rules in words: what they cost and how often they were right (GRD-4). Null: the area has no such rules. Left out: nothing of it is told. */
+  judgesOf?(area: string, asked: { withCost: boolean }): Promise<StudioLinkJudge[] | null>
+  /** What programs can use in an area (TLK-3). Null: it lacks the part `programs`. Asked only where `console` says where this Runtime is. Left out: nothing of it is told. */
+  programsOf?(area: string): Promise<StudioLinkPrograms | null>
   /** Is told when people trust another key on a page (FIN-6): rules that were refused for their key are looked at again. */
   trust?: Pick<StudioTrust, 'onChange'>
   /** Tests out of real cases to which two people have agreed (QUA-3): each is given to Studio through `post`, until Studio has it. Left out: no area gives out any. */
   sendCases?(post: (one: StudioLinkCase) => Promise<string | null>): Promise<{ sent: string[]; waits: Array<{ id: string; problem: string }> }>
+  /** The same for sets of them (EVA-6), part by part. */
+  sendCaseSets?(post: (part: StudioLinkCaseSet) => Promise<string | null>): Promise<{ sent: string[]; waits: Array<{ id: string; problem: string }> }>
   /** The digests of packages that Studio's list calls taken back since this one. It is called before the list is kept, so again after a failure. */
   onTakenBack?(digests: string[]): Promise<void>
   /** Whether the program can work now, and which of its parts cannot. */
@@ -99,6 +123,8 @@ const TELL_EVERY_MS = 5 * MINUTE
 const HURRY_MS = 2 * SECOND
 /** What Studio has of the agents of an area is told again after this time, for a Studio that came back from a backup. */
 const TELL_AGENTS_AGAIN_MS = 6 * 60 * MINUTE
+/** How far back a look that Studio begins by itself reads. */
+const LOOK_DAYS = 30
 /** What proves the rules of a set is counted again after this time. */
 const PROOFS_EVERY_MS = 60 * MINUTE
 /** A setting that breaks a rule of a set stands in Studio within a minute: so often somebody looks. */
@@ -133,6 +159,8 @@ export class StudioLink {
   constructor(private readonly options: StudioLinkOptions) {
     this.keptBack = new Set(options.keepsBack)
     this.keptOfDays = STUDIO_LINK_DAY_NUMBERS.filter((number) => this.keptBack.has(number))
+    const { store, areas, useOf } = options
+    this.use = useOf ? new UseTeller({ store, areas: areas.slice(0, L.areas).map(({ id }) => id), useOf: (area) => useOf(area), keepsBack: this.keptBack }) : null
   }
 
   /** `teller`: of several programs, the one that counts also tells, so that no older number comes after a newer one. */
@@ -140,6 +168,7 @@ export class StudioLink {
     // another version holds, or an administrator decided whether versions come in: Studio hears it at once, and what was offered is looked at again
     const again = (): void => {
       this.triedRules = null
+      this.triedDesigns.clear()
       this.wake.abort()
     }
     const heard = [this.options.contentRules?.onChange(again), this.options.trust?.onChange(again)]
@@ -197,6 +226,7 @@ export class StudioLink {
           this.wake = new AbortController()
           if (this.isStopping) return
           await this.bringRules(link)
+          await this.bringDesigns(link)
           if (this.wake.signal.aborted) continue
           const asked = now()
           const news = await link.client.ask(await this.question(isLong), AbortSignal.any([this.over.signal, this.wake.signal]))
@@ -262,7 +292,7 @@ export class StudioLink {
     for (const { id, forTests, models, files, chat, databases, improves, systems } of areas.slice(0, L.areas)) {
       const state = await store.inArea(id, readStudioArea, 'studio.area')
       for (const [code, count] of Object.entries(state.troubles)) troubles.set(code, (troubles.get(code) ?? 0) + count)
-      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && { models: models.slice(0, L.models) }), ...(forTests && files !== undefined && { files }), ...(forTests && chat !== undefined && { chat }), ...(forTests && codeOf && { code: await codeOf(id) }), ...(forTests && databases && takes.includes('tables') && { databases: databases.slice(0, L.databases) }), ...(forTests && improves && takes.includes('tests') && { improves: improves.slice(0, L.areas) }), ...(forTests && systems && takes.includes('fields') && { systems: systems.slice(0, L.systems) }) })
+      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && (await this.modelsWithFacts(id, models))), ...(forTests && files !== undefined && { files }), ...(forTests && chat !== undefined && { chat }), ...(forTests && codeOf && { code: await codeOf(id) }), ...(forTests && databases && takes.includes('tables') && { databases: databases.slice(0, L.databases) }), ...(forTests && improves && takes.includes('tests') && { improves: improves.slice(0, L.areas) }), ...(forTests && systems && takes.includes('fields') && { systems: systems.slice(0, L.systems) }) })
       active -= said.at(-1)!.active.length
     }
     const { row, client } = this.known!
@@ -273,8 +303,16 @@ export class StudioLink {
       areas: said, releases: takes.includes('releases') && row.hasSigningKeys ? row.releasesDigest : null, ...(takes.includes('rules') && { rules: row.rulesDigest, ...(limits && { limits: await limits() }) }), clockBehindMs: client.clockBehindMs,
       ...this.places(), wait,
       ...(contentRules && { contentRules }),
+      ...(this.options.mailDesigns?.() && { mailDesigns: { heard: row.mailDesigns?.digest ?? null } }),
       ...(runners.text && takesOrder(takes, 'text') && { textKey: (await client.textKeys()).publicKey }),
     } satisfies StudioLinkAsk)
+  }
+
+  private async modelsWithFacts(area: string, models: Readonly<StudioLinkArea['models'] & {}>): Promise<Pick<StudioLinkArea, 'models' | 'rates'>> {
+    const told = await this.options.factsOfModels?.(area)
+    // a price that somebody wrote with twenty digits is left out, and the connection goes on
+    const [facts, rates] = [(role: string) => StudioLinkModelFacts.safeParse(told?.of.get(role)).data, StudioLinkArea.shape.rates.safeParse(told?.rates).data]
+    return { models: models.slice(0, L.models).map((one) => ({ ...one, ...(facts(one.role) && { facts: facts(one.role)! }) })), ...(rates && Object.keys(rates).length > 0 && { rates }) }
   }
 
   /** A share of a limit will soon not be enough: a question that is open is asked again, with what is needed. Not more often than `HURRY_MS`. */
@@ -309,7 +347,7 @@ export class StudioLink {
     if (wasFull && this.places().free > 0) this.wake.abort()
   }
 
-  private async take({ row, client }: { row: StudioLinkRow; client: StudioClient }, { orders, stopped, said = [], releases, rules, shares, contentRules }: StudioLinkNews): Promise<void> {
+  private async take({ row, client }: { row: StudioLinkRow; client: StudioClient }, { orders, stopped, said = [], releases, rules, shares, contentRules, mailDesigns }: StudioLinkNews): Promise<void> {
     for (const id of stopped) {
       if (this.working.has(id)) this.options.say({ event: 'studio_order_stopped', order: id })
       this.working.get(id)?.stopped.abort()
@@ -317,6 +355,10 @@ export class StudioLink {
     for (const value of orders) this.begin(client, value)
     for (const { order, number, what } of said.toSorted((a, b) => a.number - b.number)) this.working.get(order)?.said.hear(number, what)
     if (contentRules && this.options.contentRules) await this.options.store.asAdministrator((tx) => putStudioContentRules(tx, row.publicKey, contentRules), 'studio.content_rules')
+    if (mailDesigns && this.options.mailDesigns?.()) {
+      const digest = await digestOfDesigns(mailDesigns)
+      await this.options.store.asAdministrator((tx) => putStudioMailDesigns(tx, row.publicKey, { digest, designs: mailDesigns }), 'studio.mail_designs')
+    }
     if (releases) {
       const known = new Set((await this.releases()).filter(({ state }) => state === 'taken_back').map(({ digest }) => digest))
       const since = releases.releases.filter(({ state, digest }) => state === 'taken_back' && !known.has(digest)).map(({ digest }) => digest)
@@ -397,6 +439,43 @@ export class StudioLink {
   }
   private triedRules: { digest: string; at: number; waitMs: number } | null = null
 
+  // ── the designs of emails ──────────────────────────────────────────────────
+
+  /** Fetches the designs of which Studio has told and that are not here as it has them, and lets go of those that it does not name any more. */
+  private async bringDesigns({ row: { mailDesigns: told }, client }: { row: StudioLinkRow; client: StudioClient }): Promise<void> {
+    const { clock, say } = this.options
+    const designs = this.options.mailDesigns?.() ?? null
+    if (designs === null || told === null || this.broughtDesigns === told.digest) return
+    const now = clock.now().getTime()
+    let isAll = true
+    for (const one of await designs.lacking(told.designs)) {
+      const before = this.triedDesigns.get(one.digest)
+      if (before && Math.abs(now - before.at) < before.waitMs) {
+        isAll = false
+        continue
+      }
+      let why: NotUsed | 'away' | 'not_found' | null
+      try {
+        why = await designs.takeOfStudio(one, await client.mailDesign(one.digest, this.over.signal))
+      } catch (err) {
+        if (err instanceof StudioRefused && err.code === 'not_found') why = 'not_found'
+        else if (err instanceof StudioAway) why = 'away'
+        else throw err
+      }
+      if (why === null) continue
+      isAll = false
+      this.triedDesigns.set(one.digest, { at: now, waitMs: why === 'away' ? RULES_AGAIN_MS.away : RULES_AGAIN_MS.refused })
+      say({ event: 'studio_mail_design_not_taken', design: one.id, number: one.number, why })
+      // the others would not come either, and what waits for this question is more
+      if (why === 'away') break
+    }
+    await designs.keepOnly(told.designs)
+    if (isAll) this.broughtDesigns = told.digest
+  }
+  private readonly triedDesigns = new Map<string, { at: number; waitMs: number }>()
+  /** The list of which everything is here. */
+  private broughtDesigns: string | null = null
+
   // ── orders ─────────────────────────────────────────────────────────────────
 
   private begin(client: StudioClient, value: unknown): void {
@@ -474,6 +553,10 @@ export class StudioLink {
     }
   }
 
+  private agentLineOf({ version: _, judged, scoreSum, ...day }: StudioAgentDay): StudioLinkAgentDay {
+    return { ...day, quality: this.keptOfDays.includes('quality') ? null : { judged, sum: scoreSum } }
+  }
+
   /** Tells every day that changed since Studio heard of it. */
   async tellDays(): Promise<void> {
     const { store } = this.options
@@ -514,11 +597,16 @@ export class StudioLink {
     const told: StudioLinkAreaNow[] = []
     const held = this.setsToProve()
     const facts = new Map<string, FactsNow>()
+    const programs = new Map<string, string>()
     for (const { id } of areas.slice(0, L.areas)) {
       this.over.signal.throwIfAborted()
+      const forPrograms = await this.programsOf(id)
+      programs.set(id, JSON.stringify(forPrograms))
       const waiting = this.keptBack.has('waiting') ? null : await store.inArea(id, readWaitingForPeople, 'studio.waiting')
       told.push({
         id, waiting: waiting && { runs: waiting.runs, since: waiting.since?.toISOString() ?? null }, budget: (!this.keptBack.has('budget') && (await budgetOf?.(id))) || null,
+        ...(await this.judgesOf(id)), ...forPrograms,
+        ...(this.use && { use: this.use.tells(id) }),
         ...(held && { proofs: await this.proofsOf(id, typesAsked(held.sets), now) }), ...(held && (await this.factsOf(id, held, facts))),
       })
     }
@@ -529,12 +617,34 @@ export class StudioLink {
       const { costCounts = false } = await link.client.tellNow({ keepsBack: [...this.keptBack], areas: told, ...(console && { console }) }, this.over.signal)
       this.now.told = { text, at: now }
       this.now.facts = facts
+      this.now.programs = programs
       const counts = this.keptBack.has('cost') && costCounts
       if (counts && !this.now.costCounts) say({ event: 'studio_cost_counts' })
       this.now.costCounts = counts
     } catch (err) {
       if (!(err instanceof StudioRefused && err.code === 'not_found')) throw err
       this.now.unknownAt = now
+    }
+  }
+
+  private async judgesOf(area: string): Promise<Pick<StudioLinkAreaNow, 'judges'>> {
+    const judges = this.keptBack.has('quality') ? null : await this.options.judgesOf?.(area, { withCost: !this.keptBack.has('cost') })
+    return judges ? { judges } : {}
+  }
+
+  /** Without the address of this Runtime there is no code to show, so nothing of it is told. */
+  private async programsOf(area: string): Promise<Pick<StudioLinkAreaNow, 'programs'>> {
+    const programs = this.options.console ? await this.options.programsOf?.(area) : null
+    return programs ? { programs } : {}
+  }
+
+  /** Somebody opens a workflow for programs or turns a part on, and whoever has its code open in Studio sees it soon. */
+  async lookAtPrograms(): Promise<void> {
+    const { areas, clock, console, programsOf } = this.options
+    if (!console || !programsOf || Math.abs(clock.now().getTime() - this.now.unknownAt) < SAY_AGAIN_MS || !(await this.open())) return
+    for (const { id } of areas.slice(0, L.areas)) {
+      this.over.signal.throwIfAborted()
+      if (JSON.stringify(await this.programsOf(id)) !== (this.now.programs.get(id) ?? '{}')) return await this.tellNow()
     }
   }
 
@@ -573,11 +683,14 @@ export class StudioLink {
   }
 
   private async lookAgainAndAgain(teller: { readonly isTaken: boolean }): Promise<void> {
-    const { clock, onError, proofs } = this.options
+    const { clock, onError, proofs, console, programsOf } = this.options
     const { signal } = this.over
-    while (proofs && !signal.aborted) {
+    while ((proofs || (console && programsOf)) && !signal.aborted) {
       try {
-        if (teller.isTaken) await this.lookAtFacts()
+        if (teller.isTaken) {
+          await this.lookAtFacts()
+          await this.lookAtPrograms()
+        }
       } catch (err) {
         if (signal.aborted) return
         if (!(err instanceof StudioAway || (err instanceof StudioRefused && err.code !== 'bad_request'))) onError(err)
@@ -606,9 +719,9 @@ export class StudioLink {
         this.over.signal.throwIfAborted()
         const link = await this.open()
         if (!link || link.row.refused !== null) return
-        const days = await store.asAdministrator((tx) => listUntoldProofDays(tx, STUDIO_LINK_PROOF_DAYS), 'studio.proof_days')
+        const days = inOneRequest(await store.asAdministrator((tx) => listUntoldProofDays(tx, STUDIO_LINK_PROOF_DAYS), 'studio.proof_days'))
         if (days.length === 0) return
-        await link.client.tellProofs(days.map(({ isWhole, version: _, ...day }) => ({ ...day, counts: day.counts as StudioLinkProofDay['counts'], facts: day.facts as StudioLinkProofDay['facts'], whole: isWhole })), this.over.signal)
+        await link.client.tellProofs(days.map(({ isWhole, version: _, ...day }) => ({ ...day, counts: day.counts as StudioLinkProofDay['counts'], facts: day.facts as StudioLinkProofDay['facts'], requests: day.requests as StudioLinkProofDay['requests'], whole: isWhole })), this.over.signal)
         await store.asAdministrator(async (tx) => {
           if ((await getStudioLink(tx))?.publicKey === link.row.publicKey) await markProofDaysTold(tx, days)
         }, 'studio.told')
@@ -635,8 +748,8 @@ export class StudioLink {
   private readonly counted = new Map<string, { of: string; at: number; proofs: StudioLinkProofs }>()
 
   /** `costCounts`: the settings keep back the cost, and a budget of a unit counts it all the same (`StudioLinkNowTold`). */
-  private readonly now: { unknownAt: number; told: { text: string; at: number } | null; costCounts: boolean; /** Of each area, as Studio has them. */ facts: Map<string, FactsNow>; /** The one that tells now. */ turn: Promise<void> } =
-    { unknownAt: Number.NEGATIVE_INFINITY, told: null, costCounts: false, facts: new Map(), turn: Promise.resolve() }
+  private readonly now: { unknownAt: number; told: { text: string; at: number } | null; costCounts: boolean; /** Of each area, as Studio has them. */ facts: Map<string, FactsNow>; /** Of each area what programs can use there, in the same way. */ programs: Map<string, string>; /** The one that tells now. */ turn: Promise<void> } =
+    { unknownAt: Number.NEGATIVE_INFINITY, told: null, costCounts: false, facts: new Map(), programs: new Map(), turn: Promise.resolve() }
 
   /**
    * Tells what each agent did and whether it answers. A Studio that is older than this message is asked again after an hour. The numbers of one
@@ -655,7 +768,7 @@ export class StudioLink {
         if (!link || link.row.refused !== null) return
         const days = this.keptOfDays.some((number) => number !== 'quality') ? [] : await store.asAdministrator((tx) => listUntoldAgentDays(tx, L.numbers), 'studio.agent_days')
         if (days.length === 0) break
-        const leftOut = await link.client.tellAgents({ days: days.map(({ version: _, ...day }): StudioLinkAgentDay => day), areas: [] }, signal)
+        const leftOut = await link.client.tellAgents({ days: days.map((day) => this.agentLineOf(day)), areas: [] }, signal)
         if (leftOut > 0) this.isLeftOut(leftOut, L.agentLinesOfDay)
         await store.asAdministrator(async (tx) => {
           if ((await getStudioLink(tx))?.publicKey === link.row.publicKey) await markAgentDaysTold(tx, days)
@@ -691,15 +804,36 @@ export class StudioLink {
   private async agentsIn(area: string): Promise<StudioLinkAgent[]> {
     const active = await this.options.agentsOf(area)
     if (active.length === 0) return []
-    const signs = new Map((await this.options.store.inArea(area, listAgentSigns, 'studio.agents')).map((sign) => [`${sign.package} ${sign.agent}`, sign]))
-    return active.slice(0, L.agents).map(({ package: name, agent }) => {
+    const { store, areas, clock } = this.options
+    const signs = new Map((await store.inArea(area, listAgentSigns, 'studio.agents')).map((sign) => [`${sign.package} ${sign.agent}`, sign]))
+    // only where Studio may look at the work at all, and where nobody keeps the marks back
+    const isLookedAt = areas.some(({ improves }) => improves?.includes(area)) && !this.keptOfDays.includes('quality')
+    const since = new Date(clock.now().getTime() - LOOK_DAYS * 86_400_000)
+    const low = isLookedAt ? new Map((await store.inArea(area, (tx) => countNewLowScores(tx, since), 'studio.low_scores')).map((one) => [`${one.package} ${one.agent}`, one.low])) : null
+    return active.slice(0, L.agents).map(({ package: name, agent, doors }) => {
       const sign = signs.get(`${name} ${agent}`)
       return {
         package: name, agent, lastUsedAt: sign?.lastUsedAt?.toISOString() ?? null, problem: sign?.problem ?? null,
         asked: sign?.askedAt ? { at: sign.askedAt.toISOString(), answers: sign.answers!, since: sign.since!.toISOString(), tookMs: sign.tookMs! } : null,
+        ...(low && { lowWaiting: low.get(`${name} ${agent}`) ?? 0 }), ...(doors && { doors }),
       }
     })
   }
+
+  /** Tells how much agents were used, of the areas that let Studio know it. A Studio that is older than this message is asked again after an hour. */
+  async tellUse(): Promise<void> {
+    const now = this.options.clock.now().getTime()
+    const link = this.use && Math.abs(now - this.useUnknownAt) >= SAY_AGAIN_MS ? await this.open() : null
+    if (!this.use || !link || link.row.refused !== null) return
+    try {
+      await this.use.tell(link.client, link.row.publicKey, this.over.signal)
+    } catch (err) {
+      if (!(err instanceof StudioRefused && err.code === 'not_found')) throw err
+      this.useUnknownAt = now
+    }
+  }
+  private readonly use: UseTeller | null
+  private useUnknownAt = Number.NEGATIVE_INFINITY
 
   private async tellAgainAndAgain(teller: { readonly isTaken: boolean }): Promise<void> {
     const { clock, onError } = this.options
@@ -714,6 +848,7 @@ export class StudioLink {
           await this.tellDays()
           await this.tellProofs()
           await this.tellAgents()
+          await this.tellUse()
         } else wait = LOOK_MS
       } catch (err) {
         if (signal.aborted) return
@@ -729,23 +864,26 @@ export class StudioLink {
 
   /** Gives Studio what two people have agreed to, one after the other. */
   async giveCases(): Promise<void> {
-    const { sendCases, say } = this.options
-    const link = sendCases && (await this.open())
+    const { sendCases, sendCaseSets, say } = this.options
+    const link = (sendCases ?? sendCaseSets) && (await this.open())
     if (!link || link.row.refused !== null) return
-    const { sent, waits } = await sendCases((one) =>
-      link.client.giveCase(one, this.over.signal).catch((err: unknown) => {
-        // a Studio that is older than this message, or whose switch is off there
-        if (err instanceof StudioRefused) return err.code === 'not_found' ? 'studio_too_old' : err.code
-        throw err
-      }))
+    // a Studio that is older than this message, or whose switch is off there
+    const orWord = (err: unknown): string => {
+      if (err instanceof StudioRefused) return err.code === 'not_found' ? 'studio_too_old' : err.code
+      throw err
+    }
+    const { sent, waits } = (await sendCases?.((one) => link.client.giveCase(one, this.over.signal).catch(orWord))) ?? { sent: [], waits: [] }
     for (const test of sent) say({ event: 'studio_case_sent', test })
     for (const { id, problem } of waits) say({ event: 'studio_case_waits', test: id, why: problem })
+    const sets = await sendCaseSets?.((part) => link.client.giveCaseSet(part, this.over.signal).catch(orWord))
+    for (const set of sets?.sent ?? []) say({ event: 'studio_case_set_sent', set })
+    for (const { id, problem } of sets?.waits ?? []) say({ event: 'studio_case_set_waits', set: id, why: problem })
   }
 
   private async giveAgainAndAgain(teller: { readonly isTaken: boolean }): Promise<void> {
-    const { clock, onError, sendCases } = this.options
+    const { clock, onError, sendCases, sendCaseSets } = this.options
     const { signal } = this.over
-    while (sendCases && !signal.aborted) {
+    while ((sendCases ?? sendCaseSets) && !signal.aborted) {
       // whoever takes the work over from a program that is gone does not wait first
       let wait = teller.isTaken ? LOOK_MS : SECOND
       try {
@@ -827,4 +965,12 @@ export class StudioLink {
 export function clockWords(behindMs: number): string {
   const minutes = Math.max(1, Math.round(Math.abs(behindMs) / MINUTE))
   return `The clock of this server is ${minutes.toLocaleString('en')} ${minutes === 1 ? 'minute' : 'minutes'} ${behindMs > 0 ? 'behind' : 'ahead of'} the clock of Studio.`
+}
+
+/** So many requests of people go in one message, about 1 MB. Studio takes 4. */
+const REQUESTS_AT_ONCE = 5 * TOLD_REQUESTS_OF_A_DAY
+/** The first of these days that fit into one message, one at least. The others come with the next one. */
+function inOneRequest<Day extends Pick<ProofDay, 'requests'>>(days: readonly Day[]): Day[] {
+  let requests = 0
+  return days.filter((day, i) => (requests += day.requests?.list.length ?? 0) <= REQUESTS_AT_ONCE || i === 0)
 }

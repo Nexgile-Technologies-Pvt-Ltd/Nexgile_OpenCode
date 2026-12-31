@@ -299,6 +299,12 @@ export interface SessionToolContext {
    */
   addMcpSecrets?(source: SourceConfig, mcp: McpSourceConfig): Promise<McpSourceConfig>;
 
+  /**
+   * Sources that each person signs in to with their own account (CTL-7), where an administrator chose that. `ask` shows the person whom
+   * the session works for a card, and answers what the agent hears; null: the source has one sign-in, as ever.
+   */
+  ownSignIns?: { has(source: SourceConfig): boolean; ask(source: SourceConfig): Promise<string | null> };
+
   // ============================================================
   // API Testing (for source_test)
   // ============================================================
@@ -418,6 +424,19 @@ export interface SessionToolContext {
    * Injected by backend (SessionManager).
    */
   codeHistory?(args: Record<string, unknown>): Promise<string>;
+
+  /**
+   * A page of the wiki of the repository this session works in, or a search in it (`read_repository_wiki`). Gives the text for the
+   * model, also when there is none. Injected by backend (SessionManager).
+   */
+  repositoryWiki?(args: Record<string, unknown>): Promise<string>;
+
+  /**
+   * What the databases of the organisation answer (`database_list`, `database_describe`, `database_estimate`, `database_ask`, `database_notes`, `database_propose_note`,
+   * `database_answer`). Gives the
+   * text for the model, also when it refuses. Injected by backend (SessionManager).
+   */
+  databases?(tool: string, args: Record<string, unknown>): Promise<string>;
 
   /**
    * Put the content of a file kept in Git LFS in the place of its pointer (`fetch_large_file`). Gives the text for the
@@ -1142,6 +1161,9 @@ export interface ArtifactRowsToolReadResult {
 // ============================================================
 
 /** What `start_thread` is asked (the Coding Agent's `startThreadRequestSchema`, the fields used here). */
+/** MCH-2: the machine of a thread as the coordinator names it. */
+export type ThreadMachineChoice = 'workspace' | 'small' | 'medium' | 'large';
+
 export interface StartThreadToolInput {
   title: string;
   task: string;
@@ -1155,6 +1177,8 @@ export interface StartThreadToolInput {
   waits_for?: string[];
   /** THR-10: its budget in USD ("$5" or 5): at it, it stops and asks the person. */
   budget?: number | string;
+  /** MCH-2: where it works, when the person said so: on the workspace's machine, or on one of its own of this size. */
+  machine?: ThreadMachineChoice;
   /** THR-13: more of the project's repositories it works in (a worktree and linked PR in each). */
   repositories?: string[];
   /** The thread that asked the coordinator for this work: it is told which thread took it. */
@@ -1256,6 +1280,7 @@ export interface CardThreadToolInput {
   mode?: string;
   /** Its budget in USD, when the person gave one ("$5" or 5). */
   budget?: number | string;
+  machine?: ThreadMachineChoice;
 }
 
 /** THR-08: what `propose_threads` is asked: post a Suggested threads card, or start its rows the person named in words. */
@@ -1449,6 +1474,8 @@ export interface ThreadReportToolCallbacks {
   step?(input: ReportStepToolInput): Promise<{ message: string }>;
   /** CWK-4: `try_it_out`: another agent tries the thread's change out in the running application. Absent: nothing can be tried here. */
   tryOut?(input: TryItOutToolInput): Promise<{ message: string }>;
+  /** PRQ-8: `failed_checks`: why the checks of one of the thread's pull requests failed. Absent: its Git host cannot say. */
+  failedChecks?(input: FailedChecksToolInput): Promise<{ message: string }>;
   /** THR-13: `request_folder`: the thread asks the person for another folder and waits on their answer. */
   requestFolder?(input: RequestFolderToolInput): Promise<{ message: string }>;
   /** THR-14: `run_app`: starts the project's run command where the thread works, on its own port. */
@@ -1492,7 +1519,7 @@ export interface ReportStepToolInput {
 export interface TryItOutToolInput {
   start?: string | null;
   setup?: string | null;
-  kind?: 'web' | 'api' | 'command' | null;
+  kind?: 'web' | 'api' | 'command' | 'window' | null;
   port?: number | null;
   path?: string | null;
   ready?: string | null;
@@ -1516,6 +1543,8 @@ export interface TryOutToolCallbacks {
   result(input: TryResultToolInput): Promise<{ ok: boolean; message: string }>;
   /** `try_command`: runs a command of what was built, for one without pages. Absent where there are pages or requests. */
   command?(input: { command: string }): Promise<{ ok: boolean; message: string }>;
+  /** What is tried opens windows on the workspace's screen: `computer_use` in place of the browser. */
+  onScreen?: true;
   /** Asked when the agent calls attempt_completion: what is still to be done, or undefined when it may end. */
   unfinished?(): string | undefined;
 }
@@ -1801,6 +1830,8 @@ export interface PrBindToolResult {
   boundCount?: number;
   /** Not pinned (with `skipBranchPr`): it is the folder's own branch PR */
   skipped?: 'branch-pr';
+  /** PRQ-11 (with `opened`): the app put its description under the repository's template: this one */
+  underTemplate?: string;
 }
 
 export interface PrUnbindToolResult {
@@ -1828,13 +1859,25 @@ export interface PrWatchToolCallbacks {
   /**
    * Pin a PR to the current session by URL or number (verifies before persisting). `skipBranchPr`
    * (the post-tool hook after `gh pr create`) leaves out the folder's own branch PR, which the
-   * carousel shows anyway.
+   * carousel shows anyway. `opened`: the session's agent opened it just now, in its own words.
    */
-  bind(input: { ref: string; skipBranchPr?: boolean }): Promise<PrBindToolResult>;
+  bind(input: { ref: string; skipBranchPr?: boolean; opened?: boolean }): Promise<PrBindToolResult>;
   /** Remove a pinned PR from the current session. */
   unbind(input: { ref: string }): Promise<PrUnbindToolResult>;
   /** Enable/disable GitHub auto-merge on one of the current session's PRs. */
   setAutoMerge(input: { ref: string; enabled: boolean; method?: PrToolMergeMethod }): Promise<PrAutoMergeToolResult>;
+  /** PRQ-8: `failed_checks`: why the checks of one of the session's pull requests failed. */
+  failedChecks(input: FailedChecksToolInput): Promise<{ message: string }>;
+}
+
+/** PRQ-8: what `failed_checks` is given. */
+export interface FailedChecksToolInput {
+  /** The number of the pull or merge request, when the session has several. */
+  pr?: number | null;
+  /** A job's id, for its log. */
+  job?: string | null;
+  from_line?: number | null;
+  to_line?: number | null;
 }
 
 /** Compact session summary (returned by list_sessions). */

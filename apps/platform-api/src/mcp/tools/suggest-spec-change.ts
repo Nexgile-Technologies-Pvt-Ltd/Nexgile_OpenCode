@@ -10,6 +10,7 @@
  * read the current version of every skill tied to that kind (mcp/turn-rules.ts). KB-4: `at: 'end'` (an insert, no
  * quote) adds the text as whole blocks after the document's last one, through SPC-15's `createBlockSuggestion` (the
  * same checks, limits and record): an entry appended to a knowledge note's log, a row of a list, a new section.
+ * DPH-4: `cases` says for each requirement that it brings what answers each case of the project, as `propose_document` does (page-depth.ts).
  * TIM-1: `outline` names all parts that the answer will suggest to the document: the person sees how many are there, and the next part of a long
  * answer goes on with what is left.
  * KB-5: an addition at the end that would take the document past its kind's size (`documentByteLimit`: 200 KB for a
@@ -34,30 +35,39 @@
  * heading: any insert with a line break) is suggested as whole blocks after the quoted one, and a whole paragraph is
  * replaced by several; elsewhere a text stays in its line, and one with further blocks answers `invalid_input`. A
  * number that the list has already answers `invalid_input` with the next free one.
+ * SOU-3: one that has another value in place of the old one ("10,000 euros" for "5,000 euros") says where else in the project the old one
+ * stands, so that the same answer brings the new one there (specs/value-changes/for-agent.ts).
+ * DGN-2: an answer of a long run that writes a page of the system's design suggests in that page only, and is told of lines that its links do not open.
  * RPO-1: text whose code links name a repository the project does not connect answers `invalid_input` with the
  * connected names, before anything is written.
  */
+import type { OrgTx } from '@nexgile/db'
 import { SUGGESTION_LIMITS } from '@nexgile/platform-client'
+import { headingOver } from '@nexgile/spec-model/written-pieces'
 import { ApiError } from '../../http/errors.ts'
 import { documentByteLimit, suggestionsIn } from '@nexgile/spec-editor'
-import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { secretIn } from '../../knowledge/hide-secrets.ts'
 import { unconnectedNamesIn, unconnectedSentence } from '../../specs/design-docs/proposal-links.ts'
 import type { SuggestedSources } from '../../specs/requirement-sources.ts'
 import { readLiveDocument } from '../../specs/collab/index.ts'
 import { madeSuggestions } from '../../specs/made-suggestion-ids.ts'
+import { depthOfSuggested } from '../../specs/agent-chat/page-depth.ts'
 import { leftNote } from '../../specs/agent-chat/page-pieces.ts'
 import { notePiece, titlesLeft } from '../../specs/agent-chat/written-pages.ts'
 import { fullDepthOn } from '../../specs/full-depth.ts'
+import { otherPlacesNote, type SuggestedText } from '../../specs/value-changes/for-agent.ts'
 import { suggestionJson, createBlockSuggestion, makeSuggestion, SuggestionTrialDone, trialEnv, withdrawOwn, type MadeSuggestion, type SuggestionsEnv } from '../../specs/suggestions.ts'
 import { agentTurnOf, checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
-import { checkTurnRules } from '../turn-rules.ts'
+import { checkTurnRules, writingOf } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
+import type { McpOrganisation } from '../store.ts'
 import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
 import { documentText } from './answer-markers.ts'
-import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedItems, namedSourcesOn, refusingSources, SOURCES_OFF_NOTE, sourcesNote, STATES_OFF_NOTE, uncheckedNote } from './named-sources.ts'
+import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedItems, namedSourcesOn, reasonWithoutSource, noteLinesWritten, refusingSources, SOURCES_OFF_NOTE, sourcesNote, STATES_OFF_NOTE, uncheckedNote } from './named-sources.ts'
+import { isSystemPage, linesNote, onlyInProduct, onlyOnPage, pageWorkOf } from './design-page.ts'
+import { onlyInDesigns } from './feature-design.ts'
 import { newLinesAt, NOT_PLACED } from './new-lines.ts'
 import { firstFoundForm, insertedAfter, quoteForms } from './quote-forms.ts'
 import { refusingRuleIds, suggestedRuleIds, type SuggestedRuleIds } from './rule-ids.ts'
@@ -70,20 +80,33 @@ const isTaskField = (text: string | undefined): boolean => {
   return lines.length > 0 && lines.every((line) => TASK_FIELD.test(line))
 }
 
+const STARTS_WITH_HEADING = /^#{1,6}[ \t]+\S/
+
 /** Makes the suggestion of a call, through `env`: the real one, or one that only tries it (`trialEnv`). */
 async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec_change'>, ctx: McpToolContext, env: SuggestionsEnv) {
   const orgs = await organisationsOf(deps, ctx, given.organisation)
   const found = await findOne(deps, ctx, orgs, 'suggest_spec_change', `The document ${given.document}`, (tx) => findVisibleDocument(deps, tx, ctx.actor, given.document))
   const kind: string = found.hit.kind
-  const { text, said: markers } = await documentText(deps, ctx, 'suggest_spec_change', { org: found.org, projectId: found.hit.projectId }, given.text ?? '', kind === 'knowledge')
-  const input = given.text === undefined ? given : { ...given, text }
+  // DGN-2: an answer that writes a page of the system's design suggests in that page alone
+  const page = pageWorkOf(agentTurnOf(ctx))
+  let read = (text: string) => text
+  if (page && isSystemPage(page)) await onlyOnPage(deps, found.org.id, page, found.hit.id)
+  else if (page) read = await onlyInDesigns(deps, found.org.id, ctx.principal.userId, page, found.hit.id)
+  // WHL-7: and one that writes the pages of a new product, in those pages
+  const product = agentTurnOf(ctx)?.recovery?.area?.branch?.product
+  if (product) await onlyInProduct(deps, ctx, found.org.id, product, found.hit.id)
+  const { text, said: markers } = await documentText(deps, ctx, 'suggest_spec_change', { org: found.org, projectId: found.hit.projectId }, read(given.text ?? ''), kind === 'knowledge')
+  const isDeep = fullDepthOn(deps.app.flags, found.org.id, ctx.principal.userId)
+  // DPH-4: a heading is never the rest of the quoted line, so a text that begins with one stands on lines of its own
+  const isOwnLines = isDeep && given.kind === 'insert' && given.quote !== undefined && STARTS_WITH_HEADING.test(text)
+  const input = given.text === undefined ? given : { ...given, text: isOwnLines ? `\n${text}` : text }
   // every other refusal sends the agent to another quote, and no quote leads there
   if (kind === 'tasks' && input.quote !== undefined && (isTaskField(input.quote.exact) || isTaskField(input.text)))
     throw new McpToolFailure('invalid_input', 'quote: the _Requirements:_ and _Depends:_ lines of a task are its fields and no text, so no suggestion can add or change one. Nothing was suggested. Say in your answer which task has to say what, so that a person writes it into the document. When you propose the work items of these tasks, name there what each one waits for.')
   const where = await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId: found.hit.projectId, documentId: found.hit.id })
-    const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; name: string | null; title: string; sizeBytes: number }>`
-      select d.title, p.key as "projectKey", s.slug as "specSlug", case when d.spec_id is null or d.kind = 'contract' then d.name end as "name", d.size_bytes::int as "sizeBytes"
+    const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; specTitle: string | null; name: string | null; title: string; sizeBytes: number }>`
+      select d.title, p.key as "projectKey", s.slug as "specSlug", s.title as "specTitle", case when d.spec_id is null or d.kind = 'contract' then d.name end as "name", d.size_bytes::int as "sizeBytes"
       from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id and s.org_id = d.org_id
       where d.org_id = ${tx.orgId} and d.id = ${found.hit.id}`
     return rows[0] ?? null
@@ -91,7 +114,7 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   if (!where) throw new McpToolFailure('not_found', `The document ${input.document} was not found, or you cannot open it.`)
   await checkTurnWrite(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId })
   // SSK-2.2: a turn suggests on a kind of document once it read the skills tied to it (turn-rules.ts)
-  await checkTurnRules(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, action: skillRuleActionOfKind(found.hit.kind) })
+  await checkTurnRules(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, action: writingOf(deps, ctx, found.org.id, found.hit.kind) })
   // what looks like a credential is refused before anything is written, as in a comment: a suggestion is stored, and read by everybody who opens the document
   const secret = secretIn(input.text ?? '') ?? secretIn(input.note)
   if (secret) throw new McpToolFailure('secret_found', 'The text looks like it holds a credential, so nothing was suggested: write where the credential is kept instead.', { rule: secret.rule })
@@ -112,23 +135,26 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, documentId: found.hit.id }, evidence) : { checked: [], unchecked: 0 }
   const kept = { sources: sourcesKept ? named : [], evidence: evidenceKept ? evidence : [], concluded: states.concluded }
   const items = namedItems(kept, checked, lines.checked)
-  const sources: SuggestedSources | undefined = items.length > 0 ? { strict: true, items } : undefined
-  const ids = await suggestedRuleIds(deps, ctx, found.org.id, found.hit, input.text)
+  // DPH-4: a rule that it adds without a source says so on the page
+  const unnamed = found.hit.kind === 'feature' && input.text !== undefined ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => reasonWithoutSource(deps, ctx, tx, found.hit.projectId)) : null
+  const sources: SuggestedSources | undefined = items.length > 0 || unnamed !== null ? { strict: true, items, ...(unnamed === null ? {} : { unnamed }) } : undefined
+  const ids = await suggestedRuleIds(deps, ctx, found.org.id, found.hit, input.text, input.insteadOf)
   let gone: string[] = []
   const chatId = agentTurnOf(ctx)?.chatId
   // a replacement that is made anew takes the place of the one before (`supersedeOwn`)
   const same = chatId && input.kind === 'insert' ? ['chat-insert', chatId, found.hit.id, input.quote ?? null, (input.text ?? '').trim(), answers ?? null, kept] : null
-  const make = (run: (id?: string) => Promise<MadeSuggestion>) =>
-    refusingRuleIds(deps, found.org.id, found.hit.projectId, ids, () =>
-      withTurnWrite(deps, ctx, write, async () => {
-        gone = input.insteadOf ? await takeBack(env, ctx, found.org.id, found.hit.id, input.insteadOf) : []
-        try {
-          return await refusingSources(kept, () => answeringThread(answers, () => (same ? madeOnce(env, ctx, found.org.id, found.hit.id, same, run) : run())))
-        } catch (err) {
-          throw gone.length > 0 && err instanceof McpToolFailure ? new McpToolFailure(err.code, `${err.message} ${GONE}`, err.details) : err
-        }
-      }, (out) => !('there' in out)),
-    )
+  const make = async (run: (id?: string) => Promise<MadeSuggestion>) => {
+    try {
+      return await refusingRuleIds(deps, found.org.id, found.hit.projectId, ids, () =>
+        withTurnWrite(deps, ctx, write, async () => {
+          gone = input.insteadOf ? await takeBack(env, ctx, found.org.id, found.hit.id, input.insteadOf) : []
+          return refusingSources(kept, () => answeringThread(answers, () => (same ? madeOnce(env, ctx, found.org.id, found.hit.id, same, run) : run())))
+        }, (out) => !('there' in out)),
+      )
+    } catch (err) {
+      throw gone.length > 0 && err instanceof McpToolFailure ? new McpToolFailure(err.code, `${err.message} ${GONE}`, err.details) : err
+    }
+  }
   let ownLines = false
   const made =
     input.quote === undefined
@@ -166,11 +192,17 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
         })
   // TIM-1: what an answer writes into a page that exists is counted for its person and for its next part
   const turn = agentTurnOf(ctx)
-  const page =
-    turn && input.text !== undefined && kind !== 'knowledge' && fullDepthOn(deps.app.flags, found.org.id, ctx.principal.userId)
-      ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => notePiece(tx, turn, { page: { documentId: found.hit.id }, title: where.title, kind, text: input.text!, whole: false, outline: input.outline }))
-      : null
-  const left = page ? leftNote(titlesLeft(page)) : ''
+  // each spec has a document "Requirements": the page is known by the name of its spec
+  const pageTitle = where.specTitle === null ? where.title : kind === 'requirements' || kind === 'bugfix' ? where.specTitle : `${where.specTitle}: ${where.title}`
+  const { written, shallow } =
+    turn && input.text !== undefined && kind !== 'knowledge' && isDeep
+      ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => ({
+          written: await notePiece(tx, turn, { page: { documentId: found.hit.id }, title: pageTitle, kind, text: await withItsHeading(tx, found.hit.id, input.quote?.exact, input.text!), whole: false, outline: input.outline }),
+          // DPH-4: what the requirements that it brings do not say yet
+          shallow: await depthOfSuggested(tx, found.hit.projectId, { text: input.text!, kind, replaced: input.kind === 'insert' ? null : (input.quote?.exact ?? ''), said: input.cases, insteadOf: input.insteadOf }),
+        }))
+      : { written: null, shallow: '' }
+  const left = (written ? leftNote(titlesLeft(written)) : '') + shallow + (page && input.text ? await linesNote(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId }, input.text) : '')
   const urlOf = (id: string) => `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id, where.name)}?suggestion=${id}`
   if ('there' in made)
     return {
@@ -181,6 +213,9 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const url = urlOf(s.id)
   const what = input.quote === undefined ? 'an addition at the end' : ownLines && input.kind === 'insert' ? 'new lines after the quoted passage' : `a change (${input.kind})`
   const resolves = s.answersThreadId ? `; accepting it resolves the comment thread ${s.answersThreadId}` : ''
+  // DPH-8: the lines of pictures and notes that this text rests on
+  const onLines = sourcesKept ? named.flatMap((source) => (source.taken ? [{ line: source.taken, anchor: source.anchor }] : [])) : []
+  const linesSaid = onLines.length > 0 ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => noteLinesWritten(tx, turn?.chatId, onLines, { title: pageTitle, documentId: found.hit.id })) : ''
   const said = [
     supersededNote(made.superseded.length + gone.length),
     sources ? sourcesNote(made.sources, kept) : '',
@@ -188,10 +223,32 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
     named.length > 0 && !sourcesKept ? SOURCES_OFF_NOTE : '',
     evidence.length > 0 && !evidenceKept ? EVIDENCE_OFF_NOTE : '',
     states.kept ? '' : STATES_OFF_NOTE,
+    linesSaid,
     markers,
     left,
   ].join('')
-  return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${said ? `.${said}` : ''}` }
+  const elsewhere = input.kind === 'replace' && input.quote && input.text !== undefined && kind !== 'knowledge' ? await placesOfOldValue(deps, ctx, found, { documentId: found.hit.id, before: input.quote.exact, after: input.text }) : ''
+  return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${said ? `.${said}` : ''}${elsewhere && `\n\n${elsewhere}`}` }
+}
+
+/** The text with the heading that it goes under, when it begins without one: words that take the place of a line below "Overview" are its overview. */
+async function withItsHeading(tx: OrgTx, documentId: string, quote: string | undefined, text: string): Promise<string> {
+  if (quote === undefined || STARTS_WITH_HEADING.test(text.trimStart())) return text
+  const [row] = await tx.named('mcp.suggest.heading')<{ markdown: string }>`select markdown from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
+  const heading = row ? headingOver(row.markdown, quote) : ''
+  return /^#{1,2} /.test(heading) ? `${heading}\n\n${text}` : text
+}
+
+/** SOU-3: where else the value stands that this suggestion takes away. The suggestion is made by now, so nothing here refuses the call. */
+async function placesOfOldValue(deps: McpToolDeps, ctx: McpToolContext, found: { org: McpOrganisation; hit: { projectId: string } }, text: SuggestedText): Promise<string> {
+  const who = { orgId: found.org.id, userId: ctx.principal.userId }
+  if (!fullDepthOn(deps.app.flags, who.orgId, who.userId)) return ''
+  try {
+    return await inOrg(deps, ctx, found.org, 'suggest_spec_change.elsewhere', (tx) => otherPlacesNote(tx, { ...text, projectId: found.hit.projectId, userId: who.userId, testsOn: deps.app.flags.isEnabled('specs.tests', who) }))
+  } catch (err) {
+    ctx.log.warn('The other places of a changed value could not be read', { event: 'mcp.suggest_spec_change.elsewhere_failed', project_id: found.hit.projectId, err })
+    return ''
+  }
 }
 
 /**

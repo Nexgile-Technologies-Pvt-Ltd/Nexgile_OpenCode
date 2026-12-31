@@ -6,7 +6,7 @@
  *
  * How often one may call is counted for its address before the signature is looked at, and for the Runtime after it.
  */
-import { OrderProgress, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkCase, StudioLinkNow, StudioLinkNumbers, StudioLinkPair, StudioLinkProofDays, StudioLinkTestsWanted } from '@nexgile/agent-spec/studio-link'
+import { OrderProgress, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkCase, StudioLinkCaseSet, StudioLinkNow, StudioLinkNumbers, StudioLinkPair, StudioLinkUse, StudioLinkProofDays, StudioLinkTestsWanted } from '@nexgile/agent-spec/studio-link'
 import type { STUDIO_LINK_ROUTES } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -26,6 +26,7 @@ export const LINK_REQUESTS_PER_MINUTE = 600
 const OWN_ROWS = 'studio/runtimes writes studio.runtime.paired in the transaction of the change'
 const NOTHING = 'the Runtime tells how it is and gets its orders; who ordered something has an audit row of their own (studio.runtime.ordered)'
 const CASES = 'studio/case-tests writes studio.case_test.came in the transaction of the change'
+const CASE_SETS = 'studio/tests/runs writes studio.tests.set_came in the transaction of the last part'
 const TESTS = 'studio/runtimes writes studio.runtime.ordered in the transaction of the order'
 const PATH = '/api/v1/studio-link'
 const FILE = 'application/octet-stream'
@@ -91,12 +92,27 @@ export function studioLinkHandlers(deps: AppDeps): Handlers<typeof STUDIO_LINK_R
         return { ...(await link.proofs(me, await bodyOf(me, bodyStream, StudioLinkProofDays))) }
       },
     },
+    'studioLink.use': {
+      ...signed,
+      async handle(ctx, { bodyStream }) {
+        const me = await signedIn(ctx, 'POST', '/use')
+        return { ...(await link.use(me, await bodyOf(me, bodyStream, StudioLinkUse))) }
+      },
+    },
     'studioLink.cases': {
       ...signed,
       audit: { none: CASES },
       async handle(ctx, { bodyStream }) {
         const me = await signedIn(ctx, 'POST', '/cases')
         return { ...(await link.cases(me, await bodyOf(me, bodyStream, StudioLinkCase))) }
+      },
+    },
+    'studioLink.caseSets': {
+      ...signed,
+      audit: { none: CASE_SETS },
+      async handle(ctx, { bodyStream }) {
+        const me = await signedIn(ctx, 'POST', '/case-sets')
+        return { ...(await link.caseSets(me, await bodyOf(me, bodyStream, StudioLinkCaseSet))) }
       },
     },
     'studioLink.tests': {
@@ -121,6 +137,14 @@ export function studioLinkHandlers(deps: AppDeps): Handlers<typeof STUDIO_LINK_R
         const me = await signedIn(ctx, 'GET', `/content-rules/${params.digest}`)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { body: streamOf(await link.contentRules(me, params.digest)), contentType: FILE }
+      },
+    },
+    'studioLink.mailDesign': {
+      ...signed,
+      async handle(ctx, { params }) {
+        const me = await signedIn(ctx, 'GET', `/mail-designs/${params.digest}`)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { body: streamOf(await link.mailDesign(me, params.digest)), contentType: FILE }
       },
     },
     'studioLink.package': {

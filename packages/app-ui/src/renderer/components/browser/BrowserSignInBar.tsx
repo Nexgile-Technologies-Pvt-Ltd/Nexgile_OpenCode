@@ -14,7 +14,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { KeyRound } from 'lucide-react'
 import type { BrowserSignInInfo } from '@nexgile/shared/protocol'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useRightsAllow } from '@/host'
 
 interface BrowserSignInBarProps {
   signIn: BrowserSignInInfo
@@ -30,12 +30,14 @@ export function BrowserSignInBar({ signIn, onAction }: BrowserSignInBarProps) {
   const date = (ms: number) => new Date(ms).toLocaleDateString(i18n.resolvedLanguage)
   const ofSession = signIn.session !== 'main'
   const inWorkspace = useHostCapabilities().kind === 'web'
+  const mayKeep = useRightsAllow('browser-pane:sign-in')
   const run = (action: 'save' | 'dismiss' | 'forget') => {
     setBusy(true)
     void onAction(action).finally(() => setBusy(false))
   }
 
-  if (signIn.offer) {
+  // CTL-3: an offer is for whoever may keep a sign-in; others see only that one is in use
+  if (signIn.offer && mayKeep) {
     const replace = !!signIn.saved
     const title = replace
       ? (ofSession
@@ -74,9 +76,11 @@ export function BrowserSignInBar({ signIn, onAction }: BrowserSignInBarProps) {
         {label}
         <span className="text-secondary"> · {t('browser.signIn.keptUntil', { date: date(signIn.saved.expiresAt) })}</span>
       </span>
-      <button type="button" className={BUTTON} disabled={busy} title={inWorkspace ? t('cloud.browser.signInForgetHint') : t('browser.signIn.forgetHint')} onClick={() => run('forget')}>
-        {t('browser.signIn.forget')}
-      </button>
+      {mayKeep && (
+        <button type="button" className={BUTTON} disabled={busy} title={inWorkspace ? t('cloud.browser.signInForgetHint') : t('browser.signIn.forgetHint')} onClick={() => run('forget')}>
+          {t('browser.signIn.forget')}
+        </button>
+      )}
     </div>
   )
 }

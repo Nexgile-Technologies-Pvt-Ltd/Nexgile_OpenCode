@@ -12,7 +12,9 @@
  * GitLab's documentation of each call is listed in `apps/cloud-runner/README.md`, "GitLab" (checked 2026-12-04).
  */
 import { gitlabApprovalsOf, type GitLabApprovals } from '@nexgile/shared/threads/host-checks'
-import { HostRest, type HostAnswer, type HostRestOptions, type HostRules } from '../host-rest.ts'
+import { failedTestsOfGitLab, gitlabChildrenOf, gitlabJobsOf, type GitLabChild } from '@nexgile/shared/threads/host-jobs'
+import type { FailedTest, HostJob } from '@nexgile/shared/threads/failed-jobs'
+import { HostRest, type HostAnswer, type HostRestOptions, type HostRules, type HostStreamed, type HostTextReader } from '../host-rest.ts'
 
 /** A project as the client addresses it. */
 export interface GitLabProjectRef {
@@ -38,7 +40,7 @@ export interface GitLabMr {
   target_branch: string
   /** The source branch's head. */
   sha: string | null
-  head_pipeline?: { id: number; status: string; web_url?: string | null } | null
+  head_pipeline?: { id: number; status: string; web_url?: string | null; updated_at?: string | null } | null
   detailed_merge_status?: string | null
   has_conflicts?: boolean
   diff_refs?: { base_sha?: string | null; head_sha?: string | null; start_sha?: string | null } | null
@@ -85,6 +87,10 @@ export class GitLabApiError extends Error {
 export function projectPathOf(p: Pick<GitLabProjectRef, 'projectPath'>): string {
   return `/projects/${encodeURIComponent(p.projectPath)}`
 }
+
+/** A project by its path, or by the number that a child pipeline names it with. */
+const projectAt = (project: string | number): string => (typeof project === 'number' ? `/projects/${project}` : projectPathOf({ projectPath: project }))
+const pipelineAt = (project: string | number, pipeline: number): string => `${projectAt(project)}/pipelines/${pipeline}`
 
 const errorText = (json: unknown, status: number): { message: string; code?: string } => {
   const o = json && typeof json === 'object' ? (json as Record<string, unknown>) : {}
@@ -192,16 +198,34 @@ export class GitLabClient {
 
   /**
    * `GET /projects/:id`: how the project merges (`squash_option`: `always`, `default_on`, `default_off`, `never`), its
-   * default branch and its visibility (`private`, `internal`, `public`).
+   * default branch, its visibility (`private`, `internal`, `public`) and the description that its settings give to a merge
+   * request (`merge_requests_template`, which only those who may change the project get, on a paid plan).
    */
-  async project(p: GitLabProjectRef): Promise<{ squashOption: string; defaultBranch: string | null; visibility: string | null }> {
+  async project(p: GitLabProjectRef): Promise<{ squashOption: string; defaultBranch: string | null; visibility: string | null; mergeRequestsTemplate: string | null }> {
     const a = await this.request('project', p.apiBase, 'GET', projectPathOf(p), undefined, p.projectPath)
     const o = (a.json ?? {}) as Record<string, unknown>
     return {
       squashOption: typeof o.squash_option === 'string' ? o.squash_option : 'default_off',
       defaultBranch: typeof o.default_branch === 'string' ? o.default_branch : null,
       visibility: typeof o.visibility === 'string' ? o.visibility : null,
+      mergeRequestsTemplate: typeof o.merge_requests_template === 'string' && o.merge_requests_template.trim() ? o.merge_requests_template : null,
     }
+  }
+
+  /**
+   * PRQ-11: `GET /projects/:id/templates/merge_requests`: the names of the templates that a merge request of the project can take,
+   * those of its groups and of the instance too (https://docs.gitlab.com/api/project_templates/, read 31 December 2026).
+   */
+  async mergeRequestTemplates(p: GitLabProjectRef): Promise<string[]> {
+    const { json } = await this.request('mr_templates', p.apiBase, 'GET', `${projectPathOf(p)}/templates/merge_requests?per_page=100`, undefined, p.projectPath)
+    return Array.isArray(json) ? json.flatMap((t: unknown) => (typeof (t as { key?: unknown } | null)?.key === 'string' ? [(t as { key: string }).key] : [])) : []
+  }
+
+  /** The text of one of them. */
+  async mergeRequestTemplate(p: GitLabProjectRef, key: string): Promise<string | null> {
+    const { json } = await this.request('mr_template', p.apiBase, 'GET', `${projectPathOf(p)}/templates/merge_requests/${encodeURIComponent(key)}`, undefined, p.projectPath)
+    const content = (json as { content?: unknown } | null)?.content
+    return typeof content === 'string' ? content : null
   }
 
   /**
@@ -214,13 +238,56 @@ export class GitLabClient {
     return a.json
   }
 
+  // ─── PRQ-8: the jobs of a pipeline ("Jobs API", "Pipelines API"; checked 2026-12-31) ────────────────────────────
+
+  /** `GET /projects/:id/pipelines/:pipeline_id/jobs`: the newest try of each job, every page. `p` may be a child's project. */
+  async jobs(p: GitLabProjectRef, project: string | number, pipeline: number): Promise<HostJob[]> {
+    const jobs: HostJob[] = []
+    for (let page = 1; page <= GITLAB_MAX_PAGES; page++) {
+      const a = await this.request('pipeline_jobs', p.apiBase, 'GET', `${pipelineAt(project, pipeline)}/jobs?per_page=100&page=${page}`, undefined, p.projectPath)
+      jobs.push(...gitlabJobsOf(a.json, project))
+      if (Number(a.headers.get('x-next-page')) !== page + 1) break
+    }
+    return jobs
+  }
+
+  /** The pipelines that a pipeline started: `GET …/trigger_jobs`, and `…/bridges` at a GitLab before 19.2. */
+  async children(p: GitLabProjectRef, project: string | number, pipeline: number): Promise<GitLabChild[]> {
+    const read = (list: string) => this.request('pipeline_children', p.apiBase, 'GET', `${pipelineAt(project, pipeline)}/${list}?per_page=100`, undefined, p.projectPath)
+    let a: HostAnswer
+    try {
+      a = await read('trigger_jobs')
+    } catch (error) {
+      if (!(error instanceof GitLabApiError) || error.status !== 404) throw error
+      a = await read('bridges')
+    }
+    return gitlabChildrenOf(a.json)
+  }
+
+  /** `GET /projects/:id/jobs/:job_id/trace`, read by what `open` makes. */
+  async trace<T extends HostTextReader>(p: GitLabProjectRef, project: string | number, job: number, open: () => T): Promise<HostStreamed<T>> {
+    const token = await this.tokenOf('job_log', p.apiBase, p.projectPath)
+    return this.rest.stream('job_log', `${p.apiBase.replace(/\/+$/, '')}${projectAt(project)}/jobs/${job}/trace`, { 'PRIVATE-TOKEN': token }, open)
+  }
+
+  /** The failed tests of the report of one job: `GET /projects/:id/pipelines/:pipeline_id/test_report`, whose suites have the jobs' names. */
+  async failedTests(p: GitLabProjectRef, project: string | number, pipeline: number, job: string): Promise<FailedTest[]> {
+    const a = await this.request('test_report', p.apiBase, 'GET', `${pipelineAt(project, pipeline)}/test_report`, undefined, p.projectPath)
+    return failedTestsOfGitLab(a.json, job)
+  }
+
+  private async tokenOf(op: string, apiBase: string, projectPath?: string): Promise<string> {
+    const token = await this.getToken(apiBase, projectPath)
+    if (!token) throw new GitLabApiError(op, null, 'GitLab access is not available for this project.', 'no_token')
+    return token
+  }
+
   /**
    * One call: `path` below `apiBase` (with its query), JSON `body` for POST and PUT. Answers 2xx with the parsed body;
    * anything else throws `GitLabApiError` after the tries of `host-rest.ts`.
    */
   async request(op: string, apiBase: string, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, projectPath?: string): Promise<HostAnswer> {
-    const token = await this.getToken(apiBase, projectPath)
-    if (!token) throw new GitLabApiError(op, null, 'GitLab access is not available for this project.', 'no_token')
+    const token = await this.tokenOf(op, apiBase, projectPath)
     return this.rest.request(op, method, `${apiBase.replace(/\/+$/, '')}${path}`, { 'PRIVATE-TOKEN': token }, body)
   }
 }

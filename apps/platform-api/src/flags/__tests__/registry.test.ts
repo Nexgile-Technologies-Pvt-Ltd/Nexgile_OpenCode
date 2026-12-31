@@ -25,19 +25,79 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.git_relay (RPO-9, off until its steps outside are done) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic)', () => {
+  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.auto_review (PRQ-1, off until the test walk of its epic) and cloud.auto_approve (PRQ-9, off until the owner turns it on) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.task_starts (#2299, off until its test walk) and cloud.ticket_agents (DOR-7, off until a real Jira was tried) and cloud.web_editor (SHW-6, off until the release notes say it) and cloud.push (EVR-1, off until it was tried on real phones) and cloud.prompt_hints (EVR-6, off until the owner turns it on) and cloud.thread_machines (MCH-1, off until the owner turns it on) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.private_network (MCH-12, off until the owner opens it) and cloud.personal_sign_ins (CTL-7, turned on for one organisation at a time) and cloud.own_roles (CTL-3, off until #2293 is done) and cloud.person_budgets (CTL-1, off until #2293 is done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and cloud.dictation_languages (EVR-3, off until the release notes say it) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and specs.outside_actions (NXT-1, off until the owner turns it on) and cloud.findings (SCN-1, off until the owner turns it on) and cloud.weakness_search (SCN-2, off until the owner turns it on) and cloud.containers (MCH-5, off until the owner turns it on) and cloud.previews (SHW-1, off until its domain is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on) and cloud.own_machines (MCH-9, off until its steps outside are done)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
+      // SCN-1: the list of security findings, off until the owner turns it on
+      ['cloud.findings', false, '2027-06-27'],
+      // SCN-2: the search of whole repositories, off until the owner turns it on
+      ['cloud.weakness_search', false, '2027-06-27'],
+      // MCH-3: environments that are built ahead, off until the owner turns it on
+      ['cloud.environments', false, '2027-06-27'],
+      // MCH-5: Docker in a workspace, off until the owner turns it on
+      ['cloud.containers', false, '2027-06-28'],
+      ['cloud.start_outside', false, '2027-06-28'],
+      // AUT-1: off until the test walk of #2299
+      ['cloud.task_starts', false, '2027-06-20'],
+      // DOR-7: off until its steps on #2294 are done
+      ['cloud.ticket_agents', false, '2027-06-28'],
+      // DOR-4: off until the steps of its chat programs on #2294 are done
+      ['cloud.chat_programs', false, '2027-06-28'],
       ['cloud.git_relay', false, '2027-06-20'],
+      // PRQ-6: it keeps the access of people to their Git servers, so it is turned on for one organisation at a time
+      ['cloud.person_commits', false, '2027-06-20'],
+      ['cloud.private_network', false, '2027-06-27'],
+      // CTL-4: it can keep a whole organisation out, so it is turned on for one after the other
+      ['cloud.ip_list', false, '2027-06-28'],
+      // CTL-7: it changes with whose rights an agent reads and writes elsewhere, so it is turned on for one organisation at a time
+      ['cloud.personal_sign_ins', false, '2027-06-28'],
+      // MCH-9 (#2334): off until its steps on #2294 are done
+      ['cloud.own_machines', false, '2027-06-27'],
+      // MCH-10: a size that costs much, so it is turned on for one organisation at a time
+      ['cloud.gpu_size', false, '2027-06-28'],
+      // PRQ-1: the automatic review of pull requests
+      ['cloud.auto_review', false, '2027-06-27'],
+      // PRQ-9: approving small pull requests by a rule, off until the owner turns it on
+      ['cloud.auto_approve', false, '2027-06-28'],
+      // EVR-3: dictation in the person's language, off until #2293 is done
+      ['cloud.dictation_languages', false, '2027-06-28'],
+      // CTL-1: off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.person_budgets', false, '2027-06-27'],
+      // CTL-3: off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.own_roles', false, '2027-06-28'],
+      // CTL-6: off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.rule_sets', false, '2027-06-28'],
+      // SHW-1: addresses for the apps of workspaces, off until the owner has their domain
+      ['cloud.previews', false, '2027-06-20'],
+      ['cloud.web_editor', false, '2027-06-28'],
+      // CLI-5: a chat goes on in the cloud, off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.handoff', false, '2027-06-25'],
+      ['cloud.push', false, '2027-06-28'],
+      // EVR-6: a hint for a first message that leaves out something important
+      ['cloud.prompt_hints', false, '2027-06-28'],
+      // WIS-4: databases that a chat can ask, off until the owner turns it on
+      ['cloud.data_agent', false, '2027-06-28'],
+      // WIS-3: the wiki of a repository, off until the owner turns it on
+      ['cloud.repository_wiki', false, '2027-06-27'],
+      // PRQ-4: the list and the page of pull requests, off until the owner turns it on
+      ['cloud.pull_request_page', false, '2027-06-28'],
+      // MCH-1: threads on machines of their own, off until the owner turns it on
+      ['cloud.thread_machines', false, '2027-06-20'],
       ['specs.knowledge_mail', false, '2027-06-20'],
       ['specs.knowledge_threads', false, '2027-06-20'],
       ['specs.arriving_meetings', false, '2027-06-25'],
       // #2219: "Specs in full depth", off until WLK-5
       ['specs.full_depth', false, '2027-06-25'],
+      // NXT-1: what to do in all connected systems, off until the owner turns it on
+      ['specs.outside_actions', false, '2027-06-25'],
+      // NXT-2: several models answer one question, off until the owner turns it on
+      ['specs.several_answers', false, '2027-06-25'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_relay', false, '2027-06-20'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
       ['specs.knowledge_recordings', false, '2027-06-20'],
+      // MCH-7: the screen for programs, off until the owner opens it
+      ['cloud.desktop_screen', false, '2027-06-20'],
       ['studio.enabled', false, '2027-06-20'],
       // LIB-4: off until the owner of the product opens it, and people who check are named
       ['studio.given_projects', false, '2027-06-20'],
@@ -57,6 +117,10 @@ describe('the registry', () => {
     // OPS-16's cloud.uploads (reading attachments is not); SAG-02: adding knowledge files is behind specs.knowledge; SPC-09:
     // checking links and searching repository paths are behind specs.repo_sync
     const own: Record<string, string | string[]> = {
+      // EVR-1: what an organisation allows of messages on phones, and an answer in one (the routes of a person ask the flag themselves)
+      'orgs.push.get': 'cloud.push',
+      'orgs.push.set': 'cloud.push',
+      'orgs.pushMessages.answer': 'cloud.push',
       'specs.agentJobs.create': 'specs.agent_drafting',
       // SAG-09: starting an Ask the agent chat and sending a message (reading, applying and deleting are not)
       'specs.agentChats.create': 'specs.agent_chat',
@@ -67,6 +131,28 @@ describe('the registry', () => {
       'specs.agentModels.list': 'specs.agent_chat_models',
       // CWK-7: what the words for models stand for (what was chosen by them is read by each kind of work itself)
       'specs.modelWords.get': 'specs.model_words',
+      // EVR-3: dictation
+      'ai.dictation.get': 'cloud.dictation_languages',
+      'ai.dictation.put': 'cloud.dictation_languages',
+      'ai.dictation.transcribe': 'cloud.dictation_languages',
+      'ai.dictation.model': 'cloud.dictation_languages',
+      'ai.dictation.modelFile': 'cloud.dictation_languages',
+      // MCH-12: the systems in the company's network
+      'network.systems.list': 'cloud.private_network',
+      'network.systems.setAccess': 'cloud.private_network',
+      'network.systems.uses': 'cloud.private_network',
+      // CTL-4: the addresses from which an organisation is reached
+      'addressList.get': 'cloud.ip_list',
+      'addressList.set': 'cloud.ip_list',
+      'addressList.refusals': 'cloud.ip_list',
+      // CTL-7: the sources that each person signs in to (their own routes ask the service, for each of their organisations)
+      'personSources.choose': 'cloud.personal_sign_ins',
+      'personSources.endAll': 'cloud.personal_sign_ins',
+      'personSources.endOne': 'cloud.personal_sign_ins',
+      'personSources.list': 'cloud.personal_sign_ins',
+      'personSources.ofWorkspace': 'cloud.personal_sign_ins',
+      'personSources.people': 'cloud.personal_sign_ins',
+      'personSources.update': 'cloud.personal_sign_ins',
       'specs.exports.create': 'specs.repo_sync',
       'specs.imports.create': 'specs.repo_sync',
       'specs.imports.apply': 'specs.repo_sync',
@@ -75,6 +161,8 @@ describe('the registry', () => {
       // SAG-02: uploads, notes and retries of knowledge files (list, search, download and delete are not)
       'specs.knowledge.org.upload': 'specs.knowledge',
       'specs.knowledge.project.upload': 'specs.knowledge',
+      'specs.knowledge.org.checkFiles': 'specs.knowledge',
+      'specs.knowledge.project.checkFiles': 'specs.knowledge',
       'specs.knowledge.org.createNote': 'specs.knowledge',
       'specs.knowledge.project.createNote': 'specs.knowledge',
       'specs.knowledge.retry': 'specs.knowledge',
@@ -590,6 +678,9 @@ describe('the registry', () => {
       'specs.meetings.read': 'specs.meeting_points',
       'specs.meetings.update': 'specs.meeting_points',
       'specs.meetings.suggest': 'specs.meeting_points',
+      'specs.meetings.cases': ['specs.meeting_points', 'specs.full_depth'],
+      'specs.meetings.answer': ['specs.meeting_points', 'specs.full_depth'],
+      'specs.meetings.ask': ['specs.meeting_points', 'specs.full_depth'],
       'specs.ruleChecks.progress': 'specs.rule_checks',
       'specs.ruleChecks.send': 'specs.rule_checks',
       'specs.ruleChecks.areas': 'specs.rule_checks',
@@ -642,6 +733,7 @@ describe('the registry', () => {
       'specs.codePage.set': 'specs.code_files',
       'specs.recovery.create': 'specs.recovery_runs',
       'specs.recovery.setBudget': 'specs.recovery_runs',
+      'specs.recovery.setModel': ['specs.recovery_runs', 'specs.full_depth'],
       'specs.recovery.start': 'specs.recovery_runs',
       'specs.recovery.pause': 'specs.recovery_runs',
       'specs.recovery.continue': 'specs.recovery_runs',
@@ -653,7 +745,18 @@ describe('the registry', () => {
       'specs.recovery.tree.change': ['specs.recovery_runs', 'specs.full_depth'],
       'specs.recovery.tree.undo': ['specs.recovery_runs', 'specs.full_depth'],
       'specs.recovery.tree.ask': ['specs.recovery_runs', 'specs.full_depth'],
+      'specs.recovery.tree.answer': ['specs.recovery_runs', 'specs.full_depth'],
       'specs.recovery.tree.approve': ['specs.recovery_runs', 'specs.full_depth'],
+      'specs.recovery.work.get': 'specs.full_depth',
+      'specs.recovery.work.pages': 'specs.full_depth',
+      // DPH-8: a page of an attached PDF as a picture
+      'specs.agentChats.attachmentPage': 'specs.full_depth',
+      'specs.recovery.report.get': 'specs.full_depth',
+      'specs.recovery.report.decide': 'specs.full_depth',
+      'specs.recovery.report.ask': 'specs.full_depth',
+      'specs.recovery.report.order': 'specs.full_depth',
+      'specs.recovery.report.change': 'specs.full_depth',
+      'specs.recovery.report.weigh': ['specs.recovery_runs', 'specs.full_depth'],
       'specs.forks.set': 'specs.product_forks',
       'specs.forks.compare': 'specs.product_forks',
       'specs.forks.start': 'specs.product_forks',
@@ -678,7 +781,13 @@ describe('the registry', () => {
       'specs.oldSpecs.create': 'specs.old_specs',
       'specs.oldSpecs.start': 'specs.old_specs',
       'specs.oldSpecs.decide': 'specs.old_specs',
-      'specs.pastWork.start': 'specs.full_depth',
+      // PAS-2: taking back stays when the switch is off
+      ...Object.fromEntries(['start', 'correct', 'takeOver', 'makeItems'].map((id) => [`specs.pastWork.${id}`, 'specs.full_depth'])),
+      // DGN-5: the page of a feature that nobody designed yet
+      'specs.featureDesigns.place': 'specs.full_depth',
+      'specs.featureDesigns.begin': 'specs.full_depth',
+      'specs.ruleReasons.compare': 'specs.full_depth',
+      'specs.ruleReasons.decide': 'specs.full_depth',
       'specs.codeSorts.create': 'specs.code_sorts',
       'specs.codeSorts.start': 'specs.code_sorts',
       'specs.codeSorts.decide': 'specs.code_sorts',
@@ -691,6 +800,12 @@ describe('the registry', () => {
       'specs.ruleSamples.grade': 'specs.rule_samples',
       'specs.ruleSamples.rules': 'specs.rule_samples',
       'specs.oldSystemFiles.publish': 'specs.old_system_files',
+      'specs.valueChanges.list': 'specs.full_depth',
+      'specs.valueChanges.get': 'specs.full_depth',
+      'specs.valueChanges.change': 'specs.full_depth',
+      'specs.valueChanges.flag': 'specs.full_depth',
+      'specs.valueChanges.other': 'specs.full_depth',
+      'specs.valueChanges.item': 'specs.full_depth',
       'specs.wordChanges.look': 'specs.word_changes',
       'specs.wordChanges.create': 'specs.word_changes',
       'specs.wordChanges.make': 'specs.word_changes',
@@ -759,7 +874,21 @@ describe('the registry', () => {
       // DPH-3: changing the list of cases and what was said about one (reading them is not behind it)
       ...Object.fromEntries(['requirementCases.put', 'requirementCases.reset', 'orgRequirementCases.put', 'orgRequirementCases.reset', 'caseStates.put'].map((id) => [`specs.${id}`, 'specs.full_depth'])),
       // EAS-1: how complete each feature is (the list of them is there without)
+      'specs.features.next': 'specs.full_depth',
+      ...Object.fromEntries(['list', 'join', 'takeBack'].map((id) => [`specs.featurePairs.${id}`, 'specs.full_depth'])),
       'specs.features.numbers': 'specs.full_depth',
+      // DGN-4: the features on the map (the map itself is there without)
+      ...Object.fromEntries(['get', 'about', 'place'].map((id) => [`specs.mapFeatures.${id}`, 'specs.full_depth'])),
+      // BIG-2: the pages that an agent wrote and that wait for a person
+      ...Object.fromEntries(['ofChat', 'ofRun', 'get', 'getOfRun'].map((id) => [`specs.pagesToTake.${id}`, 'specs.full_depth'])),
+      ...Object.fromEntries(['create', 'get', 'again', 'undo'].map((id) => [`specs.pageTakes.${id}`, 'specs.full_depth'])),
+      ...Object.fromEntries(['list', 'people', 'send', 'get', 'take'].map((id) => [`specs.sentPages.${id}`, 'specs.full_depth'])),
+      // SOU-2: the flags of a page that an agent proposes, and deciding one (the comments they become are there without)
+      'specs.flags.proposed': 'specs.full_depth',
+      'specs.flags.decide': 'specs.full_depth',
+      // EAS-5: one search with a tab for each kind; the code by the same switches as the agent's own search of it
+      'specs.search.everywhere': 'specs.full_depth',
+      'specs.search.code': ['specs.open_repository', 'specs.search_all_code', 'specs.full_depth'],
       // SWI-1: answering an offer (nothing is offered while it is off, and reading says so)
       'specs.automations.answerOffer': 'specs.full_depth',
       'specs.automations.tryOffer': 'specs.full_depth',
@@ -769,6 +898,15 @@ describe('the registry', () => {
       'workspaces.line.ask': 'specs.full_depth',
       'specs.projects.workspaceLine': 'specs.full_depth',
       'specs.agentChats.changeWaiting': 'specs.full_depth',
+      // NXT-2: what was answered before stays readable
+      // NXT-1: a person takes their own account away while the switch is off too
+      ...Object.fromEntries(['lists', 'look', 'get', 'leaveOut', 'approve', 'change', 'again', 'back'].map((id) => [`specs.outsideActions.${id}`, 'specs.outside_actions'])),
+      'specs.outsideActionKinds.get': 'specs.outside_actions',
+      'specs.outsideActionKinds.set': 'specs.outside_actions',
+      'specs.outsideActionAccounts.list': 'specs.outside_actions',
+      'specs.outsideActionAccounts.set': 'specs.outside_actions',
+      'specs.severalAnswers.offer': 'specs.several_answers',
+      'specs.severalAnswers.again': 'specs.several_answers',
     }
     // in the registry's order: a switch of the cloud comes before the one of Specs
     const before: string[] = ['cloud.code_graph']
@@ -777,6 +915,10 @@ describe('the registry', () => {
       expect(routes.get(id) as string[] | undefined).toEqual([...others.filter((key) => before.includes(key)), 'specs.enabled', ...others.filter((key) => !before.includes(key))])
     }
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
+    // MCH-9: the organisation's own machines (their programs are refused in the service)
+    for (const id of routes.keys()) if (id.startsWith('machines.')) expect(routes.get(id)).toEqual(['cloud.own_machines'])
+    // MCH-10: that one is open while either of two switches is on, which the handler asks
+    expect(routes.has('workspaces.places')).toBe(false)
     // SAG-07: Rebuild index is behind the code index's kill switch
     expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])
     // SGN-9: passing on, its lists too
@@ -788,6 +930,12 @@ describe('the registry', () => {
     for (const id of ['skills.library.publish', 'skills.library.publishFromWorkspace', 'skills.library.workspaceInstall', 'skills.library.meInstall']) {
       expect(routes.get(id)).toEqual(['specs.skills_library'])
     }
+    // SCN-1: every route of the page Security
+    for (const id of routes.keys()) if (id.startsWith('security.')) expect(routes.get(id)).toEqual(['cloud.findings'])
+    // SCN-2: every route of the page Searches
+    for (const id of routes.keys()) if (id.startsWith('codeSearches.')) expect(routes.get(id)).toEqual(['cloud.weakness_search'])
+    // DOR-4: every route of the page Chat programs, and what a chat program tells
+    for (const id of routes.keys()) if (id.startsWith('chatPrograms.')) expect(routes.get(id)).toEqual(['cloud.chat_programs'])
     // STU-1: every route of Studio
     for (const id of STUDIO_ROUTE_IDS) expect(routes.get(id)?.[0]).toBe('studio.enabled')
     // LIB-1: what is noted about agents is behind its own switch beside it
@@ -796,15 +944,110 @@ describe('the registry', () => {
     expect(STUDIO_ROUTE_IDS.filter((id) => routes.get(id)?.includes('studio.given_projects'))).toEqual(STUDIO_ROUTE_IDS.filter((id) => /^studio\.giv(en|ing)\./.test(id)))
     for (const id of STUDIO_ROUTE_IDS.filter((id) => /^studio\.giv(en|ing)\./.test(id))) expect([...routes.get(id)!].sort()).toEqual(['studio.enabled', 'studio.gaps.lib', 'studio.given_projects'])
     // OBS-5: the page over all Runtimes too
-    expect([...routes.keys()].filter((id) => id.startsWith('studio.allRuntimes.')).sort()).toEqual(['studio.allRuntimes.csv', 'studio.allRuntimes.get'])
+    expect([...routes.keys()].filter((id) => id.startsWith('studio.allRuntimes.')).sort()).toEqual(['studio.allRuntimes.csv', 'studio.allRuntimes.get', 'studio.allRuntimes.use', 'studio.allRuntimes.useFile'])
     for (const id of routes.keys()) if (id.startsWith('studio.allRuntimes.')) expect(routes.get(id)).toEqual(['studio.enabled', 'studio.gaps.obs'])
     // ORG-1, ORG-3 and ORG-4: who sees a project, the units and what is locked in a project are behind a switch of their own; whatever a project shows is not
     const ofAccess = STUDIO_ROUTE_IDS.filter((id) => /^studio\.(access|groups|locks|units)\./.test(id))
     expect(ofAccess.length).toBeGreaterThan(10)
     expect(STUDIO_ROUTE_IDS.filter((id) => routes.get(id)?.includes('studio.gaps.org'))).toEqual(ofAccess)
+    for (const id of ['orgs.people.change', 'orgs.people.file', 'orgs.people.get', 'orgs.people.list', 'orgs.people.setShown', 'audit.overview', 'audit.overview.file', 'audit.look', 'audit.look.see', 'audit.look.unsee', 'audit.seal', 'audit.seal.prove']) expect(routes.get(id)).toEqual(['studio.gaps.org'])
     expect([...routes.keys()].filter((id) => !id.startsWith('specs.') && !id.startsWith('studio.')).sort()).toEqual([
+      'addressList.get',
+      'addressList.refusals',
+      'addressList.set',
       'ai.cowork',
       'ai.cowork.models',
+      'ai.dictation.get',
+      'ai.dictation.model',
+      'ai.dictation.modelFile',
+      'ai.dictation.put',
+      'ai.dictation.transcribe',
+      // SEE-6: what stands above the audit log; the log itself, its export and following it are not gated
+      'audit.look',
+      'audit.look.see',
+      'audit.look.unsee',
+      'audit.overview',
+      'audit.overview.file',
+      'audit.seal',
+      'audit.seal.prove',
+      // CTL-1: budgets in money (what a runner asks answers "not on" by itself)
+      'budgets.chat',
+      'budgets.create',
+      'budgets.delete',
+      'budgets.each',
+      'budgets.list',
+      'budgets.mine',
+      'budgets.people',
+      'budgets.places',
+      'budgets.update',
+      'budgets.use',
+      // CLI-5: a chat that goes on in the cloud (what is on its way can be thrown away while it is off)
+      'chatMoves.ask',
+      'chatMoves.begin',
+      'chatMoves.content',
+      'chatMoves.finish',
+      'chatMoves.get',
+      'chatMoves.look',
+      'chatMoves.out',
+      'chatMoves.part',
+      'chatMoves.targets',
+      'chatPrograms.check',
+      'chatPrograms.claimLink',
+      'chatPrograms.connect',
+      'chatPrograms.list',
+      'chatPrograms.lookAtLink',
+      'chatPrograms.people',
+      'chatPrograms.problems',
+      'chatPrograms.readRoom',
+      'chatPrograms.remove',
+      'chatPrograms.rooms',
+      'chatPrograms.unlink',
+      'chatPrograms.update',
+      'chatPrograms.updateRoom',
+      'codeSearches.continue',
+      'codeSearches.estimate',
+      'codeSearches.get',
+      'codeSearches.list',
+      'codeSearches.of',
+      'codeSearches.settings',
+      'codeSearches.start',
+      'codeSearches.stop',
+      // WIS-4: databases that a chat can ask
+      'data.addNote',
+      'data.ask',
+      'data.check',
+      'data.create',
+      'data.delete',
+      'data.deleteNote',
+      'data.estimate',
+      'data.get',
+      'data.list',
+      'data.notes',
+      'data.question',
+      'data.questions',
+      'data.table',
+      'data.tables',
+      'data.update',
+      'data.updateNote',
+      'data.workspaceQuestions',
+      'environments.build',
+      'environments.builds.get',
+      'environments.builds.list',
+      'environments.builds.log',
+      'environments.builds.stop',
+      'environments.compare',
+      'environments.create',
+      'environments.delete',
+      'environments.get',
+      'environments.list',
+      'environments.pin',
+      'environments.proposals.create',
+      'environments.proposals.delete',
+      'environments.proposals.get',
+      'environments.proposals.list',
+      'environments.proposals.stop',
+      'environments.unpin',
+      'environments.update',
       'fileTransfers.create',
       // SGN-2: what a guest calls (inviting one is `specs.guests.*`); ending an access and the lists are not gated
       'guest.changeRequests.decide',
@@ -828,16 +1071,155 @@ describe('the registry', () => {
       'handover.project.things',
       'handover.requests.answer',
       'handover.requests.list',
+      // MCH-9: the machines of the organisation
+      'machines.empty',
+      'machines.get',
+      'machines.keys.create',
+      'machines.keys.withdraw',
+      'machines.list',
+      'machines.people.add',
+      'machines.people.remove',
+      'machines.pools.create',
+      'machines.pools.remove',
+      'machines.pools.update',
+      'machines.remove',
+      'machines.update',
+      // MCH-12: the systems in the company's network; a relay may tell what it offers whatever the switch says
+      'network.systems.list',
+      'network.systems.setAccess',
+      'network.systems.uses',
+      'orgs.containers.get',
+      'orgs.containers.set',
+      'orgs.members.rights',
+      // EVR-1: messages on phones (what a person calls about their own devices asks the flag itself)
+      'orgs.people.change', 'orgs.people.file', 'orgs.people.get', 'orgs.people.list', 'orgs.people.setShown', 'orgs.push.get',
+      'orgs.push.set',
+      'orgs.pushMessages.answer',
+      // CTL-7
+      'personSources.choose',
+      'personSources.endAll',
+      'personSources.endOne',
+      'personSources.list',
+      'personSources.ofWorkspace',
+      'personSources.people',
+      'personSources.update',
+      // SHW-1, SHW-2: preview addresses (opening one, also with a password, asks the flag of the organisation that the name leads to)
+      'previews.apps',
+      'previews.create',
+      'previews.end',
+      'previews.endMany',
+      'previews.list',
+      'previews.listAll',
+      'previews.rules',
+      'previews.saveRules',
+      'previews.update',
+      // PRQ-5: what a person says about one
+      'pullRequestReview.ask',
+      'pullRequestReview.deleteDraft',
+      'pullRequestReview.get',
+      'pullRequestReview.merge',
+      'pullRequestReview.questions',
+      'pullRequestReview.repair',
+      'pullRequestReview.save',
+      'pullRequestReview.saveDraft',
+      'pullRequestReview.send',
+      'pullRequestReview.talk',
+      // PRQ-4: the list and the page of pull requests
+      'pullRequests.commits',
+      'pullRequests.differences',
+      'pullRequests.explain',
+      'pullRequests.explanation',
+      'pullRequests.files',
+      'pullRequests.find',
+      'pullRequests.get',
+      'pullRequests.list',
+      'pullRequests.look',
+      'pullRequests.picture',
+      'pullRequests.readFiles',
+      'pullRequests.search',
+      // PRQ-1: the automatic review of pull requests
+      'reviews.again',
+      'reviews.approvals.lock',
+      'reviews.approvals.overview',
+      'reviews.approvals.records',
+      'reviews.approvals.rules.create',
+      'reviews.approvals.rules.delete',
+      'reviews.approvals.rules.update',
+      'reviews.approvals.takeBack',
+      'reviews.findings.fix',
+      'reviews.findings.update',
+      'reviews.get',
+      'reviews.kinds.update',
+      'reviews.missed.run',
+      'reviews.numbers.export',
+      'reviews.overview',
+      'reviews.repositories.list',
+      'reviews.repositories.update',
+      'reviews.rules.add',
+      'reviews.rules.get',
+      // CTL-3: the organisation's own roles
+      'roles.candidates', 'roles.create', 'roles.delete', 'roles.give', 'roles.holders', 'roles.list', 'roles.take', 'roles.update',
+      // CTL-6: the named sets of rules
+      'ruleSets.candidates', 'ruleSets.create', 'ruleSets.delete', 'ruleSets.give', 'ruleSets.here', 'ruleSets.list', 'ruleSets.places', 'ruleSets.take', 'ruleSets.update',
+      // SCN-1 and SCN-3: the page Security, other scanners and repair in groups
+      'security.batches.list', 'security.batches.offer', 'security.batches.start', 'security.batches.stop',
+      'security.file.get',
+      'security.file.take',
+      'security.findings.assign',
+      'security.findings.get',
+      'security.findings.list',
+      'security.findings.severity',
+      'security.findings.state',
+      'security.groups.list',
+      'security.numbers.get',
+      'security.repairs.start',
+      'security.settings.get',
+      'security.settings.set',
+      'security.sources.add', 'security.sources.change', 'security.sources.list', 'security.sources.project', 'security.sources.projects', 'security.sources.read', 'security.sources.remove',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',
       'skills.library.workspaceInstall',
+      // AUT-1: the tasks of a workspace, what starts them from outside and what came in. Not starts.receive: it has no organisation before its address is read
+      'tasks.address.make', 'tasks.address.remove', 'tasks.address.update', 'tasks.list', 'tasks.messages.again', 'tasks.messages.list', 'tasks.messages.read', 'tasks.read',
+      // MCH-1: a machine of its own for a thread; what stops, keeps and deletes one is not behind it
+      'threadMachines.start',
+      'ticketStarts.list',
+      'ticketStarts.read',
+      'ticketStarts.update',
+      'ticketStarts.updateWriting',
+      'usage.containers', 'webEditor.close', 'webEditor.open', 'webEditor.state',
+      // WIS-3: the wiki of a repository
+      'wiki.delete',
+      'wiki.get',
+      'wiki.list',
+      'wiki.org.get',
+      'wiki.org.put',
+      'wiki.page.decide',
+      'wiki.page.get',
+      'wiki.page.put',
+      'wiki.pullRequest',
+      'wiki.search',
+      'wiki.settings.put',
+      'wiki.stop',
+      'wiki.write',
       'workspaces.codeIndex.rebuild',
       'workspaces.create',
       'workspaces.line',
       'workspaces.line.ask',
     ])
     expect(Object.fromEntries([...channels].map(([c, k]) => [c, k.join(',')]))).toEqual({
+      'containers:add-packages': 'cloud.containers',
+      'containers:remove-packages': 'cloud.containers',
+      'containers:reset': 'cloud.containers',
+      'containers:reset-packages': 'cloud.containers',
+      'containers:set-on': 'cloud.containers',
+      'screen:copy': 'cloud.desktop_screen',
+      'screen:input': 'cloud.desktop_screen',
+      'screen:set-size': 'cloud.desktop_screen',
+      'screen:start': 'cloud.desktop_screen',
+      'screen:takeover': 'cloud.desktop_screen',
+      'screen:watch': 'cloud.desktop_screen',
       'sessions:create': 'cloud.tasks.start',
       'sessions:sendMessage': 'cloud.tasks.start',
       'threads:sendMessage': 'cloud.tasks.start',

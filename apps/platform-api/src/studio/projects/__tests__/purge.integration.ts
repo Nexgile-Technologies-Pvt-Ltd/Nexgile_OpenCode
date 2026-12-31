@@ -31,7 +31,7 @@ const many = Object.fromEntries(PARTS.map(({ table, rows }) => [table, rows * 2 
 const most = (table: string): number => Math.max(100, ...PARTS.filter((part) => part.table === table).map((part) => part.rows))
 /** What hangs on a project and has no part, because a project has few of them. */
 const FEW: Record<string, string> = {
-  studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', studio_text_uses: 'at most 100 for each project', studio_text_shares: 'one for each skill that is for some projects only',
+  studio_judged_runs: 'one for each project', studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', studio_text_uses: 'at most 100 for each project', studio_text_shares: 'one for each skill that is for some projects only',
   studio_project_people: 'at most 500 for each project',
   // a branch itself is a project, and goes before the main one
   studio_branches: 'one for each project',
@@ -45,7 +45,7 @@ const FEW: Record<string, string> = {
   studio_judge_measurements: 'at most 20 for each judge',
 }
 /** What an organisation has beside its projects and too many of for one statement, with how many may go at once. */
-const OF_ORG: Record<string, number> = { studio_runtime_numbers: 2_000, studio_runtime_agent_numbers: 2_000, studio_runtime_agents: 2_000, studio_runtime_nonces: 2_000, studio_registry_outside: 200 }
+const OF_ORG: Record<string, number> = { studio_runtime_numbers: 2_000, studio_runtime_agent_numbers: 2_000, studio_runtime_agents: 2_000, studio_runtime_nonces: 2_000, studio_registry_outside: 200, studio_registry_values: 1_000, studio_registry_value_history: 1_000 }
 const PROJECT_TABLES = [...new Set([...PARTS.map(({ table }) => table), ...Object.keys(FEW)])]
 
 async function emptyProject(org: string, title: string, deletedAt: Date | null): Promise<string> {
@@ -87,6 +87,9 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_text_uses (org_id, project_id, text_id, version) values (${org}, ${id}, ${text}, 1)`
   await s`insert into studio_text_files (id, org_id, text_id, path, from_version, content, sha256, size_bytes) values (${Bun.randomUUIDv7()}, ${org}, ${text}, 'x', 1, 'x', ${sum}, 1)`
   await s`insert into studio_text_shares (org_id, text_id, project_id) values (${org}, ${text}, ${id})`
+  const design = Bun.randomUUIDv7()
+  await s`insert into studio_mail_designs (id, org_id, name, title, header_colour, button_colour, changed_at, created_at) values (${design}, ${org}, ${`design-${id.slice(-12)}`}, 'x', '#000000', '#000000', ${at}, ${at})`
+  await s`insert into studio_mail_design_versions (org_id, design_id, number, revision, title, design, file, taken_at, signed_at, digest) select ${org}, ${design}, i, i, 'x', '{}', 'x', ${at}, ${at}, repeat('a', 64) from generate_series(1, 60) i`
   const judge = Bun.randomUUIDv7()
   const table = Bun.randomUUIDv7()
   await s`insert into studio_decision_tables (id, org_id, name, version, created_at) values (${table}, ${org}, ${`table-${id.slice(-12)}`}, 1, ${at})`
@@ -99,6 +102,10 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_class_measurements (org_id, id, project_id, workflow, step, classes_digest, runtime, area, cases, created_at)
     select ${org}, gen_random_uuid(), ${id}, 'mailbox', 'sort', ${`sha256:${sum}`}, 'Finance', 'test', 1, ${at} from generate_series(1, ${n('studio_class_measurements')}::int) i`
   await s`insert into studio_registry_notes (org_id, project_id, agent, tags, changed_at) select ${org}, ${id}, 'agent-' || i, '{EU only}', ${at} from generate_series(1, ${n('studio_registry_notes')}::int) i`
+  // one note was written very often, and the others once
+  await s`insert into studio_registry_values (org_id, id, project_id, agent, name, name_key, vals, changed_at) select ${org}, gen_random_uuid(), ${id}, 'agent-' || i, 'Room', 'room', array['1'], ${at} from generate_series(1, ${n('studio_registry_values')}::int) i`
+  await s`insert into studio_registry_value_history (org_id, value_id, revision, project_id, name, vals, changed_at)
+    select ${org}, v.id, i, ${id}, 'Room', array['1'], ${at} from studio_registry_values v, generate_series(1, ${n('studio_registry_value_history')}::int) i where v.org_id = ${org} and v.project_id = ${id} and v.agent = 'agent-1'`
   await s`insert into studio_project_people (id, org_id, project_id, user_id, may, how) values (${Bun.randomUUIDv7()}, ${org}, ${id}, ${owner}, 'manage', 'made')`
   const lock = Bun.randomUUIDv7()
   await s`insert into studio_project_locks (id, org_id, project_id, path, reason, version, locked_by, locked_at) values (${lock}, ${org}, ${id}, 'docs/', 'x', 1, ${owner}, ${at})`
@@ -116,6 +123,10 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_chat_messages (id, org_id, chat_id, role) select gen_random_uuid(), ${org}, id, 'person' ${chat} where i <= ${n('studio_chat_messages')}`
   await s`insert into studio_chat_readings (org_id, chat_id, question) select ${org}, id, ${`sha256:${sum}`} ${chat} where i <= ${n('studio_chat_readings')}`
   await s`insert into studio_drafts (org_id, chat_id, base_version, revision, files) select ${org}, id, 1, 1, '[]' ${chat} where i <= ${n('studio_drafts')}`
+  await s`insert into studio_tool_text_rounds (org_id, id, project_id, source_kind, source_ref, language, work, chat_id)
+    select ${org}, gen_random_uuid(), ${id}, 'service', 'service ' || i, 'en', 'propose', id ${chat} where i <= ${n('studio_tool_text_rounds')}`
+  await s`insert into studio_tool_text_proposals (org_id, round_id, kind, entry_id, before)
+    select ${org}, id, 'read', 'read-' || i, '{}' from studio_tool_text_rounds, generate_series(1, 5) i where project_id = ${id} limit ${n('studio_tool_text_proposals')}`
   await s`insert into studio_chat_documents (id, org_id, project_id, user_id, chat_id, message_id, name, content, chars)
     select gen_random_uuid(), ${org}, ${id}, ${owner}, m.chat_id, m.id, 'letter.txt', 'x', 1 from studio_chats c join studio_chat_messages m on m.chat_id = c.id where c.project_id = ${id} limit ${n('studio_chat_documents')}`
 
@@ -127,14 +138,33 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   const tried = s`from (select id, row_number() over (order by id) as i from studio_tries where project_id = ${id}) t`
   await s`insert into studio_try_steps (org_id, try_id, key_hash, place, change, step_encrypted) select ${org}, id, sha256(id::text::bytea), 1, 1, 'x' ${tried} where i <= ${n('studio_try_steps')}`
   await s`insert into studio_try_said (org_id, try_id, number, said_encrypted, said_at) select ${org}, id, 1, 'x', ${at} ${tried} where i <= ${n('studio_try_said')}`
+  await s`insert into studio_try_days (org_id, project_id, day, kind, number) select ${org}, ${id}, current_date, 'try', 1 from generate_series(1, ${n('studio_try_days')})`
   await s`insert into studio_rounds (org_id, id, project_id, users, wishes, turns, at_once, seed, usd)
     select org_id, id, project_id, '[{}]', '[{}]', 1, 1, 1, 1 from studio_runtime_orders where project_id = ${id} limit ${n('studio_rounds')}`
   const round = s`from (select id, row_number() over (order by id) as i from studio_rounds where project_id = ${id}) w`
   await s`insert into studio_round_talks (org_id, round_id, place, result, ended, turns, cost_usd, talk_encrypted) select ${org}, id, 0, 'good', 'has_it', 1, 0, 'x' ${round} where i <= ${n('studio_round_talks')}`
   await s`insert into studio_wrong_looks (org_id, id, project_id, area, days, usd) select org_id, id, project_id, 'finance', 14, 1 from studio_runtime_orders where project_id = ${id} limit ${n('studio_wrong_looks')}`
   await s`insert into studio_improvements (org_id, id, project_id, area, group_id, ways, usd, about_encrypted) select org_id, id, project_id, 'finance', id, 3, 1, 'x' from studio_runtime_orders where project_id = ${id} limit ${n('studio_improvements')}`
+  const [watch, finding] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  await s`insert into studio_agent_watches (org_id, id, project_id, runtime_id, area, package, agent, is_on, every, month_usd, set_at)
+    select ${org}, case when i = 1 then ${watch}::uuid else gen_random_uuid() end, ${id}, ${runtime}, 'finance', 'refund', 'agent-' || i, false, 'day', 20, ${at} from generate_series(1, ${n('studio_agent_watches')}::int) i`
+  await s`insert into studio_watch_months (org_id, watch_id, project_id, month, usd) select ${org}, ${watch}, ${id}, date '2000-01-01' + i * interval '1 month', 1 from generate_series(1, ${n('studio_watch_months')}::int) i`
+  await s`insert into studio_look_costs (org_id, project_id, month, usd) select ${org}, ${id}, date '2000-01-01' + i * interval '1 month', 1 from generate_series(1, ${n('studio_look_costs')}::int) i`
+  const told = Bun.randomUUIDv7()
+  await s`insert into studio_finding_chats (org_id, id, kind, name, host, address_encrypted, tells, at_hour, time_zone, set_at) values (${org}, ${told}, 'teams', 'Service', 'example.com', 'x', '{critical}', 8, 'UTC', ${at})`
+  await s`insert into studio_finding_sends (org_id, id, chat_id, project_id, what, dedupe_key, made_at) select ${org}, gen_random_uuid(), ${told}, ${id}, 'critical', i::text, ${at} from generate_series(1, ${n('studio_finding_sends')}::int) i`
+  await s`insert into studio_findings (org_id, id, project_id, runtime_id, area, group_id, name_encrypted, kind, cause, severity, because, state, first_at, last_at, cases, is_money, versions, examples, opened_at, changed_at)
+    select ${org}, case when i = 1 then ${finding}::uuid else gen_random_uuid() end, ${id}, ${runtime}, 'finance', gen_random_uuid(), 'x', 'value', 'rule', 'low', '{few}', 'new', ${at}, ${at}, 1, false, '[]', '[]', ${at}, ${at}
+    from generate_series(1, ${n('studio_findings')}::int) i`
+  await s`insert into studio_finding_days (org_id, finding_id, project_id, day, cases) select ${org}, ${finding}, ${id}, date '2020-01-01' + i, 1 from generate_series(1, ${n('studio_finding_days')}::int) i`
+  await s`insert into studio_finding_runs (org_id, project_id, runtime_id, area, agent, day, runs) select ${org}, ${id}, ${runtime}, 'finance', 'refund', date '2020-01-01' + i, 1 from generate_series(1, ${n('studio_finding_runs')}::int) i`
+  await s`insert into studio_finding_events (org_id, id, finding_id, project_id, at, what) select ${org}, gen_random_uuid(), ${finding}, ${id}, ${at}, 'opened' from generate_series(1, ${n('studio_finding_events')}::int) i`
   await s`insert into studio_improve_decisions (org_id, id, project_id, improvement_id, area, group_id, decision, body_encrypted, decided_at)
     select ${org}, gen_random_uuid(), ${id}, gen_random_uuid(), 'finance', gen_random_uuid(), 'refused', 'x', ${at} from generate_series(1, ${n('studio_improve_decisions')}::int)`
+  await s`insert into studio_model_tries (org_id, id, set_id, kind, project_id, project_version, agent, work, runtime, area, role, created_at)
+    select ${org}, gen_random_uuid(), gen_random_uuid(), 'tests', ${id}, 1, 'refund', repeat('a', 64), 'Finance', 'try-out', 'main', ${at} from generate_series(1, ${n('studio_model_tries')}::int)`
+  await s`insert into studio_judge_tries (org_id, id, project_id, created_at, rows_encrypted) select ${org}, gen_random_uuid(), ${id}, ${at}, 'x' from generate_series(1, ${n('studio_judge_tries')}::int)`
+  await s`insert into studio_judged_runs (org_id, project_id, order_id, version, runs, left_out, content_encrypted, at) values (${org}, ${id}, gen_random_uuid(), 1, 1, 0, 'x', ${at})`
   await s`insert into studio_answer_marks (org_id, id, project_id, tool_hash, is_right, about, said_encrypted, version, at)
     select ${org}, gen_random_uuid(), ${id}, sha256(i::text::bytea), true, '{}', 'x', 1, ${at} from generate_series(1, ${n('studio_answer_marks')}::int) i`
   await s`insert into studio_try_pins (org_id, id, project_id, place_hash, pin_encrypted, bytes, answered_at, pinned_at, used_at)
@@ -170,6 +200,7 @@ async function rowsOf(id: string): Promise<Record<string, number>> {
   const by: Record<string, unknown> = {
     studio_chat_messages: sql()`chat_id in (select id from studio_chats where project_id = ${id})`,
     studio_chat_readings: sql()`chat_id in (select id from studio_chats where project_id = ${id})`,
+    studio_tool_text_proposals: sql()`round_id in (select id from studio_tool_text_rounds where project_id = ${id})`,
     studio_drafts: sql()`chat_id in (select id from studio_chats where project_id = ${id})`,
     studio_try_steps: sql()`try_id in (select id from studio_tries where project_id = ${id})`,
     studio_try_said: sql()`try_id in (select id from studio_tries where project_id = ${id})`,
@@ -194,7 +225,7 @@ async function refuseLargeStatements(): Promise<() => Promise<void>> {
   const s = sql()
   await s.unsafe(`create function test_few_rows() returns trigger language plpgsql as $$ begin
     if (select count(*) from gone) > tg_argv[0]::int then raise exception '% rows of % in one statement', (select count(*) from gone), tg_table_name; end if; return null; end $$`)
-  const tables = [...PROJECT_TABLES, ...Object.keys(OF_ORG)]
+  const tables = [...new Set([...PROJECT_TABLES, ...Object.keys(OF_ORG)])]
   for (const table of tables) await s.unsafe(`create trigger test_few_rows after delete on ${table} referencing old table as gone for each statement execute function test_few_rows(${OF_ORG[table] ?? most(table)})`)
   await s.unsafe(`create trigger test_few_changed after update on studio_releases referencing old table as gone for each statement execute function test_few_rows(${most('studio_releases')})`)
   return async () => void (await s.unsafe('drop function test_few_rows() cascade'))
@@ -362,6 +393,9 @@ describe('the deletion of an organisation', () => {
     await sql()`insert into studio_proof_days (org_id, runtime_id, area, day, is_whole, told_at) select ${B}, ${runtime!.id}, 'live', '2026-01-01'::date + i, true, now() from generate_series(1, 4100) i`
     await sql()`insert into studio_registry_folders (id, org_id, name, name_key) values (gen_random_uuid(), ${B}, 'Travel', 'travel')`
     await sql()`insert into studio_registry_outside (id, org_id, name, platform, purpose, does, sees, folder_id, created_at, changed_at) select gen_random_uuid(), ${B}, 'Agent ' || i, 'p', 'x', 'answers', 'nothing', f.id, now(), now() from studio_registry_folders f, generate_series(1, 900) i where f.org_id = ${B}`
+    await sql()`insert into studio_registry_fields (org_id, id, name, name_key, kind, changed_at) values (${B}, gen_random_uuid(), 'Room', 'room', 'text', now())`
+    await sql()`insert into studio_registry_values (org_id, id, outside_id, name, name_key, vals, changed_at) select ${B}, gen_random_uuid(), o.id, 'Note ' || i, 'note ' || i, array['1'], now() from studio_registry_outside o, generate_series(1, 3) i where o.org_id = ${B}`
+    await sql()`insert into studio_registry_value_history (org_id, value_id, revision, name, vals, changed_at) select ${B}, v.id, 1, v.name, v.vals, now() from studio_registry_values v where v.org_id = ${B} and v.outside_id is not null`
     await sql()`insert into studio_registry_views (id, org_id, user_id, name, name_key, query, created_at) values (gen_random_uuid(), ${B}, ${owner}, 'Mine', 'mine', '{}', now())`
     undo.push(await refuseLargeStatements())
 
@@ -383,7 +417,7 @@ describe('the deletion of an organisation', () => {
     // once more, as after a stop
     expect(await run()).toEqual({ projects_deleted: 0 })
     const left = Object.entries(await orgRows(B)).filter(([, n]) => n > 0).map(([table]) => table)
-    expect(left).toEqual(['studio_decision_tables', 'studio_given_projects', 'studio_hosted', 'studio_judges', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts', 'studio_trials'])
+    expect(left).toEqual(['studio_decision_tables', 'studio_finding_chats', 'studio_given_projects', 'studio_hosted', 'studio_judges', 'studio_mail_designs', 'studio_registry_fields', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts', 'studio_trials'])
     expect(await run('rows')).toMatchObject({ organizations: 1 })
     expect(Object.values(await orgRows(B)).every((n) => n === 0)).toBe(true)
     expect(await orgRows(A)).toEqual(others)

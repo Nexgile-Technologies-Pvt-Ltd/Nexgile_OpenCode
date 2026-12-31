@@ -123,6 +123,10 @@ describe('specsNotificationLink', () => {
   test('RPO-7.3: what a long recovery run says opens the run', () => {
     const runId = '01A2273D-97A2-7000-9E62-918F72541CB0'
     for (const type of ['areas_ready', 'budget_low', 'paused', 'ended']) expect(link(`specs.recovery_run.${type}`, { projectKey: 'NEX', runId })).toBe(`/o/acme-dev/specs/NEX/recovery?run=${runId.toLowerCase()}`)
+    // WHL-5: the end of a run opens its report, when it has one
+    expect(link('specs.recovery_run.ended', { projectKey: 'NEX', runId, report: { pages: 3 } })).toBe(`/o/acme-dev/specs/NEX/recovery/report?run=${runId.toLowerCase()}`)
+    expect(link('specs.recovery_run.ended', { projectKey: 'NEX', runId: '../x', report: { pages: 3 } })).toBe('/o/acme-dev/specs/NEX/recovery')
+    expect(link('specs.recovery_run.paused', { projectKey: 'NEX', runId, report: { pages: 3 } })).toBe(`/o/acme-dev/specs/NEX/recovery?run=${runId.toLowerCase()}`)
     expect(link('specs.recovery_run.ended', { projectKey: 'NEX', runId: '../x' })).toBe('/o/acme-dev/specs/NEX/recovery')
     expect(link('specs.recovery_run.ended', { projectKey: '../NEX', runId })).toBe('/o/acme-dev/specs')
   })
@@ -253,6 +257,7 @@ describe('specsNotificationLink', () => {
   })
 
   test('RUL-3: rules to check open the queue of the person', () => {
+    expect(link('specs.pages.sent', { projectId: 'p', projectKey: 'NEX', count: 4 })).toBe('/o/acme-dev/specs/NEX/take-over?sent=1')
     for (const type of ['specs.rule_checks.sent', 'specs.rule_checks.reminder']) {
       expect(link(type, { projectId: 'p', projectKey: 'NEX', count: 12 })).toBe('/o/acme-dev/specs/NEX/checks')
       expect(link(type, { projectId: 'p', projectKey: 'nex/../x', count: 12 })).toBe('/o/acme-dev/specs')
@@ -342,6 +347,13 @@ describe('specsNotificationLink', () => {
       expect(link(type, { ...payload, themeKey: 'THM-1/../x' })).toBe('/o/acme-dev/specs/NEX/feedback/themes')
       expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
     }
+  })
+
+  test('NXT-1: the word that a message was answered opens the message, or the project without a usable key', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', itemKey: 'FB-7' }
+    expect(link('specs.feedback.answered', payload)).toBe('/o/acme-dev/specs/NEX/feedback/FB-7')
+    for (const itemKey of ['NEX-7', 'FB-7/../x', 7, undefined]) expect(link('specs.feedback.answered', { ...payload, itemKey })).toBe('/o/acme-dev/specs/NEX')
+    expect(link('specs.feedback.answered', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
   })
 
   test("SCP-8: a business case's notice opens it on its theme's page, or the project's themes without a usable key; never a URL of the payload", () => {

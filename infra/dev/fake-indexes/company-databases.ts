@@ -37,6 +37,25 @@ export async function bringToNeo4j(url: string, own: OwnParts): Promise<void> {
   }
 }
 
+/** A graph that the company keeps for itself (KNW-4, #2158): in which hall each machine stands, and who looks after it. The machines have the names that the parts lists write too. */
+const PLANT = [
+  "UNWIND [['U-7', 3], ['U-9', 5]] AS one CREATE (:Machine { tag: one[0], built: 2019 })-[:STANDS_IN { since: '2019-04-01' }]->(:Hall { number: one[1], name: 'Hall ' + toString(one[1]) })",
+  "MATCH (h:Hall) CREATE (:Person { name: 'Mara Example', phone: 'not for agents' })-[:LOOKS_AFTER]->(h)",
+]
+/** `says`: what somebody of the company types there, in place of the graph. It answers what comes back. */
+export async function bringPlantToNeo4j(url: string, { database = DATABASE, says }: { database?: string; says?: string } = {}): Promise<Array<Record<string, unknown>>> {
+  const { username, password, host } = new URL(url)
+  const driver = neo4jDriver.driver(`bolt://${host}`, neo4jDriver.auth.basic(decodeURIComponent(username), decodeURIComponent(password)), { encrypted: false, telemetryDisabled: true, disableLosslessIntegers: true })
+  const session = driver.session({ database })
+  try {
+    let rows: Array<Record<string, unknown>> = []
+    for (const text of says === undefined ? PLANT : [says]) rows = (await session.run(`CYPHER 5 ${text}`)).records.map((record) => record.toObject())
+    return rows
+  } finally {
+    await driver.close()
+  }
+}
+
 export async function bringToSingleStore(url: string, own: OwnParts): Promise<void> {
   const { name, parts, vectors, words } = own
   const client = await mysql.createConnection({ uri: url, timezone: 'Z' })

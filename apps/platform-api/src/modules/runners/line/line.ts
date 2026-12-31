@@ -23,12 +23,13 @@ import { capacityFull } from '../capacity.ts'
 import { quotaExceeded, WorkspaceUnavailableError } from '../errors.ts'
 import { workspaceActivitySource, type WorkspaceActivitySource } from '../idle.ts'
 import type { StartReason } from '../index.ts'
+import type { MachineRunners } from '../machines.ts'
 import type { RunnerQuota } from '../quota.ts'
 import { RECONCILE_JOB } from '../reconciler.ts'
 import { getWorkspace, lockOrgLimits, markWorkspaceActive, tryLockWorkspace, type WorkspaceRow } from '../store.ts'
 import { waitingTimes } from './estimate.ts'
 import { workspaceSubject } from './subjects.ts'
-import { inOrder, isOfPerson, JOIN_MS, nextRound, type BlockedBy, type LineKind, type LineRank, type Round } from './order.ts'
+import { BLOCKED_BY, inOrder, isOfPerson, JOIN_MS, nextRound, type BlockedBy, type LineKind, type LineRank, type Round } from './order.ts'
 import { restsNow } from './room.ts'
 import {
   askedAgain, atWork, endOfWorkspace, endRows, FORGOTTEN_MS, hadSince, insertWaiting, leaveLine, lineNumbers, linesToLookAt, lookAtLine, machines, markBlocked, markStarted, notBegun, openRow,
@@ -70,6 +71,10 @@ export function busyError(answer: Extract<LineAnswer, { state: 'waiting' }>, max
     const cause = capacityFull(maxRunners)
     return new WorkspaceUnavailableError('capacity', cause.message, { cause })
   }
+  if (answer.blockedBy === 'machine') {
+    const cause = new ApiError('conflict', 'No machine of the pool has room for this workspace yet. It starts by itself when one has.', { details: { reason: 'waits_for_machine' } })
+    return new WorkspaceUnavailableError('machine', cause.message, { cause })
+  }
   const cause = quotaExceeded('running', answer.max ?? 0)
   return new WorkspaceUnavailableError('quota', cause.message, { cause })
 }
@@ -80,17 +85,15 @@ export type LineAnswer = { state: 'started'; isNew: boolean } | { state: 'waitin
 export interface LinePlace {
   id: string
   row: LineRow
-  /** 1 is next. */
+  /** 1 is next, among those who wait for the same: a machine of its pool (MCH-10), or a workspace of all. */
   place: number
-  aboutSeconds: number
+  /** How many wait for the same. */
+  waiting: number
+  /** Null: it waits for a machine of the organisation, and nobody can say how long that takes. */
+  aboutSeconds: number | null
 }
 
-export interface WorkspacePlace {
-  id: string
-  place: number
-  waiting: number
-  aboutSeconds: number
-}
+export type WorkspacePlace = Pick<LinePlace, 'id' | 'place' | 'waiting' | 'aboutSeconds'>
 
 export interface LineLook {
   /** Workspaces with a machine now, and how many may have one at once (null: no limit of the plan). */
@@ -114,7 +117,9 @@ export interface LineDeps {
   /** Whether `specs.full_depth` is on for the organisation. */
   isOn(orgId: string): boolean
   /** Throws when the workspace may not start at all, whatever is free: it is gone, suspended, failed, over the hours of the plan. */
-  mayStart(tx: OrgTx, ws: WorkspaceRow, reason: StartReason): Promise<void>
+  mayStart(tx: OrgTx, ws: WorkspaceRow, reason: StartReason, canWait: boolean): Promise<void>
+  /** The machines that organisations connected (MCH-9), and what the rules of their pools say (MCH-10). */
+  machines?: Pick<MachineRunners, 'forLine'>
   /** Asks the workspace to run; the limits were looked at. */
   setRunning(tx: OrgTx, ws: WorkspaceRow, reason: StartReason): Promise<void>
   askToStop(tx: OrgTx, workspaceId: string): Promise<void>
@@ -138,8 +143,11 @@ export interface Line {
   take(orgId: string, workspaceId: string, request: LineRequest | Pick<LineRequest, 'reason' | 'actor'>): Promise<LineAnswer>
   /** The same in the caller's transaction. `isLocked`: it holds the workspace's lock (a route does). Call `kick` after the commit when it started. */
   ask(tx: OrgTx, ws: WorkspaceRow, request: LineRequest, isLocked?: boolean): Promise<LineAnswer>
-  /** Whether a new workspace may start at once: nobody waits, and there is room. The caller holds the limit lock. */
-  hasRoom(tx: OrgTx): Promise<boolean>
+  /**
+   * Whether a new workspace may start at once: nobody waits, and there is room. The caller holds the limit lock. `isElsewhere`: it runs on a machine of
+   * the organisation (MCH-9), so only the plan is asked.
+   */
+  hasRoom(tx: OrgTx, opts?: { isElsewhere?: boolean }): Promise<boolean>
   /** The work goes on: `begun` once it began in its workspace. Until then an instance that says nothing for a while is taken for gone. */
   holds(orgId: string, subject: string, begun: boolean): Promise<void>
   leave(tx: OrgTx, subject: string, reason?: 'done' | 'taken_out'): Promise<boolean>
@@ -193,9 +201,12 @@ export function createLine(deps: LineDeps): Line {
     const max = await deps.quota.runningMax(tx)
     const ordered = inOrder(rows, now.getTime(), await hadSince(tx, rows[0]!.askedAt))
     const room = { running: new Set(all.filter((w) => !w.isDraining).map((w) => w.id)), draining: new Set(all.filter((w) => w.isDraining).map((w) => w.id)), max }
-    let next = nextRound(ordered, { ...room, capacity: Number.POSITIVE_INFINITY }, now.getTime())
-    // The row of the whole environment is locked only by those who start something.
-    if (next.start.length > 0) next = nextRound(ordered, { ...room, capacity: await capacityLeft(tx) }, now.getTime())
+    const there = await deps.machines?.forLine(tx, rows.map((r) => r.workspaceId))
+    const elsewhere = there?.elsewhere ?? new Set<string>()
+    const look = (capacity: number) => nextRound(ordered, { ...room, elsewhere, capacity, ...(there ? { hasMachine: there.look() } : {}) }, now.getTime())
+    let next = look(Number.POSITIVE_INFINITY)
+    // The row of the whole environment is locked only by those who start something in it.
+    if (next.start.some((id) => !elsewhere.has(id))) next = look(await capacityLeft(tx))
 
     const locked = new Set<string>()
     const refused = new Set<string>()
@@ -211,7 +222,7 @@ export function createLine(deps: LineDeps): Line {
     const begins = next.begin.filter((r) => !locked.has(r.workspaceId) && !(refused.has(r.workspaceId) && !r.resume))
     await endRows(tx, next.begin.filter((r) => refused.has(r.workspaceId) && !r.resume).map((r) => r.id), 'gone', now)
     await begin(tx, begins, now, self)
-    for (const by of ['plan', 'capacity', 'turn'] as const) await markBlocked(tx, next.wait.filter((w) => w.blockedBy === by).map((w) => w.row.id), by)
+    for (const by of BLOCKED_BY) await markBlocked(tx, next.wait.filter((w) => w.blockedBy === by).map((w) => w.row.id), by)
     if (locked.size === 0) await makeRoom(tx, next, all)
     return done
   }
@@ -222,7 +233,7 @@ export function createLine(deps: LineDeps): Line {
     if (!ws) return 'refused'
     const reason = row.startReason as StartReason
     try {
-      await deps.mayStart(tx, ws, reason)
+      await deps.mayStart(tx, ws, reason, false)
     } catch (err) {
       // The work begins without its workspace, and its own way to one says why there is none.
       if (err instanceof WorkspaceUnavailableError || err instanceof ApiError) return 'refused'
@@ -264,7 +275,7 @@ export function createLine(deps: LineDeps): Line {
   /** Agents' workspaces that only wait for their sleep go to sleep now, as many as are needed. */
   async function makeRoom(tx: OrgTx, next: Round<LineRow>, all: readonly MachineRow[]): Promise<void> {
     const running = new Set(all.filter((w) => !w.isDraining).map((w) => w.id))
-    const needed = new Set(next.wait.filter((w) => !running.has(w.row.workspaceId)).map((w) => w.row.workspaceId)).size - all.filter((w) => w.isDraining).length
+    const needed = new Set(next.wait.filter((w) => w.blockedBy !== 'machine' && !running.has(w.row.workspaceId)).map((w) => w.row.workspaceId)).size - all.filter((w) => w.isDraining).length
     if (needed <= 0) return
     const busy = new Set(next.begin.map((r) => r.workspaceId))
     for (const id of (await restsNow(tx, all.filter((w) => !busy.has(w.id)), source(), deps.now())).slice(0, needed)) await sleep(tx, id)
@@ -295,7 +306,7 @@ export function createLine(deps: LineDeps): Line {
       const isUsed = () => (isLocked ? markWorkspaceActive(tx, [ws.id], now) : Promise.resolve())
       const runs = ws.desiredState === 'running' && ws.state !== 'failed'
       await lockOrgLimits(tx)
-      await deps.mayStart(tx, ws, request.reason)
+      await deps.mayStart(tx, ws, request.reason, true)
       if (runs && (request.kind === 'cowork' || request.kind === 'reading')) {
         // Somebody works in it, and joins no line for that. A page that reads files does not keep an agent's workspace awake while others wait.
         const first = request.kind === 'reading' ? (await waitingRows(tx))[0] : undefined
@@ -344,11 +355,11 @@ export function createLine(deps: LineDeps): Line {
       if (answer.state === 'started') await deps.kick(orgId, workspaceId)
       return answer
     },
-    async hasRoom(tx) {
-      if (await somebodyWaits(tx)) return false
+    async hasRoom(tx, opts = {}) {
+      if (await somebodyWaits(tx, { forUs: true })) return false
       const max = await deps.quota.runningMax(tx)
       if (max !== null && (await machines(tx, at())).length >= max) return false
-      return (await capacityLeft(tx)) > 0
+      return opts.isElsewhere === true || (await capacityLeft(tx)) > 0
     },
     async holds(orgId, subject, begun) {
       await deps.db.withOrg(orgId, (tx) => stillThere(tx, subject, at(), begun), { name: 'runners.line_holds' })
@@ -389,7 +400,7 @@ export function createLine(deps: LineDeps): Line {
     async placesOf(tx) {
       if (!(await somebodyWaits(tx))) return new Map()
       const { waiting } = await line.look(tx)
-      return new Map(waiting.filter((p) => p.row.kind === 'cowork').map((p) => [p.row.workspaceId, { id: p.id, place: p.place, waiting: waiting.length, aboutSeconds: p.aboutSeconds }]))
+      return new Map(waiting.filter((p) => p.row.kind === 'cowork').map((p) => [p.row.workspaceId, { id: p.id, place: p.place, waiting: p.waiting, aboutSeconds: p.aboutSeconds }]))
     },
     async look(tx) {
       const now = at()
@@ -405,12 +416,23 @@ export function createLine(deps: LineDeps): Line {
           ],
           isStopping: w.isDraining,
         })),
-        line: ordered,
+        line: ordered.filter((r) => r.blockedBy !== 'machine'),
         places: max === null ? null : Math.min(max, deps.maxRunningRunners),
         took,
         now: now.getTime(),
       })
-      return { machines: all, max, work, waiting: ordered.map((row, i) => ({ id: row.id, row, place: i + 1, aboutSeconds: Math.round((times.get(row.id) ?? 0) / 1000) })) }
+      const forMachine = ordered.filter((r) => r.blockedBy === 'machine')
+      const pools = forMachine.length > 0 ? (await deps.machines?.forLine(tx, forMachine.map((r) => r.workspaceId)))?.pools : undefined
+      const queues = new Map<string, LineRow[]>()
+      const queueOf = (row: LineRow) => (row.blockedBy === 'machine' ? (pools?.get(row.workspaceId) ?? row.workspaceId) : '')
+      for (const row of ordered) queues.set(queueOf(row), [...(queues.get(queueOf(row)) ?? []), row])
+      return {
+        machines: all, max, work,
+        waiting: ordered.map((row) => {
+          const queue = queues.get(queueOf(row))!
+          return { id: row.id, row, place: queue.indexOf(row) + 1, waiting: queue.length, aboutSeconds: row.blockedBy === 'machine' ? null : Math.round((times.get(row.id) ?? 0) / 1000) }
+        }),
+      }
     },
   }
 

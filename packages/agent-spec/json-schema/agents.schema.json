@@ -306,6 +306,67 @@
               "additionalProperties": false,
               "description": "What it may reach. Without it, nothing: the box has no way out."
             },
+            "repositories": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "maxLength": 64,
+                    "description": "A connection of the kind \"git\" in connections.yaml. The settings of the area say there which server it is, which repositories agents may work in, and how their branches begin."
+                  },
+                  "repository": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10000,
+                    "description": "The name of the repository, as the server has it: \"acme/shop\". It can come from the run: \"${input.repository}\". A list there gives several."
+                  },
+                  "from": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10000,
+                    "description": "The branch from which the agent begins, and into which its pull request goes. The main branch of the repository when nothing is written, or when the run has no value for it."
+                  },
+                  "branch": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10000,
+                    "description": "How the branch of the agent is called: \"agent/issue-${input.number}\". It begins as the area says. When nothing is written, the agent finds a name."
+                  }
+                },
+                "required": [
+                  "connection",
+                  "repository"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Git repositories that lie in /work when the agent begins, each in a folder with its name. The agent works on a branch of its own. A push and a pull request are actions of the business map, with their limits and approvals, and the key of the server is never on the workbench."
+            },
+            "checks": {
+              "type": "object",
+              "properties": {
+                "within": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "How long the agent waits for the checks of one push: \"2h\". The workbench is closed meanwhile and costs nothing. After it, the agent hears that nobody has answered."
+                },
+                "tries": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10,
+                  "description": "How often the agent may repair what a red check has found, and push again. After it, a push is refused, and a person goes on. 3 when nothing is written."
+                }
+              },
+              "required": [
+                "within"
+              ],
+              "additionalProperties": false,
+              "description": "What happens after a push while the server tests it: how long the agent waits, and how often it repairs. \"2h\" and 3 when nothing is written."
+            },
             "commands": {
               "type": "integer",
               "minimum": 1,
@@ -396,10 +457,11 @@
                   "md",
                   "txt",
                   "csv",
+                  "html",
                   "picture"
                 ]
               },
-              "description": "The kinds of files that it writes in its own words, with the tool \"write-file\": a text as docx, pdf, pptx, md or txt, a table as xlsx or csv. \"picture\" adds the tool \"make-picture\", where the area has a model for the role \"picture\"."
+              "description": "The kinds of files that it writes in its own words, with the tool \"write-file\": a text as docx, pdf, pptx, md, txt or html, a table as xlsx or csv. \"picture\" adds the tool \"make-picture\", where the area has a model for the role \"picture\"."
             },
             "templates": {
               "minItems": 1,
@@ -438,9 +500,35 @@
                       "pdf",
                       "md",
                       "txt",
-                      "csv"
+                      "csv",
+                      "html",
+                      "json",
+                      "jsonl",
+                      "xml"
                     ],
                     "description": "\"pdf\" for a PDF of it. Without it, the file stays what the template is."
+                  },
+                  "html": {
+                    "type": "object",
+                    "properties": {
+                      "scripts": {
+                        "type": "boolean",
+                        "const": true,
+                        "description": "The scripts that stand in the template stay in the file. Whoever says yes to a version of the package says yes to them. Without it, they are taken out."
+                      },
+                      "pictures_from": {
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::\\d{1,5})?$"
+                        },
+                        "description": "Servers whose pictures can stand in the page with their address. Whoever opens the file asks them for the pictures. Without it, only pictures of the case are there, inside the file."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Of a page of HTML: what it may have beside its words."
                   }
                 },
                 "required": [
@@ -450,6 +538,79 @@
                 "additionalProperties": false
               },
               "description": "The templates that it fills, each with a tool of its own."
+            },
+            "data": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "maxLength": 64,
+                    "description": "What the file is, such as \"turnover\". The agent gets a tool for it, \"write-turnover\"."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10000,
+                    "description": "What the file is called, without its ending: \"Turnover ${input.month}\". When the agent writes it once more in the same case, that is the next version of it."
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "What the file is for. The agent reads it."
+                  },
+                  "shape": {
+                    "description": "The shape that the next program expects. The agent hears each place that does not fit, and nothing is written until all of it does.",
+                    "$ref": "#/$defs/Data"
+                  },
+                  "with": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64
+                    },
+                    "additionalProperties": {},
+                    "description": "Fields of the shape that a program fills, out of the input of the agent and the run: { price: \"${input.price}\" }. The agent cannot change them."
+                  },
+                  "as": {
+                    "type": "string",
+                    "enum": [
+                      "json",
+                      "jsonl"
+                    ],
+                    "description": "\"jsonl\" for JSON with one entry of a list in each line. \"json\" when nothing is written."
+                  },
+                  "amounts": {
+                    "type": "string",
+                    "enum": [
+                      "text",
+                      "number"
+                    ],
+                    "description": "How exact amounts stand there: \"text\" for \"1234.50\", which keeps every digit in every program, or \"number\" for 1234.50. \"text\" when nothing is written."
+                  },
+                  "layout": {
+                    "type": "string",
+                    "enum": [
+                      "readable",
+                      "compact"
+                    ],
+                    "description": "\"readable\" for each field in a line of its own, \"compact\" for everything in one line without a space. \"readable\" when nothing is written."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "shape"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The files of JSON that it writes for a program, each with its shape and with a tool of its own."
             },
             "language": {
               "type": "string",
@@ -862,15 +1023,47 @@
     },
     "__schema0": {
       "type": "object",
-      "propertyNames": {
-        "type": "string",
-        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-        "maxLength": 64
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "array"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "nullable": {
+          "type": "boolean",
+          "description": "The value may be null."
+        },
+        "items": {
+          "description": "The shape of one item.",
+          "$ref": "#/$defs/Data"
+        },
+        "minItems": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        }
       },
-      "additionalProperties": {
-        "$ref": "#/$defs/Data"
-      },
-      "description": "The fields by name."
+      "required": [
+        "type",
+        "items"
+      ],
+      "additionalProperties": false
     },
     "Data": {
       "oneOf": [
@@ -985,6 +1178,15 @@
                 "pattern": "^[a-z0-9.+-]{1,60}\\/[a-z0-9.+*-]{1,80}$"
               },
               "description": "The kinds of files that are possible."
+            },
+            "reading": {
+              "type": "string",
+              "enum": [
+                "text",
+                "everything",
+                "itself"
+              ],
+              "description": "How much is read on pages that are pictures: \"text\" is their words, \"everything\" also handwriting, tables, formulas, charts, stamps and signatures, and \"itself\" that only where the words are not sure. Without it, the area says so."
             }
           },
           "required": [
@@ -1072,48 +1274,7 @@
           "additionalProperties": false
         },
         {
-          "type": "object",
-          "properties": {
-            "type": {
-              "type": "string",
-              "const": "array"
-            },
-            "title": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "description": "A short name for people, in any language."
-            },
-            "description": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2000,
-              "description": "What it is for, in a few sentences."
-            },
-            "nullable": {
-              "type": "boolean",
-              "description": "The value may be null."
-            },
-            "items": {
-              "description": "The shape of one item.",
-              "$ref": "#/$defs/Data"
-            },
-            "minItems": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1048576
-            },
-            "maxItems": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1048576
-            }
-          },
-          "required": [
-            "type",
-            "items"
-          ],
-          "additionalProperties": false
+          "$ref": "#/$defs/__schema0"
         },
         {
           "type": "object",
@@ -1139,7 +1300,16 @@
               "description": "The value may be null."
             },
             "properties": {
-              "$ref": "#/$defs/__schema0"
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/Data"
+              },
+              "description": "The fields by name."
             },
             "required": {
               "maxItems": 200,
@@ -1184,7 +1354,16 @@
           "description": "The value may be null."
         },
         "properties": {
-          "$ref": "#/$defs/__schema0"
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Data"
+          },
+          "description": "The fields by name."
         },
         "required": {
           "maxItems": 200,

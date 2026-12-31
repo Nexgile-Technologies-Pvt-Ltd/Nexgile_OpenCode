@@ -6,9 +6,11 @@
  * clock see transitions, backoff and timeouts at the times they set.
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
-import { isAgentWorkspace, type OrgRole, type ResourceClassName, type WorkspaceAccessLevel, type WorkspaceDesiredState, type WorkspaceKind, type WorkspaceState } from '@nexgile/platform-client'
+import { type CoworkRight, isAgentWorkspace, type MachineKind, type OrgRole, placeIn, type ResourceClassName, type WorkspaceAccessLevel, type WorkspaceDesiredState, type WorkspaceKind, type WorkspaceRole, type WorkspaceState } from '@nexgile/platform-client'
+import type { Who } from '../../authz/own-roles.ts'
+import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { encodeCursor, type Cursor } from '../orgs/store.ts'
-import { effectiveRole } from './access.ts'
+import { isOwnerPlace } from './access.ts'
 import { assertTransition } from './lifecycle.ts'
 import { revokeInstanceCredentials } from './credentials.ts'
 
@@ -17,7 +19,9 @@ export interface WorkspaceRow {
   orgId: string
   name: string
   ownerUserId: string
-  kind: WorkspaceKind
+  kind: MachineKind
+  /** The workspace that a thread's machine belongs to; null for every workspace. */
+  threadOf: string | null
   specProjectId: string | null
   nextWakeAt: Date | null
   resourceClass: ResourceClassName
@@ -40,6 +44,10 @@ export interface WorkspaceRow {
   deletedAt: Date | null
   /** Set while an operator has suspended the workspace (OPS-13): it does not start or wake. */
   suspendedAt: Date | null
+  /** MCH-9: the machine of the organisation on which it runs, for good (machines.ts); null: our cloud. */
+  ownMachineId: string | null
+  /** MCH-10: the pool of the organisation's machines that it was made for. As long as it has no machine it waits for one of it, and is never in our cloud. */
+  ownMachinePoolId: string | null
 }
 
 interface RawWorkspace {
@@ -47,7 +55,8 @@ interface RawWorkspace {
   org_id: string
   name: string
   owner_user_id: string
-  kind: WorkspaceKind
+  kind: MachineKind
+  thread_of: string | null
   spec_project_id: string | null
   next_wake_at: Date | null
   resource_class: ResourceClassName
@@ -69,6 +78,8 @@ interface RawWorkspace {
   created_at: Date
   deleted_at: Date | null
   suspended_at: Date | null
+  own_machine_id: string | null
+  own_machine_pool_id: string | null
 }
 
 function workspaceOf(r: RawWorkspace): WorkspaceRow {
@@ -78,6 +89,7 @@ function workspaceOf(r: RawWorkspace): WorkspaceRow {
     name: r.name,
     ownerUserId: r.owner_user_id,
     kind: r.kind,
+    threadOf: r.thread_of,
     specProjectId: r.spec_project_id,
     nextWakeAt: r.next_wake_at,
     resourceClass: r.resource_class,
@@ -99,6 +111,8 @@ function workspaceOf(r: RawWorkspace): WorkspaceRow {
     createdAt: r.created_at,
     deletedAt: r.deleted_at,
     suspendedAt: r.suspended_at,
+    ownMachineId: r.own_machine_id,
+    ownMachinePoolId: r.own_machine_pool_id,
   }
 }
 
@@ -137,7 +151,8 @@ export interface NewWorkspace {
   initiallyStopped?: boolean
   name: string
   ownerUserId: string
-  kind: WorkspaceKind
+  kind: MachineKind
+  threadOf?: string | null
   specProjectId: string | null
   resourceClass: ResourceClassName
   idleStopMinutes: number
@@ -148,14 +163,18 @@ export interface NewWorkspace {
   ownerAccess: boolean
   desiredReason: string
   at: Date
+  /** MCH-9: on this machine of the organisation. */
+  ownMachineId?: string | null
+  /** MCH-10: made for this pool. Without `ownMachineId` it gets its machine with its first start, and has to be stopped until then. */
+  ownMachinePoolId?: string | null
 }
 
 export async function insertWorkspace(tx: OrgTx, w: NewWorkspace): Promise<void> {
   await tx.named('runners.workspace_insert')`
-    insert into workspaces (id, org_id, name, owner_user_id, kind, spec_project_id, resource_class, idle_stop_minutes, time_zone,
-      desired_state, desired_reason, state, state_changed_at, provider, created_at)
-    values (${w.id}, ${tx.orgId}, ${w.name}, ${w.ownerUserId}, ${w.kind}, ${w.specProjectId}, ${w.resourceClass}, ${w.idleStopMinutes}, ${w.timeZone},
-      ${w.initiallyStopped ? 'stopped' : 'running'}, ${w.desiredReason}, ${w.initiallyStopped ? 'stopped' : 'pending'}, ${w.at}, ${w.provider}, ${w.at})`
+    insert into workspaces (id, org_id, name, owner_user_id, kind, thread_of, spec_project_id, resource_class, idle_stop_minutes, time_zone,
+      desired_state, desired_reason, state, state_changed_at, provider, created_at, own_machine_id, own_machine_pool_id)
+    values (${w.id}, ${tx.orgId}, ${w.name}, ${w.ownerUserId}, ${w.kind}, ${w.threadOf ?? null}, ${w.specProjectId}, ${w.resourceClass}, ${w.idleStopMinutes}, ${w.timeZone},
+      ${w.initiallyStopped ? 'stopped' : 'running'}, ${w.desiredReason}, ${w.initiallyStopped ? 'stopped' : 'pending'}, ${w.at}, ${w.provider}, ${w.at}, ${w.ownMachineId ?? null}, ${w.ownMachinePoolId ?? null})`
   let position = 0
   for (const repositoryId of w.repositoryIds) {
     await tx.named('runners.repository_insert')`
@@ -187,10 +206,10 @@ export async function orgSuspended(tx: OrgTx): Promise<boolean> {
   return rows[0]?.suspended === true
 }
 
-/** Workspaces of the organisation that are not deleted and not being deleted (the count limit). */
+/** Workspaces of the organisation that are not deleted and not being deleted (the count limit). The machine of a build is none, and that of a thread belongs to one of them. */
 export async function countWorkspaces(tx: OrgTx): Promise<number> {
   const rows = await tx.named('runners.workspaces_count')<{ n: number }>`
-    select count(*)::int as n from workspaces where org_id = ${tx.orgId} and desired_state <> 'deleted' and state <> 'deleted'`
+    select count(*)::int as n from workspaces where org_id = ${tx.orgId} and desired_state <> 'deleted' and state <> 'deleted' and kind not in ('environment_build', 'thread')`
   return rows[0]?.n ?? 0
 }
 
@@ -203,12 +222,25 @@ export async function countRunning(tx: OrgTx, exceptId: string | null): Promise<
   return rows[0]?.n ?? 0
 }
 
+/** What hears that a workspace is to be deleted, in the transaction that asks for it. */
+export type WorkspaceDeletedListener = (tx: OrgTx, workspaceId: string) => Promise<void>
+const deletedListeners = new Map<string, WorkspaceDeletedListener>()
+
+/** Adds a listener, once for each name; the answer takes it away again. */
+export function onWorkspaceDeleted(name: string, listener: WorkspaceDeletedListener): () => void {
+  deletedListeners.set(name, listener)
+  return () => {
+    if (deletedListeners.get(name) === listener) deletedListeners.delete(name)
+  }
+}
+
 export async function setDesiredState(tx: OrgTx, workspaceId: string, desired: WorkspaceDesiredState, reason: string, opts: { resetRestarts?: boolean; provider?: string } = {}): Promise<void> {
   await tx.named('runners.desired_set')`
     update workspaces set desired_state = ${desired}, desired_reason = ${reason}, retry_at = null, provider_errors = 0,
       provider = case when provider = 'unassigned' then coalesce(${opts.provider ?? null}::text, provider) else provider end,
       restart_count = case when ${opts.resetRestarts === true} then 0 else restart_count end
     where id = ${workspaceId}`
+  if (desired === 'deleted') for (const listener of deletedListeners.values()) await listener(tx, workspaceId)
 }
 
 export interface WorkspaceChanges {
@@ -426,53 +458,71 @@ export async function stopInstance(tx: OrgTx, id: string, reason: string, at: Da
 
 // ---- views for the API ----
 
-export interface WorkspaceView extends WorkspaceRow {
+export interface WorkspaceView extends Omit<WorkspaceRow, 'kind'> {
+  kind: WorkspaceKind
   personal?: boolean
   ownerDisplayName: string | null
   /** The owner left the organisation (the workspace waits for an admin's transfer). */
   ownerLeft: boolean
-  /** The caller is an organisation owner or admin (`workspace.manage`), whatever their workspace role. */
-  orgAdmin: boolean
+  /** The caller may manage every workspace (`workspace.manage`), whatever their place in this one. */
+  managesAll: boolean
   repositories: Array<{ id: string; fullName: string; removed: boolean }>
   myAccess: WorkspaceAccessLevel | null
+  /** What the caller may do in it, by their place there and their rights in the organisation (CTL-3). */
+  myRights: readonly CoworkRight[]
   /** The spec project of an agent's workspace; null when it is gone. */
   project: { id: string; key: string; name: string } | null
+  /** MCH-9: the machine of the organisation on which it lies; null: our cloud. */
+  machine: { id: string; name: string; isLinked: boolean; seenAt: Date | null; removedAt: Date | null } | null
+  /** MCH-10: the pool of its machine, or, while it has none, the one that it waits for a machine of. */
+  pool: { name: string; isGone: boolean } | null
 }
 
-const ADMIN_ROLES: readonly OrgRole[] = ['owner', 'admin']
+const managesAll = (who: Who): boolean => memberAllows(who, 'workspace.manage')
 
-/**
- * The caller's access to a workspace: their workspace role (an `editor` who is an organisation `viewer` counts as
- * `viewer`, access.ts), else `manage` for an organisation owner or admin.
- */
-export function accessLevel(role: 'owner' | 'editor' | 'viewer' | null, orgRole: OrgRole): WorkspaceAccessLevel | null {
-  const own = effectiveRole(role, orgRole)
-  if (own) return own
-  return ADMIN_ROLES.includes(orgRole) ? 'manage' : null
+/** The caller's access to a workspace: their place in it (`placeIn`), else `manage` for whoever may manage every workspace. */
+export function accessLevel(role: WorkspaceRole | null, who: Standing): WorkspaceAccessLevel | null {
+  return placeIn(role, who)?.role ?? (managesAll(who) ? 'manage' : null)
 }
 
-type RawView = RawWorkspace & {
+type RawView = Omit<RawWorkspace, 'kind'> & {
+  kind: WorkspaceKind
   personal: boolean
   owner_display_name: string | null
   owner_member: boolean
   repositories: Array<{ id: string; full_name: string; removed: boolean }> | null
-  my_role: 'owner' | 'editor' | 'viewer' | null
+  my_role: WorkspaceRole | null
   project: { id: string; key: string; name: string } | null
+  machine: { id: string; name: string; linked: boolean; seen: string | null; removed: string | null } | null
+  machine_pool: { name: string; gone: boolean } | null
   us: string
 }
 
-function viewOf(r: RawView, orgRole: OrgRole): WorkspaceView {
+function viewOf(r: RawView, who: Standing): WorkspaceView {
+  const isAgents = isAgentWorkspace(r.kind)
   return {
     ...workspaceOf(r),
+    kind: r.kind,
     personal: r.personal,
     ownerDisplayName: r.owner_display_name,
     ownerLeft: !r.owner_member,
-    orgAdmin: ADMIN_ROLES.includes(orgRole),
+    managesAll: managesAll(who),
     repositories: (r.repositories ?? []).map((x) => ({ id: x.id, fullName: x.full_name, removed: x.removed })),
-    myAccess: isAgentWorkspace(r.kind) ? (ADMIN_ROLES.includes(orgRole) ? 'manage' : null) : accessLevel(r.my_role, orgRole),
+    myAccess: accessLevel(isAgents ? null : r.my_role, who),
+    myRights: isAgents ? [] : (placeIn(r.my_role, who)?.rights ?? []),
     project: r.project,
+    machine: r.machine && {
+      id: r.machine.id, name: r.machine.name, isLinked: r.machine.linked, seenAt: r.machine.seen === null ? null : new Date(r.machine.seen), removedAt: r.machine.removed === null ? null : new Date(r.machine.removed),
+    },
+    pool: r.machine_pool && { name: r.machine_pool.name, isGone: r.machine_pool.gone },
   }
 }
+
+/** MCH-9: the machine of the organisation on which a workspace lies. */
+const machineOf = (tx: OrgTx) => tx.fragment`(select json_build_object('id', m.id, 'name', m.name, 'linked', m.line_id is not null, 'seen', coalesce(m.last_seen_at, m.paired_at), 'removed', m.removed_at)
+        from own_machines m where m.org_id = w.org_id and m.id = w.own_machine_id)`
+const poolOf = (tx: OrgTx) => tx.fragment`(select json_build_object('name', p.name, 'gone', p.removed_at is not null) from own_machine_pools p
+        where p.org_id = w.org_id and p.id = case when w.own_machine_id is null then w.own_machine_pool_id else (select m.pool_id from own_machines m where m.org_id = w.org_id and m.id = w.own_machine_id) end)`
 
 /** The spec project of a workspace: owners and admins of the organisation, who alone see an agent's workspace, may open every project. */
 const projectOf = (tx: OrgTx) => tx.fragment`(select json_build_object('id', p.id, 'key', p.key, 'name', p.name) from spec_projects p where p.org_id = w.org_id and p.id = w.spec_project_id)`
@@ -497,52 +547,52 @@ export async function personalWorkspaceId(tx: OrgTx, userId: string): Promise<st
   const rows = await tx.named('runners.personal_workspace')<{ id: string }>`
     select w.id from workspaces w
     where w.org_id = ${tx.orgId} and w.owner_user_id = ${userId} and w.kind = 'interactive'
-      and exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = w.owner_user_id and a.role = 'owner')
+      and exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = w.owner_user_id and ${isOwnerPlace(tx)})
       and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted' and ${personalOf(tx)}
     order by w.created_at, w.id limit 1`
   return rows[0]?.id ?? null
 }
 
-/** A workspace as the API shows it to `viewerId` (null when the organisation has no such workspace, or it is deleted). */
-export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: string, orgRole: OrgRole): Promise<WorkspaceView | null> {
+/** A workspace as the API shows it to `viewerId` (null when the organisation has no such workspace, it is deleted, or it is the machine of a build or of a thread, which is no workspace for anybody). */
+export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: string, who: Standing): Promise<WorkspaceView | null> {
   const rows = await tx.named('runners.workspace_view')<RawView>`
     select w.*, ${personalOf(tx)} as personal, ${ownerName(tx)} as owner_display_name, '0' as us,
       exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId}) as my_role,
-      ${projectOf(tx)} as project
+      ${projectOf(tx)} as project, ${machineOf(tx)} as machine, ${poolOf(tx)} as machine_pool
     from workspaces w left join users u on u.id = w.owner_user_id
-    where w.id = ${workspaceId} and w.state <> 'deleted'`
-  return rows[0] ? viewOf(rows[0], orgRole) : null
+    where w.id = ${workspaceId} and w.state <> 'deleted' and w.kind not in ('environment_build', 'thread')`
+  return rows[0] ? viewOf(rows[0], who) : null
 }
 
-/** Which of these workspaces this person can open: their own, one they were added to, or any for the organisation's owners and admins. */
-export async function openableWorkspaces(tx: OrgTx, ids: readonly string[], viewerId: string, orgRole: OrgRole): Promise<Set<string>> {
+/** Which of these workspaces this person can open: their own, one they were added to, or any for whoever may manage them all. */
+export async function openableWorkspaces(tx: OrgTx, ids: readonly string[], viewerId: string, who: Standing): Promise<Set<string>> {
   if (ids.length === 0) return new Set()
-  const all = ADMIN_ROLES.includes(orgRole)
+  const all = managesAll(who)
   const rows = await tx.named('runners.workspaces_openable')<{ id: string }>`
-    select w.id from workspaces w where w.org_id = ${tx.orgId} and w.id = any(${[...new Set(ids)]}::uuid[]) and w.state <> 'deleted'
+    select w.id from workspaces w where w.org_id = ${tx.orgId} and w.id = any(${[...new Set(ids)]}::uuid[]) and w.state <> 'deleted' and w.kind not in ('environment_build', 'thread')
       and (${all} or (w.kind = 'interactive' and exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId})))`
   return new Set(rows.map((r) => r.id))
 }
 
 /**
- * One page of workspaces of a kind, newest first. Organisation owners and admins see every workspace; others see
+ * One page of workspaces of a kind, newest first. Whoever may manage them all sees every workspace; others see
  * those they own or were added to.
  */
 export async function listWorkspaceViews(
   tx: OrgTx,
-  q: { kind: WorkspaceKind; viewerId: string; orgRole: OrgRole; limit: number; cursor: Cursor | null },
+  q: { kind: WorkspaceKind; viewerId: string; who: Standing; limit: number; cursor: Cursor | null },
 ): Promise<{ items: WorkspaceView[]; nextCursor: string | null }> {
-  const all = ADMIN_ROLES.includes(q.orgRole)
+  const all = managesAll(q.who)
   const after = q.cursor
   const rows = await tx.named('runners.workspaces_list')<RawView>`
     select w.*, ${personalOf(tx)} as personal, ${ownerName(tx)} as owner_display_name, (extract(epoch from w.created_at) * 1000000)::bigint::text as us,
       exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
-      a.role as my_role, ${projectOf(tx)} as project
+      a.role as my_role, ${projectOf(tx)} as project, ${machineOf(tx)} as machine, ${poolOf(tx)} as machine_pool
     from workspaces w
       left join users u on u.id = w.owner_user_id
       left join workspace_access a on a.workspace_id = w.id and a.user_id = ${q.viewerId}
@@ -555,7 +605,7 @@ export async function listWorkspaceViews(
   const more = rows.length > q.limit
   const items = rows.slice(0, q.limit)
   const last = items[items.length - 1]
-  return { items: items.map((r) => viewOf(r, q.orgRole)), nextCursor: more && last ? encodeCursor(last.us, last.id) : null }
+  return { items: items.map((r) => viewOf(r, q.who)), nextCursor: more && last ? encodeCursor(last.us, last.id) : null }
 }
 
 /** The organisation's repositories among `ids` (removed ones too): what a create may attach. */
@@ -595,26 +645,26 @@ export async function dueWorkspaces(db: Db, at: Date): Promise<DueWorkspace[]> {
   )
 }
 
-/** Workspaces in state `running` by resource class, across organisations (the `runners_running` gauge). */
+/** Workspaces in state `running` by resource class, across organisations (the `runners_running` gauge); without those on machines of customers (MCH-9), which are not ours to run. */
 export async function runningByClass(db: Db): Promise<Record<ResourceClassName, number>> {
-  const counts: Record<ResourceClassName, number> = { small: 0, medium: 0, large: 0 }
+  const counts: Record<ResourceClassName, number> = { small: 0, medium: 0, large: 0, gpu: 0 }
   const rows = await db.system(
     'runner.reconcile',
     (tx: Tx) => tx.named('runners.running_by_class')<{ resource_class: ResourceClassName; n: number }>`
-      select resource_class, count(*)::int as n from workspaces where state = 'running' group by resource_class`,
+      select resource_class, count(*)::int as n from workspaces where state = 'running' and own_machine_id is null group by resource_class`,
     { name: 'runners.running_by_class' },
   )
   for (const r of rows) counts[r.resource_class] = r.n
   return counts
 }
 
-/** OPS-04: workspaces in each lifecycle state but `deleted` (counts only, every state present), for `runners_by_state`. */
+/** OPS-04: workspaces in each lifecycle state but `deleted` (counts only, every state present), for `runners_by_state`; without those on machines of customers (MCH-9). */
 export async function workspacesByState(db: Db): Promise<Record<Exclude<WorkspaceState, 'deleted'>, number>> {
   const counts: Record<Exclude<WorkspaceState, 'deleted'>, number> = { pending: 0, provisioning: 0, starting: 0, running: 0, stopping: 0, stopped: 0, failed: 0, deleting: 0 }
   const rows = await db.system(
     'runner.reconcile',
     (tx: Tx) => tx.named('runners.by_state')<{ state: Exclude<WorkspaceState, 'deleted'>; n: number }>`
-      select state, count(*)::int as n from workspaces where state <> 'deleted' group by state`,
+      select state, count(*)::int as n from workspaces where state <> 'deleted' and own_machine_id is null group by state`,
     { name: 'runners.by_state' },
   )
   for (const r of rows) counts[r.state] = r.n
@@ -637,6 +687,8 @@ export interface RunningWorkspace {
   readyAt: Date | null
   /** An agent's workspace whose runner started before the organisation's list of allowed hosts last changed (resting-agents.ts). */
   oldNetwork: boolean
+  /** On a machine of a customer (MCH-9), which may be away for days. */
+  isElsewhere: boolean
 }
 
 /** Workspaces that run and should run: what the idle check looks at. */
@@ -654,9 +706,11 @@ export async function runningWorkspaces(db: Db): Promise<RunningWorkspace[]> {
         last_heartbeat_at: Date | null
         ready_at: Date | null
         old_network: boolean
+        elsewhere: boolean
       }>`
         select w.org_id, w.id, w.idle_stop_minutes, w.last_active_at, w.next_wake_at, w.state_changed_at, i.last_heartbeat_at, i.ready_at,
-          coalesce(w.kind in ('specs_agent', 'studio_agent') and i.created_at < (o.settings->'egress'->>'changedAt')::timestamptz, false) as old_network
+          coalesce(w.kind not in ('interactive', 'thread') and i.created_at < (o.settings->'egress'->>'changedAt')::timestamptz, false) as old_network,
+          w.own_machine_id is not null as elsewhere
         from workspaces w
         join organizations o on o.id = w.org_id
         left join runner_instances i on i.org_id = w.org_id and i.workspace_id = w.id and i.stopped_at is null
@@ -673,6 +727,7 @@ export async function runningWorkspaces(db: Db): Promise<RunningWorkspace[]> {
         lastHeartbeatAt: date(r.last_heartbeat_at),
         readyAt: date(r.ready_at),
         oldNetwork: r.old_network,
+        isElsewhere: r.elsewhere,
       }))
     },
     { name: 'runners.idle_candidates' },
@@ -685,7 +740,7 @@ export async function hasOldNetwork(tx: OrgTx, workspaceId: string): Promise<boo
     select w.id from workspaces w
     join organizations o on o.id = w.org_id
     join runner_instances i on i.org_id = w.org_id and i.workspace_id = w.id and i.stopped_at is null
-    where w.org_id = ${tx.orgId} and w.id = ${workspaceId} and w.kind in ('specs_agent', 'studio_agent')
+    where w.org_id = ${tx.orgId} and w.id = ${workspaceId} and w.kind not in ('interactive', 'thread')
       and i.created_at < (o.settings->'egress'->>'changedAt')::timestamptz`
   return rows.length > 0
 }
@@ -698,14 +753,14 @@ export async function markWorkspaceActive(tx: OrgTx, workspaceIds: readonly stri
     where org_id = ${tx.orgId} and id in ${tx.sql([...workspaceIds])} and (last_active_at is null or last_active_at < ${at})`
 }
 
-/** Stopped workspaces whose scheduled wake (`next_wake_at`) has come, and whose owner is still a member. */
+/** Stopped workspaces whose scheduled wake (`next_wake_at`) has come, and whose owner is still a member. A thread's machine wakes for its thread only. */
 export async function dueWakes(db: Db, at: Date): Promise<DueWorkspace[]> {
   return db.system(
     'runner.reconcile',
     async (tx: Tx) => {
       const rows = await tx.named('runners.due_wakes')<{ org_id: string; id: string }>`
         select w.org_id, w.id from workspaces w
-        where w.state = 'stopped' and w.desired_state = 'stopped' and w.next_wake_at <= ${at}
+        where w.state = 'stopped' and w.desired_state = 'stopped' and w.next_wake_at <= ${at} and w.kind <> 'thread'
           and exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id)
         order by w.next_wake_at, w.id`
       return rows.map((r) => ({ orgId: r.org_id, id: r.id }))
@@ -717,8 +772,8 @@ export async function dueWakes(db: Db, at: Date): Promise<DueWorkspace[]> {
 export interface OrphanFacts {
   /** Runner instances by id: their workspace, organisation and when they stopped (null: active). */
   instances: Map<string, { workspaceId: string; orgId: string; stoppedAt: Date | null }>
-  /** Workspaces by id: organisation, state, provider ref, whether an instance is active and when the last one stopped. */
-  workspaces: Map<string, { orgId: string; state: WorkspaceState; providerRef: string | null; activeInstance: boolean; lastStoppedAt: Date | null }>
+  /** Workspaces by id: organisation, machine (MCH-9), state, provider ref, whether an instance is active and when the last one stopped. */
+  workspaces: Map<string, { orgId: string; ownMachineId: string | null; state: WorkspaceState; providerRef: string | null; activeInstance: boolean; lastStoppedAt: Date | null }>
 }
 
 /** What the orphan clean-up needs to know about the instances and workspaces the provider's labels name. */
@@ -737,12 +792,12 @@ export async function orphanFacts(db: Db, instanceIds: readonly string[], worksp
         for (const r of rows) facts.instances.set(r.id, { workspaceId: r.workspace_id, orgId: r.org_id, stoppedAt: r.stopped_at })
       }
       if (ws.length > 0) {
-        const rows = await tx.named('runners.orphan_workspaces')<{ id: string; org_id: string; state: WorkspaceState; provider_ref: string | null; active: boolean; last_stopped_at: Date | null }>`
-          select w.id, w.org_id, w.state, w.provider_ref,
+        const rows = await tx.named('runners.orphan_workspaces')<{ id: string; org_id: string; own_machine_id: string | null; state: WorkspaceState; provider_ref: string | null; active: boolean; last_stopped_at: Date | null }>`
+          select w.id, w.org_id, w.own_machine_id, w.state, w.provider_ref,
             exists (select 1 from runner_instances i where i.workspace_id = w.id and i.stopped_at is null) as active,
             (select max(i.stopped_at) from runner_instances i where i.workspace_id = w.id) as last_stopped_at
           from workspaces w where w.id in ${tx.sql(ws)}`
-        for (const r of rows) facts.workspaces.set(r.id, { orgId: r.org_id, state: r.state, providerRef: r.provider_ref, activeInstance: r.active, lastStoppedAt: r.last_stopped_at })
+        for (const r of rows) facts.workspaces.set(r.id, { orgId: r.org_id, ownMachineId: r.own_machine_id, state: r.state, providerRef: r.provider_ref, activeInstance: r.active, lastStoppedAt: r.last_stopped_at })
       }
     },
     { name: 'runners.orphan_facts' },

@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Nexgile.Runtime;
+using Nexgile.Runtime.Shapes;
 
 // with their types in words: the compiler of the .NET SDK 8 takes a `var` for possibly null inside the functions below
 ConcurrentDictionary<string, object> kept = new();
@@ -56,6 +57,13 @@ async Task<List<object>> Some<T>(IAsyncEnumerable<T> lines, JsonNode with, Func<
 }
 
 object Told(RunEvent one) => new { name = one.Name, runId = one.RunId, number = one.Number, id = one.Id, data = one.Data };
+
+object Shown(Nexgile.Runtime.Shapes.MemoryResult one) => new { @is = one.Is, key = one.Key, entry = one.Entry is null ? null : new { id = one.Entry.Id, version = one.Entry.Version }, hidden = one.Hidden, why = one.Why, message = one.Message };
+
+Remembered RememberedOf(JsonNode one) => new()
+{
+    Owner = Native(one["owner"])!, Kind = (string)one["kind"]!, Text = (string)one["text"]!, Key = (string)one["key"]!, Source = (string)one["source"]!, At = (DateTimeOffset?)Native(one["at"]), Until = (DateTimeOffset?)Native(one["until"]),
+};
 
 async Task<object?> Does(string what, JsonNode w, CancellationToken token)
 {
@@ -122,6 +130,12 @@ async Task<object?> Does(string what, JsonNode w, CancellationToken token)
             var agent = Kept<Area>(w, "on").Agent(Text("agent")!);
             return TaskOf(w, Text("text") is { } text ? await agent.SendAsync(text, Text("messageId"), Text("contextId"), limit, token) : await agent.SendAsync(Native(w["data"])!, files, Text("messageId"), Text("contextId"), limit, token));
         }
+        case "begin":
+        {
+            var agent = Kept<Area>(w, "on").Agent(Text("agent")!);
+            var webhook = Text("webhook") is { } address ? new Uri(address) : null;
+            return TaskOf(w, Text("text") is { } text ? await agent.BeginAsync(text, webhook, null, Text("contextId"), limit, token) : await agent.BeginAsync(Native(w["data"])!, webhook, null, null, Text("contextId"), limit, token));
+        }
         case "task": return TaskOf(w, await Kept<Area>(w, "on").Agent(Text("agent")!).TaskAsync(Text("id")!, token));
         case "answer": return TaskOf(w, await Kept<AgentTask>(w, "of").AnswerAsync(Native(w["data"])!, token));
         case "approve": return TaskOf(w, await Kept<AgentTask>(w, "of").ApproveAsync(token));
@@ -131,10 +145,64 @@ async Task<object?> Does(string what, JsonNode w, CancellationToken token)
         case "taskFile": return Encoding.UTF8.GetString(await Kept<Area>(w, "on").Agent(Text("agent")!).FetchFileAsync(Text("url") is { } url ? new TaskFile("x", null, new Uri(url)) : Kept<AgentTask>(w, "of").Files[0], token));
         case "talk": kept[Text("as")!] = Kept<Area>(w, "on").Agent(Text("agent")!).Talk(Text("contextId")); return null;
         case "say": return TaskOf(w, await Kept<Talk>(w, "of").SayAsync(Text("text")!, limit, token));
+        case "stream":
+        {
+            // an answer in pieces: how many came, what they are together, and what counts at the end
+            var (answer, pieces) = (Kept<Talk>(w, "of").StreamAsync(Text("text")!, limit: limit), new List<string>());
+            await foreach (var piece in answer.WithCancellation(token)) pieces.Add(piece);
+            return new { count = pieces.Count, together = string.Concat(pieces), text = answer.Text, task = TaskOf(w, answer.Task!) };
+        }
+        case "remember": return Shown(await Kept<Area>(w, "on").Memory.PutAsync(RememberedOf(w["entry"]!), token));
+        case "rememberAll": return (await Kept<Area>(w, "on").Memory.PutAllAsync(w["entries"]!.AsArray().Select(one => RememberedOf(one!)), token)).Select(Shown);
+        case "entries":
+        {
+            var (memory, filters) = (Kept<Area>(w, "on").Memory, w["filters"]);
+            return await Some(memory.EntriesAsync(Native(w["owner"]), (string?)filters?["kind"], (string?)filters?["source"], (string?)filters?["key"], (string?)filters?["from"], token), w,
+                one => new { id = one.Id, version = one.Version, owner = one.Owner, text = one.Text, kind = one.Kind, source = one.Source, key = one.Key, at = one.At, by = one.By, agent = one.Agent is null ? null : new { package = one.Agent.Package, agent = one.Agent.Agent } });
+        }
+        case "find":
+        {
+            var found = await Kept<Area>(w, "on").Memory.FindAsync(Text("search")!, Native(w["owner"]), (int?)w["filters"]?["limit"], (string?)w["filters"]?["from"], token);
+            return new { entries = found.Entries.Select(one => new { id = one.Id, text = one.Text, found = one.Found, source = one.Source }), more = found.More, without = found.Without };
+        }
+        case "entry":
+        {
+            var one = await Kept<Area>(w, "on").Memory.GetAsync(Text("id")!, token);
+            return new { id = one.Id, version = one.Version, text = one.Text, versions = one.Versions.Select(before => new { version = before.Version, text = before.Text, by = before.By, program = before.Program }) };
+        }
+        case "change":
+        {
+            var (entry, to) = (w["entry"]!, w["to"]!);
+            return Shown(await Kept<Area>(w, "on").Memory.ChangeAsync((string)entry["id"]!, (long)entry["version"]!, (string?)to["text"], (string?)to["kind"], (DateTimeOffset?)Native(to["at"]), token));
+        }
+        case "forget": await Kept<Area>(w, "on").Memory.DeleteAsync(Text("id")!, token); return null;
         case "webhook":
         {
             var given = new Dictionary<string, string>(headers!, StringComparer.OrdinalIgnoreCase);
             return Webhook.Check(Encoding.UTF8.GetBytes(Text("body")!), given.GetValueOrDefault, w["secrets"]!.AsArray().Select(one => (string)one!), DateTimeOffset.FromUnixTimeSeconds((long)w["now"]!));
+        }
+        // checks for a model of one's own. With goesOn the program goes on without them, and what it heard then is kept
+        case "guard":
+        {
+            var said = new ConcurrentQueue<string>();
+            kept[$"heard-{Text("as")}"] = said;
+            kept[Text("as")!] = Kept<Area>(w, "on").Guard(w["policies"]!.AsArray().Select(one => (string)one!).ToList(), w["goesOn"] is null ? null : error => said.Enqueue(error.GetType().Name.Replace("Exception", "")), limit);
+            return null;
+        }
+        case "heard": return kept[$"heard-{Text("of")}"];
+        case "check":
+        {
+            var guard = Kept<Guard>(w, "of");
+            var (more, onlyReads) = (w["more"]?.Deserialize<GuardRequest>(), (bool?)w["more"]?["onlyReads"] ?? false);
+            return Text("what") switch
+            {
+                "prompt" when w["messages"] is { } messages => await guard.PromptAsync(messages.Deserialize<List<GuardRequestMessages>>()!, more, token),
+                "prompt" => await guard.PromptAsync(Text("text")!, more, token),
+                "toolCall" => await guard.ToolCallAsync(Text("name")!, Native(w["values"])!, onlyReads, more, token),
+                "toolAnswer" => await guard.ToolAnswerAsync(Text("name")!, w["answer"], onlyReads, more, token),
+                "reply" => await guard.ReplyAsync(Text("text")!, more, token),
+                _ => await guard.RestoreAsync(w["value"]!, more!, token),
+            };
         }
         // everything that somebody could write into a log
         case "show": return string.Join('\n', w["of"]!.AsArray().Select(name => $"{kept[(string)name!]}\n{JsonSerializer.Serialize(kept[(string)name!])}"));

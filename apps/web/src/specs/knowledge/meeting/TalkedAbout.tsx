@@ -11,7 +11,7 @@ import { ShellLink, SpecsProblemNotice } from '../../components/parts'
 import { pointProblem } from '../../open-points/model'
 import { openPointPath } from '../../paths'
 import type { SpecsProblem } from '../../specs-errors'
-import { LINK, MinuteButton } from './MeetingCard'
+import { LINK, MinuteButton } from './card-parts'
 import { openPointOf, type PageAddress } from './model'
 import type { MeetingAt, MeetingClient } from './store'
 

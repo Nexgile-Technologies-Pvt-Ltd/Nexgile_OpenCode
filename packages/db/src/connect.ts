@@ -23,6 +23,8 @@ import { INTERNAL, type DbWithInternals } from './internal.ts'
 import { letGoPart, staySilent } from './let-go.ts'
 import { createListener } from './listen.ts'
 import { inTransaction } from './open.ts'
+import { asPatientAsAsked } from './outage.ts'
+import { ownRolesSetting } from './own-roles.ts'
 import { PoolGate } from './pool-gate.ts'
 import { ANSWER_GRACE_MS, askWhetherThere, orSilent, ReplaceablePool, type SilenceWatch } from './pool.ts'
 import { currentlyLeftOut, currentModel, currentPrivateArea, currentReader } from './reader.ts'
@@ -254,7 +256,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     silentMs?: number
   }
 
-  async function run<T>(pool: ReplaceablePool, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], privateAreas = 'nobody', guest, isServiceToken, silentMs }: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> {
+  async function runOnce<T>(pool: ReplaceablePool, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], privateAreas = 'nobody', guest, isServiceToken, silentMs }: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> {
     if (closed) throw new DbClosedError(name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
     const release = await gate.acquire(name)
@@ -268,7 +270,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
         return (await sql.begin(async (raw) => {
           watch.answered()
           try {
-            await watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('app.private_reader', ${areasSetting(privateAreas)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true),
+            await watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('app.private_reader', ${areasSetting(privateAreas)}, true), set_config('app.own_roles', ${ownRolesSetting([orgId, guest?.orgId])}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true),
               case when current_setting('app.lets_go', true) is distinct from ${String(letGoMs)} then concat(${letGoPart(raw, letGoMs)}, set_config('app.lets_go', ${String(letGoMs)}, false)) end`)
             if (guest) await watch.ask(raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`)
             if (isServiceToken) await watch.ask(raw`select set_config('app.service_token', 'on', true)`)
@@ -290,6 +292,8 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       release()
     }
   }
+
+  const run = <T>(pool: ReplaceablePool, gate: PoolGate, name: string, as: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> => asPatientAsAsked(() => runOnce(pool, gate, name, as, fn))
 
   const db: DbWithInternals = {
     withOrg(orgId, fn, opts = {}) {

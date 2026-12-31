@@ -30,7 +30,7 @@ import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadsService } from './service'
 import { threadIdKey } from '@nexgile/shared/threads/worktrees'
 import { ThreadWorktrees } from './worktrees'
-import type { ThreadNotification } from './notifier'
+import type { ThreadNotification, ThreadWaitOver } from './notifier'
 
 interface Sent { sessionId: string; text: string; hidden?: boolean }
 
@@ -97,6 +97,7 @@ let sessions: FakeSessions
 let settings: ThreadsSettings
 let service: ThreadsService
 const notified: ThreadNotification[] = []
+const over: ThreadWaitOver[] = []
 const timers: Array<{ fn: () => void; ms: number }> = []
 const cleared = new Set<number>()
 let focus: { focused: boolean; clientId: string | null } = { focused: false, clientId: null }
@@ -112,6 +113,7 @@ const started = () => new ThreadsService({
   onChanged: () => {},
   worktrees: new ThreadWorktrees({ base: join(dir, 'worktrees'), hooksBase: join(dir, 'hooks') }),
   notify: (n) => { notified.push(n) },
+  waitOver: (o) => { over.push(o) },
   focus: () => focus,
   notifierTimers: { setTimeout: (fn, ms) => timers.push({ fn, ms }) - 1, clearTimeout: (h) => { cleared.add(h as number) } },
 })
@@ -126,6 +128,7 @@ beforeEach(() => {
   settings = { ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3, defaultIsolation: 'folder' }
   service = started()
   notified.length = 0
+  over.length = 0
   timers.length = 0
   cleared.clear()
   focus = { focused: false, clientId: null }
@@ -219,6 +222,65 @@ describe('quitting the app mid-thread', () => {
     expect(resumes).toHaveLength(1)
     expect(Date.now() - Date.parse(resumes[0]!)).toBeLessThan(10_000)
     expect(threadState(record(project.slug, cut.id))).toBe('working')
+  })
+
+  /** A cut-off thread that is just being carried on: where its turn starts is kept until `go`, as Git does on a busy machine. */
+  async function carriedOn() {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const cut = addThread(root, project.slug, { title: 'Cut off', sessionId: 'old-session', running: true })
+    await service.runner.schedule('ws', project.id)
+    const { runner } = service
+    const mark = runner.markTurnStart.bind(runner)
+    let go = () => {}
+    let fall = (_: Error) => {}
+    const gate = new Promise<void>((resolve, reject) => { go = resolve; fall = reject })
+    let begun = false
+    runner.markTurnStart = async (...args) => { begun = true; await gate; return mark(...args) }
+    const resumed = runner.resumeStopped('ws', project.id, [cut.id], { automatic: true })
+    await until(() => begun)
+    return { project, cut, go, fall, resumed }
+  }
+
+  it('words written while the thread is just being carried on reach it after the message that carries it on', async () => {
+    const { project, cut, go, resumed } = await carriedOn()
+    expect(await service.sendToThread('ws', project.id, cut.id, 'Also check the cart.')).toBe('steered')
+    expect(await service.sendToThread('ws', project.id, cut.id, 'And the footer.')).toBe('steered')
+    await new Promise(r => setTimeout(r, 30))
+    // Nothing overtakes the turn that is being started
+    expect(sessions.sentTo('old-session')).toHaveLength(0)
+    const handed = service.runner.handed(cut.id)
+    go()
+    expect(await resumed).toEqual([cut.id])
+    await handed
+    const told = sessions.sentTo('old-session').map(sent => sent.text)
+    expect(told).toHaveLength(3)
+    expect(told[0]).toStartWith('The cloud runner stopped while you were working')
+    expect(told.slice(1)).toEqual(['Also check the cart.', 'And the footer.'])
+    expect(threadState(record(project.slug, cut.id))).toBe('working')
+  })
+
+  it('words written then start its next turn themselves when that turn could not start and would be tried again', async () => {
+    const { project, cut, fall, resumed } = await carriedOn()
+    expect(await service.sendToThread('ws', project.id, cut.id, 'Also check the cart.')).toBe('steered')
+    fall(new Error('no space left on device'))
+    await resumed
+    await service.runner.handed(cut.id)
+    expect(sessions.sentTo('old-session').map(sent => sent.text)).toEqual(['Also check the cart.'])
+    expect(threadState(record(project.slug, cut.id))).toBe('working')
+    // No second turn comes after them
+    expect(record(project.slug, cut.id).retry).toBeUndefined()
+  })
+
+  it('words written then are kept for its next turn when that turn could not start and the thread stopped there', async () => {
+    const { project, cut, fall, resumed } = await carriedOn()
+    ;(service.runner as unknown as { host: { retries?: boolean } }).host.retries = false
+    expect(await service.sendToThread('ws', project.id, cut.id, 'Also check the cart.')).toBe('steered')
+    fall(new Error('no space left on device'))
+    await resumed
+    await service.runner.handed(cut.id)
+    expect(sessions.sentTo('old-session')).toHaveLength(0)
+    expect(record(project.slug, cut.id).running).toBeUndefined()
+    expect(record(project.slug, cut.id).pendingNotes).toEqual(['Also check the cart.'])
   })
 })
 
@@ -500,5 +562,87 @@ describe('a recording plays as its thumbnail (THR-14)', () => {
     expect(() => service.recordingPreview('ws', project.id, thread.id, join(folder, 'secret.webm'))).toThrow("not one of this thread's recordings")
     rmSync(video)
     expect(service.recordingPreview('ws', project.id, thread.id, video)).toBeNull()
+  })
+})
+
+describe('EVR-1: a question on a phone', () => {
+  const at = () => new Date().toISOString()
+  const asked = (question: { text: string; suggestions: string[] }) => ({ at: at(), report: { outcome: 'blocked' as const, summary: 'Needs a word', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [], question } })
+  const yesNo = { text: 'Should old exports be made again?', suggestions: ['No, only new', 'Yes'] }
+  const askingThread = (slug: string, over: Partial<ThreadRecord> = {}) => addThread(root, slug, { title: 'Exports', sessionId: 'chat-1', lastReport: asked(yesNo), ...over })
+
+  it('says what a thread waits for now, and null for one that is gone', () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const thread = askingThread(project.slug)
+    expect(service.waitOf('ws', project.id, thread.id)).toEqual({ id: `question:${thread.lastReport!.at}`, question: yesNo })
+    expect(service.waitOf('ws', project.slug, thread.id)?.question).toEqual(yesNo)
+    expect(service.waitOf('ws', project.id, 'thr_none')).toBeNull()
+    expect(service.waitOf('ws', 'no-such-project', thread.id)).toBeNull()
+    updateProject(root, project.slug, { archivedAt: Date.now() })
+    expect(service.waitOf('ws', project.id, thread.id)).toBeNull()
+  })
+
+  it('takes an answer once: the words are the question\'s own, and the thread gets them as the person\'s message', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const thread = askingThread(project.slug)
+    const wait = service.waitOf('ws', project.id, thread.id)!.id
+    // Two people press at the same moment
+    const both = await Promise.all([
+      service.answerWait('ws', project.id, thread.id, wait, 1, { id: 'u-1', name: 'Anna' }),
+      service.answerWait('ws', project.id, thread.id, wait, 0, { id: 'u-2', name: 'Ben' }),
+    ])
+    expect(both).toEqual(['taken', 'over'])
+    await until(() => sessions.sentTo('chat-1').length > 0)
+    expect(sessions.sentTo('chat-1').map(s => s.text)).toEqual([expect.stringContaining('Yes')])
+    expect(sessions.sentTo('chat-1')[0]!.text).not.toContain('No, only new')
+    expect(threadState(record(project.slug, thread.id))).toBe('working')
+    // And later: the thread works, so there is nothing to answer
+    expect(await service.answerWait('ws', project.id, thread.id, wait, 1)).toBe('over')
+    expect(sessions.sentTo('chat-1')).toHaveLength(1)
+  })
+
+  it('takes no answer to another question, no answer that was not offered, and none to a command', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const thread = askingThread(project.slug)
+    const wait = service.waitOf('ws', project.id, thread.id)!.id
+    expect(await service.answerWait('ws', project.id, thread.id, 'question:2020-01-01T00:00:00.000Z', 1)).toBe('over')
+    for (const wrong of [2, -1, 1.5, Number.NaN]) expect(await service.answerWait('ws', project.id, thread.id, wait, wrong)).toBe('over')
+    const command = addThread(root, project.slug, { title: 'Deploy', sessionId: 'chat-2', running: true, asks: [{ id: 'a1', at: at(), kind: 'bash', tool: 'Bash', command: 'rm -rf build' }] })
+    expect(service.waitOf('ws', project.id, command.id)).toEqual({ id: 'ask:a1', question: null })
+    expect(await service.answerWait('ws', project.id, command.id, 'ask:a1', 0)).toBe('over')
+    expect(sessions.sent).toEqual([])
+    // The question is as open as before
+    expect(service.waitOf('ws', project.id, thread.id)?.id).toBe(wait)
+  })
+
+  it('an answer that the thread could not take can be given again', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const thread = askingThread(project.slug)
+    const wait = service.waitOf('ws', project.id, thread.id)!.id
+    const send = service.sendToThread.bind(service)
+    service.sendToThread = async () => { throw new Error('no room') }
+    await expect(service.answerWait('ws', project.id, thread.id, wait, 0)).rejects.toThrow('no room')
+    service.sendToThread = send
+    expect(await service.answerWait('ws', project.id, thread.id, wait, 0)).toBe('taken')
+  })
+
+  it('tells once that a thread waits on nobody any more: answered on the page, allowed, or its project deleted', () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const thread = askingThread(project.slug)
+    const asks = addThread(root, project.slug, { title: 'Deploy', sessionId: 'chat-2', running: true, asks: [{ id: 'a1', at: at(), kind: 'bash', tool: 'Bash', command: 'npm test' }] })
+    const still = addThread(root, project.slug, { title: 'Other', sessionId: 'chat-3', lastReport: asked(yesNo) })
+    const look = () => { service.changed('ws', project.id); runTimers() }
+    look()
+    expect(over).toEqual([])
+    updateThreads(root, project.slug, threads => { threads.find(t => t.id === asks.id)!.asks = undefined })
+    look()
+    expect(over).toEqual([{ workspaceId: 'ws', projectId: project.id, projectSlug: project.slug, threadId: asks.id }])
+    updateThreads(root, project.slug, threads => { threads.find(t => t.id === thread.id)!.personSaid = [{ text: 'Yes', at: new Date(Date.now() + 1000).toISOString() }] })
+    look()
+    look()
+    expect(over.map(o => o.threadId)).toEqual([asks.id, thread.id])
+    deleteProject(root, project.slug)
+    look()
+    expect(over.slice(2)).toEqual([{ workspaceId: 'ws', projectId: project.id, threadId: still.id }])
   })
 })

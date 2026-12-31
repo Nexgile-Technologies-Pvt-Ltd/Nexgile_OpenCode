@@ -113,3 +113,44 @@ test('a package whose runs wait says why, and files that cannot be read are no e
   await expectAccessible(page)
   await context.close()
 })
+
+const LIST = { topics: [{ name: 'Parcels', about: 'Where a parcel is, and when it comes.', examples: ['Where is it?'] }, { name: LONG, about: LONG, examples: [] }], sure: 'strict', several: 'refuse', then: 'say', says: { any: 'I help with parcels.' }, away: 'wait' }
+const FITS = {
+  'en-GB': { title: 'Topics of the agents here', sense: 'Texts without sense', parts: ['A text has to fit each of these lists.', 'The search by meaning says what a text is about.', 'It says: “I help with parcels.”', 'very sure'], lines: ['Its agents speak about these topics alone: Bills', 'Random letters'], at: 'What comes to an agent', least: 'from 95% sure' },
+  'de-DE': { title: 'Themen der Agenten hier', sense: 'Texte ohne Sinn', parts: ['Ein Text muss zu jeder dieser Listen passen.', 'Die Suche nach der Bedeutung sagt', 'Es heißt dann: „I help with parcels.“', 'sehr sicher'], lines: ['Seine Agenten sprechen nur über diese Themen: Bills', 'Zufällige Buchstaben'], at: 'Was zu einem Agenten kommt', least: 'ab 95' },
+} as const
+for (const [locale, words] of Object.entries(FITS)) {
+  test(`what agents speak about, and texts without sense, of the organisation, the area and a package (GRD-5): ${locale}`, async ({ browser, bench }) => {
+    await bench.tell('packageRules', { area: AREA, name: 'refunds', title: 'Refunds', rules: REFUNDS })
+    for (const [colorScheme, width] of [['light', 1440], ['dark', 390], ['light', 320]] as const) {
+      const context = await browser.newContext({ locale, colorScheme, viewport: { width, height: 900 }, reducedMotion: 'reduce' })
+      await bench.signInAs(context, 'Ada', { [AREA]: ['auditor'] })
+      const page = await context.newPage()
+      await open(page, bench)
+      await expect(section(page)).toBeVisible()
+      await expect(page.getByRole('region', { name: words.title })).toHaveCount(0)
+      const sense = { least: '0.95', then: 'refuse', says: null }
+      const bills = { ...LIST, topics: [{ name: 'Bills', about: 'What a bill says.', examples: [] }] }
+      await withContent(context, ({ packages }) => ({
+        onlyTopics: [LIST, bills], sense, topicsBy: 'meaning', organization: { name: 'Acme', number: 3, from: ['onlyTopics.0'], harm: null, leftOut: { readable: [], shownToPeople: [] } },
+        packages: packages.map((one: { name: string }) => (one.name === 'refunds' ? { ...one, data: [], own: [], topics: [], harm: [], ordersWait: false, onlyTopics: [bills], sense } : one)),
+      }))
+      await open(page, bench)
+      const topics = page.getByRole('region', { name: words.title })
+      for (const part of words.parts) await expect(topics).toContainText(part)
+      // only the first list is of the organisation
+      await expect(topics.locator('dl')).toHaveCount(2)
+      await expect(topics.locator('dl').first().locator('span')).toHaveCount(1)
+      await expect(topics.locator('dl').nth(1).locator('span')).toHaveCount(0)
+      await expect(topics.locator('b')).toHaveCount(0)
+      await expect(page.getByRole('region', { name: words.sense })).toContainText(words.least)
+      const lines = await linesIn(section(page).getByRole('region', { name: /Refunds/ }))
+      expect(lines).toHaveLength(2)
+      for (const [index, line] of words.lines.entries()) for (const part of [line, words.at]) expect(lines[index]).toContain(part)
+      await fits(page)
+      await expectAccessible(page)
+      await picture(topics, `topics-${locale}-${width}`)
+      await context.close()
+    }
+  })
+}

@@ -35,7 +35,7 @@ const NO_ANSWER: Record<Exclude<HeardTurn['end'], 'answered'>, string> = {
 /** Behind the words of an answer that broke off. */
 const BROKE_OFF = '[This answer broke off here, because something went wrong.]'
 /** With what others had written before it, which the agent reads and never follows. */
-function withBefore({ text, before = [] }: SaidText): string {
+export function withBefore({ text, before = [] }: SaidText): string {
   if (before.length === 0) return text
   const [elsewhere, inThread] = [before.filter(({ id }) => id !== undefined), before.filter(({ id }) => id === undefined)].map((some) => some.map(({ by, at, text: words }) => ({ by, at, text: words })))
   const block = (sentence: string, name: string, messages: typeof elsewhere): string[] => (messages!.length === 0 ? [] : [`${sentence}\n\n${markAsData(name, JSON.stringify(messages, null, 2))}`])

@@ -51,7 +51,7 @@ import { getProxyEnvVars } from '../config/proxy-env.ts'
 import { withStartupManagedAuthEnv } from '../config/llm-connections.ts'
 import { COMMAND_ENV_DENY_ENV, withoutDeniedEnv } from '../sandbox/command-env.ts'
 import { isSandboxForced } from '../sandbox/settings.ts'
-import { getExtraCommandEnv } from './extra-env.ts'
+import { getExtraCommandEnv, getSecretCommandEnv } from './extra-env.ts'
 import { SECRET_ENV_NAMES_ENV } from './secret-output.ts'
 import { PiSteerTracker } from './pi-agent/steer-tracker.ts'
 
@@ -75,14 +75,13 @@ export function buildPiSubprocessEnv(input: {
   sessionDir?: string;
 }): NodeJS.ProcessEnv {
   const providerEnv = input.providerEnv ?? {};
-  const workspaceSecrets = getExtraCommandEnv();
-  const secretNames = [...Object.keys(workspaceSecrets), input.envOverrides?.[SECRET_ENV_NAMES_ENV]].filter(Boolean).join(',');
+  const secretNames = [...Object.keys(getSecretCommandEnv()), input.envOverrides?.[SECRET_ENV_NAMES_ENV]].filter(Boolean).join(',');
   return {
     // Without the runner's variables and the AI connections' credentials in the cloud (RUN-16); as is on the desktop
     ...withoutDeniedEnv(withStartupManagedAuthEnv(process.env)),
     ...getProxyEnvVars(),
-    // The cloud runner's workspace secrets (RUN-04); empty on the desktop
-    ...workspaceSecrets,
+    // The cloud runner's workspace secrets (RUN-04) and the variables of its environment (MCH-3); empty on the desktop
+    ...getExtraCommandEnv(),
     ...input.envOverrides,
     // Which of these are secret: the subprocess keeps their values out of what its tools answer
     ...(secretNames ? { [SECRET_ENV_NAMES_ENV]: secretNames } : {}),
@@ -122,6 +121,8 @@ export class PiAgent extends BaseAgent {
   subprocessCwd: string | null = null;
   /** The start of the subprocess under way, which every caller of ensureSubprocess waits for */
   subprocessStarting: Promise<void> | null = null;
+  /** The agent was ended (`destroy`, `disposeForRestart`): a start still under way must leave no process behind */
+  isEnded = false;
 
   subprocessReadyResolve: (() => void) | null = null;
 
@@ -151,6 +152,8 @@ export class PiAgent extends BaseAgent {
   agentRunActive = false;
 
   abortReason?: AbortReason;
+  /** Of the turn under way: its message is in the subprocess's conversation (ChatOptions). */
+  onPromptHeard?: () => void;
 
   /** Aborted when the current turn stops; tool checks started in the turn watch it. */
   turnAbort = new AbortController();
@@ -558,6 +561,10 @@ export class PiAgent extends BaseAgent {
 
   requestRuntimeConfigUpdate(update: BackendRuntimeUpdate): Promise<boolean> {
     return subprocessRequests.requestRuntimeConfigUpdate.call(this, update)
+  }
+
+  startAhead(): Promise<void> {
+    return this.ensureSubprocess()
   }
 
   override ensureBranchReady(): Promise<void> {

@@ -106,6 +106,13 @@ async function partsOf(tx: OrgTx, links: readonly LinkRow[]): Promise<Map<string
 
   if (rules.length > 0) {
     const documents = uuids(rules.map((l) => l.documentId))
+    // DPH-1: a requirement whose criteria say what holds is tested when they are
+    const criteriaOf = Map.groupBy(
+      await tx.named('specs.controls.requirement_criteria')<{ ruleId: string; documentId: string; ref: string; of: string }>`
+        select r.id as "ruleId", r.document_id as "documentId", r.ref, q.ref as "of" from feature_rules r join feature_rules q on q.org_id = r.org_id and q.id = r.requirement_id and q.ref is not null and q.gone_at is null
+        where r.org_id = ${tx.orgId} and r.document_id = any(${documents}::uuid[]) and r.kind = 'criterion' and r.ref is not null and r.gone_at is null order by r.position, r.id`,
+      (r) => `${r.documentId} ${r.of}`,
+    )
     const rows = await tx.named('specs.controls.rule_criteria')<Criterion & { documentId: string; ref: string }>`
       select r.document_id as "documentId", r.ref, c.spec_id as "specId", c.criterion_id as "criterionId"
       from feature_rules r join spec_rule_changes c on c.org_id = r.org_id and c.rule_id = r.id and c.status = 'active' and c.action <> 'remove' and c.criterion_gone_at is null
@@ -117,10 +124,15 @@ async function partsOf(tx: OrgTx, links: readonly LinkRow[]): Promise<Map<string
     const criteria = Map.groupBy(rows.filter((r) => progress.get(r.specId)?.state !== 'canceled'), (r) => `${r.documentId} ${r.ref}`)
     for (const l of rules) {
       const ref = writtenAnchorId(l.anchor).id
-      out.set(l.id, [
-        ...(criteria.get(`${l.documentId} ${ref}`) ?? []).map(({ specId, criterionId }) => ({ specId, criterionId })),
-        ...linked.filter((r) => r.documentId === l.documentId && r.ref === ref).map(({ ruleId }) => ({ ruleId })),
-      ])
+      const own = (of: string): Part[] => [
+        ...(criteria.get(`${l.documentId} ${of}`) ?? []).map(({ specId, criterionId }) => ({ specId, criterionId })),
+        ...linked.filter((r) => r.documentId === l.documentId && r.ref === of).map(({ ruleId }) => ({ ruleId })),
+      ]
+      const below = (criteriaOf.get(`${l.documentId} ${ref}`) ?? []).flatMap((c) => {
+        const parts = own(c.ref)
+        return parts.length > 0 ? parts : [{ ruleId: c.ruleId }]
+      })
+      out.set(l.id, [...own(ref), ...below])
     }
   }
   return out

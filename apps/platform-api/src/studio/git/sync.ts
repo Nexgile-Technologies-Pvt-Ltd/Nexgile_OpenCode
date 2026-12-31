@@ -2,38 +2,17 @@
  * Brings a project and its folder in step (STU-11): takes the project for itself, does rounds (`round.ts`) until everything that was asked
  * for is done, and keeps why it cannot go on. What passes by itself (a host that does not answer or limits calls) is tried again later, by
  * a job of its own.
+ *
+ * Of a branch that somebody deleted here together with the one in the repository, the job takes that one away (BLD-8).
  */
-import type { Db } from '@nexgile/db'
-import type { Logger } from '../../observability/logger.ts'
-import { GitHostBranchMovedError, type GitHostClient } from '../../specs/repo-sync/git-host.ts'
-import { ownerAndName } from '../../specs/repo-sync/store.ts'
-import type { StudioEnv } from '../projects/service.ts'
+import { GitHostBranchMovedError } from '../../specs/repo-sync/git-host.ts'
 import { findProject } from '../projects/store.ts'
-import type { PackagePlaces } from '../reading/places.ts'
-import { dropLease, findLink, finishRound, queueSync, takeLease, type LinkRow, type Problem } from './links.ts'
+import { hostOf, type StudioGitEnv } from './env.ts'
+import { askWaiting, dropLease, findLink, finishRound, putStart, queueSync, takeLease, type LinkRow, type Problem } from './links.ts'
+import { asksForBranches, queueBranches } from './outside.ts'
 import { OutOfStep, PASSING, problemOfHost, type ProblemFacts } from './problems.ts'
 import { HandOver, LeaseLost, Round } from './round.ts'
 import type { InOrg } from './versions.ts'
-
-export interface HostRepository {
-  installationId: string
-  gitRepositoryId: string
-  provider: string
-}
-
-export interface StudioGitEnv extends StudioEnv {
-  db: Db
-  places: PackagePlaces
-  host: (orgId: string, repo: HostRepository) => GitHostClient
-  /** The flag `studio.enabled` for an organisation. */
-  enabled: (orgId: string) => boolean
-  publicUrl: string
-  logger: Pick<Logger, 'info' | 'warn'>
-  /** How long one job works on a project, in ms: with a hundred versions to write, others get their turn in between. */
-  workMs?: number
-  /** Waits so many ms before the next round of a branch to which others push. */
-  rest?: (ms: number) => Promise<void>
-}
 
 const WORK_MS = 4 * 60_000
 /** Rounds in a row that somebody's push made useless. */
@@ -58,7 +37,7 @@ export async function syncProject(env: StudioGitEnv, orgId: string, projectId: s
     let facts: ProblemFacts | null
     try {
       // whoever brings a deleted project back asks again
-      facts = (await isLive(inOrg, projectId)) ? await round(env, inOrg, orgId, link, leaseId, until) : null
+      facts = (await isLive(inOrg, projectId)) ? await round(env, inOrg, orgId, link, leaseId, until) : link.start === 'delete' ? await takeAway(env, inOrg, orgId, link) : null
     } catch (err) {
       if (err instanceof LeaseLost) return
       if (err instanceof GitHostBranchMovedError && ++moved < MOVED_MAX) {
@@ -96,12 +75,37 @@ export async function syncProject(env: StudioGitEnv, orgId: string, projectId: s
       })
       return
     }
-    link = await inOrg(async (tx) => ((await finishRound(tx, projectId, leaseId, now(), asked, problem)) ? findLink(tx, projectId) : null))
+    const done = link
+    link = await inOrg(async (tx) => {
+      const more = await finishRound(tx, projectId, leaseId, now(), asked, problem)
+      // branches wait for the commits of the one that they were made from, also when it cannot go on
+      if (!more) await askWaiting(env.queue, tx, projectId)
+      if (!more && !problem && env.hasBranches(orgId) && asksForBranches(done, now())) await queueBranches(env.queue, tx, projectId, leaseId)
+      return more ? findLink(tx, projectId) : null
+    })
   }
 }
 
 const isLive = async (inOrg: InOrg, projectId: string): Promise<boolean> => (await inOrg((tx) => findProject(tx, projectId)))?.deletedAt === null
 const newestOf = async (inOrg: InOrg, projectId: string): Promise<number> => (await inOrg((tx) => findProject(tx, projectId)))?.version ?? 1
+
+/** The branch goes over there too, while it is where it was when somebody deleted it here. */
+async function takeAway(env: StudioGitEnv, inOrg: InOrg, orgId: string, link: LinkRow): Promise<ProblemFacts | null> {
+  if (link.removed) return { code: 'repository_gone' }
+  const { host, ref } = hostOf(env, orgId, link)
+  let facts: ProblemFacts = { code: 'branch_gone' }
+  if (link.place.commit !== null) {
+    try {
+      if ((await host.deleteBranch(ref, link.branch, link.place.commit)) === 'moved') facts = { code: 'refused', said: 'Somebody changed the branch there since.' }
+    } catch (err) {
+      const why = problemOfHost(err, true)
+      if (!why || PASSING.has(why.code)) throw err
+      facts = why
+    }
+  }
+  await inOrg((tx) => putStart(tx, link.projectId, null))
+  return facts
+}
 
 /** Null when the two are in step. */
 async function round(env: StudioGitEnv, inOrg: InOrg, orgId: string, link: LinkRow, leaseId: string, until: number): Promise<ProblemFacts | null> {
@@ -113,8 +117,7 @@ async function round(env: StudioGitEnv, inOrg: InOrg, orgId: string, link: LinkR
   try {
     await new Round({
       env, inOrg, link, leaseId, until,
-      host: env.host(orgId, { installationId: link.installationId, gitRepositoryId: link.repositoryId, provider: link.provider }),
-      ref: { orgId, repositoryId: link.repositoryId, ...ownerAndName(link.fullName) },
+      ...hostOf(env, orgId, link),
       title: about.title,
       address: new URL(`/o/${encodeURIComponent(about.slug)}/studio/projects/${link.projectId}`, env.publicUrl).href,
     }).run()

@@ -34,13 +34,13 @@ export type Part<Form extends CheckedPlace['form'] = CheckedPlace['form']> = Omi
 }
 
 const speaksOfPerson = (written: unknown): boolean => /\brun\.person\b/.test(JSON.stringify(written) ?? '')
-/** Also a helper of it, and theirs: with one of its rules, or with what fills one of its templates. */
+/** Also a helper of it, and theirs: with one of its rules, or with what fills one of its templates or a file for a program. */
 function agentNamesPerson(pkg: AgentPackage, id: string | null | undefined, seen = new Set<string>()): boolean {
   const agent = id === null || id === undefined || seen.has(id) || !Object.hasOwn(pkg.agents, id) ? null : pkg.agents[id]!
   if (!agent) return false
   seen.add(id!)
   const rules = agent.tools.flatMap((tool) => (tool.startsWith('rule:') ? [pkg.rules[tool.slice('rule:'.length)]] : []))
-  return speaksOfPerson([rules, agent.write_files?.templates ?? []]) || (agent.team?.helpers ?? []).some((helper) => helper.package === undefined && agentNamesPerson(pkg, helper.agent, seen))
+  return speaksOfPerson([rules, agent.write_files?.templates ?? [], agent.write_files?.data ?? []]) || (agent.team?.helpers ?? []).some((helper) => helper.package === undefined && agentNamesPerson(pkg, helper.agent, seen))
 }
 
 export class CheckedWorkflow {

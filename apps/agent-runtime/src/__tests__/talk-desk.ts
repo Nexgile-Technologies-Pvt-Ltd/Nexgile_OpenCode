@@ -108,6 +108,10 @@ function writingSays(said: string, answers: readonly string[]): Says | null {
 export const TALKS_OUTSIDE = 'talk-outside'
 TALK_AREAS.push(TALKS_OUTSIDE)
 
+/** Where judges look at whole conversations, at single answers and at calls of tools (EVA-3): one that begins without them, one for what they found, one with two weeks of scores, one with a thousand of everything, one with alerts, and two for the languages. */
+export const JUDGED_AREAS = ['talk-unjudged', 'talk-judged', 'talk-scores', 'talk-thousand', 'talk-alerted', 'talk-english', 'talk-german']
+TALK_AREAS.push(...JUDGED_AREAS)
+
 /** What it says after its program, and what it does with the sum. */
 function countingSays(said: string, answers: readonly string[]): Says | null {
   const [, rows] = /spend of (\d+) suppliers/.exec(said) ?? []
@@ -172,7 +176,7 @@ export class TalkDesk {
   /** What stands in the settings about the models of such an area. */
   models(area = ''): string {
     const model = (name: string): string => `{ connection: help-desk, model: ${name}, prices: { input: '3.00', output: '15.00' } }`
-    return `{ main: ${model('made-up')}, reserve: ${model('made-up-too')}${area === DRAW_AREA ? `, ${DRAWS}` : ''} }`
+    return `{ main: ${model('made-up')}, reserve: ${model('made-up-too')}${area === DRAW_AREA ? `, ${DRAWS}` : ''}${JUDGED_AREAS.includes(area) ? ", judge: { connection: judges, model: made-up-judge, prices: { input: '1.00', output: '2.00' } }" : ''} }`
   }
 
   get connection(): string {

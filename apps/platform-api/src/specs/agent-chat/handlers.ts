@@ -9,7 +9,7 @@
  * minute and 5 open at once per person on an instance.
  *
  * Route rules (step 11): start 30 an hour, send 20 a minute (`Idempotency-Key`, PLT-13, plus the daily turns of
- * step 7), cancel and delete 60 a minute, apply 60 an hour, per person; reads 600 a minute (specs' READS). Start and
+ * step 7), cancel and delete 60 a minute, apply 300 an hour, per person; reads 600 a minute (specs' READS). Start and
  * send are behind the kill switch `specs.agent_chat` (OPS-16's `gates.routes`, and the service checks it again).
  * Audit rows are the module's own (`specs.agent_chat.*`, written with the change).
  *
@@ -49,7 +49,8 @@ import { AgentChatStreams, CHAT_EVENT_ID } from './events.ts'
 import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, takeBackProposal, type AgentChatEnv, type ChatActor } from './service.ts'
 import { chatShares, itemShare, itemShares, shareChat, shareTarget, unshareChat } from './shares.ts'
 import { exportChat, markChatRead, updateChat } from './history.ts'
-import { modelsToChoose } from './models.ts'
+import { chatWordsOn, modelsToChoose, pricedWords } from './models.ts'
+import { keepTakenPictures } from '../taken/keep.ts'
 import { changeWaiting } from './in-line.ts'
 import { removeQueued } from './queue.ts'
 import { answerForGuest, helperForGuest } from './guest-limit.ts'
@@ -58,13 +59,16 @@ import { stepsPage } from './steps.ts'
 import { correctSummary, goOnInNewChat, readMemory } from './summary.ts'
 import { chatJson, listChats, messageJson, ownChat, readMessages, type AgentChatMessageRow } from './store.ts'
 import { askBeforeShowing, askEnv } from '../restricted/ways-out.ts'
+import { severalEnvOf, type SeveralEnv } from '../several-answers/env.ts'
+import { askSeveral } from '../several-answers/start.ts'
 
 /** Step 11's route rules. */
 export const AGENT_CHAT_STARTS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
 export const AGENT_CHAT_SENDS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
 export const AGENT_CHAT_STREAMS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 export const AGENT_CHAT_CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
-export const AGENT_CHAT_APPLIES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 3600 }
+/** One long run leaves more than a hundred pages, and those with a flag are taken over one by one (BIG-3). */
+export const AGENT_CHAT_APPLIES: RateLimitRule[] = [{ key: 'user', limit: 120, windowSeconds: 60 }, { key: 'user', limit: 300, windowSeconds: 3600 }]
 /** EDT-1: decisions on a chat's changes across documents. */
 export const AGENT_CHAT_DECIDES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 /** AGT-5: "read" marks (each chat opened, each answer that ends while it is shown) and Markdown downloads. */
@@ -100,6 +104,7 @@ const chatActor = (actor: ReturnType<typeof actorOf>): ChatActor => ({ userId: a
 export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CHAT_ROUTES & Pick<typeof MODEL_WORDS_ROUTES, 'specs.modelWords.get'>> {
   // main.ts configures the process's environment (with the runner side); an app built without it uses its own deps
   let own: AgentChatEnv | null = null
+  let severalEnv: SeveralEnv | null = null
   const envOf = (): AgentChatEnv => configuredAgentChatEnv() ?? (own ??= agentChatEnvOf(deps))
   const streams = new AgentChatStreams({ db: deps.db, logger: deps.logger, connections: deps.metrics.specsAgentChatSseConnections })
   let changesEnv: ChatChangesEnv | null = null
@@ -125,13 +130,15 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       },
     },
 
-    // CWK-7: what Recommended, Strong and Quick stand for, for the choice at an item, a run, an automation and a skill
+    // CWK-7: what Recommended, Strong and Quick stand for, for the choice at an item, a run, an automation and a skill; TIM-2: and what each costs
     'specs.modelWords.get': {
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
       rateLimit: READS,
       audit: null,
-      async handle(ctx) {
-        return wordsNow(orgScope(ctx).tx)
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        const isOn = query.for !== undefined && chatWordsOn(envOf().flagEnabled, { orgId: params.orgId, userId: actorOf(ctx).userId })
+        return isOn ? pricedWords(tx, params.projectId, query.for!, envOf().hostedModel ?? null) : wordsNow(tx)
       },
     },
 
@@ -186,11 +193,11 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       rateLimit: AGENT_CHAT_SENDS,
       audit: { none: CHAT_AUDIT },
       async handle(ctx, { params, body }) {
-        const sent = await sendMessage(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text ?? '', {
-          context: body.context,
-          references: body.references,
+        if (body.answers) await keepTakenPictures(deps, params.orgId, actorOf(ctx), params.chatId, body.answers, ctx.log)
+        const about = { context: body.context, references: body.references, attachmentIds: body.attachmentIds }
+        const sent = body.several ? await askSeveral((severalEnv ??= severalEnvOf(deps)), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text ?? '', about, body.several.models) : await sendMessage(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text ?? '', {
+          ...about,
           ...(body.answers ? { answers: body.answers } : {}),
-          attachmentIds: body.attachmentIds,
           skillId: body.skillId,
           delivery: body.delivery,
           planOnly: body.planOnly,
@@ -267,7 +274,8 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       async handle(ctx, { params, body }) {
         const userId = actorOf(ctx).userId
         const modelsOn = envOf().flagEnabled('specs.agent_chat_models', { orgId: params.orgId, userId })
-        const chat = await updateChat({ db: deps.db, now: () => envOf().now(), modelsOn }, params.orgId, userId, params.chatId, body)
+        const wordsOn = chatWordsOn(envOf().flagEnabled, { orgId: params.orgId, userId })
+        const chat = await updateChat({ db: deps.db, now: () => envOf().now(), modelsOn, wordsOn }, params.orgId, userId, params.chatId, body)
         traceProject(ctx, chat.projectId)
         return { chat: chatJson(chat) }
       },
@@ -346,6 +354,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           acceptRestricted: body.acceptRestricted,
           leaveOutRestricted: body.leaveOutRestricted,
           ...(body.change ? { change: body.change } : {}),
+          ...(body.text !== undefined ? { text: body.text } : {}),
           actor: chatActor(actorOf(ctx)),
           workItems: workItemsContext(deps, ctx),
           specs: specsContext(deps, ctx),

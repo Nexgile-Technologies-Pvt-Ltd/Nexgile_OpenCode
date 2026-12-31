@@ -2,16 +2,13 @@
  * How the work of a run went, read from its record (EVA-1): every call of a tool with its values and what came of it, how long an answer took without the time in which a person was
  * waited for, and what the models cost. The judges look at it, and what they point at is a line of this record.
  */
-import { isSearchRead, type SeenCall, type SeenFact, type SeenMessage, type SeenTool } from '@nexgile/agent-spec/judges'
-import { type AgentPackage, nameOfHelper } from '@nexgile/agent-spec/schema'
+import { isSearchRead, type PartsOfPackage, type SeenCall, type SeenMessage } from '@nexgile/agent-spec/judges'
 import { withoutSigns } from '../agent-step/index.ts'
 import { type Json, type KeptEvent, REFUSALS, type RunEvent } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
 import type { SeenRun } from './evidence.ts'
 import type { LineOfRecord, SaidInTalk } from './types.ts'
 
-/** What says how a tool is called and what it does. */
-export type PartsOfPackage = Pick<AgentPackage, 'agents' | 'reads' | 'actions' | 'rules'>
 /** Where each event stands in the record of its run, and when it was written. */
 export type Lines = ReadonlyMap<RunEvent, Pick<KeptEvent, 'number' | 'at'>>
 
@@ -146,6 +143,24 @@ export function tookOf({ events, lines }: Pick<SeenRun, 'events' | 'lines'>, ste
   return Math.max(0, to - from - waited)
 }
 
+const ENDS: ReadonlySet<string> = new Set(['action.done', 'action.refused', 'action.failed', 'action.unknown'])
+/**
+ * How long the system took for one call, in milliseconds: each try from the last thing before it, so the wait for a person is not in it, and nothing of what somebody found out later about a call
+ * that nobody knew the end of. The numbers of a day are counted in the same way (`takeCalls`). Undefined: the record does not say it.
+ */
+export function tookOfCall({ events, lines }: Pick<SeenRun, 'events' | 'lines'>, requestKey: string): number | undefined {
+  let [took, last] = [0, NaN]
+  for (const event of events) {
+    if (!('requestKey' in event) || event.requestKey !== requestKey) continue
+    const at = Date.parse(lines?.get(event)?.at ?? '')
+    if (Number.isNaN(at)) return undefined
+    if (ENDS.has(event.type) && !Number.isNaN(last)) took += Math.max(0, at - last)
+    if (event.type === 'action.unknown') return took
+    last = at
+  }
+  return Number.isNaN(last) ? undefined : took
+}
+
 /** What the models of the agents cost in these runs, in US dollars. Undefined: one of them has no price, so nobody knows it. */
 export function costOf(runs: ReadonlyArray<Pick<SeenRun, 'events'>>): string | undefined {
   const called = runs.flatMap(({ events }) => events.flatMap((event) => (event.type === 'model.called' ? [event] : [])))
@@ -172,38 +187,3 @@ export const seenTalk = (said: readonly SaidInTalk[], lineOf: (run: string) => L
     const came = files.length === 0 ? '' : `${text.trim() === '' ? '' : '\n'}(${by === 'person' ? 'With' : 'It wrote'} the ${files.length === 1 ? 'file' : 'files'} ${files.map((name) => `"${name}"`).join(', ')}.)`
     return { by, text: text.trim() === '' && files.length === 0 && problem ? `(There was no answer: ${problem.message})` : `${withoutSigns(text)}${came}`, ...(did.length > 0 && { did }), ...(runId !== undefined && lineOf(runId)) }
   })
-
-/** The tools that these agents have, each once, with what the package says about them. */
-export function toolsOf(pkg: PartsOfPackage, agents: Iterable<string>): SeenTool[] {
-  const found = new Map<string, SeenTool>()
-  const add = (tool: SeenTool): void => void (found.has(tool.name) || found.set(tool.name, tool))
-  const about = (one: { title?: string; description?: string | undefined } | undefined) => ({ ...(one?.title !== undefined && { title: one.title }), ...(one?.description !== undefined && { about: one.description }) })
-  for (const id of new Set(agents)) {
-    const agent = own(pkg.agents, id)
-    if (!agent) continue
-    for (const tool of [...agent.tools, ...(agent.team?.tools ?? [])]) {
-      const [kind, name] = [tool.slice(0, tool.indexOf(':')), tool.slice(tool.indexOf(':') + 1)]
-      const read = kind === 'read' ? own(pkg.reads, name) : undefined
-      add({ name, kind: read && isSearchRead(read) ? 'search' : kind === 'read' || kind === 'action' || kind === 'rule' ? kind : 'other', ...about(read ?? (kind === 'action' ? own(pkg.actions, name) : kind === 'rule' ? own(pkg.rules, name) : undefined)) })
-    }
-    for (const helper of agent.team?.helpers ?? []) {
-      const name = nameOfHelper(helper)
-      const file = helper.package === undefined ? own(pkg.agents, name) : undefined
-      add({ name, kind: 'other', ...(file && { title: file.title, about: file.role }) })
-    }
-    if (agent.memory) add({ name: 'memory', title: 'Its memory', kind: 'other' })
-    if (agent.calculate) add({ name: 'calculate', title: 'Calculate with a program', kind: 'other' })
-  }
-  return [...found.values()]
-}
-
-/** What is known of a case: the fields with which it began, and what each call has given. The numbers are those of the calls. */
-export function factsOf(input: Json, calls: readonly SeenCall[]): SeenFact[] {
-  const text = (value: Json): string => (typeof value === 'string' ? value : JSON.stringify(value))
-  const isEmpty = (value: Json): boolean => value === null || value === ''
-  const given = input !== null && typeof input === 'object' && !Array.isArray(input) ? Object.entries(input) : isEmpty(input) ? [] : [['the case', input] as const]
-  return [
-    ...given.flatMap(([name, value]) => (isEmpty(value as Json) ? [] : [{ name, text: text(value as Json) }])),
-    ...calls.flatMap(({ tool, title, output, state }, index) => (state === 'done' && !isEmpty(output) ? [{ name: `What call ${index + 1} gave (${title ?? tool})`, text: text(output) }] : [])),
-  ]
-}

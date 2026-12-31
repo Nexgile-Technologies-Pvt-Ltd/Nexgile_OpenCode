@@ -9,7 +9,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalSt
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Lock } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { roleAllows, type StudioProgress } from '@nexgile/platform-client'
+import { memberAllows, type StudioProgress } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -45,6 +45,7 @@ const OriginNote = lazy(() => import('../store/OriginNote').then(({ OriginNote: 
 const LockBanner = lazy(() => import('../locks/LockBanner'))
 const ProtectedNote = lazy(() => import('../branches/ProtectedNote'))
 const BranchSwitch = lazy(() => import('../branches/BranchSwitch').then(({ BranchSwitch: button }) => ({ default: button })))
+const ReadyNote = lazy(() => import('../skills/ready/ReadyNote').then(({ ReadyNote: note }) => ({ default: note })))
 const TextsNote = lazy(() => import('../texts/TextsNote').then(({ TextsNote: note }) => ({ default: note })))
 
 const LINK = 'inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-label-sm font-medium text-secondary hover:bg-accent-tint hover:text-accent'
@@ -211,7 +212,8 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
 
   const hasAccess = useGap('org', org.orgId) && !org.personal
   const hasFiles = useGap('flw', org.orgId)
-  const hasBranches = useGap('lib', org.orgId)
+  /** The library, with the branches and the ready skills. */
+  const hasLibrary = useGap('lib', org.orgId)
   const { value: far, again: lookHowFar } = useProgress(client, org.orgId, { project: projectId, version: open?.version, place: view })
   const progress = far?.projects[0] ?? null
   const { isLive, load } = VIEWS[view]
@@ -239,7 +241,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   const mayEdit = may('studio.package.edit') && !isProtected
   const isDeleted = reasonOf(error) === 'project_deleted'
   const actions: ProjectAction[] = [
-    ...(may('studio.package.edit') ? ['describe'] as const : []), ...(mayEdit ? ['texts'] as const : []), ...(hasAccess ? ['members'] as const : []), ...(roleAllows(org.role, 'studio.project.create') ? ['copy'] as const : []),
+    ...(may('studio.package.edit') ? ['describe'] as const : []), ...(mayEdit ? ['texts'] as const : []), ...(hasAccess ? ['members'] as const : []), ...(memberAllows(org, 'studio.project.create') ? ['copy'] as const : []),
     ...(hasFiles ? ['saveAsFile'] as const : []), ...(hasFiles && mayEdit ? ['takeIn'] as const : []), ...(may('studio.project.create') ? ['putIn', 'delete'] as const : []),
   ]
   const asFile: AsFile | undefined = hasFiles ? { save: () => setAsked('saveAsFile'), takeIn: mayEdit ? () => setAsked('takeIn') : null } : undefined
@@ -253,7 +255,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
     // From 50rem on the page is as high as the window and its parts scroll. In a low window, or a large one at 200 %, the
     // header with its views would leave no line for them: then the page keeps this height and scrolls as a whole
     <div className="flex min-h-full min-w-0 flex-col font-sans text-foreground min-[50rem]:h-full min-[50rem]:min-h-[36rem]" data-studio-project={projectId} data-ready={open && !isDeleted ? '' : undefined}>
-      {isDeleted && <div className="p-4 sm:p-6"><DeletedProject error={error} orgSlug={org.slug} onBringBack={roleAllows(org.role, deletedBranch(error) ? 'studio.package.edit' : 'studio.project.create') ? bringBack : null} /></div>}
+      {isDeleted && <div className="p-4 sm:p-6"><DeletedProject error={error} orgSlug={org.slug} onBringBack={memberAllows(org, deletedBranch(error) ? 'studio.package.edit' : 'studio.project.create') ? bringBack : null} /></div>}
       {problem && !isDeleted && !problem.silent && (
         <div className="flex flex-col items-start gap-2 p-4 sm:p-6" data-studio-problem={problem.key}>
           {!open && <NoProject />}
@@ -267,9 +269,9 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
       {!open && error === null && <LoadingRows label={t('studio.project.loading')} className="p-4 sm:p-6" />}
       {open && !isDeleted && (
         <OpenProjectView
-          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onlyLooks={!mayEdit && !isProtected && roleAllows(org.role, 'studio.package.edit')} hasMembers={hasAccess} onReload={() => store.read()} onStep={lookHowFar} history={history} progress={progress} asFile={asFile}
+          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onlyLooks={!mayEdit && !isProtected && memberAllows(org, 'studio.package.edit')} hasMembers={hasAccess} onReload={() => store.read()} onStep={lookHowFar} history={history} progress={progress} asFile={asFile}
           menu={<ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} actions={actions} action={asked} onAction={setAsked} project={open.project} version={open.version} files={open.files} onChanged={() => store.readAfter()} />}
-          branch={hasBranches && branch && branch.count > 1 && <Suspense><BranchSwitch client={client} orgId={org.orgId} orgSlug={org.slug} projectId={projectId} view={view} branch={branch} /></Suspense>}
+          branch={hasLibrary && branch && branch.count > 1 && <Suspense><BranchSwitch client={client} orgId={org.orgId} orgSlug={org.slug} projectId={projectId} view={view} branch={branch} /></Suspense>}
           locks={<>{isProtected && <Suspense><ProtectedNote name={branch.name} orgSlug={org.slug} projectId={projectId} isOnGit={view === 'git'} /></Suspense>}{hasAccess && open.project.locks && open.project.locks.length > 0 && (
             <Suspense>
               <LockBanner
@@ -282,6 +284,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
             <Suspense>
               <OriginNote client={client} project={open.project} version={open.version} onTaken={() => store.readAfter()} />
               <TextsNote client={client} project={open.project} version={open.version} files={open.files} onTaken={() => store.readAfter()} />
+              {hasLibrary && <ReadyNote client={client} projectId={open.project.id} version={open.version} />}
             </Suspense>
           )}
         />

@@ -21,6 +21,8 @@ import { collator, lowerCase } from '../../format'
 
 export const FEATURE_VIEWS = ['tree', 'az', 'recent'] as const
 export type FeatureView = (typeof FEATURE_VIEWS)[number]
+/** EAS-1: with `open` the tree has what is open first; it is the tree in another order, in which nothing is moved. */
+export type RowsView = FeatureView | 'open'
 
 interface RowBase {
   key: string
@@ -87,23 +89,27 @@ export function closedAtFirst(nodes: readonly FeatureTreeNode[], keep: string | 
 }
 
 export interface RowOptions {
-  view: FeatureView
+  view: RowsView
   filter: string
+  /** EAS-1: the features that the title and the other filters ask for; without it the title alone says it. */
+  hits?: ReadonlySet<string> | null
+  /** EAS-1: the order of the features of one parent in the view `open`. */
+  order?: ((a: FeatureTreeNode, b: FeatureTreeNode) => number) | null
   /** Keys of the features the person collapsed (under this filter). */
   collapsed: ReadonlySet<string>
   locale: string
 }
 
 /**
- * The features the Tree view shows with this filter: those whose title matches and every feature above one; null
+ * The features the Tree view shows with this filter: those whose title matches (or that are among `hits`) and every feature above one; null
  * without a filter (all of them).
  */
-export function shownInTree(nodes: readonly FeatureTreeNode[], filter: string, locale?: string): ReadonlySet<string> | null {
-  if (filter.trim() === '') return null
+export function shownInTree(nodes: readonly FeatureTreeNode[], filter: string, locale?: string, hits: ReadonlySet<string> | null = null): ReadonlySet<string> | null {
+  if (filter.trim() === '' && hits === null) return null
   const children = childrenOf(nodes)
   const shows = new Set<string>()
   const visit = (n: FeatureTreeNode, depth: number): boolean => {
-    let any = titleMatches(n.title, filter, locale)
+    let any = hits ? hits.has(n.id) : titleMatches(n.title, filter, locale)
     if (depth < 64) for (const c of children.get(n.id) ?? []) if (visit(c, depth + 1)) any = true
     if (any) shows.add(n.id)
     return any
@@ -114,13 +120,15 @@ export function shownInTree(nodes: readonly FeatureTreeNode[], filter: string, l
 
 /** The rows a view shows, in order, with the levels and positions the tree announces. */
 export function visibleRows(nodes: readonly FeatureTreeNode[], opts: RowOptions): TreeRow[] {
-  const matches = (n: FeatureTreeNode) => titleMatches(n.title, opts.filter, opts.locale)
+  const hits = opts.hits ?? null
+  const matches = (n: FeatureTreeNode) => (hits ? hits.has(n.id) : titleMatches(n.title, opts.filter, opts.locale))
   let tops: FeatureTreeNode[]
   let subsOf: (id: string) => FeatureTreeNode[]
-  if (opts.view === 'tree') {
+  if (opts.view === 'tree' || opts.view === 'open') {
     const children = childrenOf(nodes)
+    if (opts.view === 'open' && opts.order) for (const list of children.values()) list.sort(opts.order)
     // with a filter, a feature shows when it or one of its sub-features matches
-    const shows = shownInTree(nodes, opts.filter, opts.locale)
+    const shows = shownInTree(nodes, opts.filter, opts.locale, hits)
     const shown = (n: FeatureTreeNode) => shows === null || shows.has(n.id)
     tops = (children.get(null) ?? []).filter(shown)
     subsOf = (id) => (children.get(id) ?? []).filter(shown)
@@ -295,7 +303,7 @@ export interface KeyInput {
  * or goes to its parent, Enter opens the feature or spec; with Alt, the arrows move the feature (`keyMove`), in the
  * Tree view and for people who may edit only. Null for any other key.
  */
-export function treeKey(rows: readonly TreeRow[], focusKey: string, input: KeyInput, opts: { view: FeatureView; mayMove: boolean; nodes: readonly FeatureTreeNode[]; shown?: ReadonlySet<string> | null }): TreeKeyResult {
+export function treeKey(rows: readonly TreeRow[], focusKey: string, input: KeyInput, opts: { view: RowsView; mayMove: boolean; nodes: readonly FeatureTreeNode[]; shown?: ReadonlySet<string> | null }): TreeKeyResult {
   const at = rows.findIndex((r) => r.key === focusKey)
   if (at < 0) return rows.length > 0 ? { type: 'focus', key: rows[0]!.key } : null
   const row = rows[at]!

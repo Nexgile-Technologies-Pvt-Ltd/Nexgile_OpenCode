@@ -219,6 +219,8 @@ export async function listTriesToTell(tx: AreaTx, since: Date): Promise<TriesToT
   const rows = all(await sqlOf(tx)<Raw>`
     with those as (
       select s.id, null::int as of, s.changed_at as at from run_series s where s.area_id = ${tx.area} and s.state in ('over', 'asks') and s.why <> 'by_hand' and s.changed_at > ${since}
+        -- a schedule that calls a web address every few minutes says it once, whatever the number of its calls (listCallsWrong)
+        and not starts_with(s.trigger_id, 'call._')
       union all
       select s.id, t.number, t.ended_at from run_series s join run_tries t on t.area_id = s.area_id and t.series_id = s.id
       where s.area_id = ${tx.area} and s.setting ->> 'tellsEach' = 'true' and t.failed_as is not null and t.failed_as <> 'canceled' and t.ended_at > ${since} and (t.number < s.number or s.state = 'waits')

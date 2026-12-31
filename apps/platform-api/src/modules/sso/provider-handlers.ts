@@ -33,7 +33,7 @@
  * `no_verified_domain`). Disabling or removing the provider turns enforcement off with it (`setState`, the row's
  * deletion), so activating a provider again never enforces it by itself.
  */
-import { SSO_PROVIDERS_MAX, SSO_SAML_CERTIFICATE_MIN_DAYS, SSO_SAML_CERTIFICATES_MAX, type ROUTES, type SsoGroupRole, type SsoProvider, type SsoSettings } from '@nexgile/platform-client'
+import { isViewOnly, type ROUTES, SSO_PROVIDERS_MAX, SSO_SAML_CERTIFICATE_MIN_DAYS, SSO_SAML_CERTIFICATES_MAX, type SsoGroupRole, type SsoProvider, type SsoSettings } from '@nexgile/platform-client'
 import { normalizeIssuer } from '@nexgile/server-core/account/oidc'
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { auditActor } from '../../audit/route-hook.ts'
@@ -285,7 +285,7 @@ export function ssoProviderHandlers(deps: AppDeps): {
         await requireSsoFeature(deps.usage.quotas, tx)
         requireRecentAuth(ctx, SSO_RECENT_AUTH_SECONDS)
         // whoever was handed the company sign-in connects it; who comes in through it, and as what, an owner decides
-        if (orgScope(ctx).handover && (body.jitEnabled || (body.defaultRole ?? 'viewer') !== 'viewer' || body.groupRoles?.length)) {
+        if (orgScope(ctx).handover && (body.jitEnabled || !isViewOnly(body.defaultRole ?? 'viewer') || body.groupRoles?.length)) {
           throw new AuthzRefusal('org.sso.manage', 'handover', 'forbidden', { message: 'Who may join through the provider is for an owner to decide.', details: { reason: 'handover' } })
         }
         const userId = userIdOf(ctx)

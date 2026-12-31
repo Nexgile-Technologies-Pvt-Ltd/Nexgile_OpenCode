@@ -906,6 +906,22 @@ At most five findings of each kind are said for one table. The [page of the tabl
 - **The check says:** The row "too-much" never decides anything, because the row "paid" above takes all its cases.
 - **Repair:** Move the row in line 22 of ontology/rules/refund-allowed.yaml further up, or take it out.
 
+### VARIANT_HOLDS_AGAINST_CHANGE
+
+**A warning.** The basis of a decision table was changed in a cell in which a variant has a value of its own. The variant keeps its own value, and that may be right. But nobody has looked since, and the other variants all follow the basis.
+
+`ontology/rules/refund-allowed.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ cells:
+-  paid: { when: { amount: { at_most: "300.00" } }, basis: { when: { amount: { at_most: "4000.00" } } } }
++  paid: { when: { amount: { at_most: "300.00" } }, basis: { when: { amount: { at_most: "5000.00" } } } }
+   too-much: { when: { amount: { more: "300.00" } } }
+```
+
+- **The check says:** The basis has changed "amount" in the row "paid" from "at most 4000.00" to "at most 5000.00", and the variant "Austria" keeps its own value, "at most 300.00".
+- **Repair:** Look whether the own value still holds in line 36 of ontology/rules/refund-allowed.yaml. If it does, write what the basis says now under "basis" of that row; if not, take the cell out of the variant.
+
 <!-- end -->
 
 ## Teams of agents
@@ -1813,6 +1829,37 @@ A judge says how bad a result is that it never gives, or that is good. Nobody wo
 - **The check says:** No result of this judge is "critical": up to 1 is written, and from 1 on an answer is good.
 - **Repair:** Write 0, the only result that is not good, in line 7 of judges/polite.yaml, or take the line out.
 
+### JUDGE_VALUES
+
+The values in the file of a judge are not those that the function "judge" of its program takes. The program would end with a mistake each time, and no answer would ever be judged.
+
+`judges/sums.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: Sums are right
+-code: { language: python, script: sums, values: { tolerence: "0.01" } }
++code: { language: python, script: sums, values: { tolerance: "0.01" } }
+ for: every_test
+```
+
+- **The check says:** The file judges/sums.yaml has the value "tolerence", and the function "judge" does not take it. Did you mean "tolerance"?
+- **Repair:** Write "tolerance" into "values" of judges/sums.yaml.
+
+### JUDGE_REAL_WORK
+
+A judge says that it is for real work of a kind that it cannot judge. It would never have a result there, and whoever chooses it believes that the work is judged.
+
+`judges/polite.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ version: 1
+-real_work: [answer, call]
++real_work: [answer, talk]
+```
+
+- **The check says:** This judge cannot look at one call of a tool.
+- **Repair:** Take "call" out in line 5 of judges/polite.yaml. It can look at "run", "answer" and "talk".
+
 <!-- end -->
 
 ## Tests that compare groups of people
@@ -2076,7 +2123,7 @@ A script is not written as its language wants it. Every run would fail at this s
 
 ### SCRIPT_WITHOUT_RUN
 
-A script has no function "run" that takes the input and gives a result. The step would have nothing to call, or no result for the steps after it.
+A script has no function "run" that takes the input and gives a result, or the program of a judge has no function "judge" that gives a mark. The step would have nothing to call, or no result for the steps after it, and the judge would judge nothing.
 
 `scripts/days-late.py`, where `-` is wrong and `+` is right:
 
@@ -2091,22 +2138,22 @@ A script has no function "run" that takes the input and gives a result. The step
 
 ### SCRIPT_WRONG_RESULT
 
-A result that stands in a script does not fit the output of its step. The step would fail each time that the script takes this way.
+A result that stands in a script does not fit the output of its step, or is no mark of its judge. The step would fail each time that the script takes this way, and an answer would not be judged.
 
-`scripts/days-late.py`, where `-` is wrong and `+` is right:
+`scripts/sums.py`, where `-` is wrong and `+` is right:
 
 ```diff
- claim = Decimal(input["value"]) * days * Decimal("0.005")
--return {"days": days}
-+return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
+     return {"mark": "wrong", "reason": f"{total} is not {summed}", "places": ["total"]}
+-return {"mark": 7, "reason": f"{len(lines)} lines make {summed}"}
++return {"mark": "right", "reason": f"{len(lines)} lines make {summed}"}
 ```
 
-- **The check says:** The field "claim" is missing in this result, and the output of the step "days-late" of workflows/late-delivery.yaml needs it.
-- **Repair:** Add "claim" to the result in line 11 of scripts/days-late.py, or take it out of "required" in the step "days-late" of workflows/late-delivery.yaml.
+- **The check says:** The program gave the mark 7, and this judge says "right" or "wrong".
+- **Repair:** Give "right" or "wrong" as "mark" in line 10 of scripts/sums.py, with "reason" as text.
 
 ### SCRIPT_RESULT_LEFT_OUT
 
-**A warning.** A script gives a field that the output of its step does not name. The field is left out, and no later step ever sees it.
+**A warning.** A script gives a field that the output of its step does not name, or that no judge takes. The field is left out, and nobody ever sees it.
 
 `scripts/days-late.py`, where `-` is wrong and `+` is right:
 
@@ -2121,19 +2168,19 @@ A result that stands in a script does not fit the output of its step. The step w
 
 ### SCRIPT_UNKNOWN_FIELD
 
-A script takes a field from its input that the step does not give it. The field is never there, so the script fails or works with nothing.
+A script takes a field from its input that the step, or the judge, does not give it. The field is never there, so the script fails or works with nothing.
 
-`scripts/days-late.py`, where `-` is wrong and `+` is right:
+`scripts/sums.py`, where `-` is wrong and `+` is right:
 
 ```diff
- def run(input):
--    due = date.fromisoformat(input["due_date"])
-+    due = date.fromisoformat(input["due"])
-     came = date.fromisoformat(input["came"])
+ def judge(seen, tolerance="0.01"):
+-    lines = seen["calls"]["lines"]
++    lines = seen["output"]["lines"]
+     total = Decimal(seen["output"]["total"])
 ```
 
-- **The check says:** The input of the step "days-late" of workflows/late-delivery.yaml has no field "due_date".
-- **Repair:** Add the field to "input" of the step "days-late" of workflows/late-delivery.yaml, or take it out in line 6 of scripts/days-late.py.
+- **The check says:** The judge "sums" does not see "calls": its file does not name it in "sees".
+- **Repair:** Add "calls" to "sees" of judges/sums.yaml, or take it out in line 5 of scripts/sums.py.
 
 ### SCRIPT_NOT_IN_BOX
 
@@ -2166,7 +2213,7 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 
 ### SCRIPT_UNUSED
 
-**A warning.** No step uses a script. A second person has to read every script before a release, and this one for nothing.
+**A warning.** No step uses a script, and no judge. A second person has to read every script before a release, and this one for nothing.
 
 `scripts/old.py`, where `-` is wrong and `+` is right:
 
@@ -2184,8 +2231,8 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 -    return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
 ```
 
-- **The check says:** No step uses the script "old".
-- **Repair:** Take the file scripts/old.py away, or name it in a step of the kind "script".
+- **The check says:** No step uses the script "old", and no judge.
+- **Repair:** Take the file scripts/old.py away, or name it in a step of the kind "script" or in "code" of a judge.
 
 <!-- end -->
 
@@ -2558,6 +2605,41 @@ An agent has a workbench, and works where there is none. A workbench belongs to 
 - **The check says:** The agent "counter" has a workbench, and the step "count" of the kind "plan" lets several workers work side by side, and all of them would work in one folder.
 - **Repair:** Take "workbench" out of agents/counter.yaml, or let the agent work in a step of the kind "agent" or "workbench".
 
+### PUSH_WITHOUT_REPOSITORY
+
+Something would push to a repository, where none lies on a workbench. What a push sends is made on a workbench, and the Runtime takes it from there. Without one, there is nothing to send, and the action would fail in every run.
+
+`workflows/repair-issue.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ image: node
++# only by the gateway of the Runtime: the key of the server never comes onto the workbench
++repositories:
++  - { connection: code, repository: "${input.repository}", branch: "agent/issue-${steps.issue.output.number}" }
++# the workbench is closed while the server tests
++checks: { within: 2h, tries: 3 }
+ network:
+```
+
+- **The check says:** The agent "repairer" has the action "open-pull-request", which pushes over the connection "code", and in the step "repair" it has no workbench with a repository of this connection.
+- **Repair:** Name the repository in "repositories" of the workbench of the step "repair", or take "action:open-pull-request" out of "tools" in agents/repairer.yaml.
+
+### PUSH_WITHOUT_REQUEST
+
+An agent may send more commits to a pull request, and can open none. A push goes only to a branch for which a pull request is open, so that somebody has seen what goes out for the first time. Every push would be refused.
+
+`agents/repairer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ mode: act
+-tools: [action:push-repair, action:answer-review]
++tools: [action:open-pull-request, action:push-repair, action:answer-review]
+ input:
+```
+
+- **The check says:** The agent "repairer" has the action "push-repair", which sends more commits to a pull request, and no action that opens one.
+- **Repair:** Give it an action with "git: open_pull_request" over the connection "code", too. For a server without pull requests, write "new_branch: true" into "call" in ontology/actions/push-repair.yaml.
+
 <!-- end -->
 
 ## Agents that calculate with code
@@ -2779,6 +2861,37 @@ A list cannot become a table: its entries have no fields, a column names a field
 
 - **The check says:** No step and no agent uses the template "week.pptx".
 - **Repair:** Take the file templates/week.pptx away, or name it in a step of the kind "write-file" or in "write_files" of an agent.
+
+### TAKEN_OUT_OF_PAGE
+
+**A warning.** Something in a template of HTML will not be in the file: a script, a frame, a form, or something from outside. It could do something on the computer of whoever opens the file. A script or a picture from outside stays only where the package says so.
+
+`templates/product.html`, where `-` is wrong and `+` is right:
+
+```diff
+ </style>
+-<script>count("{{sku}}")</script>
+ </head>
+```
+
+- **The check says:** In line 22: a script will not be in the file: &lt;script>
+- **Repair:** Take it out of the template. If people need it, write "html: { scripts: true }" where the template is named: then whoever approves this package approves the script.
+
+### PICTURE_WITHOUT_WORDS
+
+**A warning.** A picture in a template of HTML has no words. Whoever has the page read out does not hear that something is there.
+
+`templates/product.html`, where `-` is wrong and `+` is right:
+
+```diff
+   <li><img src="{{side}}" alt="{{name}}, from the side"></li>
+-  <li><img src="{{sole}}"></li>
++  <li><img src="{{sole}}" alt="The sole of {{name}}"></li>
+ </ul>
+```
+
+- **The check says:** In line 32: the picture has no "alt", and whoever cannot see it hears nothing of it.
+- **Repair:** Write what is on it, alt="…", or alt="" for a picture that only decorates.
 
 ### FILE_NAME_CHANGED
 

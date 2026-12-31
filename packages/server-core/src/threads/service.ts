@@ -28,7 +28,7 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import type { ProjectTools } from '@nexgile/shared/projects/tools'
 import { randomBytes } from 'node:crypto'
 import { expandPath } from '@nexgile/shared/utils'
-import { loadProjectMemory } from '@nexgile/shared/projects'
+import { appendProjectMemoryEntry, loadProjectMemory } from '@nexgile/shared/projects'
 import type { BtwExchange } from '@nexgile/shared/slash-commands/btw'
 import { buildProjectSnapshot } from '@nexgile/shared/threads'
 import { SIDE_QUESTION_CONTEXT_MAX_CHARS } from '@nexgile/shared/threads/chat-edits'
@@ -40,6 +40,8 @@ import { THREADS_MAX_SIDE_BY_SIDE, type SideBySideColumn, type UsageSample } fro
 import type { AttemptModel } from './coordinator'
 import {
   buildWakeLink,
+  isOwnRun,
+  keptTrigger,
   sameToken,
   scheduledContinueMessage,
   scheduledRunTask,
@@ -52,6 +54,7 @@ import {
   type ScheduledRunTrigger,
   type WakeLink,
 } from '@nexgile/shared/threads/scheduled-tasks'
+import { taskStartMark, taskStartStamp, taskStartTitle, type StampedStart, type TaskStart } from '@nexgile/shared/threads/task-starts'
 import { eventRunTitle, githubTriggerSchema, type GitHubEvent } from '@nexgile/shared/threads/github-events'
 import { appendAutomationHistoryEntry, createPromptHistoryEntry } from '@nexgile/shared/automations'
 import { GitHubEventWatcher, type GitHubEventReader, type GitHubTriggerTask } from './github-event-watcher'
@@ -60,7 +63,7 @@ import { issueThreadTask, issueThreadTitle } from '@nexgile/shared/threads/issue
 import { assertPersonsPrompt } from '../sessions/persons-prompt'
 import type { ScheduledThreadStart } from '../sessions/session-manager/runtime'
 import { resolveAutomationsConfigPath } from '@nexgile/shared/automations/resolve-config-path'
-import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, threadState, ThreadsRecordError, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
+import { appendProjectChatEntry, mayChooseMachine, mayWorkHere, newThreadsId, onOwnMachine, readProjectChat, readThreadsIndex, threadState, ThreadsRecordError, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
 import {
   applyOffered,
   moveBackState,
@@ -73,9 +76,10 @@ import {
   type ThreadChanges,
   type ThreadChangesShow,
 } from '@nexgile/shared/threads/review'
-import { threadTrailer } from '@nexgile/shared/threads/worktrees'
+import { threadIdKey, threadTrailer } from '@nexgile/shared/threads/worktrees'
 import { projectLanding, requestHostOf, threadLandingReminder } from '@nexgile/shared/threads/pull-requests'
 import { summarizeProjectThreads, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
+import { threadWaitNow, type ThreadWaitNow } from '@nexgile/shared/threads/approvals'
 import { needsYouKeys, newSnooze, snoozeHolds, validThreadTitle } from '@nexgile/shared/threads/overview'
 import { doneWhenChangedNote, doneWhenOverLimit, readDoneWhenLines, sameLines } from '@nexgile/shared/threads/verify'
 import {
@@ -100,7 +104,7 @@ import {
   type ThreadRecord,
 } from '@nexgile/shared/threads/types'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
-import { MAX_BUDGET_USD, parseBudget } from '@nexgile/shared/threads/waits'
+import { continuedBudget, MAX_BUDGET_USD, parseBudget } from '@nexgile/shared/threads/waits'
 import {
   cloudTaskThreadTask,
   cloudTaskThreadTitle,
@@ -118,17 +122,23 @@ import {
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { ProjectCoordinator, ThreadStartRefusal, type CoordinatorSessions } from './coordinator'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
-import { ThreadRunner, type PersonMessageExtra, type ThreadChatSend, type ThreadChecks, type ThreadRunnerSessions } from './runner'
+import type { ThreadMachinesOffer, ThreadWorksOn } from '@nexgile/shared/threads/machines'
+import type { FarThreads } from './far/home'
+import { HomeThreadRunner, type FarOptions } from './far/home-runner'
+import { GuestThreadRunner } from './far/guest-runner'
+import { sessionsWithNames, type ThreadGuest } from './far/guest'
+import { nobodyBehind, ThreadRunner, type PersonMessageExtra, type ThreadChatSend, type ThreadChecks, type ThreadRunnerHost, type ThreadRunnerSessions } from './runner'
 import { ThreadApps, type ThreadAppsDeps } from './apps'
+import { threadPreviewHost } from './preview-host'
 import type { TryOutBrowser } from './try-out'
 import type { DevServerHost } from '@nexgile/shared/dev-servers'
 import { threadAppCommand, type ThreadAppStatus } from '@nexgile/shared/threads/apps'
 import type { ThreadRecording } from '@nexgile/shared/threads/types'
 import { spawn } from 'node:child_process'
-import type { ThreadWorktrees } from './worktrees'
+import { ThreadWorktrees } from './worktrees'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
-import { ThreadNotifier, type NotifierTimers, type ThreadNotification } from './notifier'
+import { ThreadNotifier, type NotifierTimers, type ThreadNotification, type ThreadWaitOver } from './notifier'
 import { StatusBoardKeeper } from './status-board'
 import { contractsProblem, dropRunContracts, keepRunContracts } from './contract-files'
 import { dropRunFiles, keepRunFiles, runFilesOf } from './run-files'
@@ -136,9 +146,13 @@ import { beginRunRound, RUN_STEP_LIMITS, runStepOf } from '@nexgile/shared/threa
 import { modelsHere, parseRunModels, type RunModels } from '@nexgile/shared/threads/run-models'
 import { runRoundNote } from '@nexgile/shared/threads/run-steps-prompt'
 import { WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged, type WorkItemThreadStepsChanged, type WorkItemThreadTried } from './work-item-events'
+import { TaskRunEvents, type TaskRunChanged } from './task-run-events'
+import { OutsideThreads, type StartRefusal } from './outside'
+import { OutsideThreadEvents, type OutsideThreadChanged } from './outside-events'
+import { projectOfFolder, realFolder } from './checkout-project'
 import { RESUMABLE_STOPS, stoppedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
 import type { Message, MessageAuthor } from '@nexgile/core'
-import type { CheckpointRestoreOutcome, CheckpointRestorePreview } from '@nexgile/shared/protocol'
+import type { CheckpointRestoreOutcome, CheckpointRestorePreview, SendMessageOptions } from '@nexgile/shared/protocol'
 import { createProjectWithContext } from '@nexgile/shared/projects'
 import {
   chatTranscript,
@@ -149,6 +163,13 @@ import {
   startOfLocalDay,
   threadsMadeSince,
 } from '@nexgile/shared/threads/limits'
+
+/** AUT-1: messages from outside that wait for a thread that takes nothing now (at its budget), before the next ones are skipped. */
+const STARTS_THAT_WAIT = 10
+/** AUT-1: characters of a task that waits to start, after which nothing from outside is added to it. */
+const QUEUED_TASK_MAX = 200_000
+/** AUT-1: how many of a task's threads that went on are read to find a start again: the latest ones. */
+const CONTINUED_THREADS_READ = 3
 
 export interface ThreadsServiceHost {
   /** The workspace's folder, or null when there is no such workspace. */
@@ -202,6 +223,8 @@ export interface ThreadsServiceHost {
   usageSamples?: (workspaceRootPath: string, threadSessionIds: ReadonlySet<string>) => { threads: UsageSample[]; chats: UsageSample[] }
   /** THR-23: shows a project's notification (absent: none are shown, e.g. a headless server). */
   notify?: (notification: ThreadNotification) => void
+  /** EVR-1: a thread does not wait on the person any more. */
+  waitOver?: (over: ThreadWaitOver) => void
   /** THR-23: whether the app is in front, and the window (client) that has the focus. */
   focus?: () => { focused: boolean; clientId: string | null }
   /** THR-23: the notifier's timers (tests). */
@@ -233,12 +256,24 @@ export interface ThreadsServiceHost {
    * The cloud runner sends it to the platform as `work_item_thread.changed`; absent (the desktop): nothing is read.
    */
   workItemChanged?: (change: WorkItemThreadChanged) => void
+  /** AUT-1: how a run stands that something from outside started (the cloud runner tells the platform; the desktop app sets none). */
+  taskRunChanged?: (change: TaskRunChanged) => void
+  /** AUT-5: threads of a project changed, perhaps the run of a task: its limits look again. */
+  tasksChanged?: (workspaceId: string, projectId: string) => void
   /** CWK-2: the steps of a cloud run's thread changed (at most every 2 s per thread): `work_item_thread.steps`. */
   workItemStepsChanged?: (steps: WorkItemThreadStepsChanged) => void
   /** CWK-4: how a cloud run's change was tried out in the running application, once for each time: `work_item_thread.tried`. */
   workItemTried?: (tried: WorkItemThreadTried) => void
+  /** DOR-1: a thread that somebody started from outside the app changed. The cloud runner sends it as `outside_thread.changed`. */
+  outsideChanged?: (changed: OutsideThreadChanged) => void
+  /** DOR-1: work from outside the app is switched off here (absent: it is not). */
+  outsideOff?: () => boolean
   /** HND-02: the 2 s spacing's clock and timers (tests). */
   workItemEventTimers?: WorkItemEventTimers
+  /** MCH-2: threads of this workspace may work on machines of their own (only the cloud runner has them). */
+  far?: FarOptions
+  /** MCH-2: this is the machine of one thread. It runs here, and nothing else of its workstream does: the coordinator, the watchers and the notifications are its workspace's. */
+  guest?: ThreadGuest
   log?: { info(message: string): void; warn(message: string): void }
 }
 
@@ -316,6 +351,9 @@ export class ThreadsService {
   private notifierInstance: ThreadNotifier | null = null
   private statusBoardInstance: StatusBoardKeeper | null = null
   private workItemEventsInstance: WorkItemThreadEvents | null = null
+  private taskRunEventsInstance: TaskRunEvents | null = null
+  private outsideInstance: OutsideThreads | null = null
+  private outsideEventsInstance: OutsideThreadEvents | null = null
   /** HND-03: the desktop's own listeners of work item threads (its `desktop-` runs). */
   /** CWK-2: changes of runs that are being given to their threads (`<threadId>:<round>`). */
   private readonly runChanges = new Map<string, Promise<StartWorkItemThreadResult>>()
@@ -358,6 +396,7 @@ export class ThreadsService {
           ...(this.host.coordinatorSilentMs ? { silentMs: this.host.coordinatorSilentMs } : {}),
           // THR-24: Daily cap, over every project of every workspace.
           dailyCapRefusal: () => dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, this.threadsMadeToday()),
+          machinesOffer: () => this.farThreadsOf()?.knownOffer() ?? null,
           dailyCapRoom: () => {
             const cap = (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap
             return { left: cap - this.threadsMadeToday(), cap }
@@ -378,9 +417,10 @@ export class ThreadsService {
     if (!this.runnerInstance) {
       const sessions = this.host.sessions
       if (!sessions) throw new Error('This server runs no threads')
-      this.runnerInstance = new ThreadRunner(
-        {
-          sessions,
+      const { guest, far } = this.host
+      const resolve = (workspaceId: string, projectIdOrSlug: string) => this.project(workspaceId, projectIdOrSlug)
+      const host: ThreadRunnerHost = {
+          sessions: guest ? sessionsWithNames(sessions) : sessions,
           settings: () => this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS,
           changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
           isFolderTrusted,
@@ -392,7 +432,7 @@ export class ThreadsService {
             await Promise.all(running.map(server => host.stop(sessionId, server.id)))
             return running.length
           },
-          onReport: (workspaceId, project, thread, report) => {
+          onReport: guest ? (_workspaceId, _project, thread, report) => { guest.reported(thread, report) } : (workspaceId, project, thread, report) => {
             // THR-23: a thread the app's closing, Pause or Archive stopped is told to the coordinator
             // quietly: it reads it at its next turn and starts no request on its own for it. Woken for
             // it, it told the person after Unarchive to retry a thread they had just resumed.
@@ -404,7 +444,7 @@ export class ThreadsService {
           },
           // THR-10: a thread's message to the coordinator, or its budget reached, wakes the coordinator.
           // Quiet ones (a waiter not at work, two threads messaging each other) are read at its next turn.
-          onThreadEvent: (workspaceId, project, thread, type, text, quiet) => {
+          onThreadEvent: guest ? (_workspaceId, _project, _thread, type, text, quiet) => { guest.event(type, text, quiet) } : (workspaceId, project, thread, type, text, quiet) => {
             this.coordinator.threadEvent(workspaceId, project.config.id, thread, type, text, quiet)
           },
           // THR-05: a worktree's setup command runs with the project's variables, secrets and PORT,
@@ -416,13 +456,16 @@ export class ThreadsService {
             const secrets = needsSecrets ? await getProjectSecrets(getCredentialManager(), workspaceId, project.config.id) : {}
             return projectRunEnv(project.config, secrets)
           },
-          worktrees: this.host.worktrees,
+          // MCH-2: a machine that one thread has does not see which names the threads elsewhere took
+          worktrees: this.host.worktrees ?? (guest ? new ThreadWorktrees({ branchEnd: threadIdKey(guest.threadId), log: line => this.host.log?.info(line) }) : undefined),
           github: this.githubCli,
+          ...(guest ? { only: { threadId: guest.threadId, messageProject: (_sessionId, input) => guest.messageProject(input) } } : {}),
           // THR-16: a thread's new PR is read by the watcher at once.
-          prFound: (workspaceId, project, threadId) => {
+          prFound: guest ? undefined : (workspaceId, project, threadId) => {
             this.watchProject(workspaceId, project.config.id)
             void this.prWatcher.poll(workspaceId, project.config.id, threadId)
           },
+          sharePreview: (app) => threadPreviewHost()?.(app),
           keepAwake: (on) => this.host.keepAwake?.(on),
           setSessionTools: (sessionId, tools) => this.host.setSessionTools?.(sessionId, tools),
           // THR-06: Verify threads / Second opinion before review, from the project's settings.
@@ -431,11 +474,20 @@ export class ThreadsService {
           apps: new ThreadApps({ ...this.host.apps, host: () => this.host.devServers?.() ?? null, log: this.host.log }),
           browser: () => this.host.tryOutBrowser?.() ?? null,
           log: this.host.log,
-        },
-        (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
-      )
+      }
+      if (guest) this.runnerInstance = new GuestThreadRunner(host, resolve)
+      else if (far) {
+        const projects = () => far.workspaces().flatMap(({ id, rootPath }) => loadWorkspaceProjects(rootPath).map(project => ({ workspaceId: id, project })))
+        this.runnerInstance = new HomeThreadRunner(host, resolve, far, projects)
+      } else this.runnerInstance = new ThreadRunner(host, resolve)
+      this.farThreads?.start()
     }
     return this.runnerInstance
+  }
+
+  /** MCH-2: the threads of this workspace that work on machines of their own; null where there are none. */
+  get farThreads(): FarThreads | null {
+    return this.runnerInstance instanceof HomeThreadRunner ? this.runnerInstance.far : null
   }
 
   /**
@@ -451,8 +503,11 @@ export class ThreadsService {
           pollMinutes: () => (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).prPollMinutes,
           place: (project, thread) => this.runner.prPlaceOf(project, thread),
           notifyThread: (workspaceId, projectId, threadId, text) => this.runner.notifyFromGitHub(workspaceId, projectId, threadId, text),
+          turnStarted: threadId => this.runner.turnStarted(threadId),
           resolveThread: (workspaceId, projectId, threadId) => this.runner.resolveThread(workspaceId, projectId, threadId, 'coordinator'),
           endMergeGrant: (thread) => this.runner.endMergeGrant(thread.sessionId),
+          lookUpPr: (workspaceId, projectId, threadId) => this.runner.lookUpMissedPr(workspaceId, projectId, threadId),
+          followTemplate: (workspaceId, projectId, threadId, target, base) => this.runner.followTemplate(workspaceId, projectId, threadId, target, base),
           changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
           log: this.host.log,
         },
@@ -550,6 +605,8 @@ export class ThreadsService {
 
   /** THR-16: the app has the project open (its page opened it): its threads' PRs are watched from now on. */
   watchProject(workspaceId: string, projectId: string): void {
+    // MCH-2: on the machine of one thread nothing is watched. That is its workspace's
+    if (this.host.guest) return
     const key = `${workspaceId}/${projectId}`
     if (!this.openProjects.has(key)) {
       this.openProjects.set(key, { workspaceId, projectId })
@@ -612,11 +669,12 @@ export class ThreadsService {
 
   /** THR-23: tells the person about the project's threads and coordinator; null where the host shows no notifications. */
   get notifier(): ThreadNotifier | null {
-    if (!this.host.notify) return null
+    if (!this.host.notify || this.host.guest) return null
     this.notifierInstance ??= new ThreadNotifier({
       resolve: (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
       view: (workspaceId, projectId) => this.viewOf(workspaceId, projectId),
       notify: (notification) => this.host.notify?.(notification),
+      waitOver: (over) => this.host.waitOver?.(over),
       ...(this.host.notifierTimers ? { timers: this.host.notifierTimers } : {}),
       log: this.host.log,
     })
@@ -625,7 +683,7 @@ export class ThreadsService {
 
   /** ART-47: keeps the projects' status boards; null where the host keeps none. */
   get statusBoards(): StatusBoardKeeper | null {
-    if (!this.host.statusBoards) return null
+    if (!this.host.statusBoards || this.host.guest) return null
     this.statusBoardInstance ??= new StatusBoardKeeper({
       resolve: (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
       log: this.host.log,
@@ -1084,6 +1142,34 @@ export class ThreadsService {
   }
 
   /**
+   * DOR-3: the thread from outside that this chat works for, as the platform knows it: its own, or the one whose thread asked for
+   * this work. Undefined for any other chat.
+   */
+  outsideOf(workspaceId: string, sessionId: string): string | undefined {
+    const chat = this.threadOfSession(workspaceId, sessionId)
+    const root = this.host.resolveWorkspaceRoot(workspaceId)
+    if (!chat || !root) return undefined
+    const { threads } = readThreadsIndex(root, chat.slug)
+    const seen = new Set<string>()
+    for (let thread: ThreadRecord | undefined = chat.thread; thread && !seen.has(thread.id);) {
+      if (thread.outside) return thread.outside.id
+      seen.add(thread.id)
+      const asker: string | undefined = thread.askedBy?.threadId
+      thread = threads.find(one => one.id === asker)
+    }
+    return undefined
+  }
+
+  /** CTL-7: a chat that waited for a sign-in goes on with these words. A thread's does as every thread that is woken. False: it is none. */
+  takeNotice(workspaceId: string, sessionId: string, text: string, options: Pick<SendMessageOptions, 'hidden' | 'actsFor'>): boolean {
+    const chat = this.threadOfSession(workspaceId, sessionId)
+    if (!chat) return false
+    // Nothing waits in one that somebody resolved meanwhile
+    if (!chat.thread.resolvedAt) this.runner.wakeWithNote(workspaceId, chat.slug, chat.thread.id, text, options)
+    return true
+  }
+
+  /**
    * The folder of a chat is gone: when the chat is a thread's, its worktree comes back (`ThreadRunner.worktreeForChat`).
    * Any other chat's folder stays gone, and its agent says so.
    */
@@ -1238,13 +1324,11 @@ export class ThreadsService {
   async compareThreads(workspaceId: string, projectIdOrSlug: string, threadIds: string[]): Promise<SideBySideColumn[]> {
     const project = this.project(workspaceId, projectIdOrSlug)
     const ids = [...new Set((Array.isArray(threadIds) ? threadIds : []).filter(id => typeof id === 'string'))].slice(0, THREADS_MAX_SIDE_BY_SIDE)
-    const all = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads
     return Promise.all(ids.map(async id => {
-      const thread = all.find(th => th.id === id)
-      if (!thread) throw new Error(`Thread not found: ${id}`)
+      const { thread } = await this.withWork(workspaceId, project.config.id, id)
       const session = thread.sessionId && this.host.sessions?.getSession ? await this.host.sessions.getSession(thread.sessionId) : null
       const cost = (session as { tokenUsage?: { costUsd?: number } } | null)?.tokenUsage?.costUsd
-      return sideBySideColumn(thread, ((session?.messages ?? []) as StepMessage[]), typeof cost === 'number' ? cost : undefined)
+      return sideBySideColumn(thread, ((session?.messages ?? []) as StepMessage[]), typeof cost === 'number' ? cost : undefined, this.threadFolder(project, thread))
     }))
   }
 
@@ -1336,6 +1420,40 @@ export class ThreadsService {
     return this.runner.sendFromPerson(workspaceId, projectIdOrSlug, threadId, text, extra)
   }
 
+  /** EVR-1: what a thread waits for from the person now; null when it waits for nothing or is gone. */
+  waitOf(workspaceId: string, projectIdOrSlug: string, threadId: string): ThreadWaitNow | null {
+    let project: LoadedProject
+    try {
+      project = this.project(workspaceId, projectIdOrSlug)
+    } catch {
+      return null
+    }
+    const thread = project.config.archivedAt ? undefined : readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(th => th.id === threadId)
+    return thread ? threadWaitNow(thread) : null
+  }
+
+  /** The waits that a message on a phone answered: two people who press at once are one answer. Of this run of the app: later the thread itself says that it was answered. */
+  private readonly answeredWaits = new Map<string, string>()
+
+  /**
+   * EVR-1: one of the answers that the thread's question suggests, by its place, pressed in the message on a person's phone. It
+   * reaches the thread as their message, as from the question's card. `over`: the thread waits for something else by now, or
+   * somebody was first. The words are the thread's own, never the caller's.
+   */
+  async answerWait(workspaceId: string, projectIdOrSlug: string, threadId: string, waitId: string, answer: number, author?: PersonMessageExtra['author']): Promise<'taken' | 'over'> {
+    const wait = this.waitOf(workspaceId, projectIdOrSlug, threadId)
+    const text = wait?.id === waitId ? wait.question?.suggestions[answer] : undefined
+    if (text === undefined || this.answeredWaits.get(threadId) === waitId) return 'over'
+    this.answeredWaits.set(threadId, waitId)
+    try {
+      await this.sendToThread(workspaceId, projectIdOrSlug, threadId, text, author ? { author } : undefined)
+    } catch (error) {
+      this.answeredWaits.delete(threadId)
+      throw error
+    }
+    return 'taken'
+  }
+
   /**
    * THR-07: **Profile of this thread**: its own connection, model and effort (absent: the project's).
    * A connection and its model apply when it starts; an effort also to its running session, from
@@ -1358,6 +1476,62 @@ export class ThreadsService {
       changed = th
     })
     if (changed?.sessionId && effort) this.host.sessions?.setSessionThinkingLevel?.(changed.sessionId, effort as ThinkingLevel)
+    this.changed(workspaceId, config.id)
+    return changed!
+  }
+
+  /** MCH-2: what the platform has for threads that want a machine of their own; null: they all work in this workspace. */
+  async machinesOffer(): Promise<ThreadMachinesOffer | null> {
+    return (await this.farThreadsOf()?.shownOffer()) ?? null
+  }
+
+  private farThreadsOf(): FarThreads | null {
+    void this.runner
+    return this.farThreads
+  }
+
+  /**
+   * MCH-2: **Works on** of one thread, before it starts; null: as its workstream says. One that waits for a machine of its own may still
+   * work on the workspace's.
+   */
+  async setThreadMachine(workspaceId: string, projectIdOrSlug: string, threadId: string, worksOn: ThreadWorksOn | null): Promise<ThreadRecord> {
+    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    if (worksOn && !worksOn.own && mayWorkHere(thread)) {
+      await (this.runner as HomeThreadRunner).worksHere(workspaceId, project, threadId)
+      return this.thread(workspaceId, projectIdOrSlug, threadId).thread
+    }
+    if (worksOn?.own) {
+      const offer = await this.farThreadsOf()?.offer()
+      if (!offer) throw new Error('Threads work on the machine of the workspace here.')
+      if (worksOn.size && offer.sizes.length && !offer.sizes.some(({ size }) => size === worksOn.size)) throw new Error('The plan of the organisation has no machine of this size.')
+    }
+    let changed: ThreadRecord | undefined
+    updateThreads(project.workspaceRootPath, project.config.slug, threads => {
+      const th = threads.find(t => t.id === threadId)
+      if (!th) return
+      if (!mayChooseMachine(th)) throw new Error('Where a thread works is fixed once it has started.')
+      if (worksOn) th.worksOn = worksOn
+      else delete th.worksOn
+      changed = th
+    })
+    this.changed(workspaceId, project.config.id)
+    return changed!
+  }
+
+  /** MCH-2: a note that a thread on a machine of its own wrote for the workstream's memory: a person keeps it, or not. */
+  answerMemoryNote(workspaceId: string, projectIdOrSlug: string, threadId: string, noteId: string, isKept: boolean): ThreadRecord {
+    const { project } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const { workspaceRootPath: root, config } = project
+    let changed: ThreadRecord | undefined
+    updateThreads(root, config.slug, threads => {
+      const th = threads.find(t => t.id === threadId)
+      const note = th?.wantsToRemember?.find(({ id }) => id === noteId)
+      if (!th || !note) throw new Error('Somebody decided this already.')
+      if (isKept) appendProjectMemoryEntry(root, config.slug, note.heading, note.text)
+      const left = th.wantsToRemember!.filter(({ id }) => id !== noteId)
+      th.wantsToRemember = left.length ? left : undefined
+      changed = th
+    })
     this.changed(workspaceId, config.id)
     return changed!
   }
@@ -1497,7 +1671,11 @@ export class ThreadsService {
     projectIdOrSlug: string,
     input: {
       taskId: string; name: string; prompt: string; trigger: ScheduledRunTrigger; scriptText?: string; at?: Date
-      event?: GitHubEvent; runMode?: 'inside_thread' | 'new_thread'
+      event?: GitHubEvent; start?: TaskStart; runMode?: 'inside_thread' | 'new_thread'
+      /** AUT-5: what this run may cost; null for no limit, absent where the caller asked for none. */
+      runUsd?: number | null
+      /** AUT-5: the id of a start that waited for the task's limits. */
+      waited?: string
     },
   ): ScheduledThreadStart | null {
     if (!(this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).enabled) return null
@@ -1516,22 +1694,37 @@ export class ThreadsService {
     // The task's latest run, and whether it is still going.
     const own = scheduledTaskThreads(index.threads, input.taskId)
     const latest = own[0]
-    const going = (th: ThreadRecord | undefined) => !!th && !th.resolvedAt && SCHEDULED_RUN_OPEN.has(threadState(th))
-    const ownRun = input.trigger === 'wake_link' || input.trigger === 'github'
-    if (!ownRun && going(latest)) return skip('the previous run is still going')
+    // AUT-5: a run that stopped at what it may cost holds back no other
+    const going = (th: ThreadRecord | undefined) => !!th && !th.resolvedAt && !th.budget?.ask && SCHEDULED_RUN_OPEN.has(threadState(th))
+    if (!isOwnRun(input.trigger) && going(latest)) return skip('the previous run is still going')
 
     if (input.runMode === 'inside_thread' && latest && !latest.resolvedAt) {
       const text = scheduledContinueMessage({
         name: input.name, instructions: input.prompt, trigger: input.trigger, at,
         ...(input.scriptText ? { scriptText: input.scriptText } : {}),
         ...(input.event ? { event: input.event } : {}),
+        ...(input.start ? { start: input.start } : {}),
+        ...(input.waited ? { waited: input.waited } : {}),
       })
       const before = scheduledRunThread(latest)
-      this.runner.wakeWithNote(workspaceId, config.id, latest.id, text)
+      if (input.start) {
+        // What waits for a thread is read at once: a thread that takes nothing for a while does not collect without end
+        if ((latest.pendingNotes?.length ?? 0) >= STARTS_THAT_WAIT) return skip(`${STARTS_THAT_WAIT} messages wait for its thread already: answer or resume the thread first`)
+        if (!latest.sessionId && latest.task.length > QUEUED_TASK_MAX) return skip('its thread waits to start and has as much to read as fits')
+      }
+      const spentUsd = this.runner.spentUsdOf(latest)
       updateThreads(root, config.slug, threads => {
         const th = threads.find(t => t.id === latest.id)
-        if (th?.scheduled) th.scheduled = { ...th.scheduled, trigger: input.trigger, lastRunAt: at.toISOString() }
+        if (th?.scheduled) {
+          th.scheduled = {
+            ...th.scheduled, trigger: keptTrigger(input.trigger), lastRunAt: at.toISOString(),
+            start: input.start ? taskStartMark(input.start) : undefined,
+          }
+          if (input.runUsd !== undefined) th.budget = continuedBudget(th, input.runUsd, spentUsd)
+        }
       })
+      // What came from outside is the app's to hand on, never a bubble of the person's
+      this.runner.wakeWithNote(workspaceId, config.id, latest.id, text, { ...(input.start ? { sender: 'app' as const } : {}), actsFor: [nobodyBehind(input.trigger)] })
       this.changed(workspaceId, config.id)
       this.host.log?.info(`[threads] ${config.slug}: scheduled task ${input.taskId} (${input.trigger}) continued thread ${latest.id}`)
       return { threadId: latest.id, continued: true, before }
@@ -1539,13 +1732,20 @@ export class ThreadsService {
 
     try {
       const started = this.coordinator.startScheduledThread(workspaceId, project, {
-        title: input.trigger === 'github' && input.event ? eventRunTitle(input.name, input.event) : scheduledRunTitle(input.name, at),
+        title: input.start ? taskStartTitle(input.name, input.start)
+          : input.trigger === 'github' && input.event ? eventRunTitle(input.name, input.event) : scheduledRunTitle(input.name, at),
         task: scheduledRunTask({
           name: input.name, instructions: input.prompt, trigger: input.trigger,
           ...(input.scriptText ? { scriptText: input.scriptText } : {}),
           ...(input.event ? { event: input.event } : {}),
+          ...(input.start ? { start: input.start } : {}),
+          ...(input.waited ? { waited: input.waited } : {}),
         }),
-        scheduled: { taskId: input.taskId, name: input.name, trigger: input.trigger },
+        scheduled: {
+          taskId: input.taskId, name: input.name, trigger: keptTrigger(input.trigger),
+          ...(input.start ? { start: taskStartMark(input.start) } : {}),
+        },
+        ...(input.runUsd != null ? { budgetUsd: input.runUsd } : {}),
       })
       this.host.log?.info(`[threads] ${config.slug}: scheduled task ${input.taskId} (${input.trigger}) started thread ${started.threadId}`)
       return { threadId: started.threadId }
@@ -1554,6 +1754,50 @@ export class ThreadsService {
       if (error instanceof ThreadStartRefusal) return skip(error.message)
       throw error
     }
+  }
+
+  /**
+   * AUT-1: the thread that has this start already, or null: asked before `startScheduledRun`, since the platform hands a start over again
+   * when it got no answer. A new thread has it in its task from its first write, so a runner that was
+   * killed before it could answer finds it. A task whose runs continue one thread has it in what that thread was told: a note that
+   * waits, or its chat. The mark alone says nothing there: it is written before the words are handed over. What the kill left out is
+   * made good: the card in the project chat.
+   */
+  startedFor(workspaceId: string, projectIdOrSlug: string, taskId: string, start: StampedStart): Extract<ScheduledThreadStart, { threadId: string }> | null {
+    const project = this.project(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const stamp = taskStartStamp(start)
+    const own = scheduledTaskThreads(readThreadsIndex(root, config.slug).threads, taskId)
+    const thread = own.find(th => th.task.includes(stamp)) ?? own.filter(th => th.scheduled?.lastRunAt).slice(0, CONTINUED_THREADS_READ).find(th => this.hasStart(th, stamp))
+    if (!thread) return null
+    this.coordinator.keepThreadCard(workspaceId, project, thread)
+    this.host.log?.info(`[threads] ${config.slug}: the start ${stamp} of scheduled task ${taskId} is thread ${thread.id} already`)
+    return thread.task.includes(stamp)
+      ? { threadId: thread.id, repeated: true }
+      : { threadId: thread.id, continued: true, before: scheduledRunThread(thread), repeated: true }
+  }
+
+  /** Where a thread has the start with this stamp: in its record (its task, or a note that waits for it) or in its chat; null for nowhere. */
+  private hasStart(thread: ThreadRecord, stamp: string): 'record' | 'chat' | null {
+    if (thread.task.includes(stamp) || thread.pendingNotes?.some(note => note.includes(stamp))) return 'record'
+    if (!thread.sessionId) return null
+    const messages = this.host.sessions?.getSessionSnapshot?.(thread.sessionId)?.messages
+    return messages?.some(message => message.role === 'user' && message.content.includes(stamp)) ? 'chat' : null
+  }
+
+  /** AUT-1: the chats that may hold a start of the task, to be read before `startedFor`: after a restart they are not in memory. */
+  startChats(workspaceId: string, projectIdOrSlug: string, taskId: string): string[] {
+    const project = this.project(workspaceId, projectIdOrSlug)
+    return scheduledTaskThreads(readThreadsIndex(project.workspaceRootPath, project.config.slug).threads, taskId)
+      .filter(th => th.scheduled?.lastRunAt).slice(0, CONTINUED_THREADS_READ).flatMap(th => (th.sessionId ? [th.sessionId] : []))
+  }
+
+  /** AUT-1: where the thread has the start, null while the message is still on its way to its chat. `chat`: to be written to the disk first. */
+  startKeptIn(workspaceId: string, projectIdOrSlug: string, threadId: string, start: StampedStart): { chat?: string } | null {
+    const project = this.project(workspaceId, projectIdOrSlug)
+    const thread = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(th => th.id === threadId)
+    const where = thread ? this.hasStart(thread, taskStartStamp(start)) : null
+    return where === 'chat' ? { chat: thread!.sessionId! } : where ? {} : null
   }
 
   /**
@@ -1634,14 +1878,6 @@ export class ThreadsService {
     if (request.change) return refuse('thread_gone', 'The thread of this run is no longer in the workspace.')
 
     // The project: by id, else the one whose folder is the checkout, else a new one for it
-    const realFolder = (raw: string): string => {
-      const abs = resolvePath(expandPath(raw))
-      try {
-        return realpathSync(abs)
-      } catch {
-        return abs
-      }
-    }
     let project: LoadedProject | undefined
     if (request.projectId) {
       project = loadProjectById(root, request.projectId) ?? loadProject(root, request.projectId) ?? undefined
@@ -1649,32 +1885,13 @@ export class ThreadsService {
     } else {
       const folder = text(request.folder)
       if (!folder) return refuse('invalid_input', 'A work item thread needs the project or the checkout\'s folder.')
-      if (!existsSync(expandPath(folder))) return refuse('folder_missing', `The folder ${folder} does not exist.`)
-      const wanted = realFolder(folder)
-      project = loadWorkspaceProjects(root).find(p => !p.config.archivedAt && p.config.workingDirectory?.trim() && realFolder(p.config.workingDirectory) === wanted)
-        ?? loadWorkspaceProjects(root).find(p => p.config.workingDirectory?.trim() && realFolder(p.config.workingDirectory) === wanted)
-      if (!project) {
-        if (!isFolderTrusted(wanted)) return refuse('folder_not_trusted', `The folder ${folder} is not trusted.`)
-        const config = createProjectWithContext(root, {
-          name: repositoryName.slice(0, 100),
-          workingDirectory: wanted,
-          threadsOpenPullRequests: request.openPullRequest ?? true,
-        })
-        this.host.log?.info(`[threads] made the project ${config.slug} for the work item threads of ${wanted}`)
-        this.host.onProjectChanged?.(workspaceId)
-        project = this.project(workspaceId, config.id)
-      }
+      const found = this.projectOfCheckout(workspaceId, root, folder, repositoryName, request.openPullRequest ?? true)
+      if ('code' in found) return refuse(found.code, found.message)
+      project = found
     }
     const { config } = project
-    const folder = config.workingDirectory?.trim()
-    if (!folder || !existsSync(expandPath(folder))) return refuse('folder_missing', `The project "${config.name}" has no folder on this computer.`)
-    if (!isFolderTrusted(expandPath(folder))) return refuse('folder_not_trusted', `The folder of "${config.name}" is not trusted.`)
-    if (config.archivedAt) return refuse('paused', `"${config.name}" is archived.`)
-    if (readThreadsIndex(root, config.slug).paused) return refuse('paused', `"${config.name}" is paused.`)
-    const capRefusal = this.dailyCapRefusal()
-    if (capRefusal) return refuse('daily_cap', capRefusal)
-    const usage = await this.host.sessions?.getProjectUsage?.(workspaceId, config.id).catch(() => null)
-    if (usage?.reached) return refuse('cost_limit', `"${config.name}" has reached its cost limit.`)
+    const refusal = await this.startRefusal(workspaceId, project)
+    if (refusal) return refuse(refusal.code, refusal.message)
 
     let started: { threadId: string }
     try {
@@ -1729,6 +1946,76 @@ export class ThreadsService {
     return { ok: true, projectId: config.id, threadId: started.threadId, ...(now?.branch && now.mode !== 'chat' ? { branch: now.branch } : {}), ...(now?.runSteps ? { round: now.runSteps.round } : {}) }
   }
 
+  /** The project whose folder is the checkout, an open one first; a new one named after the repository when there is none. */
+  private projectOfCheckout(workspaceId: string, root: string, folder: string, repository: string, opensPullRequests: boolean): LoadedProject | StartRefusal {
+    if (!existsSync(expandPath(folder))) return { code: 'folder_missing', message: `The folder ${folder} does not exist.` }
+    const found = projectOfFolder(root, folder)
+    if (found) return found
+    const wanted = realFolder(folder)
+    if (!isFolderTrusted(wanted)) return { code: 'folder_not_trusted', message: `The folder ${folder} is not trusted.` }
+    const config = createProjectWithContext(root, { name: repository.slice(0, 100), workingDirectory: wanted, threadsOpenPullRequests: opensPullRequests })
+    this.host.log?.info(`[threads] made the project ${config.slug} for the threads that the platform starts in ${wanted}`)
+    this.host.onProjectChanged?.(workspaceId)
+    return this.project(workspaceId, config.id)
+  }
+
+  /** Why the platform starts no thread in the project now, or null. */
+  private async startRefusal(workspaceId: string, { config, workspaceRootPath: root }: LoadedProject): Promise<StartRefusal | null> {
+    const folder = config.workingDirectory?.trim()
+    if (!folder || !existsSync(expandPath(folder))) return { code: 'folder_missing', message: `The project "${config.name}" has no folder on this computer.` }
+    if (!isFolderTrusted(expandPath(folder))) return { code: 'folder_not_trusted', message: `The folder of "${config.name}" is not trusted.` }
+    if (config.archivedAt) return { code: 'paused', message: `"${config.name}" is archived.` }
+    if (readThreadsIndex(root, config.slug).paused) return { code: 'paused', message: `"${config.name}" is paused.` }
+    const capRefusal = this.dailyCapRefusal()
+    if (capRefusal) return { code: 'daily_cap', message: capRefusal }
+    const usage = await this.host.sessions?.getProjectUsage?.(workspaceId, config.id).catch(() => null)
+    return usage?.reached ? { code: 'cost_limit', message: `"${config.name}" has reached its cost limit.` } : null
+  }
+
+  /** DOR-1: the threads that somebody starts from outside the app (`threads:startOutsideThread`, `threads:sendToOutsideThread`, `threads:readOutsideThread`). */
+  get outside(): OutsideThreads {
+    this.outsideInstance ??= new OutsideThreads({
+      root: (workspaceId) => {
+        const root = this.host.resolveWorkspaceRoot(workspaceId)
+        if (!root) throw new Error(`Workspace not found: ${workspaceId}`)
+        return root
+      },
+      threadsOn: () => (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).enabled,
+      switchedOff: () => this.host.outsideOff?.() ?? false,
+      projectOfCheckout: (workspaceId, root, folder, repository) => this.projectOfCheckout(workspaceId, root, folder, repository, true),
+      startRefusal: (workspaceId, project) => this.startRefusal(workspaceId, project),
+      dailyCapRefusal: () => this.dailyCapRefusal(),
+      coordinator: () => this.coordinator,
+      runner: () => this.runner,
+      chat: (sessionId) => this.sessionMessages(sessionId),
+      folderOf: (project, thread) => this.threadFolder(project, thread),
+      ...(this.host.log ? { log: this.host.log } : {}),
+    })
+    return this.outsideInstance
+  }
+
+  /** What threads from outside tell the platform; null where no one takes it. */
+  private get outsideEvents(): OutsideThreadEvents | null {
+    if (!this.host.outsideChanged || this.host.guest) return null
+    this.outsideEventsInstance ??= new OutsideThreadEvents({
+      project: (workspaceId, projectId) => {
+        const root = this.host.resolveWorkspaceRoot(workspaceId)
+        const project = root ? loadProjectById(root, projectId) : null
+        return root && project ? { root, slug: project.config.slug } : null
+      },
+      // Read at each change: the cloud runner may install it after the service was made
+      emit: changed => this.host.outsideChanged?.(changed),
+      ...(this.host.log ? { log: this.host.log } : {}),
+      ...(this.host.workItemEventTimers ? { timers: this.host.workItemEventTimers } : {}),
+    })
+    return this.outsideEventsInstance
+  }
+
+  /** Has every thread from outside in the project say how it stands, unless it did since the start. */
+  tellOutsideThreads(workspaceId: string, projectId: string): void {
+    this.outsideEvents?.changed(workspaceId, projectId)
+  }
+
   /**
    * CWK-2: somebody asked for a change after the run ended: its thread gets the words, and the steps of the next round begin. The same round
    * again (the platform did not hear the answer) changes nothing, but words that did not reach the chat are sent. `checks`: a second agent
@@ -1755,6 +2042,11 @@ export class ThreadsService {
     const key = `${thread.id}:${round}`
     const running = this.runChanges.get(key)
     if (running) return running
+    // MCH-2: the thread is on a machine of its own, and so is what the round begins with
+    if (onOwnMachine(thread) && this.farThreads) {
+      this.farThreads.note(workspaceId, project, thread.id, { do: 'round', change: { ...change, text: words, askedBy }, checks, ...(models ? { models } : {}) })
+      return { ...answer(thread), round } as StartWorkItemThreadResult
+    }
     const run = (async () => {
       if (models) await this.runner.takeModels(workspaceId, project, thread, models)
       const { began, takeBack } = await this.runner.runSteps.begin(thread.id, round, words, checks)
@@ -1776,6 +2068,13 @@ export class ThreadsService {
     })().finally(() => { this.runChanges.delete(key) })
     this.runChanges.set(key, run)
     return run
+  }
+
+  /** MCH-2: the next round of a cloud run, on the machine of its thread: its workspace took it (`runChange`). */
+  async runRound(workspaceId: string, projectId: string, threadId: string, asked: { change: WorkItemThreadAsk; checks: boolean; models?: RunModels }): Promise<void> {
+    const { project, thread } = this.thread(workspaceId, projectId, threadId)
+    const result = await this.runChange(workspaceId, project, thread, asked.change, asked.checks, asked.models)
+    if (!result.ok) throw new Error(result.message)
   }
 
   /**
@@ -1844,6 +2143,17 @@ export class ThreadsService {
 
   // ─── Review changes, Apply to my folder, Move to a thread (THR-11) ────────
 
+  /**
+   * A thread, with its work where this workspace can read it. MCH-2: one on a machine of its own hands over what it has now. `whole`: a
+   * machine that stopped before it could tell everything starts for it.
+   */
+  private async withWork(workspaceId: string, projectIdOrSlug: string, threadId: string, whole = false): Promise<{ project: LoadedProject; thread: ThreadRecord }> {
+    const at = this.thread(workspaceId, projectIdOrSlug, threadId)
+    if (!onOwnMachine(at.thread) || !this.farThreads) return at
+    await this.farThreads.settle(workspaceId, at.project, threadId, whole)
+    return this.thread(workspaceId, projectIdOrSlug, threadId)
+  }
+
   /** The project folder a thread works in (expanded), or '' when it has none. */
   private threadFolder(project: LoadedProject, thread: ThreadRecord): string {
     return expandPath((thread.folder || project.config.workingDirectory || '').trim())
@@ -1856,7 +2166,7 @@ export class ThreadsService {
    * turn changed. Only reads.
    */
   async getThreadChanges(workspaceId: string, projectIdOrSlug: string, threadId: string, options: { show?: ThreadChangesShow; compareWith?: string } = {}): Promise<ThreadChanges> {
-    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const { project, thread } = await this.withWork(workspaceId, projectIdOrSlug, threadId)
     const show: ThreadChangesShow = options.show === 'last_turn' ? 'last_turn' : 'all'
     const compareWith = typeof options.compareWith === 'string' ? options.compareWith : undefined
     return this.runner.review.changes({ thread, folder: this.threadFolder(project, thread), show, compareWith })
@@ -1869,7 +2179,7 @@ export class ThreadsService {
    * Apply put there) or unsaved changes in an editor (`unsavedPaths`, absolute), and while the thread works.
    */
   async applyToFolder(workspaceId: string, projectIdOrSlug: string, threadId: string, unsavedPaths?: readonly string[]): Promise<ApplyResult> {
-    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const { project, thread } = await this.withWork(workspaceId, projectIdOrSlug, threadId, true)
     if (!applyOffered(thread)) return { outcome: 'refused', reason: 'no_worktree' }
     const result = await this.runner.review.applyToFolder({ thread, folder: this.threadFolder(project, thread), unsavedPaths })
     this.host.log?.info(`[threads] ${project.config.slug}: Apply to my folder for ${threadId}: ${result.outcome === 'applied' ? `${result.files.length} file(s)` : `refused (${result.reason})`}`)
@@ -1882,7 +2192,7 @@ export class ThreadsService {
    * and the thread is resolved, marked Moved to your folder. Its branch and pull request stay.
    */
   async moveBackToFolder(workspaceId: string, projectIdOrSlug: string, threadId: string, unsavedPaths?: readonly string[]): Promise<ApplyResult> {
-    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const { project, thread } = await this.withWork(workspaceId, projectIdOrSlug, threadId, true)
     const { workspaceRootPath: root, config } = project
     const offered = moveBackState(thread)
     if (thread.running) return { outcome: 'refused', reason: 'working' }
@@ -1896,6 +2206,8 @@ export class ThreadsService {
     const applied = await this.runner.review.applyToFolder({ thread, folder, unsavedPaths })
     if (applied.outcome !== 'applied' && applied.reason !== 'nothing' && applied.reason !== 'already_there') return applied
     const files = applied.outcome === 'applied' ? applied.files : []
+    // MCH-2: a chat that is on the machine of its thread comes to this one first
+    if (onOwnMachine(thread) && this.runner instanceof HomeThreadRunner) await this.runner.bringBack(workspaceId, project, thread)
     // The chat leaves the project and works in the folder.
     this.runner.letGoOfChat(sessionId)
     sessions.updateWorkingDirectory(sessionId, folder)
@@ -2105,12 +2417,39 @@ export class ThreadsService {
     return null
   }
 
+  /** Settings of the workspace's projects changed: the machines that its threads have hear of it (MCH-2). */
+  projectsSaved(projectIds: readonly string[]): void {
+    for (const id of projectIds) this.farThreads?.projectChanged(id)
+  }
+
   changed(workspaceId: string, projectId: string): void {
     this.host.onChanged({ workspaceId, projectId })
     this.runner.followRunSteps(workspaceId, projectId)
+    this.host.guest?.changed()
+    this.farThreads?.projectChanged(projectId)
     this.notifier?.changed(workspaceId, projectId)
     this.statusBoards?.changed(workspaceId, projectId)
     this.workItemEvents?.changed(workspaceId, projectId)
+    this.taskRunEvents?.changed(workspaceId, projectId)
+    this.outsideEvents?.changed(workspaceId, projectId)
+    this.host.tasksChanged?.(workspaceId, projectId)
+  }
+
+  /** AUT-1: what the runs of starts from outside tell the platform; null where no one takes it. */
+  get taskRunEvents(): TaskRunEvents | null {
+    if (!this.host.taskRunChanged || this.host.guest) return null
+    this.taskRunEventsInstance ??= new TaskRunEvents({
+      project: (workspaceId, projectId) => {
+        const root = this.host.resolveWorkspaceRoot(workspaceId)
+        const project = root ? loadProjectById(root, projectId) : null
+        return project ? { root: project.workspaceRootPath, slug: project.config.slug } : null
+      },
+      emit: change => this.host.taskRunChanged?.(change),
+      spentUsd: thread => this.runner.spentUsdOf(thread),
+      ...(this.host.log ? { log: this.host.log } : {}),
+      ...(this.host.workItemEventTimers ? { timers: this.host.workItemEventTimers } : {}),
+    })
+    return this.taskRunEventsInstance
   }
 
   /**
@@ -2126,7 +2465,7 @@ export class ThreadsService {
 
   /** HND-02: what work item threads tell the platform (and HND-03's listeners); null where no one takes them. */
   get workItemEvents(): WorkItemThreadEvents | null {
-    if (!this.host.workItemChanged && this.workItemListeners.size === 0) return null
+    if ((!this.host.workItemChanged && this.workItemListeners.size === 0) || this.host.guest) return null
     this.workItemEventsInstance ??= new WorkItemThreadEvents({
       project: (workspaceId, projectId) => {
         const root = this.host.resolveWorkspaceRoot(workspaceId)

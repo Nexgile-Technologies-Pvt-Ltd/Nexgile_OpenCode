@@ -27,8 +27,9 @@ the end of this page.
 | --- | --- | --- | --- |
 | `nexgile-staging-app` | The web app's files, and the API's paths passed to `nexgile-staging-api` | `infra/cloudflare/staging/app/wrangler.jsonc` | `app.staging.nexgileaidynamics.com` |
 | `nexgile-staging-frames` | The frames' files, and nothing else | `infra/cloudflare/staging/frames/wrangler.jsonc` | `frames.staging.nexgileaicore.com` |
+| `nexgile-staging-previews` | Everything passed to platform-api's previews door; not deployed yet ([Preview addresses](#preview-addresses) below) | `infra/cloudflare/staging/previews/wrangler.jsonc` | every name below a domain of its own |
 
-Both run the same code, `infra/cloudflare/worker/site.ts` ([The edge](#the-edge-cloudflare) below).
+All run the same code, `infra/cloudflare/worker/site.ts` ([The edge](#the-edge-cloudflare) below).
 
 | Tigris bucket | What it holds | Made with |
 | --- | --- | --- |
@@ -763,6 +764,30 @@ receives the emails of a domain, checks who sent them (SPF, DKIM, DMARC), and gi
 - **When emails are refused that should not be**: `knowledge_mails_total` counts them by reason
   ([specs-knowledge.md](../runbooks/specs-knowledge.md#forwarded-emails)). On the free plan a Worker has 10 ms of processor time; if
   Cloudflare's log says `EXCEEDED_CPU`, it needs the paid plan.
+
+### Preview addresses
+
+Not set up yet (SHW-1, [previews.md](previews.md)): until it is, no app gets an address. Each preview has a name below one domain, and the Worker
+`nexgile-staging-previews` passes everything of it to platform-api, WebSockets included.
+
+1. **Register a domain for the previews alone**, and add it to the Cloudflare account. Not a name below a domain that has a page of ours. The previews stand directly
+   below it (`brave-otter-41.<preview domain>`): Cloudflare's free certificate covers the names of the first level, and no deeper ones.
+2. **DNS**: one proxied record for `*`, type `AAAA`, address `100::`. Nothing answers there; the Worker does. No record for the domain itself.
+3. **SSL/TLS → Edge Certificates**: *Always Use HTTPS* on, minimum TLS 1.2. **Caching**: no rule. **Network**: *WebSockets* on.
+4. Put the domain into `routes` of `infra/cloudflare/staging/previews/wrangler.jsonc`, deploy, and give the Worker its secret:
+
+   ```sh
+   wrangler deploy --config infra/cloudflare/staging/previews/wrangler.jsonc
+   wrangler secret put EDGE_SECRET --config infra/cloudflare/staging/previews/wrangler.jsonc < <file with the value and no line end>
+   ```
+
+5. `PLATFORM_PREVIEWS_ADDRESS=https://<preview domain>` in `infra/fly/staging/api/fly.toml`, then deploy platform-api.
+6. Ask for an entry in the Public Suffix List for the domain, in its private section (<https://publicsuffix.org/submit/>). It takes weeks until browsers have it.
+7. Turn `cloud.previews` on for one organisation ([kill-switches.md](../runbooks/kill-switches.md#cloudpreviews)), share an app and open it as a colleague.
+
+- **Uploads**: Cloudflare takes at most 100 MB in one request on its Free and Pro plans, 200 MB on Business. A larger upload to an app gets Cloudflare's own 413.
+  Downloads have no such limit.
+- **Requests are counted** like the others ([below](#what-to-know)): an app in development loads hundreds of files for one page, so the previews need the paid plan.
 
 ### What to know
 

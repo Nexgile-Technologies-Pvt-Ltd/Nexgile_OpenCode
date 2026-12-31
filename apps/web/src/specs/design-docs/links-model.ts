@@ -87,11 +87,12 @@ export const PART_KIND_KEYS: Record<PartKind, string> = {
   piece: 'specs.designDocs.blocks.partKind.piece',
 }
 /** What a component's block says of its place on the map: what people call it, its kind, and the part it is in. */
-export function componentPlaceRows(block: { title?: string; part?: PartKind; partOf?: string }, t: (key: string) => string): { labelKey: string; value: string }[] {
+export function componentPlaceRows(block: { title?: string; part?: PartKind; partOf?: string; concludedFrom?: string[] }, t: (key: string) => string): { labelKey: string; value: string }[] {
   return [
     { labelKey: 'specs.designDocs.blocks.title', value: block.title ?? '' },
     { labelKey: 'specs.designDocs.blocks.partKind.label', value: block.part ? t(PART_KIND_KEYS[block.part]) : '' },
     { labelKey: 'specs.designDocs.blocks.partOf', value: block.partOf ?? '' },
+    { labelKey: 'specs.designDocs.blocks.concludedFrom', value: (block.concludedFrom ?? []).join(', ') },
   ].filter(row => row.value !== '')
 }
 

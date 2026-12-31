@@ -18,7 +18,7 @@ const YOU = { may: true, why: null, sees: 'shown' } as const
 
 export const approval = (more: Partial<Part<'approval'>> = {}): Part<'approval'> => ({
   kind: 'approval', id: 'a1', call: 'c1', from: 0, role: 'employee', to: [], standIn: null, at: at(1), until: at(50), endedAt: null, action: 'book-refund', title: 'Book a refund', effect: 'final',
-  amount: { value: '480', currency: 'EUR' }, state: 'open', peopleNeeded: 1, decisions: [], you: YOU, ...more,
+  amount: { value: '480', currency: 'EUR' }, state: 'open', goesAt: null, peopleNeeded: 1, decisions: [], you: YOU, ...more,
 })
 
 export const question = (more: Partial<Part<'question'>> = {}): Part<'question'> => ({

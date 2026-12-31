@@ -31,6 +31,7 @@ import { getWorkspaceSourcesPath } from '../workspaces/storage.ts';
 // getSourceCredentialManager is only referenced lazily inside saveSourceConfig,
 // not at module-eval time.
 import { getSourceCredentialManager } from './credential-manager.ts';
+import { ownSignInRuleOf } from './own-sign-ins.ts';
 import {
   validateIconValue,
   findIconFile,
@@ -373,6 +374,7 @@ export function loadSource(workspaceRootPath: string, sourceSlug: string): Loade
 
   // Pre-compute icon path for renderer (avoids fs access in browser)
   const iconPath = findIconFile(folderPath);
+  const own = ownSignInRuleOf({ config });
 
   return {
     config,
@@ -381,6 +383,7 @@ export function loadSource(workspaceRootPath: string, sourceSlug: string): Loade
     workspaceRootPath,
     workspaceId,
     iconPath,
+    ...(own ? { ownSignIn: { id: own.id, mode: own.mode } } : {}),
   };
 }
 
@@ -430,6 +433,9 @@ export function isSourceUsable(source: LoadedSource): boolean {
   // A server a project folder declares runs only once the user approved that folder's
   // MCP files as they are now (MCP-03).
   if (source.config.projectMcp && !isProjectMcpApproved(source.config.projectMcp.projectRoot)) return false;
+
+  // Each person signs in to it with their own account (CTL-7): whether the one who asks has, is seen when its server is made.
+  if (ownSignInRuleOf(source)) return true;
 
   // Get auth type from MCP or API config
   const authType = source.config.mcp?.authType || source.config.api?.authType;

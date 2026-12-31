@@ -19,10 +19,11 @@ import { type FoundBy, joinByRank } from './join.ts'
 import type { VectorModels } from './models.ts'
 import { OneByOne } from './one-by-one.ts'
 import { type Asker, type NoVector, QuestionVectors } from './question.ts'
-import { type NotSorted, SecondReader } from './second-reader.ts'
+import type { Scale } from './order.ts'
+import { type NotSorted, type ReadAgain, SecondReader } from './second-reader.ts'
 import type { OwnIndexSearch } from './own-index.ts'
 import { ofLengthOne, type VectorModel } from './vectors.ts'
-import { type ByWords, findByWords, firstOfEach, type PartHit } from './words.ts'
+import { type ByWords, type CountedWords, findByWords, firstOfEach, type PartHit } from './words.ts'
 
 /** Parts of each list before they are joined. */
 const NEAREST = 50
@@ -57,6 +58,18 @@ export interface SearchQuestion {
   signal?: AbortSignal
   /** So long the search may take, where it asks an index outside. Our own ends with the signal. */
   withinMs?: number
+  /** This shelf is one of several that are searched as one (KNW-8). Whoever joins them puts the parts in order, leaves out what says the same, and has them read again: here only `how.least` counts, and the answer has `toJoin`. */
+  isOneOfMany?: boolean
+}
+
+/** What makes the parts of several shelves comparable. */
+export interface ToJoin {
+  /** What the likeness of the model means. Null: nobody has measured it, or no meaning was compared. */
+  scale: Scale | null
+  /** Null: the words were not looked for. */
+  words: CountedWords | null
+  /** By `<document>#<number>`: when `how.once` asks which parts say the same. */
+  vectors: ReadonlyMap<string, Float32Array>
 }
 
 export interface FoundPart extends PartKey {
@@ -111,6 +124,8 @@ export interface SearchAnswer {
   notAsked?: string[]
   /** What whoever reads the answer has to know about the index, in whole sentences: what it could not do. */
   said?: string[]
+  /** With `isOneOfMany`. An index of the company does not say it. */
+  toJoin?: ToJoin
 }
 
 /** The index of the documents that came with a release. Null: there is none for them, or not yet, and whoever asks compares the words itself. */
@@ -190,7 +205,7 @@ export class DocumentSearch {
   }
 
   /** Null: there is no such shelf (yet). */
-  async ask({ areaId, shelf: { kind, owner }, edition = 1, reader = null, question, by, limit, where: fits = [], how, draft = null, isTry = false, forRelease, signal }: SearchQuestion): Promise<SearchAnswer | null> {
+  async ask({ areaId, shelf: { kind, owner }, edition = 1, reader = null, question, by, limit, where: fits = [], how, draft = null, isTry = false, forRelease, signal, isOneOfMany = false }: SearchQuestion): Promise<SearchAnswer | null> {
     const begun = performance.now()
     const { store } = this.parts
     const shelf = await store.inArea(areaId, async (tx) => {
@@ -214,12 +229,17 @@ export class DocumentSearch {
     const compared = meaning && 'near' in meaning ? meaning : null
     const lists = { shelf: shelf.id, ...where, question, words: found, near: compared?.near ?? [] }
     const answer = how
-      ? await this.ordered(areaId, lists, { ...how, limit, by, compared, isTry, forRelease, signal })
+      ? await this.ordered(areaId, lists, { ...how, limit, by, compared, isTry, forRelease, signal, isOneOfMany })
       : { ...(await store.inArea(areaId, (tx) => this.joined(tx, lists, limit), 'search.join')), under: [], underCount: 0, alike: [], sortedBy: null, notSorted: null }
     signal?.throwIfAborted()
     const counts = { words: 0, meaning: 0, both: 0 }
     for (const one of answer.parts) counts[one.by]++
     return { ...answer, counts, without, model: compared?.model.name ?? null, drafted: compared?.drafted ?? false, ms: performance.now() - begun, savedMs: compared?.savedMs ?? 0 }
+  }
+
+  /** Has the best parts of several shelves read again, as `how.sort` has it done for those of one. */
+  again({ areaId, forRelease }: Asker, question: string, hits: ReadonlyArray<{ place: string; text: string }>, isTry: boolean, signal?: AbortSignal): Promise<ReadAgain> {
+    return this.second.read({ areaId, ...(forRelease !== undefined && { forRelease }) }, question, hits, isTry, signal)
   }
 
   private async sizeOf(tx: AreaTx, shelf: string, edition: number): Promise<Size> {
@@ -353,7 +373,7 @@ export class DocumentSearch {
   }
 
   /** As the settings of a base say it (`HowToOrder`). */
-  private async ordered(areaId: string, lists: Lists, { by, meaning, least, once, sort, limit, compared, isTry, forRelease, signal }: HowToOrder & Pick<SearchQuestion, 'forRelease'> & { by: SearchWay; limit: number; compared: Compared | null; isTry: boolean; signal: AbortSignal | undefined }): Promise<Pick<SearchAnswer, 'parts' | 'more' | 'under' | 'underCount' | 'alike' | 'sortedBy' | 'notSorted'>> {
+  private async ordered(areaId: string, lists: Lists, { by, meaning, least, once, sort, limit, compared, isTry, forRelease, signal, isOneOfMany }: HowToOrder & Pick<SearchQuestion, 'forRelease'> & { by: SearchWay; limit: number; compared: Compared | null; isTry: boolean; signal: AbortSignal | undefined; isOneOfMany: boolean }): Promise<Pick<SearchAnswer, 'parts' | 'more' | 'under' | 'underCount' | 'alike' | 'sortedBy' | 'notSorted' | 'toJoin'>> {
     const { store } = this.parts
     // when there is no meaning to compare, the words are all that there is, and they count in full
     const weight = by === 'words' || !compared ? 0 : by === 'meaning' ? 1 : meaning
@@ -367,13 +387,14 @@ export class DocumentSearch {
     }, 'search.join')
 
     const { shown, alike, under, more, sortedBy, notSorted } = await bestOf(found, {
-      weight, least, once, sort, limit, scale: compared?.model.scale ?? null, isFirst, vectorOf: (hit) => vectors.get(keyOf(hit)) ?? null,
+      weight, least, once: once && !isOneOfMany, sort: sort && !isOneOfMany, limit, scale: compared?.model.scale ?? null, isFirst, vectorOf: (hit) => vectors.get(keyOf(hit)) ?? null,
       again: (hits) => this.second.read({ areaId, forRelease }, lists.question, hits, isTry, signal),
     })
     const all = await store.inArea(areaId, (tx) => this.named(tx, lists, [...shown, ...alike, ...under.slice(0, MOST_UNDER)]), 'search.names')
     return {
       parts: all.slice(0, shown.length), alike: all.slice(shown.length, shown.length + alike.length), under: all.slice(shown.length + alike.length), underCount: under.length,
       more: more || (least === 0 && lists.words.more), sortedBy, notSorted,
+      ...(isOneOfMany && { toJoin: { scale: compared?.model.scale ?? null, words: weight < 1 ? (lists.words.counted ?? null) : null, vectors } }),
     }
   }
 }

@@ -115,6 +115,8 @@ tasks are approved, each becomes a work item ([Work items](./specs-work-items.md
   **Restore**.
 - **Copy a project:** **Requirements** > **More actions** > **Copy project** makes a new one with the same documents, templates and
   settings, without specs, work items, tests, releases, knowledge files and people. A link between two copied pages leads to the copy.
+  If copying stopped in the middle, the home of the new project says **This copy is not complete** to its Owners: **Copy the
+  rest** brings what is missing, **Keep it as it is** ends the notice.
 - **Delete a spec, a feature, a design or another document:** open it, then delete it in **More actions** (Owners and
   Admins). For 30 days it stands under **Deleted specs and documents** at the end of the page **Requirements**, where the
   same people **Restore** it with its text, comments and versions. After that it is gone for good.

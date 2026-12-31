@@ -5,6 +5,7 @@
 import { idFrom } from '@nexgile/agent-spec/edit'
 import { isProgram } from '@nexgile/agent-spec/schema'
 import { SKILL_TEXT } from '@nexgile/agent-spec/skills'
+import { sayCopy } from '@nexgile/agent-spec/skills/ready'
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_SKILL_LIMITS as L, STUDIO_TEXT_LIMITS, type StudioSkillRef, type StudioSkillSource } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
@@ -44,7 +45,7 @@ export function record<A extends AuditAction>(env: StudioEnv, tx: OrgTx, by: Wri
 export const sumOf = ({ name, sha256, files }: Pick<Incoming, 'name' | 'sha256' | 'files'>): string => (files.length === 0 ? sha256 : texts.sumOfFolder(name, [{ path: SKILL_TEXT, sha256 }, ...files]))
 
 const writtenDetails = (version: number, folder: Incoming, { source, came }: Given): AuditDetailsOf<'studio.text.written'> => ({
-  version, characters: folder.characters, files: folder.files.length + 1, programs: folder.files.filter(({ path }) => isProgram(path)).length, from: came !== null && came.where.repositoryId === null ? 'address' : source.kind, waits: true,
+  version, characters: folder.characters, files: folder.files.length + 1, programs: folder.files.filter(({ path }) => isProgram(path)).length, from: came !== null && came.where.repositoryId === null ? 'address' : source.kind, ...(source.kind === 'ready' && { ready: sayCopy(source) }), waits: true,
 })
 
 type There = ReadonlyArray<{ path: string; sha256: string }>

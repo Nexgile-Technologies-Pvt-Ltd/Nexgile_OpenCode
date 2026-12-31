@@ -78,6 +78,7 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 65%, va
   box-shadow: 0 6px 20px -12px rgb(18 78 73 / .22);
 }
 .home-box:focus-within { border-color: var(--accent-solid); }
+.home-start [data-prompt-hint] { padding-inline: var(--home-inset); }
 @media (forced-colors: active) { .home-box:focus-within { outline: 2px solid Highlight; } }
 .home-box textarea {
   display: block;
@@ -236,13 +237,15 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 65%, va
 .home-setup b { font-size: .9375rem; }
 .home-setup .home-act { min-width: 5.625rem; min-height: 2.125rem; padding: .375rem .875rem; border-radius: .5625rem; font-size: .8125rem; color: var(--accent-text); border-color: var(--border-strong); }
 .home-setup .home-act:hover { background: var(--product-tint); border-color: var(--accent-text); }
+/* Links that look like buttons are as large as these for a finger */
+@media (pointer: coarse) { .home :is(a, button):is(.home-act, .home-quiet, .home-button, .chat-tool), .home-today-foot a { min-height: 2.75rem; } }
 
 .home-today { padding: var(--home-inset); }
 .home-today ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.5rem 2rem; margin-top: 1.125rem; }
 .home-today li { display: flex; gap: .875rem; font-size: var(--fs-copy); line-height: 1.4375rem; }
 .home-today li p { overflow-wrap: anywhere; }
 .home-face { display: grid; width: 2.75rem; height: 2.75rem; flex: none; place-items: center; border-radius: 999px; background: var(--product-tint); color: var(--accent-text); font-weight: 600; }
-.home-today-foot { display: flex; flex-wrap: wrap; gap: .125rem 1rem; margin-top: .125rem; color: var(--text-secondary); font-size: var(--fs-label); }
+.home-today-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem 1rem; margin-top: .125rem; color: var(--text-secondary); font-size: var(--fs-label); }
 .home-today-foot a { display: inline-flex; align-items: center; gap: .375rem; color: var(--accent-text); font-weight: 600; text-decoration: none; }
 .home-today-foot a:hover { text-decoration: underline; }
 
@@ -286,6 +289,7 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 65%, va
   .home-box { padding: 1rem; }
   .home-box:not([data-slim]) .home-box-foot { flex-direction: column; align-items: stretch; gap: .625rem; }
   .home-box:not([data-slim]) .home-box-foot p { text-align: start; }
+  .home-box:not([data-slim]) .home-sign { align-self: flex-start; }
   .home-box-tools { margin-inline: 0; }
   .home-box[data-slim] { flex-wrap: wrap; gap: .5rem; padding: .75rem 1rem; }
   .home-box[data-slim] textarea { flex: 1 1 100%; }

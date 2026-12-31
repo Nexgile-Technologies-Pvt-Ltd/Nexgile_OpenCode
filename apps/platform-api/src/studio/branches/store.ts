@@ -3,7 +3,7 @@
  * `studio_projects` with `branch_of`, and a row here. The rules are in service.ts. Every function runs in the caller's organisation transaction.
  */
 import type { OrgTx } from '@nexgile/db'
-import { STUDIO_MAIN_BRANCH, STUDIO_PROJECT_LIMITS as L, type StudioBranch, type StudioMadeBy } from '@nexgile/platform-client'
+import { STUDIO_MAIN_BRANCH, STUDIO_PROJECT_LIMITS as L, type StudioBranch, type StudioGitMode, type StudioMadeBy } from '@nexgile/platform-client'
 import { person } from '../projects/store.ts'
 
 const DAY_MS = 86_400_000
@@ -37,6 +37,8 @@ export interface BranchRow {
   deletedAt: Date | null
   deletedBy: string | null
   deletedByName: string | null
+  /** Its place in the repository; null when it has none. */
+  git: { branch: string; mode: StudioGitMode; state: NonNullable<StudioBranch['git']>['state'] } | null
 }
 
 export const branchJson = (b: BranchRow, mayRelease: boolean, mayEdit: boolean): StudioBranch => ({
@@ -52,12 +54,17 @@ export const branchJson = (b: BranchRow, mayRelease: boolean, mayEdit: boolean):
   behind: b.behind,
   protected: b.isProtected,
   mayRelease: b.mayRelease,
+  git: b.git && { branch: b.git.branch, state: b.git.state },
   mayChange: mayEdit && (mayRelease || !b.isProtected),
   deleted: b.deletedAt ? { at: b.deletedAt.toISOString(), by: person(b.deletedBy, b.deletedByName), goneAt: new Date(b.deletedAt.getTime() + L.deletedDays * DAY_MS).toISOString() } : null,
 })
 
 /** The name that the main branch gets when a project gets its second one: that of its branch in Git, or `main`. */
 const NAME = (tx: OrgTx) => tx.fragment`coalesce(p.branch_name, (select l.branch from studio_git_links l where l.org_id = p.org_id and l.project_id = p.id), ${STUDIO_MAIN_BRANCH})`
+
+/** As the page of the project's repository says it (`connectionJson` in ../git/service.ts), but a branch that only waits for the one it was made from is `working`: nobody has to do anything about it. */
+const GIT_STATE = (tx: OrgTx) => tx.fragment`case when g.problem->>'code' = 'branch_gone' and g.asked = g.done then 'gone' when g.problem->>'code' = 'main_first' then 'working' when g.problem is not null and (g.asked = g.done or g.problem->>'retryAt' is not null) then 'stopped'
+  when g.asked <> g.done then 'working' when (g.request->>'open')::boolean and (g.place->>'commit' is null or g.place->>'together' is not null or (g.place->>'version')::int <> p.version) then 'waiting' else 'in_step' end`
 
 const branchesWith = (tx: OrgTx) => tx.fragment`
   p.id, ${NAME(tx)} as name, coalesce(p.branch_of, p.id) as "mainId", p.branch_of is null as "isMain", p.version, b.made_from as "madeFrom", b.made_from_name as "madeFromName", b.made_from_version as "madeFromVersion",
@@ -66,9 +73,11 @@ const branchesWith = (tx: OrgTx) => tx.fragment`
   case when p.branch_of is null then 0 else (select count(*)::int from studio_versions a where a.org_id = p.org_id and a.project_id = p.branch_of and a.version > b.main_version) end as behind,
   coalesce(b.is_protected, false) as "isProtected", coalesce(b.may_release, p.branch_of is null) as "mayRelease",
   v.created_at as "changedAt", v.created_by as "changedBy", u.display_name as "changedByName", v.made_by as "changedMadeBy", v.message, v.changed_count as "changedFiles",
-  p.deleted_at as "deletedAt", p.deleted_by as "deletedBy", d.display_name as "deletedByName"
+  p.deleted_at as "deletedAt", p.deleted_by as "deletedBy", d.display_name as "deletedByName",
+  case when g.project_id is null then null else jsonb_build_object('branch', g.branch, 'mode', g.mode, 'state', ${GIT_STATE(tx)}) end as git
   from studio_projects p left join studio_branches b on b.org_id = p.org_id and b.project_id = p.id join studio_versions v on v.org_id = p.org_id and v.project_id = p.id and v.version = p.version
-    left join users c on c.id = p.created_by left join users u on u.id = v.created_by left join users d on d.id = p.deleted_by`
+    left join users c on c.id = p.created_by left join users u on u.id = v.created_by left join users d on d.id = p.deleted_by
+    left join studio_git_links g on g.org_id = p.org_id and g.project_id = p.id`
 
 /** All branches of a project: the main one first, then the one that changed last. With `deletedSince` also those that somebody deleted since then. */
 export function listBranches(tx: OrgTx, mainId: string, deletedSince: Date | null = null): Promise<BranchRow[]> {

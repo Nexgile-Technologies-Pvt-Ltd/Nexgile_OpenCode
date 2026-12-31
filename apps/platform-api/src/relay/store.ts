@@ -27,13 +27,16 @@ export interface RelayRow {
   gitHosts: RelayGitHost[]
   /** The Jiras that its file names. */
   trackers: RelayTracker[]
+  /** MCH-12: how many of the systems that its file names can be used, for programs in workspaces. */
+  systems: number
   lastSeenAt: Date | null
   refused: { at: string; source: string; reason: string } | null
   waiting: number
 }
 
 const columns = (tx: Tx | OrgTx) => tx.fragment`r.id, r.connection_id as "connectionId", r.public_key as "publicKey", r.paired_at as "pairedAt", r.code_expires_at as "codeExpiresAt", r.version, r.sources, r.git_hosts as "gitHosts", r.trackers,
-  r.last_seen_at as "lastSeenAt", r.refused, (select count(*)::int from relay_orders o where o.org_id = r.org_id and o.relay_id = r.id and o.state <> 'answered' and o.expires_at > now()) as waiting`
+  r.last_seen_at as "lastSeenAt", r.refused, (select count(*)::int from relay_orders o where o.org_id = r.org_id and o.relay_id = r.id and o.state <> 'answered' and o.expires_at > now()) as waiting,
+  (select count(*)::int from relay_systems s where s.org_id = r.org_id and s.relay_id = r.id and s.gone_at is null and s.problem is null) as systems`
 
 export async function relayOfConnection(tx: OrgTx, connectionId: string, opts: { lock?: boolean } = {}): Promise<RelayRow | null> {
   const [row] = await tx.named('relay.of_connection')<RelayRow>`
@@ -75,11 +78,12 @@ export const placesOfRelay = (relay: Pick<RelayRow, 'sources'>): StoredPlace[] =
     return { ref: s.ref, id: s.ref, name: oneLine(s.name, 255) || s.ref, access: problem ? 'none' : 'read', writable: false, readers: s.readers, system: s.kind, ...(problem ? { problem } : {}) }
   })
 
-/** What is wrong with the connection; null: the relay asks for work, and can read at least one of its sources, Git servers or Jiras. */
-export function relayProblem(relay: Pick<RelayRow, 'publicKey' | 'version' | 'lastSeenAt' | 'sources' | 'gitHosts' | 'trackers'>, now: number): KnowledgeConnectionProblem | null {
+/** What is wrong with the connection; null: the relay asks for work, and can use at least one of its sources, Git servers, Jiras or systems. */
+export function relayProblem(relay: Pick<RelayRow, 'publicKey' | 'version' | 'lastSeenAt' | 'sources' | 'gitHosts' | 'trackers' | 'systems'>, now: number): KnowledgeConnectionProblem | null {
   if (!relay.publicKey) return 'relay_unpaired'
   if (relay.version && !isServed(standingOf(relay.version), now)) return 'relay_outdated'
   if (isSilent(relay, now)) return 'relay_away'
+  if (Number(relay.systems) > 0) return null
   const problems = new Set([...relay.sources, ...relay.gitHosts, ...relay.trackers].map((s) => problemOf(s.problem)))
   if (problems.has(null)) return null
   // the same thing wrong with all of them is what is wrong

@@ -10,7 +10,7 @@ same in the browser editor, in `platform-api` and in the desktop app. Moved here
 
 | Entry | What |
 |---|---|
-| `@nexgile/spec-model` (`src/index.ts`) | Spec types, EARS (`ears.ts`), bugfix specs (`bugfix.ts`), flows and the phase gate (`flows.ts`), requirements analysis (`analyze.ts`), the `tasks.md` format (`tasks-md.ts`), task sync (`sync.ts`), the spec agent prompts (`spec-agent-prompt.ts`), the starter documents (`buildStarterDocument`, `starter-documents.ts`) and the `workflow.json` mapping (`spec-meta.ts`) |
+| `@nexgile/spec-model` (`src/index.ts`) | Spec types, EARS (`ears.ts`), bugfix specs (`bugfix.ts`), flows and the phase gate (`flows.ts`), requirements analysis (`analyze.ts`), the `tasks.md` format (`tasks-md.ts`), task sync (`sync.ts`), the spec agent prompts (`spec-agent-prompt.ts`) and the `workflow.json` mapping (`spec-meta.ts`). The starter documents (`buildStarterDocument`) are imported from `@nexgile/spec-model/starter-documents`: their texts would fill the browser's bundle |
 | `@nexgile/spec-model/grammar` | The spec grammar ported from the Nexgile Coding Agent: requirements, design, tasks, EARS lint (`lintEars`), graph, format, `lintSpec` and the property-test grammar |
 | `@nexgile/spec-model/checkpoint` | The `spec_checkpoint` answers and texts |
 | `@nexgile/spec-model/steering/front-matter` | Steering front matter: `parseSteeringContent`, `serializeSteeringFile`, `isValidSteeringName`, `normalizeFileMatchPattern`, `MAX_STEERING_FILE_BYTES` |

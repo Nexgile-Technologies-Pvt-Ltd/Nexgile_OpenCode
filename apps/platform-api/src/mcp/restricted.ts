@@ -50,6 +50,8 @@ export const RESTRICTED_TOOL_RULES: Readonly<Partial<Record<SpecsMcpToolName, Ru
   update_work_item: 'waits',
   // CWK-8: it takes an item and says nothing
   start_next_work_item: 'nothing',
+  // NXT-1: the question stands in a list that the project reads; a meeting, a run or a decision is only named
+  look_what_follows: (input) => typeof input.question === 'string',
   update_work_item_status: (input) => typeof input.note === 'string',
   create_knowledge_note: 'waits',
   suggest_knowledge_change: 'waits',
@@ -64,6 +66,7 @@ export const RESTRICTED_TOOL_RULES: Readonly<Partial<Record<SpecsMcpToolName, Ru
   note_learning_patterns: 'nothing',
   propose_improvement: 'waits',
   record_topics: 'waits',
+  record_requirement_cases: 'waits',
   record_test_result: 'waits',
   file_bug: 'waits',
   check_platform_upgrade: withList('findings'),

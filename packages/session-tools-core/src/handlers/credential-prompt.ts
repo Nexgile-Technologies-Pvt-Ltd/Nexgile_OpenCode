@@ -44,6 +44,9 @@ export async function handleCredentialPrompt(
     return errorResponse(`Source '${sourceSlug}' not found.`);
   }
 
+  const own = await ctx.ownSignIns?.ask(source);
+  if (own) return successResponse(own);
+
   // Detect effective mode (auto-upgrades to multi-header if source has headerNames)
   const effectiveMode = detectCredentialMode(source, mode, headerNames);
   const effectiveHeaderNames = getEffectiveHeaderNames(source, headerNames);

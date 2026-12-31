@@ -20,6 +20,8 @@ import type { AppCall } from '../schema/calls.ts'
 import { looseData, withoutLimits } from '../schema/data.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { isFileCall } from '../schema/file-calls.ts'
+import type { Workbench } from '../schema/workbench.ts'
+import { askShape } from '../schema/asks.ts'
 import { formShape } from '../schema/forms.ts'
 import { filePath } from '../schema/package.ts'
 import { personFieldsOf, withoutPerson } from '../schema/person-fields.ts'
@@ -41,12 +43,14 @@ import { outputOfClassify, outputOfImprove, outputOfRank } from '../scores/outpu
 import { checkRule } from '../tables/index.ts'
 import { checkAddress } from './address.ts'
 import { checkFileCall, placesOfFileCall } from './file-calls.ts'
+import { checkGitCall } from './git-calls.ts'
 import { checkHttpCall } from './http.ts'
 import { checkMeanings } from './meanings.ts'
 import { checkDatabaseRead } from './reads.ts'
 import { checkXml } from './xml.ts'
 
 export { checkFileCall, folderProblem } from './file-calls.ts'
+export { checkGitCall } from './git-calls.ts'
 export { checkHttpCall, sentAs } from './http.ts'
 export { checkRowsOfRoles } from './meanings.ts'
 export { linksFiles, movesFiles } from './moves-files.ts'
@@ -75,8 +79,9 @@ export type Place = PlaceBase &
     | { form: 'template'; text: string; result: ReadonlyArray<ExprType['kind']>; mayLack?: true }
     /** `into`: the shape of the one who receives it. */
     /** `kinds`: what each field can be alone, where no schema says it. */
+    /** `leavesOut`: of a whole result, whoever receives it takes the fields of `into`, and leaves the others. */
     /** `byRuntime`: the fields of an action that are not in `into`, because the Runtime writes the person into them. */
-    | { form: 'value'; value: Json; into?: DataSchema; byRuntime?: PersonFields; kinds?: ReadonlyArray<ExprType['kind']>; mayLack?: true }
+    | { form: 'value'; value: Json; into?: DataSchema; byRuntime?: PersonFields; kinds?: ReadonlyArray<ExprType['kind']>; mayLack?: true; leavesOut?: true }
     /** A text in XML: an element that is one reference takes every value, and is left out without one. */
     | { form: 'xml'; text: string }
   )
@@ -89,6 +94,8 @@ const CONDITION = ['boolean'] as const
 const ONE_VALUE = ['text', 'whole', 'decimal', 'money', 'date', 'time'] as const
 /** The key of an action can be a whole list too, such as the cells that it changes: the same ones are the same work. */
 const KEY_OF_ACTION = [...ONE_VALUE, 'list', 'object'] as const
+/** One name, or a list of them. */
+const ONE_OR_SEVERAL = ['text', 'list'] as const
 /** Behind "?" a list is the same name several times. */
 const IN_ADDRESS = [...ONE_VALUE, 'boolean', 'list'] as const
 const AMOUNT = ['decimal', 'money', 'whole', 'text'] as const
@@ -112,10 +119,13 @@ function placesOfMail({ mail, outside }: { mail?: AskMail; outside?: Outside }, 
   const place = (at: PlacePath, text: string, more?: { types?: ExprTypes; mayLack?: true }): Place => ({ form: 'template', path: [...path, ...at], text, types, result: ONE_VALUE, ...more })
   return [
     ...Object.entries(mail?.texts ?? {}).flatMap(([language, words]) =>
-      (['subject', 'text', 'page'] as const).flatMap((name) => (words?.[name] === undefined ? [] : [place(['mail', 'texts', language, name], words[name], { types: inWords })]))),
+      [
+        ...(['subject', 'text', 'page'] as const).flatMap((name) => (words?.[name] === undefined ? [] : [place(['mail', 'texts', language, name], words[name], { types: inWords })])),
+        ...(words?.facts ?? []).map(({ value }, index) => place(['mail', 'texts', language, 'facts', index, 'value'], value, { types: inWords, mayLack: true })),
+      ]),
     ...(outside?.people ?? []).flatMap((person, index) =>
       (['email', 'name', 'language'] as const).flatMap((name) => (person[name] === undefined ? [] : [place(['outside', 'people', index, name], person[name], name === 'email' ? {} : { mayLack: true })]))),
-    ...(outside?.files ?? []).map((text, index) => place(['outside', 'files', index], text)),
+    ...(outside?.files ?? []).map((text, index) => place(['outside', 'files', index], text, { mayLack: true })),
   ]
 }
 
@@ -288,6 +298,7 @@ class WorkflowPlaces {
         // what is missing is left out, and where that leaves a hole in the file, the check of the templates says so
         if (step.with !== undefined) this.places.push({ form: 'value', path: [...path, 'with'], value: step.with, types, mayLack: true })
         if (step.rows !== undefined) this.places.push({ form: 'expression', path: [...path, 'rows'], text: step.rows, types, result: ['list'] })
+        if (step.value !== undefined) this.places.push({ form: 'value', path: [...path, 'value'], value: step.value, types, leavesOut: true, ...(step.shape && { into: step.shape }) })
         this.outputs.set(step.id, surely(writtenFile(step)))
         return
       }
@@ -332,7 +343,8 @@ class WorkflowPlaces {
       case 'workbench': {
         const agent = own(this.known.agents, step.agent)
         input(step.with, agent && (agent.input ?? { type: 'object', properties: {} }))
-        this.outputs.set(step.id, surely(agent ? typeOfData(outputOfWorkbench(agent)) : UNKNOWN))
+        this.places.push(...placesOfRepositories(step.workbench, [...path, 'workbench'], types))
+        this.outputs.set(step.id, surely(agent ? typeOfData(outputOfWorkbench(agent, step.workbench)) : UNKNOWN))
         return
       }
       case 'workflow': {
@@ -348,7 +360,7 @@ class WorkflowPlaces {
       }
       case 'ask':
         this.places.push({ form: 'template', path: [...path, 'question'], text: step.question, types, result: ONE_VALUE }, ...placesOfMail(step, path, types))
-        this.outputs.set(step.id, surely(typeOfData(formShape(step.form))))
+        this.outputs.set(step.id, surely(typeOfData(askShape(step))))
         return
       case 'choose': {
         // the first branch that fits is taken, so at each one those before it were false
@@ -700,8 +712,18 @@ const placesOfSkill = ({ message, data }: Extract<Action['call'] | Read['call'],
 const textsIn = (values: Readonly<Record<string, string>>, path: PlacePath, types: ExprTypes): Place[] =>
   Object.entries(values).map(([name, text]) => ({ form: 'template', path: [...path, name], text, types, result: ONE_VALUE, mayLack: true }))
 
-/** What an agent gives to the prompts in its instructions, and to the templates that it fills. */
-export function placesOfAgent({ prompts = [], write_files, input }: Pick<Agent, 'prompts' | 'write_files' | 'input'>): Place[] {
+/** Which repositories lie on a workbench, and the names of their branches. A list of names gives several. */
+const placesOfRepositories = ({ repositories = [] }: Workbench, path: PlacePath, types: ExprTypes): Place[] =>
+  repositories.flatMap(({ repository, from, branch }, index): Place[] => {
+    const at = [...path, 'repositories', index]
+    return [
+      { form: 'template', path: [...at, 'repository'], text: repository, types, result: ONE_OR_SEVERAL },
+      ...Object.entries({ from, branch }).flatMap(([name, text]): Place[] => (text === undefined ? [] : [{ form: 'template', path: [...at, name], text, types, result: ONE_VALUE, mayLack: true }])),
+    ]
+  })
+
+/** What an agent gives to the prompts in its instructions, to the templates that it fills, and to its workbench. */
+export function placesOfAgent({ prompts = [], write_files, workbench, input }: Pick<Agent, 'prompts' | 'write_files' | 'workbench' | 'input'>): Place[] {
   const types = typesForFilesOf({ input })
   return [
     // a server is asked with these, and it is told nothing of the run
@@ -710,7 +732,18 @@ export function placesOfAgent({ prompts = [], write_files, input }: Pick<Agent, 
       { form: 'template', path: ['write_files', 'templates', index, 'name'], text: name, types, result: ONE_VALUE },
       { form: 'value', path: ['write_files', 'templates', index, 'with'], value: given as Json, types },
     ]),
+    ...(write_files?.data ?? []).flatMap(({ name, shape, with: given }, index): Place[] => [
+      { form: 'template', path: ['write_files', 'data', index, 'name'], text: name, types, result: ONE_VALUE },
+      ...(given === undefined ? [] : [{ form: 'value' as const, path: ['write_files', 'data', index, 'with'], value: given as Json, types, leavesOut: true as const, into: onlyFields(shape, Object.keys(given)) }]),
+    ]),
+    ...(workbench ? placesOfRepositories(workbench, ['workbench'], types) : []),
   ]
+}
+/** The fields of a shape with these names: what a program fills of a file, while the agent says the others. A name that the shape does not have is left out. */
+export function onlyFields(shape: DataSchema, names: readonly string[]): ObjectData {
+  const [properties, required] = shape.type === 'object' ? [shape.properties, shape.required ?? []] : [{}, []]
+  const isOne = (name: string) => names.includes(name)
+  return { type: 'object', properties: Object.fromEntries(Object.entries(properties).filter(([name]) => isOne(name))), required: required.filter(isOne) }
 }
 /** What the name of a file and the places of a template can be filled with when an agent writes it: its input and the run, such as the day on which it began. */
 export const typesForFilesOf = ({ input }: Pick<Agent, 'input'>): ExprTypes => ({ input: input ? typeOfData(input) : { kind: 'object', fields: {} } })
@@ -721,7 +754,11 @@ export function placesOfRead(read: Read): Place[] {
   if (isFileCall(call)) return placesOfFileCall(call, types, ONE_VALUE)
   if ('action' in call) return placesOfApp(call, types)
   if ('method' in call) return placesOfHttp(call, types, read.output)
-  if ('search' in call) return [{ form: 'template', path: ['call', 'search'], text: call.search, types, result: ONE_VALUE }]
+  if ('search' in call || 'ask_web' in call) {
+    const [name, text] = 'search' in call ? (['search', call.search] as const) : (['ask_web', call.ask_web] as const)
+    const more = (['since', 'until', 'country', 'language'] as const).flatMap((one): Place[] => (call[one] === undefined ? [] : [{ form: 'template', path: ['call', one], text: call[one], types, result: ONE_VALUE, mayLack: true }]))
+    return [{ form: 'template', path: ['call', name], text, types, result: ONE_VALUE }, ...more]
+  }
   if ('ask_facts' in call) return [{ form: 'template', path: ['call', 'ask_facts'], text: call.ask_facts, types, result: ONE_VALUE }]
   if ('facts' in call) {
     const one = (name: 'facts' | 'to', text: string): Place => ({ form: 'template', path: ['call', name], text, types, result: ONE_VALUE, ...(name === 'to' && { mayLack: true }) })
@@ -844,6 +881,7 @@ export function placesOfTest(test: PackageTest, known: Known): Place[] {
       return entry && only ? [{ form: 'value', path: ['expect', 'actions', index, 'with'], value: only, types: {}, into: withoutLimits(entry.input) }] : []
     }),
     ...(test.expect.output ?? []).map((text, index): Place => ({ form: 'expression', path: ['expect', 'output', index], text, types: { input, ...asOutput(output) }, result: CONDITION })),
+    ...Object.entries(test.variants?.but ?? {}).flatMap(([id, { output: expected = [] }]) => expected.map((text, index): Place => ({ form: 'expression', path: ['variants', 'but', id, 'output', index], text, types: { input, ...asOutput(output) }, result: CONDITION }))),
     ...(test.expect.judges ?? []).flatMap(({ of }, index): Place[] => (of === undefined ? [] : [{ form: 'expression', path: ['expect', 'judges', index, 'of'], text: of, types: { input, ...typesOfJudged(test, output, known) }, result: ANYTHING, mayLack: true }])),
   ]
 }
@@ -948,7 +986,7 @@ export function checkPlace(place: Place): PlaceCheck {
       return { errors: at(errors), warnings: at(warnings), references, checked: template && errors.length === 0 ? { form: 'template', checked: template } : null }
     }
     case 'value': {
-      const { errors: wrong, warnings: all, references, value, type } = checkValue(place.value, place.types, place.into)
+      const { errors: wrong, warnings: all, references, value, type } = checkValue(place.value, place.types, place.into, place.leavesOut)
       const errors = wrong.map((problem) => {
         const [, of] = (problem.code === 'unknown_field' && problem.path.length === 1 && place.byRuntime?.find(([name]) => name === problem.path[0])) || []
         return of === undefined ? problem : { ...problem, message: saidByRuntime(String(problem.path[0]), of) }
@@ -985,10 +1023,12 @@ export function checkExpressions(pkg: AgentPackage, seen?: (place: Place & { fil
     add(filePath('reads', id), checkHttpCall(read))
     add(filePath('reads', id), checkAddress(read))
     add(filePath('reads', id), checkFileCall(read, pkg.connections))
+    add(filePath('reads', id), checkGitCall(read))
   }
   for (const [id, action] of Object.entries(pkg.actions)) {
     add(filePath('actions', id), checkHttpCall(action))
     add(filePath('actions', id), checkFileCall(action, pkg.connections))
+    add(filePath('actions', id), checkGitCall(action))
   }
   found.push(...checkMeanings(pkg))
   for (const place of placesOf(pkg, apps)) {

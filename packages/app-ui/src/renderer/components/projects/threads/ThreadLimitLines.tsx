@@ -1,8 +1,8 @@
 /**
  * THR-24: what the project chat and a thread's card say about Threads' limits and Pause: the
  * line above a paused project's chat (with Resume), a thread's card while it tries a failed
- * request again or waits for the provider's limit, a thread Pause stopped, and the chat's lines
- * for the Daily cap, the Cost limit, a thread run again after a long idle, Pause / Resume and a chat
+ * request again or waits for the provider's limit or for money (CTL-1), a thread Pause stopped, and
+ * the chat's lines for the Daily cap, the Cost limit, a budget at its end, a thread run again after a long idle, Pause / Resume and a chat
  * continued as the project.
  */
 
@@ -12,12 +12,14 @@ import { toast } from 'sonner'
 import { Ban, Clock, Hourglass, MessageSquareShare, Pause, Play, RefreshCw, Wallet } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
+import { budgetEndWords } from '@nexgile/shared/budgets'
 import { idleDuration, THREAD_RETRY_ATTEMPTS } from '@nexgile/shared/threads/limits'
+import { useMemberId } from '@/host'
 
 type EventEntry = Extract<ProjectChatEntry, { kind: 'event' }>
 
 /** The chat events this file draws. */
-export const LIMIT_EVENTS = new Set<EventEntry['event']>(['daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat'])
+export const LIMIT_EVENTS = new Set<EventEntry['event']>(['daily_cap', 'cost_limit', 'budget_end', 'idle_wake', 'paused', 'resumed', 'continued_from_chat'])
 
 /** Pause or resume a project; a refusal shows as a toast. */
 export async function setProjectPaused(workspaceId: string, projectSlug: string, paused: boolean, t: (key: string) => string): Promise<boolean> {
@@ -56,9 +58,26 @@ export function PausedBanner({ workspaceId, projectSlug, pausedAt }: { workspace
   )
 }
 
+/** What is said of a budget at its end: whose it is, and when the work goes on. */
+function useBudgetEndWords(): (end: NonNullable<EventEntry['budgetEnd']>) => { title: string; text: string } {
+  const { t, i18n } = useTranslation()
+  const memberId = useMemberId()
+  return (end) => budgetEndWords(end, { say: (key, values) => t(key, values), language: i18n.language, isOwn: memberId !== undefined && end.person === memberId })
+}
+
 /** A thread's card while it tries a failed request again, waits for a provider limit, or Pause stopped it. */
 export function ThreadLimitLine({ thread }: { thread: ThreadRecord }) {
   const { t } = useTranslation()
+  const budgetWords = useBudgetEndWords()
+  if (thread.running && thread.retry?.kind === 'budget') {
+    const words = thread.retry.budgetEnd ? budgetWords(thread.retry.budgetEnd) : null
+    return (
+      <div className="flex items-start gap-2 px-3 pb-2 text-label-sm text-secondary" data-testid="thread-retry" data-retry-kind="budget">
+        <Wallet className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+        <span>{words ? `${words.title} ${words.text}` : thread.retry.detail}</span>
+      </div>
+    )
+  }
   if (thread.running && thread.retry) {
     const providerLimit = thread.retry.kind === 'provider_limit'
     return (
@@ -98,6 +117,7 @@ function useIdleWords(): (minutes: number) => string {
 export function LimitEventLine({ entry, thread }: { entry: EventEntry; thread?: ThreadRecord }) {
   const { t } = useTranslation()
   const idleWords = useIdleWords()
+  const budgetWords = useBudgetEndWords()
   let icon: React.ReactNode
   let text: string
   switch (entry.event) {
@@ -108,6 +128,10 @@ export function LimitEventLine({ entry, thread }: { entry: EventEntry; thread?: 
     case 'cost_limit':
       icon = <Wallet className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
       text = t('threads.limits.costLimit')
+      break
+    case 'budget_end':
+      icon = <Wallet className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      text = entry.budgetEnd ? t('threads.limits.budgetHolds', budgetWords(entry.budgetEnd)) : (entry.detail ?? '')
       break
     case 'idle_wake':
       icon = <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { builtInFeatureTemplate, featurePageHeadings, fitToFeatureTemplate } from '../feature-template.ts';
-import { joinPieces, sameTitle, titleKeyOf, writtenTitles } from '../written-pieces.ts';
+import { headingOver, joinPieces, sameTitle, titleKeyOf, writtenTitles } from '../written-pieces.ts';
 
 const requirement = (n: number, title: string, words = 'the system shall pay the invoice') => `### Requirement ${n}: ${title}\n\nAs a clerk, I want ${title.toLowerCase()}, so that I am quick.\n\n#### Acceptance criteria\n\n${n}.1 WHEN an invoice arrives, ${words}.`;
 
@@ -9,7 +9,7 @@ describe('a page that is written in pieces', () => {
     const first = joinPieces('', `# Matching\n\n## Introduction\n\nWhat it is.\n\n## Requirements\n\n${requirement(1, 'Match an invoice')}\n`);
     const both = joinPieces(first, `## Requirements\n\n${requirement(2, 'Match in part')}\n`);
     expect(both).toBe(`# Matching\n\n## Introduction\n\nWhat it is.\n\n## Requirements\n\n${requirement(1, 'Match an invoice')}\n\n${requirement(2, 'Match in part')}\n`);
-    expect(writtenTitles(both, 'spec')).toEqual({ unit: 'requirements', titles: ['Match an invoice', 'Match in part'] });
+    expect(writtenTitles(both, 'spec')).toEqual({ unit: 'requirements', titles: ['Match an invoice', 'Match in part'], parts: [] });
   });
 
   test('the same piece a second time changes nothing', () => {
@@ -51,7 +51,7 @@ describe('a page that is written in pieces', () => {
     const first = fit(joinPieces('', '# Refunds\n\n## Introduction\n\nIt pays back.', 'feature'));
     const [overview, words, requirements, rules, outside] = featurePageHeadings('en');
     for (const heading of [overview, words, requirements, rules, outside]) expect(first).toContain(`## ${heading}`);
-    expect(writtenTitles(first, 'feature', [requirements!, 'Behaviour and rules'])).toEqual({ unit: 'parts', titles: [overview!] });
+    expect(writtenTitles(first, 'feature', [requirements!, 'Behaviour and rules'])).toEqual({ unit: 'parts', titles: [overview!], parts: [] });
 
     // a requirement without the heading it goes under, and a section under the name it had before
     const second = fit(joinPieces(first, `${rule(1, 'Pay back in full')}\n\n${rule(2, 'Pay back in part')}`, 'feature'));
@@ -96,11 +96,23 @@ describe('titles', () => {
 
   test('the parts of a page: its highest headings, and what was planned at any level', () => {
     const page = '# Steering\n\n## Goals\n\nBe quick.\n\n### For clerks\n\nLess typing.\n\n## Risks\n';
-    expect(writtenTitles(page, 'steering')).toEqual({ unit: 'parts', titles: ['Goals'] });
+    expect(writtenTitles(page, 'steering')).toEqual({ unit: 'parts', titles: ['Goals'], parts: [] });
     expect(writtenTitles(page, 'steering', ['For clerks', 'Risks']).titles).toEqual(['Goals', 'For clerks']);
   });
 
+  test('the heading that words stand under, whatever marks they are quoted without; none where they stand twice, nowhere or above the first heading', () => {
+    const page = '# Match\n\nA lead.\n\n## Overview\n\n_Who uses it, and **where** it starts._\n\n## Requirements\n\n_One part for each thing._\n\n### REQ-MAT-001: <title>\n\n1. WHEN <trigger> THEN THE <system> SHALL <response>\n\n## Rules\n\nTwice.\n\n## Not part of this\n\nTwice.\n';
+    expect(headingOver(page, '_Who uses it, and **where** it starts._')).toBe('## Overview');
+    expect(headingOver(page, 'Who uses it, and where it starts.')).toBe('## Overview');
+    expect(headingOver(page, '## Requirements')).toBe('## Requirements');
+    // of several lines the last one counts: a text that is inserted goes after it
+    expect(headingOver(page, '_One part for each thing._\n\n### REQ-MAT-001: <title>\n')).toBe('### REQ-MAT-001: <title>');
+    expect(headingOver(page, 'A lead.')).toBe('# Match');
+    for (const none of ['Twice.', 'Nowhere.', '', ' \n ', '**']) expect(headingOver(page, none)).toBe('');
+    expect(headingOver('Words alone.', 'Words alone.')).toBe('');
+  });
+
   test('an empty page has none', () => {
-    expect(writtenTitles('', 'spec')).toEqual({ unit: 'parts', titles: [] });
+    expect(writtenTitles('', 'spec')).toEqual({ unit: 'parts', titles: [], parts: [] });
   });
 });

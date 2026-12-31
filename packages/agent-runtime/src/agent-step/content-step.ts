@@ -25,7 +25,9 @@ import {
   type RunRecord,
   type RunScope,
 } from '../contracts/index.ts'
-import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import { rulesBehind } from '../content-checks/judged/words.ts'
+import { allowedOf, askedRole, type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import { signsIn } from '../content-checks/signs.ts'
 import type { ShownFile } from './pictures.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import type { HearsWaits } from './tool-step.ts'
@@ -51,7 +53,7 @@ export async function checkForModel(
   about?: ContentAbout,
 ): Promise<CheckedRequest> {
   const texts = request.messages.map(({ text }) => withoutDigits(text))
-  const { value, ...note } = await checks.check(
+  const { value, daysAreMoved, ...note } = await checks.check(
     {
       areaId: scope.areaId,
       caseId: scope.caseId,
@@ -80,7 +82,7 @@ export async function checkForModel(
   return {
     request: {
       ...request,
-      instructions: checked.instructions,
+      instructions: daysAreMoved ? `${checked.instructions}\n\n${dayRule(JSON.stringify(checked))}` : checked.instructions,
       tools: request.tools.map((tool, index) => ({ ...tool, ...checked.tools[index]! })),
       messages: request.messages.map((message, index) => asChecked(message, texts[index]!, checked.messages[index]!)),
     },
@@ -88,12 +90,24 @@ export async function checkForModel(
   }
 }
 
-/** What a model wrote, without what the rules of the area keep nowhere: it can make up the number of a card, or read one in a picture. */
+/** Behind the instructions of an agent whose days were moved. `text`: what it reads, for the letters of its signs. */
+function dayRule(text: string): string {
+  const letters = signsIn(text).find(({ kind }) => kind === 'date')?.sign.slice(-6, -1) ?? '...'
+  return (
+    `A sign such as "[date 1 ${letters} 12 April 2026]" stands for a day. It is another day than the true one, and all days that you read were moved by the same number of days. ` +
+    'So count with them as they are, and speak of none of this. Where a day of the text belongs, write its whole sign. A day that you work out, or one that a tool wants in another form, ' +
+    `you write as "[date 0 ${letters} 26 April 2026]", with the number 0 and these letters: the true day takes its place.`
+  )
+}
+
+/** What a model wrote, without what the rules of the area keep nowhere: it can make up the number of a card, or read one in a picture. And with the days that it has worked out as signs. */
 export async function cleanAnswer<Answer extends ModelAnswer>(content: ContentChecks, { areaId, caseId }: RunScope, answer: Answer, signal: AbortSignal, about?: ContentAbout): Promise<Answer> {
-  if (answer.kind !== 'answer' || !content.withoutNotKept) return answer
+  if (answer.kind !== 'answer' || !(content.withoutNotKept || content.daysInSigns)) return answer
   const { message } = answer
-  const said = { text: message.text, inputs: message.toolCalls.map(({ input }) => input), vendor: message.vendor }
-  const { text, inputs, vendor } = await content.withoutNotKept({ areaId, caseId, ...(about && { about }), value: said }, signal)
+  const of = { areaId, caseId, ...(about && { about }) }
+  const written = { text: message.text, inputs: message.toolCalls.map(({ input }) => input) }
+  const said = { ...((await content.daysInSigns?.({ ...of, value: written })) ?? written), vendor: message.vendor }
+  const { text, inputs, vendor } = (await content.withoutNotKept?.({ ...of, value: said }, signal)) ?? said
   // a signed thought with another word in it is none: then the model goes on without it
   const isSame = JSON.stringify(vendor) === JSON.stringify(message.vendor)
   return { ...answer, message: { ...message, text, vendor: isSame ? message.vendor : null, toolCalls: message.toolCalls.map((call, index) => ({ ...call, input: inputs[index]! })) } }
@@ -156,7 +170,7 @@ export function whyAnswerHeld(note: ContentNote, what: 'answer' | 'file' = 'answ
   if (note.verdict === 'pass') return null
   if (note.refusedBy) return note.refusedBy.forPeople ? `The check "${note.refusedBy.name}" does not let this ${what} out.` : `The ${what} does not get out: ${note.refusedBy.reason}`
   const holds = [counted(note, 'refuse'), counted(note, 'ask')].filter((part) => part !== '').join(', ')
-  if (holds !== '') return `The ${what} holds what the area does not let out: ${holds}.`
+  if (holds !== '') return `The ${what} holds what the area does not let out: ${holds}.${rulesBehind(note)}`
   return `The ${what} could not be checked, and the area lets nothing out without that.`
 }
 
@@ -164,7 +178,8 @@ export function whyAnswerHeld(note: ContentNote, what: 'answer' | 'file' = 'answ
 export function whyInputHeld(note: ContentNote): string {
   if (note.refusedBy) return `is not let in by the check "${note.refusedBy.name}": ${note.refusedBy.reason}`
   const what = counted(note, 'refuse')
-  return `has something in it that the rules of the area do not let in${what === '' ? '' : `: ${what}`}.`
+  const sentences = (note.checks ?? []).flatMap(({ says, judged }) => (judged && says === 'refuse' ? [`“${judged.sentence}”`] : []))
+  return `has something in it that the rules of the area do not let in${what === '' ? '' : `: ${what}`}.${sentences.length === 0 ? '' : ` It is this: ${sentences.join(' ')} Say it in another way, or leave it out.`}`
 }
 
 export function kindsWith(note: ContentNote, rule: 'ask' | 'refuse'): ContentAllowed[] {
@@ -172,7 +187,7 @@ export function kindsWith(note: ContentNote, rule: 'ask' | 'refuse'): ContentAll
   return [
     ...kinds,
     ...(note.harms ?? []).filter((finding) => finding.rule === rule).map(({ harm }): ContentAllowed => `harm:${harm}`),
-    ...(note.checks ?? []).filter(({ says }) => says === rule).map(({ check }): ContentAllowed => `check:${check}`),
+    ...(note.checks ?? []).filter(({ says }) => says === rule).map(allowedOf),
   ]
 }
 
@@ -181,11 +196,12 @@ export const counted = (note: ContentNote, rule: 'ask' | 'refuse'): string =>
   countedIn('en', [
     ...note.found.filter((finding) => finding.rule === rule).map(({ kind, by, count }): Counted => (kind === 'own' ? { kind, name: by!, count } : { kind, count })),
     ...(note.harms ?? []).filter((finding) => finding.rule === rule).map(({ harm, level, count }) => ({ kind: 'harm' as const, harm, level, count })),
-    ...(note.checks ?? []).filter(({ says }) => says === rule).map(({ check, isAway }) => ({ kind: 'check' as const, name: check, isAway: isAway === true })),
+    ...(note.checks ?? []).filter(({ says }) => says === rule).map(({ check, isAway, judged }): Counted => (judged ? { kind: 'rule', name: check, severity: judged.severity } : { kind: 'check', name: check, isAway: isAway === true })),
   ])
 
-/** `"Export control" says: It goes to Norway.`, for the person who decides. Null: no check of the company has said anything. */
-export const reasonsOf = (note: Pick<ContentNote, 'checks'>): string | null => (note.checks ?? []).flatMap(({ check, says, reason }) => (says === 'ask' && reason !== null ? [`"${check}" says: ${reason}`] : [])).join('\n') || null
+/** `"Export control" says: It goes to Norway.`, for the person who decides: also the sentence that is against a rule in words, and why. Null: nothing has said anything. */
+export const reasonsOf = (note: Pick<ContentNote, 'checks'>): string | null =>
+  (note.checks ?? []).flatMap(({ check, says, reason, judged }) => (says !== 'ask' ? [] : judged ? [`"${check}": “${judged.sentence}”${reason === null ? '' : ` ${reason}`}`] : reason === null ? [] : [`"${check}" says: ${reason}`])).join('\n') || null
 
 /** An answer as it may get out. `why` not null: it does not, and that says why. */
 export interface CheckedAnswer {
@@ -226,6 +242,7 @@ export async function askPerson(
 ): Promise<boolean> {
   const [what, reasons] = [counted(note, 'ask'), reasonsOf(note)]
   const requestKey = `${key}/content`
+  const role = askedRole(note) ?? ASKED.role
   const now = ctx.now().getTime()
   const asked = await ctx.step(
     requestKey,
@@ -241,8 +258,8 @@ export async function askPerson(
           additionalProperties: false,
         },
         people: {
-          role: ASKED.role,
-          standInRole: ASKED.standInRole,
+          role,
+          standInRole: role === ASKED.standInRole ? null : ASKED.standInRole,
           deadline: new Date(now + ASKED.hours * 3_600_000).toISOString(),
           end: new Date(now + 2 * ASKED.hours * 3_600_000).toISOString(),
         },

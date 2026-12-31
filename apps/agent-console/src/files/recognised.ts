@@ -49,6 +49,31 @@ export function boxOfWords(page: Sheet, words: ReadonlyArray<Pick<WordView, 'x' 
   return { x: (left + right - width) / 2, y: (top + bottom - height) / 2, width, height }
 }
 
+/** So much of the height of a page stands there at least, so that somebody sees where on it they are. */
+const LEAST_OF_PAGE = 0.3
+/** The strip of the page in which all of these lie, as wide as the page. */
+export function boxAround(page: Sheet, places: ReadonlyArray<Pick<WordView, 'x' | 'y' | 'w' | 'h'>>): Box {
+  const whole = boxOfPage(page)
+  const sides = places.map(({ x, y, h }) => {
+    const middle = upright(page, x, y)
+    return { top: middle.y - h / 2, bottom: middle.y + h / 2 }
+  })
+  const [top, bottom] = [Math.min(...sides.map((one) => one.top)), Math.max(...sides.map((one) => one.bottom))]
+  const height = Math.min(whole.height, Math.max(bottom - top + whole.height * 0.08, whole.height * LEAST_OF_PAGE))
+  const y = Math.min(Math.max((top + bottom - height) / 2, whole.y), whole.y + whole.height - height)
+  return { ...whole, y, height }
+}
+
+/** The same around one thing, which can be as large as the page. */
+export function boxOfPiece(page: Sheet, { x, y, w, h }: Pick<WordView, 'x' | 'y' | 'w' | 'h'>): Box {
+  const middle = upright(page, x, y)
+  const room = Math.max(8, Math.min(h * 0.4, page.height * 0.02))
+  return { x: middle.x - w / 2 - room, y: middle.y - h / 2 - room, width: w + 2 * room, height: h + 2 * room }
+}
+
+/** The program was not sure of it, and nothing else on the page says it. */
+export const isUnsure = ({ isSure, isReplaced }: Pick<WordView, 'isSure' | 'isReplaced'>): boolean => !isSure && !isReplaced
+
 /** The word that lies at a place of the page, such as that of a click. */
 export function wordAt(page: PageView, x: number, y: number): WordView | null {
   const turn = (-page.angle * Math.PI) / 180
@@ -78,9 +103,13 @@ export interface Value {
 export interface Placed extends Value {
   /** The numbers of the words, for each place where it stands. */
   places: number[][]
-  /** None of these words has to be looked at. */
+  /** The numbers of the things on the page that say it, such as a note by hand or a chart (BLD-4). */
+  pieces: number[]
+  /** None of these words and things has to be looked at. */
   isSure: boolean
 }
+/** Its name on this page: a value that stands in the same places is the same one. */
+export const keyOfPlaced = ({ places, pieces }: Pick<Placed, 'places' | 'pieces'>): string => [...places.map((place) => place.join(' ')), ...pieces.map((number) => `piece ${number}`)].join('|')
 
 /** What stands in more places than that, such as a 10, says nothing about where it was read. */
 const MOST_PLACES = 6
@@ -189,6 +218,25 @@ class Said {
 /** What an agent reads behind a line with words that are not sure (`recognition/text.ts` of the Runtime). Some models copy it into what they give. */
 const NOT_SURE = /\s*\[not sure: [^\]]*\]/g
 
+type PieceOfPage = NonNullable<PageView['everything']>['pieces'][number]
+/** What can be read in a thing on the page, word by word. */
+function saidIn(content: PieceOfPage['content']): string {
+  switch (content.kind) {
+    case 'table':
+      return content.rows.flat().join(' ')
+    case 'chart':
+      return [content.chart.title, ...content.chart.series, ...content.chart.rows.flatMap(({ name, values }) => [name, ...values.flatMap((value) => value ?? [])])].join(' ')
+    case 'stamp':
+      return `${content.text} ${content.day ?? ''}`
+    case 'formula':
+      return content.latex
+    case 'signature':
+      return ''
+    default:
+      return content.text
+  }
+}
+
 /** Finds where the values stand on a page. A value that stands nowhere, or everywhere, is left out, and one that comes twice is there once. */
 export function placesOf(page: PageView, values: readonly Value[]): Placed[] {
   const words = wordsOf(page)
@@ -196,6 +244,12 @@ export function placesOf(page: PageView, values: readonly Value[]): Placed[] {
   // an agent that has read a word before a person corrected it has given what was read then
   const saids = [new Said(words)]
   if (words.some(({ corrected }) => corrected)) saids.push(new Said(words.map(({ number, text, corrected }) => ({ number, text: corrected?.was ?? text }))))
+  // the same for what was found beside the words. Print that the first reading has too stands among its words
+  const things = (page.everything?.pieces ?? []).flatMap(({ number, content, isSure, isUsed, corrected }) => {
+    if (content.kind === 'print' && !isUsed) return []
+    const texts = [...(corrected?.isGone ? [] : [saidIn(content)]), ...(corrected ? [saidIn(corrected.was)] : [])]
+    return [{ number, isSure, says: texts.map((text) => new Said(text.split(/\s+/).map((word) => ({ number, text: word })))) }]
+  })
   const found = new Map<string, Placed>()
   const looked = new Set<string>()
   for (const one of values) {
@@ -207,9 +261,14 @@ export function placesOf(page: PageView, values: readonly Value[]): Placed[] {
     // the agent says itself that it is one of the words that were not sure, so that one sign is enough
     if (value !== one.value && places.size === 0)
       for (const word of words) if ((word.corrected || !word.isSure) && bare(word.corrected?.was ?? word.text) === bare(String(value))) places.set(String(word.number), [word.number])
-    if (places.size === 0 || places.size > MOST_PLACES) continue
-    const key = [...places.keys()].join('|')
-    if (!found.has(key)) found.set(key, { ...one, places: [...places.values()], isSure: [...places.values()].flat().every((number) => byNumber.get(number)!.isSure) })
+    const pieces = things.filter(({ says }) => says.some((said) => lookFor(said, value).length > 0))
+    // what the first reading took for words there is said by the thing itself
+    if (pieces.length > 0) for (const [key, place] of places) if (place.every((number) => byNumber.get(number)!.isReplaced)) places.delete(key)
+    const count = places.size + pieces.length
+    if (count === 0 || count > MOST_PLACES) continue
+    const placed = { ...one, places: [...places.values()], pieces: pieces.map(({ number }) => number), isSure: [...places.values()].flat().every((number) => byNumber.get(number)!.isSure) && pieces.every(({ isSure }) => isSure) }
+    const key = keyOfPlaced(placed)
+    if (!found.has(key)) found.set(key, placed)
   }
   const all = [...found.values()]
   // a page on which none of the longer values stands is not the one from which they come, and the short ones stand there by chance

@@ -1,0 +1,61 @@
+/** WIS-4 (#2366): the rows of the connections as the routes answer them. */
+import type { OrgTx } from '@nexgile/db'
+import type { DataConnection, DataQuestion, DataState, DataTable, DataTableEntry } from '@nexgile/platform-client'
+import { DATA_LIMITS } from '@nexgile/platform-client'
+import { behindView, markOf } from './seen.ts'
+import * as store from './store.ts'
+
+export function stateOf({ isPaused, provenAt, proof, seen }: Pick<store.ConnectionRow, 'isPaused' | 'provenAt' | 'proof' | 'seen'>): DataState {
+  if (isPaused) return 'paused'
+  if (!proof) return 'checking'
+  if (provenAt === null || proof.steps.some(({ state }) => state === 'no')) return 'failing'
+  return seen.schemas.length === 0 && seen.tables.length === 0 ? 'choose' : 'ready'
+}
+
+/** Behind a relay: what is there now, beside what was chosen. */
+function relayView({ relaySystemId, relayDigest }: store.ConnectionRow, known: ReadonlyMap<string, store.RelayOf>): DataConnection['relay'] {
+  if (relaySystemId === null) return null
+  const of = known.get(relaySystemId)
+  return { systemId: relaySystemId, name: of?.name ?? null, isChanged: of !== undefined && of.digest !== relayDigest, isGone: of?.isGone ?? true, kind: of?.kind ?? 'tcp', signsIn: of?.signsIn ?? false }
+}
+
+export interface Viewer extends store.Asker {
+  /** A person, who can ask. A program of the organisation only reads. */
+  isPerson: boolean
+}
+
+export async function connectionViews(tx: OrgTx, rows: readonly store.ConnectionRow[], { userId, manages, isPerson }: Viewer, at: Date): Promise<DataConnection[]> {
+  const ids = rows.map(({ id }) => id)
+  const people = manages ? await store.peopleOf(tx, ids) : new Map<string, Array<{ id: string; name: string | null }>>()
+  const today = userId === null ? new Map<string, { bytes: number }>() : await store.readToday(tx, ids, userId, at)
+  const relays = await store.relaysOf(tx, rows.flatMap(({ relaySystemId }) => relaySystemId ?? []))
+  return rows.map((row) => ({ row, relay: relayView(row, relays) })).map(({ row, relay }) => ({
+    id: row.id, name: row.name, about: row.about, system: row.system, state: !row.isPaused && (relay?.isChanged || relay?.isGone) ? 'failing' : stateOf(row), account: manages ? row.account : null, settings: manages ? { ...row.settings, sign_in: row.way } : null,
+    relay: manages ? relay : null,
+    isChecking: row.checkId !== null, secretSetAt: manages ? (row.secretSetAt?.toISOString() ?? null) : null,
+    // who asks sees that it was shown, and not what the server said about its address and its account
+    proof: row.proof && (manages ? row.proof : { ...row.proof, version: null, warnings: [], steps: row.proof.steps.map((step) => ({ ...step, message: '' })) }),
+    seen: row.seen, hidden: row.hidden, trustedViews: manages ? row.trustedViews : [], limits: row.limits, price: row.price, audience: row.audience, people: people.get(row.id) ?? [],
+    catalogue: row.catalogueAt && { at: row.catalogueAt.toISOString(), tables: manages ? row.tables : row.tablesSeen, isCut: row.catalogueIsCut, toLookAt: manages ? row.toLookAt : 0 },
+    myDayBytes: today.get(row.id)?.bytes ?? 0, version: row.version, createdBy: row.createdBy, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), may: { manage: manages && isPerson, ask: isPerson },
+  }))
+}
+
+export const entryView = ({ schema, name, kind, about, rows, columns, hidden, state }: store.TableEntryRow): DataTableEntry => ({ schema, name, kind, about, rows, columns, hidden, state })
+
+export async function tableView(tx: OrgTx, connectionId: string, row: store.TableRow, manages: boolean): Promise<DataTable> {
+  const { schema, name, kind, about, rows, state, lost } = row
+  const columns = row.columns.slice(0, DATA_LIMITS.columns).map(({ name: column, type, about: said }) => ({ name: column, type, about: said, shown: row.hidden[column] ?? ('all' as const) }))
+  const view = manages && kind === 'view' ? { definition: row.definition, uses: state === 'look_at_view' ? await behind(tx, connectionId, row) : [], mark: markOf(row) } : null
+  return { schema, name, kind, about, rows, columns, hidden: Object.keys(row.hidden).length, state, lost: manages ? lost : [], view }
+}
+async function behind(tx: OrgTx, connectionId: string, row: store.TableRow) {
+  const all = await store.allTables(tx, connectionId)
+  return behindView(row, all, new Map(all.map((table) => [`${table.schema}\0${table.name}`, table]))).slice(0, 200)
+}
+
+export const questionView = (row: store.QuestionRow, isShort = false): DataQuestion => ({
+  id: row.id, connection: { id: row.isThere ? row.connectionId : null, name: row.connectionName }, title: row.title, statement: isShort && row.statement.length > DATA_LIMITS.statementInListChars ? `${row.statement.slice(0, DATA_LIMITS.statementInListChars)} …` : row.statement,
+  state: row.state, reason: row.reason, message: row.message, person: row.person.id === null ? { id: null, name: null } : row.person, workspace: row.workspace, sessionId: row.sessionId, tables: row.tables.slice(0, 200), rows: row.rows,
+  statedBytes: row.statedBytes, readBytes: row.readBytes, usd: row.usd, ms: row.ms, at: row.at.toISOString(),
+})

@@ -140,7 +140,11 @@ const CHOICES: Readonly<Record<string, Readonly<Record<string, TextKey | null>>>
   written: { hex: 'connect.choice.hex', base64: 'connect.choice.base64' },
   key_is: { text: 'connect.choice.key_is.text', hex: 'connect.choice.hex', base64: 'connect.choice.base64' },
   time_as: { seconds: 'connect.choice.time_as.seconds', milliseconds: 'connect.choice.time_as.milliseconds', iso: 'connect.choice.time_as.iso' },
-  search: { brave: 'connect.choice.search.brave', tavily: 'connect.choice.search.tavily', anthropic: 'connect.choice.search.anthropic', openai: 'connect.choice.search.openai' },
+  server: {
+    github: 'connect.choice.server.github', gitlab: 'connect.choice.server.gitlab', bitbucket: 'connect.choice.server.bitbucket', bitbucket_server: 'connect.choice.server.bitbucket_server',
+    azure_devops: 'connect.choice.server.azure_devops', other: 'connect.choice.server.other',
+  },
+  search: { brave: 'connect.choice.search.brave', tavily: 'connect.choice.search.tavily', perplexity: 'connect.choice.search.perplexity', anthropic: 'connect.choice.search.anthropic', openai: 'connect.choice.search.openai' },
   password_as: { digest: 'connect.choice.password_as.digest', text: 'connect.choice.password_as.text' },
 }
 /** Undefined: these words do not know it. */
@@ -188,6 +192,7 @@ const AT_SITES: Readonly<Record<string, Words>> = {
 const OF_SITES: FormWords = { ...OF_SERVICE, field: (place) => AT_SITES[place] ?? fieldWords(place) }
 /** Of a ready connection. What only its system has a name for, its description says (`../connections/app-form.ts`). */
 export const WAYS_OF_APP: Readonly<Record<SignInWay, Words>> = {
+  none: words('connect.way.app.none', 'connect.way.app.none.more'),
   key: words('connect.way.app.key', 'connect.way.app.key.more'),
   channel: words('connect.way.app.channel', 'connect.way.app.channel.more'),
   program: words('connect.way.app.program', 'connect.way.app.program.more'),
@@ -255,6 +260,8 @@ const OF_PACKAGES: Readonly<Record<string, Words>> = {
 }
 const PACKAGE_PLACE = /^packages\.\w+\.(.+)$/
 const BY_MODEL = ['anthropic', 'openai']
+/** Which of its models answers questions. It has a usual one, so nobody has to say it. */
+const HAS_A_MODEL = 'perplexity'
 const OF_SEARCH = ['url', 'tls', 'country', 'language', 'at_once', 'per_second']
 /** Of the web. Who searches is asked at once, although pages can be opened without a search. */
 export const OF_WEB: FormWords = {
@@ -267,9 +274,34 @@ export const OF_WEB: FormWords = {
   stands(place, { values }) {
     const search = values.search ?? ''
     if (['sites', 'search', 'browser', 'programs', 'packages'].includes(place) || /^packages\.\w+(\.(address|only))?$/.test(place)) return 'first'
-    if (place === 'model') return BY_MODEL.includes(search) ? 'first' : null
+    if (place === 'model') return BY_MODEL.includes(search) ? 'first' : search === HAS_A_MODEL ? 'more' : null
     if (place === 'forms' || place === 'sign_ins') return isShown({ values }, 'browser') ? 'first' : null
     return search === '' && OF_SEARCH.includes(place) ? null : 'more'
   },
 }
-export const wordsOfKind = (kind: string): FormWords => (kind === 'sharepoint' ? OF_SITES : kind === 'app' ? OF_APP : kind === 'web' ? OF_WEB : OF_SERVICE)
+const PLACES_OF_GIT: Readonly<Record<string, Words>> = {
+  server: words('connect.field.server'),
+  url: words('connect.field.url', 'connect.field.url.git.hint'),
+  repositories: words('connect.field.repositories', 'connect.field.repositories.hint'),
+  branches: words('connect.field.branches', 'connect.field.branches.hint'),
+  never: words('connect.field.never.files', 'connect.field.never.files.hint'),
+  hide: words('connect.git.hide'),
+  author_email: words('connect.field.author_email', 'connect.field.author_email.hint'),
+  'app.app_id': words('connect.field.app_id'),
+  'app.installation_id': words('connect.field.installation_id', 'connect.field.installation_id.hint'),
+}
+const WAYS_OF_GIT: Readonly<Record<string, Words>> = {
+  token: words('connect.way.token', 'connect.way.token.more'),
+  app: words('connect.way.app.github', 'connect.way.app.github.more'),
+  none: words('connect.way.none', 'connect.way.none.git.more'),
+}
+/** These have no address that everybody knows. */
+export const HAS_ITS_OWN_ADDRESS: readonly string[] = ['azure_devops', 'bitbucket_server', 'other']
+/** Of a Git server (docs/agents/repositories.md). */
+export const OF_GIT: FormWords = {
+  ...OF_SERVICE,
+  way: (way) => WAYS_OF_GIT[way] ?? wayWords(way),
+  field: (place) => PLACES_OF_GIT[place] ?? fieldWords(place),
+  stands: (place, { values }) => (place === 'url' ? (HAS_ITS_OWN_ADDRESS.includes(values.server ?? '') ? 'first' : 'more') : place === 'branches' || place === 'never' ? 'first' : 'more'),
+}
+export const wordsOfKind = (kind: string): FormWords => (kind === 'git' ? OF_GIT : kind === 'sharepoint' ? OF_SITES : kind === 'app' ? OF_APP : kind === 'web' ? OF_WEB : OF_SERVICE)

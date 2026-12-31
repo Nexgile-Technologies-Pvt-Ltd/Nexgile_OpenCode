@@ -161,10 +161,10 @@ export async function sweepStorage(deps: LifecycleDeps, opts: { now: Date; batch
     const rows = (await deps.db.system(
       'storage.sweep',
       (tx) => tx.sql`
-        select id, bucket, key from objects where state in ('deleting', 'rejected') and id > ${after}::uuid
+        select id, bucket, key, upload_id from objects where state in ('deleting', 'rejected') and id > ${after}::uuid
         order by id limit ${batch}`,
       { name: 'storage.sweep.list' },
-    )) as Array<{ id: string; bucket: BucketName; key: string }>
+    )) as Array<{ id: string; bucket: BucketName; key: string; upload_id: string | null }>
     if (rows.length === 0) break
     after = rows[rows.length - 1]!.id
     const done: string[] = []
@@ -175,6 +175,7 @@ export async function sweepStorage(deps: LifecycleDeps, opts: { now: Date; batch
     await mapLimit([...byBucket], concurrency, async ([bucket, rs]) => {
       const keys = rs.map((r) => r.key)
       try {
+        for (const r of rs) if (r.upload_id) await deps.store.abortMultipart(bucket, r.key, r.upload_id)
         result.versionsDeleted += (await deps.store.deleteKeys(bucket, keys)).deletedVersions
         if (bucket === 'objects' && deps.replica) result.replicaVersionsDeleted += (await deps.replica.deleteKeys('objects', keys)).deletedVersions
         done.push(...rs.map((r) => r.id))

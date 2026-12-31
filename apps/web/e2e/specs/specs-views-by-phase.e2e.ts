@@ -23,7 +23,8 @@ const TEAM = [{ email: EDDIE, orgRole: 'editor' as const }, { email: VICTOR, org
 
 /** A day counted from today, as the API takes it, and as a heading says it. */
 const day = (from: number) => new Date(Date.now() + from * 86_400_000).toISOString().slice(0, 10)
-const said = (at: string) => new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long', timeZone: 'UTC', ...(at.slice(0, 4) === day(0).slice(0, 4) ? {} : { year: 'numeric' }) }).format(new Date(`${at}T00:00:00Z`))
+/** The year only when it is not the one of the reader's day (`today`). */
+const said = (at: string, today = day(0)) => new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long', timeZone: 'UTC', ...(at.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) }).format(new Date(`${at}T00:00:00Z`))
 
 const list = (page: Page) => page.locator('[data-work-list]')
 const row = (page: Page, key: string) => page.locator(`[data-work-item-row="${key}"]`)
@@ -258,7 +259,7 @@ test.describe('the work items by phase', () => {
     await openShown(page, all.team, all.path, row(page, isAhead ? 'SHOP-2' : 'SHOP-1'))
     const first = isAhead ? 'Payments:' : 'Baskets:'
     expect((await seen(page))[0]).toContain(first)
-    await expect(page.locator('[data-phase-late]')).toHaveText(isAhead ? [en('specs.views.list.wasDue', { day: said(earlier) })] : [])
+    await expect(page.locator('[data-phase-late]')).toHaveText(isAhead ? [en('specs.views.list.wasDue', { day: said(earlier, theirs) })] : [])
     if (isAhead) await expect(row(page, 'SHOP-1').locator('[data-attention="overdue"]')).toBeVisible()
     else await expect(page.locator('[data-attention="overdue"]')).toHaveCount(0)
     // The line on the roadmap stands on the same day

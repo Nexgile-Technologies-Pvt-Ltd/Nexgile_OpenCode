@@ -157,6 +157,10 @@ export const PACKAGE_LIMITS = {
   workbenchDiskMb: 32_768,
   /** Files that an agent hands out from it. */
   filesOfWorkbench: 50,
+  /** Places in which one names repositories, all repositories that lie on it, and how often red checks may be repaired. */
+  repositoriesOfWorkbench: 20,
+  repositoriesAtOnce: 30,
+  triesOfChecks: 10,
   /** Named results of one `data` step, and the fields that one of them writes into each item. */
   results: 50,
   resultFields: 100,
@@ -178,7 +182,9 @@ export const PACKAGE_LIMITS = {
   tokens: 100_000_000,
 
   /** People outside the company whom one approval or one question asks, and the files that they may open. */
-  outsidePeople: 5,
+  outsidePeople: 20,
+  /** Lines of an email that say what the question is about. */
+  mailFacts: 10,
   outsideFiles: 20,
 
   /** Fields of one object, one input or one output. */
@@ -189,6 +195,8 @@ export const PACKAGE_LIMITS = {
   conditions: 20,
   /** Sites that a connection to the web names. */
   sites: 100,
+  /** Knowledge bases that one connection names, to search in them as in one. */
+  basesAsOne: 50,
   keyParts: 10,
   /** Limits of one action. */
   limitsOfAction: 5,
@@ -196,6 +204,8 @@ export const PACKAGE_LIMITS = {
   sources: 20,
   /** Rows of one decision table. */
   rows: 1_000,
+  /** Variants of one decision table, such as one for each country. */
+  variants: 200,
   /** Rows that one read may ask for. */
   readRows: 1_000,
   /** Files that one read may ask for. */
@@ -219,6 +229,9 @@ export const PACKAGE_LIMITS = {
   judgeExamples: 20,
   judgeWords: 100,
   judgePattern: 500,
+  /** A judge that is a program of the package: the values that can be set without changing it, and the seconds that it may have for one answer. Many answers wait for it one after the other. */
+  judgeValues: 20,
+  judgeSeconds: 60,
   /** Rules for texts in the head of a package: those of one list, its subjects, and the characters of a name, a word that is looked for and a pattern. */
   contentRules: 50,
   contentTopics: 20,

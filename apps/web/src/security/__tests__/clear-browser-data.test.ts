@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { PENDING_INVITATION_KEY } from '../../shell/invite-token'
 import { offlineDatabaseName } from '@nexgile/spec-editor'
 import { recentKey } from '../../specs/home/recent'
-import { clearWorkspaceDataFromBrowser, COMMENT_DRAFT_PREFIX, KEPT_CHAT_KEY, KEPT_TYPING_PREFIX, OFFLINE_PERSON_KEY, STUDIO_DRAFTS_DATABASE, STUDIO_UNSENT_PREFIX } from '../clear-browser-data'
+import { clearWorkspaceDataFromBrowser, COMMENT_DRAFT_PREFIX, KEPT_ANSWERS_PREFIX, KEPT_CHAT_KEY, KEPT_TYPING_PREFIX, OFFLINE_PERSON_KEY, STUDIO_DRAFTS_DATABASE, STUDIO_UNSENT_PREFIX } from '../clear-browser-data'
 
 /** A Map behind the Storage interface. */
 function storage(entries: Record<string, string>, options: { refuse?: boolean } = {}) {
@@ -48,6 +48,15 @@ describe('clearWorkspaceDataFromBrowser', () => {
     const cleared = await clearWorkspaceDataFromBrowser({ local: local, session: null, caches: null })
     expect([...local.map.keys()].sort()).toEqual(['craft-theme', 'i18nextLng', 'nexgile.web.crashReporting.v1', 'nexgile.web.notifications.v1'])
     expect(cleared).toEqual({ localKeys: 4, sessionKeys: 0, caches: 0 })
+  })
+
+  test('local: answers to an agent\'s questions that were not sent go when the person signs out, not when a session ends', async () => {
+    const key = `${KEPT_ANSWERS_PREFIX}u1`
+    const ended = storage({ [key]: '{}' })
+    await clearWorkspaceDataFromBrowser({ local: ended, session: null, caches: null, keepsUnsent: true })
+    expect([...ended.map.keys()]).toEqual([key])
+    await clearWorkspaceDataFromBrowser({ local: ended, session: null, caches: null })
+    expect([...ended.map.keys()]).toEqual([])
   })
 
   test('session: everything but a pending invitation', async () => {
@@ -121,6 +130,26 @@ describe('clearWorkspaceDataFromBrowser', () => {
     const cleared = await clearWorkspaceDataFromBrowser({ local: null, session: null, caches })
     expect(caches.left.size).toBe(0)
     expect(cleared.caches).toBe(2)
+  })
+
+  test('messages (EVR-1): a sign-out takes them off the screen and gives the address up; a session that ended by itself leaves both', async () => {
+    const world = (unsubscribe: () => Promise<unknown> = async () => true) => {
+      const did: string[] = []
+      const worker = { getNotifications: async () => [{ close: () => void did.push('closed') }], pushManager: { getSubscription: async () => ({ unsubscribe: () => (did.push('given up'), unsubscribe()) }) } }
+      return { did, clear: (keepsUnsent: boolean) => clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: null, worker, keepsUnsent }) }
+    }
+    const out = world()
+    await out.clear(false)
+    expect(out.did).toEqual(['closed', 'given up'])
+    const ended = world()
+    await ended.clear(true)
+    expect(ended.did).toEqual([])
+    // a push service that refuses, one that never answers, a worker without either, and none
+    await world(async () => Promise.reject(new Error('no'))).clear(false)
+    const began = Date.now()
+    await world(() => new Promise(() => undefined)).clear(false)
+    expect(Date.now() - began).toBeLessThan(3_000)
+    for (const worker of [{}, null, { getNotifications: async () => Promise.reject(new Error('no')) }]) await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: null, worker })
   })
 
   test('a storage that refuses does not stop the others, and nothing throws', async () => {

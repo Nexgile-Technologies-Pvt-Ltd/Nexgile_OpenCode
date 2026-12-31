@@ -11,18 +11,20 @@
     in_german = judge("in-german", check=judging.language("de"), of=lambda c: c.output.letter, for_="every_test")
 
 A judge asks a model a question, or a program looks at the answer: ``judging.contains``, ``judging.length`` and the others. The words are
-the same in a test itself: ``testing.checked(judging.language("de"))``.
+the same in a test itself: ``testing.checked(judging.language("de"))``. Where none of these fits, write the program yourself: ``judging.program``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import ClassVar, Literal, TypeAlias
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.data import Fields, Shape, shape_of
 from nexgile_adk.entries import Action, Read, Rule
+from nexgile_adk.errors import WrongPackage
 from nexgile_adk.part import (
     Amount,
     Condition,
@@ -38,10 +40,11 @@ from nexgile_adk.part import (
     written,
 )
 from nexgile_adk.resources import Model
+from nexgile_adk.scripts import Script, script_of
 
 __all__ = [
-    "Check", "Example", "Judge", "Scale", "contains", "cost", "equals", "example", "failures", "json", "judge", "language", "length", "levels", "number", "order", "pattern",
-    "personal_data", "points", "repeats", "severity", "shape", "steps", "time", "tool",
+    "Check", "Code", "Example", "Judge", "Scale", "code", "contains", "cost", "equals", "example", "failures", "json", "judge", "language", "length", "levels", "number",
+    "order", "pattern", "personal_data", "points", "program", "repeats", "severity", "shape", "steps", "time", "tool",
 ]  # fmt: skip
 
 Tool: TypeAlias = Read | Action | Rule | str
@@ -55,9 +58,10 @@ Ready: TypeAlias = Literal[
 ]  # fmt: skip
 Personal: TypeAlias = Literal[
     "card", "iban", "us_ssn", "email", "phone", "secret", "name", "address", "birth_date", "user_name", "tax_id", "national_id", "health_id", "passport", "driving_licence",
-    "number_plate", "bank_code", "ip_address", "mac_address", "location",
+    "number_plate", "bank_code", "ip_address", "mac_address", "location", "link", "date", "time", "age", "device_number",
 ]  # fmt: skip
 Sees: TypeAlias = Literal["input", "instructions", "sources", "calls", "searches", "talk", "facts"]
+Work: TypeAlias = Literal["run", "answer", "talk", "call"]
 
 # --- What a program looks at --------------------------------------------------------------------------------------------------------------
 
@@ -152,6 +156,48 @@ def json() -> Check:
     return Check(written(kind="json"))
 
 
+# --- A program of your own ----------------------------------------------------------------------------------------------------------------
+
+
+def program(id: str, text: str | Path, *, language: Literal["python", "javascript"] = "python") -> Script:
+    """The program of a judge, for what has one right answer: sums, dates, what a system says.
+
+    ::
+
+        adds = judging.program("sums", Path("sums.py"))
+        sums = judge("sums", code=judging.code(adds, values={"tolerance": "0.01"}), for_="every_test")
+
+    The ``text`` is the program itself, or ``Path("sums.py")`` for a file beside the code. It has a function ``judge(seen, ...)`` that gets what
+    the judge sees and each value of the judge by its name. It gives ``{"mark": ..., "reason": ..., "places": [...]}``, where the mark is ``"right"``
+    or ``"wrong"``, or a number on the scale of the judge. It runs in a sealed box, and nothing of it runs when the package is built.
+    """
+    return script_of(id, text, language, place_of_caller(), "the program of a judge", {})
+
+
+@dataclass(frozen=True, slots=True)
+class Code:
+    value: Mapping[str, Json]
+    program: Script
+
+
+def code(
+    program: Script,
+    *,
+    values: Mapping[str, str | int | bool | Sequence[str]] | None = None,
+    seconds: int | None = None,
+    memory_mb: int | None = None,
+) -> Code:
+    """A program that decides, and what can be set without changing it: ``judging.code(adds, values={"tolerance": "0.01"}, seconds=5)``.
+
+    A number with a point is a text. Two judges can have the same program with other values. Without ``seconds`` and ``memory_mb`` the box ends
+    it after 10 seconds or at 256 MB.
+    """
+    if not isinstance(program, Script):
+        raise WrongPackage(f'{program!r} is no program. Write judging.program("sums", Path("sums.py")).')
+    limits = written(seconds=seconds, memory_mb=memory_mb)
+    return Code(written(language=program.language, script=program.id, values=values, limits=limits or None), program)
+
+
 # --- What a model is asked ----------------------------------------------------------------------------------------------------------------
 
 
@@ -210,7 +256,9 @@ def judge(
     ready: Ready | None = None,
     question: str | None = None,
     check: Check | None = None,
+    code: Code | None = None,
     sees: Sequence[Sees] | None = None,
+    real_work: Sequence[Work] | None = None,
     scale: Literal["yes_no", "percent"] | Scale | None = None,
     good_from: int | None = None,
     severity: Severity | None = None,
@@ -221,12 +269,18 @@ def judge(
     of: Condition[Found] | None = None,
     for_: Literal["every_test", "named"] | None = None,
 ) -> Judge:
-    """One judge. Exactly one of ``ready``, ``question`` and ``check`` says how it judges.
+    """One judge. Exactly one of ``ready``, ``question``, ``check`` and ``code`` says how it judges.
 
     ``ready`` is a judge that comes with the program, with its ``version``. A ``question`` is for a model and needs a ``scale``: ``yes_no``,
     ``percent``, ``judging.points(...)`` or ``judging.levels(...)``. ``good_from`` says from which result on the answer is good, and
     ``severity=judging.severity(critical=2)`` how bad a result is that is not. With two ``judges``, a third one
     is asked when they differ. The model that wrote the answer never judges it, unless ``own_model="allowed"``.
+
+    ``code=judging.code(...)`` is a program of this package. Without a ``scale`` it says right or wrong.
+
+    ``real_work`` says which real work of an agent it judges: a run of a workflow (``"run"``), one answer in a conversation
+    (``"answer"``), a whole conversation that is over (``"talk"``), or one call of a tool (``"call"``). The settings of an area say how many
+    of each are judged. Without it: runs and answers, conversations when it sees ``"talk"``, and calls when it sees ``"calls"``.
 
     ``of`` is what is judged: ``lambda c: c.output.letter``, or ``"${steps.write.output.letter}"`` for what an agent wrote in the middle of a
     workflow. A test names the judge, or with ``for_="every_test"`` it judges every test in which an agent works.
@@ -234,9 +288,11 @@ def judge(
     used = Used()
     value = written(
         id=checked_id(id, "a judge"), title=title_from(id, title), description=description, version=version, ready=ready, question=question,
-        check=None if check is None else check.value, sees=sees, scale=scale.value if isinstance(scale, Scale) else scale, good_from=good_from,
+        check=None if check is None else check.value, code=None if code is None else code.value, sees=sees, real_work=real_work, scale=scale.value if isinstance(scale, Scale) else scale, good_from=good_from,
         severity=None if severity is None else severity.value, model=used.id(model), judges=judges, own_model=own_model,
         examples=None if examples is None else [one.value for one in examples],
         of=maybe_expression(of, Found()), for_=for_,
     )  # fmt: skip
-    return Judge(id, value, place_of_caller(), (*used.parts, *(() if check is None else check.uses)))
+    return Judge(
+        id, value, place_of_caller(), (*used.parts, *(() if check is None else check.uses), *(() if code is None else (code.program,)))
+    )

@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_GAPS_GROUPS, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, STUDIO_SEVERITIES, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -23,7 +23,8 @@ import type { PartThing } from '../specs/areas/reach.ts'
 
 export type NotificationCategory = 'organization' | 'agents' | 'specs' | 'account' | 'billing' | 'security'
 
-export const NOTIFICATION_CHANNELS = ['in_app', 'email'] as const
+/** `push` (EVR-1): a message on the person's phone or computer while the app is closed (push/). */
+export const NOTIFICATION_CHANNELS = ['in_app', 'email', 'push'] as const
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number]
 
 export interface NotificationTypeSpec<P extends z.ZodType = z.ZodType> {
@@ -32,6 +33,8 @@ export interface NotificationTypeSpec<P extends z.ZodType = z.ZodType> {
   owner: string
   payload: P
   defaults: { inApp: boolean; email: boolean }
+  /** EVR-1: which of the four kinds of messages it is on a phone or a computer; a type without one is never sent there. */
+  push?: PushKind
   /** Email cannot be turned off (preferences do not apply to email). */
   mandatory?: true
   /** Batched into a digest (PLT-12 step 9): waits 10 minutes, then one email for every pending item. */
@@ -55,11 +58,25 @@ export interface NotificationTypeSpec<P extends z.ZodType = z.ZodType> {
   part?(payload: z.infer<P>): PartThing
 }
 
+/** Whether a kind of message reaches a phone or a computer before the person said anything about it. */
+export const PUSH_KIND_DEFAULTS: Readonly<Record<PushKind, boolean>> = { waits: true, finished: true, budget: false, named: true }
+
 const Id = z.uuid()
 /** A display value people wrote (a title, a name): one line, at most 200 characters. */
 const Display = z.string().max(200)
 const Role = z.enum(['admin', 'editor', 'viewer'])
 const Counted = z.number().int().min(0)
+const Moment = z.iso.datetime({ offset: true })
+const TaskLimitPayload = z.strictObject({ workspaceId: Id, workspaceName: Display, taskId: z.string().min(1).max(100), title: Display.nullable() })
+const BudgetPayload = z.strictObject({
+  mark: z.enum(['warning', 'end']),
+  work: z.enum(BUDGET_WORKS),
+  period: z.enum(BUDGET_PERIODS),
+  amountUsd: z.number().min(0),
+  percent: z.number().int().min(0).max(100_000),
+  resetsAt: z.iso.datetime({ offset: true }),
+  timeZone: z.string().max(100),
+})
 const Dollars = z.string().regex(/^\d{1,15}(?:\.\d{1,6})?$/)
 
 /**
@@ -126,6 +143,8 @@ export const ThemeLiveReadyPayload = ThemeCasePayload.extend({ people: z.number(
 export const ThemeLiveBackPayload = ThemeCasePayload.extend({ version: Display.nullable(), fixedIn: Display.nullable() })
 /** FDB-3: to a member who wrote about it: the subject of the message that a person of the team sent. */
 export const FeedbackLivePayload = ThemeCasePayload.extend({ subject: Display })
+/** NXT-1: to a member who wrote a message in Feedback: somebody of the team answered it. The answer itself is on the message's page. */
+export const FeedbackAnsweredPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), itemKey: z.string().regex(FEEDBACK_KEY_PATTERN), itemId: Id })
 /**
  * SRC-5: a connected document source, by its name, and where it is: a project, or (both null) the organisation's own
  * knowledge. Never the name of a file.
@@ -169,8 +188,10 @@ const Money = z.number().min(0).max(1_000_000)
 export const RecoveryAreasReadyPayload = RecoveryRunRef.extend({ areas: Many, documents: Many, questions: Many, name: Display.nullable() })
 export const RecoveryBudgetPayload = RecoveryRunRef.extend({ spentUsd: Money, budgetUsd: Money })
 export const RecoveryPausedPayload = RecoveryRunRef.extend({ reason: z.enum(RECOVERY_PAUSES) })
-/** `documents`: those that nobody created yet. `rules` (OLD-3): how many say what the code does, and for how many a person decides. */
-export const RecoveryEndedPayload = RecoveryRunRef.extend({ state: z.enum(['done', 'stopped']), done: Many, failed: Many, documents: Many, rules: z.strictObject({ agree: Many, person: Many, /** New words for rules wait in the documents. */ toAccept: Many.optional() }).optional() })
+/** WHL-5: what the report of a run has: pages with their requirements and criteria, and what a person has to decide (`differs`: documents and code do not agree; `nobody`: nobody could say). */
+const RecoveryReportSummary = z.strictObject({ pages: Many, requirements: Many, criteria: Many, minutes: Many.nullable(), costUsd: z.number().min(0).nullable(), differs: Many, nobody: Many, /** WHL-7: of a product without code only the documents can differ. */ newProduct: z.literal(true).optional() })
+/** `documents`: those that nobody created yet. `rules` (OLD-3): how many say what the code does, and for how many a person decides. `report` (WHL-5): it opens that. */
+export const RecoveryEndedPayload = RecoveryRunRef.extend({ state: z.enum(['done', 'stopped']), done: Many, failed: Many, documents: Many, rules: z.strictObject({ agree: Many, person: Many, /** New words for rules wait in the documents. */ toAccept: Many.optional() }).optional(), report: RecoveryReportSummary.optional() })
 /**
  * TIM-1: longer work of Ask the agent ended, for the link `/o/:orgSlug/specs/:projectKey/ask?chat=…`. `why`: how it ended, or `asks`: it asked the
  * person something. `pages`: those it wrote, `written` and `left`: their requirements and parts that are there, and that it planned and did not write;
@@ -216,6 +237,8 @@ const HandoverPayload = z.strictObject({
   personName: Display.nullable(),
   count: z.number().int().min(1),
 })
+/** MCH-10: a machine of the organisation, and how many others the same is said of. */
+const MachineAndMore = { machineId: Id, name: Display, more: z.number().int().min(1).optional() }
 /** SAG-03 (#1308): a version of a library skill, by the skill's name. What the skill says is read on its page. */
 const SkillVersionPayload = z.strictObject({ skillId: Id, name: Display, version: z.number().int().min(1), actorName: Display.nullable() })
 
@@ -229,6 +252,10 @@ const StudioReleasePayload = z.strictObject({
 })
 /** SAF-1 (#2033): a version of the organisation's content rules, by its number. */
 const StudioRulesPayload = z.strictObject({ number: z.number().int().positive(), actorName: Display.nullable() })
+/** EVA-8 (#2193): a finding of the work of an agent, by its project and its agent, with what it is and how often. Never its sentence, which comes out of cases, and never a word of one. */
+const StudioFindingPayload = z.strictObject({ projectId: Id, name: Display, findingId: Id, /** Null: several agents were at it. */ agent: Display.nullable(), severity: z.enum(STUDIO_SEVERITIES), kind: z.enum(STUDIO_FINDING_KINDS) })
+/** `runs`: of how many. Null: no Runtime says it. `more`: other findings of this agent of which the same can be said. */
+const StudioFindingNewsPayload = StudioFindingPayload.extend({ cases: Counted, runs: Counted.nullable(), more: Counted, isBack: z.boolean() })
 /** ORG-1: a project of Studio, for the people who may see it: checked when the notice is made, and again before its email is sent. */
 const ofStudioProject = { action: 'studio.project.view' as const, of: (p: { projectId: string }, orgId: string): ResourceRef => ({ type: 'studio_project', id: p.projectId, orgId }) }
 /** No document at all: somebody who is no member is not told. */
@@ -274,6 +301,8 @@ export const SourceQuestionsReminderPayload = RuleChecksReminderPayload
 /** SCP-7: how many controls of a regulation went back, for the link `/o/:orgSlug/specs/:projectKey/demands?list=:listId&view=gaps`. Never their words or the list's name. */
 export const ControlsWentBackPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), listId: Id, count: z.number().int().min(1).max(100_000) })
 export const RuleChecksSentPayload = RuleChecksReminderPayload.extend({ actorName: z.string().max(200).nullable() })
+/** BIG-3: pages that an agent wrote and that the recipient may take over now (at `…/take-over?sent=1`): how many, and who sends them. Never a title. */
+export const PagesSentPayload = RuleChecksSentPayload
 /** OLD-5: rules of an old system to grade (at `…/old-system?system=…&step=experts`): about how many, and who asks. */
 export const RuleSamplesAskedPayload = RuleChecksSentPayload.extend({ systemId: Id })
 /** RUL-5: questions that wait for the recipient (at `…/checks`, as rules do), and an interview whose person answered everything (`…/checks/interviews/:interviewId`). Never a question or an answer. */
@@ -386,12 +415,12 @@ export const SpecsDocumentFilePayload = z.strictObject({
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
   fileId: Id,
 })
-const threadType = (defaults: { inApp: boolean; email: boolean }, batch?: true): NotificationTypeSpec<typeof ThreadNotificationPayload> => ({
+const threadType = (defaults: { inApp: boolean; email: boolean }, more: { batch?: true; push?: PushKind } = {}): NotificationTypeSpec<typeof ThreadNotificationPayload> => ({
   category: 'agents',
   owner: 'PLT-15',
   payload: ThreadNotificationPayload,
   defaults,
-  ...(batch ? { batch } : {}),
+  ...more,
   // D11: everyone with workspace.connect on the workspace (its owner, editors and viewers); `thread.needs_you` is sent
   // to those of them who may answer (producers.ts).
   resource: { action: 'workspace.connect', of: (p, orgId) => ({ type: 'workspace', id: p.workspaceId, orgId }) },
@@ -467,6 +496,7 @@ export const NOTIFICATION_TYPES = {
   // Somebody with an address at a confirmed domain asks to be let in (modules/join-requests/), and was. Many of one company may
   // ask on one day, so the administrators get one email for all of the last minutes.
   'join_request.made': {
+    push: 'waits',
     category: 'organization',
     owner: 'PLT-04',
     payload: z.strictObject({ requestId: Id, personName: Display.nullable(), domain: Display }),
@@ -481,6 +511,7 @@ export const NOTIFICATION_TYPES = {
   },
   // A viewer asks for the role Editor (modules/role-requests/), and has it. Batched for the same reason.
   'role_request.made': {
+    push: 'waits',
     category: 'organization',
     owner: 'PLT-04',
     payload: z.strictObject({ requestId: Id, personName: Display.nullable() }),
@@ -582,14 +613,15 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
   },
   // PLT-15 / RUN-08: the runner's thread notices (ThreadNoticeKind).
-  'thread.needs_you': threadType({ inApp: true, email: true }),
-  'thread.failed': threadType({ inApp: true, email: true }),
-  'thread.finished': threadType({ inApp: true, email: false }, true),
-  'thread.turn_finished': threadType({ inApp: true, email: false }, true),
+  'thread.needs_you': threadType({ inApp: true, email: true }, { push: 'waits' }),
+  'thread.failed': threadType({ inApp: true, email: true }, { push: 'finished' }),
+  'thread.finished': threadType({ inApp: true, email: false }, { batch: true, push: 'finished' }),
+  'thread.turn_finished': threadType({ inApp: true, email: false }, { batch: true }),
   'thread.coordinator_posted': threadType({ inApp: true, email: false }),
-  'thread.reminder': threadType({ inApp: true, email: true }),
+  'thread.reminder': threadType({ inApp: true, email: true }, { push: 'waits' }),
   // PLT-07: a workspace ended `failed` (to its owner, and owners and admins of the organisation).
   'workspace.failed': {
+    push: 'finished',
     category: 'agents',
     owner: 'PLT-07',
     payload: z.strictObject({ workspaceId: Id, workspaceName: Display, reason: z.string().regex(/^[a-z_]{1,40}$/) }),
@@ -602,8 +634,25 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ workspaceId: Id, workspaceName: Display, byName: Display }),
     defaults: { inApp: true, email: true },
   },
+  // AUT-5: a limit of a scheduled task skipped starts (once a day for a task), or the task switched itself off (each time): to the workspace's
+  // owner, who alone changes the limits. title: the task's name. count: how many starts; until: when there is room again.
+  'workspace.task_full': {
+    push: 'budget',
+    category: 'agents',
+    owner: 'AUT-5',
+    payload: TaskLimitPayload.extend({ by: z.enum(TASK_FULL_BY), count: z.number().int().min(1), until: Moment.nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  'workspace.task_off': {
+    push: 'finished',
+    category: 'agents',
+    owner: 'AUT-5',
+    payload: TaskLimitPayload.extend({ why: z.enum(['skipped', 'failed']), count: z.number().int().min(1) }),
+    defaults: { inApp: true, email: true },
+  },
   // TIM-4: somebody whose request waits for a free workspace asks the people whose work keeps one busy. name: the project or the workspace; byName: who waits.
   'workspace.asked_for': {
+    push: 'waits',
     category: 'agents',
     owner: 'TIM-4',
     payload: z.strictObject({ name: Display, work: z.enum(WORKSPACE_WORK_KINDS), byName: Display }),
@@ -611,6 +660,7 @@ export const NOTIFICATION_TYPES = {
   },
   // PLT-11: a monthly limit of the plan reached 80% or 100%, or passed 100% plus the grace (workspaces stop at stopsAt).
   'quota.warning': {
+    push: 'budget',
     category: 'billing',
     owner: 'PLT-11',
     payload: z.strictObject({
@@ -621,6 +671,22 @@ export const NOTIFICATION_TYPES = {
       stopsAt: z.iso.datetime({ offset: true }).nullable(),
     }),
     defaults: { inApp: true, email: true },
+  },
+  // CTL-1: a budget in money is nearly used up (`warning`), or used up (`end`), once a period: that of the organisation goes to its owners and admins,
+  // that of a person to them. Days, weeks and months begin at midnight in `timeZone`.
+  'budget.organization': {
+    push: 'budget',
+    category: 'billing',
+    owner: 'CTL-1',
+    payload: BudgetPayload,
+    defaults: { inApp: true, email: true },
+  },
+  'budget.person': {
+    push: 'budget',
+    category: 'billing',
+    owner: 'CTL-1',
+    payload: BudgetPayload,
+    defaults: { inApp: true, email: false },
   },
   // PLT-14: an API token expires in 7 days (to its owner; a service token's creator and the admins). Mandatory: a script
   // that stops working without warning is worse than one more email. `directory`: the token of the company's directory
@@ -665,11 +731,33 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ installationId: Id, host: Display, label: Display, expiresAt: z.iso.datetime({ offset: true }).nullable(), relay: z.literal(true).optional() }),
     defaults: { inApp: true, email: true },
   },
+  // PRQ-6: a person links their account at a Git server for commits in their name: because the organisation chose that, or an Owner or
+  // Admin reminds them (`asked`; `several`: at `host` and other servers), or because the server takes their access no more (`ended`) or wants its own sign-in first (`sso`).
+  'git.account_needed': {
+    category: 'agents',
+    owner: 'PRQ-6',
+    payload: z.strictObject({ why: z.enum(['asked', 'ended', 'sso']), host: Display, several: z.literal(true).optional() }),
+    defaults: { inApp: true, email: true },
+  },
   // QAL: a shared AI connection of the organisation stopped working and stays so until a person does something (to owners and admins).
   'ai.connection_failing': {
     category: 'agents',
     owner: 'QAL-1',
     payload: z.strictObject({ connectionId: Id, name: Display, stop: z.enum(AI_CONNECTION_STOP_REASONS) }),
+    defaults: { inApp: true, email: true },
+  },
+  // SCN-1: `new`: serious findings came into the list (to owners and admins who may open the repository); `assigned`: somebody is to look after one.
+  // How bad and how many, but never what: a message stays in a mailbox after a right to the repository is gone.
+  'security.findings.new': {
+    category: 'agents',
+    owner: 'SCN-1',
+    payload: z.strictObject({ repositoryId: Id, repository: Display, why: z.enum(['taken', 'accepted_over']), count: Counted, worst: z.enum(CODE_FINDING_SEVERITIES), findingId: Id.nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  'security.finding.assigned': {
+    category: 'agents',
+    owner: 'SCN-1',
+    payload: z.strictObject({ findingId: Id, repository: Display }),
     defaults: { inApp: true, email: true },
   },
   'sso.domain_lapsed': {
@@ -782,6 +870,7 @@ export const NOTIFICATION_TYPES = {
   // read the document. `mentioned`: a comment mentions the recipient; `replied`: someone else replied in a thread the
   // recipient wrote in; `resolved`: someone else resolved the recipient's thread.
   'specs.comment.mentioned': {
+    push: 'named',
     category: 'specs',
     owner: 'SPC-05',
     payload: SpecsDocumentPayload.extend({ threadId: Id, actorName: Display.nullable() }),
@@ -815,6 +904,7 @@ export const NOTIFICATION_TYPES = {
   // per phase in 10 minutes); `phase.approved`: a phase the recipient owns the spec of, or asked review of, is approved;
   // `phase.reopened`: a phase the recipient had approved was reopened. To people who may still read the document.
   'specs.review.requested': {
+    push: 'waits',
     category: 'specs',
     owner: 'SPC-07',
     payload: SpecsDocumentPayload.extend({ actorName: Display.nullable(), ...StandsInFor }),
@@ -844,6 +934,7 @@ export const NOTIFICATION_TYPES = {
   // of, approved or asked review of (the reason is a comment, never here); `approval_outdated`: the text changed after
   // the recipient approved it (once for each approval). To people who may still read the document.
   'specs.phase.step_opened': {
+    push: 'waits',
     category: 'specs',
     owner: 'SGN-1',
     payload: ApprovalStepPayload,
@@ -852,6 +943,7 @@ export const NOTIFICATION_TYPES = {
     guests: (p: { documentId: string }) => p.documentId,
   },
   'specs.phase.step_reminder': {
+    push: 'waits',
     category: 'specs',
     owner: 'SGN-1',
     payload: ApprovalStepPayload,
@@ -904,6 +996,7 @@ export const NOTIFICATION_TYPES = {
   // FDB-2: what should happen with a feedback theme. `asked`: somebody wants it fixed now and may not start Cowork
   // themselves, to somebody who may; `returned`: the day of a Not now came, to who decided and the theme's assignee.
   'specs.theme_answer.asked': {
+    push: 'waits',
     category: 'specs',
     owner: 'FDB-2',
     payload: ThemeAnswerAskedPayload,
@@ -942,6 +1035,14 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: false },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // To a member who wrote it: somebody of the team answered, after they saw exactly these words (NXT-1).
+  'specs.feedback.answered': {
+    category: 'specs',
+    owner: 'NXT-1',
+    payload: FeedbackAnsweredPayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // To somebody outside who wrote and said that the team may write back: one email for a theme, in the words of the person who
   // sent it (feedback/tell.ts). `toldId` is the message's row, asked again before it goes out.
   'feedback.live': {
@@ -973,6 +1074,7 @@ export const NOTIFICATION_TYPES = {
   // SRC-8: the Admin of a project asks for documents of the organisation: to the organisation's Owners and Admins, who share a
   // source with the project or put the ask aside. Once a day for a project.
   'specs.knowledge_source.asked': {
+    push: 'waits',
     category: 'specs',
     owner: 'SRC-8',
     payload: KnowledgeSourceAskedPayload,
@@ -1035,6 +1137,7 @@ export const NOTIFICATION_TYPES = {
   // RPO-7.3: a long recovery run, to the person it works for (specs/recovery/notices.ts). `areas_ready`: at most one an
   // hour; `budget_low`: once for each budget; `paused`: with its reason; `ended`: done, or stopped by somebody else.
   'specs.recovery_run.areas_ready': {
+    push: 'waits',
     category: 'specs',
     owner: 'RPO-7',
     payload: RecoveryAreasReadyPayload,
@@ -1042,6 +1145,7 @@ export const NOTIFICATION_TYPES = {
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   'specs.recovery_run.budget_low': {
+    push: 'budget',
     category: 'specs',
     owner: 'RPO-7',
     payload: RecoveryBudgetPayload,
@@ -1056,6 +1160,7 @@ export const NOTIFICATION_TYPES = {
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   'specs.recovery_run.ended': {
+    push: 'finished',
     category: 'specs',
     owner: 'RPO-7',
     payload: RecoveryEndedPayload,
@@ -1064,6 +1169,7 @@ export const NOTIFICATION_TYPES = {
   },
   // TIM-1: a request to write that took a while is done, or stopped; to whoever asked, unless they saw it
   'specs.agent_work.ended': {
+    push: 'finished',
     category: 'specs',
     owner: 'TIM-1',
     payload: AgentWorkEndedPayload,
@@ -1134,6 +1240,14 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'REG-1',
     payload: OpenPointDecidedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // BIG-3: somebody sent pages of an answer to the recipient, who reads them and takes them over; one for a send, whatever the number.
+  'specs.pages.sent': {
+    category: 'specs',
+    owner: 'BIG-3',
+    payload: PagesSentPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
@@ -1218,6 +1332,7 @@ export const NOTIFICATION_TYPES = {
   // outside person who decides, a guest: only while they have a document of the project to approve); `decided`: accepted,
   // refused or postponed, to who wrote it and who sent it. Never its title, its cost or a reason.
   'specs.change_request.waiting': {
+    push: 'waits',
     category: 'specs',
     owner: 'SCP-3',
     payload: ChangeRequestWaitingPayload,
@@ -1283,6 +1398,7 @@ export const NOTIFICATION_TYPES = {
   },
   // DFT-4: somebody who may not start Cowork asks for the item to be built. To somebody who may.
   'specs.work_item.start_asked': {
+    push: 'waits',
     category: 'specs',
     owner: 'DFT-4',
     payload: SpecsWorkItemPayload,
@@ -1322,6 +1438,7 @@ export const NOTIFICATION_TYPES = {
     resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
   },
   'specs.test_case.mentioned': {
+    push: 'named',
     category: 'specs',
     owner: 'TST-1',
     payload: SpecsTestCasePayload,
@@ -1359,6 +1476,7 @@ export const NOTIFICATION_TYPES = {
   // TST-5: someone mentioned the recipient in a bug's discussion (never the comment's text). To people who may still
   // read the project's tests.
   'specs.test_bug.mentioned': {
+    push: 'named',
     category: 'specs',
     owner: 'TST-5',
     payload: SpecsTestBugPayload,
@@ -1375,6 +1493,7 @@ export const NOTIFICATION_TYPES = {
     resource: { action: 'specs.project.view', of: (p: { findingId: string }, orgId: string) => ({ type: 'spec_security_finding', id: p.findingId, orgId }) },
   },
   'specs.security_finding.shared': {
+    push: 'named',
     category: 'specs',
     owner: 'IMP-10',
     payload: SpecsSecurityFindingPayload,
@@ -1386,6 +1505,7 @@ export const NOTIFICATION_TYPES = {
   // project or not, so nothing but membership is asked; `exception_decided`: to who asked; `exception_ending`: one ends
   // soon, to who asked for it and the project's Owners. The last two while they may see the project.
   'specs.standards.exception_requested': {
+    push: 'waits',
     category: 'specs',
     owner: 'DSI-2',
     payload: SpecsStandardExceptionPayload,
@@ -1539,6 +1659,7 @@ export const NOTIFICATION_TYPES = {
   // SGN-5: another project asks the recipient's for something by a date, or changed, withdrew or no longer needs it: to
   // the person the project names for requests, else to its Owners and Admins.
   'specs.project_request.received': {
+    push: 'waits',
     category: 'specs',
     owner: 'SGN-5',
     payload: SpecsProjectRequestPayload,
@@ -1604,6 +1725,7 @@ export const NOTIFICATION_TYPES = {
   // automation's name and who asked; never its prompt, body template or URL. To that member, while they may read the
   // project's automations.
   'automations.run_as_requested': {
+    push: 'waits',
     category: 'specs',
     owner: 'SAG-04',
     payload: z.strictObject({
@@ -1638,6 +1760,7 @@ export const NOTIFICATION_TYPES = {
   // agent. On the last day before the run is canceled the project's Owners and Admins, who may decide as well, are told too. Batched, and not
   // sent when nothing waits any more: whoever looks at the run decides within minutes. How many calls, never which ones.
   'automations.run_waits': {
+    push: 'waits',
     category: 'specs',
     owner: 'QAL-1',
     payload: AutomationRunPayload.extend({ kind: z.enum(['first', 'last_day']), count: z.number().int().positive(), date: z.iso.date() }),
@@ -1665,6 +1788,7 @@ export const NOTIFICATION_TYPES = {
   },
   // QAL-1: somebody gave the recipient a role on a project they had none on.
   'specs.member.added': {
+    push: 'named',
     category: 'specs',
     owner: 'QAL-1',
     payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), projectName: Display, role: SpecsRoleSchema, actorName: Display.nullable() }),
@@ -1673,6 +1797,7 @@ export const NOTIFICATION_TYPES = {
   },
   // QAL-1: somebody shared one document with the recipient (`role`), who may open its project anyhow (null) or nothing else of it.
   'specs.document.shared': {
+    push: 'named',
     category: 'specs',
     owner: 'QAL-1',
     payload: SpecsDocumentPayload.extend({ title: Display, role: z.enum(SPECS_SHARE_ROLES).nullable(), actorName: Display.nullable() }),
@@ -1731,6 +1856,39 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ connectionId: Id, name: Display, since: z.iso.datetime({ offset: true }) }),
     defaults: { inApp: true, email: true },
   },
+  // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
+  'machine.away': {
+    category: 'agents',
+    owner: 'MCH-10',
+    payload: z.strictObject({ ...MachineAndMore, since: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+  },
+  'machine.disk_full': {
+    category: 'agents',
+    owner: 'MCH-10',
+    payload: z.strictObject({ ...MachineAndMore, percent: z.number().int().min(0).max(100) }),
+    defaults: { inApp: true, email: true },
+  },
+  'machine.outdated': {
+    category: 'agents',
+    owner: 'MCH-10',
+    payload: z.strictObject({ ...MachineAndMore, version: Display }),
+    defaults: { inApp: true, email: true },
+  },
+  // MCH-4: two builds of an environment failed one after the other, to whoever looks after environments. `used`: the version that new workspaces go on starting from.
+  'environment.builds_failing': {
+    category: 'agents',
+    owner: 'MCH-4',
+    payload: z.strictObject({ environmentId: Id, name: Display, number: z.number().int().min(1), used: z.number().int().min(1).nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // MCH-4: "Write it for me" is over, to the person who asked. `pullRequest`: its number; null: the agent gave up, and the page says why.
+  'environment.proposal_ended': {
+    category: 'agents',
+    owner: 'MCH-4',
+    payload: z.strictObject({ proposalId: Id, name: Display, pullRequest: z.number().int().min(1).nullable() }),
+    defaults: { inApp: true, email: false },
+  },
   // SGN-9: somebody passed things on to the recipient (`passed`), asks them to look after a connection, which waits for
   // their yes (`asked`), or the one they asked said no (`declined`, with the connection's name: they asked for it by name).
   'handover.passed_on': {
@@ -1741,6 +1899,7 @@ export const NOTIFICATION_TYPES = {
   },
   // SAG-03 (#1308): a version of a skill in the organisation's Skills Library waits for a review: to the Owners and Admins.
   'skills.version.waits': {
+    push: 'waits',
     category: 'organization',
     owner: 'SAG-03',
     payload: SkillVersionPayload,
@@ -1755,6 +1914,7 @@ export const NOTIFICATION_TYPES = {
   },
   // STU-8 (#1580): somebody asked for a release of a project of Studio: to everybody who may approve exactly this one.
   'studio.release.waits': {
+    push: 'waits',
     category: 'agents',
     owner: 'STU-8',
     payload: StudioReleasePayload,
@@ -1774,6 +1934,7 @@ export const NOTIFICATION_TYPES = {
   // ORG-1: an Owner or Admin let themselves into a project of Studio that was shut to them: to the people who manage it. The reason that
   // they gave is read on the project's members page.
   'studio.access.let_in': {
+    push: 'named',
     category: 'agents',
     owner: 'ORG-1',
     payload: z.strictObject({ projectId: Id, name: Display, actorName: Display.nullable(), may: z.enum(STUDIO_PROJECT_RIGHTS) }),
@@ -1783,6 +1944,7 @@ export const NOTIFICATION_TYPES = {
   // ORG-4: somebody asks that a project of Studio, or a part of it, is unlocked: to whoever locked it. Their words are read on the project's
   // members page.
   'studio.lock.asked': {
+    push: 'waits',
     category: 'agents',
     owner: 'ORG-4',
     payload: z.strictObject({ projectId: Id, name: Display, actorName: Display.nullable(), part: z.enum(STUDIO_LOCK_PARTS) }),
@@ -1800,6 +1962,7 @@ export const NOTIFICATION_TYPES = {
   // FLW-8 (#2069): a note on a picture of a project, or an answer to one, names the recipient. Never its words: they are read beside the
   // picture. Batched: several notes are often written at one sitting.
   'studio.note.named': {
+    push: 'named',
     category: 'agents',
     owner: 'FLW-8',
     payload: z.strictObject({ projectId: Id, noteId: z.string().max(PACKAGE_LIMITS.id), name: Display, actorName: Display.nullable() }),
@@ -1819,6 +1982,7 @@ export const NOTIFICATION_TYPES = {
   },
   // SAF-1 (#2033): a version of the organisation's content rules waits: to everybody who may approve it and wrote nothing in it. Never a word of a rule.
   'studio.rules.waits': {
+    push: 'waits',
     category: 'agents',
     owner: 'SAF-1',
     payload: StudioRulesPayload,
@@ -1863,6 +2027,7 @@ export const NOTIFICATION_TYPES = {
   },
   // RDY-6 (#2132): something about the hosted Runtime of the organisation waits for a person: to the Owners and Admins, and to whoever ordered it, once each time.
   'studio.hosted.needs_you': {
+    push: 'waits',
     category: 'agents',
     owner: 'RDY-6',
     payload: z.strictObject({ hostedId: Id, why: z.enum([...STUDIO_HOSTED_PROBLEMS, ...STUDIO_HOSTED_STOPS, 'certificate']) }),
@@ -1874,6 +2039,87 @@ export const NOTIFICATION_TYPES = {
     owner: 'RDY-6',
     payload: z.strictObject({ hostedId: Id, deletesAt: z.iso.datetime({ offset: true }) }),
     defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): the hosted Runtime is not there, and it is there again: to the Owners and Admins, once each. `until` is null at the beginning.
+  'studio.hosted.break': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ hostedId: Id, breakId: Id, from: Moment, until: Moment.nullable(), minutes: Counted }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): the same, and planned work, to the address that the customer gave for it. It names the Runtime by its address. `test`: somebody tried the address.
+  'studio.hosted.elsewhere': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ runtime: Display, what: z.enum(['began', 'ended', 'planned', 'test']), from: Moment, until: Moment.nullable(), minutes: Counted }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
+  },
+  // RDY-8 (#2134): work on the hosted Runtime is announced, at least three days before: to the Owners and Admins.
+  'studio.hosted.planned': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ hostedId: Id, from: Moment, until: Moment }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): the hosted Runtime has used 80 or 100 percent of one of its limits: to the Owners.
+  'studio.hosted.limit': {
+    push: 'budget',
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ hostedId: Id, what: z.enum(STUDIO_HOSTED_USES), level: z.union([z.literal(80), z.literal(100)]) }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): the person of the support can look inside now, or does not any more: to the Owner who asked for it.
+  'studio.hosted.help': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ hostedId: Id, doorId: Id, name: Display, what: z.enum(['open', 'refused', 'unanswered', 'ended']), until: Moment.nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): to the person of the support of Nexgile: they can look into this hosted Runtime now. They need not be a member there.
+  'studio.hosted.help_open': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ organization: Display, until: Moment }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
+  },
+  // RDY-7 (#2133): the hosted Runtime gets another version, or got one, or keeps the one of before: to the Owners and Admins.
+  'studio.hosted.update': {
+    category: 'agents',
+    owner: 'RDY-7',
+    payload: z.strictObject({ hostedId: Id, what: z.enum(['planned', 'security', 'done', 'kept']), version: Display, at: Moment }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-7 (#2133): somebody wants a moment of before back and a second person has to say yes; the copy can be looked at; it took the place of the Runtime; it could not be made; nobody said yes; or the Runtime
+  // lost its volume and came back by itself: to the Owners and Admins. `moment` is null when it is not known.
+  'studio.hosted.restore': {
+    category: 'agents',
+    owner: 'RDY-7',
+    payload: z.strictObject({ hostedId: Id, what: z.enum(['asked', 'ready', 'used', 'failed', 'unanswered', 'came_back']), name: Display.nullable(), moment: Moment.nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-7 (#2133): everything of the hosted Runtime, which goes on, is in one file: to the Owners and Admins.
+  'studio.hosted.takeaway': {
+    category: 'agents',
+    owner: 'RDY-7',
+    payload: z.strictObject({ hostedId: Id, deletesAt: Moment }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-7 (#2133): to the operators of Nexgile: the copies, a restore or a new version of a hosted Runtime needs them. They need not be members there. `problem` and `version` are words of ours.
+  'studio.hosted.operators': {
+    category: 'agents',
+    owner: 'RDY-7',
+    payload: z.strictObject({
+      organization: Display, region: z.string().max(16), what: z.enum(['not_copied', 'no_whole_copy', 'not_whole', 'not_restored', 'lost', 'lost_for_good', 'falls_over', 'not_updated', 'work_lost']), problem: z.string().max(60).nullable(),
+      version: Display.nullable(),
+    }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
   },
   // LIB-4 (#2079): what somebody at Nexgile did with a project that the organisation gives to others: to whoever sent it, and when it was taken down also to the Owners and Admins. The reason is read on
   // its page.
@@ -1921,6 +2167,25 @@ export const NOTIFICATION_TYPES = {
     }),
     defaults: { inApp: false, email: false },
   },
+  // EVA-8 (#2193): a critical finding is new, came back, or became critical: at once, to whoever looks after it.
+  'studio.finding.critical': { category: 'agents', owner: 'EVA-8', payload: StudioFindingNewsPayload, defaults: { inApp: true, email: true }, resource: ofStudioProject },
+  // EVA-8 (#2193): any other finding came back after somebody had repaired it.
+  'studio.finding.back': { category: 'agents', owner: 'EVA-8', payload: StudioFindingNewsPayload, defaults: { inApp: true, email: true }, resource: ofStudioProject },
+  // EVA-8 (#2193): somebody gave a finding to the recipient. Batched: whoever goes through a list gives several at one sitting.
+  'studio.finding.given': {
+    category: 'agents', owner: 'EVA-8', payload: StudioFindingPayload.extend({ until: z.iso.date().nullable(), actorName: Display.nullable() }), defaults: { inApp: true, email: true }, batch: true, resource: ofStudioProject,
+  },
+  // EVA-8 (#2193): new findings, proposals that wait and days that are over, once a day or once a week in one message, however many agents somebody looks after.
+  'studio.findings.digest': {
+    category: 'agents',
+    owner: 'EVA-8',
+    payload: z.strictObject({
+      every: z.enum(['day', 'week']), ofAll: z.boolean(), fresh: Counted, back: Counted, proposals: Counted, needs: Counted, late: Counted,
+      /** The worst first, with their findings that wait. */
+      agents: z.array(z.strictObject({ name: Display, agent: Display.nullable(), open: Counted, worst: z.enum(STUDIO_SEVERITIES) })).max(10), moreAgents: Counted, moreOpen: Counted,
+    }),
+    defaults: { inApp: false, email: true },
+  },
 } as const satisfies Record<string, NotificationTypeSpec>
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES
@@ -1946,11 +2211,12 @@ export interface PublicNotificationType {
   defaults: { inApp: boolean; email: boolean }
   mandatory: boolean
   titleKey: string
+  push?: PushKind
 }
 
 export function publicNotificationTypes(): PublicNotificationType[] {
   return Object.entries(NOTIFICATION_TYPES).map(([type, raw]) => {
     const spec = raw as NotificationTypeSpec
-    return { type, category: spec.category, defaults: { ...spec.defaults }, mandatory: spec.mandatory === true, titleKey: titleKey(type) }
+    return { type, category: spec.category, defaults: { ...spec.defaults }, mandatory: spec.mandatory === true, titleKey: titleKey(type), ...(spec.push ? { push: spec.push } : {}) }
   })
 }

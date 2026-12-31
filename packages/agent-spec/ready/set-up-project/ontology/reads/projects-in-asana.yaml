@@ -1,0 +1,25 @@
+id: projects-in-asana
+title: Find projects in Asana
+object: project
+connection: asana
+call: { action: find-projects, version: "1", limit: 100 }
+input:
+  type: object
+  properties:
+    words: { type: string, title: Words of its name, maxLength: 200 }
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      project: { type: string, title: Its number }
+      name: { type: string, title: Name }
+      about: { type: string, title: What it is about, nullable: true }
+      isArchived: { type: boolean, title: It was put away }
+      link: { type: string, title: Its address, format: uri }
+    required: [project, name, isArchived, link]
+  maxItems: 100
+state: approved
+source: { kind: service, ref: asana, place: find-projects }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

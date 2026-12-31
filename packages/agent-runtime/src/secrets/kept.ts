@@ -13,6 +13,7 @@ import { workerSecretName } from '../workers/settings.ts'
 import { clean, NEW_REFUSED_TROUBLE } from './area-secrets.ts'
 import { isMemoryServiceKey } from './memory-keys.ts'
 import { connectionOfModelKey } from './model-keys.ts'
+import { namedOfRow, nextOfRow, rowOfNamed } from './named-keys.ts'
 import { openSecret, sealSecret } from './stored.ts'
 import { MOST_BYTES, SecretUnreadable } from './unreadable.ts'
 
@@ -40,6 +41,8 @@ export type LookedAt = { problem: string } | { problem: null; endsAt: Date | nul
 /** `kept` is null for a secret in another place, and for one that nobody has given yet. */
 export interface ShownSecret {
   source: SecretSource
+  /** The secret of the area that it uses (TOL-1), and whether somebody has given its value. Null: it has one of its own. */
+  named: { name: string; isGiven: boolean } | null
   kept: KeptSecret | null
 }
 
@@ -121,16 +124,16 @@ export class KeptSecrets {
     const used = new Set(connections.flatMap(secretRows).map(({ row }) => row))
     return {
       connections: connections.map((row) => {
-        const own = secretRows(row).flatMap((one) => (one.part === null ? [] : [{ name: one.part, ...this.shown(byName.get(one.row)) }]))
+        const own = secretRows(row).flatMap((one) => (one.part === null ? [] : [{ name: one.part, ...this.shown(byName.get(one.row), byName) }]))
         const [ofEvents] = row.kind === 'app' ? own : []
         return {
           name: row.name, kind: row.kind, pausedAt: row.pausedAt, isOfPeople: isOfPeople(row),
-          secret: row.secret === null ? null : this.shown(byName.get(row.secret)),
+          secret: row.secret === null ? null : this.shown(byName.get(row.secret), byName),
           functionSecrets: row.kind === 'app' ? [] : own,
-          eventSecret: ofEvents ? { source: ofEvents.source, kept: ofEvents.kept } : null,
+          eventSecret: ofEvents ? { source: ofEvents.source, named: ofEvents.named, kept: ofEvents.kept } : null,
         }
       }),
-      unused: secrets.filter(({ name, source }) => source === 'stored' && !used.has(name) && connectionOfModelKey(name) === null && !isMemoryServiceKey(name)).map((secret) => ({ name: secret.name, ...this.keptOf(secret) })),
+      unused: secrets.filter(({ name, source }) => source === 'stored' && !used.has(name) && connectionOfModelKey(name) === null && !isMemoryServiceKey(name) && namedOfRow(name) === null && nextOfRow(name) === null).map((secret) => ({ name: secret.name, ...this.keptOf(secret) })),
     }
   }
 
@@ -165,6 +168,7 @@ export class KeptSecrets {
         const row = rows.find((other) => other.part === part)?.row
         if (row === undefined) return { kind: 'refused', code: 'not_right', message: part === null && connection.kind === 'worker' ? `The functions of "${name}" have a secret each. Give them by their names.` : connection.kind === 'worker' ? `No function of "${name}" needs a secret "${part}".` : `The connection "${name}" needs no ${part === null ? 'secret to sign in' : `secret "${part}"`}.`, ...(part !== null && { part }) }
         const before = await getSecret(tx, row)
+        if (before?.source === 'named') return { kind: 'refused', code: 'not_stored', message: `The connection "${name}" uses the secret "${before.reference}" of the area here. Renew that one, or give the connection its own with its settings.` }
         if (before && before.source !== 'stored') return { kind: 'refused', code: 'not_stored', message: `The settings of the installation say where the secret of "${name}" lies. Change it there, or write "secret: stored" in the settings.` }
         if (times.oldUntil && !before) return { kind: 'refused', code: 'wrong_time', time: 'oldUntil', message: 'is for the secret before this one, and there is none' }
         const looked = connection.kind === 'app' && part !== null ? lookAtEventSecret(one) : connection.kind === 'web' && part !== null ? ANY_PASSWORD : ((await this.deps.look?.(connection, one)) ?? { problem: null, endsAt: null })
@@ -234,7 +238,10 @@ export class KeptSecrets {
       const ended = await deleteOldSecrets(tx, { until: clock.now() })
       if (ended.length === 0) return
       const names = new Map((await listConnections(tx)).flatMap(({ name, secret }) => (secret === null ? [] : [[secret, name] as const])))
-      for (const row of ended) await addAreaEvent(tx, clock, { type: 'connection.old_secret_ended', v: 1, actor: { kind: 'system' }, details: { connection: names.get(row) ?? row } })
+      for (const row of ended) {
+        const named = namedOfRow(row)
+        await addAreaEvent(tx, clock, { v: 1, actor: { kind: 'system' }, ...(named === null ? { type: 'connection.old_secret_ended', details: { connection: names.get(row) ?? row } } : { type: 'secret.old_ended', details: { named } }) })
+      }
     }, 'secrets.end_old_ones')
   }
 
@@ -290,8 +297,8 @@ export class KeptSecrets {
     }, 'secrets.remove')
   }
 
-  private shown(secret: SecretSummary | undefined): ShownSecret {
-    return secret && secret.source !== 'stored' ? { source: secret.source, kept: null } : { source: 'stored', kept: secret ? this.keptOf(secret) : null }
+  private shown(secret: SecretSummary | undefined, all: ReadonlyMap<string, SecretSummary>): ShownSecret {
+    return secret && secret.source !== 'stored' ? { source: secret.source, named: secret.source === 'named' ? { name: secret.reference!, isGiven: all.has(rowOfNamed(secret.reference!)) } : null, kept: null } : { source: 'stored', named: null, kept: secret ? this.keptOf(secret) : null }
   }
 
   private keptOf({ changedBy, changedAt, keyId, endsAt, oldUntil }: SecretSummary): KeptSecret {

@@ -9,9 +9,11 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   ARRIVING_MEETING_LIMITS,
+  ARRIVING_PLACE_PROBLEMS,
   type ArrivingMeeting,
   type ArrivingMeetingAnswer,
   type ArrivingMeetings,
+  type ArrivingPlaceProblem,
   isMeetingKind,
   type MeetingChoice,
   type MeetingChoiceBody,
@@ -21,10 +23,10 @@ import {
   type MeetingsDisconnected,
   type MeetingSeriesList,
   type MeetingsDisconnectQuery,
-  type OrgRole,
 } from '@nexgile/platform-client'
+import type { Who } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
-import { allowedSpecsActions, findLiveProject, mayChooseFromConnections, privateAreaIn } from '../../specs/authz.ts'
+import { allowedSpecsActions, findLiveProject, mayChooseFromConnections, privateAreaIn, worksInSpecs } from '../../specs/authz.ts'
 import { knowledgeActionsAt } from '../authz.ts'
 import { ConnectionProblem } from '../connections/kinds.ts'
 import type { ConnectionCaller, ConnectionDeps } from '../connections/service.ts'
@@ -61,9 +63,10 @@ export interface Asked {
   projectId: string
 }
 
-const isOn = (deps: ConnectionDeps, orgId: string) => deps.enabled(orgId) && deps.meetings?.(orgId) === true
-function requireOn(deps: ConnectionDeps, orgId: string): void {
-  if (!isOn(deps, orgId)) throw new ApiError('feature_disabled', 'Meetings do not arrive by themselves for now.', { details: { flag: ARRIVING_MEETINGS_FLAG } })
+/** Whether meetings arrive; with a kind, whether they do from there: each place is opened by itself (SWI-2). */
+const isOn = (deps: ConnectionDeps, orgId: string, kind?: MeetingConnectionKind) => deps.enabled(orgId) && deps.meetings?.(orgId, kind) === true
+function requireOn(deps: ConnectionDeps, orgId: string, kind: MeetingConnectionKind): void {
+  if (!isOn(deps, orgId, kind)) throw new ApiError('feature_disabled', 'Meetings do not arrive by themselves for now.', { details: { flag: ARRIVING_MEETINGS_FLAG } })
 }
 const own = (caller: ConnectionCaller, name: string) => ({ userId: caller.userId, files: { userId: caller.userId }, name: `knowledge.meetings.${name}` })
 const iso = (at: Date | null) => at && at.toISOString()
@@ -128,10 +131,18 @@ const meetingJson = (a: ArrivalRow): ArrivingMeeting => ({
   fileId: a.fileId,
 })
 
-export async function arrivingMeetings(tx: OrgTx, deps: ConnectionDeps, { caller, projectId }: Asked, role: OrgRole): Promise<ArrivingMeetings> {
+const PROBLEMS: ReadonlySet<string> = new Set(ARRIVING_PLACE_PROBLEMS)
+/** The word that the page has for what a look or a check stored. */
+function problemOf(code: string | null): ArrivingPlaceProblem | null {
+  if (code === null || code === 'sign_in') return null
+  if (code === 'credential_refused') return 'app_refused'
+  return PROBLEMS.has(code) ? (code as ArrivingPlaceProblem) : 'unreachable'
+}
+
+export async function arrivingMeetings(tx: OrgTx, deps: ConnectionDeps, { caller, projectId }: Asked, who: Who): Promise<ArrivingMeetings> {
   const may = await mayIn(tx, caller, projectId)
   const { userId, orgId } = caller
-  const base = { enabled: isOn(deps, orgId), mayAdd: may.add, mayKeep: may.keep, mayConnect: mayChooseFromConnections(role) }
+  const base = { enabled: isOn(deps, orgId), mayAdd: may.add, mayKeep: may.keep, mayConnect: mayChooseFromConnections(who) }
   const canBring = may.add || may.keep
   const now = deps.now()
   const connections = (await listConnections(tx)).filter((c) => isMeetingKind(c.kind))
@@ -142,10 +153,11 @@ export async function arrivingMeetings(tx: OrgTx, deps: ConnectionDeps, { caller
   const mineAt = (id: string) => signIns.get(id)?.mine ?? 'needed'
   return {
     ...base,
-    // whoever could bring some once and no longer can sees where they are signed in, to end it
-    places: connections.filter((c) => canBring || mineAt(c.id) !== 'needed').map((c): ArrivingMeetingPlace => {
+    // whoever could bring some once and no longer can sees where they are signed in, to end it; so does everybody at a place that was turned off
+    places: connections.filter((c) => (canBring && isOn(deps, orgId, c.kind as MeetingConnectionKind)) || mineAt(c.id) !== 'needed').map((c): ArrivingMeetingPlace => {
       const mine = counts.get(c.id)
-      return { id: c.id, name: c.name, kind: c.kind as MeetingConnectionKind, state: stateOf(c, now), signIn: mineAt(c.id), lookedAt: iso(mine?.lookedAt ?? null), choices: mine?.choices ?? 0, files: mine?.files ?? 0 }
+      const problem = mineAt(c.id) === 'done' ? problemOf(stateOf(c, now) === 'failing' ? c.lastErrorCode : (mine?.problem ?? null)) : null
+      return { id: c.id, name: c.name, kind: c.kind as MeetingConnectionKind, state: stateOf(c, now), signIn: mineAt(c.id), ...(problem && { problem }), lookedAt: iso(mine?.lookedAt ?? null), choices: mine?.choices ?? 0, files: mine?.files ?? 0, ...(!isOn(deps, orgId, c.kind as MeetingConnectionKind) && { isOff: true as const }) }
     }),
     choices: (await choicesOf(tx, userId, { projectId })).map((c) => choiceJson(c, brought.get(c.id) ?? 0)),
     waiting: waiting.map(meetingJson),
@@ -171,7 +183,7 @@ async function requirePlace(tx: OrgTx, deps: ConnectionDeps, { caller, projectId
   if (!may.add && !may.keep) throw new ApiError('forbidden', 'You may not add files to this project.')
   if (isPrivate !== null) requireMay(may, isPrivate)
   const place = await placeOf(tx, connectionId)
-  requireOn(deps, caller.orgId)
+  requireOn(deps, caller.orgId, place.kind)
   if (place.state === 'paused') throw new ApiError('conflict', 'This connection is paused.', { details: { reason: 'connection_paused' } })
   const signIn = (await signInsOf(tx, caller.userId, deps.now())).get(connectionId)?.mine ?? 'needed'
   if (signIn !== 'done') throw signInMissing(signIn)
@@ -258,7 +270,7 @@ export async function changeMeetingChoice(tx: OrgTx, deps: ConnectionDeps, asked
   }
   if (next.isPrivate !== choice.isPrivate) requireMay(may, next.isPrivate)
   if (next.isPrivate !== choice.isPrivate || next.outsideAgreedAt !== choice.outsideAgreedAt) {
-    requireOn(deps, caller.orgId)
+    requireOn(deps, caller.orgId, kind)
     await changeChoice(tx, choice.id, next)
     await noteChoice(tx, deps, caller, 'changed', next, kind)
   }
@@ -288,7 +300,7 @@ export async function answerMeeting(tx: OrgTx, deps: ConnectionDeps, asked: Aske
     return seen()
   }
   if (row.state === 'waiting') return meetingJson(row)
-  requireOn(deps, caller.orgId)
+  requireOn(deps, caller.orgId, (await placeOf(tx, row.connectionId)).kind)
   const isPrivate = body.isPrivate ?? row.isPrivate
   requireMay(may, isPrivate)
   if (row.outsideCount !== 0 && !row.outsideAgreedAt && !body.outsideKnow) {
@@ -301,10 +313,10 @@ export async function answerMeeting(tx: OrgTx, deps: ConnectionDeps, asked: Aske
 
 // ── the account there ────────────────────────────────────────────────────────
 
-export async function signInForMeetings(tx: OrgTx, deps: ConnectionDeps, caller: ConnectionCaller, role: OrgRole, connectionId: string): Promise<string> {
+export async function signInForMeetings(tx: OrgTx, deps: ConnectionDeps, caller: ConnectionCaller, who: Who, connectionId: string): Promise<string> {
   await placeOf(tx, connectionId)
-  // a Viewer has no place where a meeting could go
-  if (role === 'viewer') throw new ApiError('forbidden')
+  // whoever may only look has no place where a meeting could go
+  if (!worksInSpecs(who)) throw new ApiError('forbidden')
   return startSignIn(tx, deps, caller, connectionId)
 }
 

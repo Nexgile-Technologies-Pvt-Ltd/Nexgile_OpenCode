@@ -93,6 +93,7 @@ import {
   type TestsAction,
 } from '@nexgile/platform-client'
 import { isHostAllowed, normalizeDomainPattern } from '@nexgile/shared/sandbox/settings'
+import { SPEC_AGENT_BUDGET_ENDED } from '@nexgile/shared/specs/agent-chat-runner'
 import { buildTestExecutionPrompt, type TestExecutionPromptData } from '@nexgile/shared/specs/test-execution-prompt'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
 import { RUN_TESTS_SOURCE } from '@nexgile/spec-model/skills/run-tests'
@@ -144,6 +145,7 @@ import { environmentsInWorkspace } from './test-environments.ts'
 import type { KeyServices } from '../modules/keys/index.ts'
 import { mayManageRun, recordEvidenceChange, updateTestExecution } from './runs.ts'
 import type { TestsActor, TestsEnv } from './service.ts'
+import { budgetEnded, requireBudget } from '../modules/usage/budget-gate.ts'
 
 export const EXECUTION_JOB = 'tests.agent_run.execution'
 export const WATCHDOG_JOB = 'tests.agent_run.watchdog'
@@ -488,6 +490,7 @@ export async function startTestAgentRun(tx: OrgTx, deps: AgentRunRouteDeps, acto
   // before the project's row: a new agent job takes the two in this order
   // what the dialog said before the start: not more than each of its cases may cost
   const maxCostUsd = Math.min(deps.config.runMaxCostUsd, executionIds.length * deps.config.executionMaxCostUsd)
+  await requireBudget(tx, { userId: actor.userId, work: 'specs' })
   await needRoomToday(tx, deps.orgDailyCostUsd, Math.min(deps.config.executionMaxCostUsd, maxCostUsd), deps.env.now())
 
   // one agent run at a time per project: the project's row serializes two starts, the unique index backs it
@@ -726,6 +729,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
       const at = new Date(env.now())
       const maxCostUsd = Math.max(0.01, Math.min(env.config.executionMaxCostUsd, row.maxCostUsd - row.costUsd))
       await lockOrgAgentJobs(tx)
+      if (await budgetEnded(tx, { userId: row.startedBy, work: 'specs' })) return end('stopped', SPEC_AGENT_BUDGET_ENDED)
       const { spend } = await askDay(tx, env.orgDailyCostUsd, maxCostUsd, at.getTime(), testRunHolds(row))
       if (!spend.allowed) {
         if (!spend.held) return end('stopped', 'run_cost_limit')
@@ -832,8 +836,8 @@ export interface TurnRepositories {
 /** The agent workspace a turn runs in: the project's (made when it has none), or the one of only what the person may read. Null: the project has no owner to make it for. */
 export async function turnWorkspace(env: Pick<TestAgentEnv, 'db' | 'logger' | 'runners'>, of: { orgId: string; projectId: string }, turn: TurnRepositories, ids: Record<string, string>): Promise<string | null> {
   if (turn.workspaceId && !turn.accessKey) {
-    await followProjectRepositories(env.runners, env.logger, of.orgId, turn.workspaceId, turn, ids)
-    return turn.workspaceId
+    const workspaceId = await followProjectRepositories(env.runners, env.logger, of.orgId, turn.workspaceId, turn, ids)
+    if (workspaceId) return workspaceId
   }
   if (!turn.ownerUserId) return null
   const made = { orgId: of.orgId, ownerUserId: turn.ownerUserId, specProjectId: of.projectId, repositoryIds: turn.repositoryIds, readingRepositoryIds: turn.readingIds }
@@ -1300,6 +1304,7 @@ async function processResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, resu
     else if (result.kind === 'error' && result.error === 'cost_limit') await recordBlocked(env, turn, BLOCKED_COMMENTS.cost(turn.maxCostUsd))
     else if (result.kind === 'done') await recordBlocked(env, turn, BLOCKED_COMMENTS.noRecord())
     else if (result.error === 'tools_unreachable' || result.error === 'browser_unavailable') failed = { code: 'runner_unavailable', detail: result.error }
+    else if (result.detail === SPEC_AGENT_BUDGET_ENDED) failed = { code: SPEC_AGENT_BUDGET_ENDED, detail: SPEC_AGENT_BUDGET_ENDED }
     else failed = { code: 'turn_failed', detail: result.error ?? 'turn_failed' }
   }
   const names = now?.currentExecutionId === executionId ? now.turnEvidence : []

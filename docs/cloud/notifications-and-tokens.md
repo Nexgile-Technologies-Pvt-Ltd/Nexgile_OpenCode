@@ -23,7 +23,8 @@ The inbox (`/inbox`) lists your notifications newest first, grouped by day:
 
 - **All** or **Unread**, and with more than one organisation, the organisation (the one you are in, or all of them).
 - Each item has its title (a link when it leads to a page), what it is about (the thread, a spec with its file and
-  project such as `ALP · gift-cards · tasks.md`, or the key of an item such as `ALP-3`), who caused it and when.
+  project such as `ALP · gift-cards · tasks.md`, or the key of an item such as `ALP-3`), who caused it and when. An
+  agent's work that ended or a long run that waits says in which project that was.
   **Mark as read** and **Archive** (archived items leave the list) are on each item; **Mark all as read** marks the
   organisation shown.
 - **Load more** shows the next 25.
@@ -40,6 +41,11 @@ inbox never asks by itself). With several tabs open you get one notification, no
 tab forward, marks the item read and opens its page. Notifications that are not urgent (a thread finished, a member
 joined) only ever show inside the app. If your browser blocked them, the page says so; allow them in the browser's site
 settings.
+
+## Messages on your phone
+
+Where your organisation has it, messages also come on a phone or a computer while no page is open, and the web app can be put on
+the phone as an app: [on-the-phone.md](on-the-phone.md).
 
 ## Choosing what reaches you
 

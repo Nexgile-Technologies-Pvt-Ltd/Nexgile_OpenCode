@@ -121,7 +121,7 @@ describe('a set that is on', () => {
     expect(wrong({ gdpr: { ...gdpr, lawyer: { name: 'Lena Fischer', on: '2026-12-29' } } })).toEqual([])
     expect(wrong({ gdpr: { ...gdpr, lawyer: { name: ' ', on: '29.12.2026' } } })).toEqual(['sets.gdpr.lawyer.name', 'sets.gdpr.lawyer.on'])
     expect(wrong({ gdpr: { ...gdpr, lawyer: { name: 'Lena\nFischer', on: '2026-12-29' } } })).toEqual(['sets.gdpr.lawyer.name'])
-    expect(wrong({ ccpa: gdpr })).toEqual(['sets'])
+    expect(wrong({ 'made-up-act': gdpr })).toEqual(['sets'])
     expect(wrong({ gdpr: { ...gdpr, adds: { sets: {} } } })).toEqual(['sets.gdpr.adds'])
   })
 })

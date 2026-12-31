@@ -19,7 +19,8 @@ kind of the connection    call
 ``documents``             ``call.search`` or ``call.facts``, for a read
 ``tables``                :func:`nexgile_adk.ask_tables`, for a read that answers questions
 ``knowledge``             ``call.search`` or ``call.ask_facts``, for a read
-``web``                   ``call.search``, ``call.page`` or ``call.browse``, for a read
+``web``                   ``call.search``, ``call.ask_web``, ``call.page`` or ``call.browse``, for a read
+``git``                   ``call.git_read`` for a read, ``call.git`` for an action
 ``worker``                ``call.function``
 ``app``                   ``call.app``, with an action of the catalogue of ready connections
 ========================  ================================================================
@@ -36,7 +37,7 @@ from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, ma
 
 __all__ = [
     "ActionCall", "AnyAnswer", "AnyCall", "Comparison", "Fits", "ReadAnswer", "ReadCall", "Record", "Soap", "Where", "app", "as_csv", "as_file", "as_json", "as_text", "as_xml",
-    "ask_facts", "browse", "create", "facts", "fetch", "files", "fits", "function", "http", "make_folder", "page", "prompt", "put", "query", "record", "remove_file", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
+    "ask_facts", "ask_web", "browse", "create", "facts", "fetch", "files", "fits", "function", "git", "git_read", "http", "make_folder", "page", "prompt", "put", "query", "record", "remove_file", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
 ]  # fmt: skip
 
 
@@ -400,6 +401,11 @@ def search(
     limit: int | None = None,
     by: Literal["words", "meaning", "both"] | None = None,
     where: Sequence[Fits] | None = None,
+    finds: Literal["pages", "news", "pictures", "videos"] | None = None,
+    since: str | Callable[[Requested], Value] | None = None,
+    until: str | Callable[[Requested], Value] | None = None,
+    country: str | Callable[[Requested], Value] | None = None,
+    language: str | Callable[[Requested], Value] | None = None,
 ) -> ReadCall:
     """Parts of documents: ``call.search(lambda c: c.input.question, by="both", limit=5)``.
 
@@ -409,9 +415,34 @@ def search(
 
     For a knowledge base of the area, ``where`` searches only in the documents for which all of these are true, each from :func:`fits`.
     ``by`` and ``limit`` can be left out there: then the settings of the knowledge base say them.
+
+    The others are only for the web. ``finds`` says what is looked for, ``"pages"`` when nothing is written; not every search finds the others.
+    ``since`` is ``"day"``, ``"week"``, ``"month"``, ``"year"`` or a day such as ``"2027-01-31"``, and ``until`` the last day that counts beside a first
+    one. ``country`` and ``language`` are two letters each, such as ``"DE"`` and ``"de"``.
     """
     only = None if where is None else [condition.value for condition in where]
-    return ReadCall(written(search=value_with(text, Requested()), by=by, where=only, limit=limit))
+    return ReadCall(written(search=value_with(text, Requested()), by=by, where=only, limit=limit, finds=finds, **_of_the_web(since, until, country, language)))
+
+
+def _of_the_web(*said: str | Callable[[Requested], Value] | None) -> dict[str, Json]:
+    names = ("since", "until", "country", "language")
+    return {name: value_with(one, Requested()) for name, one in zip(names, said, strict=True) if one is not None}
+
+
+def ask_web(
+    question: str | Callable[[Requested], Value],
+    *,
+    since: str | Callable[[Requested], Value] | None = None,
+    until: str | Callable[[Requested], Value] | None = None,
+    country: str | Callable[[Requested], Value] | None = None,
+    language: str | Callable[[Requested], Value] | None = None,
+) -> ReadCall:
+    """A question that a service on the internet answers itself: ``call.ask_web(lambda c: c.input.question, since="year")``.
+
+    The answer names its sources on the sites that the area and the connection allow. It is a text of a stranger, and decides nothing.
+    ``since``, ``until``, ``country`` and ``language`` are those of :func:`search`.
+    """
+    return ReadCall(written(ask_web=value_with(question, Requested()), **_of_the_web(since, until, country, language)))
 
 
 def facts(
@@ -527,6 +558,27 @@ def put(
 def make_folder(folder: str | Callable[[Requested], Value]) -> ActionCall:
     """A folder below the one that the settings of the connection name. When it is there already, that is fine too."""
     return ActionCall(written(make_folder=value_with(folder, Requested())))
+
+
+def git_read(what: Literal["pull_requests", "branch", "comments", "checks", "issue"], *, limit: int | None = None) -> ReadCall:
+    """Something of a Git repository: ``call.git_read("pull_requests", limit=20)``.
+
+    The ``pull_requests`` that are open for a branch, one ``branch`` with its last commit, the ``comments`` of a pull request, the ``checks`` of a
+    commit, or an ``issue``. ``limit`` is the most entries, for one that gives a list. What the call needs has fixed names in the input:
+    ``repository``, ``branch``, ``commit``, ``pull_request``, ``issue``.
+    """
+    return ReadCall(written(git=what, limit=limit))
+
+
+def git(what: Literal["push", "open_pull_request", "answer_review"], *, new_branch: bool = False) -> ActionCall:
+    """Something that is done in a Git repository: ``call.git("open_pull_request")``.
+
+    ``open_pull_request`` pushes the branch of the agent and opens a pull request for it. ``push`` sends more commits to one that is open, and with
+    ``new_branch=True`` also a branch without one, for a server that has none. ``answer_review`` writes a comment there. Nothing merges, and
+    nothing is pushed with force. On a workbench the Runtime fills in the branch, the commit and what has changed, and the agent writes only the
+    title and the text.
+    """
+    return ActionCall(written(git=what, new_branch=True if new_branch else None))
 
 
 def remove_file(file: str | Callable[[Requested], Value], *, of: Record | None = None) -> ActionCall:

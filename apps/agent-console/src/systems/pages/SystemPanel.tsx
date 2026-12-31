@@ -1,18 +1,21 @@
 /** One system below the catalogue: its connections in this area, whose account each has, and what they may do. */
-import type { AppSummary } from '@nexgile/agent-connectors/late'
-import type { ReactNode, RefObject } from 'react'
+import { type AppSummary, loadApp } from '@nexgile/agent-connectors/late'
+import { type ReactNode, type RefObject, useMemo } from 'react'
 import { addPath } from '../../connections/address.ts'
 import { mayConnect } from '../../http-services/address.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useNow, useTexts, type Shown } from '../../state/console.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { agoIn, dayIn, momentIn } from '../../ui/time.ts'
 import { systemPath } from '../address.ts'
-import { Mark, StatePill } from '../parts.tsx'
-import { askedBefore, isAllowed, type Connected, type PackageUse, stateOf } from '../state.ts'
+import { Mark, StatePill, WithOthers } from '../parts.tsx'
+import { askedBefore, isAllowed, type Connected, isFree, type PackageUse, stateOf } from '../state.ts'
 import { mayTest, TestConnection } from '../TestConnection.tsx'
+import { ConnectNow } from './ConnectNow.tsx'
+import { FactsAndLetIn } from './Facts.tsx'
 
 export interface SystemPanelProps {
   heading: RefObject<HTMLHeadingElement>
@@ -29,6 +32,12 @@ export function SystemPanel({ heading, area, app, connections, known, timeZone }
   const columns = ['account', 'whose', 'allowed', 'last'] as const
   const isTester = mayTest(area.roles)
   const mayAdd = mayConnect(area)
+  const isOnePress = mayAdd && connections.length === 0 && isFree(app)
+  // the list knows what the systems can do. How one signs in, and what waits for a person, stands in the whole description of this one
+  const facts = useMemo(() => ({ path: `connections/facts/${app.id}`, load: async () => {
+    const whole = await loadApp(app.id)
+    return () => whole && <FactsAndLetIn app={whole} />
+  } }), [app.id])
   return (
     <section aria-labelledby="system" className="mt-6 rounded-xl border bg-paper">
       <div className="flex flex-wrap items-center gap-3 px-4 pt-4">
@@ -39,7 +48,7 @@ export function SystemPanel({ heading, area, app, connections, known, timeZone }
           </h2>
           <p className="text-label break-words text-secondary">{app.short[language]}</p>
         </div>
-        {mayAdd && (
+        {mayAdd && !isOnePress && (
           <LinkButton look={connections.length === 0 ? 'main' : 'usual'} to={addPath(area.id, { kind: 'app', app: app.id })} aria-label={t('connect.app.here.of', { system: app.name })}>
             {t('connect.app.here')}
           </LinkButton>
@@ -48,9 +57,19 @@ export function SystemPanel({ heading, area, app, connections, known, timeZone }
           {t('connections.open')}
         </LinkButton>
       </div>
+      <div className="space-y-2 px-4 pt-3">
+        <OpenPage page={facts} />
+        <WithOthers area={area.id} app={app.id} />
+      </div>
       {connections.length === 0 ? (
         <div className="space-y-1 px-4 py-4">
           <p>{t('connections.none', { system: app.name })}</p>
+          {isOnePress && (
+            <div className="space-y-3 text-label">
+              <p>{t('connections.now.more', { system: app.name })}</p>
+              <ConnectNow area={area.id} app={app} onDone={() => heading.current?.focus()} />
+            </div>
+          )}
           {!mayAdd && (
             <p className="text-label text-secondary">
               {t('connections.none.ask')}{' '}
@@ -120,7 +139,7 @@ function Row({ area, app, connection, isAsking, timeZone, test }: { area: string
         </Link>
         {ready.look?.account && <span className="block wrap-anywhere text-secondary">{visible(ready.look.account.name)}</span>}
         <span className="mt-1 block">
-          <StatePill state={stateOf(connection)} />
+          <StatePill state={stateOf(connection)} isFree={ready.way === 'none'} />
         </span>
       </th>
       {cell('whose', <Whose connection={connection} />)}

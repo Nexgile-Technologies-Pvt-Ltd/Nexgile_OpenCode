@@ -29,7 +29,7 @@ add it by hand with **Add files**.
    may read. Nexgile gets your own meetings and nobody else's.
 3. Press **Choose meetings** and say what comes to this project:
    - **a series**, such as your weekly meeting with the customer service;
-   - **meetings with certain words in their name**, in upper or lower case;
+   - **meetings with certain words in their name**, in upper or lower case. One that you marked as private in your calendar asks you first;
    - **ask me after each meeting**: every other meeting that has a transcript, after you said **Let it come** to that one.
 4. Say that **everybody in these meetings knows** that what they say is kept in this project. Without it nothing comes. It is asked once for a series,
    and it stands with your name and the day at each file.
@@ -60,7 +60,7 @@ does not say who was there waits as well.
 - The file is marked as a conversation. The agent names its date, and where a document says something else, it goes by the document.
 
 **How fast:** Nexgile looks for meetings that have ended every 5 minutes. Teams, Zoom and Google need some minutes, for a long meeting more, to write the
-transcript. It waits for up to 24 hours, and then the page says that there was none.
+transcript. It waits for up to 24 hours, and then the page says that there was none. A meeting that was moved comes once, at its new time.
 
 **Up to 50 meetings a day** come by the choices of one person, and up to 1,000 of one place to a project.
 
@@ -91,8 +91,10 @@ When you leave the organisation or the project, nothing more comes by your choic
 
 | The page says | What it means |
 | --- | --- |
-| There was no transcript | Nobody turned it on, or the place had not written it after 24 hours. |
-| Your company does not allow it there | An administrator of the place turned off that programs read transcripts, or who said what. |
+| There was no transcript | Nobody turned it on, or the place had not written it after 24 hours. Turn it on in the next meeting, or for the whole series. |
+| Your company does not let programs read transcripts there | In Teams this is off until an administrator turns it on ([how](/guides/connect-teams-meetings)). Once they did, the meetings of the last 14 days come by themselves. |
+| You may not read its transcript there | Whoever held the meeting decides who can open it. Ask them, or add the file by hand. It is asked for again for 14 days. |
+| Its transcript could not be read | The place answered with errors for a day. It is asked again for 14 days, less and less often. The other meetings are not kept back by it. |
 | You may not add files here any more | Your role in the project changed. |
 | The project is full | It has as many files, or as many meetings, as it may have. Delete some that you do not need. |
 | 50 meetings came that day, and no more come by themselves | Add the others of that day by hand. |
@@ -100,6 +102,18 @@ When you leave the organisation or the project, nothing more comes by your choic
 | It was deleted here for good | Somebody had this meeting deleted here for legal reasons. |
 | The connection is paused | An Owner or Admin paused it. What ended in the last 14 days comes once it goes on. |
 | Your sign-in there has ended | The place does not take it any more. Sign in again: what ended in the last 14 days comes afterwards. |
+
+When nothing comes at all, the line under the place says why:
+
+| The page says | What to do |
+| --- | --- |
+| It did not answer the last time | Nothing. It is asked again by itself, and what ended meanwhile comes afterwards. |
+| It asked for a little time | Nothing. Teams, Zoom and Google limit how often they are asked. |
+| Your sign-in there lacks a right that is needed | Sign in again and leave every box ticked. |
+| A rule of your company there keeps Nexgile out | Ask whoever looks after the place in your company to allow Nexgile. |
+| A part of it that is needed is turned off | Whoever connected the place turns on the two interfaces of Google ([how](/guides/connect-google-meet)). |
+| This account has no calendar there, or no recordings in the cloud | Sign in with your account at work. In Zoom, cloud recording needs a paid plan. |
+| It does not let Nexgile in any more | Whoever connected the place enters a new secret in **Settings, Connections**. |
 
 ## What is kept
 

@@ -7,34 +7,39 @@ import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
 
 export interface YesOrNoProps {
+  /** Chosen when it opens. */
+  begins: 'yes' | 'no' | null
+  /** What stood in the email, in place of "Yes" and "No". */
+  words: { yes: string | null; no: string | null }
   at: number | null
   refresh(): Promise<void>
   onTaken(): void
   send(answer: 'yes' | 'no', reason: string | null): Promise<{ outcome: 'taken' | 'late' | 'refused'; problem: { code: string; say?: string | undefined } | null }>
 }
 
-export function YesOrNo({ at, refresh, onTaken, send: ask }: YesOrNoProps) {
+export function YesOrNo({ begins, words, at, refresh, onTaken, send: ask }: YesOrNoProps) {
   const texts = useTexts()
   const { t } = texts
   const { state, send } = useSend(refresh)
   const id = useId()
   const reason = useRef<HTMLTextAreaElement>(null)
   const yes = useRef<HTMLInputElement>(null)
-  const [answer, setAnswer] = useState<'yes' | 'no' | null>(null)
+  const [answer, setAnswer] = useState<'yes' | 'no' | null>(begins)
   const [missing, setMissing] = useState<'answer' | 'reason' | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const isOff = isBlocked(state, at)
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
-    const words = reason.current!.value.trim()
-    const what = answer === null ? 'answer' : answer === 'no' && words === '' ? 'reason' : null
+    const why = reason.current!.value.trim()
+    const what = answer === null ? 'answer' : answer === 'no' && why === '' ? 'reason' : null
     setMissing(what)
     setSaid(null)
     if (what !== null) return (what === 'answer' ? yes : reason).current?.focus()
     await send(
-      () => ask(answer!, words || null),
+      () => ask(answer!, why || null),
       async ({ outcome, problem }) => {
         if (outcome === 'taken') onTaken()
         else setSaid(outcome === 'late' ? t('inbox.late') : refusedText(texts, problem))
@@ -50,7 +55,7 @@ export function YesOrNo({ at, refresh, onTaken, send: ask }: YesOrNoProps) {
           {(['yes', 'no'] as const).map((one) => (
             <label key={one} className="flex min-h-9 items-center gap-3 pointer-coarse:min-h-11">
               <input ref={one === 'yes' ? yes : undefined} type="radio" name="answer" value={one} checked={answer === one} aria-invalid={missing === 'answer'} onChange={() => setAnswer(one)} className="size-5 shrink-0" />
-              {t(`answer.${one}`)}
+              <span className="min-w-0 break-words">{words[one] === null ? t(`answer.${one}`) : visible(words[one])}</span>
             </label>
           ))}
           {missing === 'answer' && (

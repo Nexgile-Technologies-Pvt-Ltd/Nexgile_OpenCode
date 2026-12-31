@@ -1,9 +1,9 @@
 /** What people think of a run, and what judges and people have written about it (QUA-2), for whoever may read it. */
 import type { Clock } from '../contracts/index.ts'
 import { readCaseKey, type RuntimeKeys } from '../record/index.ts'
-import { forgetNotRight, getRun, holdEntryStates, isRunDeleted, type JudgedRunRow, listMarks, type MarkRow, putMark, type ScoreRow, type Store, type WrongAnswer } from '../store/index.ts'
+import { forgetNotRight, getRun, holdEntryStates, isRunDeleted, type JudgedPieceRow, type JudgedRunRow, listMarks, type MarkRow, putMark, type ScoreRow, type Store, type WrongAnswer } from '../store/index.ts'
 import { askedIn, type Releases, tellNotRight } from './not-right.ts'
-import { closeWords, openWords } from './reasons.ts'
+import { closeWords, openWords, type Writer, writerOf } from './reasons.ts'
 
 export interface WordsOptions {
   store: Store
@@ -53,8 +53,20 @@ export async function marksWithWords({ store, keys }: Pick<WordsOptions, 'store'
   return Promise.all(marks.map(async ({ why, ...one }) => ({ ...one, why: reads({ ...one, why }) ? await openWords(store.objects, { areaId, runId: one.runId }, { person: one.personId }, keyOf.get(one.runId) ?? null, why) : null })))
 }
 
-/** Why each judge has said so. */
-export async function reasonsOf({ store, keys }: Pick<WordsOptions, 'store' | 'keys'>, areaId: string, { runId, caseId, agent, scores }: JudgedRunRow): Promise<ReadScore[]> {
-  const key = scores.some(({ reason }) => reason !== null) ? await store.inArea(areaId, (tx) => readCaseKey(keys, tx, { areaId, caseId }), 'quality.reasons') : null
-  return Promise.all(scores.map(async ({ reason, ...one }) => ({ ...one, reason: await openWords(store.objects, { areaId, runId }, { agent, judge: one.judge }, key, reason) })))
+/** Why each judge has said so, for each of these rows. */
+export const reasonsOf = (options: Pick<WordsOptions, 'store' | 'keys'>, areaId: string, rows: ReadonlyArray<JudgedRunRow | JudgedPieceRow>): Promise<ReadScore[][]> =>
+  openReasons(options, areaId, rows, (row, judge) => writerOf('id' in row ? row.id : null, row.agent, judge))
+
+/** The same for whatever else judges have looked at. `writer`: whose words they are. */
+export async function openReasons<Row extends { runId: string; caseId: string; scores: ReadonlyArray<{ judge: string; reason: Uint8Array | null }> }>(
+  { store, keys }: Pick<WordsOptions, 'store' | 'keys'>, areaId: string, rows: readonly Row[], writer: (row: Row, judge: string) => Writer,
+): Promise<Array<Array<Read<Row['scores'][number], 'reason'>>>> {
+  const cases = new Set(rows.filter(({ scores }) => scores.some(({ reason }) => reason !== null)).map(({ caseId }) => caseId))
+  const keyOf = new Map<string, Uint8Array | null>()
+  if (cases.size > 0) await store.inArea(areaId, async (tx) => {
+    for (const caseId of cases) keyOf.set(caseId, await readCaseKey(keys, tx, { areaId, caseId }))
+  }, 'quality.reasons')
+  return Promise.all(rows.map((row) => Promise.all(row.scores.map(async ({ reason, ...one }) => ({
+    ...one, reason: await openWords(store.objects, { areaId, runId: row.runId }, writer(row, one.judge), keyOf.get(row.caseId) ?? null, reason),
+  }) as Read<Row['scores'][number], 'reason'>))))
 }

@@ -1,5 +1,5 @@
 /** The fields for the input of a workflow, group in group and list in list, as its file has them. */
-import { useId, useRef, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import type { ListData, ObjectData } from '@nexgile/agent-spec/schema'
 import type { FormField } from '@nexgile/agent-spec/answers'
 import { type FileDesk, FileField } from '../../files/FileField.tsx'
@@ -35,9 +35,45 @@ export function InputFields({ schema, draft, onWrite, place = '', ...shared }: P
   ))
 }
 
-type OnePart = PartProps<ObjectData['properties'][string]> & { field: FormField; place: string; /** The workflow wants it to be there. */ isRequired: boolean }
+/** So many empty fields that nobody needs hide the few that count, in a list with several rows above all. */
+const HIDES = 4
 
-function Part({ schema, field, place, isRequired, draft, onWrite, ...shared }: OnePart) {
+/**
+ * A row with several fields: first those that it needs and those with something in them. The others come with one press, and a field stays once somebody
+ * wrote in it. A new row begins with the fields that the rows before it use.
+ */
+function RowFields({ schema, draft, place, usual = [], onWrite, ...rest }: PartProps<ObjectData> & { place: string; usual?: readonly string[] }) {
+  const { t } = useTexts()
+  const [isWhole, setWhole] = useState(false)
+  const filled = filledIn(schema, draft)
+  const [written, setWritten] = useState<ReadonlySet<string>>(() => new Set(filled.length === 0 ? usual : []))
+  const beside = Object.keys(schema.properties).filter((name) => !needs(schema, name) && !filled.includes(name) && !written.has(name))
+  const isWrong = [...rest.problems.keys()].some((at) => beside.some((name) => at === `${place}.${name}` || at.startsWith(`${place}.${name}.`)))
+  const isShort = beside.length >= HIDES && !isWhole && !isWrong
+  const shown = isShort ? { ...schema, properties: Object.fromEntries(Object.entries(schema.properties).filter(([name]) => !beside.includes(name))) } : schema
+  return (
+    <>
+      <InputFields
+        schema={shown} draft={draft} place={place} {...rest}
+        onWrite={(value) => {
+          if (!filled.every((name) => written.has(name))) setWritten(new Set([...written, ...filled]))
+          onWrite(value)
+        }}
+      />
+      {beside.length >= HIDES && !isWrong && (
+        <Button type="button" aria-expanded={isWhole} disabled={rest.isOff} onClick={() => setWhole(!isWhole)}>
+          {t('starts.form.beside', { count: beside.length })}
+        </Button>
+      )}
+    </>
+  )
+}
+const filledIn = (schema: ObjectData, draft: Draft | undefined): string[] => Object.keys(schema.properties).filter((name) => isFilled(ownOf(draft, name)))
+const isFilled = (draft: Draft | undefined): boolean => draft !== undefined && draft !== '' && !(Array.isArray(draft) && draft.length === 0)
+
+type OnePart = PartProps<ObjectData['properties'][string]> & { field: FormField; place: string; /** The workflow wants it to be there. */ isRequired: boolean; /** It is one of a list, and these are the fields that the others use. */ usual?: readonly string[] }
+
+function Part({ schema, field, place, isRequired, usual, draft, onWrite, ...shared }: OnePart) {
   const { problems, isOff, desk } = shared
   const error = problems.get(place) ?? null
   const files = desk && filesIn(schema)
@@ -49,7 +85,7 @@ function Part({ schema, field, place, isRequired, draft, onWrite, ...shared }: O
   if (schema.type === 'object') {
     return (
       <Frame field={field} place={place} error={error} isGroup>
-        <InputFields schema={schema} draft={draft} onWrite={onWrite} place={place} {...shared} />
+        {usual ? <RowFields schema={schema} draft={draft} onWrite={onWrite} place={place} usual={usual} {...shared} /> : <InputFields schema={schema} draft={draft} onWrite={onWrite} place={place} {...shared} />}
       </Frame>
     )
   }
@@ -95,6 +131,8 @@ function Rows({ schema, field, place, isRequired, draft, onWrite, ...shared }: O
   const { isOff, forget, desk } = shared
   const list = useRef<HTMLDivElement>(null)
   const rows = rowsOf(schema, isRequired, draft)
+  const { items } = schema
+  const usual = items.type === 'object' ? [...new Set(rows.flatMap((row) => filledIn(items, row)))] : []
   const nameOf = (index: number): string => t('starts.form.row', { title: schema.items.title ?? field.title, number: index + 1 })
   /** The keyboard goes on where the person is: in the new row, or at the button that is still there. */
   const focusOn = useFocusAfterDrawing()
@@ -116,7 +154,7 @@ function Rows({ schema, field, place, isRequired, draft, onWrite, ...shared }: O
         // a row has no name of its own, and what stands in it comes from `rows` alone
         <div key={index} className="space-y-2">
           <Part
-            schema={schema.items} field={{ ...fieldOf(field.name, schema.items, true), title: nameOf(index) }} place={`${place}.${index}`} isRequired {...shared}
+            schema={schema.items} field={{ ...fieldOf(field.name, schema.items, true), title: nameOf(index) }} place={`${place}.${index}`} isRequired usual={usual} {...shared}
             draft={row} onWrite={(value) => onWrite(rows.map((other, at) => (at === index ? value : other)))}
           />
           <Button aria-label={t('starts.form.takeOut.of', { title: visible(nameOf(index)) })} disabled={isOff} onClick={() => takeOut(index)}>

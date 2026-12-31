@@ -14,7 +14,7 @@ const saved = { name: 'Acme Dev', slug: 'acme-dev' }
 
 describe('controls per role', () => {
   test('edit: owner and admin; transfer and delete: owner; leave: everyone', () => {
-    expect(ORG_ROLES.map(role => [role, generalControls(role)])).toEqual([
+    expect(ORG_ROLES.map(role => [role, generalControls({ role })])).toEqual([
       ['owner', { canEdit: true, canTransfer: true, canDelete: true, canLeave: true }],
       ['admin', { canEdit: true, canTransfer: false, canDelete: false, canLeave: true }],
       ['editor', { canEdit: false, canTransfer: false, canDelete: false, canLeave: true }],
@@ -23,7 +23,7 @@ describe('controls per role', () => {
   })
 
   test('a personal space offers none of them, to its owner either (ADR 0014)', () => {
-    for (const role of ORG_ROLES) expect([role, generalControls(role, true)]).toEqual([role, { canEdit: false, canTransfer: false, canDelete: false, canLeave: false }])
+    for (const role of ORG_ROLES) expect([role, generalControls({ role }, true)]).toEqual([role, { canEdit: false, canTransfer: false, canDelete: false, canLeave: false }])
   })
 })
 

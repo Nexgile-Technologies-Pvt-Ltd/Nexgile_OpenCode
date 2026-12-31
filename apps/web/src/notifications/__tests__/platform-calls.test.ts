@@ -118,7 +118,7 @@ describe('PLT-14: API tokens', () => {
   test('list (every organisation), create without Idempotency-Key, revoke: their routes, with the CSRF token', async () => {
     const fake = fakeApiTokens({ userId: IDS.user, now: () => new Date('2026-12-01T12:00:00.000Z') })
     const { c, requests } = client(r => fake.handle(r))
-    const body = createTokenBody({ name: ' CI ', scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, 'owner', new Date('2026-12-01T12:00:00.000Z'))!
+    const body = createTokenBody({ name: ' CI ', scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, { role: 'owner' }, new Date('2026-12-01T12:00:00.000Z'))!
     const created = await c.call('me.apiTokens.create', { params: { orgId: IDS.acme }, body })
     expect(created.token).toMatch(/^ngp_[A-Za-z0-9_-]{49}$/)
     expect(created.token).toHaveLength(53)

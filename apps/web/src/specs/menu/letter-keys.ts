@@ -14,14 +14,14 @@ export function letterOf(event: Key): string | null {
   return /^\p{L}$/u.test(event.key) ? (/^Key([A-Z])$/.exec(event.code)?.[1]?.toLowerCase() ?? null) : null
 }
 
-/** What takes letters itself: fields, the editor, a list that finds by typing. */
-const TAKES_LETTERS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="listbox"], [role="menu"], [role="tree"], [role="grid"], [role="application"]'
+/** What takes letters itself: fields, the editor, a list that finds by typing. A box that is ticked is no field to write in. */
+const TAKES_LETTERS = 'input:not([type="checkbox"], [type="radio"]), textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="listbox"], [role="menu"], [role="tree"], [role="grid"], [role="application"]'
 
 export function takesLetters(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(TAKES_LETTERS) !== null
 }
 
-const isSomethingOpen = () => document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"], [role="menu"]') !== null
+export const isSomethingOpen = () => document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"], [role="menu"]') !== null
 
 /** `open` answers false for a letter without a place. */
 export function useLetterKeys(isOn: boolean, open: (letter: string) => boolean): void {

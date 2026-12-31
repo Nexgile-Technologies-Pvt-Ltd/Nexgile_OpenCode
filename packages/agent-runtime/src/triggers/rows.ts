@@ -3,11 +3,12 @@ import { chatAgentOf, chatAgents } from '@nexgile/agent-spec/chats'
 import type { AgentPackage, AppTrigger, Trigger } from '@nexgile/agent-spec/schema'
 import { personNeedOf } from '@nexgile/agent-spec/changes'
 import type { AppStartWanted, JsonObject } from '../contracts/index.ts'
-import type { EventAddress } from '../event-addresses/setting.ts'
-import { type AreaSchedule, isOwnSchedule, keyOfSchedule } from '../schedules/index.ts'
+import { type EventAddress, OLD_SECRET_MS } from '../event-addresses/setting.ts'
+import { type AreaSchedule, CALL_PACKAGE, type CallTrouble, isCallId, isOwnSchedule, keyOfSchedule, type ScheduleCall, troubleInWords, wayOfCall } from '../schedules/index.ts'
+import { releaseOfCall } from '../schedules/call-release.ts'
 import { ofPackage } from '../series/setting.ts'
 import {
-  addTrouble, type AreaTx, deleteEventSecrets, deleteTrouble, endAppStarts, endTriggers, type LineLimit, goOnWithAppStart, holdArea, holdEventAddresses, holdSchedules, isWorkflowThere, listTriggers, putAppStart, putAreaSchedule, putChatAgents, putEventAddress, putTrigger, type TriggerRow,
+  addRelease, addTrouble, type AreaTx, deleteEventSecrets, deleteTrouble, endAppStarts, endTriggers, findReleaseByDigest, type LineLimit, goOnWithAppStart, holdArea, holdEventAddresses, holdSchedules, isWorkflowThere, letEventSecretsEnd, listTriggers, putAppStart, putAreaSchedule, putChatAgents, putEventAddress, putTrigger, type ReleaseRow, type TriggerRow,
 } from '../store/index.ts'
 import { nextTime, type Schedule } from './schedule.ts'
 
@@ -147,6 +148,9 @@ function goneWords(row: TriggerRow, pkg: AgentPackage | null): string {
   return `The schedule "${areaPartOf(row)?.title ?? row.id}" has stopped: ${why}. It goes on by itself when a release has it again. Otherwise an administrator takes it away.`
 }
 
+/** The connection that a schedule calls is not there any more, or is one that it cannot use. */
+export const NO_CONNECTION = 'schedule.no_connection'
+
 export const ADDRESS_GONE = 'event_address.workflow_gone'
 function addressGoneWords(row: TriggerRow, pkg: AgentPackage | null): string {
   const why = !pkg ? `no release of "${row.package}" is active any more` : isOwn(row) ? (whyNotByEvent(pkg, row.workflow) === 'needs_person' ? `the workflow "${row.workflow}" needs a person now, in whose name it works` : `the active release of "${row.package}" has no workflow "${row.workflow}" any more`) : `the active release of "${row.package}" has this start no more`
@@ -165,16 +169,34 @@ const timesOf = ({ cron, timeZone, leaveOut }: Schedule): Schedule => ({ cron: t
  * The area has said something else about a schedule, or nothing any more: the clock goes by it from now on. The same as before changes nothing, so
  * the settings can be brought here as often as somebody likes. True: something was changed.
  */
-export async function followArea(tx: AreaTx, place: Pick<TriggerRow, 'id' | 'package' | 'workflow'>, part: AreaSchedule | null, now: Date): Promise<boolean> {
+export async function followArea(tx: AreaTx, place: Pick<TriggerRow, 'id' | 'package' | 'workflow'>, part: AreaSchedule | null, now: Date, { isBack = false }: { isBack?: boolean } = {}): Promise<boolean> {
   const [before] = await holdSchedules(tx, place)
   if (Bun.deepEquals(before?.byArea ?? null, part, true)) return false
   const byArea = part as JsonObject | null
   // runs name one that the area has taken away, so its row stays
-  const isThere = isOwn(place) ? part !== null && (await isWorkflowThere(tx, place)) : before !== undefined && before.goneAt === null
+  const isThere = isOwn(place) ? part !== null && (isCallId(place.id) || (await isWorkflowThere(tx, place))) : before !== undefined && before.goneAt === null
+  const callRelease = part?.call ? (await putCallRelease(tx, part.call, now)).id : null
   const row = { settings: before?.settings ?? {}, byArea }
-  await putAreaSchedule(tx, { ...place, byArea, nextAt: isThere ? nextOf(row, before, now) : null, goneAt: isThere ? null : (before?.goneAt ?? now), at: now })
-  if (!part) await deleteTrouble(tx, { code: WORKFLOW_GONE, about: { trigger: place.id } })
+  await putAreaSchedule(tx, { ...place, byArea, nextAt: isThere ? nextOf(row, before, (isBack && before?.goneAt) || now) : null, goneAt: isThere ? null : (before?.goneAt ?? now), callRelease, at: now })
+  if (!part) for (const code of [WORKFLOW_GONE, NO_CONNECTION]) await deleteTrouble(tx, { code, about: { trigger: place.id } })
   return true
+}
+
+/** For the page Problems. */
+export const noConnectionWords = (row: TriggerRow, connection: string, trouble: CallTrouble): string =>
+  `The schedule "${areaPartOf(row)?.title ?? row.id}" has stopped: ${troubleInWords(connection, trouble)}. It goes on by itself when the connection can be used again. Otherwise an administrator changes the schedule or takes it away.`
+
+/** The release of a call. All with the same connection, longest time and key have the same one. */
+export async function putCallRelease(tx: AreaTx, call: ScheduleCall, now: Date): Promise<Pick<ReleaseRow, 'id' | 'digest' | 'state'>> {
+  const way = wayOfCall(call)
+  const { statement, digest, version, archive } = releaseOfCall(way)
+  const known = await findReleaseByDigest(tx, digest)
+  if (known) return known
+  const id = Bun.randomUUIDv7()
+  const added = await addRelease(tx, {
+    id, package: CALL_PACKAGE, version, digest, format: 'nexgile.agents/v1', signer: 'runtime', signedAt: now, statement, archive, needsConnections: [way.connection], keyIds: [], installedBy: 'runtime', installedAt: now, isDraft: true, isCall: true,
+  })
+  return added.isAdded ? { id, digest, state: 'installed' } : added.there
 }
 
 /** The same for the address of an event: the door goes by it from now on. `keepsSecrets`: nobody took it away, the area only has no addresses for a while. */
@@ -189,5 +211,7 @@ export async function followAreaAddress(tx: AreaTx, place: Pick<TriggerRow, 'id'
     // whoever makes an address of this name again does not get the old secret with it
     if (isOwn(place) && !keepsSecrets) await deleteEventSecrets(tx, place.id)
   }
+  // the other system changes to the secret of the area without a hurry, as to another one of its own
+  else if (part.secret && !(before?.byArea as EventAddress | null | undefined)?.secret) await letEventSecretsEnd(tx, place.id, new Date(now.getTime() + OLD_SECRET_MS))
   return true
 }

@@ -121,6 +121,24 @@ describe('one difference in the text of the feature', () => {
     expect(forkText('# Refunds\n\n## Requirements\n', only)).toEqual({ text: '# Refunds\n\n## Requirements\n\n- Refunds are exported for DATEV.\n' })
   })
 
+  test('with requirements in full depth: a new rule is no criterion of one of them, and a rule that is missing takes its own lines only (DPH-1)', () => {
+    const only = finding({ rule: null, fork: 'Refunds are exported for DATEV.' })
+    const deep = '### REQ-REF-001: Refund\n\n**User Story:** As a customer, I want my money back.\n\n#### Acceptance Criteria\n\n1. A refund over 500 EUR waits for a manager.\n2. The customer gets a mail.\n'
+    const alone = `# Refunds\n\n## Requirements\n\n${deep}\n## Notes\n\nNone.\n`
+    expect(forkText(alone, only)).toEqual({ text: alone.replace('### REQ', '- Refunds are exported for DATEV.\n\n### REQ') })
+    const both = alone.replace('### REQ', '- REQ-REF-009 A refund has a number.\n\n### REQ')
+    expect(forkText(both, only)).toEqual({ text: both.replace('has a number.\n', 'has a number.\n- Refunds are exported for DATEV.\n') })
+    // one criterion with another value: a value in its line, and the number stays
+    const limit = finding({ ref: 'AC-REF-001.1', rule: 'A refund over 500 EUR waits for a manager.', fork: 'It waits from 200 EUR.', ruleText: 'A refund over 200 EUR waits for a manager.', valueName: 'Refund limit' })
+    expect(marks(alone, 'NORD', limit)).toMatchObject([{ kind: 'value', values: [{ name: 'Refund limit', base: '500 EUR', copy: '200 EUR' }] }])
+    const without = forkText(alone, finding({ ref: 'AC-REF-001.2', rule: 'The customer gets a mail.', fork: null })) as { text: string }
+    expect(without.text).toContain('1. A refund over 500 EUR waits for a manager.')
+    expect(without.text).not.toContain('gets a mail')
+    // the whole requirement: its story and its criteria go with it
+    const gone = forkText(both, finding({ ref: 'REQ-REF-001', rule: 'Refund', fork: null })) as { text: string }
+    expect(gone.text.replace(/\n{3,}/g, '\n\n')).toBe('# Refunds\n\n## Requirements\n\n- REQ-REF-009 A refund has a number.\n\n## Notes\n\nNone.\n')
+  })
+
   test('two rules that only the fork has are two differences, also where each brings the section', () => {
     const ids = (text: string) => whatToSay('# Refunds\n', VARIANTS, 'SUED', finding({ rule: null, fork: text })).wanted
     expect(ids('Refunds are exported for DATEV.')).toHaveLength(1)

@@ -1,5 +1,5 @@
 /**
- * The texts of Jira, Confluence, Asana, ClickUp and Notion in both directions. Trees by chance hold every sign that one of the formats could take for its own: what is
+ * The texts of Jira, Confluence, Asana, ClickUp, Notion and Contentful in both directions. Trees by chance hold every sign that one of the formats could take for its own: what is
  * written is read back, and written again it is the same.
  */
 import { describe, expect, test } from 'bun:test'
@@ -14,6 +14,7 @@ import { lettersIn, namedIn, readClickup, writeClickup } from '../clickup.ts'
 import { readStorage, writeStorage } from '../storage.ts'
 import { inlineFrom, readNotion, richFrom, whoIn, writeNotion } from '../notion.ts'
 import { losesNothing, markdownOf, type Parts, treeOf } from '../there.ts'
+import { type Pages, readRichText, richTextOf, writeRichText } from '../rich-text.ts'
 import { readWiki, writeWiki } from '../wiki.ts'
 
 const SEEDS = Array.from({ length: 400 }, (_, index) => index + 1)
@@ -420,5 +421,63 @@ right
     const answer: Json = [{ type: 'text', text: { content: 'Two\nlines', link: null }, annotations: { bold: true, color: 'red' }, plain_text: 'Two\nlines', href: null }, { type: 'mention', mention: { type: 'user', user: { id: MIA } }, plain_text: '@Mia Member' }, { type: 'mention', mention: { type: 'date', date: { start: '2027-04-30' } }, plain_text: '2027-04-30' }, { type: 'equation', equation: { expression: 'x^2' }, plain_text: 'x^2' }]
     expect(markdownOf([{ kind: 'paragraph', inside: inlineFrom(answer) }])).toBe(`**Two**\n**lines**[@Mia Member](mention:${MIA})2027-04-30x^2`)
     for (const nothing of [null, undefined, 'x', {}, [null], [{}]]) expect(plainOf(inlineFrom(nothing as Json))).toBe('')
+  })
+})
+
+describe('the rich text of Contentful', () => {
+  const PAGE = 'https://app.contentful.com/spaces/northwind/environments/master/'
+  const pages: Pages = {
+    addressOf: (kind, id) => `${PAGE}${kind === 'Entry' ? 'entries' : 'assets'}/${id}`,
+    linkOf: (address) => { const [, kind, id] = /\/(entries|assets)\/([\w.-]+)$/.exec(address) ?? []; return id && address.startsWith(PAGE) ? { kind: kind === 'entries' ? 'Entry' : 'Asset', id } : null },
+  }
+  const node = (nodeType: string, content: Json[], data: Json = {}) => ({ nodeType, data, content })
+  const text = (value: string, ...marks: string[]) => ({ nodeType: 'text', value, marks: marks.map((type) => ({ type })), data: {} })
+  const to = (linkType: string, id: string) => ({ target: { sys: { type: 'Link', linkType, id } } })
+
+  test('any text goes there and back', () => {
+    for (const seed of SEEDS) {
+      const once = writeRichText(madeTree(seed), pages, kept<Json>(node('embedded-entry-inline', [], to('Entry', 'price-1')), true))
+      const { blocks, there } = readRichText(once, pages)
+      expect(writeRichText(blocks, pages, there.parts)).toEqual(once)
+      expect(there.lost.size).toBe(0)
+    }
+  })
+
+  test('is read as Markdown, with names for what Markdown cannot say', () => {
+    const { blocks, there } = readRichText(node('document', [
+      node('heading-2', [text('Opening hours')]),
+      node('paragraph', [text('See '), node('entry-hyperlink', [text('our prices')], to('Entry', 'prices')), text(' and '), node('hyperlink', [text('the map', 'bold')], { uri: 'https://maps.example/x' }), text(', now '), node('embedded-entry-inline', [], to('Entry', 'price-1')), text('.\nBye', 'superscript')]),
+      node('embedded-asset-block', [], to('Asset', 'shop-front')),
+      node('table', [node('table-row', [node('table-header-cell', [node('paragraph', [text('Day')])])]), node('table-row', [node('table-cell', [node('paragraph', [text('Monday', 'sparkling')])], { colspan: 2 })])]),
+      node('paragraph', [text('')]),
+    ]), pages)
+    const words = markdownOf(blocks)
+    expect(words).toMatch(/^## Opening hours\n\nSee \[our prices\]\(https:\/\/app\.contentful\.com\/spaces\/northwind\/environments\/master\/entries\/prices\) and \[\*\*the map\*\*\]\(https:\/\/maps\.example\/x\), now \[\[entry "price-1" #[0-9a-f]{8}\]\]/)
+    expect(words).toMatch(/\[\[asset "shop-front" #[0-9a-f]{8}\]\]/)
+    expect([...there.lost].toSorted()).toEqual(['how some letters look', 'joined cells'])
+    const again = JSON.stringify(writeRichText(treeOf(words), pages, there.parts))
+    expect(again).toContain(JSON.stringify(node('entry-hyperlink', [text('our prices')], to('Entry', 'prices'))))
+    expect(again).toContain(JSON.stringify(node('embedded-asset-block', [], to('Asset', 'shop-front'))))
+  })
+
+  test('nothing and a kind of block of tomorrow are read, and nothing is written as one empty paragraph', () => {
+    expect(readRichText(null, pages).blocks).toEqual([])
+    const { blocks, there } = readRichText(node('document', [node('carousel', [text('x')])]), pages)
+    expect(writeRichText(blocks, pages, there.parts)).toEqual(node('document', [node('carousel', [text('x')])]))
+    expect(writeRichText([], pages)).toEqual(node('document', [node('paragraph', [text('')])]))
+  })
+
+  test('a quote holds only paragraphs, and code stands in a line of its own', () => {
+    expect(writeRichText(treeOf('> # Mind\n>\n> - the gap\n\n```\na\nb\n```'), pages)).toEqual(node('document', [
+      node('blockquote', [node('paragraph', [text('Mind', 'bold')]), node('paragraph', [text('• the gap')])]), node('paragraph', [text('a\nb', 'code')]),
+    ]))
+  })
+
+  test('a text goes behind the one that is there, and one in its place says what would be gone', () => {
+    const way = richTextOf(pages)
+    const before = node('document', [node('paragraph', [text('Hello', 'sparkling')])])
+    expect(way.behind(before, 'More')).toEqual(node('document', [...before.content, node('paragraph', [text('More')])]))
+    expect(() => way.instead(before, 'New', false)).toThrow('how some letters look')
+    expect(way.instead(before, 'New', true)).toEqual(node('document', [node('paragraph', [text('New')])]))
   })
 })

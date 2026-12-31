@@ -1,0 +1,28 @@
+id: open-again-in-trello
+title: Open a closed board again in Trello
+description: With all that was on it.
+object: board
+connection: trello
+call: { action: open-board-again, version: "1" }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Its number, minLength: 1, maxLength: 300 }
+  required: [board]
+output:
+  type: object
+  properties:
+    board: { type: string, title: Its number }
+    link: { type: string, title: Its address, format: uri }
+  required: [board, link]
+effect: reversible
+undo: put-away-in-trello
+key_sent_as: connection
+key: ["${run.caseId}", "${input.board}"]
+check: { read: boards-in-trello, with: {}, expect: 'len(where(${output}, "board", "==", ${input.board})) > 0' }
+limit: { count_of: actions, max: 50, per: day, for: workflow }
+approval: { when: never, reason: "Whoever takes it back wants exactly this." }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: When it is over, quote: "a project that was put away can be opened again" }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

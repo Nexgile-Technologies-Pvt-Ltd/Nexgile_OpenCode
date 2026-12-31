@@ -19,6 +19,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import { useTranslation } from 'react-i18next'
 import { TEST_AGENT_LIMITS, TEST_RUN_LIMITS, type StartTestAgentRunBody, type TestAgentRunAnswer, type TestEnvironment, type TestExecutionSummary } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useProjectWorkInLine } from '../../cloud/line/JobInLine'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -378,15 +379,18 @@ export interface AgentRunPanelProps {
   stopping: boolean
   problem: AgentRunProblem | null
   onStop(): void
+  /** The agent was taken out of the line for a workspace: the page reads again. */
+  onChanged?: () => void
 }
 
 /** The agent's progress in the run's header: what it runs now, how far it is, what it cost, how it ended; and Stop. */
-export function AgentRunPanel({ answer, projectId, orgSlug, keyOf, stopping, problem, onStop }: AgentRunPanelProps) {
+export function AgentRunPanel({ answer, projectId, orgSlug, keyOf, stopping, problem, onStop, onChanged }: AgentRunPanelProps) {
   const { t } = useTranslation()
   const isUnpriced = useWithoutPrice(projectId ?? null)
   const a = answer.agentRun
-  if (!a) return null
   const live = agentRunLive(a)
+  const waits = useProjectWorkInLine({ projectId: projectId ?? '', work: projectId && a && live ? { type: 'test_run', projectId, testRunId: a.runId, agentRunId: a.id } : null, often: a?.status === 'queued' ? 'now' : 'seldom', ...(onChanged ? { onChanged } : {}) })
+  if (!a) return null
   const sentence = agentRunSentence(a, keyOf, t('specs.tests.assignee.former'))
   // cases had their turn, and nobody says what that cost
   const isUnknown = a.costUsd === 0 && (a.done > 0 || (live && isUnpriced))
@@ -397,12 +401,14 @@ export function AgentRunPanel({ answer, projectId, orgSlug, keyOf, stopping, pro
           {live && <span className="mr-1.5 inline-block size-2 animate-pulse rounded-full bg-accent-solid align-middle" aria-hidden="true" />}
           {t(sentence.key, sentence.values)}
         </p>
-        {answer.mayStop && live && (
+        {answer.mayStop && live && !waits.card && (
           <SecondaryButton className="h-7 px-2 text-label-sm" disabled={stopping} aria-disabled={stopping} onClick={onStop} data-agent-stop="">
             {stopping ? t('specs.tests.agent.stopping') : t('specs.tests.agent.stop')}
           </SecondaryButton>
         )}
       </div>
+      {waits.card}
+      {waits.live}
       <p className="text-label-sm text-foreground/70" data-agent-run-cost={isUnknown ? 'unknown' : usd(a.costUsd)}>
         {isUnknown ? t(live ? 'specs.tests.agent.costUnknown' : 'specs.tests.agent.costEndedUnknown') : t(live ? 'specs.tests.agent.cost' : 'specs.tests.agent.costEnded', { cost: usd(a.costUsd), max: usd(a.maxCostUsd) })}
         {a.startedBy?.name ? ` ${t('specs.tests.agent.startedBy', { name: a.startedBy.name })}` : ''}

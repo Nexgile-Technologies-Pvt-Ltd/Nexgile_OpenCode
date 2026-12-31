@@ -21,10 +21,16 @@
  */
 
 import { spawn } from 'node:child_process'
+import type { LogReader } from '@nexgile/shared/threads/check-logs'
+import type { HostJob, JobLog, LogLines, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
+import { jobsOfChecks } from '@nexgile/shared/threads/host-jobs'
+import { templatePath, type PrTemplate } from '@nexgile/shared/threads/pr-template'
+import { readJobLog } from '@nexgile/shared/threads/read-job-log'
 import { prRepoOf } from '@nexgile/shared/threads/pull-requests'
 import {
   PR_VIEW_FIELDS,
   PR_VIEW_OPTIONAL_FIELDS,
+  failingOf,
   latestChecks,
   parseInlineComments,
   parsePrView,
@@ -33,8 +39,11 @@ import {
   type PrInlineComment,
   type PrView,
 } from '@nexgile/shared/threads/pr-watch'
+import type { OpenedFor } from '@nexgile/shared/git/person-git'
 import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
+import { parseRemoteUrl } from '../services/pr-watch/remote-url'
 import { startFailure } from '../utils/start-failure'
+import { repositoryTemplate, type TemplateFor } from './pr-template'
 
 export interface CommandResult {
   code: number | null
@@ -44,13 +53,23 @@ export interface CommandResult {
   missing?: boolean
 }
 
-export type CommandRunner = (command: string, args: readonly string[], options: { cwd: string; input?: string; timeoutMs: number }) => Promise<CommandResult>
+export interface CommandOptions {
+  cwd: string
+  input?: string
+  timeoutMs: number
+  /** Gets the output as it comes, which is then in no `stdout`; `false` ends the command: enough was read. */
+  onStdout?: (chunk: Uint8Array) => boolean
+}
+export type CommandRunner = (command: string, args: readonly string[], options: CommandOptions) => Promise<CommandResult>
 
 const VIEW_MS = 30_000
 const CREATE_MS = 120_000
+/** PRQ-8: reading a job's log, and how much of it at the most. */
+const LOG_MS = 90_000
+const LOG_BYTES_MAX = 128 * 1024 * 1024
 
 /** Runs a command with no shell, its output collected; never throws. */
-export const runCommand: CommandRunner = (command, args, { cwd, input, timeoutMs }) =>
+export const runCommand: CommandRunner = (command, args, { cwd, input, timeoutMs, onStdout }) =>
   new Promise((done) => {
     let stdout = ''
     let stderr = ''
@@ -71,7 +90,13 @@ export const runCommand: CommandRunner = (command, args, { cwd, input, timeoutMs
       child.kill('SIGTERM')
       finish({ code: null, stdout, stderr: `${stderr}\nTimed out after ${Math.round(timeoutMs / 1000)} s.`.trim() })
     }, timeoutMs)
-    child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString() })
+    child.stdout.on('data', (chunk: Buffer) => {
+      if (!onStdout) stdout += chunk.toString()
+      else if (!settled && !onStdout(chunk)) {
+        child.kill('SIGTERM')
+        finish({ code: 0, stdout, stderr })
+      }
+    })
     child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
     child.on('error', (error: NodeJS.ErrnoException) => {
       const { missing, message } = startFailure(error, cwd)
@@ -92,11 +117,12 @@ interface GhPr {
   state: string
   isDraft?: boolean
   mergeable?: string
+  author?: { is_bot?: boolean } | null
   reviewDecision?: string | null
   statusCheckRollup?: Array<{ name?: string; workflowName?: string; status?: string | null; conclusion?: string | null; state?: string | null; detailsUrl?: string | null; startedAt?: string | null }> | null
 }
 
-const PR_FIELDS = 'number,url,title,state,isDraft,mergeable,reviewDecision,statusCheckRollup'
+const PR_FIELDS = 'number,url,title,state,isDraft,mergeable,reviewDecision,statusCheckRollup,author'
 
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'])
 
@@ -128,7 +154,9 @@ export function threadPrOf(pr: GhPr, at: string): ThreadPr {
     checks: checksOf(pr.statusCheckRollup),
     review: review === 'APPROVED' ? 'approved' : review === 'CHANGES_REQUESTED' ? 'changes_requested' : review === 'REVIEW_REQUIRED' ? 'review_required' : 'none',
     mergeable: mergeable === 'CONFLICTING' ? 'conflicting' : mergeable === 'MERGEABLE' ? 'mergeable' : 'unknown',
+    ...(checksOf(pr.statusCheckRollup) === 'failing' ? failingOf(pr) : {}),
     at,
+    ...(pr.author?.is_bot ? { isBots: true as const } : {}),
   }
 }
 
@@ -146,6 +174,20 @@ function failure(result: CommandResult, what: string): GitHubCliError {
 
 /** A PR as `gh` reaches it: its number, `owner/name` and address. */
 export type PrAddress = Pick<ThreadPr, 'number' | 'repo' | 'url'>
+/** For whom the app opens a pull request, for a host that can do it in their name (PRQ-6). */
+export type PullRequestBy = OpenedFor
+export interface PrToCreate {
+  head: string
+  base?: string
+  title: string
+  body: string
+  by?: PullRequestBy
+}
+
+/** PRQ-8: the right that reading a job's log needs, as GitHub's settings name it. */
+export const GITHUB_LOGS_RIGHT = 'the permission "Actions: Read"'
+
+const TEMPLATES_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequestTemplates{filename body}}}'
 
 const OWNER_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
@@ -203,7 +245,7 @@ export class ThreadGitHub {
   }
 
   /** **Create PR**: opens a PR from `head` (not a draft); an open one the branch has already is returned instead. */
-  async prCreate(cwd: string, options: { head: string; base?: string; title: string; body: string }): Promise<ThreadPr> {
+  async prCreate(cwd: string, options: PrToCreate): Promise<ThreadPr> {
     const head = branchArg(options.head)
     const existing = await this.prForBranch(cwd, head)
     if (existing && (existing.state === 'open' || existing.state === 'draft')) return existing
@@ -251,6 +293,32 @@ export class ThreadGitHub {
     if (result.code !== 0) throw failure(result, `Could not change the description of #${pr.number}`)
   }
 
+  // ─── PRQ-11: the team's template ────────────────────────────────────────
+
+  /** The template in the repository, else the one of its owner's public repository `.github`, which GitHub gives with the repository's. */
+  async prTemplate(cwd: string, change: TemplateFor): Promise<PrTemplate | undefined> {
+    return (await repositoryTemplate(this.run, cwd, 'github', change)) ?? (await this.ownersTemplate(cwd, change))
+  }
+
+  /** https://docs.github.com/en/graphql/reference/repos#object-repository, `pullRequestTemplates` (2026-12-31). */
+  private async ownersTemplate(cwd: string, { title }: TemplateFor): Promise<PrTemplate | undefined> {
+    const remote = await this.run('git', ['remote', 'get-url', 'origin'], { cwd, timeoutMs: VIEW_MS })
+    const address = remote.code === 0 ? remote.stdout.trim() : ''
+    const at = parseRemoteUrl(address)
+    if (!at) return undefined
+    // gh takes no host with a port; where one is used (made-up GitHub of development), it knows its host itself
+    const hostArgs = at.host === 'github.com' || /^https?:\/\/(?:[^/@]*@)?[^/@]*:\d+\//i.test(address) ? [] : ['--hostname', at.host]
+    const result = await this.run(this.binary, ['api', 'graphql', ...hostArgs, '-f', `owner=${at.owner}`, '-f', `name=${at.repo}`, '-f', `query=${TEMPLATES_QUERY}`], { cwd, timeoutMs: VIEW_MS })
+    if (result.code !== 0) throw failure(result, 'GitHub did not say which templates the owner has')
+    const answer = JSON.parse(result.stdout) as { data?: { repository?: { pullRequestTemplates?: Array<{ filename?: unknown; body?: unknown }> | null } | null } }
+    const files = (answer.data?.repository?.pullRequestTemplates ?? []).flatMap(({ filename, body }) => {
+      const name = typeof filename === 'string' ? filename.split('/').at(-1)! : ''
+      return typeof body === 'string' && name ? [{ body, path: /^pull_request_template\./i.test(name) ? `.github/${name}` : `.github/PULL_REQUEST_TEMPLATE/${name}` }] : []
+    })
+    const found = templatePath(files.map(f => f.path), 'github', { title })
+    return found && { text: files.find(f => f.path === found.path)!.body, from: `${found.path} of ${at.owner}/.github`, ...(found.isChosen ? { isChosen: true as const } : {}) }
+  }
+
   // ─── THR-16: watching and merging ───────────────────────────────────────
 
   /** `gh pr view <n> -R <repo> --json …`: state, checks, reviews, comments and mergeability. */
@@ -264,6 +332,34 @@ export class ThreadGitHub {
       if (!unknown || !PR_VIEW_OPTIONAL_FIELDS.includes(unknown) || this.unknownFields.has(unknown)) throw failure(result, `Could not read pull request #${pr.number}`)
       this.unknownFields.add(unknown)
     }
+  }
+
+  // ─── PRQ-8: why a check failed ──────────────────────────────────────────
+
+  /** The jobs of the newest checks of the PR's newest commit. Only a job of GitHub Actions has a log. */
+  async prJobs(cwd: string, pr: PrAddress): Promise<RequestJobs> {
+    return { jobs: jobsOfChecks((await this.prView(cwd, pr)).statusCheckRollup) }
+  }
+
+  /** `gh api repos/<repo>/actions/jobs/<id>/logs`, read as it comes: https://docs.github.com/en/rest/actions/workflow-jobs (2026-12-31). */
+  async prJobLog(cwd: string, pr: PrAddress, job: HostJob, lines?: LogLines): Promise<JobLog> {
+    const target = prTarget(pr)
+    const log = async (open: () => LogReader) => {
+      if (!/^\d+$/.test(job.id)) throw new GitHubCliError(`"${job.id}" is not a job of GitHub Actions.`)
+      const reader = open()
+      let bytes = 0
+      const result = await this.run(this.binary, ['api', ...target.hostArgs, `repos/${target.ownerName}/actions/jobs/${job.id}/logs`], {
+        cwd, timeoutMs: LOG_MS,
+        onStdout: (chunk) => {
+          reader.write(chunk)
+          return !reader.isEnough && (bytes += chunk.byteLength) < LOG_BYTES_MAX
+        },
+      })
+      if (result.code !== 0) throw Object.assign(failure(result, 'GitHub gave no log'), { status: Number(/\(HTTP (\d{3})\)/.exec(result.stderr)?.[1]) || null })
+      return { reader, isWhole: bytes < LOG_BYTES_MAX }
+    }
+    const lacks = (error: unknown) => ((error as { status?: unknown }).status === 403 ? GITHUB_LOGS_RIGHT : null)
+    return readJobLog({ host: 'GitHub', log, failedTests: async () => [], lacks }, job, lines)
   }
 
   /** The PR's inline review comments, every page (a `gh` older than `--slurp` reads the first hundred). */

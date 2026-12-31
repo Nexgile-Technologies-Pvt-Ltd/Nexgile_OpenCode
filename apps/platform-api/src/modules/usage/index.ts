@@ -5,6 +5,7 @@
  * - `recorder.record(tx, input)`: one measured fact (record.ts);
  * - `quotas.check` / `quotas.enforce`: the plan's limits (quotas.ts); `runnerQuota` for PLT-07's create and start,
  *   `quotas.storagePolicy` for PLT-17's uploads, `seatsHook` for PLT-04's members;
+ * - `aiUse.record(tx, use)`: use of a model, the meters and the money (ai-use.ts); `budgets`: budgets in money (CTL-1, budgets.ts);
  * - `runnerEventSink`: PLT-15's `usage.ai_tokens` events; `storageSink`: PLT-17's daily `storage.usage`.
  */
 import type { Db, OrgTx } from '@nexgile/db'
@@ -19,16 +20,20 @@ import type { RunnerEventSink } from '../runners/event-sinks.ts'
 import type { RunnerQuota } from '../runners/quota.ts'
 import { OBJECT_CLASSES, type ObjectClassRegistry } from '../storage/classes.ts'
 import type { StorageUsageSink } from '../storage/lifecycle.ts'
+import { createAiUseRecorder, type AiUseRecorder } from './ai-use.ts'
+import { createBudgetService, type BudgetService } from './budgets.ts'
 import type { DeploymentDefaults } from './limits.ts'
 import { createUsageMetrics, type UsageMetrics } from './metrics.ts'
 import { createQuotaService, type QuotaService } from './quotas.ts'
 import { createUsageRecorder, type UsageRecorder } from './record.ts'
 import { planRunnerQuota } from './runner-quota.ts'
-import { storageUsageSink, usageRunnerEventSink } from './sinks.ts'
+import { ownUseRunnerEventSink, storageUsageSink, usageRunnerEventSink } from './sinks.ts'
 import { evaluateLimits, type WarningDeps } from './warnings.ts'
 
 export interface UsageServices {
   recorder: UsageRecorder
+  aiUse: AiUseRecorder
+  budgets: BudgetService
   quotas: QuotaService
   metrics: UsageMetrics
   runnerQuota: RunnerQuota
@@ -48,6 +53,8 @@ export interface UsageServicesOptions {
   logger: Logger
   notifier: Notifier
   now: () => number
+  /** Whether an organisation has budgets in money (`cloud.person_budgets`). Left out: none has. */
+  budgetsOn?: (orgId: string) => boolean
   classes?: ObjectClassRegistry
 }
 
@@ -75,16 +82,29 @@ export function createUsageServices(o: UsageServicesOptions): UsageServices {
     metrics,
     now,
   })
+  const budgets = createBudgetService({ db: o.db, on: o.budgetsOn ?? (() => false), notifier: o.notifier, auditSink: o.auditSink, log: o.logger, metrics, now })
+  const aiUse = createAiUseRecorder({ recorder, budgets, now })
+  // After AI usage on a platform connection, the AI spending limit is compared at once (byok is never limited).
+  const usedModels = usageRunnerEventSink(
+    recorder,
+    async (tx: OrgTx, kind) => {
+      if (kind === 'platform') await evaluateLimits(warningDeps, tx)
+    },
+    aiUse,
+  )
+  const endedTurns = ownUseRunnerEventSink(budgets)
   const warningDeps: WarningDeps = { db: o.db, quotas, notifier: o.notifier, log: o.logger, metrics, stops: o.config.usage.quotaStops, now }
   return {
     recorder,
+    aiUse,
+    budgets,
     quotas,
     metrics,
     runnerQuota: planRunnerQuota(quotas),
-    // After AI usage on a platform connection, the AI spending limit is compared at once (byok is never limited).
-    runnerEventSink: usageRunnerEventSink(recorder, async (tx: OrgTx, kind) => {
-      if (kind === 'platform') await evaluateLimits(warningDeps, tx)
-    }),
+    runnerEventSink: async (event, ctx) => {
+      await usedModels(event, ctx)
+      await endedTurns(event, ctx)
+    },
     storageSink: storageUsageSink({ db: o.db, recorder, classes, now }),
     // PLT-04 counts members plus open invitations, without the one being accepted or replaced (its SeatCheck), and
     // answers a refusal with its own 402 (`details.limit: 'members'`, which the invite page reads); the metric, the

@@ -12,6 +12,7 @@
  * - Names and labels are the adapter's (ids only); a binding never derives them from anything else.
  * - Secret files are stored encrypted by the host, mounted read-only, and never logged by the binding.
  */
+import type { GraphicsCardKind } from '@nexgile/platform-client/schemas/own-machines'
 import type { RunnerPodSecurity } from './hosted-security.ts'
 
 export type RunnerHostErrorCode = 'not_found' | 'conflict' | 'quota' | 'invalid' | 'unauthorized' | 'unavailable' | 'timeout'
@@ -64,6 +65,8 @@ export interface HostSandboxRequest {
    */
   secrets: { names: string[]; mountPath: string }
   security: RunnerPodSecurity
+  /** MCH-10: the sandbox gets a graphics card for itself; only of a host that has `card`. */
+  hasCard?: true
 }
 
 /** PLT-07's runner phases other than `absent` (absent is a `getSandbox` of null). */
@@ -90,10 +93,25 @@ export interface HostSnapshot {
   tags: Record<string, string>
 }
 
+/** A copy of a volume that volumes of threads are made from (MCH-1): a fork on Fly.io, a VolumeSnapshot on Kubernetes. */
+export interface HostCopy {
+  name: string
+  /** ISO 8601. */
+  createdAt: string
+  /** The moment of the copy is over: what is written to the volume from now on is not in it. */
+  isCut: boolean
+  /** A volume can be made from it. */
+  isReady: boolean
+  /** Why the host gave up. */
+  failed?: string
+}
+
 export interface RunnerHost {
   readonly name: string
   /** The region this host creates volumes and snapshots in. */
   readonly region: string
+  /** The graphics card that a sandbox with `hasCard` gets; absent: this host has none. */
+  readonly card?: GraphicsCardKind | null
 
   getVolume(name: string, c: HostCall): Promise<HostVolume | null>
   /** `conflict` when a volume of that name exists. */
@@ -131,4 +149,18 @@ export interface RunnerHost {
   /** A new volume from a snapshot; `conflict` when the volume exists. */
   restoreSnapshot(restore: { snapshotName: string; volume: HostVolume }, c: HostCall): Promise<HostVolume>
   copySnapshot(copy: { snapshotName: string; region: string; name: string }, c: HostCall): Promise<HostSnapshot>
+
+  /** How long the workspace may have to stand still until a copy is cut. */
+  readonly copyHoldMaxMs: number
+  /** `not_found` when the volume does not exist, `conflict` when a copy of that name exists. */
+  createCopy(copy: { name: string; volumeName: string }, c: HostCall): Promise<HostCopy>
+  getCopy(name: string, c: HostCall): Promise<HostCopy | null>
+  /** The copies that this platform made, and no other's on the same host. */
+  listCopies(c: HostCall): Promise<HostCopy[]>
+  /** `not_found` when there is none; `unavailable` while it cannot be deleted yet. */
+  deleteCopy(name: string, c: HostCall): Promise<void>
+  /** A new volume from a copy, at least as large as asked for and as the copy; `conflict` when the volume exists, `not_found` without the copy. */
+  createVolumeFromCopy(from: { copyName: string; volume: HostVolume }, c: HostCall): Promise<HostVolume>
+  /** Hosts that make the volume first and enlarge it then: finishes what a crash left between the two. */
+  growVolume?(name: string, sizeGiB: number, c: HostCall): Promise<void>
 }

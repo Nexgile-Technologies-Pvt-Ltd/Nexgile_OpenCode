@@ -16,6 +16,7 @@ import { basePath, basesPath, isTab, sourcePath, type Tab, TABS } from '../addre
 import { type Kept, useKept } from '../kept.ts'
 import { type OneBase, standsOutside, stateOf } from '../words.ts'
 import { useBaseDesk } from './AddFiles.tsx'
+import { BackToBases } from './BackToBases.tsx'
 import { Documents } from './Documents.tsx'
 import { Decision } from './Decision.tsx'
 import { StandsOutside } from './IndexPlace.tsx'
@@ -39,15 +40,17 @@ export interface OfBase {
 const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', sources: 'bases.tab.sources', how: 'bases.tab.how', test: 'bases.tab.test', facts: 'bases.tab.facts', who: 'bases.tab.who', versions: 'bases.tab.versions' }
 /** What one sees first comes with the page, and each other part when somebody opens it. */
 const SOURCES = { path: 'knowledge-bases/sources', load: async () => (await withLateTexts(import('./Sources.tsx'), 'bases', 'bases.sources', 'inside', 'sending')).Sources }
-const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateTexts(import('./HowSearched.tsx'), 'bases', 'bases.test', 'inside', 'sending', 'starts.form')).HowSearched }
-const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.test', 'documents', 'inbox.problem', 'inside', 'sending', 'starts.form')).TestSearch }
+const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateTexts(import('./HowSearched.tsx'), 'bases', 'bases.test', 'inside', 'pieces', 'sending', 'starts.form')).HowSearched }
+const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.test', 'documents', 'inbox.problem', 'inside', 'pieces', 'sending', 'starts.form')).TestSearch }
 const QUESTIONS = { path: 'knowledge-bases/questions', load: async () => (await withLateTexts(import('./KnownQuestions.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'sending', 'starts.form')).KnownQuestions }
-const MEASUREMENT = { path: 'knowledge-bases/measurement', load: async () => (await withLateTexts(import('./OneMeasurement.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'sending', 'starts.form')).OneMeasurement }
+const MEASUREMENT = { path: 'knowledge-bases/measurement', load: async () => (await withLateTexts(import('./OneMeasurement.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'pieces', 'sending', 'starts.form')).OneMeasurement }
 const FACTS = { path: 'knowledge-bases/facts', load: async () => (await withLateTexts(import('./Facts.tsx'), 'agents.stop', 'bases', 'bases.facts', 'inbox.problem', 'inside', 'sending')).Facts }
 const FACT_PAGES: Readonly<Record<string, typeof FACTS>> = {
   waiting: { path: 'knowledge-bases/facts-waiting', load: async () => (await withLateTexts(import('./WaitingFacts.tsx'), 'bases', 'bases.facts', 'inside', 'sending')).WaitingFacts },
   names: { path: 'knowledge-bases/facts-names', load: async () => (await withLateTexts(import('./SameNames.tsx'), 'bases', 'bases.facts', 'inside', 'sending')).SameNames },
   kinds: { path: 'knowledge-bases/facts-kinds', load: async () => (await withLateTexts(import('./FactKinds.tsx'), 'bases', 'bases.facts', 'inside', 'sending')).FactKinds },
+  graph: { path: 'knowledge-bases/facts-graph', load: async () => (await withLateTexts(import('./GraphOfFacts.tsx'), 'bases', 'bases.facts', 'bases.graph', 'changes', 'setting')).GraphOfFacts },
+  changes: { path: 'knowledge-bases/facts-changes', load: async () => (await withLateTexts(import('./ChangedThere.tsx'), 'bases', 'bases.facts', 'bases.graph')).ChangedThere },
 }
 const WHO = { path: 'knowledge-bases/who', load: async () => (await withLateTexts(import('./WhoMay.tsx'), 'bases', 'inside', 'sending')).WhoMay }
 const VERSIONS = { path: 'knowledge-bases/versions', load: async () => (await withLateTexts(import('./Versions.tsx'), 'bases', 'inside', 'sending')).Versions }
@@ -58,15 +61,6 @@ const partOf = (tab: Exclude<Tab, ''>, part: string) => (tab === 'facts' ? (FACT
 
 /** The facts are read out of documents that the Runtime keeps itself, and are for whoever may do something with them. */
 const hasFacts = (area: AreaOfMe, base: OneBase): boolean => isHere({ feature: 'knowledge_facts' }, area) && !standsOutside(base) && (base.may.search || base.may.change)
-
-export function BackToBases({ area }: { area: string }) {
-  const { t } = useTexts()
-  return (
-    <Link to={basesPath(area)} className="inline-flex min-h-8 items-center gap-1 text-label underline-offset-2 hover:underline pointer-coarse:min-h-11">
-      <span aria-hidden>←</span> {t('bases.title')}
-    </Link>
-  )
-}
 
 export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: string; id: string; tab: string; part: string }) {
   const texts = useTexts()

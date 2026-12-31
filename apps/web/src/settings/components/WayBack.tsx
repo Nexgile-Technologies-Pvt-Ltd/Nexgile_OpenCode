@@ -1,7 +1,5 @@
 /**
- * The way back to the project from which somebody came to the settings of its organisation (HLP, `shell/way-back.ts`): one line above
- * the page. Without it a person who connects their first repository or AI provider stands in the settings and has to find the
- * project again by themselves.
+ * Return to the project that opened organisation settings (HLP, `shell/way-back.ts`).
  */
 import { useSyncExternalStore } from 'react'
 import { ArrowLeft } from 'lucide-react'
@@ -22,10 +20,10 @@ export function WayBack({ orgSlug }: { orgSlug: string }) {
   const path = useWayBack(orgSlug)
   if (path === null) return null
   return (
-    <p className="flex px-4 pt-4 md:px-8 md:pt-6">
-      <ShellLink href={path} className="inline-flex min-h-9 items-center gap-2 rounded-md border border-border bg-raised px-3 text-label-sm font-medium text-secondary no-underline hover:bg-fill-hover hover:text-foreground pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-accent" data-way-back="">
+    <p className="flex min-w-0 items-center px-4 pt-2 md:min-h-14 md:border-r md:border-t md:border-border md:bg-navigator md:px-3 md:py-1">
+      <ShellLink href={path} className="inline-flex min-h-11 items-center gap-3 rounded-md py-1.5 text-label font-medium text-accent no-underline hover:bg-fill-hover hover:no-underline md:w-full md:px-3" data-way-back="">
         <ArrowLeft aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
-        {t(wayBackWords(path).back)}
+        <span className="min-w-0 wrap-anywhere">{t(wayBackWords(path).back)}</span>
       </ShellLink>
     </p>
   )

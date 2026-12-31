@@ -11,7 +11,8 @@ import net from 'net'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { detectSandboxBackend } from '../backends.ts'
-import { canHidePath, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SessionSandbox, sandboxExtrasFromEnv } from '../session-sandbox.ts'
+import { canHidePath, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SessionSandbox, sandboxExtrasFromEnv, type SessionSandboxOptions } from '../session-sandbox.ts'
+import { SESSION_GIT_ENV, sessionGitName } from '../session-git.ts'
 import { normalizeSandboxSettings, type SandboxSettings } from '../settings.ts'
 
 describe('sandboxExtrasFromEnv', () => {
@@ -149,6 +150,44 @@ linux('the runner\'s files in the sandbox (bubblewrap)', () => {
         if (value === undefined) delete process.env[name]
         else process.env[name] = value
       }
+    }
+  })
+
+  it('PRQ-6: a session with a Git access of its own sees that alone, and cannot change it', async () => {
+    settings = normalizeSandboxSettings({ enabled: true, network: 'blocked' })
+    const gitDir = join(runDir, 'git')
+    const mine = join(gitDir, sessionGitName('mine'))
+    const others = join(gitDir, sessionGitName('others'))
+    for (const folder of [mine, others]) mkdirSync(folder, { recursive: true })
+    writeFileSync(join(others, 'credentials.sock'), '')
+    writeFileSync(join(mine, 'names'), '[user]\n\tname = Olivia\n')
+    writeFileSync(join(mine, 'gitconfig'), `[include]\n\tpath = ${mine}/names\n`)
+    const server = net.createServer(socket => { socket.on('error', () => {}); socket.on('data', () => socket.end('password=of-mine\n')) })
+    await new Promise<void>(resolve => server.listen(join(mine, 'credentials.sock'), resolve))
+    const before = process.env[SESSION_GIT_ENV]
+    process.env[SESSION_GIT_ENV] = `${gitDir}:${socketPath}`
+    const sandboxOf = (sessionId: string, more: Partial<SessionSandboxOptions> = {}) => new SessionSandbox({ sessionId, homeDir: join(root, 'data', 'home'), configDir: join(root, 'data', 'config'), loadSettings: () => settings, extraBinds: () => [{ path: socketPath, writable: true }], extraHiddenPaths: hiddenPaths, ...more })
+    const look = [
+      `echo "listing=[$(ls -A ${runDir} | tr '\n' ' ')] git=[$(ls -A ${gitDir} 2>/dev/null | tr '\n' ' ')]"`,
+      'echo "name=$(git config --get user.name)"',
+      `python3 -c "import os,socket; s=socket.socket(socket.AF_UNIX); s.connect(os.environ['NEXGILE_GIT_CREDENTIAL_SOCKET']); s.sendall(b'x\\n'); print('answer=' + s.recv(100).decode().strip())"`,
+      `echo planted >> ${mine}/names && echo changed || echo unchanged`,
+      `rm ${mine}/credentials.sock && echo removed || echo kept`,
+    ].join('; ')
+    try {
+      const { out } = await sh(sandboxOf('mine'), look)
+      expect(out).toContain(`listing=[git ] git=[${sessionGitName('mine')} ]`)
+      expect(out).toContain('name=Olivia')
+      expect(out).toContain('answer=password=of-mine')
+      expect(out).toContain('unchanged')
+      expect(out).toContain('kept')
+      // one without a folder has what all have, and so has the runner's own
+      for (const sandbox of [sandboxOf('nobody'), sandboxOf('mine', { gitOf: () => null })]) expect((await sh(sandbox, look.split('; ')[0]!)).out).toContain('listing=[git-credentials.sock ] git=[]')
+    } finally {
+      if (before === undefined) delete process.env[SESSION_GIT_ENV]
+      else process.env[SESSION_GIT_ENV] = before
+      await new Promise<void>(resolve => server.close(() => resolve()))
+      rmSync(gitDir, { recursive: true })
     }
   })
 

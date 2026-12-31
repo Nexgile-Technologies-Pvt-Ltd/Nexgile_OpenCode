@@ -27,9 +27,49 @@ one (`price` and `price/new`), because Git cannot keep both.
 | the files of the version, with their [notes](notes.md) | chats with the [assistant](assistant.md), and tries |
 | the [business map](business-map.md) with what people have approved, as it stood in that version | reports of tests, talks with [simulated users](simulated-users.md), [measured judges](judges.md) |
 | the [test sets](test-sets.md), locked ones too, and the cases of classes | [releases](studio-releases.md), and changes that a Runtime has [tried](improve.md) |
-| where the project came from in the [app store](app-store.md), and its [shared texts](shared-texts.md) | [locks](project-locks.md), and a place in [Git](git.md) |
+| where the project came from in the [app store](app-store.md), and its [shared texts](shared-texts.md) | [locks](project-locks.md) |
 
 Title, description, [unit](units.md) and [members](project-members.md) are those of the project. Whoever sees the project sees all of its branches, and nobody gets a right with a branch that they did not have.
+
+## Make a repository
+
+A project that is in no repository yet can get one of its own: **Project → Git → Make a repository** asks who owns it, how it is called, who sees it, and which folder the project gets. The Git server makes it, Studio writes a README as its
+first commit, and then the project as when somebody [connects](git.md#connecting) a repository that is there. Whoever may connect a project may do this.
+
+Making a repository needs a right that nothing else here needs, so the connection of the organisation may lack it. The form names it before anybody presses:
+
+| Git server | Where one can be made | Right of the connection |
+| --- | --- | --- |
+| GitHub | the organisation that has the App | “Repository creation”, read and write, of the [GitHub App](../cloud/github-app.md#optional-permissions). GitHub makes none in the account of a person for an App |
+| GitLab | the group of the connection, and the groups in it that have repositories here | a group token with the scope `api` and a role that may create projects |
+| Azure DevOps | the projects that have repositories here | “Create repository” in the project, and for a token the scope “Code (Read, write, & manage)” |
+| Bitbucket Cloud | the workspace or the project of the token | “Repositories: Admin” |
+| Bitbucket Data Center | the projects that have repositories here | “Project admin” |
+
+What is known beforehand is said beforehand: a right that is missing, a token for one repository alone, an App that is suspended, a token that does not work any more, a Git server behind a [relay](../cloud/git-relay.md). The rest the Git server
+says, and the page passes it on: an organisation that forbids new repositories, a name that is taken, a place that decides for all its repositories who sees them.
+
+An answer can get lost. So an empty repository of that name, which is as private as it shall be, counts as made, and the same press twice makes one. One that has files is never touched.
+
+This was tried with made-up servers that keep to the documents of the makers, not with real accounts.
+
+## Branches in Git
+
+When the project is in a [repository](git.md), each of its branches is there too, and each is brought in step by itself. The main branch says which repository and which folder it is; the others are in the same ones.
+
+| What happens | What Studio does |
+| --- | --- |
+| Somebody makes a branch here | Makes it there, from the commit that has the version it begins from. While the Git server is away, the branch waits here and can be used, and it is made later |
+| Somebody makes a branch there and changes the folder of the project | It comes in by itself, with the versions that the main one had up to there, and one with the change |
+| Somebody makes one there and leaves the folder alone | It stands in the list "One branch only in Git", and a person takes it in when they want to work on it here. One without the folder is not named |
+| Its name cannot be one here, or another one has it in other letters | It stands there too, and gets another name when it is taken in |
+| Somebody deletes a branch there | Here it stays, as **gone over there**, until a person decides: it is made again there, or goes here too. The main one can only be made again |
+| Somebody deletes a branch here | There it stays, unless the box **Delete “new-form” in the repository too** is ticked. When somebody changed it there meanwhile, it stays all the same. It does not come in again by itself |
+| Somebody gives a branch another name here | There it keeps its name. The list says both |
+
+A branch can be taken out of the repository alone, and can go back; and it can have [pull requests](git.md#connecting) while the main one has none.
+
+GitHub tells of each push. For the other servers, and once a day for GitHub too, Studio looks at the list of branches, at most 1,000 of them; it looks into 50 changed ones at once, and goes on a minute later.
 
 ## Protected, and may be released
 
@@ -60,19 +100,23 @@ the project is deleted, all of its branches go with it, and they come back with 
 | `POST …/branches` | who may change the project | makes one: `name`, and if wanted `from` (a branch) and `version` |
 | `PATCH …/branches/:branchId` | who may change the project | another name; `was` is the one that the person saw |
 | `PUT …/branches/:branchId/rules` | who manages the project | `protected` and `mayRelease`; `was` are those that the person saw |
-| `DELETE …/branches/:branchId?version=` | who may change the project | deletes it, when `version` is still its newest one |
+| `DELETE …/branches/:branchId?version=` | who may change the project | deletes it, when `version` is still its newest one; with `&git=true` in the repository too |
 | `POST …/branches/:branchId/bring-back` | who may change the project | brings it back |
+| `POST …/branches/take-in` | who may change the project | takes in one that is in the repository alone: `name` there, and if wanted another name here with `as` |
+| `GET …/git/owners` | people who may [connect](git.md#connecting) the project | where a repository can be made, with the right that it needs and what is missing |
+| `POST …/git/repository` | the same | makes a repository and connects the project: `connectionId`, `owner`, `name`, `private`, `folder`, and if wanted `mode` and `history` |
 
 A branch has a number of its own, and every other route of a project takes it as `:projectId`. `GET …/projects/:projectId` says as `branch` which one it is, and lists of projects show only main ones. `GET …/projects/:projectId/compare?of=<branch>&from=3&to=5`
 compares version 3 of that branch with version 5 of this one.
 
-What is refused has a `details.reason`: `name_taken` and `name_meets` with the other branch, `changed_meanwhile`, `is_main`, `newer_version`, and `protected` with the name of the branch.
+What is refused has a `details.reason`: `name_taken` and `name_meets` with the other branch, `changed_meanwhile`, `is_main`, `newer_version`, `is_there` with the branch that it is here, and `protected` with the name of the branch. When no
+repository was made, the reason is one of `STUDIO_GIT_NOT_MADE`, with the `right` that it needs and, as `said`, what the Git server wrote.
 
 Limits: 200 branches in a project, 200 letters and 244 bytes for a name ([limits](../cloud/limits.md)). A branch does not count as a project.
 
 ## On the record
 
-Audit: `studio.branch.made`, `studio.branch.renamed`, `studio.branch.rules_changed`, `studio.branch.deleted` and `studio.branch.brought_back`, each at the project, with numbers and no names ([audit log](../cloud/audit-log.md)).
+Audit: `studio.branch.made`, `studio.branch.renamed`, `studio.branch.rules_changed`, `studio.branch.deleted` and `studio.branch.brought_back`, each at the project, with numbers and no names; and `studio.git.repository_made` ([audit log](../cloud/audit-log.md)).
 
 ## A new way to change a project
 
@@ -84,4 +128,5 @@ A new table with rows of a project has to say what a new branch does with them: 
 ## Tests
 
 `apps/platform-api/src/studio/branches/__tests__`: `branches` has the rights, names, rules, limits and times; `taken-along` what goes along and what does not; `protected-git` commits for a protected branch; `by-chance` lets five people change
-six branches 500 times by chance (`SEED=<number>` for other ones) and looks after each change that every branch has exactly its own. The comparison is in `studio/comparison/__tests__/studio-compare.integration.ts`.
+six branches 500 times by chance (`SEED=<number>` for other ones) and looks after each change that every branch has exactly its own. In
+`apps/platform-api/src/studio/git/__tests__`: `studio-git-branches` has the branches of the repository, and `studio-git-make` makes a repository on all five made-up servers. The comparison is in `studio/comparison/__tests__/studio-compare.integration.ts`.

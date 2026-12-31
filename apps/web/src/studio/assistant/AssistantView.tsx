@@ -32,6 +32,7 @@ import { Conversation, liveWords } from './Conversation'
 import { Draft, type DraftPlace } from './Draft'
 import { keepUnsentDocuments, keepUnsentText, unsentText } from './unsent'
 import { assistantProblem } from './words'
+import { UseSign } from '../../budgets/OwnUse'
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 /** So near to the last line, in pixels, a person reads along, and the page follows the answer. */
@@ -180,7 +181,7 @@ function Assistant({ project, version, files, read, findings, onReload, client =
       {isGone && <div ref={goneLine} tabIndex={-1} className="rounded-md outline-none" data-draft-gone=""><RequestError problem={{ key: 'studio.assistant.errors.draftGone' }} /></div>}
       <Composer text={text} onText={(next) => setText(next)} isFirst={chatId === null} isWriting={isWriting} isSending={doing === 'send'} isStopping={doing === 'stop'} box={box}
         documents={waiting} onDocuments={(files) => attached.add(chatId, files, messages.reduce((sum, { documents }) => sum + documents.length, 0))} onRemoveDocument={(key) => attached.remove(chatId, key)}
-        onSend={() => void sendText()} onStop={() => void store.stop()} />
+        onSend={() => void sendText()} onStop={() => void store.stop()} sign={<UseSign orgId={org.orgId} slug={org.slug} works={['studio']} isWorking={isWriting} />} />
     </div>
   ) : <AgentSetupCard client={client} orgId={org.orgId} orgSlug={org.slug} readiness={about.readiness} onChanged={() => store.readAbout()} />)
 
@@ -245,7 +246,7 @@ function Assistant({ project, version, files, read, findings, onReload, client =
           <div className="flex w-full max-w-full min-w-0 flex-col gap-4">
             {chatError !== null && <Problem error={chatError} onRetry={() => void store.readChat()} />}
             {!chat && chatError === null && <Reading text={t('studio.assistant.readingChat')} />}
-            {chat && <Conversation messages={messages} isSending={doing === 'send'} versionPath={(to) => comparisonPath(org.slug, project.id, { from: to > 1 ? to - 1 : null, to })} onAnswer={(answers) => void send({ answers })} onGoOn={() => void send({ text: t('studio.assistant.goOnText') })}
+            {chat && <Conversation place={{ orgId: org.orgId, projectId: project.id, chatId: chat.chat.id }} messages={messages} isSending={doing === 'send'} versionPath={(to) => comparisonPath(org.slug, project.id, { from: to > 1 ? to - 1 : null, to })} onAnswer={(answers) => void send({ answers })} onGoOn={() => void send({ text: t('studio.assistant.goOnText') })}
               proposals={hasSystems ? { files, ownHref: studioProjectPath(org.slug, project.id, 'map', { page: 'service' }), onUse: (words) => void send({ text: words }) } : null} />}
             {isSaved && (
               <div ref={savedLine} tabIndex={-1} className="rounded-md outline-none" data-assistant-saved={saved.version.version}>

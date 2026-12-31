@@ -45,7 +45,7 @@
  */
 import { asPlatform, asReader, forModel, isDbUnavailable, throughOutage, withoutFiles, withoutPrivateArea, withPrivateArea, type ModelReader, type OrgTx } from '@nexgile/db'
 import { checkoutSubmodules } from '../../code-index/submodules.ts'
-import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type AgentChatTask, type RepositoryNotRead } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type AgentChatTask, type ModelWord, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -57,11 +57,13 @@ import {
   agentChatTaskLines,
   buildAgentChatHelperInstructions,
   agentChatFeatureTemplateLines,
+  agentChatOnePageLines,
   agentChatHeldTextLines,
   agentChatProposalStateLines,
   agentChatContextLines,
   agentChatHeadingSlugs,
   agentChatPlanFirstLines,
+  agentChatNotReadLines,
   agentChatReferenceLines,
   type AgentChatPromptContext,
   type AgentChatPromptDocument,
@@ -73,13 +75,15 @@ import {
   agentChatPartLines,
   agentChatStandardLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatCourseLines } from '@nexgile/shared/specs/one-question'
 import { featureTemplateLines } from '@nexgile/spec-model/feature-template'
-import { readSkillFrontMatter, skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
+import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
-import { plansToWrite } from '@nexgile/spec-model/writing-request'
-import { SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, isOlderThanHelpers, isOlderThanParts, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
-import { agentChatWorkGoesOnLines } from '@nexgile/shared/specs/agent-chat-work'
+import { asksToWrite, plansToWrite } from '@nexgile/spec-model/writing-request'
+import { isOlderThanHelperModels } from '@nexgile/shared/specs/agent-helpers'
+import { SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_MISTAKES, SPEC_AGENT_MODEL_AWAY, isOlderThanHelpers, isOlderThanParts, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
+import { agentChatAskedToWriteLines, agentChatWorkGoesOnLines } from '@nexgile/shared/specs/agent-chat-work'
 import { SPEC_AGENT_HELPER_PROMPT_MAX_CHARS, type SpecAgentChatHelpers, type SpecAgentChatHelperStopped } from '@nexgile/shared/specs/agent-helpers'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
@@ -114,26 +118,28 @@ import { inTreeOrder } from '../feature-tree.ts'
 import { openRuleSpecs, type OpenSpecState } from '../feature-rules-agent.ts'
 import { agentIndex, indexForPrompt } from '../folders/for-agent.ts'
 import { promptContextOf, sameContext, type ContextReader, type LoadedContext, type MessageContext } from './context.ts'
-import { conversationOf, conversationSwitches, keptInChat, summaryOf } from './conversation.ts'
+import { conversationOf, conversationSwitches, keptInChat, notRead, summaryOf } from './conversation.ts'
 import { questionAttachments } from './attachments.ts'
 import { codeNotWhole } from '../code-repositories.ts'
 import { noteNotWhole, noteWait } from './code-read.ts'
 import { promptReferencesOf } from './references.ts'
-import { isSkillRead, recordSkillReads, ruleSkillsOf, turnSkillReads, type RuleSkill, type SkillRead } from './skill-rules.ts'
+import { ruleForPrompt, rulesWithText } from './rules-with-text.ts'
+import { isSkillRead, recordSkillReads, ruleSkillsOf, turnSkillReads, type SkillRead } from './skill-rules.ts'
 import { recordAnswerUses } from '../skill-uses/record.ts'
-import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
+import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, skillWords } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { helpersAtOnce } from './helpers.ts'
-import { choiceOfChat, connectionOfTurn, modelByWord, quickModelOf, type NamedModel, type TurnConnection } from './models.ts'
+import { chatWordsOn, choiceOfChat, connectionOfTurn, isOnHosted, modelByWord, modelOfChat, namedModel, quickModelOf, turnModelOf, wordOfSkill, workOfTurn, type ModelOfChat, type NamedModel, type TurnConnection } from './models.ts'
 import { isWritingTool, readsOfStreaming } from './workflow-caps.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, firstTurnPart, lowerTurnCaps, mayRaiseTurnCaps, raiseTurnCaps, roundUsd, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type Misquoted, type TurnUsage } from './service.ts'
 import { TurnSteps, writeProgress } from './steps.ts'
 import { lookAfterWork, whyNotGoOn } from './go-on.ts'
 import { beat, beginAfterWait, costMore, isAtWork, ofPart, WORK_BEAT_MS } from './work.ts'
 import { titlesLeft } from './written-pages.ts'
-import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages } from './store.ts'
+import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, type AgentChatMessageRow } from './store.ts'
 import { afterRunLines } from '../recovery/prompt.ts'
-import { LEASE_RENEW_MS, recoveryTurnOf, renewLease, runDocumentsOfChat } from '../recovery/work-store.ts'
+import { isStillOffered, MODEL_AWAY } from '../recovery/step-models.ts'
+import { LEASE_RENEW_MS, modelOfAnswer, recoveryTurnOf, renewLease, runDocumentsOfChat } from '../recovery/work-store.ts'
 import { readPlans as readCutoverPlans } from '../cutover/store.ts'
 import { hasGoals } from '../goals/store.ts'
 import { hasPlaces } from '../places/store.ts'
@@ -152,8 +158,9 @@ import { CODE_RELEASES_FLAG, releasesWithCode } from '../releases/code.ts'
 import { hasRepositoryTemplates } from '../repository-templates.ts'
 import { fitText } from '../fit-text.ts'
 import { decidedSince, leftOutOf } from '../restricted/held.ts'
-import { FULL_DEPTH_FLAG } from '../full-depth.ts'
-import { withCases } from '../requirement-cases/agent.ts'
+import { AGENT_CHAT_TAKEN_INSTRUCTIONS } from '@nexgile/shared/specs/taken-prompt'
+import { FULL_DEPTH_FLAG, fullDepthOf } from '../full-depth.ts'
+import { onePageFacts } from '../one-page/agent.ts'
 import { featureTemplateOf, projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
 import { isAboutNewChange, newChangeLines } from './new-change.ts'
@@ -166,6 +173,7 @@ import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from 
 import { orgWebSearchOn } from './web-reads.ts'
 import { placeForTurn, registerAgentChatLineJob, timeOfAnswer } from './in-line.ts'
 import { registerAgentChatQueueJob } from './queue.ts'
+import { askedInARow, picksPlan } from './questions.ts'
 
 export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
 /** The holding instance's deadline is the turn's timeout plus this. */
@@ -193,6 +201,8 @@ const LIMITS_CALL_TIMEOUT_MS = 5_000
 /** LIV-3: how long `specs:agentChatHelperStop` may take. */
 const HELPER_STOP_CALL_TIMEOUT_MS = 10_000
 const SERVICE = 'specs-agent'
+/** DPH-8: a link to a file in Figma. */
+const FIGMA_LINK = /\bfigma\.com\//i
 const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 
 export interface AgentChatTurnsDeps {
@@ -206,7 +216,7 @@ export interface AgentChatTurnsDeps {
    * (the feedback writes in the prompt), IMP-10's `specs.security_findings` (where a weakness goes), and LIV-3's
    * `specs.agent_helpers` (the answer's helpers).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.agent_tracker_items' | 'specs.tracker_comments' | 'specs.full_depth' | 'specs.knowledge' | 'specs.agent_helpers' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.drawings' | 'specs.one_page_summaries' | 'specs.folders' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections' | 'specs.drift_differences' | 'specs.test_data', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.agent_tracker_items' | 'specs.tracker_comments' | 'specs.full_depth' | 'specs.knowledge' | 'specs.agent_helpers' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.drawings' | 'specs.one_page_summaries' | 'specs.folders' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections' | 'specs.drift_differences' | 'specs.test_data' | 'specs.outside_actions', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -448,14 +458,26 @@ type Prepared =
     }
 
 /** In a transaction of its own, so that all that is read for the prompt is read for that model (SRC-15). */
-async function connectionOf(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<TurnConnection> {
+async function connectionOf(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<TurnConnection & { byWord?: ModelOfChat }> {
+  const who = { orgId: turn.orgId, userId: turn.userId }
+  const words = chatWordsOn(env.flagEnabled, who)
   return env.db.withOrg(
     turn.orgId,
-    async (tx): Promise<TurnConnection> => {
+    async (tx) => {
       // LIV-6: a summary is short work that a small model does; without one the default writes it
-      const quick = turn.summary ? await quickModelOf(tx, turn.projectId, env.flagEnabled('specs.model_words', { orgId: turn.orgId, userId: turn.userId })) : null
-      if (quick) return { named: quick, fallback: false, model: await modelOfConnection(tx, quick.llmConnection) }
-      const choice = turn.recovery || turn.summary ? null : choiceOfChat(await readChat(tx, turn.chatId))
+      const quick = turn.summary ? await quickModelOf(tx, turn.projectId, env.flagEnabled('specs.model_words', who), { suggests: words }) : null
+      // TIM-3: the answer of a long run has the model of its step
+      const given = turn.recovery ? await modelOfAnswer(tx, turn.messageId) : null
+      const one = given ? namedModel(given) : quick
+      if (one) return { named: one, fallback: false, model: await modelOfConnection(tx, one.llmConnection) }
+      const chat = turn.recovery || turn.summary ? null : await readChat(tx, turn.chatId)
+      const choice = choiceOfChat(chat)
+      if (chat && words) {
+        // TIM-2: a chat without a named model, or whose named one is gone, takes the one behind its word
+        const { llmConnection, fallback } = await turnModelOf(tx, turn.projectId, choice, true)
+        const byWord = llmConnection || (await isOnHosted(tx, turn.projectId, env.hostedModel ?? null)) ? null : await modelOfChatNow(env, tx, turn, fallback ? null : chat.modelWord)
+        if (byWord) return { named: byWord.named, fallback, model: await modelOfConnection(tx, byWord.named.llmConnection), byWord }
+      }
       const bySkill = choice || turn.recovery || turn.summary ? null : await modelOfSkill(env, tx, turn)
       return connectionOfTurn(tx, turn.projectId, choice, {
         modelsOn: env.flagEnabled('specs.agent_chat_models', { orgId: turn.orgId, userId: turn.userId }),
@@ -469,12 +491,25 @@ async function connectionOf(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: A
 
 /** CWK-7: the model for the skill that the question was sent with, when the skill says how hard its work is. A chat whose person chose a model keeps that one. */
 async function modelOfSkill(env: AgentChatEnv, tx: OrgTx, turn: AgentChatTurnStart): Promise<NamedModel | null> {
+  const word = await wordOfTurnSkill(env, tx, turn)
+  return word ? modelByWord(tx, turn.projectId, { word, work: 'other' }) : null
+}
+
+async function wordOfTurnSkill(env: AgentChatEnv, tx: OrgTx, turn: AgentChatTurnStart): Promise<ModelWord | null> {
   const who = { orgId: turn.orgId, userId: turn.userId }
   if (!env.flagEnabled('specs.model_words', who) || !env.flagEnabled('specs.agent_chat_skills', who)) return null
   const skillId = (await readMessage(tx, turn.questionId))?.skillIds[0]
-  const skill = skillId ? await readableSkill(tx, turn, skillId) : null
-  const word = skill ? readSkillFrontMatter(skill.markdown).model : undefined
-  return word ? modelByWord(tx, turn.projectId, { word, work: 'other' }) : null
+  return skillId ? wordOfSkill(tx, turn, skillId) : null
+}
+
+/**
+ * TIM-2: the model behind the chat's word, by what this turn does. A skill that says how hard its work is says it where the person left it open,
+ * which Recommended does.
+ */
+async function modelOfChatNow(env: AgentChatEnv, tx: OrgTx, turn: AgentChatTurnStart, chosen: ModelWord | null): Promise<ModelOfChat | null> {
+  const [question, answer] = [await readMessage(tx, turn.questionId), await readMessage(tx, turn.messageId)]
+  const word = chosen && chosen !== 'recommended' ? chosen : ((await wordOfTurnSkill(env, tx, turn)) ?? 'recommended')
+  return modelOfChat(tx, turn, { word, work: workOfTurn(answer?.work?.kind ?? null, question?.text ?? '') })
 }
 
 /** Reads what the turn needs as the person who asks, and makes its prompts. */
@@ -506,6 +541,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const questionSetsOn = tools && deps.toolFlag('specs.question_sets', { orgId: turn.orgId, userId: turn.userId })
   // REG-1: the project's open points, the same way
   const openPointsOn = tools && deps.toolFlag('specs.open_points', { orgId: turn.orgId, userId: turn.userId })
+  // NXT-1: what follows in the organisation's other systems, for a turn that may write
+  const outsideActionsOn = writesOn && deps.toolFlag('specs.outside_actions', { orgId: turn.orgId, userId: turn.userId })
   // SCP-3: the project's change requests, the same way
   const changeRequestsOn = tools && deps.toolFlag('specs.change_requests', { orgId: turn.orgId, userId: turn.userId })
   // DOC-7: the folders of the specification, and how to write in them
@@ -550,6 +587,14 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       if (connection.fallback) {
         await tx.named('specs.agent_chat.model_fallback')`
           update spec_agent_chat_messages set model_fallback = true where id = ${turn.messageId} and org_id = ${tx.orgId}`
+      }
+      // LIV-3: they read for the person who asks; an automation's run works alone
+      const atOnce = chat.automationMessageId === turn.messageId ? 0 : await helpersAtOnce(tx, helpersOn)
+      // TIM-2: what the chat's word stood for; a later part of a longer answer has the model of its own time
+      if (connection.byWord) {
+        const { helpers, ...stored } = connection.byWord.stored
+        await tx.named('specs.agent_chat.answer_model')`
+          update spec_agent_chat_messages set answer_model = ${JSON.stringify(helpers !== undefined && atOnce > 0 ? { ...stored, helpers } : stored)}::text::jsonb where id = ${turn.messageId} and org_id = ${tx.orgId}`
       }
       // AGT-9: a message that waits or could not start is not part of the conversation (yet)
       const everything = (await readMessages(tx, chat.id)).filter((m) => m.role === 'agent' || m.status === 'done')
@@ -621,19 +666,15 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // SSK-2.2: the skills tied to each kind of writing, and the whole text of those tied to the kind of the document
       // the question is about (read again as the person), unless a kill switch is off
       const rulesOn = skillsOn && env.flagEnabled('specs.skill_rules', { orgId: turn.orgId, userId: turn.userId }) && allowed.includes('document.read')
-      const ruleSkills = rulesOn ? await ruleSkillsOf(tx, project.id, deps.toolFlag(FULL_DEPTH_FLAG, { orgId: turn.orgId, userId: turn.userId })) : []
-      const writingRules = chatWritingRules(ruleSkills)
-      const contextAction = context?.kind === 'document' ? skillRuleActionOfKind(context.document.kind) : null
-      const contextRules: Array<SkillWithText & Pick<RuleSkill, 'cases'>> = []
-      for (const k of contextAction ? ruleSkills.filter((r) => r.rules.includes(contextAction)) : []) {
-        const read = await readableSkill(tx, reader, k.id)
-        if (read) contextRules.push({ ...read, cases: k.cases })
-      }
-      const asRule = (k: (typeof contextRules)[number]) => ({ id: k.id, name: k.name, title: k.title, instructions: withCases(skillInstructionsOf(k.markdown), k.cases) })
+      const deep = deps.toolFlag(FULL_DEPTH_FLAG, { orgId: turn.orgId, userId: turn.userId })
+      const ruleSkills = rulesOn ? await ruleSkillsOf(tx, project.id, deep) : []
+      const writingRules = chatWritingRules(ruleSkills, deep)
+      const contextAction = context?.kind === 'document' ? skillRuleActionOfKind(context.document.kind, deep) : null
+      const contextRules = await rulesWithText(tx, reader, ruleSkills, contextAction, deep)
       const skillInput = {
-        rules: contextRules.map(asRule),
+        rules: contextRules.map(ruleForPrompt),
         documentKind: context?.kind === 'document' ? context.document.kind : '',
-        chosen: chosen ? promptChosenSkill(chosen) : null,
+        chosen: chosen ? promptChosenSkill(chosen, deep) : null,
         chosenUnavailable: chosenId !== null && chosen === null,
       }
       const included = new Set(agentChatTurnSkillLines(skillInput, true).includedRules)
@@ -643,14 +684,12 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const lastAnswer = [...all].reverse().find((m) => m.role === 'agent' && m.id !== answer.id && m.createdAt <= answer.createdAt)
       const held = contextRules.length > 0 && lastAnswer?.status === 'done' ? await turnSkillReads(tx, { chatId: chat.id, messageId: lastAnswer.id }) : {}
       const followRules = contextRules.filter((k) => !isSkillRead(held, k))
-      const followUpLines = agentChatTurnSkillLines(skillInput, true, followRules.map(asRule)).lines
+      const followUpLines = agentChatTurnSkillLines(skillInput, true, followRules.map(ruleForPrompt)).lines
       const referenceLines = (withTools: boolean, budget: number) =>
         agentChatReferenceLines(added, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable + files.unavailable, keptByLabel, budget })
-      const messages: AgentChatTurnMessage[] = conversationOf(
-        all.filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt),
-        labels,
-        { references: referencesOn, attachments: attachmentsOn, skills: skillsOn },
-      )
+      const earlier = all.filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt)
+      const said = conversationOf(earlier, labels, { references: referencesOn, attachments: attachmentsOn, skills: skillsOn })
+      const messages: AgentChatTurnMessage[] = [...said]
       messages.push({ role: 'person', text: question.text })
       const submodules = await checkoutSubmodules(tx, facts.workspaceId, facts.repositoryIds)
       const codeReleases = env.flagEnabled(CODE_RELEASES_FLAG, { orgId: turn.orgId }) ? await releasesWithCode(tx, project.id, new Set([...facts.repositoryIds, ...facts.readingIds])) : []
@@ -731,18 +770,21 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       }
       // GRN-2: a person's turn may ask; an automation's run is read by nobody (its first message says to comment instead)
       const questions = questionsOn && chat.automationMessageId !== turn.messageId
+      // EAS-2: one question at a time, and how many the person answered in a row
+      const oneByOne = questions && deps.toolFlag(FULL_DEPTH_FLAG, { orgId: turn.orgId, userId: turn.userId })
+      const courseLines = oneByOne ? agentChatCourseLines({ asked: await askedInARow(tx, chat.id, all.filter((m) => m.id !== answer.id && m.createdAt <= question.createdAt)), enough: question.answers?.enough === true }) : []
       // GRN-7: a Plan first turn ends with options and a card; the answers to that card carry the pick out (or, skipped,
       // change nothing)
       const planLines = (withTools: boolean) =>
-        planOnly ? agentChatPlanFirstLines({ toolsAvailable: withTools, questionsAvailable: questions, plan: planSkill ? { name: planSkill.name, title: planSkill.title, instructions: skillInstructionsOf(planSkill.markdown) } : null }) : []
+        planOnly ? agentChatPlanFirstLines({ toolsAvailable: withTools, questionsAvailable: questions, plan: planSkill ? { name: planSkill.name, title: planSkill.title, instructions: skillWords(planSkill, deep) } : null }) : []
       const planned = question.answers ? all.find((m) => m.id === question.answers?.messageId && m.role === 'agent') : undefined
       const carryOutLines = (withTools: boolean) =>
-        question.answers && planned?.planOnly ? agentChatCarryOutPlanLines({ toolsAvailable: withTools, writesAvailable: writes, skipped: question.answers.skipped }) : []
+        question.answers && planned?.planOnly ? agentChatCarryOutPlanLines({ toolsAvailable: withTools, writesAvailable: writes, skipped: !picksPlan(question.answers) }) : []
       // a button's request names its tool, where the turn has it: the agent calls it before it reads the project's documents
       const toolLines = question.task !== null && question.task !== 'new_change' && question.task !== 'go_on' && base[TASK_TOLD[question.task]] === true && writes ? agentChatTaskLines(question.task) : []
       // HLP-2: the one card of a new change, and its first draft once the person agreed (also after the answers to the agent's questions)
       const change = writes && isAboutNewChange(all, question)
-        ? await newChangeLines(tx, project.id, { agreed: all.some((m) => m.proposals.some((p) => p.kind === 'document' && p.change !== undefined && p.applied !== null)), canAsk: questions })
+        ? await newChangeLines(tx, project.id, { agreed: all.some((m) => m.proposals.some((p) => p.kind === 'document' && p.change !== undefined && p.applied !== null)), canAsk: questions, onePage: fullDepthOn && !narrow, oneByOne: fullDepthOn })
         : null
       const taskLines = change?.lines ?? toolLines
       // TRC-9: what became of the texts that waited for the person when they wrote this question
@@ -771,7 +813,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const { language } = standard
       // DPH-2: said again before each question, as somebody may have changed the template since the last one
       const featureLines = writes && fullDepthOn ? agentChatFeatureTemplateLines(featureTemplateLines((await featureTemplateOf(tx, project.id)).markdown)) : []
-      const standardLines = writes ? [...agentChatStandardLines(standard), ...featureLines] : []
+      // DPH-7: where what a feature does is written; a role on a part, and a guest, make no documents
+      const onePage = writes && fullDepthOn && !narrow ? agentChatOnePageLines({ ...(await onePageFacts(tx, project.id)), testCases }) : []
+      const standardLines = writes ? [...agentChatStandardLines(standard), ...onePage, ...featureLines] : []
       const inLanguage = (withTools: boolean) => ({ project: language, document: about, featureTemplate: withTools && featureLines.length > 0 })
       const about = context?.kind === 'document' && context.document.markdown ? writingLanguageOf({ kind: context.document.kind, markdown: context.document.markdown }, [], language) : null
       const index = foldersOn && mayRead ? await agentIndex(tx, project.id, areas === true) : null
@@ -793,12 +837,18 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
           : null
       const paid = all.reduce((sum, m) => sum + (m.role === 'agent' && m.id !== answer.id ? (m.costUsd ?? 0) : 0), 0)
       const costLines = paid > 0 && agentChatAsksCost(question.text) ? [agentChatCostLine(paid)] : []
+      // TIM-1: the words ask to write, and nothing else says how: no skill or plan that the person chose, no button, no run
+      const writeLines = longer?.kind === 'writing' && !soFar && chosenId === null && !planOnly && !question.answers && taskLines.length === 0 && !ofRun && asksToWrite(question.text) ? agentChatAskedToWriteLines() : []
+      // DPH-8: a picture, notes or a frame that the person gave: what was taken from them is shown before anything is written
+      const gave = (m: AgentChatMessageRow) => m.attachments.length > 0 || m.taken !== null || m.references.some((r) => r.kind === 'knowledgeFile') || FIGMA_LINK.test(m.text)
+      const takenLines = writes && questions && !planOnly && !ofRun && fullDepthOn && all.some(gave) ? AGENT_CHAT_TAKEN_INSTRUCTIONS : []
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
       const prompts = agentChatTurnPrompts({
         base: { ...base, ...(mayTakeTime ? { workMinutes: minutesOf(env.config.chatRequestTimeoutMs) } : {}), webSearch, systems, feedbackAvailable, securityFindingsAvailable: securityFindings && !narrow, goalsAvailable: base.goalsAvailable === true && !narrow, ...(index ? { specIndex: { ...indexForPrompt(index), organises: writes && !narrow && allowed.includes('document.edit') } } : {}) },
         writes,
         writeLimits,
         questions,
+        oneQuestion: oneByOne,
         testCases,
         itemChanges,
         wireframes,
@@ -808,18 +858,21 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         quality: qualityOn && !narrow,
         demands: demandsOn && !narrow,
         topics: topicsOn && !narrow,
+        cases: fullDepthOn && !narrow,
         questionSets: questionSetsOn && !narrow,
         openPoints: openPointsOn && !narrow,
+        outsideActions: outsideActionsOn && !narrow,
         changeRequests: changeRequestsOn && !narrow,
         impact: impactOn && !narrow,
         ruleFiles: ruleFilesOn && !narrow,
         messages,
         summary: summaryOf(everything, labels),
-        skill: (withTools) => [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(withTools)), ...(withTools ? standardLines : []), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...runLines(withTools), ...heldLines, ...proposalLines, ...carryOutLines(withTools), ...(withTools ? taskLines : [])],
-        followUpSkill: [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(true), contextNow === null), ...standardLines, ...newTerms, ...followUpLines, ...planLines(true), ...runLines(true), ...heldLines, ...proposalLines, ...carryOutLines(true), ...taskLines],
+        skill: (withTools) => [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(withTools)), ...(withTools ? standardLines : []), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...(withTools ? takenLines : []), ...planLines(withTools), ...runLines(withTools), ...heldLines, ...proposalLines, ...carryOutLines(withTools), ...(withTools ? courseLines : []), ...(withTools ? taskLines : []), ...writeLines],
+        followUpSkill: [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(true), contextNow === null), ...standardLines, ...newTerms, ...followUpLines, ...takenLines, ...planLines(true), ...runLines(true), ...heldLines, ...proposalLines, ...carryOutLines(true), ...courseLines, ...taskLines, ...writeLines],
         references: referenceLines,
         goesOn: soFar ? (continued) => agentChatWorkGoesOnLines(soFar, continued) : null,
         contextNow,
+        notRead: agentChatNotReadLines(notRead(earlier, said, question.text)),
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
       })
       // SRC-15: on another connection, or once a file that an earlier answer read is kept from this one, the runner's session goes:
@@ -831,9 +884,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const isFresh = !(turn.work && turn.work.part > 1) && ((last !== undefined && last.agentModel !== connection.model) || isAfterSummary || everything.some(labels.isKeptAnswer))
       await tx.named('specs.agent_chat.agent_model')`update spec_agent_chat_messages set agent_model = ${connection.model} where id = ${answer.id} and org_id = ${tx.orgId}`
       await noteFiles(tx, { messageId: answer.id }, labels.ofQuestion(question, asked))
-      // LIV-3: they read for the person who asks; an automation's run works alone
-      const atOnce = chat.automationMessageId === turn.messageId ? 0 : await helpersAtOnce(tx, helpersOn)
-      const helpers = atOnce > 0 ? { atOnce, prompt: buildAgentChatHelperInstructions({ ...base, toolsAvailable: true }, partLines).slice(0, SPEC_AGENT_HELPER_PROMPT_MAX_CHARS) } : null
+      const helpers = atOnce > 0 ? { atOnce, prompt: buildAgentChatHelperInstructions({ ...base, toolsAvailable: true }, partLines).slice(0, SPEC_AGENT_HELPER_PROMPT_MAX_CHARS), ...connection.byWord?.helpers } : null
       const request: Omit<SpecAgentChatRequest, 'mcp' | 'helpers'> = {
         chatId: turn.chatId,
         messageId: turn.messageId,
@@ -897,6 +948,9 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
       if (!chat || chat.deletedAt || !project || !work) return { kind: 'gone', detail: 'project_or_chat_gone' }
       const { allowed } = await allowedSpecsActions(tx, { userId: turn.userId }, project)
       if (!allowed.includes('document.edit')) return { kind: 'gone', detail: 'no_access' }
+      const given = await modelOfAnswer(tx, turn.messageId)
+      // it waited in line, and an admin took the model away meanwhile
+      if (given && !(await isStillOffered(tx, project.id, given))) return { kind: 'gone', detail: MODEL_AWAY }
       const [names] = await tx.named('specs.agent_chat.project')<{ name: string; key: string; orgSlug: string }>`
         select p.name, p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
         where p.id = ${project.id} and p.org_id = ${tx.orgId}`
@@ -908,6 +962,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
       const made = await recoveryPrompt(env, tx, {
         work,
         userId: turn.userId,
+        messageId: turn.messageId,
         base: { project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id }, today: today.day, timeZone: today.timeZone },
         messages,
         repositoryNames: facts.repositoryNames,
@@ -917,6 +972,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
         questions: tools && deps.toolFlag('specs.agent_questions', who),
         securityFindings: tools && deps.toolFlag('specs.security_findings', who),
         fullDepth: writes && deps.toolFlag(FULL_DEPTH_FLAG, who),
+        rules: env.flagEnabled('specs.skill_rules', who) && env.flagEnabled('specs.agent_chat_skills', who),
         sources: {
           knowledge: tools && deps.toolFlag('specs.knowledge', who),
           tickets: tools && deps.toolFlag('specs.agent_tracker_items', who) && deps.toolFlag('specs.tracker_comments', who),
@@ -927,7 +983,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
         maxChars: deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS,
       })
       if (!made) return { kind: 'gone', detail: 'repository_not_read' }
-      const { skillId, ...prompt } = made
+      const { skillId, skillReads = [], ...prompt } = made
       return {
         kind: 'go',
         request: {
@@ -952,7 +1008,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
         notRead: [],
         chosenSkillId: null,
         workSkillId: skillId ?? null,
-        skillReads: [],
+        skillReads,
         model: connection.model,
       }
     },
@@ -1205,7 +1261,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     if (p.kind === 'final') return
     if (p.kind === 'gone') {
       env.logger.info('Ask the agent turn ended before it started', { event: 'specs.agent_chat.turn_gone', org_id: turn.orgId, chat_id: turn.chatId, detail: p.detail })
-      return void (await end({ status: 'failed', errorCode: 'turn_failed' }))
+      return void (await end({ status: 'failed', errorCode: p.detail === MODEL_AWAY ? MODEL_AWAY : 'turn_failed' }))
     }
     // the project's agent workspace, made on its first job or chat (owned by the project's owner, with its repositories);
     // BRN-4: or the one of the repositories the person may read
@@ -1217,7 +1273,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       } catch (err) {
         return void (await unavailable(`workspace:${detailOf(err)}`, err))
       }
-    } else if (!workspaceId) {
+    } else if (!workspaceId || !(workspaceId = await followProjectRepositories(deps.runners, env.logger, turn.orgId, workspaceId, p, { chat_id: turn.chatId, message_id: turn.messageId }))) {
       if (!p.ownerUserId) return void (await unavailable('no_project_owner'))
       try {
         const ws = await deps.runners.createAgentWorkspace({ orgId: turn.orgId, ownerUserId: p.ownerUserId, specProjectId: turn.projectId, repositoryIds: p.repositoryIds, readingRepositoryIds: p.readingIds })
@@ -1230,8 +1286,6 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       } catch (err) {
         return void (await unavailable(`workspace:${detailOf(err)}`, err))
       }
-    } else {
-      await followProjectRepositories(deps.runners, env.logger, turn.orgId, workspaceId, p, { chat_id: turn.chatId, message_id: turn.messageId })
     }
     // BRN-4: the answer names its runner (a stop, a steer and the web tools reach it) and what it did not read (its note)
     const ranOn = workspaceId
@@ -1497,15 +1551,17 @@ function tellWait(env: AgentChatEnv, turn: AgentChatTurnStart, repositories: num
  * a moment ago, and the message that waited for it starts now), at most `SEND_BUSY_TRIES` times. RPO-7.2: and while it
  * still fetches the repository that the turn reads, or has no memory for one more turn beside those that work, for as long
  * as a first clone may take: `waited` then, and the answer says so meanwhile. LIV-3: a runner older than helpers gets the
- * request without them, and the agent does all the work itself.
+ * request without them, and the agent does all the work itself. TIM-2: one that knows helpers and no model of their own gives them the answer's.
  */
 async function sendToRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, first: SpecAgentChatRequest, turn: AgentChatTurnStart, self: HeldTurn, again: { repositories: number; request: () => Promise<SpecAgentChatRequest> }): Promise<{ start: SpecAgentChatStart; waited: boolean }> {
   const until = Date.now() + MAX_STARTING_MS
   let request = first
   let withHelpers = true
+  let withTheirModel = true
   let withPart = true
   /** What an older runner does not know is left out. */
-  const known = ({ part, helpers, ...rest }: SpecAgentChatRequest): SpecAgentChatRequest => ({ ...rest, ...(withHelpers && helpers ? { helpers } : {}), ...(withPart && part !== undefined ? { part } : {}) })
+  const helpersKnown = ({ llmConnection, model, ...rest }: SpecAgentChatHelpers): SpecAgentChatHelpers => ({ ...rest, ...(withTheirModel && llmConnection && model ? { llmConnection, model } : {}) })
+  const known = ({ part, helpers, ...rest }: SpecAgentChatRequest): SpecAgentChatRequest => ({ ...rest, ...(withHelpers && helpers ? { helpers: helpersKnown(helpers) } : {}), ...(withPart && part !== undefined ? { part } : {}) })
   let wait: ReturnType<typeof tellWait> | null = null
   let busy = 0
   try {
@@ -1515,6 +1571,11 @@ async function sendToRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target:
         return { start, waited: wait !== null }
       } catch (err) {
         if (!(err instanceof RunnerCallError) || err.reason !== 'runner_error' || self.stopped) throw err
+        if (withTheirModel && request.helpers?.model && isOlderThanHelperModels(err.message)) {
+          withTheirModel = false
+          request = known(request)
+          continue
+        }
         if (withHelpers && request.helpers && isOlderThanHelpers(err.message)) {
           withHelpers = false
           request = known(request)
@@ -1602,10 +1663,13 @@ function quotesOf(e: SpecAgentChatEvent): FinishTurnInput['quotes'] {
 }
 
 /** The final state an `error` event gives the answer. */
-function endOfError(e: SpecAgentChatEvent): Omit<FinishTurnInput, 'orgId' | 'messageId'> {
+function endOfError(e: SpecAgentChatEvent, turn: AgentChatTurnStart): Omit<FinishTurnInput, 'orgId' | 'messageId'> {
   const common = { usage: usageOf(e), toolsUnreachable: e.toolsUnreachable === true }
   if (e.error === 'canceled') return { status: 'canceled', ...common }
   if (e.error === 'cost_limit' || e.error === 'timeout' || e.error === 'context_full') return { status: 'failed', errorCode: e.error, ...common }
+  if (e.detail === SPEC_AGENT_BUDGET_ENDED || e.detail === SPEC_AGENT_MISTAKES) return { status: 'failed', errorCode: e.detail, ...common }
+  // TIM-3: a long run waits for its model; a person asks again
+  if (turn.recovery && e.detail === SPEC_AGENT_MODEL_AWAY && fullDepthOf(turn.orgId)) return { status: 'failed', errorCode: MODEL_AWAY, ...common }
   return { status: 'failed', errorCode: 'turn_failed', ...common }
 }
 
@@ -1831,7 +1895,7 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
       const quotes = quotesOf(e)
       return void (await finish({ status: 'done', text: e.text ?? '', usage: usageOf(e), toolsUnreachable: e.toolsUnreachable === true, ...(e.partOver === true ? { partOver: true } : {}), ...(commits ? { commits } : {}), ...(quotes ? { quotes } : {}) }))
     }
-    return void (await finish(endOfError(e)))
+    return void (await finish(endOfError(e, turn)))
   }
 }
 

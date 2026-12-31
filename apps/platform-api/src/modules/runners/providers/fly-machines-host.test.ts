@@ -14,6 +14,7 @@ import * as dockerEgress from '../../../../../../infra/runner/security/docker-eg
 import { loadConfig, TEST_MASTER_KEY } from '../../../config.ts'
 import { providerFor } from '../index.ts'
 import { runProviderContract } from '../provider-contract.ts'
+import { runVolumeCopiesContract, type CopiesHarness } from '../volume-copies-contract.ts'
 import { FakeFlyApi, FIREWALL_PATH, type FakeMachine, type FakeVolume } from './fly-fake-api.ts'
 import {
   checkSandboxRequest,
@@ -170,10 +171,12 @@ function pair(fake: FakeFlyApi, name: string): { runner: FakeMachine; gateway: F
 
 // ── The shared suite, through the adapter ─────────────────────────────────────────────────────────────────────────
 
-runProviderContract('hosted (fly-machines binding, fake Machines API)', async () => {
+const contractHarness = async (): Promise<CopiesHarness | { skip: string }> => {
   if (process.platform === 'darwin') return { skip: 'the fake gives each Machine a 127.77.x.y address (macOS has 127.0.0.1 only)' }
   const fake = new FakeFlyApi([RUNNERS, EGRESS], { health: true })
   fakes.push(fake)
+  // Fly.io moves the data of a fork after its answer
+  fake.forkReads = 3
   // the contract's runners name http://127.0.0.1:1 as their platform
   policies(fake, [3128, 1])
   const host = hostOn(fake)
@@ -211,7 +214,10 @@ runProviderContract('hosted (fly-machines binding, fake Machines API)', async ()
       read: async (ref, path) => volumeOf(ref).files.get(`workspace/${path}`) ?? null,
     },
   }
-})
+}
+
+runProviderContract('hosted (fly-machines binding, fake Machines API)', contractHarness)
+runVolumeCopiesContract('hosted (fly-machines binding, fake Machines API)', contractHarness)
 
 // ── Names ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -561,6 +567,16 @@ describe('createSandbox', () => {
     })
     // no secret text in the metadata, which Fly.io's DNS and dashboard show
     for (const text of Object.values(SECRET_TEXTS)) expect(JSON.stringify(c.metadata)).not.toContain(text)
+  })
+
+  test('SCN-2: the runner of a search, whose gateway knows only its own list, still reaches the platform; what is no runner does not', async () => {
+    for (const [mode, direct] of [['platform', [{ address: PLATFORM_IP, port: 8081 }]], ['', []]] as const) {
+      const { fake, host } = make()
+      const req = await created(host, { env: { ...sandboxRequest().env, NEXGILE_EGRESS_ONLY_LISTED: '1', NEXGILE_RUNNER_MODE: mode } })
+      const { runner, gateway } = pair(fake, req.name)
+      expect([mode, fake.fileOf(runner, FIREWALL_PATH)]).toEqual([mode, runnerFirewall({ gateway: { address: gateway.private_ip, port: 3128 }, direct: [...direct], callers: [PLATFORM_IP], ports: req.ports })])
+      expect(gateway.config.env).toMatchObject({ NEXGILE_EGRESS_ONLY_LISTED: '1' })
+    }
   })
 
   test("the gateway's Machine: the runner's image in gateway mode, small, started again a few times only", async () => {
@@ -1179,7 +1195,7 @@ describe('index.ts builds the provider from the settings', () => {
     // The security folder as infra/Dockerfile.api copies it: these files and no other.
     const dockerfile = readFileSync(join(REPO_ROOT, 'infra/Dockerfile.api'), 'utf-8')
     const copied = [...dockerfile.matchAll(/infra\/runner\/security\/([A-Za-z0-9._-]+)(?=\s)/g)].map((m) => m[1]!)
-    expect(copied.sort()).toEqual(['docker-egress.ts', INIT_FILE, 'profile.json', 'seccomp-runner.json'])
+    expect(copied.sort()).toEqual(['docker-egress.ts', INIT_FILE, 'profile.json', 'provider-hosts.json', 'seccomp-runner.json'])
     // .dockerignore shuts infra/ out of the build context: each file the image copies is let in by name
     const ignore = readFileSync(join(REPO_ROOT, '.dockerignore'), 'utf-8').split('\n').map((line) => line.trim())
     for (const file of copied) expect(ignore).toContain(`!infra/runner/security/${file}`)
@@ -1214,5 +1230,62 @@ describe('index.ts builds the provider from the settings', () => {
     const provider = providerFor(config)
     expect(provider).toBeInstanceOf(HostedRunnerProvider)
     expect([provider!.name, provider!.runnerPlatformUrl]).toEqual(['hosted:fly-machines', `https://${PLATFORM_HOST}:8081`])
+  })
+})
+
+// ── Copies for threads (MCH-1) ────────────────────────────────────────────────────────────────────────────────────
+
+describe('copies for threads', () => {
+  const call = { signal: new AbortController().signal }
+  const copyName = 'nexgile-copy-00112233445566778899'
+  const labels = (id: string) => ({ 'nexgile.managed': '1', 'nexgile.workspace': id })
+  const volume = (id: string, sizeGiB = 10) => ({ name: volumeNameOf(id), sizeGiB, encryptionKeyId: FLY_VOLUME_KEY_ID, labels: labels(id) })
+
+  test('a copy keeps its scope in its name: another platform on the same app neither lists nor deletes it', async () => {
+    const fake = new FakeFlyApi([RUNNERS, EGRESS])
+    fakes.push(fake)
+    const [ours, theirs, staging] = [hostOn(fake, { scope: 'dev-one' }), hostOn(fake, { scope: 'dev-two' }), hostOn(fake)]
+    const id = crypto.randomUUID()
+    await ours.createVolume(volume(id), call)
+    await ours.createCopy({ name: copyName, volumeName: volumeNameOf(id) }, call)
+    const flyName = [...fake.volumes.values()].find((v) => v.name.startsWith('cp_'))!.name
+    expect(flyName).toMatch(/^cp_[a-z2-7]{9}_[a-z2-7]{16}$/)
+    expect((await ours.listCopies(call)).map((copy) => copy.name)).toEqual([copyName])
+    for (const other of [theirs, staging]) {
+      expect(await other.listCopies(call)).toEqual([])
+      expect(await other.getCopy(copyName, call)).toBeNull()
+      await expect(other.deleteCopy(copyName, call)).rejects.toMatchObject({ code: 'not_found' })
+    }
+    expect(fake.volumes.size).toBe(2)
+    // A copy is no workspace's volume, so nothing that looks for those finds it
+    expect(workspaceOfFlyVolume(flyName)).toBeNull()
+  })
+
+  test('a fork names no size, no snapshots stay behind, and the volume of a larger thread is extended, after a crash too', async () => {
+    const fake = new FakeFlyApi([RUNNERS, EGRESS])
+    fakes.push(fake)
+    const host = hostOn(fake)
+    const [workspace, thread] = [crypto.randomUUID(), crypto.randomUUID()]
+    await host.createVolume(volume(workspace), call)
+    await host.createCopy({ name: copyName, volumeName: volumeNameOf(workspace) }, call)
+    fake.fail('PUT', /\/extend$/, 503, { error: 'unavailable' })
+    await expect(host.createVolumeFromCopy({ copyName, volume: volume(thread, 40) }, call)).rejects.toMatchObject({ code: 'unavailable' })
+    expect((await host.getVolume(volumeNameOf(thread), call))?.sizeGiB).toBe(10)
+    await host.growVolume(volumeNameOf(thread), 40, call)
+    await host.growVolume(volumeNameOf(thread), 20, call)
+    expect((await host.getVolume(volumeNameOf(thread), call))?.sizeGiB).toBe(40)
+    const posts = fake.calls.filter((c) => c.method === 'POST' && c.path === '/volumes').map((c) => c.body)
+    expect(posts.slice(1).every((body) => body.size_gb === undefined && body.auto_backup_enabled === false && typeof body.source_volume_id === 'string')).toBe(true)
+  })
+
+  test('two calls for one copy at the same moment leave one', async () => {
+    const fake = new FakeFlyApi([RUNNERS, EGRESS])
+    fakes.push(fake)
+    const host = hostOn(fake)
+    const id = crypto.randomUUID()
+    await host.createVolume(volume(id), call)
+    const results = await Promise.allSettled([1, 2].map(() => host.createCopy({ name: copyName, volumeName: volumeNameOf(id) }, call)))
+    expect(results.filter((one) => one.status === 'fulfilled')).toHaveLength(1)
+    expect([...fake.volumes.values()].filter((v) => v.name.startsWith('cp_'))).toHaveLength(1)
   })
 })

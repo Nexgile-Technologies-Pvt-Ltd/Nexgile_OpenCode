@@ -11,13 +11,15 @@
  * `contextBridge` before any renderer code runs, so on desktop it stays as it is (and the desktop
  * host's `api` is that same object).
  */
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostCapabilities, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPullRequestReviewProps, HostSourceSignIns, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
+import type { HostDictation } from '../dictation/source'
+import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostComputer, HostDatabases, HostEditorPlace, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPreviewsProps, HostPullRequestReviewProps, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWebEditor, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -90,20 +92,47 @@ export function useWorkspaceAccess(): WorkspaceAccess {
 const ACCESS_RANK: Readonly<Record<WorkspaceAccess, number>> = { viewer: 0, editor: 1, owner: 2 }
 
 /**
- * Whether the person's role may call `channel` (WEB-16, D11): RUN-10's lowest role for it, from the host, against
- * `useWorkspaceAccess()`. Screens hide the controls that would be refused (`FORBIDDEN_ROLE`); the runner still decides.
- * Always true for a workspace on this computer.
+ * Whether the person may call `channel` (WEB-16, D11): RUN-10's lowest role for it, from the host, against
+ * `useWorkspaceAccess()`, and the rights that it needs besides (CTL-3). Screens hide the controls that would be refused
+ * (`FORBIDDEN_ROLE`); the runner still decides. `args`: the call that is meant, where its arguments decide (`callNeeds`), such as the
+ * action of a card; without them the answer is whether any call of the channel is allowed. Always true for a workspace on this computer.
  */
-export function useRoleAllows(channel: string): boolean {
+export function useRoleAllows(channel: string, args?: readonly unknown[]): boolean {
   // Read without throwing: screens with these controls are also rendered by tests that install no host
-  return useOfMember(() => hostRoleAllows(peekAppHost(), channel))
+  return useOfMember(() => hostRoleAllows(peekAppHost(), channel, args))
 }
 
 /** `useRoleAllows` for a given host (null: none installed, as on desktop). */
-export function hostRoleAllows(host: Pick<AppHost, 'workspaceAccess' | 'minRoleOf'> | null, channel: string): boolean {
+export function hostRoleAllows(host: Pick<AppHost, 'workspaceAccess' | 'workspaceRights' | 'minRoleOf'> | null, channel: string, args?: readonly unknown[]): boolean {
   const access = host?.workspaceAccess ?? 'owner'
-  const min = host?.minRoleOf?.(channel) ?? 'viewer'
-  return ACCESS_RANK[access] >= ACCESS_RANK[min]
+  const min = host?.minRoleOf?.(channel)
+  // a channel that this computer answers, or one that nobody needs anything for
+  if (min === undefined) return true
+  if (ACCESS_RANK[access] < ACCESS_RANK[min]) return false
+  return hostRightsAllow(host, channel, args)
+}
+
+/**
+ * Only what the organisation's own roles say about the call (CTL-3), for a control that is there for everybody else whatever their role in the
+ * workspace: false only for somebody whose own roles lack a right that the call needs. `args` as in `useRoleAllows`.
+ */
+export function useRightsAllow(channel: string, args?: readonly unknown[]): boolean {
+  return useOfMember(() => hostRightsAllow(peekAppHost(), channel, args))
+}
+
+/** `useRightsAllow` as a question, for a list of controls that each make another call. */
+export function useRightsCheck(): (channel: string, args?: readonly unknown[]) => boolean {
+  // the page reads its host again when the person's place or rights change (see useOfMember), and this component with it
+  useOfMember(() => peekAppHost()?.workspaceRights?.join())
+  return rightsCheck
+}
+const rightsCheck = (channel: string, args?: readonly unknown[]): boolean => hostRightsAllow(peekAppHost(), channel, args)
+
+/** `useRightsAllow` for a given host. */
+export function hostRightsAllow(host: Pick<AppHost, 'workspaceRights' | 'minRoleOf'> | null, channel: string, args?: readonly unknown[]): boolean {
+  const rights = host?.workspaceRights
+  if (rights === undefined || host?.minRoleOf?.(channel) === undefined) return true
+  return args ? missingRights(callNeeds(channel, args), rights).length === 0 : mayUseChannel(channel, rights)
 }
 
 /**
@@ -124,14 +153,17 @@ export function useBrowserPageView(): HostCapabilities['browserPageView'] {
 }
 
 const ALWAYS_ON: HostFeatureFlags = { useOn: () => true }
+const ALWAYS_OFF: HostFeatureFlags = { useOn: () => false }
 
 /**
  * Whether OPS-16's switch leaves `key` on for the person (WEB-08): the host's `featureFlags`, always on when it gives
  * none (the desktop) or before a host is installed. The host never changes once installed, so a screen always calls
- * the same hook.
+ * the same hook. `cloud.prompt_hints` waits for somebody to turn it on: a page of the web app that reads no switches has
+ * it off.
  */
 export function useFeatureOn(key: HostFeatureKey): boolean {
-  const flags = peekAppHost()?.featureFlags ?? ALWAYS_ON
+  const host = peekAppHost()
+  const flags = host?.featureFlags ?? (key === 'cloud.prompt_hints' && host?.capabilities.kind === 'web' ? ALWAYS_OFF : ALWAYS_ON)
   return flags.useOn(key)
 }
 
@@ -153,6 +185,88 @@ const useNoHandoffs = () => NO_HANDOFFS
 export function useAnswerHandoffs(): readonly HostAnswerHandoff[] {
   const useThem = peekAppHost()?.useAnswerHandoffs ?? useNoHandoffs
   return useThem()
+}
+
+/** What draws the automatic review of a pull request under its card (PRQ-1); null on desktop. The host is set once, before the app mounts. */
+export function usePullRequestReview(): ComponentType<HostPullRequestReviewProps> | null {
+  return peekAppHost()?.PullRequestReview ?? null
+}
+
+/** What draws the person's own use (CTL-12); null on desktop. The host is set once, before the app mounts. */
+export function ownUseOfHost(): HostOwnUse | null {
+  return peekAppHost()?.ownUse ?? null
+}
+
+const useOff = () => false
+
+/** What starts a scheduled task from outside here (AUT-1); null on desktop and while it is switched off. The host is set once, before the app mounts. */
+export function useTaskStarts(): HostTaskStarts | null {
+  const starts = peekAppHost()?.taskStarts
+  const useOn = starts?.useOn ?? useOff
+  return useOn() && starts ? starts : null
+}
+
+/**
+ * Dictation in the person's language (EVR-3); null while it is switched off. `given` is of a page that has no host of the app, such as the quick chat. Who
+ * gives one always gives one.
+ */
+export function useDictationHost(given?: HostDictation): HostDictation | null {
+  const dictation = given ?? peekAppHost()?.dictation
+  const useOn = dictation?.useOn ?? useOff
+  return useOn() && dictation ? dictation : null
+}
+
+/** MCH-1: what draws the machine of a thread; undefined where threads have none. The host is set once, before the app mounts. */
+export function threadMachinesOfHost(): HostThreadMachines | undefined {
+  return peekAppHost()?.threadMachines
+}
+
+/** SHW-2: what draws **Share** beside a running app; undefined on desktop. The host is set once, before the app mounts. */
+export function previewsOfHost(): HostPreviews | undefined {
+  return peekAppHost()?.previews
+}
+const neverOffered = () => false
+/** SHW-2: whether the apps of this workspace can be shared: a setting about that is hidden elsewhere. */
+export function usePreviewsOffered(): boolean {
+  const useIsOffered = previewsOfHost()?.useIsOffered ?? neverOffered
+  return useIsOffered()
+}
+
+/** CLI-6: what asks about a chat that goes on at the person's computer; undefined on desktop. The host is set once, before the app mounts. */
+export function computerOfHost(): HostComputer | undefined {
+  return peekAppHost()?.computer
+}
+export function useComputerOffered(): boolean {
+  const useIsOffered = computerOfHost()?.useIsOffered ?? neverOffered
+  return useIsOffered()
+}
+
+/** WIS-4: what stands beside a chat that asks a database; undefined on desktop. The host is set once, before the app mounts. */
+export function databasesOfHost(): HostDatabases | undefined {
+  return peekAppHost()?.databases
+}
+/** WIS-4: whether this person has a database to ask here. */
+export function useDatabasesOffered(): boolean {
+  const useIsOffered = databasesOfHost()?.useIsOffered ?? neverOffered
+  return useIsOffered()
+}
+
+/** SHW-6: the editor in the browser; null where it is not offered to this person. The host is set once, before the app mounts. */
+export function useWebEditor(): HostWebEditor | null {
+  const webEditor = peekAppHost()?.webEditor
+  const useIsOffered = webEditor?.useIsOffered ?? neverOffered
+  return useIsOffered() && webEditor ? webEditor : null
+}
+
+/** SHW-6: whether the host shows the editor beside the app now, which leaves the app less room. */
+export function useHostPaneIsBeside(): boolean {
+  const useIsBeside = peekAppHost()?.webEditor?.useIsBeside ?? neverOffered
+  return useIsBeside()
+}
+
+/** CTL-7: what draws a person's own sign-in at a source; undefined on desktop. The host is set once, before the app mounts. */
+export function sourceSignInsOfHost(): HostSourceSignIns | undefined {
+  return peekAppHost()?.sourceSignIns
 }
 
 /** The organisation a skill page publishes to on this host (SAG-03); undefined on desktop. */

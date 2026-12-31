@@ -19,8 +19,12 @@ export interface ShownPart {
   title?: string
   /** The finished text, with every value in its place. */
   text?: string
+  /** For words that take the place of others: those that stand there now. */
+  before?: string
   /** Files of the case that go with it, by the numbers that stand in the input. */
   files?: string[]
+  /** What each of its pictures shows, for people who cannot see it, in the same order. Null: nobody has written that, and whoever says yes is told so. */
+  described?: Array<string | null>
   /** The same for the function that sends it: the number of the receiver, the text with its layout. The yes holds for it too, and people do not read it. */
   raw?: JsonObject
 }
@@ -65,6 +69,8 @@ export interface ShownBefore {
 export type Show = (parts: ShowParts) => Promise<ShownBefore>
 /** `known`: nobody was asked, and the action is tried again. What it has written down may say that it was done, and then nothing can be shown any more. */
 export type ShowParts = PrepareParts & Pick<FunctionParts, 'file' | 'known'>
+/** What a person sees of something before it goes. When nobody was asked and the action is tried again, it may be gone already. */
+export const beforeItGoes = (see: Show): Show => async (parts) => (parts.known === null ? see(parts) : { parts: [] })
 /** By the id of the system and the name in `shows`. */
 export type AppShows = Readonly<Record<string, Readonly<Record<string, Show>>>>
 

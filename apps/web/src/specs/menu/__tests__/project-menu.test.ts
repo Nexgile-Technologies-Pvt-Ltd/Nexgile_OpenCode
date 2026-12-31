@@ -2,12 +2,12 @@
 import { describe, expect, test } from 'bun:test'
 import type { SpecProjectListItem } from '@nexgile/platform-client'
 import { ALLOWED, en } from '../../__tests__/fixtures'
-import { MENU_GROUPS, menuPlaceOf, PLACES, placesFor, TOOL_GROUPS, type PlaceAccess, type PlaceId } from '../../components/project-places'
-import { placeOf } from '../../components/SpecsPageBoundary'
+import { FEATURE_TOOLS, MENU_GROUPS, menuPlaceOf, PLACES, placesFor, TOOL_GROUPS, type PlaceAccess, type PlaceId } from '../../components/project-places'
+import { featureToolOf, placeOf } from '../../components/SpecsPageBoundary'
 import { placesFound } from '../../pages/AllToolsPage'
 import { matchSpecsRoute } from '../../paths'
 import { letterOf } from '../letter-keys'
-import { MAX_PINS, pinsIn, pinsOf } from '../menu-choices'
+import { MAX_NEAR, MAX_PINS, nearOf, openedIn, pinsIn, pinsOf } from '../menu-choices'
 import { menuGroups } from '../ProjectMenu'
 import { projectsFound } from '../ProjectSwitcher'
 import { atMostEvery } from '../use-menu-counts'
@@ -70,7 +70,8 @@ describe('All tools', () => {
     expect(find('Demand lists')).toEqual(['demands'])
     expect(find('  dEMAND   lists ')).toEqual(['demands'])
     expect(find('Drift')).toEqual(['differences'])
-    expect(find('Code and documents')).toEqual(['differences'])
+    // WHL-6: the start over the whole product reads "from your code and documents"
+    expect(find('Code and documents')).toEqual(['differences', 'wholeProduct'])
     expect(find('parity')).toEqual(['parity'])
     expect(find('chats')).toContain('ask')
     expect(find('zzz')).toEqual([])
@@ -104,12 +105,24 @@ describe('the place of a page', () => {
     expect(of('NEX/parity')).toBe('parity')
     expect(['requirements', 'designs', 'tests'].map(list => of(`NEX/progress/${list}`))).toEqual(['specs', 'design', 'tests'])
     expect(of('new')).toBeNull()
+    // WHL-6: who writes down the whole product did not open "What the old system does", which the menu would keep
+    const inDepth = (rest: string) => menuPlaceOf(placeOf(matchSpecsRoute(rest), true))
+    expect([of('NEX/recovery'), inDepth('NEX/recovery'), inDepth('NEX/old-system'), inDepth('NEX/parity')]).toEqual(['recovery', 'specs', 'recovery', 'parity'])
   })
 
   test('is one of the places, for the page that each place leads to', () => {
     for (const place of PLACES) {
-      const rest = place.path('acme-dev', project).replace('/o/acme-dev/specs/', '')
-      expect([place.id, placeOf(matchSpecsRoute(rest))]).toEqual([place.id, place.id])
+      const route = matchSpecsRoute(place.path('acme-dev', project).replace('/o/acme-dev/specs/', '').replace(/\?.*$/, ''))
+      const isTool = (FEATURE_TOOLS as readonly PlaceId[]).includes(place.id)
+      // to compare two systems is a page of the organisation, without the project's menu
+      if (place.id === 'compareSystems') expect([route.page, placeOf(route), featureToolOf(route)]).toEqual(['compareSystems', null, null])
+      // WHL-6: the one start writes requirements, and is marked there
+      else if (place.id === 'wholeProduct') expect([route.page, placeOf(route, true)]).toEqual(['recovery', 'specs'])
+      // NXT-1: what is to be done in connected systems comes from the work, and is marked there
+      else if (place.id === 'outsideActions') expect([route.page, placeOf(route)]).toEqual(['outsideActions', 'items'])
+      else expect([place.id, isTool ? featureToolOf(route) : placeOf(route)]).toEqual([place.id, place.id])
+      // EAS-1: without `specs.full_depth` those pages belong to the features, as before
+      if (isTool && place.id !== 'compareSystems') expect(placeOf(route)).toBe('features')
     }
     expect([...MENU_GROUPS, ...TOOL_GROUPS].flatMap(group => group.places).filter(id => !PLACES.some(place => place.id === id))).toEqual([])
   })

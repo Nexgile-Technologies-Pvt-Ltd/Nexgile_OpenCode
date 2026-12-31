@@ -10,7 +10,7 @@ import { type RuntimeKeys, StoredRunRecord } from '../../record/index.ts'
 import { StoredReleases } from '../../releases/index.ts'
 import { type TestKey, testKey, testRelease } from '../../releases/testing/index.ts'
 import { Repeats } from '../../repeats/index.ts'
-import { type AreaSchedule, placeOfSchedule } from '../../schedules/index.ts'
+import { type AreaSchedule, type CallTrouble, placeOfSchedule } from '../../schedules/index.ts'
 import { RunSeries } from '../../series/index.ts'
 import { StoredStops } from '../../stops/index.ts'
 import { addAccessKey, type AreaTx, getRun, listRuns, listTroubles, moveRun, type RunError, type RunRow, type RunState } from '../../store/index.ts'
@@ -121,6 +121,8 @@ export class TestArea {
   proven: (waiting: readonly { trigger: string }[]) => Promise<EventFound> = () => Promise.resolve({ kind: 'not_proven', reason: null })
   /** The connections whose account somebody looked at, because nobody could ask with it. */
   readonly lookedAt: string[] = []
+  /** Why a schedule cannot call over a connection now. */
+  readonly noCall = new Map<string, CallTrouble>()
   private versions = 0
 
   constructor(
@@ -180,17 +182,18 @@ export class TestArea {
     const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(policyOf, meanings), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew, triesAgain: () => this.looksAfterSchedules })
     const stops = new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } })
     const record = new StoredRunRecord({ store, keys, clock })
-    const repeats = new Repeats({ store, record, releases, content, clock, budgets, room: { hasRoom: () => this.hasRoom }, isTest, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), onRepeated: (tx, runs) => series.repeated(tx, runs) })
+    const repeats: Repeats = new Repeats({ store, record, releases, content, clock, budgets, room: { hasRoom: () => this.hasRoom }, isTest, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), onRepeated: (tx, runs) => series.repeated(tx, runs) })
     const series = new RunSeries({ store, clock, repeats, releases, stops, isOn: () => this.looksAfterSchedules, log: { ...log, info: () => {} } })
-    const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: () => this.looksAfterSchedules, log })
+    const whyNoCall = (_area: string, connection: string) => this.noCall.get(connection) ?? null
+    const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: () => this.looksAfterSchedules, whyNoCall, log })
     const asker = new AppAsker({ store, clock, starts, stops, // a program looks after all areas, also after those of the tests before
       happened: (ask, signal) => (ask.areaId === this.id ? this.happened(ask, signal) : Promise.resolve({ ok: false, code: 'elsewhere', message: 'Another test has this area.' })), lookAtAccount: async (_area, connection) => this.lookedAt.push(connection), whyNotApp: (name, app) => this.whyNotApp(name, app), log })
     const appDoor = new AppEventDoor({ store, clock, starts, asker, read: (_area, _connection, _sent, waiting) => this.proven(waiting), answerTo: async (_area, _connection, { question = null }) => question })
-    const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
-    const secretsOf = (_: string, trigger: string) => this.secrets.get(trigger) ?? []
+    const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => (this.secrets.get(trigger) ?? []).map((read) => async () => [await read()]) })
+    const secretsOf = (_: string, trigger: string) => (this.secrets.get(trigger) ?? []).map((read) => async () => [await read()])
     const door = new AddressDoor({ store, clock, starts, keys, hidesInName: hidesInNames(policyOf, meanings), holdsNotKept: holdsNotKept(policyOf, meanings), secretsOf, mostOf: () => this.mostOfAnEvent })
     const addresses = new AddressDesk({ store, clock, releases, door, content, keys, hasSecretInFile: (_, trigger) => secretsOf(_, trigger).length > 0 })
-    return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor, budgets, schedules: new ScheduleDesk({ store, clock, releases, starts, stops, series }), series, repeats, door, addresses })
+    return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor, budgets, schedules: new ScheduleDesk({ store, clock, releases, starts, stops, series, whyNoCall }), series, repeats, door, addresses })
   }
 
   /** Installs and activates a package of these files. Without a workflow of its own, it has `returns`. `head`: more of `agent-package.yaml`. */

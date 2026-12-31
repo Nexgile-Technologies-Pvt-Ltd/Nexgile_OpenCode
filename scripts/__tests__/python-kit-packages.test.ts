@@ -49,6 +49,8 @@ const opened = async (folder: string) => {
 test.skipIf(!uv).each([
   ['refund', 'examples/refund/refund.py'],
   ['everything', 'tests/packages/everything.py'],
+  // files of HTML, JSON and XML, from templates, from blocks and from a value
+  ['product-pages', 'tests/packages/product_pages.py'],
   // an agent that asks helpers, and a budget for a whole case
   ['credit', 'tests/packages/credit.py'],
   // documents that a workflow puts into a knowledge base, and takes out again
@@ -63,6 +65,8 @@ test.skipIf(!uv).each([
   ['judged-desk', 'tests/packages/judged_desk.py'],
   // how bad each result of a judge is
   ['severe-desk', 'tests/packages/severe_desk.py'],
+  // judges that are programs of the package
+  ['bills', 'tests/packages/bills.py'],
   // simulated users, what they want, and a test with several messages
   ['talks', 'tests/packages/talks.py'],
   // a test that compares groups of people
@@ -87,6 +91,8 @@ test.skipIf(!uv).each([
   ['tasks', 'tests/packages/tasks.py'],
   // people outside the company who answer, and emails in the words of the package
   ['offer', 'tests/packages/offer.py'],
+  // many of them, how many have to say yes, and the design of the email
+  ['price-check', 'tests/packages/price_check.py'],
   // a step that puts lists together and reshapes them
   ['orders', 'tests/packages/orders.py'],
   ['bulk-order', 'tests/packages/bulk_order.py'],
@@ -102,12 +108,19 @@ test.skipIf(!uv).each([
   ['incoming-letters', 'tests/packages/incoming_letters.py'],
   ['parts-offer', 'tests/packages/parts_offer.py'],
   ['opening-hours', 'tests/packages/opening_hours.py'],
+  // a question that the web answers, and news, pictures and videos
+  ['customs-news', 'tests/packages/customs_news.py'],
+  ['service-answers', 'tests/packages/service_answers.py'],
   // decision tables in which several rows may fit
   ['delays', 'tests/packages/delays.py'],
+  // decision tables with variants
+  ['countries', 'tests/packages/countries.py'],
   // an agent on a computer of its own
   ['supplier-portal', 'tests/packages/supplier_portal.py'],
   // an agent at a shell, and one that has a shell in every step
   ['data-delivery', 'tests/packages/data_delivery.py'],
+  // Git repositories on a workbench, with a pull request after a yes
+  ['small-repair', 'tests/packages/small_repair.py'],
   // what tables mean, whose rows a role sees, and numbers that have one meaning
   ['sales', 'tests/packages/sales.py'],
 ])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {
@@ -117,9 +130,10 @@ test.skipIf(!uv).each([
     const [ours, theirs] = await Promise.all([opened(folder), opened(join(FIXTURES, name))])
     const { changes, unreadable } = describeChanges(theirs.package, ours.package)
     expect({ changes, unreadable }).toEqual({ changes: [], unreadable: [] })
-    // field by field, also those that say what holds without them. The YAML has its texts in expressions between other quotes.
+    // field by field, also those that say what holds without them. The YAML has its texts in expressions between other quotes, and a program is no expression.
     const quoted = (value: unknown): unknown => JSON.parse(JSON.stringify(value), (_, text: unknown) => (typeof text === 'string' && text.includes('${') ? text.replace(/'([^']*)'/g, '"$1"') : text))
-    expect(ours.package.model as unknown).toEqual(quoted(theirs.package.model))
+    const { javascript, ...others } = theirs.package.model as PackageModel
+    expect(ours.package.model as unknown).toEqual({ ...(quoted(others) as object), ...(javascript && { javascript }) })
 
     // the connections and the models stand in the order of their names, whatever the order of the code
     const byName = <T>(group: Record<string, T>) => Object.fromEntries(Object.entries(group).sort(([a], [b]) => (a < b ? -1 : 1)))

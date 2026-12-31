@@ -19,7 +19,6 @@ import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
 import { Folder, Globe, Pencil, Plus, Trash2, Wrench } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
-import { getAllModes, listedModes } from '@nexgile/shared/modes'
 import { EDITOR_COMMAND_IDS } from '@nexgile/shared/slash-commands/editor-commands'
 import { PROMPT_COMMAND_IDS } from '@nexgile/shared/slash-commands/prompt-commands'
 import {
@@ -42,8 +41,9 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { openFileFromSettings } from '@/atoms/workbench'
 import { useCustomModes } from '@/hooks/useCustomModes'
+import { useListedModes } from '@/hooks/useListedModes'
 import { routes } from '@/lib/navigate'
-import { useHostCapabilities } from '@/host'
+import { useComputerUse } from '@/hooks/useComputerUse'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 
@@ -180,8 +180,8 @@ function CommandGroup({ icon, title, empty, rows, files, onDelete, testId }: {
 /** The built-in commands: the app's own (never replaced) and the prompt commands a global file may replace */
 function BuiltInCommands({ files }: { files: readonly CommandFileInfo[] }) {
   const { t } = useTranslation()
-  // A cloud workspace has no desktop to use
-  const computerUse = useHostCapabilities().isMethodAvailable('getComputerUseSettings')
+  // A cloud workspace without a screen has no programs to use
+  const computerUse = useComputerUse() !== null
   const replacedBy = (name: string) => files.find(file => file.scope === 'global' && !file.unused && file.name.toLowerCase() === name)
   const rows = [
     ...EDITOR_COMMAND_IDS.map(id => ({ name: id, description: t(`slash.editor.${id}.description`) })),
@@ -385,7 +385,8 @@ export default function SlashCommandsSettingsPage() {
   const folderFiles = files.filter(file => file.scope === 'project')
   const globalFiles = files.filter(file => file.scope === 'global')
   const hasFolder = Boolean(view?.folder)
-  const modes = React.useMemo(() => listedModes(getAllModes(customModes)).map(mode => ({ slug: mode.slug, name: mode.name })), [customModes])
+  const listed = useListedModes(customModes)
+  const modes = React.useMemo(() => listed.map(mode => ({ slug: mode.slug, name: mode.name })), [listed])
 
   const setRunSlashCommand = async (enabled: boolean) => {
     setView(current => (current ? { ...current, runSlashCommand: enabled } : current))

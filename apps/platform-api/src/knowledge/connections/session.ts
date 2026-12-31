@@ -23,6 +23,9 @@
  *   the hour (`x-ratelimit-remaining`), or too much came at once (`retry-after`); and that the organisation wants its own
  *   sign-in for the token (`x-github-sso`).
  * - GitLab: an access token of a person, a group or a project. A 403 with `insufficient_scope` is a scope that it lacks.
+ * - Linear: an app of the customer's signs in by itself (client credentials) and gets a token of 30 days, or a person's own key goes into the header as it is.
+ *   **An app that asks for other scopes loses the tokens it had**, so one that reads for the connection and writes for a project asks
+ *   for the same each time (`writerClientId`). What goes wrong is in the answer's `errors`, also with a 400.
  * - Figma: a personal access token in a header of its own (`X-Figma-Token`). A token that is wrong, has ended or lacks a
  *   scope is a 403 there, told apart by its words.
  *
@@ -53,7 +56,7 @@ import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } f
 import { trackerProblemOf } from '../../relay/tracker.ts'
 import { AZURE_DEVOPS_SCOPE } from '../../modules/git/azure-devops/names.ts'
 import { AzurePace } from '../../modules/git/azure-devops/pace.ts'
-import { ATLASSIAN_API_HOST, BOT_CONNECTOR_HOST, BOT_CONNECTOR_SCOPE, BusyProblem, type ConnectionConfig, type ConnectionCredential, ConnectionProblem, FIGMA_API_HOST, githubApi, GOOGLE_ADMIN_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GOOGLE_MEET_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, mayCall, MICROSOFT_LOGIN_HOST, NOTION_API_HOST, NOTION_VERSION, productOf, rsaKeyOf, type ServiceAccount, SLACK_API_HOST, ZOOM_API_HOST } from './kinds.ts'
+import { ATLASSIAN_API_HOST, BOT_CONNECTOR_HOST, BOT_CONNECTOR_SCOPE, BusyProblem, type ConnectionConfig, type ConnectionCredential, ConnectionProblem, FIGMA_API_HOST, githubApi, GOOGLE_ADMIN_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GOOGLE_MEET_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, LINEAR_API_HOST, mayCall, MICROSOFT_LOGIN_HOST, NOTION_API_HOST, NOTION_VERSION, productOf, rsaKeyOf, type ServiceAccount, SLACK_API_HOST, ZOOM_API_HOST } from './kinds.ts'
 
 /** How calls leave: tests and the local stack send the made-up hosts to a fake. */
 export type FetchRules = Pick<SafeFetchOptions, 'resolve' | 'fetch' | 'timeoutMs' | 'via'>
@@ -246,6 +249,29 @@ export function signInProblem(res: SafeResponse): ConnectionProblem {
   return new ConnectionProblem('credential_refused', "Microsoft refused the app's credential.")
 }
 
+// ── Linear ───────────────────────────────────────────────────────────────────
+
+/** What an app needs to change issues, and besides that to be somebody whom people can give an issue to or mention (https://linear.app/developers/agents). */
+const LINEAR_WRITING = ['read', 'write'] as const
+export const LINEAR_WRITER_SCOPES = [...LINEAR_WRITING, 'app:assignable', 'app:mentionable'] as const
+
+/** Whether one of the errors in an answer of Linear has this code. */
+export function saysLinear(res: SafeResponse, code: string): boolean {
+  const { errors } = jsonOf(res)
+  return Array.isArray(errors) && errors.some((e: { extensions?: { code?: unknown } } | null) => e?.extensions?.code === code)
+}
+
+/** Linear's words for a refused sign-in of an app (https://linear.app/developers/oauth-2-0-authentication#client-credentials-tokens). */
+export function linearSignInProblem(res: SafeResponse): ConnectionProblem {
+  if (res.status === 429) return new BusyProblem('too_many_requests', 'Linear asks us to wait before we sign in again.', retryAfterOf(res))
+  if (res.status === 503) return new BusyProblem('unreachable', 'Linear could not answer the sign-in.', retryAfterOf(res))
+  if (res.status >= 500) return new ConnectionProblem('unreachable', 'Linear could not answer the sign-in.')
+  const { error, error_description: why } = jsonOf(res)
+  if (error === 'unauthorized_client' || error === 'unsupported_grant_type' || (typeof why === 'string' && /client_credentials/i.test(why))) return new ConnectionProblem('client_credentials_off', 'The app may not sign in by itself. Turn on client credentials tokens in its settings in Linear.')
+  if (error === 'invalid_scope') return new ConnectionProblem('rights_missing', 'The app may not ask for a right that is needed.', undefined, KNOWLEDGE_CONNECTION_RIGHTS.linear)
+  return new ConnectionProblem('credential_refused', "Linear refused the app's id or its secret.")
+}
+
 /** SRC-10: what a relay reads is asked of it as an order; from here nothing is called. */
 const relaySession = (config: ConnectionConfig): ConnectionSession => ({
   kind: 'relay',
@@ -286,6 +312,9 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   const azure = kind === 'azure_devops'
   /** The header that a token of its own goes in. */
   const signedIn = kind === 'figma' ? 'x-figma-token' : kind === 'mcp' && 'token' in credential && credential.header ? credential.header.toLowerCase() : 'authorization'
+  const linear = kind === 'linear'
+  /** What an app is asked for in Linear: what the connection may do, and all that an agent needs where the same app writes too. */
+  const linearScopes = (): readonly string[] => ('secret' in credential && (credential.clientId !== undefined || (config.clientId !== undefined && config.clientId === config.writerClientId)) ? LINEAR_WRITER_SCOPES : KNOWLEDGE_CONNECTION_RIGHTS.linear)
   const azureRefused = () => new ConnectionProblem('credential_refused', 'token' in credential ? 'Azure DevOps refused the token.' : 'Azure DevOps refused the app. It is not a user of the organisation, or was removed from it.')
   /** One call as it leaves, signed by `signature` unless that is null. */
   const send = async (address: string, init: SessionRequest, signature: string | null): Promise<SafeResponse> => {
@@ -321,7 +350,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   /** Atlassian's Cloud: where the site's API is. */
   const gatewayOf = (cloudId: string) => `https://${ATLASSIAN_API_HOST}/ex/${kind === 'jira_cloud' ? `jira/${cloudId}` : `confluence/${cloudId}/wiki`}`
   let gateway: string | null = config.cloudId ? gatewayOf(config.cloudId) : null
-  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', relay: 'Relay', figma: 'Figma', azure_devops: 'Azure DevOps', github_issues: 'GitHub', gitlab_issues: 'GitLab', slack: 'Slack', teams: 'Microsoft Teams', mcp: 'The system', teams_meetings: 'Microsoft', zoom_meetings: 'Zoom', google_meet: 'Google' }[kind]
+  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', relay: 'Relay', figma: 'Figma', azure_devops: 'Azure DevOps', github_issues: 'GitHub', gitlab_issues: 'GitLab', slack: 'Slack', linear: 'Linear', teams: 'Microsoft Teams', mcp: 'The system', teams_meetings: 'Microsoft', zoom_meetings: 'Zoom', google_meet: 'Google' }[kind]
 
   async function microsoftToken(again: boolean, scope: string = azure ? AZURE_DEVOPS_SCOPE : GRAPH_SCOPE): Promise<string> {
     const known = tokens.get(scope)
@@ -352,13 +381,30 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     return keepToken(scope, answer.access_token, answer.expires_in)
   }
 
+  async function linearToken(again: boolean): Promise<string> {
+    const wanted = linearScopes()
+    const known = tokens.get(LINEAR_API_HOST)
+    if (known && !again && known.until > opts.now()) return known.value
+    if (!('secret' in credential)) throw new ConnectionProblem('credential_refused', 'This is not a credential of an app.')
+    const ask = (scopes: readonly string[]) => {
+      const form = new URLSearchParams({ grant_type: 'client_credentials', scope: scopes.join(','), client_id: credential.clientId ?? config.clientId!, client_secret: credential.secret })
+      return send(`https://${LINEAR_API_HOST}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() }, null)
+    }
+    let res = await ask(wanted)
+    // an app that nobody may give an issue to can write all the same
+    if (res.status === 400 && jsonOf(res).error === 'invalid_scope' && wanted.length > LINEAR_WRITING.length) res = await ask(LINEAR_WRITING)
+    const answer = jsonOf(res)
+    if (res.status !== 200 || typeof answer.access_token !== 'string') throw linearSignInProblem(res)
+    return keepToken(LINEAR_API_HOST, answer.access_token, answer.expires_in)
+  }
+
   function keepToken(scope: string, value: string, expiresIn: unknown): string {
     const seconds = typeof expiresIn === 'number' ? expiresIn : 3600
     tokens.set(scope, { value, until: opts.now() + Math.max(60_000, seconds * 1000 - TOKEN_EARLY_MS) })
     return value
   }
   /** For those that give a token of an hour for what we sign in with; null for the others, whose token is the credential. */
-  const signsIn = graph || (azure && !('token' in credential)) ? microsoftToken : kind === 'google_drive' ? googleToken : null
+  const signsIn = graph || (azure && !('token' in credential)) ? microsoftToken : kind === 'google_drive' ? googleToken : linear && !('token' in credential) ? linearToken : null
 
   /** The id of a Cloud site, which anybody may ask the site for. */
   async function findGateway(): Promise<string> {
@@ -381,7 +427,8 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   const tokenHeader = (): string | null => {
     if (config.relay || (kind === 'mcp' && 'open' in credential)) return null
     if (!('token' in credential)) throw new ConnectionProblem('credential_refused', `This is not a token of ${product}.`)
-    if (kind === 'figma' || signedIn !== 'authorization') return credential.token
+    // Linear's own keys go without a word in front; what one of its apps has got from a person has one
+    if (kind === 'figma' || signedIn !== 'authorization' || (linear && !credential.token.startsWith('lin_oauth_'))) return credential.token
     // the name before the colon says nothing there
     if (azure) return `Basic ${Buffer.from(`:${credential.token}`).toString('base64')}`
     return credential.email ? `Basic ${Buffer.from(`${credential.email}:${credential.token}`).toString('base64')}` : `Bearer ${credential.token}`
@@ -413,6 +460,9 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     if (!('token' in credential) || !credential.organisationKey || !isCloud(kind) || hostname !== ATLASSIAN_API_HOST) throw new ConnectionProblem('address_invalid', 'The address may not be called.')
     return credential.organisationKey
   }
+
+  /** Linear says it with a 400, too. */
+  const isSignedOut = (res: SafeResponse): boolean => res.status === 401 || (linear && res.status === 400 && saysLinear(res, 'AUTHENTICATION_ERROR'))
 
   /** What Atlassian's 401 means: Cloud says it also when the token is good and has not the scope. */
   const tokenRefused = (res: SafeResponse): ConnectionProblem =>
@@ -447,7 +497,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   const mcpRefusal = (): ConnectionProblem =>
     'open' in credential ? new ConnectionProblem('credential_refused', 'The system wants a sign-in. Give it the token of an account that only reads.') : new ConnectionProblem('credential_refused', 'The system refused the token.')
 
-  const API: Partial<Record<KnowledgeConnectionKind, string>> = { sharepoint: `https://${GRAPH_HOST}/v1.0`, teams: `https://${GRAPH_HOST}/v1.0`, google_drive: `https://${GOOGLE_API_HOST}/drive/v3`, figma: `https://${FIGMA_API_HOST}`, notion: `https://${NOTION_API_HOST}`, slack: `https://${SLACK_API_HOST}/api`, teams_meetings: `https://${GRAPH_HOST}/v1.0`, zoom_meetings: `https://${ZOOM_API_HOST}/v2`, google_meet: `https://${GOOGLE_MEET_HOST}/v2` }
+  const API: Partial<Record<KnowledgeConnectionKind, string>> = { sharepoint: `https://${GRAPH_HOST}/v1.0`, teams: `https://${GRAPH_HOST}/v1.0`, google_drive: `https://${GOOGLE_API_HOST}/drive/v3`, figma: `https://${FIGMA_API_HOST}`, notion: `https://${NOTION_API_HOST}`, slack: `https://${SLACK_API_HOST}/api`, linear: `https://${LINEAR_API_HOST}`, teams_meetings: `https://${GRAPH_HOST}/v1.0`, zoom_meetings: `https://${ZOOM_API_HOST}/v2`, google_meet: `https://${GOOGLE_MEET_HOST}/v2` }
   /** Google's 403 about a person's meetings or calendar; null when it is about one of them. */
   const googleMeetRefusal = (res: SafeResponse): ConnectionProblem | null => {
     const busy = googleBusy(res)
@@ -508,12 +558,12 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
       if (azure) await azureTurn(init.signal)
       let res = await send(address, init, unsigned ? null : signsIn ? `Bearer ${await signsIn(false)}` : tokenHeader())
       // a token can end before its time: when the secret is changed, or the app's rights
-      if (signsIn && !unsigned && res.status === 401) res = await send(address, init, `Bearer ${await signsIn(true)}`)
+      if (signsIn && !unsigned && isSignedOut(res)) res = await send(address, init, `Bearer ${await signsIn(true)}`)
       if (azure) {
         AZURE_PACE.note(identity, res, opts.now())
         if (res.status === 401 || res.status === 203) throw azureRefused()
       }
-      if (res.status === 401 && !unsigned) throw signsIn ? new ConnectionProblem('credential_refused', graph ? "Microsoft Graph refused the app's sign-in." : "Google Drive refused the service account's sign-in.") : tokenRefused(res)
+      if (isSignedOut(res) && !unsigned) throw signsIn ? new ConnectionProblem('credential_refused', graph ? "Microsoft Graph refused the app's sign-in." : linear ? "Linear refused the app's sign-in." : "Google Drive refused the service account's sign-in.") : tokenRefused(res)
       const refused = (res.status === 403 || kind === 'slack') && !unsigned ? REFUSALS[kind]?.(res) : null
       if (refused) throw refused
       if (res.status === 429 || res.status >= 500) throw statusProblem(res)

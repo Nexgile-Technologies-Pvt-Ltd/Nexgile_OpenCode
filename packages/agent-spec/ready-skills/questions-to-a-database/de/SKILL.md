@@ -42,3 +42,6 @@ Eine falsche Abfrage scheitert nicht. Sie liefert eine Zahl, die richtig aussieh
 Will jemand nur eine Abfrage geschrieben haben: die Abfrage, eine Zeile dazu, wie sie zählt, und welche Spaltennamen du angenommen hast, weil du die Tabellen nicht kennst. Sag es, wenn du sie nicht laufen lassen konntest.
 
 Soll eine Abfrage repariert werden: zuerst, was falsch ist und was es mit den Zahlen macht, dann die neue.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

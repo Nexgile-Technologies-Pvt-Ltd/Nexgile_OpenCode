@@ -13,6 +13,7 @@
 
 import { resolve } from 'path'
 import { getSourcesBySlugs } from '@nexgile/shared/sources'
+import { ownSignInRuleOf } from '@nexgile/shared/sources/own-sign-ins'
 import { getRunSlashCommandEnabled } from '@nexgile/shared/config'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { getSessionPlansPath } from '@nexgile/shared/sessions'
@@ -34,6 +35,7 @@ import type { McpPromptGroup } from '@nexgile/shared/protocol'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
+import { turnPersonOf } from './turn-persons'
 import type { SessionManager } from '../SessionManager'
 
 /** The session's project folder, or null when it has none (only the workspace folder) */
@@ -61,8 +63,8 @@ export function resolveCommandFileMessage(managed: ManagedSession, name: string)
 // MCP prompts
 // ---------------------------------------------------------------------------
 
-/** The prompts of the session's connected MCP sources, grouped by source */
-export async function listMcpPrompts(managed: ManagedSession): Promise<McpPromptGroup[]> {
+/** The prompts of the session's connected MCP sources, grouped by source. `by`: who looks. */
+export async function listMcpPrompts(managed: ManagedSession, by?: string): Promise<McpPromptGroup[]> {
   const pool = managed.mcpPool
   const slugs = managed.enabledSourceSlugs ?? []
   if (!pool || slugs.length === 0) return []
@@ -70,12 +72,16 @@ export async function listMcpPrompts(managed: ManagedSession): Promise<McpPrompt
   const groups: McpPromptGroup[] = []
   for (const slug of slugs) {
     if (!pool.isConnected(slug)) continue
+    // Connected with the account of the person who wrote last (CTL-7): nobody else asks there with it
+    const source = sources.find(one => one.config.slug === slug)
+    const person = turnPersonOf(managed)
+    if (source && ownSignInRuleOf(source) && !(person.kind === 'person' && person.id === by)) continue
     try {
       const listing = await pool.listPrompts(slug)
       if (listing.prompts.length === 0) continue
       groups.push({
         sourceSlug: slug,
-        sourceName: sources.find(source => source.config.slug === slug)?.config.name ?? slug,
+        sourceName: source?.config.name ?? slug,
         prompts: listing.prompts.map(prompt => ({
           name: prompt.name,
           ...(prompt.title ? { title: prompt.title } : {}),

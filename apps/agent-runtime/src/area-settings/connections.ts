@@ -4,7 +4,7 @@
  * it are stricter than for the file, because whoever writes the file runs the machine, and an administrator of an area does not. What each kind
  * means for them stands in connection-kinds.ts:
  *
- * - No place of a secret, and no address in the network of the Runtime, unless the file names the host (`connectionHosts`, and `mcpServers` for
+ * - No place of a secret but one of the area's own by its name (`secret-uses.ts`), and no address in the network of the Runtime, unless the file names the host (`connectionHosts`, and `mcpServers` for
  *   those servers alone).
  * - The Runtime signs in as its own machine only at a warehouse that the file names in `connectionHosts`: what this identity may read is a right of
  *   the whole installation.
@@ -19,8 +19,9 @@ import { type LookUp, lookUp, type NotOutside, overHttpsProxy, plainHost, type R
 import type { Mirror } from '@nexgile/agent-runtime/connectors/web'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type ConnectionNeed, sayNeeds } from '@nexgile/agent-runtime/releases'
-import { SECRET_PLACES, type SecretPlace } from '@nexgile/agent-runtime/secrets'
-import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forgetConnectionLook, lockReleases, putConnection } from '@nexgile/agent-runtime/store'
+import { type AreaSchedules, whyNoCall } from '@nexgile/agent-runtime/schedules'
+import { isPlaceOfPage, nameIn, SECRET_PLACES, type SecretPlace } from '@nexgile/agent-runtime/secrets'
+import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forgetConnectionLook, isConnectionCheckAtWork, isConnectionProofAtWork, lockReleases, type PersonInArea, putConnection } from '@nexgile/agent-runtime/store'
 import { mirrorSecret } from '@nexgile/agent-connectors/secrets'
 import { WELL_KNOWN_SERVERS, wellKnownAt, type WellKnownServer } from '@nexgile/agent-connectors/servers'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
@@ -28,7 +29,8 @@ import { checkSwitches, CONNECTION_NAME, type ConnectionSettings, connectionsSch
 import { type AreaSettings, type McpServersSettings, readValue, type Settings } from '../settings.ts'
 import { allowsMore, identityOf, isOfMachine, isOpenField, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
 import type { ActiveReleases } from './model-users.ts'
-import type { ModelRules } from './not-allowed.ts'
+import type { ModelRules, PlaceRules } from './not-allowed.ts'
+import type { AroundSecrets } from './secrets.ts'
 
 /** Of one area, those of the file included. */
 const MOST_CONNECTIONS = 300
@@ -60,9 +62,11 @@ export interface ServerRules {
   /** Also where its name leads now. `servers`: it stands for the machines that are listed in the DNS under this other name. */
   look(areaId: string, address: string, kind?: string, servers?: string): Promise<string | null>
 }
-/** An index of the company that is a database. In the words of the rules it is one. */
+/** A knowledge base has one of each of these. */
+const BY_BASE: readonly string[] = ['index', 'graph']
+/** An index of the company that is a database, or a graph. In the words of the rules it is one. */
 const DATABASE = 'database'
-const inWords = (kind: string, { encryptedBy }: Pick<NamedAddress, 'encryptedBy'>): string => (kind === 'index' && encryptedBy ? DATABASE : kind)
+const inWords = (kind: string, { encryptedBy }: Pick<NamedAddress, 'encryptedBy'>): string => ((kind === 'index' || kind === 'graph') && encryptedBy ? DATABASE : kind)
 
 /** Every address of the machines that are listed under this name. One that leads nowhere makes all of it unknown. */
 export type AskServers = (name: string) => Promise<string[]>
@@ -119,11 +123,17 @@ export function leadsElsewhere(from: ConnectionSettings, to: ConnectionSettings,
   const [before, after] = [from, to].map(({ settings }) => accountOf(settings, part))
   return before === undefined || before !== after
 }
-/** As a page would write what the file says, with each secret kept by the Runtime. */
-export const asOfPage = ({ events: _, moreSecrets = [], secret, ...connection }: ConnectionSettings): ConnectionSettings =>
-  ({ ...connection, secret: secret && 'stored', ...(moreSecrets.length > 0 && { moreSecrets: moreSecrets.map((one) => ({ ...one, place: 'stored' as const })) }) })
+/** As a page would write what the file says, with each secret kept by the Runtime. One of the area's own with a name stays what it is. */
+export function asOfPage({ events, moreSecrets = [], secret, ...connection }: ConnectionSettings): ConnectionSettings {
+  const own = (place: SecretPlace): SecretPlace => (nameIn(place) === null ? 'stored' : place)
+  const ofEvents = events && own(events.places[0]!)
+  return {
+    ...connection, secret: secret && own(secret), ...(moreSecrets.length > 0 && { moreSecrets: moreSecrets.map((one) => ({ ...one, place: own(one.place) })) }),
+    ...(ofEvents && ofEvents !== 'stored' && { events: { places: [ofEvents] } }),
+  }
+}
 /** For a page, whose value names no variable of the machine, no file and no key service: it could take a secret that is not for this area. */
-const ONLY_STORED = 'is "stored": an administrator gives it on the page of the connection. Only the settings file can name another place'
+const ONLY_STORED = 'is "stored": an administrator gives it on the page of the connection. Or it is a secret of the area, { named: NAME }. Only the settings file can name another place'
 /** What the settings file is told to write, a page turns on with a button. */
 const withButton = (message: string): string => message.replace(/ Write "features: \[([a-z0-9_, ]+)\]" beside "connections" to switch (?:it|them) on$/, (_, names: string) => ` ${howToTurnOn(names.split(', '))}`)
 const forPage = (message: string): string => (!message.endsWith(SECRET_PLACES) ? withButton(message) : message.startsWith('is missing') ? `is missing. It ${ONLY_STORED}` : ONLY_STORED)
@@ -137,13 +147,17 @@ export type NeedsOf = (areaId: string) => Promise<(tx: AreaTx, connection: strin
 export type BringSecrets = NonNullable<KeyedKind<ConnectionSettings>['bring']>
 
 /** What the program knows only later. Without `needsOf` and `bring`, nothing asks who needs a connection, and nobody copies a secret. */
-export interface AroundConnections {
+export interface AroundConnections extends AroundSecrets {
   needsOf?: NeedsOf
   bring?: BringSecrets
   /** The releases whose agents work with the models of the area. Without it, nobody asks who needs a model that calls tools. */
   activeReleases?: ActiveReleases
   /** What the rules of the organisation say to a model. Without it, nobody asks them when somebody chooses one. */
   modelRules?: ModelRules
+  /** The same to a connection that somebody adds, or that leads somewhere else from now on. */
+  placeRules?: PlaceRules
+  /** Whom roles and addresses reach in the area. Without it, nobody asks whether they are there. */
+  peopleFor?(areaId: string, who: { roles: readonly string[]; people: readonly string[] }): Promise<PersonInArea[]>
 }
 
 export function connectionsKind({ areas, development, folder }: Pick<Settings, 'areas' | 'development' | 'folder'>, clock: Pick<Clock, 'now'>, rules: ServerRules = serverRules({ areas, development }), { needsOf, bring }: AroundConnections = {}): KeyedKind<ConnectionSettings> {
@@ -177,8 +191,9 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
       const { kind, settings } = connection
       const needed = kindOfPages(kind).switch
       if (!features.includes(needed)) return wrong(['kind'], `needs the part "${needed}", which is off in this area. ${howToTurnOn([needed])}`)
-      const elsewhere = connection.secret !== null && connection.secret !== 'stored' ? ['secret'] : (connection.moreSecrets ?? []).filter(({ place }) => place !== 'stored').map(({ field }) => (kind === 'app' ? ['events', 'secret'] : ['secrets', field]))[0]
+      const elsewhere = connection.secret !== null && !isPlaceOfPage(connection.secret) ? ['secret'] : (connection.moreSecrets ?? []).filter(({ place }) => !isPlaceOfPage(place)).map(({ field }) => (kind === 'app' ? ['events', 'secret'] : ['secrets', field]))[0]
       if (elsewhere) return wrong(elsewhere, ONLY_STORED)
+      if (connection.events?.places[1]) return wrong(['events', 'oldSecret'], 'stands in the settings file alone. On a page, whoever gives a new secret says how long the one before goes on')
       if (connection.test !== undefined && connection.test !== true) return wrong(['test'], 'is true. Only the settings file can name systems that are made for each test')
       if (isAsBot(connection) && settings.made_up !== undefined) return wrong(['settings', 'made_up'], 'is no place for the key of a bot with which people talk: it goes to the system itself and nowhere else. Sign in with a key that is there for tests')
       if (isOfMachine(settings)) return wrong(['settings', 'sign_in', 'aws', 'access'], 'is "keys" on a page: only the settings file says that the Runtime signs in as its own machine')
@@ -202,8 +217,10 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
       // each secret of the area has one name, and those of a worker have one of their own
       const isTaken = own !== undefined && others.some(({ moreSecrets = [] }) => moreSecrets.some(({ name }) => name === key))
       const taken = new Set(others.flatMap((one) => [one.name, ...secretNames(one)]))
+      const base = own && BY_BASE.includes(own.kind) ? others.find(({ kind, settings }) => kind === own.kind && settings.base === own.settings.base) : undefined
       const twice = (own?.moreSecrets ?? []).filter(({ name }) => taken.has(name))
       return [
+        ...(base ? [{ path: ['settings', 'base'], message: `is the knowledge base "${String(base.settings.base)}", which has its ${base.kind} at the connection "${base.name}" already` }] : []),
         ...(isTaken ? [{ path: [], message: `cannot be called "${key}": a secret of a worker has this name already` }] : []),
         ...twice.map(({ name, field }) => ({ path: ['secrets', field], message: `makes the name "${name}", which another connection or secret of this area has already` })),
         ...(Object.keys(would).length > MOST_CONNECTIONS ? [{ path: [], message: `would be connection ${MOST_CONNECTIONS + 1} of this area, and it can have ${MOST_CONNECTIONS}` }] : []),
@@ -215,10 +232,18 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
         return {
           hold: lockReleases,
           async problems(tx: AreaTx, { key: name, before, after }: { key: string; before: ConnectionSettings | undefined; after: ConnectionSettings | undefined }) {
+            // what the check has made over there would stay, and nobody would know where
+            if (!after && ((await isConnectionCheckAtWork(tx, name, clock.now())) || (await isConnectionProofAtWork(tx, name, clock.now())))) return [{ path: [], message: `The connection "${name}" is being checked at the moment. Stop the check on its page first: then it takes away what it has made.` }]
             // what a release needs stays as it is, whatever else of the connection changes
             if (after && before?.kind === after.kind) return []
             const said = sayNeeds(name, await needsIn(tx, name), after?.kind ?? null)
             return said === null ? [] : [{ path: [], message: said }]
+          },
+          async doubts(_tx: AreaTx, { key: name, before, after }: { key: string; before: ConnectionSettings | undefined; after: ConnectionSettings | undefined }, now: (of: string) => unknown) {
+            if (whyNoCall(before) !== null || whyNoCall(after) === null || !areaOf(id).features.includes('schedules')) return []
+            const calls = Object.values(now('schedules') as AreaSchedules).filter(({ call }) => call?.connection === name).map(({ title }) => `"${title}"`)
+            const named = calls.length > 5 ? `${calls.slice(0, 5).join(', ')} and ${calls.length - 5} more` : calls.join(', ')
+            return calls.length === 0 ? [] : [{ code: 'schedules_call', message: `${calls.length === 1 ? `The schedule ${named} calls` : `These schedules call`} an address over it${calls.length === 1 ? ' and stops' : `, and stop: ${named}`}.` }]
           },
         }
       },

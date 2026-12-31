@@ -23,6 +23,10 @@ write_files:
   kinds: [docx, csv, picture]
   templates:
     - { template: everything.docx, name: "Order ${input.orderId} in ${run.caseId}", with: { orderId: "${input.orderId}", lines: [a, b] }, as: pdf }
+    - { template: everything.html, name: "Page ${input.orderId}", with: { orderId: "${input.orderId}", photo: "${input.photo}" }, html: { scripts: true, pictures_from: [pictures.example.test] } }
+  data:
+    - { id: lines, name: "Lines ${input.orderId}", description: For the next program., shape: { type: array, items: { type: object, properties: { line: { type: string } }, required: [line] } }, as: jsonl }
+    - { id: order, name: "Order ${input.orderId}", shape: { type: object, properties: { orderId: { type: string }, price: { type: string, format: decimal, currency: EUR } }, required: [orderId, price] }, with: { orderId: "${input.orderId}" }, amounts: number, layout: compact }
   language: de
 input:
   type: object
@@ -30,7 +34,7 @@ input:
   description: One order.
   properties:
     orderId: { type: string, title: Number, description: The number of the order., minLength: 1, maxLength: 20 }
-    photo: { type: string, title: Photo, description: Of the order., nullable: true, format: file, types: [application/pdf, image/*], max_bytes: 5000000 }
+    photo: { type: string, title: Photo, description: Of the order., nullable: true, format: file, types: [application/pdf, image/*], max_bytes: 5000000, reading: itself }
   required: [orderId]
 output:
   type: object

@@ -11,6 +11,7 @@ several people share a workspace, and what stays in the desktop app.
 - [Closing the tab](#closing-the-tab)
 - [Coming back and waking](#coming-back-and-waking)
 - [When the connection drops](#when-the-connection-drops)
+- [A hint when a task is too thin](#a-hint-when-a-task-is-too-thin)
 - [Several tabs and several people](#several-tabs-and-several-people)
 - [Viewers](#viewers)
 - [Links to a screen](#links-to-a-screen)
@@ -104,6 +105,30 @@ the app closed, then shows its report.
 
 If the organisation has turned waking off for a while (an operator's switch), the page says so instead of waking it.
 
+## Threads on machines of their own
+
+While `cloud.thread_machines` is on for the organisation, a thread can work on a machine of its own. Five threads that build and test at the
+same time then have five machines, and none makes another one slow.
+
+- **Where the threads of a workstream work** is said under **Workstream settings, Threads, Threads work on**: this workspace's machine, or a machine
+  of their own in one of the sizes that the plan has. It holds for threads that start from then on.
+- **For one thread** the same choice, **Works on**, stands on the coordinator's card before you start it, and in the thread's pane until it starts.
+- **What it begins with** is a copy of the workspace as it is at that moment: the repositories, installed packages, caches and databases. It has its own processors, memory,
+  ports and Docker. It gets the workstream's memory, instructions, skills, sources and variables, and no other chat.
+- **You work with it as with every thread.** Steps, questions, Review changes, Run app, Browser, the terminal, Rewind, Update from base, Fix CI and Resolve are in the same
+  places. Its app has its own port there, so two threads can both use port 3000: **Open** shows it in the thread's own browser.
+- **Your plan says how many machines work at once**, all workspaces of the organisation together. One more thread waits for its machine, and its card says its place in the line. You can press **Use
+  this workspace's machine** instead.
+- **The workspace may sleep** while its threads work. When it wakes up, it shows what happened.
+- **When the thread is finished** and nobody uses it, its machine sleeps, and is deleted some hours later. Nothing is lost with it: the branch, what was not committed, the chat and the
+  files are in the workspace. **Keep it** keeps the machine for 30 days. Looking at the thread never wakes the machine; a message, its app and its terminal do.
+- **What it wants to remember** is shown in its pane: **Remember** puts it into the memory of the workstream, **Dismiss** drops it.
+- **What it costs** is shown beside the machine. The time of each machine counts for the workspace ([usage](usage-and-quotas.md#the-machines-of-threads)).
+
+Viewers see all of this and change nothing. A thread without a repository, and one that goes on from a chat, always work on the workspace's machine.
+
+How it works inside: [How a thread works there](workspaces-and-runners.md#how-a-thread-works-there).
+
 ## When the connection drops
 
 The page reconnects by itself and says what is going on:
@@ -144,10 +169,12 @@ and the like); a file of your own goes into the working folder, or into `/tmp` u
   allows the download hosts, a button for each language under Settings > Network access; a workspace gets them when it
   next starts. Two threads may build with Gradle at the same time: the second build gets a folder of its own beside
   `~/.gradle`, which begins with the same downloaded libraries.
-- **A database for tests**: a workspace has no Docker, so Testcontainers and Docker Compose do not start in it, and tests that
-  need them are skipped or fail. A database that starts as a normal program works, such as the library
-  `io.zonky.test:embedded-postgres` for PostgreSQL in Java and Kotlin. Tests on another database than your own (H2 for
-  MySQL) do not show that a migration works on yours: the agent reads its statements and says that they did not run there.
+- **A database for tests**: where your organisation has [Docker in workspaces](docker-in-a-workspace.md), Testcontainers and Docker Compose
+  start as on your own computer. Without it they do not, and tests that need them are skipped or fail. A database that starts as a normal
+  program works then, such as the library `io.zonky.test:embedded-postgres` for PostgreSQL in Java and Kotlin. Tests on another database than
+  your own (H2 for MySQL) do not show that a migration works on yours: the agent reads its statements and says that they did not run there.
+- **A Debian package** that a build needs (`libvips-dev`, `postgresql-client`): `apt-get install` works where your organisation has
+  [system packages](docker-in-a-workspace.md#system-packages).
 - **A server** you or the agent start is reached in the Browser panel ([browser and terminal](browser-and-terminal.md)).
 
 ### What the agent's commands can reach
@@ -163,6 +190,9 @@ workspace's owner sees that list in the workspace app under **Settings > App > S
   an organisation admin can allow it under Settings > Network access, and the workspace gets it when it next starts.
   When no host of your list is allowed, the form says that commands reach no host at all.
 - **Use the workspace's list** drops your own list, and commands reach everything the workspace allows again.
+- **Systems in your company's own network**, such as a server for packages, an API or a database, are reached by their name once
+  an Owner or Admin opened them for the workspace ([Let workspaces use systems in your own network](inner-systems.md)). A command that calls
+  one that is closed says whom to ask. This is behind a switch, and off for most organisations.
 
 ## When the disk is full
 
@@ -183,6 +213,27 @@ threads. The agent knows how much memory the workspace has, and tries again with
 
 What commands write to `/tmp` is in the memory too. Each chat has its own `/tmp`. It goes when the chat's agent gives its
 memory back, and that of its dev servers and builds five minutes after the last of them has ended.
+
+## A hint when a task is too thin
+
+"fix login" can mean five things, and the agent then works on the wrong one. When a **first** message leaves out something
+important, a line under the message box asks for it when you stop typing, with an example: which code it is about, what
+goes wrong, what it should do, where, or how to check it. It is one question at a time, it goes with the next key, and the
+same text is never asked about twice. You need not answer: **Send** works as always.
+
+- **Insert** puts a small form below your text, with a line for each thing that is missing, and the cursor in the first
+  one. A line that you leave empty is not sent.
+- **Choose a repository** (in a chat without a folder: **Choose a folder**) opens that choice.
+- **Do not show again** ends the hints everywhere in this browser. **Settings > Input > Hints for a first message** brings
+  them back.
+
+The line is there in the box of the first page, in Cowork, and for the first message of a chat and of a workstream. Fixed
+rules in the page decide it, for English and German: no model is asked and nothing that you type is sent for it. A question, a single
+word, a command (`/`, `@`, `#`), a long text, a message with a file and other languages get no hint. A chat with an agent of your
+own gets none either.
+
+It is there when `cloud.prompt_hints` is on for the organisation ([switches](../runbooks/kill-switches.md)). In the desktop
+app it is off until you turn it on in the same place in the settings.
 
 ## Mentioning a file, a skill or a source
 

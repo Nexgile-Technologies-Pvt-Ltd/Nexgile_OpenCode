@@ -2,6 +2,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { byHand } from './support/by-hand.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
@@ -51,8 +52,7 @@ const byIdentity = (address: string) => ({ kind: 'azure-openai', address, access
 const byKey = (address: string) => ({ kind: 'azure-openai', address, key: 'stored' })
 /** Fills in the dialog that adds a provider in Azure, and leaves its reason to the test. */
 async function fill(page: Page, name: string, address: string, model = ''): Promise<Locator> {
-  await main(page).getByRole('button', { name: '+ Add a provider' }).click()
-  const box = dialog(page)
+  const box = await byHand(page)
   await box.getByLabel('Name', { exact: true }).fill(name)
   await box.getByLabel('Address', { exact: true }).fill(address)
   await box.getByLabel('Model to test it with').fill(model)
@@ -69,7 +69,9 @@ test('an administrator adds a resource in Azure without a key, with the keyboard
   const { address } = await bench.tell('cloud')
   const name = unique('azure-eu')
   const { page, one } = await open(bench, context, 'furnace')
-  const add = main(page).getByRole('button', { name: '+ Add a provider' })
+  await settled(page)
+  await main(page).getByRole('link', { name: '+ Add a provider' }).press('Enter')
+  const add = main(page).getByRole('button', { name: 'Fill it in by hand' })
   await settled(page)
   await add.press('Enter')
   const box = dialog(page)
@@ -109,7 +111,7 @@ test('an administrator adds a resource in Azure without a key, with the keyboard
   // it stands first and is tested at once. The second sentence can take the place of the first within a second
   await expect(card(page, name)).toContainText('The identity “agents-finance” may use 1 deployment. No key is stored.')
   await expect.poll(async () => (await heardOn(page)).map(({ text }) => text)).toEqual(expect.arrayContaining(['Saved. It holds within five seconds.', 'The test is over: 1 of 1 is good.']))
-  await expect(add).toBeFocused()
+  await expect(page.getByRole('heading', { level: 1, name: 'Models' })).toBeFocused()
   await expect(main(page).getByRole('region', { name: 'Providers' }).getByRole('heading', { level: 2 }).first()).toHaveText(name)
   await expect(card(page, name)).toContainText('Keys are forbidden <b>here</b>')
   await expect(card(page, name).getByRole('radio', { name: 'Managed identity' })).toBeChecked()
@@ -419,7 +421,7 @@ test('where two have to agree a new one waits, and where the settings file has l
   await bench.signInAs(context, 'Adam Admin', { bloomery: ['administrator'] })
   await page.goto(`${bench.address}/areas/bloomery/models`)
   await expect(card(page, 'azure')).toContainText('Set in the settings file.')
-  await expect(main(page).getByRole('button', { name: '+ Add a provider' })).toHaveCount(0)
+  await expect(main(page).getByRole('link', { name: '+ Add a provider' })).toHaveCount(0)
   await expect(card(page, 'azure').getByRole('radio')).toHaveCount(0)
   await expect(card(page, 'azure').getByRole('button', { name: 'Test: azure' })).toBeVisible()
 })
@@ -446,7 +448,7 @@ test('who may see the providers and who may change them, asked of the page and o
       await expect(card(page, name)).toContainText('Azure, 127.0.0.1')
       await expect(card(page, name).getByRole('button')).toHaveCount(0)
       await expect(card(page, name).getByRole('radio')).toHaveCount(0)
-      await expect(main(page).getByRole('button', { name: '+ Add a provider' })).toHaveCount(0)
+      await expect(main(page).getByRole('link', { name: '+ Add a provider' })).toHaveCount(0)
     }
     await others.close()
   }
@@ -482,7 +484,7 @@ test('a thousand providers: the page is there within a second, and one is found 
   expect(p95).toBeLessThan(1000)
   const providers = main(page).getByRole('region', { name: 'Providers' })
   await expect(providers.getByRole('region')).toHaveCount(20)
-  await providers.getByRole('button', { name: /^Show 9\d\d more providers$/ }).click()
+  await providers.getByRole('button', { name: /^Show (?:9\d\d|1,0\d\d) more providers$/ }).click()
   await expect(providers.getByRole('region')).toHaveCount(40)
   await main(page).getByRole('searchbox').fill('provider-0777')
   await page.keyboard.press('Enter')
@@ -507,6 +509,7 @@ test('light and dark, in both languages, on every width: nothing is wider than t
   await card(page, name).getByRole('radio', { name: 'Dienstprinzipal' }).check()
   await looksRight(page)
   await card(page, name).getByRole('button', { name: 'Die Änderung verwerfen' }).click()
-  await main(page).getByRole('button', { name: '+ Anbieter hinzufügen' }).click()
+  await main(page).getByRole('link', { name: '+ Anbieter hinzufügen' }).click()
+  await main(page).getByRole('button', { name: 'Von Hand ausfüllen' }).click()
   await looksRight(page)
 })

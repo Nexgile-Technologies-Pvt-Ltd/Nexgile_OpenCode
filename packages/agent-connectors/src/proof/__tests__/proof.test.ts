@@ -1,7 +1,7 @@
 /** What a check says about an answer, without a word of what stands in it (RDY-3). */
 import { describe, expect, test } from 'bun:test'
 import { about } from '../round.ts'
-import { apart, type Checked, copyOf, countsOf, DIFFERENCES, isKnown, joined, lacks, missing, readBack, Recorder, sayDifference, sayRecord, shapeOf, together, unlike, written } from '../index.ts'
+import { apart, type Checked, copyOf, countsOf, DIFFERENCES, isKnown, joined, lacks, missing, readBack, Recorder, sayDifference, sayRecord, shapeOf, together, unlike, unlikeCopy, written } from '../index.ts'
 
 const TASK = { id: 7, title: 'Call Kim', done: false, due: null, tags: ['a'], owner: { name: 'Mia', mail: 'mia@acme.test' }, notes: [] }
 
@@ -16,6 +16,16 @@ describe('the form of an answer', () => {
     expect(written(both)).toEqual({ id: 'number', title: 'text', done: 'yes_no', due: 'empty|text', tags: ['text'], owner: { '|': 'empty', '{}': { name: 'text', mail: 'text' } }, notes: [{ text: 'text' }], 'more?': 'number' })
     // what lies in the file is the same again
     expect(readBack(written(both))).toEqual(both)
+  })
+  test('is one for all fields that the system has given a number for a name', () => {
+    const document = (...ids: string[]) => ({ headers: Object.fromEntries(ids.map((id) => [id, { headerId: id, content: [] }])), named: { price: { name: 'price' }, 'nexgile_call n1vxpji0 974cd45f-0c0d-5fed-944a-818d8c27dbb0': { name: 'x' } } })
+    const form = written(shapeOf(document('kix.0ffef3bad483', 'kix.b66aabfcfd')))
+    expect(form).toEqual({ headers: { '*?': { headerId: 'text', content: [] } }, named: { price: { name: 'text' }, '*?': { name: 'text' } } })
+    expect(readBack(form)).toEqual(shapeOf(document('kix.1')))
+    // others there, or none
+    expect(apart(readBack(form), document('kix.abcdef'))).toEqual([])
+    expect(apart(readBack(form), { ...document(), named: { price: { name: 'x' } } })).toEqual([])
+    expect(apart(readBack(form), { ...document(), headers: { 'kix.1': { headerId: 7, content: [] } } })).toMatchObject([{ what: 'kind', at: 'headers.*.headerId', ours: 'text', theirs: 'number' }])
   })
   test('goes no deeper than twelve levels', () => {
     let deep: unknown = 'x'
@@ -63,6 +73,14 @@ describe('the record of a copy', () => {
     const copy = copyOf(JSON.parse(sayRecord(recorder.record)))
     expect([copy.statusesOf('GET /tasks/{task}'), copy.endsOf('read-task'), copy.endsOf('other')]).toEqual([[200, 404], ['done', 'not_found'], []])
     expect([copy.shapeOf('DELETE /tasks/{task}', 204), copy.shapeOf('DELETE /tasks/{task}', 200), copy.shapeOf('GET /tasks/{task}', 200)]).toEqual([null, undefined, shapeOf(TASK)])
+  })
+  test('what is different in each page of a list is one difference', () => {
+    const recorder = new Recorder()
+    recorder.hears({ line: 'GET /tasks', status: 200, value: { tasks: [TASK] } })
+    const { owner: _, ...without } = TASK
+    const page = { line: 'GET /tasks', status: 200, value: { tasks: [without] } }
+    const copy = copyOf(recorder.record)
+    expect(unlikeCopy(copy, [page, page, { ...page, line: 'GET /others' }])).toEqual([{ what: 'missing', line: 'GET /tasks', at: 'tasks.*.owner', ours: 'object', theirs: '' }])
   })
   test('an answer that is empty now and then can be empty, whichever came first', () => {
     for (const values of [[undefined, { a: 1 }], [{ a: 1 }, undefined]]) {

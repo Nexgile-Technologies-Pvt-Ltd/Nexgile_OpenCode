@@ -6,21 +6,24 @@
  * the log stand only the order, the place, how long the text is and how much was found.
  */
 import { type AreaChecks, joinChecks } from '@nexgile/agent-runtime/company-checks'
-import type { ContentChecksOptions, OutsideCheck } from '@nexgile/agent-runtime/content-checks'
-import { rulesForText, tryText } from '@nexgile/agent-runtime/content-checks/alone'
+import { chosenLines, type ContentChecksOptions, type OutsideCheck, type TopicsInSearch, withoutChosen } from '@nexgile/agent-runtime/content-checks'
+import { type ContentPolicy, rulesForText, tryText } from '@nexgile/agent-runtime/content-checks/alone'
 import { checksOfRules } from '@nexgile/agent-runtime/organization-rules'
 import type { ModelClient } from '@nexgile/agent-runtime/contracts'
 import { OrderFailed, OrderLeft, type OrderRunner } from '@nexgile/agent-runtime/studio-link'
 import { sum } from '@nexgile/agent-runtime/models'
-import { readKnownRules, type TriedGap, type TriedText } from '@nexgile/agent-spec/content-rules'
+import { readKnownRules, type RuleMeasures as MeasuredNow, type TriedGap, type TriedText } from '@nexgile/agent-spec/content-rules'
+import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { PackageContentRulesSchema } from '@nexgile/agent-spec/schema'
 import { lockText, openText, type StudioLinkTriedText, TextToTry } from '@nexgile/agent-spec/studio-link'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import type { LabelsOfAgents } from './model-labels.ts'
+import type { RuleMeasures } from './rule-measures.ts'
 import type { Settings } from './settings.ts'
 import { sentencesOf } from './studio-sentences.ts'
+import { topicsThere } from './studio-topics.ts'
 
 export interface StudioTextOptions {
   settings: Pick<Settings, 'checks' | 'areas'>
@@ -28,6 +31,11 @@ export interface StudioTextOptions {
   meanings: ContentChecksOptions['meanings'] & {}
   /** The model that looks for subjects. */
   topics: OutsideCheck
+  /** Says to which topics of an agent a text belongs where the area has no model that judges. */
+  byMeaning: Pick<TopicsInSearch, 'has' | 'judge'>
+  /** The rules in words. It asks anew for each text: whoever changes a rule wants to see what that does. */
+  judged: OutsideCheck
+  measures: RuleMeasures
   /** The servers of the company, asked as these rules say. */
   outsideWith(checks: AreaChecks): readonly OutsideCheck[]
   /** For the sentences of the text, when somebody has said what the agent has read. */
@@ -36,33 +44,53 @@ export interface StudioTextOptions {
   log: Log
 }
 
-export function createStudioText({ settings, areaSettings, meanings, topics, outsideWith, models, labelsOf, log }: StudioTextOptions): OrderRunner<'text'> {
+/** The rules about topics and sense, those in words, and the kinds of values that are found by choice, hold only in an area with this part, and an area without it says so. */
+const withoutFit = (policy: ContentPolicy): { policy: ContentPolicy; gaps: TriedGap[] } => ({
+  policy: { ...withoutChosen(policy), onlyTopics: [], sense: null, judged: null },
+  gaps: [...chosenLines(policy), ...(policy.onlyTopics.length > 0 ? ['content.onlyTopics'] : []), ...(policy.sense ? ['content.sense'] : []), ...(policy.judged ? ['content.judged'] : [])].map((name): TriedGap => ({ gap: 'rule', name, why: 'no_part' })),
+})
+
+/** Beside how often the model is right: no text was looked at. */
+const NOT_TRIED = { verdict: 'pass', raises: false, reads: [], found: [], more: 0, tookMs: 0 } as const satisfies Partial<TriedText>
+
+export function createStudioText({ settings, areaSettings, meanings, topics, judged, measures, byMeaning, outsideWith, models, labelsOf, log }: StudioTextOptions): OrderRunner<'text'> {
   return async ({ order: { id, area, key, text: locked }, textKeys, stopped, closing, leaving }) => {
     const over = AbortSignal.any([stopped, closing, leaving])
     const mine = await textKeys()
     const read = TextToTry.safeParse(await openText({ mine, other: key, way: 'to-runtime', order: id }, locked))
     if (!read.success) throw new OrderFailed('not_understood', 'This Runtime cannot open the text: it was locked for another one, or by a newer Studio.')
-    const { text, place, organization: written, ofPackage: added, read: haveRead = '' } = read.data
+    const { text, place, organization: written, ofPackage: added, read: haveRead = '', before = [], measure } = read.data
     const ofPackage = PackageContentRulesSchema.nullable().safeParse(added)
     if (!ofPackage.success) throw new OrderFailed('not_understood', `This Runtime cannot read the rules of the project: ${ofPackage.error.issues[0]!.message}`)
 
     // a version of Studio that somebody tries stands in the place of the one that holds here, so that what it would allow is seen too
     const known = written && readKnownRules(written)
     const ofVersion = known && checksOfRules(known.rules, settings.checks)
-    const policy = rulesForText({ organization: known?.rules ?? null, ofPackage: ofPackage.data, area: known ? areaSettings.ownOf(area, 'content') : areaSettings.of(area, 'content') })
+    const joined = rulesForText({ organization: known?.rules ?? null, ofPackage: ofPackage.data, area: known ? areaSettings.ownOf(area, 'content') : areaSettings.of(area, 'content') })
+    const { policy, gaps: ofFit } = hasFeature(settings, area, 'organization_rules') ? { policy: joined, gaps: [] } : withoutFit(joined)
     const checks = ofVersion ? joinChecks(ofVersion.checks, areaSettings.ownOf(area, 'checks')) : areaSettings.of(area, 'checks')
     const gaps: TriedGap[] = [
       ...(known?.notKnown ?? []).map((name): TriedGap => ({ gap: 'rule', name, why: 'not_known' })),
+      ...ofFit,
       ...(ofVersion?.notHeld ?? []).map(({ what, why }): TriedGap => ({ gap: 'server', name: what.slice('checks.'.length), why })),
     ]
-    const outside = [topics, ...outsideWith(checks)]
-    /** Of the model that compares the sentences. It is in no run and in no budget, so the log says it. */
+    if (measure) {
+      const asked = policy.judged ?? { questions: [], own: [], model: null }
+      const measured = (measure.rule === null ? null : await measures.go(area, asked, measure.rule, { again: measure.again })) ?? (await measures.look(area, asked))
+      log.info('studio_rule_measured', { order: id, area, rule: measure.rule, rules: measured.rules.length })
+      return { locked: await lockText({ mine, other: key, way: 'to-studio', order: id }, { ...NOT_TRIED, gaps, measured } satisfies TriedText) } satisfies StudioLinkTriedText
+    }
+    const outside = [topics, judged, ...outsideWith(checks)]
+    /** Of the models that compare the sentences and that sort by topics. It is in no run and in no budget, so the log says it. */
     const costs: string[] = []
     const look = async () => {
-      const tried = await tryText({ text, place }, { policy, meanings, outside, gaps, areaId: area, signal: over })
+      const hasModel = (role: string) => Object.hasOwn(areaSettings.of(area, 'models'), role)
+      const [labels, onCost] = [() => labelsOf(area), (usd: string) => void costs.push(usd)]
+      const sorts = topicsThere({ areaId: area, policy, content: { meanings, outside }, hasJudge: hasModel(JUDGE_ROLE), byMeaning, labels, models, onCost })
+      const tried = await tryText({ text, place }, { policy, meanings, outside, gaps, before, topics: sorts, sumOf: sum, areaId: area, signal: over })
       if (haveRead.trim() === '') return tried
       const sentences = await sentencesOf({ text, read: haveRead }, {
-        areaId: area, policy, content: { meanings, outside }, hasPart: hasFeature(settings, area, 'answer_sources'), hasModel: (role) => Object.hasOwn(areaSettings.of(area, 'models'), role), labels: () => labelsOf(area), models, onCost: (usd) => costs.push(usd), signal: over,
+        areaId: area, policy, content: { meanings, outside }, hasPart: hasFeature(settings, area, 'answer_sources'), hasModel, labels, models, onCost, signal: over,
       })
       return { ...tried, sentences }
     }
@@ -70,7 +98,7 @@ export function createStudioText({ settings, areaSettings, meanings, topics, out
       if (over.aborted) throw new OrderLeft('Nobody waits for it any more, or this program ends.')
       throw error
     })
-    log.info('studio_text_tried', { order: id, area, place, chars: text.length, found: tried.found.length + tried.more, gaps: tried.gaps.length, ms: tried.tookMs, ...(tried.sentences && { sentences: tried.sentences.claims, held: tried.sentences.held, without: tried.sentences.without, costUsd: sum(costs) }) })
+    log.info('studio_text_tried', { order: id, area, place, chars: text.length, found: tried.found.length + tried.more, gaps: tried.gaps.length, ms: tried.tookMs, ...(tried.judged && { asked: tried.judged.asked, calls: tried.judged.calls, judgedUsd: tried.judged.costUsd }), ...(tried.fit && { agent: tried.fit.agent, by: tried.fit.topics?.by, costUsd: sum(costs) }), ...(tried.sentences && { sentences: tried.sentences.claims, held: tried.sentences.held, without: tried.sentences.without, costUsd: sum(costs) }) })
     return { locked: await lockText({ mine, other: key, way: 'to-studio', order: id }, tried) } satisfies StudioLinkTriedText
   }
 }

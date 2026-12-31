@@ -13,7 +13,7 @@ export async function said(
   actor: SpecsChangeActor,
   sample: Pick<SampleRow, 'id' | 'projectId' | 'number'>,
   change: RuleSampleChange,
-  more: { rules?: number; people?: number; place?: number; answer?: RuleGrade } = {},
+  more: { rules?: number; people?: number; place?: number; answer?: RuleGrade; file?: number } = {},
 ): Promise<void> {
   await recordSpecsEvent(tx, ctx, {
     projectId: sample.projectId,

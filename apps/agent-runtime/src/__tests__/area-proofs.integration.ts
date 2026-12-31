@@ -50,7 +50,7 @@ test('another settings file stands in the record of each area once, with the num
 }, 60_000)
 
 test('an area whose part "organization_rules" a page has turned on notes the settings file at the next start', async () => {
-  const other = await createInstallation(withFeatures('settings'))
+  const other = await createInstallation(withFeatures('settings'), undefined, { off: ['organization_rules'] })
   try {
     const digest = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('hex')
     const start = async (name: string) => await other.start({ parts: () => [] }, { ...other.settings(), fileDigest: digest(name) })

@@ -13,12 +13,20 @@ const ROOT = join(import.meta.dir, '../..')
 const RUNTIME = 'packages/agent-runtime/src'
 
 /** Which methods lead to a business system, by the interface that declares them, and the files that may call them. */
-const WAYS: Record<string, { methods: string[]; by: string[] }> = {
-  ToolConnector: { methods: ['read', 'write', 'document'], by: [`${RUNTIME}/gateway/systems.ts`] },
-  Systems: { methods: ['read', 'write', 'look', 'document'], by: [`${RUNTIME}/gateway/gateway.ts`, `${RUNTIME}/gateway/systems.ts`] },
+const WAYS: Record<string, Array<{ methods: string[]; by: string[] }>> = {
+  ToolConnector: [{ methods: ['read', 'write', 'document'], by: [`${RUNTIME}/gateway/systems.ts`] }],
+  Systems: [
+    { methods: ['read', 'write', 'look', 'document'], by: [`${RUNTIME}/gateway/gateway.ts`, `${RUNTIME}/gateway/systems.ts`] },
+    // No run stands behind the check of a ready connection (RDY-3), so of-check.ts asks before each call what the gateway asks for a run
+    // and of-proof.ts before each question to a database, an index, a model or a service that looks at texts (RDY-4)
+    { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`, `${RUNTIME}/gateway/of-proof.ts`] },
+  ],
+  Gateway: [{ methods: ['forCheck'], by: [`${RUNTIME}/connection-checks/checker.ts`] }, { methods: ['forProof'], by: [`${RUNTIME}/connection-proofs/prover.ts`] }],
   // What the gateway hands to the ledger, to repeat a call or to look
-  AttemptTools: { methods: ['call', 'look'], by: [`${RUNTIME}/ledger/resolve.ts`, `${RUNTIME}/gateway/gateway.ts`] },
-  ConnectorSource: { methods: ['of'], by: [`${RUNTIME}/gateway/systems.ts`] },
+  AttemptTools: [{ methods: ['call', 'look'], by: [`${RUNTIME}/ledger/resolve.ts`, `${RUNTIME}/gateway/gateway.ts`] }],
+  ConnectorSource: [{ methods: ['of'], by: [`${RUNTIME}/gateway/systems.ts`, `${RUNTIME}/gateway/of-proof.ts`] }, { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`] }],
+  // A statement that changes a database: the check of a database makes and takes away a schema of its own (RDY-4), with a login that no agent has
+  Session: [{ methods: ['change'], by: [`${RUNTIME}/connectors/sql/proof/place.ts`] }],
 }
 
 /** The interface or class that declares a method, with everything that a class says it implements. */
@@ -44,7 +52,7 @@ function callsOf(files: string[], options: ts.CompilerOptions, host?: ts.Compile
         for (const declaration of symbols.flatMap((symbol) => symbol.declarations ?? []))
           for (const owner of ownersOf(declaration)) {
             const method = declaration && 'name' in declaration ? (declaration as ts.MethodDeclaration).name.getText() : ''
-            if (Object.hasOwn(WAYS, owner) && WAYS[owner]!.methods.includes(method)) found.push(`${path}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${owner}.${method}`)
+            if (Object.hasOwn(WAYS, owner) && WAYS[owner]!.some(({ methods }) => methods.includes(method))) found.push(`${path}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${owner}.${method}`)
           }
       }
       ts.forEachChild(node, visit)
@@ -70,6 +78,8 @@ const OTHERS: Record<string, string> = {
   'apps/agent-runtime/src/try-read.ts ToolConnector.read': 'a command with which somebody tries a connection with their own password, without a Runtime and before an agent has it',
   'apps/agent-runtime/src/package-tests/room.ts ToolConnector.read': 'the tests of a package look at how a system for tests ended (EVL-1): in the name of the test and not of its run, whose rights and observations would hide what is true',
   'apps/agent-runtime/src/package-tests/stored-files.ts ToolConnector.read': 'a connector itself, which only the gateway calls (FIL-5): in the tests of a package its files stand in place of those of the server, and a search for documents goes on to the connector of the made-up ones',
+  'apps/agent-runtime/src/package-tests/repositories.ts ToolConnector.read': 'a connector itself, which only the gateway calls (TOL-5): in the tests of a package it adds what the test lets go wrong, and goes on to the connector that it stands around',
+  'apps/agent-runtime/src/package-tests/repositories.ts ToolConnector.write': 'the same one',
   'packages/agent-runtime/src/ontology-checks/calls.ts Systems.read': 'the command check-map: does the system answer as a draft of the business map says? With the password of the person who starts it, before anybody has approved the draft',
   'packages/agent-runtime/src/ontology-checks/calls.ts Systems.look': 'the same command: the check of an action is a read. It never calls the action',
 }
@@ -77,7 +87,8 @@ const OTHERS: Record<string, string> = {
 const allowed = (call: string): boolean => {
   const [place, way] = call.split(' ') as [string, string]
   if (Object.hasOwn(OTHERS, `${place.slice(0, place.lastIndexOf(':'))} ${way}`)) return true
-  return WAYS[way.split('.')[0]!]!.by.includes(place.slice(0, place.lastIndexOf(':')))
+  const [owner, method] = way.split('.') as [string, string]
+  return WAYS[owner]!.some(({ methods, by }) => methods.includes(method) && by.includes(place.slice(0, place.lastIndexOf(':'))))
 }
 
 describe('no way around the gateway', () => {
@@ -87,9 +98,15 @@ describe('no way around the gateway', () => {
     const calls = callsOf(files, config.options)
     expect(calls.filter((call) => !allowed(call))).toEqual([])
     // and it found the calls that are there
-    for (const way of ['ToolConnector.read', 'ToolConnector.write', 'ToolConnector.document', 'Systems.write', 'Systems.document', 'AttemptTools.call', 'ConnectorSource.of']) expect(calls.some((call) => call.endsWith(` ${way}`))).toBe(true)
+    for (const way of ['ToolConnector.read', 'ToolConnector.write', 'ToolConnector.document', 'Systems.write', 'Systems.document', 'Systems.ofCheck', 'Gateway.forCheck', 'Gateway.forProof', 'AttemptTools.call', 'ConnectorSource.of', 'ConnectorSource.ofCheck', 'Session.change']) expect(calls.some((call) => call.endsWith(` ${way}`))).toBe(true)
     // TypeScript reads the whole Runtime for it: half a minute on a quiet machine, twice that beside other work
   }, 180_000)
+
+  test('only the check of a database reads with a login that may write', () => {
+    const files = ['packages/agent-runtime/src', 'apps/agent-runtime/src'].flatMap((folder) => [...new Bun.Glob('**/*.ts').scanSync({ cwd: join(ROOT, folder), absolute: true })].map((path) => posixPath(relative(ROOT, path))))
+    const saying = files.filter((path) => !isTest(path) && /isForCheck: true/.test(readFileSync(join(ROOT, path), 'utf8')))
+    expect(saying).toEqual([`${RUNTIME}/connectors/sql/proof/connected.ts`])
+  })
 
   test('it finds a call by a name, by a variable, by taking the method out, and on a class that is a connector', () => {
     const file = join(ROOT, RUNTIME, 'agent-step/made-up.ts')
@@ -112,6 +129,6 @@ describe('no way around the gateway', () => {
   }, 60_000)
 
   test('the only place that names a connector by itself is the one that may', () => {
-    expect(readFileSync(join(ROOT, WAYS.ToolConnector!.by[0]!), 'utf8')).toContain('connector[way]')
+    expect(readFileSync(join(ROOT, WAYS.ToolConnector![0]!.by[0]!), 'utf8')).toContain('connector[way]')
   })
 })

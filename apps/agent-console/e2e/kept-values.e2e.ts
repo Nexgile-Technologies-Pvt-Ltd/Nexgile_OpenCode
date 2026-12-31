@@ -182,6 +182,7 @@ test('somebody who was slower hears it and keeps what they wrote, and a hidden n
 })
 
 test('an auditor looks and has no buttons, a builder finds there only what is about themselves, and an area without the part has no second part', async ({ context, bench, browser }) => {
+  await bench.asWritten('finance')
   const who = `<img src=x onerror=alert(1)>${'W'.repeat(200)}`
   const { id } = await bench.tell('kept', { name: 'letters-of-customer', value: 3, key: who })
   const page = await open(bench, context, { path: `memory/values/${id}`, roles: ['auditor'] })

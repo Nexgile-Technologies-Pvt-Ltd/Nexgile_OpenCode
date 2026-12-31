@@ -24,6 +24,12 @@ describe('midTurnMessagesText', () => {
     expect(text).not.toContain('The user sent')
   })
 
+  it('tells beside each message where it came from, when it came from outside the app (DOR-1)', () => {
+    expect(midTurnMessagesText([{ message: 'Use the staging key', note: 'From Slack' }])).toEndWith('\n\n(From Slack)\nUse the staging key')
+    const text = midTurnMessagesText([{ message: 'first' }, { message: 'second', note: 'From Slack' }])
+    expect(text).toContain('Message 1:\nfirst\n\nMessage 2:\n(From Slack)\nsecond')
+  })
+
   it('is what Claude adds to the next tool call', async () => {
     const steers = new PendingSteers()
     steers.begin()

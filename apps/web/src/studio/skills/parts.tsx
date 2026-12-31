@@ -60,10 +60,10 @@ export function Mistakes({ of, more = 0 }: { of: readonly SkillMistake[]; more?:
 }
 
 /** Why something did not work: a sentence in the page, and a lost connection as everywhere else. */
-export function Refused({ error }: { error: unknown }) {
+export function Refused({ error, problemOf = skillProblem }: { error: unknown; /** Where the same reason has other words, such as in a project. */ problemOf?: typeof skillProblem }) {
   const { t } = useTranslation()
   if (error === null) return null
-  const problem = skillProblem(t, error)
+  const problem = problemOf(t, error)
   if (!problem.isRefusal) return problem.silent ? null : <RequestError problem={problem} />
   return (
     <Notice>

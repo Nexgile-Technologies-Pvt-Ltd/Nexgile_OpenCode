@@ -4,12 +4,13 @@
  */
 import { createInterface } from 'node:readline'
 import { inspect } from 'node:util'
-import { type Area, checkWebhook, FileRefused, NexgileError, NotReached, Refused, Run, RunFailed, Runtime, SentFile, Stopped, type Talk, Task, TookTooLong, WrongSignature } from '../src/index.ts'
+import { type Area, checkWebhook, FileRefused, Guard, NexgileError, NotReached, Refused, Run, RunFailed, Runtime, SentFile, Stopped, type Talk, Task, TookTooLong, WrongSignature } from '../src/index.ts'
 import type { RunEvent } from '../src/index.ts'
 import { overProxy } from '../src/node.ts'
 
 type Values = Record<string, any>
 const kept = new Map<string, unknown>()
+const heard = new Map<string, string[]>()
 const stops = new Map<number, AbortController>()
 const of = <T>(name: string): T => kept.get(name) as T
 
@@ -76,6 +77,7 @@ const DOES: Record<string, (w: Values, waiting: { signal: AbortSignal; limitMs?:
     const sent = Object.fromEntries(Object.entries(files as Values).map(([field, { name, ...what }]) => [field, new File([madeUp(what) as Uint8Array<ArrayBuffer>], name)]))
     return taskOf(as, await of<Area>(on).agent(agent).send(text ?? native(data), { files: sent, messageId, contextId, ...waiting }))
   },
+  begin: async ({ on, agent, as, data, text, webhook, contextId }, waiting) => taskOf(as, await of<Area>(on).agent(agent).begin(text ?? native(data), { webhook, contextId, ...waiting })),
   task: async ({ on, agent, as, id }) => taskOf(as, await of<Area>(on).agent(agent).task(id)),
   answer: async ({ of: task, as, data }, waiting) => taskOf(as, await of<Task>(task).answer(data, waiting)),
   approve: async ({ of: task, as }, waiting) => taskOf(as, await of<Task>(task).approve(waiting)),
@@ -87,7 +89,37 @@ const DOES: Record<string, (w: Values, waiting: { signal: AbortSignal; limitMs?:
   },
   talk: async ({ on, agent, as, contextId }) => void kept.set(as, of<Area>(on).agent(agent).talk(contextId)),
   say: async ({ of: talk, as, text }, waiting) => taskOf(as, await of<Talk>(talk).say(text, waiting)),
+  /** An answer in pieces: how many came, what they are together, and what counts at the end. */
+  async stream({ of: talk, as, text }, waiting) {
+    const [answer, pieces] = [of<Talk>(talk).stream(text, waiting), [] as string[]]
+    for await (const piece of answer) pieces.push(piece)
+    return { count: pieces.length, together: pieces.join(''), text: answer.text, task: taskOf(as, answer.task!) }
+  },
+  remember: ({ on, entry }, waiting) => of<Area>(on).memory.put(native(entry), waiting),
+  rememberAll: ({ on, entries }, waiting) => of<Area>(on).memory.putAll(native(entries), waiting),
+  async entries({ on, owner, filters, most }, waiting) {
+    const all: unknown[] = []
+    for await (const one of of<Area>(on).memory.entries({ owner, ...filters }, waiting)) if (all.push(one) >= most) break
+    return all
+  },
+  find: ({ on, search, owner, filters }, waiting) => of<Area>(on).memory.find(search, { owner, ...filters }, waiting),
+  entry: ({ on, id }, waiting) => of<Area>(on).memory.get(id, waiting),
+  change: ({ on, entry, to }, waiting) => of<Area>(on).memory.change(entry, native(to), waiting),
+  forget: ({ on, id }, waiting) => of<Area>(on).memory.delete(id, waiting),
   webhook: async ({ body, headers, secrets, now }) => await checkWebhook(new TextEncoder().encode(body), headers, secrets, { now: now * 1000 }),
+  /** Checks for a model of one's own. With `goesOn` the program goes on without them, and what it heard then is kept. */
+  async guard({ on, as, policies, goesOn, limitMs }) {
+    heard.set(as, [])
+    kept.set(as, of<Area>(on).guard(policies, { limitMs, ...(goesOn && { whenAway: (error: Error) => void heard.get(as)!.push(error.constructor.name) }) }))
+  },
+  async check({ of: guard, what, text, messages, name, values, answer, value, more = {} }, { signal }) {
+    const [asks, with_] = [of<Guard>(guard), { ...more, signal }]
+    if (what === 'prompt') return await asks.prompt(messages ?? text, with_)
+    if (what === 'toolCall') return await asks.toolCall(name, native(values), with_)
+    if (what === 'toolAnswer') return await asks.toolAnswer(name, answer, with_)
+    return what === 'reply' ? await asks.reply(text, with_) : await asks.restore(value, with_)
+  },
+  heard: async ({ of: guard }) => heard.get(guard),
   /** Everything that somebody could write into a log. */
   show: async ({ of: names }) => (names as string[]).map((name) => [String(of(name)), inspect(of(name), { depth: 9, showHidden: true }), JSON.stringify(of(name))].join('\n')).join('\n'),
   stop: async ({ number }) => void stops.get(number)?.abort(),

@@ -1,6 +1,6 @@
 /** One message on the page of a conversation: what the person said, or the answer with its cards, its sources and how it stands. */
 import { memo, useRef, useState, type ReactNode } from 'react'
-import { addressOf, ApiError, Unreachable } from '../../api/client.ts'
+import { addressOf, type Answer, ApiError, Unreachable } from '../../api/client.ts'
 import { withLateTexts, type TextKey } from '../../i18n/index.ts'
 import { toldSentence } from '../../runs/budget.ts'
 import type { Times } from '../../runs/times.ts'
@@ -30,8 +30,11 @@ import { TABLE, ToolLines } from './ToolLines.tsx'
 const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'inbox.problem', 'made')).MadeFile }
 /** Loaded with the first chart, table or document that stands beside a conversation. */
 const SHEETS = { path: 'chat/sheet-cards', load: async () => (await withLateTexts(import('./SheetCards.tsx'), 'figures', 'sheet')).SheetCards }
-/** Loaded with the first thing that somebody is asked: most answers ask nothing. */
-const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.data', 'inbox.done', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sight', 'runs.content')).AskedCard }
+/** Loaded with the first answer that was judged. */
+const SCORES = { path: 'chat/scores', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).AtItsPlace }
+/** Loaded with the first thing that somebody is asked: most answers ask nothing, and hardly one asks for a yes and for something to know. */
+const APPROVAL = { path: 'chat/approval', load: async () => (await withLateTexts(import('./ApprovalCard.tsx'), 'chat', 'content.kind', 'inbox.data', 'inbox.done', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sight', 'inbox.when', 'runs.content')).ApprovalCard }
+const QUESTION = { path: 'chat/question', load: async () => (await withLateTexts(import('./QuestionCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.done', 'inbox.problem', 'inbox.question', 'inbox.when')).QuestionCard }
 
 export interface TalkEntryProps {
   entry: Entry
@@ -45,6 +48,8 @@ export interface TalkEntryProps {
   onSource: AnswerTextProps['onSource']
   /** What stands beside the conversation, and how to open it. */
   sheets: Pick<SheetCardsProps, 'about' | 'open' | 'onOpen'>
+  /** What judges say about this answer, for whoever sees the scores of the area (EVA-3). */
+  judged: Answer<'quality.talk'>['answers'][number] | undefined
 }
 
 /** Words come in many times a second, and only the last one of perhaps a thousand messages changes with them. */
@@ -119,7 +124,7 @@ function FileChip({ file, href }: { file: Part<'file'>; href: string }) {
   )
 }
 
-function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversation, agent, asked, talk, times, onSource, sheets }: Omit<TalkEntryProps, 'entry'> & { entry: Extract<Entry, { by: 'agent' }> }) {
+function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversation, agent, asked, talk, times, onSource, sheets, judged }: Omit<TalkEntryProps, 'entry'> & { entry: Extract<Entry, { by: 'agent' }> }) {
   const texts = useTexts()
   const { t } = texts
   if (!isFirst && !isLast && blocks.length === 0) return null
@@ -141,8 +146,10 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
         {blocks.map((block, index) =>
           block.kind === 'text' ? (
             <AnswerText key={index} text={block.text} from={block.from} held={held} sources={sources} isWritten={isWritten && index === blocks.length - 1} onSource={onSource} />
+          ) : block.asked.kind === 'approval' ? (
+            <OpenPage key={block.asked.id} page={APPROVAL} place={place} asked={block.asked} tool={tools.find(({ call }) => call === block.asked.call)} times={times} />
           ) : (
-            <OpenPage key={block.asked.id} page={CARD} place={place} asked={block.asked} tool={tools.find(({ call }) => call === block.asked.call)} times={times} />
+            <OpenPage key={block.asked.id} page={QUESTION} place={place} asked={block.asked} times={times} />
           ),
         )}
         {isLast && held && <p className="text-label text-secondary">{heldInWords(texts, held)}</p>}
@@ -150,6 +157,7 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
         {isLast && message.isReadable && sheetsOf(message).length > 0 && <OpenPage page={SHEETS} shown={sheetsOf(message)} {...sheets} />}
         {isLast && partsOf(message, 'file').map((file) => <OpenPage key={file.id} page={MADE} area={place.area.id} file={file} />)}
         {isLast && <HowItStands place={place} answer={message} conversation={conversation} talk={talk} times={times} />}
+        {isLast && judged && <OpenPage page={SCORES} area={place.area.id} one={judged} />}
         {isLast && isOver(message) && message.isReadable && <AnswerButtons place={place} answer={message} talk={talk} />}
       </div>
     </article>

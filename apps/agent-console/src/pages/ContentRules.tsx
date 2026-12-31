@@ -1,8 +1,12 @@
 /** What the Runtime looks for in the texts of an area, what happens with it, and what nobody looks at (docs/agents/content-checks.md). */
-import { useTexts } from '../state/console.tsx'
+import { countIn, guardPath, msIn } from '../guard/numbers.ts'
+import { JudgedRules } from '../rules/pages/JudgedRules.tsx'
+import { useAnswer, useTexts } from '../state/console.tsx'
+import { Link } from '../ui/Link.tsx'
 import { CloudChecks } from './CloudChecks.tsx'
+import { FitRules } from './FitRules.tsx'
 import { HarmfulContent } from './HarmfulContent.tsx'
-import type { ConsolePageProps } from './index.ts'
+import { type ConsolePageProps, isHere, maySee } from './index.ts'
 import type { Content, Kind, Place } from './kinds.ts'
 import { fromOf, OfOrganization, OrganizationNote } from './organization.tsx'
 import { OwnChecks } from './OwnChecks.tsx'
@@ -103,6 +107,8 @@ export function ContentRules({ area, me, content, refresh }: Props) {
           </dl>
         </>
       )}
+      <FitRules {...content} />
+      <JudgedRules {...content} area={area} />
       {sources && (
         <>
           <h3 className="mt-4 mb-2 font-medium">
@@ -113,13 +119,35 @@ export function ContentRules({ area, me, content, refresh }: Props) {
           </p>
         </>
       )}
-      <PackageRules packages={content.packages} places={places} />
+      <PackageRules area={area} packages={content.packages} places={places} />
+      {isHere({ feature: 'organization_rules' }, area) && maySee({ needs: 'guard.use' }, area.roles) && <OfPrograms area={area} />}
       <h3 className="mt-4 mb-2 font-medium">{t('content.limits')}</h3>
       <ul className="list-disc space-y-1 pl-5 text-secondary">
         {limits.map((limit) => (
           <li key={limit}>{t(`content.limit.${limit}`)}</li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+/** What programs with a model of their own have asked today (GRD-6, docs/agents/checks-for-programs.md). */
+function OfPrograms({ area }: Pick<Props, 'area'>) {
+  const { t, language } = useTexts()
+  const { data } = useAnswer('guard.use', { params: { area: area.id }, query: {} }, { every: 60_000 })
+  if (!data) return null
+  const { calls, found, middleMs } = data.total
+  return (
+    <section aria-labelledby="of-programs" className="mt-4">
+      <h3 id="of-programs" className="mb-1 font-medium">
+        {t('content.programs')}
+      </h3>
+      <p className="text-secondary">
+        {calls === 0 ? t('content.programs.none') : t('content.programs.today', { calls: countIn(language, calls), found: countIn(language, found), time: middleMs === null ? '–' : msIn(language, middleMs) })}{' '}
+        <Link to={guardPath(area.id, 'calls')} className="underline underline-offset-2">
+          {t('content.programs.look')}
+        </Link>
+      </p>
     </section>
   )
 }

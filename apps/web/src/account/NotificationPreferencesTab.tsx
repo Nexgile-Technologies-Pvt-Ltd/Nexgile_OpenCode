@@ -8,13 +8,16 @@
  *   The email of a mandatory type is on and disabled, with the reason linked by `aria-describedby`; an email-only
  *   type has no in-app switch. Each change is saved at once, "Saved" shows for 2 s, and a failure takes the switch
  *   back with an error toast (`preferences.ts`).
+ * - With `cloud.push` on for one of the person's organisations, `push/PushPart.tsx` stands above all of this (what reaches them by kind,
+ *   quiet hours, devices), and the tables have a third switch, "Phone and computer" (EVR-1).
  * - Below the tables: WEB-02's browser notifications, their switch and the browser's permission. The permission is
  *   asked only from the button's click.
  */
-import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NOTIFICATION_TYPES_PUBLIC, type FlagKey } from '@nexgile/platform-client'
 import { Bell, Building2, Layers, Monitor, UserRound } from 'lucide-react'
+import { formatList } from '../format'
 import { ChoiceMenu } from '../shell/ChoiceMenu'
 import { SecondaryButton } from '../pages/page-parts'
 import { descriptionKeyOf, typesListedFor, type NotificationTypeInfo } from '../notifications/catalogue'
@@ -26,19 +29,37 @@ import { flagsStore } from '../shell/flags'
 import { useSession } from '../shell/session'
 import { everySpaceWording, spaceWording } from '../shell/space-wording'
 import { spaceName } from '../shell/spaces'
-import { hasOwnRows, hasSwitch, PreferencesStore, switchValue, typesByCategory, type PreferenceChannel } from './preferences'
+import { pushStore } from '../push/runtime'
+import { PushPart } from './push/PushPart'
+import { fixedIn, hasOwnRows, hasSwitch, PreferencesStore, switchValue, typesByCategory, type PreferenceChannel } from './preferences'
 
 const EVERY_ORG = 'all'
 const SAVED_MS = 2000
 
-/** Studio, and each new part of it, is opened for one organisation at a time: where none of these has it, nothing here speaks of it. */
-function useStudioIn(orgIds: readonly string[], ...keys: FlagKey[]): boolean {
+/** What is opened for one organisation at a time: where none of these has all of it, nothing here speaks of it. */
+function useOpenIn(orgIds: readonly string[], ...keys: FlagKey[]): boolean {
   useSyncExternalStore(flagsStore.subscribe, flagsStore.snapshot, flagsStore.snapshot)
   const asked = orgIds.join()
   useEffect(() => {
     for (const orgId of asked.split(',')) if (orgId && !flagsStore.hasAnswer(orgId)) void flagsStore.load(orgId)
   }, [asked])
-  return orgIds.some(orgId => ['studio.enabled' as const, ...keys].every(key => flagsStore.isSetOn(orgId, key)))
+  return orgIds.some(orgId => keys.every(key => flagsStore.isSetOn(orgId, key)))
+}
+const useStudioIn = (orgIds: readonly string[], ...keys: FlagKey[]): boolean => useOpenIn(orgIds, 'studio.enabled', ...keys)
+
+/** The types that any of these organisations can send. */
+function useListedTypes(orgIds: readonly string[], personal: boolean): readonly NotificationTypeInfo[] {
+  const studio = useStudioIn(orgIds)
+  const studioLib = useStudioIn(orgIds, 'studio.gaps.lib')
+  const studioFlw = useStudioIn(orgIds, 'studio.gaps.flw')
+  const studioDat = useStudioIn(orgIds, 'studio.gaps.dat')
+  const studioOrg = useStudioIn(orgIds, 'studio.gaps.org')
+  const studioSaf = useStudioIn(orgIds, 'studio.gaps.saf')
+  const studioObs = useStudioIn(orgIds, 'studio.gaps.obs')
+  const studioHst = useStudioIn(orgIds, 'studio.gaps.hst')
+  const studioQua = useStudioIn(orgIds, 'studio.gaps.qua')
+  const studioGiven = useStudioIn(orgIds, 'studio.given_projects')
+  return useMemo(() => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven }), [personal, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven])
 }
 
 const FAILED_KEYS = {
@@ -72,20 +93,35 @@ export default function NotificationPreferencesTab() {
   const memberships = session?.memberships ?? []
   const [scope, setScope] = useState<string>(EVERY_ORG)
   const orgId = scope === EVERY_ORG || !memberships.some(m => m.orgId === scope) ? null : scope
-  const store = useMemo(() => new PreferencesStore({ client: platform, failed: kind => toastError(FAILED_KEYS[kind]) }), [])
+  const store = useMemo(() => new PreferencesStore({ client: platform, failed: kind => toastError(FAILED_KEYS[kind]), confirmed: rows => pushStore.noteRows(rows) }), [])
   const snap = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  const push = useSyncExternalStore(pushStore.subscribe, pushStore.snapshot, pushStore.snapshot)
+  const isPushOpen = useOpenIn(memberships.map(m => m.orgId), 'cloud.push')
+  const hasPush = isPushOpen && push.state?.isOn === true
   const [saved, setSaved] = useState(false)
 
   useEffect(() => {
     void store.load()
   }, [store])
 
+  // the list of the devices as it is now: one may have been allowed or ended since, in another tab or on the phone that lies beside this computer
   useEffect(() => {
-    if (snap.savedRound === 0) return
+    if (!isPushOpen) return
+    const read = () => void pushStore.load(true)
+    read()
+    window.addEventListener('focus', read)
+    return () => window.removeEventListener('focus', read)
+  }, [isPushOpen])
+
+  const savedRounds = snap.savedRound + push.savedRound
+  const seenRounds = useRef(savedRounds)
+  useEffect(() => {
+    if (savedRounds === seenRounds.current) return
+    seenRounds.current = savedRounds
     setSaved(true)
     const timer = setTimeout(() => setSaved(false), SAVED_MS)
     return () => clearTimeout(timer)
-  }, [snap.savedRound])
+  }, [savedRounds])
 
   const mandatoryNote = `${id}-mandatory`
   const scoped = orgId ? memberships.find(m => m.orgId === orgId) : undefined
@@ -106,22 +142,27 @@ export default function NotificationPreferencesTab() {
   // and without the types a personal space is never sent (a new member, single sign-on, the space's own deletion)
   const personal = space?.personal === true
   const spaces = scoped ? [scoped.orgId] : memberships.map(m => m.orgId)
-  const studio = useStudioIn(spaces)
-  const studioLib = useStudioIn(spaces, 'studio.gaps.lib')
-  const studioFlw = useStudioIn(spaces, 'studio.gaps.flw')
-  const studioDat = useStudioIn(spaces, 'studio.gaps.dat')
-  const studioOrg = useStudioIn(spaces, 'studio.gaps.org')
-  const studioSaf = useStudioIn(spaces, 'studio.gaps.saf')
-  const studioObs = useStudioIn(spaces, 'studio.gaps.obs')
-  const studioHst = useStudioIn(spaces, 'studio.gaps.hst')
-  const studioGiven = useStudioIn(spaces, 'studio.given_projects')
-  const groups = useMemo(() => typesByCategory(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioGiven })), [personal, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioGiven])
+  const listed = useListedTypes(spaces, personal)
+  const typesOfAll = useListedTypes(memberships.map(m => m.orgId), memberships.length > 0 && memberships.every(m => m.personal === true))
+  const groups = useMemo(() => typesByCategory(listed), [listed])
+
+  // three columns of switches leave the names room on a phone only when they are close together
+  const narrow = hasPush ? 'max-sm:w-16 max-sm:px-0.5' : ''
 
   const change = (info: NotificationTypeInfo, channel: PreferenceChannel, enabled: boolean) => store.set({ orgId, type: info.type, channel, enabled }, info)
 
   return (
     <div className="flex min-w-0 flex-col gap-4 sm:gap-6" data-preferences="">
-      <SettingsCard id={`${id}-heading`} title={t('web.notifications.preferences.heading')} subtitle={t('web.notifications.preferences.intro', every)} icon={Bell}>
+      {hasPush && snap.status === 'ready' && <PushPart id={id} snap={push} memberships={memberships} types={typesOfAll} preferences={store} rows={snap.rows} saved={saved} />}
+      {/* what comes from the platform a moment later has its place already */}
+      {isPushOpen && push.status !== 'error' && !push.state && snap.status !== 'loading' && <SettingsTableSkeleton />}
+      {isPushOpen && push.status === 'error' && !push.state && (
+        <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive" data-push-failed="">
+          <span className="flex-1">{t('web.notifications.push.loadFailed')}</span>
+          <SecondaryButton onClick={() => void pushStore.load()}>{t('web.notifications.retry')}</SecondaryButton>
+        </div>
+      )}
+      <SettingsCard id={`${id}-heading`} title={t(hasPush ? 'web.notifications.push.each' : 'web.notifications.preferences.heading')} subtitle={t(hasPush ? 'web.notifications.push.eachIntro' : 'web.notifications.preferences.intro', every)} icon={Bell}>
         <div className="flex min-w-0 flex-wrap items-end gap-3">
           <div className="flex w-60 min-w-0 max-w-full flex-col gap-1.5">
             <label id={`${id}-scope-label`} htmlFor={`${id}-scope`} className="text-label-sm font-medium">{t('web.notifications.preferences.scope')}</label>
@@ -134,7 +175,8 @@ export default function NotificationPreferencesTab() {
               sections={[{ items: scopes }]}
             />
           </div>
-          <span role="status" className="text-label-sm font-medium text-accent" data-preferences-saved={saved ? '' : undefined}>
+          {/* said once: with the part above it is said there */}
+          <span role={hasPush ? undefined : 'status'} aria-hidden={hasPush || undefined} className="text-label-sm font-medium text-accent" data-preferences-saved={saved ? '' : undefined}>
             {saved ? t('web.notifications.preferences.saved') : ''}
           </span>
         </div>
@@ -172,25 +214,29 @@ export default function NotificationPreferencesTab() {
               <thead>
                 <tr className="border-b border-border bg-sunken text-muted-foreground">
                   <th scope="col" className="px-3 py-2 text-start font-medium sm:px-5">{t('web.notifications.preferences.type')}</th>
-                  <th scope="col" className="w-20 px-2 py-1.5 text-center font-medium">{t('web.notifications.preferences.inApp')}</th>
-                  <th scope="col" className="w-20 px-2 py-1.5 text-center font-medium">{t('web.notifications.preferences.email')}</th>
+                  <th scope="col" className={`w-20 px-2 py-1.5 text-center font-medium ${narrow}`}>{t('web.notifications.preferences.inApp')}</th>
+                  {hasPush && <th scope="col" className={`w-24 px-2 py-1.5 text-center font-medium ${narrow}`}>{t('web.notifications.preferences.push')}</th>}
+                  <th scope="col" className={`w-20 px-2 py-1.5 text-center font-medium ${narrow}`}>{t('web.notifications.preferences.email')}</th>
                 </tr>
               </thead>
               <tbody>
                 {group.types.map(info => {
                   const title = t(info.titleKey, wording)
-                  const inApp = switchValue(snap.rows, orgId, info, 'in_app')
-                  const email = switchValue(snap.rows, orgId, info, 'email')
+                  const inApp = switchValue(snap.rows, orgId, info, 'in_app', snap.fixed)
+                  const email = switchValue(snap.rows, orgId, info, 'email', snap.fixed)
+                  const fixed = fixedIn(snap.fixed, orgId, info.type).map(one => memberships.find(m => m.orgId === one)).filter(one => one !== undefined).map(one => spaceName(one, t))
+                  const fixedNote = `${id}-fixed-${info.type}`
                   return (
                     <tr key={info.type} className="border-b border-border/60 align-top last:border-0" data-preferences-type={info.type}>
                       <th scope="row" className="px-3 py-3 text-start font-normal sm:px-5">
                         <span className="block font-medium text-foreground">{title}</span>
                         <span className="block max-w-3xl text-muted-foreground">{t(descriptionKeyOf(info.type), wording)}</span>
-                        {email.locked && <span className="block text-foreground/65" aria-hidden="true">{t('web.notifications.mandatory')}</span>}
+                        {info.mandatory && <span className="block text-foreground/65" aria-hidden="true">{t('web.notifications.mandatory')}</span>}
+                        {!info.mandatory && fixed.length > 0 && <span id={fixedNote} dir="auto" className="block text-foreground/65" data-preferences-fixed="">{t('web.notifications.preferences.fixed', { names: formatList(fixed) })}</span>}
                       </th>
                       <td className="px-2 py-2 text-center">
                         {hasSwitch(info, 'in_app') ? (
-                          <Switch name={`${info.type}:in_app`} checked={inApp.enabled} label={t('web.notifications.preferences.inAppOf', { title })} onChange={next => change(info, 'in_app', next)} />
+                          <Switch name={`${info.type}:in_app`} checked={inApp.enabled} disabled={inApp.locked} describedBy={inApp.locked ? fixedNote : undefined} label={t('web.notifications.preferences.inAppOf', { title })} onChange={next => change(info, 'in_app', next)} />
                         ) : (
                           <>
                             <span className="text-foreground/50" aria-hidden="true">{'–'}</span>
@@ -198,12 +244,24 @@ export default function NotificationPreferencesTab() {
                           </>
                         )}
                       </td>
+                      {hasPush && (
+                        <td className="px-2 py-2 text-center">
+                          {hasSwitch(info, 'push') ? (
+                            <Switch name={`${info.type}:push`} checked={switchValue(snap.rows, orgId, info, 'push').enabled} label={t('web.notifications.preferences.pushOf', { title })} onChange={next => change(info, 'push', next)} />
+                          ) : (
+                            <>
+                              <span className="text-foreground/50" aria-hidden="true">{'–'}</span>
+                              <span className="sr-only">{t('web.notifications.preferences.neverPush')}</span>
+                            </>
+                          )}
+                        </td>
+                      )}
                       <td className="px-2 py-2 text-center">
                         <Switch
                           name={`${info.type}:email`}
                           checked={email.enabled}
                           disabled={email.locked}
-                          describedBy={email.locked ? mandatoryNote : undefined}
+                          describedBy={email.locked ? (info.mandatory ? mandatoryNote : fixedNote) : undefined}
                           label={t('web.notifications.preferences.emailOf', { title })}
                           onChange={next => change(info, 'email', next)}
                         />

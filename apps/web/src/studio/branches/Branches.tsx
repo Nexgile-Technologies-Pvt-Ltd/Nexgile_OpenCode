@@ -21,7 +21,8 @@ import { CARD, SUMMARY } from '../layout'
 import { usePress, type ProblemOf } from '../meanwhile'
 import { studioProjectPath } from '../paths'
 import type { BranchAction } from './dialogs'
-import { againstWords, branchProblem, lastChangeWords } from './words'
+import { InGitOnly } from './InGitOnly'
+import { againstWords, branchProblem, goneWords, IN_GIT, lastChangeWords } from './words'
 
 const BADGE = 'inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-label-sm font-medium'
 const HEAD = 'px-2 pb-2 text-start text-label-sm font-medium text-secondary first:ps-0 last:pe-0'
@@ -35,18 +36,17 @@ export interface BranchesProps {
   params: { orgId: string; projectId: string }
   orgSlug: string
   list: StudioBranches
-  /** The branches that are gone at the host of the repository and wait for a decision, by id. */
-  gone?: ReadonlyMap<string, ReactNode>
   onAction(action: BranchAction): void
   /** Something was done, and the list is another one. */
   onDone(said: string): void
 }
 
-function Row({ branch, isHere, main, orgSlug, may, hasMany, note, onAction }: { branch: StudioBranch; isHere: boolean; main: StudioBranch; may: StudioBranches['may']; hasMany: boolean; note: ReactNode } & Pick<BranchesProps, 'orgSlug' | 'onAction'>) {
+function Row({ branch, isHere, main, orgSlug, may, hasMany, onAction }: { branch: StudioBranch; isHere: boolean; main: StudioBranch; may: StudioBranches['may']; hasMany: boolean } & Pick<BranchesProps, 'orgSlug' | 'onAction'>) {
   const { t } = useTranslation()
-  const { id, name, isMain, lastChange } = branch
+  const { id, name, isMain, lastChange, git } = branch
+  const inGit = git && IN_GIT[git.state]
   const against = againstWords(t, branch)
-  const entry = (action: Exclude<BranchAction['do'], 'make'>, Icon: typeof Lock, label: string, colour = '') => (
+  const entry = (action: 'rename' | 'rules' | 'delete', Icon: typeof Lock, label: string, colour = '') => (
     <DropdownMenuItem className={`${menuRow} ${colour}`} data-branch-action={action} onSelect={(event) => { focusMenuButton(event); onAction({ do: action, id }) }}><Icon aria-hidden="true" className="size-4 shrink-0" />{label}</DropdownMenuItem>
   )
   // a protected branch is renamed and deleted by those who may change it
@@ -54,12 +54,13 @@ function Row({ branch, isHere, main, orgSlug, may, hasMany, note, onAction }: { 
   return (
     <tr role="row" className="border-t border-border first:border-t-0 @max-lg:grid @max-lg:grid-cols-[minmax(45%,1fr)_minmax(0,auto)] @max-lg:gap-x-3 @max-lg:gap-y-1 @max-lg:py-3" data-branch={name} data-branch-id={id} data-here={isHere || undefined}>
       <th role="rowheader" scope="row" className="min-w-0 py-2.5 pe-2 text-start align-top font-normal @max-lg:py-0">
-        <span dir="auto" className="text-label font-semibold wrap-anywhere">{name}</span>
-        <span className="ms-2 inline-flex max-w-full flex-wrap gap-1 align-middle empty:hidden">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span dir="auto" className="min-w-0 text-label font-semibold wrap-anywhere">{name}</span>
           {branch.protected && <span className={`${BADGE} bg-accent-tint text-accent`} data-protected="">{t('studio.branches.protected')}</span>}
           {isHere && hasMany && <span className={`${BADGE} bg-fill-selected text-foreground`} data-you-are-here="">{t('studio.branches.here')}</span>}
+          {inGit && <span className={`${BADGE} ${git!.state === 'waiting' ? 'bg-fill-selected text-foreground' : 'bg-destructive-tint text-destructive'}`} data-in-git-state={git!.state}>{t(inGit)}</span>}
         </span>
-        {note}
+        {git && git.branch !== name && <span className="block text-label-sm text-secondary wrap-anywhere" data-called-in-git="">{t('studio.branches.git.called', { name: git.branch })}</span>}
       </th>
       <td role="cell" dir="auto" className={`${CELL} @max-lg:col-start-1`} title={formatDateTime(lastChange.at)} data-last-change="">{lastChangeWords(t, lastChange)}</td>
       <td role="cell" className={`${CELL} @max-lg:col-start-1 empty:@max-lg:hidden`} data-ahead={branch.ahead} data-behind={branch.behind}>{against !== null && <><span className="sr-only">{t('studio.branches.against', { name: main.name })}: </span>{branch.ahead + branch.behind === 0 ? against : <ShellLink href={comparisonPath(orgSlug, id, { of: main.id, from: main.version, to: branch.version })} className={LINK} title={t('studio.branches.compare.open')} data-compare-branch="">{against}</ShellLink>}</>}</td>
@@ -124,10 +125,10 @@ function Deleted({ client, params, deleted, mayChange, onDone }: Pick<BranchesPr
   )
 }
 
-export function Branches({ client, params, orgSlug, list, gone, onAction, onDone, children }: BranchesProps & { children?: ReactNode }) {
+export function Branches({ client, params, orgSlug, list, onAction, onDone, children }: BranchesProps & { children?: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
-  const { branches, deleted, may } = list
+  const { branches, deleted, may, outside } = list
   const main = branches[0]!
   const here = branches.find((branch) => branch.id === params.projectId) ?? main
   const [words, setWords] = useState('')
@@ -138,7 +139,7 @@ export function Branches({ client, params, orgSlug, list, gone, onAction, onDone
   const other = branches.find((branch) => branch.id !== here.id && branch.lastChange.by?.name && branch.lastChange.by.id !== here.lastChange.by?.id)
   return (
     <section className={`${CARD} @container`} aria-label={t('studio.branches.title')} data-branches={branches.length}>
-      {branches.length > MANY && <TextField id={`${id}-find`} type="search" label={t('studio.branches.find')} value={words} maxLength={200} autoComplete="off" onChange={(event) => { setWords(event.target.value); setMost(LINES) }} data-find-branch="" />}
+      {branches.length + (outside?.branches.length ?? 0) > MANY && <TextField id={`${id}-find`} type="search" label={t('studio.branches.find')} value={words} maxLength={200} autoComplete="off" onChange={(event) => { setWords(event.target.value); setMost(LINES) }} data-find-branch="" />}
       <SaidHere>{words.trim() !== '' && <p className="text-label-sm text-secondary" data-found-branches={found.length}>{t('studio.branches.found', { count: found.length, number: formatNumber(found.length) })}</p>}</SaidHere>
       {found.length > 0 && (
         <table role="table" className="w-full table-fixed border-collapse @max-lg:block">
@@ -153,15 +154,16 @@ export function Branches({ client, params, orgSlug, list, gone, onAction, onDone
             </tr>
           </thead>
           <tbody role="rowgroup" ref={body} className="@max-lg:block">
-            {found.slice(0, most).map((branch) => <Row key={branch.id} branch={branch} isHere={branch.id === here.id} main={main} orgSlug={orgSlug} may={may} hasMany={branches.length > 1} note={gone?.get(branch.id)} onAction={onAction} />)}
+            {found.slice(0, most).map((branch) => <Row key={branch.id} branch={branch} isHere={branch.id === here.id} main={main} orgSlug={orgSlug} may={may} hasMany={branches.length > 1} onAction={onAction} />)}
           </tbody>
         </table>
       )}
       {found.length > most && <button type="button" onClick={goOn(() => setMost(most + LINES))} className={`${LINK} min-h-8 w-fit`} data-more-branches="">{t('studio.branches.moreOf', { number: formatNumber(Math.min(LINES, found.length - most)) })}</button>}
       <p dir="auto" className="rounded-lg border border-border bg-sunken px-3 py-2.5 text-label-sm wrap-anywhere" data-branches-about="">
-        {t('studio.branches.own')} {branches.length === 1 ? t('studio.branches.onlyOne') : other && t('studio.branches.notSeen', { name: other.lastChange.by!.name!, branch: other.name })}
+        {t('studio.branches.own')} {branches.length === 1 ? t('studio.branches.onlyOne') : other && t('studio.branches.notSeen', { name: other.lastChange.by!.name!, branch: other.name })} {goneWords(t, branches)}
       </p>
       {children}
+      {outside && <InGitOnly outside={outside} words={words} mayChange={may.change} isFull={branches.length >= list.limit} onTakeIn={(branch) => onAction({ do: 'takeIn', branch })} />}
       {deleted.length > 0 && <Deleted client={client} params={params} deleted={deleted} mayChange={may.change} onDone={onDone} />}
     </section>
   )

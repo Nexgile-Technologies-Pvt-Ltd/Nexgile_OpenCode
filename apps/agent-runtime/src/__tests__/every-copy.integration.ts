@@ -35,7 +35,7 @@ let max: TestCaller
 /** Whether the second copy has looked since this was set to false. */
 let looked = false
 beforeAll(async () => {
-  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, tools.example.com]\n') + MODELS)
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, tools.example.com]\n') + MODELS, undefined, { off: 'as-written' })
   first = await t.start({ connectionsIn: 'database' })
   second = await t.start({ connectionsIn: 'database', parts: () => [] })
   ada = await addPerson(first, 'Ada', { finance: [...ROLES, 'finance-lead'] })
@@ -56,23 +56,32 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   budgets: [['one', { for: 'area', per: 'day', money: '20.00', atEnd: 'wait' }]],
   channels: [['telegram', { agents: ['helpdesk.refunds'] }]],
   checks: [],
+  secrets: [['shop-key', { title: 'Shop key', renewBy: '2027-06-30' }]],
   confirmWithinDays: [[null, 77]],
   connections: [['made', { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' }, test: true }]],
   content: [[null, { places: { to_model: { email: 'hide' } }, own: [{ name: 'Project', words: ['Bluebird'], then: 'refuse' }] }]],
   doorRequestsPerMinute: [[null, 77]],
   eventAddresses: [['shop_returns__k3f9a2xy', { title: 'Issues', sign: { form: 'github' } }]],
   fileDays: [[null, 77]],
+  guards: [['shop', { rules: { data: [{ kinds: ['card'], places: ['input'], then: 'hide' }] } }]],
   improvesIn: [[null, false]],
   memoryServices: [['mem0', { address: 'https://api.mem0.ai', key: 'stored', textsLeaveTheNetwork: true }]],
   modelConnections: [['made', { kind: 'anthropic', key: 'stored' }]],
   modelFacts: [['one', { connection: 'house', model: 'changed', prices: { input: '2.40', output: '12.00' }, ends: '2027-06-30', instead: 'larger' }]],
   models: [['main', { connection: 'house', model: 'changed' }], ['embedding', { connection: 'house', model: 'changed' }]],
   observationDays: [[null, 77]],
+  outsidePlaces: [['e2b', { key: { named: 'shop-key' }, uses: 'first', atOnce: 8, leavesTheNetwork: true, template: 'nexgile-box' }]],
+  callMakers: [[null, ['administrator', 'it']]],
   pageOwners: [[null, ['it']]],
+  pageReading: [[null, { level: 'text', by: 'here', moneyOfDay: '3.00', moneyOfFile: '1.00', pagesOfFile: 50, atOnce: 2, sends: 'checked' }]],
+  pageServices: [['azure-document-intelligence', { address: 'https://pages.cognitiveservices.azure.com', key: { named: 'shop-key' }, extras: ['formulas'], priceOf1000: '16.00', pagesLeaveTheNetwork: true }]],
   parts: [['hosted', true]],
+  reports: [['one', { what: { time: 'last_week', beside: 'before', by: 'cost_centre', then: 'agent' }, each: 'monday', at: '07:00', to: { by: 'email', roles: ['administrator'], as: 'xlsx', language: 'en' } }]],
   quality: [['one', { package: 'helpdesk', agent: 'refunds', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' }]],
+  qualityRounds: [[null, { money: '0.50' }]],
   runQuestions: [[null, { model: 'main', money: '0.50' }]],
   schedules: [['nights_returns__k3f9a2xy', { title: 'Each hour', at: ['0 * * * *'], timeZone: 'UTC', catchUp: 'none', whileRunning: 'leave_out', input: { order: { value: 'O-1' } } }]],
+  tellsUse: [[null, 'numbers']],
   tellsWhoChanged: [[null, true]],
   testsFromCases: [[null, false]],
   usage: [[null, { months: 2, byPerson: false, costCentres: [{ id: '4711', title: 'Service' }], costCentre: '4711' }]],
@@ -83,7 +92,7 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
 const NOT_ASKED: Record<string, string> = {
   'runs.in_trouble': 'it runs no engine', 'runs.failed': 'it runs no engine', 'health.ready': 'it runs no engine',
   'pages.list': 'the pages are made up in the memory of the first', 'pages.read': 'the pages are made up in the memory of the first', 'pages.answers': 'the pages are made up in the memory of the first',
-  'approvals.now': 'the time of its own look is in it',
+  'approvals.now': 'the time of its own look is in it', 'changes.seal': 'each copy says when it has read the record, and that answer holds for ten minutes',
   'events.follow': 'it never ends', 'conversations.events': 'it never ends', 'sign_in.begin': 'it is for a browser', 'sign_in.complete': 'it is for a browser',
 }
 

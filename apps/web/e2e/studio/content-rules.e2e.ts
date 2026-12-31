@@ -171,6 +171,7 @@ test('from an empty page to a version that works in a Runtime, and back again in
   await ready(page)
   await page.locator('[data-rules-change="models"]').click()
   await dialog(page).locator('textarea, input').first().fill('claude-*')
+  await expect(dialog(page).getByRole('checkbox')).toHaveCount(0)
   await saveDialog(page)
   await page.locator('[data-rules-change="readable"]').click()
   await dialog(page).locator('[data-rules-lines="readable"]').fill('Example Corp\nx\nExample GmbH')
@@ -190,11 +191,17 @@ test('from an empty page to a version that works in a Runtime, and back again in
   // Where agents remember: the choice begins with every service, and without the last one it is nowhere outside
   await expect(choice(page, 'memory')).toHaveValue('areas')
   await choice(page, 'memory').selectOption('some')
-  for (const service of ['azurefoundry', 'mem0', 'vertex', 'agentcore']) await page.locator(`[data-rules-memory="${service}"]`).uncheck()
+  const services = await page.locator('[data-rules-memory]').evaluateAll((all) => all.map((one) => one.getAttribute('data-rules-memory')!).filter((id) => id !== 'agentcore'))
+  expect(services).toContain('own')
+  for (const service of [...services, 'agentcore']) await page.locator(`[data-rules-memory="${service}"]`).uncheck()
   await expect(choice(page, 'memory')).toHaveValue('nowhere')
   await expect(page.locator('[data-rules-memory="agentcore"]')).toBeFocused()
   await choice(page, 'memory').selectOption('some')
-  for (const service of ['azurefoundry', 'mem0']) await page.locator(`[data-rules-memory="${service}"]`).uncheck()
+  for (const service of services.filter((id) => id !== 'vertex')) await page.locator(`[data-rules-memory="${service}"]`).uncheck()
+  // Where code and browsers run: the same choice, for the companies outside
+  await expect(choice(page, 'runs')).toHaveValue('areas')
+  await choice(page, 'runs').selectOption('some')
+  await page.locator('[data-rules-runs="browserbase"]').uncheck()
   await page.locator('[data-rules-change="shown"]').click()
   await dialog(page).getByText('Email addresses').click()
   await saveDialog(page)
@@ -206,7 +213,7 @@ test('from an empty page to a version that works in a Runtime, and back again in
       places: { to_model: { name: 'hide', iban: 'hide' }, to_system: { birth_date: 'refuse' } }, harm: { tell: ['approver'], says: { refused: { en: 'We cannot take this text in. Ask the works council.' } } }, topics: [{ name: 'Prices', places: ['input', 'from_outside', 'to_model', 'to_system'] }], marks: { invisible_characters: 'approval' },
       own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], pattern: 'P-[0-9]{4}', secret: true }], readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' },
     },
-    checks: { 'model-armor': { places: ['input'] }, 'export-control': { away: 'ask' } }, models: { names: ['claude-*'] }, memory: { services: ['agentcore', 'vertex'] },
+    checks: { 'model-armor': { places: ['input'] }, 'export-control': { away: 'ask' } }, models: { names: ['claude-*'] }, memory: { services: ['agentcore', 'vertex'] }, outside: { places: ['e2b'] },
   })
   const text = await page.locator('[data-content-rules]').innerText()
   await page.reload()
@@ -348,10 +355,18 @@ test('who may do what: rights, secret words, and nobody approves what they wrote
   })
   await open(page, org)
   await expect(page.locator('[data-rules-was-refused]')).toContainText('Which contract allows <b>this</b> model?')
+  // the ticks for makers and places come with their part (BLD-1)
+  await setGaps(page.request, org, 'mdl', true)
+  await page.reload()
   await page.locator('[data-rules-change="models"]').click()
   await dialog(page).locator('textarea').first().fill('')
   await dialog(page).locator('textarea').nth(1).fill('eu')
+  // to whom and to where no text goes (BLD-1)
+  await dialog(page).getByLabel('Groq', { exact: true }).check()
+  await dialog(page).getByLabel(en('studio.contentRules.where.china'), { exact: true }).check()
+  await expectAccessible(page)
   await saveDialog(page)
+  await expect(card(page, 'models')).toContainText('No text goes to Groq. No text goes to these places: China.', { useInnerText: true })
   await expect(page.locator('[data-rules-was-refused]')).toHaveCount(0)
   await page.locator('[data-rules-ask]').click()
   await dialog(page).locator('textarea').fill('By label now.')

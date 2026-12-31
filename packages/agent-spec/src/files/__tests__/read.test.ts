@@ -213,15 +213,15 @@ describe('what is refused', () => {
   test('files that no package has, with what is possible', () => {
     expect(onlyMessage(smallest({ 'README.md': 'Hello' }))).toMatch(/^A package has no file here\. Possible are: agent-package\.yaml, agents\/<id>\.yaml, .*tests\/<id>\.yaml, judges\/<id>\.yaml, personas\/<id>\.yaml, wishes\/<id>\.yaml, notes\/<id>\.yaml\.$/)
     expect(onlyMessage(smallest({ 'agents/other.yml': reader }))).toBe('Files in agents/ are called "agents/<id>.yaml".')
-    expect(onlyMessage(smallest({ 'templates/letters/claim.docx': 'x' }))).toBe('Files in templates/ are called "templates/<id>.docx" or "templates/<id>.xlsx" or "templates/<id>.pptx".')
+    expect(onlyMessage(smallest({ 'templates/letters/claim.docx': 'x' }))).toBe('Files in templates/ are called "templates/<id>.docx" or "templates/<id>.xlsx" or "templates/<id>.pptx" or "templates/<id>.html" or "templates/<id>.xml".')
     expect(onlyMessage(smallest({ 'skills/a/picture.png': 'x' }))).toBe('This file belongs to no skill: there is no "skills/a/SKILL.md". Write it, or take the folder out.')
   })
 
-  test('templates are files of Word, Excel and PowerPoint, and nothing else', () => {
-    expect(readPackage(smallest({ 'templates/claim.docx': 'x', 'templates/a-1.xlsx': 'x', 'templates/a.pptx': 'x' })).problems).toEqual([])
+  test('templates are files of Word, Excel and PowerPoint, HTML and XML, and nothing else', () => {
+    expect(readPackage(smallest({ 'templates/claim.docx': 'x', 'templates/a-1.xlsx': 'x', 'templates/a.pptx': 'x', 'templates/a.html': 'x', 'templates/a.xml': 'x' })).problems).toEqual([])
     expect(Object.keys(readPackage(example('v1/supplier-claims')).package.model.templates)).toEqual(['claim.docx', 'differences.xlsx', 'week.pptx'])
     for (const [name, says] of [
-      ['claim.docm', 'save it as one of them'], ['claim.xls', 'save it as one of them'], ['claim.DOCX', 'has small letters'], ['claim.pdf', 'its name ends with ".docx", ".xlsx" or ".pptx"'], ['docx', 'its name ends with'],
+      ['claim.docm', 'save it as one of them'], ['claim.xls', 'save it as one of them'], ['claim.DOCX', 'has small letters'], ['claim.pdf', 'its name ends with ".docx", ".xlsx", ".pptx", ".html" or ".xml"'], ['page.htm', 'ends with ".html"'], ['page.HTML', 'has small letters'], ['docx', 'its name ends with'],
       ['~$claim.docx', 'Close it there, and this file is gone'], ['Claim.docx', 'small letters'], ['.docx', ''], ['my claim.docx', ''], [`${'a'.repeat(100)}.docx`, ''],
     ] as const) expect([name, onlyMessage(smallest({ [`templates/${name}`]: 'x' }))]).toEqual([name, expect.stringContaining(says)])
     expect(onlyMessage(smallest({ 'templates/a.docx': 'x'.repeat(L.fileBytes + 1) }))).toEndWith('make them smaller with "Compress Pictures".')

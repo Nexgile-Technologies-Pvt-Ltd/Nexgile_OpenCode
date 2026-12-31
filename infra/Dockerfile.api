@@ -31,6 +31,7 @@ COPY apps/agent-runtime/package.json apps/agent-runtime/
 COPY apps/cli/package.json apps/cli/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
+COPY apps/own-machine/package.json apps/own-machine/
 COPY apps/platform-api/package.json apps/platform-api/
 COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
@@ -53,6 +54,7 @@ COPY packages/document-systems/package.json packages/document-systems/
 COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/protect/package.json packages/protect/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/redaction/package.json packages/redaction/
 COPY packages/server/package.json packages/server/
@@ -65,6 +67,7 @@ COPY packages/spec-editor/package.json packages/spec-editor/
 COPY packages/spec-model/package.json packages/spec-model/
 COPY packages/text-recognition/package.json packages/text-recognition/
 COPY packages/text-vectors/package.json packages/text-vectors/
+COPY packages/tunnel/package.json packages/tunnel/
 COPY packages/ui/package.json packages/ui/
 
 # Production dependencies of platform-api only: no devDependencies, no optional native packages, no lifecycle scripts.
@@ -82,6 +85,8 @@ RUN set -eu; cd node_modules; \
       @cedar-policy/cedar-wasm/esm @cedar-policy/cedar-wasm/web; \
     test -f @cedar-policy/cedar-wasm/nodejs/cedar_wasm_bg.wasm; \
     test -f tesseract.js-core/tesseract-core-simd.wasm; test -f tesseract.js-core/tesseract-core.wasm; test -f @hyzyla/pdfium/dist/pdfium.wasm
+# WIS-4: the driver of SQL Server brings a library that signs people in on a page, for browsers alone (infra/agent-runtime/trim-packages.ts).
+RUN rm -r node_modules/@azure/msal-browser
 # SGN-3.1: the font packages hold every weight, 170 MB of them; only the files apps/platform-api/src/doc-files/fonts.ts names stay.
 COPY apps/platform-api/src/doc-files/fonts.ts /tmp/fonts.ts
 RUN set -eu; cd node_modules; \
@@ -173,7 +178,8 @@ WORKDIR /app
 ENV NODE_ENV=production \
     PLATFORM_HOST=0.0.0.0 \
     PLATFORM_PORT=8080 \
-    KNOWLEDGE_EMBED_MODEL_DIR=/app/models/embedding
+    KNOWLEDGE_EMBED_MODEL_DIR=/app/models/embedding \
+    BUN_CONFIG_MAX_HTTP_REQUESTS=16384
 
 # LNG-1.2: before the sources, so that a code change does not copy it again
 COPY --from=model /models /app/models
@@ -192,6 +198,21 @@ COPY packages/agent-connectors/scripts packages/agent-connectors/scripts
 COPY packages/agent-runtime/src/clock packages/agent-runtime/src/clock
 COPY packages/agent-runtime/src/content-checks packages/agent-runtime/src/content-checks
 COPY packages/agent-runtime/src/contracts packages/agent-runtime/src/contracts
+# DOR-4: how a bot talks in Slack, Microsoft Teams and Telegram, which Cowork shares with the agents of Studio (docs/cloud/chat-programs.md).
+# scripts/__tests__/chat-programs-in-server.test.ts says when something is missing.
+COPY packages/agent-runtime/src/chat packages/agent-runtime/src/chat
+# WIS-4: the databases that a chat can ask, with what they need of the Runtime (docs/cloud/data-connections.md).
+# packages/agent-runtime/src/connectors/sql/alone/__tests__/imports.test.ts says when something is missing.
+COPY packages/agent-runtime/src/bytes packages/agent-runtime/src/bytes
+COPY packages/agent-runtime/src/connectors packages/agent-runtime/src/connectors
+COPY packages/agent-runtime/src/files packages/agent-runtime/src/files
+COPY packages/agent-runtime/src/http packages/agent-runtime/src/http
+COPY packages/agent-runtime/src/ledger packages/agent-runtime/src/ledger
+COPY packages/agent-runtime/src/models packages/agent-runtime/src/models
+COPY packages/agent-runtime/src/own-process packages/agent-runtime/src/own-process
+COPY packages/agent-runtime/src/record packages/agent-runtime/src/record
+COPY packages/agent-runtime/src/secrets packages/agent-runtime/src/secrets
+COPY packages/agent-runtime/src/store packages/agent-runtime/src/store
 RUN test -e node_modules/@nexgile/agent-runtime || ln -s ../../packages/agent-runtime node_modules/@nexgile/agent-runtime
 COPY packages/agent-ontology/src packages/agent-ontology/src
 COPY packages/agent-ontology/bench packages/agent-ontology/bench
@@ -209,6 +230,7 @@ COPY packages/diagram-source/src packages/diagram-source/src
 COPY packages/document-systems/src packages/document-systems/src
 COPY packages/file-readers/src packages/file-readers/src
 COPY packages/platform-client/src packages/platform-client/src
+COPY packages/protect/src packages/protect/src
 COPY packages/protocol/src packages/protocol/src
 COPY packages/redaction/src packages/redaction/src
 COPY packages/server-core/src packages/server-core/src
@@ -219,10 +241,11 @@ COPY packages/spec-editor/src packages/spec-editor/src
 COPY packages/spec-model/src packages/spec-model/src
 COPY packages/text-recognition/src packages/text-recognition/src
 COPY packages/text-vectors/src packages/text-vectors/src
+COPY packages/tunnel/src packages/tunnel/src
 COPY packages/ui/src packages/ui/src
 COPY apps/platform-api/src apps/platform-api/src
 # STU-3: the guide of the package format, which Studio's assistant reads
-COPY docs/agents/package-format.md docs/agents/expressions.md docs/agents/questions.md docs/agents/scripts.md docs/agents/scores.md docs/agents/plans.md docs/agents/computer.md docs/agents/workbench.md docs/agents/xml.md docs/agents/other-packages.md docs/agents/fairness-tests.md docs/agents/knowledge-bases.md docs/agents/
+COPY docs/agents/package-format.md docs/agents/expressions.md docs/agents/questions.md docs/agents/scripts.md docs/agents/scores.md docs/agents/plans.md docs/agents/computer.md docs/agents/workbench.md docs/agents/xml.md docs/agents/other-packages.md docs/agents/fairness-tests.md docs/agents/knowledge-bases.md docs/agents/written-files.md docs/agents/
 # OPS-10: the launch status, run as a one-off task of this image (`bun scripts/launch-status.ts`) for launch:check
 COPY apps/platform-api/scripts/launch-status.ts apps/platform-api/scripts/launch-status.ts
 # OPS-13: the abuse detector's blocklist, read when the worker starts (so a deploy reloads it)
@@ -232,6 +255,7 @@ COPY infra/abuse/blocklist.txt infra/abuse/blocklist.txt
 # (docker-egress-wiring.ts); the kubernetes provider (OPS-11 M2) reads both too, the profile for its pods' security
 # context and the gateway for each sandbox's egress gateway pod
 COPY infra/runner/security/profile.json infra/runner/security/seccomp-runner.json infra/runner/security/docker-egress.ts      infra/runner/security/fly-init.sh \
+     infra/runner/security/provider-hosts.json \
      infra/runner/security/
 COPY NOTICE /app/
 # OPS-14: the notices in /usr/share/doc/nexgile, then the Debian packages appended to the list (after the last step that

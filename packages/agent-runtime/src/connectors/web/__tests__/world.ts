@@ -6,7 +6,7 @@ import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index
 import { createWebConnector, type WebConnectorOptions } from '../connector.ts'
 
 export { CUSTOMS, OUTSIDE, POST, TRACKING } from '../../../../../../infra/dev/fake-web/pages.ts'
-export { KEYS, MODELS, SEARCH_NAMES, type SearchName } from '../../../../../../infra/dev/fake-web/searches.ts'
+export { KEYS, MODELS, PERPLEXITY_MODEL, SEARCH_NAMES, type SearchName } from '../../../../../../infra/dev/fake-web/searches.ts'
 export type { Listed } from '../../../../../../infra/dev/fake-web/core.ts'
 export { createMadeUpWeb, type MadeUpWeb }
 
@@ -26,7 +26,7 @@ export interface Rig {
   connector: ReturnType<typeof createWebConnector>
 }
 
-export function rigOf(settings: JsonObject, { web = createMadeUpWeb(), secret, ...options }: { web?: MadeUpWeb; secret?: string | null } & Partial<WebConnectorOptions> = {}): Rig {
+export function rigOf(settings: JsonObject, { web = createMadeUpWeb({ now: () => NOW }), secret, ...options }: { web?: MadeUpWeb; secret?: string | null } & Partial<WebConnectorOptions> = {}): Rig {
   const key = secret === undefined ? (typeof settings.search === 'string' ? KEYS[settings.search as SearchName] : null) : secret
   const connector = createWebConnector({ connectionOf: async () => ({ settings, secret: key }), fetch: web.fetch, lookUp: web.lookUp, reach: { isOpen: false }, now: () => NOW, ...options })
   const call: Rig['call'] = (operation, input, more = {}) =>

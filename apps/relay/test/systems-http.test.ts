@@ -1,0 +1,289 @@
+/** MCH-12 (#2337): requests of programs in a workspace to an `https` or `http` system, from the line of Nexgile to a made-up company server. */
+import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer, type Server as NetServer, type Socket } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { certificateFor, newAuthority } from '../../../infra/dev/authority.ts'
+import { hostEntryOf } from '../src/hosts.ts'
+import { type Lines, linesOf, systemsOf, textOf } from './lines.ts'
+
+const company = newAuthority('Acme company')
+const folder = mkdtempSync(join(tmpdir(), 'nexgile-systems-'))
+let server: ReturnType<typeof Bun.serve>
+let other: ReturnType<typeof Bun.serve>
+let raw: NetServer
+let rawPort = 0
+/** What a server that speaks by hand does with a connection. */
+let byHand: (socket: Socket) => void
+let lines: Lines
+let seen: { method: string; url: string; headers: Record<string, string>; bytes: number }[] = []
+const BIG = 300 * 1024 * 1024
+
+beforeAll(async () => {
+  const { cert, key } = certificateFor(company, ['localhost'])
+  const options = {
+    port: 0,
+    hostname: '127.0.0.1',
+    tls: { cert, key },
+    async fetch(req: Request, s: Bun.Server<undefined>) {
+      const url = new URL(req.url)
+      let bytes = 0
+      if (url.pathname === '/npm/socket') return s.upgrade(req) ? undefined : new Response('no', { status: 400 })
+      for await (const part of req.body ?? []) bytes += part.byteLength
+      seen.push({ method: req.method, url: `${url.pathname}${url.search}`, headers: Object.fromEntries(req.headers), bytes })
+      if (url.pathname === '/npm/big') {
+        let left = BIG
+        return new Response(new ReadableStream({ pull: (c) => (left > 0 ? (c.enqueue(new Uint8Array(1 << 20)), void (left -= 1 << 20)) : c.close()) }), { headers: { 'content-length': String(BIG) } })
+      }
+      if (url.pathname === '/npm/away') return Response.redirect('https://elsewhere.acme.internal/secret', 302)
+      if (url.pathname === '/npm/none') return new Response(null, { status: 204 })
+      return new Response(`hello ${url.pathname}`, { headers: { 'x-own': 'yes', 'keep-alive': 'timeout=5', 'alt-svc': 'h3=":443"' } })
+    },
+    websocket: { message: (ws: Bun.ServerWebSocket, m: string | Buffer) => void ws.send(`back:${m}`) },
+  }
+  server = Bun.serve(options)
+  other = Bun.serve(options)
+  raw = createServer((socket) => byHand(socket.on('error', () => undefined)))
+  await new Promise<void>((resolve) => raw.listen(0, '127.0.0.1', resolve))
+  rawPort = (raw.address() as { port: number }).port
+  process.env.SYSTEMS_TEST_PASSWORD = 'pa:ss wörd'
+  const systems = systemsOf(
+    { ref: 'packages', address: `https://localhost:${server.port}/npm`, names: ['npm.acme.internal'], signIn: { user: 'reader', password: { env: 'SYSTEMS_TEST_PASSWORD' } } },
+    { ref: 'by-hand', address: `http://localhost:${rawPort}`, connections: 2 },
+    { ref: 'narrow', address: `https://localhost:${other.port}`, names: ['orders.acme.internal'], allow: [{ path: '/orders/*', methods: ['GET', 'HEAD'] }, { path: '/orders/new', methods: ['POST'] }], signIn: { header: 'X-Api-Key', value: 'k-1' } },
+    { ref: 'gone', address: 'http://localhost:1' },
+    { ref: 'unlisted', address: 'http://unlisted.acme.internal' },
+  )
+  lines = linesOf(systems, { hosts: [`localhost:${server.port}`, `localhost:${other.port}`, `localhost:${rawPort}`, 'localhost:1'].map((h) => hostEntryOf(h)!), ca: [company.certificate], connectMs: 3000 }, folder)
+})
+afterAll(() => {
+  lines.stop()
+  void server.stop(true)
+  void other.stop(true)
+  raw.close()
+  rmSync(folder, { recursive: true, force: true })
+})
+beforeEach(() => {
+  seen = []
+})
+
+const ask = async (ref: string, host: string, text: string): Promise<string> => {
+  const line = await lines.openTls(ref, host)
+  line.program.write(text)
+  const answer = await textOf(line.program)
+  line.program.destroy()
+  await line.over
+  return answer
+}
+const get = (path: string, host: string, more = '') => `GET ${path} HTTP/1.1\r\nHost: ${host}:${server.port}\r\n${more}Connection: close\r\n\r\n`
+
+test('a request arrives with the user of the file, under the name of the address, and the answer comes back', async () => {
+  const answer = await ask('packages', 'npm.acme.internal', get('/npm/@acme%2fprices?a=1', 'npm.acme.internal', 'Authorization: Bearer of-the-program\r\nX-Kept: 1\r\nTE: trailers\r\n'))
+  expect(answer).toStartWith('HTTP/1.1 200 OK\r\n')
+  expect(answer).toEndWith('hello /npm/@acme%2fprices')
+  expect(answer).toContain('x-own: yes')
+  expect(answer.toLowerCase()).not.toMatch(/alt-svc|keep-alive: timeout/)
+  expect(seen).toHaveLength(1)
+  expect(seen[0]!.url).toBe('/npm/@acme%2fprices?a=1')
+  expect(seen[0]!.headers).toMatchObject({ host: `localhost:${server.port}`, 'x-kept': '1', authorization: `Basic ${Buffer.from('reader:pa:ss wörd').toString('base64')}` })
+  expect(seen[0]!.headers.te).toBeUndefined()
+})
+
+test('several requests go over one connection, with bodies of a length and in pieces, and each is counted', async () => {
+  const line = await lines.openTls('packages', 'localhost')
+  const text = textOf(line.program)
+  const head = (path: string) => `POST ${path} HTTP/1.1\r\nHost: localhost:${server.port}\r\n`
+  line.program.write(`${head('/npm/one')}Content-Length: 5\r\n\r\nhello${head('/npm/two')}Transfer-Encoding: chunked\r\nExpect: 100-continue\r\n\r\n3\r\nabc\r\n4;x=y\r\ndefg\r\n0\r\nX-Last: 1\r\n\r\n${get('/npm/none', 'localhost')}`)
+  const answers = await text
+  await line.over
+  expect(seen.map((s) => [s.method, s.url, s.bytes])).toEqual([['POST', '/npm/one', 5], ['POST', '/npm/two', 7], ['GET', '/npm/none', 0]])
+  expect([...answers.matchAll(/HTTP\/1\.1 (\d{3})/g)].map((m) => m[1])).toEqual(['200', '100', '200', '204'])
+  expect(line.words.filter((w) => w.t === 'count').at(-1)).toEqual({ t: 'count', requests: 3 })
+  expect(lines.log.findLast((l) => l.event === 'system.used')!.fields).toMatchObject({ system: 'packages', workspace: 'Payments', person: 'editor@acme.test', requests: 3, failed: null })
+})
+
+test('a redirect is handed to the program and not followed', async () => {
+  const answer = await ask('packages', 'localhost', get('/npm/away', 'localhost'))
+  expect(answer).toStartWith('HTTP/1.1 302')
+  expect(answer.toLowerCase()).toContain('location: https://elsewhere.acme.internal/secret')
+  expect(seen.map((s) => s.url)).toEqual(['/npm/away'])
+})
+
+test('a long answer passes at over 50 MB in a second and is kept nowhere', async () => {
+  const line = await lines.openTls('packages', 'localhost')
+  // The server of this test and its reader make waste of their own, more on a busy machine: what is kept is what stays after a collection
+  const inUse = () => (Bun.gc(true), process.memoryUsage().rss)
+  const before = inUse()
+  let most = 0
+  let got = 0
+  let next = 0
+  const began = performance.now()
+  line.program.write(get('/npm/big', 'localhost'))
+  await new Promise<void>((resolve) => line.program.on('data', (part: Buffer) => {
+    got += part.length
+    if (got < next) return
+    next = got + BIG / 10
+    most = Math.max(most, inUse())
+  }).once('close', resolve).once('end', resolve))
+  const perSecond = got / 1048576 / ((performance.now() - began) / 1000)
+  expect(got).toBeGreaterThanOrEqual(BIG)
+  expect(perSecond).toBeGreaterThan(50)
+  expect(most - before).toBeLessThan(150 * 1048576)
+  await line.over
+}, 60_000)
+
+test('a program that does not read makes the system wait', async () => {
+  const line = await lines.openTls('packages', 'localhost')
+  line.program.once('data', () => line.program.pause())
+  line.program.write(get('/npm/big', 'localhost'))
+  await Bun.sleep(700)
+  line.program.destroy()
+  await line.over
+  const { bytesDown } = lines.log.findLast((l) => l.event === 'system.used')!.fields as { bytesDown: number }
+  expect(bytesDown).toBeGreaterThan(1048576)
+  expect(bytesDown).toBeLessThan(12 * 1048576)
+})
+
+test('an open connection of another kind goes on as bytes', async () => {
+  const line = await lines.openTls('packages', 'localhost')
+  let got = Buffer.alloc(0)
+  line.program.on('data', (part: Buffer) => (got = Buffer.concat([got, part])))
+  line.program.write(`GET /npm/socket HTTP/1.1\r\nHost: localhost:${server.port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${Buffer.alloc(16).toString('base64')}\r\n\r\n`)
+  while (!got.includes('\r\n\r\n')) await Bun.sleep(5)
+  expect(got.toString('latin1')).toStartWith('HTTP/1.1 101')
+  const masked = [0x81, 0x82, 0, 0, 0, 0, 0x68, 0x69]
+  line.program.write(Buffer.from(masked))
+  while (!got.includes('back:hi')) await Bun.sleep(5)
+  line.program.destroy()
+  await line.over
+})
+
+test('only the paths and methods of the file are let through', async () => {
+  const from = (method: string, path: string) => ask('narrow', 'orders.acme.internal', `${method} ${path} HTTP/1.1\r\nHost: orders.acme.internal:${other.port}\r\nAccept: application/json\r\nConnection: close\r\n\r\n`)
+  expect(await from('GET', '/orders/7')).toEndWith('hello /orders/7')
+  expect(seen[0]!.headers['x-api-key']).toBe('k-1')
+  expect(await from('POST', '/orders/new')).toStartWith('HTTP/1.1 200')
+  expect(await from('POST', '/orders/7')).toMatch(/^HTTP\/1\.1 405 [^]*\{"error":"orders\.acme\.internal is not open for POST here\. The relay's file says what is let through\."\}$/)
+  seen = []
+  const refused = ['/', '/order', '/orders', '/ordersx/1', '/secret', '/orders/../secret', '/orders/%2e%2e/secret', '/orders/%2E%2E%2Fsecret', '/orders/..%2fsecret', '/orders/%252e%252e/secret', '/orders/..;/secret', '/orders/..;a=b/secret', '/orders\\..\\secret', '/orders/%5c..%5csecret', '/orders/./x', '/orders/%00', '/orders/%zz', '/%6frders%2f..%2fsecret', '//secret', '/ORDERS/7', `https://orders.acme.internal:${other.port}/secret`, 'https://elsewhere.acme.internal/orders/1', '*', '/orders/7#/../x']
+  for (const path of refused) expect([path, (await from('GET', path)).slice(0, 12)]).toEqual([path, expect.stringMatching(/^HTTP\/1\.1 4/)])
+  expect(await from('CONNECT', 'secret.acme.internal:443')).toStartWith('HTTP/1.1 4')
+  expect(seen).toEqual([])
+}, 30_000)
+
+test('a request that could be read in two ways is not sent on', async () => {
+  const host = `Host: localhost:${server.port}\r\n`
+  const wrong = [
+    `POST /npm/x HTTP/1.1\r\n${host}Content-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nGET /npm/y HTTP/1.1\r\n${host}\r\n`,
+    `POST /npm/x HTTP/1.1\r\n${host}Content-Length: 5\r\nContent-Length: 6\r\n\r\nhelloo`,
+    `POST /npm/x HTTP/1.1\r\n${host}Content-Length: +5\r\n\r\nhello`,
+    `POST /npm/x HTTP/1.1\r\n${host}Content-Length: 5, 5\r\n\r\nhello`,
+    `POST /npm/x HTTP/1.1\r\n${host}Transfer-Encoding: chunked, identity\r\n\r\n0\r\n\r\n`,
+    `POST /npm/x HTTP/1.1\r\n${host}Transfer-Encoding: xchunked\r\n\r\n0\r\n\r\n`,
+    `GET /npm/x HTTP/1.1\r\n${host}X-A : 1\r\n\r\n`,
+    `GET /npm/x HTTP/1.1\r\n${host}X-A: 1\r\n folded: 2\r\n\r\n`,
+    `GET /npm/x HTTP/1.1\r\n${host}X-A: 1\nX-B: 2\r\n\r\n`,
+    `GET /npm/x HTTP/1.1\r\n${host}Host: elsewhere.acme.internal\r\n\r\n`,
+    `GET /npm/x HTTP/1.1\r\nHost: elsewhere.acme.internal\r\n\r\n`,
+    `GET /npm/x HTTP/1.1\r\nHost: localhost\r\n\r\n`,
+    `GET /npm/x HTTP/1.1\r\n\r\n`,
+    `GET  /npm/x HTTP/1.1\r\n${host}\r\n`,
+    `GET /npm/x HTTP/2.0\r\n${host}\r\n`,
+    `GET /npm/x\r\n${host}\r\n`,
+    `GET /npm/x HTTP/1.1\r\n${host}X: ${'a'.repeat(140_000)}\r\n\r\n`,
+  ]
+  for (const text of wrong) expect([text.slice(0, 90), (await ask('packages', 'localhost', text)).match(/^HTTP\/1\.1 (?:400|421|431)|/)![0]]).toEqual([text.slice(0, 90), expect.stringMatching(/^HTTP\/1\.1 4/)])
+  expect(seen).toEqual([])
+}, 30_000)
+
+test('a body in pieces that is wrong ends the connection, and no second request comes of it', async () => {
+  const answer = await ask('packages', 'localhost', `POST /npm/x HTTP/1.1\r\nHost: localhost:${server.port}\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhelloGET /npm/hidden HTTP/1.1\r\n\r\n`)
+  expect(answer).toStartWith('HTTP/1.1 400')
+  expect(seen.map((s) => s.url)).not.toContain('/npm/hidden')
+})
+
+test('an answer that broke off does not look whole, and one that cannot be read is told', async () => {
+  const open = async () => {
+    const line = await lines.open('by-hand', 'localhost')
+    line.program.write(`GET / HTTP/1.1\r\nHost: localhost:${rawPort}\r\nConnection: close\r\n\r\n`)
+    const text = await textOf(line.program)
+    await line.over
+    return text
+  }
+  byHand = (socket) => socket.once('data', () => socket.end('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhel'))
+  const cut = await open()
+  expect(cut).toStartWith('HTTP/1.1 200 OK')
+  expect(cut).not.toContain('0\r\n\r\n')
+  byHand = (socket) => socket.once('data', () => socket.end('SSH-2.0-x\r\n\r\n'))
+  expect(await open()).toStartWith('HTTP/1.1 502')
+  byHand = (socket) => socket.once('data', () => socket.destroy())
+  expect(await open()).toMatch(/^HTTP\/1\.1 502 [^]*localhost closed the connection before it answered\.\n$/)
+  byHand = (socket) => socket.once('data', () => socket.end('HTTP/1.0 200 OK\r\n\r\nto the end'))
+  expect(await open()).toContain('a\r\nto the end\r\n0\r\n\r\n')
+  byHand = (socket) => socket.once('data', () => socket.end('HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\nabc'))
+  expect(await open()).toStartWith('HTTP/1.1 502')
+})
+
+test('a connection that the system closed meanwhile is made again for a request that only reads', async () => {
+  let connections = 0
+  byHand = (socket) => {
+    connections++
+    socket.once('data', () => {
+      socket.write('HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok')
+      // it takes the next request and hangs up, as a server does whose time for idle connections is over
+      socket.once('data', () => socket.destroy())
+    })
+  }
+  const line = await lines.open('by-hand', 'localhost')
+  let got = ''
+  line.program.on('data', (part: Buffer) => (got += part.toString('latin1')))
+  const request = `GET / HTTP/1.1\r\nHost: localhost:${rawPort}\r\n\r\n`
+  line.program.write(request)
+  while (!got.endsWith('ok')) await Bun.sleep(5)
+  line.program.write(request)
+  while (got.split('HTTP/1.1 200 OK').length < 3) await Bun.sleep(5)
+  expect(connections).toBe(2)
+  line.program.destroy()
+  await line.over
+})
+
+test('no way to a system is told in words, and why', async () => {
+  const refused = async (ref: string, host: string) => {
+    const line = await lines.open(ref, host)
+    const why = await (line.program as unknown as { opened: Promise<void> }).opened.then(() => 'opened', (err: { code: string; note: string }) => [err.code, err.note])
+    await line.over
+    return why
+  }
+  expect(await refused('gone', 'localhost')).toEqual(['unreachable', 'localhost does not answer the relay.'])
+  expect(await refused('unlisted', 'unlisted.acme.internal')).toEqual(['host_not_listed', "The relay may not call unlisted.acme.internal: its host is not in the list of the relay's file."])
+  // whatever Nexgile asks for
+  expect(await refused('packages', 'secret.acme.internal')).toEqual(['system_not_listed', 'The relay does not offer secret.acme.internal.'])
+  expect(await refused('narrow', 'npm.acme.internal')).toEqual(['system_not_listed', 'The relay does not offer npm.acme.internal.'])
+  expect(await refused('nothing', 'nothing.acme.internal')).toEqual(['system_not_listed', 'The relay does not offer nothing.acme.internal any more.'])
+  expect(seen).toEqual([])
+})
+
+test('no more connections to a system than its file allows', async () => {
+  byHand = (socket) => void socket.resume()
+  const open = await Promise.all([lines.open('by-hand', 'localhost'), lines.open('by-hand', 'localhost')])
+  await Promise.all(open.map((l) => (l.program as unknown as { opened: Promise<void> }).opened))
+  const third = await lines.open('by-hand', 'localhost')
+  await expect((third.program as unknown as { opened: Promise<void> }).opened).rejects.toMatchObject({ code: 'system_busy', note: "Too many connections to localhost are open at the same time. The relay's file allows 2." })
+  for (const one of open) one.program.destroy()
+  await Promise.all(open.map((l) => l.over))
+})
+
+test('a line that came to a process of Nexgile without the other end is made again', async () => {
+  const again = linesOf(systemsOf({ ref: 'packages', address: `https://localhost:${server.port}` }), { hosts: [hostEntryOf(`localhost:${server.port}`)!], ca: [company.certificate] }, folder, { elsewhere: 2 })
+  const line = await again.openTls('packages', 'localhost')
+  line.program.write(get('/npm/x', 'localhost'))
+  expect(await textOf(line.program)).toEndWith('hello /npm/x')
+  await line.over
+  again.stop()
+})
+
+test('the log of the relay has no path, no header and no word of what was said', () => {
+  expect(lines.log.length).toBeGreaterThan(10)
+  expect(JSON.stringify(lines.log)).not.toMatch(/npm\/|prices|Bearer|Basic|pa:ss|k-1|hello/)
+})

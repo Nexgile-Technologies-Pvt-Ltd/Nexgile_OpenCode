@@ -62,6 +62,21 @@ describe('the answer about pieces of work', () => {
     expect([...got.notTold]).toEqual([['W2', 'upkeep'], ['W3', 'upkeep']]);
   });
 
+  test('a line for each piece: the title first, and what belongs to an earlier or a later piece', () => {
+    const got = read(block('W1 | Keep the basket on the server | F2', 'W2 | = W1', 'W3 | Test the basket | - upkeep', 'W4 | = W2', 'W5 | = W6', 'W6 | Take a voucher | at the checkout | + Vouchers |'))!;
+    expect(got.items).toEqual([
+      { works: ['W1', 'W2', 'W4'], feature: { key: 'F2' }, title: 'Keep the basket on the server' },
+      { works: ['W6', 'W5'], feature: { name: 'Vouchers' }, title: 'Take a voucher at the checkout' },
+    ]);
+    expect([...got.notTold]).toEqual([['W3', 'upkeep']]);
+  });
+
+  test('a piece that follows one that is not told is not told either; one that leads nowhere waits', () => {
+    const got = read(block('W1 | - versions', 'W2 | = W1', 'W3 | = W4', 'W4 | = W3', 'W5 | = W5', 'W6 | = W99'))!;
+    expect(got.items).toEqual([]);
+    expect([...got.notTold]).toEqual([['W1', 'versions'], ['W2', 'versions']]);
+  });
+
   test('a piece counts once, unknown ones and unknown reasons not at all', () => {
     const got = read(block('W1 W1 W99 | F1 | First', 'W1 W2 | F9 | Second', 'W3 | - because I say so', 'W4 | F1 |', 'W5 | F1 | 12345'))!;
     expect(got.items).toEqual([{ works: ['W1'], feature: { key: 'F1' }, title: 'First' }, { works: ['W2'], feature: null, title: 'Second' }]);
@@ -108,6 +123,14 @@ describe('phases', () => {
     expect(prompt).toContain('"Foundation"');
     expect(prompt).toContain('N2 | Shopping basket');
     expect(buildPastWorkPhasesPrompt({ sections: sections.slice(0, 1), before: null, most: 10, names: [], language: 'English' })).toContain('at least one, at most 10');
+  });
+
+  test('how many phases are usual follows the number of items, never above what is left, and is not said of a short time line', () => {
+    const line = (count: number, items: number) => Array.from({ length: count }, (_, i) => ({ key: `S${i + 1}`, from: '2023-01-01', to: '2023-02-01', items, features: [], titles: ['One'], begins: [] }));
+    const usual = (count: number, items: number, most = 10) => /about (\w+) phases are usual/.exec(buildPastWorkPhasesPrompt({ sections: line(count, items), before: null, most, names: [], language: 'English' }))?.[1] ?? null;
+    expect([usual(40, 1), usual(23, 2), usual(20, 5), usual(40, 25), usual(40, 500)]).toEqual(['five', 'five', 'eight', 'ten', 'ten']);
+    expect([usual(40, 25, 3), usual(40, 1, 2)]).toEqual(['three', 'two']);
+    expect([usual(40, 1, 1), usual(3, 1), usual(2, 40), usual(4, 40), usual(0, 1)]).toEqual([null, null, null, null, null]);
   });
 
   const parse = (lines: string[], most = 10, names: string[] = []) => parsePastWorkPhases(block(...lines), 4, most, names);

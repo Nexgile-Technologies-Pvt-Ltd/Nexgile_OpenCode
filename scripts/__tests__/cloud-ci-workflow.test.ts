@@ -258,6 +258,8 @@ describe('cloud-ci.yml', () => {
     const job = workflow.jobs.migrations!
     expect(job.permissions).toEqual({ contents: 'read', deployments: 'read' })
     expect(step('migrations', 'Checkout').with).toMatchObject({ 'fetch-depth': 0 })
+    // it compares with each state of the file there was, and one without the history would find none
+    expect(step('migrations', 'No program that was made with an older .proto file breaks').run).toBe('bun apps/agent-runtime/scripts/proto.ts --since')
     expect(step('migrations', 'Every migration on an empty database').run).toContain('bun packages/db/src/migrate.ts up')
     const base = step('migrations', 'The base commit').run!
     // never the base branch as it is now: it gains migrations while a run waits, and the check would call them deleted
@@ -298,7 +300,7 @@ describe('cloud-ci.yml', () => {
     expect(step('licenses', 'Licence policy').run).toBe('bun run licenses:check')
     expect(step('licenses', "The collector's tests").run).toBe('bun test ./scripts/licenses/')
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
-    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/agent-runtime --entry apps/agent-console --entry sdks/python --check')
+    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/own-machine --entry apps/agent-runtime --entry apps/agent-console --entry sdks/python --check')
     // A required check on main once the owner can require one (docs/ci.md, "Required checks")
     expect(readFileSync(join(ROOT, 'docs/ci.md'), 'utf8')).toContain('`Cloud CI / licenses`')
   })

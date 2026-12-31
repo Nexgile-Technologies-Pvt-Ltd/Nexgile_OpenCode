@@ -36,12 +36,26 @@ export interface HostedSecrets {
   settings: Record<string, string>
   /** What the Runtime worked with last. When it cannot begin with something newer, this holds again. */
   good: { settings: string; signIn: HostedSignIn | null; signInSecret: string | null; secrets: Record<string, string> } | null
+  /** Of its copies in the second place. It is not there until that place was made, and never on a computer without one. */
+  copies?: HostedCopyKeys
+}
+export interface HostedCopyKeys {
+  /** They seal the copies and open them, and lie nowhere near them. The first one is for what is new. */
+  keys: Array<{ id: string; key: string }>
+  /** Of the Runtime: writes and reads, and deletes nothing. Null: the place is a folder. */
+  writer: Access | null
+  /** Of a machine beside it: they only read, the copies and the files of now. */
+  reader: Access | null
+  filesReader: Access | null
 }
 
 const newKey = (at: Date): HostedSecrets['keys'][number] => ({ id: `k${at.getTime().toString(36)}${randomBytes(3).toString('hex')}`, key: randomBytes(32).toString('base64'), at: at.toISOString() })
 export const newSecrets = (at: Date): HostedSecrets => ({ seed: randomBytes(32).toString('base64url'), keys: [newKey(at)], bucket: null, signIn: null, settings: {}, good: null })
-/** What is new gets another key; what is there stays readable with the ones of before. */
-export const withNewKey = (secrets: HostedSecrets, at: Date): HostedSecrets => ({ ...secrets, keys: [newKey(at), ...secrets.keys] })
+export const newCopyKey = (at: Date): HostedCopyKeys['keys'][number] => (({ id, key }) => ({ id, key }))(newKey(at))
+/** What is new gets another key, and so do the copies from now on; what is there stays readable with the ones of before. */
+export const withNewKey = (secrets: HostedSecrets, at: Date): HostedSecrets => ({
+  ...secrets, keys: [newKey(at), ...secrets.keys], ...(secrets.copies && { copies: { ...secrets.copies, keys: [newCopyKey(at), ...secrets.copies.keys] } }),
+})
 
 /** What the gateway shows when it asks for the addresses that are allowed. */
 export const listKeyOf = ({ seed }: Pick<HostedSecrets, 'seed'>): string => createHmac('sha256', seed).update('nexgile hosted list').digest('base64url')
@@ -143,5 +157,8 @@ export async function openSecrets(env: SecretsEnv, tx: OrgTx, id: string, key: K
 }
 
 export const newDoorKey = (): string => randomBytes(32).toString('base64url')
-export const sealDoorKey = async (env: KeyEnv, tx: OrgTx, machineId: string, key: string): Promise<Uint8Array> => packEncrypted(await env.encryptForOrg(tx, { label: DOOR_LABEL, id: machineId }, key))
-export const openDoorKey = async (env: KeyEnv, tx: OrgTx, machineId: string, sealed: Uint8Array): Promise<string> => new TextDecoder().decode(await env.decryptForOrg(tx, { label: DOOR_LABEL, id: machineId }, unpackEncrypted(sealed)))
+/** One text with the key of the organisation, tied to its label and to the row that has it. */
+export const sealSecret = async (env: KeyEnv, tx: OrgTx, label: string, id: string, secret: string): Promise<Uint8Array> => packEncrypted(await env.encryptForOrg(tx, { label, id }, secret))
+export const openSecret = async (env: KeyEnv, tx: OrgTx, label: string, id: string, sealed: Uint8Array): Promise<string> => new TextDecoder().decode(await env.decryptForOrg(tx, { label, id }, unpackEncrypted(sealed)))
+export const sealDoorKey = (env: KeyEnv, tx: OrgTx, machineId: string, key: string): Promise<Uint8Array> => sealSecret(env, tx, DOOR_LABEL, machineId, key)
+export const openDoorKey = (env: KeyEnv, tx: OrgTx, machineId: string, sealed: Uint8Array): Promise<string> => openSecret(env, tx, DOOR_LABEL, machineId, sealed)

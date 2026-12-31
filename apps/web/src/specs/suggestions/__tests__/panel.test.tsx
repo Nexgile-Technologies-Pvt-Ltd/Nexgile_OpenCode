@@ -111,6 +111,14 @@ describe('source badges', () => {
     const markup = render(<SuggestionsPanelView {...props({ pending: [record(8, { authorUserId: null, authorName: null })] })} />)
     expect(textOf(markup)).toContain('someone Person')
   })
+
+  test('DPH-1: a requirement of a finished spec names it, and says so where only its words chose the feature', () => {
+    const brought = (unsure?: true) => record(6, { source: 'automation', sourceRef: { finishedSpecId: id(90), finishedSpec: 'Returns', requirements: [{ id: '2', ref: 'REQ-RET-002', digest: 'd', ...(unsure && { unsure }) }] } })
+    expect(sourceBadge(brought(), t)).toEqual({ source: 'automation', label: 'Automation', name: 'Returns' })
+    const shown = (one: Suggestion) => items(render(<SuggestionsPanelView {...props({ pending: [one] })} />)).get(id(6))!
+    expect(shown(brought())).not.toContain('data-suggestion-unsure')
+    expect(textOf(shown(brought(true)))).toContain('This spec changes several features. The words of the requirement fit this one best: reject it here if it belongs to another one.')
+  })
 })
 
 describe('the pending list', () => {

@@ -8,7 +8,7 @@
  * - `pullrequest:created`, `updated`, `push`, `fulfilled` (merged) and `rejected` (declined): `pullrequest`, whose commits are
  *   named by the first 12 characters of their ids. The job asks for the whole ones.
  * - What people say about a pull request (`pullrequest:approved`, `changes_request_created`, `comment_created` and their
- *   opposites) only wakes the workspace that waits for it.
+ *   opposites) only wakes the workspace that waits for it. A comment that asks something of us (`/nexgile fix`, PRQ-3) comes with its number.
  *
  * Bitbucket Data Center ("Event payload", https://confluence.atlassian.com/bitbucketserver/event-payload-938025882.html, read
  * on 2026-12-23) has events of its own for the same:
@@ -23,7 +23,7 @@
  */
 import type { GitEvent } from '../event-bus.ts'
 import { cloudNameOf, serverNameOf } from './names.ts'
-import { branchOfRef, commitIdOf, objectOf, refUpdates, textOf, type HostEvent, type Obj } from '../ref-updates.ts'
+import { askedOf, branchOfRef, commitIdOf, objectOf, refUpdates, textOf, type AskingComment, type HostEvent, type Obj } from '../ref-updates.ts'
 
 export const BITBUCKET_PUSH_EVENT = 'repo:push'
 export const BITBUCKET_SERVER_PUSH_EVENT = 'repo:refs_changed'
@@ -31,6 +31,8 @@ const SERVER_DELETED_EVENT = 'pr:deleted'
 /** A pull request that is new, has new commits or another state. */
 const CLOUD_PULL_REQUEST_EVENTS = ['pullrequest:created', 'pullrequest:updated', 'pullrequest:push', 'pullrequest:fulfilled', 'pullrequest:rejected'] as const
 const SERVER_PULL_REQUEST_EVENTS = ['pr:opened', 'pr:from_ref_updated', 'pr:modified', 'pr:merged', 'pr:declined', SERVER_DELETED_EVENT] as const
+/** Somebody wrote a comment. */
+export const BITBUCKET_COMMENT_EVENTS = ['pullrequest:comment_created', 'pr:comment:added'] as const
 export const BITBUCKET_PULL_REQUEST_EVENTS = [...CLOUD_PULL_REQUEST_EVENTS, ...SERVER_PULL_REQUEST_EVENTS] as const
 /** What people say about one. */
 const CLOUD_REVIEW_EVENTS = ['pullrequest:approved', 'pullrequest:unapproved', 'pullrequest:changes_request_created', 'pullrequest:changes_request_removed', 'pullrequest:comment_created'] as const
@@ -56,6 +58,10 @@ export interface BitbucketPullRequestEvent {
   headSha: string | null
   /** The commit that the target branch holds it as, once it is merged. */
   mergeCommitSha: string | null
+  /** The branch that it goes to, without `refs/heads/`. Not in an event that was kept before SCN-1. */
+  target?: string | null
+  /** Its source branch is one of another repository, a fork: a branch of that name here is another one. */
+  isFromFork?: boolean
 }
 
 export interface BitbucketEvent extends HostEvent {
@@ -73,7 +79,12 @@ function pullRequestOf(v: unknown): BitbucketPullRequestEvent | null {
   const branch = textOf(objectOf(source?.branch)?.name)
   const state = STATES[pr?.state as keyof typeof STATES]
   if (!pr || !branch || !state || typeof pr.id !== 'number' || !Number.isSafeInteger(pr.id) || pr.id < 1) return null
-  return { number: pr.id, state, branch, headSha: commitOf(source?.commit), mergeCommitSha: state === 'merged' ? commitOf(pr.merge_commit) : null }
+  const target = objectOf(pr.destination)
+  const [from, to] = [source, target].map((side) => textOf(objectOf(side?.repository)?.uuid, 64))
+  return {
+    number: pr.id, state, branch, headSha: commitOf(source?.commit), mergeCommitSha: state === 'merged' ? commitOf(pr.merge_commit) : null, target: textOf(objectOf(target?.branch)?.name),
+    ...(from !== to ? { isFromFork: true } : {}),
+  }
 }
 
 /** One change of a push: the two sides name the same branch or tag. */
@@ -103,7 +114,14 @@ export function bitbucketEventOf(event: string, body: Obj): BitbucketEvent | nul
     return refs.length > 0 ? { ...about, refs } : null
   }
   const pullRequest = pullRequestOf(body.pullrequest)
-  return pullRequest ? { ...about, pullRequest } : null
+  return pullRequest ? { ...about, pullRequest, ...commentOf(event, body, (c) => objectOf(c.content)?.raw) } : null
+}
+
+/** The comment of an event, where it asks something of us. */
+function commentOf(event: string, body: Obj, textIn: (comment: Obj) => unknown): { comment?: AskingComment } {
+  const comment = isOneOf(BITBUCKET_COMMENT_EVENTS, event) ? objectOf(body.comment) : null
+  const asks = comment && askedOf(textIn(comment))
+  return asks && typeof comment.id === 'number' && Number.isSafeInteger(comment.id) && comment.id > 0 ? { comment: { id: comment.id, asks } } : {}
 }
 
 // ── Data Center ──────────────────────────────────────────────────────────────
@@ -118,12 +136,12 @@ function serverRepository(v: unknown): Pick<BitbucketEvent, 'repositoryId' | 'de
 
 function serverPullRequestOf(v: unknown, deleted: boolean): BitbucketPullRequestEvent | null {
   const pr = objectOf(v)
-  const source = objectOf(pr?.fromRef)
+  const [source, target] = [objectOf(pr?.fromRef), objectOf(pr?.toRef)]
   const branch = branchOfRef(source?.id)
   const state = STATES[pr?.state as keyof typeof STATES]
   if (!pr || !branch || !state || typeof pr.id !== 'number' || !Number.isSafeInteger(pr.id) || pr.id < 1) return null
   // one that is deleted says the state that it had
-  return { number: pr.id, state: deleted && state === 'open' ? 'closed' : state, branch, headSha: commitIdOf(source?.latestCommit), mergeCommitSha: state === 'merged' ? commitIdOf(objectOf(objectOf(pr.properties)?.mergeCommit)?.id) : null }
+  return { number: pr.id, state: deleted && state === 'open' ? 'closed' : state, branch, headSha: commitIdOf(source?.latestCommit), mergeCommitSha: state === 'merged' ? commitIdOf(objectOf(objectOf(pr.properties)?.mergeCommit)?.id) : null, target: branchOfRef(target?.id), ...(objectOf(source?.repository)?.id !== objectOf(target?.repository)?.id ? { isFromFork: true } : {}) }
 }
 
 function serverEventOf(event: string, body: Obj): BitbucketEvent | null {
@@ -135,7 +153,7 @@ function serverEventOf(event: string, body: Obj): BitbucketEvent | null {
   }
   const repository = serverRepository(objectOf(objectOf(body.pullRequest)?.toRef)?.repository)
   const pullRequest = serverPullRequestOf(body.pullRequest, event === SERVER_DELETED_EVENT)
-  return repository && pullRequest ? { ...repository, pullRequest } : null
+  return repository && pullRequest ? { ...repository, pullRequest, ...commentOf(event, body, (c) => c.text) } : null
 }
 
 /** The pull request of an event of the bus; null for any other event. */

@@ -77,6 +77,7 @@ const isVector = (value: unknown): value is number[] => Array.isArray(value) && 
 export const arangodb: IndexStore<HttpLine> = {
   title: TITLE,
   can: (place) => ({ words: wordsField(place) ? 'ranked' : null, meaning: vectorField(place) !== null, write: true }),
+  version: async (line, signal) => loose(await ask(line, { method: 'GET', path: 'version' }, signal)).version,
   async look(line, index, signal) {
     await check(line, signal)
     const parts = await countOf(line, index, signal)

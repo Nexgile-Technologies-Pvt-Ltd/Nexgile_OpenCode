@@ -10,7 +10,7 @@ import { HOST_OF_BIGQUERY } from '@nexgile/agent-connectors/secrets'
 import { bigQueryType, CHANGING_IN_BIGQUERY, MOST_SETS, type BigQueryField } from '@nexgile/agent-ontology/from-sql'
 import { googleAccess, GoogleAccessProblem, type GoogleAccess } from '../../../models/google-access.ts'
 import { type CallFailure, networkFailure } from '../../failure.ts'
-import type { AccountReport, Around, Column, ReadLabel, Session } from '../driver.ts'
+import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, type ReadLabel, type Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { Rows, tooLarge, tooSlow } from '../guard.ts'
 import type { Dialect, Made, Place, TableColumn } from '../plain.ts'
@@ -209,6 +209,10 @@ export class BigQuery implements Warehouse {
     return { ...answer, used: { statedBytes: plan.bytes, readBytes, ms: Math.round(performance.now() - begin) } }
   }
 
+  async estimate(made: Made, label: ReadLabel, signal: AbortSignal): Promise<number | null> {
+    return (await this.planned(made, label, signal)).bytes
+  }
+
   // it leaves out the zeros at the end of a number, and an amount is 10.00 in every other database
   back({ digits }: TableColumn): ((text: string) => string) | null {
     return digits === undefined ? null : (text) => (/^-?\d+(?:\.\d+)?$/.test(text) ? `${text.split('.')[0]!}.${(text.split('.')[1] ?? '').padEnd(digits, '0')}` : text)
@@ -260,6 +264,10 @@ export class BigQuery implements Warehouse {
     }
     await this.run({ text: `drop table ${name}`, values: [] }, sending, signal, null)
     return true
+  }
+
+  async change(statement: string, signal: AbortSignal): Promise<void> {
+    await this.run({ text: statement, values: [] }, { rows: 0, timeoutMs: MAX_CHANGE_MS, withinMs: MAX_CHANGE_MS, label: this.nobody, isCounted: false }, signal, null)
   }
 
   /** The addresses at which it says what is there. A question about them costs nothing, and one with SQL does. */

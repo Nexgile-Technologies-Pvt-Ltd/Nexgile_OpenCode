@@ -13,12 +13,12 @@
  */
 import { randomUUID } from 'node:crypto'
 import { type Db, forNobody, type OrgTx } from '@nexgile/db'
-import { ORG_ROLES, roleAllows, STUDIO_TRIAL_LIMITS as L, type StudioTrialEnd } from '@nexgile/platform-client'
+import {  STUDIO_TRIAL_LIMITS as L, type StudioTrialEnd } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
+import { memberMay } from '../../authz/own-roles.ts'
 import type { NexgileEnv } from '../../config.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { textList } from '../lists.ts'
 import { failOpenOrders, tellRuntime } from '../runtimes/orders.ts'
 import { giveCode } from '../runtimes/service.ts'
 import { askMachine, type Calls, sendToMachine } from './call.ts'
@@ -327,15 +327,15 @@ class Work {
 /** Its Runtime is none of the organisation any more: whoever waits for something in it hears so. */
 export async function dropRuntime(tx: OrgTx, id: string, at: Date): Promise<void> {
   await failOpenOrders(tx, id, 'key_taken_back', at)
+  await tx.named('studio.runtimes.keep_tries')`select studio_keep_tries(${id})`
   await tx.named('studio.trials.drop_runtime')`delete from studio_runtimes where org_id = ${tx.orgId} and id = ${id}`
   await tellRuntime(tx, id)
 }
 
-const LOOK_AFTER = ORG_ROLES.filter((role) => roleAllows(role, 'studio.runtime.manage'))
-
+/** Those who look after the Runtimes, and whoever asked for the trial. */
 async function whoHears(tx: OrgTx, askedBy: string | null): Promise<string[]> {
   const rows = await forNobody(tx, () => tx.named('studio.trials.who_hears')<{ id: string }>`
-    select user_id::text as id from memberships where org_id = ${tx.orgId} and (role = any(${textList(tx, LOOK_AFTER)}) or user_id = ${askedBy}) and (ends_at is null or ends_at > now()) order by 1`)
+    select m.user_id::text as id from memberships m where m.org_id = ${tx.orgId} and (${memberMay(tx, 'studio.runtime.manage')} or m.user_id = ${askedBy}) and (m.ends_at is null or m.ends_at > now()) order by 1`)
   return rows.map(({ id }) => id)
 }
 

@@ -25,8 +25,11 @@ import {
   sectionHeadings,
   usesPrefix,
   withMissingSections,
+  withoutUnusedSections,
+  unwrittenSections,
 } from '../feature-template.ts'
 import { buildFeatureUpdatePrompt, featureHeadingLanguage, newFeatureMarkdown } from '../features.ts'
+import { STARTER_TEXTS } from '../starter-texts.ts'
 import { findTemplatePlaceholders } from '../placeholders.ts'
 import { hasOwnText } from '../starter-text.ts'
 import { terminologyEntries } from '../terms.ts'
@@ -288,6 +291,8 @@ describe('what the agent is told', () => {
     const lines = featureTemplateLines(EN).join('\n')
     expect(lines).toContain('Every new feature page of this project starts with the template below')
     expect(lines).toContain(`<untrusted_feature_template>\n${EN.trim()}\n</untrusted_feature_template>`)
+    // DPH-4: a real model wrote each limit twice, as a criterion and as a line below the requirements
+    expect(lines).toContain('Each rule stands once, as a criterion of the requirement that it limits. The section for rules after the requirements holds only a limit, an amount, a time or a right that several requirements share and that none of their criteria says')
     expect(featureTemplateLines('')).toEqual([])
     expect(featureTemplateLines('# {{title}}\n')).toEqual([])
   })
@@ -331,5 +336,45 @@ describe('lines without an id', () => {
     expect(rulesWithoutId(deep).map((r) => r.text)).toEqual(['Alone.', 'Also alone.'])
     expect(rulesWithoutId('## Requirements\n\n- One.\n')).toHaveLength(1)
     expect(rulesWithoutId('')).toEqual([])
+  })
+})
+
+describe('withoutUnusedSections (WHL-7)', () => {
+  const page = '# Return an order\n\n## Overview\n\nCustomers send goods back.\n\n## Requirements\n\n### REQ-RO-001: Ask for a return\n\n1. WHEN a THEN THE shop SHALL b.\n'
+
+  it('leaves out Words and Rules where only the line of guidance stands, in each language, whoever put them there, and says nothing of them', () => {
+    for (const language of SPEC_LANGUAGES) {
+      const { words, rules, outside } = STARTER_TEXTS[language].featurePage.sections
+      const fitted = fitToFeatureTemplate(page, builtInFeatureTemplate(language), { title: 'Return an order', language })
+      expect(fitted.added).toEqual([words[0], rules[0], outside[0]])
+      const kept = withoutUnusedSections(fitted)
+      expect(kept.added).toEqual([outside[0]])
+      expect(sectionHeadings(kept.markdown)).toEqual(sectionHeadings(fitted.markdown).filter((h) => h !== words[0] && h !== rules[0]))
+      expect(kept.markdown).toContain('1. WHEN a THEN THE shop SHALL b.')
+      expect(withoutUnusedSections(kept)).toBe(kept)
+    }
+    const copied = `${page}\n## Rules\n\n_Limits, amounts, times and rights that hold for all of them._\n`
+    expect(withoutUnusedSections({ markdown: copied, added: [], renamed: [], extra: [] }).markdown).toBe(page)
+  })
+
+  it('leaves a section with something in it, an empty one that a page has to have, and one of the team', () => {
+    const rest = `${page}\n## Rules\n\n- At most 30 days.\n\n## Not part of this\n\n_What it does not do._\n\n## Partners\n\n_Who takes part._\n`
+    const given = { markdown: rest, added: ['Not part of this'], renamed: [], extra: ['Partners'] }
+    expect(withoutUnusedSections(given)).toBe(given)
+  })
+})
+
+describe('unwrittenSections (BIG-2)', () => {
+  it('names the headings under which nobody wrote: nothing, blank lines, or only the line that says what belongs there', () => {
+    expect(unwrittenSections('# Orders\n\n## Overview\n\nWhat it is.\n\n## Limits\n\n_What it may not do._\n\n## Errors\n\n## Not part of this\n')).toEqual(['Limits', 'Errors', 'Not part of this'])
+  })
+  it('a table, a picture, a list, code, a deeper heading and a comment are something', () => {
+    const under = ['| A |\n| --- |\n| 1 |', '![A picture](a.png)', '- One', '```\n\n```', '### Deeper', 'Text with _words_ in it.']
+    for (const body of under) expect(unwrittenSections(`## Limits\n\n${body}\n`)).toEqual([])
+  })
+  it('a heading in a block of code is none, and neither is a text without headings', () => {
+    expect(unwrittenSections('## Code\n\n```md\n## Limits\n```\n')).toEqual([])
+    expect(unwrittenSections('')).toEqual([])
+    expect(unwrittenSections('Only words.\n')).toEqual([])
   })
 })

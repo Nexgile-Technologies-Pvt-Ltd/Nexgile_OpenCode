@@ -59,7 +59,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
 import { WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerServices, RunningRunner } from './index.ts'
-import type { RunnerEndpoint } from './provider.ts'
+import { proxyTo, type RunnerEndpoint } from './provider.ts'
 import { caFileReader } from './tls-ca-file.ts'
 
 export const DEFAULT_CALL_TIMEOUT_MS = 30_000
@@ -115,6 +115,8 @@ export interface RunnerCallOptions {
   startingMs?: number
   /** Ends that wait: the call rejects with `disconnected` (`stopped`). */
   signal?: AbortSignal
+  /** Such calls come several times in a second: one that succeeded is counted, and gets no line in the log (MCH-2). */
+  isOften?: boolean
 }
 
 export interface SubscribeRunnerOptions extends Omit<RunnerCallOptions, 'timeoutMs' | 'startingMs'> {
@@ -269,8 +271,9 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
     return { service: entry ? service : 'unknown', channel: known ? channel : 'other', outcome }
   }
 
-  function record(target: RunnerCallTarget, service: string, channel: string, actSub: string | null, runnerInstanceId: string | null, started: number, outcome: string, detail: string | null, count = true): void {
+  function record(target: RunnerCallTarget, service: string, channel: string, actSub: string | null, runnerInstanceId: string | null, started: number, outcome: string, detail: string | null, count = true, isLogged = true): void {
     if (count) o.metrics.runnerPlatformCalls.inc(metricLabels(service, channel, outcome))
+    if (!isLogged) return
     const fields = {
       event: 'runner.platform_call',
       platform_service: service.slice(0, 64),
@@ -375,7 +378,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
       // Each call has its own timer; this one only bounds a request whose caller gave up.
       requestTimeout: MAX_CALL_TIMEOUT_MS,
       ...(ca ? { tlsCa: ca } : {}),
-      ...(o.dialProxy ? { proxy: o.dialProxy } : {}),
+      ...proxyTo(endpoint.rpcUrl, o.dialProxy),
     })
     const conn: Connection = { key, client, ready: Promise.resolve(), calls: 0, subscriptions: 0, idleTimer: null, closed: false, onClose: new Set() }
     conn.ready = new Promise<void>((resolve, reject) => {
@@ -425,6 +428,15 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
   const warmingUp = (running: RunningRunner): boolean => running.readyAt !== null && now() - running.readyAt.getTime() < warmupMs
 
   /**
+   * A workspace that starts again soon may stand at the address of the start before. The runner there refuses a token that names the other one, which says
+   * nothing about its version.
+   */
+  async function isReplaced(target: RunnerCallTarget, called: RunningRunner): Promise<boolean> {
+    const there = await o.runners.runningEndpoint(target.orgId, target.workspaceId).catch(() => called)
+    return there?.runnerInstanceId !== called.runnerInstanceId
+  }
+
+  /**
    * `open`, then the handshake. While the instance is warming up, a connection refused before the handshake (nothing
    * listening yet: `disconnected` `network`) is opened again with a backoff of 100 ms doubling to 1 s, until the
    * warm-up ends or the caller's time is up; any other failure is final.
@@ -438,6 +450,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
         return conn
       } catch (err) {
         const e = runnerCallErrorOf(err, 'the connection')
+        if (e.detail === 'handshake_refused' && await isReplaced(target, running)) throw new RunnerCallError('disconnected', 'The workspace was started again while it was called', 'runner_replaced', { cause: e })
         if (e.reason !== 'disconnected' || e.detail !== 'network' || !warmingUp(running) || expired()) throw e
       }
       await new Promise((resolve) => setTimeout(resolve, delay))
@@ -515,7 +528,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
           release(conn)
         }
       })
-      record(target, service, channel, actSub, runnerInstanceId, started, 'ok', null)
+      record(target, service, channel, actSub, runnerInstanceId, started, 'ok', null, true, !opts.isOften)
       return result
     } catch (err) {
       const failed = runnerCallErrorOf(err, channel)

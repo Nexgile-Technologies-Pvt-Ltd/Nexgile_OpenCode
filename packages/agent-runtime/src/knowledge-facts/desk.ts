@@ -12,6 +12,7 @@ import { baseFor, BaseRefused, editionFor, standsOutside } from '../knowledge-ba
 import { actorOf, madeByOf } from '../knowledge-bases/of-version.ts'
 import { type Asker, type BaseRights, readerOf } from '../knowledge-bases/rights.ts'
 import { ONLY_HERE, readAsThere, type RightsThere } from '../knowledge-bases/there.ts'
+import { SYSTEM_NAMES } from '../knowledge-sources/document-system.ts'
 import { dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import type { OutsideOfBases } from '../search/index.ts'
@@ -23,30 +24,16 @@ import { contradicting, type FactAnswer, FactQuestions, type FactQuestionsParts 
 import { BY_HAND, type FactMap, FactMapSchema } from './map.ts'
 import { keyOf } from './names.ts'
 import { mapFrom, MOST_FACTS } from './reader.ts'
+import { FactsRefused } from './refused.ts'
+import { FactGraphDesk, type GraphDeskParts } from './graph/desk.ts'
+import type { TheirsOfBase } from './graph/search.ts'
+import { type WholeDeskParts, WholeFacts } from './whole/desk.ts'
+
+export * from './refused.ts'
 
 export const FACT_LIMITS = { question: 500, page: 50, decided: 500, around: 25, mostUsd: 10_000 } as const
 
-/**
- * - `changed`: somebody else was faster, and nothing of this was kept
- * - `person_only`: a program cannot say this
- * - `no_kinds`: nobody has approved a kind of link yet, so nothing can be read
- * - `bad_kinds`: these kinds do not fit together
- * - `is_reading`: documents are being read already
- * - `nothing_to_read`: every one of these documents was read
- * - `not_paused`: this reading does not wait for anybody
- * - `too_little`: the new amount is not more than what was spent
- * - `full`: the base has as many facts as there may be
- */
-export type FactRefusal = 'changed' | 'person_only' | 'no_kinds' | 'bad_kinds' | 'is_reading' | 'nothing_to_read' | 'not_paused' | 'too_little' | 'full'
-export class FactsRefused extends Error {
-  override readonly name = 'FactsRefused'
-  constructor(
-    readonly code: FactRefusal,
-    message: string,
-  ) {
-    super(message)
-  }
-}
+const MOST_TIMES = 3
 const CHANGED = 'Somebody else has changed this since you have seen it. Look again.'
 
 export interface FactsDeskParts extends FactQuestionsParts {
@@ -58,6 +45,7 @@ export interface FactsDeskParts extends FactQuestionsParts {
   hasModel(areaId: string): boolean
   /** Documents wait to be read. */
   ring(): void
+  whole?: WholeDeskParts['limits']
 }
 
 export interface FactsView {
@@ -72,6 +60,8 @@ export interface FactsView {
   sources: Array<{ id: string; title: string }>
   isComparing: boolean
   hasModel: boolean
+  /** A graph of the customer that is asked together with the facts. */
+  theirs: TheirsOfBase | null
 }
 
 export interface AroundThing {
@@ -87,28 +77,36 @@ type Open = { base: BaseRow; may: BaseRights; who: FactReader }
 export class KnowledgeFacts {
   private readonly there: RightsThere
   readonly questions: FactQuestions
+  /** All facts at once: as a picture, as lists and as a file. */
+  readonly whole: WholeFacts
 
   constructor(private readonly parts: FactsDeskParts) {
     this.there = parts.there ?? ONLY_HERE
     this.questions = new FactQuestions(parts)
+    this.whole = new WholeFacts({ store: parts.store, clock: parts.clock, open: (tx, areaId, asker, id) => this.open(tx, areaId, asker, id, 'search'), read: (...one) => this.read(...one), ...(parts.whole && { limits: parts.whole }) })
   }
 
   /** The base for this one, and what of it they may read. */
-  private async open(tx: AreaTx, areaId: string, asker: Asker, id: string, needs: keyof BaseRights, { version, closed = [], ...how }: HowHeld & { orElse?: keyof BaseRights; version?: number; closed?: readonly string[] } = {}): Promise<Open> {
+  private async open(tx: AreaTx, areaId: string, asker: Asker, id: string, needs: keyof BaseRights, { version, closed = [], without = [], ...how }: HowHeld & { orElse?: keyof BaseRights; version?: number; closed?: readonly string[]; without?: readonly string[] } = {}): Promise<Open> {
     const { base, may } = await baseFor(tx, asker, id, needs, how)
     const index = this.parts.outside?.of(areaId, id)
     if (index) throw standsOutside(index, 'Nobody reads facts out of them.')
-    return { base, may, who: { base: base.id, edition: await editionFor(tx, base, may, version), reader: await this.there.namesOf(tx, base, readerOf(asker)), closed } }
+    return { base, may, who: { base: base.id, edition: await editionFor(tx, base, may, version), reader: await this.there.namesOf(tx, base, readerOf(asker)), closed, without } }
   }
 
   /** Reads something out of documents, and asks the systems of these documents first whether this one may still read them. */
   private async read<T>(areaId: string, asker: Asker, id: string, work: (tx: AreaTx, open: Open) => Promise<T>, namesIn: (found: T) => readonly string[], what: string, needs: keyof BaseRights = 'search'): Promise<{ found: T; notAsked: string[] }> {
     let left: readonly string[] = []
+    // also those of which nothing is left in the last look: whoever reads the answer hears that something can be missing
+    const missing = new Set<string>()
     for (let times = 0; ; times++) {
       const { found, closed, gone, sources } = await readAsThere(this.there, areaId, id, () => this.parts.store.inArea(areaId, async (tx) => work(tx, await this.open(tx, areaId, asker, id, needs, { closed: left })), what), namesIn)
+      for (const title of sources) missing.add(title)
       const now = [...new Set([...left, ...closed, ...gone])]
-      if (now.length === left.length || times === 3) return { found, notAsked: sources }
+      if (now.length === left.length) return { found, notAsked: [...missing] }
       left = now
+      // behind each document that is closed another one comes up: then only those that belong to no other system are read
+      if (times === MOST_TIMES) return { found: await this.parts.store.inArea(areaId, async (tx) => work(tx, await this.open(tx, areaId, asker, id, needs, { closed: left, without: SYSTEM_NAMES })), what), notAsked: [...missing] }
     }
   }
 
@@ -129,6 +127,7 @@ export class KnowledgeFacts {
         sources: may.change ? (await listSources(tx, id)).map((source) => ({ id: source.id, title: source.title })) : [],
         isComparing: row !== null && !(await isCompared(tx, id, base.inUse)),
         hasModel: this.parts.hasModel(areaId),
+        theirs: this.parts.graphs?.theirsOf(areaId, id, map) ?? null,
       }
     }, 'facts.view')
   }
@@ -272,6 +271,11 @@ export class KnowledgeFacts {
       if (!(await decidePair(tx, id, names, { was, is, by: asker.id }, clock.now()))) throw new FactsRefused('changed', CHANGED)
       await addAreaEvent(tx, clock, { type: is === 'same' ? 'base.things_joined' : is === 'two' ? 'base.things_apart' : 'base.things_undone', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, one: names[0], two: names[1] } })
     }, 'facts.decide_pair')
+  }
+
+  /** What somebody has changed in the graph where the facts lie: who may decide about facts decides about these. */
+  changedThere(parts: Pick<GraphDeskParts, 'places' | 'ring'>): FactGraphDesk {
+    return new FactGraphDesk({ ...parts, store: this.parts.store, clock: this.parts.clock, open: (tx, areaId, asker, id, needs) => this.open(tx, areaId, asker, id, needs, needs === 'change' ? { keeps: true } : {}) })
   }
 
   // --- Asking -----------------------------------------------------------------------------------------------------------------------------------

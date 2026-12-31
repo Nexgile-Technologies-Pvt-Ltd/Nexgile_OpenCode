@@ -117,6 +117,8 @@ function installBatchReports(manager: BatchHost): void {
   reportingHosts.add(manager)
   manager.onSessionComplete((evt: SessionCompletionEvent) => {
     if (!batchWorkers.has(evt.sessionId)) return
+    // It waits for money and goes on by itself (CTL-1)
+    if (evt.goesOn) return
     // Background agents it started wake it for another turn: its work is not finished yet
     if (evt.reason === 'complete' && (evt.backgroundWorkRunning ?? 0) > 0) return
     setTimeout(() => {

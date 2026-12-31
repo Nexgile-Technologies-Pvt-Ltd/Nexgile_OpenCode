@@ -10,6 +10,7 @@
  * | the name of another box | the `title` of its block |
  * | the line | the `responsibility` of its block, else the first sentence of its document |
  * | an arrow | an entry of `depends_on` in the block of the box it starts at |
+ * | "there is such a part" (DGN-1) | its block without `concluded_from` |
  *
  * It is the person's own change: whoever may edit the document has it accepted at once, as an edit; of others, and in an approved
  * document, it waits as a suggestion. Another title of a document cannot wait, so it takes the right to edit. The live document
@@ -20,7 +21,7 @@ import type { DesignMapChange, DesignMapChanged, DesignMapKind } from '@nexgile/
 import { parseSpecMarkdown, proposeSuggestion } from '@nexgile/spec-editor'
 import { proposeBlocksChange } from '@nexgile/spec-editor/block-changes'
 import { N } from '@nexgile/spec-editor/nodes'
-import { addToComponentSource, changeComponentSource, componentNameOf, componentSource, type ComponentUse } from '@nexgile/spec-model/component-text'
+import { addToComponentSource, changeComponentSource, confirmComponentSource, componentNameOf, componentSource, type ComponentUse } from '@nexgile/spec-model/component-text'
 import { plainHeading } from '@nexgile/spec-model/plain-heading'
 import { ApiError } from '../../http/errors.ts'
 import { SpecsForbidden, SpecsNotFound, type SpecsCheck } from '../authz.ts'
@@ -174,6 +175,7 @@ const documentOf = (map: SystemMap, id: string | null): MapDocument | null => ma
 export function planOf(map: SystemMap, change: DesignMapChange): Plan {
   if (change.what === 'box') return newBox(map, change)
   if (change.what === 'words') return words(map, change)
+  if (change.what === 'confirm') return confirm(map, change)
   return arrow(map, change)
 }
 
@@ -219,6 +221,13 @@ function words(map: SystemMap, change: Extract<DesignMapChange, { what: 'words' 
   // a list names it, and nobody described it yet: this does
   if (line === null) throw refused('no_change')
   return { document: null, writes: [described(box, { responsibility: line ?? null })], title: null, box: box.id }
+}
+
+/** What an agent concluded is no conclusion any more. */
+function confirm(map: SystemMap, change: Extract<DesignMapChange, { what: 'confirm' }>): Plan {
+  const box = boxAt(map, change.box)
+  if (box.block?.kind !== 'component' || !box.block.concludedFrom?.length) throw refused('no_change')
+  return { document: documentOf(map, box.blockIn), writes: [inBlock(box, confirmComponentSource)], title: null, box: box.id }
 }
 
 /** The block of a box that a table, or another one's `depends_on`, only names. */
@@ -317,5 +326,5 @@ export async function changeMap(env: ChangeEnv, actor: Actor, input: { orgId: st
   }
   const { title } = plan
   if (title !== null) await db.withOrg(orgId, (tx) => updateProjectDoc(tx, env.specs, actor, document.id, { title }), { userId, name: 'specs.design_map.title' })
-  return { result: waits === null ? 'changed' : 'suggested', document, isDocumentNew: isNew, box: waits === null || change.what === 'box' ? plan.box : change.what === 'words' ? change.box : change.from, suggestionId: waits }
+  return { result: waits === null ? 'changed' : 'suggested', document, isDocumentNew: isNew, box: waits === null || change.what === 'box' ? plan.box : change.what === 'arrow' ? change.from : change.box, suggestionId: waits }
 }

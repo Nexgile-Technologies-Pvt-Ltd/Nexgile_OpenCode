@@ -89,6 +89,8 @@
  * chat's `suggest_from_copy`, chat-only.
  * SCP-12 adds the chat's `list_topics` (what a product of its kind must say something about) and `record_topics` (which of
  * it the documents say, with the words that prove it, and what is missing), chat-only. No tool takes a topic out.
+ * DPH-6 adds the chat's `record_requirement_cases` (which criteria answer a case of a requirement, and which cases nothing
+ * answers), chat-only: what a person said of a case stays.
  * SCP-9 adds the read tool `list_repository_templates` (coding agents have it too): the agent proposes a template and a
  * name, and a person creates the repository. No tool of any client creates one.
  * RPL-1 adds the read tool `list_parity` (coding agents have it too): what an old system did and what people decided about it,
@@ -101,6 +103,7 @@
  * week, which waits until a person sends it), for a chat of the programme and its automations.
  * LRN-4 adds `read_learning_places`, `note_learning_patterns` and `propose_improvement`, for the runs of **Improve our skills** alone.
  * SOU-1 adds `note_only_on_paper` (what people promised and no code does), for the answers of a long recovery run that reads what people wrote.
+ * WHL-3 adds `read_run_page` (a page that another answer of the run wrote), for the answers of a run that write a branch of its tree or its designs.
  * LRN-3 adds `note_for_next_run` (what an automation's next run has to know), for the runs of an automation that keeps notes and
  * for the chat of such a run a person goes on with; no other answer lists it (agent-turn.ts `turnHidesTool`), and no policy names it.
  * RPL-9 adds the chat's `propose_closing` (what has to be done to close the old system, which waits on the parity page for a person), chat-only.
@@ -159,6 +162,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'read_config_tables',
   'read_connected_system',
   'read_chat_attachment',
+  'read_run_page',
   'list_skills',
   'read_skill',
   'list_terms',
@@ -238,6 +242,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'suggest_from_copy',
   'suggest_measured_targets',
   'record_topics',
+  'record_requirement_cases',
   'propose_demands',
   'propose_demand_links',
   'propose_parity',
@@ -249,6 +254,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_question_sets',
   'propose_goal_links',
   'read_ticket_file',
+  'look_what_follows',
   'set_workflow_state',
   'file_bug',
   'write_programme_week',
@@ -314,6 +320,9 @@ export const NOTE_FOR_NEXT_RUN = 'note_for_next_run' satisfies SpecsMcpToolName
 
 /** SOU-1: the tool that keeps what people promised and no code does (specs/recovery/source-store.ts). */
 export const NOTE_ONLY_ON_PAPER = 'note_only_on_paper' satisfies SpecsMcpToolName
+
+/** WHL-3: how a branch of a long run reads the page of another one (tools/read-run-page.ts). */
+export const READ_RUN_PAGE = 'read_run_page' satisfies SpecsMcpToolName
 
 /** LRN-4: the tools of a run of **Improve our skills**, which no other answer has (specs/skill-learning/). */
 export const LEARNING_TOOLS = ['read_learning_places', 'note_learning_patterns', 'propose_improvement'] as const satisfies readonly SpecsMcpToolName[]

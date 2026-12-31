@@ -33,7 +33,7 @@ function endOf({ right, answer, start, end }: Asked, said: FactAnswer): End {
   // each fact of each way is there, in the order of the path, with the page that says it
   const facts = new Map(said.facts.map((fact) => [fact.id, fact]))
   const isWhole = said.answers.every(({ way }) => way.length === said.path!.steps.length && way.every((id, index) => facts.get(id)?.step === index + 1))
-  const isSaid = said.facts.every(({ document, words, from, to }) => DOCUMENTS.find(({ key }) => key === document.name)!.text.includes(words) && words.includes(from.name) && words.includes(to.name))
+  const isSaid = said.facts.every(({ document, words, from, to }) => DOCUMENTS.find(({ key }) => key === document!.name)!.text.includes(words) && words.includes(from.name) && words.includes(to.name))
   return isWhole && isSaid ? 'right' : 'wrong'
 }
 

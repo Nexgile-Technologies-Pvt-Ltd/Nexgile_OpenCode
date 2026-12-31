@@ -283,6 +283,8 @@ export function* besideCode(text: string, expression: RegExp, opens: 'first' | '
 
 /** Words between two marks (`**`, `__`, `~~`) without the marks. No space stands behind the first or before the last mark. */
 export function withoutMarks(text: string, marks: readonly string[]): string {
+  // most lines have none, and every line of a large project is read here
+  if (!marks.some((mark) => text.includes(mark))) return text;
   const open = new Set(marks);
   let out = '';
   let done = 0;

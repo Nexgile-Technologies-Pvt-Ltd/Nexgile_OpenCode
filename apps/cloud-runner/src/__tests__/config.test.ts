@@ -96,6 +96,22 @@ describe('dev mode', () => {
   })
 })
 
+describe('SHW-6: other places for what a workspace fetches when somebody asks for it', () => {
+  const places = { NEXGILE_RUNNER_LAYERS_URL: 'https://mirror.example/layers/', NEXGILE_RUNNER_EXTENSION_STORE_URL: 'https://store.example' }
+
+  it('takes https addresses, and none by itself', () => {
+    expect(readRunnerConfig(dev(places))).toMatchObject({ layersUrl: 'https://mirror.example/layers', extensionStoreUrl: 'https://store.example' })
+    const without = readRunnerConfig(dev())
+    expect([without.layersUrl, without.extensionStoreUrl]).toEqual([undefined, undefined])
+  })
+
+  it('takes http only on a machine of a developer', () => {
+    const local = { NEXGILE_RUNNER_LAYERS_URL: 'http://host.docker.internal:4120/_dev/layers' }
+    expect(problems(dev(local))).toEqual([])
+    expect(problems(platform({ HOME: '/data/home', ...local, NEXGILE_ENV: 'production' }))).toContain('NEXGILE_RUNNER_LAYERS_URL must be an https address')
+  })
+})
+
 describe('platform mode', () => {
   it('reads the platform configuration and derives the JWKS URL', () => {
     const cfg = readRunnerConfig(platform({ NEXGILE_RUNNER_DATA_DIR: '/srv/data', HOME: '/srv/data/home' }))
@@ -212,6 +228,8 @@ describe('every value is checked and never printed', () => {
     [{ NEXGILE_RUNNER_MAX_TURN_MINUTES: '0' }, 'NEXGILE_RUNNER_MAX_TURN_MINUTES must be a whole number from 1 to 1440'],
     [{ NEXGILE_RUNNER_MAX_TURN_MINUTES: '1441' }, 'NEXGILE_RUNNER_MAX_TURN_MINUTES must be a whole number from 1 to 1440'],
     [{ NEXGILE_RUNNER_MAX_TURN_MINUTES: secretish }, 'NEXGILE_RUNNER_MAX_TURN_MINUTES must be a whole number from 1 to 1440'],
+    [{ NEXGILE_RUNNER_LAYERS_URL: secretish }, 'NEXGILE_RUNNER_LAYERS_URL must be an https address'],
+    [{ NEXGILE_RUNNER_EXTENSION_STORE_URL: `ftp://${secretish}.example` }, 'NEXGILE_RUNNER_EXTENSION_STORE_URL must be an https address'],
     [{ NEXGILE_RPC_HOST: `http://${secretish}` }, 'NEXGILE_RPC_HOST must be an address or host name'],
     [{ NEXGILE_RUNNER_ALLOWED_ORIGINS: `https://ok.example,https://${secretish}.example/path` }, 'NEXGILE_RUNNER_ALLOWED_ORIGINS must be a comma-separated list of origins (scheme, host and port; no path)'],
     [{ NEXGILE_CONFIG_DIR: `relative/${secretish}` }, 'NEXGILE_CONFIG_DIR must be an absolute path'],
@@ -241,6 +259,23 @@ describe('every value is checked and never printed', () => {
     // Never itself: its own lease is refreshed, not taken over
     expect(readRunnerConfig(platform({ NEXGILE_RUNNER_ENDED_IDS: `${a!.toUpperCase()}, ${b},${RID}` })).endedRunnerIds).toEqual([a!, b!])
     expect(problems(platform({ NEXGILE_RUNNER_ENDED_IDS: 'runner-1' }))).toEqual(['NEXGILE_RUNNER_ENDED_IDS must be runner instance ids (uuid), separated by commas'])
+  })
+
+  it('reads the workspace of which the volume is a copy (MCH-1): another one, or none', () => {
+    const of = '01970000-0000-7000-8000-0000000000c1'
+    expect(readRunnerConfig(platform()).copyOf).toBeNull()
+    expect(readRunnerConfig(platform({ NEXGILE_RUNNER_COPY_OF: of.toUpperCase() })).copyOf).toBe(of)
+    expect(problems(platform({ NEXGILE_RUNNER_COPY_OF: 'workspace-1' }))).toEqual(['NEXGILE_RUNNER_COPY_OF must be a workspace id (uuid)'])
+    expect(problems(platform({ NEXGILE_RUNNER_COPY_OF: platform().NEXGILE_WORKSPACE_ID }))).toEqual(['NEXGILE_RUNNER_COPY_OF must be another workspace than NEXGILE_WORKSPACE_ID'])
+  })
+
+  it('reads which build the disk is a copy of (MCH-3)', () => {
+    const [build, builder] = ['01970000-0000-7000-8000-0000000000b1', '01970000-0000-7000-8000-0000000000b2']
+    expect(readRunnerConfig(platform()).volumeFrom).toBeUndefined()
+    expect(readRunnerConfig(platform({ NEXGILE_RUNNER_VOLUME_FROM: `${build}/${builder!.toUpperCase()}` })).volumeFrom).toEqual({ buildId: build!, workspaceId: builder! })
+    for (const wrong of [build!, `${build}/`, `${build}/x`, `${build}/${builder}/x`, '/']) {
+      expect(problems(platform({ NEXGILE_RUNNER_VOLUME_FROM: wrong }))).toEqual(['NEXGILE_RUNNER_VOLUME_FROM must be a build id and a workspace id (uuid), separated by a slash'])
+    }
   })
 
   it('reads the turn time limit (OPS-13): 1 to 1,440 minutes', () => {

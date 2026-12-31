@@ -24,6 +24,8 @@ const COUNTS = {
   basesWithFacts: (tx) => sqlOf(tx)<Counted>`select count(*)::int as count from knowledge_fact_maps where area_id = ${tx.area}`,
   /** Knowledge bases with an index outside. */
   basesOutside: (tx) => sqlOf(tx)<Counted>`select count(distinct base_id)::int as count from outside_indexes where area_id = ${tx.area} and state in ('begins', 'fills', 'ready')`,
+  /** Knowledge bases whose facts lie in a Neo4j of the customer, too. */
+  graphsOutside: (tx) => sqlOf(tx)<Counted>`select count(distinct base_id)::int as count from fact_graphs where area_id = ${tx.area} and state in ('begins', 'fills', 'ready')`,
   /** Computers on which an agent, or a person in its place, works now. */
   computers: (tx) => sqlOf(tx)<Counted>`select count(*)::int as count from computers where area_id = ${tx.area} and ended_at is null`,
   /** Workbenches on which an agent, or a person in its place, works now. */

@@ -4,6 +4,7 @@ import type { OrgTx } from '@nexgile/db'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
+import { fullDepthOf } from './full-depth.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from './http.ts'
 import { mayGo } from './may-go.ts'
 import { deleteProjectDoc, lockProject } from './project-docs.ts'
@@ -17,9 +18,12 @@ const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
  * Deletes these features of the project, and with `withDesigns` the designs that say how they work inside. Each goes as one
  * that is deleted by itself: with its line in the activity, and to be restored for 30 days. Those that are gone already, or are
  * no features of this project, are passed over, so a request that is sent again does no harm.
+ *
+ * With `specs.full_depth` a feature has one design, which goes with it and comes back with it (`deleteProjectDoc`), so `withDesigns` says nothing then.
  */
 export async function deleteFeatures(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, { ids, withDesigns }: { ids: readonly string[]; withDesigns: boolean }): Promise<DeletedFeatures> {
   await lockProject(tx, projectId)
+  const goWithThem = fullDepthOf(tx.orgId)
   // those below go before the one they stand under: what stays moves up only once
   const rows = await tx.named('specs.room.to_delete')<{ id: string; kind: 'feature' | 'system_design' }>`
     with recursive wanted as (
@@ -33,9 +37,9 @@ export async function deleteFeatures(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
     select id, 'feature' as kind, max(depth) as depth from above group by id
     union all
     select d.id, 'system_design', 100 from spec_documents d join wanted w on w.id = d.design_feature_id
-    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'system_design' and d.deleted_at is null and ${withDesigns}
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'system_design' and d.deleted_at is null and ${withDesigns || goWithThem}
     order by depth desc, id`
-  for (const { id } of rows) await deleteProjectDoc(tx, ctx, actor, id)
+  for (const { id, kind } of rows) if (kind === 'feature' || !goWithThem) await deleteProjectDoc(tx, ctx, actor, id)
   const features = rows.filter((r) => r.kind === 'feature').length
   return { features, designs: rows.length - features }
 }

@@ -40,6 +40,7 @@ import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specsCont
 import { addBuiltinSkill, deletedSources, keepBuiltinVersion, missingBuiltinSkills, offeredVersionOf, updateBuiltinCopy } from './builtin-skills.ts'
 import { updateBuiltinSkills } from './builtin-skills-all.ts'
 import { commentsEnv } from './comments.ts'
+import { readOnce } from './kept-readings.ts'
 import { addLibrarySkill, keepLibraryVersion, libraryInfoOf, libraryOfferedVersion, libraryOffers, librarySkillIdOf, mergeLibraryCopy, publishProjectSkill, updateLibraryCopy, type LibraryCopyInfo } from './library-skills.ts'
 import { deleteProjectDoc, listProjectDocs, requireProjectDoc, type ProjectDocRow } from './project-docs.ts'
 import { suggestionsEnv } from './suggestions.ts'
@@ -61,9 +62,11 @@ export interface SkillLibraryView {
   isChanged?: boolean
 }
 
+const frontMatterOf = readOnce(readSkillFrontMatter)
+
 /** What the list answers for a skill: its front matter's fields and what would not work in them, never its text. */
 export function skillSummary(d: ProjectDocRow, lib?: SkillLibraryView): SkillSummary {
-  const fm = readSkillFrontMatter(d.markdown)
+  const fm = frontMatterOf(d.markdown)
   return {
     id: d.id,
     projectId: d.projectId,

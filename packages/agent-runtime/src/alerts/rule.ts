@@ -4,6 +4,7 @@
  */
 import { createHash } from 'node:crypto'
 import { IdSchema, SEVERITIES } from '@nexgile/agent-spec/schema'
+import { WORK_KINDS } from '@nexgile/agent-spec/work-kinds'
 import { z } from 'zod'
 import { isAmount } from '../ledger/amount.ts'
 import type { AlertBy } from '../store/index.ts'
@@ -49,10 +50,15 @@ const whenSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('cost'), ...whose, usd: z.string().refine((text) => isAmount(text) && Number(text) > 0, 'write an amount above zero as text, such as "50.00"'), per: z.enum(['day', 'month']) }),
   /** So much of a budget is used. */
   z.strictObject({ kind: z.literal('budget'), budget: z.string().min(1).max(80).optional(), percent: z.number().min(1).max(100) }),
-  /** The average score of an agent, from 1 to 5. */
-  z.strictObject({ kind: z.literal('score'), ...whose, under: z.number().min(1).max(5) }),
-  /** Judges found something that is not good in the work of an agent (EVA-2). What is critical is told at once, and everything else that is at least as bad as `from` once a day in one message. */
-  z.strictObject({ kind: z.literal('finding'), ...whose, from: z.enum(SEVERITIES).default('low') }),
+  /** The average score of an agent, from 1 to 5. `work`: of this kind of its work alone, and of calls for each tool (EVA-3). Left out: of its runs and its answers together. */
+  z.strictObject({ kind: z.literal('score'), ...whose, work: z.enum(WORK_KINDS).optional(), under: z.number().min(1).max(5) }),
+  /** Judges found something that is not good in the work of an agent (EVA-2). What is critical is told at once, and everything else that is at least as bad as `from` once a day in one message. `work`: only in this kind of work. */
+  z.strictObject({ kind: z.literal('finding'), ...whose, work: z.enum(WORK_KINDS).optional(), from: z.enum(SEVERITIES).default('low') }),
+  /** The rules for texts found something at least as bad as `from` (GRD-4), in `atLeast` runs and texts within `withinMinutes`. `rule`: only this one, by its name in the list of what the rules have found. */
+  z.strictObject({
+    kind: z.literal('rule_found'), ...whose, from: z.enum(SEVERITIES).default('high'), rule: z.string().trim().min(1).max(400).optional(),
+    atLeast: z.number().int().min(1).max(100_000).default(1), withinMinutes: z.number().int().min(5).max(1440).default(60),
+  }),
   /** A connection does not answer, or refuses our sign-in. */
   z.strictObject({ kind: z.literal('connection_away'), connection: z.string().min(1).max(200).optional() }),
   /** A model gives no answer, or refuses us. */
@@ -69,14 +75,16 @@ const whenSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('action_unknown') }),
   /** A run failed at its last try, or a person has to go on with it. Where its start says so, also each try that failed. */
   z.strictObject({ kind: z.literal('tries_over') }),
+  /** A schedule that calls a web address went wrong so many times one after the other, or a call took too long: each of them says when (`call.tell`). */
+  z.strictObject({ kind: z.literal('calls_wrong') }),
 ])
 export type AlertWhen = z.output<typeof whenSchema>
 export type AlertKind = AlertWhen['kind']
 export const ALERT_KINDS = whenSchema.options.map((one) => one.shape.kind.value) as readonly AlertKind[]
 /** Here the time says it all: `forMinutes` is the number of the question. */
 export const TIMED_KINDS: ReadonlySet<AlertKind> = new Set(['connection_away', 'model_away', 'approval_waits', 'schedule_late', 'action_unknown'])
-/** Told once, and never that they are over: there is nothing that would become fine by itself, and a second message at night says nothing new. */
-export const ONCE_KINDS: ReadonlySet<AlertKind> = new Set(['tries_over'])
+/** Told once, and never that they are over: there is nothing that would become fine by itself, and a second message at night says nothing new. A rule that finds something again after its time tells it again. */
+export const ONCE_KINDS: ReadonlySet<AlertKind> = new Set(['tries_over', 'rule_found'])
 
 /** One line of an address of an email. Whether it exists, only its mail server knows. */
 const EMAIL = /^[^\s@<>"',;:\\]{1,64}@[^\s@<>"',;:\\]{1,190}$/
@@ -93,7 +101,7 @@ const waySchema = z.discriminatedUnion('by', [
     /** Everybody with one of these roles in the area. */
     roles: names(20).optional(),
     people: peopleSchema.optional(),
-    /** Whoever answers for the agent that it is about. */
+    /** Whoever answers for the agent that it is about, or has the role that looks after the secret. */
     owner: z.boolean().optional(),
     /** The people who may decide about the approval that waits. */
     group: z.boolean().optional(),

@@ -29,7 +29,7 @@ let otto: TestCaller
 let key: TestCaller
 let release: string
 beforeAll(async () => {
-  t = await createInstallation((text) => `${text.replace('    timeZone: ', '    features: [event_addresses, settings]\n    timeZone: ')}\nclientCertificateHeader: Client-Cert\n`)
+  t = await createInstallation((text) => `${text.replace('    timeZone: ', '    features: [event_addresses, settings]\n    timeZone: ')}\nclientCertificateHeader: Client-Cert\n`, undefined, { off: ['files'] })
   program = await t.start()
   ada = await addPerson(program, 'Ada', { finance: ['administrator'], sales: ['administrator'] })
   otto = await addPerson(program, 'Otto', { finance: ['operator'] })
@@ -166,7 +166,7 @@ describe('the page', () => {
       next: null, count: 1, noSecret: 1, mayChange: true, mayAct: true,
       addresses: [{
         id: BY_SHOP, name: NAME, title: 'Returned orders', isOwn: false, isChanged: false, address: expect.stringMatching(/\/api\/v1\/events\/finance\.shop\.returns\.shop$/), package: 'shop', packageTitle: 'Orders', version: '1.0.0', workflow: 'returns',
-        workflowTitle: 'Take back an order', form: 'standard', state: 'no_secret', lacks: null, secret: { madeBy: 'here', all: [], inFile: false }, came: 0, failed: 0, last: null,
+        workflowTitle: 'Take back an order', form: 'standard', state: 'no_secret', lacks: null, secret: { madeBy: 'here', named: null, all: [], inFile: false }, came: 0, failed: 0, last: null,
       }],
     })
     expect((await set(OWN, { ...VALUE, title: 'From the shop in Berlin' })).status).toBe(200)

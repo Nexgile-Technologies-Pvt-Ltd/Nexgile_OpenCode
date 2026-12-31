@@ -28,6 +28,8 @@ export interface ExtractSource {
   kind: (typeof EXTRACT_SOURCE_KINDS)[number]
   /** The spec of a spec's design; null for a project document. */
   specId: string | null
+  /** The feature whose page or design it is (DPH-7); null for any other document. */
+  featureId: string | null
   /** What the proposal card names: a project document's title, or `<spec title>: Design`. */
   label: string
 }
@@ -47,9 +49,10 @@ export function planTitleKey(title: string): string {
  * read: the caller answers 404), `kind` (a document of another kind).
  */
 export async function extractSourceOf(tx: OrgTx, userId: string, projectId: string, documentId: string): Promise<ExtractSource | 'missing' | 'kind'> {
-  const rows = await tx.named('specs.work_items.extract_source')<{ id: string; kind: string; specId: string | null; title: string; specTitle: string | null }>`
-    select d.id, d.kind, d.spec_id as "specId", d.title, s.title as "specTitle"
+  const rows = await tx.named('specs.work_items.extract_source')<{ id: string; kind: string; specId: string | null; featureId: string | null; title: string; specTitle: string | null }>`
+    select d.id, d.kind, d.spec_id as "specId", case when d.kind = 'feature' then d.id else f.id end as "featureId", d.title, s.title as "specTitle"
     from spec_documents d
+    left join spec_documents f on f.org_id = d.org_id and f.id = d.design_feature_id and f.deleted_at is null
     left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
   const doc = rows[0]
@@ -60,6 +63,8 @@ export async function extractSourceOf(tx: OrgTx, userId: string, projectId: stri
     id: doc.id,
     kind: doc.kind as ExtractSource['kind'],
     specId: doc.specId,
+    // who may read the design may not be able to open the feature
+    featureId: doc.featureId !== null && (doc.featureId === doc.id || (await documentAccess(tx, { userId }, doc.featureId)) !== 'none') ? doc.featureId : null,
     label: doc.specId !== null && doc.specTitle !== null ? `${doc.specTitle}: ${doc.title}` : doc.title,
   }
 }

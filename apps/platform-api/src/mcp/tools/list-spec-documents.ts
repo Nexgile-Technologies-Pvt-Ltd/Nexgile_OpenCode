@@ -11,9 +11,17 @@
  * system design documents), which skills and prompts always sent the agent here for. A page at a time: 500 specs and 400
  * features are more than a model reads at once. `kind` and `query` narrow both; `total` counts what they leave.
  *
+ * DPH-6: each page of requirements says how complete it is (`depth`): its requirements and criteria, and its cases without an answer, so an
+ * agent finds the page that needs it most without reading them all. The numbers are the ones of the page's own bar and of the tree.
+ *
  * BIG-1: `under` names the features below one, on every level: the list of documents of a question says of a large tree only how many there are.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import type { PageDepth } from '@nexgile/platform-client'
+import { countFresh } from '../../specs/depth/fresh.ts'
+import { pageDepths } from '../../specs/depth/numbers.ts'
+import { fullDepthOn } from '../../specs/full-depth.ts'
+import { casesSentence } from '../../specs/requirement-cases/note.ts'
 import { McpToolFailure } from '../errors.ts'
 import { projectDocumentsNamed } from '../project-documents.ts'
 import { countSpecsNamed, projectDocumentsOf, specDocumentsOf } from '../reads.ts'
@@ -52,20 +60,30 @@ export const listSpecDocumentsTool = defineSpecsTool('list_spec_documents', asyn
     return { specs, documents: documents.slice(from, from + limit - specs.length), total: { specs: count, documents: documents.length }, isPart: await seesPart(tx, ctx, found.hit.id) }
   })
   const { specs, total } = page
+  const isCounted = specs.some((s) => s.documents.some((d) => d.kind === 'requirements')) || page.documents.some((d) => d.kind === 'feature')
+  const depths: ReadonlyMap<string, PageDepth> =
+    isCounted && fullDepthOn(deps.app.flags, found.org.id, ctx.principal.userId)
+      ? await countFresh(deps.app.db, { orgId: found.org.id, projectId: found.hit.id, userId: ctx.principal.userId, name: 'mcp.list_spec_documents.depth' }, (tx) => pageDepths(tx, found.hit.id))
+      : new Map()
+  const depthOf = (id: string) => {
+    const depth = depths.get(id)
+    return depth ? { depth } : {}
+  }
+  const said = (depth: PageDepth | undefined) => (depth === undefined ? '' : `, ${depth.requirements === 0 ? 'no requirement yet' : casesSentence(depth)}`)
   const end = offset + specs.length + page.documents.length
   const all = total.specs + total.documents
   const nextCursor = specs.length + page.documents.length > 0 && end < all ? String(end) : null
   const result = {
     specs: specs.map((s) => ({
       spec: { slug: s.spec.slug, title: s.spec.title, type: s.spec.type },
-      documents: s.documents.map((d) => ({ id: d.id, kind: d.kind, ...(d.name !== null ? { name: d.name } : {}), revision: d.revision, approved: d.approved, updatedAt: d.updatedAt.toISOString() })),
+      documents: s.documents.map((d) => ({ id: d.id, kind: d.kind, ...(d.name !== null ? { name: d.name } : {}), revision: d.revision, approved: d.approved, updatedAt: d.updatedAt.toISOString(), ...depthOf(d.id) })),
     })),
-    documents: page.documents.map(({ parentId, updatedAt, ...d }) => ({ ...d, parent: parentId, updatedAt: updatedAt.toISOString() })),
+    documents: page.documents.map(({ parentId, updatedAt, ...d }) => ({ ...d, parent: parentId, updatedAt: updatedAt.toISOString(), ...depthOf(d.id) })),
     total,
     nextCursor,
   }
-  const lines = result.specs.map((s) => `- **${s.spec.slug}** ${s.spec.title}: ${s.documents.map((d) => `${d.kind}${d.name ? ` ${d.name}` : ''} (\`${d.id}\`${d.approved ? ', approved' : ''})`).join(', ') || 'no documents'}`)
-  const own = result.documents.map((d) => `- ${d.kind} **${d.name}** ${d.title} (\`${d.id}\`${d.approved ? ', approved' : ''}${d.parent ? `, under \`${d.parent}\`` : ''})`)
+  const lines = result.specs.map((s) => `- **${s.spec.slug}** ${s.spec.title}: ${s.documents.map((d) => `${d.kind}${d.name ? ` ${d.name}` : ''} (\`${d.id}\`${d.approved ? ', approved' : ''}${said(d.depth)})`).join(', ') || 'no documents'}`)
+  const own = result.documents.map((d) => `- ${d.kind} **${d.name}** ${d.title} (\`${d.id}\`${d.approved ? ', approved' : ''}${d.parent ? `, under \`${d.parent}\`` : ''}${said(d.depth)})`)
   const first = result.specs.find((s) => s.documents.length > 0)
   // DSI-1: an API contract's page has its file name too
   const example = first?.documents[0]

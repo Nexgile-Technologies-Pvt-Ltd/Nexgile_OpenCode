@@ -10,6 +10,7 @@ import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness } from '../../../../
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
+import type { Off } from './all-parts.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
 const FOLDER = join(import.meta.dir, '../../../../packages/agent-runtime/examples/refund')
@@ -37,9 +38,9 @@ afterAll(async () => {
 const clock = new ManualClock(new Date('2027-01-04T09:00:00Z'))
 
 /** Without the engine, of which one process can have only one. */
-async function start({ connections = 'secret: stored', more = '' } = {}): Promise<void> {
+async function start({ connections = 'secret: stored', more = '', off }: { connections?: string; more?: string; off?: Off } = {}): Promise<void> {
   const ledgerly = `      ledgerly: { kind: http, settings: { url: "${business.urls.ledgerly}", sign_in: { header: X-Api-Key } }, ${connections} }\n`
-  program = await t.start({ clock, parts: ({ actions }) => [actions] }, t.settings((text) => text.replace('  sales:\n', `    connections:\n${ledgerly}${more}  sales:\n`)))
+  program = await t.start({ clock, parts: ({ actions }) => [actions] }, t.settings((text) => text.replace('  sales:\n', `    connections:\n${ledgerly}${more}  sales:\n`), off))
   admin = await addPerson(program, 'Olivia', { finance: ['administrator'] })
 }
 const list = async (who = admin) => (await call(program, who, 'GET', PATH)).body
@@ -64,15 +65,15 @@ async function book(invoiceId: string): Promise<ActionResult> {
 }
 
 test('an administrator gives the value of a stored secret, nobody reads it back, and calls sign in with it from then on', async () => {
-  await start({ more: '    forTests: true\n' })
+  await start({ more: '    forTests: true\n', off: ['connections'] })
   await activate()
-  const waits = { name: 'ledgerly', kind: 'http', pausedAt: null, isOfPeople: false, secret: { source: 'stored', kept: null }, functionSecrets: [] }
-  expect(await list()).toEqual({ timeZone: 'Europe/Berlin', connections: [waits], unused: [] })
+  const waits = { name: 'ledgerly', kind: 'http', pausedAt: null, isOfPeople: false, secret: { source: 'stored', kept: null, named: null }, functionSecrets: [] }
+  expect(await list()).toEqual({ timeZone: 'Europe/Berlin', isForTests: true, studio: 'https://studio.example.com', connections: [waits], unused: [] })
   expect(await book('inv-1001')).toMatchObject({ kind: 'failed' })
 
   expect(await put(`${KEY}\n`)).toMatchObject({ status: 200, body: { wasCut: true } })
   const shown = await list()
-  expect(shown.connections).toEqual([{ ...waits, secret: { source: 'stored', kept: { changedBy: { id: admin.id, name: 'Olivia' }, changedAt: clock.now().toISOString(), hasOldKey: false, endsAt: null, oldUntil: null } } }])
+  expect(shown.connections).toEqual([{ ...waits, secret: { ...waits.secret, kept: { changedBy: { id: admin.id, name: 'Olivia' }, changedAt: clock.now().toISOString(), hasOldKey: false, endsAt: null, oldUntil: null } } }])
   expect(await book('inv-1001')).toMatchObject({ kind: 'done' })
 
   // a wrong one is used at once too, and what did not happen can be done with the right one
@@ -142,7 +143,7 @@ test('whoever runs the area asks whether a database works, question by question,
   await t.owner.unsafe(`create role ${reader} login password '${password}'; create role ${writer} login password '${password}'; create table test_prices (id int); grant select on test_prices to ${reader}; grant select, insert on test_prices to ${writer}`)
   try {
     const more = settings(reader!) + settings(writer!)
-    await start({ more })
+    await start({ more, off: ['connections'] })
     // the switch is off, so the address is not there
     expect((await call(program, admin, 'POST', TEST)).status).toBe(404)
     await program.stop()

@@ -1,6 +1,6 @@
 /** KNW-4: the parts a meeting is read in, the prompt for one of them, and what is kept of the answer. */
 import { describe, expect, test } from 'bun:test';
-import { buildMeetingPointsPrompt, isDecision, MEETING_POINTS, meetingParts, parseMeetingPoints, type MeetingPassage, type MeetingPointsInput } from '../meeting-points.ts';
+import { buildMeetingPointsPrompt, isDecision, makesUpNumber, MEETING_POINTS, meetingParts, pageLines, parseMeetingPoints, type MeetingPassage, type MeetingPointsInput } from '../meeting-points.ts';
 import { answerFor, MEETINGS, passagesOf, PRICES_MEETING, RETURNS_MEETING, SHOP_FOLDERS, SHOP_PAGES, SHOP_PHASES, vttOf, WEEKLY_MEETING } from './fixtures/meetings.ts';
 
 const input = (over: Partial<MeetingPointsInput> = {}): MeetingPointsInput => ({
@@ -109,6 +109,19 @@ describe('the prompt', () => {
     expect(prompt.match(/^## Task$/gm)).toHaveLength(1);
   });
 
+  test('in full depth: a change that was known, what is left out, and why something goes there; without it nothing of this', () => {
+    const words = ['"that is wrong in the text"', 'another product, project or team', '"Not part of this", "Out of scope"', 'say in `why`', '"why": "<why it belongs there>"', '`talked` is where you think', '"knewBy": "<words of the meeting', '`knewBy` holds these words', '"leftOut": true | false', 'goes to one page only'];
+    const [deep, before] = [true, false].map((inDepth) => buildMeetingPointsPrompt(input({ inDepth })));
+    for (const w of words) expect([w, deep!.includes(w), before!.includes(w)]).toEqual([w, true, false]);
+    expect(buildMeetingPointsPrompt(input())).toBe(before!);
+  });
+
+  test('in full depth an agent with tools is told how often it may use them', () => {
+    const tools = { organisation: 'acme-dev', project: 'SHOP', knowledge: false };
+    const has = (over: Partial<MeetingPointsInput>) => buildMeetingPointsPrompt(input(over)).includes(`Use them ${MEETING_POINTS.toolCalls} times at most`);
+    expect([has({ inDepth: true, tools }), has({ inDepth: true }), has({ tools })]).toEqual([true, false, false]);
+  });
+
   test('a page with very many statements is cut, and says how many are missing', () => {
     const statements = Array.from({ length: MEETING_POINTS.pageStatements + 5 }, (_, i) => ({ id: `1.${i + 1}`, text: `Statement ${i + 1} holds` }));
     expect(buildMeetingPointsPrompt(input({ pages: [{ title: 'Long', folder: [], statements }] }))).toContain('[5 more are not shown]');
@@ -118,17 +131,17 @@ describe('the prompt', () => {
 describe('the answer', () => {
   test('is null without a block that holds points, and empty when nothing was decided', () => {
     for (const reply of ['', 'I found nothing.', '```json\n{"points": 3}\n```', '```json\n{"points": [\n```']) expect(parseMeetingPoints(reply, input())).toBeNull();
-    expect(parseMeetingPoints(block([]), input())).toEqual({ points: [], refused: 0, back: [] });
+    expect(parseMeetingPoints(block([]), input())).toEqual({ points: [], refused: 0, back: [], isUnfinished: false });
     expect(parseMeetingPoints(block([change], [], 'meeting-points'), input())!.points).toHaveLength(1);
   });
 
   test('a changed statement has its page, its number, the words of the meeting and the block they stand in', () => {
     expect(read([change]).points).toEqual([
-      { what: 'change', page: 0, at: '1.2', title: null, folder: [], text: change.text, short: change.short, when: null, phase: null, who: null, quote: HIGHER, passage: 0 },
+      { what: 'change', page: 0, at: '1.2', title: null, folder: [], text: change.text, short: change.short, when: null, phase: null, who: null, why: null, quote: HIGHER, passage: 0 },
     ]);
     // however the number is written
     for (const at of ['P1 1.2', '[1.2]', '1.2.', '1.2: IF the same']) expect(read([{ ...change, at }]).points[0]!.at).toBe('1.2');
-    expect(read([{ ...change, text: `1.2: ${change.text}` }]).points[0]!.text).toBe(change.text);
+    for (const id of ['1.2', 'REQ-BSK-001', 'AC-BSK-001.2']) expect(read([{ ...change, text: `${id}: ${change.text}` }]).points[0]!.text).toBe(change.text);
   });
 
   test('words that nobody said, and a number that nobody said, are no point', () => {
@@ -167,12 +180,86 @@ describe('the answer', () => {
   });
 
   test('what the page says already is no point, and none that is refused', () => {
-    expect(read([{ ...change, what: 'add', text: 'If the same item is in both baskets, then the system shall keep one line for it' }])).toEqual({ points: [], refused: 0, back: [] });
+    expect(read([{ ...change, what: 'add', text: 'If the same item is in both baskets, then the system shall keep one line for it' }])).toEqual({ points: [], refused: 0, back: [], isUnfinished: false });
   });
 
   test('a change without a statement to change is a new statement; the heading it names stays', () => {
     expect(read([{ ...change, at: null }, { ...change, at: '1', text: 'THE SYSTEM SHALL try the merge again', quote: 'I want the merge to be tried again when it fails.' }]).points.map((p) => [p.what, p.at])).toEqual([['add', null], ['add', '1']]);
     expect(read([{ ...change, at: '7.7' }]).points.map((p) => [p.what, p.at])).toEqual([['add', null]]);
+  });
+
+  test('a heading is named by its mark, without it, or by its words; words that are no heading name nothing', () => {
+    const pages = [{ title: 'Approve', folder: [], statements: [{ id: '#rules', text: 'Rules', isHeading: true }, { id: '#not-part-of-this', text: 'Not part of this', isHeading: true }, { id: 'REQ-APR-001', text: 'Two people approve' }] }];
+    const at = (n: string) => read([{ what: 'add', page: 'P1', at: n, text: 'The higher number counts', short: 's', quote: HIGHER }], { pages }).points[0]!.at;
+    expect(['#not-part-of-this', '[#not-part-of-this]', 'not-part-of-this', 'Not part of this', '[Rules]'].map(at)).toEqual(['#not-part-of-this', '#not-part-of-this', '#not-part-of-this', '#not-part-of-this', '#rules']);
+    expect(['Two people approve', 'Not here', ''].map(at)).toEqual([null, null, null]);
+  });
+
+  test('what the people left out goes into the list of its page that says so, whatever place the agent names; without such a list nobody can put it there', () => {
+    const page = (...headings: string[]) => ({ title: 'Approve', folder: [], statements: [...headings.map((text) => ({ id: `#${text.toLowerCase().replaceAll(' ', '-')}`, text, isHeading: true })), { id: 'REQ-APR-001', text: 'Two people approve' }] });
+    const put = (over: object, pages = [page('Rules', 'Not part of this')]) => read([{ what: 'add', page: 'P1', at: '#rules', text: 'Approving by phone, not in the first version', short: 's', quote: HIGHER, leftOut: true, ...over }], { pages }).points.map((p) => [p.what, p.page, p.at]);
+    expect([put({}), put({ at: null }), put({ at: 'REQ-APR-001' })]).toEqual(Array.from({ length: 3 }, () => [['add', 0, '#not-part-of-this']]));
+    expect([put({ leftOut: false }), put({ leftOut: 'true' })]).toEqual(Array.from({ length: 2 }, () => [['add', 0, '#rules']]));
+    // of a statement that is there it says something else: it stays a change
+    expect(put({ what: 'change', at: 'REQ-APR-001' })).toEqual([['change', 0, 'REQ-APR-001']]);
+    expect(put({}, [page('Rules')])).toEqual([['discussed', null, null]]);
+    expect(put({ what: 'page', page: null, title: 'Approving by phone' }, [page('Rules')])).toEqual([['discussed', null, null]]);
+  });
+
+  test('what the people left out goes to the page nearest to the top when its own page has no such list, or the agent names none', () => {
+    const page = (title: string, folder: string[], ...headings: string[]) => ({ title, folder, statements: headings.map((text) => ({ id: `#${text.toLowerCase().replaceAll(' ', '-')}`, text, isHeading: true })) });
+    const pages = [page('By phone', ['Invoices', 'Approve'], 'Rules'), page('By amount', ['Invoices', 'Approve'], 'Not part of this'), page('Invoices', [], 'Rules', 'Not part of this'), { title: 'Named only', folder: [], statements: null }];
+    const put = (over: object) => read([{ what: 'add', page: 'P1', at: '#rules', text: 'Credit notes, not in the first version', short: 's', quote: HIGHER, leftOut: true, ...over }], { pages }).points.map((p) => [p.what, p.page, p.at]);
+    expect([put({}), put({ page: 'P4' }), put({ what: 'discussed', page: null }), put({ what: 'page', page: null, title: 'Credit notes' })]).toEqual(Array.from({ length: 4 }, () => [['add', 2, '#not-part-of-this']]));
+    expect(put({ page: 'P2' })).toEqual([['add', 1, '#not-part-of-this']]);
+    // what nobody agreed to stays talked about
+    expect(put({ what: 'discussed', page: null, leftOut: false })).toEqual([['discussed', null, null]]);
+  });
+
+  test('a page that says more than a prompt holds still shows what is not part of it', () => {
+    const rules = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `AC-${i + 1}`, text: `Rule ${i + 1}` }));
+    const list = [{ id: '#not-part-of-this', text: 'Not part of this', isHeading: true }, { id: '1', text: 'Paying an invoice' }];
+    const lines = (statements: Array<{ id: string; text: string; isHeading?: boolean }>) => pageLines({ title: 'Invoices', folder: [], statements }, 1).slice(1, -1);
+    const long = lines([...rules(100), ...list, { id: '#notes', text: 'Notes', isHeading: true }, { id: '2', text: 'A note' }]);
+    expect(long).toHaveLength(84);
+    expect(long.slice(79)).toEqual(['AC-80: Rule 80', '[20 more are not shown]', '[#not-part-of-this] Not part of this', '1: Paying an invoice', '[2 more are not shown]']);
+    // nothing twice, nothing missing without a word
+    expect(lines([...rules(78), ...list])).toEqual([...rules(78).map((r) => `${r.id}: ${r.text}`), '[#not-part-of-this] Not part of this', '1: Paying an invoice']);
+    expect(lines([...rules(80), ...list]).slice(80)).toEqual(['[#not-part-of-this] Not part of this', '1: Paying an invoice']);
+    expect(lines(rules(81)).at(-1)).toBe('[1 more are not shown]');
+    const wordy = lines([...rules(80), list[0]!, ...rules(40)]);
+    expect([wordy.length, wordy.at(-1)]).toEqual([101, '[21 more are not shown]']);
+  });
+
+  test('the opposite of a page that somebody in the meeting knew is a change of it', () => {
+    // only their own words prove it: a yes, or words that nobody said, prove nothing
+    const said = [HIGHER, `Not said by anybody / ${HIGHER}`, true, 'Not said by anybody', '', null, undefined];
+    expect(said.map((knewBy) => read([{ ...change, what: 'against', knewBy }]).points[0]!.what)).toEqual(['change', 'change', 'against', 'against', 'against', 'against', 'against']);
+  });
+
+  test('an answer that noted the decisions and gave no points for most of them stopped too early; a meeting without decisions did not', () => {
+    const note = (is: string) => ({ about: 'a', end: 'b', is, places: [] });
+    const add = (n: number, over = {}) => ({ ...change, what: 'add', at: null, text: `THE SYSTEM SHALL keep it ${n} times`, ...over });
+    const isUnfinished = (notes: string[], points: unknown[]) => parseMeetingPoints(`\`\`\`json\n${JSON.stringify({ talked: notes.map(note), points, back: [] })}\n\`\`\``, input())!.isUnfinished;
+    const four = ['decided', 'decided', 'decided', 'decided'];
+    expect([isUnfinished(four, []), isUnfinished(four, [add(1)]), isUnfinished([...four, 'todo'], [{ what: 'todo', text: 'Send it', short: 's', quote: HIGHER }, add(1)])]).toEqual([true, true, true]);
+    // some of them, also ones that cannot be used, are an answer
+    expect([isUnfinished(four, [add(1), add(2)]), isUnfinished(four, [add(1, { quote: 'Nobody said this' }), add(2, { quote: 'Nor this' })])]).toEqual([false, false]);
+    expect([isUnfinished([], []), isUnfinished(['known', 'todo', 'discussed'], []), isUnfinished(['decided'], [])]).toEqual([false, false, false]);
+    // an answer without notes, as the short way gives it
+    expect(read([]).isUnfinished).toBe(false);
+  });
+
+  test('a slip in the notes costs nothing, one in a point costs that point', () => {
+    const talked = '"talked": [{"about": "both carts, "end": "the higher\n number", "places": ["P1 1.2: adds them]}, {"about": "points", ],\n';
+    const good = (n: number) => JSON.stringify({ ...change, what: 'add', at: null, text: `THE SYSTEM SHALL keep it, ${['once', 'always', 'too', 'also'][n]}` });
+    const reply = (points: string) => `\`\`\`meeting-points\n{${talked}"points": [${points}],\n"back": ["B2"]}\n\`\`\``;
+    const before = [{ what: 'add' as const, short: 'a', page: null }, { what: 'add' as const, short: 'b', page: null }];
+    expect(parseMeetingPoints(reply([good(0), good(1)].join(',\n')), input({ before }))).toMatchObject({ points: [{ what: 'add' }, { what: 'add' }], back: [1] });
+    const broken = good(3).replace('"short":', '"short: ');
+    expect(parseMeetingPoints(reply([good(0), broken, good(1), good(2)].join(',\n')), input({ before }))).toMatchObject({ points: [{ text: expect.stringContaining('once') }, { text: expect.stringContaining('always') }, { text: expect.stringContaining('too') }], back: [1] });
+    // half of it cannot be read: that is no answer
+    expect(parseMeetingPoints(reply([good(0), broken, broken].join(',\n')), input({ before }))).toBeNull();
   });
 
   test('a page whose statements were not shown keeps the number that the agent read there', () => {
@@ -191,9 +278,23 @@ describe('the answer', () => {
     expect(read([{ ...invoice, phase: 'H9', when: 'not before 1 March 2028' }]).points[0]).toMatchObject({ phase: null, when: null });
   });
 
+  test('a rule without an id is found by its number alone, and says why only when it is new', () => {
+    const rules = { title: 'Approve', folder: [], statements: [{ id: '#rules', text: 'Rules', isHeading: true }, { id: '#1', text: 'Up to 5,000: one approval' }, { id: '#2', text: 'The same item counts once' }] };
+    const pages = [rules];
+    const at = (n: string, what = 'change') => read([{ ...change, what, at: n, text: 'The higher number counts', why: 'The others are there too.' }], { pages }).points[0];
+    for (const n of ['2', '#2', 'P1 2', '2.']) expect([n, at(n)]).toEqual([n, expect.objectContaining({ what: 'change', at: '#2', why: null })]);
+    // a number that is not there names nothing, also not a rule whose number begins like it
+    expect(at('22')).toMatchObject({ what: 'add', at: null, why: 'The others are there too' });
+    expect(at('#rules', 'add')).toMatchObject({ what: 'add', at: '#rules', why: null });
+    // a page that has a statement with exactly this number keeps to it
+    expect(read([{ ...change, at: '2' }], { pages: [{ ...rules, statements: [...rules.statements, { id: '2', text: 'Its own' }] }] }).points[0]!.at).toBe('2');
+    // a reason with a number that nobody said is none
+    expect(read([{ what: 'page', title: 'Later', text: '', quote: HIGHER, why: 'It is the 77th page' }]).points[0]).toMatchObject({ what: 'page', why: null });
+  });
+
   test('only a time was decided: a note on the page or on the phase, and never a statement', () => {
     const time = { what: 'add', text: '', short: '', when: 'not before February', phase: 'H2', quote: 'Invoice payment waits until February' };
-    expect(read([time]).points).toEqual([{ what: 'add', page: null, at: null, title: null, folder: [], text: '', short: 'not before February', when: 'not before February', phase: 1, who: null, quote: time.quote, passage: expect.any(Number) }]);
+    expect(read([time]).points).toEqual([{ what: 'add', page: null, at: null, title: null, folder: [], text: '', short: 'not before February', when: 'not before February', phase: 1, who: null, why: null, quote: time.quote, passage: expect.any(Number) }]);
     // whatever it is called, nothing on the page is worded differently
     expect(read([{ ...time, what: 'change', page: 'P1', at: '1.2' }]).points[0]).toMatchObject({ what: 'add', page: 0, at: '1.2', text: '' });
     // a time that nobody named is none
@@ -267,3 +368,21 @@ describe('the three made-up meetings', () => {
     expect(vttOf(WEEKLY_MEETING)).toStartWith('WEBVTT\n\n00:00:04.000 --> 00:00:09.000\n<v Olivia>Good morning.');
   });
 });
+
+describe('numbers as people say them', () => {
+  test.each([
+    ['above 10,000 euros', 'Above ten thousand two different people approve.'],
+    ['over 70,000 euros, 2 people', 'over seventy thousand two people'],
+    ['über 10.000 Euro', 'über zehntausend zwei Personen'],
+    ['more than 100 invoices', 'more than one hundred two times a year'],
+    ['10,000 euros', 'everything above 10k'],
+    ['2,500,000 rows', 'about 2.5 million rows'],
+    ['12,500', 'twelve thousand five hundred'],
+  ])('%s was said in "%s"', (text, said) => expect(makesUpNumber(text, [said])).toBe(false))
+  test.each([
+    ['5,000 euros', 'ten thousand euros'],
+    ['3,000 euros', 'ten thousand three'],
+    ['above 10,000', 'above 70k'],
+    ['99 days', 'Nobody counts twice'],
+  ])('%s was not said in "%s"', (text, said) => expect(makesUpNumber(text, [said])).toBe(true))
+})

@@ -103,6 +103,7 @@ const JOB_KEYS: Readonly<Record<Of<'document_job'>['job'], { doing: string; did:
   analyze_requirements: { doing: 'specs.project.atWork.job.analyzing', did: 'specs.project.atWork.job.analyzed' },
   check_against_code: { doing: 'specs.project.atWork.job.checking', did: 'specs.project.atWork.job.checked' },
   feature_update: { doing: 'specs.project.atWork.job.updating', did: 'specs.project.atWork.job.updated' },
+  requirement_form: { doing: 'specs.project.atWork.job.forming', did: 'specs.project.atWork.job.formed' },
 }
 
 function jobParts(work: Of<'document_job'>, t: Translate): WorkPart[] {
@@ -121,9 +122,10 @@ export function workParts(work: AgentWork, t: Translate, locale: string): WorkPa
     case 'chat_answer':
       return answerParts(work, t)
     case 'recovery_run': {
-      if (work.waitsFor === 'start') return plain(t(work.of === 'check' ? 'specs.project.atWork.recovery.checkPlan' : 'specs.project.atWork.recovery.plan'))
-      if (work.state === 'done') return plain(t(work.of === 'check' ? 'specs.project.atWork.recovery.checked' : 'specs.project.atWork.recovery.recovered'))
-      return plain(t(work.of === 'check' ? 'specs.project.atWork.recovery.checking' : 'specs.project.atWork.recovery.recovering'))
+      const words = RECOVERY_WORDS[work.of === 'check' ? 'check' : work.isWhole ? 'whole' : 'write']
+      if (work.waitsFor === 'start') return plain(t(words.plan))
+      if (work.state === 'done') return plain(t(words.done))
+      return plain(t(work.writing ? 'specs.project.atWork.recovery.writing' : words.doing))
     }
     case 'document_job':
       return jobParts(work, t)
@@ -152,6 +154,7 @@ const STEP_KEYS: Readonly<Record<NonNullable<Of<'cloud_run' | 'automation_run' |
   other: null,
   // a recovery run and a job: that it is at work, the line says already
   planning: 'specs.project.atWork.step.planning',
+  reading: 'specs.project.atWork.step.reading',
   working: null,
 }
 
@@ -164,6 +167,13 @@ const FAILED_STEP_KEYS: Readonly<Record<NonNullable<Of<'cloud_run'>['failedStep'
   pull_request: 'specs.project.atWork.failedStep.pullRequest',
 }
 
+/** What a run is about: rules that are checked, code that is read area by area, or a whole product from one tree of its features (it may have no code at all). */
+const RECOVERY_WORDS = {
+  check: { plan: 'specs.project.atWork.recovery.checkPlan', doing: 'specs.project.atWork.recovery.checking', done: 'specs.project.atWork.recovery.checked' },
+  write: { plan: 'specs.project.atWork.recovery.plan', doing: 'specs.project.atWork.recovery.recovering', done: 'specs.project.atWork.recovery.recovered' },
+  whole: { plan: 'specs.project.atWork.recovery.tree', doing: 'specs.project.atWork.recovery.makingTree', done: 'specs.project.atWork.recovery.written' },
+} as const
+
 const RECOVERY_WAITS_KEYS: Readonly<Record<NonNullable<Of<'recovery_run'>['waitsFor']>, string>> = {
   start: 'specs.project.atWork.waits.start',
   person: 'specs.project.atWork.waits.person',
@@ -171,6 +181,7 @@ const RECOVERY_WAITS_KEYS: Readonly<Record<NonNullable<Of<'recovery_run'>['waits
   failures: 'specs.project.atWork.waits.failures',
   agent_unavailable: 'specs.project.atWork.waits.agent',
   part: 'specs.project.atWork.waits.part',
+  model_away: 'specs.project.atWork.waits.model',
   next_day: 'specs.project.atWork.waits.nextDay',
 }
 
@@ -231,6 +242,11 @@ function resultWords(work: AgentWork, t: Translate, locale: string): string[] {
 }
 
 function progressWords(work: AgentWork, t: Translate, locale: string): string[] {
+  // WHL-4: how many features have their page says more than how many places of the code are done
+  if (work.kind === 'recovery_run' && work.writing && !isAgentWorkOver(work.state)) {
+    const { written, all } = work.writing
+    return [t(all === null ? 'specs.project.atWork.written' : 'specs.project.atWork.features', { count: all ?? written, done: formatNumber(written, { locale }), total: formatNumber(all ?? written, { locale }) })]
+  }
   const progress = (work.kind === 'chat_answer' || work.kind === 'recovery_run') && !isAgentWorkOver(work.state) ? work.progress : null
   if (!progress) return []
   const values = { done: formatNumber(progress.done, { locale }), total: formatNumber(progress.total, { locale }), count: progress.total }
@@ -256,12 +272,20 @@ export function sideWords(work: AgentWork, t: Translate, now: number, locale: st
   return [...(waits ? [waits] : step ? [t(step)] : []), ...progressWords(work, t, locale), time].join(', ')
 }
 
+/** How much of the specification is written, of 100, for a bar; null: nobody knows how much it will be. */
+export const writtenShare = (work: AgentWork): number | null =>
+  work.kind === 'recovery_run' && work.writing && work.writing.all && !isAgentWorkOver(work.state) ? Math.min(100, Math.round((work.writing.written / work.writing.all) * 100)) : null
+
 /** A sentence below the line: why it failed or was stopped, or what a decision is about; null for nothing to add. */
 export function belowWords(work: AgentWork, t: Translate, locale: string): string | null {
   if (work.kind === 'automation_run' && work.decisions) {
     const { tool, count } = work.decisions
     const what = toolWords(tool, (key) => t(key))
     return count > 1 ? t('specs.project.atWork.decisions', { what, count: count - 1, n: formatNumber(count - 1, { locale }) }) : what
+  }
+  if (work.kind === 'recovery_run' && work.writing && work.state === 'running' && work.writing.helpers > 0) {
+    const { helpers, written } = work.writing
+    return [t('specs.project.atWork.helpers', { count: helpers, n: formatNumber(helpers, { locale }) }), ...(written > 0 ? [t('specs.project.atWork.ready')] : [])].join(' ')
   }
   if (work.state !== 'failed' && work.state !== 'stopped') return null
   const ended = { errorCode: work.errorCode }

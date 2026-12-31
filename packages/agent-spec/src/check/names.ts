@@ -3,6 +3,7 @@ import { CHAT_STEP } from '../chats/index.ts'
 import { closest } from '../expr/problem.ts'
 import { callsFrom } from '../others/calls.ts'
 import { agentOfStep, PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, isFileCall, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, WAYS_OF_KIND, type Workbench, workflowsOf } from '../schema/index.ts'
+import { BASIS } from '../schema/variants.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -80,8 +81,14 @@ export function checkNames(known: Known, add: Add): void {
     })
   }
 
-  /** The connection over which a workbench reaches something. */
-  const network = (from: string, path: ProblemPath, { network }: Workbench) => {
+  /** The connections over which a workbench reaches something, and from which its repositories come. */
+  const workbench = (from: string, path: ProblemPath, { network, repositories = [] }: Workbench) => {
+    repositories.forEach(({ connection }, index) => {
+      const at = [...path, 'repositories', index, 'connection']
+      const kind = inside(from, at, 'connections', connection)
+      if (kind === null || kind === 'git') return
+      add({ code: 'WRONG_CONNECTION', file: from, path: at, message: `Repositories come over a connection of the kind "git", and "${connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "git" ${HERE}. Its settings say in which repositories agents may work.` })
+    })
     if (!network) return
     const at = [...path, 'network', 'connection']
     const kind = inside(from, at, 'connections', network.connection)
@@ -91,7 +98,7 @@ export function checkNames(known: Known, add: Add): void {
 
   for (const [id, agent] of Object.entries(pkg.agents)) {
     const from = filePath('agents', id)
-    if (agent.workbench) network(from, ['workbench'], agent.workbench)
+    if (agent.workbench) workbench(from, ['workbench'], agent.workbench)
     inside(from, ['model'], 'models', agent.model)
     if (agent.chat?.history?.model !== undefined) inside(from, ['chat', 'history', 'model'], 'models', agent.chat.history.model)
     if (agent.memory?.propose?.model !== undefined) inside(from, ['memory', 'propose', 'model'], 'models', agent.memory.propose.model)
@@ -135,7 +142,7 @@ export function checkNames(known: Known, add: Add): void {
           add({ code: 'WRONG_CONNECTION', file: from, path: [...path, 'browser', 'connection'], message: `A computer opens pages with a connection of the kind "web", and "${step.browser.connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "web" ${HERE}. Its settings say which sites may be opened.` })
         }
       }
-      if (step.kind === 'workbench') network(from, [...path, 'workbench'], step.workbench)
+      if (step.kind === 'workbench') workbench(from, [...path, 'workbench'], step.workbench)
       if (step.kind === 'improve') {
         if ('rule' in step.score) file(from, [...path, 'score', 'rule'], 'rules', step.score.rule)
         else step.score.judges.forEach((name, index) => file(from, [...path, 'score', 'judges', index], 'judges', name))
@@ -218,6 +225,7 @@ export function checkNames(known: Known, add: Add): void {
     if (test.workflow !== undefined) file(from, ['workflow'], 'workflows', test.workflow)
     if (test.agent !== undefined) file(from, ['agent'], 'agents', test.agent)
     if (test.rule !== undefined) file(from, ['rule'], 'rules', test.rule)
+    checkVariants(known, from, test, add)
     test.memory?.forEach(({ agent }, index) => file(from, ['memory', index, 'agent'], 'agents', agent))
     test.kept?.forEach(({ workflow }, index) => { if (workflow !== undefined) file(from, ['kept', index, 'workflow'], 'workflows', workflow) })
     test.expect.kept?.forEach(({ workflow }, index) => { if (workflow !== undefined) file(from, ['expect', 'kept', index, 'workflow'], 'workflows', workflow) })
@@ -264,6 +272,20 @@ export function checkNames(known: Known, add: Add): void {
     wish.must_not?.do?.forEach((action, index) => file(from, ['must_not', 'do', index], 'actions', action))
     for (const name of Object.keys(wish.start ?? {})) inside(from, ['start', name], 'connections', name)
   }
+}
+
+/** The variants that a test names are in the table of its rule. */
+function checkVariants({ pkg }: Known, from: string, { rule: id, variants }: PackageTest, add: Add): void {
+  const rule = id !== undefined && Object.hasOwn(pkg.rules, id) ? pkg.rules[id]! : null
+  if (!rule || !variants) return
+  const ids = rule.table?.variants?.of.map((one) => one.id) ?? []
+  if (ids.length === 0) return add({ code: 'UNKNOWN_NAME', file: from, path: ['variants'], message: `This test runs over the variants of the rule "${rule.id}", and its table has none.`, fix: 'Take "variants" out, or name a rule whose table has variants.' })
+  const look = (name: string, path: ProblemPath) => {
+    if (name !== BASIS && !ids.includes(name)) add({ code: 'UNKNOWN_NAME', file: from, path, message: `The table of the rule "${rule.id}" has no variant "${name}".${hint(name, [BASIS, ...ids])}`, fix: `Write the id of a variant that is there ${HERE}, or take it out.` })
+  }
+  if (variants.in !== 'all') variants.in.forEach((name, index) => look(name, ['variants', 'in', index]))
+  // a list says already that it is not there
+  for (const name of Object.keys(variants.but ?? {})) if (variants.in === 'all') look(name, ['variants', 'but', name])
 }
 
 /** Each answer names the step that asks. In a workflow that this one starts, a person is asked too. */
@@ -355,12 +377,13 @@ export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'acti
 /** The kinds of connections for which a call is written (the table in `../schema/calls.ts`). */
 function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if (isFileCall(call)) return Object.keys(WAYS_OF_KIND) as ConnectionKind[]
+  if ('git' in call) return ['git']
   if ('method' in call) return ['http']
   if ('tool' in call || 'resource' in call || 'prompt' in call) return ['mcp']
   if ('skill' in call) return ['a2a']
   if ('function' in call) return ['worker']
   if ('search' in call) return ['documents', 'knowledge', 'sharepoint', 'web']
-  if ('page' in call || 'browse' in call) return ['web']
+  if ('page' in call || 'browse' in call || 'ask_web' in call) return ['web']
   if ('facts' in call) return ['documents']
   if ('ask_facts' in call) return ['knowledge']
   if ('action' in call) return ['app']
@@ -377,11 +400,12 @@ const CALL_OF: Record<ConnectionKind, string> = {
   sql: '"table" with "columns", "query" or "question"',
   sharepoint: '"search", "files_in" or "fetch" for a read, or "put", "make_folder" or "remove_file" for an action,',
   sftp: '"files_in" or "fetch" for a read, or "put", "make_folder" or "remove_file" for an action,',
+  git: '"git" with what is read or done, such as { git: open_pull_request },',
   servicenow: '"table" with "columns", "files_in" or "fetch" for a read, or "table" with "change" and "values", "put" or "remove_file" for an action,',
   worker: '"function" and "version"',
   documents: '"search" or "facts"',
   tables: '"question"',
   app: '"action" and "version"',
   knowledge: '"search" or "ask_facts"',
-  web: '"search", "page" or "browse"',
+  web: '"search", "ask_web", "page" or "browse"',
 }

@@ -106,7 +106,9 @@ test('roadmap timing: 5,000 dated items at month zoom scrolled for 5 s (frames l
   // The end of the list without dates, once it is reached, asks for the next page
   await page.locator('[data-unscheduled]').last().scrollIntoViewIfNeeded()
   await page.locator('[data-more-cards]').scrollIntoViewIfNeeded()
-  await expect(page.locator('[data-unscheduled]')).toHaveCount(100)
+  // The first of the two may have asked already, and the second asks for one page more; never for all of them
+  await expect.poll(() => page.locator('[data-unscheduled]').count()).toBeGreaterThanOrEqual(100)
+  expect(await page.locator('[data-unscheduled]').count()).toBeLessThanOrEqual(150)
 })
 
 test('@perf roadmap timing: 5,000 dated items at month zoom scrolled for 5 s, the middle of 5 passes 95 % on time (Chromium, built app)', async ({ browser, browserName, page, specsTeam }) => {

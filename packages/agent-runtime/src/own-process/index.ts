@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 import { isDiskFull } from '@nexgile/file-readers/office-run'
 import type { FileSink } from 'bun'
 import { NO_ROOM_ON_DISK, NoRoomOnDisk } from './disk.ts'
-import { endFirst, roomInContainer, usedByAll } from './memory.ts'
+import { comesSecond, endFirst, roomInContainer, usedByAll } from './memory.ts'
 
 export { NoRoomOnDisk } from './disk.ts'
 
@@ -188,6 +188,7 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
     }
     const one: AtWork = { pid: process.pid, mostMemory, room, end, over: process.exited }
     atWork.add(one)
+    comesSecond(process.pid)
     void endFirst(process.pid)
     void look()
     const time = setTimeout(end, mostMs, 'too_much')

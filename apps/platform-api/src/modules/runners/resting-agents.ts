@@ -36,7 +36,7 @@ export async function stopRestingAgent(tx: OrgTx, deps: RestingAgentsDeps): Prom
   const source = deps.activity ?? workspaceActivitySource()
   const rows = await tx.named('runners.resting_agents')<{ id: string; last_active_at: Date | string | null; state_changed_at: Date | string; next_wake_at: Date | string | null }>`
     select id, last_active_at, state_changed_at, next_wake_at from workspaces
-    where org_id = ${tx.orgId} and kind in ('specs_agent', 'studio_agent') and state = 'running' and desired_state = 'running'
+    where org_id = ${tx.orgId} and kind not in ('interactive', 'thread') and state = 'running' and desired_state = 'running'
       and greatest(last_active_at, state_changed_at) <= ${new Date(now.getTime() - AGENT_REST_MINUTES * 60_000)}
     order by greatest(last_active_at, state_changed_at), id
     limit 20
@@ -95,14 +95,13 @@ export function makingRoom(quota: RunnerQuota, stopOne: (tx: OrgTx) => Promise<b
   }
   return {
     ...quota,
-    async beforeCreate(tx, resourceClass, start = true) {
-      if (!start) return quota.beforeCreate(tx, resourceClass, false)
-      await room(tx, null)
-      await quota.beforeCreate(tx, resourceClass)
+    async beforeCreate(tx, resourceClass, start = true, isElsewhere) {
+      if (start) await room(tx, null)
+      await quota.beforeCreate(tx, resourceClass, start, isElsewhere)
     },
-    async beforeRun(tx, ws) {
+    async beforeRun(tx, ws, isElsewhere) {
       await room(tx, ws.id)
-      await quota.beforeRun(tx, ws)
+      await quota.beforeRun(tx, ws, isElsewhere)
     },
   }
 }

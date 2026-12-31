@@ -2,12 +2,12 @@
  * EAS-1 and DPH-6 on PostgreSQL, through HTTP and the co-editing service: how complete each feature of a project is and what is open on it.
  * The counts stand against an independent count of the pages (`specs.caseStates.get`), and stay so after an edit, an answer of a person and
  * of an agent, an own case, a requirement that is moved to another page and a delete. Then the state of the work, the code, the tests and who
- * looks after a feature; who sees what; the switch; and what a project of 1,000 features costs. How a feature with sub-features adds up is in
+ * looks after a feature; the same numbers in the tree and on the home; who sees what; the switch; and what a project of 1,000 features costs. How a feature with sub-features adds up is in
  * packages/spec-model/src/__tests__/page-depth.test.ts.
  * Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { DocumentCaseStates, FeaturesNumbers, PAGE_DEPTH_STATES, ProjectDocumentSummary, RequirementCaseList, type FeatureNumbers } from '@nexgile/platform-client'
+import { DocumentCaseStates, FeaturesNumbers, PAGE_DEPTH_STATES, ProjectDocumentSummary, ProjectHome, RequirementCaseList, SpecTree, type FeatureNumbers } from '@nexgile/platform-client'
 import type { FinishItemStatus } from '@nexgile/spec-model/features'
 import { DEPTH_STATES } from '@nexgile/spec-model/page-depth'
 import { REQUIREMENT_CASE_IDS } from '@nexgile/spec-model/requirement-cases'
@@ -18,7 +18,11 @@ import { applyServerChange, startCollab, type CollabService } from '../../collab
 import { setSpecFeatures } from '../../features.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { recordFoundCases, type FoundCase } from '../../requirement-cases/states.ts'
-import { featureNumbers, workOf } from '../numbers.ts'
+import { featureNext } from '../../one-page/next.ts'
+import { pageSteps } from '../../one-page/steps.ts'
+import { draftFeatures, roundsOf, stagesOfPages, workOf } from '../../one-page/work.ts'
+import { countFresh } from '../fresh.ts'
+import { featureNumbers, featuresTotal, pageDepths } from '../numbers.ts'
 
 setDefaultTimeout(60_000)
 
@@ -281,6 +285,93 @@ describe('what is open on a feature, and how far its work is', () => {
     expect(await work()).toEqual(['built', true])
   })
 
+  test('DPH-7: work items that were made from the page itself count as a change does', async () => {
+    const projectId = await aProject()
+    const id = await aFeature(projectId, 'tax', page('TAX', [VAT]))
+    const other = await aFeature(projectId, 'other', page('OTH', [VAT]))
+    const work = async () => {
+      const { by } = await numbers(projectId)
+      const drafts = await inA((tx) => draftFeatures(tx, projectId, [id, other]))
+      expect([by.other!.work, drafts.has(other)]).toEqual(['not_built', true])
+      return [by.tax!.work, by.tax!.isBuilt, drafts.has(id)]
+    }
+    const item = async (status: string, n: number, about = id) => {
+      const itemId = Bun.randomUUIDv7()
+      await w.t.admin`insert into work_items (id, org_id, project_id, number, title, status, created_at) values (${itemId}, ${A}, ${projectId}, ${900 + n}, 'Do it', ${status}, ${new Date((w.clock.now += 1_000))})`
+      await w.t.admin`insert into work_item_context_links (id, org_id, project_id, item_id, kind, document_id) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${itemId}, 'document', ${about})`
+      return itemId
+    }
+    expect(await work()).toEqual(['not_built', false, true])
+    // canceled work is no work
+    await item('canceled', 1)
+    expect(await work()).toEqual(['not_built', false, true])
+    const [first, second] = [await item('ready', 2), await item('backlog', 3)]
+    expect(await work()).toEqual(['planned', false, true])
+    const move = async (itemId: string, status: string) => {
+      await w.t.admin`update work_items set status = ${status} where id = ${itemId}`
+      await w.t.admin`insert into work_item_events (id, org_id, project_id, item_id, source, field, new, at) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${itemId}, 'person', 'status', to_jsonb(${status}::text), ${new Date((w.clock.now += 1_000))})`
+    }
+    await move(first, 'in_progress')
+    expect(await work()).toEqual(['doing', false, true])
+    await move(first, 'done')
+    expect(await work()).toEqual(['doing', false, true])
+    await move(second, 'done')
+    expect(await work()).toEqual(['built', true, false])
+    // new work on it: what is built stays built
+    const third = await item('ready', 4)
+    expect(await work()).toEqual(['planned', true, false])
+    await move(third, 'in_progress')
+    expect(await work()).toEqual(['doing', true, false])
+  })
+
+  test('PAS: a feature that finished work from the past made is shown as built, stays a draft, and nobody is offered to split it; without that work it is as before', async () => {
+    const projectId = await aProject()
+    // the first steps offer the page that changed last
+    const other = await aFeature(projectId, 'other', page('OTH', [VAT]))
+    const id = await aFeature(projectId, 'tax', page('TAX', [VAT]))
+    await w.t.admin`update spec_documents set updated_at = updated_at - interval '1 hour' where id = ${other}`
+    const work = async () => {
+      const { by } = await numbers(projectId)
+      const stages = await inA((tx) => stagesOfPages(tx, projectId, [id, other]))
+      const steps = await inA((tx) => pageSteps(tx, projectId))
+      const { next } = await inA((tx) => featureNext(tx, id))
+      expect([by.other!.work, by.other!.isBuilt, stages.get(other)]).toEqual(['not_built', false, { isDraft: true, hasWork: false }])
+      // its page and the list of features say the same
+      expect([next.work, next.isDraft]).toEqual([by.tax!.work, stages.get(id)!.isDraft])
+      return [by.tax!.work, by.tax!.isBuilt, next.isDraft, next.counts.items, steps.toSplit?.slug]
+    }
+    const item = async (status: string, n: number, isPast: boolean) => {
+      const itemId = Bun.randomUUIDv7()
+      await w.t.admin`insert into work_items (id, org_id, project_id, number, title, status, from_past) values (${itemId}, ${A}, ${projectId}, ${900 + n}, 'Do it', ${status}, ${isPast})`
+      await w.t.admin`insert into work_item_context_links (id, org_id, project_id, item_id, kind, document_id) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${itemId}, 'document', ${id})`
+      return itemId
+    }
+    expect(await work()).toEqual(['not_built', false, true, 0, 'tax'])
+    const [first, second] = [await item('done', 1, true), await item('done', 2, true)]
+    // it is there, and none of it is an item of today
+    expect(await work()).toEqual(['built', true, true, 0, 'other'])
+    const today = await item('ready', 3, false)
+    expect(await work()).toEqual(['planned', true, true, 1, 'other'])
+    await w.t.admin`delete from work_items where id in (${today}, ${first})`
+    expect(await work()).toEqual(['built', true, true, 0, 'other'])
+    // taken back
+    await w.t.admin`delete from work_items where id = ${second}`
+    expect(await work()).toEqual(['not_built', false, true, 0, 'tax'])
+  })
+
+  test('DPH-7: a feature is no draft once somebody approved its page, or code is named for it', async () => {
+    const projectId = await aProject()
+    const id = await aFeature(projectId, 'tax', page('TAX', [VAT]))
+    const isDraft = async () => (await inA((tx) => draftFeatures(tx, projectId, [id]))).has(id)
+    expect(await isDraft()).toBe(true)
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${id}`
+    expect(await isDraft()).toBe(false)
+    await w.t.admin`update spec_documents set lock = 'none' where id = ${id}`
+    await w.t.admin`insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, target_path, status) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${id}, 0, 'code', 'src/tax.ts', 'src/tax.ts', 'ok')`
+    expect(await isDraft()).toBe(false)
+    expect((await inA((tx) => draftFeatures(tx, projectId, []))).size).toBe(0)
+  })
+
   test('the first three places in the code, by name, and how many there are; one that turned out wrong is none', async () => {
     const projectId = await aProject()
     const id = await aFeature(projectId, 'tax', page('TAX', [VAT]))
@@ -318,6 +409,17 @@ describe('what is open on a feature, and how far its work is', () => {
     expect((await numbers(projectId)).by.tax!.hasTests).toBe(false)
   })
 
+  test('work: the rounds in which a page was built', () => {
+    const item = (status: FinishItemStatus, createdAt: number, since = createdAt) => ({ status, createdAt, since })
+    expect(roundsOf([])).toEqual([])
+    expect(roundsOf([item('canceled', 1)])).toEqual([])
+    expect(roundsOf([item('done', 1, 5), item('ready', 2)])).toEqual([['done', 'ready']])
+    // made after everything before was done; one that was made at that very moment belongs to it
+    expect(roundsOf([item('ready', 9), item('done', 1, 5), item('done', 2, 8)])).toEqual([['done'], ['ready']])
+    expect(roundsOf([item('done', 1, 5), item('done', 5, 6)])).toEqual([['done']])
+    expect(roundsOf([item('done', 1, 5), item('done', 6, 7), item('in_progress', 8), item('ready', 9)])).toEqual([['done'], ['done'], ['in_progress', 'ready']])
+  })
+
   test('work: every mix of changes', () => {
     const change = (approved: boolean, ...statuses: FinishItemStatus[]) => ({ workflow: { flow: 'requirements-first' as const, approvals: approved ? { requirements: {}, design: {}, tasks: {} } : {} }, statuses })
     expect(workOf([], false)).toEqual({ work: 'not_built', isBuilt: false })
@@ -329,6 +431,97 @@ describe('what is open on a feature, and how far its work is', () => {
     expect(workOf([change(true, 'done', 'canceled'), change(false, 'ready', 'backlog')], false)).toEqual({ work: 'planned', isBuilt: true })
     expect(workOf([change(true, 'canceled')], false)).toEqual({ work: 'planned', isBuilt: false })
     expect(workOf([change(true, 'done')], false)).toEqual({ work: 'built', isBuilt: true })
+  })
+})
+
+describe('the same numbers in the tree beside a document and on the home of the project', () => {
+  const treeOf = async (projectId: string, who: Person = P.viewer) => {
+    const res = await w.call(who, 'GET', of(projectId, '/contents/tree'))
+    expect(res.status).toBe(200)
+    return SpecTree.parse(res.body)
+  }
+  const homeOf = async (projectId: string, who: Person = P.viewer) => {
+    const res = await w.call(who, 'GET', of(projectId, '/home'))
+    expect(res.status).toBe(200)
+    return ProjectHome.parse(res.body)
+  }
+
+  test('a feature, the requirements of a change and all features together say what the page says, right after each change', async () => {
+    const projectId = await aProject()
+    expect((await homeOf(projectId)).depth).toEqual({ features: 0, requirements: 0, criteria: 0, open: 0, unchecked: 0 })
+    const id = await aFeature(projectId, 'tax', page('TAX', [VAT, REMIND]))
+    const other = await aFeature(projectId, 'pay', page('PAY', [REMIND]))
+    await aFeature(projectId, 'empty', '# Empty\n')
+    const change = await inA(async (tx) => {
+      const { documents } = await createSpec(tx, sctx, ownerActor(), projectId, { name: 'Faster', type: 'feature', flow: 'requirements-first', markdown: { requirements: page('FAS', [VAT]) } })
+      return documents.find((d) => d.kind === 'requirements')!.id
+    })
+    const same = async () => {
+      const tree = await treeOf(projectId)
+      const [mine, theirs, changed] = await Promise.all([counted(id), counted(other), counted(change)])
+      const depthOf = (documentId: string) => {
+        const { state, ...depth } = [...tree.features, ...tree.specs.flatMap((s) => s.documents)].find((d) => d.id === documentId)!.depth!
+        return depth
+      }
+      expect([depthOf(id), depthOf(other), depthOf(change)]).toEqual([mine, theirs, changed])
+      const sum = (key: keyof typeof mine) => mine[key] + theirs[key]
+      // the home counts the features, as the top of their page does
+      const { total } = await numbers(projectId)
+      const { depth } = await homeOf(projectId)
+      expect(depth).toEqual({ features: 3, requirements: sum('requirements'), criteria: sum('criteria'), open: sum('open'), unchecked: sum('unchecked') })
+      expect(total).toMatchObject(depth!)
+      return tree
+    }
+    const tree = await same()
+    expect(tree.features.find((f) => f.name === 'empty')!.depth).toEqual({ requirements: 0, criteria: 0, open: 0, unchecked: 0, state: 'empty' })
+    // a design, tasks and a product page have no cases
+    expect(tree.specs[0]!.documents.filter((d) => d.kind !== 'requirements').map((d) => d.depth)).toEqual([undefined, undefined])
+    expect(tree.documents.every((d) => d.depth === undefined)).toBe(true)
+
+    const missing = (list: FoundCase[]): FoundCase[] => list.map((f) => (f.caseId === 'limits' ? { ...f, state: 'missing', criteria: [] } : f))
+    await found(id, missing([...answered('REQ-TAX-001', 'AC-TAX-001.1'), ...answered('REQ-TAX-002', 'AC-TAX-002.1')]))
+    await found(change, missing(answered('REQ-FAS-001', 'AC-FAS-001.1')))
+    expect((await same()).features.find((f) => f.id === id)!.depth).toMatchObject({ open: 2, unchecked: 0, state: 'open' })
+    await say(id, 'limits', VAT.title, { state: 'not_needed', reason: 'A rate has none.' })
+    expect((await same()).features.find((f) => f.id === id)!.depth).toMatchObject({ open: 1 })
+    await write(id, page('TAX', [VAT]))
+    expect((await same()).features.find((f) => f.id === id)!.depth).toMatchObject({ requirements: 1, open: 0, state: 'complete' })
+    // a deleted feature counts nowhere
+    await removed(projectId, other)
+    expect((await homeOf(projectId)).depth).toMatchObject({ features: 2, requirements: 1 })
+  })
+
+  test('somebody with a part of the project gets the numbers of that part; with the switch off nobody gets any, and the rest is as before', async () => {
+    const projectId = await aProject()
+    const secret = await aFeature(projectId, 'pricing', page('PRI', [VAT, REMIND]))
+    const theirs = await aFeature(projectId, 'shipping', page('SHI', [REMIND]), secret)
+    expect((await w.call(P.owner, 'PUT', of(projectId, `/area-members/${P.supplier.userId}`), { role: 'viewer', documentIds: [theirs] })).status).toBe(200)
+    expect((await treeOf(projectId, P.supplier)).features.map((f) => [f.name, f.depth!.requirements])).toEqual([['shipping', 1]])
+    expect((await homeOf(projectId, P.supplier)).depth).toMatchObject({ features: 1, requirements: 1, criteria: 1 })
+    for (const path of ['/contents/tree', '/home']) expect([(await w.call(P.outsider, 'GET', of(projectId, path))).status, (await w.call(P.nobody, 'GET', of(projectId, path))).status]).toEqual([404, 404])
+    const { features } = await treeOf(projectId)
+    await flip(false)
+    try {
+      const off = await treeOf(projectId)
+      expect(off.features).toEqual(features.map(({ depth: _, ...rest }) => rest))
+      expect((await homeOf(projectId)).depth).toBeUndefined()
+    } finally {
+      await flip(true)
+    }
+  })
+
+  test('when they cannot be counted, the tree and the home are there without them', async () => {
+    const projectId = await aProject()
+    await aFeature(projectId, 'tax', page('TAX', [VAT]))
+    const broken = w.app({
+      deps: {
+        db: { ...w.t.db, withOrg: (orgId, run, options) => (options?.name === 'specs.contents.tree.depth' || options?.name === 'specs.projects.home.depth' ? Promise.reject(new Error('The database is away')) : w.t.db.withOrg(orgId, run, options)) },
+      },
+    })
+    const tree = await broken.call(P.viewer, 'GET', of(projectId, '/contents/tree'))
+    expect([tree.status, SpecTree.parse(tree.body).features.map((f) => [f.name, f.depth])]).toEqual([200, [['tax', undefined]]])
+    const home = await broken.call(P.viewer, 'GET', of(projectId, '/home'))
+    expect([home.status, ProjectHome.parse(home.body).depth, ProjectHome.parse(home.body).stages?.requirements.state]).toEqual([200, undefined, 'counted'])
   })
 })
 
@@ -353,6 +546,19 @@ describe('who sees it', () => {
     expect(JSON.stringify(res.body)).not.toMatch(/pricing|secret|PRI/)
     // the case list that counts is the project's for them too
     expect(body.items[0]!.depth.unchecked).toBe(ALL)
+    // the code is not theirs to see: that there is some makes a feature built, for them as for everybody
+    const stage = async () => {
+      const { items } = FeaturesNumbers.parse((await read(projectId, P.supplier)).body)
+      const drafts = await w.t.db.withOrg(A, (tx) => draftFeatures(tx, projectId, [theirs]), { userId: P.supplier.userId, areas: true })
+      return [items[0]!.work, items[0]!.isBuilt, items[0]!.code, drafts.size]
+    }
+    expect(await stage()).toEqual(['not_built', false, { paths: [], count: 0 }, 1])
+    await w.t.admin`with s as (insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at)
+        values (gen_random_uuid(), ${A}, ${projectId}, ${theirs}, 'REQ-SHI-001', 'A place', 'code', ${'b'.repeat(64)}, 'agent', now(), now()) returning id, org_id, project_id)
+      insert into requirement_source_code (source_id, org_id, project_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at)
+        select id, org_id, project_id, 'octo/shop', 'src/secret-place.ts', 1, 2, ${'a'.repeat(40)}, 'x', 'checked', now() from s`
+    expect(await stage()).toEqual(['built', true, { paths: [], count: 0 }, 0])
+    expect(JSON.stringify((await read(projectId, P.supplier)).body)).not.toContain('secret-place')
   })
 
   test('while the switch is off nobody gets them, and the list of features is as before', async () => {
@@ -411,5 +617,22 @@ describe('a large project', () => {
     const res = await read(large)
     expect(res.status).toBe(200)
     expect(FeaturesNumbers.parse(res.body).items).toHaveLength(1_000)
+
+    // DPH-6: what the tree and the home need more than before
+    const extra = async (count: (projectId: string) => Promise<unknown>) => {
+      const took: number[] = []
+      for (let i = 0; i < 20; i++) {
+        const at = performance.now()
+        await count(large)
+        took.push(performance.now() - at)
+      }
+      return took.sort((a, b) => a - b)
+    }
+    const at = { orgId: A, projectId: large, userId: P.viewer.userId, name: 'test' }
+    const tree = await extra(() => countFresh(w.t.db, at, (tx) => pageDepths(tx, large)))
+    const home = await extra(() => countFresh(w.t.db, at, (tx) => featuresTotal(tx, large)))
+    console.log(`[DPH-6] more time for 1,000 features: the tree median ${tree[10]!.toFixed(1)} ms, p95 ${tree[18]!.toFixed(1)} ms; the home median ${home[10]!.toFixed(1)} ms, p95 ${home[18]!.toFixed(1)} ms`)
+    expect(tree[5]!).toBeLessThan(50)
+    expect(home[5]!).toBeLessThan(50)
   })
 })

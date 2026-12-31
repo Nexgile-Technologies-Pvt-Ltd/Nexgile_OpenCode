@@ -1,10 +1,11 @@
 /** What the routes and the parts of the program share. */
-import type { MemoryDesk, OwnMemory, ProposalDesk } from '@nexgile/agent-runtime/agent-memory'
+import type { KindDesk, MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
+import type { RequestDesk } from '@nexgile/agent-runtime/person-requests'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
-import type { CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
+import type { CaseSetDesk, CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { StoredCalculations } from '@nexgile/agent-runtime/calculations'
 import type { StoredComputers } from '@nexgile/agent-runtime/computers'
@@ -17,7 +18,7 @@ import type { TaskFollower } from '@nexgile/agent-runtime/connectors/a2a'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import type { AreaAccess, ConnectionRepairs, ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
-import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
+import type { Clock, ContentChecks, ModelClient, ServiceState } from '@nexgile/agent-runtime/contracts'
 import type { Conversations, LiveTalks } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Gateway } from '@nexgile/agent-runtime/gateway'
@@ -25,31 +26,38 @@ import type { PostgresLedger } from '@nexgile/agent-runtime/ledger'
 import type { PageDesk } from '@nexgile/agent-runtime/knowledge'
 import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
+import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
-import type { BaseSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
-import type { KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
-import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
+import type { BaseSearching, GroupDesk, GroupMeasurements, GroupSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
+import type { FactGraphDesk, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
+import type { KnowledgeSources, NoticeDoor } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
+import type { ToolHandler } from '@nexgile/agent-runtime/ready-tool'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { FileLinks, PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { PlanDesk } from '@nexgile/agent-runtime/plans'
-import type { QualityDesk } from '@nexgile/agent-runtime/quality'
+import type { QualityDesk, RoundDesk } from '@nexgile/agent-runtime/quality'
 import type { RunFileDesk } from '@nexgile/agent-runtime/run-files'
+import type { ReadingTests } from '@nexgile/agent-runtime/recognition'
+import type { RingPages } from './page-reading/part.ts'
+import type { PageReaders } from './page-reading/readers.ts'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
+import type { Done, Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import type { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { RunSeries } from '@nexgile/agent-runtime/series'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
+import type { ConnectionChecks } from '@nexgile/agent-runtime/connection-checks'
+import type { ConnectionProofs } from '@nexgile/agent-runtime/connection-proofs'
 import type { Tries } from '@nexgile/agent-runtime/tries'
 import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
-import type { UsageDesk } from '@nexgile/agent-runtime/usage'
+import type { ReportSender, UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules, WantedTests } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers'
 import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
@@ -58,34 +66,51 @@ import type { PartsInProgram } from './area-settings-part.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
+import type { GrpcServer } from './grpc/server.ts'
+import type { HelpDoors } from './help-doors.ts'
+import type { GuardInProgram } from './guard-part.ts'
 import type { EventStreams } from './http/event-streams.ts'
 import type { Outside } from './inbox-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
+import type { MakerDesk } from './maker-desk.ts'
 import type { McpServers } from './mcp-servers.ts'
 import type { ModelConnections } from './model-connections.ts'
 import type { OtherAgentPages } from './other-agents-page.ts'
+import type { RuleMeasures } from './rule-measures.ts'
 import type { SavedAlerts } from './saved-alerts.ts'
 import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
+import type { SecretDesk } from './secrets/desk.ts'
+import type { GraphDesk } from './graph-desk.ts'
+import type { TableDesk } from './table-desk/index.ts'
 import type { IndexDesk } from './index-desk.ts'
 import type { Part } from './parts.ts'
 import type { ModelsBefore } from './models-before.ts'
 import type { PriceDates } from './price-dates.ts'
 import type { Programs } from './programs-part.ts'
 import type { MemoryServicePages, MemoryServicesInProgram } from './memory-services.ts'
+import type { OrganizationAbove } from './area-settings/memory-services.ts'
+import type { OutsidePlaces } from '@nexgile/agent-runtime/outside-places'
 import type { SearchInProgram } from './search-part.ts'
 import type { ReplayClock } from './recording/clock.ts'
 import type { Tape } from './recording/tape.ts'
 import type { Settings } from './settings.ts'
 import type { SessionChecks } from './sign-in/checks.ts'
 import type { SignInService } from './sign-in/service.ts'
+import type { UseReports } from './use/reports.ts'
 import type { Whole } from './whole-part.ts'
 
 export interface Runtime {
   readonly settings: Settings
   /** What the whole Runtime may take at most. Null: it has no such limits. */
   readonly whole: Whole | null
+  /** Who of those who run this Runtime for its customer may look inside, and for how long. Null: nobody runs it for others. */
+  readonly help: HelpDoors | null
+  /** After a restore: the actions of an area that went out after the moment of the copy, the oldest first. Null: nobody knows. */
+  doneSince(areaId: string, restore: { id: string; beganAt: Date }): Promise<{ count: number; actions: readonly Done[] } | null>
+  /** It is a copy beside the Runtime that people only look into: nothing in it works, and nothing can be changed. */
+  readonly isLook: boolean
   /** The settings of an area that people may change in the Console, as they hold now. Whoever needs one of them asks here and not `settings`. */
   readonly areaSettings: AreaSettingsNow
   /** Where administrators change them. */
@@ -94,6 +119,8 @@ export interface Runtime {
   readonly newParts: PartsInProgram
   /** The rules of the whole organisation (SAF-1). `areaSettings` has them in its answers already. */
   readonly organizationRules: OrganizationRules
+  /** How the emails of the organisation look (STP-3). */
+  readonly mailDesigns: MailDesigns
   /** With whom in Studio this Runtime is connected, and the keys of releases that people trust on a page (FIN-6). */
   readonly studioTrust: StudioTrust
   readonly store: Store
@@ -113,21 +140,43 @@ export interface Runtime {
   /** Connections that an administrator sets up on a page, with their secrets. */
   readonly otherAgents: OtherAgentPages
   readonly savedConnections: SavedConnections
+  /** The named secrets of the areas (TOL-1). */
+  readonly secretDesk: SecretDesk
   /** Where each knowledge base is searched, for the page that says it (KBS-7). */
   readonly indexDesk: IndexDesk
+  /** Where the facts of each knowledge base lie, for the page that says it (KNW-4). */
+  readonly graphDesk: GraphDesk
+  /** What people can ask the databases of the area in plain language, for the page that says it (KNW-6). */
+  readonly tableDesk: TableDesk
   /** Where the owners of documents say which of them agents may decide with. */
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
   readonly memory: MemoryDesk
   /** Where it is kept: in this database, or in a service of another company (MEM-3). */
   readonly memoryServices: MemoryServicesInProgram
+  /** The own service that makes sealed boxes, computers and workbenches. Null: the settings name none. */
+  readonly boxes: { state(): Promise<ServiceState | null> } | null
+  /** Where code and browsers of the areas run outside of this network (APP-4). */
+  readonly outsidePlaces: OutsidePlaces
+  /** What the rules of the organisation say of such a place. */
+  readonly outsideAbove: OrganizationAbove
   readonly memoryServicePages: MemoryServicePages
+  /** What the nightly look has found in it, and what people do about that (REM-3). */
+  readonly memoryRepairs: MemoryRepairs
+  /** Entries from before the area had kinds get one. */
+  readonly memoryKinds: KindDesk
+  /** What was done with it lately, and what an agent would get from it (REM-3). */
+  readonly memoryCalls: MemoryCalls
+  readonly agentMemory: Pick<StoredAgentMemory, 'tryOut'>
   /** What was found worth keeping in cases, and waits for a person. */
   readonly memoryProposals: ProposalDesk
   /** The part of it that is about whoever is signed in, for themselves. */
   readonly ownMemory: OwnMemory
+  readonly programMemories: ProgramMemories
   /** What workflows keep between their runs, for the same people. */
   readonly kept: KeptDesk
+  /** What people ask about their own data, from the day it came to the day it was done (GRD-2). */
+  readonly personRequests: RequestDesk
   /** Whether code may run in an area, and the only way for it to run: in a sealed box. */
   readonly code: CodeDesk
   /** What is kept of the programs that agents have written. */
@@ -135,7 +184,7 @@ export interface Runtime {
   /** The computers on which agents work, for the people who watch, stop and take over. */
   readonly computers: Pick<StoredComputers, 'look' | 'picture' | 'take' | 'giveBack' | 'hand'>
   /** The same for their workbenches, and the folders of those. */
-  readonly workbenches: Pick<StoredWorkbenches, 'look' | 'take' | 'giveBack' | 'hand' | 'mayWatch' | 'folder' | 'file' | 'cleanUp'>
+  readonly workbenches: Pick<StoredWorkbenches, 'changeOf' | 'pictureOfChange' | 'look' | 'take' | 'giveBack' | 'hand' | 'mayWatch' | 'folder' | 'file' | 'cleanUp'>
   /** Whether a page of the web can be opened in a browser, which runs in such a box (CNX-10). */
   hasBrowser?(): Promise<boolean>
   /** The accounts of people in these systems, for what is done in their name. */
@@ -146,6 +195,9 @@ export interface Runtime {
   readonly readyConnections: ReadyConnections
   /** One action of such a system that a person tries on its page. */
   readonly tries: Pick<Tries, 'start' | 'look' | 'say'>
+  /** All of them, one after the other, with the account that the connection has (RDY-3). */
+  readonly connectionChecks: ConnectionChecks
+  readonly connectionProofs: ConnectionProofs
   /** Runs that wait for a broken connection. */
   readonly repairs: ConnectionRepairs
   /** The only way to a business system, for runs (`act`) and for an operator who takes something back (`undo`). */
@@ -188,8 +240,18 @@ export interface Runtime {
   readonly wantedTests: WantedTests
   /** The connections to models that an administrator sets up on a page, with their keys. */
   readonly modelConnections: ModelConnections
+  /** What a maker of models has, before somebody saves a connection to it (BLD-1). */
+  readonly makers: MakerDesk
   /** The servers that check texts and actions for the company: how long they take, and a try. */
   readonly companyChecks: Pick<CompanyChecks, 'msOf' | 'test'>
+  /** How often the model that judges is right about the rules in words (GRD-4). */
+  readonly ruleMeasures: RuleMeasures
+  /** Who reads everything on a page that is a picture, area by area (BLD-4). */
+  readonly pageReaders: PageReaders
+  /** A person has asked for pages of a file: they are read now, and not with the next look. */
+  readonly readPagesNext: RingPages
+  /** How well the pages of an area are read, measured with made-up ones. `ring`: somebody has begun one, and it does not wait for the next look. */
+  readonly readingTests: { tests: ReadingTests; ring(areaId: string): void }
   /** What people and programs hand in to begin a run with. */
   readonly files: FileDesk
   /** The only way in which a run begins, unless a step of another run starts it or somebody repeats one. */
@@ -221,12 +283,24 @@ export interface Runtime {
   readonly tasks: TaskFollower
   /** Where agents of other kits come in: each of their calls goes through the gateway. */
   readonly door: DoorHandler
+  /** One workflow or one agent as a tool over MCP, for whoever may use it (TLK-3). */
+  readonly readyTool: ToolHandler
   readonly budgets: BudgetDesk
   /** What agents cost, by the month and kept for years. */
   readonly usage: UsageDesk
+  /** Makes the reports of the use for any days. */
+  readonly useReports: UseReports
+  /** Sends those that go out by themselves. */
+  readonly reportSender: ReportSender
+  /** The checks for programs with a model of their own. */
+  readonly guard: GuardInProgram
   readonly quality: QualityDesk
+  /** The runs that people have judged at once (EVA-4). */
+  readonly qualityRounds: RoundDesk
   /** Real cases that become tests in Studio, once two people agree (QUA-3). */
   readonly caseTests: CaseTestDesk
+  /** Many of them in one go (EVA-6). */
+  readonly caseSets: CaseSetDesk
   /** What people say to agents, and what these answer. */
   readonly conversations: Conversations
   /** Brings what is said there to the windows of people while it is written. */
@@ -257,9 +331,15 @@ export interface Runtime {
   /** Their questions whose answer is known, and how many of them find it. */
   readonly questionsOfBases: KnownQuestions
   readonly measurements: Measurements
+  /** Several knowledge bases that are searched as one: which there are, the search in them for people, and how well it finds the right base. */
+  readonly basesAsOne: { desk: GroupDesk; searching: GroupSearching; measurements: GroupMeasurements }
   readonly facts: KnowledgeFacts
+  /** What somebody has changed in a Neo4j where facts lie, for whoever takes it over or puts it back. */
+  readonly factsChangedThere: FactGraphDesk
   /** The websites and the places in document systems that they read again by themselves. */
   readonly sourcesOfBases: KnowledgeSources
+  /** Where document systems say that something was changed in what a source reads (KNW-7). */
+  readonly notices: NoticeDoor
   /** SharePoint, Google Drive, Confluence and Notion, with the accounts of the connections. */
   readonly documentSystems: Pick<DocumentSystemsOfAreas, 'connectionsOf'>
   /** The connection with Nexgile Studio. Null: the settings name none. */
@@ -277,6 +357,8 @@ export interface Runtime {
   readonly release: () => { version: string; releases: readonly LibraryRelease[] }
   /** The parts that work by themselves, in the order in which they start. */
   readonly parts: readonly Part[]
+  /** The port of the gRPC interface. Null: the settings open none. */
+  grpc: GrpcServer | null
   /** True from the moment the program was told to stop. */
   stopping: boolean
 }

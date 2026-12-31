@@ -2,6 +2,7 @@
 import { Fragment, memo, type ReactNode, useEffect, useRef } from 'react'
 import { replacedText } from '../../runs/replaced.ts'
 import { useTexts } from '../../state/console.tsx'
+import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import type { Marks, OpenCase, ShownCase, ShownField } from '../words.ts'
 
@@ -29,7 +30,7 @@ export function Marked({ text }: { text: Marks }) {
 }
 
 export interface LookProps {
-  open: OpenCase
+  open: Pick<OpenCase, 'shown' | 'notes'>
   /** On a page of its own. Beside a list it has its own height, so that what has to be said below it stays in view. */
   isWhole: boolean
   /** Somebody has marked these words with the mouse, the finger or the keyboard. */
@@ -65,6 +66,22 @@ export function Look({ open: { shown, notes }, isWhole, onMark }: LookProps) {
         </ul>
       )}
     </div>
+  )
+}
+
+/** A server of the company or a rule of the area lets it go only when a person has looked at it with care. */
+export function Asks({ asks }: { asks: OpenCase['asks'] }) {
+  const { t } = useTexts()
+  return (
+    <Notice title={t('caseTests.asks')}>
+      <ul className="list-disc ps-5">
+        {asks.map(({ check, reason }, index) => {
+          const harm = /^harm:(\w+)$/.exec(check)?.[1]
+          const name = harm === undefined ? visible(check) : t(`content.harm.${harm}` as 'content.harm.hate')
+          return <li key={index} className="wrap-anywhere">{reason === null ? name : `${name}: ${visible(reason)}`}</li>
+        })}
+      </ul>
+    </Notice>
   )
 }
 

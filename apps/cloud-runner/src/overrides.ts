@@ -203,6 +203,7 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.chatContext.SUGGEST]: contextFolder('query'),
   [RPC_CHANNELS.chatContext.STATUS]: field(0, 'workingDirectory'),
   [RPC_CHANNELS.chatContext.CHECK_FILES]: field(0, 'paths'),
+  [RPC_CHANNELS.chatContext.NAMES]: field(0, 'workingDirectory'),
   // Copied into a project's Library, so readable afterwards
   [RPC_CHANNELS.projects.CHECK_FOLDER]: arg(1),
   [RPC_CHANNELS.projects.LIBRARY_ADD_FILES]: list(2),
@@ -523,6 +524,8 @@ export const WORKING_FOLDER_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.specs.TEST_ACCOUNTS_FILE]: args => folderValue(record(args[1]).workingDirectory),
   // HND-02: a work item's thread works in a project for the repository's checkout (one is made when there is none)
   [RPC_CHANNELS.threads.START_WORK_ITEM_THREAD]: args => folderValue(record(args[1]).folder),
+  // DOR-1: and so does a thread from outside the app
+  [RPC_CHANNELS.threads.START_OUTSIDE_THREAD]: args => folderValue(record(args[1]).folder),
   [RPC_CHANNELS.projects.UPDATE]: args => folderValue(record(args[2]).workingDirectory),
   [RPC_CHANNELS.workspace.SETTINGS_UPDATE]: args => (args[1] === 'workingDirectory' ? folderValue(args[2]) : []),
   // A task's `cwd` (task.yaml); a file that does not parse is refused by core's own validation

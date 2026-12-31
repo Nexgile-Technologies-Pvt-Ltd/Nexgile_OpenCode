@@ -27,6 +27,10 @@ import { placeOfConnection, tokensPageOf } from './bitbucket/place.ts'
 import { GitHubNotFoundError, GitHubRateLimitError, isGitHubUnavailable } from './github/client.ts'
 import { completeLink, isLinkCallback } from './github/identity-link.ts'
 import { completeInstall, startInstall } from './github/install.ts'
+import { linkEndLocation } from './person/places.ts'
+import { PersonGit } from './person/service.ts'
+import { metaOf } from './person/sign-in-handlers.ts'
+import { leaveServers } from './person/sign-ins.ts'
 import { claimSyncRequest, getInstallation, getRepository, listInstallations, listRepositories, removeInstallation, type InstallationRow, type RepositoryRow } from './github/store.ts'
 import { tokenBranches } from './connections.ts'
 import { relayedProblem, type RelayedCredential } from './relay-connection.ts'
@@ -239,6 +243,13 @@ export function gitHandlers(deps: AppDeps): {
       rateLimit: { key: 'user', limit: 20, windowSeconds: 600 },
       audit: null,
       async handle(ctx, { query }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        // PRQ-6: a state with an organisation in it is an account linked for commits in the person's name
+        if (ctx.principal.kind === 'user' && PersonGit.isState(query.state)) {
+          const end = await deps.personGit.finish(ctx.principal.userId, query, metaOf(ctx))
+          if ('error' in end) ctx.log.warn('Git account link refused', { event: 'git.person_link_refused', provider: 'github', result: end.error, reason: end.reason })
+          return { location: linkEndLocation(end) }
+        }
         // BRN-4: a state of one of this person's GitHub account links is a link, anything else an install
         const linking = ctx.principal.kind === 'user' && (await isLinkCallback(git, ctx.principal.userId, query.state))
         const location = linking ? await completeLink(git, ctx, query) : await completeInstall(git, deps.authorizer, ctx, query)
@@ -281,6 +292,8 @@ export function gitHandlers(deps: AppDeps): {
             // somebody else detached it at the same moment: one of the two did it
             if (!removed?.first) throw new ApiError('not_found')
             if (credential) await deleteCredential(tx, inst.id)
+            // PRQ-6: with the last connection to a server, what people allowed there
+            const people = await leaveServers(deps, tx, { type: 'user', id: actor.userId }, metaOf(ctx))
             if (removed.repositoryIds.length > 0) await enqueueRepositoriesRemoved(git, tx, inst.id, removed.removedAt, 'detached', actor.userId)
             await deps.auditSink.record(
               {
@@ -296,10 +309,11 @@ export function gitHandlers(deps: AppDeps): {
               },
               tx,
             )
-            return { inst, credential, repositoriesRemoved: removed.repositoryIds.length }
+            return { inst, credential, people, repositoriesRemoved: removed.repositoryIds.length }
           },
           { userId: actor.userId, name: 'git.installation.detach' },
         )
+        deps.personGit.giveAllBack(result.people)
         if (result.inst.provider === 'github') git.tokens?.forgetInstallation(result.inst.id)
         const url = result.credential ? tokenSettingsUrl(result.inst, result.credential) : uninstallUrl(git.github.webUrl, result.inst)
         return { uninstallUrl: url, repositoriesRemoved: result.repositoriesRemoved }

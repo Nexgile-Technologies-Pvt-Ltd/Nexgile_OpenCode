@@ -7,13 +7,16 @@ import { isFields, type JsonSchema } from '../hints/json-schema.ts'
 import { columnsAt, fieldNamesAt, namesAt, type Name } from '../hints/names.ts'
 import { placeFor, wantedAt } from '../hints/references.ts'
 import { actionOf, appOf, type AppActionFacts, type KnownSystems } from '../apps/index.ts'
+import { type QuestionId, questionsAt } from '../content-rules/judged/questions.ts'
 import type { DataSchema } from '../schema/data.ts'
 import { partOfPath, type PartName } from '../schema/package.ts'
 import { AnsweredBySchema } from '../schema/tests.ts'
 import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../schema/text.ts'
 import { DecimalSchema, DurationSchema, PositiveDecimalSchema, TIME_OR_DURATION_PATTERN, WholeDaysSchema } from '../schema/values.ts'
 import type { Json } from '../schema/values.ts'
-import { KEEPING_WAYS, REMEMBER_WAYS, type StepPath } from '../schema/workflows.ts'
+import { BASE_WAYS } from '../schema/files.ts'
+import { KEEPING_WAYS, kindsToWrite, kindToWrite, REMEMBER_WAYS, type StepPath, type WriteFileStep, WRITING_WAYS } from '../schema/workflows.ts'
+import { kindOfTemplate, KINDS_OF_WAY, type WrittenKind } from '../schema/written-files.ts'
 import { XML_PATTERN } from '../schema/xml.ts'
 import { namedAt } from './names.ts'
 import { choicesOf, formsOf, inWay, wayOf, waysOf, type Way } from './ways.ts'
@@ -148,7 +151,7 @@ const has = (value: Readonly<Record<string, unknown>>, name: string) => value[na
 /** The fields that the format refuses beside others that are there. */
 function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, unknown>>): string[] {
   if (value.type === 'string') {
-    const ofOthers = [...(value.format === 'file' ? [] : ['types', 'max_bytes']), ...(value.format === 'sql' ? [] : ['database'])]
+    const ofOthers = [...(value.format === 'file' ? [] : ['types', 'max_bytes', 'reading']), ...(value.format === 'sql' ? [] : ['database'])]
     if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', ...ofOthers]
     return [...(has(value, 'currency') ? ['currency_field'] : has(value, 'currency_field') ? ['currency'] : []), ...ofOthers]
   }
@@ -157,7 +160,11 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
     return [...(ways.some((name) => has(value, name)) ? ways : []), ...(has(value, 'event') ? [] : ['key', 'deadline', 'output'])]
   }
   // a system of the catalogue is named by the kind "app" and by no other, and so is a knowledge base by its kind
-  if (part === 'connections' && path.length === 2) return [...(value.kind === 'app' ? [] : ['app']), ...(value.kind === 'knowledge' ? [] : ['base', 'test_documents']), ...(value.kind === 'web' ? [] : ['sites'])]
+  if (part === 'connections' && path.length === 2) {
+    const ways: readonly string[] = BASE_WAYS
+    const otherWays = value.kind !== 'knowledge' ? [...ways, 'test_documents'] : ways.some((name) => has(value, name)) ? ways.filter((name) => !has(value, name)) : []
+    return [...(value.kind === 'app' ? [] : ['app']), ...otherWays, ...(value.kind === 'web' ? [] : ['sites'])]
+  }
   if (part === 'workflows' && path.length === 2 && path[0] === 'kept') return has(value, 'entries') ? ['schema', 'begin'] : has(value, 'schema') ? ['entries'] : []
   if (value.kind === 'remember') {
     const ways: readonly string[] = REMEMBER_WAYS
@@ -171,6 +178,18 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
       ...(has(value, 'look') ? ['then', 'deadline'] : value.then === 'go_on' ? ['deadline'] : []),
     ]
   }
+  if (value.kind === 'write-file') {
+    const step = value as unknown as WriteFileStep
+    const way = WRITING_WAYS.find((name) => has(value, name))
+    const kind = way === undefined ? null : kindToWrite(step)
+    const isValue = way === 'value'
+    return [
+      ...(way === undefined ? [] : WRITING_WAYS), ...(way === 'rows' ? [] : ['columns']), ...(isValue ? (kind === 'jsonl' ? ['layout'] : []) : ['shape', 'amounts', 'layout']),
+      ...(kind === 'html' ? [] : ['html']), ...(kind === 'pdf' ? [] : ['retry']), ...(isValue || kind === 'xml' ? ['language'] : []), ...(isValue || way === 'rows' ? ['with'] : []),
+    ]
+  }
+  if (part === 'agents' && path[0] === 'write_files' && path[1] === 'templates' && path.length === 3) return kindOfTemplate(String(value.template)) === 'html' ? [] : ['html']
+  if (part === 'agents' && path[0] === 'write_files' && path[1] === 'data' && path.length === 3) return value.as === 'jsonl' ? ['layout'] : []
   // only rows have an order
   if (part === 'tests' && path[0] === 'talk' && path.at(-1) === 'answer' && !has(value, 'rows')) return ['in_order']
   if (part === 'tests' && path.length === 0) {
@@ -180,8 +199,21 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
   return []
 }
 
-/** What a step does when it does not say it, where the answer decides how long the person's own flow stands still. */
-const usualIn = (value: Readonly<Record<string, unknown>>, name: string): Pick<FormField, 'usual'> => (value.kind === 'keep-in-knowledge' && name === 'then' ? { usual: 'wait' } : {})
+/** The choices that what stands around a place leaves of all of them: the kinds of files that fit beside `as`, the questions that a law has. Null: nothing there says it, or this place is another one. */
+function choicesBeside(part: PartName, path: StepPath, file: unknown): readonly (WrittenKind | QuestionId)[] | null {
+  // the format has one list of all ready questions, and each law some of them
+  if (part === 'manifest' && path[0] === 'content_rules') return questionsAt(path)?.map(({ id }) => id) ?? null
+  if (path.at(-1) !== 'as') return null
+  const beside = at(file, path.slice(0, -1))
+  if (!isFields(beside)) return null
+  const ofTemplate = part === 'agents' && path[0] === 'write_files' && path[1] === 'templates' ? kindOfTemplate(String(beside.template)) : null
+  const kinds = ofTemplate !== null ? KINDS_OF_WAY.template[ofTemplate] : part === 'workflows' && beside.kind === 'write-file' ? kindsToWrite(beside as unknown as WriteFileStep) : []
+  return kinds.length > 0 ? kinds : null
+}
+
+/** What a step does when it does not say it, where a person should know it before they choose. */
+const usualIn = (value: Readonly<Record<string, unknown>>, name: string): Pick<FormField, 'usual'> =>
+  value.kind === 'keep-in-knowledge' && name === 'then' ? { usual: 'wait' } : value.kind === 'write-file' && name === 'amounts' ? { usual: 'text' } : value.kind === 'write-file' && name === 'layout' ? { usual: 'readable' } : {}
 
 class Form {
   private readonly here: Here
@@ -234,7 +266,9 @@ class Form {
     }
     if (isStepList(part, path)) return whole({ kind: 'steps', count: Array.isArray(value) ? value.length : 0 })
     const choices = choicesOf(schemas)
-    if (choices) return whole({ kind: 'choice', options: choices })
+    // one that does not fit stays there to be seen, and the check says why
+    const fitting = choices && choicesBeside(part, path, file)
+    if (choices) return whole({ kind: 'choice', options: fitting ? choices.filter((one) => one === value || (fitting as readonly Json[]).includes(one)) : choices })
     const ways = waysOf(schemas)
     const way = wayOf(ways, value)
     if (ways.length > 0 && !way) return whole({ kind: 'open' }, ways)

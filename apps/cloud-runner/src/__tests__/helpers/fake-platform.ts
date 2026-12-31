@@ -35,7 +35,7 @@
  *
  * RUN-08's defaults: `register`'s `settings.idleStopMinutes` is `idleStopMinutes` (30); `heartbeat` records each
  * body (`heartbeats()`) and adds `setHeartbeatAnswer()`'s fields to its answer (`desiredState: 'stopped'` with
- * `stopBy` for a drain, `disabledFeatures` for OPS-16's switches); `setHeartbeatAnswer(null)` takes them off.
+ * `stopBy` for a drain, `disabledFeatures` and `enabledFeatures` for OPS-16's switches); `setHeartbeatAnswer(null)` takes them off.
  *
  * WEB-16's default: `source-sign-ins` takes a body `SourceSignInRecordRequest` parses (400 `invalid_request` otherwise),
  * records it in `sourceSignIns()` and answers 201 `{ recorded: true }`; a test that wants a refusal (429, 403) routes its
@@ -54,8 +54,10 @@
  * `scripts/dev-platform.ts` starts it for manual checks; `test-tokens.ts` wraps its signing code.
  */
 import { createHash, createPrivateKey, createSign, randomBytes, randomUUID } from 'node:crypto'
-import { CONTENT_SHA256_HEADER, emptyRunnerAiSettings, RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE, runnerEventRejection, SourceSignInRecordRequest, type RunnerAiSettingsResponse, type RunnerHeartbeat, type RunnerHeartbeatResponse, type RunnerLibrarySkillList, type RunnerRepository } from '@nexgile/platform-client/internal'
+import { CONTENT_SHA256_HEADER, SystemOpen, SYSTEMS_TUNNEL_PATH, type RunnerSystems, emptyRunnerAiSettings, RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE, runnerEventRejection, SourceSignInRecordRequest, type RunnerAiSettingsResponse, type RunnerHeartbeat, type RunnerHeartbeatResponse, type RunnerLibrarySkillList, type RunnerRepository } from '@nexgile/platform-client/internal'
 import { chmodSync, writeFileSync } from 'node:fs'
+import type { Duplex } from 'node:stream'
+import { TunnelFailed, TunnelStream } from '@nexgile/tunnel'
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type JWK, type JWTPayload } from 'jose'
 
 type SigningSecret = Awaited<ReturnType<typeof importJWK>>
@@ -91,6 +93,8 @@ export interface SignOptions {
   kid?: string
   /** Sign with this key instead of the platform's current one (a key the JWKS does not have). */
   key?: SigningKey
+  /** More of the protected header, such as the rights of the person (CTL-3). */
+  header?: Record<string, unknown>
 }
 
 /** A data key as PLT-09 gives it (`key`: 32 bytes in base64). */
@@ -144,7 +148,9 @@ export interface FakePlatform {
   /** SAG-03: the list `library-skills` answers now. */
   librarySkillList(): RunnerLibrarySkillList
   /** RUN-08: fields added to every heartbeat answer from now on (null: none). */
-  setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures'>> | null): void
+  setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures' | 'containers'>> | null): void
+  /** MCH-12: the systems of the company's network, from the next heartbeat on; `open` connects to one of them or throws `TunnelFailed`. */
+  setSystems(list: RunnerSystems, open: (open: SystemOpen) => Promise<Duplex>): void
   /** RUN-03: the connected repositories (`owner/name`, or full entries); raises `repositoriesVersion`. */
   setRepositories(repositories: Array<string | RunnerRepository>): void
   /** RUN-19: the GitLab and generic connections `git-credentials` answers from now on (the repositories stay as they are). */
@@ -176,6 +182,8 @@ export interface FakePlatformOptions {
   publicUrl?: string
   orgId?: string
   workspaceId?: string
+  /** `register`'s kind of the workspace (default `standard`; MCH-3's `environment_build`). */
+  workspaceKind?: string
   runnerId?: string
   /** Reuse a key (dev-platform.ts keeps it in <dir>/key.json). */
   key?: SigningKey
@@ -307,7 +315,7 @@ export async function signToken(key: SigningKey, claims: JWTPayload, opts: Omit<
     privateKeys.set(key.kid, secret)
   }
   return new SignJWT(claims)
-    .setProtectedHeader({ alg: 'EdDSA', typ: opts.typ ?? RUNNER_ACCESS_TOKEN_TYP, kid: opts.kid ?? key.kid })
+    .setProtectedHeader({ ...opts.header, alg: 'EdDSA', typ: opts.typ ?? RUNNER_ACCESS_TOKEN_TYP, kid: opts.kid ?? key.kid })
     .sign(secret)
 }
 
@@ -379,7 +387,8 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   const sessions = new Set<string>()
   const issuedSessions: string[] = []
   const heartbeats: RunnerHeartbeat[] = []
-  let heartbeatExtra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures'>> = {}
+  let systems: { list: RunnerSystems; open: (open: SystemOpen) => Promise<Duplex> } | null = null
+  let heartbeatExtra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures' | 'containers'>> = {}
   const runnerEvents: ReturnType<FakePlatform['runnerEvents']> = []
   const sourceSignIns: SourceSignInRecordRequest[] = []
   const github = opts.github
@@ -390,7 +399,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   ]
   let repositoriesVersion = 1
   const gitTokens: Array<{ token: string; mintedAt: number; expiresAt: number }> = []
-  const workspaceInfo = () => ({ id: workspaceId, orgId, name: 'Fake workspace', kind: 'standard', repositories, repositoriesVersion: String(repositoriesVersion) })
+  const workspaceInfo = () => ({ id: workspaceId, orgId, name: 'Fake workspace', kind: opts.workspaceKind ?? 'standard', repositories, repositoriesVersion: String(repositoriesVersion) })
   const newSession = () => {
     const token = `nrs_${randomBytes(32).toString('base64url')}`
     sessions.add(token)
@@ -403,11 +412,37 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   const noStore = { headers: { 'cache-control': 'no-store' } }
 
 
-  const server = Bun.serve({
+  const server = Bun.serve<{ stream: TunnelStream | null }>({
     hostname: opts.hostname ?? '127.0.0.1',
     port: opts.port ?? 0,
-    async fetch(req) {
+    // One connection of a program to a system of the company's network, and the relay's part of it
+    websocket: {
+      message(socket, message) {
+        const { data } = socket
+        if (data.stream) return data.stream.heard(typeof message === 'string' ? message : new Uint8Array(message))
+        const asked = SystemOpen.parse(JSON.parse(String(message)))
+        const stream = new TunnelStream({ send: (part) => { socket.send(part) }, close: () => socket.close() })
+        data.stream = stream
+        stream.on('error', () => undefined)
+        systems!.open(asked).then((to) => {
+          stream.say({ t: 'ready' })
+          to.on('error', () => stream.destroy())
+          stream.pipe(to).pipe(stream)
+        }, (error: unknown) => {
+          stream.say({ t: 'failed', code: error instanceof TunnelFailed ? error.code : 'failed', ...(error instanceof TunnelFailed && error.note ? { note: error.note } : {}) })
+          stream.destroy()
+        })
+      },
+      close(socket) {
+        socket.data.stream?.lost()
+      },
+    },
+    async fetch(req, server) {
       const url = new URL(req.url)
+      if (systems && url.pathname === SYSTEMS_TUNNEL_PATH) {
+        if (!sessions.has(bearer(req))) return unauthorized('token_invalid')
+        return server.upgrade(req, { data: { stream: null } }) ? undefined : new Response(null, { status: 426 })
+      }
       const text = req.method === 'GET' || req.method === 'HEAD' ? '' : await req.text()
       let body: unknown = undefined
       if (text) {
@@ -448,6 +483,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       workspace: workspaceInfo(),
       platform: { issuer: url, jwksUrl: `${url}${JWKS_PATH}`, audience: `nexgile-runner:${workspaceId}` },
       settings: { heartbeatSeconds: opts.heartbeatSeconds ?? 30, idleStopMinutes: opts.idleStopMinutes ?? 30 },
+      ...(heartbeatExtra.containers ? { containers: heartbeatExtra.containers } : {}),
     }, noStore)
   })
   defaults.set('POST /internal/v1/runner/refresh', withSession(() => Response.json(newSession(), noStore)))
@@ -455,8 +491,9 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   defaults.set('GET /internal/v1/runner/secrets', withSession(() => Response.json({ env: secrets.env, platformEnv: secrets.platformEnv, version: secrets.version }, noStore)))
   defaults.set('POST /internal/v1/runner/heartbeat', withSession(async req => {
     heartbeats.push(await req.json() as RunnerHeartbeat)
-    return Response.json({ desiredState: 'running', secretsVersion: secrets.version, repositoriesVersion: String(repositoriesVersion), protectorKeyId: dataKey.keyId, aiSettingsVersion: aiSettings.version, ...heartbeatExtra })
+    return Response.json({ desiredState: 'running', secretsVersion: secrets.version, repositoriesVersion: String(repositoriesVersion), protectorKeyId: dataKey.keyId, aiSettingsVersion: aiSettings.version, ...(systems ? { systemsVersion: systems.list.version } : {}), ...heartbeatExtra })
   }))
+  defaults.set('GET /internal/v1/runner/systems', withSession(() => (systems ? Response.json(systems.list, noStore) : Response.json({ error: 'not_found' }, { status: 404 }))))
   // WEB-17's default answer, in PLT-15's shape (`RunnerAiSettingsResponse`)
   defaults.set('GET /internal/v1/runner/ai-settings', withSession(() => Response.json(aiSettings, noStore)))
   // SAG-03's defaults, in PLT-15's shapes
@@ -616,6 +653,9 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
     librarySkillList: () => librarySkillList(),
     setHeartbeatAnswer(extra) {
       heartbeatExtra = { ...(extra ?? {}) }
+    },
+    setSystems(list, open) {
+      systems = { list, open }
     },
     runnerEvents: () => [...runnerEvents],
     sourceSignIns: () => [...sourceSignIns],

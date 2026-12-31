@@ -32,14 +32,16 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDownToLine, ArrowLeft, CheckCircle2, ChevronRight, ExternalLink, FileDiff, FolderInput, GitMerge, Lightbulb, Link2, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
+import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 import { Button, IconButton } from '@/components/ui/button'
 import { Markdown } from '@/components/markdown'
 import { useSetAtom } from 'jotai'
 import { replyDraftsAtom, takeOutgoingReply, withReplyDraft } from '@/atoms/reply-drafts'
 import { appendRestoredInput } from '@/lib/input-text'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
-import { AppShellProvider, useAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
+import { AppShellProvider, useAppShellContext, useOptionalAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
+import { ownUseOfHost, threadMachinesOfHost, useRightsAllow } from '@/host'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
@@ -50,15 +52,21 @@ import type { ThreadStep } from '@nexgile/shared/threads/pane'
 import { threadState } from '@nexgile/shared/threads/state'
 import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
+import { ThreadStartedLine } from './ThreadStarted'
 import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
+import { ThreadOutside } from './ThreadOutside'
 import { TextWithCode } from './TextWithCode'
 import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadFolderGrants, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { RewindToHere, ThreadRewoundLine } from './ThreadRewind'
 import { StepItem } from './ThreadStepItem'
-import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { threadStateLabelKey, threadStateLabelValues } from '@nexgile/shared/threads/waits'
+import { ReviewDecision } from './ReviewDecision'
 import { ThreadChanges } from './ThreadChanges'
+import { threadPrAction } from './thread-pr-action'
 import { ThreadHelperChats } from './ThreadHelperChats'
+import { ThreadMemoryNotes, ThreadRunsApp, ThreadWorksOn } from './ThreadOwnMachine'
+import { useLooksOnly } from './use-looks-only'
 import { ThreadResumeLine } from './ThreadLifecycle'
 import { ThreadSetupLine, threadAction } from './ThreadSetup'
 import { setProjectPaused } from './ThreadLimitLines'
@@ -69,6 +77,7 @@ import { cn } from '@/lib/utils'
 import { ThreadModelPicker } from './ComposerSelect'
 import { ComposerCard, ComposerTextarea } from '@/components/app-shell/input/ComposerCard'
 import { SendButton } from '@/components/app-shell/input/SendButton'
+import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
 import { useThreadDesktopActions } from './desktop-only'
 import { applyOffered, canReviewChanges, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import {
@@ -78,6 +87,8 @@ import {
   StyledDropdownMenuItem,
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
+import { useThreadEditorPlace } from './thread-editor-place'
+import { LooksOnly, LooksOnlyContext, NoStartRight } from '@/components/NoStartRight'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 const STATE_COLORS: Record<ReturnType<typeof threadState>, BadgeColor> = {
@@ -142,14 +153,19 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   onStop: (threadId: string) => void
 }) {
   const { t } = useTranslation()
+  const OwnUsePart = ownUseOfHost()?.Part
   const titleId = useId()
+  const isPhone = !!useOptionalAppShellContext()?.isCompactMode
   const state = threadState(thread)
   const stoppable = STOPPABLE.has(state)
   const started = !!thread.sessionId
+  const looksOnly = useLooksOnly(thread)
   const looksBack = !!thread.lastReport || (!!thread.stopped && thread.stopped.reason !== 'rewound') || !!thread.resolvedAt
   // Another thread opened here starts on its chat (on What went wrong? when opened from it).
   const [view, setView] = useState<PaneView>(runInsights ? 'insights' : 'chat')
   useEffect(() => { setView(runInsights ? 'insights' : 'chat') }, [thread.id, runInsights])
+  /** What Review changes lists: "#1 · 2 files, +61 −1". */
+  const [changed, setChanged] = useState<string>()
   const toggle = (next: PaneView) => setView(current => (current === next ? 'chat' : next))
   const [busy, setBusy] = useState(false)
   const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId) => {
@@ -159,6 +175,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   const moveBack = moveBackState(thread)
   const held = !!pausedAt || !!runningElsewhere
   const hasWorktree = !!thread.worktree && !thread.worktreeRemovedAt
+  const editorPlace = useThreadEditorPlace(thread)
   const showsChat = view === 'chat' && started
   const { handleEscapePress } = useEscapeInterrupt()
   // The pane is "in use" from a click or focus inside it until one elsewhere, as the app's focused
@@ -216,20 +233,39 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   // What it waits on (asks, budget, folders, Resume) and its "Done when", in view above its chat (a
   // long list scrolls on its own). Once it started they go to its chat (`transcriptTop`): at the top
   // of its chat's column while its browser is beside it, so the browser takes the pane's whole height.
-  const waits = (
-    <div className="relative flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-3 empty:hidden">
-      {/* THR-23: stopped when the app closed (or the project was paused or archived): Resume. */}
-      <ThreadResumeLine workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} held={held} />
-      {/* THR-05: its setup runs, or failed: Retry setup and Start anyway. */}
-      {!runningElsewhere && <ThreadSetupLine thread={thread} className="px-1" onAction={action => void threadAction(action, workspaceId, projectSlug, thread.id, t)} />}
-      {/* THR-10: what it waits for; its spend, and Approve / Deny at its budget. */}
-      <ThreadWaitsLine thread={thread} threads={threads} ways />
-      {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
-      {thread.rewound && <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: held }} />}
+  const Machine = threadMachinesOfHost()
+  const asksYou = (
+    <>
       {/* THR-22: the question it put to you: Suggested answers, Your answer, Send. */}
       {thread.lastReport?.report.question && <ThreadQuestion thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} readOnly={!!runningElsewhere} />}
       {/* THR-22: every ask it waits on, with Approve, Allow for this thread and Deny. */}
       {(thread.asks?.length ?? 0) > 0 && <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
+    </>
+  )
+  const waits = (
+    <div className="relative flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-3 empty:hidden">
+      {/* MCH-2: what it asks stands above its machine and its app, which would push Send and Approve out of sight. */}
+      {thread.machine && asksYou}
+      {/* MCH-1: the machine that it has for itself, in a cloud workspace. */}
+      {Machine && <Machine.Card threadId={thread.id} />}
+      {/* MCH-2: where it will work, until it starts; the app that runs on its machine; what it wants to remember. */}
+      <ThreadWorksOn thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} readOnly={!!runningElsewhere} />
+      <ThreadRunsApp thread={thread} />
+      <ThreadMemoryNotes thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} readOnly={!!runningElsewhere} />
+      {/* THR-23: stopped when the app closed (or the project was paused or archived): Resume. */}
+      <ThreadResumeLine workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} held={held} />
+      {/* THR-05: its setup runs, or failed: Retry setup and Start anyway. */}
+      {!runningElsewhere && <ThreadSetupLine thread={thread} className="px-1" onAction={action => void threadAction(action, workspaceId, projectSlug, thread.id, t)} />}
+      {/* AUT-1: the message from outside that started this run. */}
+      <ThreadStartedLine thread={thread} />
+      {/* DOR-1: who started it from outside the app, the words that came, and the way back. */}
+      <ThreadOutside thread={thread} />
+      {/* THR-10: what it waits for; its spend, and Approve / Deny at its budget. */}
+      <ThreadWaitsLine thread={thread} threads={threads} ways />
+      {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
+      {!!thread.budget?.spentUsd && OwnUsePart && <OwnUsePart of={{ threadId: thread.id, ...(thread.sessionId ? { sessionId: thread.sessionId } : {}) }} cost={thread.budget.spentUsd} className="px-1" />}
+      {thread.rewound && <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: held }} />}
+      {!thread.machine && asksYou}
       {/* THR-13: its other repositories and folders, and its folder request (Allow reading / Allow changes / Deny). */}
       {(thread.folderRequest || thread.repos?.length || thread.readFolders?.length || thread.folderGrants?.length) ? (
         <div className="flex flex-col gap-1.5">
@@ -257,6 +293,81 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
     </div>
   )
 
+  const moreMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton size="md" tooltipSide="bottom" aria-label={t('threads.pane.moreActions')} tooltip icon={<MoreHorizontal className="size-4" />} data-testid="thread-pane-more" />
+      </DropdownMenuTrigger>
+      <StyledDropdownMenuContent align="end" minWidth="min-w-52">
+        {started && (
+          <StyledDropdownMenuItem onClick={() => toggle('steps')} data-testid="thread-pane-steps">
+            <ListOrdered className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('threads.pane.steps')}</span>
+          </StyledDropdownMenuItem>
+        )}
+        {looksBack && (
+          <StyledDropdownMenuItem onClick={() => toggle('insights')} data-testid="thread-pane-insights">
+            <Lightbulb className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('threads.insights.run')}</span>
+          </StyledDropdownMenuItem>
+        )}
+        {thread.sessionId && (
+          <StyledDropdownMenuItem onClick={() => navigate(routes.view.allSessions(thread.sessionId!))} data-testid="thread-pane-open-chat">
+            <ExternalLink className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('threads.pane.openChat')}</span>
+          </StyledDropdownMenuItem>
+        )}
+        <OpenInVsCodeItem place={editorPlace} />
+        {thread.resolvedAt && !thread.movedToFolderAt && !looksOnly && (
+          <StyledDropdownMenuItem disabled={busy} onClick={() => run('reopenThread')} data-testid="thread-reopen">
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('threads.row.reopen')}</span>
+          </StyledDropdownMenuItem>
+        )}
+        {!thread.resolvedAt && hasWorktree && !thread.running && !looksOnly && (
+          <StyledDropdownMenuItem disabled={busy} onClick={() => run('updateFromBase')} data-testid="thread-update-from-base">
+            <GitMerge className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('threads.row.updateFromBase')}</span>
+          </StyledDropdownMenuItem>
+        )}
+        {applyOffered(thread) && !looksOnly && (
+          <StyledDropdownMenuItem disabled={!!folderActions.busy} onClick={() => void folderActions.run('apply')} data-testid="thread-pane-apply">
+            <ArrowDownToLine className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('threads.apply.action')}</span>
+          </StyledDropdownMenuItem>
+        )}
+        {moveBack !== 'hidden' && !looksOnly && (
+          <StyledDropdownMenuItem
+            disabled={moveBack !== 'offered' || !!folderActions.busy}
+            title={moveBackDisabledKey(moveBack) ? t(moveBackDisabledKey(moveBack)!) : undefined}
+            onClick={() => void folderActions.run('move_back')}
+            data-testid="thread-pane-move-back"
+          >
+            <FolderInput className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('threads.moveBack.action')}</span>
+          </StyledDropdownMenuItem>
+        )}
+        {wakeLinkOffered && (
+          <StyledDropdownMenuItem onClick={() => void copyWakeLink()} data-testid="thread-pane-copy-wake-link">
+            <Link2 className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('threads.wakeLink.copy')}</span>
+          </StyledDropdownMenuItem>
+        )}
+        <StyledDropdownMenuSeparator />
+        <StyledDropdownMenuItem
+          disabled={!!runningElsewhere}
+          onClick={() => void setProjectPaused(workspaceId, projectSlug, !pausedAt, t)}
+          data-testid={pausedAt ? 'thread-pane-resume-project' : 'thread-pane-pause-project'}
+        >
+          {pausedAt ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+          <span className="flex-1">{t(pausedAt ? 'threads.pane.resumeProject' : 'threads.pane.pauseProject')}</span>
+        </StyledDropdownMenuItem>
+      </StyledDropdownMenuContent>
+    </DropdownMenu>
+  )
+  // On a phone, Review changes has the height for the lines: one row says what they are, and its arrow leads back to the chat
+  const isPhoneReview = isPhone && view === 'review'
+
   return (
     <section
       ref={paneRef}
@@ -274,18 +385,30 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
         setView('chat')
       }}
     >
-      {/* On a phone (a compact panel), and filling a narrow page beside the editor, the title takes a row of its own: beside
-          the state and the buttons it had no width left */}
+      {isPhoneReview ? (
+        <header className="relative flex min-h-14 shrink-0 items-center gap-1 border-b border-subtle pr-2 pl-1">
+          <ThreadColorStripe color={thread.color} />
+          <IconButton size="md" aria-label={t('threads.pane.backToChat')} icon={<ArrowLeft className="size-5" />} onClick={() => setView('chat')} data-testid="thread-pane-back-to-chat" />
+          <div className="min-w-0 flex-1">
+            <h2 id={titleId} className="truncate text-label font-semibold" title={thread.title}>{t('threads.review.title')}</h2>
+            {changed && <p className="truncate text-label-sm text-secondary tabular-nums" data-testid="review-sum">{changed}</p>}
+          </div>
+          {moreMenu}
+        </header>
+      ) : (
+        // On a phone (a compact panel), and filling a narrow page beside the editor, the title takes a row of its own:
+        // beside the state and the buttons it had no width left
       <header className={cn('relative flex h-12 shrink-0 items-center gap-1 border-b border-subtle pr-2 pl-4 in-data-compact:h-auto in-data-compact:min-h-12 in-data-compact:flex-wrap in-data-compact:justify-end in-data-compact:py-1', expanded && '@max-[639px]/threadpane:h-auto @max-[639px]/threadpane:min-h-12 @max-[639px]/threadpane:flex-wrap @max-[639px]/threadpane:justify-end @max-[639px]/threadpane:py-1')}>
         <ThreadColorStripe color={thread.color} />
         {/* Filling the page, the way back to the project chat is spelled out, not only ⤡. */}
         {expanded && (
-          <Button size="sm" variant="ghost" className="-ml-2 mr-1 shrink-0" onClick={onToggleExpand ?? onClose} data-testid="thread-pane-back-to-project">
-            <ArrowLeft className="size-3.5" aria-hidden="true" />
-            {t('threads.pane.back')}
+          // On a phone it is the arrow alone, before the title, and closes the pane as its cross does elsewhere
+          <Button size="sm" variant="ghost" className="-ml-2 mr-1 shrink-0 in-data-compact:-ml-3 in-data-compact:mr-0 in-data-compact:h-11 in-data-compact:min-w-11" onClick={onToggleExpand ?? onClose} data-testid="thread-pane-back-to-project">
+            <ArrowLeft className="size-3.5 in-data-compact:size-5" aria-hidden="true" />
+            <span className="in-data-compact:sr-only">{t('threads.pane.back')}</span>
           </Button>
         )}
-        <nav className={cn('flex min-w-44 flex-1 items-center gap-1 text-label in-data-compact:h-10 in-data-compact:basis-full', expanded && '@max-[639px]/threadpane:order-first @max-[639px]/threadpane:h-9 @max-[639px]/threadpane:basis-full')} aria-label={t('threads.tab.threads')}>
+        <nav className={cn('flex min-w-44 flex-1 items-center gap-1 text-label in-data-compact:h-10 in-data-compact:basis-[calc(100%-3rem)]', expanded && !isPhone && '@max-[639px]/threadpane:order-first @max-[639px]/threadpane:h-9 @max-[639px]/threadpane:basis-full')} aria-label={t('threads.tab.threads')}>
           <button type="button" className="shrink-0 rounded-sm px-1 text-secondary hover:bg-fill-hover hover:text-foreground" onClick={onBackToList} data-testid="thread-pane-back-to-list">
             {t('threads.tab.threads')}
           </button>
@@ -293,85 +416,17 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
           <h2 id={titleId} className="min-w-0 truncate font-medium text-foreground" title={thread.title}>{thread.title}</h2>
         </nav>
         {/* A long state ("Stopped when Nexgile Code stopped") gives way before the title does */}
-        <Info_Badge color={STATE_COLORS[state]} dot data-thread-state={state} className="min-w-16 shrink" title={t(threadStateLabelKey(thread))}><span className="truncate">{t(threadStateLabelKey(thread))}</span></Info_Badge>
-        {stoppable && (
+        <Info_Badge color={thread.machine?.line && state === 'queued' ? 'warning' : STATE_COLORS[state]} dot data-thread-state={state} className="min-w-16 shrink in-data-compact:mr-auto" title={t(threadStateLabelKey(thread), threadStateLabelValues(thread))}><span className="truncate">{t(threadStateLabelKey(thread), threadStateLabelValues(thread))}</span></Info_Badge>
+        {stoppable && !looksOnly && (
           <IconButton size="md" tooltipSide="bottom" aria-label={t('threads.pane.stopHint')} tooltip icon={<Square className="size-3.5" />} onClick={() => onStop(thread.id)} data-testid="thread-pane-stop" />
         )}
         {canReviewChanges(thread) && (
           <IconButton size="md" tooltipSide="bottom" aria-label={t('threads.review.open')} tooltip aria-pressed={view === 'review'} icon={<FileDiff className="size-4" />} onClick={() => toggle('review')} data-testid="thread-pane-review" />
         )}
-        {!thread.resolvedAt && thread.sessionId && (
+        {!thread.resolvedAt && thread.sessionId && !looksOnly && (
           <IconButton size="md" tooltipSide="bottom" aria-label={t('threads.row.resolve')} tooltip disabled={busy} icon={<CheckCircle2 className="size-4" />} onClick={() => run('resolveThread')} data-testid="thread-resolve" />
         )}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <IconButton size="md" tooltipSide="bottom" aria-label={t('threads.pane.moreActions')} tooltip icon={<MoreHorizontal className="size-4" />} data-testid="thread-pane-more" />
-          </DropdownMenuTrigger>
-          <StyledDropdownMenuContent align="end" minWidth="min-w-52">
-            {started && (
-              <StyledDropdownMenuItem onClick={() => toggle('steps')} data-testid="thread-pane-steps">
-                <ListOrdered className="h-3.5 w-3.5" />
-                <span className="flex-1">{t('threads.pane.steps')}</span>
-              </StyledDropdownMenuItem>
-            )}
-            {looksBack && (
-              <StyledDropdownMenuItem onClick={() => toggle('insights')} data-testid="thread-pane-insights">
-                <Lightbulb className="h-3.5 w-3.5" />
-                <span className="flex-1">{t('threads.insights.run')}</span>
-              </StyledDropdownMenuItem>
-            )}
-            {thread.sessionId && (
-              <StyledDropdownMenuItem onClick={() => navigate(routes.view.allSessions(thread.sessionId!))} data-testid="thread-pane-open-chat">
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span className="flex-1">{t('threads.pane.openChat')}</span>
-              </StyledDropdownMenuItem>
-            )}
-            {thread.resolvedAt && !thread.movedToFolderAt && (
-              <StyledDropdownMenuItem disabled={busy} onClick={() => run('reopenThread')} data-testid="thread-reopen">
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span className="flex-1">{t('threads.row.reopen')}</span>
-              </StyledDropdownMenuItem>
-            )}
-            {!thread.resolvedAt && hasWorktree && !thread.running && (
-              <StyledDropdownMenuItem disabled={busy} onClick={() => run('updateFromBase')} data-testid="thread-update-from-base">
-                <GitMerge className="h-3.5 w-3.5" />
-                <span className="flex-1">{t('threads.row.updateFromBase')}</span>
-              </StyledDropdownMenuItem>
-            )}
-            {applyOffered(thread) && (
-              <StyledDropdownMenuItem disabled={!!folderActions.busy} onClick={() => void folderActions.run('apply')} data-testid="thread-pane-apply">
-                <ArrowDownToLine className="h-3.5 w-3.5" />
-                <span className="flex-1">{t('threads.apply.action')}</span>
-              </StyledDropdownMenuItem>
-            )}
-            {moveBack !== 'hidden' && (
-              <StyledDropdownMenuItem
-                disabled={moveBack !== 'offered' || !!folderActions.busy}
-                title={moveBackDisabledKey(moveBack) ? t(moveBackDisabledKey(moveBack)!) : undefined}
-                onClick={() => void folderActions.run('move_back')}
-                data-testid="thread-pane-move-back"
-              >
-                <FolderInput className="h-3.5 w-3.5" />
-                <span className="flex-1">{t('threads.moveBack.action')}</span>
-              </StyledDropdownMenuItem>
-            )}
-            {wakeLinkOffered && (
-              <StyledDropdownMenuItem onClick={() => void copyWakeLink()} data-testid="thread-pane-copy-wake-link">
-                <Link2 className="h-3.5 w-3.5" />
-                <span className="flex-1">{t('threads.wakeLink.copy')}</span>
-              </StyledDropdownMenuItem>
-            )}
-            <StyledDropdownMenuSeparator />
-            <StyledDropdownMenuItem
-              disabled={!!runningElsewhere}
-              onClick={() => void setProjectPaused(workspaceId, projectSlug, !pausedAt, t)}
-              data-testid={pausedAt ? 'thread-pane-resume-project' : 'thread-pane-pause-project'}
-            >
-              {pausedAt ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-              <span className="flex-1">{t(pausedAt ? 'threads.pane.resumeProject' : 'threads.pane.pauseProject')}</span>
-            </StyledDropdownMenuItem>
-          </StyledDropdownMenuContent>
-        </DropdownMenu>
+        {moreMenu}
         {onToggleExpand && (
           <IconButton
             size="md"
@@ -383,11 +438,12 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
             data-testid="thread-pane-expand"
           />
         )}
-        <IconButton size="md" tooltipSide="bottom" aria-label={t('common.close')} tooltip icon={<X className="size-4" />} onClick={onClose} data-testid="thread-pane-close" />
+        <IconButton size="md" tooltipSide="bottom" aria-label={t('common.close')} tooltip icon={<X className="size-4" />} onClick={onClose} className={cn(expanded && !onToggleExpand && 'in-data-compact:hidden')} data-testid="thread-pane-close" />
       </header>
+      )}
 
       {/* What it waits on, above its chat: in its chat's column once it started (beside its browser) */}
-      {!showsChat && waits}
+      {!showsChat && (view === 'review' ? <div className="contents in-data-compact:hidden">{waits}</div> : waits)}
 
       {/* Its chat is its own `panel` container: the chat box's chips fit this pane's width (they read a
           panel's container queries), not the whole project page's. */}
@@ -398,7 +454,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
       ) : (
         <>
           <div className="relative min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 has-[.pane-empty]:flex has-[.pane-empty]:flex-col">
-            {view !== 'chat' && (
+            {view !== 'chat' && !isPhoneReview && (
               <button
                 type="button"
                 className="-ml-1 flex self-start items-center gap-1 rounded-sm px-1 text-label-sm text-secondary hover:bg-fill-hover hover:text-foreground"
@@ -410,7 +466,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
               </button>
             )}
             {view === 'review' ? (
-              <ThreadChanges key={thread.id} workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} onClose={() => setView('chat')} />
+              <ThreadChanges key={thread.id} workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} onClose={() => setView('chat')} onSum={setChanged} />
             ) : view === 'insights' ? (
               <ThreadInsightsPanel workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} runNow={runInsights} />
             ) : view === 'steps' ? (
@@ -426,6 +482,16 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
               </>
             )}
           </div>
+          {view === 'review' && !runningElsewhere && (
+            <ReviewDecision
+              thread={thread}
+              onMerge={() => threadPrAction('merge_it', workspaceId, projectSlug, thread.id, t)}
+              onAskForChange={() => {
+                setView('chat')
+                dispatchFocusInputEvent({ sessionId: thread.sessionId })
+              }}
+            />
+          )}
           {!started && (
             <div className="shrink-0 px-3 pt-2 pb-3">
               <ThreadMessageBox workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} threadsConnection={threadsConnection} readOnly={runningElsewhere} />
@@ -433,6 +499,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
           )}
         </>
       )}
+      {Machine && <Machine.End threadId={thread.id} />}
     </section>
   )
 }
@@ -452,6 +519,7 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
   // Its own ref and no list search: the session view's are not this chat's.
   const chatRef = useRef<ChatDisplayHandle>(null)
   const threadId = thread.id
+  const looksOnly = useLooksOnly(thread)
   const value = useMemo<AppShellContextType>(() => ({
     ...parent,
     chatDisplayRef: chatRef as React.RefObject<ChatDisplayHandle>,
@@ -483,7 +551,9 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
   }), [parent, workspaceId, projectSlug, threadId, readOnly, t, setReplyDrafts])
   return (
     <AppShellProvider value={value}>
-      <ChatPage sessionId={thread.sessionId!} hideHeader transcriptTop={top} />
+      <LooksOnlyContext.Provider value={looksOnly}>
+        <ChatPage sessionId={thread.sessionId!} hideHeader transcriptTop={top} />
+      </LooksOnlyContext.Provider>
     </AppShellProvider>
   )
 }
@@ -531,11 +601,14 @@ function ThreadSteps({ workspaceId, projectSlug, thread }: { workspaceId: string
  */
 function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection, readOnly }: { workspaceId: string; projectSlug: string; thread: ThreadRecord; threadsConnection?: string; readOnly?: boolean }) {
   const { t } = useTranslation()
+  const OwnUseSign = ownUseOfHost()?.Sign
   const [text, setText] = useState('')
   const { sends, typed, spellCheck } = useMessageBox()
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState<'steered' | 'resumed' | 'added' | 'budget' | null>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
+  const mayWrite = useRightsAllow('threads:sendToThread')
+  const looksOnly = useLooksOnly(thread)
   // A resolved thread takes words too: they reopen it (its placeholder says so)
   const resolved = !!thread.resolvedAt
   const locked = !!readOnly
@@ -553,6 +626,8 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
     }
   }
   const placeholder = readOnly ? t('threads.windows.placeholder') : resolved ? t('threads.pane.resolved') : !thread.sessionId ? t(thread.stopped ? 'threads.pane.stoppedUnstarted' : 'threads.pane.notStarted') : t('threads.pane.boxPlaceholder')
+  if (looksOnly) return <LooksOnly />
+  if (!mayWrite) return <NoStartRight />
   return (
     <form className="space-y-1" onSubmit={(event) => { event.preventDefault(); void send() }} data-testid="thread-pane-composer">
       {/* The chat's message box (shared ComposerCard): the words and Send in the card, the
@@ -567,7 +642,7 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
             sendTestId="thread-pane-send"
           />
         }
-        toolbarEnd={!readOnly ? <ThreadModelPicker workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} inheritedConnection={threadsConnection} /> : undefined}
+        toolbarEnd={!readOnly ? <>{OwnUseSign && <OwnUseSign work="thread" isWorking={!!thread.running} />}<ThreadModelPicker workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} inheritedConnection={threadsConnection} /></> : undefined}
         toolbarTestId="thread-profile"
       >
         <ComposerTextarea

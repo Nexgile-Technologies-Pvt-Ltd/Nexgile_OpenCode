@@ -1,11 +1,15 @@
 /** A case with files for the browser tests: what came in, what was read in it, and what an agent has given. */
 import type { JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { createDocumentReader } from '@nexgile/agent-runtime/documents'
-import { containerOf, createPageReader, formOfFile, type PageAnswer, type PageReader } from '@nexgile/agent-runtime/recognition'
+import { containerOf, createPageReader, formOfFile, type KeptPiece, type PageAnswer, type PageReader, type PiecesAnswer } from '@nexgile/agent-runtime/recognition'
 import { giveFilesToRun } from '@nexgile/agent-runtime/store'
+import { pdfFile } from '@nexgile/agent-runtime/testing'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
+import type { PieceKind } from '@nexgile/text-recognition/pieces/piece'
+import { testPageWithEverything } from '@nexgile/text-recognition/pieces/test-pages/pages'
+import { showDots } from '@nexgile/text-recognition'
 import type { Program } from '../program.ts'
-import { drawIn, type Drawing, handIn, pageWith, photo, readBy, writeIn, type Writing } from './handed-in.ts'
+import { draftIn, drawIn, type Drawing, findOnPage, handIn, pageWith, photo, readBy, writeIn, type Writing } from './handed-in.ts'
 import { openRun } from './inbox-things.ts'
 import { installedRelease } from './installed-release.ts'
 import { addEvents, scopeOf } from './recorded-run.ts'
@@ -16,10 +20,30 @@ export interface FileOfCase {
   base64?: string
   /** An archive with these files. */
   zip?: Array<{ name: string; base64: string; hasPassword?: boolean }>
+  /** Three pages as a PDF: the second is the picture of a delivery note with one thing of every kind on it (`testPageWithEverything`). */
+  isDrawn?: true
   /** What was read on each page, as `pageWith` has it. `real`: the program of the Runtime reads them, which takes a few seconds. Without it, nobody has read it. */
   pages?: string[][] | { real: number[] }
+  /** What a reader found on these pages beside their words (BLD-4), or why it has found nothing. */
+  everything?: Record<number, FoundThere>
   /** What the record says that an agent got of it (FIL-3). Without it, no agent has got it yet. */
   read?: Pick<Extract<RunEvent, { type: 'file.read'; v: 2 }>, 'why' | 'holds' | 'noticed'>
+}
+
+/** `drawn`: what truly stands on the delivery note, each as sure as `sure` says it by its kind. */
+export type FoundThere =
+  | { pieces: 'drawn' | KeptPiece[]; sure?: Partial<Record<PieceKind, number>>; lacks?: PieceKind[]; costUsd?: string; by?: string; model?: string }
+  | { why: Extract<PiecesAnswer, { kind: 'failed' }>['why']; by?: string; model?: string }
+export function answerOf(there: FoundThere): PiecesAnswer {
+  if ('why' in there) return { kind: 'failed', why: there.why, message: 'made up' }
+  const { picture, angle, pieces } = testPageWithEverything()
+  const drawn = pieces.map((piece) => ({ ...piece, certainty: there.sure?.[piece.kind] ?? piece.certainty }))
+  return { kind: 'read', costUsd: there.costUsd ?? null, found: { width: picture.width, height: picture.height, angle, pieces: there.pieces === 'drawn' ? drawn : there.pieces, ...(there.lacks && { lacks: there.lacks }) } }
+}
+export async function deliveryNote(): Promise<Uint8Array> {
+  const { width, height, data } = testPageWithEverything().picture
+  const { bytes } = await showDots({ width, height, data, channels: 3 }, { mostSide: height, as: 'jpeg' })
+  return pdfFile([{ lines: ['Dear all,', 'the note of the driver is on the next page.'] }, { photo: { jpeg: bytes, width, height } }, { lines: ['Page 3 of 3'] }])
 }
 
 export interface FilesOfCaseOptions {
@@ -29,7 +53,7 @@ export interface FilesOfCaseOptions {
   /** What the agent of the step "Read the letter" has given. */
   gives?: JsonObject
   /** What the run has written after that (`writeIn`), or had drawn (`drawIn`): with the same name, it is the next version. */
-  writes?: Array<({ content: string } & Omit<Writing, 'area'>) | { draws: Drawing }>
+  writes?: Array<({ content: string; /** These fields of `data` get a file, counted from 0 among all of them. */ fills?: Record<string, number> } & Omit<Writing, 'area'>) | { draws: Drawing } | { /** It does not fit its shape, and only somebody who looks sees what came (BLD-5). */ unfit: Omit<Writing, 'area'> & Required<Pick<Writing, 'source'>> }>
   /** What the systems said after that about where files are now, `file` counted from 0 among all of them, and what was taken away there (FIL-5). */
   went?: Array<{ file: number; is: Partial<Placed> & Pick<Placed, 'connection' | 'kind' | 'there'> } | { gone: Pick<Placed, 'connection' | 'kind' | 'there'> }>
 }
@@ -55,8 +79,8 @@ export async function filesOfCase(program: Program, { area, caseKey, files, give
   const { caseId } = await scopeOf(program, run, area)
   const ids: string[] = []
   const names = new Map<string, string>()
-  for (const [index, { name, base64, zip, pages, read }] of files.entries()) {
-    const bytes = zip ? zipFile(zip.map(({ base64, ...file }) => ({ ...file, bytes: Buffer.from(base64, 'base64') }))) : base64 === undefined ? await photo() : Buffer.from(base64, 'base64')
+  for (const [index, { name, base64, zip, isDrawn, pages, everything = {}, read }] of files.entries()) {
+    const bytes = isDrawn ? await deliveryNote() : zip ? zipFile(zip.map(({ base64, ...file }) => ({ ...file, bytes: Buffer.from(base64, 'base64') }))) : base64 === undefined ? await photo() : Buffer.from(base64, 'base64')
     const file = await handIn(program, name, bytes, { id: startedBy.id, headers: {} }, true, area)
     await program.runtime.store.inArea(area, (tx) => giveFilesToRun(tx, [{ id: file.id, field: `papers.${index + 1}` }], { runId: run, caseId }), 'test')
     ids.push(file.id)
@@ -69,6 +93,7 @@ export async function filesOfCase(program: Program, { area, caseKey, files, give
     const owner = { areaId: area, runId: run, caseId }
     if (Array.isArray(pages)) for (const [at, lines] of pages.entries()) await readBy(program, owner, given, [at + 1], { read: async () => ({ ok: true, read: { ...pageWith(lines), isBlank: lines.length === 0 } }) })
     else await readBy(program, owner, given, pages.real, reader)
+    for (const [page, there] of Object.entries(everything)) await findOnPage(program, owner, given, Number(page), { says: answerOf(there), ...(there.by && { by: there.by }), ...(there.model && { model: there.model }) })
   }
   if (gives) {
     const step = 'read-letter'
@@ -78,7 +103,14 @@ export async function filesOfCase(program: Program, { area, caseKey, files, give
     ] satisfies RunEvent[])
   }
   for (const one of writes) {
-    const made = 'draws' in one ? await drawIn(program, run, area, one.draws) : [await writeIn(program, run, one.content, { area, ...one })]
+    if ('unfit' in one) {
+      const made = await draftIn(program, run, { area, ...one.unfit })
+      ids.push(made.file)
+      await addEvents(program, await scopeOf(program, run, area), [{ type: 'file.not_written', v: 1, step: 'write', ...made }])
+      continue
+    }
+    const filled = 'fills' in one && one.fills ? { data: { ...one.data, ...Object.fromEntries(Object.entries(one.fills).map(([field, at]) => [field, ids[at]!])) } } : {}
+    const made = 'draws' in one ? await drawIn(program, run, area, one.draws) : [await writeIn(program, run, one.content, { area, ...one, ...filled })]
     for (const { id, name } of made) {
       ids.push(id)
       names.set(id, name)

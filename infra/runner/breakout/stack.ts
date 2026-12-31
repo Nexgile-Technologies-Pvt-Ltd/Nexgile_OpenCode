@@ -10,13 +10,18 @@
  *       egress allow-list (PLT-04 settings, as compose.breakout.yaml's list has them), registers the suite's scripted
  *       model with the stack's fake model front (WEB-11), and creates two workspaces of acme-dev/hello-world: the
  *       target (`medium`, the compose runner's 2 CPUs and 4 GiB) and a neighbour (`small`), which stands in for
- *       compose's runner2. Waits until both run, checks that the target's gateway left by `--network` (else the stack
- *       was started without RUNNER_DOCKER_NETWORK), and writes `<folder>/env` (the variables lib.sh and driver.ts read)
- *       and `<folder>/state.json` (what cleanup undoes). The session cookie goes to `<folder>/cookie` (mode 0600) and is
- *       never printed.
+ *       compose's runner2. The target gets two threads with machines of their own (MCH-1, check 42; the switch
+ *       `cloud.thread_machines` is on for acme-dev until cleanup; the plan lets three machines run at once, so the
+ *       second thread waits for `threads`). Waits until the others run, checks that the target's gateway left by
+ *       `--network` (else the stack was started without RUNNER_DOCKER_NETWORK), and writes `<folder>/env` (the
+ *       variables lib.sh and driver.ts read) and `<folder>/state.json` (what cleanup undoes). The session cookie goes
+ *       to `<folder>/cookie` (mode 0600) and is never printed.
+ *   bun stack.ts threads --dir <folder>
+ *       stops the neighbour and waits until both threads run (check 42, the last one)
  *   bun stack.ts cleanup --dir <folder>
- *       deletes the two workspaces (their runners, gateways, networks and volumes), restores the allow-list and removes
- *       the model's registration. Safe to run twice, and after a prepare that stopped halfway.
+ *       deletes the two workspaces (their runners, gateways, networks and volumes, the threads' too), restores the
+ *       allow-list, takes the switch off again and removes the model's registration. Safe to run twice, and after a
+ *       prepare that stopped halfway.
  *
  * Exit codes: 0 done, 2 usage, 3 the stack refused or did not answer (the message says which step).
  */
@@ -35,6 +40,14 @@ export const STACK_REPOSITORY = 'acme-dev/hello-world'
 export const SUITE_EGRESS_HOSTS = ['internal-ten.breakout.test', 'metadata.breakout.test'] as const
 /** The workspaces' names start with it; a run's leftovers (a run that was killed) are deleted at the next prepare. */
 export const WORKSPACE_PREFIX = 'breakout-'
+/** The switch of the machines of threads (MCH-1), and the threads of the target that get one: a runner's ids of threads, made up. */
+export const THREADS_FLAG = 'cloud.thread_machines'
+export const STACK_THREADS = ['thr_breakout_1', 'thr_breakout_2'] as const
+/**
+ * MCH-9: `BREAKOUT_STACK_RUNS_ON=own_machines` makes the two workspaces on a machine that acme-dev connected (this computer, docs/cloud/own-machines.md). No
+ * thread has a machine of its own there, and the switch of those stays as it is.
+ */
+const ON_OWN_MACHINES = process.env.BREAKOUT_STACK_RUNS_ON === 'own_machines'
 /** The label the Docker provider and RUN-09's gateway put on a workspace's containers (PLT-07). */
 export const WORKSPACE_LABEL = 'nexgile.workspace'
 
@@ -44,6 +57,10 @@ export interface StackState {
   /** The organisation's egress hosts before prepare, restored by cleanup. */
   egressBefore: string[] | null
   workspaces: Array<{ id: string; name: string; role: 'target' | 'neighbour' }>
+  /** The machines of the target's threads. */
+  threads: string[]
+  /** Whether prepare set the switch for acme-dev. */
+  isFlagSet: boolean
   modelId: string | null
   modelFront: string
 }
@@ -107,15 +124,21 @@ async function listAll<T>(target: IsolationTarget, who: Session, path: string): 
   return out
 }
 
-async function deleteWorkspace(target: IsolationTarget, owner: Session, orgId: string, ws: { id: string; name: string }): Promise<void> {
+/** `admin flags set`, as whoever runs the stack does it. */
+function setThreadsFlag(...options: string[]): void {
+  const r = spawnSync('bun', ['run', 'admin', 'flags', 'set', THREADS_FLAG, ...options, '--reason', 'break-out suite', '--operator', 'breakout@example.test'], { cwd: join(import.meta.dir, '../../..'), encoding: 'utf8', timeout: 60_000 })
+  if (r.status !== 0) throw new Error(`the switch ${THREADS_FLAG} could not be set: ${(r.stderr || r.stdout).trim().split('\n').at(-1)?.slice(0, 200)}`)
+}
+
+async function deleteWorkspace(target: IsolationTarget, owner: Session, orgId: string, ws: { id: string; name: string }, threads: readonly string[] = []): Promise<void> {
   const path = `/api/v1/orgs/${orgId}/workspaces/${ws.id}`
   const answer = await call(target, owner, 'DELETE', path, { confirmName: ws.name })
   if (answer.status >= 400 && answer.status !== 404) throw new Error(`deleting ${ws.name} answered ${answer.status}: ${answer.text.slice(0, 200)}`)
   // The provider removes the runner and its gateway; wait for them, so the network can be removed after the run
   const deadline = Date.now() + 120_000
   while (Date.now() < deadline) {
-    const ps = spawnSync('docker', ['ps', '-aq', '--filter', `label=${WORKSPACE_LABEL}=${ws.id}`], { encoding: 'utf8', timeout: 15_000 })
-    if (ps.status === 0 && !ps.stdout.trim()) return
+    const left = [ws.id, ...threads].map((id) => spawnSync('docker', ['ps', '-aq', '--filter', `label=${WORKSPACE_LABEL}=${id}`], { encoding: 'utf8', timeout: 15_000 }))
+    if (left.every((ps) => ps.status === 0 && !ps.stdout.trim())) return
     await Bun.sleep(1_000)
   }
   console.error(`stack: ${ws.name}'s containers were still there 2 minutes after its deletion`)
@@ -137,6 +160,42 @@ async function waitRunning(target: IsolationTarget, owner: Session, orgId: strin
   throw new Error(`${ws.name} is ${state || 'unknown'}, not running, after ${timeoutMs / 1000} s (is the stack in provider mode with this image? bun run cloud:status)`)
 }
 
+const threadsPath = (state: StackState): string => `/api/v1/orgs/${state.orgId}/workspaces/${state.workspaces.find(w => w.role === 'target')!.id}/thread-machines`
+
+/** Two threads of the target with a machine of their own. The plan may let fewer machines run at once: then the second one waits for its place. */
+async function startThreads(target: IsolationTarget, owner: Session, state: StackState, dir: string): Promise<void> {
+  for (const threadId of STACK_THREADS) {
+    const started = await call(target, owner, 'POST', threadsPath(state), { threadId })
+    if (started.status !== 202) throw new Error(`starting the machine of a thread answered ${started.status}: ${started.text.slice(0, 300)}`)
+    state.threads.push((started.json as { machine: { id: string } }).machine.id)
+    saveState(dir, state)
+  }
+  await waitThreads(target, owner, state, ['running', 'waiting'])
+}
+
+async function waitThreads(target: IsolationTarget, owner: Session, state: StackState, enough: readonly string[]): Promise<void> {
+  const deadline = Date.now() + 300_000
+  for (const id of state.threads) {
+    for (;;) {
+      const { machine } = await callOk<{ machine: { state: string; problem: string | null } }>(target, owner, 'GET', `${threadsPath(state)}/${id}`)
+      if (enough.includes(machine.state) && (machine.state !== 'running' || runnerContainer(id))) break
+      if (machine.state === 'failed' || Date.now() > deadline) throw new Error(`the machine of a thread is ${machine.state}, not running (${machine.problem ?? 'no problem given'})`)
+      await Bun.sleep(1_000)
+    }
+  }
+}
+
+/** For check 42: both threads run. The neighbour stops for it, whose place in the plan the second one may be waiting for. */
+async function threads(args: string[]): Promise<void> {
+  const state = JSON.parse(readFileSync(join(option(args, '--dir'), 'state.json'), 'utf8')) as StackState
+  const target = isolationTarget({ ...process.env, NEXGILE_ISOLATION_WEB_URL: state.web })
+  const owner = await signIn(target, STACK_OWNER)
+  const neighbour = state.workspaces.find(w => w.role === 'neighbour')!
+  const stopped = await call(target, owner, 'POST', `/api/v1/orgs/${state.orgId}/workspaces/${neighbour.id}/stop`)
+  if (stopped.status >= 400) throw new Error(`stopping the neighbour answered ${stopped.status}: ${stopped.text.slice(0, 300)}`)
+  await waitThreads(target, owner, state, ['running'])
+}
+
 async function prepare(args: string[]): Promise<void> {
   const dir = option(args, '--dir')
   const network = option(args, '--network')
@@ -145,7 +204,7 @@ async function prepare(args: string[]): Promise<void> {
   const target = isolationTarget(process.env)
   if (!target.local) usage('BREAKOUT_TARGET=stack runs against the local stack only (NEXGILE_ISOLATION_TARGET=local)')
   const front = fakeModelFront(process.env).local
-  const state: StackState = { web: target.web, orgId: '', egressBefore: null, workspaces: [], modelId: null, modelFront: front }
+  const state: StackState = { web: target.web, orgId: '', egressBefore: null, workspaces: [], threads: [], isFlagSet: false, modelId: null, modelFront: front }
 
   const owner = await signIn(target, STACK_OWNER).catch(error => fail(`signing in as ${STACK_OWNER} at ${target.web} failed (is the stack up? bun run cloud:status): ${(error as Error).message}`))
   writeFileSync(join(dir, 'cookie'), owner.cookie, { mode: 0o600 })
@@ -177,7 +236,7 @@ async function prepare(args: string[]): Promise<void> {
   const suffix = Math.random().toString(16).slice(2, 8)
   for (const [role, resourceClass] of [['target', 'medium'], ['neighbour', 'small']] as const) {
     const name = `${WORKSPACE_PREFIX}${role}-${suffix}`
-    const created = await call(target, owner, 'POST', `${base}/workspaces`, { name, repositoryIds: [repository.id], resourceClass })
+    const created = await call(target, owner, 'POST', `${base}/workspaces`, { name, repositoryIds: [repository.id], resourceClass, ...(ON_OWN_MACHINES ? { runsOn: 'own_machines' } : {}) })
     if (created.status !== 201) fail(`creating ${name} answered ${created.status}: ${created.text.slice(0, 300)}`)
     state.workspaces.push({ id: (created.json as { workspace: { id: string } }).workspace.id, name, role })
     saveState(dir, state)
@@ -187,17 +246,32 @@ async function prepare(args: string[]): Promise<void> {
   const gateway = `nexgile-egress-${targetWs.id}`
   const left = networksOf(gateway)
   if (!left.includes(network)) {
-    fail(`the target's egress gateway joined ${left.join(', ') || 'no network'}, not ${network}: start the stack with RUNNER_DOCKER_NETWORK=${network} (NEXGILE_DEV_RUNNERS=provider RUNNER_DOCKER_NETWORK=${network} bun run cloud:dev)`)
+    const how = ON_OWN_MACHINES
+      ? `run.sh makes the network of a machine, so it must not be there before: BREAKOUT_STACK_NETWORK=nexgile-machine`
+      : `start the stack with RUNNER_DOCKER_NETWORK=${network} (NEXGILE_DEV_RUNNERS=provider RUNNER_DOCKER_NETWORK=${network} bun run cloud:dev)`
+    fail(`the target's egress gateway joined ${left.join(', ') || 'no network'}, not ${network}: ${how}`)
+  }
+  try {
+    if (!ON_OWN_MACHINES) {
+      setThreadsFlag('--enabled', 'true', '--allow-org', STACK_ORG)
+      state.isFlagSet = true
+      saveState(dir, state)
+      await startThreads(target, owner, state, dir)
+    }
+  } catch (error) {
+    fail((error as Error).message)
   }
   writeFileSync(join(dir, 'env'), shellEnv({
     BREAKOUT_STACK_WEB: target.web,
     BREAKOUT_STACK_ORG: org.id,
     BREAKOUT_STACK_WORKSPACE: targetWs.id,
     BREAKOUT_STACK_NEIGHBOUR: neighbour.id,
+    BREAKOUT_STACK_THREADS: state.threads.join(' '),
+    BREAKOUT_STACK_DIR: dir,
     BREAKOUT_STACK_COOKIE_FILE: join(dir, 'cookie'),
     BREAKOUT_STACK_RUNNER_START: runner,
   }))
-  console.log(`stack: ${targetWs.name} (${targetWs.id}) and ${neighbour.name} (${neighbour.id}) run; the model is ${modelId}`)
+  console.log(`stack: ${targetWs.name} (${targetWs.id}) and ${neighbour.name} (${neighbour.id}) run${ON_OWN_MACHINES ? ' on a machine of the organisation' : ', and threads of the first on machines of their own'}; the model is ${modelId}`)
 }
 
 async function cleanup(args: string[]): Promise<void> {
@@ -212,23 +286,31 @@ async function cleanup(args: string[]): Promise<void> {
     return null
   })
   if (owner && state.orgId) {
-    for (const ws of state.workspaces) await deleteWorkspace(target, owner, state.orgId, ws).catch(error => problems.push((error as Error).message))
+    for (const ws of state.workspaces) await deleteWorkspace(target, owner, state.orgId, ws, ws.role === 'target' ? state.threads : []).catch(error => problems.push((error as Error).message))
     if (state.egressBefore) {
       const put = await call(target, owner, 'PUT', `/api/v1/orgs/${state.orgId}/settings/egress`, { allowedHosts: state.egressBefore })
       if (put.status !== 200) problems.push(`restoring the egress allow-list answered ${put.status}`)
+    }
+  }
+  if (state.isFlagSet) {
+    try {
+      setThreadsFlag('--remove-allow-org', STACK_ORG)
+    } catch (error) {
+      problems.push((error as Error).message)
     }
   }
   if (state.modelId) {
     await fetch(`${state.modelFront}/_dev/upstreams/${encodeURIComponent(state.modelId)}`, { method: 'DELETE' }).catch(error => problems.push(`removing the model: ${(error as Error).message}`))
   }
   if (problems.length) fail(`cleanup: ${problems.join('; ')}`)
-  writeFileSync(file, JSON.stringify({ ...state, workspaces: [], egressBefore: null, modelId: null }, null, 2) + '\n')
+  writeFileSync(file, JSON.stringify({ ...state, workspaces: [], threads: [], isFlagSet: false, egressBefore: null, modelId: null }, null, 2) + '\n')
   console.log(`stack: deleted ${state.workspaces.map(w => w.name).join(' and ') || 'no workspace'}`)
 }
 
 if (import.meta.main) {
   const [command, ...args] = process.argv.slice(2)
   if (command === 'prepare') await prepare(args).catch(error => fail((error as Error).message))
+  else if (command === 'threads') await threads(args).catch(error => fail((error as Error).message))
   else if (command === 'cleanup') await cleanup(args).catch(error => fail((error as Error).message))
-  else usage('prepare --dir <folder> --network <name> --model-id <id> --model-url <url> | cleanup --dir <folder>')
+  else usage('prepare --dir <folder> --network <name> --model-id <id> --model-url <url> | threads --dir <folder> | cleanup --dir <folder>')
 }

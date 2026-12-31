@@ -9,10 +9,11 @@
  * So a colleague who says that they are done (`finish`) ends it by moving `expires_at` to that moment.
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
-import { roleAllows, SETUP_HANDOVER_COLLEAGUES, SETUP_HANDOVER_DAYS, SETUP_HANDOVER_KEPT_DAYS, SETUP_HANDOVERS_SHOWN, type OrgRole, type SetupHandoverStepName } from '@nexgile/platform-client'
+import {  SETUP_HANDOVER_COLLEAGUES, SETUP_HANDOVER_DAYS, SETUP_HANDOVER_KEPT_DAYS, SETUP_HANDOVERS_SHOWN,  type SetupHandoverStepName } from '@nexgile/platform-client'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
+import { peopleWho } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import { randomToken, sha256 } from '../identity/tokens.ts'
 import { emailHash, maskEmail } from '../orgs/invitation-token.ts'
@@ -59,9 +60,7 @@ export async function listedHandovers(tx: OrgTx, now: Date): Promise<HandoverRow
 
 /** Who hears about a step: whoever handed it over, while they may still decide about it; else everybody who may. */
 export async function decidersOf(tx: OrgTx, step: SetupHandoverStepName, handedBy: string | null): Promise<string[]> {
-  const rows = await tx.named('setup.handover_deciders')<{ userId: string; role: OrgRole }>`
-    select user_id::text as "userId", role from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin') order by user_id`
-  const may = rows.filter((m) => roleAllows(m.role, STEP_ACTIONS[step])).map((m) => m.userId)
+  const may = await peopleWho(tx, STEP_ACTIONS[step])
   return handedBy !== null && may.includes(handedBy) ? [handedBy] : may
 }
 

@@ -1,6 +1,9 @@
 /** Why a person is asked for a yes, what was read before, and whether it can be undone: on the page of the approval and in a conversation. */
 import { replacedText } from '../../runs/replaced.ts'
 import type { Times } from '../../runs/times.ts'
+import { AGAINST_RULE } from '../../rules/against.ts'
+import type { AgainstRuleProps } from '../../rules/pages/AgainstRule.tsx'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { byQuestion, type Before, type Seen as SeenData } from '../earlier.ts'
@@ -28,7 +31,7 @@ export function WhyAsked({ view }: { view: Approval }) {
   return (
     <Section title={t('inbox.why')}>
       {/* what stands in a file says it better than that something was found */}
-      {!(view.askedBy === 'content-check' && view.inFiles.length > 0) && !(view.askedBy === 'system-check' && view.asksFirst.length > 0) && <p className="break-words">{askerOf(texts, view.askedBy, view.names)}</p>}
+      {!(view.askedBy === 'content-check' && (view.inFiles.length > 0 || view.checks.some(({ judged }) => judged !== null))) && !(view.askedBy === 'system-check' && view.asksFirst.length > 0) && <p className="break-words">{askerOf(texts, view.askedBy, view.names)}</p>}
       {view.asksFirst.map((reason) => (
         <p key={reason} className="mt-1 break-words first:mt-0">{t(`inbox.why.first.${reason}`)}</p>
       ))}
@@ -38,9 +41,7 @@ export function WhyAsked({ view }: { view: Approval }) {
       {view.inFiles.map((file) => (
         <InFile key={file.id} file={file} />
       ))}
-      {view.checks.map((check) => (
-        <CompanyCheck key={check.name} {...check} />
-      ))}
+      {view.checks.map(({ judged, ...check }, at) => (judged === null ? <CompanyCheck key={check.name} {...check} /> : <OpenPage<AgainstRuleProps> key={at} page={AGAINST_RULE} {...judged} name={check.name} reason={check.reason} />))}
       {view.because && (
         <p className="mt-1 text-label break-words">
           {t('inbox.why.when')} <code className="font-mono text-mono-ui">{visible(view.because)}</code>
@@ -59,7 +60,7 @@ function InFile({ file: { name, found, isUnread } }: { file: Approval['inFiles']
 }
 
 /** What a server of the company said, in its words. They come from outside of the Runtime. */
-function CompanyCheck({ name, reason, isAway }: Approval['checks'][number]) {
+function CompanyCheck({ name, reason, isAway }: Omit<Approval['checks'][number], 'judged'>) {
   const { t } = useTexts()
   if (reason === null) return <p className="mt-1 text-label break-words">{t(isAway ? 'inbox.why.company.away' : 'inbox.why.company.silent', { name: visible(name) })}</p>
   return (
@@ -85,8 +86,15 @@ export function AllSeen({ view, times, now }: { view: Approval; times: Times; no
         ))}
       </ul>
       {view.seenLeftOut > 0 && <p className="mt-3 text-label text-secondary">{t('inbox.data.leftOut', { count: view.seenLeftOut })}</p>}
+      <OnBench view={view} />
     </>
   )
+}
+
+/** The page of the workbench shows what was done there better than this one could. */
+function OnBench({ view: { seenOnBench } }: { view: Approval }) {
+  const { t } = useTexts()
+  return seenOnBench > 0 ? <p className="mt-3 text-label text-secondary">{t('inbox.data.onBench', { count: seenOnBench })}</p> : null
 }
 
 function Seen({ seen, before, view, times, now }: { seen: SeenData; before: Before[]; view: Approval; times: Times; now: Now | undefined }) {

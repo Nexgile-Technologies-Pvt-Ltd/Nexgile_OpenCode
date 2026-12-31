@@ -62,8 +62,8 @@ export const placeLabel = (title: string, anchor: string | null): string => (anc
  * What is said at a place: the criterion's or the rule's sentence; for a requirement its title and what is written below it
  * before its first criterion (its story, or, in a text whose list no parser reads as criteria, all of it).
  */
-export function wordsAt(lines: readonly string[], anchor: SourceAnchor, anchors: readonly SourceAnchor[], kind: string): string {
-  if (kind !== 'requirements' || anchor.kind !== 'requirement') return anchor.text
+export function wordsAt(lines: readonly string[], anchor: SourceAnchor, anchors: readonly SourceAnchor[]): string {
+  if (anchor.kind !== 'requirement' || anchor.isLine) return anchor.text
   const next = anchors.find((a) => a.kind === 'criterion' && a.line > anchor.line && a.line <= anchor.endLine)
   const below = lines.slice(anchor.line, next ? next.line - 1 : anchor.endLine).filter((l) => l.trim() !== '' && !/^\s*#/.test(l))
   return [anchor.text, ...below.map((l) => l.trim())].filter((l) => l !== '').join('\n')
@@ -79,7 +79,7 @@ export function rankPlaces(words: string, documents: readonly RequirementDocumen
     const title = wordStems(d.title)
     const anchors = sourceAnchorsOf(d.markdown, d.kind)
     const lines = d.markdown.split(/\r?\n/)
-    const own = anchors.filter((a) => a.kind !== 'heading').map((a) => ({ anchor: a.id as string | null, text: wordsAt(lines, a, anchors, d.kind) })).filter((a) => a.text.trim() !== '')
+    const own = anchors.filter((a) => a.kind !== 'heading').map((a) => ({ anchor: a.id as string | null, text: wordsAt(lines, a, anchors) })).filter((a) => a.text.trim() !== '')
     // a document without a requirement that has a number: as a whole, by its first words
     const list = own.length > 0 ? own : [{ anchor: null, text: d.markdown.replace(/^#.*$/gm, '').trim().slice(0, VERDICT_PROMPT_LIMITS.requirementChars) }]
     return list.filter((p) => p.text !== '').map((p) => ({ d, title, ...p, stems: wordStems(p.text) }))

@@ -1,0 +1,26 @@
+id: map
+title: Draw the way on a map
+object: place
+connection: google-maps
+call: { action: make-map-picture, version: "1", values: { language: en } }
+input:
+  type: object
+  properties:
+    places:
+      type: array
+      title: "Places with a pin: addresses, or latitude and longitude such as 50.9413, 6.9583"
+      items:
+        type: string
+        minLength: 3
+        maxLength: 500
+      maxItems: 26
+    line: { type: string, title: "The line of a way, as finding a way gives it", minLength: 2, maxLength: 12000 }
+output:
+  type: object
+  properties:
+    picture: { type: string, title: Picture, format: file }
+  required: [picture]
+state: approved
+source: { kind: service, ref: google-maps, place: make-map-picture }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

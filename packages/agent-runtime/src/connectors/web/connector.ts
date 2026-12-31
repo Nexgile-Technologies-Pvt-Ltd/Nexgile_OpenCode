@@ -1,6 +1,6 @@
 /**
- * The web as a connection (CNX-10): a search with the service that the area names, one page as a source, and a browser in a sealed box. All
- * three reach only the sites that the area allows and the package too, and nobody signs in anywhere. (docs/agents/web.md)
+ * The web as a connection (CNX-10): a search with the service that the area names, a question that it answers with its sources (APP-4), one page
+ * as a source, and a browser in a sealed box. All of them reach only the sites that the area allows and the package too, and nobody signs in anywhere. (docs/agents/web.md)
  *
  * What stands on a page comes from outside: anybody can have written it. So no page has a version that somebody could approve, and none is given
  * to a decision.
@@ -15,10 +15,11 @@ import { outputSchemaOf } from '../output.ts'
 import { browse, type WebBrowser } from './browser.ts'
 import { filledOf, textOf, webOperationOf } from './operation.ts'
 import { Pages } from './page.ts'
-import { noSite, search } from './search.ts'
+import { askWeb, noSite, search } from './search.ts'
 import { NAME_OF_SEARCH, WebWaySchema } from './settings.ts'
 import { allowedSites } from './sites.ts'
 import { testWeb } from './test.ts'
+import { wishedOf } from './wished.ts'
 
 export interface WebConnectorOptions extends HttpWayOptions {
   reader?: DocumentReader
@@ -55,8 +56,12 @@ export function createWebConnector({ reader = createDocumentReader(), readsEvery
         const allowed = allowedSites(settings, operation.sites ?? null)
         if (allowed.sites?.length === 0) throw noSite()
         const at = now()
-        if ('search' in operation) searched = settings.search === undefined ? null : NAME_OF_SEARCH[settings.search]
-        if ('search' in operation) return search(system, textOf('What is searched', operation.search, call), { ...(operation.limit !== undefined && { limit: operation.limit }), allowed, schema, at })
+        if ('search' in operation || 'ask_web' in operation) {
+          searched = settings.search === undefined ? null : NAME_OF_SEARCH[settings.search]
+          const asked = { ...wishedOf(operation, settings, call, at), allowed, schema, at }
+          if ('ask_web' in operation) return askWeb(system, textOf('The question', operation.ask_web, call), asked)
+          return search(system, textOf('What is searched', operation.search, call), { ...asked, ...(operation.finds && { finds: operation.finds }), ...(operation.limit !== undefined && { limit: operation.limit }) })
+        }
         if ('page' in operation) {
           const about = operation.about === undefined ? undefined : filledOf('What of the page is wanted', operation.about, call)
           return pages.read({

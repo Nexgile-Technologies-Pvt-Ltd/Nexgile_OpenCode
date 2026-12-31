@@ -59,7 +59,7 @@ describe('a step that writes a file', () => {
     const says = 'The workflow "flow": '
     expect(wrong('Letter')).toBe(`${says}The step "letter" says which file it writes: { name: 'Letter', template: claimLetter, with: { order: w.input.order } }.`)
     expect(wrong({ content: 'a' })).toStartWith(`${says}"name" is missing.`)
-    expect(wrong({ name: 'a' })).toBe(`${says}The step "letter" writes a file in one way: { template: claimLetter }, { content: '# Claim' } or { rows: list }. None is there.`)
+    expect(wrong({ name: 'a' })).toBe(`${says}The step "letter" writes a file in one way: { template: claimLetter }, { content: '# Claim' }, { blocks: [{ heading: 'Claim' }] }, { rows: list } or { value: list, shape: list({ part: 'text' }) }. None is there.`)
     expect(wrong({ name: 'a', content: 'a', rows: 'b' })).toEndWith('Here are "content" and "rows".')
     expect(wrong({ name: 'a', content: 'a', format: 'pdf' })).toStartWith(`${says}The step "letter" (write-file) has no field "format".`)
     expect(wrong({ name: 'a', content: 'a', timeout: '1m' })).toStartWith(`${says}The step "letter" (write-file) has no field "timeout".`)

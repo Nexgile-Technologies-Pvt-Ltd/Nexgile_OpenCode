@@ -8,7 +8,7 @@ import { serverNow } from '../../server-clock'
 import { LoadingRows } from '../../shell/LoadingState'
 import { STUDIO_PAGE } from '../layout'
 import { ArrowLeft, Cable } from 'lucide-react'
-import { roleAllows, type StudioRuntime, type StudioRuntimeList } from '@nexgile/platform-client'
+import { memberAllows, type StudioRuntime, type StudioRuntimeList } from '@nexgile/platform-client'
 import { PrimaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
@@ -132,7 +132,7 @@ function Runtimes({ client }: { client: StudioClient }) {
   return (
     <>
       <RuntimesView
-        {...kept} {...common} orgSlug={org.slug} mayManage={roleAllows(org.role, 'studio.runtime.manage')} offersTrial={offersTrial} offersHosted={offersHosted} saysWhatIsSent={saysWhatIsSent} now={kept.at} onRetry={again}
+        {...kept} {...common} orgSlug={org.slug} mayManage={memberAllows(org, 'studio.runtime.manage')} offersTrial={offersTrial} offersHosted={offersHosted} saysWhatIsSent={saysWhatIsSent} now={kept.at} onRetry={again}
         onConnect={() => setOpen('connect')} onAction={(runtime, action) => setOpen({ runtime, action })}
       />
       {open === 'connect' && <ConnectDialog {...common} runtimes={kept.list?.runtimes ?? []} />}

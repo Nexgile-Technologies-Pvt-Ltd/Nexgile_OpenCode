@@ -11,12 +11,13 @@ import {
   type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
   isAppCall, personFieldsOf, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
-import { baseAccount, createStandIn, KNOWLEDGE } from '../connectors/knowledge/index.ts'
+import { baseAccount, createStandIn, groupAccount, KNOWLEDGE } from '../connectors/knowledge/index.ts'
 import { createOwnDocuments, OWN_DOCUMENTS, type OwnIndex } from '../connectors/own-documents/index.ts'
 import { createOwnTables, OWN_TABLES } from '../connectors/own-tables/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
-import { basesIn } from '../knowledge-bases/users.ts'
+import { basesIn, groupsIn } from '../knowledge-bases/users.ts'
 import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
+import { CALL_PACKAGE } from '../schedules/call.ts'
 import { type Asks, asksOf } from './asked.ts'
 import { whyNotToday } from './later-days.ts'
 import { limitNames } from './limit-names.ts'
@@ -121,6 +122,8 @@ export class PreparedRelease {
   readonly ownConnections: readonly string[]
   /** The connections that lead to a knowledge base of the area, with what stands in the place of an account. The base says who may search in it. */
   readonly baseConnections: ReadonlyMap<string, string>
+  /** The connection that a schedule calls by itself. Whoever may make such a schedule has given it, and no page of the access has a line for it. */
+  readonly callConnections: readonly string[]
   private readonly standIns = new Map<string, ToolConnector | null>()
 
   /** `searched`: the index over its documents. Without it, their words are compared. `given`: the tables in the files that people add to a case. */
@@ -129,7 +132,8 @@ export class PreparedRelease {
     this.title = pkg.manifest.title
     this.itself = new Map<ConnectionKind, ToolConnector>([[OWN_DOCUMENTS, createOwnDocuments(pkg, { searched })], [OWN_TABLES, createOwnTables(pkg, { given })]])
     this.ownConnections = Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (this.itself.has(kind) ? [name] : []))
-    this.baseConnections = new Map([...basesIn(pkg)].map(([name, base]) => [name, baseAccount(base)]))
+    this.callConnections = this.name === CALL_PACKAGE ? Object.keys(pkg.connections?.connections ?? {}) : []
+    this.baseConnections = new Map([...[...basesIn(pkg)].map(([name, base]) => [name, baseAccount(base)] as const), ...[...groupsIn(pkg)].map(([name, group]) => [name, groupAccount(group)] as const)])
   }
 
   /** Why this entry cannot be used today. Null: it can, by its own days or by those that the release of new runs gives it. */
@@ -170,6 +174,11 @@ export class PreparedRelease {
       return { tools, mayAct: true, rules: this.rules(rules) }
     })
     return { ...holder, timeZone: workflow.time_zone }
+  }
+
+  /** The actions that go over this connection. */
+  actionsOf(connection: string): string[] {
+    return Object.entries(this.pkg.actions).flatMap(([id, action]) => (action.connection === connection ? [id] : []))
   }
 
   /** Null: the package has no such tool. */
@@ -238,7 +247,7 @@ export class PreparedRelease {
     const connection = own(this.pkg.connections?.connections ?? {}, name)
     const { owner } = this.pkg.manifest
     const made = connection?.kind === KNOWLEDGE && connection.test_documents !== undefined
-      ? createStandIn({ base: connection.base!, documents: connection.test_documents.flatMap((id) => own(this.pkg.documents, id) ?? []), owner: owner.startsWith('role:') ? owner.slice(5) : 'administrator' })
+      ? createStandIn({ base: connection.base ?? connection.bases?.[0] ?? connection.label!, isOneOfMany: connection.base === undefined, documents: connection.test_documents.flatMap((id) => own(this.pkg.documents, id) ?? []), owner: owner.startsWith('role:') ? owner.slice(5) : 'administrator' })
       : null
     this.standIns.set(name, made)
     return made
@@ -318,9 +327,13 @@ function ofPersonIn(tool: Read | Action, look?: Pick<PreparedRead, 'person'>): O
   return { fields, named: [...new Set([...personIn(tool.call), ...ofLook])], needed: [...new Set([...itself, ...ofLook])] }
 }
 
-/** The system can tell a repeat by our key. A function of a worker always gets it, and one attempt is one call of it. Of a ready connection the catalogue knows it. */
+/**
+ * The system can tell a repeat by our key. A function of a worker always gets it, and one attempt is one call of it. Of a ready connection the catalogue knows it.
+ * A commit has a name of its own, so a Git server has it once, and the connector looks for a pull request of it before it opens one. An answer has nothing like that.
+ */
 function takesKey({ call, key_sent_as }: Action, connection: Tool['connection']): boolean {
   if (connection.kind === 'worker') return true
+  if (connection.kind === 'git') return (call as { git?: string }).git !== 'answer_review'
   return connection.kind === 'app' ? factsOfCall(call, connection)?.takesKey === true : key_sent_as !== 'none'
 }
 /** What the catalogue knows of the action behind a call. Nothing for any other kind of connection. */

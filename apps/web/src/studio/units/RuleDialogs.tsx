@@ -6,7 +6,7 @@ import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, X } from 'lucide-react'
 import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
-import { CONTENT_PLACES, CONTENT_SHAPES } from '@nexgile/agent-spec/content'
+import { CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_UNIT_RULE_LIMITS as L, type StudioUnitConnections, type StudioUnitContent } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
@@ -14,8 +14,9 @@ import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { holdsWords } from '../../shell/find-words'
 import { SaidHere } from '../changes/parts'
 import { FIELD, LABEL } from '../release/parts'
+import { useGap } from '../gaps'
 import { Frame, type FrameProps, placeName, type RuleDialogProps } from './Frame'
-import { onlyOf, nextContent, type RuleRow, rulesFor, setOf } from './rules-words'
+import { kindsFor, onlyOf, nextContent, type RuleRow, rulesFor, setOf } from './rules-words'
 import { amountOf, dollars } from './unit-words'
 
 function RuleFrame({ field, ...props }: Omit<FrameProps, 'name' | 'title'> & { field: RuleRow }) {
@@ -238,7 +239,8 @@ function ContentDialog(props: RuleDialogProps) {
     }))
   }
   const twice = useCallback(() => lines.findIndex((line, index) => lines.some((other, before) => before < index && other.kind === line.kind && other.place === line.place)), [lines])
-  const add = nextContent(lines, above.content)
+  const hasMore = useGap('saf', props.orgId)
+  const add = nextContent(lines, above.content, kindsFor(hasMore))
   return (
     <RuleFrame
       {...props} field="content"
@@ -260,7 +262,7 @@ function ContentDialog(props: RuleDialogProps) {
               <li key={at} className="flex min-w-0 flex-col gap-1.5" data-rule-content={`${line.kind} ${line.place} ${line.rule}`}>
                 <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-2 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_auto]">
                   <select value={line.kind} aria-label={t('studio.unit.content.kind', words)} aria-invalid={problem === at || undefined} onChange={(event) => change(at, { kind: event.target.value })} className={`${SMALL} max-md:col-span-2`} data-content-kind="">
-                    {CONTENT_SHAPES.map((kind) => <option key={kind} value={kind}>{t(`studio.unit.contentKind.${kind}`)}</option>)}
+                    {kindsFor(hasMore, line.kind).map((kind) => <option key={kind} value={kind}>{t(`studio.unit.contentKind.${kind}`)}</option>)}
                   </select>
                   <select value={line.place} aria-label={t('studio.unit.content.place', words)} onChange={(event) => change(at, { place: event.target.value })} className={`${SMALL} max-md:col-span-2`} data-content-place="">
                     {CONTENT_PLACES.map((place) => <option key={place} value={place}>{t(`studio.unit.contentPlace.${place}`)}</option>)}

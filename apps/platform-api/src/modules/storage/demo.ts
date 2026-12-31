@@ -5,6 +5,7 @@
  * and the upload itself runs through `Db.withOrg`.
  */
 import type { Db } from '@nexgile/db'
+import { isOwnerRow } from '../../authz/own-roles.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -23,7 +24,7 @@ export async function demoTarget(db: Db, org: string, as: string | undefined): P
       if (!orgId) return { problem: `no organisation ${JSON.stringify(org)}` }
       const people = as
         ? await tx.sql`select m.user_id from memberships m join users u on u.id = m.user_id where m.org_id = ${orgId} and u.primary_email = ${as}`
-        : await tx.sql`select user_id from memberships where org_id = ${orgId} and role = 'owner' order by created_at, user_id limit 1`
+        : await tx.sql`select m.user_id from memberships m where m.org_id = ${orgId} and ${isOwnerRow(tx)} order by m.created_at, m.user_id limit 1`
       const userId = people[0]?.user_id as string | undefined
       if (!userId) return { problem: as ? `${as} is not a member of ${org}` : `${org} has no owner` }
       return { orgId, userId }

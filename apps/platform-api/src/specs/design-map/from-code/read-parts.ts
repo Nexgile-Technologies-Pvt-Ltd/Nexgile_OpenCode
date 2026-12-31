@@ -1,10 +1,10 @@
 /**
  * Reads what the repositories of a project start from their Git hosts, for "Update from the code" (propose.ts) and for a long run, which draws the
- * map before it writes (DGN-1, recovery/map.ts). The parts of a commit are kept in the instance's memory, so that a second look asks the hosts for
+ * map before it writes (DGN-1, recovery/draw-map.ts). The parts of a commit are kept in the instance's memory, so that a second look asks the hosts for
  * their newest commit only.
  *
  * With `deep` (`specs.full_depth`) the repositories are one system: an arrow may lead from one into another, a part is called what people call it,
- * and an arrow says what goes over it, for which some files of the code are read too. Files that do not read as what they are come with it.
+ * an arrow says what goes over it, and code that parts share is a piece (shared.ts), for which some files of the code are read too. Files that do not read as what they are come with it.
  * Logs: `specs.design_map.repository_failed` with ids and codes; never a path, a name or a text.
  */
 import type { CodeCoverageError } from '@nexgile/platform-client'
@@ -19,6 +19,7 @@ import { brokenFiles } from './containers.ts'
 import { asOneSystem, FILE_BYTES, filesToRead, joined, partsOfRepository, type FoundPart } from './find.ts'
 import { asPeopleCallThem } from './names.ts'
 import { withoutIdleStandIns } from './reached.ts'
+import { withSharedFolders } from './shared.ts'
 
 export interface PartsRead {
   parts: FoundPart[]
@@ -131,9 +132,11 @@ export async function readParts(env: PartsEnv, orgId: string, repositories: read
     // one after another: the texts of 200 repositories are not in memory together
     for (const { repo, tree } of read) {
       try {
-        const paths = filesThatSpeak(repo.fullName, pathsOf(tree), parts, left)
+        const all = pathsOf(tree)
+        const paths = filesThatSpeak(repo.fullName, all, parts, left)
         left -= paths.length
-        parts = withWords(repo.fullName, parts, await textsOf(env, orgId, repo, tree, paths, CARRY_BYTES))
+        const texts = await textsOf(env, orgId, repo, tree, paths, CARRY_BYTES)
+        parts = withSharedFolders(repo.fullName, all, withWords(repo.fullName, parts, texts), texts)
       } catch (err) {
         // the arrows are there without their words
         o.failed?.(repo, err)
@@ -146,4 +149,38 @@ export async function readParts(env: PartsEnv, orgId: string, repositories: read
   }
   const broken = read.flatMap((r) => r.found.broken.map((path) => ({ repository: r.repo.fullName, path }))).sort((a, b) => (`${a.repository}//${a.path}` < `${b.repository}//${b.path}` ? -1 : 1))
   return { parts, read: read.length, notRead, broken }
+}
+
+/** `commitOf`: where a repository was looked at; null: it could not be read, or nobody asked for a place in it. */
+export interface PlacesRead {
+  has(place: { repository: string; path: string }): boolean
+  textOf(place: { repository: string; path: string }): string | null
+  commitOf(repository: string): string | null
+}
+
+/**
+ * Whether these files and folders are there on the default branches, and the texts of the files, as far as a repository can be read: the
+ * evidence that an agent names. A text is in memory only while somebody looks it up.
+ */
+export async function readPlaces(env: PartsEnv, orgId: string, repositories: readonly ProjectRepository[], files: ReadonlyArray<{ repository: string; path: string }>, folders: ReadonlyArray<{ repository: string; path: string }>): Promise<PlacesRead> {
+  const keyOf = (p: { repository: string; path: string }) => `${p.repository.toLowerCase()}//${p.path}`
+  const there = new Set<string>()
+  const texts = new Map<string, string>()
+  const commits = new Map<string, string>()
+  for (const repo of repositories) {
+    const isHere = (p: { repository: string }) => p.repository.toLowerCase() === repo.fullName.toLowerCase()
+    if (!files.some(isHere) && !folders.some(isHere)) continue
+    if (unreadable(env, orgId, repo)) continue
+    try {
+      const tree = await defaultBranchTree(env, env.host(orgId, repo), refOf(orgId, repo), repo)
+      const paths = pathsOf(tree)
+      for (const p of folders.filter(isHere)) if (paths.has(p.path) || paths.values().some((path) => path.startsWith(`${p.path}/`))) there.add(keyOf(p))
+      for (const [path, text] of await textsOf(env, orgId, repo, tree, files.filter(isHere).map((p) => p.path).filter((p) => paths.has(p)), FILE_BYTES)) texts.set(keyOf({ repository: repo.fullName, path }), text)
+      // what is not in a list that is not whole may be there
+      if (!tree.truncated) commits.set(repo.fullName.toLowerCase(), tree.commitSha)
+    } catch (err) {
+      env.logger.warn('The evidence for a part of the system could not be looked up', { event: 'specs.design_map.evidence_failed', repository_id: repo.id, error: coverageErrorOf(err, env.now()).error })
+    }
+  }
+  return { has: (p) => there.has(keyOf(p)), textOf: (p) => texts.get(keyOf(p)) ?? null, commitOf: (repository) => commits.get(repository.toLowerCase()) ?? null }
 }

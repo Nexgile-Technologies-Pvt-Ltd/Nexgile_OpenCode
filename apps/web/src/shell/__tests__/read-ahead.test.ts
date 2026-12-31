@@ -3,7 +3,7 @@
  * for a document its spec and the document, in this order, once each, taken once, forgotten after a failure and after 30 seconds.
  */
 import { describe, expect, test } from 'bun:test'
-import { KEPT_MS, projectAddress, ReadAhead } from '../read-ahead'
+import { COUNTS_KEPT_MS, KEPT_MS, projectAddress, ReadAhead } from '../read-ahead'
 import type { SessionSnapshot } from '../session'
 
 const SHOP = { orgId: 'org-shop', slug: 'shop', name: 'Shop', role: 'editor' as const }
@@ -13,7 +13,8 @@ const session = (over: Record<string, unknown> = {}): SessionSnapshot => ({
 }) as unknown as SessionSnapshot
 const PROJECT = { id: 'p1', key: 'SHOP' }
 const SPEC = { id: 's1', documents: [{ kind: 'requirements', id: 'd1' }, { kind: 'design', id: 'd2' }] }
-const ANSWERS: Record<string, unknown> = { 'specs.projects.getByKey': PROJECT, 'specs.specs.getBySlug': SPEC, 'specs.document.get': { id: 'd1' } }
+const PHASES = { items: [] }
+const ANSWERS: Record<string, unknown> = { 'specs.phases.list': PHASES, 'specs.workItems.groups': { groups: [] }, 'specs.projects.getByKey': PROJECT, 'specs.specs.getBySlug': SPEC, 'specs.document.get': { id: 'd1' } }
 
 function harness(answers: Record<string, unknown> = ANSWERS) {
   const calls: Array<[string, unknown]> = []
@@ -93,8 +94,96 @@ describe('reading ahead', () => {
 
   test('at any other page of the project only the project is asked for', async () => {
     const { ahead, calls } = harness()
-    await ahead.start('/o/shop/specs/SHOP/items', session())
+    await ahead.start('/o/shop/specs/SHOP/phases', session())
     expect(calls.map(([id]) => id)).toEqual(['specs.projects.getByKey'])
+  })
+
+  test('a page opened from another page asks for its project alone, and once when React begins it anew', async () => {
+    const { ahead, calls, clock, tickets } = harness()
+    await ahead.open(path, session())
+    clock.now += KEPT_MS
+    await ahead.open(path, session())
+    expect(calls).toEqual([['specs.projects.getByKey', { orgId: 'org-shop', key: 'SHOP' }]])
+    expect(tickets).toEqual([])
+    expect(await ahead.take('project', 'org-shop:SHOP')).toBe(PROJECT as never)
+  })
+
+  test('the next page asks again: after the first took its answer, when nobody took it, and at another address', async () => {
+    const { ahead, calls, clock } = harness()
+    await ahead.open(path, session())
+    await ahead.take('project', 'org-shop:SHOP')
+    await ahead.open(path, session())
+    expect(calls).toHaveLength(2)
+    await ahead.open('/o/shop/specs/SHOP', session())
+    expect(calls).toHaveLength(3)
+    clock.now += KEPT_MS + 1
+    await ahead.open('/o/shop/specs/SHOP', session())
+    expect(calls).toHaveLength(4)
+  })
+
+  test('a page that is drawn while the address was read ahead does not ask a second time', async () => {
+    const { ahead, calls } = harness()
+    await ahead.start('/o/shop/specs/SHOP', session())
+    await ahead.open('/o/shop/specs/SHOP', session())
+    expect(calls).toHaveLength(1)
+  })
+
+  test('a failure of a page opened from another page is forgotten too: the page asks itself and says what is wrong', async () => {
+    const { ahead, calls } = harness({ ...ANSWERS, 'specs.projects.getByKey': new Error('404') })
+    await ahead.open('/o/shop/specs/SHOP/items', session())
+    expect(ahead.take('project', 'org-shop:SHOP')).toBeNull()
+    expect(calls).toHaveLength(1)
+  })
+
+  test('the list of work items: the phases and what each counts follow the project, on a first load and from another page', async () => {
+    for (const way of ['start', 'open'] as const) {
+      for (const address of ['/o/shop/specs/SHOP/items', '/o/shop/specs/SHOP/items/']) {
+        const { ahead, calls, clock } = harness()
+        await ahead[way](address, session())
+        await settled()
+        expect(calls, way).toEqual([
+          ['specs.projects.getByKey', { orgId: 'org-shop', key: 'SHOP' }],
+          ['specs.phases.list', { orgId: 'org-shop', projectId: 'p1' }],
+          ['specs.workItems.groups', { orgId: 'org-shop', projectId: 'p1' }],
+        ])
+        expect(await ahead.take('phases', 'p1')).toBe(PHASES as never)
+        // counts are soon old: somebody may have finished an item before the page was there to hear of it
+        clock.now += COUNTS_KEPT_MS + 1
+        expect(ahead.take('phaseGroups', 'p1')).toBeNull()
+        expect(await ahead.take('project', 'org-shop:SHOP')).toBe(PROJECT as never)
+      }
+    }
+  })
+
+  test('a list with a filter or a view, the board and one item read something else: the project alone', async () => {
+    const { ahead, calls } = harness()
+    await ahead.open('/o/shop/specs/SHOP/items', session(), '?status=ready')
+    await ahead.start('/o/shop/specs/SHOP/items', session(), '?look=table')
+    await ahead.open('/o/shop/specs/SHOP/items/board', session())
+    await ahead.open('/o/shop/specs/SHOP/items/SHOP-1', session())
+    expect(calls.map(([id]) => id)).toEqual(Array(4).fill('specs.projects.getByKey'))
+  })
+
+  test('what the page of the list asked for by itself before that is not asked for a second time', async () => {
+    let answer: (project: unknown) => void = () => undefined
+    const { ahead, calls } = harness({ ...ANSWERS, 'specs.projects.getByKey': new Promise((resolve) => { answer = resolve }) })
+    const opened = ahead.open('/o/shop/specs/SHOP/items', session())
+    expect(ahead.take('phases', 'p1')).toBeNull()
+    answer(PROJECT)
+    await opened
+    expect(calls.map(([id]) => id)).toEqual(['specs.projects.getByKey', 'specs.workItems.groups'])
+    // the next time it is asked for again
+    await ahead.take('project', 'org-shop:SHOP')
+    await ahead.open('/o/shop/specs/SHOP/items', session())
+    expect(calls.map(([id]) => id).slice(2)).toEqual(['specs.projects.getByKey', 'specs.phases.list', 'specs.workItems.groups'])
+  })
+
+  test('a failure of the phases or the counts is forgotten, and the rest is there', async () => {
+    const { ahead } = harness({ ...ANSWERS, 'specs.workItems.groups': new Error('500') })
+    await ahead.open('/o/shop/specs/SHOP/items', session())
+    await settled()
+    expect(ahead.take('phaseGroups', 'p1')).toBeNull()
+    expect(await ahead.take('phases', 'p1')).toBe(PHASES as never)
   })
 
   test('a failure is forgotten, also for somebody who waits for it, and nothing after it is asked for', async () => {
@@ -127,6 +216,11 @@ describe('reading ahead', () => {
     await ahead.start(path, { state: 'signed-out' })
     await ahead.start(path, { ...session(), state: 'legal' })
     await ahead.start('/o/shop/specs/search', session())
+    ahead.open(path, session({ memberships: [] }))
+    ahead.open(path, session({ currentOrgId: 'org-other' }))
+    ahead.open(path, session({ memberships: [{ ...SHOP, suspended: true }] }))
+    ahead.open(path, { state: 'signed-out' })
+    ahead.open('/o/shop/specs/search', session())
     expect(calls).toEqual([])
   })
 })

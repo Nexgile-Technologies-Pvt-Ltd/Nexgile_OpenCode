@@ -1,0 +1,23 @@
+id: our-answers-on-x
+title: Read what we wrote on X
+description: The newest first, so an answer of a moment ago is always among them. With it the program sees that an answer is there.
+object: mention
+connection: x
+call: { action: read-posts-of, version: "1", limit: 100, values: { withAnswers: true } }
+input:
+  type: object
+  properties: {}
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      post: { type: string, title: Its number }
+      answerTo: { type: string, title: Number of what it answers }
+      link: { type: string, title: Its address, format: uri }
+    required: [post, link]
+  maxItems: 100
+state: approved
+source: { kind: service, ref: x, place: read-posts-of }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

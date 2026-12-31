@@ -1,0 +1,7 @@
+{
+  "name": "tickets",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node src/server.ts" },
+  "dependencies": { "cookie-parser": "1.4.7", "express": "5.1.0", "pg": "8.16.3" }
+}

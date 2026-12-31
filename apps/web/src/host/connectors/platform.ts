@@ -6,6 +6,7 @@
  *    workspaces" row, PLT-07) is not found: the page shows the not-found page and opens no WebSocket.
  * 2. Stopped: `workspaces.start`, once per call (owners, editors and viewers may wake a workspace, D11; a refusal
  *    is reported and the connector keeps waiting, since the gateway also wakes a stopped runner on connect).
+ *    While all workspaces are busy it waits in line for its start (TIM-4), and the start-up view shows its place.
  * 3. Every `pollMs` until `running`, telling the page each state (`starting`, or `failed` with its reason).
  * 4. Running: the gateway's URL for this page's origin, with no token. The gateway authenticates the cookie session
  *    on the upgrade (PLT-08), so the browser never holds a runner token. The connection also names the organisation
@@ -14,6 +15,7 @@
  * The page aborts it (`signal`) when it goes away.
  */
 import { PlatformApiError, workspaceRpcUrl, type Workspace, type WorkspaceState } from '@nexgile/platform-client'
+import { isInLine } from '../../cloud/agents/state-labels'
 import type { AgentsClient } from '../../cloud/agents/workspaces-store'
 import type { RunnerConnection } from '../create-web-host'
 import { workspaceAccessOf } from '../shared-app-host'
@@ -143,7 +145,16 @@ export async function connectToCloudWorkspace(args: ConnectArgs): Promise<CloudR
       args.onWorkspace?.(ws)
       if (ws.state === 'running') {
         tell({ kind: 'ready' })
-        return { url: workspaceRpcUrl(args.origin ?? window.location.origin, orgId, workspaceId), label: ws.name, kind: 'cloud-runner', workspace: ws, platform: { orgId, workspaceId }, role: workspaceAccessOf(ws.myAccess) }
+        return { url: workspaceRpcUrl(args.origin ?? window.location.origin, orgId, workspaceId), label: ws.name, kind: 'cloud-runner', workspace: ws, platform: { orgId, workspaceId }, role: workspaceAccessOf(ws.myAccess), ...(ws.myRights && { rights: ws.myRights }) }
+      }
+      if (isInLine(ws)) {
+        // It is started already, and waits for a free workspace (TIM-4). Whoever takes it out of the line does not want it started again
+        started = true
+        canRetry = false
+        refused = null
+        tell({ kind: 'starting', state: 'stopped' })
+        await sleep(pollMs, signal)
+        continue
       }
       // A successful Start first changes desiredState. The worker may still
       // report the previous failure until it picks up that request.

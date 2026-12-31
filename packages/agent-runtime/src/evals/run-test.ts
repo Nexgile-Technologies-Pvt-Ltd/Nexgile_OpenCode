@@ -1,13 +1,16 @@
 /** One case from its start to its result. */
+import type { JudgedRun } from '@nexgile/agent-spec/judges'
+import { overVariants } from '@nexgile/agent-spec/make-tests'
 import { type AgentPackage, byPlace, durationMs, type EventInTest, modelLabelsOf, type PackageTest, readPart, testedBy, type TestFile, TestFileSchema, withFilesAs } from '@nexgile/agent-spec/schema'
 import type { AgentStepFailure } from '../agent-step/index.ts'
 import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
 import { isAway, storeError } from '../store/errors.ts'
 import { changesBetween, type Change } from './changes.ts'
+import { couldNotBe, ofAllVariants } from './each-variant.ts'
 import { CannotTest, changedBy, CheckedTest, checkEnd, checkSystems, notesOn } from './check.ts'
 import { askedKept, checkKept } from './kept.ts'
-import { judgeRun } from './judges.ts'
+import { judgedRun, judgeRun } from './judges.ts'
 import { sayingWhatIsMissing } from './no-answer.ts'
 import { recordedConnections } from './recorded.ts'
 import { outputOfTalk, talk } from './talks.ts'
@@ -26,6 +29,8 @@ export interface CaseAtEnd {
   /** The step of every question to a person, also of those that nobody answered. */
   asked: readonly string[]
   evidence(): Promise<Evidence>
+  /** What a judge could look at here, whatever it asks for. Null: no agent has worked. */
+  judged(): Promise<JudgedRun | null>
 }
 
 const LONGEST_MS = 5 * 60_000
@@ -34,7 +39,20 @@ const LOOK_MS = [2, 5, 10, 20, 50] as const
 
 type Answer = NonNullable<PackageTest['answers']>[number]
 
-export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageTest, { judge, longestMs = LONGEST_MS, signal, atEnd }: RunTestOptions = {}): Promise<TestResult> {
+/** A test of a decision table over several of its variants is a case for each of them, one after the other. */
+export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest, options: RunTestOptions = {}): Promise<TestResult> {
+  const rule = test.rule === undefined ? undefined : pkg.rules[test.rule]
+  const each = rule ? overVariants(rule, test) : null
+  if (!each) return await runCase(bench, pkg, test, options)
+  const all: Array<{ in: (typeof each)[number]; result: TestResult }> = []
+  for (const one of each) {
+    options.signal?.throwIfAborted()
+    all.push({ in: one, result: typeof one.test === 'string' ? couldNotBe({ test: test.id, title: test.title, must: test.must ?? true }, one.test) : await runCase(bench, pkg, one.test, options) })
+  }
+  return ofAllVariants(all)
+}
+
+async function runCase(bench: Bench, pkg: AgentPackage, written: PackageTest, { judge, longestMs = LONGEST_MS, signal, atEnd }: RunTestOptions = {}): Promise<TestResult> {
   const began = performance.now()
   const { test, files } = withNumbers(pkg, written)
   const result: TestResult = { test: test.id, title: test.title, must: test.must ?? true, result: 'could_not_run', failures: [], problem: null, step: null, notes: notesOn(test), changed: [], runId: null, areaId: null, costUsd: '0', ms: 0 }
@@ -93,7 +111,8 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
       result.notes.push(...judged.notes)
       result.costUsd = sum([result.costUsd, judged.costUsd])
     }
-    if (atEnd) await atEnd({ facts, asked: people.asked, evidence: () => room!.evidence(result.runId!) })
+    const evidence = () => room!.evidence(result.runId!)
+    if (atEnd) await atEnd({ facts, asked: people.asked, evidence, judged: async () => judgedRun(pkg, test, files, room!, result.runId!, facts, await evidence()) })
     result.result = result.failures.length > 0 ? 'failed' : result.problem ? 'could_not_run' : 'passed'
     result.step = result.failures.length === 0 ? null : (facts.failedSteps[0]?.step ?? result.failures.find(({ step }) => step !== null)?.step ?? null)
   } catch (error) {
@@ -261,13 +280,17 @@ async function playWith(answers: Planned[], coming: Coming[], room: Room, runId:
     for (const { id, step } of look.asks) asked.set(id, stepIdOf(step))
     let next = look.next
     let isAnswered = false
+    /** The steps at which one request still takes answers: the next one of the same step gets its own after that. */
+    const taking = new Set<string>()
     for (const ask of look.asks.toSorted((a, b) => compare(a.place, b.place))) {
       const before = answered.get(ask.id) ?? 0
-      if (before >= ask.peopleNeeded) continue
+      const step = stepIdOf(ask.step)
+      if ((before >= ask.peopleNeeded && !ask.isOfSeveral) || taking.has(step)) continue
+      if (ask.isOfSeveral) taking.add(step)
       const own = given.get(ask.id) ?? []
       given.set(ask.id, own)
       // whoever has to agree after a yes comes next in the case, before the next request
-      while (own.length < ask.peopleNeeded && (own.length <= before || own.at(-1)?.answer.answer === 'yes')) own.push(keepFor(ask))
+      while (own.length < (ask.isOfSeveral ? before + 1 : ask.peopleNeeded) && (own.length <= before || own.at(-1)?.answer.answer === 'yes')) own.push(keepFor(ask))
       const planned = answerNow(ask)
       if (!planned) {
         if (test.expect.state === 'waiting') continue
@@ -315,11 +338,12 @@ async function playWith(answers: Planned[], coming: Coming[], room: Room, runId:
 /** The id of the step at the beginning of its key: `book/2` is the step `book`. */
 const stepIdOf = (key: string): string => key.split('/')[0]!
 
-/** That nobody answers can be said of an approval and of a question, and that somebody does not want to also of what a system asks. */
-const fits = ({ answer }: Answer, { kind, isOfSystem = false }: OpenAsk): boolean => answer === 'none' || (isOfSystem && answer === 'no') || (answer === undefined) === (kind === 'question')
+/** That nobody answers can be said of an approval and of a question, and that somebody does not want to also of what a system asks, or several people outside. */
+const fits = ({ answer, by }: Answer, { kind, isOfSystem = false, isOfSeveral = false }: OpenAsk): boolean => answer === 'none' || ((isOfSystem || (isOfSeveral && by === 'outside')) && answer === 'no') || (answer === undefined) === (kind === 'question')
 
-/** Whether the one who was asked says nothing, inside the company or outside, and the next answer is that of the stand-in, who is asked at the deadline (and may say nothing either). */
-const leavesItTo = (next: Answer, { answer, by }: Answer, { role, standInRole }: OpenAsk): boolean => answer === 'none' && (by === role || by === 'outside') && next.by !== role && next.by === standInRole
+/** Whether the one who was asked says nothing, inside the company or outside, and the next answer is that of the stand-in, who is asked at the deadline (and may say nothing either). Where several outside have to say yes, the rest of them says nothing, and somebody of the company answers. */
+const leavesItTo = (next: Answer, { answer, by }: Answer, { role, standInRole, isOfSeveral = false }: OpenAsk): boolean =>
+  answer === 'none' && ((isOfSeveral && by === 'outside' && next.by !== 'outside') || ((by === role || by === 'outside') && next.by !== role && next.by === standInRole))
 
 /** When this person answers; null as long as they are not asked. */
 function whenAnswered({ role, standInRole, askedAt, standInAskedAt }: OpenAsk, { by, after }: Answer): Date | null {

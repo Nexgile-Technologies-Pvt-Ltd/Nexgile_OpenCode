@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { type MeaningFinder, processMeaningFinder } from '../../content-checks/index.ts'
 import type { Json } from '../../contracts/index.ts'
+import { parseContentPolicy } from '../../content-checks/index.ts'
 import { NotLookedAt, strictFinder } from '../finder.ts'
 import { madeUp, partsOf } from '../marks.ts'
 import { CaseReplacer, type Known, type ReplacerOptions } from '../replace.ts'
@@ -207,6 +208,18 @@ describe('by hand', () => {
   })
 })
 
+test('times and ages stay, because a test has to say the same as the case, and links and numbers of devices go where the area asks for them (GRD-7)', async () => {
+  const text: string = 'On 3 May 2026 at 10:30 the visitor, 42 years old, read https://shop.example/u/zorvath?tab=1 on the phone with the IMEI 490154203237518.'
+  const asked = parseContentPolicy({ places: { to_model: { link: 'hide', device_number: 'note', time: 'hide', age: 'hide', date: 'hide' } } })
+  const of = (policy: Parameters<typeof strictFinder>[0]) => replaced(text, { find: strictFinder(policy, meanings) })
+  expect(await of({ own: [], readable: [] })).toBe(text.replace('3 May 2026', '4 May 2025'))
+  const all = await of(asked)
+  expect(all).toStartWith('On 4 May 2025 at 10:30 the visitor, 42 years old, read https://example.test/')
+  expect(all).not.toMatch(/zorvath|490154203237518/)
+  // where only the person in a link is hidden, the rest of it stays
+  expect(await of({ ...asked, hiddenAs: { date: 'whole', link: 'person' } })).toMatch(/read https:\/\/shop\.example\/u\/(?!zorvath)[^/?]+\?tab=1 on/)
+})
+
 test('the marks say where something was replaced and what it was', async () => {
   const one = replacer()
   const text = (await one.replace('Ich bin Petra Haferkamp. Danke.')) as string
@@ -251,6 +264,31 @@ describe('numbers', () => {
     expect(out.invoiceId).toMatch(/^INV-[0-9a-z]{8}$/)
     expect(out.orderId).toMatch(/^ORD\/[0-9a-z]{10}$/)
     expect(JSON.stringify(out)).not.toMatch(/fdf|klein/i)
+  })
+  test('one that only the letter names goes when it looks like those of the fields, or like one with the word in front', async () => {
+    const value = { customer_id: 'cus-1003', invoices: [{ id: 'inv-1007' }, { id: 'INV/2026/0044' }, { id: 'RE-68fdf922' }], letter: 'The lamp of inv-1012 is broken, and INV/2026/0051 and re-91ab44c0 too (see Inv-1012.pdf). It goes with cus-2047, and with my order KD-4711. KD-5822 came. INV 1012, inv1012!' }
+    const out = await replaced(value)
+    expect(out.letter).not.toMatch(/1012|0051|91ab44c0|2047|4711|5822/i)
+    expect(out.letter).toMatch(/^The lamp of inv-\d{4} is broken, and INV\/\d{4}\/\d{4} and re-[0-9a-z]{8} too \(see Inv-\d{4}\.pdf\)\. It goes with cus-\d{4}, and with my order KD-\d{4}\. KD-\d{4} came\. INV \d{4}, inv\d{4}!$/)
+    // the same number twice is the same one, and none of them is one of a field
+    const [first, second] = [...out.letter.matchAll(/inv-(\d{4})/gi)].map(([, number]) => number)
+    expect(first).toBe(second!)
+    expect(out.letter).toEndWith(`INV ${first}, inv${first}!`)
+    expect(out.invoices[0]!.id).not.toContain(first!)
+    // also after the state was stored: somebody types what they still know
+    const one = replacer()
+    await one.replace({ customer_id: 'cus-1003' })
+    const later = replacer(JSON.parse(JSON.stringify(one.state)))
+    expect(madeUp(await later.typed('Ask cus-1077.'), later.pieces)).toMatch(/^Ask cus-(?!1077)\d{4}\.$/)
+  })
+  test('and one that looks in another way stays: an amount, a day, a type, a number of the package, a part of a word', async () => {
+    const letter = 'A lamp LX-1012 for EUR 1012, inv-10, inv 10, linv-1012, inv-1012a, inv 101234 and inv-9001'
+    expect((await replaced({ invoice_id: 'inv-1007', letter }, { inPackage: new Set(['inv-9001']) })).letter).toBe(letter)
+  })
+  test('an amount that somebody writes behind the word order says nothing about other amounts', async () => {
+    const out = await replaced({ text: 'My order EUR 5000 came. I paid EUR 4800 and EUR4900, not EUR-5000. It has 2000 screws, box LX 2100 and LX 2200.', order_id: 'EUR-1003' })
+    expect(out.text).toContain('I paid EUR 4800 and EUR4900')
+    expect(out.text).toEndWith('It has 2000 screws, box LX 2100 and LX 2200.')
   })
   test('a customer with a short number is found where the word says so, and `47 pieces` stay', async () => {
     const out = await replaced({ customerNo: '47', text: 'Customer 47 wants 47 pieces. Kunden-Nr. 47!' })

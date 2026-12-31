@@ -4,13 +4,16 @@
 import { describe, expect, test } from 'bun:test'
 import {
   ASSET_CACHE_CONTROL,
+  devHeadersForPath,
+  DICTATION_ENGINE_HEADERS,
+  DICTATION_ENGINE_PAGE,
   headerPatternMatches,
   headersForPath,
   HSTS,
   sentryOriginOf,
-  WEB_PERMISSIONS_POLICY,
   webContentSecurityPolicy,
   webHeadersTable,
+  webPermissionsPolicy,
   webSecurityHeaders,
   type WebSecurityOptions,
 } from '../security-headers'
@@ -41,7 +44,8 @@ describe('webContentSecurityPolicy (production)', () => {
     expect(csp.get('connect-src')).toEqual(["'self'", 'https://frames.example.com/kit/'])
     expect(csp.get('media-src')).toEqual(["'self'", 'data:', 'blob:'])
     expect(csp.get('worker-src')).toEqual(["'self'", 'blob:'])
-    expect(csp.get('frame-src')).toEqual(['https://frames.example.com'])
+    // 'self' is the page of the speech model; every other page of ours refuses to be framed (EVR-3)
+    expect(csp.get('frame-src')).toEqual(['https://frames.example.com', "'self'"])
     expect(csp.get('object-src')).toEqual(["'none'"])
     expect(csp.get('base-uri')).toEqual(["'none'"])
     expect(csp.get('form-action')).toEqual(["'self'"])
@@ -83,7 +87,7 @@ describe('webContentSecurityPolicy (production)', () => {
       expect(() => webContentSecurityPolicy({ ...base, framesOrigin })).toThrow('framesOrigin')
     }
     expect(() => webContentSecurityPolicy({ ...base, sentryOrigin: 'https://o1.ingest.sentry.io/api/2' })).toThrow('sentryOrigin')
-    expect(webContentSecurityPolicy({ ...base, framesOrigin: 'https://frames.example.com/' })).toContain('frame-src https://frames.example.com;')
+    expect(webContentSecurityPolicy({ ...base, framesOrigin: 'https://frames.example.com/' })).toContain("frame-src https://frames.example.com 'self';")
   })
 })
 
@@ -120,7 +124,7 @@ describe('webSecurityHeaders', () => {
       'Content-Security-Policy': webContentSecurityPolicy(base),
       'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
       'X-Frame-Options': 'DENY',
-      'Permissions-Policy': WEB_PERMISSIONS_POLICY,
+      'Permissions-Policy': webPermissionsPolicy(),
       'Cache-Control': 'no-cache',
     })
     expect(HSTS).toBe('max-age=31536000; includeSubDomains')
@@ -134,9 +138,23 @@ describe('webSecurityHeaders', () => {
   })
 
   test('Permissions-Policy: the powerful features off, the ones the app uses for itself', () => {
-    const features = new Map(WEB_PERMISSIONS_POLICY.split(', ').map(entry => entry.split('=') as [string, string]))
+    const features = new Map(webPermissionsPolicy().split(', ').map(entry => entry.split('=') as [string, string]))
     for (const off of ['camera', 'geolocation', 'payment', 'usb', 'serial', 'hid', 'bluetooth', 'midi', 'display-capture']) expect(features.get(off)).toBe('()')
     for (const self of ['microphone', 'clipboard-read', 'clipboard-write', 'fullscreen']) expect(features.get(self)).toBe('(self)')
+  })
+
+  test('the editor of a workspace may be framed, copy, paste and fill the screen, below the address of the previews only (SHW-6)', () => {
+    const headers = webSecurityHeaders({ ...base, previewsAddress: 'https://previews.example.net' })
+    expect(directives(headers['Content-Security-Policy']!).get('frame-src')).toEqual(['https://frames.example.com', "'self'", 'https://*.previews.example.net'])
+    const features = new Map(headers['Permissions-Policy']!.split(', ').map(entry => entry.split('=') as [string, string]))
+    for (const both of ['clipboard-read', 'clipboard-write', 'fullscreen']) expect(features.get(both)).toBe('(self "https://*.previews.example.net")')
+    for (const [feature, value] of features) if (!/^(clipboard|fullscreen)/.test(feature)) expect(value, feature).not.toContain('previews')
+    // everything else stays as it is without previews
+    expect(headers['Content-Security-Policy']!.replace(' https://*.previews.example.net', '')).toBe(webContentSecurityPolicy(base))
+    expect(directives(webContentSecurityPolicy({ ...base, previewsAddress: 'http://previews.localhost:4100' })).get('frame-src')).toContain('http://*.previews.localhost:4100')
+    for (const previewsAddress of ['previews.example.net', 'https://previews.example.net/x', "https://a.example; script-src 'unsafe-inline'"]) {
+      expect(() => webSecurityHeaders({ ...base, previewsAddress })).toThrow('previewsAddress')
+    }
   })
 })
 
@@ -144,7 +162,7 @@ describe('_headers.json and how a path reads it', () => {
   const table = webHeadersTable(base)
 
   test('/* has the document headers, /assets/* replaces Cache-Control', () => {
-    expect(Object.keys(table)).toEqual(['/*', '/assets/*', '/button/*'])
+    expect(Object.keys(table)).toEqual(['/*', '/assets/*', '/button/*', '/dictation-engine.html', '/assets/speech-model.worker-*', '/assets/ort-wasm-simd-threaded.asyncify-*'])
     // all that the CDNs of Azure and Google Cloud can match, which refuse to be set up with anything else
     for (const pattern of Object.keys(table)) expect(pattern.replace(/\*$/, ''), pattern).not.toContain('*')
     expect(table['/assets/*']).toEqual({ 'Cache-Control': ASSET_CACHE_CONTROL })
@@ -172,6 +190,26 @@ describe('_headers.json and how a path reads it', () => {
       expect(headersForPath(table, path)['Access-Control-Allow-Origin'], path).toBeUndefined()
       expect(headersForPath(table, path)['Cross-Origin-Resource-Policy'], path).toBe('same-origin')
     }
+  })
+
+  test('the page of the speech model and its scripts are isolated from other sites; only this page can be framed, only by us, and it reaches nobody else (EVR-3)', () => {
+    const page = headersForPath(table, DICTATION_ENGINE_PAGE)
+    expect(page).toMatchObject({ 'Document-Isolation-Policy': 'isolate-and-require-corp', 'X-Frame-Options': 'SAMEORIGIN', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' })
+    const csp = directives(page['Content-Security-Policy']!)
+    expect(csp.get('default-src')).toEqual(["'none'"])
+    expect(csp.get('connect-src')).toEqual(["'self'"])
+    expect(csp.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'"])
+    expect(csp.get('frame-ancestors')).toEqual(["'self'"])
+    for (const script of ['/assets/speech-model.worker-Ab1.js', '/assets/ort-wasm-simd-threaded.asyncify-Ab1.mjs']) {
+      expect(headersForPath(table, script), script).toMatchObject({ 'Document-Isolation-Policy': 'isolate-and-require-corp', 'Cache-Control': ASSET_CACHE_CONTROL })
+    }
+    for (const path of ['/', '/index.html', '/sign-in', '/assets/index-abc123.js', '/dictation-engine.html/x']) {
+      expect(headersForPath(table, path)['Document-Isolation-Policy'], path).toBeUndefined()
+      expect(headersForPath(table, path)['X-Frame-Options'], path).toBe('DENY')
+    }
+    expect(devHeadersForPath(DICTATION_ENGINE_PAGE)).toEqual({ ...DICTATION_ENGINE_HEADERS })
+    expect(devHeadersForPath('/@fs/app/speech-model.worker.ts')).toEqual({ 'Document-Isolation-Policy': 'isolate-and-require-corp' })
+    expect(devHeadersForPath('/src/main.tsx')).toEqual({})
   })
 
   test('patterns: * matches any run of characters, the rest is literal, the whole path must match', () => {

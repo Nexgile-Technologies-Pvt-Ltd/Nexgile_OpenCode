@@ -14,7 +14,7 @@ import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { WORD_CHARS } from '../facts.ts'
 import type { FoundPart } from './find.ts'
 import { LEFT_OUT, nameOf } from './manifests.ts'
-import { asCodeSays } from './reached.ts'
+import { asCodeSays, asSettingsAreNamed } from './reached.ts'
 
 /** Files of code that are read for it: of one part (at least `few`, however many parts there are), of no part alone, and of a whole system; characters of one. */
 export const CARRY_FILES = { part: 40, few: 4, shared: 60, all: 400 } as const
@@ -22,11 +22,11 @@ export const CARRY_BYTES = 128 * 1024
 /** Things that one arrow names. */
 const THINGS = 3
 
-const SOURCE = /\.(?:[cm]?[jt]sx?|py|rb|php|go|rs|java|kt|kts|scala|cs|vb|dart|swift|ex|exs|sql|prisma)$|(?:^|\/)(?:application|bootstrap)[\w-]{0,40}\.(?:ya?ml|properties)$/i
+export const SOURCE = /\.(?:[cm]?[jt]sx?|py|rb|php|go|rs|java|kt|kts|scala|cs|vb|dart|swift|ex|exs|sql|prisma)$|(?:^|\/)(?:application|bootstrap)[\w-]{0,40}\.(?:ya?ml|properties)$/i
 /** Files where a part speaks to others, by what they are called. */
 const SPEAKS = /client|gateway|api|http|request|fetch|service|remote|proxy|bff|event|messag|queue|topic|publish|subscri|consum|produc|bus|broker|repo(?:sitor)|store|db|database|sql|quer|schema|model|entit|table|cache|redis|config|setting|env/i
 
-const lies = (path: string, folder: string) => folder === '' || path === folder || path.startsWith(`${folder}/`)
+export const lies = (path: string, folder: string) => folder === '' || path === folder || path.startsWith(`${folder}/`)
 
 /** The files of a repository that say what goes over the arrows of these parts, `most` at the most: of each part some, those that speak to others by their name first. */
 export function filesThatSpeak(repository: string, paths: Iterable<string>, parts: readonly FoundPart[], most: number = CARRY_FILES.all): string[] {
@@ -40,8 +40,10 @@ export function filesThatSpeak(repository: string, paths: Iterable<string>, part
   const settings = parts.flatMap((p) => [...new Set((p.reaches ?? []).map((r) => r.setting))])
   if (new Set(settings).size < settings.length) for (const p of all.filter((path) => !own.some((f) => lies(path, f))).slice(0, Math.min(CARRY_FILES.shared, Math.floor(most / 2)))) out.add(p)
   const speaking = parts.filter((p) => p.uses.length > 0)
-  const ofEach = Math.min(CARRY_FILES.part, Math.max(CARRY_FILES.few, Math.floor(CARRY_FILES.all / Math.max(1, speaking.length))))
-  for (const part of speaking) {
+  // one that no start file shows an arrow of may name in its code whom it asks (reached.ts)
+  const silent = parts.filter((p) => p.uses.length === 0 && (p.kind === 'application' || p.kind === 'service' || p.kind === 'job'))
+  const ofEach = Math.min(CARRY_FILES.part, Math.max(CARRY_FILES.few, Math.floor(CARRY_FILES.all / Math.max(1, speaking.length + silent.length))))
+  for (const part of [...speaking, ...silent]) {
     let left = ofEach
     const folders = part.code.filter((c) => c.repository === repository).map((c) => c.path)
     for (const path of all) {
@@ -55,7 +57,7 @@ export function filesThatSpeak(repository: string, paths: Iterable<string>, part
 }
 
 /** Without what stands in remarks: words there are no code. By hand and not by one expression, which a file of nothing but open remarks would keep busy. */
-function withoutRemarks(text: string): string {
+export function withoutRemarks(text: string): string {
   let out = ''
   let at = 0
   for (;;) {
@@ -232,7 +234,7 @@ const DATABASE = /^(?:PostgreSQL|MySQL|SQL Server|Oracle Database|Firebird|Mongo
 /** The parts of one repository with the arrows that their code has (reached.ts) and the words for them, by the texts of `filesThatSpeak`. */
 export function withWords(repository: string, found: readonly FoundPart[], sources: ReadonlyMap<string, string>): FoundPart[] {
   const plain = new Map([...sources].map(([path, text]) => [path, withoutRemarks(text.slice(0, CARRY_BYTES))]))
-  const parts = asCodeSays(repository, found, plain)
+  const parts = asCodeSays(repository, asSettingsAreNamed(repository, found, plain), plain)
   const byKey = new Map(parts.map((p) => [p.key, p]))
   return parts.map((part) => {
     const folders = part.code.filter((c) => c.repository === repository).map((c) => c.path)

@@ -24,16 +24,21 @@
  *   `DELETE /_dev/sites/<site>` removes it; `GET /_dev/sites` lists them. Loopback origins only, as for upstreams. A
  *   runner's browser reaches this port (`host.docker.internal:4120`) in development only, through RUN-09's gateway.
  *
+ * - `GET /_dev/layers/<file>`: a large program that a workspace fetches (SHW-6, `layer-files.ts`).
+ *
  * `POST /v1/messages`, as one asks Anthropic, is answered by `made-up-messages.ts`: the Runtimes of trials ask this way.
  * `POST /v1/images/generations` makes pictures, as OpenAI does (FIL-6). A word in square brackets in the prompt asks for something else: `[refuse]`, `[jpeg]`,
  * `[webp]`, `[fewer]`, `[no_picture]`, or a status such as `[503]`.
+ * `POST /v1/audio/transcriptions` hears speech that is made of tones (`made-up-speech.ts`, EVR-3); the log has the fields and the seconds, never the sound.
  * A request for any other model gets the fixed reply, as before. Development and test only.
  */
 import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { answerAsOpenAi, oddIn } from '../../packages/agent-runtime/src/testing/picture-vendors.ts'
+import { layerFiles, LAYERS_PATH } from './layer-files.ts'
 import { answerMessages } from './made-up-messages.ts'
+import { madeUpSpeechService } from './made-up-speech.ts'
 
 /** `scripted-` and 8 lowercase hex digits: the ids `scriptedModel` (apps/web/e2e) makes. */
 export const SCRIPTED_MODEL_PATTERN = /^scripted-[0-9a-f]{8}$/
@@ -255,6 +260,7 @@ export async function startFakeLlmFront(options: FakeLlmFrontOptions): Promise<F
   const upstreams = new Map<string, string>()
   const sites = new Map<string, string>()
   const maxLogged = options.maxLoggedRequests ?? MAX_LOGGED_REQUESTS
+  const speech = madeUpSpeechService()
   const log = options.log ?? (() => {})
   let seq = 0
   let ownPort = options.port ?? 0
@@ -270,10 +276,12 @@ export async function startFakeLlmFront(options: FakeLlmFrontOptions): Promise<F
     return entry
   }
 
+  const layer = layerFiles()
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = req.url ?? '/'
     const path = url.split('?')[0] ?? '/'
     const method = req.method ?? 'GET'
+    if (method === 'GET' && path.startsWith(LAYERS_PATH)) return layer(path, res)
     const bytes = await readBody(req)
     if (bytes === 'too_large') return openAiError(res, 413, `request bodies over ${MAX_BODY_BYTES} bytes are refused`)
 
@@ -372,6 +380,12 @@ export async function startFakeLlmFront(options: FakeLlmFrontOptions): Promise<F
       return forward(req, res, bytes, siteTarget(origin, siteCall.rest), `fixture site ${siteCall.site} at ${origin}`, 30_000)
     }
     if (path.startsWith('/_dev/')) return openAiError(res, 404, 'not found', 'not_found')
+
+    if (method === 'POST' && path === '/v1/audio/transcriptions') {
+      const said = speech(bytes, String(req.headers['content-type'] ?? ''))
+      record(req, said.asked)
+      return json(res, said.status, said.body)
+    }
 
     const body = parseBody(bytes, String(req.headers['content-type'] ?? ''))
     const model = body && typeof body === 'object' && !Array.isArray(body) ? (body as { model?: unknown }).model : undefined

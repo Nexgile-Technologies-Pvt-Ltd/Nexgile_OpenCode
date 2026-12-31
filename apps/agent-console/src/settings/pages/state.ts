@@ -7,9 +7,9 @@ import type { SettingButtonProps } from './SettingButtons.tsx'
 
 const NONE: readonly never[] = []
 
-export function useSettings(area: AreaOfMe, me: { id: string }, askMore: () => void) {
+export function useSettings(area: AreaOfMe, me: { id: string }, askMore: () => void, { every }: { every?: number } = {}) {
   const params = { area: area.id }
-  const known = useAnswer('settings.list', { params })
+  const known = useAnswer('settings.list', { params }, { every })
   const refresh = (): void => {
     void known.refresh()
     askMore()

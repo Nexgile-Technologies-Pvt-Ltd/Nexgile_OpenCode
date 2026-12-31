@@ -3,6 +3,7 @@
  * the Runtime does in its place, and how far the entries are on their way. The address has the service that somebody looks at in it.
  */
 import { useId } from 'react'
+import type { Texts } from '../../i18n/index.ts'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useConsole, usePlace, useTexts } from '../../state/console.tsx'
@@ -13,9 +14,11 @@ import { KnownPart, Page } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dateIn } from '../../ui/time.ts'
-import { isServiceUsed, type Kept, type Offer, type Promised, promisesOf, servicesOf, usedOf, type WhereKept as Known } from '../service.ts'
+import { isServiceUsed, type Kept, type Offer, type Promised, promisesOf, servicesOf, titleOf, usedOf, type WhereKept as Known } from '../service.ts'
 import { CARD } from './AroundMemory.tsx'
-import { ConnectService } from './ServiceDialogs.tsx'
+import { ConnectService } from './ConnectService.tsx'
+import { ServerTools } from './ServerTools.tsx'
+import { LastTrial, OwnService, WithoutCalls } from './ServiceTrial.tsx'
 import { HowItIsNow, OnTheWay, useWhereKept } from './WhereKept.tsx'
 
 const HERE = 'here'
@@ -49,7 +52,11 @@ export function WherePage({ area }: { area: AreaOfMe }) {
             <Places area={area.id} now={data} shown={offer ? shown : HERE} />
             <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
               {offer ? <OneService key={offer.id} area={area} known={known} now={data} offer={offer} toNow={() => document.getElementById(nowId)} /> : <InTheRuntime isUsed={usedOf(data) === null} />}
-              <HowItIsNow area={area} known={known} id={nowId} />
+              <div className="space-y-6">
+                <HowItIsNow area={area} known={known} id={nowId} />
+                {offer?.id === 'own' && <OwnService area={area} known={known} now={data} offer={offer} />}
+                {offer?.joins && <ServerTools area={area} known={known} now={data} offer={offer} />}
+              </div>
             </div>
           </>
         )}
@@ -64,7 +71,7 @@ function Places({ area, now, shown }: { area: string; now: Known; shown: string 
   const path = areaPath(area, 'memory', 'where')
   const all = [
     { id: HERE, title: t('memoryService.place.here'), below: t('memoryService.place.here.where'), service: undefined },
-    ...now.offers.map(({ id, title, vendor }) => ({ id, title: visible(title), below: visible(vendor), service: services.find((one) => one.id === id) })),
+    ...now.offers.map((offer) => ({ id: offer.id, ...namesOf(t, offer), service: services.find((one) => one.id === offer.id) })),
   ]
   return (
     <nav aria-label={t('memoryService.places')}>
@@ -105,6 +112,12 @@ function Places({ area, now, shown }: { area: string; now: Known; shown: string 
   )
 }
 
+/** On its tile: what it is called, and whose it is. */
+function namesOf(t: Texts['t'], offer: Offer): { title: string; below: string } {
+  const named = titleOf(offer)
+  return { title: 'key' in named ? t(named.key) : visible(named.title), below: offer.vendor === null ? t(offer.joins ? 'memoryService.server.join' : 'memoryService.own.calls') : offer.vendor === offer.title ? t('memoryService.place.cloud') : visible(offer.vendor) }
+}
+
 function InTheRuntime({ isUsed }: { isUsed: boolean }) {
   const { t } = useTexts()
   const id = useId()
@@ -133,16 +146,24 @@ function OneService({ area, known, now, offer, toNow }: { area: AreaOfMe; known:
     <section aria-labelledby={id} className={`${CARD} space-y-4`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={id} className="min-w-0 text-label-lg font-semibold wrap-anywhere">
-          {visible(offer.title)}
+          {namesOf(t, offer).title}
         </h2>
-        {isWell ? <Pill tone="good">{t('memoryService.works')}</Pill> : service ? null : <Pill>{t('memoryService.notConnected')}</Pill>}
+        {isWell ? <Pill tone={service.tried?.problem ? 'bad' : 'good'}>{t(service.tried?.problem ? 'memoryService.worksNot' : 'memoryService.works')}</Pill> : service ? null : <Pill>{t('memoryService.notConnected')}</Pill>}
       </div>
       {service && !service.isBroken && <Facts service={service} timeZone={now.timeZone} />}
-      <Promises offer={offer} hasTalks={service?.talks?.state === 'on'} />
+      {/* for one that no company sells it stands beside, with every line of the check */}
+      {service && offer.vendor !== null && service.key !== 'missing' && <LastTrial area={area} known={known} service={service} timeZone={now.timeZone} />}
+      {service && service.without.length > 0 && (
+        <div className="space-y-1 text-label">
+          <p>{t('memoryService.without')}</p>
+          <WithoutCalls calls={service.without} />
+        </div>
+      )}
+      <Promises offer={offer} promises={service?.promises ?? offer.promises} hasTalks={service?.talks?.state === 'on'} />
       {!service && offer.forbiddenBy !== null && <Notice>{t(`memoryService.notAllowed.${offer.forbiddenBy}`)}</Notice>}
       {!service && offer.whyNot === null && isAdministrator && now.canChange && now.waits === null && (
         <>
-          {moving ? <p className="text-label text-secondary">{t('memoryService.connect.busy', { service: visible(moving.title) })}</p> : <ConnectService area={area.id} known={known} toCard={toNow} now={now} offer={offer} />}
+          {moving ? <p className="text-label text-secondary">{t('memoryService.connect.busy', { service: visible(moving.title) })}</p> : <ConnectService area={area} known={known} toCard={toNow} now={now} offer={offer} />}
         </>
       )}
     </section>
@@ -157,6 +178,7 @@ function Facts({ service, timeZone }: { service: Kept; timeZone: string }) {
     ...(Object.entries(place) as Array<[keyof typeof place, string]>).map(([name, value]): [string, string] => [t(`memoryService.field.${name}`), visible(value)]),
     ...(signIn === null ? [] : [[t('memoryService.signIn'), t(`memoryService.signIn.${signIn}`)] as [string, string]]),
     ...(key === 'kept' && keyGivenAt !== null ? [[t('memoryService.key'), t('memoryService.key.since', { at: dateIn(language, Date.parse(keyGivenAt), timeZone) })] as [string, string]] : []),
+    ...(key === 'named' ? [[t('memoryService.key'), t('memoryService.key.named', { name: visible(service.secret ?? '') })] as [string, string]] : []),
     ...(key === 'elsewhere' ? [[t('memoryService.key'), t('memoryService.key.elsewhere')] as [string, string]] : []),
     ...(address === null ? [] : [[t('memoryService.address'), visible(address)] as [string, string]]),
   ]
@@ -172,7 +194,7 @@ function Facts({ service, timeZone }: { service: Kept; timeZone: string }) {
   )
 }
 
-function Promises({ offer, hasTalks }: { offer: Offer; hasTalks: boolean }) {
+function Promises({ offer, promises, hasTalks }: { offer: Offer; promises: Offer['promises']; hasTalks: boolean }) {
   const { t } = useTexts()
   const there = ({ there: does }: Promised) => {
     if (typeof does === 'object') return <Pill tone="info">{t('memoryService.promise.after', { count: Math.max(1, Math.round(does.after / 60)) })}</Pill>
@@ -189,7 +211,7 @@ function Promises({ offer, hasTalks }: { offer: Offer; hasTalks: boolean }) {
           { id: 'here', name: t('memoryService.promises.here') },
         ]}
       >
-        {promisesOf(offer.promises).map((one) => (
+        {promisesOf(promises).map((one) => (
           <Row key={one.id}>
             <RowName>{t(`memoryService.promise.${one.id}`)}</RowName>
             <Cell of="there">{there(one)}</Cell>
@@ -197,7 +219,7 @@ function Promises({ offer, hasTalks }: { offer: Offer; hasTalks: boolean }) {
           </Row>
         ))}
       </Table>
-      <p className="mt-2 text-label text-secondary">{t('memoryService.ownFacts', { name: offer.promises.ownFacts })}</p>
+      {promises.ownFacts !== null && <p className="mt-2 text-label text-secondary">{t('memoryService.ownFacts', { name: promises.ownFacts })}</p>}
       {offer.talks && !hasTalks && <p className="mt-2 text-label text-secondary">{t('memoryService.talks.can', { service: visible(offer.talks.title) })}</p>}
     </div>
   )

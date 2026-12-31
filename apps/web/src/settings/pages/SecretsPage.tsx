@@ -1,9 +1,11 @@
 /**
- * Secrets (WEB-07 step 6): `/o/<slug>/settings/secrets` for organisation owners and admins (`secret.org.manage`), and,
+ * Secrets (WEB-07 step 6): `/o/<slug>/settings/secrets` for whoever may see which secrets the organisation has (`secret.org.read`; the
+ * buttons to add, replace and delete need `secret.org.manage`), and,
  * with `scope: { kind: 'workspace', workspaceId }`, the Secrets tab of a workspace for its owner (step 4; no "Give to
  * every workspace" switch there).
  *
- * - The table: name, kind, "Given to every workspace" (organisation scope), the value's hint (`••••3456`, or `••••`),
+ * - The table: name, kind, "Given to every workspace" (organisation scope), "Also for builds"
+ *   (where environments are built ahead, `cloud.environments`), the value's hint (`••••3456`, or `••••`),
  *   updated, last used, expires ("Expired: no longer given to workspaces" once past). PLT-09 never returns a value,
  *   and the page has no control to show or copy one. A name filter; the organisation's 500 rows render at once.
  * - Add secret and Replace value: `SecretDialog`. Delete: `ConfirmByTyping` with the name; running workspaces lose the
@@ -14,10 +16,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Clock3, Info, KeyRound, Layers, LockKeyhole, Plus, ShieldCheck, Terminal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { SecretMeta } from '@nexgile/platform-client'
+import { memberAllows, type SecretMeta } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -74,6 +76,7 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const usesAi = useFlag('cloud.ai', org.orgId)
+  const builtAhead = useSetFlag('cloud.environments', org.orgId)
   const locale = i18n.language || 'en'
   const scopeKey = scope.kind === 'org' ? 'org' : `workspace:${scope.workspaceId}`
   const [snapshot, list] = usePagedList<SecretMeta>(`secrets:${org.orgId}:${scopeKey}`, async () => ({ items: sortSecrets(await listSecrets(platform, org.orgId, scope)), nextCursor: null }))
@@ -84,6 +87,7 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
   const filtered = query.trim() ? snapshot.items.filter(s => secretMatches(s, query)) : snapshot.items
   const now = serverNow()
   const workspace = scope.kind === 'workspace'
+  const mayChange = workspace || memberAllows(org, 'secret.org.manage')
   const mobileLabel = (label: string) => <span className="shrink-0 text-tertiary @min-[60rem]:hidden">{label}</span>
 
   // After deleting the final row, a later addition should start with a clean filter.
@@ -119,6 +123,18 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
               <span className={`rounded-full px-2 py-1 text-caption font-medium ${s.shareWithWorkspaces ? 'bg-accent-tint text-accent' : 'bg-fill-selected text-secondary'}`} data-secret-shared={String(s.shareWithWorkspaces)}>
                 {s.shareWithWorkspaces ? t('web.settings.secrets.yes') : t('web.settings.secrets.no')}
               </span>
+            </>
+          ),
+        }]
+      : []),
+    ...(scope.kind === 'org' && builtAhead
+      ? [{
+          key: 'builds',
+          header: t('web.settings.secrets.columnForBuilds'),
+          cell: (s: SecretMeta) => (
+            <>
+              {mobileLabel(t('web.settings.secrets.columnForBuilds'))}
+              <span className={s.forBuilds ? '' : 'text-secondary'} data-secret-for-builds={String(s.forBuilds)}>{s.forBuilds ? t('web.settings.secrets.yes') : t('web.settings.secrets.no')}</span>
             </>
           ),
         }]
@@ -170,11 +186,11 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
         </>
       ),
     },
-    {
+    ...(mayChange ? [{
       key: 'actions',
       header: <span className="sr-only">{t('web.settings.secrets.columnActions')}</span>,
       className: 'text-right',
-      cell: s => (
+      cell: (s: SecretMeta) => (
         <div className="flex flex-wrap justify-end gap-2 @max-[60rem]:w-full @max-[28rem]:[&>button]:flex-1">
           <SecondaryButton className="whitespace-nowrap !px-3 !text-label-sm" aria-label={t('web.settings.secrets.replaceOf', { name: s.name })} data-secret-control="replace" onClick={() => open({ kind: 'replace', secret: s })}>
             {t('web.settings.secrets.replaceValue')}
@@ -184,7 +200,7 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
           </SecondaryButton>
         </div>
       ),
-    },
+    }] : []),
   ]
 
   function open(next: Dialog) {
@@ -197,11 +213,13 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
       <div className="flex flex-wrap items-center justify-between gap-3">
         {workspace
           ? <p className="min-w-0 flex-1 basis-72 text-label-sm text-secondary">{t('web.settings.secrets.workspaceHelp')}</p>
-          : <SettingsPageHeading title={t('web.settings.secrets.title')}>{t('web.settings.secrets.description')}</SettingsPageHeading>}
-        <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => open({ kind: 'add' })} data-secret-control="add">
-          <Plus aria-hidden="true" className="size-4" />
-          {t('web.settings.secrets.add')}
-        </PrimaryButton>
+          : <SettingsPageHeading title={t('web.settings.secrets.title')}>{t(mayChange ? 'web.settings.secrets.description' : 'web.settings.secrets.descriptionRead')}</SettingsPageHeading>}
+        {mayChange && (
+          <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => open({ kind: 'add' })} data-secret-control="add">
+            <Plus aria-hidden="true" className="size-4" />
+            {t('web.settings.secrets.add')}
+          </PrimaryButton>
+        )}
       </div>
       {notice && <Notice tone="info">{notice}</Notice>}
       <SettingsCard
@@ -227,7 +245,7 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
             rowLabel={s => `${s.name}, ${t(SECRET_KIND_KEYS[s.kind])}`}
             emptyText={snapshot.items.length ? t('web.settings.table.noMatch') : (
               <ListEmpty icon={KeyRound} title={workspace ? t('web.settings.secrets.workspaceEmpty') : t('web.settings.secrets.empty')}>
-                {t('web.settings.secrets.emptyHint')}
+                {mayChange && t('web.settings.secrets.emptyHint')}
               </ListEmpty>
             )}
             onLoadMore={() => {}}

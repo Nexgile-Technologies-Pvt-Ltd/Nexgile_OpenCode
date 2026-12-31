@@ -65,7 +65,7 @@ export function stepsOf({ steps, signIn, problem }: Pick<StudioHosted, 'steps' |
 
 export const PROBLEMS: Readonly<Record<StudioHostedProblem, string>> = {
   no_room: 'studio.hosted.problem.noRoom', away: 'studio.hosted.problem.away', broken: 'studio.hosted.problem.broken', slow: 'studio.hosted.problem.slow', bucket: 'studio.hosted.problem.bucket',
-  sign_in: 'studio.hosted.problem.signIn', settings: 'studio.hosted.problem.settings', key_away: 'studio.hosted.problem.keyAway', export: 'studio.hosted.problem.export',
+  sign_in: 'studio.hosted.problem.signIn', settings: 'studio.hosted.problem.settings', key_away: 'studio.hosted.problem.keyAway', export: 'studio.hosted.problem.export', lost: 'studio.hosted.problem.lost',
 }
 /** What somebody of the customer has to look at. The others are ours, and it goes on by itself. */
 export const THEIRS: ReadonlySet<StudioHostedProblem> = new Set(['sign_in', 'settings', 'key_away'])

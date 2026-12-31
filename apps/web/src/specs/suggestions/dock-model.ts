@@ -46,7 +46,7 @@ export function changeAuthor(record: Pick<Suggestion, 'source' | 'sourceRef' | '
 
 /** "Change 2 of 4. Agent, for Olivia Owner: “the numbers are added” becomes “the higher number is kept”." */
 export function describeChange(record: Pick<Suggestion, 'kind' | 'beforeText' | 'afterText' | 'source' | 'sourceRef' | 'authorName'>, index: number, total: number, t: Translate): string {
-  const values = { index: index + 1, total, name: changeAuthor(record, t), ...shortChange(shownText(oneLine(record.beforeText), t), shownText(oneLine(record.afterText), t), SPOKEN_CHARS) }
+  const values = { index: index + 1, total, name: changeAuthor(record, t), ...shortChange(shownText(oneLine(record.beforeText), t, record.afterText), shownText(oneLine(record.afterText), t, record.beforeText), SPOKEN_CHARS) }
   if (record.kind === 'insert' || (record.beforeText === '' && record.afterText !== '')) return t('specs.suggestions.dock.describeInsert', values)
   if (record.kind === 'delete' || record.afterText === '') return t('specs.suggestions.dock.describeDelete', values)
   return t('specs.suggestions.dock.describeReplace', values)

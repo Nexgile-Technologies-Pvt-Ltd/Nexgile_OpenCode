@@ -238,6 +238,8 @@ export class Tape {
         const asked = askedOf(request, place.own)
         if (player) return player.askModel(place, asked, JSON.stringify([request.instructions, request.messages]))
         const answer = await client.call(request, signal, watch)
+        // a replay is not broken off at the same moment
+        if (answer.kind === 'failed' && answer.code === 'canceled') return answer
         this.keep(place, { kind: 'model', asked, answer: withoutTimes(answer) })
         return answer
       },

@@ -32,6 +32,7 @@ import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { HAS_LEFT } from '../guests/former.ts'
 import type { WorkItemActor, WorkItemsContext } from './service.ts'
 import { uuidArray } from './rules.ts'
+import { ofToday } from '../past-work/today.ts'
 
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 
@@ -204,6 +205,7 @@ interface PhaseRow {
   startDate: string | null
   targetDate: string | null
   note: string | null
+  fromPast: boolean
   itemCount: number
   doneCount: number
   openCount: number
@@ -221,6 +223,7 @@ export function phaseJson(p: PhaseRow): WorkItemPhase {
     startDate: p.startDate,
     targetDate: p.targetDate,
     ...(p.note === null ? {} : { note: p.note }),
+    ...(p.fromPast ? { fromPast: true as const } : {}),
     itemCount: p.itemCount,
     doneCount: p.doneCount,
     openCount: p.openCount,
@@ -231,23 +234,29 @@ export function phaseJson(p: PhaseRow): WorkItemPhase {
 }
 
 const PHASE_COLUMNS = (tx: OrgTx) => tx.fragment`
-  ph.id, ph.project_id as "projectId", ph.name, ph.position, ph.start_date::text as "startDate", ph.target_date::text as "targetDate", ph.note,
+  ph.id, ph.project_id as "projectId", ph.name, ph.position, ph.start_date::text as "startDate", ph.target_date::text as "targetDate", ph.note, ph.from_past as "fromPast",
   n.items as "itemCount", n.done as "doneCount", n.open as "openCount",
-  case when n.open = 0 and n.done > 0 then (
+  case when ph.from_past and n.open = 0 and n.done > 0 then ph.target_date::timestamp at time zone 'UTC' when n.open = 0 and n.done > 0 then (
     select max(coalesce((select max(e.at) from work_item_events e where e.org_id = w.org_id and e.item_id = w.id and e.field = 'status'), w.created_at))
     from work_items w where w.org_id = ph.org_id and w.phase_id = ph.id and w.status = 'done') end as "finishedAt",
   ph.created_at as "createdAt", ph.updated_at as "updatedAt"`
 
-/** What is in each phase: all its items, those that are done, and those that are still to do. */
+/** What is in each phase: all its items, those that are done, and those that are still to do. Work of the past counts only in a phase of the past (PAS-3). */
 const PHASE_COUNTS = (tx: OrgTx) => tx.fragment`
   left join lateral (
     select count(*)::int as items, (count(*) filter (where w.status = 'done'))::int as done, (count(*) filter (where w.status not in ('done', 'canceled')))::int as open
-    from work_items w where w.org_id = ph.org_id and w.phase_id = ph.id) n on true`
+    from work_items w where w.org_id = ph.org_id and w.phase_id = ph.id and (ph.from_past or ${ofToday(tx)})) n on true`
 
 export async function listPhases(tx: OrgTx, projectId: string): Promise<PhaseRow[]> {
   return tx.named('specs.phases.list')<PhaseRow>`
     select ${PHASE_COLUMNS(tx)} from spec_project_phases ph ${PHASE_COUNTS(tx)} where ph.org_id = ${tx.orgId} and ph.project_id = ${projectId}
-    order by ph.position, ph.created_at, ph.id limit ${VIEW_LIMITS.phasesPerProject}`
+    order by ph.position, ph.created_at, ph.id limit ${VIEW_LIMITS.phasesListed}`
+}
+
+/** PAS-2: how many items of the project were taken over from the history of the code. The lists fold them away and say how many. */
+export async function itemsFromPast(tx: OrgTx, projectId: string): Promise<number> {
+  const [row] = await tx.named('specs.work_items.from_past')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and from_past`
+  return row!.n
 }
 
 /** The phase's project, for the `spec_phase` resolver (null when the organisation has no such phase). */
@@ -282,8 +291,8 @@ async function recordPhase(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor,
 /** A new phase of the project: last, or at `position` (the phases from there on move down one). */
 export async function createPhase(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, body: CreateWorkItemPhaseBody): Promise<PhaseRow> {
   await lockPhases(tx, projectId)
-  const [{ n }] = (await tx.named('specs.phases.count')<{ n: number }>`select count(*)::int as n from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId}`) as [{ n: number }]
-  if (n >= VIEW_LIMITS.phasesPerProject) throw limitReached(c, 'phases_per_project', VIEW_LIMITS.phasesPerProject)
+  const [{ n, planned }] = (await tx.named('specs.phases.count')<{ n: number; planned: number }>`select count(*)::int as n, (count(*) filter (where not from_past))::int as planned from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId}`) as [{ n: number; planned: number }]
+  if (planned >= VIEW_LIMITS.phasesPerProject) throw limitReached(c, 'phases_per_project', VIEW_LIMITS.phasesPerProject)
   if (await nameTaken(tx, projectId, body.name, null)) throw phaseNameTaken()
   const position = Math.min(body.position ?? n, n)
   if (position < n) await tx.named('specs.phases.shift_down')`update spec_project_phases set position = position + 1 where org_id = ${tx.orgId} and project_id = ${projectId} and position >= ${position}`

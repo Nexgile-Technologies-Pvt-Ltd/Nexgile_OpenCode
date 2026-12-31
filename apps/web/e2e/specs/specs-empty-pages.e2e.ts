@@ -47,6 +47,8 @@ interface EmptyPlace {
   of: string
   /** Its ways, the main one first. */
   ways: readonly string[]
+  /** The one after the main one, with its words from elsewhere: a whole folder at once (EAS-4). */
+  second?: string
   /** Those after them that have their words from elsewhere (MAP-2). */
   more?: readonly string[]
   /** Its first way drafts from a requirement: while the project has none, that is where one begins. */
@@ -71,12 +73,15 @@ const PLACES: readonly EmptyPlace[] = [
   { path: '/items', place: 'items', rests: true, of: 'work', ways: ['make', 'write'], word: 'work-item', question: 'workItem', leads: async page => expect(asked(page).last()).toContainText(en('specs.help.ask.workItems'), { timeout: 30_000 }) },
   { path: '/tests', place: 'tests', rests: true, of: 'tests', ways: ['draft', 'write', 'import'], word: 'test', question: 'test', leads: async page => expect(page.getByRole('dialog').locator('[data-draft-open-agent]')).toBeVisible() },
   { path: '/feedback', place: 'feedback', of: 'feedback', ways: ['connect', 'write'], word: 'feedback-theme', question: 'theme', leads: async page => expect(page).toHaveURL(/\/feedback\/connect$/) },
-  { path: '/knowledge', place: 'knowledge', of: 'knowledge', ways: ['addFiles', 'note'], word: 'knowledge', question: 'knowledge', leads: async () => {} },
+  { path: '/knowledge', place: 'knowledge', of: 'knowledge', ways: ['addFiles', 'note'], second: en('specs.knowledge.adding.addFolder'), word: 'knowledge', question: 'knowledge', leads: async () => {} },
   { path: '/automations', place: 'automations', of: 'automations', ways: ['choose', 'write'], word: 'automation', question: 'automation', leads: async page => expect(page.locator('[data-line-switch]:focus, [data-recommended-add]:focus')).toBeVisible() },
 ]
 const placeOf = (path: string) => PLACES.find(one => one.path === path)!
 /** What a place offers to somebody who may write, with the agent. */
-const labelsOf = (one: EmptyPlace, hasRequirement: boolean) => [...one.ways.map((way, index) => words(one.rests && index === 0 && !hasRequirement ? 'first' : `${one.of}.${way}`)), ...(one.more ?? [])]
+const labelsOf = (one: EmptyPlace, hasRequirement: boolean) => {
+  const [first, ...others] = one.ways.map((way, index) => words(one.rests && index === 0 && !hasRequirement ? 'first' : `${one.of}.${way}`))
+  return [first, ...(one.second ? [one.second] : []), ...others, ...(one.more ?? [])]
+}
 
 /** A project with nothing in it. */
 async function shop(team: SpecsTeam, key = 'SHOP') {

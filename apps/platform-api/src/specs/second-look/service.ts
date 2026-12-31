@@ -13,7 +13,7 @@
  * Kill switch: `specs.second_look`. Without it nothing starts and nothing is taken over; what was found can be read.
  */
 import type { OrgTx } from '@nexgile/db'
-import { isFinalAgentJobStatus, SECOND_LOOK_LIMITS, type OpenPointState, type SecondLook, type SecondLookPair, type SecondLookRefusal, type TakenSecondLook, type TakeSecondLookBody } from '@nexgile/platform-client'
+import { isFinalAgentJobStatus, SECOND_LOOK_LIMITS, type ModelWord, type OpenPointState, type SecondLook, type SecondLookPair, type SecondLookRefusal, type TakenSecondLook, type TakeSecondLookBody } from '@nexgile/platform-client'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { ruleWords } from '@nexgile/spec-model/rule-values'
 import type { Principal } from '../../http/context.ts'
@@ -21,11 +21,12 @@ import { ApiError } from '../../http/errors.ts'
 import { opensOnDemand } from '../agent-jobs/project-repositories.ts'
 import type { PersonScope } from '../agent-jobs/person-scope.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
-import { allowedSpecsActions, documentActionsOf, findLiveProject } from '../authz.ts'
+import { allowedSpecsActions, documentActionsOf, findLiveProject, runsProject } from '../authz.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { documentReleaseOf } from '../design-docs/document-release.ts'
 import { knownRules, writeFindings, type Finding } from '../feature-rechecks/findings.ts'
 import { suggestionsOf } from '../feature-rechecks/store.ts'
+import { fullDepthOf } from '../full-depth.ts'
 import { featureWithRules } from '../feature-rules.ts'
 import { raisesPoints } from '../rule-checks/code-wrong.ts'
 import { rulesOfFeature, wordingKey, type RuleCertaintyRow } from '../rule-certainty.ts'
@@ -159,6 +160,7 @@ async function resultJson(tx: OrgTx, found: LookWithResult, now: Now): Promise<N
       }
     }),
     left: (report.left ?? 0) + (report.pairs?.length ?? 0) - stored.length,
+    ...(found.model && fullDepthOf(tx.orgId) ? { model: found.model } : {}),
   }
 }
 
@@ -187,7 +189,7 @@ async function see(tx: OrgTx, env: SecondLookEnv, asked: LookAsked, scope: Perso
       approved: now.approved,
       enabled: env.flagEnabled({ orgId: tx.orgId, userId: actor.userId }),
       mayStart: now.suggest && !reading,
-      mayStop: reading && (newest.requestedBy === actor.userId || role === 'owner' || role === 'admin'),
+      mayStop: reading && (newest.requestedBy === actor.userId || runsProject(role)),
     },
   }
 }
@@ -198,7 +200,7 @@ export async function readLook(env: SecondLookEnv, asked: LookAsked): Promise<Se
 }
 
 /** Has an agent read the code again. 409 `job_running` while another agent job works on the document. */
-export async function startLook(env: SecondLookEnv, asked: LookAsked): Promise<Seen> {
+export async function startLook(env: SecondLookEnv, asked: LookAsked, word: ModelWord = 'recommended'): Promise<Seen> {
   requireOn(env, asked)
   const { orgId, documentId, actor } = asked
   const scope = await scopeOf(env, asked)
@@ -220,6 +222,7 @@ export async function startLook(env: SecondLookEnv, asked: LookAsked): Promise<S
         secondLook: { repository: { id, gitRepositoryId, fullName }, others: read.others.slice(0, SECOND_LOOK_LIMITS.otherRepositories).map((r) => r.fullName) },
         requestedBy: actor.userId,
         source: 'person',
+        ...(env.hasWords({ orgId, userId: actor.userId }) ? { model: word } : {}),
         ...(actor.meta ? { meta: actor.meta } : {}),
       })
       return see(tx, env, asked, scope)

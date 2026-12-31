@@ -6,7 +6,7 @@
  */
 import { z } from 'zod'
 import { RUN_PERSON_FIELDS } from '../expr/tree.ts'
-import { ApprovalMailSchema, mailForOutside, OutsideSchema } from './asks.ts'
+import { ApprovalMailSchema, ApprovalOutsideSchema, endBeforeDeadline, mailForOutside } from './asks.ts'
 import { ActionCallSchema, HeaderNameSchema } from './calls.ts'
 import { type DataSchema, dataSchemaWith, ObjectDataSchema, objectDataWith } from './data.ts'
 import { entryFields, entryHead } from './entry.ts'
@@ -75,10 +75,11 @@ export const NeededApprovalSchema = z
       .describe('Several equal ones up to this amount may be decided together. Not possible without this field.')
       .optional(),
     mail: ApprovalMailSchema.optional(),
-    outside: OutsideSchema.optional(),
+    outside: ApprovalOutsideSchema.optional(),
   })
   .superRefine((value, ctx) => {
     mailForOutside(value, ctx)
+    endBeforeDeadline(value, ctx)
     if (value.own?.only && value.people === 2) ctx.addIssue({ code: 'custom', message: 'One person cannot say yes twice. Leave out "people: 2", or "only" when somebody else has to say yes too.', path: ['own', 'only'] })
     if (value.stand_in === value.by) ctx.addIssue({ code: 'custom', message: 'The stand-in has to be another role than the one in "by".', path: ['stand_in'] })
     if (value.give_up !== undefined && durationMs(value.give_up)! <= durationMs(value.deadline)!) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}), or the stand-in has no time.`, path: ['give_up'] })

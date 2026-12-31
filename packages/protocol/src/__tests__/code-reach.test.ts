@@ -19,6 +19,14 @@ describe('codeGraph:reach', () => {
     expect(checkCodeReachRequest({ repository: 'acme/app', steps: 9, starts: [{ symbol: ' employees ', hidden: [1] }, { file: 'src/a.ts', symbol: 'x' }] }, REPOSITORIES)).toStrictEqual({ repository: 'acme/app', starts: [{ symbol: 'employees' }, { file: 'src/a.ts' }] })
   })
 
+  test('a package from outside, by the names that it is imported with', () => {
+    const starts = [{ imports: ['lodash'] }, { imports: ['yaml', 'ruamel.yaml'], inside: '.' }]
+    expect(checkCodeReachRequest({ repository: 'acme/app', starts: [{ ...starts[0], symbol: 'x', file: 'y' }, starts[1]] }, REPOSITORIES)).toStrictEqual({ repository: 'acme/app', starts })
+    for (const imports of [[], 'lodash', [''], [null], [undefined], [7], ['a\nb'], ['x'.repeat(CODE_USES_LIMITS.symbolChars + 1)], Array.from({ length: CODE_REACH_LIMITS.importNames + 1 }, () => 'x')])
+      expect({ imports, code: refusal({ repository: 'acme/app', starts: [{ imports }] }) }).toEqual({ imports, code: 'invalid_argument' } as never)
+    expect(refusal({ repository: 'acme/app', starts: [{ imports: ['x'], inside: '.....' }] })).toBe('invalid_argument')
+  })
+
   test('refuses a repository that is not connected, and any value out of its range', () => {
     expect(refusal({ repository: 'acme/other', starts: [{ symbol: 'x' }] })).toBe('unknown_repository')
     const many = (count: number) => Array.from({ length: count }, () => ({ symbol: 'x' }))

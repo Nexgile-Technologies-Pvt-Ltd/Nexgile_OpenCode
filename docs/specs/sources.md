@@ -18,12 +18,17 @@ an answer in the document, not only in the note of an old suggestion.
   measured of the system that runs today, for a target that was set from it ([measurements.md](measurements.md)), a
   requirement that another project shares ([shared-requirements.md](shared-requirements.md)), what was
   seen on a screen of a program whose source is lost ([lost-programs.md](lost-programs.md)), or lines of code of a connected
-  repository ([rule-evidence.md](rule-evidence.md)). A place can also name an
+  repository ([rule-evidence.md](rule-evidence.md)). Of a picture, a source can name the **part** it rests on, "picture, button Approve", with
+  where that is in the picture ([ask-the-agent.md](ask-the-agent.md#from-a-picture)). A place can also name an
   **open point** that concerns it ([open-points.md](open-points.md)), an assumption marked as one; once that is decided or
   confirmed, its decision stands there instead. An assumption that was wrong stays named until the text is changed. Only the point's own page puts it there and takes it away. With them stands why the agent **concluded** a rule of
   a feature that no line of code says ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): it is listed
   with the place, and is not counted as a source. What somebody wrote when they **changed the code** of a rule becomes a source
   with **Keep as source** under the answer to **Why?** ([rule-evidence.md](rule-evidence.md#why-a-rule-is-as-it-is)), and only there.
+- **What people wrote of the project itself** (with `specs.full_depth`, only by an agent, for [a product without code](recovery-runs.md#a-product-without-code)):
+  its description, a product page, or an answer that the person gave in Get started. It is a source of the kind "what a person said", with the name of the
+  text and its heading, or with who answered and when. The server finds the words in the text of that moment and keeps them; a later change of the text
+  does not change the source, and it is not looked for again.
 - **The words it rests on**, for a file: at most 1,000 characters, found by the server in the text of the file's version
   (`packages/spec-model/src/quote-find.ts`). Spaces, line breaks, hyphens, soft hyphens, Markdown's marks, a table's
   bars and capitals do not count; every other sign does, so `5-10 days` is not found in `510 days`, nor `10 days` in
@@ -95,7 +100,8 @@ Each source shows the file with its version, the headings and the quote, who nam
 - the reader may not open it: "A source you cannot open", with its kind and its date only.
 
 The file's name opens the version it was read from with the quote marked, on its page in a PDF
-([knowledge.md](knowledge.md#the-text-of-a-file-and-the-address-of-a-passage)). Sources that wait with a suggestion
+([knowledge.md](knowledge.md#the-text-of-a-file-and-the-address-of-a-passage)). "picture, button Approve" opens the picture with that part
+marked. Sources that wait with a suggestion
 stand below, under "Waiting with a suggestion". While an old version is shown in place of the text, the marks and the
 section are those of that version.
 

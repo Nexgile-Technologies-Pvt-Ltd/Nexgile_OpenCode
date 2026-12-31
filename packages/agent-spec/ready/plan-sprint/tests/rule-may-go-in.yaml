@@ -1,0 +1,5 @@
+id: rule-may-go-in
+title: An issue with a size and without a flag may go in
+rule: may-go-in
+input: { isFlagged: false, points: "3" }
+expect: { output: ["${output.goes}"] }

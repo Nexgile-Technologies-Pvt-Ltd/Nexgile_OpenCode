@@ -4,12 +4,15 @@
  */
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { StudioProject, StudioRuntimeMade, StudioTryPlace, type StudioFileInput } from '@nexgile/platform-client'
+import { HOME, OFFICE, onlyFromOffice } from '../../../../test/helpers/address-list.ts'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { accessWorld, type AccessWorld } from '../../access/__tests__/access-world.ts'
 import { MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
 
 setDefaultTimeout(120_000)
 const FLAGS = ['studio.gaps.cht', 'studio.gaps.mdl']
+/** What the page needs to which the low marks of a round of judging lead (EVA-4). */
+const IMPROVES = 'studio.gaps.qua'
 const packageFile = (name: string): StudioFileInput => ({ path: 'agent-package.yaml', content: `name: ${name}\nversion: 1.0.0\ntitle: Invoices\n` })
 
 let s: AccessWorld
@@ -53,6 +56,17 @@ test('the project that has the package, for everybody who sees it, with the name
     expect([answer.status, answer.body]).toEqual([200, { orgSlug: s.c.orgA.slug, projectId: id }])
   }
   expect(await find(eddie, 'invoice')).toBe(404)
+  // CTL-4: from an address that the organisation did not list; somebody else still hears that there is nothing
+  await onlyFromOffice(s.w, s.A, 'on', [s.w])
+  try {
+    const from = async (ip: string, who: Person) => {
+      const { status, body } = await s.w.call(who, 'GET', `/api/v1/me/studio/try-place?${new URLSearchParams({ runtime, package: 'invoice-desk' }).toString()}`, undefined, { 'x-test-ip': ip })
+      return [status, body.error?.code ?? null]
+    }
+    expect([await from(HOME, eddie), await from(OFFICE, eddie), await from(HOME, grace)]).toEqual([[403, 'address_refused'], [200, null], [404, 'not_found']])
+  } finally {
+    await onlyFromOffice(s.w, s.A, null, [s.w])
+  }
   await s.ok(eddie, 'DELETE', `/projects/${id}`)
   expect(await find(eddie, 'invoice-desk')).toBe(404)
 })
@@ -100,7 +114,7 @@ test('without a sign-in, with a wrong question, and while one of the parts is of
   expect((await ask(null, { runtime, package: 'letters' })).status).toBe(401)
   for (const [query, field] of [
     [{}, 'runtime'], [{ runtime }, 'package'], [{ package: 'letters' }, 'runtime'], [{ runtime: 'one', package: 'letters' }, 'runtime'],
-    [{ runtime, package: 'Letters' }, 'package'], [{ runtime, package: `letters"?|.*` }, 'package'], [{ runtime, package: 'a'.repeat(101) }, 'package'], [{ runtime, package: 'letters', area: 'finance' }, 'area'],
+    [{ runtime, package: 'Letters' }, 'package'], [{ runtime, package: `letters"?|.*` }, 'package'], [{ runtime, package: 'a'.repeat(101) }, 'package'], [{ runtime, package: 'letters', area: 'finance' }, 'area'], [{ runtime, package: 'letters', for: 'delete' }, 'for'],
   ] as Array<[Record<string, string>, string]>) {
     const answer = await ask(eddie, query)
     expect([answer.status, JSON.stringify(answer.body.error)]).toEqual([400, expect.stringContaining(field)])
@@ -112,4 +126,25 @@ test('without a sign-in, with a wrong question, and while one of the parts is of
     await flag(key, true)
   }
   expect(await find(eddie, 'letters')).toBe(id)
+})
+
+test('the way to the improvement of an agent (EVA-4) asks for its own part and for no other, and says as little to a stranger', async () => {
+  const id = await project('Refunds', 'refund-desk')
+  const improves = async (who: Person, name = 'refund-desk') => {
+    const { status, body } = await ask(who, { runtime, package: name, for: 'improve' })
+    return status === 200 ? StudioTryPlace.parse(body) : [status, body.error.code]
+  }
+  await flag(IMPROVES, false)
+  expect(await improves(eddie)).toEqual([404, 'not_found'])
+  await flag(IMPROVES, true)
+  for (const key of FLAGS) await flag(key, false)
+  for (const who of [eddie, victor]) expect(await improves(who)).toEqual({ orgSlug: s.c.orgA.slug, projectId: id })
+  expect(await improves(grace)).toEqual([404, 'not_found'])
+  expect(await improves(eddie, 'refund')).toEqual([404, 'not_found'])
+  // the way to a conversation needs the other parts
+  expect(await find(eddie, 'refund-desk')).toBe(404)
+  await flag(IMPROVES, false)
+  for (const key of FLAGS) await flag(key, true)
+  expect(await improves(eddie)).toEqual([404, 'not_found'])
+  expect(await find(eddie, 'refund-desk')).toBe(id)
 })

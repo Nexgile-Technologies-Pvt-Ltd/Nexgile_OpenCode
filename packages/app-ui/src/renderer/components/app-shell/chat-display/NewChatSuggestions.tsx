@@ -26,7 +26,7 @@ export function NewChatSuggestions({ suggestions, onSelect }: {
   if (suggestions.length === 0) return null
   return (
     // 672px: two of the starter questions side by side and the third under them
-    <div role="group" aria-label={t('chat.suggestions.label')} className="flex max-w-2xl flex-wrap justify-center gap-2">
+    <div role="group" aria-label={t('chat.suggestions.label')} className="flex min-w-0 max-w-2xl flex-wrap justify-center gap-2">
       {suggestions.map((suggestion, index) => {
         const Icon = KIND_ICONS[suggestion.kind]
         const label = newChatSuggestionLabel(suggestion, (key, options) => t(key, options))
@@ -37,10 +37,11 @@ export function NewChatSuggestions({ suggestions, onSelect }: {
             type="button"
             onClick={() => onSelect(suggestion)}
             title={label}
-            className="motion-press inline-flex h-control-lg max-w-full items-center gap-2 rounded-full border border-default bg-paper px-3.5 text-label text-secondary hover:bg-fill-hover hover:text-foreground active:bg-fill-pressed"
+            className="motion-press inline-flex h-control-lg max-w-full items-center gap-2 rounded-full border border-default bg-paper px-3.5 text-label text-secondary hover:bg-fill-hover hover:text-foreground active:bg-fill-pressed in-data-compact:h-auto in-data-compact:min-h-control-lg in-data-compact:py-1.5 in-data-compact:text-left"
           >
             <Icon aria-hidden className="size-4 shrink-0 text-tertiary" />
-            <span className="truncate">{label}</span>
+            {/* A phone has no pointer to show the rest of a shortened question */}
+            <span className="truncate in-data-compact:whitespace-normal">{label}</span>
           </button>
         )
       })}

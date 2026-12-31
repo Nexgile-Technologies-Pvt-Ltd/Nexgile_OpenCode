@@ -41,17 +41,17 @@ const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
   },
   workflows: { kept: 'mem', open_to: 'flw', safe_again: 'flw', 'triggers.*.try_again': 'flw', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
   objects: { questions: 'dat', 'fields.*.agents_may': 'dat', 'fields.*.also': 'dat', 'fields.*.examples': 'dat', 'fields.*.value_words': 'dat' },
-  reads: { needs_all: 'dat', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx', 'call[search].by': 'kbs', 'call[search].where': 'kbs', 'call[table].whole_table': 'dat' },
+  reads: { needs_all: 'dat', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx', 'call[search].by': 'kbs', 'call[search].where': 'kbs', 'call[search].finds': 'cnx', 'call[search].since': 'cnx', 'call[search].until': 'cnx', 'call[search].country': 'cnx', 'call[search].language': 'cnx', 'call[table].whole_table': 'dat' },
   actions: { 'approval.mail': 'flw', 'approval.outside': 'flw', 'approval.own.only': 'cht', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx' },
   documents: { fields: 'kbs' },
-  rules: { version: 'flw', 'table.order': 'flw' },
+  rules: { version: 'flw', 'table.order': 'flw', 'table.variants': 'flw' },
   skills: { 'allowed-tools': 'lib', compatibility: 'lib', license: 'lib', metadata: 'lib' },
-  tests: { events: 'qua', kept: 'mem', others: 'flw', 'person.email': 'cht', 'person.name': 'cht', recorded: 'qua', talk: 'cht', 'expect.alike': 'saf', 'expect.judges': 'qua', 'expect.kept': 'mem' },
+  tests: { events: 'qua', kept: 'mem', others: 'flw', 'person.email': 'cht', 'person.name': 'cht', recorded: 'qua', talk: 'cht', variants: 'flw', 'expect.alike': 'saf', 'expect.judges': 'qua', 'expect.kept': 'mem' },
 }
 /** What a value can say of itself wherever one is described: in an input, a result, a field of an object. */
-const OF_VALUES: Readonly<Record<string, NewPartsGroup>> = { types: 'fil', max_bytes: 'fil', database: 'saf', from_person: 'cht' }
-/** A file that a step asks a person for had these two before. */
-const isAskedFile = (path: StepPath): boolean => path.at(-3) === 'form' && path[0] !== 'form'
+const OF_VALUES: Readonly<Record<string, NewPartsGroup>> = { types: 'fil', max_bytes: 'fil', reading: 'fil', database: 'saf', from_person: 'cht' }
+/** A file that a step asks a person for had its kinds and its size before. */
+const isAskedFile = (path: StepPath): boolean => path.at(-3) === 'form' && path[0] !== 'form' && path.at(-1) !== 'reading'
 
 /** `steps.2.then.steps.0.package` is `steps.*.package`, and the names between two words of the format are `*`. */
 function matches(place: string, path: StepPath, way: string | undefined): boolean {
@@ -89,9 +89,11 @@ const ONE_FOR_DATA = new RegExp(`\\b(${FUNCTIONS_FOR_DATA.join('|')})\\s*\\(`)
 /** The kinds of a connection, and the fields that only one of them has. */
 const KINDS: Readonly<Record<string, { group: NewPartsGroup; fields: readonly string[] }>> = {
   app: { group: 'cnx', fields: ['app'] },
-  knowledge: { group: 'kbs', fields: ['base', 'test_documents'] },
+  knowledge: { group: 'kbs', fields: ['base', 'bases', 'label', 'test_documents'] },
   web: { group: 'cnx', fields: ['sites'] },
   sftp: { group: 'fil', fields: [] },
+  // repositories in which an agent works (TOL-5)
+  git: { group: 'cnx', fields: [] },
   // the tables of a project that came as files (DAT-6)
   tables: { group: 'dat', fields: [] },
   a2a: { group: 'opn', fields: [] },
@@ -123,14 +125,16 @@ export function groupsOfWord(part: PartName, path: StepPath, word: unknown): rea
 export const groupsOfStep = (kind: StepKind): readonly NewPartsGroup[] | undefined => (Object.hasOwn(GROUP_OF_STEP, kind) ? [GROUP_OF_STEP[kind]!] : undefined)
 
 /** By the first of the forms that a place can have, and where that is not enough by the name of the field. */
-const WAYS_GROUP: Readonly<Record<string, string>> = { judges: 'score', step: 'note', manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale', json: 'answer', map: 'columns', origin: 'groups', all: 'cases' }
+const WAYS_GROUP: Readonly<Record<string, string>> = { judges: 'score', step: 'note', manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale', json: 'answer', map: 'columns', origin: 'groups', all: 'cases', heading: 'block', then: 'otherwise' }
 /** The word that stands for all forms of a place, by which a page has words for them. */
 export const waysGroup = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : path.at(-1) === 'says' ? 'said' : WAYS_GROUP[ids[0] ?? '']) ?? (ids.includes('one') && ids.includes('table') ? 'place' : ids.includes('one') && ids.includes('test') ? 'case' : ids.includes('says') ? 'talk' : ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
 
 /** By the word that stands for all forms of a place (`waysGroup`) and the form. */
 const WAYS: Readonly<Record<string, NewPartsGroup>> = {
-  'call.action': 'cnx', 'call.browse': 'cnx', 'call.page': 'cnx', 'call.prompt': 'cnx', 'call.resource': 'cnx', 'call.question': 'dat', 'call.ask_facts': 'kbs', 'call.skill': 'opn',
+  'call.action': 'cnx', 'call.browse': 'cnx', 'call.page': 'cnx', 'call.prompt': 'cnx', 'call.resource': 'cnx', 'call.question': 'dat', 'call.ask_facts': 'kbs', 'call.ask_web': 'cnx', 'call.skill': 'opn',
   'call.files_in': 'fil', 'call.fetch': 'fil', 'call.put': 'fil', 'call.make_folder': 'fil', 'call.remove_file': 'fil',
+  // what an agent does in a repository (TOL-5)
+  'call.git': 'cnx',
   'answer.file': 'fil', 'answer.xml': 'cnx', 'answer.text': 'cnx', 'answer.csv': 'cnx', 'key.connection': 'cnx', 'start.app': 'cnx', 'result.rows_of': 'fil',
 }
 /** The same for one of several forms, such as "An action of a ready connection". */

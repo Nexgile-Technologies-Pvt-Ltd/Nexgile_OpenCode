@@ -330,6 +330,16 @@ describe('a phone and a computer', () => {
 })
 
 describe('the channel', () => {
+  test('BIG-2: what the page Take over did in a chat, the chat beside it in this tab hears too; what a chat did itself, it does not hear again', () => {
+    const [sent, heard]: ChatChange[][] = [[], []]
+    const tabs = createChatTabs({ postMessage: (change: ChatChange) => void sent!.push(change), addEventListener: () => undefined } as unknown as TabChannel)
+    tabs.subscribe((change) => heard!.push(change))
+    const change = { orgId: ORG, projectId: PROJECT, chatId: CHAT }
+    tabs.tell(change)
+    expect([sent, heard]).toEqual([[change], []])
+    tabs.tellAll(change)
+    expect([sent, heard]).toEqual([[change, change], [change]])
+  })
   test('a browser without one, a closed one and a word of something else do no harm', () => {
     expect(() => createChatTabs(null).tell({ orgId: ORG, projectId: PROJECT, chatId: CHAT })).not.toThrow()
     const hear: Array<(event: MessageEvent) => void> = []

@@ -60,7 +60,7 @@ export function statusProposal(status: Pick<FoundStatus, 'name' | 'category'>): 
 export const droppedProposal = (resolution: string): boolean => DROPPED.test(nameKey(resolution))
 
 const PRIORITIES: ReadonlyArray<[WorkItemPriority, RegExp]> = [
-  ['none', /^(?:none|not set|undefined|unprioriti[sz]ed|keine?|aucune|ninguna|なし|无)$/],
+  ['none', /^(?:none|no priority|not set|undefined|unprioriti[sz]ed|keine?|aucune|ninguna|なし|无)$/],
   ['urgent', /highest|urgent|blocker|critical|immediate|kritisch|dringend|höchste|critique|bloquante?|crítica|muy alta|最高|緊急|紧急/],
   ['low', /lowest|\blow\b|minor|trivial|niedrig|gering|unwesentlich|\bbasse\b|mineure|\bbaja\b|menor|低/],
   ['high', /\bhigh\b|major|\bhoch\b|schwer|haute|majeure|\balta\b|mayor|importante?|高/],

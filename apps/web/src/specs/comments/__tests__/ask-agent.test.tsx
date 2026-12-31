@@ -306,6 +306,7 @@ describe('the open comment', () => {
       isOld: () => false,
       onTake: async () => [],
       onAccept: async () => [],
+      onDecide: async () => [],
       onTakeBack: noop,
       onUndo: noop,
       onPutAway: noop,
@@ -319,7 +320,7 @@ describe('the open comment', () => {
     expect(mainChange(thread({ offer: FASTER }))).toBeNull()
     expect(mainChange({ ...right, comments: [comment(), { ...answer(), deletedAt: AT }] })).toBeNull()
     expect(mainChange({ ...right, status: 'resolved' })).toBeNull()
-    const finding = { name: null, offers, onKind: noop, onNotAProblem: async () => null }
+    const finding = { name: null, hasSheet: true, offers, onKind: noop, onNotAProblem: async () => null }
     const html = view(right, { finding })
     expect(html).toContain('data-thread-offer=""')
     expect(textOf(html)).toContain('Say: within 2 seconds')

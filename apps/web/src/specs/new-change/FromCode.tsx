@@ -1,4 +1,7 @@
-/** HLP-2: "Read it from existing code": which part of the code, and the agent writes down what it does. Without code it says who connects it. */
+/**
+ * HLP-2: "Read it from existing code": which part of the code, and the agent writes down what it does. Without code it says who connects it.
+ * WHL-6: with `wholeHref` it is for a part alone, and all of the code has its page there.
+ */
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
@@ -10,10 +13,11 @@ import { ShellLink } from '../components/parts'
 import { SPECS_FIELD, SPECS_LABEL, SPECS_LINK } from '../components/specs-styles'
 import { allRepositories } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { START_TITLE } from '../recovery/start-words'
 
 export const REVERSE_ENGINEERING = 'builtin/reverse-engineering'
 
-export function FromCode({ client, org, project, isLocked, onRead, onClose }: { client: SpecsClient; org: CurrentOrg; project: SpecProjectDetail; isLocked: boolean; onRead(request: string, from: Element | null): Promise<unknown>; onClose(): void }) {
+export function FromCode({ client, org, project, wholeHref, isLocked, onRead, onClose }: { client: SpecsClient; org: CurrentOrg; project: SpecProjectDetail; /** Where all of the code is written down; null: here too. */ wholeHref: string | null; isLocked: boolean; onRead(request: string, from: Element | null): Promise<unknown>; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { state, reads } = useCodeReads({ client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key })
@@ -45,7 +49,7 @@ export function FromCode({ client, org, project, isLocked, onRead, onClose }: { 
     event.preventDefault()
     if (!repository || isBusy || isLocked) return
     const path = typedFolder(folder)
-    if (path !== '' && !couldBeFolder(path)) return setIsWrong(true)
+    if (path === '' ? wholeHref !== null : !couldBeFolder(path)) return setIsWrong(true)
     const from = document.activeElement
     setIsBusy(true)
     try {
@@ -70,7 +74,8 @@ export function FromCode({ client, org, project, isLocked, onRead, onClose }: { 
   }
   return (
     <form className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 text-start" onSubmit={(event) => void read(event)} data-change-code="">
-      <p className="text-label text-secondary">{t('specs.newChange.code.says')}</p>
+      <p className="text-label text-secondary">{t(wholeHref ? 'specs.newChange.code.saysPart' : 'specs.newChange.code.says')}</p>
+      {wholeHref && <p className="text-label text-secondary">{t('specs.newChange.code.whole')}{' '}<ShellLink href={wholeHref} className={SPECS_LINK} data-whole-product="">{t(START_TITLE)}</ShellLink></p>}
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         {repositories.length > 1 && (
           <div className="flex min-w-0 flex-col gap-1.5">
@@ -81,14 +86,14 @@ export function FromCode({ client, org, project, isLocked, onRead, onClose }: { 
           </div>
         )}
         <div className={`flex min-w-0 flex-col gap-1.5 ${repositories.length > 1 ? '' : 'sm:col-span-2'}`}>
-          <label htmlFor={`${id}-folder`} className={SPECS_LABEL}>{t('specs.newChange.code.folder')}</label>
+          <label htmlFor={`${id}-folder`} className={SPECS_LABEL}>{t(wholeHref ? 'specs.newChange.code.folderOfPart' : 'specs.newChange.code.folder')}</label>
           <input
             id={`${id}-folder`} list={`${id}-folders`} value={folder} autoFocus autoComplete="off" spellCheck={false} dir="ltr" className={`${SPECS_FIELD} font-mono`}
             aria-invalid={isWrong || undefined} aria-describedby={`${id}-hint`}
             onChange={(event) => { setFolder(event.target.value); setIsWrong(false) }}
           />
           <datalist id={`${id}-folders`}>{proposed.map((path) => <option key={path} value={path} />)}</datalist>
-          <p id={`${id}-hint`} role={isWrong ? 'alert' : undefined} className={`text-label-sm ${isWrong ? 'text-destructive' : 'text-secondary'}`}>{t(isWrong ? 'specs.newChange.code.folderWrong' : 'specs.newChange.code.folderHint')}</p>
+          <p id={`${id}-hint`} role={isWrong ? 'alert' : undefined} className={`text-label-sm ${isWrong ? 'text-destructive' : 'text-secondary'}`}>{t(isWrong ? (wholeHref && typedFolder(folder) === '' ? 'specs.newChange.code.folderMissing' : 'specs.newChange.code.folderWrong') : 'specs.newChange.code.folderHint')}</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">

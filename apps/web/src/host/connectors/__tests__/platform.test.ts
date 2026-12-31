@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type Workspace } from '@nexgile/platform-client'
 import type { AgentsClient } from '../../../cloud/agents/workspaces-store'
-import { workspace } from '../../../cloud/agents/__tests__/fixtures'
+import { inLine, workspace } from '../../../cloud/agents/__tests__/fixtures'
 import { CloudConnectError, connectToCloudWorkspace, isGone, mayConnect, type CloudConnectStatus, type ConnectArgs } from '../platform'
 
 const ORG = '11111111-1111-4111-8111-111111111111'
@@ -119,6 +119,32 @@ describe('connectToCloudWorkspace', () => {
       { kind: 'starting', state: 'starting' },
       { kind: 'ready' },
     ])
+  })
+
+  test('TIM-4: all are busy: it is started once, waits in line as long as that takes, and connects when it runs', async () => {
+    const id = workspace().id
+    const waits = inLine({ id })
+    const running = workspace({ id, state: 'running', desiredState: 'running' })
+    const platform = fakePlatform([workspace({ id, state: 'stopped' }), waits, waits, inLine({ id }, 1), workspace({ id, state: 'starting' }), running], [waits])
+    const { result, statuses, seen } = await connect(platform, waits)
+    expect((await result).workspace).toEqual(running)
+    expect(platform.ids().filter(i => i === 'workspaces.start')).toHaveLength(1)
+    expect(statuses).toEqual([{ kind: 'starting', state: 'stopped' }, { kind: 'starting', state: 'starting' }, { kind: 'ready' }])
+    expect(seen.map(w => w.line?.place ?? null)).toEqual([null, 2, 2, 2, 1, null, null])
+  })
+
+  test('TIM-4: one that waits already is not asked for again, also not when somebody takes it out; a failed one that waits is no failure', async () => {
+    const id = workspace().id
+    const out = fakePlatform([inLine({ id }), workspace({ id, state: 'stopped' })])
+    await expect((await connect(out, workspace({ id }))).result).rejects.toThrow('aborted')
+    expect(out.ids()).not.toContain('workspaces.start')
+    const failed = workspace({ id, state: 'failed', stateReason: 'provider_error' })
+    const waits = inLine({ id, state: 'failed', stateReason: 'provider_error' })
+    const again = fakePlatform([failed, waits, waits, workspace({ id, state: 'running' })], [waits])
+    const { result, statuses } = await connect(again, failed, { retryFailedOnEntry: true })
+    expect((await result).workspace.state).toBe('running')
+    expect(statuses.map(s => s.kind)).not.toContain('failed')
+    expect(again.ids().filter(i => i === 'workspaces.start')).toHaveLength(1)
   })
 
   test('an explicit first turn retries a previous failure once and waits for the worker to take over', async () => {

@@ -10,7 +10,7 @@ beforeEach(() => w.tell('site', { site: 'Finance', app: 'manage', owners: ['mia'
 const lists = (): any => w.state().lists
 const notesOf = (outcome: any): string => (outcome.notes ?? []).join(' ')
 const kinds = ({ columns }: any): string[] => columns.map(({ name, kind }: any) => `${name}: ${kind}`)
-const COLUMNS = [
+const COLUMNS: JsonObject[] = [
   { name: 'Supplier', kind: 'text', isNeeded: true, isUnique: true }, { name: 'What for', kind: 'long_text', about: 'In your own words' }, { name: 'Amount', kind: 'amount', currency: 'EUR' }, { name: 'Pieces', kind: 'whole_number' },
   { name: 'Share', kind: 'number' }, { name: 'Paid', kind: 'yes_no' }, { name: 'Due', kind: 'day' }, { name: 'Seen', kind: 'time' }, { name: 'State', kind: 'choice', choices: ['Open', 'Paid', 'Open '] }, { name: 'Areas', kind: 'choices', choices: ['IT', 'HR'] },
   { name: 'Who', kind: 'person' }, { name: 'Approval', kind: 'lookup', fromList: APPROVALS },
@@ -144,6 +144,20 @@ describe('in a list', () => {
     expect(await w.out('list-folders-in-list', { list: APPROVALS, folder: '2027/March' })).toEqual([])
     await w.refused('list-folders-in-list', { list: APPROVALS, folder: '2026' }, /no folder "2026"/)
     await w.refused('list-folders-in-list', { list: APPROVALS, folder: '../../hr' }, /no folder/)
+  })
+  test('an entry that was deleted lies in the bin by its title, and comes back as it was', async () => {
+    const { id } = await w.tell('list_item', { list: 'Approvals', fields: { Title: 'Müller & Söhne', Status: 'Open' } })
+    const at = { list: APPROVALS, item: String(id) }
+    const before = await w.out('read-list-item', at)
+    await w.done('delete-list-item', at)
+    expect((await w.ask('read-list-item', at)).kind).toBe('refused')
+    const [found, ...others] = await w.out('list-thrown-away', { site, words: 'müller' })
+    expect(others).toEqual([])
+    expect(found).toMatchObject({ name: 'Müller & Söhne', kind: 'entry', layIn: '/sites/finance/Lists/Approvals' })
+    await w.out('bring-back-file', { site, thrown: found.thrown })
+    const { modifiedAt: _, version: __, ...same } = before
+    expect(await w.out('read-list-item', at)).toMatchObject(same)
+    expect(await w.out('list-thrown-away', { site, words: 'müller' })).toEqual([])
   })
   test('files at an entry: listed, read, one more, one thrown away and back', async () => {
     const { id: item } = await w.tell('list_item', { list: 'Approvals', fields: { Title: 'One' }, files: [{ name: "Müller's offer.txt", text: 'The offer' }] })

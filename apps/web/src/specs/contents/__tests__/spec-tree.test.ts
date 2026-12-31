@@ -2,11 +2,12 @@
 import { describe, expect, test } from 'bun:test'
 import type { DocumentPart, OpenFlags, SpecFolder, SpecTree, TreeDocument, TreeFeature, TreeSpec, TreeSpecDocument } from '@nexgile/platform-client'
 import {
-  anchorOfHash, countsBelow, eachNode, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, NO_TREE_FILTER, openAt, partHash, treeItems, treeKey, treeNodes, treeRows,
+  anchorOfHash, countsBelow, eachNode, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, NO_TREE_FILTER, openAt, partHash, placesIn, treeItems, treeKey, treeNodes, treeRows,
   type ItemNode, type TreeFilter, type TreeHalf, type TreeOpen, type TreeRow,
 } from '../spec-tree'
 
 const place = { orgSlug: 'acme', projectKey: 'SHOP' }
+const NAMES = { features: 'Features', changes: 'Changes' }
 const flags = (open = 0, mine = 0): OpenFlags => ({ open, mine })
 const part = (id: string, title: string, openFlags?: OpenFlags): DocumentPart => ({ id, number: id.startsWith('#') ? null : (id.split('-').at(-1) ?? id), title, ...(openFlags ? { openFlags } : {}) })
 const folder = (id: string, parentId: string | null, position: string, name = id, description: string | null = null): SpecFolder => ({ id, parentId, position, name, description, updatedAt: '2026-12-28T10:00:00.000Z' })
@@ -41,7 +42,7 @@ const tree: SpecTree = {
   ],
 }
 const items = treeItems(tree)
-const nodesOf = (half: TreeHalf = 'requirements', of: SpecTree = tree) => treeNodes(place, of, treeItems(of), half, 'Features')
+const nodesOf = (half: TreeHalf = 'requirements', of: SpecTree = tree) => treeNodes(place, of, treeItems(of), half, NAMES)
 const nodes = nodesOf()
 const everything = () => true
 const lines = (rows: readonly TreeRow[]) => rows.map((r) => `${'  '.repeat(r.level - 1)}${r.node.title}`)
@@ -61,6 +62,23 @@ describe('the nodes', () => {
     expect(ids.toSorted()).toEqual([...tree.specs, ...tree.documents, ...tree.features].map((d) => d.id).toSorted())
     const keys = [...eachNode(nodes)].map(({ node }) => node.key)
     expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  test('DPH-6: the cases without an answer stand at their page, and as a sum at its folders and at the features', () => {
+    const depth = (open: number, state: 'open' | 'complete' = open > 0 ? 'open' : 'complete') => ({ requirements: 2, criteria: 5, open, unchecked: 0, state })
+    const counted: SpecTree = {
+      ...tree,
+      specs: tree.specs.map((s) => ({ ...s, documents: s.documents.map((d) => (d.kind === 'requirements' ? { ...d, depth: depth(s.id === 'pay' ? 3 : s.id === 'saved' ? 2 : 0) } : d)) })),
+      features: tree.features.map((f) => ({ ...f, depth: depth(f.id === 'by-code' ? 4 : f.id === 'sign-out' ? 1 : 0) })),
+    }
+    const said = Object.fromEntries([...eachNode(nodesOf('requirements', counted))].flatMap(({ node }) => (node.kind === 'part' || node.kind === 'more' ? [] : [[node.key, [node.openCases, node.depth?.state]]])))
+    expect(said).toMatchObject({
+      'spec:saved': [2, 'open'], 'spec:merge': [0, 'complete'], 'folder:basket': [2, undefined], 'spec:pay': [3, 'open'], 'folder:payment': [3, undefined], 'folder:checkout': [3, undefined], 'folder:empty': [0, undefined],
+      // a feature says its own, like the page behind it; the group has all of them
+      'feature:sign-in': [0, 'complete'], 'feature:by-code': [4, 'open'], 'feature:sign-out': [1, 'open'], features: [5, undefined], 'document:rules': [undefined, undefined],
+    })
+    // the designs have no cases
+    expect([...eachNode(nodesOf('designs', counted))].every(({ node }) => !node.openCases && node.depth === undefined)).toBe(true)
   })
 
   test('a document opens to its requirements, and says how many it leaves out', () => {
@@ -101,6 +119,49 @@ describe('the nodes', () => {
     expect(openAt(place, designs, '/o/acme/specs/SHOP/design/d-out')).toEqual({ key: 'document:d-out', documentId: 'd-out', above: ['feature-designs'] })
     // beside the requirements they are documents like every other one
     expect(lines(treeRows(nodesOf('requirements', own), everything)).filter((line) => line.includes('inside'))).toEqual(['  Sign out inside', 'By a code inside'])
+  })
+
+  describe('DGN-5: where the server names the places of the designs', () => {
+    const inside = (id: string, title: string, featureId: string, over: Partial<TreeDocument> = {}) => document(id, 'system_design', title, { featureId, ...over })
+    const own: SpecTree = {
+      ...tree,
+      features: [...tree.features, feature('group', 'Money', null, { position: 'z' }), feature('refund', 'Refund', 'group')],
+      documents: [inside('d-gone', 'A feature that is gone', 'gone'), inside('d-code', 'By a code', 'by-code', { openFlags: flags(1), parts: [part('#text', 'A heading')] }), ...tree.documents],
+      designPlaces: [{ featureId: 'sign-in', name: 'sign-in' }, { featureId: 'sign-out', name: 'sign-out-2' }, { featureId: 'refund', name: 'refund' }],
+    }
+    const designs = nodesOf('designs', own)
+    const group = designs.at(-1)!
+    const only = (over: Partial<TreeFilter>) => filterNodes(designs, { ...NO_TREE_FILTER, ...over })
+
+    test('each feature stands where it stands among the features: with its design, or with the place of one', () => {
+      expect(lines(treeRows([group], everything))).toEqual(['Features', '  Sign in', '    By a code', '      A heading', '  Sign out', '  Money', '    Refund', '  A feature that is gone'])
+      const at = (key: string) => nodeAt(key, designs)
+      expect(['place:sign-in', 'place:sign-out', 'place:refund', 'document:d-code'].map((key) => at(key).href)).toEqual(['sign-in', 'sign-out-2', 'refund', 'd-code'].map((name) => `/o/acme/specs/SHOP/design/${name}`))
+      // a feature that only holds others together has none
+      expect(at('place:group')).toMatchObject({ kind: 'place', href: null, name: null })
+    })
+    test('a place counts nowhere, and what is open below one is said once', () => {
+      expect([group.flags, foundIn([group]), placesIn([group])]).toEqual([flags(1), 2, 3])
+      expect(nodeAt('place:sign-in', designs).flags).toEqual(flags())
+    })
+    test('the address of a place is found, with everything above it', () => {
+      expect(openAt(place, designs, '/o/acme/specs/SHOP/design/sign-out-2')).toEqual({ key: 'place:sign-out', documentId: null, above: ['feature-designs'] })
+      expect(openAt(place, designs, '/o/acme/specs/SHOP/design/refund')).toEqual({ key: 'place:refund', documentId: null, above: ['feature-designs', 'place:group'] })
+      expect(openAt(place, designs, '/o/acme/specs/SHOP/design/d-code')).toMatchObject({ documentId: 'd-code', above: ['feature-designs', 'place:sign-in'] })
+    })
+    test('a search finds a place by its words; a filter for what is open finds none', () => {
+      expect(lines(treeRows(only({ text: 'refund' }), everything))).toEqual(['Features', '  Money', '    Refund'])
+      expect(lines(treeRows(only({ text: 'a code' }), everything))).toEqual(['Features', '  Sign in', '    By a code', '      A heading'])
+      const open = only({ only: 'flags' })
+      expect([foundIn(open), placesIn(open)]).toEqual([3, 0])
+    })
+    test('nobody moves a place', () => {
+      expect(treeRows(designs, everything).filter((row) => row.node.kind === 'place' && isMovable(row))).toEqual([])
+    })
+    test('without the places the designs stand in one list, as before', () => {
+      const { designPlaces: _, ...before } = own
+      expect(lines(treeRows([nodesOf('designs', before).at(-1)!], everything))).toEqual(['Features', '  By a code', '    A heading', '  A feature that is gone'])
+    })
   })
 
   test('a folder has the sum of what is in it; a feature has its own', () => {
@@ -324,7 +385,7 @@ test('a large tree is drawn from its nodes in less than a tenth of a second', ()
     fn()
     return performance.now() - from
   }
-  const times = Array.from({ length: 5 }, () => took(() => treeRows(filterNodes(treeNodes(place, big, bigItems, 'requirements', 'Features'), { text: 'requirement 8', only: 'all' }), everything))).toSorted((a, b) => a - b)
+  const times = Array.from({ length: 5 }, () => took(() => treeRows(filterNodes(treeNodes(place, big, bigItems, 'requirements', NAMES), { text: 'requirement 8', only: 'all' }), everything))).toSorted((a, b) => a - b)
   expect(times[2]!).toBeLessThan(100)
   expect(items.length).toBe(tree.specs.length + tree.documents.length)
 })
@@ -361,5 +422,103 @@ describe('two documents of one title', () => {
   test('the search finds one by its short name', () => {
     expect(foundIn(filterNodes(nodesOf('requirements', twins), { text: 'sign-in-2', only: 'all' }))).toBe(1)
     expect(foundIn(filterNodes(nodesOf('requirements', twins), { text: 'sign in', only: 'all' }))).toBeGreaterThan(1)
+  })
+})
+
+describe('a feature is the one page of its name (DPH-7)', () => {
+  /** The picture of the plan: the overview; Basket and Checkout hold others together; a change of two features; one feature with the spec that has its name. */
+  const of = (over: Partial<SpecTree> = {}): SpecTree => ({
+    ...tree,
+    onePage: true,
+    tree: {
+      folders: [folder('basket-f', null, 'i', 'Basket specs'), folder('inner', 'basket-f', 'i', 'Older'), folder('later', null, 'r', 'Later'), folder('empty', null, 't', 'Empty')],
+      places: [
+        { kind: 'spec', id: 'first', folderId: 'inner', position: 'i' },
+        { kind: 'spec', id: 'both', folderId: 'later', position: 'i' },
+        { kind: 'document', id: 'rules', folderId: 'later', position: 'r' },
+      ],
+    },
+    specs: [
+      { ...spec('first', 'Saved basket', [written('first-r', 'requirements', { openFlags: flags(2, 1), parts: [part('1', 'Survives sign-in', flags(2, 1))] })], flags(2, 1)), featureIds: ['saved'] },
+      { ...spec('both', 'Pay in one step', [written('both-r', 'requirements', { agreed: false })], flags(1)), featureIds: ['pay', 'merge'] },
+      spec('loose', 'Move to the new server', [written('loose-r', 'requirements')]),
+    ],
+    documents: [document('rules', 'steering', 'Rules'), document('vision', 'product', 'Product overview')],
+    features: [
+      feature('basket', 'Basket', null, { parts: [part('#what-it-does', 'What it does')] }),
+      feature('saved', 'Saved basket', 'basket', { openFlags: flags(2), parts: [part('REQ-SAV-001', 'Keep the basket', flags(2))] }),
+      feature('merge', 'Basket merge', 'basket', { parts: [part('REQ-MER-001', 'Merge the baskets')] }),
+      feature('checkout', 'Checkout', null, { parts: [part('REQ-CHE-001', 'One page')] }),
+      feature('pay', 'Payment', 'checkout'),
+      feature('confirm', 'Order confirmation', null, { parts: [part('#what-it-does', 'What it does')] }),
+    ],
+    ...over,
+  })
+  const one = nodesOf('requirements', of())
+  const isShut = (kinds: readonly string[]) => (node: { kind: string }) => !kinds.includes(node.kind)
+
+  test('the overview, the features where they belong, then the folders; nothing is called Features, and a name stands there once', () => {
+    expect(lines(treeRows(one, isShut(['item', 'changes'])))).toEqual([
+      'Product overview',
+      'Basket', '  Saved basket', '    Keep the basket', '    Changes', '  Basket merge', '    Merge the baskets', '    Changes',
+      'Checkout', '  One page', '  Payment',
+      'Order confirmation', '  What it does',
+      'Later', '  Rules', 'Empty', 'Move to the new server',
+    ])
+    const ids = [...eachNode(one)].flatMap(({ node }) => (node.kind === 'item' ? [node.item.id] : node.kind === 'feature' ? [node.feature.id] : []))
+    expect(ids.toSorted()).toEqual([...of().specs, ...of().documents, ...of().features].map((d) => d.id).toSorted())
+  })
+
+  test('a change stands below its feature, below the first of the tree where it has several; it cannot be moved there', () => {
+    const below = (key: string) => nodeAt(key, one).children.map((c) => [c.kind, c.title, c.href, c.flags.open])
+    expect(below('changes:saved')).toEqual([['item', 'Saved basket', '/o/acme/specs/SHOP/s/first-slug/requirements', 2]])
+    expect(below('changes:merge')).toEqual([['item', 'Pay in one step', '/o/acme/specs/SHOP/s/both-slug/requirements', 1]])
+    expect(nodeAt('changes:merge', one)).toMatchObject({ kind: 'changes', title: 'Changes', href: null, flags: flags(1) })
+    // what is open on a change is counted at the change, not at the feature
+    expect(nodeAt('feature:saved', one).flags).toEqual(flags(2))
+    const rows = treeRows(one, everything)
+    expect(isMovable(rowAt('spec:both', rows))).toBe(false)
+    expect(isMovable(rowAt('spec:loose', rows))).toBe(true)
+    expect(rows.some((r) => r.key === 'changes:pay')).toBe(false)
+  })
+
+  test('a folder that only held changes of features is left out; an empty one, and one with something else, stay', () => {
+    const folders = [...eachNode(one)].flatMap(({ node }) => (node.kind === 'folder' ? [node.title] : []))
+    expect(folders).toEqual(['Later', 'Empty'])
+  })
+
+  test('a feature that holds others together looks like a folder and is open in a short tree; one with others below it and requirements shows both', () => {
+    expect([...eachNode(one)].flatMap(({ node }) => (node.kind === 'feature' && node.isGroup ? [node.title] : []))).toEqual(['Basket', 'Checkout'])
+    const isOpen = (small: boolean) => isOpenIn({ closed: new Set(), toggled: new Map(), closedHere: new Set() }, null, small)
+    expect(lines(treeRows(one, isOpen(true))).slice(0, 7)).toEqual(['Product overview', 'Basket', '  Saved basket', '  Basket merge', 'Checkout', '  One page', '  Payment'])
+    expect(lines(treeRows(one, isOpen(false))).slice(0, 4)).toEqual(['Product overview', 'Basket', 'Checkout', 'Order confirmation'])
+  })
+
+  test('the open page of a change: its feature and what is above are open', () => {
+    const open = openAt(place, one, '/o/acme/specs/SHOP/s/both-slug/design')
+    expect(open).toMatchObject({ key: 'spec:both', documentId: 'both-r', above: ['feature:basket', 'feature:merge', 'changes:merge'] })
+    const shown = lines(treeRows(one, isOpenIn({ closed: new Set(), toggled: new Map(), closedHere: new Set() }, open, false)))
+    expect(shown.slice(0, 7)).toEqual(['Product overview', 'Basket', '  Saved basket', '  Basket merge', '    Merge the baskets', '    Changes', '      Pay in one step'])
+  })
+
+  test('the search and the filters find a change below its feature, and the feature on the way to it', () => {
+    const found = (filter: Partial<TreeFilter>) => {
+      const kept = filterNodes(one, { ...NO_TREE_FILTER, ...filter })
+      return { lines: lines(treeRows(kept, (node) => node.startsOpen === true)), count: foundIn(kept) }
+    }
+    expect(found({ text: 'one step' })).toEqual({ lines: ['Basket', '  Basket merge', '    Changes', '      Pay in one step'], count: 1 })
+    expect(found({ only: 'mine' })).toEqual({ lines: ['Basket', '  Saved basket', '    Changes', '      Saved basket', '        Survives sign-in'], count: 1 })
+    expect(found({ only: 'notAgreed' })).toEqual({ lines: ['Basket', '  Basket merge', '    Changes', '      Pay in one step'], count: 1 })
+    expect(found({ text: 'saved' }).count).toBe(2)
+  })
+
+  test('among the designs nothing is different', () => {
+    const both: SpecTree = { ...tree, onePage: true }
+    expect(lines(treeRows(nodesOf('designs', both), everything))).toEqual(lines(treeRows(nodesOf('designs'), everything)))
+  })
+
+  test('a spec whose feature is not in the tree stays where its folder is', () => {
+    const gone = nodesOf('requirements', of({ features: [] }))
+    expect(lines(treeRows(gone, (node) => node.kind === 'folder'))).toEqual(['Product overview', 'Basket specs', '  Older', '    Saved basket', 'Later', '  Pay in one step', '  Rules', 'Empty', 'Move to the new server'])
   })
 })

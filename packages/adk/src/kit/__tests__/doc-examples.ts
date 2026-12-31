@@ -7,7 +7,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, example, ExpressionError, facts, fieldNames, fields, fieldValues, file, fromPerson, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, tableFile, template, testCase, text, time, today, uri, wish, workflow, workingDaysBetween } from '@nexgile/adk'
+import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, example, ExpressionError, facts, fieldNames, fields, fieldValues, file, fromPerson, integer, isMissing, judge, judgeProgram, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, tableFile, template, testCase, text, time, today, uri, wish, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -328,6 +328,7 @@ def run(input):
 
 // @example written-files.ts template
 export const refundLetter = template('refund.docx', readFileSync(new URL('./templates/refund.docx', import.meta.url)))
+export const orderFeed = template('order.xml', '<Order id="{{id}}"><Total>{{total}}</Total></Order>')
 // @end
 
 // @example skill.ts skill
@@ -421,10 +422,11 @@ export const writer = agent('writer', { role: 'You answer the customers of a sho
 export const bookkeeper = agent('bookkeeper', { role: 'You know the invoices of the customers.', instructions: 'Say what is open.', model: 'main', mode: 'read', tools: [listInvoices, getInvoice], input: { customerId: 'text' }, output: { text: 'text' }, budget: { money: money('0.50', 'EUR') }, maxModelCalls: 8 })
 export const buyer = agent('buyer', { role: 'You work in the purchasing team.', instructions: 'Never guess a price.', model: 'main', mode: 'act', tools: [], input: { supplier: 'text' }, output: { text: 'text' }, budget: { money: money('1.00', 'EUR') }, maxModelCalls: 60 })
 export const clerk = agent('clerk', { role: 'You work in the data team.', instructions: 'Change no file by hand.', model: 'main', mode: 'act', tools: [], input: { delivery: file() }, output: { note: 'text' }, budget: { money: money('2.00', 'EUR') }, maxModelCalls: 80 })
+export const repairer = agent('repairer', { role: 'You are a careful developer.', instructions: 'Prove with a test what you say.', model: 'main', mode: 'act', tools: [], input: {}, output: { note: 'text' }, budget: { money: money('3.00', 'EUR') }, maxModelCalls: 120 })
 export const goodReply = judge('good-reply', { question: 'How good is the answer to this letter?', scale: { levels: ['Bad', 'It helps a little', 'It helps', 'Good', 'Very good', 'Nothing can be better'] }, goodFrom: 4 })
 
 /** One step of each kind. It is no sensible process: it is here for the examples of the steps. */
-export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', customerId: 'text', letter: 'text', file: file() }, deadline: '10d' }, (w) => {
+export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', customerId: 'text', letter: 'text', file: file(), repository: 'text' }, deadline: '10d' }, (w) => {
   // @example workflow.ts StepBuilder.agent
   const facts = w.agent('read-letter', reader, { letter: w.input.letter }, { retry: { attempts: 2, wait: '10s', errors: 'any_error' } })
   // @end
@@ -502,6 +504,9 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
   const late = w.script('days-late', daysLate, { due: delivery.output.due, came: delivery.output.came })
   // @end
   // @example workflow.ts StepBuilder.writeFile
+  w.writeFile('data', { name: 'Refund', value: { id: facts.output.invoiceId, amount: facts.output.amount }, shape: { id: 'text', amount: 'decimal' } })
+  // @end
+  // @example workflow.ts StepBuilder.writeFile
   w.writeFile('table', { name: 'Invoices', rows: every.output, columns: [{ field: 'id', heading: 'Invoice' }, { field: 'total' }], as: 'csv', language: 'de' })
   // @end
   // @example workflow.ts StepBuilder.writeFile
@@ -552,6 +557,12 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
     budget: { money: money('2.00', 'EUR') }, timeout: '30m',
   })
   w.end('nothing-to-repair', { when: repaired.output.files.length().is(0) })
+  // with Git repositories in its folder. What the agent makes goes out by actions that people approve
+  w.workbench('repair', repairer, {}, {
+    goal: 'Repair the mistake and open a pull request.',
+    workbench: { image: 'node', repositories: [{ connection: 'code', repository: w.input.repository }], checks: { within: '2h', tries: 3 }, keep: '14d' },
+    budget: { money: money('3.00', 'EUR') }, timeout: '3d',
+  })
   // @end
   // @example workflow.ts StepBuilder.code
   const score = w.code('score', { connection: 'worker', function: 'riskScore', version: '3', with: { amount: facts.output.amount }, output: { score: 'integer' } })
@@ -586,6 +597,18 @@ export const saysWhy = judge('says-why', {
   scale: { points: ['It says what is decided.', 'It names the reason.'] },
   of: ({ output }) => output.letter,
 })
+// @end
+
+// @example judges.ts judgeProgram
+const adds = judgeProgram('sums', {
+  language: 'javascript',
+  text: `export function judge(seen, { most }) {
+  const pieces = seen.output.lines.reduce((sum, line) => sum + line.pieces, 0)
+  return { mark: pieces <= most ? 'right' : 'wrong', reason: \`\${pieces} pieces\`, places: ['lines'] }
+}
+`,
+})
+export const notTooMany = judge('not-too-many', { code: { program: adds, values: { most: 100 } }, for: 'every_test' })
 // @end
 
 const helpdesk = agent('helpdesk', {

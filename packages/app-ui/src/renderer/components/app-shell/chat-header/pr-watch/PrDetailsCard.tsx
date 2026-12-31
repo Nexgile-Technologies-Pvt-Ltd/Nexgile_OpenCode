@@ -35,6 +35,7 @@ import {
 import { Spinner } from '@nexgile/ui'
 import { Switch } from '@/components/ui/switch'
 import { CardButton } from '@/components/ui/card-button'
+import { usePullRequestReview, useRightsAllow } from '@/host'
 import type { PrAutoFixView, PrAutoMergeChange } from '@/hooks/usePrWatch'
 import { cn } from '@/lib/utils'
 import { formatShortAge } from '@/utils/session'
@@ -115,6 +116,9 @@ export interface PrDetailsCardProps {
 
 export function PrDetailsCard({ summary, details, refreshing, onRefresh, onOpenUrl, action, onAction, pinned, onUnbind, onSetAutoMerge, autoFix, onSetAutoFix, tabs }: PrDetailsCardProps) {
   const { t } = useTranslation()
+  const AutoReview = usePullRequestReview()
+  // CTL-3: whoever may not merge does not turn it on, but may turn it off again
+  const mayMerge = useRightsAllow('prWatch:setAutoMerge', [undefined, undefined, true])
   const [, tick] = React.useReducer((n: number) => n + 1, 0)
   React.useEffect(() => {
     const id = setInterval(tick, AGE_TICK_MS)
@@ -188,13 +192,15 @@ export function PrDetailsCard({ summary, details, refreshing, onRefresh, onOpenU
           ) : undefined}
         >
           <ReviewBody decision={summary.reviewDecision} details={details} />
+          {/* PRQ-1: keyed by PR, so that another tab starts with its list closed */}
+          {AutoReview && <AutoReview key={summary.url} url={summary.url} isOpen={live} />}
         </CardSection>
         {/* GitHub works out no mergeability for a merged or closed pull request: there is nothing left to say */}
         {live && (
           <CardSection title={t('chat.prWatch.merge.title')}>
             <MergeLine state={summary.mergeState} />
             {/* Keyed by PR: another tab starts without the previous PR's pending switch or refusal */}
-            {onSetAutoMerge && (
+            {onSetAutoMerge && (mayMerge || summary.autoMerge?.enabled === true) && (
               <AutoMergeRow key={summary.url} autoMerge={summary.autoMerge} blocked={summary.autoMergeBlocked} onSetAutoMerge={onSetAutoMerge} />
             )}
           </CardSection>

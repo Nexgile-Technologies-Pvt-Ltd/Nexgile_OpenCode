@@ -86,9 +86,11 @@ async function markdownOf(bytes: Uint8Array, type: string): Promise<string> {
   return withoutUnseen(whole.markdown).text
 }
 
+/** A model reads that these words do not count any more. A person sees a line through them. */
+const STRUCK = /~~(?=\S)([^\n]*?\S)~~ \(removed\)/g
 const BETWEEN_ROWS = /^\|(?:\s*:?-{3,}:?\s*\|)+$/
 function* linesOfPages(markdown: string, hasOwnSigns: boolean): Generator<string> {
-  for (const line of (hasOwnSigns ? plainText(markdown) : markdown).split('\n')) {
+  for (const line of (hasOwnSigns ? plainText(markdown).replace(STRUCK, '$1 (struck through)') : markdown).split('\n')) {
     if (BETWEEN_ROWS.test(line)) continue
     if (/^\|.*\|$/.test(line)) yield line.slice(1, -1).split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll('\\|', '|')).join(BESIDE)
     else yield hasOwnSigns ? line.replace(/^#{1,6} /, '').replace(/^(\s*)\*\s+/, '$1• ').replace(/^(\s*\d+\.)\s+/, '$1 ') : line

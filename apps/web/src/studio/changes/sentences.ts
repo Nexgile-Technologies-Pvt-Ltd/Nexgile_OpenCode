@@ -10,9 +10,11 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { isProgram } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioChange, StudioTextPiece } from '@nexgile/platform-client'
+import { findName, lawTitle } from '../content-rules/severity-words'
 import { resultWords } from '../data-words'
 import type { StepTitles } from '../words'
 import * as v from './values'
+import * as w from './written'
 import type { Phrase, Speaker } from './values'
 
 interface How {
@@ -28,6 +30,8 @@ interface How {
   reason?: true
   /** Another sentence for the same change: the last part of its key. */
   other?: (change: StudioChange) => string | null
+  /** What a value that is found by a name is called, for `{{name}}`: the law whose questions are asked. */
+  named?: (name: string, say: Speaker) => string
 }
 
 const of = (value: unknown, name: string): Json | undefined => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as { [name: string]: Json })[name] : undefined)
@@ -44,7 +48,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // names, titles, versions and references by their id
   ...all('action.connection action.object action.depends_on.value agent.model agent.model_labels agent.skills agent.temperature agent.top_p agent.title branch.title class.title', PLAIN),
   ...all('fact.from fact.link fact.to thing.about thing.also thing.kind thing.name', PLAIN),
-  ...all('call.action call.columns call.digest call.function call.method call.path agent_call.digest agent_call.skill call.resource call.table call.tool call.version check.read connection.app connection.base connection.sites.value connection.test_documents.value connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
+  ...all('call.action call.columns call.digest call.function call.method call.path agent_call.digest agent_call.skill call.resource call.table call.tool call.version check.read connection.app connection.base connection.bases.value connection.label connection.sites.value connection.test_documents.value connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
   ...all('data.currency data.currency_field data.title data.types.value entry.title form_field.label form_field.types.value', PLAIN),
   ...all('prompt.prompt prompt.digest', PLAIN),
   ...all('example.also example.query example.question number.also number.day number.object number.unit object.questions.also object.questions.connection object.questions.time_zone object_field.also object_field.examples', PLAIN),
@@ -76,6 +80,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent.team.at_once call.steps step.at_once step.good_from step.max', { as: v.number }),
   ...all('data.maximum data.minimum form_field.max form_field.min', { as: v.bound }),
   ...all('data.max_bytes form_field.max_bytes', { as: v.bytes }),
+  ...all('data.reading form_field.reading', { as: v.word('reading') }),
   ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up step.approval.deadline step.approval.give_up step.ask.deadline step.ask.give_up step.worker.timeout call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline manifest.keep_files', { as: v.duration }),
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('entry.valid.until', { as: v.lastDay }),
@@ -96,7 +101,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('test.kept test.expect.kept', { as: v.keptInTest }),
   ...all('trigger.case_key trigger.input trigger.with workflow.case.key workflow.output', { as: v.any }),
   ...all('row.when', { as: v.cell }),
-  ...all('browser.browse browser.steps call.about call.page call.fetch call.make_folder call.name call.named call.put call.remove_file', { as: v.any }),
+  ...all('browser.browse browser.steps call.about call.ask_web call.country call.language call.page call.since call.until call.fetch call.make_folder call.name call.named call.put call.remove_file', { as: v.any }),
   ...all('call.files_in call.from call.into', { as: v.filePlace }),
   ...all('call.where', { as: v.where }),
   ...all('link.when', { as: v.linkWhen }),
@@ -105,11 +110,20 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('approval.outside step.outside', { as: v.outside }),
   ...all('mail.texts.en mail.texts.de', { as: inside('subject', v.any) }),
   ...all('mail.allow', { as: v.word('inMail') }),
+  ...all('mail.button mail.design mail.no', PLAIN),
+  ...all('mail.facts', { as: v.mailFact }),
   ...all('outside.people', { as: v.outsidePerson }),
   ...all('outside.files', { as: v.any }),
+  ...all('outside.enough', { as: v.enough }),
+  ...all('outside.yes', { as: v.yesAnswer }),
+  ...all('outside.end outside.remind', { as: v.duration }),
   // rules for texts
   ...all('content_rules.data content_rules.harm content_rules.own content_rules.topics', { as: v.textRule }),
   ['content_rules.orders_wait', {}],
+  // what is left to read of a hidden date and link (GRD-7)
+  ['content_rules.hidden_as', {}],
+  ['hidden_as.date', { as: v.word('hiddenDate') }],
+  ['hidden_as.link', { as: v.word('hiddenLink') }],
   // what an agent is there for, and texts without sense (GRD-5)
   ['content_rules.only_topics', { as: v.topicNames }],
   ['content_rules.sense', {}],
@@ -120,6 +134,17 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('only_topics.then sense.then', { as: v.word('fitThen') }),
   ...all('only_topics.says sense.says', { below: 'text', shown: v.saidByLanguage }),
   ['sense.least', PLAIN],
+  // how bad a find is, and what a model looks for (GRD-4)
+  ...all('content_rules.severity severity.then content_rules.judged judged.most', {}),
+  ...all('severity_then.low severity_then.medium severity_then.high severity_then.critical', { as: v.word('follow') }),
+  ['severity.of', { as: v.howBad, named: (id, say) => findName(say.t, id) }],
+  ['judged.sets', { as: v.questions, named: (law, say) => lawTitle(say.t, law) }],
+  ['judged.own', { as: v.ruleInWords }],
+  ['judged.places', { as: v.contentPlaces }],
+  ['judged.model', PLAIN],
+  ['judged.away', { as: v.word('judgedAway') }],
+  ['judged_most.usd', PLAIN],
+  ['judged_most.seconds', { as: v.seconds }],
   ...all('call.whole_table call.given_tables read.needs_all', {}),
   // all of them at once, as they are in the file: whoever reviews it sees what came or went
   ['manifest.content_rules', DATA],
@@ -132,6 +157,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent.mode', { as: v.word('mode') }),
   ...all('agent_call.asks_back', { as: v.word('asksBack') }),
   ...all('call.by', { as: v.word('searchBy') }),
+  ...all('call.finds', { as: v.word('finds') }),
   ...all('call.change', { as: v.word('change') }),
   ...all('connection.access', { as: v.word('access') }),
   ...all('connection.kind', { as: v.word('connection') }),
@@ -193,10 +219,11 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['agent.sign_of_life', { as: v.question }],
   ['agent.team', { as: v.team }],
   ['agent.team.helpers', { as: v.helper, other: ({ kind, before, after }) => (kind === 'changed' && (of(before, 'package') !== undefined || of(after, 'package') !== undefined) ? 'other_package' : null) }],
-  ['agent.write_files', { as: v.writes }],
+  ['agent.write_files', { as: w.writes }],
   ['agent.write_files.kinds', { as: v.word('written') }],
   ['agent.write_files.language', { as: v.languageOf }],
-  ['agent.write_files.templates', { as: v.filled }],
+  ['agent.write_files.templates', { as: w.filled }],
+  ['agent.write_files.data', { as: w.dataFile }],
   ['connection', { facts: { kind: inside('kind', v.word('connection')), access: inside('access', v.word('access')) } }],
   ['data.enum.value', { as: v.any }],
   ['data.field', { as: v.field }],
@@ -218,6 +245,20 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['object_field', { as: v.dataType }],
   ['read', { facts: { connection: inside('connection', v.plain) } }],
   ['row', { as: v.row }],
+  ['row.before', PLAIN],
+  // the variants of a table (STP-2)
+  ['table.variants', { as: v.variants }],
+  ['test.variants', { as: v.variantsInTest }],
+  ['variant', { as: v.variant }],
+  ['variant.note', TEXT],
+  ['variant.otherwise', { as: inside('then', v.any) }],
+  ['variant.values', { as: v.any }],
+  ...all('variant.without variants.by', PLAIN),
+  ...all('variant_row variant_row.basis', { as: v.variantRow }),
+  ['variant_row.note', TEXT],
+  ['variant_row.then', { as: v.any }],
+  ['variant_row.when', { as: v.variantCell }],
+  ['variants.when_none', { as: v.word('whenNone') }],
   ['rule', { facts: { kind: v.ruleKind } }],
   ['rule.kind', { as: v.ruleKind }],
   // workflows
@@ -229,6 +270,14 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['step.input', { as: v.fieldNames }],
   ['step.language', { as: v.languageOf }],
   ['step.as', { as: v.word('written') }],
+  ['step.blocks', { below: 'text', shown: w.blockLines }],
+  ['step.value', { as: v.any }],
+  ['step.shape', { as: w.shape }],
+  ['step.amounts', { as: v.word('amounts') }],
+  ['step.layout', { as: v.word('layout') }],
+  ['step.html', { as: w.pageRules }],
+  ['step.html.scripts', { as: v.yesNo }],
+  ['step.html.pictures_from', PLAIN],
   ['call.as', { as: v.word('sentFile') }],
   ['call.when_there', { as: v.word('when_there') }],
   ['step.columns', { as: v.columns }],
@@ -270,7 +319,11 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('workbench.commands workbench.processors', { as: v.number }),
   ['workbench.command_seconds', { as: v.seconds }],
   ...all('workbench.disk_mb workbench.memory_mb', { as: v.megabytes }),
-  ...all('workbench.ask.deadline workbench.ask.give_up workbench.keep', { as: v.duration }),
+  ...all('workbench.ask.deadline workbench.ask.give_up workbench.checks.within workbench.keep', { as: v.duration }),
+  ['workbench.checks.tries', { as: v.count('times') }],
+  ['workbench.repositories', { as: v.repositoryOf }],
+  ['call.git', { as: v.word('git') }],
+  ['call.new_branch', {}],
   ['workbench.ask', { as: inside('to', v.who) }],
   ...all('workbench.ask.stand_in workbench.ask.to', { as: v.who }),
   ['step.set_right', { as: v.setRight }],
@@ -311,6 +364,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // a table from the library
   ['rule.version', PLAIN],
   ...all('judge.good_from judge.judges', { as: v.number }),
+  ['judge.code', { as: v.languageOfJudge }], ['judge.code.language', { as: v.languageOf }], ['judge.code.script', PLAIN], ['judge.code.values', { as: v.any }],
+  ['judge.code.limits', { as: v.scriptLimits }], ['judge.limits.memory_mb', { as: v.megabytes }], ['judge.limits.seconds', { as: v.seconds }],
   // skills
   ...all('skill.allowed_tools skill.compatibility skill.license', PLAIN),
   ['skill.metadata', { as: v.any }],
@@ -334,7 +389,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['judge.of', { as: v.any }],
   ['judge.ready', { as: v.word('readyJudge') }],
   ['judge.scale', { as: v.judgeScale }], ['judge.severity', { as: v.judgeSeverity }],
-  ['judge.sees', { as: v.word('judgeSees') }],
+  ['judge.sees', { as: v.word('judgeSees') }], ['judge.real_work', { as: v.word('realWork') }],
 ])
 /** What they say of a value is not all of it, so there is a sentence for the rest of it too. */
 const PARTS: ReadonlySet<string> = new Set(['entry.approved', 'entry.source'])
@@ -380,6 +435,7 @@ export function sentenceOf(change: StudioChange, t: TFunction, titles?: StepTitl
     ;[values.before, values.after] = shortOfBoth(was, is)
     values.value = kind === 'removed' ? values.before : values.after
   }
+  if (how?.named) values.name = how.named(change.inside.at(-1)?.id ?? '', say)
   if (kind === 'added' && how?.facts) for (const [name, fact] of Object.entries(how.facts)) values[name] = short(fact(after, say))
   if (how?.shown) {
     const [was, is] = [how.shown(before, say), how.shown(after, say)]

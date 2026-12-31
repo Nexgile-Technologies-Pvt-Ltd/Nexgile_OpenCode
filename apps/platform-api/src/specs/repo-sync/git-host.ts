@@ -85,6 +85,14 @@ export interface NewGitCommit {
   roots?: readonly string[]
 }
 
+/** The first commit of a repository that has none (BLD-8): one file with text. */
+export interface FirstCommit {
+  branch: string
+  path: string
+  text: string
+  message: string
+}
+
 /** What became of a pull request. */
 export interface PullRequestState {
   state: 'open' | 'closed' | 'merged'
@@ -163,6 +171,21 @@ export const CHANGE_COMMENTS_MAX = 20
 const CHANGE_TEXT_CHARS = 50_000
 export const changeText = (text: unknown): string => (typeof text === 'string' ? text.slice(0, CHANGE_TEXT_CHARS) : '')
 
+/** BLD-8: a branch and the commit that it is at. */
+export interface GitBranch {
+  name: string
+  commitSha: string
+}
+export interface GitBranches {
+  branches: GitBranch[]
+  /** The repository has more. */
+  truncated: boolean
+}
+/** Branches in one answer of a host. */
+export const BRANCHES_PAGE = 100
+/** What became of a branch that shall go: `moved` is at another commit by now, and stays. */
+export type GitBranchDeleted = 'deleted' | 'gone' | 'moved'
+
 export interface GitHostClient {
   /** RPO-9: of a repository behind a relay, why the relay last did not pass a call on; null when it did, and without a relay. */
   readonly relayProblem?: GitRelayProblem | null
@@ -220,6 +243,11 @@ export interface GitHostClient {
    * whose one list of a large repository is cut (GitHub); null when nothing is there.
    */
   pathAt?(repo: RepoRef, commitSha: string, path: string): Promise<GitTreeEntry | null>
+  /**
+   * PRQ-9: what is at these paths of a tree, each with its mode, for a host whose `readTreeListing` always reads the whole tree (GitHub): the folders on the way
+   * to them, one by one. A path at which nothing is does not come. `truncated`: a folder is too large to be listed whole.
+   */
+  entriesAt?(repo: RepoRef, treeSha: string, paths: readonly string[]): Promise<{ entries: GitTreeEntry[]; truncated: boolean }>
   /** RPO-2.1: a file's blob and size at a commit, for a tree entry whose blob is not known; null when it is not there. */
   blobAt?(repo: RepoRef, commitSha: string, path: string): Promise<{ sha: string; size: number | null } | null>
   /** `readBlob` that stops at `maxBytes` (null): for a host whose tree does not tell the size of a file. */
@@ -237,6 +265,12 @@ export interface GitHostClient {
    */
   createCommit(repo: RepoRef, c: NewGitCommit): Promise<{ commitSha: string }>
   createBranch(repo: RepoRef, branch: string, commitSha: string): Promise<void>
+  /** BLD-8: makes the first commit of a repository without one, and the branch with it. `GitHostBranchMovedError` when somebody was faster. */
+  firstCommit(repo: RepoRef, c: FirstCommit): Promise<void>
+  /** BLD-8: the branches with their commits, in the order of the host, at most `max`. */
+  listBranches(repo: RepoRef, max: number): Promise<GitBranches>
+  /** BLD-8: takes the branch away while it is still at `commitSha`: what somebody pushed since is not lost. */
+  deleteBranch(repo: RepoRef, branch: string, commitSha: string): Promise<GitBranchDeleted>
   /** Moves the branch without force: a branch that moved meanwhile is not overwritten. */
   updateBranch(repo: RepoRef, branch: string, commitSha: string): Promise<'updated' | 'not_fast_forward'>
   findOpenPullRequest(repo: RepoRef, head: string, base: string): Promise<{ number: number; url: string } | null>
@@ -322,6 +356,10 @@ interface GitHubContents {
   encoding?: unknown
 }
 /** The commit ids among what a host answered. */
+/** The branches of a list, without those that have no name or no commit. */
+export const branchesOf = (list: ReadonlyArray<{ name: unknown; commit: unknown }>): GitBranch[] =>
+  list.flatMap(({ name, commit }) => (typeof name === 'string' && name !== '' && typeof commit === 'string' && SHA.test(commit) ? [{ name, commitSha: commit }] : []))
+export const firstBranches = (branches: GitBranch[], max: number): GitBranches => ({ branches: branches.slice(0, max), truncated: branches.length > max })
 export const commitIds = (values: readonly unknown[]): string[] => values.filter((v): v is string => typeof v === 'string' && SHA.test(v))
 
 /** A page of a history from what a host lists; one without a time that can be read counts as made with the one before it. */
@@ -586,6 +624,35 @@ export class GitHubHostClient implements GitHostClient {
     return this.listTree(repo, treeSha, true)
   }
 
+  async entriesAt(repo: RepoRef, treeSha: string, paths: readonly string[]): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
+    const lists = new Map<string, GitTreeEntry[]>()
+    let truncated = false
+    const folder = async (sha: string): Promise<GitTreeEntry[]> => {
+      const known = lists.get(sha)
+      if (known) return known
+      const list = await this.listTree(repo, sha, false)
+      truncated ||= list.truncated
+      lists.set(sha, list.entries)
+      return list.entries
+    }
+    const at = async (path: string): Promise<GitTreeEntry | null> => {
+      let here: GitTreeEntry = { path: '', mode: '040000', type: 'tree', sha: treeSha }
+      for (const name of path.split('/')) {
+        const next: GitTreeEntry | undefined = here.type === 'tree' ? (await folder(here.sha)).find((e) => e.path === name) : undefined
+        if (!next) return null
+        here = next
+      }
+      return { ...here, path }
+    }
+    const entries: GitTreeEntry[] = []
+    // one after the other: most lie in the same folders
+    for (const path of paths) {
+      const entry = await at(path)
+      if (entry) entries.push(entry)
+    }
+    return { entries, truncated }
+  }
+
   private async listTree(repo: RepoRef, treeSha: string, recursive: boolean): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
     const t = await this.call<{ tree?: Array<{ path?: unknown; mode?: unknown; type?: unknown; sha?: unknown; size?: unknown }>; truncated?: unknown }>(repo, {
       endpoint: 'git.tree',
@@ -675,6 +742,40 @@ export class GitHubHostClient implements GitHostClient {
 
   async createBranch(repo: RepoRef, branch: string, commitSha: string): Promise<void> {
     await this.call(repo, { endpoint: 'git.ref.create', method: 'POST', path: '/git/refs', json: { ref: `refs/heads/${branch}`, sha: commitSha } })
+  }
+
+  async firstCommit(repo: RepoRef, c: FirstCommit): Promise<void> {
+    // the calls that make blobs, trees and commits want a repository that has one; it goes on the default branch, whatever that is called
+    try {
+      await this.call(repo, { endpoint: 'repos.contents.create', method: 'PUT', path: `/contents/${c.path.split('/').map(enc).join('/')}`, json: { message: c.message, content: Buffer.from(c.text).toString('base64') } })
+    } catch (err) {
+      // 409: another commit came first; 422: the file is there already ("sha" wasn't supplied)
+      if (err instanceof GitHubRequestError && (err.status === 409 || err.status === 422) && (await this.getBranchHead(repo, c.branch))) throw new GitHostBranchMovedError(c.branch)
+      throw err
+    }
+  }
+
+  async listBranches(repo: RepoRef, max: number): Promise<GitBranches> {
+    const branches: GitBranch[] = []
+    for (let page = 1; ; page++) {
+      const list = await this.call<Array<{ name?: unknown; commit?: { sha?: unknown } | null } | null>>(repo, { endpoint: 'repos.branches', path: '/branches', query: { per_page: BRANCHES_PAGE, page } })
+      const items = Array.isArray(list) ? list : []
+      branches.push(...branchesOf(items.map((b) => ({ name: b?.name, commit: b?.commit?.sha }))))
+      if (branches.length > max || items.length < BRANCHES_PAGE) return firstBranches(branches, max)
+    }
+  }
+
+  async deleteBranch(repo: RepoRef, branch: string, commitSha: string): Promise<GitBranchDeleted> {
+    const head = await this.getBranchHead(repo, branch)
+    if (head?.commitSha !== commitSha) return head ? 'moved' : 'gone'
+    try {
+      await this.call(repo, { endpoint: 'git.ref.delete', method: 'DELETE', path: `/git/refs/heads/${branch.split('/').map(enc).join('/')}` })
+      return 'deleted'
+    } catch (err) {
+      // GitHub answers 422 "Reference does not exist" for one that somebody else deleted in between
+      if ((err instanceof GitHubNotFoundError || err instanceof GitHubRequestError) && !(await this.getBranchHead(repo, branch))) return 'gone'
+      throw err
+    }
   }
 
   async updateBranch(repo: RepoRef, branch: string, commitSha: string): Promise<'updated' | 'not_fast_forward'> {

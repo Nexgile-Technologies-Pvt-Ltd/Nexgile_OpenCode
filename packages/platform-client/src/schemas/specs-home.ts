@@ -70,6 +70,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, NAME_CURSOR_CHARS, Timestamp } from './common.ts'
 import { AgentsAtWork, AgentsAtWorkQuery } from './specs-agents-at-work.ts'
+import { RecoveryWriting } from './specs-recovery-work.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
 import { WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES } from './specs-work-items.ts'
@@ -79,6 +80,7 @@ import { OPEN_POINT_KINDS } from './specs-open-point-kinds.ts'
 import { DIFFERENCE_PLACE_KINDS } from './specs-differences.ts'
 import { RuleCertaintyCounts } from './specs-feature-rules.ts'
 import { LearningSeen, SKILL_PROPOSAL_KINDS } from './specs-skill-proposals.ts'
+import { ProjectDepth } from './specs-page-depth.ts'
 import { SourceCounts } from './specs-sources.ts'
 import { PROJECT_STAGE_LISTS, UNTAKEN_ITEM_STATUSES, type PageAlertKind, type ProjectStageList } from './names-in-addresses.ts'
 import { TimeZone } from './workspaces.ts'
@@ -105,6 +107,8 @@ export const PROJECT_HOME_LIMITS = {
   waitRows: 100,
   /** The days for which a question of the agent in a chat of the person's own waits there: longer than a holiday. */
   chatQuestionDays: 35,
+  /** The days for which pages that the agent wrote in a chat of theirs or in a long run of theirs, and that nobody took over, wait there. */
+  writtenPageDays: 35,
   /** SHL-4: the documents, and the work items, that one question about the last opened ones may name. */
   opened: 10,
   /** QAL: with fewer things opened than this the answer says where to begin: so many documents of each kind, and so many names. */
@@ -382,7 +386,9 @@ export type ProjectStageRows = z.infer<typeof ProjectStageRows>
  * something that the agents learned from the work of the project and propose for a skill or an automation (LRN-5), for whoever may accept it.
  * A `page_alert` is one of the alerts beside a page that the person looks after (PGE-6): those of `HOME_PAGE_ALERTS`, because the heavier
  * ones are there as a `difference` or a `comment`. A `chat_question` is a chat of the person with the agent that ended with questions to
- * them (GRN-2): the agent goes on once they answered. An `open_point` is one that somebody gave the person to decide (REG-1);
+ * them (GRN-2): the agent goes on once they answered. A `written_page` is a chat of theirs with pages that the agent wrote and nobody took over yet (BIG). A `long_run` is one of theirs that
+ * writes the product and does not go on without them, or whose pages nobody took over yet (WLK-1). `past_work` is the reading of the work already done that they started: it does not go on
+ * without them, or its finished items wait for somebody who takes them over (PAS-2). An `open_point` is one that somebody gave the person to decide (REG-1);
  * `proposed_point` is one entry for all that their agent proposed and nobody accepted yet.
  */
 export const PROJECT_WAIT_KINDS = [
@@ -393,6 +399,7 @@ export const PROJECT_WAIT_KINDS = [
   'blocked_item',
   'automation_call',
   'question_set',
+  'sent_page',
   'rule_check',
   'rule_sample',
   'expert_question',
@@ -406,13 +413,24 @@ export const PROJECT_WAIT_KINDS = [
   'chat_question',
   'page_alert',
   'old_system',
+  'long_run',
+  'past_work',
   'meeting',
+  'written_page',
   'suggestion',
   'proposed_point',
   'status_proposal',
   'skill_proposal',
 ] as const
 export type ProjectWaitKind = (typeof PROJECT_WAIT_KINDS)[number]
+
+/** What a long run needs of its person: a yes to its tree, that it goes on after a pause, or somebody who takes its pages over. */
+export const LONG_RUN_NEEDS = ['tree', 'go_on', 'pages'] as const
+export type LongRunNeed = (typeof LONG_RUN_NEEDS)[number]
+
+/** What the reading of the work already done needs of its person: that it goes on after a pause, or somebody who looks at the finished items and takes them over. */
+export const PAST_WORK_NEEDS = ['go_on', 'items'] as const
+export type PastWorkNeed = (typeof PAST_WORK_NEEDS)[number]
 
 /** The alerts beside a page that are lines of their own on the home, in the same order (`PAGE_ALERT_KINDS`). */
 export const HOME_PAGE_ALERTS = ['value_elsewhere', 'untested', 'source_changed', 'summary_behind', 'design_behind', 'work_behind', 'ready'] as const satisfies readonly PageAlertKind[]
@@ -485,8 +503,19 @@ export const ProjectWait = z.discriminatedUnion('kind', [
   /** KNW-4: decisions of a meeting that are on no page yet. `title` is the file's name; `person` asked for it, null for the reader's own. */
   z.strictObject({ ...WaitFields, kind: z.literal('meeting'), fileId: Id, waiting: z.number().int().min(1) }),
   z.strictObject({ ...WaitFields, kind: z.literal('blocked_item'), key: z.string().max(40), reason: z.string().max(300) }),
-  z.strictObject({ ...WaitFields, kind: z.literal('automation_call'), runId: Id, tool: z.string().max(64), test: z.boolean(), expiresAt: Timestamp }),
+  /** `about` is what started the run: a message of Feedback with its key, or a document; null when it was something else, or is gone. */
+  z.strictObject({
+    ...WaitFields,
+    kind: z.literal('automation_call'),
+    runId: Id,
+    tool: z.string().max(64),
+    test: z.boolean(),
+    expiresAt: Timestamp,
+    about: z.strictObject({ key: z.string().max(40).nullable(), title: z.string().max(200) }).nullable(),
+  }),
   z.strictObject({ ...WaitFields, kind: z.literal('question_set'), setId: Id, waiting: z.number().int().min(1) }),
+  /** BIG-3: pages of an answer that `person` sent to them, to read and to take over. */
+  z.strictObject({ ...WaitFields, kind: z.literal('sent_page'), waiting: z.number().int().min(1) }),
   z.strictObject({ ...WaitFields, kind: z.literal('rule_check'), waiting: z.number().int().min(1) }),
   /** OLD-5: rules of a sample to grade, on the page of the old system. `title` is its name. */
   z.strictObject({ ...WaitFields, kind: z.literal('rule_sample'), systemId: Id, waiting: z.number().int().min(1), /** Of so many that are to be graded in all. */ size: Count.optional() }),
@@ -523,9 +552,13 @@ export const ProjectWait = z.discriminatedUnion('kind', [
   z.strictObject({ ...WaitFields, kind: z.literal('reworded_item'), key: z.string().max(40), criteria: z.array(z.string().max(64)).min(1).max(WORK_ITEM_LIMITS.rewordedNamed), count: z.number().int().min(1) }),
   /** `title` is the chat's: the start of its first question. */
   z.strictObject({ ...WaitFields, kind: z.literal('chat_question'), chatId: Id, waiting: z.number().int().min(1) }),
+  z.strictObject({ ...WaitFields, kind: z.literal('written_page'), chatId: Id, waiting: z.number().int().min(1) }),
   /** `count`: how many criteria, sources or finished specs it is about. */
   z.strictObject({ ...WaitFields, kind: z.literal('page_alert'), alert: z.enum(HOME_PAGE_ALERTS), document: WaitDocument, count: z.number().int().min(1) }),
   /** OLD-1: an old system that does not go on without a person. `title` is its name, `step` the one that is next; `differences`: so many between the old handbook and the code are to be decided there. */
+  z.strictObject({ ...WaitFields, kind: z.literal('long_run'), runId: Id, needs: z.enum(LONG_RUN_NEEDS), waiting: z.number().int().min(0) }),
+  /** No number of the items: which of them the person may see is asked on the Git host, and the page of the finished work says it. */
+  z.strictObject({ ...WaitFields, kind: z.literal('past_work'), needs: z.enum(PAST_WORK_NEEDS) }),
   z.strictObject({ ...WaitFields, kind: z.literal('old_system'), systemId: Id, step: z.enum(OLD_SYSTEM_STEPS), differences: z.number().int().min(1).optional() }),
   z.strictObject({ ...WaitFields, kind: z.literal('suggestion'), document: WaitDocument, suggestionId: Id, pending: z.number().int().min(1) }),
   /** REG-1.2: `title` and `number` are those of the point when there is one alone. */
@@ -617,6 +650,10 @@ export const ProjectHome = z.strictObject({
   waits: ProjectWaits.optional(),
   /** SHL-4: what agents do in the project now, its first entries; not for who has a part of it. */
   agentsAtWork: AgentsAtWork.optional(),
+  /** DPH-6: how complete the pages of the features are. Absent: the switch `specs.full_depth` is off, or it could not be counted. */
+  depth: ProjectDepth.optional(),
+  /** WHL-6: the project has code, no page says what it does, and the person may have an agent write it all down. */
+  lacksWholeProduct: z.literal(true).optional(),
 })
 export type ProjectHome = z.infer<typeof ProjectHome>
 export type ProjectHomeKind = keyof ProjectHome['needsAttention']
@@ -629,6 +666,8 @@ export const ProjectMenuCounts = z.strictObject({
   work: z.number().int().min(0),
   /** Feedback with the status New; null for somebody with a part of the project, and for a guest, who have none. */
   feedback: z.number().int().min(0).nullable(),
+  /** WHL-4: a long run writes the specification of the project now. */
+  writing: RecoveryWriting.optional(),
 })
 export type ProjectMenuCounts = z.infer<typeof ProjectMenuCounts>
 
@@ -648,7 +687,12 @@ export type ProjectFirstStep = (typeof PROJECT_FIRST_STEPS)[number]
 /** The names of the people who may connect code that somebody without that right reads. */
 export const FIRST_STEPS_CONNECTORS = 3
 
-const FirstStepsSpec = z.strictObject({ slug: z.string().max(200), title: z.string().max(200) })
+const FirstStepsSpec = z.strictObject({
+  slug: z.string().max(200),
+  title: z.string().max(200),
+  /** DPH-7: it is the page of a feature, and `slug` its name. */
+  isFeature: z.literal(true).optional(),
+})
 export const ProjectFirstSteps = z.strictObject({
   /** The six in their order; none for somebody who may not write in the whole project, and could do none of them. */
   steps: z.array(z.strictObject({ step: z.enum(PROJECT_FIRST_STEPS), done: z.boolean() })).max(PROJECT_FIRST_STEPS.length),

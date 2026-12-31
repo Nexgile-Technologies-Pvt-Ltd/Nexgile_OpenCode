@@ -133,10 +133,10 @@ export async function filesOf(tx: OrgTx, who: { userId: string; projectId: strin
       where f.org_id = ${tx.orgId} and (f.status = 'ready' or (${opts.withUnread === true} and f.status <> 'deleted')) and ${inScopes(tx, scopes)} and ${isOpenTo(tx, who.userId)}
       order by f.project_id is null, f.updated_at desc, f.id limit ${FILES_LOOKED_AT}`
     const marks = await marksOf(tx, rows.map((r) => r.id))
-    const thisYear = new Date().getUTCFullYear()
+    const today = new Date().toISOString().slice(0, 10)
     return rows
       .map(({ changedAt, begin, contentType, note, recorded, ...r }): RunFile => {
-        const written = writtenDay(r.name, unbreakTags(begin ?? ''), thisYear)
+        const written = writtenDay(r.name, unbreakTags(begin ?? ''), today)
         const day = written ?? changedAt.toISOString().slice(0, 10)
         return {
           ...r,

@@ -2,17 +2,22 @@
 id: asana
 name: Asana
 group: tickets
-short: { en: "Tasks, projects, comments, files", de: "Aufgaben, Projekte, Kommentare, Dateien" }
+short: { en: "Tasks, projects, goals, fields, comments", de: "Aufgaben, Projekte, Ziele, Felder, Kommentare" }
 words:
   en: [tasks, to do list, project management, task board, work management, assignments, deadlines, team work]
   de: [Aufgaben, To-do-Liste, Projektmanagement, Aufgabenboard, Arbeitsplanung, Zuständigkeiten, Fristen, Teamarbeit]
-docs: { url: "https://developers.asana.com/reference/rest-api-reference", read: 2026-12-29 }
+docs: { url: "https://developers.asana.com/reference/rest-api-reference", read: 2026-12-31 }
 tried_with: made_up_service
 settings:
   workspace:
     title: { en: "Number of your workspace (the first long number in the address of every page: app.asana.com/1/…)", de: "Nummer Ihres Workspace (die erste lange Zahl in der Adresse jeder Seite: app.asana.com/1/…)" }
     example: "1208000000000001"
     pattern: "^[0-9]{5,30}$"
+  projects:
+    title: { en: "Only these projects: their numbers with a comma between them, and \"own\" for those that belong to the account. Empty: all that the account sees", de: "Nur diese Projekte: ihre Nummern mit Komma dazwischen und „own“ für die, die dem Konto gehören. Leer: alle, die das Konto sieht" }
+    example: "own, 1208000000000101"
+    pattern: "^(own|[0-9]{5,30})( *, *(own|[0-9]{5,30})){0,49}$"
+    optional: true
 addresses:
   api: https://app.asana.com/api/1.0
   workspace: https://app.asana.com/api/1.0/workspaces/${settings.workspace}
@@ -49,6 +54,22 @@ rights:
   "attachments:delete": { title: { en: Delete files, de: Dateien löschen } }
   "users:read": { title: { en: Read who is in the workspace, de: "Lesen, wer im Workspace ist" } }
   "workspaces.typeahead:read": { title: { en: "Find people, projects and tags by their names", de: "Personen, Projekte und Tags nach ihren Namen finden" } }
+  "projects:write": { title: { en: "Make and change projects and their sections", de: "Projekte und ihre Abschnitte anlegen und ändern" } }
+  "project_templates:read": { title: { en: Read templates of projects, de: Projektvorlagen lesen } }
+  "jobs:read": { title: { en: "Read how far a copy is", de: "Lesen, wie weit eine Kopie ist" } }
+  "custom_fields:write": { title: { en: "Make and change fields", de: "Felder anlegen und ändern" } }
+  "tags:read": { title: { en: Read all tags, de: Alle Tags lesen } }
+  "tags:write": { title: { en: Make tags, de: Tags anlegen } }
+  "workspaces:read": { title: { en: "Read whether the workspace is an organisation", de: "Lesen, ob der Workspace eine Organisation ist" } }
+  "teams:read": { title: { en: Read which teams there are, de: "Lesen, welche Teams es gibt" } }
+  "team_memberships:read": { title: { en: Read who is in a team, de: "Lesen, wer in einem Team ist" } }
+  "portfolios:read": { title: { en: Read portfolios, de: Portfolios lesen } }
+  "portfolios:write": { title: { en: Put projects into portfolios, de: Projekte in Portfolios legen } }
+  "goals:read": { title: { en: Read goals, de: Ziele lesen } }
+  # "When Full permissions is enabled, you cannot request specific scopes": https://developers.asana.com/docs/oauth#forbidden-scopes-despite-full-permissions
+  default:
+    title: { en: "Everything that the account may do (\"Full permissions\"). States of projects, their members, briefs, goals that change, and plans have no smaller right yet", de: "Alles, was das Konto darf („Full permissions“). Für Stände von Projekten, ihre Mitglieder, Beschreibungen, geänderte Ziele und Planungen gibt es noch kein kleineres Recht" }
+    includes: ["tasks:read", "tasks:write", "tasks:delete", "projects:read", "projects:write", "project_templates:read", "jobs:read", "custom_fields:read", "custom_fields:write", "stories:read", "stories:write", "stories:delete", "attachments:read", "attachments:write", "attachments:delete", "users:read", "workspaces.typeahead:read", "tags:read", "tags:write", "workspaces:read", "teams:read", "team_memberships:read", "portfolios:read", "portfolios:write", "goals:read"]
 rights_page: https://app.asana.com/0/my-apps
 account:
   request: { method: GET, path: /users/me, query: { opt_fields: name } }
@@ -71,10 +92,24 @@ choices:
   project: { title: { en: Project, de: Projekt }, docs: "https://developers.asana.com/reference/getprojects", right: "projects:read" }
   section: { title: { en: Section, de: Abschnitt }, docs: "https://developers.asana.com/reference/getsectionsforproject", right: "projects:read", within: { project: needed } }
   tag: { title: { en: Tag, de: Schlagwort }, docs: "https://developers.asana.com/reference/typeaheadforworkspace", right: "workspaces.typeahead:read" }
+  team: { title: { en: Team, de: Team }, docs: "https://developers.asana.com/reference/getteamsforworkspace", right: "teams:read" }
+  portfolio: { title: { en: Portfolio, de: Portfolio }, docs: "https://developers.asana.com/reference/typeaheadforworkspace", right: "workspaces.typeahead:read" }
+  goal: { title: { en: Goal, de: Ziel }, docs: "https://developers.asana.com/reference/typeaheadforworkspace", right: "workspaces.typeahead:read" }
+  field: { title: { en: Field, de: Feld }, docs: "https://developers.asana.com/reference/getcustomfieldsforworkspace", right: "custom_fields:read" }
+
+parts:
+  tasks: { en: Tasks, de: Aufgaben }
+  talk: { en: Comments and files, de: Kommentare und Dateien }
+  projects: { en: Projects and sections, de: Projekte und Abschnitte }
+  above: { en: Portfolios and goals, de: Portfolios und Ziele }
+  plans: { en: Workload, de: Auslastung }
+  fields: { en: Fields and tags, de: Felder und Tags }
+  people: { en: People and teams, de: Personen und Teams }
 
 actions:
   find-tasks:
     version: "1"
+    part: tasks
     title: { en: Find tasks, de: Aufgaben finden }
     about:
       en: 'Name a project, a section or an assignee: this works on every plan. "words" alone needs a paid plan, and that search knows what is new after a minute.'
@@ -135,6 +170,7 @@ actions:
 
   read-task:
     version: "1"
+    part: tasks
     title: { en: Read a task, de: Eine Aufgabe lesen }
     about: { en: "With the tasks below it and its files. Its comments have an action of their own.", de: "Mit den Aufgaben darunter und ihren Dateien. Ihre Kommentare haben eine eigene Aktion." }
     words:
@@ -162,6 +198,7 @@ actions:
 
   read-comments:
     version: "1"
+    part: talk
     title: { en: Read the comments of a task, de: Die Kommentare einer Aufgabe lesen }
     about: { en: 'The oldest first. Comments with the same "thread" belong to one conversation.', de: "Die ältesten zuerst. Kommentare mit demselben „thread“ gehören zu einem Gespräch." }
     words:
@@ -190,6 +227,7 @@ actions:
 
   read-file:
     version: "1"
+    part: talk
     title: { en: Get a file of a task, de: Eine Datei einer Aufgabe holen }
     about: { en: "Up to 50 MB. A link to a file at another place is no file here.", de: "Bis 50 MB. Ein Link auf eine Datei an einem anderen Ort ist hier keine Datei." }
     words:
@@ -205,6 +243,7 @@ actions:
 
   find-people:
     version: "1"
+    part: people
     title: { en: Find people, de: Personen finden }
     words:
       en: [who is in Asana, find a colleague, number of a person, list people]
@@ -219,7 +258,9 @@ actions:
 
   find-projects:
     version: "1"
+    part: projects
     title: { en: Find projects, de: Projekte finden }
+    about: { en: "By words of their names, or all that are open.", de: "Nach Wörtern aus dem Namen oder alle offenen." }
     words:
       en: [list projects, which projects are there, search a project, boards]
       de: [Projekte auflisten, welche Projekte gibt es, Projekt suchen, Boards]
@@ -238,6 +279,7 @@ actions:
 
   read-project:
     version: "1"
+    part: projects
     title: { en: Read a project, de: Ein Projekt lesen }
     about: { en: "Its sections, and the fields of your own that its tasks have.", de: "Seine Abschnitte und die eigenen Felder, die seine Aufgaben haben." }
     words:
@@ -263,6 +305,7 @@ actions:
 
   make-task:
     version: "1"
+    part: tasks
     title: { en: Make a task, de: Eine Aufgabe anlegen }
     about:
       en: 'In a project, below another task, or for somebody. "[@Name](mention:<number or mail address>)" in the text names a person, who then follows the task.'
@@ -299,6 +342,7 @@ actions:
 
   change-task:
     version: "1"
+    part: tasks
     title: { en: Change a task, de: Eine Aufgabe ändern }
     about:
       en: '"text" replaces the whole text, and "addText" only adds something at the end. "isDone: true" finishes it. Where it stands and its tags have actions of their own.'
@@ -336,6 +380,7 @@ actions:
 
   move-task:
     version: "1"
+    part: tasks
     title: { en: Put a task into a project or section, de: Eine Aufgabe in ein Projekt oder einen Abschnitt legen }
     about: { en: "Into another section, or into another project beside those that it is in. Take it out of the old one with an action of its own.", de: "In einen anderen Abschnitt oder in ein weiteres Projekt. Aus dem alten nimmt sie eine eigene Aktion." }
     words:
@@ -356,6 +401,7 @@ actions:
 
   take-out-of-project:
     version: "1"
+    part: tasks
     title: { en: Take a task out of a project, de: Eine Aufgabe aus einem Projekt nehmen }
     about: { en: "The task stays, with everything in it.", de: "Die Aufgabe bleibt, mit allem, was darin steht." }
     words:
@@ -376,6 +422,7 @@ actions:
 
   tag-task:
     version: "1"
+    part: tasks
     title: { en: Give a task a tag, de: Einer Aufgabe einen Tag geben }
     about: { en: "One that is there in Asana already.", de: "Einen, den es in Asana schon gibt." }
     words:
@@ -396,6 +443,7 @@ actions:
 
   untag-task:
     version: "1"
+    part: tasks
     title: { en: Take a tag from a task, de: Einer Aufgabe einen Tag nehmen }
     words:
       en: [remove a tag, take a label away]
@@ -415,6 +463,7 @@ actions:
 
   delete-task:
     version: "1"
+    part: tasks
     title: { en: Delete a task, de: Eine Aufgabe löschen }
     about: { en: "With the tasks below it. Asana keeps it for 30 days in the trash of whoever deleted it, and only a person can take it out.", de: "Mit den Aufgaben darunter. Asana behält sie 30 Tage im Papierkorb dessen, der sie gelöscht hat, und nur eine Person kann sie dort herausholen." }
     words:
@@ -434,6 +483,7 @@ actions:
 
   write-comment:
     version: "1"
+    part: talk
     title: { en: Write a comment, de: Einen Kommentar schreiben }
     about:
       en: 'Markdown. "[@Name](mention:<number or mail address>)" names a person, who then follows the task and hears of it. Asana shows no headings and tables here.'
@@ -454,6 +504,7 @@ actions:
 
   delete-comment:
     version: "1"
+    part: talk
     title: { en: Delete a comment, de: Einen Kommentar löschen }
     about: { en: "Only one that the account of the connection has written.", de: "Nur einen, den das Konto der Verbindung geschrieben hat." }
     words:
@@ -472,6 +523,7 @@ actions:
 
   add-file:
     version: "1"
+    part: talk
     title: { en: Add a file to a task, de: Einer Aufgabe eine Datei geben }
     words:
       en: [attach a file, upload a document, put a report on a task]
@@ -489,6 +541,7 @@ actions:
 
   remove-file:
     version: "1"
+    part: talk
     title: { en: Remove a file from a task, de: Eine Datei von einer Aufgabe entfernen }
     words:
       en: [delete an attachment, take a file away]
@@ -505,6 +558,1263 @@ actions:
     look: { code: gone-file, answer: { list: found } }
 
 # Asana sends events only to an address that has answered a question of its own first, so all of these are asked for
+
+  # ── Projects as a whole ──
+  find-templates:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: Find templates of projects, de: Projektvorlagen finden }
+    about: { en: "Templates of your own need a paid plan of Asana. Without one, the answer says so.", de: "Eigene Vorlagen brauchen einen bezahlten Tarif von Asana. Ohne ihn sagt die Antwort das." }
+    words:
+      en: [project templates, which templates are there, search a template, blueprint of a project]
+      de: [Projektvorlagen, welche Vorlagen gibt es, Vorlage suchen, Muster für ein Projekt]
+    docs: https://developers.asana.com/reference/getprojecttemplates
+    changes: false
+    right: &with_templates [&templates "project_templates:read", *projects, &teams "teams:read", *names]
+    input: { type: object, properties: { words: { type: string, title: Part of the name, maxLength: 200 }, team: &team { type: string, title: "Team: its name or its number", maxLength: 300 } } }
+    output:
+      type: array
+      items: { type: object, properties: &template_fields { template: { type: string, title: Number of the template }, name: { type: string, title: Name }, about: &about_out { type: string, title: What it is about, nullable: true }, team: &team_number { type: string, title: Number of the team, nullable: true }, teamName: &team_name { type: string, title: Name of the team, nullable: true } }, required: [template, name] }
+    code: find-templates
+    answer: { list: templates }
+
+  read-template:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: Read a template of a project, de: Eine Projektvorlage lesen }
+    about: { en: "Which dates it asks for, and which roles somebody has to take.", de: "Welche Termine sie braucht und welche Rollen jemand übernehmen muss." }
+    words:
+      en: [dates of a template, roles of a template, what does a template need]
+      de: [Termine einer Vorlage, Rollen einer Vorlage, was braucht eine Vorlage]
+    docs: https://developers.asana.com/reference/getprojecttemplate
+    changes: false
+    right: *with_templates
+    input: { type: object, properties: { template: &template { type: string, title: "Template: its name or its number", minLength: 1, maxLength: 500 } }, required: [template] }
+    output:
+      type: object
+      properties:
+        <<: *template_fields
+        dates: { type: array, title: Dates that it asks for, items: { type: object, properties: { date: { type: string, title: Number of the date }, name: { type: string, title: Name }, about: *about_out }, required: [date, name] } }
+        roles: { type: array, title: Roles, items: { type: object, properties: { role: { type: string, title: Number of the role }, name: { type: string, title: Name } }, required: [role, name] } }
+      required: [template, name, dates, roles]
+    record: template/{template}
+    code: read-template
+
+  make-project:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: Make a project, de: Ein Projekt anlegen }
+    about:
+      en: "New, or from a template. Asana then moves every date of the template to the new beginning, and whatever falls on one of the free days goes on to the next day of work. It can take some minutes."
+      de: "Neu oder aus einer Vorlage. Asana rückt dann alle Termine auf den neuen Beginn, und was auf einen der freien Tage fällt, geht auf den nächsten Arbeitstag. Das kann Minuten dauern."
+    words:
+      en: [create a project, new project, start a project, set up a project, project from a template, new board in Asana]
+      de: [Projekt erstellen, neues Projekt, Projekt beginnen, Projekt einrichten, Projekt aus einer Vorlage, neues Board in Asana]
+    docs: https://developers.asana.com/reference/instantiateproject
+    changes: true
+    undo: archive-project
+    repeat: look
+    right: &making [&write_projects "projects:write", *projects, *templates, "workspaces:read", &jobs "jobs:read", *write, *tasks, *people, *names, *teams]
+    choices: { team: team }
+    input:
+      type: object
+      properties:
+        name: { type: string, title: Name, minLength: 1, maxLength: 1024 }
+        template: { type: string, title: "Template: its name or its number. Without it the project is empty", maxLength: 500 }
+        team: { type: string, title: "Team: its name or its number. In an organisation a project without a template needs one", maxLength: 300 }
+        about: { type: string, title: "What it is about, as Markdown", maxLength: 60000 }
+        start: { type: string, title: Begins on, format: date }
+        due: { type: string, title: Ends on, format: date }
+        dates: { type: array, title: Other dates that the template asks for, items: { type: object, properties: { name: { type: string, title: "Name of the date, as the template has it", maxLength: 300 }, day: { type: string, title: Day, format: date } }, required: [name, day] }, maxItems: 50 }
+        roles: { type: array, title: Who takes which role of the template, items: { type: object, properties: { role: { type: string, title: "Name of the role, as the template has it", maxLength: 300 }, person: { type: string, title: "Who: a name, a mail address, a number, or me", maxLength: 320 } }, required: [role, person] }, maxItems: 50 }
+        sections: &sections { type: array, title: "Sections, in this order. Those of a template stay, and missing ones come after them", items: { type: string, maxLength: 300 }, maxItems: 50 }
+        layout: &layout { type: string, title: How it opens, enum: [list, board, calendar, timeline] }
+        isPrivate: { type: boolean, title: "Only its members see it (true), or everybody in the workspace (false)" }
+        freeDays: &free_days { type: array, title: "Days on which nobody works, such as public holidays. Asana knows none", items: { type: string, format: date }, maxItems: 60 }
+        alsoWeekends: &also_weekends { type: boolean, title: People work on Saturdays and Sundays too }
+        zone: &zone_of_days { type: string, title: "Time zone, by whose clock a task with a time goes to another day, such as Europe/Berlin. Without it, UTC", maxLength: 60 }
+      required: [name]
+    output: &made_project
+      type: object
+      properties:
+        project: *project_number
+        name: { type: string, title: Name }
+        link: *link
+        sections: { type: array, title: Its sections, items: { type: object, properties: { section: { type: string, title: Number of the section }, name: { type: string, title: Name } }, required: [section, name] } }
+        movedTasks: { type: integer, title: How many tasks went from a free day to the next day of work }
+      required: [project, name, link, sections, movedTasks]
+    bounds: { template: { of: values }, team: { of: values } }
+    code: make-project
+    look: { code: is-made-project, answer: { list: found } }
+
+  copy-project:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: Copy a project, de: Ein Projekt kopieren }
+    about:
+      en: "With its tasks, and with whatever you name. A new beginning or a new end moves every date by the same number of days. Members and followers come along only when you name them."
+      de: "Mit seinen Aufgaben und allem, was Sie nennen. Ein neuer Beginn oder ein neues Ende rückt alle Termine gleich weit. Mitglieder und wer folgt kommen nur mit, wenn Sie es sagen."
+    words:
+      en: [duplicate a project, same project again, use a project as a template, move all dates]
+      de: [Projekt duplizieren, dasselbe Projekt noch einmal, Projekt als Vorlage nehmen, alle Termine verschieben]
+    docs: https://developers.asana.com/reference/duplicateproject
+    changes: true
+    undo: archive-project
+    repeat: look
+    right: [*write_projects, *projects, *jobs, *write, *tasks, *people, *names, *teams]
+    choices: { project: project, team: team }
+    input:
+      type: object
+      properties:
+        project: *to_project
+        name: { type: string, title: Name of the copy, minLength: 1, maxLength: 1024 }
+        team: *team
+        about: { type: string, title: "What it is about, as Markdown. Without it, the text of the old one", maxLength: 60000 }
+        takes:
+          type: array
+          title: "What comes along. Without it: about, texts, assignees, below, dates, dependencies and tags"
+          items: { type: string, enum: [about, texts, assignees, below, dates, dependencies, tags, files, followers, people, rights, otherProjects, forms, templates, allocations] }
+          maxItems: 15
+        start: { type: string, title: New beginning. Every date moves by as many days, format: date }
+        due: { type: string, title: "New end, in place of a new beginning", format: date }
+        sections: { type: array, title: Sections that come after those of the old one, items: { type: string, maxLength: 300 }, maxItems: 50 }
+        isPrivate: { type: boolean, title: "Only its members see it (true), or everybody in the workspace (false)" }
+        freeDays: *free_days
+        alsoWeekends: *also_weekends
+        zone: *zone_of_days
+      required: [project, name]
+    output: *made_project
+    bounds: { project: { of: values }, team: { of: values } }
+    code: copy-project
+    look: { code: is-made-project, answer: { list: found } }
+
+  change-project:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: Change a project, de: Ein Projekt ändern }
+    about:
+      en: "Its name, text, dates, owner and look. The answer says what stood there before. Who sees it is a right, so a person says yes first when you change that."
+      de: "Name, Text, Termine, wem es gehört und wie es aussieht. Die Antwort sagt, was vorher dastand. Wer es sieht, ist ein Recht: Dazu sagt zuerst eine Person ja."
+    words:
+      en: [rename a project, change the dates of a project, new owner, hide a project, describe a project]
+      de: [Projekt umbenennen, Termine eines Projekts ändern, Projekt übergeben, Projekt verbergen, Projekt beschreiben]
+    docs: https://developers.asana.com/reference/updateproject
+    changes: true
+    undo: null
+    repeat: look
+    right: &change_project [*write_projects, *projects, *people, *names]
+    choices: { project: project }
+    input:
+      type: object
+      properties:
+        project: *to_project
+        name: { type: string, title: New name, minLength: 1, maxLength: 1024 }
+        about: { type: string, title: "What it is about, as Markdown", maxLength: 60000, nullable: true }
+        start: { type: string, title: "Begins on. It needs an end", format: date, nullable: true }
+        due: { type: string, title: Ends on, format: date, nullable: true }
+        owner: { type: string, title: "Whose it is: a name, a mail address, a number, or me", maxLength: 320, nullable: true }
+        layout: *layout
+        color: &color { type: string, title: Colour, enum: [dark-pink, dark-green, dark-blue, dark-red, dark-teal, dark-brown, dark-orange, dark-purple, dark-warm-gray, light-pink, light-green, light-blue, light-red, light-teal, light-brown, light-orange, light-purple, light-warm-gray, none] }
+        isPrivate: { type: boolean, title: "Only its members see it (true), or everybody in the workspace (false)" }
+      required: [project]
+    output:
+      type: object
+      properties:
+        project: *project_number
+        link: *link
+        before:
+          type: object
+          title: What stood there before
+          properties: { name: { type: string, title: Name }, about: *about_out, start: { type: string, title: Began on, format: date, nullable: true }, due: { type: string, title: Ended on, format: date, nullable: true }, owner: { type: string, title: Number of whoever it belonged to, nullable: true }, isPrivate: { type: boolean, title: Only its members saw it } }
+          required: [name, isPrivate]
+      required: [project, link, before]
+    asks_first: [{ because: rights, when: { field: isPrivate, given: true } }]
+    bounds: { project: { of: values }, owner: { of: values } }
+    record: project/{project}
+    code: change-project
+    look: { code: changed-project, answer: { list: found } }
+
+  archive-project:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: Archive a project, de: Ein Projekt archivieren }
+    about: { en: "It leaves the lists of everybody. Its tasks stay, and it can be opened again.", de: "Es verschwindet aus den Listen von allen. Seine Aufgaben bleiben, und es lässt sich wieder öffnen." }
+    words:
+      en: [close a project, project is over, put a project away, hide an old project]
+      de: [Projekt schließen, Projekt ist vorbei, Projekt weglegen, altes Projekt ausblenden]
+    docs: https://developers.asana.com/reference/updateproject
+    changes: true
+    undo: open-project-again
+    repeat: look
+    right: *change_project
+    choices: { project: project }
+    input: &one_project { type: object, properties: { project: *to_project }, required: [project] }
+    output: &linked_project { type: object, properties: { project: *project_number, link: *link }, required: [project, link] }
+    bounds: { project: { of: values } }
+    record: project/{project}
+    code: archive-project
+    look: { code: archived-project, answer: { list: found } }
+
+  open-project-again:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: Open an archived project again, de: Ein archiviertes Projekt wieder öffnen }
+    about: { en: "It is in the lists again, with all its tasks.", de: "Es steht wieder in den Listen, mit allen Aufgaben." }
+    words:
+      en: [unarchive a project, bring a project back, restore a project]
+      de: [Projekt aus dem Archiv holen, Projekt zurückholen, Projekt wiederherstellen]
+    docs: https://developers.asana.com/reference/updateproject
+    changes: true
+    undo: archive-project
+    repeat: look
+    right: *change_project
+    input: *one_project
+    output: *linked_project
+    bounds: { project: { of: values } }
+    record: project/{project}
+    code: open-project-again
+    look: { code: opened-project, answer: { list: found } }
+
+  read-brief:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: Read the brief of a project, de: Die Projektbeschreibung lesen }
+    about: { en: "The page that Asana shows first in a project. A project without one gives nothing.", de: "Die Seite, die Asana in einem Projekt zuerst zeigt. Ein Projekt ohne eine liefert nichts." }
+    words:
+      en: [project brief, overview of a project, goal of a project, what is this project about]
+      de: [Projektbrief, Überblick über ein Projekt, Ziel eines Projekts, worum geht es in dem Projekt]
+    docs: https://developers.asana.com/reference/getprojectbrief
+    changes: false
+    right: &everything default
+    choices: { project: project }
+    input: *one_project
+    output: { type: object, properties: { project: *project_number, title: { type: string, title: Title, nullable: true }, text: { type: string, title: "Text, as Markdown", nullable: true }, link: { type: string, title: Link, format: uri, nullable: true } }, required: [project] }
+    record: brief/{project}
+    code: read-brief
+
+  make-section:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: Make a section, de: Einen Abschnitt anlegen }
+    words:
+      en: [new column, add a section, new list on the board, new heading in a project]
+      de: [neue Spalte, Abschnitt hinzufügen, neue Liste auf dem Board, neue Überschrift im Projekt]
+    docs: https://developers.asana.com/reference/createsectionforproject
+    changes: true
+    undo: delete-section
+    repeat: look
+    right: &sections_too [*write_projects, *projects, *names]
+    choices: { project: project, before: section, after: section }
+    input:
+      type: object
+      properties:
+        project: *to_project
+        name: { type: string, title: Name, minLength: 1, maxLength: 1024 }
+        before: &before { type: string, title: "Stands before this section: its name or its number", maxLength: 300 }
+        after: &after { type: string, title: "Stands after this section: its name or its number", maxLength: 300 }
+      required: [project, name]
+    output: { type: object, properties: { project: *project_number, section: &section_number { type: string, title: Number of the section } }, required: [project, section] }
+    bounds: { project: { of: values } }
+    code: make-section
+    look: { code: made-section, answer: { list: found } }
+
+  change-section:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: Rename or move a section, de: Einen Abschnitt umbenennen oder verschieben }
+    words:
+      en: [rename a column, order of the sections, move a column]
+      de: [Spalte umbenennen, Reihenfolge der Abschnitte, Spalte verschieben]
+    docs: https://developers.asana.com/reference/updatesection
+    changes: true
+    undo: null
+    repeat: look
+    right: *sections_too
+    choices: { project: project, section: section, before: section, after: section }
+    input:
+      type: object
+      properties: { project: *to_project, section: &to_section { type: string, title: "Section: its name or its number", minLength: 1, maxLength: 300 }, name: { type: string, title: New name, minLength: 1, maxLength: 1024 }, before: *before, after: *after }
+      required: [project, section]
+    output: { type: object, properties: { project: *project_number, section: *section_number, nameBefore: { type: string, title: Its name before } }, required: [project, section, nameBefore] }
+    bounds: { project: { of: values } }
+    code: change-section
+    look: { code: changed-section, answer: { list: found } }
+
+  delete-section:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: Delete an empty section, de: Einen leeren Abschnitt löschen }
+    about: { en: "Asana deletes no section with tasks in it. Move them first.", de: "Einen Abschnitt mit Aufgaben löscht Asana nicht. Verschieben Sie sie zuerst." }
+    words:
+      en: [remove a column, delete a section, take a list away]
+      de: [Spalte entfernen, Abschnitt löschen, Liste wegnehmen]
+    docs: https://developers.asana.com/reference/deletesection
+    changes: true
+    undo: make-section
+    repeat: look
+    right: [*write_projects, *projects, *names, *tasks]
+    choices: { project: project, section: section }
+    input: { type: object, properties: { project: *to_project, section: *to_section }, required: [project, section] }
+    output: { type: object, properties: { project: *project_number, name: { type: string, title: Its name } }, required: [project, name] }
+    asks_first: [{ because: deletes }]
+    shows: section-that-goes
+    bounds: { project: { of: values } }
+    code: delete-section
+    look: { code: gone-section, answer: { list: found } }
+
+  move-to-section:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: Move many tasks to a section, de: Viele Aufgaben in einen Abschnitt verschieben }
+    about: { en: 'All tasks of another section, or those that you name. A hundred at once: "areMore" says that others are left.', de: "Alle Aufgaben eines anderen Abschnitts oder die, die Sie nennen. Hundert auf einmal: „areMore“ sagt, dass noch welche da sind." }
+    words:
+      en: [move all tasks, empty a column, everything to the next section, several tasks at once]
+      de: [alle Aufgaben verschieben, Spalte leeren, alles in den nächsten Abschnitt, mehrere Aufgaben auf einmal]
+    docs: https://developers.asana.com/reference/addtaskforsection
+    changes: true
+    undo: null
+    repeat: look
+    right: [*write_projects, *write, *projects, *tasks, *names]
+    choices: { project: project, section: section, from: section }
+    input:
+      type: object
+      properties:
+        project: *to_project
+        section: { type: string, title: "Where they go: name or number of the section", minLength: 1, maxLength: 300 }
+        from: { type: string, title: The section whose tasks all go, maxLength: 300 }
+        tasks: { type: array, title: "The tasks, in place of a section: their numbers or the addresses of their pages", items: { type: string, maxLength: 500 }, maxItems: 100 }
+      required: [project, section]
+    output: { type: object, properties: { project: *project_number, section: *section_number, moved: { type: integer, title: How many tasks went }, areMore: { type: boolean, title: More tasks are left there } }, required: [project, section, moved, areMore] }
+    bounds: { project: { of: values }, section: { of: values } }
+    code: move-to-section
+    look: { code: moved-to-section, answer: { list: found } }
+
+  write-state-of-project:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: Write the state of a project, de: Den Stand eines Projekts schreiben }
+    about: { en: "Whoever follows the project hears of it, and the project shows it at the top.", de: "Wer dem Projekt folgt, bekommt es mit, und das Projekt zeigt es ganz oben." }
+    words:
+      en: [status update, project status, weekly report, on track, at risk, tell how it goes]
+      de: [Statusbericht, Projektstatus, Wochenbericht, im Plan, gefährdet, sagen wie es steht]
+    docs: https://developers.asana.com/reference/createstatusforobject
+    changes: true
+    undo: delete-state-of-project
+    repeat: look
+    right: *everything
+    choices: { project: project }
+    input:
+      type: object
+      properties:
+        project: *to_project
+        state: &state { type: string, title: How it stands, enum: [on_track, at_risk, off_track, on_hold, complete] }
+        title: { type: string, title: "Title. Without it, the state in English", maxLength: 1024 }
+        text: { type: string, title: "Text, as Markdown", maxLength: 60000 }
+      required: [project, state]
+    output: { type: object, properties: { project: *project_number, update: &update_number { type: string, title: Number of the state } }, required: [project, update] }
+    bounds: { project: { of: values } }
+    code: write-state-of-project
+    look: { code: state-written, answer: { list: found } }
+
+  read-states-of-project:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: "Read how a project stands", de: "Lesen, wie ein Projekt steht" }
+    about: { en: "What people have written about it, the newest first.", de: "Was Personen darüber geschrieben haben, das Neueste zuerst." }
+    words:
+      en: [status updates, last report, how does the project go, history of the status]
+      de: [Statusberichte, letzter Bericht, wie läuft das Projekt, Verlauf des Stands]
+    docs: https://developers.asana.com/reference/getstatusesforobject
+    changes: false
+    right: *everything
+    choices: { project: project }
+    input: { type: object, properties: { project: *to_project, since: { type: string, title: Written since, format: date-time } }, required: [project] }
+    output:
+      type: array
+      items:
+        type: object
+        properties: &state_fields
+          update: *update_number
+          state: { type: string, title: "How it stands: on_track, at_risk, off_track, on_hold or complete" }
+          title: *title_there
+          text: { type: string, title: "Text, as Markdown", nullable: true }
+          by: { type: string, title: Number of whoever wrote it, nullable: true }
+          byName: { type: string, title: Name of whoever wrote it, nullable: true }
+          at: { type: string, title: Written at, format: date-time }
+        required: [update, state, title, at]
+    record: states/{project}
+    code: read-states-of-project
+    answer: { list: states, fields: &state_from { at: { time: at } } }
+
+  delete-state-of-project:
+    version: "1"
+    part: projects
+    added: 2026-12-31
+    title: { en: Delete a written state, de: Einen geschriebenen Stand löschen }
+    words:
+      en: [remove a status update, take a report back]
+      de: [Statusbericht entfernen, Bericht zurücknehmen]
+    docs: https://developers.asana.com/reference/deletestatus
+    changes: true
+    undo: null
+    repeat: look
+    right: *everything
+    input: { type: object, properties: { update: { type: string, title: Number of the state, minLength: 1, maxLength: 30 } }, required: [update] }
+    output: { type: object, properties: {} }
+    asks_first: [{ because: deletes }]
+    shows: state-that-goes
+    code: delete-state-of-project
+    look: { code: gone-state, answer: { list: found } }
+
+  read-people-of-project:
+    version: "1"
+    part: people
+    added: 2026-12-31
+    title: { en: Read who is in a project, de: "Lesen, wer in einem Projekt ist" }
+    about: { en: "People and teams, with what each of them may do there.", de: "Personen und Teams, mit dem, was jede und jedes dort darf." }
+    words:
+      en: [members of a project, who is in the project, who works on it, who has access to a project, rights in a project]
+      de: [Mitglieder eines Projekts, wer ist im Projekt, wer arbeitet mit, wer hat Zugriff auf ein Projekt, Rechte im Projekt]
+    docs: https://developers.asana.com/reference/getmemberships
+    changes: false
+    right: [*projects, *people, *teams, *names]
+    choices: { project: project }
+    input:
+      type: object
+      properties:
+        project: *to_project
+        may: { type: string, title: Only those who may do this, enum: [read, comment, change, own] }
+      required: [project]
+    output: { type: array, items: { type: object, properties: { person: { type: string, title: "Number of the person, or of the team" }, name: { type: string, title: Name }, isTeam: { type: boolean, title: It is a team }, may: { type: string, title: What they may do there } }, required: [person, name, isTeam] } }
+    code: read-people-of-project
+    answer: { list: people }
+
+  add-people-to-project:
+    version: "1"
+    part: people
+    added: 2026-12-31
+    title: { en: Add people to a project, de: Personen zu einem Projekt hinzufügen }
+    about: { en: "They see it then, also when it is private. A person says yes first and sees who may do what afterwards.", de: "Sie sehen es dann, auch wenn es privat ist. Zuerst sagt eine Person ja und sieht, wer danach was darf." }
+    words:
+      en: [share a project, invite to a project, members of a project, give access, rights in a project]
+      de: [Projekt teilen, zu einem Projekt einladen, Mitglieder eines Projekts, Zugriff geben, Rechte im Projekt]
+    docs: https://developers.asana.com/reference/createmembership
+    changes: true
+    undo: remove-people-from-project
+    repeat: look
+    right: *everything
+    choices: { project: project }
+    input:
+      type: object
+      properties:
+        project: *to_project
+        people: &people_in { type: array, title: "Who: names, mail addresses, numbers, or me", items: { type: string, maxLength: 320 }, minItems: 1, maxItems: 50 }
+        may: { type: string, title: "What they may do. Without it, as the project says", enum: [read, comment, change, own] }
+      required: [project, people]
+    output:
+      type: object
+      properties:
+        project: *project_number
+        people: { type: array, title: Who is new there, items: { type: string } }
+        changed: { type: array, title: Who was there and may do something else now, items: { type: object, properties: { person: *person, before: { type: string, title: What they could do before } }, required: [person, before] } }
+      required: [project, people, changed]
+    asks_first: [{ because: rights }]
+    shows: people-added
+    bounds: { project: { of: values }, people: { of: values } }
+    code: add-people-to-project
+    look: { code: people-added, answer: { list: found } }
+
+  remove-people-from-project:
+    version: "1"
+    part: people
+    added: 2026-12-31
+    title: { en: Take people out of a project, de: Personen aus einem Projekt nehmen }
+    about: { en: "Their tasks stay with them. Of a private project they see nothing more.", de: "Ihre Aufgaben behalten sie. Von einem privaten Projekt sehen sie nichts mehr." }
+    words:
+      en: [remove a member, take access away, no more access to a project]
+      de: [Mitglied entfernen, Zugriff entziehen, kein Zugriff mehr auf ein Projekt]
+    docs: https://developers.asana.com/reference/deletemembership
+    changes: true
+    undo: add-people-to-project
+    repeat: look
+    right: *everything
+    choices: { project: project }
+    input: { type: object, properties: { project: *to_project, people: *people_in }, required: [project, people] }
+    output: { type: object, properties: { project: *project_number, people: { type: array, title: Who was there before, items: { type: string } } }, required: [project, people] }
+    asks_first: [{ because: rights }]
+    shows: people-removed
+    bounds: { project: { of: values } }
+    code: remove-people-from-project
+    look: { code: people-removed, answer: { list: found } }
+
+  # ── Above the projects ──
+  find-portfolios:
+    version: "1"
+    part: above
+    added: 2026-12-31
+    title: { en: Find portfolios, de: Portfolios finden }
+    about: { en: "They need the plan Advanced of Asana or a larger one. Without it, the answer says so.", de: "Sie brauchen den Tarif Advanced von Asana oder einen größeren. Ohne ihn sagt die Antwort das." }
+    words:
+      en: [list portfolios, groups of projects, programme]
+      de: [Portfolios auflisten, Gruppen von Projekten, Programm]
+    docs: https://developers.asana.com/reference/getportfolios
+    changes: false
+    right: &with_portfolios [&portfolios "portfolios:read", *names, *people]
+    input: { type: object, properties: { words: { type: string, title: Part of the name, maxLength: 200 } } }
+    output:
+      type: array
+      items: { type: object, properties: &portfolio_fields { portfolio: &portfolio_number { type: string, title: Number of the portfolio }, name: { type: string, title: Name }, owner: &owner { type: string, title: Number of whoever it belongs to, nullable: true }, ownerName: &owner_name { type: string, title: Name of whoever it belongs to, nullable: true }, due: { type: string, title: Ends on, format: date, nullable: true }, link: &any_link { type: string, title: Link, format: uri, nullable: true } }, required: [portfolio, name] }
+    code: find-portfolios
+    answer: { list: portfolios }
+
+  read-portfolio:
+    version: "1"
+    part: above
+    added: 2026-12-31
+    title: { en: Read a portfolio, de: Ein Portfolio lesen }
+    about: { en: "Each project in it, whose it is, when it ends and what was written last about how it stands.", de: "Jedes Projekt darin, wem es gehört, wann es endet und was zuletzt über seinen Stand geschrieben wurde." }
+    words:
+      en: [projects of a portfolio, state of all projects, which projects are at risk, overview for the board]
+      de: [Projekte eines Portfolios, Stand aller Projekte, welche Projekte sind gefährdet, Überblick für die Leitung]
+    docs: https://developers.asana.com/reference/getitemsforportfolio
+    changes: false
+    right: [*portfolios, *names, *people, *projects]
+    choices: { portfolio: portfolio }
+    input: { type: object, properties: { portfolio: &portfolio { type: string, title: "Portfolio: its name or its number", minLength: 1, maxLength: 500 } }, required: [portfolio] }
+    output:
+      type: object
+      properties:
+        <<: *portfolio_fields
+        start: { type: string, title: Begins on, format: date, nullable: true }
+        items:
+          type: array
+          title: What is in it
+          items:
+            type: object
+            properties:
+              item: { type: string, title: Number }
+              kind: { type: string, title: "project or portfolio" }
+              name: { type: string, title: Name }
+              ownerName: *owner_name
+              due: { type: string, title: Ends on, format: date, nullable: true }
+              isArchived: { type: boolean, title: It is archived }
+              state: { type: string, title: "How it stands, such as at_risk", nullable: true }
+              stateTitle: { type: string, title: Title of what was written last, nullable: true }
+              stateAt: { type: string, title: Written at, format: date-time, nullable: true }
+              link: *any_link
+            required: [item, kind, name, isArchived]
+      required: [portfolio, name, items]
+    record: portfolio/{portfolio}
+    code: read-portfolio
+
+  add-to-portfolio:
+    version: "1"
+    part: above
+    added: 2026-12-31
+    title: { en: Put a project into a portfolio, de: Ein Projekt in ein Portfolio legen }
+    words:
+      en: [add a project to a portfolio, report on a project, watch a project]
+      de: [Projekt einem Portfolio hinzufügen, über ein Projekt berichten, Projekt beobachten]
+    docs: https://developers.asana.com/reference/additemforportfolio
+    changes: true
+    undo: take-out-of-portfolio
+    repeat: look
+    right: &change_portfolio ["portfolios:write", *portfolios, *projects, *names]
+    choices: { portfolio: portfolio, project: project }
+    input: &in_portfolio { type: object, properties: { portfolio: *portfolio, project: *to_project }, required: [portfolio, project] }
+    output: &is_in_portfolio { type: object, properties: { portfolio: *portfolio_number, project: *project_number }, required: [portfolio, project] }
+    bounds: { portfolio: { of: values }, project: { of: values } }
+    code: add-to-portfolio
+    look: { code: in-portfolio, answer: { list: found } }
+
+  take-out-of-portfolio:
+    version: "1"
+    part: above
+    added: 2026-12-31
+    title: { en: Take a project out of a portfolio, de: Ein Projekt aus einem Portfolio nehmen }
+    about: { en: "The project itself stays as it is.", de: "Das Projekt selbst bleibt, wie es ist." }
+    words:
+      en: [remove from a portfolio, no more in the portfolio]
+      de: [aus einem Portfolio entfernen, nicht mehr im Portfolio]
+    docs: https://developers.asana.com/reference/removeitemforportfolio
+    changes: true
+    undo: add-to-portfolio
+    repeat: look
+    right: *change_portfolio
+    choices: { portfolio: portfolio, project: project }
+    input: *in_portfolio
+    output: *is_in_portfolio
+    bounds: { portfolio: { of: values }, project: { of: values } }
+    code: take-out-of-portfolio
+    look: { code: out-of-portfolio, answer: { list: found } }
+
+  find-goals:
+    version: "1"
+    part: above
+    added: 2026-12-31
+    title: { en: Find goals, de: Ziele finden }
+    about: { en: "Those of a team, of a project, of a portfolio, or of everybody. They need the plan Advanced of Asana or a larger one.", de: "Die eines Teams, eines Projekts, eines Portfolios oder von allen. Sie brauchen den Tarif Advanced von Asana oder einen größeren." }
+    words:
+      en: [goals of the company, objectives, targets of a team, goals of this quarter]
+      de: [Ziele der Firma, Vorgaben, Ziele eines Teams, Ziele dieses Quartals]
+    docs: https://developers.asana.com/reference/getgoals
+    changes: false
+    right: &with_goals [&goals "goals:read", *names, *people, *projects, *teams, *portfolios]
+    choices: { team: team, project: project, portfolio: portfolio }
+    input:
+      type: object
+      properties:
+        words: { type: string, title: Part of the name, maxLength: 200 }
+        team: *team
+        project: *project
+        portfolio: { type: string, title: "Portfolio: its name or its number", maxLength: 500 }
+        ofCompany: { type: boolean, title: Only those of the whole company }
+        periods: { type: array, title: Numbers of periods, items: { type: string, maxLength: 30 }, maxItems: 20 }
+        status: { type: string, title: Only with this status, enum: [green, yellow, red, achieved, partial, missed, dropped] }
+    output:
+      type: array
+      items:
+        type: object
+        properties: &goal_fields
+          goal: &goal_number { type: string, title: Number of the goal }
+          name: { type: string, title: Name }
+          status: { type: string, title: "How it stands: green, yellow, red, achieved, partial, missed or dropped", nullable: true }
+          owner: *owner
+          ownerName: *owner_name
+          team: *team_number
+          teamName: *team_name
+          isOfCompany: { type: boolean, title: It is one of the whole company }
+          period: { type: string, title: "Period, such as Q1 FY27", nullable: true }
+          due: { type: string, title: Until, format: date, nullable: true }
+          from: { type: string, format: decimal, sent_as: number, title: The number at the beginning, nullable: true }
+          target: { type: string, format: decimal, sent_as: number, title: The number to be reached, nullable: true }
+          reached: { type: string, format: decimal, sent_as: number, title: The number that is reached, nullable: true }
+          unit: { type: string, title: "Its unit, such as EUR or %", nullable: true }
+        required: [goal, name, isOfCompany]
+    code: find-goals
+    answer: { list: goals }
+
+  read-goal:
+    version: "1"
+    part: above
+    added: 2026-12-31
+    title: { en: Read a goal, de: Ein Ziel lesen }
+    about: { en: "Its number, what it serves, and which goals, projects and tasks serve it.", de: "Seine Zahl, wozu es beiträgt und welche Ziele, Projekte und Aufgaben zu ihm beitragen." }
+    words:
+      en: [how far is a goal, progress of a goal, what supports a goal]
+      de: [wie weit ist ein Ziel, Fortschritt eines Ziels, was trägt zu einem Ziel bei]
+    docs: https://developers.asana.com/reference/getgoal
+    changes: false
+    right: *everything
+    choices: { goal: goal }
+    input: { type: object, properties: { goal: &goal { type: string, title: "Goal: its name or its number", minLength: 1, maxLength: 500 } }, required: [goal] }
+    output:
+      type: object
+      properties:
+        <<: *goal_fields
+        about: *about_out
+        isByHand: { type: boolean, title: "Somebody writes the number. False: Asana works it out", nullable: true }
+        above: { type: array, title: Goals that it serves, items: { type: object, properties: { goal: *goal_number, name: { type: string, title: Name } }, required: [goal, name] } }
+        supportedBy: { type: array, title: What serves it, items: { type: object, properties: { number: { type: string, title: Number }, kind: { type: string, title: "goal, project, task or portfolio" }, name: { type: string, title: Name }, weight: { type: string, format: decimal, sent_as: number, title: "How much it counts, from 0 to 1", nullable: true } }, required: [number, kind, name] } }
+      required: [goal, name, isOfCompany, above, supportedBy]
+    record: goal/{goal}
+    code: read-goal
+
+  change-goal:
+    version: "1"
+    part: above
+    added: 2026-12-31
+    title: { en: Change a goal, de: Ein Ziel ändern }
+    about:
+      en: "The number that is reached, its status, name or end. The whole company looks at it, so a person says yes first. A number that Asana works out itself cannot be written."
+      de: "Die erreichte Zahl, der Status, der Name oder das Ende. Die ganze Firma sieht es, darum sagt zuerst eine Person ja. Eine Zahl, die Asana selbst berechnet, lässt sich nicht schreiben."
+    words:
+      en: [update a goal, progress of a goal, number reached, close a goal, goal achieved]
+      de: [Ziel aktualisieren, Fortschritt melden, erreichte Zahl, Ziel abschließen, Ziel erreicht]
+    docs: https://developers.asana.com/reference/updategoalmetric
+    changes: true
+    undo: null
+    repeat: look
+    right: *everything
+    choices: { goal: goal }
+    input:
+      type: object
+      properties:
+        goal: *goal
+        reached: { type: string, format: decimal, sent_as: number, title: The number that is reached }
+        status: { type: string, title: How it stands, enum: [green, yellow, red, achieved, partial, missed, dropped] }
+        name: { type: string, title: New name, minLength: 1, maxLength: 1024 }
+        due: { type: string, title: Until, format: date, nullable: true }
+      required: [goal]
+    output:
+      type: object
+      properties:
+        goal: *goal_number
+        before: { type: object, title: What stood there before, properties: { reached: { type: string, format: decimal, sent_as: number, title: The number that was reached, nullable: true }, status: { type: string, title: Its status, nullable: true }, name: { type: string, title: Its name }, due: { type: string, title: Its end, format: date, nullable: true } }, required: [name] }
+      required: [goal, before]
+    asks_first: [{ because: public }]
+    shows: goal-after
+    bounds: { goal: { of: values } }
+    record: goal/{goal}
+    code: change-goal
+    look: { code: changed-goal, answer: { list: found } }
+
+  list-periods:
+    version: "1"
+    part: above
+    added: 2026-12-31
+    title: { en: List the periods of goals, de: Zeiträume der Ziele auflisten }
+    about: { en: "Quarters, half years and years, as your company counts them.", de: "Quartale, Halbjahre und Jahre, so wie Ihre Firma sie zählt." }
+    words:
+      en: [quarters, fiscal year, time periods, which quarter is it]
+      de: [Quartale, Geschäftsjahr, Zeiträume, welches Quartal ist]
+    docs: https://developers.asana.com/reference/gettimeperiods
+    changes: false
+    right: *everything
+    input: { type: object, properties: { from: { type: string, title: Those that touch the time from this day, format: date }, until: { type: string, title: to this day, format: date } } }
+    output:
+      type: array
+      items: { type: object, properties: { period: { type: string, title: Number of the period }, name: { type: string, title: "Name, such as Q1 FY27" }, kind: { type: string, title: "FY, H1, H2, Q1, Q2, Q3 or Q4" }, start: { type: string, title: First day, format: date }, end: { type: string, title: Last day, format: date } }, required: [period, name, kind, start, end] }
+    code: list-periods
+    answer: { list: periods }
+
+  find-allocations:
+    version: "1"
+    part: plans
+    added: 2026-12-31
+    title: { en: Find who works how much on what, de: "Finden, wer wie viel woran arbeitet" }
+    about: { en: "Of a project or of a person. Such plans need the plan Enterprise of Asana, and the answer says so without it.", de: "Zu einem Projekt oder einer Person. Solche Planungen brauchen den Tarif Enterprise von Asana. Ohne ihn sagt die Antwort das." }
+    words:
+      en: [allocations, workload, capacity of a person, who has time, resource planning]
+      de: [Zuteilungen, Auslastung, Kapazität einer Person, wer hat Zeit, Ressourcenplanung]
+    docs: https://developers.asana.com/reference/getallocations
+    changes: false
+    right: *everything
+    choices: { project: project }
+    input: { type: object, properties: { project: *project, person: { type: string, title: "Who: a name, a mail address, a number, or me", maxLength: 320 }, from: { type: string, title: Those that reach this day or later ones, format: date }, until: { type: string, title: Those that begin on this day or before, format: date } } }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          allocation: &allocation_number { type: string, title: Number of the plan }
+          person: { type: string, title: Number of the person, nullable: true }
+          personName: { type: string, title: Name of the person, nullable: true }
+          project: *project_number
+          projectName: { type: string, title: Name of the project, nullable: true }
+          start: { type: string, title: First day, format: date }
+          end: { type: string, title: Last day, format: date }
+          effort: { type: string, format: decimal, sent_as: number, title: How much, nullable: true }
+          effortIn: { type: string, title: "In percent, or in hoursPerDay", nullable: true }
+        required: [allocation, project, start, end]
+    code: find-allocations
+    answer: { list: allocations }
+
+  make-allocation:
+    version: "1"
+    part: plans
+    added: 2026-12-31
+    title: { en: Plan somebody for a project, de: Jemanden für ein Projekt einplanen }
+    words:
+      en: [allocate a person, book somebody, plan capacity, half of the time on a project]
+      de: [Person zuteilen, jemanden buchen, Kapazität planen, halbe Zeit für ein Projekt]
+    docs: https://developers.asana.com/reference/createallocation
+    changes: true
+    undo: delete-allocation
+    repeat: look
+    right: *everything
+    choices: { project: project }
+    input:
+      type: object
+      properties:
+        project: *to_project
+        person: { type: string, title: "Who: a name, a mail address, a number, or me", minLength: 1, maxLength: 320 }
+        start: { type: string, title: First day, format: date }
+        end: { type: string, title: Last day, format: date }
+        effort: &effort { type: string, format: decimal, sent_as: number, title: "How much, such as 50 for half of the time", minimum: "0" }
+        effortIn: &effort_in { type: string, title: "In percent of the time (as long as you say nothing), or in hours a day", enum: [percent, hoursPerDay] }
+      required: [project, person, start, end]
+    output: { type: object, properties: { allocation: *allocation_number, project: *project_number, person: *person }, required: [allocation, project, person] }
+    bounds: { project: { of: values }, person: { of: values } }
+    code: make-allocation
+    look: { code: made-allocation, answer: { list: found } }
+
+  change-allocation:
+    version: "1"
+    part: plans
+    added: 2026-12-31
+    title: { en: "Change who works how much", de: "Ändern, wer wie viel arbeitet" }
+    words:
+      en: [longer on a project, more time for a project, other person, move an allocation]
+      de: [länger an einem Projekt, mehr Zeit für ein Projekt, andere Person, Zuteilung verschieben]
+    docs: https://developers.asana.com/reference/updateallocation
+    changes: true
+    undo: null
+    repeat: look
+    right: *everything
+    input:
+      type: object
+      properties: { allocation: &allocation { type: string, title: Number of the plan, minLength: 1, maxLength: 30 }, person: { type: string, title: "Who now: a name, a mail address, a number, or me", maxLength: 320 }, start: { type: string, title: First day, format: date }, end: { type: string, title: Last day, format: date }, effort: { type: string, format: decimal, sent_as: number, title: "How much, such as 50 for half of the time", minimum: "0", nullable: true }, effortIn: *effort_in }
+      required: [allocation]
+    output:
+      type: object
+      properties:
+        allocation: *allocation_number
+        before: { type: object, title: What stood there before, properties: { start: { type: string, title: First day, format: date }, end: { type: string, title: Last day, format: date }, effort: { type: string, format: decimal, sent_as: number, title: How much, nullable: true }, effortIn: { type: string, title: "In percent, or in hoursPerDay", nullable: true }, person: { type: string, title: Number of the person, nullable: true } }, required: [start, end] }
+      required: [allocation, before]
+    bounds: { person: { of: values } }
+    code: change-allocation
+    look: { code: changed-allocation, answer: { list: found } }
+
+  delete-allocation:
+    version: "1"
+    part: plans
+    added: 2026-12-31
+    title: { en: Take somebody out of the plan of a project, de: Jemanden aus der Planung eines Projekts nehmen }
+    words:
+      en: [delete an allocation, no more on this project, free somebody]
+      de: [Zuteilung löschen, nicht mehr an diesem Projekt, jemanden freigeben]
+    docs: https://developers.asana.com/reference/deleteallocation
+    changes: true
+    undo: null
+    repeat: look
+    right: *everything
+    input: { type: object, properties: { allocation: *allocation }, required: [allocation] }
+    output: { type: object, properties: {} }
+    asks_first: [{ because: deletes }]
+    shows: allocation-that-goes
+    code: delete-allocation
+    look: { code: gone-allocation, answer: { list: found } }
+
+  # ── Around the tasks ──
+  put-below-task:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    title: { en: Put a task below another one, de: Eine Aufgabe unter eine andere legen }
+    about: { en: 'It becomes a part of that one. "parent: null" makes it a task of its own again.', de: "Sie wird ein Teil davon. „parent: null“ macht sie wieder zu einer eigenen Aufgabe." }
+    words:
+      en: [subtask, make a subtask, part of a task, split a task, order of the subtasks]
+      de: [Unteraufgabe, zur Unteraufgabe machen, Teil einer Aufgabe, Aufgabe aufteilen, Reihenfolge der Unteraufgaben]
+    docs: https://developers.asana.com/reference/setparentfortask
+    changes: true
+    undo: null
+    repeat: look
+    right: &change_task [*write, *tasks, *projects, *people, *names]
+    input:
+      type: object
+      properties:
+        task: *task
+        parent: { type: string, title: "The task above it: its number, or the address of its page", maxLength: 500, nullable: true }
+        after: { type: string, title: "Stands after this other task below the same one", maxLength: 500 }
+      required: [task, parent]
+    output: { type: object, properties: { task: *number, parentBefore: { type: string, title: Number of the task that was above it before, nullable: true } }, required: [task] }
+    code: put-below-task
+    look: { code: is-below-task, answer: { list: found } }
+
+  add-followers:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    title: { en: Let people follow a task, de: Personen einer Aufgabe folgen lassen }
+    about: { en: "They hear of every comment and change, and they see the task from then on.", de: "Sie hören von jedem Kommentar und jeder Änderung und sehen die Aufgabe ab dann." }
+    words:
+      en: [followers, collaborators of a task, keep somebody informed, watch a task, in copy]
+      de: [Follower, Beteiligte einer Aufgabe, jemanden informiert halten, Aufgabe beobachten, in Kopie]
+    docs: https://developers.asana.com/reference/addfollowersfortask
+    changes: true
+    undo: remove-followers
+    repeat: look
+    right: *change_task
+    input: &followers { type: object, properties: { task: *task, people: *people_in }, required: [task, people] }
+    output: &followers_after { type: object, properties: { task: *number, people: { type: array, title: For whom something has changed, items: { type: string } } }, required: [task, people] }
+    bounds: { people: { of: values } }
+    code: add-followers
+    look: { code: followers-added, answer: { list: found } }
+
+  remove-followers:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    title: { en: Let people no longer follow a task, de: Personen einer Aufgabe nicht mehr folgen lassen }
+    words:
+      en: [stop following, remove a follower, no more news of a task]
+      de: [nicht mehr folgen, Follower entfernen, keine Nachrichten mehr zu einer Aufgabe]
+    docs: https://developers.asana.com/reference/removefollowerfortask
+    changes: true
+    undo: add-followers
+    repeat: look
+    right: *change_task
+    input: *followers
+    output: *followers_after
+    code: remove-followers
+    look: { code: followers-removed, answer: { list: found } }
+
+  copy-task:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    title: { en: Copy a task, de: Eine Aufgabe kopieren }
+    about: { en: "Into the same projects, with the tasks below it. Name what comes along to change that.", de: "In dieselben Projekte, mit den Aufgaben darunter. Nennen Sie, was mitkommt, um das zu ändern." }
+    words:
+      en: [duplicate a task, same task again, use a task as a template]
+      de: [Aufgabe duplizieren, dieselbe Aufgabe noch einmal, Aufgabe als Vorlage nehmen]
+    docs: https://developers.asana.com/reference/duplicatetask
+    changes: true
+    undo: delete-task
+    repeat: look
+    right: [*write, *tasks, *projects, *people, *names, *jobs]
+    input:
+      type: object
+      properties:
+        task: *task
+        name: { type: string, title: Title of the copy, minLength: 1, maxLength: 1024 }
+        takes:
+          type: array
+          title: "What comes along. Without it: text, assignee, below, dates, projects, parent and tags"
+          items: { type: string, enum: [text, assignee, below, dates, projects, parent, tags, files, followers, dependencies] }
+          maxItems: 10
+      required: [task, name]
+    output: { type: object, properties: { task: { type: string, title: Number of the copy }, link: *link }, required: [task, link] }
+    code: copy-task
+    look: { code: is-made-task, answer: { list: found } }
+
+  read-history-of-task:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    title: { en: Read the history of a task, de: Den Verlauf einer Aufgabe lesen }
+    about: { en: "Who changed what and when, with the value before and after. The oldest first.", de: "Wer wann was geändert hat, mit dem Wert davor und danach. Das Älteste zuerst." }
+    words:
+      en: [who changed a task, log of a task, when was it moved, why is it late, audit of a task]
+      de: [wer hat eine Aufgabe geändert, Protokoll einer Aufgabe, wann wurde sie verschoben, warum ist sie zu spät]
+    docs: &stories_doc https://developers.asana.com/reference/getstoriesfortask
+    changes: false
+    right: [*stories, *tasks, *people]
+    input: { type: object, properties: { task: *task, since: { type: string, title: Only since this moment, format: date-time }, newestFirst: { type: boolean, title: The newest first } }, required: [task] }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          change: { type: string, title: Number of the change }
+          field: { type: string, title: "What was changed: title, text, due, isDone, assignee, tags, section, project, followers, file, comment, the name of a field of your own, or other" }
+          from: { type: string, title: Before, nullable: true }
+          to: { type: string, title: After, nullable: true }
+          by: { type: string, title: Number of whoever did it, nullable: true }
+          byName: { type: string, title: Name of whoever did it, nullable: true }
+          at: { type: string, title: When, format: date-time }
+          text: { type: string, title: What Asana says about it, nullable: true }
+        required: [change, field, at]
+    record: history/{task}
+    code: read-history-of-task
+    answer: { list: history, fields: { at: { time: at } } }
+
+  find-anything:
+    version: "1"
+    part: tasks
+    added: 2026-12-31
+    title: { en: Find anything by its name, de: Irgendetwas nach seinem Namen finden }
+    about: { en: "Tasks, projects, templates, portfolios, goals, teams, people, tags and fields at once. It works on every plan and knows new things at once.", de: "Aufgaben, Projekte, Vorlagen, Portfolios, Ziele, Teams, Personen, Tags und Felder zugleich. Das geht mit jedem Tarif und kennt Neues sofort." }
+    words:
+      en: [search everywhere, what is this called, number of something, global search]
+      de: [überall suchen, wie heißt das, Nummer von etwas, globale Suche]
+    docs: https://developers.asana.com/reference/typeaheadforworkspace
+    changes: false
+    right: [*names, *tasks, *projects]
+    input:
+      type: object
+      properties:
+        words: { type: string, title: Part of the name, minLength: 1, maxLength: 200 }
+        kinds: { type: array, title: "What to look for. Without it: everything", items: { type: string, enum: [task, project, template, portfolio, goal, team, person, tag, field] }, maxItems: 9 }
+      required: [words]
+    output:
+      type: array
+      items: { type: object, properties: { kind: { type: string, title: "What it is, such as task or goal" }, number: { type: string, title: Number }, name: { type: string, title: Name }, link: *any_link }, required: [kind, number, name] }
+    code: find-anything
+    answer: { list: found }
+
+  # ── Fields and tags ──
+  list-fields:
+    version: "1"
+    part: fields
+    added: 2026-12-31
+    title: { en: List the fields of the company, de: Die Felder der Firma auflisten }
+    about: { en: "With their kind and what can be chosen. Fields of your own need a paid plan.", de: "Mit ihrer Art und dem, was zur Wahl steht. Eigene Felder brauchen einen bezahlten Tarif." }
+    words:
+      en: [custom fields, which fields are there, choices of a field]
+      de: [eigene Felder, welche Felder gibt es, Auswahl eines Felds]
+    docs: https://developers.asana.com/reference/getcustomfieldsforworkspace
+    changes: false
+    right: "custom_fields:read"
+    input: { type: object, properties: { words: { type: string, title: Part of the name, maxLength: 200 } } }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          field: &field_number { type: string, title: Number of the field }
+          name: { type: string, title: Name }
+          kind: { type: string, title: "text, number, choice, choices, date, people or other" }
+          about: *about_out
+          choices: { type: array, title: What can be chosen, items: { type: object, properties: { choice: &choice_number { type: string, title: Number of the choice }, name: { type: string, title: Name }, isOffered: { type: boolean, title: A task can choose it } }, required: [choice, name, isOffered] } }
+        required: [field, name, kind, choices]
+    code: list-fields
+    answer: { list: fields }
+
+  make-field:
+    version: "1"
+    part: fields
+    added: 2026-12-31
+    title: { en: Make a field, de: Ein Feld anlegen }
+    about: { en: "For the whole company. A project shows it only after you have added it there.", de: "Für die ganze Firma. Ein Projekt zeigt es erst, wenn Sie es dort hinzufügen." }
+    words:
+      en: [new custom field, add a column with values, drop-down field, number field]
+      de: [neues eigenes Feld, Spalte mit Werten, Auswahlfeld, Zahlenfeld]
+    docs: https://developers.asana.com/reference/createcustomfield
+    changes: true
+    undo: delete-field
+    repeat: look
+    right: &change_fields ["custom_fields:write", "custom_fields:read", *names]
+    input:
+      type: object
+      properties:
+        name: { type: string, title: Name, minLength: 1, maxLength: 250 }
+        kind: { type: string, title: "What goes in: one choice, several choices, text, a number, a day or people", enum: [choice, choices, text, number, date, people] }
+        choices: { type: array, title: What can be chosen, items: { type: string, maxLength: 250 }, maxItems: 100 }
+        decimals: { type: integer, title: Digits after the point of a number, minimum: 0, maximum: 6 }
+        about: { type: string, title: What it is for, maxLength: 1000 }
+      required: [name, kind]
+    output: { type: object, properties: { field: *field_number, choices: { type: array, title: What can be chosen, items: { type: object, properties: { choice: *choice_number, name: { type: string, title: Name } }, required: [choice, name] } } }, required: [field, choices] }
+    code: make-field
+    look: { code: made-field, answer: { list: found } }
+
+  delete-field:
+    version: "1"
+    part: fields
+    added: 2026-12-31
+    title: { en: Delete a field, de: Ein Feld löschen }
+    about: { en: "In the whole company, with what stands in it in every task.", de: "In der ganzen Firma, mit allem, was in jeder Aufgabe darin steht." }
+    words:
+      en: [remove a custom field, field is not needed]
+      de: [eigenes Feld entfernen, Feld wird nicht gebraucht]
+    docs: https://developers.asana.com/reference/deletecustomfield
+    changes: true
+    undo: null
+    repeat: look
+    right: *everything
+    input: { type: object, properties: { field: &field { type: string, title: "Field: its name or its number", minLength: 1, maxLength: 300 } }, required: [field] }
+    output: { type: object, properties: {} }
+    asks_first: [{ because: deletes }]
+    shows: field-that-goes
+    code: delete-field
+    look: { code: gone-field, answer: { list: found } }
+
+  add-field-to-project:
+    version: "1"
+    part: fields
+    added: 2026-12-31
+    title: { en: Give a project a field, de: Einem Projekt ein Feld geben }
+    about: { en: "Every task in it can then have a value there.", de: "Jede Aufgabe darin kann dann dort einen Wert haben." }
+    words:
+      en: [custom field for a project, show a field, new column with values]
+      de: [eigenes Feld für ein Projekt, Feld zeigen, neue Spalte mit Werten]
+    docs: https://developers.asana.com/reference/addcustomfieldsettingforproject
+    changes: true
+    undo: take-field-from-project
+    repeat: look
+    right: [*write_projects, *projects, "custom_fields:read", *names]
+    choices: { project: project, field: field }
+    input: { type: object, properties: { project: *to_project, field: *field, isShown: { type: boolean, title: The list and the cards show it } }, required: [project, field] }
+    output: &field_there { type: object, properties: { project: *project_number, field: *field_number }, required: [project, field] }
+    bounds: { project: { of: values }, field: { of: values } }
+    code: add-field-to-project
+    look: { code: field-added, answer: { list: found } }
+
+  take-field-from-project:
+    version: "1"
+    part: fields
+    added: 2026-12-31
+    title: { en: Take a field out of a project, de: Ein Feld aus einem Projekt nehmen }
+    about: { en: "The field stays in the company, and other projects keep it.", de: "Das Feld bleibt in der Firma, und andere Projekte behalten es." }
+    words:
+      en: [hide a custom field, project without this field]
+      de: [eigenes Feld ausblenden, Projekt ohne dieses Feld]
+    docs: https://developers.asana.com/reference/removecustomfieldsettingforproject
+    changes: true
+    undo: add-field-to-project
+    repeat: look
+    right: [*write_projects, *projects, "custom_fields:read", *names]
+    choices: { project: project, field: field }
+    input: { type: object, properties: { project: *to_project, field: *field }, required: [project, field] }
+    output: *field_there
+    bounds: { project: { of: values } }
+    code: take-field-from-project
+    look: { code: field-taken, answer: { list: found } }
+
+  add-choice-to-field:
+    version: "1"
+    part: fields
+    added: 2026-12-31
+    title: { en: Add a choice to a field, de: Einem Feld eine Auswahl hinzufügen }
+    words:
+      en: [new option, new value of a drop-down, enum option]
+      de: [neue Option, neuer Wert im Auswahlfeld, neue Auswahl]
+    docs: https://developers.asana.com/reference/createenumoptionforcustomfield
+    changes: true
+    undo: change-choice-of-field
+    repeat: look
+    right: *change_fields
+    choices: { field: field }
+    input:
+      type: object
+      properties:
+        field: *field
+        name: { type: string, title: Name of the choice, minLength: 1, maxLength: 250 }
+        color: &choice_color { type: string, title: Colour, enum: [none, red, orange, yellow-orange, yellow, yellow-green, green, blue-green, aqua, blue, indigo, purple, magenta, hot-pink, pink, cool-gray] }
+        after: { type: string, title: "Stands after this choice: its name or its number. Without it, at the end", maxLength: 250 }
+      required: [field, name]
+    output: { type: object, properties: { field: *field_number, choice: *choice_number, isOffered: { type: boolean, title: A task could choose it before } }, required: [field, choice, isOffered] }
+    bounds: { field: { of: values } }
+    code: add-choice-to-field
+    look: { code: choice-added, answer: { list: found } }
+
+  change-choice-of-field:
+    version: "1"
+    part: fields
+    added: 2026-12-31
+    title: { en: Change a choice of a field, de: Eine Auswahl eines Felds ändern }
+    about: { en: '"isOffered: false" hides it for new values. Tasks that have it already keep it, and it can come back.', de: "„isOffered: false“ blendet sie für neue Werte aus. Aufgaben, die sie schon haben, behalten sie, und sie kann zurückkommen." }
+    words:
+      en: [rename an option, hide an option, no more a choice, colour of a choice]
+      de: [Option umbenennen, Option ausblenden, nicht mehr zur Wahl, Farbe einer Auswahl]
+    docs: https://developers.asana.com/reference/updateenumoption
+    changes: true
+    undo: null
+    repeat: look
+    right: *change_fields
+    choices: { field: field }
+    input:
+      type: object
+      properties:
+        field: *field
+        choice: { type: string, title: "Choice: its name or its number", minLength: 1, maxLength: 250 }
+        name: { type: string, title: New name, minLength: 1, maxLength: 250 }
+        color: *choice_color
+        isOffered: { type: boolean, title: A task can choose it }
+      required: [field, choice]
+    output: { type: object, properties: { field: *field_number, choice: *choice_number, before: { type: object, title: What it was before, properties: { name: { type: string, title: Name }, isOffered: { type: boolean, title: A task could choose it } }, required: [name, isOffered] } }, required: [field, choice, before] }
+    bounds: { field: { of: values } }
+    code: change-choice-of-field
+    look: { code: choice-changed, answer: { list: found } }
+
+  find-tags:
+    version: "1"
+    part: fields
+    added: 2026-12-31
+    title: { en: Find tags, de: Tags finden }
+    words:
+      en: [list tags, which tags are there, labels]
+      de: [Tags auflisten, welche Tags gibt es, Schlagwörter]
+    docs: https://developers.asana.com/reference/gettags
+    changes: false
+    right: &tags "tags:read"
+    input: { type: object, properties: { words: { type: string, title: Part of the name, maxLength: 200 } } }
+    output: { type: array, items: { type: object, properties: { tag: &tag_number { type: string, title: Number of the tag }, name: { type: string, title: Name }, color: { type: string, title: Colour, nullable: true }, link: *any_link }, required: [tag, name] } }
+    code: find-tags
+    answer: { list: tags }
+
+  make-tag:
+    version: "1"
+    part: fields
+    added: 2026-12-31
+    title: { en: Make a tag, de: Ein Tag anlegen }
+    about: { en: "For all projects. A second one with the same name is not made.", de: "Für alle Projekte. Ein zweites mit demselben Namen entsteht nicht." }
+    words:
+      en: [new tag, new label, add a keyword]
+      de: [neues Tag, neues Etikett, Schlagwort anlegen]
+    docs: https://developers.asana.com/reference/createtag
+    changes: true
+    undo: delete-tag
+    repeat: look
+    right: ["tags:write", *tags, *names]
+    input: { type: object, properties: { name: { type: string, title: Name, minLength: 1, maxLength: 1024 }, color: *color }, required: [name] }
+    output: { type: object, properties: { tag: *tag_number }, required: [tag] }
+    code: make-tag
+    look: { code: made-tag, answer: { list: found } }
+
+  delete-tag:
+    version: "1"
+    part: fields
+    added: 2026-12-31
+    title: { en: Delete a tag, de: Ein Tag löschen }
+    about: { en: "Every task loses it.", de: "Jede Aufgabe verliert es." }
+    words:
+      en: [remove a tag, tag is not needed]
+      de: [Tag entfernen, Tag wird nicht gebraucht]
+    docs: https://developers.asana.com/reference/deletetag
+    changes: true
+    undo: null
+    repeat: look
+    right: *everything
+    choices: { tag: tag }
+    input: { type: object, properties: { tag: { type: string, title: "Tag: its name or its number", minLength: 1, maxLength: 300 } }, required: [tag] }
+    output: { type: object, properties: {} }
+    asks_first: [{ because: deletes }]
+    shows: tag-that-goes
+    code: delete-tag
+    look: { code: gone-tag, answer: { list: found } }
+
+  # ── Teams ──
+  list-teams:
+    version: "1"
+    part: people
+    added: 2026-12-31
+    title: { en: List the teams, de: Die Teams auflisten }
+    about: { en: "Only an organisation has teams, and a workspace without one has none.", de: "Teams hat nur eine Organisation, ein Workspace ohne Organisation hat keine." }
+    words:
+      en: [which teams are there, departments, find a team]
+      de: [welche Teams gibt es, Abteilungen, Team finden]
+    docs: https://developers.asana.com/reference/getteamsforworkspace
+    changes: false
+    right: *teams
+    input: { type: object, properties: { words: { type: string, title: Part of the name, maxLength: 200 } } }
+    output: { type: array, items: { type: object, properties: { team: { type: string, title: Number of the team }, name: { type: string, title: Name }, about: *about_out, link: *any_link }, required: [team, name] } }
+    code: list-teams
+    answer: { list: teams }
+
+  list-people-of-team:
+    version: "1"
+    part: people
+    added: 2026-12-31
+    title: { en: List the people of a team, de: Die Personen eines Teams auflisten }
+    about: { en: "Also who is only a guest from another company, and who leads the team.", de: "Auch wer nur Gast aus einer anderen Firma ist und wer das Team leitet." }
+    words:
+      en: [members of a team, who is in the team, guests of a team]
+      de: [Mitglieder eines Teams, wer ist im Team, Gäste eines Teams]
+    docs: https://developers.asana.com/reference/getteammembershipsforteam
+    changes: false
+    right: ["team_memberships:read", *teams, *people, *names]
+    choices: { team: team }
+    input: { type: object, properties: { team: { type: string, title: "Team: its name or its number", minLength: 1, maxLength: 300 } }, required: [team] }
+    output: { type: array, items: { type: object, properties: { person: *person, name: { type: string, title: Name }, isGuest: { type: boolean, title: They are a guest from another company }, leads: { type: boolean, title: They look after the team } }, required: [person, name, isGuest, leads] } }
+    code: list-people-of-team
+    answer: { list: people }
+
 starts:
   task-made:
     version: "1"
@@ -532,7 +1842,7 @@ starts:
     words:
       en: [when a task is done, task finished, assigned to me, due date changed, field changed]
       de: [wenn eine Aufgabe erledigt ist, Aufgabe abgeschlossen, mir zugewiesen, Fälligkeit geändert, Feld geändert]
-    docs: &stories_doc https://developers.asana.com/reference/getstoriesfortask
+    docs: *stories_doc
     right: &follow [*tasks, *projects, *people, *names, *stories]
     choices: { project: project }
     input:
@@ -565,8 +1875,8 @@ starts:
     title: { en: A task is in another section, de: Eine Aufgabe ist in einem anderen Abschnitt }
     about: { en: "Also when it is new in the project.", de: "Auch wenn sie im Projekt neu ist." }
     words:
-      en: [when a task is moved, next column, section changed, added to the project, work has begun]
-      de: [wenn eine Aufgabe verschoben wird, nächste Spalte, Abschnitt geändert, dem Projekt hinzugefügt, Arbeit hat begonnen]
+      en: [when a task is moved, next column, section changed, added to the project, work has begun, a task is in Done]
+      de: [wenn eine Aufgabe verschoben wird, nächste Spalte, Abschnitt geändert, dem Projekt hinzugefügt, Arbeit hat begonnen, Aufgabe ist in Erledigt]
     docs: *stories_doc
     right: *follow
     choices: { project: project, section: section }
@@ -608,3 +1918,40 @@ starts:
     output: { type: object, properties: { task: *number, title: { type: string, title: Title of the task }, <<: *comment, link: *link }, required: [task, title, comment, isAnswer, text, at, link] }
     fields: *comment_from
     ask: { every: 5m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }
+
+  project-state-changed:
+    version: "1"
+    title: { en: A project has a new state, de: Ein Projekt hat einen neuen Stand }
+    about: { en: "Somebody has written how it stands, such as at risk. Of one project, or of each one that the account sees.", de: "Jemand hat geschrieben, wie es steht, etwa gefährdet. Von einem Projekt oder von jedem, das das Konto sieht." }
+    words:
+      en: [when a project is at risk, new status update, project is late, weekly report was written]
+      de: [wenn ein Projekt gefährdet ist, neuer Statusbericht, Projekt ist zu spät, Wochenbericht wurde geschrieben]
+    docs: https://developers.asana.com/reference/getstatusesforobject
+    right: *everything
+    choices: { project: project }
+    input:
+      type: object
+      properties:
+        project: { type: string, title: "Only of this project: its name, its number, or the address of its page", maxLength: 500 }
+        state: { type: string, title: "Only when it stands like this", enum: [on_track, at_risk, off_track, on_hold, complete] }
+        alsoOwn: *alsoOwn
+    output: { type: object, properties: { project: *project_number, projectName: { type: string, title: Name of the project }, <<: *state_fields, link: *link }, required: [project, projectName, update, state, title, at, link] }
+    fields: *state_from
+    ask: { every: 15m, id: "{update}", time: at, code: new-states, answer: { list: states } }
+
+  project-made:
+    version: "1"
+    title: { en: There is a new project, de: Es gibt ein neues Projekt }
+    about: { en: "Each one that the account of the connection sees.", de: "Jedes, das das Konto der Verbindung sieht." }
+    words:
+      en: [when a project is made, project created, new project of a team]
+      de: [wenn ein Projekt angelegt wird, Projekt erstellt, neues Projekt eines Teams]
+    docs: https://developers.asana.com/reference/getprojects
+    right: [*projects, *people, *teams]
+    input: { type: object, properties: { alsoOwn: *alsoOwn } }
+    output:
+      type: object
+      properties: { project: *project_number, name: { type: string, title: Name }, about: *about_out, owner: *owner, ownerName: *owner_name, team: *team_number, teamName: *team_name, at: { type: string, title: Made at, format: date-time }, link: *link }
+      required: [project, name, at, link]
+    fields: *state_from
+    ask: { every: 15m, id: "{project}", time: at, code: new-projects, answer: { list: projects } }

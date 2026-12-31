@@ -85,7 +85,7 @@ async function sameOriginals(tx: OrgTx, of: OriginalSystem, externalId: string):
 export async function clearQuotes(tx: OrgTx, fileId: string, now: Date): Promise<number> {
   const [row] = await tx.named('knowledge.removal.quotes')<{ n: number }>`
     with sources as (
-      update requirement_sources set quote = null, quote_sha256 = null, label = null, heading_path = '{}', passage_removed_at = ${now}
+      update requirement_sources set quote = null, quote_sha256 = null, label = null, heading_path = '{}', part = null, passage_removed_at = ${now}
       where org_id = ${tx.orgId} and file_id = ${fileId} returning 1
     ),
     sides as (
@@ -99,9 +99,9 @@ export async function clearQuotes(tx: OrgTx, fileId: string, now: Date): Promise
     select ((select count(*) from sources) + (select count(*) from sides) + (select count(*) from history))::int as n`
   // LIV-5: undoing a decision brings its suggestions back, without the sources that quoted the file
   await tx.named('knowledge.removal.decision_undos')`update spec_decision_undos set sources = null where org_id = ${tx.orgId} and sources->'files' ? ${fileId}`
-  // RVW-1: a comment that says that these words contradict a document keeps what it says, without the words
+  // RVW-1: a comment that says that these words contradict a document keeps what it says, without the words. SOU-2: and a flag its question, without what it said of the file
   await tx.named('knowledge.removal.comment_places')`
-    update spec_comment_threads set other = other - 'quote' where org_id = ${tx.orgId} and other ->> 'type' = 'file' and other ->> 'fileId' = ${fileId}`
+    update spec_comment_threads set other = other - 'quote', flag = flag - 'says' where org_id = ${tx.orgId} and other ->> 'type' = 'file' and other ->> 'fileId' = ${fileId}`
   // RVW-6: so does an answer of the agent about a comment, whose places are in the same form
   await tx.named('knowledge.removal.comment_checks')`
     update spec_comments c set read_places = (

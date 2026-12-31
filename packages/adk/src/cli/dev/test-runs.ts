@@ -16,6 +16,8 @@ export interface TestRun {
   problem: { code: string; message: string } | null
   /** What each judge said. Left out when nothing was judged, and by an older Runtime. */
   judges?: JudgeResult[]
+  /** What came of each variant of a decision table, when the test runs over several. Null as a title: the basis. An older Runtime does not say it. */
+  each?: Array<{ variant: string; title: string | null; result: TestRun['result']; failures: TestRun['failures']; problem: TestRun['problem']; runId: string | null; ms: number }>
   /** How groups of people were treated: in the first run of a test that compares them. */
   alike?: GroupsOfTest
   step: string | null
@@ -68,6 +70,17 @@ export function sayRun({ test, result, ms }: TestRun, of: RunOf | null, number: 
 }
 
 const MOST_REASONS = 10
+const MOST_VARIANTS = 20
+const SAYS = { failed: 'Failed', could_not_run: 'Could not run' } as const
+/** In which variants of its table a test went wrong. */
+function sayVariants(each: NonNullable<TestRun['each']>): string[] {
+  return (['failed', 'could_not_run'] as const).flatMap((result) => {
+    const names = each.filter((one) => one.result === result).map(({ variant, title }) => title ?? (variant === 'basis' ? 'the basis' : variant))
+    if (names.length === 0) return []
+    const more = names.length > MOST_VARIANTS ? ` and ${names.length - MOST_VARIANTS} more` : ''
+    return [`    ${SAYS[result]} in ${names.length} of ${count(each.length, 'variant')}: ${names.slice(0, MOST_VARIANTS).join(', ')}${more}`]
+  })
+}
 
 /** One test that did not pass in every run, with the reasons of the first run that went wrong. A failure says more than a run that could not be. */
 export function sayTest(runs: readonly TestRun[]): string[] {
@@ -78,6 +91,7 @@ export function sayTest(runs: readonly TestRun[]): string[] {
   const reasons = [...shown.failures.map(({ check, message }) => `${check}: ${message}`), ...(shown.problem ? [`${shown.problem.code}: ${shown.problem.message}`] : [])]
   return [
     `${RESULTS[shown.result]} ${shown.test}: ${shown.title}${often}`,
+    ...sayVariants(shown.each ?? []),
     ...reasons.slice(0, MOST_REASONS).map((reason) => `    ${reason}`),
     ...(reasons.length > MOST_REASONS ? [`    ... and ${reasons.length - MOST_REASONS} more`] : []),
     ...(shown.runId === null ? [] : [`    ${shown.step === null ? '' : `First wrong step: ${shown.step}. `}Run ${shown.runId}`]),
@@ -255,8 +269,8 @@ export function sayBeside(beside: Beside): string[] {
 type OwnConnections = Record<string, { kind?: unknown; test?: unknown; program?: unknown } | null>
 const usedBy = (pkg: PackageModel): string[] => [...Object.keys(pkg.connections?.connections ?? {}), ...[...Object.values(pkg.reads), ...Object.values(pkg.actions)].map(({ connection }) => connection)]
 
-/** The documents and the pages and files of a test stand in the test itself, also those of a knowledge base, and the documents and tables of the package in the package, so nothing is asked of a system behind such a connection. */
-const areInTest = (pkg: PackageModel, name: string): boolean => ['sharepoint', 'sftp', 'documents', 'knowledge', 'web', 'tables'].includes(pkg.connections?.connections[name]?.kind ?? '')
+/** The documents, the pages, the files and the Git repositories of a test stand in the test itself, also those of a knowledge base, and the documents and tables of the package in the package, so nothing is asked of a system behind such a connection. */
+const areInTest = (pkg: PackageModel, name: string): boolean => ['sharepoint', 'sftp', 'documents', 'knowledge', 'web', 'tables', 'git'].includes(pkg.connections?.connections[name]?.kind ?? '')
 
 /** The connections of the packages that are tested. `withoutTest`: a test cannot use them. `functions`: they lead to functions of the person. `programs`: only `dev` starts them. */
 export function connectionsOf(packages: readonly PackageModel[], connections: unknown): { withoutTest: string[]; functions: string[]; programs: string[] } {

@@ -10,6 +10,10 @@ export class MadeUpAgentMemory implements AgentMemory {
     return [areaId, name, agent, ...(about ? [`${about.field}=${about.value}`] : [])].join('/')
   }
 
+  kindsFor(): null {
+    return null
+  }
+
   async recall(place: MemoryPlace): Promise<Recalled> {
     const name = MadeUpAgentMemory.nameOf(place)
     const entries = this.kept.get(name) ?? []

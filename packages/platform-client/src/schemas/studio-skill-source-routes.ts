@@ -81,6 +81,25 @@ export type StudioSkillsTogether = z.infer<typeof StudioSkillsTogether>
 // ── a newer version ──────────────────────────────────────────────────────────
 
 export const STUDIO_NEWER_CHANGES = ['new', 'gone', 'changed'] as const
+/** The files of a newer version beside those that are here: only what would be different, `SKILL.md` first. */
+export const STUDIO_NEWER_FILES = z.array(z.strictObject({
+  path: z.string(),
+  change: z.enum(STUDIO_NEWER_CHANGES),
+  /** Lines that come and go. 0 of both: it is no text. */
+  added: Count,
+  removed: Count,
+  /** `against`: somebody changed the same places here, and chooses: the new ones, or the own ones, with all else that is new. */
+  own: z.enum(STUDIO_OWN_CHANGES),
+  isProgram: z.boolean(),
+  /** As it is here, as it would be, and with `against` as it would be with the own places. Null: there is none, or it has no room in this answer (`isLong`). */
+  before: z.string().nullable(),
+  after: z.string().nullable(),
+  kept: z.string().nullable(),
+  isLong: z.boolean(),
+}))
+/** Whose places count in a file that somebody changed here as well. */
+export const STUDIO_SIDES = z.array(z.strictObject({ path: z.string().min(1).max(STUDIO_SKILL_LIMITS.path), side: z.enum(['new', 'own']) })).max(STUDIO_SKILL_LIMITS.files).default([])
+
 export const StudioSkillNewer = z.strictObject({
   commit: z.string(),
   url: z.string().nullable(),
@@ -90,21 +109,7 @@ export const StudioSkillNewer = z.strictObject({
   version: Version,
   base: Version,
   /** Only what would be different, `SKILL.md` first. */
-  files: z.array(z.strictObject({
-    path: z.string(),
-    change: z.enum(STUDIO_NEWER_CHANGES),
-    /** Lines that come and go. 0 of both: it is no text. */
-    added: Count,
-    removed: Count,
-    /** `against`: somebody changed the same places here, and chooses: the new ones, or the own ones, with all else that is new. */
-    own: z.enum(STUDIO_OWN_CHANGES),
-    isProgram: z.boolean(),
-    /** As it is here, as it would be, and with `against` as it would be with the own places. Null: there is none, or it has no room in this answer (`isLong`). */
-    before: z.string().nullable(),
-    after: z.string().nullable(),
-    kept: z.string().nullable(),
-    isLong: z.boolean(),
-  })),
+  files: STUDIO_NEWER_FILES,
   own: z.enum(STUDIO_OWN_CHANGES),
   /** What a look at the newer version finds, in all of its files. */
   notices: z.array(StudioSkillNotice),
@@ -119,7 +124,7 @@ export const StudioSkillTakeNewer = z.strictObject({
   /** The commit that was compared. 409 `newer_source` when a still newer one is known. */
   commit: StudioSkillCommit,
   /** Whose places count in the files with `against`. 409 `own_changes` with their paths when one is missing. */
-  choices: z.array(z.strictObject({ path: z.string().min(1).max(STUDIO_SKILL_LIMITS.path), side: z.enum(['new', 'own']) })).max(STUDIO_SKILL_LIMITS.files).default([]),
+  choices: STUDIO_SIDES,
   note: StudioMessage.default(''),
 })
 export type StudioSkillTakeNewer = z.input<typeof StudioSkillTakeNewer>

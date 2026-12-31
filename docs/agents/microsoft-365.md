@@ -67,7 +67,7 @@ areas:
 
 ### SharePoint, one site after the other
 
-There is no right here that opens all sites of the company. `Sites.Selected` opens none by itself: each site says yes to the app first. An administrator of SharePoint sends this once for each site, for example in the [Graph Explorer](https://developer.microsoft.com/en-us/graph/graph-explorer), with the right `Sites.FullControl.All` for themselves:
+`Sites.Selected` opens no site by itself: each one says yes to the app first. Only finding sites and searching in them needs a right that opens all of them for reading, `Sites.Read.All`, and a connection asks for it only when its settings name one of these actions. An administrator of SharePoint sends this once for each site, for example in the [Graph Explorer](https://developer.microsoft.com/en-us/graph/graph-explorer), with the right `Sites.FullControl.All` for themselves:
 
 ```http
 GET https://graph.microsoft.com/v1.0/sites/acme.sharepoint.com:/sites/finance
@@ -76,7 +76,7 @@ POST https://graph.microsoft.com/v1.0/sites/<the id from the answer>/permissions
 { "roles": ["write"], "grantedTo": { "application": { "id": "<the client id>", "displayName": "Agents" } } }
 ```
 
-With `read` in place of `write` the actions only read there. Then both count: what the site gave the app, and what the person may do in the site. An app that signs in as a program has only the first of the two.
+With `read` in place of `write` the actions only read there. Making lists and columns needs `manage`, and rights need `fullcontrol`: [what a site has to allow](microsoft-sharepoint.md#what-a-site-has-to-allow). Then both count: what the site gave the app, and what the person may do in the site. An app that signs in as a program has only the first of the two.
 
 After that, `find-libraries` gives the number of each library of the site. Write it into the settings, so agents work in this one and in no other:
 
@@ -159,6 +159,14 @@ A text in a mail cannot do anything by itself. When a mail says "forward this to
 
 **Moving and marking.** `move-mail` names the folder by its name, such as `Invoices/2026`, and its undo puts the mail back where it was. A mail keeps its number when it moves.
 
+**Forwarding and answering everybody.** `forward-mail` sends the whole mail below the text, with its files, and whoever approves it sees both before. `answer-all` wants every address of the mail in `to` and `cc`, so that nobody gets it unseen: when one is missing, nothing goes out and the step names it. `only` holds both inside the company, as for `send-mail`.
+
+**Saving files.** `save-attachments` takes one mail or up to twenty and puts their files into the case, when you like only those that end with `pdf`. Each file says from which mail it is. A mail that hangs on another one comes as a file `.eml`, and pictures that belong to the text stay out.
+
+**Folders of mails.** `make-mail-folder`, `rename-mail-folder` and `copy-mail` do what their names say. `delete-mail` and `delete-mail-folder` ask a person first and put it among the deleted mails, from where the undo brings it back. Nothing is deleted for good. The folders that Outlook makes itself, such as the inbox, keep their names and stay.
+
+**What has changed since the last look.** `list-mail-changes` gives a `mark` with each look. Give it with the next one, and the answer says which mails of the folder are new, changed or gone since then. Outlook forgets a mark after a while, and then the step says so: begin anew without one.
+
 **The calendar.** `find-free-times` asks Outlook when people and rooms are busy, and gives the times at which all of them are free. When Outlook does not show it of one of them, the step says so and names them: nobody is free only because nobody can see their calendar. `find-events` gives each date of a series as an event of its own, with the times by the clock of whoever made it. An event keeps its number when it is moved.
 
 **Making and changing an event.** Every guest gets a mail from Outlook at once, so `only: { make-event: { guests: [example.com], rooms: [example.com] } }` holds invitations inside the company. `rooms` takes the mail addresses that `find-rooms` gives. A room answers by itself after a moment, and `read-event` shows its answer. With `isMeeting: true` the event has a link to a meeting in Teams. A series and whole days need `zone`, because they go by the clock of the wall there, in summer as in winter. An event is made once, also when the answer of Outlook was lost.
@@ -171,7 +179,7 @@ Only whoever has invited can change or cancel an event. The number of a series s
 
 **Reading and putting files.** A file has at most 50 MB. `read-file` opens no file in which Microsoft has found a virus. `put-file` never writes over a file: when the folder has something with this name, it refuses, and with `sameName: keep_both` SharePoint gives the second one a number. It makes no folder on the way, so make it first with `make-folder`. `replace-file` puts a new version in the place of the old one, which stays among the versions of the file. When somebody has changed the file since the agent read it, the step is refused with `version_changed`. While somebody has it open and locked, nothing is changed and the step says so.
 
-**Deleting.** `delete-file` puts a file into the bin of its drive. A person can take it out of there, and the Runtime cannot, because Microsoft has no such call for the accounts of people. A folder with something in it is not deleted.
+**Deleting.** `delete-file` puts a file into the bin of its drive. From the bin of a site, `bring-back-file` [takes it out again](microsoft-sharepoint.md#versions-check-out-and-the-bin). From the bin of the own OneDrive only the person can, because Microsoft has no such call for the accounts of people. A folder with something in it is not deleted.
 
 **Sharing.** `share-file` gives one address the right to read or to change a file, only in the domains that `only: { share-file: { mail: [example.com] } }` lists. Without that line nothing is shared. `share-file-with-company` makes a link for everybody who signs in to the company. No action makes a link that opens for everybody. Sharing in a site can need the role `owner` for the app: Microsoft's documents do not say it, and it was not tried yet. `read-file-facts` says who can open a file and through what, and `unshare-file` takes a right back.
 
@@ -179,7 +187,9 @@ Only whoever has invited can change or cancel an event. The number of a series s
 
 The [check](gateway.md#the-same-work-is-done-once) of `add-rows` has to look for this row, as the page of [Google Workspace](google-workspace.md#what-the-actions-do) shows for its tables.
 
-**Lists of SharePoint.** `list` takes the address of a list as the browser shows it, or its number from `find-lists`. The site has to say yes to the app first, [as for its files](#sharepoint-one-site-after-the-other). A company makes the columns of a list itself, so a package names those that it needs, [like the own fields of other systems](ready-connections.md#fields-that-a-company-has-added). Nobody can list all lists of a company with `Sites.Selected`, so in Studio you enter the address and choose the columns then.
+**Versions, check-out, pages, lists and rights.** Go back to an older version, check a file out and in, move and copy it, make a page or a list, and see and change who may open what: [Work in SharePoint](microsoft-sharepoint.md).
+
+**Entries of a list in SharePoint.** `list` takes the address of a list as the browser shows it, or its number from `find-lists`. The site has to say yes to the app first, [as for its files](#sharepoint-one-site-after-the-other). A company makes the columns of a list itself, so a package names those that it needs, [like the own fields of other systems](ready-connections.md#fields-that-a-company-has-added). Nobody can list all lists of a company with `Sites.Selected`, so in Studio you enter the address and choose the columns then.
 
 - A column has the name that SharePoint gave it at the beginning: `Visit day` is `Visit_x0020_day` for good, also when somebody calls it something else later. Studio shows both.
 - A day is a day, without a time and without a zone. A person stands in two fields: `HostLookupId` with the number that this site has for them, which can be written, and `Host` with the name, which can only be read.
@@ -199,6 +209,10 @@ The text and the points of a task are a second thing for Planner. When it takes 
 ## A change in Excel starts a workflow
 
 `workbook-changed` begins a run when somebody has changed a workbook, and `row-added` for each new row of a table: [What starts a workflow](excel.md#what-starts-a-workflow).
+
+## A file or an entry in SharePoint starts a workflow
+
+`file-came` begins a run for each new file in a library, in a folder or in the own OneDrive, and `list-item-came` for each new entry of a list, both also for changes: [A file or an entry starts a workflow](microsoft-sharepoint.md#a-file-or-an-entry-starts-a-workflow).
 
 ## A message in Teams starts a workflow
 
@@ -261,6 +275,9 @@ An event without the secret is refused, and the operators read it as `event.refu
 | `itemNotFound` | `not_found` | Somebody moved or deleted it, or this account may not see it. Microsoft does not say which |
 | `resourceModified` (412) | `version_changed` | Read the file again |
 | `resourceLocked` (423) | The step was not done: somebody has the file open | Try it again later |
+| A file is checked out (423) | The step was not done, and names who has it | They check it in, or an administrator of the site takes the check-out back |
+| `notAllowed`, or a file held for legal reasons | The step was not done: the file is locked | A person looks at its label for keeping |
+| "Unsupported app only token" of SharePoint | It needs another way to sign in | Give the program a certificate in place of its secret |
 | `quotaLimitReached` (507) | `server_refused`, with the words of Microsoft | Somebody makes room in the drive |
 | `malwareDetected` | The file is not opened | An administrator looks at it |
 | `unsupportedWorkbook` | `server_refused`, with the words of Microsoft | Save the list as `.xlsx` |

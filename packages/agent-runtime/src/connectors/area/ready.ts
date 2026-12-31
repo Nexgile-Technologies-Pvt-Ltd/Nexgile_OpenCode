@@ -4,11 +4,12 @@
  * is named with the place where somebody gives it, and the operators have it on their list for as long as it is so.
  */
 import { APPS } from '@nexgile/agent-connectors/all'
-import { isInstalled } from '@nexgile/agent-connectors/settings'
+import type { AppDescription } from '@nexgile/agent-connectors/schema'
+import { isInstalled, isProgram } from '@nexgile/agent-connectors/settings'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AccountNeed, Clock } from '../../contracts/index.ts'
 import {
-  type AreaTx, type ConnectionLook, type ConnectionRow, countPersonAccess, listConnectionLooks, listConnections, listConnectionUses, listIdentities, putConnectionLook, settleTroubles, type Store,
+  type AreaTx, type ConnectionLook, type ConnectionRow, countPersonAccess, listConnectionLooks, listConnections, listConnectionsTried, listConnectionUses, listIdentities, putConnectionLook, settleTroubles, type Store,
 } from '../../store/index.ts'
 import { type Lacking, openApp, type OpenApp, rightsLackingIn } from '../app/settings.ts'
 import type { AppConnector } from '../app/connector.ts'
@@ -24,7 +25,8 @@ const LOOK_AFTER_FAILURE_MS = 60_000
 /** The code of the entry for operators, one for each connection. */
 export const ACCOUNT_TROUBLE = 'connection.account'
 
-export type SignInWay = 'key' | 'channel' | 'program' | 'certificate' | 'area' | 'person' | 'service_account'
+/** `none`: the system knows no account. */
+export type SignInWay = 'none' | 'key' | 'channel' | 'program' | 'certificate' | 'area' | 'person' | 'service_account'
 
 /** One ready connection of an area. */
 export interface Standing {
@@ -62,6 +64,23 @@ export interface Allowed {
   starts: string[] | null
   /** Which values a field may have, for each action or start: `{ "make-task": { project: ["6XG…"] } }`. */
   only: OpenApp['only']
+}
+
+/** What a check with the account of a connection has to know of it (RDY-3). */
+export interface ToCheck {
+  app: AppDescription
+  /** `digestOf` it. */
+  of: string
+  way: SignInWay
+  /** It has no mailbox, no calendar and no files of its own over there. */
+  isProgram: boolean
+  fields: OpenApp['fields']
+  /** In which mailbox a program works, or in whose name a service account. */
+  mailbox: string | null
+  forTests: boolean
+  isMadeUp: boolean
+  /** As far as anybody knows it by now. */
+  account: { id: string; name: string } | null
 }
 
 interface Known {
@@ -108,6 +127,24 @@ export class ReadyConnections {
     }, 'ready_connections.looked')
     await this.tell(areaId)
     return standing
+  }
+
+  /** Null: there is no such connection. */
+  async toCheck(areaId: string, connection: string): Promise<ToCheck | null> {
+    const found = (await this.deps.store.inArea(areaId, (tx) => this.known(tx), 'ready_connections.to_check')).find(({ row }) => row.name === connection)
+    if (!found) return null
+    const { row, open, standing: { way, look, isMadeUp } } = found
+    return { app: open.app, of: digestOf(row), way, isProgram: isProgram(way) || way === 'service_account', fields: open.fields, mailbox: open.acts_for?.[0] ?? null, forTests: row.forTests, isMadeUp, account: look?.account ?? null }
+  }
+
+  /** When a check has tried everything with the account of each connection, as it is now (RDY-3). */
+  async checked(areaId: string): Promise<Map<string, Date>> {
+    return this.deps.store.inArea(areaId, async (tx) => {
+      const tried = await listConnectionsTried(tx)
+      if (tried.length === 0) return new Map<string, Date>()
+      const now = new Map((await listConnections(tx)).map((row) => [row.name, row]))
+      return new Map(tried.flatMap(({ connection, of, at }) => (now.has(connection) && digestOf(now.get(connection)!) === of ? [[connection, at] as const] : [])))
+    }, 'ready_connections.checked')
   }
 
   /** Whose account a connection has, as the system calls it. The system is asked only when nobody has looked yet. Null: nobody can say it now. */
@@ -174,7 +211,7 @@ export class ReadyConnections {
 }
 
 const allowedIn = ({ allowed: { actions, starts }, only }: OpenApp): Allowed => ({ actions: actions && [...actions], starts: starts && [...starts], only })
-const wayOf = (signIn: unknown): SignInWay => (typeof signIn === 'object' && signIn !== null ? (['program', 'certificate', 'area', 'person', 'service_account'] as const).find((way) => way in signIn)! : signIn === 'channel' ? signIn : 'key')
+const wayOf = (signIn: unknown): SignInWay => (typeof signIn === 'object' && signIn !== null ? (['program', 'certificate', 'area', 'person', 'service_account'] as const).find((way) => way in signIn)! : signIn === 'channel' || signIn === 'none' ? signIn : 'key')
 const isSame = (a: Standing['account'], b: Standing['account']): boolean => a?.state === b?.state && a?.connectedAt?.getTime() === b?.connectedAt?.getTime()
 
 /** What of a system the packages use, by the ids of the catalogue. */

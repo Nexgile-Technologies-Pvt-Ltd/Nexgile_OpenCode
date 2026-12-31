@@ -12,6 +12,7 @@
  */
 import type { Page } from '@playwright/test'
 import type { PageAlertKind } from '@nexgile/platform-client'
+import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { closeMessages } from '../support/notices.ts'
 import { signedInRequestContext } from '../support/people.ts'
@@ -113,6 +114,8 @@ test('each of the eight kinds: its card on its page says what is open, one press
   for (const [at, kind] of (Object.keys(KINDS) as Kind[]).entries()) {
     await test.step(kind, async () => {
       const pages = await alertPages(team, { [EDDIE]: 'editor' }, { key: `K${at}K` })
+      // the bar of a page counts the cases without an answer, and then the card counts them too: here is a page without that list first
+      if (kind === 'ready') await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
       const { page } = team.people[EDDIE]!
       const { title, text, button, leads } = KINDS[kind]
       await open(page, pages, { on: pageOf(kind) })
@@ -138,6 +141,14 @@ test('each of the eight kinds: its card on its page says what is open, one press
         await expect(main(owner, kind)).toHaveText('Approve')
         await main(owner, kind).click()
         await expect(owner.getByRole('dialog', { name: /^Approve / })).toBeVisible(soon)
+        await setFlag('specs.full_depth', '--remove-deny-org', team.orgSlug, '--allow-org', team.orgSlug)
+        const [params, client] = [{ orgId: team.orgId, documentId: pages.documents.requirements }, clientOf(team)]
+        const [first] = (await client.call('specs.caseStates.get', { params })).requirements
+        await client.call('specs.caseStates.put', { params: { ...params, caseId: 'limits' }, body: { requirement: { anchor: first!.anchor, title: first!.title }, state: 'question', reason: 'Who knows?', from: null } })
+        await open(owner, pages, { on: pageOf(kind) })
+        await expect(alertCard(owner, kind)).toContainText('No comment and no suggestion waits on this page, and 1 case has no answer yet. You can approve it as it is.', soon)
+        await expect(owner.getByText('1 open', { exact: true }).first()).toBeVisible()
+        await expect(main(owner, kind)).toHaveText('Approve')
       }
       if (made) {
         await settle(pages, made)

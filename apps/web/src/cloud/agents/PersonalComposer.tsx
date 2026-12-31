@@ -2,16 +2,20 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, Bot, FileText, GitBranch, History, LoaderCircle, MessagesSquare } from 'lucide-react'
 import type { Workspace } from '@nexgile/platform-client'
+import { withoutEmptyFormLines } from '@/components/app-shell/input/PromptHintLine'
 import { platform } from '../../shell/platform'
 import { whenWorkspaceActive } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useFlag, useSetFlag } from '../../shell/flags'
 import type { AgentsProblem } from './agents-errors'
 import { newWorkspacePath, usagePath, workspacePath } from './agents-model'
-import { CHAT_START_TIMEOUT_MS, chatStartProblem } from './chat-start'
+import { chatStartProblem, OUT_OF_LINE, StartClock, type ChatInLine } from './chat-start'
 import { sendFirstMessage } from './first-message'
+import { leaveLineQuietly, MessageInLine } from './MessageInLine'
 import { NoModelNote, useMissingModel } from './NoModelNote'
 import { isUnused } from './unused-workspace'
+import { putText, WebPromptHint } from './WebPromptHint'
+import { UseSign } from '../../budgets/OwnUse'
 import './home-chat.css'
 
 interface ComposerProps {
@@ -33,9 +37,16 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
   const [error, setError] = useState<AgentsProblem | null>(null)
   const busy = phase !== null
   const starting = useRef<AbortController | null>(null)
+  const form = useRef<HTMLFormElement>(null)
   const canRun = workspace.cowork?.canRun
   const noModel = useMissingModel(orgId, isUnused(workspace))
-  useEffect(() => () => starting.current?.abort(), [])
+  const [line, setLine] = useState<ChatInLine | null>(null)
+  const waits = useRef<ChatInLine | null>(null)
+  useEffect(() => () => {
+    starting.current?.abort()
+    // the message ends with this page: nobody waits for the workspace any more
+    if (waits.current) leaveLineQuietly(orgId, waits.current)
+  }, [orgId])
 
   const submit = async () => {
     if (!text.trim() || !canRun || starting.current) return
@@ -43,25 +54,32 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
     starting.current = controller
     setPhase('preparing')
     setError(null)
-    const timer = setTimeout(() => controller.abort(), CHAT_START_TIMEOUT_MS)
+    const clock = new StartClock(controller)
+    const onLine = (next: ChatInLine | null) => {
+      clock.onLine(next)
+      waits.current = next
+      setLine(next)
+    }
     try {
       const href = await sendFirstMessage({
-        client: platform, workspaceId: workspace.id, orgId, slug, userId, text, signal: controller.signal,
+        client: platform, workspaceId: workspace.id, orgId, slug, userId, text: withoutEmptyFormLines(text), signal: controller.signal, onLine,
         onRunner: () => setPhase('sending'),
       })
       // Finishing a send while another product is visible must not take it over.
-      clearTimeout(timer)
+      clock.end()
       setPhase('sent')
       draft.text = ''
       await whenWorkspaceActive(controller.signal)
       if (!controller.signal.aborted) window.location.replace(href)
     } catch (cause) {
-      setError(chatStartProblem(cause))
+      setError(controller.signal.reason === OUT_OF_LINE ? { key: OUT_OF_LINE } : chatStartProblem(cause))
       starting.current = null
+      waits.current = null
+      setLine(null)
       setPhase(null)
       draft.input?.focus()
     } finally {
-      clearTimeout(timer)
+      clock.end()
     }
   }
 
@@ -80,10 +98,13 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
         {busy ? (
           <div className="home-chat-turn">
             <p dir="auto" className="home-chat-bubble">{text}</p>
-            <p role="status" className="flex items-center gap-2 text-label text-secondary">
+            {line ? <MessageInLine orgId={orgId} line={line} onOut={() => {
+              waits.current = null
+              starting.current?.abort(OUT_OF_LINE)
+            }} /> : <p role="status" className="flex items-center gap-2 text-label text-secondary">
               <LoaderCircle aria-hidden="true" className="size-4 text-accent motion-safe:animate-spin" />
               {t(phase === 'preparing' ? 'cloud.cowork.sending' : phase === 'sending' ? 'cloud.cowork.sendingMessage' : 'cloud.cowork.waitingForReply')}
-            </p>
+            </p>}
           </div>
         ) : (
           <div className="flex min-h-full flex-col items-center justify-center gap-5 px-4 py-6">
@@ -100,7 +121,7 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
           </div>
         )}
       </div>
-      <form className="mx-auto w-full max-w-[60rem] shrink-0 px-4 pb-2 pt-3 sm:px-6" onSubmit={event => { event.preventDefault(); void submit() }}>
+      <form ref={form} className="mx-auto w-full max-w-[60rem] shrink-0 px-4 pb-2 pt-3 sm:px-6" onSubmit={event => { event.preventDefault(); void submit() }}>
         {canRun && noModel && (
           <div className="mb-3">
             <NoModelNote orgSlug={slug} mayConnect={mayConnectModel} {...noModel}>{busy ? t('cloud.start.noModel.waits') : undefined}</NoModelNote>
@@ -146,12 +167,19 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
             <ArrowUp className="size-5" aria-hidden="true" />
           </button>
         </div>
+        <WebPromptHint orgId={orgId} text={text} isWanted={!busy && !!canRun} box={form} className="px-2"
+          onInsert={(value, caret) => {
+            draft.text = value
+            putText(draft.input, caret, () => setText(value))
+          }}
+          onFocusBox={() => draft.input?.focus()} />
         <div className="flex min-h-9 items-center text-label-sm text-secondary">
           {canAddRepository && !busy ? (
             <a href={newWorkspacePath(slug)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 hover:bg-fill-hover hover:text-foreground">
               <GitBranch className="size-4" aria-hidden="true" />{t('cloud.cowork.repository')}
             </a>
           ) : <span className="truncate px-2">{workspace.name}</span>}
+          <UseSign orgId={orgId} slug={slug} works={['chat']} isWorking={busy} className="ms-auto" />
         </div>
       </form>
     </div>

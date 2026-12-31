@@ -12,9 +12,10 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import type { Tone } from '../../runs/sentence.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
+import { codeOfAgent, mayUseCode } from '../../ready-code/place.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
-import { Link } from '../../ui/Link.tsx'
+import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
@@ -48,7 +49,14 @@ export function AgentPage({ area, me, package: name, id }: { area: AreaOfMe; me:
     <Page
       title={agent ? visible(agent.title) : t('agents.one')}
       known={known}
-      actions={agent && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={targetsOf(texts, area, agent, known.data!.openRuns)} note={noteOf(texts, agent)} stops={stops} onStopped={refresh} />}
+      actions={
+        agent && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {mayUseCode(area) && <LinkButton to={codeOfAgent(area.id, agent)}>{t('agents.code')}</LinkButton>}
+            {maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={targetsOf(texts, area, agent, known.data!.openRuns)} note={noteOf(texts, agent)} stops={stops} onStopped={refresh} />}
+          </div>
+        )
+      }
     >
       {agent && (
         <div className="max-w-3xl space-y-6">

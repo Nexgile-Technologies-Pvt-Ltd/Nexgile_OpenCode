@@ -1,0 +1,19 @@
+id: no-way-there
+title: Google Maps knows no way, and the page says so
+workflow: visit
+input:
+  visitId: v-10
+  company: Northwind Lamps
+  domain: northwind.test
+  address: Industriestraße 12, 53721 Siegburg
+  begins: 2030-04-04T07:00:00.000Z
+  from: Hafenstraße 4, 50676 Köln
+  by: car
+recorded:
+  - { read: saved-companies, with: { name: Northwind Lamps }, gave: [{ name: Northwind Lamps, domain: northwind-lamps.test, account: acc-2 }, { name: Northwind Lamps, domain: northwind.test, account: acc-1 }] }
+  - { read: address, gave: [{ address: "Industriestraße 12, 53721 Siegburg, Germany", exactness: building }] }
+  - { read: company, with: { account: acc-1 }, gave: { name: Northwind Lamps, domain: northwind.test, about: Lamps for halls and offices., employees: 420 } }
+  - { read: open-deals, with: { account: acc-1 }, gave: [] }
+  - { read: saved-people, gave: [{ name: Somebody Else, title: Shop Assistant, account: acc-2, phones: [] }, { name: Otto Outside, title: Head of Purchasing, account: acc-1, phones: [] }] }
+  - { read: way, gave: { isFound: false } }
+expect: { result: ready, output: ["not is_missing(${output.page})", "is_missing(${output.map})"] }

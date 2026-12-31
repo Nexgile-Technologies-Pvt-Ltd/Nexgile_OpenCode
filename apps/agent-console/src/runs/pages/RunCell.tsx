@@ -4,11 +4,13 @@ import type { TextKey } from '../../i18n/index.ts'
 import { channelName } from '../../channels/kinds.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
+import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import type { ColumnId, Row, RowsBy } from '../arranged.ts'
 import { centreWords, errorWords, languageName, numberIn, shortId } from '../find-words.ts'
 import { NONE } from '../filter.ts'
 import { amountIn, lengthIn } from '../lengths.ts'
 import { nameOfRun, workflowOfRun } from '../name.ts'
+import { isOfCall } from '../of-call.ts'
 import type { Times } from '../times.ts'
 import { StateMark } from './StateMark.tsx'
 
@@ -56,7 +58,7 @@ export function RunCell({ column, row, by, times, others }: CellProps) {
   const { run, numbers } = row
   const isUntold = (name: Row['untold'][number]): boolean => row.untold.includes(name)
   /** Some of the runs did not tell it, so it is at least so much. Nobody has told it, though a model was at work: that is another thing than none. */
-  const counted = (name: Exclude<Row['untold'][number], 'cost' | 'saved' | 'score' | 'runs' | 'errors'>, shown: (value: number) => string): ReactNode => {
+  const counted = (name: Exclude<Row['untold'][number], 'cost' | 'saved' | 'score' | 'severity' | 'runs' | 'errors'>, shown: (value: number) => string): ReactNode => {
     const value = numbers[name]
     if (value === null) return isUntold(name) && row.models.length > 0 ? <span className="text-secondary">{t('runs.rows.untold')}</span> : <None />
     return isUntold(name) ? t('runs.rows.atLeast', { value: shown(value) }) : shown(value)
@@ -78,11 +80,12 @@ export function RunCell({ column, row, by, times, others }: CellProps) {
     case 'agent': return (
       <>
         <First words={row.workflows.map((workflow) => nameOfWorkflow(t, row, workflow))} />
-        {!others.has('package') && row.packages.length === 1 && <span className="block text-secondary">{visible(row.packages[0]!.id)}</span>}
+        {!others.has('package') && row.packages.length === 1 && !isOfCall({ package: row.packages[0]!.id }) && <span className="block text-secondary">{visible(row.packages[0]!.id)}</span>}
       </>
     )
     case 'package': return names(row.packages)
-    case 'version': return <First words={row.versions.map(({ version }) => version)} />
+    // the program itself has made the release of a call, and its number says nothing to a person
+    case 'version': return <First words={row.versions.map(({ version }) => version).filter((version) => !version.includes('+call.'))} />
     case 'agents': return names(row.agents)
     case 'models': return <First words={row.models.map((model) => visible(model.slice(model.indexOf('/') + 1)))} />
     case 'tools': return <First words={row.tools.map(({ id, title, tookMs }) => `${visible(title ?? id)}${tookMs > 0 ? ` ${length(tookMs)}` : ''}`)} />
@@ -95,6 +98,7 @@ export function RunCell({ column, row, by, times, others }: CellProps) {
     case 'saved': return dollars(row.savedUsd)
     case 'tokens': case 'tokens_in': case 'tokens_cached': case 'tokens_out': case 'tokens_thinking': return counted(column, count)
     case 'score': return row.score === null ? <None /> : t('runs.rows.score', { score: numberIn(language, row.score, 1) })
+    case 'severity': return row.severity === null ? <None /> : <SeverityMark severity={row.severity} />
     case 'mark': return !row.marks || row.marks.good + row.marks.bad === 0 ? <None /> : [row.marks.good > 0 && t('runs.rows.good', { count: row.marks.good }), row.marks.bad > 0 && t('runs.rows.bad', { count: row.marks.bad })].filter(Boolean).join(', ')
     case 'error': return <First words={row.errorCodes.map((code) => errorWords(texts, code))} />
     case 'started_by': return <First words={row.startedBy.map(({ kind, name }) => (name === null ? t(`runs.find.by.${kind}` as TextKey) : visible(name)))} />

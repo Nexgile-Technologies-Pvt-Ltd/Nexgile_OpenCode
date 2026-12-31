@@ -6,11 +6,15 @@
  * Notion, Slack and Microsoft Teams (`apps/platform-api/src/knowledge/`).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { createHash, createSign } from 'node:crypto'
+import { createECDH, createHash, createSign } from 'node:crypto'
 import { join } from 'node:path'
-import { DEV_GITHUB, DEV_GITLAB } from '../fake-issues.ts'
+import type { PushPayload } from '@nexgile/platform-client'
+import { encryptPush, vapidAuthorization } from '../../../apps/platform-api/src/notifications/push/web-push.ts'
+import { linearSignature } from '../fake-apps/linear.ts'
+import { DEV_GITHUB, DEV_GITLAB, DEV_LINEAR_KEYS } from '../fake-issues.ts'
 import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_LIBRARY, DEV_NOTION, DEV_PEOPLES_LIBRARY, DEV_SHAREPOINT, DEV_SLACK, DEV_TEAMS, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
 import { DEV_MEETINGS } from '../fake-meeting-places.ts'
+import { DEV_SCANNERS } from '../fake-scanners.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
 
@@ -66,7 +70,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'policies', 'signins', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'meeting', 'meetingaccounts', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'policies', 'signins', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'linear', 'linearissue', 'meeting', 'meetingaccounts', 'scanner', 'scannerentry', 'scannerkey', 'pushbrowser', 'pushmessages', 'pushdevice', 'notices', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     // SRC-14: a list and pages beside its libraries, one of them a draft; the pages are a list of their own (SRC-6.3)
     const { id } = (await graph(handbook())).body
@@ -759,7 +763,41 @@ describe('commands', () => {
     expect((await own('/_dev/gitlabissue', { key: 'contoso-1/web#1' })).body).toMatchObject({ status: 'Done', open: false, parent: 'contoso-1&1' })
   })
 
-  it('a webhook made by hand in GitHub or GitLab brings a change to an address of this machine, and to no other one', async () => {
+  it('Linear: what each key may do, a team of a test of its own, and an app that signs in for itself', async () => {
+    const linear = async (query: string, token: string, variables: object = {}) => {
+      const answer = await docs.server.ask('https://api.linear.app/graphql', { method: 'POST', headers: { authorization: token, 'content-type': 'application/json' }, body: JSON.stringify({ query, variables }) })
+      return { status: answer.status, body: (await answer.json()) as any }
+    }
+    const { body: start } = await own('/_dev')
+    expect(start.linear).toMatchObject({ address: 'https://linear.app/acme', team: 'ENG', token: DEV_LINEAR_KEYS.token })
+    const titles = 'query ($team: String!) { issues(filter: { team: { key: { eq: $team } } }) { nodes { identifier title } } }'
+    expect((await linear(titles, DEV_LINEAR_KEYS.token, { team: 'ENG' })).body.data.issues.nodes.length).toBeGreaterThan(1)
+    expect((await linear(titles, 'made-up-other', { team: 'ENG' })).status).toBe(401)
+    const make = 'mutation ($input: IssueCreateInput!) { issueCreate(input: $input) { success } }'
+    expect((await linear(make, DEV_LINEAR_KEYS.token, { input: { teamId: crypto.randomUUID(), title: 'x' } })).body.errors[0].extensions.code).toBe('FORBIDDEN')
+    expect((await linear(make, DEV_LINEAR_KEYS.writerToken, { input: { teamId: crypto.randomUUID(), title: 'x' } })).body.errors[0].extensions.code).not.toBe('FORBIDDEN')
+
+    await own('/_dev/linear', { team: 'WEBA', name: 'Web A', fill: 2, keys: { 'mine-linear': { person: 'mia', scopes: ['read'], teams: ['WEBA'] } } })
+    const { body: made } = await own('/_dev/linearissue', { team: 'WEBA', title: 'The door is stuck', parent: 'WEBA-1', by: 'mia' })
+    expect(made).toEqual({ issue: 'WEBA-3' })
+    await own('/_dev/linearissue', { issue: 'WEBA-3', state: 'Done', labels: ['Bug'] })
+    await own('/_dev/linearissue', { issue: 'WEBA-3', comment: 'Nobody uses it.', by: 'mia' })
+    expect((await own('/_dev/linearissue', { issue: 'WEBA-3' })).body).toMatchObject({ title: 'The door is stuck', state: 'Done', labels: ['Bug'], parent: 'WEBA-1', comments: [{ body: 'Nobody uses it.', by: 'mia' }], sessions: [] })
+    await own('/_dev/linearissue', { issue: 'WEBA-2', remove: true })
+    expect((await own('/_dev/linearissue', { issue: 'WEBA-2' })).body).toMatchObject({ in_trash: true })
+    await own('/_dev/linear', { team: 'WEBA', rename: 'SHOPA' })
+    expect((await linear(titles, 'mine-linear', { team: 'SHOPA' })).body.data.issues.nodes.map((n: any) => n.identifier).toSorted()).toEqual(['SHOPA-1', 'SHOPA-3'])
+    expect((await own('/_dev/linearissue', { issue: 'SHOPA-3', move: 'OPS' })).body).toEqual({ issue: expect.stringMatching(/^OPS-/) })
+    expect((await own('/_dev/linearissue', { comment: 'About nothing' })).status).toBe(400)
+
+    const signIn = async () => (await docs.server.ask('https://api.linear.app/oauth/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'client_credentials', scope: 'read', client_id: start.linear.app.clientId, client_secret: start.linear.app.clientSecret }) })).status
+    expect(await signIn()).toBe(200)
+    await own('/_dev/linear', { team: 'ENG', app_signs_in: false })
+    expect(await signIn()).toBe(400)
+    await own('/_dev/linear', { team: 'ENG', app_signs_in: true })
+  })
+
+  it('a webhook made by hand in GitHub, GitLab or Linear brings a change to an address of this machine, and to no other one', async () => {
     const heard: Array<{ headers: Headers; body: string }> = []
     const product = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async request => (heard.push({ headers: request.headers, body: await request.text() }), new Response('', { status: 202 })) })
     const until = async (count: number) => { for (let n = 0; n < 100 && heard.length < count; n++) await Bun.sleep(20) }
@@ -775,7 +813,13 @@ describe('commands', () => {
       await own('/_dev/gitlabissue', { project: 'contoso-2/web', title: 'One' })
       await until(2)
       expect(heard[1]!.headers.get('x-gitlab-token')).toBe('made-up')
-      expect(heard.length).toBe(2)
+      // Linear thinks of the secret itself, which a person copies from its page
+      const { body: hook } = await own('/_dev/linear', { team: 'WEBB', webhook: { url } })
+      expect(hook.secret).toMatch(/^lin_wh_/)
+      await own('/_dev/linearissue', { team: 'WEBB', title: 'One' })
+      await until(3)
+      expect(heard[2]!.headers.get('linear-signature')).toBe(linearSignature(hook.secret, heard[2]!.body))
+      expect(heard.length).toBe(3)
       expect(await own('/_dev/github', {})).toMatchObject({ status: 400, body: { error: 'repository is missing' } })
     } finally {
       await product.stop(true)
@@ -800,6 +844,69 @@ describe('commands', () => {
     expect(await own('/_dev/file', { site: '/sites/handbook', library: 'Documents', path: 'none.md', remove: true })).toMatchObject({ status: 400, body: { error: 'there is no none.md' } })
     expect(await own('/_dev/fail', { fault: { kind: 'other' } })).toMatchObject({ status: 400 })
     expect((await own('/_dev/library')).status).toBe(405)
+  })
+})
+
+describe('who is told of changes (KNW-7)', () => {
+  it('a notice of SharePoint reaches an address of this machine, and no other one; it gets lost, waits or comes again as a test orders', async () => {
+    const arrived: Array<{ path: string; event: string | null }> = []
+    const receiver = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      async fetch(request) {
+        const { pathname, searchParams } = new URL(request.url)
+        const word = searchParams.get('validationToken')
+        if (word !== null) return new Response(word)
+        const [one] = ((await request.json()) as { value: Array<{ clientState: string; lifecycleEvent?: string }> }).value
+        arrived.push({ path: pathname, event: one!.lifecycleEvent ?? null })
+        return new Response(null, { status: 202 })
+      },
+    })
+    try {
+      const site = docs.graph.site('/sites/notices', 'Notices')
+      site.grant(DEV_SHAREPOINT.reader.clientId, 'read')
+      await own('/_dev/file', { site: '/sites/notices', library: 'Rules', path: 'One.md', content: '# One' })
+      const signedIn = await docs.server.ask(`https://login.microsoftonline.com/${docs.graph.tenantName}/oauth2/v2.0/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'client_credentials', client_id: DEV_SHAREPOINT.reader.clientId, client_secret: DEV_SHAREPOINT.reader.secret, scope: 'https://graph.microsoft.com/.default' }) })
+      const { access_token: token } = (await signedIn.json()) as { access_token: string }
+      const drive = ((await graph(`/sites/${(await graph('/sites/fabrikam.sharepoint.com:/sites/notices')).body.id}/drives`)).body.value as Array<{ id: string; name: string }>).find(({ name }) => name === 'Rules')!.id
+      const subscribe = async (address: string) =>
+        (await docs.server.ask('https://graph.microsoft.com/v1.0/subscriptions', {
+          method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ changeType: 'updated', resource: `/drives/${drive}/root`, notificationUrl: address, lifecycleNotificationUrl: address, clientState: 'a secret', expirationDateTime: new Date(Date.now() + 3_600_000).toISOString() }),
+        })).status
+      // nothing goes out of this machine, so nobody answers there
+      expect(await subscribe('https://agents.example.test/notices')).toBe(400)
+      expect(await subscribe(`http://127.0.0.1:${receiver.port}/here`)).toBe(201)
+
+      const change = (text: string) => own('/_dev/file', { site: '/sites/notices', library: 'Rules', path: 'One.md', content: text })
+      const notices = async (order: object = {}) => (await own('/_dev/notices', { system: 'sharepoint', ...order })).body
+      await change('# Two')
+      expect(await notices()).toMatchObject({ watched: [{ of: `/drives/${drive}/root` }], lost: 0, waiting: 0 })
+      expect(JSON.stringify(await notices())).not.toContain('a secret')
+      expect(arrived.splice(0)).toEqual([{ path: '/here', event: null }])
+
+      await notices({ lose: 1 })
+      await change('# Three')
+      expect([(await notices()).waiting, arrived]).toEqual([0, []])
+      await notices({ closed: true })
+      await change('# Four')
+      expect([(await notices()).waiting, arrived]).toEqual([1, []])
+      expect((await notices({ closed: false, again: true })).waiting).toBe(0)
+      expect(arrived.splice(0)).toHaveLength(1)
+
+      await notices({ word: 'missed' })
+      expect(arrived.splice(0)).toEqual([{ path: '/here', event: 'missed' }])
+      expect((await notices({ word: 'subscriptionRemoved' })).watched).toEqual([])
+      expect(arrived.splice(0)).toEqual([{ path: '/here', event: 'subscriptionRemoved' }])
+      expect(await subscribe(`http://127.0.0.1:${receiver.port}/here`)).toBe(201)
+      expect((await notices({ end: true })).watched).toEqual([])
+      await change('# Five')
+      expect(arrived).toEqual([])
+      expect((await own('/_dev/notices', { system: 'nobody' })).status).toBe(400)
+      expect(await own('/_dev/notices', { system: 'google' })).toMatchObject({ status: 200, body: { watched: [] } })
+    } finally {
+      await receiver.stop(true)
+    }
   })
 })
 
@@ -833,5 +940,69 @@ describe('the command', () => {
       alone.kill()
       await alone.exited
     }
+  })
+})
+
+describe('the push service of a made-up browser (EVR-1)', () => {
+  it('a message of the platform arrives opened, waits for a device that is off, and is refused when it is signed with another key', async () => {
+    const pair = createECDH('prime256v1')
+    pair.generateKeys()
+    const key = { kid: 'k', publicKey: pair.getPublicKey().toString('base64url'), privateKey: new Uint8Array(pair.getPrivateKey()) }
+    const { body: browser } = await own('/_dev/pushbrowser', { key: key.publicKey })
+    const { endpoint, keys } = browser.subscription as { endpoint: string; keys: { p256dh: string; auth: string } }
+    expect(endpoint).toBe(`${docs.server.url}/push/${browser.id}`)
+    const payload: PushPayload = { v: 1, do: 'close', tag: 'thread-1', at: 1 }
+    const send = async (authorization: string) =>
+      (await fetch(endpoint, { method: 'POST', headers: { authorization, ttl: '60', topic: 'thread-1', 'content-encoding': 'aes128gcm' }, body: Buffer.from(encryptPush(new TextEncoder().encode(JSON.stringify(payload)), keys)) })).status
+    const good = await vapidAuthorization(key, docs.server.url, 'mailto:dev@nexgile.test', Date.now())
+    expect(await send(good)).toBe(201)
+    await own('/_dev/pushdevice', { id: browser.id, online: false })
+    expect(await send(good)).toBe(201)
+    const read = async () => (await own('/_dev/pushmessages', { id: browser.id })).body
+    expect((await read()).messages.map((m: { payload: PushPayload }) => m.payload)).toEqual([payload])
+    await own('/_dev/pushdevice', { id: browser.id, online: true })
+    expect((await read()).messages).toHaveLength(2)
+    expect(await send(good.replace(/k=.*/, 'k=another'))).toBe(403)
+    expect((await read()).problems).toEqual([expect.stringContaining('another key')])
+    await own('/_dev/pushdevice', { id: browser.id, refuses: { status: 410 } })
+    expect(await send(good)).toBe(410)
+    expect((await own('/_dev/pushmessages', { id: 'nobody' })).status).toBe(400)
+    expect((await fetch(`${docs.server.url}/push/nobody`, { method: 'POST' })).status).toBe(404)
+  })
+})
+
+describe('scanners (SCN-3)', () => {
+  const snyk = async (path: string, key: string = DEV_SCANNERS.snyk.key) => {
+    const answer = await docs.server.ask(`https://api.snyk.io${path}`, { headers: { authorization: `token ${key}` } })
+    return { status: answer.status, body: (await answer.json()) as any }
+  }
+  const sonar = async (path: string, name: 'sonarqube' | 'sonarcloud' = 'sonarqube', key: string = DEV_SCANNERS[name].key) => {
+    const answer = await docs.server.ask(`${DEV_SCANNERS[name].address}/api/${path}`, { headers: { authorization: `Bearer ${key}` } })
+    return { status: answer.status, body: (await answer.json()) as any }
+  }
+
+  it('hold two repositories from the start, and /_dev says what to enter', async () => {
+    const { body } = await own('/_dev')
+    expect(body.scanners.snyk).toEqual({ ...DEV_SCANNERS.snyk })
+    expect((await sonar('components/search?qualifiers=TRK')).body.components.map(({ key }: { key: string }) => key)).toEqual(['fabrikam_billing', 'fabrikam_shop'])
+    expect((await sonar('components/search?qualifiers=TRK&organization=fabrikam', 'sonarcloud')).body.components).toHaveLength(2)
+    expect((await snyk(`/rest/orgs/${DEV_SCANNERS.snyk.organization}/projects?version=2024-10-15&limit=100`)).body.data).toHaveLength(2)
+    expect((await sonar('components/search', 'sonarqube', 'wrong')).status).toBe(401)
+    expect((await snyk(`/rest/orgs/${DEV_SCANNERS.snyk.organization}/projects?version=2024-10-15&limit=100`, 'wrong')).status).toBe(401)
+  })
+
+  it('a command puts a repository with entries into each, shows one again and changes it, and makes a key that sees less', async () => {
+    const repository = 'https://bitbucket.org/shop-1/web'
+    const { body: ofSnyk } = await own('/_dev/scanner', { of: 'snyk', repository, entries: [{ key: 'SNYK-JS-AXIOS-1', title: 'Leak', severity: 'high', dependency: { name: 'axios', version: '1.0.0', fixedIn: '1.0.1' } }] })
+    const { body: ofSonar } = await own('/_dev/scanner', { of: 'sonarqube', repository, entries: [{ message: 'A query out of texts' }], hotspots: [{}] })
+    expect([ofSnyk.entries.length, ofSonar.key, ofSonar.entries.length, ofSonar.hotspots.length]).toEqual([1, 'shop-1_web', 1, 1])
+    // the same place again is the same project
+    expect((await own('/_dev/scanner', { of: 'snyk', repository, again: true })).body.id).toBe(ofSnyk.id)
+    expect((await own('/_dev/scannerentry', { id: ofSnyk.entries[0] })).body).toMatchObject({ title: 'Leak', status: 'open', ignore: null })
+    expect((await own('/_dev/scannerentry', { id: ofSonar.entries[0], set: { status: 'RESOLVED', resolution: 'FIXED' } })).body).toMatchObject({ status: 'RESOLVED', resolution: 'FIXED' })
+    await own('/_dev/scannerkey', { of: 'sonarqube', key: 'made-up-key-of-one', projects: ['shop-1_web'] })
+    expect((await sonar('components/search?qualifiers=TRK', 'sonarqube', 'made-up-key-of-one')).body.components.map(({ key }: { key: string }) => key)).toEqual(['shop-1_web'])
+    expect((await own('/_dev/scanner', { of: 'other', repository })).status).toBe(400)
+    expect((await own('/_dev/scannerentry', { id: 'none' })).body.error).toContain('there is no entry none')
   })
 })

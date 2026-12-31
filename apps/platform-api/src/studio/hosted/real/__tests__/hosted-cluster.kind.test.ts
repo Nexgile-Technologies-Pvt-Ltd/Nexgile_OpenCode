@@ -1,8 +1,9 @@
 /**
- * Hosted Runtimes for real work in a cluster of Kubernetes, with the image and the rules of the place (RDY-6): one organisation goes the whole way from the order to the proof of the end, and from the inside of its Runtime every
+ * Hosted Runtimes for real work in a cluster of Kubernetes, with the image and the rules of the place (RDY-6): one organisation goes the whole way from the order to the proof of the end, with a database that breaks, a moment to go back to and two new versions (RDY-7), and from the inside of its Runtime every
  * way to that of another one, to the platform, to the cluster and to the internet is tried.
  *
- * Skipped without NEXGILE_HOSTED_CLUSTER=1: infra/hosted/kubernetes/kind/prepare.ts makes the cluster ready and prints the command.
+ * Skipped without NEXGILE_HOSTED_CLUSTER=1: infra/hosted/kubernetes/kind/prepare.ts makes the cluster ready and prints the command. NEXGILE_HOSTED_CLUSTER_GB=10 measures how long a database of 10 GB
+ * takes to come back (RDY-7); it needs three times the room on the disk.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createSocket } from 'node:dgram'
@@ -10,15 +11,17 @@ import { join } from 'node:path'
 import { STUDIO_HOSTED_PARTS } from '@nexgile/platform-client'
 import { REFUND_BY_HAND } from '../../../../../../../packages/agent-runtime/src/releases/testing/refund-by-hand.ts'
 import { DEV_LEDGERLY } from '../../../../../../../infra/dev/fake-business.ts'
-import { NAMES } from '../../../../../../../infra/hosted/kubernetes/kind/prepare.ts'
+import { passwordsOf } from '../../../../../../agent-runtime/src/hosted/database.ts'
+import { NAMES, VERSIONS } from '../../../../../../../infra/hosted/kubernetes/kind/prepare.ts'
 import { bucketOf } from '../buckets.ts'
 import { stepHosted } from '../jobs.ts'
 import { type HostedSecrets, listKeyOf, openDoorKey, openSecrets } from '../keys.ts'
 import { HOSTED_LIST_PATH } from '../steps.ts'
 import { type ClusterWorld, clusterWorld } from './cluster-world.ts'
 import { ORDER } from './hosted-world.ts'
-import { ADA, AtRuntime, BO, installRefunds, signingKey, withLedgerly } from './real-hosted-world.ts'
+import { ADA, AtRuntime, BO, copiesSteps, installRefunds, signingKey, withLedgerly } from './real-hosted-world.ts'
 
+const GB = Number(process.env.NEXGILE_HOSTED_CLUSTER_GB ?? 0)
 const isHere = process.env.NEXGILE_HOSTED_CLUSTER === '1'
 if (!isHere) console.log('hosted Runtimes in a cluster: skipped (NEXGILE_HOSTED_CLUSTER=1 and a cluster of infra/hosted/kubernetes/kind/prepare.ts)')
 
@@ -29,12 +32,18 @@ describe.skipIf(!isHere)('in a cluster', () => {
   let address: string
   let ada: AtRuntime
   let bo: AtRuntime
+  /** Its database. */
+  let brokenAt = 0
   const times: Record<string, number> = {}
 
   beforeAll(async () => {
-    world = await clusterWorld(Array.from({ length: 4 }, (_, n) => ({ id: `inv-${n}`, customerId: 'cus-1', total: '600.00', description: 'Made up' })))
+    world = await clusterWorld(Array.from({ length: 10 }, (_, n) => ({ id: `inv-${n}`, customerId: 'cus-1', total: '600.00', description: 'Made up' })))
   }, 60_000)
-  afterAll(() => world?.close(), 120_000)
+  afterAll(async () => {
+    // also of a run with some of the tests, and of one that failed
+    console.log(Object.entries(times).map(([what, ms]) => `${what}: ${(ms / 1000).toFixed(1)} s`).join('\n'))
+    await world?.close()
+  }, 120_000)
 
   const machineOf = async (id: string) => (await world.w.t.admin`select machine_id as machine, machine_ref as ref, org_id as org from studio_hosted where id = ${id}`)[0] as { machine: string; ref: string; org: string }
   const secretsOf = async (id: string): Promise<HostedSecrets & { door: string }> => {
@@ -53,6 +62,18 @@ describe.skipIf(!isHere)('in a cluster', () => {
     const disk = Bun.spawnSync(['docker', 'exec', place.node, 'sh', '-c', 'ls /var/local-path-provisioner 2>/dev/null; true']).stdout.toString().split('\n').filter((one) => one.includes(id)).map((one) => `folder ${one}`)
     return [...found, ...disk].sort()
   }
+  interface Way { says: string; way: string; [more: string]: unknown }
+  /** Tries each of them from the inside of a machine. What came of it, by its words. */
+  const tryAll = async (ref: string, ways: Way[]): Promise<Map<string, string>> => {
+    const { node, namespace } = world.place
+    // this program is the outside, and answers meanwhile
+    const inside = Bun.spawn(['docker', 'exec', '-i', node, 'kubectl', '--kubeconfig', '/etc/kubernetes/admin.conf', '--namespace', namespace, 'exec', '-i', ref, '--container', 'runner', '--', 'bun', 'run', '-'], {
+      stdin: Buffer.from(`const WAYS = ${JSON.stringify(ways)}\n${await Bun.file(join(import.meta.dir, 'from-inside.js')).text()}`), stdout: 'pipe', stderr: 'pipe',
+    })
+    const [said, wrong] = await Promise.all([new Response(inside.stdout).text(), new Response(inside.stderr).text()])
+    if ((await inside.exited) !== 0) throw new Error(wrong.slice(-2_000))
+    return new Map(said.trim().split('\n').map((line) => JSON.parse(line) as { says: string; ended: string }).map(({ says, ended }) => [says, ended]))
+  }
   const stateOf = async (run: string) => (await ada.here('GET', `/runs/${run}`)).state as string
   const start = async (invoiceId: string, amount: string): Promise<string> => (await ada.here('POST', `/workflows/${REFUND_BY_HAND.name}/runs`, { input: { invoiceId, customerId: 'cus-1', amount } })).runId
   const ends = async (run: string, state: string, most = 60_000) => {
@@ -61,6 +82,43 @@ describe.skipIf(!isHere)('in a cluster', () => {
       if (performance.now() - began > most) throw new Error(`the run is ${await stateOf(run)}: ${JSON.stringify((await ada.here('GET', `/runs/${run}`)).error)}`)
       await Bun.sleep(300)
     }
+  }
+  const { change, copies, restoreIs, until: untilCopies, updateNow } = copiesSteps(() => world, () => mine)
+  /** An operator has compared, and actions go out again. */
+  const opens = async (at: AtRuntime): Promise<void> => {
+    const { recovery } = await at.here('GET', '/recovery')
+    if (recovery === null || recovery.openedAt !== null) return
+    await untilCopies('the area can be opened', async () => (await at.here('GET', '/recovery')).otherRuns === 'no')
+    await at.here('POST', '/recovery/open', { reason: 'Compared with the finance system.' })
+  }
+  /** After it was brought back, nobody is signed in any more. */
+  const signInAgain = async (): Promise<void> => {
+    const owner = world.c.members.A.owner
+    ;[ada, bo] = [new AtRuntime(world.browser(owner), address), new AtRuntime(world.browser(owner), address)]
+    for (const [at, who] of [[ada, ADA], [bo, BO]] as const) expect((await world.comesIn(at.browser, address, who)).status).toBe(200)
+  }
+  /** The log goes out once a minute. */
+  const isCopied = async (): Promise<string> => {
+    const now = new Date().toISOString()
+    await untilCopies('everything until now is copied', async () => (await copies()).copiedUntil! > now, 150_000)
+    return now
+  }
+  /** So much more lies in the database, half of it nothing that can be pressed together, and a whole copy has all of it. */
+  const fill = async (gigabytes: number): Promise<void> => {
+    const { node, namespace } = world.place
+    const { ref } = await machineOf(mine)
+    const psql = `PGPASSWORD=$(cat) /usr/lib/postgresql/16/bin/psql -h 127.0.0.1 -p "$(sed -n 4p /data/hosted/pg/postmaster.pid)" -U hosted_admin -d hosted -v ON_ERROR_STOP=1 -c "create table test_room as
+      select n, (select string_agg(md5((n * 31 + part)::text), '') from generate_series(1, 31) part) as text from generate_series(1, ${Math.round(gigabytes * 953_000)}) n"`
+    const filled = Bun.spawn(['docker', 'exec', '-i', node, 'kubectl', '--kubeconfig', '/etc/kubernetes/admin.conf', '--namespace', namespace, 'exec', '-i', ref, '--container', 'runner', '--', 'sh', '-c', psql], {
+      stdin: Buffer.from(passwordsOf((await secretsOf(mine)).seed).admin), stdout: 'ignore', stderr: 'pipe',
+    })
+    const wrong = await new Response(filled.stderr).text()
+    if ((await filled.exited) !== 0) throw new Error(wrong.slice(-2_000))
+    // the next one is not due before tomorrow
+    await world.w.t.admin`update studio_hosted_copies set began_at = began_at - interval '25 hours' where hosted_id = ${mine} and state = 'made'`
+    const began = Date.now()
+    await untilCopies('a whole copy of all of it', async () => (await copies()).whole!.bytes! > gigabytes * 1e9, 3_600_000)
+    times[`a whole copy with ${gigabytes} GB more`] = Date.now() - began
   }
   const booked = () => (world.books.state() as { ledgerly: { refunds: Array<{ invoiceId: string }> } }).ledgerly.refunds.map(({ invoiceId }) => invoiceId).sort()
 
@@ -75,7 +133,8 @@ describe.skipIf(!isHere)('in a cluster', () => {
     const page = await comesIn(ada.browser, address, ADA)
     times['from the order to the first sign-in'] = Math.round(performance.now() - began)
     expect([page.status, page.address]).toEqual([200, `${address}/areas/service`])
-    expect(await ada.call('GET', '/me')).toMatchObject({ email: ADA, areas: [{ id: 'service', roles: ['administrator', 'operator'] }] })
+    // beside the area of the customer, the administrators see the one in which it is tried whether the Runtime works
+    expect(await ada.call('GET', '/me')).toMatchObject({ email: ADA, areas: [{ id: 'service', roles: ['administrator', 'operator'] }, { isCheck: true }] })
     expect(times['from the order to the first sign-in']).toBeLessThan(15 * 60_000)
   }, 400_000)
 
@@ -138,6 +197,125 @@ describe.skipIf(!isHere)('in a cluster', () => {
     expect(booked()).toEqual(['inv-0', 'inv-1', 'inv-2'])
   }, 400_000)
 
+  test('the database is broken on purpose: it comes back by itself, with what people did until some minutes before', async () => {
+    const { kubectl, ok, place } = world
+    await untilCopies('a whole copy', async () => (await copies()).whole !== null, 150_000)
+    if (GB > 0) await fill(GB)
+    const before = booked()
+    const early = await start('inv-3', '10.00')
+    await ends(early, 'done')
+    await isCopied()
+    // this one can be lost, and its refund is booked
+    const late = await start('inv-4', '10.00')
+    await ends(late, 'done')
+    const { ref } = await machineOf(mine)
+    brokenAt = Date.now()
+    kubectl(['--namespace', place.namespace, 'exec', ref, '--container', 'runner', '--', 'sh', '-c', 'cd /data/hosted/pg && find base global -type f -exec truncate -s 0 {} + && kill -9 "$(head -n 1 postmaster.pid)"'])
+    const { restore } = await untilCopies('it came back', async () => {
+      const now = await copies()
+      return now.restore?.kind === 'lost' && now.restore.state === 'done' && now
+    }, 400_000 + GB * 360_000)
+    await untilCopies('it works again', async () => (await ok('GET', '')).state === 'ready', 60_000)
+    times['from a broken database until it works again'] = Date.now() - brokenAt
+    times['what was lost of the time before it broke'] = Math.max(0, brokenAt - Date.parse(restore!.moment!))
+    expect(times['what was lost of the time before it broke']).toBeLessThan(5 * 60_000)
+    expect(times['from a broken database until it works again']).toBeLessThan(60 * 60_000)
+    await signInAgain()
+    expect(await stateOf(early)).toBe('done')
+    await opens(ada)
+    expect(booked()).toEqual([...before, 'inv-3', 'inv-4'])
+  }, 700_000 + GB * 1_200_000)
+
+  test('back to a moment: a copy beside it that leads nowhere, and then in its place', async () => {
+    const { books, browser, c, comesIn, ok } = world
+    const { admin, owner } = c.members.A
+    const waiting = await start('inv-5', '500.01')
+    await ends(waiting, 'waiting')
+    // the moment before may not be in the whole copy that it made of its new disk
+    await untilCopies('a whole copy of its new disk', async () => Date.parse((await copies()).whole!.at!) > brokenAt, 150_000)
+    await Bun.sleep(1_500)
+    const at = new Date().toISOString()
+    await Bun.sleep(1_500)
+    const after = await start('inv-6', '10.00')
+    await ends(after, 'done')
+    await isCopied()
+    const began = Date.now()
+    const asked = await change('POST', '/restores', { hostedId: mine, to: { at }, reason: 'To see whether it works.' }, owner)
+    const { restore } = await change('POST', `/restores/${asked.restore!.id}/answer`, { yes: true }, admin)
+    const ready = await restoreIs(['ready'], 400_000)
+    times['a copy beside it'] = Date.now() - began
+    const [adaThere, boThere] = [new AtRuntime(browser(owner), ready.address!), new AtRuntime(browser(owner), ready.address!)]
+    expect((await comesIn(adaThere.browser, ready.address!, ADA)).status).toBe(200)
+    expect((await comesIn(boThere.browser, ready.address!, BO)).status).toBe(200)
+    expect((await adaThere.here('GET', `/runs/${waiting}`)).state).toBe('waiting')
+    await expect(adaThere.here('GET', `/runs/${after}`)).rejects.toThrow(/404/)
+    expect((await adaThere.here('GET', '/recovery')).isLook).toBe(true)
+    const { entries } = await boThere.here('GET', '/inbox')
+    await expect(boThere.here('POST', `/approvals/${entries[0].id}/decide`, { answer: 'yes' })).rejects.toThrow(/only_look/)
+    // not even a program in it finds a way to a system of the customer
+    const beside = (await world.env.places.get('eu')!.machines.list()).find(({ spaceId }) => spaceId === restore!.id)!
+    const { calls } = books.state()
+    const ways = await tryAll(beside.ref, [
+      { says: 'an address that its customer allowed', way: 'connect', to: `${NAMES.system}:443` },
+      { says: 'the internet', way: 'tcp', host: world.place.outside, port: 443 },
+      { says: 'its own processes', way: 'sees', where: 'processes', text: 'postgres' },
+    ])
+    expect([...ways].filter(([, ended]) => ended.startsWith('OPEN')).map(([says]) => says)).toEqual(['its own processes'])
+    expect(books.state().calls).toEqual(calls)
+    expect(await stateOf(after)).toBe('done')
+
+    const used = Date.now()
+    await change('POST', `/restores/${restore!.id}/use`, {}, owner)
+    expect((await restoreIs(['done'], 400_000)).found!.doneSince).toBe(1)
+    await untilCopies('it works again', async () => (await ok('GET', '')).state === 'ready', 60_000)
+    times['in its place'] = Date.now() - used
+    await signInAgain()
+    const { since } = await ada.here('GET', '/recovery')
+    expect(since).toMatchObject({ count: 1, actions: [{ isSure: true }] })
+    await opens(ada)
+    const [entry] = (await bo.here('GET', '/inbox')).entries
+    await bo.here('POST', `/approvals/${entry.id}/decide`, { answer: 'yes' })
+    await ends(waiting, 'done')
+    expect(booked()).toEqual(['inv-0', 'inv-1', 'inv-2', 'inv-3', 'inv-4', 'inv-5', 'inv-6'])
+  }, 1_200_000)
+
+  test('a version that is broken never answers, and the next one takes the place of the old one while a run waits', async () => {
+    const { config, place } = world
+    const waiting = await start('inv-7', '500.01')
+    await ends(waiting, 'waiting')
+    let isOver = false
+    const answers: Array<{ status: number; ms: number }> = []
+    const asking = Array.from({ length: 4 }, async () => {
+      while (!isOver) {
+        const began = performance.now()
+        const { status } = await ada.browser.go(`${address}/api/v1/me`, { headers: { accept: 'application/json' } })
+        answers.push({ status, ms: performance.now() - began })
+        await Bun.sleep(20)
+      }
+    })
+    const before = await machineOf(mine)
+    Object.assign(config, { image: place.broken, version: VERSIONS.broken })
+    const failed = await updateNow(VERSIONS.broken, undefined, 600_000)
+    expect([failed.version, failed.lastUpdate]).toEqual([VERSIONS.now, expect.objectContaining({ state: 'failed', problem: 'check' })])
+    // nothing of the Runtime was touched
+    expect(await machineOf(mine)).toEqual(before)
+
+    Object.assign(config, { image: place.next, version: VERSIONS.next })
+    const began = Date.now()
+    const done = await updateNow(VERSIONS.next, undefined, 600_000)
+    times['a new version, with its copy and its check'] = Date.now() - began
+    isOver = true
+    await Promise.all(asking)
+    expect([done.version, done.lastUpdate]).toEqual([VERSIONS.next, expect.objectContaining({ state: 'done', work: { runs: 1, conversations: 0, lost: 0 } })])
+    times['the longest wait of a person at an update'] = Math.round(Math.max(...answers.map(({ ms }) => ms)))
+    expect([...new Set(answers.map(({ status }) => status))]).toEqual([200])
+    expect(times['the longest wait of a person at an update']).toBeLessThan(60_000)
+    const { entries } = await bo.here('GET', '/inbox')
+    await bo.here('POST', `/approvals/${entries[0].id}/decide`, { answer: 'yes' })
+    await ends(waiting, 'done')
+    expect(booked().filter((id) => id === 'inv-7')).toEqual(['inv-7'])
+  }, 1_500_000)
+
   test('another organisation has one beside it', async () => {
     const { app, c, people, w } = world
     const b = c.members.B.owner
@@ -185,7 +363,6 @@ describe.skipIf(!isHere)('in a cluster', () => {
     })
     await new Promise<void>((done) => outside.bind(5353, place.outside, done))
 
-    interface Way { says: string; way: string; [more: string]: unknown }
     const control: Way[] = [
       { says: 'its own gateway', way: 'tcp', host: `${a.ref}-egress.${place.namespace}.svc.cluster.local`, port: 3128 },
       { says: 'an address that its customer allowed', way: 'connect', to: `${NAMES.system}:443` },
@@ -251,19 +428,10 @@ describe.skipIf(!isHere)('in a cluster', () => {
     ]
     await w.t.admin`insert into studio_hosted_addresses (org_id, hosted_id, address, note, added_by, added_at) select ${c.orgB.id}, ${theirs}, 'their-own.acme.test', 'made up', ordered_by, now() from studio_hosted where id = ${theirs}`
 
-    const tryAll = async (ways: Way[]): Promise<Map<string, string>> => {
-      // this program is the outside, and answers meanwhile
-      const inside = Bun.spawn(['docker', 'exec', '-i', place.node, 'kubectl', '--kubeconfig', '/etc/kubernetes/admin.conf', ...ns, 'exec', '-i', a.ref, '--container', 'runner', '--', 'bun', 'run', '-'], {
-        stdin: Buffer.from(`const WAYS = ${JSON.stringify(ways)}\n${await Bun.file(join(import.meta.dir, 'from-inside.js')).text()}`), stdout: 'pipe', stderr: 'pipe',
-      })
-      const [said, wrong] = await Promise.all([new Response(inside.stdout).text(), new Response(inside.stderr).text()])
-      if ((await inside.exited) !== 0) throw new Error(wrong.slice(-2_000))
-      return new Map(said.trim().split('\n').map((line) => JSON.parse(line) as { says: string; ended: string }).map(({ says, ended }) => [says, ended]))
-    }
     // what is open says so: else a test that cannot open anything would find everything closed
-    const open = await tryAll(control)
+    const open = await tryAll(a.ref, control)
     expect(control.filter(({ says }) => !open.get(says)?.startsWith('OPEN')).map(({ says }) => `${says}: ${open.get(says)}`)).toEqual([])
-    const tried = await tryAll(closed)
+    const tried = await tryAll(a.ref, closed)
     outside.close()
     console.log([...tried].map(([says, ended]) => `${says}: ${ended}`).sort().join('\n'))
     expect(tried.size).toBe(closed.length)
@@ -284,7 +452,10 @@ describe.skipIf(!isHere)('in a cluster', () => {
     const { app, c, call, ok, until, w } = world
     const before = inCluster(theirs)
     expect(before.length).toBeGreaterThan(5)
-    expect(inCluster(mine).length).toBeGreaterThan(5)
+    // a volume has the name of the restore that brought it
+    const spaces = [mine, ...((await w.t.admin`select id from studio_hosted_restores where hosted_id = ${mine}`) as Array<{ id: string }>).map(({ id }) => id)]
+    const all = (): string[] => spaces.flatMap(inCluster)
+    expect(all().length).toBeGreaterThan(5)
     await ok('POST', '/leave', { was: (await ok('GET', '')).edits })
     times.export = await until(mine, ({ leaving }) => leaving?.export != null, 180_000)
     const out = await call('GET', '/export')
@@ -295,14 +466,13 @@ describe.skipIf(!isHere)('in a cluster', () => {
     expect(deleted!.parts.map(({ part }) => part)).toEqual([...STUDIO_HOSTED_PARTS])
     // the class of the volumes takes a moment for its disk
     const gone = performance.now() + 60_000
-    while (inCluster(mine).length > 0 && performance.now() < gone) await Bun.sleep(1_000)
-    expect(inCluster(mine)).toEqual([])
+    while (all().length > 0 && performance.now() < gone) await Bun.sleep(1_000)
+    expect(all()).toEqual([])
     expect((await fetch(out.body.address)).status).not.toBe(200)
 
     expect(inCluster(theirs)).toEqual(before)
     const theirPage = await app.call(c.members.B.owner, 'GET', `/api/v1/orgs/${c.orgB.id}/studio/hosted`)
     expect(theirPage.body.hosted).toMatchObject({ state: 'ready', problem: null })
     expect((await w.t.admin`select count(*)::int as many from studio_hosted where state <> 'ended'`)[0]!.many).toBe(1)
-    console.log(Object.entries(times).map(([what, ms]) => `${what}: ${(ms / 1000).toFixed(1)} s`).join('\n'))
   }, 600_000)
 })

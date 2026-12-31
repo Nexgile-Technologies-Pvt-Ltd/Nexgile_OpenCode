@@ -23,7 +23,13 @@ export function readyCopyOf(text: string): ReadyCopy | null {
   } catch {
     return null
   }
-  const said = (head as { metadata?: Record<string, unknown> } | null)?.metadata?.[READY_COPY]
+  return copyFrom((head as { metadata?: Record<string, unknown> } | null)?.metadata?.[READY_COPY])
+}
+
+/** The same out of the value of the field alone. */
+export function copyFrom(said: unknown): ReadyCopy | null {
   const [, id, version, language] = (typeof said === 'string' && /^([a-z][a-z0-9-]{0,63}) (\d{1,3}\.\d{1,3}) (en|de)$/.exec(said.trim())) || []
   return id && version ? { id, version, language: language as ReadySkillLanguage } : null
 }
+/** What stands in the field of a copy of this. */
+export const sayCopy = ({ id, version, language }: ReadyCopy): string => `${id} ${version} ${language}`

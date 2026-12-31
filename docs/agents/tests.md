@@ -63,6 +63,16 @@ answers:
   - { step: ask-customer, by: outside, value: { answer: "yes", note: The first part has to come by Friday. }, after: 3h }
 ```
 
+**When [enough of several outside](outside-answers.md#how-many-have-to-say-yes) have to say yes,** write one answer for each of them, in the order of the people in the package. The test ends the question with the answer that settles it, and an answer after that one makes the test fail. `answer: "no"` with a `reason` is somebody who does not answer the form. `answer: none` says that nobody else outside answers, and then a person of the area can:
+
+```yaml
+answers:
+  - { step: ask-suppliers, by: outside, value: { answer: "yes" } }
+  - { step: ask-suppliers, by: outside, answer: "no", reason: We do not make this part. }
+  - { step: ask-suppliers, by: outside, answer: none }
+  - { step: ask-suppliers, by: role:buyer, value: { answer: "yes" } }
+```
+
 **When the first one does not answer and the [stand-in](approvals.md#time) does**, write the answer of the stand-in with its role. The time goes on to the deadline by itself, and `after`
 counts from the moment when the stand-in is asked. You may say before it, in the role that was asked first or with `by: outside`, that nobody answers there:
 
@@ -164,7 +174,7 @@ The weightiest first:
 | --- | --- |
 | `model_away` | The model did not answer, its key is not accepted, or it has no price. A test that expects `state: failed` has not passed then either: it failed for another reason |
 | `judge_away`, `no_judge` | The same for the model that judges |
-| `judge_is_writer`, `judge_unclear`, `judge_too_long`, `judge_cannot_read` | A judge has no result: [what each word means](judges.md#no-result-is-not-a-bad-one) |
+| `judge_is_writer`, `judge_unclear`, `judge_too_long`, `judge_cannot_read`, `no_box`, `box_away`, `code_failed`, `code_mark`, `code_refused` | A judge has no result: [what each word means](judges.md#no-result-is-not-a-bad-one) |
 | `too_few_cases`, `cannot_compare` | [Groups of people](fairness-tests.md#what-the-result-means) were compared in too few cases, or in none |
 | `systems_away`, `system_away`, `systems_differ`, `refused_by_systems` | The systems for tests |
 | `too_slow` | The test was not over after 5 minutes. `--minutes` gives it more |

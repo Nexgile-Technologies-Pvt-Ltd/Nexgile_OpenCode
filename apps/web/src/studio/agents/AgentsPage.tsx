@@ -6,7 +6,7 @@ import { lazy, Suspense, useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Bot, Eye, FileWarning, Gavel, MessageSquareText, Search, Zap, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { roleAllows, STUDIO_AGENT_DOES, STUDIO_AGENT_STAGES, STUDIO_AGENTS_LIMITS as L, type StudioAgentDoes, type StudioAgentItem, type StudioAgentStage } from '@nexgile/platform-client'
+import { memberAllows, STUDIO_AGENT_DOES, STUDIO_AGENT_STAGES, STUDIO_AGENTS_LIMITS as L, type StudioAgentDoes, type StudioAgentItem, type StudioAgentStage } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -191,7 +191,7 @@ function OpenAgents({ client }: { client: StudioClient }) {
   const list = useAgents(client, org.orgId, wanted)
   const off = useWhileOn(list.error, org.orgId)
   if (off) return off
-  return <AgentsView list={list} wanted={wanted} onWanted={(next) => navigateShell(wantedPath(org.slug, { ...wanted, ...next }), { replace: true })} orgSlug={org.slug} mayEdit={roleAllows(org.role, 'studio.package.edit')} />
+  return <AgentsView list={list} wanted={wanted} onWanted={(next) => navigateShell(wantedPath(org.slug, { ...wanted, ...next }), { replace: true })} orgSlug={org.slug} mayEdit={memberAllows(org, 'studio.package.edit')} />
 }
 
 /** Another organisation starts anew: nothing of the one before shows. */

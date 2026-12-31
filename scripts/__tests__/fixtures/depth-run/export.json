@@ -1,0 +1,168 @@
+{
+  "export.json": {
+    "format": 1,
+    "commit": "abc1234",
+    "at": "2026-12-30T12:01:02.100Z",
+    "product": "invoice",
+    "part": "page",
+    "model": "deepseek-flash",
+    "switches": [
+      "specs.full_depth"
+    ],
+    "pages": [
+      {
+        "id": "page-1",
+        "name": "Product",
+        "kind": "product",
+        "of": null,
+        "path": [
+          "Foundations"
+        ],
+        "starter": true,
+        "sources": [],
+        "leftOut": [],
+        "file": "pages/product.md"
+      },
+      {
+        "id": "page-2",
+        "name": "Inbox",
+        "kind": "feature",
+        "of": null,
+        "path": [],
+        "starter": false,
+        "sources": [
+          {
+            "place": "#overview",
+            "kind": "knowledge",
+            "name": "brief.md",
+            "words": "Only an approver approves."
+          }
+        ],
+        "leftOut": [],
+        "file": "pages/inbox.md"
+      },
+      {
+        "id": "page-3",
+        "name": "Matching",
+        "kind": "feature",
+        "of": null,
+        "path": [
+          "Inbox"
+        ],
+        "starter": false,
+        "sources": [],
+        "leftOut": [],
+        "file": "pages/matching.md"
+      },
+      {
+        "id": "page-4",
+        "name": "Matching",
+        "kind": "requirements",
+        "of": "spec-1",
+        "path": [
+          "Invoices"
+        ],
+        "starter": false,
+        "sources": [],
+        "leftOut": [],
+        "file": "pages/matching-requirements.md"
+      },
+      {
+        "id": "page-7",
+        "name": "Limits",
+        "kind": "requirements",
+        "of": "spec-2",
+        "path": [],
+        "starter": false,
+        "sources": [],
+        "leftOut": [],
+        "file": "pages/limits-requirements.md"
+      }
+    ],
+    "questions": [
+      {
+        "id": "op-1",
+        "page": "page-2",
+        "text": "Who pays the tax?\nTwo files differ.\nbrief.md: The customer pays."
+      }
+    ],
+    "comments": [
+      {
+        "id": "t-1",
+        "page": "page-3",
+        "kind": "contradicts",
+        "text": "The brief says two people.",
+        "words": "The order decides.",
+        "by": "agent"
+      },
+      {
+        "id": "t-2",
+        "page": "page-3",
+        "kind": null,
+        "text": "Please check.",
+        "words": null,
+        "by": "person"
+      }
+    ],
+    "requests": [
+      {
+        "id": "answer-6",
+        "what": "Write the page for matching an invoice with its purchase order. Go into full depth: every rule, every case, what happens when something is wrong, and who may do what.",
+        "ended": "written",
+        "why": null,
+        "code": null,
+        "seconds": 30,
+        "usd": 0.2,
+        "steps": [
+          {
+            "name": "Read brief.md",
+            "kind": "read",
+            "state": "done"
+          }
+        ]
+      }
+    ],
+    "errors": [],
+    "map": {
+      "boxes": [
+        {
+          "id": "web",
+          "name": "Web app",
+          "kind": "app",
+          "parent": null,
+          "line": "What people see",
+          "state": "described"
+        },
+        {
+          "id": "api",
+          "name": "API",
+          "kind": "service",
+          "parent": null,
+          "line": null,
+          "state": "described"
+        }
+      ],
+      "arrows": [
+        {
+          "from": "web",
+          "to": "api",
+          "word": "asks"
+        }
+      ]
+    },
+    "material": [
+      {
+        "name": "brief.md",
+        "file": "material/brief-md.txt"
+      }
+    ],
+    "seconds": 47,
+    "usd": 0.2
+  },
+  "material/brief-md.txt": "# Invoice approval\nOnly an approver approves.\nNobody approves their own invoice.",
+  "pages/inbox.md": "## Overview\n\nInvoices come in.",
+  "pages/limits-requirements.md": "# Limits",
+  "pages/matching-requirements.md": "## Requirements\n\n### Requirement 1: Match\n\n#### Acceptance Criteria\n\n1. WHEN an invoice names an order THEN THE system SHALL show both.",
+  "pages/matching.md": "## Rules\n\nThe order decides.",
+  "pages/product.md": "_What the product does, and the problem it solves._"
+}

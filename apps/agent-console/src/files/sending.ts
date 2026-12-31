@@ -54,7 +54,7 @@ interface Known extends SentFile {
   goOn: (() => void) | null
 }
 
-type OnServer = Answer<'files.get'>
+type OnServer = Answer<'files.begin'>
 
 /** The four questions to the Runtime that a file on its way needs. */
 export interface FileWays {

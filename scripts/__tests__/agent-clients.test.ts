@@ -2,11 +2,13 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
-import { PROGRAM_LIBRARIES, PROGRAM_LIBRARY_VALUES, programExample } from '@nexgile/agent-spec/program-libraries'
+import { GUARD_EXAMPLE_KINDS, guardExample, guardRequest, memoryCall, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARY_VALUES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { CLIENTS, madeFiles, madeNow, oldFiles, readMade } from '../agent-clients.ts'
 import type { OpenApi, Wanted } from '../agent-clients/model.ts'
 import { differs, filled } from '../agent-clients/match.ts'
 import type { TestList } from '../agent-clients/run.ts'
+import { portsForAll } from '../agent-clients/world.ts'
+import { AGENTS_PORTS, agentsPorts, type PortName, portsOf } from '../agents-dev.ts'
 
 const read = (file: string): string => readFileSync(join(CLIENTS, file), 'utf8')
 const api = (): OpenApi => JSON.parse(readFileSync(join(import.meta.dir, '../../docs/agents/runtime-openapi.json'), 'utf8')) as OpenApi
@@ -14,6 +16,31 @@ const wanted = JSON.parse(read('api.json')) as Wanted
 const SOURCES = { python: 'python/src/nexgile_runtime', typescript: 'typescript/src', java: 'java/src/main/java/com/nexgile/runtime', csharp: 'csharp/src' }
 const MADE = /^(api\.py|api\.ts|Api\.java|Api\.cs)$/
 const HANDS = { python: 'python/tests/hand.py', typescript: 'typescript/tests/hand.ts', java: 'java/src/test/java/com/nexgile/runtime/Hand.java', csharp: 'csharp/tests/Hand.cs' }
+
+describe('the ports of agents:dev for the tests of the libraries', () => {
+  const read = (ports: Awaited<ReturnType<typeof portsForAll>>) => agentsPorts(Object.fromEntries(Object.entries(ports).map(([name, port]) => [AGENTS_PORTS[name as PortName], String(port)])))
+
+  test('are apart also where the system gives one free port after the other, as macOS does', async () => {
+    let last = 49_464
+    const ports = await portsForAll(async () => ++last, async () => true)
+    expect(read(ports)).toEqual(ports)
+  })
+
+  test('are none that somebody has, also behind the first one of a part, and none above the last one there is', async () => {
+    const [taken, given] = [new Set([50_003, 50_020, 50_021]), [50_020, ...Array.from({ length: 20 }, (_, n) => 65_535 - n), 50_000]]
+    let last = 50_021
+    const ports = await portsForAll(async () => given.shift() ?? ++last, async (port) => !taken.has(port))
+    expect(read(ports)).toEqual(ports)
+    const all = Object.keys(ports).flatMap((name) => portsOf(name as PortName, ports))
+    expect(all.filter((port) => taken.has(port) || port > 65_535)).toEqual([])
+    await expect(portsForAll(async () => 50_020, async () => false)).rejects.toThrow('no free ports')
+  })
+
+  test('are free on this machine', async () => {
+    const ports = await portsForAll()
+    expect(read(ports)).toEqual(ports)
+  })
+})
 
 describe('the made part of the four libraries', () => {
   test('is what the description of the API says', () => {
@@ -41,13 +68,17 @@ describe('the made part of the four libraries', () => {
 
 describe('each library', () => {
   /** Without the made part, empty lines and what is said about the code. */
-  const lines = (folder: string): number => readdirSync(join(CLIENTS, folder)).filter((file) => /\.(py|ts|java|cs)$/.test(file) && !MADE.test(file)).reduce((all, file) => {
+  const lines = (folder: string, which: RegExp): number => readdirSync(join(CLIENTS, folder)).filter((file) => /\.(py|ts|java|cs)$/.test(file) && which.test(file) && !MADE.test(file)).reduce((all, file) => {
     const text = read(`${folder}/${file}`)
     const code = file.endsWith('.py') ? text.replace(/^\s*"""[\s\S]*?"""$/gm, '').replace(/^\s*#.*$/gm, '') : text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
     return all + code.split('\n').filter((line) => line.trim() !== '').length
   }, 0)
 
-  test.each(Object.entries(SOURCES))('is small: %s has less than 800 lines', (_, folder) => expect(lines(folder)).toBeLessThan(800))
+  // 800 for runs, files and conversations, 100 for what agents remember (REM-4), and 100 for answers in pieces and tasks that call back (TLK-3)
+  test.each(Object.entries(SOURCES))('is small: %s has less than 1,000 lines, and less than 100 of them for the memory', (_, folder) => {
+    expect(lines(folder, /./)).toBeLessThan(1_000)
+    expect(lines(folder, /^(memory|remembered)\./i)).toBeLessThan(100)
+  })
 
   test('needs no package of somebody else', () => {
     expect(read('python/pyproject.toml')).toContain('\ndependencies = []\n')
@@ -86,7 +117,7 @@ describe('what the list wishes', () => {
   test.each([
     [{ a: 1 }, { a: 1, b: 2 }, true], [{ a: 1 }, { a: 2 }, false], [{ a: null }, {}, true], [{ a: 1 }, {}, false],
     [[1, 2], [1, 2], true], [[1, 2], [1, 2, 3], false], [{ $length: 2 }, [1, 2], true], [{ $length: { $least: 3 } }, [1, 2], false], [{ $length: { $most: 3 } }, [1, 2], true],
-    [{ $has: { a: 1 } }, [{ a: 2 }, { a: 1 }], true], [{ $has: { a: 1 } }, [{ a: 2 }], false], [{ $inOrder: [1, 3] }, [1, 2, 3], true], [{ $inOrder: [3, 1] }, [1, 2, 3], false],
+    [{ $each: { a: 1 } }, [{ a: 1, b: 2 }, { a: 1 }], true], [{ $each: { a: 1 } }, [{ a: 1 }, { a: 2 }], false], [{ $each: { a: 1 } }, [], false], [{ $has: { a: 1 } }, [{ a: 2 }, { a: 1 }], true], [{ $has: { a: 1 } }, [{ a: 2 }], false], [{ $inOrder: [1, 3] }, [1, 2, 3], true], [{ $inOrder: [3, 1] }, [1, 2, 3], false],
     [{ $matches: '^a' }, 'ab', true], [{ $matches: '^a' }, 'ba', false], [{ $matches: '1' }, 1, false], [{ $not: 200 }, 307, true], [{ $not: { $matches: 'key' } }, 'a key', false],
   ] as Array<[unknown, unknown, boolean]>)('%j against %j', (wish, came, isRight) => expect(differs(wish, came) === null).toBe(isRight))
 })
@@ -122,6 +153,47 @@ describe('what the guides show', () => {
     expect(run).toContain(inOne(rest.join('\n')).replace(letter, library === 'csharp' ? 'Letter' : 'LETTER'))
     expect(inOne(programExample(library, 'my-area'))).toBe(inOne(programExample(library)).replace(/(area|Area)\((["'])finance/, '$1($2my-area'))
     for (const name of Object.values(PROGRAM_LIBRARY_VALUES)) expect(read(`${library}/README.md`)).toContain(name)
+  })
+
+  test.each([...PROGRAM_LIBRARIES])('and how a program has something remembered, in at most twelve lines: %s', (library) => {
+    const inOne = (text: string): string => text.replaceAll(/\s+/g, '').replaceAll(',}', '}')
+    const program = inOne(readFileSync(join(CLIENTS, library, 'examples', { python: 'remember.py', typescript: 'remember.mjs', java: 'Remember.java', csharp: 'Remember.cs' }[library]), 'utf8'))
+    const [first, rest] = memoryExample(library).trimEnd().split('\n\n')
+    for (const line of first!.split('\n')) expect(program).toContain(inOne(line))
+    expect(program).toContain(inOne(rest!))
+    expect(memoryExample(library).trimEnd().split('\n').length).toBeLessThanOrEqual(12)
+    expect(inOne(memoryExample(library, 'my-area'))).toBe(inOne(memoryExample(library)).replace(/(area|Area)\((["'])finance/, '$1($2my-area'))
+    if (library === 'python') expect(memoryExample(library)).toContain(memoryCall())
+  })
+
+  test('the short example of it has a kind that the area knows', () => {
+    expect(memoryCall(['person', 'agreement', 'warranty'])).toBe(memoryCall())
+    expect(memoryCall(['the "best" crates', 'warranty'])).toBe(memoryCall().replace('"agreement"', '"the \\"best\\" crates"').replace('30 days to pay', 'What your program knows'))
+  })
+
+  // the program itself runs against a real Runtime with `bun run test:clients`
+  test.each([...PROGRAM_LIBRARIES])('and what the Console shows about guardrails as a service: %s', (library) => {
+    const inOne = (text: string): string => text.replaceAll(/\s+/g, '').replaceAll(',)', ')')
+    const program = { python: 'guard.py', typescript: 'guard.mjs', java: 'AskBefore.java', csharp: 'AskBefore.cs' }[library]
+    const run = inOne(readFileSync(join(CLIENTS, library, 'examples', program), 'utf8'))
+    for (const kind of GUARD_EXAMPLE_KINDS) {
+      const code = guardExample(library, kind)
+      const [uses, asks] = code.trimEnd().split('\n\n').map((part) => part.split('\n'))
+      for (const line of [...uses!, asks![0]!]) expect(run).toContain(inOne(line))
+      expect(run).toContain(inOne(asks!.slice(1).join('\n')))
+      // the same values as in the request that stands beside it
+      const { kind: _, ...said } = guardRequest(kind)
+      JSON.stringify(said, (_name, value) => (typeof value === 'object' ? value : expect(value === true || code.includes(String(value))).toBeTrue()))
+      expect(guardExample(library, kind, { area: 'my-area', policy: 'my-rules' })).toBe(code.replace('finance', 'my-area').replace('shop', 'my-rules'))
+    }
+  })
+  test('the request for a shell is what the interface takes, and nothing in it ends its text', () => {
+    for (const kind of GUARD_EXAMPLE_KINDS) {
+      const code = guardExample('curl', kind, { area: 'my-area', policy: 'my-rules', address: 'https://runtime.test' })
+      expect(code).toStartWith('curl https://runtime.test/api/v1/areas/my-area/guard \\\n')
+      const said = /-d '([^']*)'\n$/.exec(code)?.[1]
+      expect(JSON.parse(said!)).toEqual(guardRequest(kind, 'my-rules'))
+    }
   })
   test('a run and its result are at most six lines', () => {
     for (const { code } of shown(join(CLIENTS, '../../docs/agents/program-libraries.md')).slice(0, 4)) expect(plain(code).split('\n').length).toBeLessThanOrEqual(6)

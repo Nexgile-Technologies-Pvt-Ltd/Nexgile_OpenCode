@@ -6,17 +6,16 @@
  * the list of the projects that are shut to an Owner or Admin names them, and nothing of what is in them.
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
-import {
-  STUDIO_ONE_PERSON_LIMITS as L, STUDIO_PROJECT_RIGHTS, type OrgRole, type StudioAnswersFor, type StudioOnePeople, type StudioOnePerson, type StudioPersonAccess, type StudioPersonPlace, type StudioPersonProject,
-  type StudioPersonProjects, type StudioProjectAccessKind, type StudioProjectRight, type StudioSightReason, type StudioThrough, type StudioUnitRight,
-} from '@nexgile/platform-client'
+import { type MemberStanding, type OrgRole, STUDIO_ONE_PERSON_LIMITS as L, STUDIO_PROJECT_RIGHTS, type StudioAnswersFor, type StudioOnePeople, type StudioOnePerson, type StudioPersonAccess, type StudioPersonPlace, type StudioPersonProject, type StudioPersonProjects, type StudioProjectAccessKind, type StudioProjectRight, type StudioSightReason, type StudioThrough, type StudioUnitRight } from '@nexgile/platform-client'
+import { memberMay, standingOfRow } from '../../authz/own-roles.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import { grantOf } from '../../authz/studio-project.ts'
 import { ApiError } from '../../http/errors.ts'
 import { textList, uuidList } from '../lists.ts'
 import { person as personJson } from '../projects/store.ts'
 import { administratorsOf } from '../units/alone.ts'
 import { ADMINISTRATORS } from '../units/people-store.ts'
-import { like, nameOf, roleLets, SHARERS } from './store.ts'
+import { like, nameOf, roleLets } from './store.ts'
 
 interface MemberRow {
   id: string
@@ -24,11 +23,12 @@ interface MemberRow {
   email: string
   role: OrgRole
   approver: boolean
+  who: MemberStanding
   endsAt: Date | null
 }
 const memberJson = ({ id, name, email, role, approver, endsAt }: MemberRow): StudioOnePerson => ({ id, name: nameOf(name, null), email, role, approver, endsAt: endsAt?.toISOString() ?? null })
 const MEMBER = (tx: OrgTx) => tx.fragment`
-  u.id, u.display_name as name, u.primary_email::text as email, m.role, m.studio_approver as approver, m.ends_at as "endsAt"
+  u.id, u.display_name as name, u.primary_email::text as email, m.role, m.studio_approver as approver, ${standingOfRow(tx)} as who, m.ends_at as "endsAt"
   from memberships m join users u on u.id = m.user_id
   where m.org_id = ${tx.orgId} and (m.ends_at is null or m.ends_at > now()) and u.deleted_at is null`
 
@@ -97,7 +97,7 @@ async function answersFor(tx: OrgTx, userId: string): Promise<{ items: StudioAns
 async function onlyManagerOf(tx: OrgTx, userId: string): Promise<{ items: Array<{ id: string; name: string }>; total: number }> {
   // whoever else manages one through the entry `o`
   const another = tx.fragment`exists (
-    select 1 from memberships m where m.org_id = o.org_id and m.user_id <> ${userId} and m.role = any(${textList(tx, SHARERS)}) and (m.ends_at is null or m.ends_at > now())
+    select 1 from memberships m where m.org_id = o.org_id and m.user_id <> ${userId} and ${memberMay(tx, 'studio.project.share')} and (m.ends_at is null or m.ends_at > now())
       and (m.user_id = o.user_id
         or (o.group_id is not null and exists (select 1 from org_group_members gm where gm.org_id = o.org_id and gm.group_id = o.group_id and gm.user_id = m.user_id))
         or (o.directory_group_id is not null and exists (select 1 from org_directory_members dm join org_directory_people dp on dp.org_id = dm.org_id and dp.id = dm.person_id and dp.active
@@ -169,11 +169,11 @@ export const personProjects = (tx: OrgTx, userId: string, { q, offset }: { q: st
     const [counted] = await tx.named('studio.access.one_projects_count')<{ n: number }>`select count(*)::int as n ${seen}`
     const entries = await entriesOf(tx, userId, rows.map(({ id }) => id))
     const places = await placesFor(tx, userId, rows.filter(({ access, unitId }) => access === 'everyone' && unitId !== null).map(({ id }) => id))
-    const runsAll = member.role === 'owner' || member.role === 'admin'
+    const runsAll = memberAllows(member.who, 'studio.people.manage')
     return {
       projects: rows.map((row): StudioPersonProject => {
         const isOpen = row.access === 'everyone'
-        const { may } = grantOf({ access: row.access, inUnit: row.unitId !== null }, row.may, member.role)!
+        const { may } = grantOf({ access: row.access, inUnit: row.unitId !== null }, row.may, member.who)!
         const why: StudioSightReason[] = [
           ...(isOpen && runsAll ? [{ kind: 'role' as const }] : []),
           ...(isOpen && !runsAll && row.unitId === null ? [{ kind: 'everyone' as const }] : []),
@@ -184,7 +184,7 @@ export const personProjects = (tx: OrgTx, userId: string, { q, offset }: { q: st
         ]
         return {
           id: row.id, title: row.title, access: row.access, unit: row.unitId === null ? null : { id: row.unitId, name: row.unitName ?? '' }, may, why,
-          roleForbids: STUDIO_PROJECT_RIGHTS.slice(0, STUDIO_PROJECT_RIGHTS.indexOf(may) + 1).filter((right) => !roleLets({ userId, role: member.role, approver: member.approver }, right)),
+          roleForbids: STUDIO_PROJECT_RIGHTS.slice(0, STUDIO_PROJECT_RIGHTS.indexOf(may) + 1).filter((right) => !roleLets({ userId, member: member.who }, right)),
         }
       }),
       total: counted!.n,

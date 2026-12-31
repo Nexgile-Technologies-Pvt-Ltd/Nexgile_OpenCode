@@ -263,6 +263,9 @@ class Compared {
   }
 }
 
+/** A picture and the like, or a file that only has another name. */
+const holdsNoLines = (f: ComparedFileChanges, exported: boolean) => (NOT_CODE.test(f.path) && !exported) || (f.status === 'renamed' && f.additions === 0 && !f.edited)
+
 /** What a comparison of the host says that helps to find lines again. */
 class Moves {
   private readonly finders = new Map<string, CodeFinder>()
@@ -294,7 +297,8 @@ class Moves {
    * old file. `exported`: they are of a platform's export, so only exports are looked at, and not by the diff of their XML.
    */
   async find(words: string, from: string, skip: string | null, exported: boolean): Promise<Place | null> {
-    for (const f of this.others(from, skip)) {
+    const others = this.others(from, skip)
+    for (const [i, f] of others.entries()) {
       let hint = 0
       if (exported && !EXPORT_FILE.test(f.path)) continue
       if (f.patch !== null && !exported) {
@@ -302,9 +306,10 @@ class Moves {
         if (!added) continue
         hint = added.from
       } else {
-        if ((NOT_CODE.test(f.path) && !exported) || (f.status === 'renamed' && f.additions === 0 && !f.edited)) continue
+        if (holdsNoLines(f, exported)) continue
         if (!this.withoutDiff.has(f.path) && this.withoutDiff.size >= FILES_WITHOUT_DIFF) continue
         this.withoutDiff.add(f.path)
+        this.readAhead(others.slice(i + 1, i + 1 + READS_AT_ONCE), exported)
       }
       const after = await this.files.at(this.head, f.path)
       if (!after || after === 'unread' || (exported && !after.objects)) continue
@@ -315,6 +320,16 @@ class Moves {
       if (range && fits(range)) return { path: f.path, range, file: after }
     }
     return null
+  }
+
+  /** Starts to read the next files of a search that has no diff to go by: 200 of them, one after the other, took a minute. */
+  private readAhead(next: readonly ComparedFileChanges[], exported: boolean): void {
+    const wanted = next.filter((f) => (exported ? EXPORT_FILE.test(f.path) : f.patch === null) && !holdsNoLines(f, exported) && (this.withoutDiff.has(f.path) || this.withoutDiff.size < FILES_WITHOUT_DIFF))
+    for (const f of wanted) {
+      const reads = [this.files.at(this.head, f.path), ...(f.status === 'added' ? [] : [this.files.at(this.base, f.previousPath ?? f.path)])]
+      // whoever looks at the file is told what went wrong with it
+      for (const read of reads) read.catch(() => undefined)
+    }
   }
 
   /** The object of a platform that `label` names, whatever it says now: in the export at `own`, else in another one that the push changed. */

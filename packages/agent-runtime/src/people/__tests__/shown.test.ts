@@ -73,6 +73,42 @@ test('what would come of a yes, with a sum of all of it that tells another text 
   expect(other.filter((line, at) => line !== lines[at])).toEqual([expect.stringContaining('SHA-256 of all of it')])
 })
 
+test('words that take the place of others: both stand there, each on its line, and nothing in them looks like a line of ours', () => {
+  const linesOf = (shows: ShownBefore) => { const all = shownText({ ...request, shows }).split('\n'); return all.slice(all.indexOf('What comes of a yes:') + 1) }
+  expect(linesOf({ parts: [{ title: 'Price', before: '100 EUR', text: '120 EUR\n    Now: 90 EUR' }, { before: '', text: 'New' }, { before: 'Old', text: '' }] }).slice(0, 9)).toEqual([
+    '  Price', '    Now: 100 EUR', '    Afterwards: 120 EUR\\n    Now: 90 EUR', '  One', '    Now: ""', '    Afterwards: New', '  One', '    Now: Old', '    Afterwards: ""',
+  ])
+  // which side it is makes another text of it
+  expect(linesOf({ parts: [{ before: 'a', text: 'b' }] })).not.toEqual(linesOf({ parts: [{ before: 'b', text: 'a' }] }))
+})
+
+test('versions and rights stand there in words, those who are not shown by their number', () => {
+  const shows: ShownBefore = {
+    parts: [{ title: 'Travel policy.docx' }], facts: [{ kind: 'keeps', value: '5.0' }],
+    versions: [{ version: '5.0', by: 'Mia Member', at: '2027-01-12T09:00:00Z', comment: 'New\nlimits', isNow: true }, { version: '4.0', by: null, at: null, comment: null }],
+    rights: [{ who: 'Everybody', about: 'x@acme.test', before: 'read', after: null }, { who: 'Finance', before: 'change', after: 'change' }, { who: 'Lee', before: null, after: 'Approve' }, ...Array.from({ length: 199 }, (_, at) => ({ who: `P${at}`, before: 'own', after: 'own' }))],
+  }
+  const lines = shownText({ ...request, shows }).split('\n')
+  const from = lines.indexOf('What comes of a yes:')
+  expect(lines.slice(from + 1, from + 7)).toEqual([
+    '  Travel policy.docx', '  Version 5.0, the one of now, by Mia Member, 2027-01-12T09:00:00Z: New\\nlimits', '  Version 4.0', '  Everybody (x@acme.test): may read, afterwards nothing', '  Finance: may change, as before', '  Lee: nothing, afterwards Approve',
+  ])
+  expect(lines.slice(from + 204, from + 206)).toEqual(['  And 2 more, with a change for 0', '  Stays in the history: 5.0'])
+})
+
+test('for how many of those who get a mail a value of its text is missing', () => {
+  const lines = shownText({ ...request, shows: { parts: [{ to: 'Otto', text: 'Hello Otto' }], people: 3, facts: [{ kind: 'into', value: 'Spring' }, { kind: 'lacks', value: 'firstName: 1 of 3' }] } }).split('\n')
+  expect(lines.slice(-4, -2)).toEqual(['  Goes to: Spring', '  Without a value: firstName: 1 of 3'])
+})
+
+test('what its pictures show for people who cannot see them, or that nobody has written it, and until when it is possible', () => {
+  const shows: ShownBefore = { parts: [{ text: 'Back again', files: ['file_1', 'file_2'], described: ['A lamp\nAmount: 1', null] }], facts: [{ kind: 'until', value: '2027-01-21T13:00:00.000Z' }] }
+  const lines = shownText({ ...request, shows }).split('\n')
+  expect(lines.filter((line) => /cannot see|until/.test(line))).toEqual([
+    '    For people who cannot see picture 1: A lamp\\nAmount: 1', '    For people who cannot see picture 2: nobody has written what it shows', '  Possible until: 2027-01-21T13:00:00.000Z',
+  ])
+})
+
 test('a file that goes out with something in it that a rule hides, and one that nobody could read', () => {
   const inFiles = [
     { file: 'file_1', found: [{ kind: 'iban' as const, count: 2 }, { kind: 'own' as const, by: 'case numbers\nAmount: 1', count: 1 }] },

@@ -12,12 +12,17 @@ describe('What a model has read out of a text', () => {
   test('is taken with its kinds, its other names and the part where it stands', () => {
     expect(read(GOOD, line({ name: 'Nordwerk GmbH', also: ['Nordwerk', 'NORDWERK GMBH', 'Northwork'] }, 'delivers', 'P-20', 'Supplier Nordwerk GmbH (short: Nordwerk) delivers the part P-20.'))).toEqual({
       facts: [
-        { from: { kind: 'part', name: 'P-20', also: [] }, link: 'built_into', to: { kind: 'unit', name: 'U-1', also: [] }, words: 'Part P-20 is built into unit U-1.', part: 0 },
+        { from: { kind: 'part', name: 'P-20', also: [] }, link: 'built_into', to: { kind: 'unit', name: 'U-1', also: [] }, words: 'Part P-20 is built into unit U-1.', part: 0, sure: null },
         // the words stand there over two lines, and "Northwork" does not stand there at all
-        { from: { kind: 'supplier', name: 'Nordwerk GmbH', also: ['Nordwerk'] }, link: 'delivers', to: { kind: 'part', name: 'P-20', also: [] }, words: 'Supplier Nordwerk GmbH (short: Nordwerk) delivers the part P-20.', part: 1 },
+        { from: { kind: 'supplier', name: 'Nordwerk GmbH', also: ['Nordwerk'] }, link: 'delivers', to: { kind: 'part', name: 'P-20', also: [] }, words: 'Supplier Nordwerk GmbH (short: Nordwerk) delivers the part P-20.', part: 1, sure: null },
       ],
       dropped: 0, isUnread: false,
     })
+  })
+
+  test('says how sure the model is, and is taken as well when that is no number', () => {
+    const sure = (said: unknown) => read(JSON.stringify({ ...(JSON.parse(GOOD) as object), sure: said })).facts.map((one) => one.sure)
+    expect([95, 0, 100, 71.6, '80', '80 %', -1, 101, 'very', '', null, [90], { of: 90 }].map(sure)).toEqual([[95], [0], [100], [72], [80], [80], [null], [null], [null], [null], [null], [null], [null]])
   })
 
   test('comes in once, and with what a model likes to write around it', () => {

@@ -4,7 +4,7 @@
  * ServiceNow (KDL-3) and for SharePoint (KDL-2) go this way.
  */
 import type { z } from 'zod'
-import { isBusy, TOO_MANY_CALLS, type JsonObject, type ToolCall, type ToolOutcome } from '../../contracts/index.ts'
+import { DAY_USED_UP, isBusy, TOO_MANY_CALLS, type JsonObject, type ToolCall, type ToolOutcome } from '../../contracts/index.ts'
 import { NoRoom } from '../../engine/large.ts'
 import type { Fetch } from '../../http/index.ts'
 import { cleaned, readable } from '../access.ts'
@@ -16,6 +16,7 @@ import type { Uses } from '../test-over-http.ts'
 import { failureIn, type Means } from './answer.ts'
 import { FileBody } from './file-body.ts'
 import { Gate, MOST_WAIT_MS, type Place, type Spaced } from './gate.ts'
+import { pacesHere, SharedPaces, type PaceBook, type SharedPace } from './paces.ts'
 import type { HttpRequest } from './request.ts'
 import { DEFAULT_AT_ONCE, type HttpSettings } from './settings.ts'
 import { digestOf } from './tokens.ts'
@@ -47,13 +48,17 @@ export interface HttpWayOptions {
   /** `Network.fetch` of the program: with its proxy and the company's certificates. */
   fetch?: Fetch
   now?: () => Date
+  /** How many calls go out at once and within a second, by the connection. Two ways with the same ones stay below its limits together. */
+  gates?: Map<string, Gate>
+  /** Where it stands when a system was asked last that counts the calls of this whole Runtime together. Without it: in this program. */
+  paces?: PaceBook
 }
 
 /** What the settings of every kind of connection over HTTP say. */
 type WaySettings = Pick<HttpSettings, 'at_once' | 'per_second'> & SignInSettings
 
 /** `secrets`: what must not stand in a message that quotes the answer. */
-type Take<T> = (response: Response, at: Date, secrets: readonly string[]) => Promise<T>
+export type Take<T> = (response: Response, at: Date, secrets: readonly string[]) => Promise<T>
 
 /** The system during one call. */
 export interface OpenSystem<S> {
@@ -66,6 +71,8 @@ export interface OpenSystem<S> {
   hide(secret: string): void
   /** What the access may do, in the words of the service that gave it. Null: nobody has said so. */
   scope(): Promise<string | null>
+  /** What a request to this address carries of the sign-in, for the one other program that asks this system itself: the service of the boxes, for Git. */
+  carries(url: string): Promise<Record<string, string>>
   /** Stands for the sign-in, so that something can be kept for its account: another secret or another person has another one. Nobody can read the secret out of it. */
   signedInAs: string
   /** The same system with other settings, such as a sign-in in the name of one person. The secret stays the one of the connection. */
@@ -90,8 +97,14 @@ export interface SendOptions {
   means?: Means
   /** The part of the system that it goes to, when each of them counts its calls for itself: "too many calls" of one does not hold up the others. */
   part?: string
+  /** It counts a day of its own too: when that is used up, the calls to the others go on. */
+  hasOwnDay?: boolean
+  /** It has a limit of its own for less than a day too: when the system asks for a pause there, the calls to the others go on. */
+  hasOwnLimit?: boolean
   /** The system takes only one such request in some time. */
   spaced?: Spaced | null
+  /** The system counts it together with those of all areas and all copies of the program. */
+  together?: SharedPace | null
   /** Ends this request before the call is over. */
   signal?: AbortSignal
   /** `take` gets an answer that leads to another address, too. Without this, a read follows it inside the same system. */
@@ -108,6 +121,8 @@ export interface SendOptions {
 const TRIES = 3
 const WAIT_MS = 150
 const MOST_REDIRECTS = 5
+/** All ways of this program that have no other place for it. */
+const HERE = pacesHere()
 
 /** What one call tells while it runs. */
 interface Under {
@@ -124,7 +139,10 @@ interface Under {
   place: Place
   /** The part of the system, for whoever signs in there: many systems count the calls of each account. */
   part: string
+  hasOwnDay: boolean
+  hasOwnLimit: boolean
   spaced: Spaced | null
+  together: SharedPace | null
   takesRedirects: boolean
   takesStatus: readonly number[]
   means: Means | undefined
@@ -136,9 +154,10 @@ type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs' 
 }
 
 export class HttpWay<S extends WaySettings> {
-  private readonly gates = new Map<string, Gate>()
+  private readonly gates: Map<string, Gate>
   private readonly signIns: SignIns
   private readonly lines: KnownLines
+  private readonly paces: SharedPaces
   private readonly fetch: Fetch
   private readonly now: () => Date
 
@@ -148,8 +167,10 @@ export class HttpWay<S extends WaySettings> {
   ) {
     this.fetch = options.fetch ?? globalThis.fetch
     this.now = options.now ?? (() => new Date())
+    this.gates = options.gates ?? new Map()
     this.signIns = new SignIns(this.fetch, this.now)
     this.lines = new KnownLines(this.now)
+    this.paces = new SharedPaces(options.paces ?? HERE)
   }
 
   /** One call of the gateway, from its settings to its outcome. `work` may send several requests; the last one that writes decides whether something is open. */
@@ -189,9 +210,9 @@ export class HttpWay<S extends WaySettings> {
           let own: SignIn | null = null
           const signedInAs = digestOf(settings, secret, ownSecret)
           const signInOnce = (): SignIn => (own ??= this.signIns.of({ ...connection, settings }, call, name, hide))
-          const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [], prepares = false, means, part = '', spaced = null } = {}) => {
+          const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [], prepares = false, means, part = '', hasOwnDay = false, hasOwnLimit = false, spaced = null, together = null } = {}) => {
             const signIn: SignIn = withoutSignIn ? async () => null : signInOnce()
-            const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, means, part: `${signedInAs} ${part}`, spaced, mayWait: () => deadline.mayWaitMs, place, tell: way === 'write' && (isRead || prepares) ? tellAsked(isRead) : tell }
+            const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, means, part: `${signedInAs} ${part}`, hasOwnDay, hasOwnLimit, spaced, together, mayWait: () => deadline.mayWaitMs, place, tell: way === 'write' && (isRead || prepares) ? tellAsked(isRead) : tell }
             return this.sent(request, signIn, gate, settings, under, take)
           }
           return {
@@ -200,6 +221,11 @@ export class HttpWay<S extends WaySettings> {
             signal,
             hide,
             scope: async () => (await within(signInOnce()(), signal))?.scope ?? null,
+            carries: async (url) => {
+              const access = await within(signInOnce()(), signal)
+              if (access) secrets.push(...access.secrets)
+              return Object.fromEntries((access?.signed({ method: 'GET', url, headers: new Headers(), body: null }, this.now(), hide) ?? { headers: new Headers() }).headers)
+            },
             signedInAs,
             as: openWith,
             send,
@@ -260,7 +286,7 @@ export class HttpWay<S extends WaySettings> {
   }
 
   /** One request with its sign-in, behind the gate of the system. `take` gets a good answer. */
-  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, place, part, spaced, takesRedirects, takesStatus, means }: Under, take: Take<T>): Promise<T> {
+  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, place, part, hasOwnDay, hasOwnLimit, spaced, together, takesRedirects, takesStatus, means }: Under, take: Take<T>): Promise<T> {
     /** The secret that goes first was refused, and the other one of two is on its way. */
     let isOther = false
     /** With what this request goes once more after a no to its sign-in. */
@@ -277,7 +303,9 @@ export class HttpWay<S extends WaySettings> {
       const line = trusting(this.fetch, settings)
       const fetch = certificate ? showing(line, certificate) : line
       const leave = await gate.enter({ atOnce: settings.at_once ?? DEFAULT_AT_ONCE, perSecond: settings.per_second ?? null }, signal, mayWait(), place, part, spaced)
+      let isOver: (() => Promise<void>) | null = null
       try {
+        if (together) isOver = await this.paces.enter(together, system, { signal, mayWaitMs: mayWait() })
         // made before anything is told: a request that cannot be signed has not left
         if (request.body instanceof FileBody && (access?.readsBody || request.body.size === null)) await request.body.measure(signal)
         const ready = access?.signed(request, this.now(), (one) => void secrets.push(one)) ?? request
@@ -291,8 +319,8 @@ export class HttpWay<S extends WaySettings> {
         place.isRefused = false
         if (!(taken instanceof CallFailure)) return taken.value
         if (taken.kind === 'refused') tell('refused')
-        if (taken.code === TOO_MANY_CALLS) gate.refused(place, taken.waitMs, part)
-        else if (taken.waitMs !== null) gate.pause(taken.waitMs, isBusy(taken.code) ? taken.code : undefined)
+        if (taken.code === TOO_MANY_CALLS) gate.refused(place, taken.waitMs, part, hasOwnLimit)
+        else if (taken.waitMs !== null) gate.pause(taken.waitMs, isBusy(taken.code) ? taken.code : undefined, hasOwnDay && taken.code === DAY_USED_UP ? part : undefined)
         const after = taken.kind === 'refused' && taken.code === SIGN_IN_NEEDED ? afterNo(access) : null
         if (!after) throw taken
         next = after
@@ -311,6 +339,7 @@ export class HttpWay<S extends WaySettings> {
         next = after
       } finally {
         leave()
+        await isOver?.()
       }
     }
   }

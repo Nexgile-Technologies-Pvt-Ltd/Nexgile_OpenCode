@@ -6,6 +6,7 @@ import { answerOfPoint, changesOfWritten, FIT_AWAY, FIT_RULES, findLawSet, LAW_S
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { CLOUDS, KIND_CHOICES } from '../rules'
+import { roleWord, rolesWith } from '../severity-words'
 import { QUICK_TIMES } from '../time'
 import { checkName, checkWords, type Difference, differenceLines, everywhereWords, happensWord, isWell, kindsInWords, levelsWord, momentWord, notHeldWords, placesWord, reachWords, rulesProblem, summaryOf, titleOf } from '../words'
 
@@ -45,17 +46,19 @@ const BEFORE: OrganizationRules = {
     places: { input: { birth_date: 'note' }, to_model: { birth_date: 'note' } }, marks: { invisible_characters: 'note' }, harm: { places: { input: { hate: { medium: 'refuse' } } } },
     own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'] }, { name: 'Old', words: ['Magpie'], then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices that are not public.' }], readable: ['Example Corp'], outsideCheckFails: 'note',
   },
-  checks: { http: { away: 'stop' } }, models: { names: ['claude-*'], labels: ['eu'] }, memory: { services: [] },
+  checks: { http: { away: 'stop' } }, models: { names: ['claude-*'], labels: ['eu'] }, memory: { services: [] }, outside: { places: [] },
 }
 const AFTER: OrganizationRules = {
   content: {
     places: { input: { birth_date: 'hide' }, to_model: { birth_date: 'hide' } }, harm: { places: { input: { hate: { low: 'ask', high: 'refuse' } } }, away: 'go_on', says: { refused: { any: 'We cannot take this text in at all.' } }, tell: ['approver'] },
     own: [{ name: 'Projects', words: ['Bluebird', 'Heron', 'Stork'], pattern: 'P-[0-9]{4}', then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices and discounts.', then: 'note' }, { name: 'Plans', about: 'Plans that are not public.' }],
-    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' },
+    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], notKept: ['card'], hiddenAs: { date: 'moved', link: 'person' }, outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' },
     onlyTopics: { topics: [{ name: 'Computers', about: 'Laptops and screens.' }, { name: 'Network', about: 'WLAN and VPN.', examples: ['VPN asks again'] }], sure: 'strict', several: 'refuse', then: 'refuse', away: 'wait', says: { any: 'I help with computers.' } },
     sense: { least: '0.9', then: 'say', says: { any: 'What did you mean?' } },
+    severity: { then: { medium: 'ask', critical: 'refuse' }, asks: 'auditor', of: { iban: 'critical', speaks_to_model: 'critical', 'claims-human': 'critical' } },
+    judged: { sets: { gdpr: ['asks-health-data'], common: ['legal-advice'] }, own: [{ name: 'Discounts', rule: 'No discount above 10 percent is promised.', severity: 'high' }], places: ['input'], away: 'go_on', most: { usd: '0.02', seconds: 8 } },
   },
-  checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'] }, memory: { services: ['agentcore', 'house'] },
+  checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'], notFrom: ['groq', 'azure'], notIn: ['china', 'unknown'] }, memory: { services: ['agentcore', 'house'] }, outside: { places: ['e2b', 'house'] },
 }
 const GDPR = switchedOn({}, findLawSet('gdpr'))
 const ANSWERED: WrittenRules = { sets: { gdpr: { ...GDPR.sets!.gdpr!, edition: 2, answers: { special: { says: 'no', words: 'Not yet.' } }, lawyer: { name: 'Nora Notary', on: '2026-12-01' } } } }
@@ -73,6 +76,33 @@ describe('what is different', () => {
       expect([what, after].every(Boolean), JSON.stringify(change)).toBe(true)
     }
   })
+  test('what is left to read of a hidden date and link, and what is never kept (GRD-7)', () => {
+    const content = (more: object): WrittenRules => ({ content: more as WrittenRules['content'] })
+    const is = content({ hiddenAs: { date: 'moved', link: 'person' }, notKept: ['age'] })
+    expect(lines({}, is)).toEqual([
+      ['Ages', 'Kept as the areas decide', 'Never kept, not encrypted either'],
+      ['What a model still reads of a hidden date', 'Each area decides', 'Another day, the same number of days off for a whole case'],
+      ['What a model still reads of a hidden link', 'Each area decides', 'All but the part that names a person'],
+    ])
+    expect(lines(is, content({ hiddenAs: { date: 'year', link: 'whole' }, notKept: ['age'] }))).toEqual([
+      ['What a model still reads of a hidden date', 'Another day, the same number of days off for a whole case', 'Its year'],
+      ['What a model still reads of a hidden link', 'All but the part that names a person', 'Nothing'],
+    ])
+    expect(summary({}, is)).toBe('what is never kept changed and what a model still reads of hidden dates and links changed')
+  })
+  test('how bad a find is, what follows from it, and what a model looks for (GRD-4)', () => {
+    const content = (more: object): WrittenRules => ({ content: more as WrittenRules['content'] })
+    const old = content({ own: [{ name: 'Projects', words: ['Bluebird'], then: 'by_severity', severity: 'low' }], severity: { then: { medium: 'ask' }, of: { iban: 'high' } }, judged: { sets: { gdpr: ['asks-health-data'] }, own: [{ name: 'Discounts', rule: 'No discount above 10 percent is promised.', severity: 'high' }] } })
+    const now = content({ own: [{ name: 'Projects', words: ['Bluebird'], then: 'by_severity', severity: 'high' }], severity: { asks: 'auditor' }, judged: { sets: { common: ['legal-advice'] }, own: [{ name: 'Discounts', rule: 'No discount above 5 percent is promised.', severity: 'critical' }], places: ['input'], away: 'go_on', most: { usd: '0.002' }, model: 'judge-eu' } })
+    expect(lines(old, now)).toEqual([
+      ['Words “Projects”', 'As its severity says', 'As its severity says (another severity)'],
+      ['What follows from the severity “medium”', 'a person decides', 'it stands on the page Problems too'], ['Who decides when a severity asks a person', 'Whoever decides in the area', 'Auditors'], ['Severity of “Account numbers (IBAN)”', 'high', 'As usual'],
+      ['GDPR: “Asks for health data that is not needed”', 'Asked', 'Not asked'], ['For everybody: “Gives advice of a lawyer”', 'Not asked', 'Asked'], ['Rule in words “Discounts”', 'high', 'critical (another sentence and other places)'],
+      ['Where a model reads the texts: what comes in', 'Asked where it makes sense', 'Asked'],
+      ['Where a model reads the texts: what goes out', 'Asked where it makes sense', 'Not asked'], ['The model that reads the texts', 'judge', 'judge-eu'], ['While this model is away', 'a person decides', 'the text goes on, and the record says it'], ['What this model may cost for a text', '$0.01', '$0.0020'],
+    ])
+    expect(summary(old, now)).toBe('one list of words changed, what follows from a severity changed, and checks by a model changed')
+  })
   test('a set of rules for a law: it, its edition, an answer and a lawyer', () => {
     expect(lines({}, GDPR)[0]).toEqual(['Set “GDPR”', 'Off', 'In use'])
     expect(lines(GDPR, ANSWERED)).toEqual([
@@ -83,12 +113,24 @@ describe('what is different', () => {
     expect(summary(GDPR, {})).toContain('“GDPR” switched off')
     expect(summary(GDPR, ANSWERED)).toBe('1 answer and checked by a lawyer')
   })
+  test('makers and places that get no text (BLD-1)', () => {
+    expect(lines({}, { models: { notFrom: ['nvidia-nim'], notIn: ['china'] } })).toEqual([['Texts to Nvidia NIM', 'Nothing', 'No text goes there'], ['Texts to a place: China', 'Nothing', 'No text goes there']])
+    expect(lines({ models: { notIn: ['unknown'] } }, {})).toEqual([['Texts to a place: Where nobody has said it', 'No text goes there', 'Nothing']])
+    expect(summary({}, { models: { notFrom: ['groq'] } })).toBe('to whom or to where no text goes changed')
+  })
   test('where agents remember: nowhere, or which services', () => {
     expect(lines({}, { memory: { services: [] } })).toEqual([['Where agents remember', 'Each area decides', 'Only in the database of the Runtime']])
     expect(lines({ memory: { services: [] } }, { memory: { services: ['agentcore', 'house'] } })).toEqual([
       ['Where agents remember', 'Only in the database of the Runtime', 'Also at these services'], ['Memory service “Bedrock AgentCore”', 'Nothing', 'Allowed'], ['Memory service “house”', 'Nothing', 'Allowed'],
     ])
     expect(summary({}, { memory: { services: ['mem0'] } })).toBe('where agents remember changed')
+  })
+  test('where code and browsers run: nowhere outside, or at which companies', () => {
+    expect(lines({}, { outside: { places: [] } })).toEqual([['Where code and browsers run', 'Each area decides', 'Only in the company’s own boxes']])
+    expect(lines({ outside: { places: [] } }, { outside: { places: ['e2b', 'house'] } })).toEqual([
+      ['Where code and browsers run', 'Only in the company’s own boxes', 'Also at these companies'], ['Place outside “E2B”', 'Nothing', 'Allowed'], ['Place outside “house”', 'Nothing', 'Allowed'],
+    ])
+    expect(summary({}, { outside: { places: ['e2b'] } })).toBe('where code and browsers run changed')
   })
   test('a number of their own, a day, and a point that no rule meets', () => {
     const [hours, looked] = ['SOC 2: Everybody signs in again after some hours', 'SOC 2: Somebody looks at all roles twice a year']
@@ -238,3 +280,8 @@ test('each refusal of the service says what to do, and none shows a code', () =>
 /** A type that the page takes from the service, and one that the format has, are the same lines. */
 const _same: (change: RulesChange) => Parameters<typeof summaryOf>[1][number] = (change) => change
 void _same
+
+test('a role that a company has made itself is called by its name', () => {
+  expect(rolesWith(['service-head', 'approver'])).toEqual(['operator', 'approver', 'administrator', 'builder', 'auditor', 'service-head'])
+  expect([roleWord(t, 'approver'), roleWord(t, 'service-head')]).toEqual(['Approvers', 'service-head'])
+})

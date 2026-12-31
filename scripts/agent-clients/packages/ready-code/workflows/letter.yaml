@@ -1,0 +1,31 @@
+# Asks whoever has started it, takes a file, and has two starts for programs.
+id: letter
+title: Read a letter
+time_zone: Europe/Berlin
+case: { key: "${run.id}" }
+triggers:
+  - { id: by-program, title: By a program, kind: api }
+  - { id: by-shop, title: By the shop, kind: api }
+input:
+  type: object
+  properties:
+    sender:
+      type: object
+      properties: { name: { type: string, maxLength: 60 }, letter: { type: string, format: file, types: [application/pdf] } }
+      required: [name, letter]
+    pictures: { type: array, items: { type: string, format: file, types: ["image/*"] }, maxItems: 3 }
+  required: [sender]
+output: { why: "${steps.sure.output.note}", day: "${steps.sure.output.day}", letter: "${input.sender.letter}" }
+steps:
+  - id: sure
+    title: Is it sure?
+    kind: ask
+    to: role:finance-head
+    question: "Is the letter of ${input.sender.name} for us?"
+    form:
+      - { id: note, label: Why?, kind: text, required: true, max_length: 1000 }
+      - { id: day, label: Since when?, kind: date, required: true }
+      - { id: more, label: Anything else?, kind: text, required: false, max_length: 1000 }
+    deadline: 48h
+  - { id: over, title: Over, kind: end, result: answered }
+deadline: 3d

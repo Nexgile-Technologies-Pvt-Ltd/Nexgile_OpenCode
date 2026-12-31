@@ -11,6 +11,8 @@
  */
 import { z } from 'zod'
 import { CodePageSchema } from '../schemas/code-index.ts'
+import { WORKSPACE_ACCESS_MAX } from '../schemas/workspaces.ts'
+import { RunnerSpendState } from './spend.ts'
 
 /** `protocolVersion` of `register`; a breaking change of these routes raises it. */
 export const RUNNER_PROTOCOL_VERSION = 1
@@ -89,6 +91,15 @@ export const WorkspaceInfo = z.object({
 })
 export type WorkspaceInfo = z.infer<typeof WorkspaceInfo>
 
+/** What the organisation lets Docker in its workspaces do (MCH-5). */
+export const RunnerContainers = z.object({
+  isOn: z.boolean(),
+  /** At most, of the workspace's memory and disk. */
+  memoryMb: z.number().int().min(1),
+  diskGb: z.number().int().min(1),
+})
+export type RunnerContainers = z.infer<typeof RunnerContainers>
+
 export const RunnerRegisterResponse = z.object({
   sessionToken: z.string().regex(/^nrs_[A-Za-z0-9_-]{43}$/),
   expiresAt: iso,
@@ -104,6 +115,10 @@ export const RunnerRegisterResponse = z.object({
     heartbeatSeconds: z.number().int().min(5).max(600),
     idleStopMinutes: z.number().int().min(0),
   }),
+  /** MCH-5: as in the heartbeat's answer, so that the first command already has it. */
+  containers: RunnerContainers.optional(),
+  /** CTL-6: as in the heartbeat's answer, so that nothing begins before the rules are known. */
+  rulesVersion: z.string().min(1).max(64).optional(),
 })
 export type RunnerRegisterResponse = z.infer<typeof RunnerRegisterResponse>
 
@@ -167,6 +182,9 @@ export const RunnerHeartbeat = z.strictObject({
 })
 export type RunnerHeartbeat = z.infer<typeof RunnerHeartbeat>
 
+/** The flags of features that are not for everybody yet and that begin inside the runner. */
+export const RUNNER_ROLLOUT_FLAGS = ['cloud.auto_approve', 'cloud.desktop_screen', 'cloud.person_commits', 'cloud.thread_machines'] as const
+
 export const RunnerHeartbeatResponse = z.object({
   desiredState: z.enum(['running', 'stopped']),
   stopBy: iso.optional(),
@@ -175,16 +193,36 @@ export const RunnerHeartbeatResponse = z.object({
   protectorKeyId: ProtectorKeyId,
   aiSettingsVersion: z.number().int().optional(),
   disabledFeatures: z.array(z.string().max(100)).max(200).optional(),
+  /** Of `RUNNER_ROLLOUT_FLAGS`, those that are on: a runner newer than its platform must not take silence for a yes. */
+  enabledFeatures: z.array(z.string().max(100)).max(50).optional(),
+  /** CTL-1: budgets in money; absent while the organisation has none, and from platforms before them. */
+  spend: RunnerSpendState.optional(),
+  /** MCH-12: of the systems in the company's network (systems.ts); the runner fetches the list again when it differs. Absent: there are none. */
+  systemsVersion: z.string().min(1).max(64).optional(),
+  /** CTL-7: another one when something else holds for the sources that people sign in to themselves; absent: nothing does, or it is off. */
+  personSourcesVersion: z.string().min(1).max(64).optional(),
+  /** CTL-6: another one when other sets of rules hold for some work here (rules.ts), or theirs changed; absent: the switch is off. */
+  rulesVersion: z.string().min(1).max(64).optional(),
+  /** MCH-5: Docker in the workspace. Absent: the organisation has none, and so from platforms before it. */
+  containers: RunnerContainers.optional(),
+  /**
+   * CTL-3: whoever may work in the workspace, for what its agent does in somebody's name: a person who is not here has no right. `rights` stands beside
+   * those who do not have all of them. Absent where nothing beside the list of the workspace counts: the organisation has no roles of its own, an
+   * agent's own workspace, and platforms before them.
+   */
+  people: z.array(z.object({ id: z.uuid(), isOwner: z.literal(true).optional(), rights: z.array(z.string().max(60)).max(100).optional() })).max(WORKSPACE_ACCESS_MAX + 1).optional(),
 })
 export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
 
 /**
  * `POST /internal/v1/runner/git-credentials` (PLT-15 step 3; RUN-03 uses it). `repositoryIds` asks for a subset of
  * the workspace's repositories (by `RunnerRepository.id`); absent means all of `repositories`, never one that is opened
- * on demand (RPO-5.1).
+ * on demand (RPO-5.1). `use` asks for less than a runner may have, of GitHub's installations alone (PRQ-6): tokens that `read`
+ * the repositories, or that can also `talk` about them (pull requests, issues) and still not write to them.
  */
 export const GitCredentialsRequest = z.strictObject({
   repositoryIds: z.array(z.string().min(1).max(100)).max(100).optional(),
+  use: z.enum(['read', 'talk']).optional(),
 })
 export type GitCredentialsRequest = z.infer<typeof GitCredentialsRequest>
 

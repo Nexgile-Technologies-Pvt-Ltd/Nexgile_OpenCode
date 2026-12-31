@@ -1,0 +1,25 @@
+id: boards-in-trello
+title: Find boards in Trello
+object: board
+connection: trello
+call: { action: find-boards, version: "1", limit: 100 }
+input:
+  type: object
+  properties:
+    words: { type: string, title: Words of its name, maxLength: 200 }
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      board: { type: string, title: Its number }
+      name: { type: string, title: Name }
+      about: { type: string, title: What it is about, nullable: true }
+      isArchived: { type: boolean, title: It was closed }
+      link: { type: string, title: Its address, format: uri }
+    required: [board, name, isArchived, link]
+  maxItems: 100
+state: approved
+source: { kind: service, ref: trello, place: find-boards }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

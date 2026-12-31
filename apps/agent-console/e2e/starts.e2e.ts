@@ -10,6 +10,7 @@ const TRIGGERS = `- { id: desk, kind: manual, title: Taken back at the desk, lim
   - { id: programs, kind: api }`
 
 test('an operator sees every start, the address of its events, its next time and its line', async ({ context, bench }) => {
+  await bench.asWritten('ramp')
   await bench.tell('starts', { area: 'ramp', triggers: TRIGGERS, runs: 3 })
   await bench.signInAs(context, 'Olga', { ramp: ['operator'] })
   // the first of the three begins a moment later, and the page asks again only after half a minute
@@ -41,6 +42,7 @@ test('an operator sees every start, the address of its events, its next time and
 })
 
 test('among many starts a person finds one by its name or by its workflow, and the way back leads to the search', async ({ context, bench }) => {
+  await bench.asWritten('fort')
   const triggers = Array.from({ length: 11 }, (_, index) => `- { id: desk-${index + 1}, kind: manual, title: Counter number ${index + 1} }`).join('\n  ')
   await bench.tell('starts', { area: 'fort', triggers })
   await bench.signInAs(context, 'Olga', { fort: ['operator'] })
@@ -76,6 +78,7 @@ test('among many starts a person finds one by its name or by its workflow, and t
 })
 
 test('a schedule that something holds says since when, on a phone and in German too', async ({ browser, bench }) => {
+  await bench.asWritten('legal')
   await bench.tell('starts', { area: 'legal', heldSince: '2026-12-24T01:30:00Z', triggers: `- { id: ${'very-long-name-'.repeat(3)}nightly, kind: schedule, cron: "30 2 * * *", case_key: today(), input: { order: "\${run.startedAt}" } }` })
   const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 } })
   await bench.signInAs(context, 'Olga', { legal: ['auditor'] })
@@ -89,6 +92,7 @@ test('a schedule that something holds says since when, on a phone and in German 
 })
 
 test('an area without a release says so', async ({ context, bench }) => {
+  await bench.asWritten('quality')
   await bench.signInAs(context, 'Olga', { quality: ['builder'] })
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/quality/starts`)
@@ -97,6 +101,7 @@ test('an area without a release says so', async ({ context, bench }) => {
 })
 
 test('a start that waits for a ready connection says what for, how the Runtime hears of it, and what holds it up, in both languages', async ({ context, bench }) => {
+  await bench.asWritten('bakery')
   await bench.tell('appStarts', { area: 'bakery' })
   await bench.signInAs(context, 'Olga', { bakery: ['operator'] })
   // the Runtime has asked for both once: the page itself asks again only after half a minute

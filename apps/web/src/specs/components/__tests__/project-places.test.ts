@@ -6,10 +6,10 @@
 import { describe, expect, test } from 'bun:test'
 import { FLAG_KEYS, SPECS_ROLES, type FlagKey } from '@nexgile/platform-client'
 import { ALLOWED, en } from '../../__tests__/fixtures'
-import { GUEST_PAGES, PART_PAGES } from '../../areas/places'
+import { GUEST_PAGES, PART_PAGES_IN_DEPTH } from '../../areas/places'
 import * as paths from '../../paths'
 import { seesLess, visibleSettingsTabs } from '../../permissions'
-import { groupsOf, MENU_GROUPS, menuPlaceOf, PLACES, placesFor, REQUIREMENT_PLACES, TOOL_GROUPS, type PlaceAccess, type PlaceId } from '../project-places'
+import { FEATURE_TOOLS, groupsOf, MENU_GROUPS, menuPlaceOf, PLACES, placesFor, REQUIREMENT_PLACES, TOOL_GROUPS, type PlaceAccess, type PlaceId } from '../project-places'
 
 type Project = PlaceAccess['project']
 /** Tens of thousands of lists are compared: each word is looked up once. */
@@ -59,7 +59,8 @@ function everyTabBefore({ project, isOn, agentOff }: PlaceAccess): Array<{ id: s
     tab('history', paths.projectHistoryPath(orgSlug, project.key)),
     tab('settings', paths.projectSettingsPath(orgSlug, project.key, firstTab)),
   ]
-  const shown = project.guest ? GUEST_TABS : PART_TABS
+  // DGN-4: with a role on a part they have the map too, on which only the parts of their own features have a name
+  const shown = project.guest ? GUEST_TABS : isOn('specs.full_depth') ? new Set([...PART_TABS, 'design']) : PART_TABS
   return seesLess(project) ? all.filter(t => shown.has(t.id) && !(agentOff && t.id === 'ask')) : all
 }
 
@@ -120,7 +121,7 @@ describe('the places of a project', () => {
   test('of an organisation that uses no AI: what people do is there, and no group of agents', () => {
     const at = (usesAi: boolean): PlaceAccess => ({ project: { key: 'NEX', myRole: 'owner', allowed: ALLOWED.owner } as Project, isOn: flag => usesAi || flag !== 'cloud.ai', agentOff: !usesAi })
     const [before, now] = [placesFor(at(true)), placesFor(at(false))]
-    expect(before.filter(place => !now.includes(place)).map(place => place.id)).toEqual(['skills', 'ask', 'automations'])
+    expect(before.filter(place => !now.includes(place)).map(place => place.id)).toEqual(['skills', 'ask', 'automations', 'wholeProduct'])
     expect(groupsOf(MENU_GROUPS, now).map(group => group.id)).toEqual(['plan', 'build', 'learn'])
   })
 
@@ -136,6 +137,40 @@ describe('the places of a project', () => {
     // the results are those of its projects
     expect(editor([], { kind: 'programme' }).filter(id => news.includes(id))).toEqual(['home', 'tools'])
     for (const access of ['part', 'guest']) expect(editor([...FLAG_KEYS], ACCESS[access]).filter(id => news.includes(id))).toEqual(['home'])
+  })
+
+  test('SOU-5: why the rules are as they are is a tool of everybody who reads the whole project, while `specs.full_depth` is on', () => {
+    const has = (role: (typeof SPECS_ROLES)[number], flags: FlagKey[], parts: Partial<Project> = {}) =>
+      placesFor({ project: { key: 'NEX', kind: 'project', myRole: role, allowed: ALLOWED[role], ...parts } as Project, isOn: (flag) => flags.includes(flag), agentOff: false }).some(({ id }) => id === 'ruleReasons')
+    for (const role of SPECS_ROLES) expect([has(role, ['specs.full_depth']), has(role, [])]).toEqual([true, false])
+    for (const access of ['part', 'part without a feature', 'guest']) expect(has('viewer', ['specs.full_depth'], ACCESS[access])).toBe(false)
+  })
+
+  test('NXT-1: the lists of what to do in other systems are a tool of everybody who reads the whole project, while their switch is on', () => {
+    const has = (role: (typeof SPECS_ROLES)[number], flags: FlagKey[], parts: Partial<Project> = {}) =>
+      placesFor({ project: { key: 'NEX', kind: 'project', myRole: role, allowed: ALLOWED[role], ...parts } as Project, isOn: (flag) => flags.includes(flag), agentOff: false }).some(({ id }) => id === 'outsideActions')
+    for (const role of SPECS_ROLES) expect([has(role, ['specs.outside_actions']), has(role, ['specs.full_depth'])]).toEqual([true, false])
+    for (const access of ['part', 'part without a feature', 'guest']) expect(has('viewer', ['specs.outside_actions'], ACCESS[access])).toBe(false)
+  })
+
+  test('EAS-1: with `specs.full_depth` each page that was a tile below the features is a tool, for everybody who had the tile; without it none is', () => {
+    const TILES: Record<(typeof FEATURE_TOOLS)[number], [FlagKey, (project: Project) => boolean]> = {
+      cutover: ['specs.cutover', () => true], merge: ['specs.product_merge', () => true], places: ['specs.places', () => true], measurements: ['specs.measurements', () => true],
+      sharedRequirements: ['specs.shared_requirements', () => true], lostPrograms: ['specs.lost_programs', () => true], upgrades: ['specs.platform_upgrades', () => true], whatChanged: ['specs.feature_rechecks', () => true],
+      forks: ['specs.product_forks', () => true], compareSystems: ['specs.compare_systems', () => true],
+      ruleChecks: ['specs.rule_checks', (p) => p.allowed.includes('document.suggest')], ruleCheckProgress: ['specs.rule_checks', (p) => p.allowed.includes('document.edit')],
+    }
+    const wrong: string[] = []
+    for (const { who, at } of everybody()) {
+      const now = placesFor(at).map(({ id }) => id).filter((id) => (FEATURE_TOOLS as readonly PlaceId[]).includes(id))
+      const had = seesLess(at.project) || !at.isOn('specs.full_depth') ? [] : FEATURE_TOOLS.filter((id) => at.isOn(TILES[id][0]) && TILES[id][1](at.project))
+      if (JSON.stringify([...now].sort()) !== JSON.stringify([...had].sort())) wrong.push(who)
+    }
+    expect(wrong).toEqual([])
+    // the thirteenth, old and new compared, was a tool before
+    expect(FEATURE_TOOLS).toHaveLength(12)
+    const tools = TOOL_GROUPS.flatMap((group) => group.places)
+    expect([...FEATURE_TOOLS, 'parity' as const].filter((id) => !tools.includes(id))).toEqual([])
   })
 
   test('have one entry each, and stand in one group at most', () => {
@@ -161,10 +196,10 @@ describe('the places of a project', () => {
   test('lead to an address that exists, which opens for somebody with a part of the project only', () => {
     for (const { at, who } of everybody()) {
       if (!who.endsWith(', all on')) continue
-      const pages = at.project.guest ? GUEST_PAGES : at.project.areas ? PART_PAGES : null
+      const pages = at.project.guest ? GUEST_PAGES : at.project.areas ? PART_PAGES_IN_DEPTH : null
       for (const place of placesFor(at)) {
         const href = place.path(ORG, at.project)
-        const { page } = paths.matchSpecsRoute(href.replace(`/o/${ORG}/specs/`, ''))
+        const { page } = paths.matchSpecsRoute(href.replace(`/o/${ORG}/specs/`, '').replace(/\?.*$/, ''))
         expect({ who, href, page, opens: page !== 'notFound' && (pages === null || pages.has(page)) }).toEqual({ who, href, page, opens: true })
       }
     }

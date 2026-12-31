@@ -36,6 +36,7 @@ import {
   handleCredentialRequest,
   handlePlanSubmitted,
   handleHookConfirm,
+  handleSourceSignIn,
   handleStatus,
   handleRetry,
   handleInfo,
@@ -239,9 +240,15 @@ export function processEvent(
     case 'hook_confirm':
     // A skill suggestion's card (SKL-08) is added and replaced the same way
     case 'skill_proposal':
+    // An account at a Git server that something waits for (PRQ-6)
+    case 'git_account':
     // A skill's commands' row (SKL-07) too
     case 'skill_commands_ran':
       return handleHookConfirm(state, event)
+
+    // A sign-in at a source that the chat waits for (CTL-7)
+    case 'source_sign_in':
+      return handleSourceSignIn(state, event)
 
     case 'user_message':
       return handleUserMessage(state, event)

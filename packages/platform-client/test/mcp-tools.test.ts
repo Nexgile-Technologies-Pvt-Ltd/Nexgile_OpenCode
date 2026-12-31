@@ -68,11 +68,13 @@ const VALID: Record<string, Record<string, unknown>> = {
   read_tracker_item: { organisation: 'acme', project: 'NEX', tracker: 'SHOP', ticket: 'SHOP-14', cursor: '51' },
   read_ticket_file: { organisation: 'acme', project: 'NEX', tracker: 'SHOP', ticket: 'SHOP-14', file: '40001', requestId: 'req-12345678' },
   list_repository_templates: { organisation: 'acme', project: 'NEX', template: 'acme/service-template', name: 'shop-api' },
+  read_repository_wiki: { organisation: 'acme', repository: 'acme/shop', page: 'how-the-parts-fit', query: 'refund' },
   read_shared_chats: { organisation: 'acme', item: ITEM, cursor: '100000' },
   search_web: { query: 'GDPR data retention period ⏳' },
   read_web_page: { url: 'https://gdpr-info.eu/art-5-gdpr/' },
   get_next_work_item: { organisation: 'acme', project: 'NEX', phase: 'Saved baskets' },
   start_next_work_item: { organisation: 'acme', project: 'NEX', phase: 'Saved baskets', requestId: 'req_0001' },
+  look_what_follows: { organisation: 'acme', project: 'NEX', question: 'What follows from the new prices?\nThey hold from 1 March.', requestId: 'req_0001' },
   update_work_item_status: { item: ITEM, status: 'blocked', note: 'Needs the staging database password', requestId: 'req_0001' },
   link_pull_request: { item: ITEM, url: 'https://github.com/acme/app/pull/12' },
   add_comment: { item: ITEM, body: 'Which branch?' },
@@ -125,6 +127,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_demands: { list: DOC, requirement: 'none', state: 'open', query: 'orders', cursor: 'x' },
   list_topics: { systems: ['web_shop'], cursor: 'undo' },
   record_topics: { systems: ['web_shop'], topics: [{ topic: 'undo', state: 'partly', note: 'Not for a paid order.', proofs: [{ document: DOC, quote: 'can be undone for 30 seconds' }] }] },
+  record_requirement_cases: { document: DOC, cases: [{ requirement: 'REQ-PAY-003', case: 'taken_back', state: 'answered', criteria: ['003.2'] }, { requirement: 'REQ-PAY-003', case: 'no_right', state: 'not_needed', reason: 'Everybody may do it.' }] },
   propose_demands: { list: DOC, section: DOC, demands: [{ place: 1, kind: 'must' }, { quote: 'The system must list orders.', number: '1.1', kind: 'must' }] },
   propose_goal_links: { links: [{ goal: 3, document: DOC, place: '4', reason: 'Without it no clinic can order.' }] },
   propose_demand_links: { list: DOC, links: [{ demand: DOC, document: DOC, place: '1.2', reason: 'It lists the orders.' }] },
@@ -200,6 +203,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   get_feedback_theme: { organisation: 'acme', project: 'NEX', theme: 'THM-3' },
   write_programme_week: { markdown: 'The bank has 3 open points.', requestId: 'week-52-page' },
   note_for_next_run: { changes: [{ part: 'decided', text: 'Adam, 12 December: the rounding is not a problem.' }, { note: 3, text: 'The export takes 4 s.' }, { note: 4 }], requestId: 'notes-of-run-7' },
+  read_run_page: { page: 'Returns and refunds', cursor: '50000' },
   note_only_on_paper: { promises: [{ says: 'A refund is paid within 30 days.', fileId: '0b9ad7f5-9d57-4d3f-8c38-0d6f4f4f2c11', section: 'Refunds', quote: 'We pay a refund within 30 days.' }], requestId: 'promises-of-area-7' },
   read_learning_places: { from: 26 },
   note_learning_patterns: { patterns: [{ saw: 'People asked to add what happens when a step fails.', skill: 'write-requirements', places: [1, 4, 9] }, { pattern: 1, places: [30] }], requestId: 'patterns-of-run-7' },
@@ -210,7 +214,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("a hundred and thirty-two tools (SOU-1's one, PGE-7's one, CWK-8's two, KNW-5's two, CNX-12's two, OLD-8's one, SHL-3's one, DFT-2's one, LNK-1's one, LRN-4's three, LRN-3's one, DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
+  test("a hundred and thirty-six tools (NXT-1's one, WIS-3's one, WHL-3's one, DPH-6's one, SOU-1's one, PGE-7's one, CWK-8's two, KNW-5's two, CNX-12's two, OLD-8's one, SHL-3's one, DFT-2's one, LNK-1's one, LRN-4's three, LRN-3's one, DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -272,7 +276,9 @@ describe('SPECS_MCP_TOOLS', () => {
       'get_document_changes',
       'list_backlinks',
       'get_connections',
+      'read_repository_wiki',
       'start_next_work_item',
+      'look_what_follows',
       'update_work_item_status',
       'link_pull_request',
       'add_comment',
@@ -297,6 +303,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'suggest_from_copy',
       'suggest_measured_targets',
       'record_topics',
+      'record_requirement_cases',
       'propose_demands',
       'propose_demand_links',
       'propose_parity',
@@ -338,6 +345,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'write_programme_week',
       'note_for_next_run',
       'note_only_on_paper',
+      'read_run_page',
       'read_learning_places',
       'note_learning_patterns',
       'propose_improvement',
@@ -345,7 +353,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(132)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(136)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -529,7 +537,7 @@ describe('SPECS_MCP_TOOLS', () => {
       expect(commentPlaceOf(other)).toEqual({ type, ...other } as never)
     }
     const problems = (other: Record<string, unknown>) => c.safeParse({ ...base, other }).error?.issues.map((i) => [i.path.join('.'), i.message]) ?? []
-    for (const other of [{}, { quote: 'the old text' }, { documentId: DOC, fileId: DOC }, { documentId: DOC, path: 'a.ts', line: 1 }]) expect(problems(other)).toEqual([['other', 'must name one place: documentId, fileId or path']])
+    for (const other of [{}, { quote: 'the old text' }, { documentId: DOC, fileId: DOC }, { documentId: DOC, path: 'a.ts', line: 1 }]) expect(problems(other)).toEqual([['other', 'must name one place: documentId, fileId, ticket or path']])
     expect(problems({ documentId: DOC, offer })).toEqual([['other.quote', 'needs the words it changes']])
     expect(problems({ fileId: DOC })).toEqual([['other.quote', expect.any(String)]])
     expect(problems({ path: 'src/returns.ts' })).toEqual([['other.line', expect.any(String)]])
@@ -792,7 +800,7 @@ describe('SPECS_MCP_TOOLS', () => {
   })
 
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_connected_system', 'read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_difference', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'read_ready_connections', 'propose_systems', 'propose_package_change', 'write_programme_week', 'note_for_next_run', 'note_only_on_paper', 'read_learning_places', 'note_learning_patterns', 'propose_improvement', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_connected_system', 'read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_difference', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'read_ready_connections', 'propose_systems', 'propose_package_change', 'write_programme_week', 'note_for_next_run', 'note_only_on_paper', 'read_run_page', 'read_learning_places', 'note_learning_patterns', 'propose_improvement', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input
@@ -937,7 +945,7 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_structure', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'propose_test_links', 'propose_test_data', 'propose_drawing', 'propose_summary', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'propose_goal_links', 'propose_open_point', 'propose_terms', 'ask_questions', 'read_drawing', 'read_what_waits'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_structure', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'propose_test_links', 'propose_test_data', 'propose_drawing', 'propose_summary', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets', 'record_topics', 'record_requirement_cases', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'propose_goal_links', 'propose_open_point', 'propose_terms', 'ask_questions', 'read_drawing', 'read_what_waits'])
     for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'read_drawing', 'read_what_waits', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'list_topics', 'read_parity_folder'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)
@@ -1113,6 +1121,17 @@ describe('SPECS_MCP_TOOLS', () => {
     for (const systems of [[], ['spaceship']]) expect(takes([{ topic: 'undo', state: 'missing' }], systems)).toBe(false)
   })
 
+  test('DPH-6: record_requirement_cases takes a case of a requirement with what answers it, and nothing of its own making', () => {
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toContain('record_requirement_cases')
+    const one = { requirement: 'REQ-PAY-003', case: 'taken_back', state: 'answered', criteria: ['003.2'] }
+    const takes = (cases: unknown) => SPECS_MCP_TOOLS.record_requirement_cases.input.safeParse({ document: DOC, cases }).success
+    expect(takes([one])).toBe(true)
+    expect(takes([{ requirement: 'Pay again', case: DOC, state: 'question', reason: 'Who is told? 🧾' }, { requirement: 'Pay again', case: 'limits', state: 'missing' }])).toBe(true)
+    expect(takes(Array.from({ length: SPECS_MCP_LIMITS.recordedCases }, () => one))).toBe(true)
+    for (const cases of [[], Array.from({ length: SPECS_MCP_LIMITS.recordedCases + 1 }, () => one), [{ ...one, state: 'unchecked' }], [{ ...one, state: 'open' }], [{ ...one, criteria: [] }], [{ ...one, criteria: ['  '] }], [{ ...one, case: '' }], [{ ...one, requirement: ' ' }], [{ ...one, reason: 'two\nlines' }], [{ ...one, reason: 'x'.repeat(501) }], [{ ...one, by: 'person' }]])
+      expect(takes(cases)).toBe(false)
+  })
+
   test('SCP-5: suggest_quality_targets takes answers or reasons, each for a question; list_quality_questions reads for every client', () => {
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).toContain('suggest_quality_targets')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('list_quality_questions')
@@ -1262,7 +1281,18 @@ describe('SPECS_MCP_TOOLS', () => {
     // a name that does not fit is answered with why, not refused
     expect(takes({ name: 'Shop API' })).toBe(true)
     for (const over of [{ template: 'service-template' }, { template: '../x' }, { name: '' }, { name: 'a\nb' }, { name: 'x'.repeat(101) }]) expect({ over, takes: takes(over) }).toEqual({ over, takes: false })
-    expect(Object.keys(SPECS_MCP_TOOLS).filter((name) => /repositor/.test(name))).toEqual(['list_repository_templates', 'open_repository'])
+    expect(Object.keys(SPECS_MCP_TOOLS).filter((name) => /repositor/.test(name))).toEqual(['list_repository_templates', 'open_repository', 'read_repository_wiki'])
+  })
+
+  test('WIS-3: read_repository_wiki reads for every client, takes a repository by id or path, and no tool changes a wiki', () => {
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_repository_wiki')
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).not.toContain('read_repository_wiki')
+    const def = SPECS_MCP_TOOLS.read_repository_wiki
+    expect(def.access).toBe('read')
+    const takes = (input: Record<string, unknown>) => def.input.safeParse(input).success
+    for (const ok of [{}, { repository: DOC }, { repository: 'group/sub/shop' }, { page: 'zahlung-für-händler' }, { query: '返金' }, { repository: 'acme/shop', page: 'data' }]) expect({ ok, takes: takes(ok) }).toEqual({ ok, takes: true })
+    for (const bad of [{ repository: 'shop' }, { repository: '../../x' }, { page: '' }, { page: 'x'.repeat(121) }, { query: ' ' }, { query: 'x'.repeat(201) }, { text: 'new' }]) expect({ bad, takes: takes(bad) }).toEqual({ bad, takes: false })
+    expect(Object.keys(SPECS_MCP_TOOLS).filter((name) => /wiki/.test(name))).toEqual(['read_repository_wiki'])
   })
 
   test('RPL-1: list_parity reads for every client, takes a plan by id or name, and no tool decides', () => {
@@ -1307,6 +1337,51 @@ describe('SPECS_MCP_TOOLS', () => {
     const side = (over: Record<string, unknown>) => SPECS_MCP_TOOLS.propose_open_point.input.safeParse({ ...VALID.propose_open_point, sides: [{ ticket: 'SHOP-14', quote: 'Refunds over €50 need an approval.' }, { quote: 'Refunds over €100 need an approval.', ...over }] }).success
     for (const ok of [{ ticket: 'SHOP-14', comment: 14 }, { fileId: DOC }]) expect({ ok, takes: side(ok) }).toEqual({ ok, takes: true })
     for (const bad of [{ comment: 14 }, { fileId: DOC, ticket: 'SHOP-14' }, { documentId: DOC, comment: 2 }]) expect({ bad, takes: side(bad) }).toEqual({ bad, takes: false })
+  })
+
+  test('DPH-4: the other place of a flag of a new page may name the heading above its words, as a source does; nothing else is taken', () => {
+    const flag = { at: 'Rules', kind: 'contradicts', says: 'The email says 14 days.', question: 'How long is it?', quote: 'for 7 days', answers: [{ title: '7 days', change: 'keep' }, { title: '14 days', change: 'replace', text: 'for 14 days' }] }
+    const read = (other: Record<string, unknown>) => SPECS_MCP_TOOLS.propose_document.input.safeParse({ ...VALID.propose_document, flags: [{ ...flag, other }] })
+    const words = { fileId: DOC, quote: 'It is lent for 14 days.' }
+    expect(read({ ...words, section: 'Lending' }).data).toEqual(read(words).data!)
+    expect(read(words).data!.flags![0]!.other).toEqual(words)
+    for (const bad of [{ ...words, heading: 'Lending' }, { section: 'Lending' }, { ...words, documentId: DOC, section: 'Lending' }]) expect({ bad, taken: read(bad).success }).toEqual({ bad, taken: false })
+  })
+
+  test('DPH-4: an answer that adds words needs no words to follow; one that changes some still does', () => {
+    const flag = { at: 'AC-LND-001.2', kind: 'missing', says: 'Nobody says it.', question: 'Who may lend it on?' }
+    const read = (answers: unknown[]) => SPECS_MCP_TOOLS.propose_document.input.safeParse({ ...VALID.propose_document, flags: [{ ...flag, answers }] })
+    const nobody = { title: 'Nobody', change: 'keep' }
+    const adds = { title: 'Its neighbours', change: 'insert', text: 'WHEN a neighbour asks THEN THE product SHALL lend it on.' }
+    expect(read([nobody, adds]).data!.flags![0]!.answers).toEqual([nobody, adds] as never)
+    for (const bad of [{ ...adds, change: 'replace' }, { title: 'Nobody', change: 'delete' }]) expect(JSON.stringify(read([nobody, bad]).error?.issues)).toContain('changes words: name them in quote')
+    // a comment on a page that exists quotes its words, whatever its answers do
+    const comment = SPECS_MCP_TOOLS.comment_on_document.input.safeParse({ ...VALID.comment_on_document, quote: undefined, kind: 'missing', question: flag.question, answers: [nobody, adds] })
+    expect(JSON.stringify(comment.error?.issues)).toContain('changes words: name them in quote')
+  })
+
+  test('DPH-4: answers that only say what is decided stand as words in the flag, and the page is taken', () => {
+    const flag = { at: 'AC-LND-001.2', kind: 'missing', says: 'Nobody says when', question: 'When is it told?', recommended: 1 }
+    const read = (over: Record<string, unknown>) => SPECS_MCP_TOOLS.propose_document.input.safeParse({ ...VALID.propose_document, flags: [{ ...flag, ...over }] })
+    const [only] = read({ answers: [{ title: 'At once, by email.' }, { title: 'Decided later', con: 'It stays open' }] }).data!.flags!
+    expect(only).toEqual({ at: flag.at, kind: 'missing', says: 'Nobody says when. Possible answers: At once, by email; Decided later.', question: flag.question } as never)
+    // one that a button can do beside one that it cannot: a choice of one is none
+    const [mixed] = read({ says: 'Nobody says when.', answers: [{ title: 'Never', change: 'keep' }, { title: 'At once' }] }).data!.flags!
+    expect(mixed).toMatchObject({ says: 'Nobody says when. Possible answers: Never; At once.' })
+    expect(mixed).not.toHaveProperty('answers')
+    // what the flag says has an end
+    const [long] = read({ says: 'x'.repeat(490), answers: [{ title: 'At once' }, { title: 'Later' }] }).data!.flags!
+    expect([long!.says.length, long!.says.endsWith('\u2026')]).toEqual([500, true])
+    // a new text without a word on what becomes of it, and an answer for the other page, are not understood
+    for (const bad of [{ title: 'At once', text: 'at once' }, { title: 'At once', side: 'there' }]) expect(JSON.stringify(read({ answers: [{ title: 'Never', change: 'keep' }, bad] }).error?.issues)).toContain('expected one of')
+    // a contradiction is one that a person decides with a press
+    expect(read({ kind: 'unclear', answers: [{ title: 'At once' }] }).success).toBe(false)
+  })
+
+  test('DPH-4: a rule that is called read may have its words in sources; one that nothing says is still refused', () => {
+    const read = (states: unknown[], sources: unknown[] = [{ anchor: 'AC-LND-001.2', fileId: DOC, quote: 'Fourteen days.' }]) => SPECS_MCP_TOOLS.propose_document.input.safeParse({ ...VALID.propose_document, type: 'feature', sources, states })
+    for (const rule of ['AC-LND-001.2', 'ac-lnd-001.2', 'REQ-LND-001']) expect({ rule, taken: read([{ rule, state: 'read' }]).success }).toEqual({ rule, taken: true })
+    for (const rule of ['AC-LND-001.1', 'AC-LND-001.20', 'REQ-LND-0010', 'REQ-LND-002']) expect({ rule, said: JSON.stringify(read([{ rule, state: 'read' }]).error?.issues) }).toEqual({ rule, said: expect.stringContaining(`no evidence in this call is for ${rule}`) })
   })
 
   test('JSY-1.2: a proposed work item may say the status it starts in, but none that ends it', () => {

@@ -1,7 +1,7 @@
 /** Every event has its sentence in every language, and the sentence never holds a value of the case. */
 import { describe, expect, test } from 'bun:test'
 import { howToAnswer } from '@nexgile/agent-spec/a2a'
-import type { Actor, BoxLimit, CodeRefusal, ComputerDoes, ComputerEnd, ContentGapKind, ContentHarm, ContentKind, ContentMarkKind, ContentPlace, HarmLevel, LeftOut, NotAsked, PassedOver, PassedOverReason, Refusal, RunEvent, RunEventType, WorkbenchDoes, WorkbenchEnd } from '@nexgile/agent-runtime/contracts'
+import type { Actor, BoxLimit, JsonObject, CodeRefusal, ComputerDoes, ComputerEnd, ContentGapKind, ContentHarm, ContentKind, ContentMarkKind, ContentPlace, HarmLevel, LeftOut, NotAsked, PassedOver, PassedOverReason, Refusal, RunEvent, RunEventType, WorkbenchDoes, WorkbenchEnd } from '@nexgile/agent-runtime/contracts'
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
 import { indexRun } from '../run-index.ts'
 import { sentenceOf } from '../sentence.ts'
@@ -14,21 +14,21 @@ import { begin, end, NAMES, views, wordsFor } from './made-up.ts'
 type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
-  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.came v1': true, 'file.sent v1': true, 'file.fetched v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.deleted v1': true, 'results.left v1': true, 'file.made v1': true, 'file.written v1': true, 'file.written v2': true, 'sheet.made v1': true, 'code.kept v1': true, 'knowledge.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'plan.made v1': true, 'computer.opened v1': true, 'computer.acted v1': true, 'computer.taken v1': true, 'computer.given_back v1': true, 'computer.ended v1': true, 'job.asked v1': true, 'job.stopped v1': true, 'plan.told v1': true, 'plan.ended v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'run.tried_again v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'rule.decided v2': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'fit.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.called v4': true, 'model.called v5': true, 'model.thought v1': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.done v6': true, 'action.refused v1': true, 'action.refused v2': true,
+  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.came v1': true, 'file.sent v1': true, 'file.not_written v1': true, 'file.fetched v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.deleted v1': true, 'results.left v1': true, 'file.made v1': true, 'file.written v1': true, 'file.written v2': true, 'sheet.made v1': true, 'code.kept v1': true, 'knowledge.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'plan.made v1': true, 'computer.opened v1': true, 'computer.acted v1': true, 'computer.taken v1': true, 'computer.given_back v1': true, 'computer.ended v1': true, 'job.asked v1': true, 'job.stopped v1': true, 'plan.told v1': true, 'plan.ended v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.page_read v1': true, 'file.piece_corrected v1': true, 'file.reading_asked v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'run.tried_again v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'rule.decided v2': true, 'rule.decided v3': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'fit.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.called v4': true, 'model.called v5': true, 'model.thought v1': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.done v6': true, 'action.refused v1': true, 'action.refused v2': true,
   'workbench.opened v1': true, 'workbench.did v1': true, 'workbench.loaded v1': true, 'workbench.taken v1': true, 'workbench.given_back v1': true, 'workbench.ended v1': true, 'workbench.folder_deleted v1': true,
-  'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.said v1': true, 'approval.said v2': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'question.answered v2': true, 'outside.asked v1': true, 'outside.sent v1': true, 'outside.opened v1': true, 'outside.answered v1': true, 'outside.ended v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
+  'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.asked v4': true, 'approval.said v1': true, 'approval.said v2': true, 'approval.said v3': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'question.answered v2': true, 'outside.asked v1': true, 'outside.asked v2': true, 'outside.sent v1': true, 'outside.sent v2': true, 'outside.opened v1': true, 'outside.answered v1': true, 'outside.answered v2': true, 'outside.ended v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
 const PASSED_OVER = all<PassedOverReason>({ away: true, slow: true, limit: true, stopped: true, not_allowed: true, not_set_up: true, model_gone: true, bad_request: true, too_long: true, not_tested: true, not_for_agent: true, price_unknown: true })
 const REFUSALS = all<Refusal>({ stopped: true, cannot_undo: true, not_valid: true, no_person: true, person_unknown: true, not_named: true, no_access: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, not_the_writer: true, key_reused: true, approval_refused: true, not_answered: true, data_changed: true, over_limit: true, unavailable: true })
 const LEFT_OUT = all<LeftOut>({ not_approved: true, other_version: true, other_case: true, not_now: true, draft: true, not_read: true, no_room: true })
 const CONTENT_KINDS = all<ContentKind>({
   card: true, iban: true, us_ssn: true, email: true, phone: true, secret: true, name: true, address: true, birth_date: true, user_name: true, tax_id: true, national_id: true, health_id: true, passport: true,
-  driving_licence: true, number_plate: true, bank_code: true, ip_address: true, mac_address: true, location: true, own: true,
+  driving_licence: true, number_plate: true, bank_code: true, ip_address: true, mac_address: true, location: true, own: true, link: true, date: true, time: true, age: true, device_number: true,
 })
 const CONTENT_MARKS = all<ContentMarkKind>({ speaks_to_model: true, invisible_characters: true, unseen_text: true, coded_part: true, foreign_sign: true, topic: true })
 const CONTENT_GAPS = all<ContentGapKind>({ picture: true, file: true, outside_check_failed: true, own_check_failed: true, too_deep: true, harm_not_checked: true })
 const NOT_ASKED = all<NotAsked>({ address: true, twice: true, domain: true, account: true, no_mail: true, content: true })
-const OUTSIDE_MAILS = all<Extract<RunEvent, { type: 'outside.sent' }>['kind']>({ asked: true, remind: true, again: true, taken_back: true })
+const OUTSIDE_MAILS = all<Extract<RunEvent, { type: 'outside.sent' }>['kind']>({ asked: true, remind: true, again: true, taken_back: true, settled: true })
 const OUTSIDE_ENDS = all<Extract<RunEvent, { type: 'outside.ended' }>['result']>({ not_needed: true, taken_back: true, over: true, closed: true, not_delivered: true, not_allowed: true })
 const HARMS = all<ContentHarm>({ hate: true, threats: true, sexual: true, self_harm: true })
 const LEVELS = all<HarmLevel>({ low: true, medium: true, high: true })
@@ -55,6 +55,8 @@ const found = (rule: string, kinds: readonly string[] = CONTENT_KINDS) => kinds.
 const rule = (more: object): RunEvent => ({ type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { customer: 'Ada Example', amount: '300.00' }, output: { allowed: true }, ...more }) as RunEvent
 /** Of a table in which several rows fit. */
 const together = (more: object): RunEvent => rule({ v: 2, rule: 'delay-points', row: null, rows: ['late', 'very-late'], gives: [{ points: 10 }, { points: 30 }], output: { points: 40 }, ...more })
+/** Of a table with variants. */
+const byVariant = (more: object): RunEvent => rule({ v: 3, rule: 'refund-by-country', variant: 'austria', row: 'medium', rows: null, gives: null, input: { amount: '450.00', customer: { region: 'AT' } }, output: { decision: 'ask' }, ...more })
 const repeated = (more: object): RunEvent => ({ type: 'run.repeated', v: 1, run: 'run-1', as: 'run-2', from: ['read-letter'], person: 'person-2', reason: 'Ada Example has called.', changed: [], input: null, ...more })
 /** The first event of the run that repeats the other one. */
 const REPEATS = repeated({})
@@ -96,7 +98,7 @@ const acted = (more: object): RunEvent => ({
   type: 'computer.acted', v: 1, step: 'read-letter', number: 1, act: 'press', on: 'Order for Ada Example', with: null, why: 'Ada Example wants it.', end: 'done', says: null, asks: null, approvalId: null,
   page: { address: 'https://portal.example.test/ada', title: 'Ada Example', text: 'Ada Example' }, before: null, picture: shot, refused: [], file: null, ms: 800, ...more,
 }) as RunEvent
-const BENCH_DOES = all<WorkbenchDoes>({ run: true, start: true, look_at: true, stop: true, read: true, write: true, change: true, list: true, find: true, bring_in: true, hand_out: true, ask_for_package: true })
+const BENCH_DOES = all<WorkbenchDoes>({ run: true, start: true, look_at: true, stop: true, read: true, write: true, change: true, list: true, find: true, bring_in: true, hand_out: true, fetch_repository: true, prepare_push: true, read_checks: true, ask_for_package: true })
 const BENCH_ENDS = all<WorkbenchEnd>({ done: true, failed: true, runs: true, stopped: true, refused: true, gone: true, asks: true })
 const worked = (more: object): RunEvent => ({
   type: 'workbench.did', v: 1, step: 'read-letter', number: 1, act: 'run', on: 'grep "Ada Example" letters.csv', with: null, folder: '/work/letters', end: 'done', code: 0, says: null, output: 'Ada Example;Exampletown', outputBytes: 23,
@@ -135,6 +137,7 @@ const around = (view: RunEventView) => ({ ...other, repeats: isFirst(view) ? (vi
 /** Each way in which each event can come. */
 const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   ...(['person', 'api', 'schedule', 'event', 'workflow'] as const).map((kind): RunEvent => ({ type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind, id: kind === 'person' ? 'person-1' : kind === 'api' ? 'key-1' : `${kind}-1` }, input: { customer: 'Ada Example' } })),
+  { type: 'run.started', v: 1, workflow: 'call:address', startedBy: { kind: 'schedule', id: 'call._k3f9a2xy' }, input: null },
   ...['ClamAV', null].map((lookedBy): RunEvent => ({ type: 'file.came', v: 1, requestKey: 'ask-freight', connection: 'freight', file: 'file-2', field: 'ask-freight.files.1', name: 'Papers of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-2', lookedBy })),
   { type: 'file.sent', v: 1, requestKey: 'send-freight', connection: 'contracts', file: 'file-2', name: 'Papers of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'd', until: '2027-01-15T09:15:00.000Z' },
   { type: 'file.fetched', v: 1, requestKey: 'send-freight', connection: 'contracts', file: 'file-2' },
@@ -169,6 +172,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
     type: 'file.written', v: 2, step: 'read-letter', file: 'file-4', name: 'Way of Ada Example.png', mediaType: 'image/png', size: 80_000, digest: 'd'.repeat(64), lookedBy, version, isNew, template: null, madeFrom: null,
     drawn: { connection: 'atelier', model: 'atelier-1', width: 1536, height: 1024, words: 'The way of the parcel of Ada Example' },
   }]),
+  ...[1, 3].map((misfits): RunEvent => ({ type: 'file.not_written', v: 1, step: 'read-letter', file: 'file-6', name: 'Turnover of Ada Example.json', misfits })),
   { type: 'sheet.made', v: 1, step: 'read-letter', sheet: 1, version: 1, kind: 'chart', basedOn: null, size: 2048, digest: 'd'.repeat(64) },
   { type: 'sheet.made', v: 1, step: 'read-letter', sheet: 1, version: 3, kind: 'document', basedOn: 2, size: 90, digest: 'd'.repeat(64) },
   { type: 'file.written', v: 2, step: 'read-letter', file: 'file-5', name: 'Letter to Ada Example.txt', mediaType: 'text/plain', size: 900, digest: 'd'.repeat(64), lookedBy: null, version: 1, isNew: true, template: null, madeFrom: null, drawn: null },
@@ -215,6 +219,12 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'file.read', v: 2, file: 'file-1', why: 'password', holds: [], noticed: [], recognised: null },
   ...([[212, 'Order'], [1, null], [0, '2']] as const).map(([rows, sheet]): RunEvent => ({ type: 'file.rows', v: 1, step: 'read-letter', file: 'file-1', result: 'ordered', sheet, rows })),
   ...[['l2', '12'], ['l2', 'l2'], ['~', ''], ['', '12']].map(([was, now]): [Actor, RunEvent] => [{ kind: 'person', id: 'person-1' }, { type: 'file.corrected', v: 1, file: 'file-1', page: 2, word: 7, was: was!, now: now! }]),
+  ...([[null, 7, 1, null, '0'], [null, 1, 0, null, '0'], [null, 0, 0, 'too_much', '0'], ['eu-model sees-2', 3, 0, null, '0.004'], ['eu-model sees-2', 1, 0, null, '0.004'], ['eu-model sees-2', 0, 0, 'away', '0.03'], ['eu-model sees-2', 0, 0, 'other_reason', '0']] as const).map(([model, pieces, unsure, why, costUsd]): RunEvent => ({ type: 'file.page_read', v: 1, file: 'file-1', page: 2, reader: model === null ? 'here' : 'main', model, pieces, unsure, why, costUsd })),
+  ...([
+    [{ kind: 'handwriting', text: '2 pieces nissing' }, { kind: 'handwriting', text: '2 pieces missing' }], [{ kind: 'stamp', text: 'PAID', day: null }, null], [{ kind: 'signature', isThere: true }, { kind: 'signature', isThere: false }],
+    [{ kind: 'tick', isOn: true, text: 'Checked' }, { kind: 'tick', isOn: false, text: 'Checked' }], [{ kind: 'chart', chart: { form: 'bars', title: '', series: [''], scale: 'axis', rows: [{ name: 'May', values: [40] }] } }, { kind: 'chart', chart: { form: 'bars', title: '', series: [''], scale: 'axis', rows: [{ name: 'May', values: [42] }] } }],
+  ] as const).map(([was, now]): [Actor, RunEvent] => [{ kind: 'person', id: 'person-1' }, { type: 'file.piece_corrected', v: 1, file: 'file-1', page: 2, piece: 3, kind: was.kind, was: was as unknown as JsonObject, now: now as unknown as JsonObject | null }]),
+  ...([['everything', null, 12], ['itself', null, 1], ['text', null, 0], ['other_level', null, 2], [null, 7, 1]] as const).map(([level, page, pages]): [Actor, RunEvent] => [{ kind: 'person', id: 'person-1' }, { type: 'file.reading_asked', v: 1, file: 'file-1', level, page, pages }]),
   ...[[[1], [], 0], [[1, 2, 5], [2], 3]].map(([pages, unread, covered]): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, { type: 'file.shown', v: 1, step: 'read-letter', file: 'file-1', pages: pages as number[], unread: unread as number[], covered: covered as number }]),
   { type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'api', id: 'key-1' }, input: { customer: 'Ada Example' }, headers: { 'x-acme-tenant': 'Ada Example' } },
   ...[{}, { agent: 'writer' }].map((asked): RunEvent => ({ type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'workflow', id: 'offer', package: 'new-offer', ...asked }, input: { customer: 'Ada Example' }, headers: {}, uses: [{ package: 'gone', range: '^1.0', problem: 'none' }] })),
@@ -229,6 +239,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'step.retried', v: 1, step: 'read-letter', person: 'person-2', reason: 'Ada Example has called.' },
   rule({}), rule({ row: 'small' }), rule({ row: 'otherwise' }), rule({ by: 'expressions', row: null }), rule({ by: 'person', row: null, person: 'person-3' }),
   ...[[], ['late'], ['late', 'very-late'], Array.from({ length: 12 }, (_, at) => `row-${at + 1}`)].map((rows) => together({ rows, gives: rows.map(() => ({ points: 10 })) })), together({ row: 'late' }), together({ gives: null }),
+  byVariant({}), byVariant({ variant: null }), byVariant({ row: 'otherwise' }), byVariant({ row: null, rows: ['small', 'medium'], gives: [{ points: 10 }, { points: 30 }] }), byVariant({ row: null, rows: [] }), byVariant({ variant: 'nobody-knows' }),
   ...[[], ['3.1'], ['3.1', '4.2']].map((entries): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory({ does: 'recall', memory: entries.length > 0 ? 'memory-1' : null, entries, input: { words: 'letters' }, output: { texts: entries.map((entry) => `Ada Example ${entry}`) } })]),
   ...[undefined, 'no_model', 'not_ready', 'away', 'late', 'kept', 'no_vector', 'only_codes', 'service_away'].map((why): [Actor, RunEvent] => [
     { kind: 'agent', id: 'letter-reader' }, memory({ does: 'recall', entries: ['3.1', '4.2'], found: { words: 1, meaning: why ? 0 : 1, both: 0 }, ...(why && { only_words: why }), model: 'here:embedding:1', input: { words: 'letters' }, output: { texts: ['Ada Example', 'Ada Example'] } }),
@@ -242,7 +253,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
     {}, { summary: { number: 2, digest: 'a'.repeat(64), upTo: 4, isCorrected: true, isNew: false } }, { summary: { number: null, digest: null, upTo: 4, isCorrected: false, isNew: true } }, { summary: null, leftOut: { from: 1, to: 4 } },
     { summary: null, leftOut: { from: 1, to: 4 }, noSummary: 'unavailable' }, { leftOut: { from: 3, to: 4 }, noSummary: 'answer_invalid' },
   ].map((more): [Actor, RunEvent] => [{ kind: 'agent', id: 'refunds' }, heard(more)]),
-  ...[{}, { refused: 'known' }, ...(['not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person'] as const).map((refused) => ({ refused, memory: null, entries: [] })), { refused: 'changed' }].map((more): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory(more)]),
+  ...[{}, { refused: 'known' }, ...(['not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person', 'objected'] as const).map((refused) => ({ refused, memory: null, entries: [] })), { refused: 'changed' }].map((more): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory(more)]),
   ...[[], ...['own', 'id', 'date', 'by_hand'].map((kind) => [{ kind, count: 1 }]), [...CONTENT_KINDS, 'id', 'date', 'by_hand'].map((kind, index) => ({ kind, count: index + 1 }))].map((replaced): [Actor, RunEvent] => [
     person, { type: 'case.given_out', v: 1, test: 'test-1', askedBy: 'person-1', agreedBy: 'person-2', replaced, digest: 'a'.repeat(64), file: 'title: Ada Example has asked twice' },
   ]),
@@ -257,6 +268,8 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   sentenced({ claims: 0, held: 0, percent: 100, became: 'enough' }), sentenced({ without: 'unavailable' }),
   compared('decided'), compared('decided', 'person-3'), compared('conflict'), compared('not_known'), compared('not_compared'),
   called({}), called({ failure: 'rate_limited', costUsd: null }), called({ model: null, failure: 'no_model' }),
+  // broken off with its run: no mistake of the model, whichever was asked before it
+  called({ v: 5, measured, failure: 'canceled' }), called({ v: 3, level: 'easy', normalUsd: null, failure: 'canceled' }), passedOver([{ connection: 'models', model: 'model-b', reason: 'away', since: null }], { failure: 'canceled' }),
   ...(['easy', 'hard', 'decides'] as const).flatMap((one) => [called({ v: 3, level: one, normalUsd: '0.04' }), called({ v: 3, level: one, normalUsd: null, failure: 'server_error', costUsd: null })]),
   ...LEVEL_WHYS.flatMap((why) => [level({ why }), level({ why, level: 'easy' }), level({ why, level: 'hard' }), level({ why, by: 'moved', sure: null }), level({ why, by: 'rule', sure: null })]), level({ level: 'easy', by: 'again', why: 'shape', sure: null }), level({ why: 'a-newer-reason' }),
   called({ v: 4, measured }), called({ v: 4, measured, failure: 'rate_limited', costUsd: null }), called({ v: 4, measured, level: 'hard', normalUsd: null }),
@@ -314,7 +327,11 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'outside.asked', v: 1, outsideId: 'out-1', about: 'question', askedId: 'question-1', address: 'jonas@weber.test', name: 'Jonas Weber', language: 'de', until: '2026-12-06T09:00:00.000Z', link: 1, by: null, refused: null },
   { type: 'outside.asked', v: 1, outsideId: 'out-1', about: 'question', askedId: 'question-1', address: 'jonas@weber.test', name: 'Jonas Weber', language: 'de', until: '2026-12-06T09:00:00.000Z', link: 2, by: 'person-3', refused: null },
   ...NOT_ASKED.map((refused): RunEvent => ({ type: 'outside.asked', v: 1, outsideId: 'out-2', about: 'approval', askedId: 'approval-1', address: '', name: null, language: 'en', until: '2026-12-06T09:00:00.000Z', link: 1, by: null, refused })),
-  ...OUTSIDE_MAILS.map((kind): RunEvent => ({ type: 'outside.sent', v: 1, outsideId: 'out-1', kind, link: 1, address: 'jonas@weber.test', subject: 'Our offer 4711', text: 'Dear Jonas Weber' })),
+  ...OUTSIDE_MAILS.map((kind): RunEvent => ({ type: 'outside.sent', v: 2, outsideId: 'out-1', kind, link: 1, address: 'jonas@weber.test', subject: 'Our offer 4711', text: 'Dear Jonas Weber', design: null })),
+  { type: 'outside.asked', v: 2, outsideId: 'out-3', about: 'question', askedId: 'question-1', address: 'eva@weber.test', name: 'Eva Weber', language: 'de', until: '2026-12-06T09:00:00.000Z', link: 1, by: 'person-3', refused: null, group: 'Quality', insteadOf: 'out-1' },
+  { type: 'outside.answered', v: 2, outsideId: 'out-3', address: 'eva@weber.test', openedAt: '2026-12-04T09:31:00.000Z', saw: 'Is our offer right for you?', about: 'question', askedId: 'question-1', said: 'yes', answer: { fits: 'yes' }, reason: null },
+  { type: 'outside.answered', v: 2, outsideId: 'out-3', address: 'eva@weber.test', openedAt: '2026-12-04T09:31:00.000Z', saw: 'Is our offer right for you?', about: 'question', askedId: 'question-1', said: 'no', answer: null, reason: 'We do not sell it any more.' },
+  { type: 'approval.asked', v: 4, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR', digest: 'c'.repeat(64), role: 'finance-lead', deadline: '2026-12-06T09:00:00.000Z', askedBy: 'over-250', peopleNeeded: 1, outsideNeeded: 3 },
   { type: 'outside.sent', v: 1, outsideId: 'out-1', kind: 'asked', link: 1, address: 'jonas@weber.test', subject: 'Our offer 4711', text: 'Dear Jonas Weber', unsure: true },
   { type: 'outside.opened', v: 1, outsideId: 'out-1', codeSentAt: '2026-12-04T09:30:00.000Z' },
   { type: 'outside.answered', v: 1, outsideId: 'out-1', address: 'jonas@weber.test', openedAt: '2026-12-04T09:31:00.000Z', saw: 'Is our offer right for you?' },
@@ -337,6 +354,18 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   checked({ place: 'input', verdict: 'ask', harms: [...harms('ask').slice(3), ...harms('note', 'low').slice(0, 1)] }),
   checked({ place: 'to_system', verdict: 'refuse', found: found('hide', ['card']), harms: [...harms('refuse').slice(1, 3), ...harms('ask', 'medium').slice(3)] }),
   checked({ gaps: CONTENT_GAPS.map((kind) => ({ kind, count: 1, paths: ['/a'] })) }),
+  // a model has judged the text by the rules in words: a ready one, and one of the area
+  ...(['note', 'warn', 'ask', 'refuse'] as const).map((says) => checked({
+    place: 'input', verdict: says === 'ask' || says === 'refuse' ? says : 'pass', judging: { asked: 3, calls: 1, costUsd: '0.0011', tookMs: 1100, without: null },
+    checks: [{ check: 'Promises a return', says, reason: 'It promises a gain.', judged: { question: 'promises-return', rule: 'Nobody promises a return.', sets: ['finance'], severity: 'high', path: '', sentence: 'You will double your money.', words: 'double your money' } }],
+  })),
+  checked({
+    place: 'to_system', verdict: 'refuse', judging: { asked: 1, calls: 0, costUsd: '0', tookMs: 0, without: null },
+    checks: [{ check: 'Discounts, large ones', says: 'refuse', reason: null, judged: { question: null, rule: 'No discount over 20 percent.', sets: [], severity: 'critical', path: '/text', sentence: 'I give you 40 percent.', words: null } }, { check: 'Export control', says: 'ask', reason: '101 pieces' }],
+  }),
+  checked({ place: 'input', judging: { asked: 1, calls: 1, costUsd: '0.0002', tookMs: 700, without: null } }),
+  checked({ judging: { asked: 20, calls: 2, costUsd: '0.0042', tookMs: 2400, without: 'too_long' } }),
+  checked({ found: found('note', ['iban']).map((one) => ({ ...one, severity: 'high' as const, follows: 'warn' as const })) }),
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'pause', person: 'person-2', reason: 'Ada Example has called.' },
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'end', person: 'person-2', reason: 'Ada Example has called.' },
   { type: 'run.continued', v: 1, stopId: 'stop-1', person: 'person-2', reason: 'Ada Example has called.' },
@@ -352,6 +381,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'content', message: 'The input holds something that must not leave.', details: { found: [{ kind: 'iban', count: 2 }], by: null }, by: 'gateway' }, allowedBy: [] },
   { type: 'action.failed', v: 2, requestKey: 'pay', attemptId: null, problem: { code: 'no_answer', message: 'Ada Example cannot be reached.', by: null }, saw: null, allowedBy: [] },
   { type: 'action.unknown', v: 2, requestKey: 'pay', attemptId: 'attempt-1', problem: { code: 'timeout', message: 'No answer for 60 seconds.', by: null }, allowedBy: [] },
+  { type: 'action.failed', v: 2, requestKey: 'read', attemptId: null, problem: { code: 'still_at_work', message: 'Run 7 of Ada Example is not over yet.', by: null }, saw: null, allowedBy: [] },
   { type: 'step.finished', v: 2, step: 'read-letter', result: 'failed', output: null, problem: { code: 'made_up', message: 'Ada Example asked twice.', by: null }, observationIds: [] },
   { type: 'run.finished', v: 2, result: 'failed', output: null, problem: { code: 'made_up', message: 'Ada Example asked twice.', by: null }, costUsd: '0.01' },
   { type: 'approval.asked', v: 2, approvalId: 'approval-1', requestKey: 'pay', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'role:finance-lead', deadline, askedBy: 'refund-allowed' },
@@ -361,6 +391,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { ...decided('given', ['person-2', 'person-3']), v: 2 } as RunEvent,
   // since people may answer in a chat program: where they did
   ...['slack', 'teams', 'another-one', null].map((channel) => ({ ...said('yes', 1, null), v: 2, channel }) as RunEvent),
+  ...[0, 1].map((moreNeeded) => ({ ...said('yes', moreNeeded, null), v: 3, channel: null, goesAt: '2026-12-08T08:00:00.000Z' }) as RunEvent), { ...said('yes', 0), v: 3, channel: 'slack', goesAt: null } as RunEvent,
   ...['teams', null].map((channel): RunEvent => ({ type: 'question.answered', v: 2, questionId: 'question-1', result: 'answered', answer: { address: 'Ada Example, 1 Example Street' }, person: 'person-3', channel })),
   // the run went back to read again: the action that found out, and one that is done for the second time
   { type: 'step.finished', v: 1, step: 'book', result: 'canceled', output: null, problem: { code: 'data_changed', message: 'This has changed since it was read: INV-1 status.', details: { readAgain: ['invoice'] } }, observationIds: [] },
@@ -429,7 +460,7 @@ describe('every event has a sentence in every language', () => {
     const ofSystems = [
       'answer_invalid', 'bad_answer', 'bad_connection', 'bad_operation', 'bad_secret', 'day_used_up', 'error_in_answer', 'expression',
       'items_failed', 'no_connection', 'no_secret', 'not_found', 'overdue', 'person_needed', 'read_only', 'redirected',
-      'right_missing', 'server_refused', 'sign_in_not_possible', 'site_not_allowed', 'too_large', 'value_not_allowed', 'version_changed',
+      'right_missing', 'server_refused', 'sign_in_not_possible', 'site_not_allowed', 'still_at_work', 'too_large', 'value_not_allowed', 'version_changed',
     ]
     // what a knowledge base says to a step that brings it a document
     const ofBases = ['bad_key', 'base_deleted', 'base_not_open', 'kept_of_a_person', 'not_in_time', 'not_its_document', 'person_not_allowed', 'refused_by_owner', 'stands_outside', 'taken_out', 'unreadable']
@@ -492,6 +523,9 @@ test('what is said about one file of thirty names it, for whoever may read the n
     { type: 'file.read', v: 2, file: 'file-1', why: 'password', holds: [{ what: 'files', count: 1 }], noticed: [], recognised: null },
     { type: 'file.rows', v: 1, step: 'read-letter', file: 'file-1', result: 'ordered', sheet: null, rows: 3 },
     { type: 'file.corrected', v: 1, file: 'file-1', page: 2, word: 7, was: 'l2', now: '12' },
+    { type: 'file.page_read', v: 1, file: 'file-1', page: 2, reader: 'here', model: null, pieces: 3, unsure: 0, why: null, costUsd: '0' },
+    { type: 'file.piece_corrected', v: 1, file: 'file-1', page: 2, piece: 1, kind: 'signature', was: { kind: 'signature', isThere: true }, now: null },
+    { type: 'file.reading_asked', v: 1, file: 'file-1', level: 'everything', page: null, pages: 3 },
     { type: 'file.shown', v: 1, step: 'read-letter', file: 'file-1', pages: [1], unread: [], covered: 0 },
   ]
   const told = (first: RunEvent, language: 'en' | 'de' = 'en') => {
@@ -532,6 +566,34 @@ test('a table in which several rows fit: which ones, what each gave, and which o
   expect(said(together({ rows: [], gives: [], output: { points: 0 } }))[0]).toBe('No row of the rule “delay-points” fitted.')
   expect(said(together({ row: 'very-late', rows: ['very-late', 'late'] }))).toEqual(['The rule “delay-points” decided by its row “very-late”.', ['Fitted too', '“late”']])
   expect(said(together({ rows: Array.from({ length: 12 }, (_, at) => `row-${at + 1}`), gives: null }))[0]).toBe('12 rows of the rule “delay-points” fitted: “row-1”, “row-2”, “row-3”, “row-4”, “row-5”, “row-6”, “row-7”, “row-8”, and 4 more.')
+})
+
+test('a table with variants: which one decided, by which value it was chosen, and what the package says about it and its row', () => {
+  const rules = {
+    'refund-by-country': {
+      title: 'Which refund needs a person?', notes: { medium: 'The head of finance looks at it.', large: 'More than one month of the budget.' },
+      variants: { by: { field: 'customer.region', title: 'Region' }, of: { austria: { title: 'Austria', note: 'A small team.', notes: { medium: 'Austria asks its own people.' } } } },
+    },
+  }
+  const said = (more: object, { language = 'en', values }: { language?: 'en' | 'de'; values?: 'hidden' } = {}) => {
+    const [view] = views([byVariant(more)])
+    // without the right to the values of the case, they are not in the event
+    const shown = values ? { ...view!, values, event: { ...view!.event, input: {}, output: {} } as unknown as RunEvent } : view!
+    const { text, facts } = sentenceOf(shown, other, wordsFor(language, [view!], { ...NAMES, rules }))
+    return [text, ...facts.flatMap(({ label, values: all }) => (/Variant/i.test(label) ? [`${label}: ${all.map(({ name, value }) => (name === '' ? value : `${name} ${value}`)).join()}`] : []))]
+  }
+  expect(said({})).toEqual(['The rule “Which refund needs a person?”, in its variant “Austria”, decided by its row “medium”: Austria asks its own people.', 'The variant was chosen by: Region AT', 'About this variant: A small team.'])
+  expect(said({}, { language: 'de' })).toEqual(['Die Regel „Which refund needs a person?“, in ihrer Variante „Austria“, hat mit ihrer Zeile „medium“ entschieden: Austria asks its own people.', 'Die Variante wurde gewählt nach: Region AT', 'Über diese Variante: A small team.'])
+  // a row that the variant leaves as it is has the note of the basis
+  expect(said({ row: 'large' })[0]).toBe('The rule “Which refund needs a person?”, in its variant “Austria”, decided by its row “large”: More than one month of the budget.')
+  expect(said({ variant: null, input: { amount: '450.00', customer: { region: 'US' } } })).toEqual(['The rule “Which refund needs a person?”, in its basis, decided by its row “medium”: The head of finance looks at it.', 'The variant was chosen by: Region US'])
+  expect(said({ variant: null, input: { amount: '450.00' } })).toEqual(['The rule “Which refund needs a person?”, in its basis, decided by its row “medium”: The head of finance looks at it.'])
+  expect(said({ row: 'otherwise' })[0]).toBe('No row of the rule “Which refund needs a person?”, in its variant “Austria”, fitted, so what it says for all other cases holds.')
+  expect(said({ row: null, rows: ['small', 'medium'] })[0]).toBe('2 rows of the rule “Which refund needs a person?”, in its variant “Austria”, fitted: “small” and “medium”.')
+  // the value of the case stands only where the person may read it, and the variant is no such value
+  expect(said({}, { values: 'hidden' })).toEqual(['The rule “Which refund needs a person?”, in its variant “Austria”, decided by its row “medium”: Austria asks its own people.', 'About this variant: A small team.'])
+  // a variant that the package has no more, and one that is called like a part of the language
+  expect(said({ variant: 'constructor' })[0]).toStartWith('The rule “Which refund needs a person?”, in its variant “constructor”, decided')
 })
 
 test('names that nobody knows are said by their ids, and an id cannot be a part of the language', () => {

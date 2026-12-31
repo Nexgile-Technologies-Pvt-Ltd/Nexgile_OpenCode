@@ -11,7 +11,7 @@ import type { Held } from '../../http-services/pages/use-edit.tsx'
 import { wordsOfKind } from '../../http-services/words.ts'
 import { shownSystem, wordsOfDocuments } from '../document-systems.ts'
 import { withLateTexts } from '../../i18n/index.ts'
-import { indexPath } from '../../knowledge/address.ts'
+import { factsPath, indexPath } from '../../knowledge/address.ts'
 import { serverPath } from '../../mcp/address.ts'
 import { agentPath } from '../../other-agents/address.ts'
 import { type AreaOfMe, type ConsolePageProps, isHere } from '../../pages/index.ts'
@@ -31,11 +31,12 @@ interface OneConnectionProps extends Pick<ConsolePageProps, 'area' | 'me'> {
 }
 type Now = Parameters<SavedPageProps['children']>[1]
 /** Whoever only reads needs no form, and most connections have no account of a person. */
-const INDEX = { path: 'connections/index', load: async () => (await withLateTexts(import('../../knowledge/pages/IndexShown.tsx'), 'bases.index', 'connect', 'content.kind')).IndexShown }
+const INDEX = { path: 'connections/index', load: async () => (await withLateTexts(import('../../knowledge/pages/IndexShown.tsx'), 'bases.index', 'connect', 'connect.field', 'content.kind')).IndexShown }
+const GRAPH = { path: 'connections/graph', load: async () => (await withLateTexts(import('../../knowledge/pages/GraphShown.tsx'), 'bases.facts', 'bases.graph', 'bases.index', 'connect', 'connect.field', 'content.kind')).GraphShown }
 const FORM = { path: 'connections/change', load: async () => (await import('./ChangeOne.tsx')).ChangeOne }
 const ACCOUNT = { path: 'connections/account', load: async () => (await import('./AccountOf.tsx')).AccountOf }
 /** Tools and skills are chosen on a page of their own, so nobody changes these here. */
-const HAS_WHOLE_PAGE: readonly string[] = ['a2a', 'index', 'mcp']
+const HAS_WHOLE_PAGE: readonly string[] = ['a2a', 'graph', 'index', 'mcp']
 
 export function OneConnection({ area, me, name, all, above, list }: OneConnectionProps) {
   const { t } = useTexts()
@@ -75,8 +76,8 @@ function Settings({ area, name, data, now }: { area: AreaOfMe; name: string; dat
   const { kind } = data
   const whole = wholePage(area, name, data)
   return (
-    <Shown area={area} name={name} data={data} now={now} elsewhere={whole === null ? null : { to: whole, words: `connect.whole.${kind as 'mcp' | 'a2a' | 'index'}` }}>
-      {kind === 'sql' ? <DatabaseShown held={data} /> : kind === 'index' ? <OpenPage page={INDEX} held={data} /> : kind === 'document_system' ? <SettingsShown held={shownSystem(data)} words={wordsOfDocuments(String(data.settings.system))} /> : <SettingsShown held={data} words={wordsOfKind(kind)} />}
+    <Shown area={area} name={name} data={data} now={now} elsewhere={whole === null ? null : { to: whole, words: `connect.whole.${kind as 'mcp' | 'a2a' | 'graph' | 'index'}` }}>
+      {kind === 'sql' ? <DatabaseShown held={data} /> : kind === 'index' ? <OpenPage page={INDEX} held={data} /> : kind === 'graph' ? <OpenPage page={GRAPH} held={data} /> : kind === 'document_system' ? <SettingsShown held={shownSystem(data)} words={wordsOfDocuments(String(data.settings.system))} /> : <SettingsShown held={data} words={wordsOfKind(kind)} />}
     </Shown>
   )
 }
@@ -85,7 +86,9 @@ function Settings({ area, name, data, now }: { area: AreaOfMe; name: string; dat
 function wholePage(area: AreaOfMe, name: string, { kind, settings }: Held): string | null {
   if (kind === 'mcp') return isHere({ feature: 'mcp' }, area) ? serverPath(area.id, name) : null
   if (kind === 'a2a') return isHere({ feature: 'a2a' }, area) ? agentPath(area.id, name) : null
-  return kind === 'index' && isHere({ feature: 'knowledge' }, area) && isHere({ feature: 'outside_index' }, area) && mayConnect(area) ? indexPath(area.id, String(settings.base)) : null
+  if (!isHere({ feature: 'knowledge' }, area) || !mayConnect(area)) return null
+  if (kind === 'graph') return isHere({ feature: 'knowledge_facts' }, area) ? factsPath(area.id, String(settings.base), 'graph') : null
+  return kind === 'index' && isHere({ feature: 'outside_index' }, area) ? indexPath(area.id, String(settings.base)) : null
 }
 
 /** Nothing works before somebody connects an account, so that stands above a long list of actions. Where each person has their own, everybody comes to this page for it. */

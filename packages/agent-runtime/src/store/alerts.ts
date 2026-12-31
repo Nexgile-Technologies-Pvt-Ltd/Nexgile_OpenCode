@@ -363,10 +363,13 @@ export interface AlertRuns {
   agent?: string | undefined
 }
 
-/** The runs `r` with their facts `f` that count: no test, and none whose record was deleted. */
+/**
+ * The runs `r` with their facts `f` that count: no test, and none whose record was deleted. Of an area, those by which a schedule calls a web address are left out:
+ * hundreds of good ones in a day would hide that every tenth run of an agent fails, and they have an alert of their own (`listCallsWrong`).
+ */
 const ofReal = (tx: AreaTx, { package: name, agent }: AlertRuns) => {
   const part = partOf(tx)
-  return part`r.area_id = ${tx.area} and r.record_deleted_by is null and not r.is_test ${name === undefined ? part`` : part`and r.package = ${name}`} ${agent === undefined ? part`` : part`and f.uses @> array['agent:' || ${agent}::text]`}`
+  return part`r.area_id = ${tx.area} and r.record_deleted_by is null and not r.is_test ${name === undefined ? part`and r.package <> 'call._'` : part`and r.package = ${name}`} ${agent === undefined ? part`` : part`and f.uses @> array['agent:' || ${agent}::text]`}`
 }
 
 /** Of the runs that ended after `from`, how many failed. One that a person canceled is neither, and so is one that failed and is tried again. `most`: the workflow with the most of them. */
@@ -419,7 +422,7 @@ export async function listWaitingApprovals(tx: AreaTx): Promise<WaitingApprovals
   return all(await sqlOf(tx)<WaitingApprovals>`
     select asked.role, count(*)::int as waiting, min(a.created_at) as since
     from approvals a cross join lateral (select a.role union select a.stand_in_role where a.stand_in_role is not null and a.stand_in_asked_at is not null) asked (role)
-    where a.area_id = ${tx.area} and a.state = 'open' group by asked.role order by asked.role`)
+    where a.area_id = ${tx.area} and a.state = 'open' and a.goes_at is null group by asked.role order by asked.role`)
 }
 
 /** The schedules that should have started a run and did not. `title`: what the area calls it. Null: it has the name of its package. */
@@ -456,7 +459,7 @@ export async function listEndingThings(tx: AreaTx, before: Date): Promise<Ending
     select t.code, (case when t.code = 'key.ends_soon' then jsonb_build_object('key', coalesce(k.name, t.about ->> 'key')) else t.about - 'state' - 'until' end)::text as about,
       coalesce((t.about ->> 'until')::timestamptz, k.ends_at) as until
     from troubles t left join access_keys k on t.code = 'key.ends_soon' and k.area_id = t.area_id and k.id = t.about ->> 'key'
-    where t.area_id = ${tx.area} and t.code in ('connection.secret_ends', 'connection.certificate_ends', 'key.ends_soon', 'release.key_ends_soon', 'model.ends_soon')
+    where t.area_id = ${tx.area} and t.code in ('connection.secret_ends', 'connection.certificate_ends', 'key.ends_soon', 'release.key_ends_soon', 'model.ends_soon', 'secret.renew_soon')
     union all
     select 'identity.ends_soon', jsonb_build_object('package', i.package, i.kind, i.id)::text, (i.until + 1)::timestamp at time zone a.time_zone
     from identities i join areas a on a.id = i.area_id where i.area_id = ${tx.area} and i.until is not null and (i.until + 1)::timestamp at time zone a.time_zone < ${before}

@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: set-up-project
+version: "1.0.0"
+title: Set up a project
+description: An order has come in. In Asana the project begins with your template, with all its days moved to the new beginning. In Trello it gets a board with lists and labels. An agent reads the order and adds what this one needs beside the usual work, a person sees who gets in before they do, and in the end there is a page with the link to everything that was made.
+owner: role:project-lead

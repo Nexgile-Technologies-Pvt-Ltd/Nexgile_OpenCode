@@ -260,13 +260,14 @@ function git(folder: string, args: string[]): Promise<string | null> {
 /**
  * The files changed in a folder against `base` (absent: HEAD; a branch: where HEAD parted from it),
  * new files included, with their diff, paths relative to the folder; undefined when the folder is
- * not a git repository.
+ * not a git repository. `until`: up to this commit, and not what is in the folder.
  */
-export async function folderChanges(folder: string, base = 'HEAD'): Promise<{ files: ChangedFile[]; diff: string } | undefined> {
+export async function folderChanges(folder: string, base = 'HEAD', until?: string): Promise<{ files: ChangedFile[]; diff: string } | undefined> {
   if (!existsSync(folder)) return undefined
   // A branch's base moves on (origin/main): the thread's work is what it added since they parted.
-  if (base !== 'HEAD') base = (await git(folder, ['merge-base', 'HEAD', base]))?.trim() || base
-  const numstat = await git(folder, ['diff', '--relative', '--numstat', base, '--'])
+  if (base !== 'HEAD') base = (await git(folder, ['merge-base', until ?? 'HEAD', base]))?.trim() || base
+  const range = until ? [base, until] : [base]
+  const numstat = await git(folder, ['diff', '--relative', '--numstat', ...range, '--'])
   if (numstat === null) return undefined
   const files: ChangedFile[] = []
   for (const line of numstat.split('\n')) {
@@ -275,7 +276,7 @@ export async function folderChanges(folder: string, base = 'HEAD'): Promise<{ fi
     if (!path) continue
     files.push({ path, added: Number(added) || 0, removed: Number(removed) || 0 })
   }
-  const untracked = (await git(folder, ['ls-files', '--others', '--exclude-standard'])) ?? ''
+  const untracked = until ? '' : (await git(folder, ['ls-files', '--others', '--exclude-standard'])) ?? ''
   const newFiles: string[] = []
   for (const path of untracked.split('\n').map(p => p.trim()).filter(Boolean)) {
     let lines = 0
@@ -289,7 +290,7 @@ export async function folderChanges(folder: string, base = 'HEAD'): Promise<{ fi
     files.push({ path, added: lines, removed: 0 })
     newFiles.push(path)
   }
-  let diff = (await git(folder, ['diff', '--relative', base, '--'])) ?? ''
+  let diff = (await git(folder, ['diff', '--relative', ...range, '--'])) ?? ''
   for (const path of newFiles) {
     try {
       const text = readFileSync(join(folder, path), 'utf-8')

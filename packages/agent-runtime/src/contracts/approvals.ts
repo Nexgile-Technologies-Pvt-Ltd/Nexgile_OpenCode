@@ -28,17 +28,29 @@ type MailLanguage = 'en' | 'de'
 /** The email that says it waits, in the words of the package and with the values of this case (FLW-9). People of the area get it. */
 export interface AskedMail {
   subject: string
+  /** With the lines that say what it is about. */
   text: string
   /** Which kinds of values the package lets stand in it. Where the area does not allow one of them, the email says only that something waits. */
   kinds: MailKind[]
+  /** The design of the organization that the package names, by its name (STP-3). */
+  design?: string
 }
 
-/** People outside the company who may answer, without an account (FLW-9). The answer of one of them is enough. */
+/** People outside the company who may answer, without an account (FLW-9). Without `enough`, the answer of one of them is enough. */
 export interface AskedOutside {
   /** The title of the package, for the end of the email. */
   from: string
   kinds: MailKind[]
   people: OutsidePerson[]
+  /** So many of them have to say yes (STP-3). They are counted as one yes, and nobody of them is enough alone. */
+  enough?: 'one' | 'all' | 'each_group' | number
+  /** Which answer of the form is a yes. Without it, every answer is one. */
+  yes?: { field: string; is: string }
+  /** So long after the email, whoever has not answered is reminded, and their link ends. */
+  remindMs?: number
+  endMs?: number
+  /** The design of the organization for the email and the page, by its name. */
+  design?: string
   /** The files of the case that they may open, by their ids. */
   files: string[]
 }
@@ -50,10 +62,29 @@ export interface OutsidePerson {
   language: MailLanguage
   subject: string
   text: string
+  /** What the question is about, one line for each, below the text and on the page. */
+  facts?: Array<{ label: string; value: string }>
+  /** On the button of the email, and on the link below it for whoever says no. */
+  button?: string
+  no?: string
   /** What stands on their page, above the answer. */
   page: string
   /** The words of the form in their language, by the name of the field. */
   fields?: Record<string, { label?: string; help?: string; options?: Record<string, string> }>
+  /** To which group they belong, for one yes of each group. */
+  group?: string
+}
+
+/** What one of several people outside has said to a question (STP-3). */
+export interface SaidOutside {
+  name?: string
+  group?: string
+  yes: boolean
+  at: string
+  /** Of a no without the form. */
+  reason?: string
+  /** The form. */
+  answer?: JsonObject
 }
 
 export interface ApprovalRequest {
@@ -79,6 +110,8 @@ export interface ApprovalRequest {
   limits?: LimitUse[]
   /** The rule or the policy that asks for the approval. */
   askedBy: string
+  /** The agent that wants to do it. Not there: a step of the workflow does it by itself, or it takes something back. */
+  agent?: string
   /**
    * It rests on documents, and nobody has held what is done to what approved ones say (KDL-5). That is a reason for a person to look, also when
    * the package does not ask for one. `askedBy` is `documents-check` then.
@@ -107,8 +140,11 @@ export interface ApprovalRequest {
   workbench?: { step: string; from: PackageKind; name: string; why: string }
   /** Files that leave with it, and hold something that a rule of the area hides or asks about, or that nobody could read (FIL-5). `askedBy` is `content-check` then, unless there is another reason too. */
   inFiles?: FoundInFile[]
-  /** The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package asks too. */
-  checks?: Array<Pick<CheckFinding, 'check' | 'reason' | 'isAway'>>
+  /**
+   * The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package
+   * asks too. With `judged` it is no server: a model has judged the text by a rule in words (GRD-4), and `askedBy` is `content-check`.
+   */
+  checks?: Array<Pick<CheckFinding, 'check' | 'reason' | 'isAway' | 'judged'>>
   /**
    * The same was done before, and a person has taken it back. So a person says whether it is done once more, also when the package does not
    * ask for one. `askedBy` is `taken-back-check` then. `attemptId`: what took it back.
@@ -124,6 +160,8 @@ export interface ApprovalRequest {
   wantedBy?: string[]
   /** As in the request of the action (`ActionRequest`). Not there: 0. */
   retries?: number
+  /** As in the request of the action (`ActionRequest`). Whoever is asked can put it off until then. */
+  waitsUntil?: Time | null
   /** Two different persons have to say yes. */
   twoPeople: boolean
   /** The package lets a person decide several of these at once, for this reason. Null: each one by itself. */
@@ -141,6 +179,10 @@ export interface Approval {
   request: ApprovalRequest
   state: ApprovalState
   decisions: ApprovalDecision[]
+  /** Everybody who has to has said yes for this time. It is `open` until then, and `given` after that. */
+  goesAt?: Time
+  /** It was put off, and its time went by without it. Ask anew: that is another approval, although nothing is different. */
+  asksAgain?: true
 }
 
 export interface ApprovalDecision {
@@ -181,11 +223,14 @@ export interface Approvals {
    * A person decides. Whether they may is looked up now, not when they were asked. A no needs a reason, and can say what the person wants
    * instead (`wanted`). A yes never changes the request.
    *
+   * `goesAt`: a yes for a later time. The approval stays `open` until then, and until then those who may decide can say no after all, and whoever has
+   * said yes can name another time. Null: at once. Left out by somebody who has said yes before, their time stays.
+   *
    * - Repeat: the same person with the same answer changes nothing. When it is decided, over or withdrawn already, `late`.
    * - Restart: a decision that was answered is there, and the signal reaches the run also when the process stopped in between.
    * - Cancel: an approval of a canceled run is `late`.
    */
-  decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null }): Promise<
+  decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null; goesAt?: Time | null }): Promise<
     { kind: 'taken'; approval: Approval } | { kind: 'late'; approval: Approval } | { kind: 'refused'; problem: Problem }
   >
 
@@ -221,6 +266,8 @@ export interface QuestionFieldDetails {
   /** Which kinds of files are taken, such as "application/pdf" or "image/*", and how large one may be. */
   types?: string[]
   maxBytes?: number
+  /** How much is read on the pages of a file that are pictures. */
+  reading?: 'text' | 'everything' | 'itself'
 }
 
 export interface QuestionRequest {
@@ -258,6 +305,8 @@ export interface Question {
   answer: Json
   /** As in `ApprovalDecision`. */
   answeredBy: string | null
+  /** With a rule of how many people outside have to say yes, and once it is answered: whether enough have, and what each of them has said. */
+  outside?: { reached: boolean; answers: SaidOutside[] }
   /**
    * The answer was looked at before it was kept (SHP-3): it holds signs in place of what the area hides, and what was found is in the record.
    * Missing: whoever uses the answer has to look at it. A sign in it would then be one that the person wrote, and no value stands behind it.

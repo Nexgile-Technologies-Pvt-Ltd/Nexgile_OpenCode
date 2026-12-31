@@ -384,7 +384,7 @@ function Unknown({ field: { name, value } }: { field: FormField }) {
 /** What an entry is called in its heading: what it says about itself, or its place. */
 function titleOf(value: unknown, instead: string): string {
   if (!isFields(value)) return instead
-  for (const name of ['title', 'label', 'id', 'agent', 'read', 'action', 'column']) if (typeof value[name] === 'string' && value[name] !== '') return value[name]
+  for (const name of ['title', 'label', 'id', 'agent', 'read', 'action', 'column', 'repository']) if (typeof value[name] === 'string' && value[name] !== '') return value[name]
   return instead
 }
 
@@ -397,8 +397,11 @@ function Entry({ title, about, isOpen, onOpen, buttons, children, path }: { titl
       <div className="flex min-w-0 items-center gap-0.5 pe-1">
         <button type="button" aria-expanded={isOpen} aria-controls={id} onClick={() => onOpen(!isOpen)} className={`flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-start text-label-sm hover:bg-fill-hover ${FOCUS}`} data-open-entry="">
           <ChevronRight aria-hidden="true" className={`size-4 shrink-0 text-secondary ${isOpen ? 'rotate-90' : 'rtl:rotate-180'}`} />
-          <span dir="auto" className="min-w-0 font-medium wrap-anywhere">{title}</span>
-          {about && <span className="min-w-0 truncate text-secondary">{about}</span>}
+          {/* where both do not fit, the kind stands below the name, and no word breaks */}
+          <span className="flex min-w-0 flex-1 flex-wrap gap-x-1.5 py-1">
+            <span dir="auto" className="min-w-0 font-medium wrap-anywhere">{title}</span>
+            {about && <span className="min-w-0 text-secondary">{about}</span>}
+          </span>
         </button>
         {buttons}
       </div>

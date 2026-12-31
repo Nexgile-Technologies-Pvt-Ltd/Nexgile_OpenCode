@@ -7,7 +7,7 @@
  * person (an admin cannot change, remove or invite owners; the last owner stays) are checked by the members and
  * invitations handlers after `authorize()` allowed the action.
  */
-import { AUDITOR_ACTIONS, ORG_ROLES, STUDIO_APPROVER_ACTIONS, type MemberStanding, type OrgRole } from '@nexgile/platform-client'
+import { AUDITOR_ACTIONS, ORG_ROLES, rightsOpen, standingOf, STUDIO_APPROVER_ACTIONS, type MemberStanding, type OrgRole } from '@nexgile/platform-client'
 import { SPECS_RESOURCE_ACTION_NAMES, type Action } from './actions.ts'
 
 const ALL: readonly OrgRole[] = ORG_ROLES
@@ -33,25 +33,47 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'member.invite': ADMINS,
   'member.remove': ADMINS,
   'member.role.update': ADMINS,
+  // CTL-3
+  'role.manage': ADMINS,
+  // CTL-6
+  'rules.manage': ADMINS,
   'guest.manage': ADMINS,
   'git.installation.manage': ADMINS,
   'knowledge.connect': ADMINS,
   'knowledge.erase': ADMINS,
+  'secret.org.read': ADMINS,
   'secret.org.manage': ADMINS,
   'audit.read': ADMINS,
   'usage.read': ADMINS,
+  // CTL-1: budgets in money for the organisation and its people
+  'budget.manage': ADMINS,
   'api_token.service.manage': ADMINS,
   'billing.manage': OWNER,
   'org.sso.manage': OWNER,
+  // CTL-4: from which addresses the organisation is reached
+  'org.addresses.manage': ADMINS,
   'test_data.real': OWNER,
   'directory.sync': ADMINS,
   'workspace.create': WRITERS,
   'workspace.manage': ADMINS,
+  'machine.read': ADMINS,
+  'machine.manage': ADMINS,
+  'environment.read': ALL,
+  'environment.manage': ADMINS,
   'workspace.connect': 'resource',
   'workspace.secret.manage': 'resource',
+  'workspace.tasks.read': 'resource',
+  'workspace.tasks.run': 'resource',
+  'workspace.tasks.manage': 'resource',
   'specs.project.create': WRITERS,
+  'specs.work': WRITERS,
+  'specs.manage': ADMINS,
   'specs.search': ALL,
   'automations.pause': ADMINS,
+  'wiki.manage': ADMINS,
+  'wiki.edit': WRITERS,
+  'data.manage': ADMINS,
+  'data.ask': WRITERS,
   // SAG-03: installing in a cloud workspace also needs access to the workspace (src/skills-library/routes.ts).
   'skills.read': ALL,
   'skills.publish': WRITERS,
@@ -67,6 +89,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'studio.store.approve': ADMINS,
   // LIB-4: whether projects of the organisation go to other organisations at all
   'studio.store.give': OWNER,
+  // PRQ-9: whether a rule of the organisation may approve a pull request at all; whoever may change the rules closes it
+  'review.approvals.unlock': OWNER,
   // RDY-6: what costs money each month, ends a Runtime with everything in it, or takes everything along
   'studio.hosted.order': OWNER,
   // LIB-2: never of a version of a skill that they wrote something in (studio/skills/service.ts)
@@ -79,6 +103,21 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   // ORG-3: a unit that they manage (studio/units/service.ts)
   'studio.unit.manage': WRITERS,
   'studio.people.manage': ADMINS,
+  // SCN-1
+  'security.read': ALL,
+  'security.write': WRITERS,
+  'security.manage': ADMINS,
+  // CTL-3: in a workspace that they were let into (modules/runners/access.ts)
+  'cowork.threads.start': WRITERS,
+  'cowork.comment': WRITERS,
+  'cowork.approve': WRITERS,
+  'cowork.merge': WRITERS,
+  'cowork.files.change': WRITERS,
+  'cowork.terminal': WRITERS,
+  'cowork.browser.use': WRITERS,
+  'cowork.browser.sign_ins': WRITERS,
+  'cowork.sources.use': WRITERS,
+  'cowork.settings': WRITERS,
   ...SPECS_RESOURCE_POLICY,
   // SAG-02: a project's files follow the project role, the organisation's files the organisation role (src/knowledge/authz.ts).
   'knowledge.read': 'resource',
@@ -109,14 +148,23 @@ export function roleAllows(role: OrgRole, action: Action): boolean {
 }
 
 /**
- * Who somebody is in the organisation: their role, and what an administrator gave them on top of it (`memberships.studio_approver`,
- * `memberships.auditor`).
+ * Who somebody is in the organisation: their role, what an administrator gave them on top of it (`memberships.studio_approver`,
+ * `memberships.auditor`), and the rights of the organisation's own roles that they have (own-roles.ts).
  */
 export type Standing = MemberStanding
 
-/** `roleAllows` for a person: whoever approves in Studio (`STUDIO_APPROVER_ACTIONS`) or is an auditor (`AUDITOR_ACTIONS`) does so with any role. */
-export function memberAllows({ role, studioApprover, auditor }: Standing, action: Action): boolean {
-  return roleAllows(role, action) || (studioApprover === true && STUDIO_APPROVER_ACTIONS.includes(action)) || (auditor === true && AUDITOR_ACTIONS.includes(action))
+/** `roleAllows` for a person: the extra rights (`STUDIO_APPROVER_ACTIONS`, `AUDITOR_ACTIONS`) and own roles hold with any role. */
+export function memberAllows(who: OrgRole | Standing, action: Action): boolean {
+  const { role, studioApprover, auditor, rights } = standingOf(who)
+  return roleAllows(role, action)
+    || (studioApprover === true && STUDIO_APPROVER_ACTIONS.includes(action))
+    || (auditor === true && AUDITOR_ACTIONS.includes(action))
+    || (rights !== undefined && rightsOpen(rights, action))
+}
+
+/** The built-in roles that have `action`, for a statement that asks it of many people at once (own-roles.ts `memberMay`). */
+export function rolesWith(action: Action): OrgRole[] {
+  return ORG_ROLES.filter((role) => roleAllows(role, action))
 }
 
 /** The actions `role` has without a resource grant, sorted (compared with ROLE_ACTIONS). */

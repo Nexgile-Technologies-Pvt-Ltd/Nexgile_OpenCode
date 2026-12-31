@@ -7,6 +7,8 @@
 import { asPlatform, type Db, type OrgTx } from '@nexgile/db'
 import { isAgentWorkspace, WORKSPACE_LINE_LIMITS as L, type BusyWorkspace, type OrgRole, type WorkspaceLine, type WorkspaceWork, type WorkspaceWorkRef } from '@nexgile/platform-client'
 import type { z } from 'zod'
+import type { Who } from '../../../authz/own-roles.ts'
+import { memberAllows } from '../../../authz/policy.ts'
 import { ApiError } from '../../../http/errors.ts'
 import type { Notifier } from '../../../notifications/notify.ts'
 import { viewableProjectCondition } from '../../../specs/authz.ts'
@@ -16,7 +18,7 @@ import { atWork, machines, waitingRows, type AtWorkRow, type LineRow, type Machi
 
 export interface LineViewer {
   userId: string
-  role: OrgRole
+  who: Who
   /** A guest with a role on a project: they learn how many run, and what of their own waits. */
   isGuest: boolean
 }
@@ -25,11 +27,11 @@ type Ref = z.infer<typeof WorkspaceWorkRef>
 /** What a request is about, for the person whose it is. */
 interface What {
   title: string | null
-  work: Ref
+  /** Null: this page has nothing to stop it with. */
+  work: Ref | null
 }
 
 const TITLE = 300
-const ADMINS: readonly OrgRole[] = ['owner', 'admin']
 /** Whoever may read a project learns who has these done in it. A chat is its person's own. */
 const TOLD_WITH_A_NAME: ReadonlySet<LineKind> = new Set(['draft', 'review', 'run', 'test', 'automation', 'session', 'cloud'])
 
@@ -46,7 +48,7 @@ async function whatOf(tx: OrgTx, subjects: readonly string[]): Promise<Map<strin
     of.set(type, [...(of.get(type) ?? []), id])
   }
   const out = new Map<string, What>()
-  const read = async <R extends { id: string; title: string | null }>(type: string, query: (ids: string) => Promise<R[]>, work: (row: R) => Ref) => {
+  const read = async <R extends { id: string; title: string | null }>(type: string, query: (ids: string) => Promise<R[]>, work: (row: R) => Ref | null) => {
     const ids = of.get(type)
     if (!ids) return
     for (const row of await query(`{${ids.join(',')}}`)) out.set(`${type}:${row.id}`, { title: row.title?.trim() || null, work: work(row) })
@@ -83,10 +85,11 @@ async function whatOf(tx: OrgTx, subjects: readonly string[]): Promise<Map<strin
   )
   await read(
     'studio',
-    (ids) => tx.named('runners.line_what_studio')<{ id: string; title: string | null; studioProjectId: string; chatId: string }>`
-      select m.id, left(c.title, ${TITLE}) as title, c.project_id as "studioProjectId", c.id as "chatId"
+    (ids) => tx.named('runners.line_what_studio')<{ id: string; title: string | null; studioProjectId: string; chatId: string; isWork: boolean }>`
+      select m.id, left(c.title, ${TITLE}) as title, c.project_id as "studioProjectId", c.id as "chatId", c.purpose is not null as "isWork"
       from studio_chat_messages m join studio_chats c on c.org_id = m.org_id and c.id = m.chat_id where m.org_id = ${tx.orgId} and m.id = any(${ids}::uuid[])`,
-    (r) => ({ type: 'studio', studioProjectId: r.studioProjectId, chatId: r.chatId, messageId: r.id }),
+    // work that is no conversation has no page of a chat
+    (r) => (r.isWork ? null : { type: 'studio', studioProjectId: r.studioProjectId, chatId: r.chatId, messageId: r.id }),
   )
   await read(
     'cloud',
@@ -96,9 +99,17 @@ async function whatOf(tx: OrgTx, subjects: readonly string[]): Promise<Map<strin
     (r) => ({ type: 'cloud_run', projectId: r.projectId, runId: r.id }),
   )
   await read(
+    'outside',
+    (ids) => tx.named('runners.line_what_outside')<{ id: string; title: string | null }>`select id, title from cowork_threads where org_id = ${tx.orgId} and id = any(${ids}::uuid[])`,
+    () => null,
+  )
+  await read(
     'workspace',
-    (ids) => tx.named('runners.line_what_workspaces')<{ id: string; title: string | null }>`select id, left(name, ${TITLE}) as title from workspaces where org_id = ${tx.orgId} and id = any(${ids}::uuid[])`,
-    (r) => ({ type: 'workspace', workspaceId: r.id }),
+    (ids) => tx.named('runners.line_what_workspaces')<{ id: string; title: string | null; homeId: string }>`
+      select w.id, left(home.name, ${TITLE}) as title, home.id as "homeId"
+      from workspaces w join workspaces home on home.org_id = w.org_id and home.id = coalesce(w.thread_of, w.id)
+      where w.org_id = ${tx.orgId} and w.id = any(${ids}::uuid[])`,
+    (r) => (r.homeId === r.id ? { type: 'workspace', workspaceId: r.id } : { type: 'thread_machine', workspaceId: r.homeId, machineId: r.id }),
   )
   return out
 }
@@ -106,7 +117,7 @@ async function whatOf(tx: OrgTx, subjects: readonly string[]): Promise<Map<strin
 /** Of these workspaces in Cowork those that the person may open or manage. */
 async function openTo(tx: OrgTx, ids: readonly string[], viewer: LineViewer): Promise<Set<string>> {
   if (ids.length === 0 || viewer.isGuest) return new Set()
-  if (ADMINS.includes(viewer.role)) return new Set(ids)
+  if (memberAllows(viewer.who, 'workspace.manage')) return new Set(ids)
   const rows = await tx.named('runners.line_open_to')<{ id: string }>`select workspace_id as id from workspace_access where org_id = ${tx.orgId} and user_id = ${viewer.userId} and workspace_id = any(${`{${ids.join(',')}}`}::uuid[])`
   return new Set(rows.map((r) => r.id))
 }
@@ -118,9 +129,9 @@ async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, s
   return new Map(rows.map((r) => [r.id, r.name]))
 }
 
-/** The people whose work goes on in a workspace, without the one who asks. Who looks after a workspace in Cowork is one of them, whatever goes on in it. */
+/** The people whose work goes on in a workspace, without the one who asks. Who looks after a workspace in Cowork is one of them, whatever goes on in it; nobody works in the machine of a build. */
 function peopleIn(w: Pick<MachineRow, 'kind' | 'ownerUserId'>, work: readonly Pick<AtWorkRow, 'userId'>[], asker: string): string[] {
-  const all = [...(isAgentWorkspace(w.kind) ? [] : [w.ownerUserId]), ...work.flatMap((x) => (x.userId ? [x.userId] : []))]
+  const all = [...(w.kind === 'interactive' ? [w.ownerUserId] : []), ...work.flatMap((x) => (x.userId ? [x.userId] : []))]
   return [...new Set(all)].filter((id) => id !== asker)
 }
 
@@ -148,7 +159,7 @@ export async function whoIsBusy(env: { db: Db; line: Pick<Line, 'look'> }, orgId
           look,
           mine,
           what: await whatOf(tx, [...shown, ...own].map((r) => r.subject)),
-          open: await openTo(tx, look.machines.filter((w) => !isAgentWorkspace(w.kind)).map((w) => w.id), viewer),
+          open: await openTo(tx, look.machines.filter((w) => w.kind === 'interactive' || w.kind === 'thread').map((w) => w.homeId), viewer),
           names: viewer.isGuest ? new Map() : await namesOf(tx, [...look.work.flatMap((w) => (w.userId ? [w.userId] : [])), ...look.machines.map((w) => w.ownerUserId)]),
         }
       },
@@ -182,16 +193,17 @@ export async function whoIsBusy(env: { db: Db; line: Pick<Line, 'look'> }, orgId
       const isAgent = isAgentWorkspace(w.kind)
       const all = look.work.filter((x) => x.workspaceId === w.id)
       const rows = all.filter(isWork)
-      const isOwn = (!isAgent && w.ownerUserId === viewer.userId) || all.some((x) => x.userId === viewer.userId)
+      const isOwn = ((w.kind === 'interactive' || w.kind === 'thread') && w.ownerUserId === viewer.userId) || all.some((x) => x.userId === viewer.userId)
       const state = w.isDraining ? 'stops' : isAgent && rows.length === 0 && w.state === 'running' ? 'rests' : 'works'
       const since = state === 'works' && rows[0] ? rows[0].startedAt : w.stateChangedAt
       return {
         workspaceId: w.id,
-        of: w.kind === 'studio_agent' ? 'studio' : isAgent ? 'agent' : 'person',
+        of: w.kind === 'environment_build' ? 'build' : w.kind === 'studio_agent' ? 'studio' : isAgent ? 'agent' : w.kind === 'thread' ? 'thread' : 'person',
         state,
         since: since.toISOString(),
-        name: open.has(w.id) ? w.name.slice(0, TITLE) : null,
-        owner: open.has(w.id) ? person(w.ownerUserId) : null,
+        name: open.has(w.homeId) ? w.name.slice(0, TITLE) : null,
+        owner: open.has(w.homeId) ? person(w.ownerUserId) : null,
+        ...(w.kind === 'thread' && open.has(w.homeId) ? { threadOf: w.homeId } : {}),
         project: project(w.projectId),
         mine: isOwn,
         work: rows.map(work).sort((a, b) => Number(b.mine) - Number(a.mine)).slice(0, L.work),
@@ -226,7 +238,7 @@ async function projectsFor(tx: OrgTx, viewer: LineViewer, ids: readonly string[]
   if (ids.length === 0) return new Map()
   const rows = await tx.named('runners.line_projects')<{ id: string; key: string; name: string }>`
     select p.id, p.key, left(p.name, ${TITLE}) as name from spec_projects p left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${viewer.userId}
-    where p.org_id = ${tx.orgId} and p.id = any(${`{${ids.join(',')}}`}::uuid[]) and p.archived_at is null and ${viewableProjectCondition(tx, viewer.role)}`
+    where p.org_id = ${tx.orgId} and p.id = any(${`{${ids.join(',')}}`}::uuid[]) and p.archived_at is null and ${viewableProjectCondition(tx, viewer.who)}`
   return new Map(rows.map((r) => [r.id, r]))
 }
 

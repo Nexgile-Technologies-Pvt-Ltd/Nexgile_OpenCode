@@ -59,6 +59,18 @@ or status proposals that a person accepts or rejects. The editor side is
   document, or that holds something like a password or a key, is left out. Reply, resolve or correct the passage as
   with any comment ([comments.md](comments.md)). A guess on text of a suggestion you reject stays as a comment whose
   text is gone.
+- **Requirements in full depth** (DPH-4, while the switch `specs.full_depth` is on for the organisation; off by default):
+  Draft and Refine of a whole requirements document go through the project's
+  [list of cases](templates.md#the-cases) for every requirement.
+  - **A long document comes in parts.** The agent lists its requirements first and writes a few at a time, in one job with one
+    limit of cost and time. When that limit ends the job in a later part, what was written whole is suggested, and the
+    **Agent** tab names the requirements of the list that are missing.
+  - **What no source answers is a question at its requirement**, not a guess in the text: a comment by "<your name>'s agent" with
+    the reason and up to three answers. The tab says how many there are, and **Open comments** shows them. An answer writes its
+    criterion. Taken while the text of the draft still waits for you, it waits as well, and goes in once that text is accepted
+    and you press it again. What stands open is not asked a second time, by the next draft either, and what somebody closed is not
+    asked again at the same words.
+  - **How each requirement stands with the cases** is kept, as after an answer of the chat ([checks.md](checks.md#is-it-complete)).
 - When the job is done, "Agent run by <name>, <model>" lists how many of its suggestions wait, with **Accept all from
   this run** and **Reject all from this run** (after you confirm; for Editors and above). They decide that run's
   suggestions only. To decide one at a time, use the section **Suggestions**.
@@ -77,10 +89,11 @@ or status proposals that a person accepts or rejects. The editor side is
 
 | Limit | Default (platform-api setting) | What you see |
 |---|---|---|
-| What one job may cost | 1.00 USD (`SPECS_AGENT_JOB_MAX_COST_USD`) | The job stops: "The agent reached this job's cost limit and stopped." |
+| What one job may cost | 1.00 USD (`SPECS_AGENT_JOB_MAX_COST_USD`) | The job stops: "The agent reached this job's cost limit and stopped." In a [long run](recovery-runs.md) the look whether its pages are complete has the budget of the run as its limit |
 | How long one job may run | 10 minutes (`SPECS_AGENT_JOB_TIMEOUT_MS`) | "The agent took too long and was stopped." |
 | What an organisation's jobs may cost in a UTC day (finished jobs' cost plus the cap of each job still running, with the agent's answers, runs of test cases and walks through old programs) | 25.00 USD (`SPECS_AGENT_ORG_DAILY_COST_USD`) | "Your organisation's agents reached today's cost limit. An Owner or Admin can raise it under Settings, AI. A new day begins at midnight UTC." ([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)). While only what the agent works on now holds the rest of the day, it says to try again in a few minutes |
 | Jobs running at once in an organisation | 3 (`SPECS_AGENT_ORG_CONCURRENT_JOBS`), or what an owner or admin set | Others stay **Queued** and start in order as one ends. |
+| Workspaces running at once in the organisation's plan | the plan's | With `specs.full_depth` the job [waits in line](ask-the-agent.md#when-all-workspaces-are-busy) and begins by itself. Without it, it ends with "a limit of the plan is reached". |
 | Memory of the project's agent, which its jobs share with the answers of the chats | what the workspace's size has | The job waits, shown as running, and is tried again later when there was none in time. |
 | Jobs one person starts in an hour | 30 (`SPECS_AGENT_PERSON_JOBS_PER_HOUR`) | "You started many agent jobs in the last hour. Try again in N min." |
 | Agent jobs a day in the organisation's plan, when it has one (`specs.agent_jobs.daily`) | the plan's | "Your organisation used all of today's agent jobs in its plan." |
@@ -157,7 +170,7 @@ queued before an owner turned it off ends **Refused** (`no_ai_connection`) witho
 | "The agent could not start, because a limit of the plan is reached." | The plan has no room for the project's agent workspace, which counts as a workspace, or another limit of the plan is reached. | Delete a workspace that nobody needs, or ask an owner or admin for a larger plan. |
 | "The agent stopped or could not start, because the workspaces have used the time that the plan allows in a month." | The agent sleeps when nobody asks it anything, and waking it needs runner time ([usage-and-quotas.md](../cloud/usage-and-quotas.md)). | Wait for the next month, or ask an owner or admin for a larger plan. |
 | "This job did not start: the agent had no AI connection it could use." | An automation queued the job while the organisation had no shared AI connection the agent can use (see "What the agent sees and keeps"). | An Owner or Admin checks it under Settings, AI. |
-| "This job was interrupted by a restart and never finished." | No answer arrived within the job's time and a minute more. A new version of the service alone does not end a job: the agent works on in its workspace, the job shows **Starting** for a moment, and its answer is picked up. | Start it again. |
+| "This job was interrupted by a restart and never finished." | No answer arrived within the job's time and a minute more. A new version of the service alone does not end a job: the agent works on in its workspace, the job shows **Starting** for a moment, and its answer is picked up. A job that asks the model several times (such as [is it complete?](checks.md#is-it-complete)) goes on by itself about two minutes after its server was killed; after three servers in a row it ends with this sentence. | Start it again. |
 | "The document or its spec was deleted before the agent started." | The target went away while the job waited. | Nothing to do. |
 
 Your document is unchanged in every case.
@@ -266,6 +279,9 @@ the run, so **nothing changes until a person accepts**. A feature the spec did n
 - If another agent job still runs on the feature, the update waits and tries again every two minutes, six tries in all.
 - An Editor can also start one from the API: `POST …/agent-jobs` with `{ "kind": "feature_update", "specId", "documentId" }`
   for a feature the spec is linked to.
+- With `specs.full_depth` the platform suggests the requirements of the spec itself, word for word, before the job starts
+  ([features.md](features.md#its-requirements-come-word-for-word)). The job is told which ones, and writes the rest. A requirement or a rule that its
+  answer adds all the same is taken out of it; what it changes or takes out stays.
 
 The feature's **Changes** list says, for each spec, whether the feature was updated, is queued or running, or was
 **not updated automatically**, and why ([features.md](features.md#not-updated-automatically) has every reason as the
@@ -293,6 +309,18 @@ names the spec, the reason and what stood there before.
 - `POST …/spec-projects/:projectId/feature-designs` with `{ "featureIds": [...] }` starts one for up to 20 features, also the first text of a feature that has
   no design. `POST …/agent-jobs` does not take this kind.
 - `GET …/spec-projects/:projectId/feature-designs` says of each feature how new its design is and, for a spec that is not in it, the reason from the table above.
+
+## The new form of a page
+
+`POST …/agent-jobs` with `{ "kind": "requirement_form", "documentId" }` has the agent write the rules of one line of a feature as requirements in full
+depth ([features.md](features.md#bring-a-page-to-the-new-form)). It needs the right to edit the feature and the switch `specs.full_depth`. Only a person
+starts it; no automation does.
+
+- Each rule becomes one suggestion. The job's report counts `rules` (got a new form), `left` (stay as they are) and `more` (left for another job, which takes
+  60 rules at a time).
+- Refused with 422 `invalid_target`: `nothing_to_form` (no rule of one line on the page), `form_waits` (each has its new form as a suggestion already),
+  `not_feature_document`; with 409 `phase_approved` on an approved page, and 403 `feature_disabled` while the switch is off.
+- The agent reads the page and nothing else: no files, no knowledge.
 
 ## Suggest themes
 
@@ -342,6 +370,8 @@ name the items and themes it was given; anything else in its answer is dropped a
   A job that has all it needs in its prompt (below: "no tools") has none at all: it opens no file and runs no command,
   whatever a text in that prompt asks for.
   It runs hidden, with no connected sources or tools of the workspace and no memory between jobs.
+  It is told the day, and not the time, its session or the skills of the workspace: many such jobs read the same long text one after the other, and the provider takes
+  a tenth or less for words that it read a moment ago, but only up to the first word that differs.
 - **Confidentiality labels** hold for a job as for a chat ([confidentiality-labels.md](confidentiality-labels.md#what-the-agent-gets)): it gets
   only what the model of its connection may get. When files were left out, the first suggestion of the job says how many. A picked source
   that is kept from the model by the time the job starts is left out too.
@@ -410,6 +440,14 @@ name the items and themes it was given; anything else in its answer is dropped a
   each: the words of its document, and what it assumed). Each becomes a comment thread by the agent for the person
   who asked (the run's id and model on it), and the job keeps how many (`guess_count`). An operator can turn this off
   with `specs.agent_job_guesses`: the agent is then not asked, and an answer's guesses are ignored.
+- In full depth a requirements document has three more blocks instead of the `guesses`: a `plan` in front of it (one title a line), and
+  after it `open-questions` (one JSON line each: the requirement, its case, the question, why, two or three answers with their
+  criteria) and `cases` (one JSON line for each requirement: the criteria that answer a case, or why it is not needed). The runner asks for the
+  next part in the same session until the plan is written, at most 20 times. At most 40 questions; one whose requirement is not in the
+  document, or that holds something like a password or a key, is left out. The questions that stand open at the document are in the
+  prompt. What goes wrong with any of it is in the log (`specs.agent_job.depth_failed`) and never fails the job. The numbers are the job's report
+  (`{ "kind": "draft_depth", "questions": 3, "missing": ["Pay by invoice"] }`), kept for 90 days. The code is
+  `apps/platform-api/src/specs/agent-jobs/draft-depth.ts` and `packages/spec-model/src/agent-job-parts.ts`.
 - Where its sources contradict each other, a draft or refine is asked not to choose: the document names the question
   ("[open: which limit holds, OP-12]"), and an `open-points` block after it has the words of each side. Each becomes an
   open point that waits for a person ([open-points.md](open-points.md#from-the-agent)). Only where the person may read a
@@ -442,6 +480,10 @@ name the items and themes it was given; anything else in its answer is dropped a
   ([knowledge.md](knowledge.md#what-a-meeting-decided)). It reads one part of the meeting, about half an hour of talk, the pages that share its
   words and the names of the others, and finds what was decided and where it belongs. It changes nothing: a person presses. The next part of a
   long meeting starts by itself as the person who asked for the first. These routes answer its counts only.
+- Nor is `meeting_cases` (SOU-4): with `specs.full_depth` on it follows by itself when a meeting was read, as the person who had it read, and
+  **Find what they need** starts it for one that was read before. It gets up to five decisions, those of one page together, with their pages and the words around them in
+  the meeting, goes through the 13 cases of a requirement and answers criteria and questions ([knowledge.md](knowledge.md#what-a-decision-needs)).
+  It has no tools and no repository, and changes nothing: a person presses. The jobs of a meeting run side by side, as many as the organisation may run at once.
 - `compare_features` (RPO-16) is started on the page of a comparison ([compare-systems.md](compare-systems.md#the-table)). It reads the rules of
   features in two or three projects and nothing else, and has no tools and no repository. It is a job of one project whose
   documents the person may edit, the first of them that has a working AI connection.
@@ -454,6 +496,15 @@ name the items and themes it was given; anything else in its answer is dropped a
 - Nor is `difference_changes` (DFT-4): the answer that a document is wrong starts it, on the page of a
   [difference between code and documents](drift-checks.md#what-follows-from-an-answer). It gets the places that say the old thing and nothing
   else, has no tools and no repository, and writes suggestions. These routes answer its counts only.
+- Nor is `same_value` (SOU-3): a value that changed in a page starts it, as the person who decided the change
+  ([value-changes.md](value-changes.md)). It gets the sentences that still have the old value and says of each whether it means the same. Of the
+  rules that a meeting decided anew it gets at most 120 sentences about the same things, and names those that still tell an old rule, with their new words. It has no
+  tools and no repository, reads no page that this person may not open, and changes nothing: a person presses. It costs at most 0.05 US dollars, and
+  about rules 0.10.
+- Nor is `outside_actions` (NXT-1): **What follows in other systems?** beside a meeting, on a finished run or a decided point starts it, and so does a
+  question on the page of the actions, or an agent that a person asks ([outside-actions.md](outside-actions.md)). It gets the words that the list is made
+  from and the tickets, pages and messages that may be about them, as far as this person may open them, and answers entries of a list. It has no
+  tools and no repository, and writes nothing anywhere: a person reads each entry and says yes to it, in a browser. It costs at most 0.10 US dollars.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

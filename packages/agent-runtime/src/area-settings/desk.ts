@@ -7,6 +7,7 @@ import { canonicalJson } from '../ledger/key.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { hideSecrets } from '../record/hide-secrets.ts'
 import { addAreaEvent } from '../record/index.ts'
+import { nameIn } from '../secrets/places.ts'
 import {
   addSetting, addSettingProposal, type AreaTx, endSettingProposal, getNewestSetting, getSetting, getSettingProposal, holdSettings, listOlderSettings, type SettingProposal, type SettingRow, sha256, type Store, unsaveableIn,
 } from '../store/index.ts'
@@ -57,6 +58,8 @@ export type SettingRefusal =
   | 'other_value'
   /** Something works with it and could not go on, such as a release. The message names it. */
   | 'in_use'
+  /** This change needs a role that whoever makes it does not have. */
+  | 'not_allowed'
   /** Something speaks against it, and it is allowed all the same: `doubts` say what, and the person says that they know (`knows`). */
   | 'to_confirm'
 
@@ -78,6 +81,8 @@ export interface SettingChange {
 
 const refuse = (code: SettingRefusal, message: string, more: { problems?: SettingProblem[]; doubts?: SettingDoubt[]; now?: number | null } = {}): SettingAnswer & { kind: 'refused' } => ({ kind: 'refused', code, message, ...more })
 const same = (a: Json | null, b: Json | null): boolean => canonicalJson(a) === canonicalJson(b)
+/** Whoever has made a change, as its row has it: a person by their id, and an access key as `key:` and its id. */
+export const actorOfChange = (by: string): { kind: 'person' | 'access_key'; id: string } => (by.startsWith('key:') ? { kind: 'access_key', id: by.slice('key:'.length) } : { kind: 'person', id: by })
 export const settingDigest = (value: Json | null): string => sha256(canonicalJson(value))
 
 /** A setting as it stands now, for whoever looks after it. Values are as the settings file writes them. */
@@ -175,19 +180,19 @@ export class SettingsDesk {
    * Several changes of one keyed kind that stand on each other, in their order: all of them, or none. `answers` has one for each change; after a
    * refusal it is the only one, with the name that it is about.
    */
-  async changeTogether(areaId: string, changes: ReadonlyArray<{ name: string; value: Json; replaces: number | null }>, input: Pick<SettingChange, 'by' | 'reason' | 'knows'>): Promise<Array<{ name: string; answer: SettingAnswer }>> {
+  async changeTogether(areaId: string, changes: ReadonlyArray<{ name: string; value: Json; replaces: number | null; /** As with `change`. */ also?(tx: AreaTx): Promise<void> }>, input: Pick<SettingChange, 'by' | 'reason' | 'knows'>): Promise<Array<{ name: string; answer: SettingAnswer }>> {
     await this.hear()
     const beside = new Map(changes.map(({ name, value }) => [name, value]))
-    const ready: Array<{ change: Change; checked: Checked; users: SettingUsers<unknown> | null }> = []
-    for (const change of changes) {
+    const ready: Array<{ change: Change; checked: Checked; users: SettingUsers<unknown> | null; also: HowMade['also'] }> = []
+    for (const { also, ...change } of changes) {
       const checked = await this.checkAll(areaId, change.name, change.value, beside)
       if ('refused' in checked) return [{ name: change.name, answer: checked.refused }]
-      ready.push({ change: { ...input, ...change, backTo: null }, checked, users: await usersOf(checked.named, areaId) })
+      ready.push({ change: { ...input, ...change, backTo: null }, checked, users: await usersOf(checked.named, areaId), also })
     }
     const answers = await this.options.store.inArea(areaId, async (tx) => {
       const done: Array<{ name: string; answer: SettingAnswer }> = []
-      for (const { change, checked, users } of ready) {
-        const answer = await this.makeIn(tx, areaId, change, checked, users)
+      for (const { change, checked, users, also } of ready) {
+        const answer = await this.makeIn(tx, areaId, change, checked, users, { also })
         // what holds already is what somebody wants, and is no reason to leave out the others
         if (answer.kind === 'refused' && answer.code !== 'unchanged') throw new NotTogether({ name: change.name, answer })
         done.push({ name: change.name, answer })
@@ -227,7 +232,7 @@ export class SettingsDesk {
     if (waits) return refuse('waits_already', 'A change of this setting waits for a second administrator. Agree to it or refuse it first.')
     // a row that the Runtime has not written holds nowhere, whatever it says
     if (newest ? same(newest.value, input.value) && checkSeal(this.options.keys, areaId, newest) === 'right' : input.value === null) return refuse('unchanged', 'This value holds already.')
-    const needed = await this.neededBy(tx, areaId, checked.named, users, newest, input.value)
+    const needed = await this.neededBy(tx, areaId, checked.named, users, newest, input)
     if (needed) return needed
     const { unknown, knew } = await this.doubtsOf(tx, areaId, checked.named, users, newest, input.value, input.knows)
     if (unknown) return unknown
@@ -238,7 +243,7 @@ export class SettingsDesk {
     if (isForTwo) {
       const id = Bun.randomUUIDv7()
       await addSettingProposal(tx, { id, name: input.name, value: input.value, replaces: input.replaces, backTo: input.backTo, by: input.by, at, reason: input.reason })
-      await addAreaEvent(tx, clock, { type: 'setting.proposed', v: 1, actor: { kind: 'person', id: input.by }, details: { proposal: id, name: input.name, value: settingDigest(input.value), ...asSwitch(input.value), replaces: input.replaces, reason: input.reason, ...(knew.length === 0 ? {} : { knew }) } })
+      await addAreaEvent(tx, clock, { type: 'setting.proposed', v: 1, actor: actorOfChange(input.by), details: { proposal: id, name: input.name, value: settingDigest(input.value), ...asSwitch(input.value), replaces: input.replaces, reason: input.reason, ...(knew.length === 0 ? {} : { knew }) } })
       return { kind: 'waits', proposal: id }
     }
     await this.add(tx, areaId, checked, newest, { number: place.next, name: input.name, value: input.value, replaces: input.replaces, backTo: input.backTo, by: input.by, approvedBy: null, at, reason: input.reason }, knew)
@@ -270,7 +275,7 @@ export class SettingsDesk {
         return behind(newest)
       }
       if ('refused' in checked) return checked.refused
-      const needed = await this.neededBy(tx, areaId, checked.named, users, newest, proposal.value)
+      const needed = await this.neededBy(tx, areaId, checked.named, users, newest, proposal)
       if (needed) return needed
       const { unknown, knew } = await this.doubtsOf(tx, areaId, checked.named, users, newest, proposal.value, knows)
       if (unknown) return unknown
@@ -292,7 +297,7 @@ export class SettingsDesk {
       const state = proposal.by === by ? 'withdrawn' : 'refused'
       if (proposal.state === state && proposal.decidedBy === by) return { kind: 'ended', state }
       if (proposal.state !== 'waits' || !(await endSettingProposal(tx, id, { state, by, at: clock.now(), reason, number: null }))) return refuse('not_there', 'This proposal does not wait any more.')
-      await addAreaEvent(tx, clock, { type: `setting.proposal_${state}`, v: 1, actor: { kind: 'person', id: by }, details: { proposal: id, name: proposal.name, reason } })
+      await addAreaEvent(tx, clock, { type: `setting.proposal_${state}`, v: 1, actor: actorOfChange(by), details: { proposal: id, name: proposal.name, reason } })
       return { kind: 'ended', state }
     }, 'settings.refuse')
   }
@@ -376,8 +381,11 @@ export class SettingsDesk {
   }
 
   /** Why nobody can make this change now: something needs what it takes away. */
-  private async neededBy(tx: AreaTx, areaId: string, named: NamedKind, users: SettingUsers<unknown> | null, newest: SettingRow | null, value: Json | null): Promise<(SettingAnswer & { kind: 'refused' }) | null> {
-    const problems = (await users?.problems(tx, { key: named.key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, { value }) })) ?? []
+  private async neededBy(tx: AreaTx, areaId: string, named: NamedKind, users: SettingUsers<unknown> | null, newest: SettingRow | null, { value, by }: { value: Json | null; by: string }): Promise<(SettingAnswer & { kind: 'refused' }) | null> {
+    const change = { key: named.key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, { value }), by }
+    const mayNot = (await users?.mayNot?.(tx, change)) ?? null
+    if (mayNot !== null) return refuse('not_allowed', mayNot)
+    const problems = (await users?.problems(tx, change)) ?? []
     return problems.length > 0 ? refuse('in_use', problems.map(({ message }) => message).join(' ')) : null
   }
 
@@ -402,16 +410,16 @@ export class SettingsDesk {
   private async add(tx: AreaTx, areaId: string, { named, write }: Checked, newest: SettingRow | null, row: Omit<SettingRow, 'keyId' | 'seal'>, knew: readonly string[]): Promise<void> {
     await addSetting(tx, { ...row, ...sealSetting(this.options.keys, areaId, row) })
     const { kind, key } = named
-    if (kind.keyed && kind.apply) {
-      await kind.apply(tx, { areaId, key: key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, row), number: row.number, by: row.approvedBy ?? row.by, at: row.at })
-    }
+    const [before, after] = [this.before(areaId, named, newest), this.held(areaId, named, row)]
+    if (kind.keyed && kind.apply) await kind.apply(tx, { areaId, key: key!, before, after, number: row.number, by: row.approvedBy ?? row.by, at: row.at })
+    const allowsMore = kind.looser !== undefined && before !== undefined && after !== undefined && kind.looser(before, after).length > 0
     // another copy of the program can have done it a moment ago, and what stands there since then is newer
     if (!isInstead(named, newest?.value ?? null)) await write?.(tx, row.approvedBy ?? row.by)
     await addAreaEvent(tx, this.options.clock, {
       type: 'setting.changed',
       v: 1,
-      actor: { kind: 'person', id: row.approvedBy ?? row.by },
-      details: { number: row.number, name: row.name, value: settingDigest(row.value), ...asSwitch(row.value), replaces: row.replaces, reason: row.reason, ...(row.backTo === null ? {} : { backTo: row.backTo }), ...(row.approvedBy === null ? {} : { proposedBy: row.by }), ...(knew.length === 0 ? {} : { knew: [...knew] }) },
+      actor: actorOfChange(row.approvedBy ?? row.by),
+      details: { number: row.number, name: row.name, value: settingDigest(row.value), ...asSwitch(row.value), replaces: row.replaces, reason: row.reason, ...(allowsMore && { allowsMore }), ...(row.backTo === null ? {} : { backTo: row.backTo }), ...(row.approvedBy === null ? {} : { proposedBy: row.by }), ...(knew.length === 0 ? {} : { knew: [...knew] }) },
     })
   }
 
@@ -427,7 +435,7 @@ interface Checked {
 }
 interface HowMade {
   isTried?: boolean
-  also?(tx: AreaTx): Promise<void>
+  also?: ((tx: AreaTx) => Promise<void>) | undefined
 }
 
 /** Takes back what was done before it, because one of several changes was refused. */
@@ -450,8 +458,8 @@ const behind = (newest: SettingRow | null): SettingAnswer => refuse('behind', 'S
 function secretsIn(value: Json, isNoSecret: (path: SettingProblem['path']) => boolean): SettingProblem[] {
   const problems: SettingProblem[] = []
   const look = (path: Array<string | number>, before: Json, hidden: Json): void => {
-    // the name of the field alone made it a secret. What stands in it is looked at as if the field had another name, and `read` says what belongs there
-    const after = isNoSecret(path) ? hideSecrets(before) : hidden
+    // the name of the field alone made it a secret. What stands in it is looked at as if the field had another name, and `read` says what belongs there. So it is with the name of a secret of the area (TOL-1)
+    const after = isNoSecret(path) || nameIn(before) !== null ? hideSecrets(before) : hidden
     if (problems.length >= 20 || before === after) return
     if (typeof before !== 'object' || before === null || typeof after !== 'object' || after === null) return void problems.push({ path, message: 'looks like a key or a password' })
     for (const [name, inner] of Object.entries(before)) look([...path, Array.isArray(before) ? Number(name) : name], inner, (after as { [name: string]: Json })[name] ?? null)

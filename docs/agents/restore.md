@@ -2,9 +2,12 @@
 
 A backup brings the database back to an older moment. The business systems do not go back with it: a refund that was booked after the backup is still booked, and the Runtime no longer knows. This page says what to keep a copy of, how to bring it back, and why no action leaves the Runtime until an operator has compared the two.
 
+It is about a Runtime of your own. Of [one that Nexgile hosts](hosted-runtime.md#backups-and-restore), Nexgile keeps the copies and brings one back when you ask for it. What an operator does afterwards is the same.
+
 - [What to keep](#what-to-keep)
   - [A copy with pg_dump](#a-copy-with-pg_dump)
 - [Bring it back](#bring-it-back)
+  - [The list of what was done since](#the-list-of-what-was-done-since)
   - [When something is missing](#when-something-is-missing)
   - [The object store is another one](#the-object-store-is-another-one)
 - [What the Runtime does](#what-the-runtime-does)
@@ -47,6 +50,13 @@ pg_restore --no-owner --no-comments --exit-on-error --dbname "$NEW_OWNER_URL" ag
 
 The roles `nexgile_agents` and that of the owner are there already, with the names of before: [step 2 of the installation](install.md#2-make-two-logins-for-the-database) makes them on another server. Has the old database the extension [`vector`](search.md), an administrator makes it in the new one first: `create extension vector`.
 
+Does the new database belong to a login of another name? Then leave out the two rules of the search that name the one of before. The next `migrate`, which step 4 below does too, makes them again with the new name:
+
+```sh
+pg_restore --list agents.dump | grep -v ' POLICY .* found_by_words ' > agents.list
+pg_restore --use-list agents.list --no-owner --no-comments --exit-on-error --dbname "$NEW_OWNER_URL" agents.dump
+```
+
 The file holds everything that is in the database. Delete it when nobody needs it any more.
 
 ## Bring it back
@@ -69,23 +79,42 @@ The commands are those of [the guide for a cluster](install.md), with the instal
    ```
 
    Take the version of the Runtime that worked at the time of the copy, or a newer one. The command reads the whole record and every object that the database names, so it can take some minutes. It says for each area what is open, and names [what is missing](#when-something-is-missing).
-5. Only when **the object store came back too**, or is a new one: say so, because the Runtime may not see it by itself.
+5. When **the database of before is still there**: let it say [what was done outside since the copy](#the-list-of-what-was-done-since). It is the best help for the operators in step 8.
+6. Only when **the object store came back too**, or is a new one: say so, because the Runtime may not see it by itself.
 
    ```sh
    kubectl exec deployment/agents -- nexgile-agent-runtime recovery restored --back-to 2027-01-31T08:00:00Z
    ```
 
-6. **Start the Runtime.** The log says `database_came_back` with the time of the copy.
+7. **Start the Runtime.** The log says `database_came_back` with the time of the copy.
 
    ```sh
    helm upgrade agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --wait
    ```
 
-7. From now on it is the operators' turn: [What an operator does](#what-an-operator-does).
+8. From now on it is the operators' turn: [What an operator does](#what-an-operator-does).
 
-Beside the time that your database service needs, this takes about a minute: steps 1 to 6 took 23 seconds with a small database in a cluster of three machines, where [a test](../../infra/tests/agent-runtime-chart.test.ts) does them in this order. The check of a large record takes longer. The area can be opened half a minute after step 6 at the earliest.
+Beside the time that your database service needs, this takes about a minute: steps 1 to 7, without 5, took 23 seconds with a small database in a cluster of three machines, where [a test](../../infra/tests/agent-runtime-chart.test.ts) does them in this order. The check of a large record takes longer. The area can be opened half a minute after step 7 at the earliest.
 
 Without a cluster, the commands are `bun run apps/agent-runtime/src/main.ts recovery …`, or `docker run … nexgile/agent-runtime:<version> recovery …` with the settings of the Runtime, as for [`migrate`](runtime.md#the-image).
+
+### The list of what was done since
+
+The restored database does not know what the Runtime did after the copy. The one of before does. As long as it lies beside the new one, give its address to the command in a variable of the environment, with a login that may read all of it, such as its owner:
+
+```sh
+kubectl exec -i deployment/agents -- sh -c 'read -r DATABASE_BEFORE; export DATABASE_BEFORE; nexgile-agent-runtime recovery since --before DATABASE_BEFORE' <<< "$OLD_OWNER_URL"
+```
+
+It only reads there. The Runtime of before has to be stopped for half a minute, so that nothing comes after the list. The answer says how many actions each area did outside after the moment of the copy, and of how many nobody knows whether they happened. The operators find the list in the Console, above the pages of their area: each action with what it was for, such as the number of an invoice, the key that the business system got with the call, its time, and whether it is sure. It has the oldest 1,000 of each area, and when there are more than 50, a field above it finds one by its action, its number or its key. With `--list`, the command writes all of them as CSV, to compare them with the lists of the business systems: put `> since.csv` behind it, and treat the file as the record itself, because it can name people.
+
+The command can also come later, while an area still waits. The list lies encrypted in the object store, and goes a week after the last area was opened. When the database comes back once more, it is not shown any more: ask again, the database of before that restore.
+
+| The command says | What to do |
+| --- | --- |
+| "That database belongs to another Runtime" | The address is that of another installation |
+| "That database knows nothing that this one does not know" | It is the restored one itself, or an older copy. Name the one that worked before the restore |
+| "The Runtime of that database still works" | Stop it, and ask again after half a minute |
 
 ### When something is missing
 
@@ -144,9 +173,11 @@ What was to be **sent** when the copy was made has most likely gone out since. S
 | Approvals and questions on a card in a chat program | They are open again, because an answer since the copy is lost. Everybody who is asked gets a new card, and the old one says that there is a newer one. A yes to something that was done already does nothing a second time |
 | Emails to [people outside](outside-answers.md) | They count as sent, and the record says that nobody knows it for sure (`unsure`). The reminder at half of the time brings the same words again. New ones leave when the area is open |
 | Calls of [webhooks](programs.md) and messages of [alerts](alerts.md) | They wait until the area is open. A call has the same `webhook-id` as before, so that the other side can [leave out what it has](programs.md). A run that ends again after the restore is told again |
+| A [check of a connection](check-a-connection.md#from-the-page-of-a-connection) that was at work | It waits until the area is open. Then it takes away what the copy knows that it had made, and begins anew |
 | Entries for a [memory service](memory.md#a-memory-service-of-another-company) of another company | The service is asked for each one first, for up to two minutes. Only what is not there is sent |
 | Copies of conversations [at Vertex AI Sessions](conversations.md#kept-at-vertex-ai-sessions-too) | The Runtime looks there first, and sends only what is not there. What was said since the copy was made stands there still: it comes back as something that was added there, and the next message takes it along. A conversation there that the copy does not know is deleted when the area is open |
 | Vectors of a knowledge base in [a store of the company](company-index.md#an-index-that-the-runtime-writes) | All of them are written once more, and until then the database of the Runtime answers. A document that came after the copy leaves vectors behind there: numbers without a text and a name, which no search shows |
+| Facts of a knowledge base in [a Neo4j of your own](knowledge-facts.md#in-a-neo4j-of-your-own) | The relations of the Runtime there are taken away and written once more, and its nodes are brought to what the copy says. Until then the database of the Runtime answers. A node of the Runtime that the copy does not know goes too, unless one of your own relations leads to it: then a person says whose it is. What somebody had changed there, and nobody had decided about, is written over. A graph that was only connected after the copy is not known any more: connect it again, and delete the nodes of before whose `id` begins with another key |
 | Emails to your own people about what waits for them | They get them again, because it waits for them again |
 
 After the area was opened, each action is still looked for first, for 60 days: an approval from before the restore can come late.
@@ -166,7 +197,7 @@ The Console says it over every page of the area. So does `GET /api/v1/areas/<are
 kubectl exec deployment/agents -- nexgile-agent-runtime recovery status
 ```
 
-1. **Look at the business systems** for the time from `backTo` until the restore. What was done then and by whom is in their own lists. Runs that began after the copy are gone from the Runtime: the letters, orders or events that started them have to be sent again. The Runtime finds what they did already, when the action has the same key.
+1. **Look at the business systems** for the time from `backTo` until the restore. What was done then and by whom is in their own lists, and what the Runtime did in [the list of the database of before](#the-list-of-what-was-done-since), when somebody asked it. Runs that began after the copy are gone from the Runtime: the letters, orders or events that started them have to be sent again. The Runtime finds what they did already, when the action has the same key.
 2. **Look at what else is older** ([below](#what-else-is-older-now)), before anything is done again.
 3. **Answer for single actions** where that is needed: the question of each says for what it is. *It did not happen, do it now*, *It happened, do not do it again*, or *Do not do it at all*. Each needs a sentence on where you looked, and it goes into the record of the run.
 4. **Open the area** with the button in the Console, with `POST /api/v1/areas/<area>/recovery/open` and `{ "reason": "…" }`, or:
@@ -208,6 +239,7 @@ The Runtime cannot know what people changed after the copy was made. Look at eac
 | Actions that [a person took back](gateway.md#asked-again-after-it-was-taken-back) | One that was done before the copy counts as done again, although somebody took it back since. Take it back once more in the Console: the Runtime finds that it is taken back, calls nothing, and from then on a person is asked before it is done again. One that was done **and** taken back after the copy is unknown: answer *Do not do it at all* for it before you open the area |
 | [Accounts of people](person-access.md), and [the one of the area](ready-connections.md#one-account-for-the-area) at a system | Their tokens may be used up. The gateway then asks the person to connect again. For the account of the area an administrator has to agree again |
 | Deleted personal data | A case that was deleted since is back. The Runtime does not know that any more: take the list from where the requests came in, and do [`record find` and `record forget`](record.md#when-a-person-asks-for-their-data) again for each |
+| [Requests of people](requests-of-people.md) | They are as they were in the copy: what was deleted since is there again, and one that came since is gone. The report in Studio and the files that you saved name each with its number and its days. Press **Look again** in those that are open, and note those that were over since once more |
 | What somebody deleted in the [memory of agents](memory.md#personal-data) | It is back, and an agent reads it in the next case. Delete it again: a person who asked for it by their number on the page Memory, with every agent. Where the area keeps its memory at an [outside service](memory.md#a-memory-service-of-another-company), that page says what the two places do not both have |
 | The [rules of the whole organization](content-rules.md) | A newer version comes from Studio again by itself. One that came from a file has to be taken again |
 | [Studio](connect-studio.md) | The key of the connection may be older than the one that Studio knows. The log says `studio_refused`; pair again |

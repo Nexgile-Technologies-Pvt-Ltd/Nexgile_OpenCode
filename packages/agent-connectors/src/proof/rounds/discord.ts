@@ -1,5 +1,5 @@
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import type { Round } from '../round.ts'
+import { about, type Round } from '../round.ts'
 import { has } from './help.ts'
 
 const ID: DataSchema = { type: 'string', maxLength: 20 }
@@ -13,7 +13,7 @@ export const discord: Round = {
     const channel = given('channel')
     const { message } = await make('send-message', { channel, text: name('a message') })
     const answer = await make('send-message', { channel, text: name('an answer'), answerTo: message })
-    await read('read-messages', { channel }, { has: (all: any[]) => has('message', message)(all) && all.some((one) => one.message === answer.message && one.answerTo === message) })
+    await read('read-messages', { channel }, { has: about([message, answer], (all: any[]) => has('message', message)(all) && all.some((one) => one.message === answer.message && one.answerTo === message)) })
     await refused('read-messages', { channel: '1100000000000009999' }, 'not_found')
   },
 }

@@ -26,8 +26,9 @@ beforeAll(async () => void (w = await recordWorld()))
 afterAll(() => w?.drop())
 beforeEach(() => void (w.clock.at = START))
 
-const optionsWith = (policy?: Json): AgentMemoryOptions => ({
-  store: w.t.store, clock: w.clock, keys: w.keys,
+/** An area without the part `memory`. `kinds.integration.ts` has one with it. */
+const optionsWith = (policy?: Json): AgentMemoryOptions & { rulesOf: () => null } => ({
+  store: w.t.store, clock: w.clock, keys: w.keys, rulesOf: () => null,
   content: createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: w.keys }), policyOf: () => parseContentPolicy(policy), meanings: new MadeUpHarms() }),
 })
 const memoryWith = (policy?: Json) => new StoredAgentMemory(optionsWith(policy))
@@ -62,8 +63,8 @@ describe('a fact that a model has found', () => {
     expect(more).toEqual([])
     const [{ key }] = await w.sql`select key from cases where id = ${scope.caseId}`
     expect(row).toEqual({
-      id, memory: { id: memory, package: 'refunds', agent: 'helper', about: { field: 'customer_id', is: 'plain', value } }, runId: scope.runId, caseKey: key, kind: 'How they want to be reached',
-      text: 'Wants letters on paper.', sentence: 'Please send me everything on paper from now on.', place: 'letter', overAt: null, against: null, at: new Date(START), expiresAt: new Date(START + PROPOSAL_WAITS_MS),
+      id, memory: { id: memory, package: 'refunds', agent: 'helper', about: { field: 'customer_id', is: 'plain', value } }, runId: scope.runId, caseKey: key, kind: 'How they want to be reached', entryKind: null,
+      text: 'Wants letters on paper.', sentence: 'Please send me everything on paper from now on.', place: 'letter', program: null, overAt: null, against: null, at: new Date(START), expiresAt: new Date(START + PROPOSAL_WAITS_MS),
     })
     // the list of memories shows none in which nothing is remembered
     expect(await inFinance((tx) => listMemories(tx, w.clock.now(), { text: value }))).toEqual([])
@@ -344,7 +345,7 @@ describe('about whoever is signed in', () => {
     const [first, second, foreign] = [await waits(value, 'Wants paper.'), await waits(value, 'Has a dog.'), await waits(other, 'Has a cat.')]
     const mia = person(value)
     expect((await ownWith().waiting('finance', mia)).map(({ text }) => text).sort()).toEqual(['Has a dog.', 'Wants paper.'])
-    expect(await ownWith().count('finance', mia)).toEqual({ entries: 0, proposals: 2 })
+    expect(await ownWith().count('finance', mia)).toEqual({ entries: 0, proposals: 2, objectedAt: null })
     expect((await ownWith().waiting('finance', person('9999')))).toEqual([])
     const actor = { kind: 'person', id: mia.id } as const
     expect(await ownWith().refuse('finance', mia, foreign.id, actor)).toBe('gone')

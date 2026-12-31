@@ -10,13 +10,19 @@
  * switch `specs.oauth_registration` is off, registration answers 503 `temporarily_unavailable` and authorize refuses a
  * client ID metadata document it has not stored yet; stored clients keep working.
  *
+ * DOR-3: `cowork:read` and `cowork:write` are named, asked for and granted only while `cloud.start_outside` is on: in the documents for
+ * anybody, on the consent page and in a grant for a person with an organisation that has it.
+ *
  * Connected apps (`/api/v1/me/oauth-grants`, grants.ts) lists the signed-in person's grants and revokes one.
  */
-import { DEFAULT_OAUTH_SCOPES, type Routes } from '@nexgile/platform-client'
+import { COWORK_OAUTH_SCOPES, DEFAULT_OAUTH_SCOPES, isCoworkOAuthScope, type Routes } from '@nexgile/platform-client'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { START_OUTSIDE_FLAG } from '../../cowork/threads/service.ts'
+import { organisationsWithThreads } from '../../mcp/cowork/access.ts'
+import { dbMcpStore } from '../../mcp/store.ts'
 import { authorizeRequest } from './authorize.ts'
 import { registerClient } from './clients.ts'
 import { consentView } from './consent.ts'
@@ -71,8 +77,13 @@ const oauthError = (status: number, error: string, description: string) => new W
 export function oauthHandlers(deps: AppDeps): OAuthHandlers {
   const { config } = deps
   const metrics = deps.oauth.metrics
+  const mcpStore = dbMcpStore(deps.db)
   /** OPS-16's kill switch for new clients (registration, and metadata documents not stored yet). */
   const registrationOpen = () => deps.flags.isEnabled('specs.oauth_registration')
+  /** DOR-3: the scopes of Cowork's threads are named to nobody while no organisation has them. */
+  const coworkOpen = () => deps.flags.isOpenForAnybody(START_OUTSIDE_FLAG)
+  /** The names of the person's organisations in which these scopes count. */
+  const coworkOf = async (userId: string) => (await organisationsWithThreads(deps, mcpStore, userId)).map(({ name }) => name)
   return {
     'oauth.serverMetadata': {
       authz: { public: PUBLIC_DOCUMENT },
@@ -80,7 +91,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
       audit: null,
       async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', METADATA_CACHE_CONTROL)
-        return authorizationServerMetadata(config.publicUrl)
+        return authorizationServerMetadata(config.publicUrl, coworkOpen())
       },
     },
     'oauth.resourceMetadataMcp': {
@@ -89,7 +100,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
       audit: null,
       async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', METADATA_CACHE_CONTROL)
-        return protectedResourceMetadata(config.publicUrl, '/mcp')
+        return protectedResourceMetadata(config.publicUrl, '/mcp', coworkOpen())
       },
     },
     'oauth.resourceMetadataApi': {
@@ -158,7 +169,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
           grant_types: ['authorization_code', 'refresh_token'],
           response_types: ['code'],
           token_endpoint_auth_method: 'none',
-          scope: scopeString(DEFAULT_OAUTH_SCOPES),
+          scope: scopeString([...DEFAULT_OAUTH_SCOPES, ...(coworkOpen() ? COWORK_OAUTH_SCOPES : [])]),
           ...(client.clientUri ? { client_uri: client.clientUri } : {}),
           ...(client.softwareId ? { software_id: client.softwareId } : {}),
           ...(client.softwareVersion ? { software_version: client.softwareVersion } : {}),
@@ -173,7 +184,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
       async handle(ctx, { query }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return authorizeRequest(
-          { db: deps.db, publicUrl: config.publicUrl, extraSchemes: config.oauth.extraRedirectSchemes, registrationOpen: registrationOpen(), metrics, log: ctx.log, now: new Date(deps.now()) },
+          { db: deps.db, publicUrl: config.publicUrl, extraSchemes: config.oauth.extraRedirectSchemes, registrationOpen: registrationOpen(), coworkOpen: coworkOpen(), metrics, log: ctx.log, now: new Date(deps.now()) },
           query,
         )
       },
@@ -234,7 +245,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const request = await openRequest(deps.db, signedIn(ctx), params.requestId, new Date(deps.now()))
         if (!request) throw new ApiError('not_found')
-        return consentView(request)
+        return consentView(request, request.scopes.some(isCoworkOAuthScope) ? await coworkOf(signedIn(ctx)) : [])
       },
     },
     'oauth.requests.decide': {
@@ -247,6 +258,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
         const result = await decideRequest(deps.db, deps.auditSink, signedIn(ctx), params.requestId, {
           allow: body.allow,
           scopes: body.scopes,
+          hasCowork: coworkOpen() && (await coworkOf(signedIn(ctx))).length > 0,
           issuer: issuerOf(config.publicUrl),
           sessionId: sessionOf(ctx).sessionId,
           now,

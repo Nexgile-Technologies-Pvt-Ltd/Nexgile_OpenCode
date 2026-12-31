@@ -21,12 +21,14 @@ import { webBuildGuards } from './build/guards'
 import { localeSplitChunk, webLocaleSplit } from './build/locale-split'
 import { ICON_GROUPS, namedChunks } from './build/icon-chunks'
 import { noEvalChunk } from './build/no-eval-chunk'
+import { colorMixAlways } from './build/color-mix'
 import { webSecurity } from './build/csp-plugin'
 import { webFeedbackButton } from './build/feedback-button'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, sharedFlyProxyEntry, viteProxyEntries } from './build/dev-proxy'
 import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
 import { webGuides } from './build/guides'
+import { webServiceWorker } from './build/service-worker'
 import { webLegalDocuments } from './build/legal-documents'
 import { webSecurityTxtPlugin } from './build/security-txt'
 
@@ -66,11 +68,14 @@ export default defineConfig(({ command }): UserConfig => ({
       },
     },
     tailwindcss(),
+    colorMixAlways(),
     webBuildGuards(),
     // WEB-10: the page's policy and headers (dist/_headers.json; the development policy on the dev server)
     webSecurity(),
     // BTN-2: the script of the feedback button for customers' own pages, every released version, at /button/
     webFeedbackButton(),
+    // EVR-1: messages while the app is closed, at /service-worker.js
+    webServiceWorker(),
     webFontNotices(),
     notices.plugin(),
     notices.devPlugin(),
@@ -98,6 +103,8 @@ export default defineConfig(({ command }): UserConfig => ({
     manifest: true,
     // Generated, uploaded nowhere (OPS-04 decides)
     sourcemap: true,
+    // A small font for letters that few pages have stays a file: written into the first stylesheet, everybody loads it
+    assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
     target: 'es2022',
     chunkSizeWarningLimit: 100_000,
     rollupOptions: {
@@ -129,11 +136,12 @@ export default defineConfig(({ command }): UserConfig => ({
     // which the scan does not reach. The terminal's xterm modules load with the lazily loaded terminal panel
     // (WEB-08): found only when it first opens, they reloaded the page and closed the panel again. So do the two
     // that check an API contract (DSI-1), which its page loads when it first opens, the text editor of Studio (STU-6), and what opens an
-    // archive or an email that somebody adds as a document (FIL-3).
+    // archive or an email that somebody adds as a document (FIL-3). And the speech model, which its worker loads with the first dictation in the
+    // browser (EVR-3).
     include: [
       '@codemirror/autocomplete', '@codemirror/commands', '@codemirror/lang-yaml', '@codemirror/language', '@codemirror/lint', '@codemirror/search',
       '@codemirror/state', '@codemirror/view', '@lezer/highlight', '@lezer/markdown',
-      'react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-web-links', '@cfworker/json-schema', '@readme/openapi-schemas', '@kenjiuno/msgreader', 'fflate', 'postal-mime',
+      'react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-web-links', '@cfworker/json-schema', '@readme/openapi-schemas', '@kenjiuno/msgreader', 'fflate', 'postal-mime', '@huggingface/transformers',
     ],
     // It finds its 4 MB beside itself, and only a worker loads it (STU-6)
     exclude: ['@cedar-policy/cedar-wasm'],

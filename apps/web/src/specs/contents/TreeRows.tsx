@@ -42,6 +42,10 @@ export interface TreeLook {
   number?: string
   /** What else is said of it, read out after its name. */
   words?: string
+  /** What a pointer that rests on the row is told, where that is not its name. */
+  tip?: string
+  /** Its page is not written yet (DGN-5): its name is quieter. */
+  isEmpty?: boolean
   /** After the name; its words are in `words` too. */
   mark?: ReactNode
 }
@@ -65,7 +69,7 @@ export interface TreeRowsProps<R extends TreeLine> {
   /** What an action of a row's menu begins; the row keeps the focus afterwards. */
   onAction(action: RowAction): void
   /** Files from the computer, dropped on a row that takes them. */
-  files?: { isTaker(row: R): boolean; onDrop(row: R, files: File[]): void }
+  files?: { isTaker(row: R): boolean; onDrop(row: R, files: DataTransfer): void }
 }
 
 export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey, lookOf, isMovable, actionsOf, onToggle, onOpen, onArrow, dropOf, onSay, onAction, files }: TreeRowsProps<R>) {
@@ -99,6 +103,7 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
     getItemKey: (index) => rows[index]!.key,
     overscan: 14,
     scrollMargin: page.margin,
+    initialRect: page.atFirst,
     // the row with the Tab stop is drawn also when it is out of sight, so that Tab finds the tree; so is the one that is dragged
     rangeExtractor: (range: Range) => withRow(withRow(defaultRangeExtractor(range), at), dragged.current ? rows.findIndex((r) => r.key === dragged.current!.key) : null),
   })
@@ -217,7 +222,7 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
         event.preventDefault()
         // the page around takes files too
         event.stopPropagation()
-        files!.onDrop(row, [...event.dataTransfer.files])
+        files!.onDrop(row, event.dataTransfer)
         return
       }
       if (!to || to.refused !== null) return
@@ -310,7 +315,7 @@ function Row<R extends TreeLine>({ row, index, place, isTabStop, isCurrent, isPl
       aria-expanded={row.hasChildren ? row.expanded : undefined}
       aria-current={isCurrent ? 'page' : isPlace ? 'location' : undefined}
       tabIndex={isTabStop ? 0 : -1}
-      title={title}
+      title={look.tip ?? title}
       className="group/row"
       style={{ '--level': row.indent ?? row.level - 1, ...(place ? { position: 'absolute', insetInline: 0, top: 0, transform: `translateY(${place.start}px)` } : {}) } as object}
       draggable={isMovable}
@@ -330,6 +335,7 @@ function Row<R extends TreeLine>({ row, index, place, isTabStop, isCurrent, isPl
       data-tree-row={row.key}
       data-kind={node.kind}
       data-on-the-way={node.onTheWay ? '' : undefined}
+      data-empty={look.isEmpty ? '' : undefined}
       data-drop={drop ?? undefined}
     >
       {row.hasChildren && (

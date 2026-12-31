@@ -18,6 +18,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { PRODUCT_MERGE_LIMITS, type ProductMerge, type ProductMergeRow } from '@nexgile/platform-client'
+import { MAX_FEATURES_PER_PROJECT } from '@nexgile/spec-model/features'
 import { productMergeWorld, type ProductMergeWorld } from './product-merge-world.ts'
 
 setDefaultTimeout(60_000)
@@ -584,12 +585,13 @@ describe('the target', () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => `F${i}`)
     const [a, b] = [await m.product('Shop A', many(8)), await m.product('Shop B', ['Till'])]
     const target = await m.product('New shop', [])
-    await m.fill(target.id, 195)
+    const filled = MAX_FEATURES_PER_PROJECT - 5
+    await m.fill(target.id, filled)
     const merge = await m.start({ target: target.id, sides: [a.id, b.id] })
     await m.choose(merge, await m.rows(merge), { choice: 'new', reason: 'x' })
     const full = await m.make(merge)
     expect([full.status, full.body.error.code]).toEqual([422, 'limit_reached'])
-    expect(await m.features(target.id)).toHaveLength(195)
+    expect(await m.features(target.id)).toHaveLength(filled)
     expect((await m.get(merge)).counts.made).toBe(0)
   })
 

@@ -71,7 +71,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   const heading = usePageHeadingFocus()
   const { snapshot, store } = useSpecsProjects(org.orgId, client)
   const projects = useMemo(() => startableProjects(snapshot.items), [snapshot.items])
-  const mayCreate = canCreateProject(org.role)
+  const mayCreate = canCreateProject(org)
   const hasPlaces = usePlacesOffered(org.orgId)
   const mayConnectPlaces = useCanConnectPlaces(org)
   const [isConnected, setConnected] = useState(false)

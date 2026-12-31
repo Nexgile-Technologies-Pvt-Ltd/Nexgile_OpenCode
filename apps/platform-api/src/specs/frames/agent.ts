@@ -66,6 +66,16 @@ export async function framesBeside(tx: OrgTx, documentId: string): Promise<Frame
     .sort((a, b) => compareAnchorIds(a.places[0]!, b.places[0]!) || (a.frameId < b.frameId ? -1 : 1))
 }
 
+/** DPH-8: one frame by itself, whatever rests on it: no place names it here. */
+export async function frameBySelf(tx: OrgTx, frameId: string): Promise<FrameBeside | null> {
+  const [row] = await tx.named('specs.figma.by_self')<Omit<Row, 'beside'>>`
+    select f.id as "frameId", m.name as "fileName", f.name, m.file_key as key, f.node_id as node, f.state, f.ready, v.content
+    from figma_frames f join figma_files m on m.id = f.file_id and m.org_id = f.org_id
+      left join figma_frame_versions v on v.org_id = f.org_id and v.frame_id = f.id and v.version = f.version
+    where f.org_id = ${tx.orgId} and f.id = ${frameId}`
+  return row ? { frameId: row.frameId, places: [], fileName: row.fileName, name: row.name, url: figmaUrlOf(row), state: row.state, ready: row.ready, content: row.content, changed: [] } : null
+}
+
 /** How many places rest on a frame, and how many of them on an older version of it or on one that is gone; null for none. */
 export async function framesNote(tx: OrgTx, documentId: string): Promise<FramesNote | null> {
   const [row] = await tx.named('specs.figma.note')<FramesNote>`

@@ -58,7 +58,7 @@ export function createConversations({ settings, areaSettings, connectionsNow, st
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   const conversations = new Conversations({
     store, releases, content, harm, keys: settings.encryptionKeys, clock, engine, files, budgets, room, outside, ...line,
-    passesOn: headersPassedOn(connectionsNow),
+    passesOn: headersPassedOn(connectionsNow), looksAtWork: (id) => hasFeature(settings, id, 'quality'),
     // an area that was closed keeps what it has until its time is over
     settingsOf: (id) => ({ ...(areas.get(id)?.conversations ?? { releaseDays: CONVERSATION_DAYS, messageDays: null, summaryDays: null }), recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
     cancel: (run) => workflows.cancel(run),

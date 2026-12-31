@@ -10,7 +10,8 @@
  * - current: today is within the phase's start and target (several when phases overlap);
  * - past / upcoming: every phase that ended before today / starts after today;
  * - previous / next: the last past phase / the first upcoming phase.
- * A value nothing matches keeps no items (it never falls back to another phase).
+ * A value nothing matches keeps no items (it never falls back to another phase). A phase that was taken over from the past
+ * (PAS-2) is none of these: the last phase of the plan is never one that nobody planned.
  */
 import type { OrgTx } from '@nexgile/db'
 import { WORK_ITEM_RELATIVE_PHASES, type WorkItemRelativePhase } from '@nexgile/platform-client'
@@ -60,7 +61,7 @@ async function datedPhases(tx: OrgTx, projectId: string | null): Promise<DatedPh
     select id, project_id as "projectId", position, start_date::text as "startDate", target_date::text as "targetDate"
     from spec_project_phases
     where org_id = ${tx.orgId} and (${projectId}::uuid is null or project_id = ${projectId}::uuid)
-      and (start_date is not null or target_date is not null)`
+      and (start_date is not null or target_date is not null) and not from_past`
   return rows
 }
 

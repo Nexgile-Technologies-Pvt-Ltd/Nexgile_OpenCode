@@ -29,11 +29,14 @@ export const WORKSPACE_LINE_LIMITS = {
 } as const
 
 /** What asks for a workspace, in the words of the line. */
-export const WORKSPACE_WORK_KINDS = ['chat', 'draft', 'review', 'run', 'test', 'automation', 'session', 'studio', 'cloud', 'cowork', 'reading'] as const
+export const WORKSPACE_WORK_KINDS = ['chat', 'draft', 'review', 'run', 'test', 'automation', 'session', 'studio', 'cloud', 'cowork', 'reading', 'pull_request', 'search'] as const
 export type WorkspaceWorkKind = (typeof WORKSPACE_WORK_KINDS)[number]
 
-/** `plan`: as many workspaces run as the plan of the organisation allows. `capacity`: Nexgile's own machines are all in use. `turn`: somebody else is next. */
-export const WORKSPACE_WAIT_REASONS = ['plan', 'capacity', 'turn'] as const
+/**
+ * `plan`: as many workspaces run as the plan of the organisation allows. `capacity`: Nexgile's own machines are all in use. `turn`: somebody else is next.
+ * `machine`: no machine of the pool that it belongs to has room (MCH-10).
+ */
+export const WORKSPACE_WAIT_REASONS = ['plan', 'capacity', 'turn', 'machine'] as const
 
 const Count = z.int().min(0)
 const Short = z.string().max(300)
@@ -48,6 +51,8 @@ export const WorkspaceWorkRef = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('studio'), studioProjectId: Id, chatId: Id, messageId: Id }),
   z.strictObject({ type: z.literal('cloud_run'), projectId: Id, runId: Id }),
   z.strictObject({ type: z.literal('workspace'), workspaceId: Id }),
+  /** The machine of a thread (MCH-1) of the workspace; `threadMachines.stop` stops it, or takes it out of the line. */
+  z.strictObject({ type: z.literal('thread_machine'), workspaceId: Id, machineId: Id }),
 ])
 
 const Person = z.strictObject({ userId: Id, displayName: z.string().nullable() })
@@ -60,7 +65,8 @@ const What = { id: Id, kind: z.enum(WORKSPACE_WORK_KINDS), project: Project.null
 export const WaitingWork = z.strictObject({
   ...What,
   place: z.int().min(1),
-  aboutSeconds: Count,
+  /** An estimate; null: nobody can say how long a machine of the organisation is busy or away. */
+  aboutSeconds: Count.nullable(),
   askedAt: Timestamp,
   reason: z.enum(WORKSPACE_WAIT_REASONS),
   work: WorkspaceWorkRef.nullable(),
@@ -79,12 +85,18 @@ export const WorkspaceWork = z.strictObject({
 export const BusyWorkspace = z.strictObject({
   /** Says nothing about the workspace: to ask its people. */
   workspaceId: Id,
-  of: z.enum(['agent', 'studio', 'person']),
+  /**
+   * `build`: a machine that builds an environment (MCH-3); nobody works in it. `thread`: the machine of a thread (MCH-1); its name and owner are those of the
+   * workspace that the thread belongs to.
+   */
+  of: z.enum(['agent', 'studio', 'person', 'build', 'thread']),
   state: z.enum(['works', 'rests', 'stops']),
   since: Timestamp,
   /** Of a workspace in Cowork that the person may open: its name, and whose it is. */
   name: Short.nullable(),
   owner: Person.nullable(),
+  /** The workspace of a thread's machine, for a person who may open it. */
+  threadOf: Id.optional(),
   project: Project.nullable(),
   mine: z.boolean(),
   work: z.array(WorkspaceWork).max(WORKSPACE_LINE_LIMITS.work),

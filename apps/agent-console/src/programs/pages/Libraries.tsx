@@ -1,6 +1,6 @@
 /** The small libraries for programs that start runs (OPN-5, RDY-5, docs/agents/program-libraries.md): the one line that installs one, a run and its result in four languages, and which version goes with which Runtime. */
 import { useId } from 'react'
-import { isProgramLibrary, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARY_NAMES, PROGRAM_LIBRARY_VALUES, programExample } from '@nexgile/agent-spec/program-libraries'
+import { isProgramLibrary, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARY_NAMES, PROGRAM_LIBRARY_VALUES, programExample } from '@nexgile/agent-spec/program-libraries'
 import type { Answer } from '../../api/client.ts'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -23,6 +23,7 @@ export function Libraries({ area, found }: { area: AreaOfMe; found: Found | null
   const name = PROGRAM_LIBRARY_NAMES[chosen]
   const one = found?.libraries.find(({ language }) => language === chosen)
   const others = found?.libraries.filter(({ language, line }) => language !== chosen && line !== null) ?? []
+  const access = maySee({ needs: 'people.list' }, area.roles) ? <Link to={`areas/${area.id}/access`} className="underline underline-offset-2">{t('access.title')}</Link> : t('access.title')
   const file = <a href={PROGRAM_LIBRARIES_FILES} target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2">{t('programs.libraries.file.take')}</a>
   return (
     <section aria-labelledby={id} className="min-w-0 space-y-3 rounded-lg border bg-paper p-4">
@@ -63,10 +64,25 @@ export function Libraries({ area, found }: { area: AreaOfMe; found: Found | null
         <dd className={VALUE}>{(globalThis.location.origin + address.base).replace(/\/$/, '')}</dd>
         <dt className={VALUE}>{PROGRAM_LIBRARY_VALUES.key}</dt>
         <dd>
-          {t('programs.libraries.key')}{' '}
-          {maySee({ needs: 'people.list' }, area.roles) ? <Link to={`areas/${area.id}/access`} className="underline underline-offset-2">{t('access.title')}</Link> : t('access.title')}
+          {t('programs.libraries.key')} {access}
         </dd>
       </dl>
+      {area.features?.includes('memory') && (
+        <section aria-labelledby={`${id}-memory`} className="space-y-3 border-t pt-3">
+          <h3 id={`${id}-memory`} className="text-label font-semibold">
+            {t('programs.libraries.memory')}
+          </h3>
+          <p className="text-label text-secondary">{t('programs.libraries.memory.what')}</p>
+          <CopyText
+            key={`${chosen} memory`} text={memoryExample(chosen, area.id).trimEnd()} name={t('programs.libraries.memory.example', { name })} label={t('programs.libraries.memory.copy')}
+            copied="programs.libraries.copied" notCopied="programs.libraries.notCopied"
+          />
+          <p className="text-label text-secondary">{t('programs.libraries.memory.again')}</p>
+          <p className="text-label">
+            {t('programs.libraries.memory.key', { kind: t('role.memory') })} {access}
+          </p>
+        </section>
+      )}
       {others.length > 0 && (
         <Table
           isInCard look="short" label={t('programs.libraries.others')}

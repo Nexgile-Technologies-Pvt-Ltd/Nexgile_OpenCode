@@ -15,11 +15,15 @@ export interface CopyTextProps {
   /** The browser did not let the page do it: the text is marked, and the person copies it. */
   notCopied: TextKey
   look?: 'main' | 'usual'
+  /** On a grey ground, where what comes back stands below it on a white one. */
+  isGrey?: boolean
   /** What stands beside the button, such as where the text comes from. */
   beside?: ReactNode
+  /** What stands above the text, with the button at the end of its line: the ways to write the same. */
+  above?: ReactNode
 }
 
-export function CopyText({ text, name, label, copied, notCopied, look, beside }: CopyTextProps) {
+export function CopyText({ text, name, label, copied, notCopied, look, isGrey = false, beside, above }: CopyTextProps) {
   const { t } = useTexts()
   const box = useRef<HTMLElement>(null)
   const [said, setSaid] = useState<{ text: TextKey } | null>(null)
@@ -32,16 +36,25 @@ export function CopyText({ text, name, label, copied, notCopied, look, beside }:
       setSaid({ text: notCopied })
     }
   }
+  const button = (
+    <Button look={look} onClick={() => void copy()}>
+      {label}
+    </Button>
+  )
   return (
     <div className="space-y-2">
+      {above && (
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">{above}</div>
+          {button}
+        </div>
+      )}
       {/* long lines go on below: a box that scrolls sideways would need a stop for the keyboard */}
-      <pre aria-label={name} role="group" className="rounded-md border bg-paper px-3 py-2 font-mono text-mono-ui whitespace-pre-wrap wrap-anywhere [font-variant-ligatures:none]">
+      <pre aria-label={name} role="group" className={`rounded-md border px-3 py-2 font-mono text-mono-ui whitespace-pre-wrap wrap-anywhere [font-variant-ligatures:none] ${isGrey ? 'bg-fill-selected' : 'bg-paper'}`}>
         <code ref={box}>{visible(text)}</code>
       </pre>
       <div className="flex flex-wrap items-center gap-3">
-        <Button look={look} onClick={() => void copy()}>
-          {label}
-        </Button>
+        {!above && button}
         {beside}
         <Said when={said} className="text-label">
           {said && t(said.text)}

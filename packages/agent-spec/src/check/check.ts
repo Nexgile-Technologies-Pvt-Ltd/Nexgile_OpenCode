@@ -6,6 +6,7 @@ import type { CedarEngine } from '../policy/index.ts'
 import type { Problem } from '../schema/index.ts'
 import { amountsLikeThousand } from './amounts.ts'
 import { checkApps } from './apps.ts'
+import { checkBasesAsOne } from './bases-as-one.ts'
 import { checkChats, checkTalks } from './chats.ts'
 import { CODES } from './codes.ts'
 import { Conditions } from './conditions.ts'
@@ -160,6 +161,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkTalks(known, add)
   checkOutside(known, add)
   checkDocuments(known, add)
+  checkBasesAsOne(known, add)
   checkWeb(known, add)
   between()
   checkOwnTables(known, files, add, memory)

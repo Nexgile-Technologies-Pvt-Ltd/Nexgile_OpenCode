@@ -21,17 +21,19 @@ export function typingIn(element: Element | null): boolean {
 const OPENED = '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], dialog[open], [data-agent-drawer]'
 /** Its button leads to no other page: whoever stands on it since this page was asked for has closed the agent here. */
 const AGENT_BUTTON = '[data-agent-drawer-toggle]'
+/** EAS-3: the steps through a list (`specs/components/walk`). Whoever presses Next goes on from that button. */
+const STEPS = '[data-walk]'
 /** The address at which the focus went where it is now: a link of a menu or of the drawer had it before the page that it leads to. */
 let focusedAt: string | null = null
 if (typeof document !== 'undefined') document.addEventListener?.('focusin', () => { focusedAt = window.location.pathname }, true)
 
 /**
- * Whether the person is busy elsewhere when `heading` comes: the focus is in a field, or in something that was opened while the page was on
+ * Whether the person is busy elsewhere when `heading` comes: the focus is in a field, on the steps through a list, or in something that was opened while the page was on
  * its way and that the heading is no part of.
  */
 export function isBusyElsewhere(heading: Element | null): boolean {
   const { activeElement } = document
-  if (typingIn(activeElement)) return true
+  if (typingIn(activeElement) || activeElement?.closest?.(STEPS)) return true
   if (focusedAt !== window.location.pathname) return false
   const opened = activeElement?.closest?.(OPENED)
   return opened ? !opened.contains(heading) : activeElement?.matches?.(AGENT_BUTTON) === true

@@ -11,8 +11,8 @@ export interface MapWorld extends Omit<ConnectionsWorld, 'close'> {
   gh: FakeGitHub
   /** The id of each repository, by its short name. */
   git: Record<string, string>
-  /** A commit of `files` on main, which it answers. */
-  push(name: string, files: Record<string, string>): Promise<string>
+  /** A commit of `files` on main, which it answers; null takes a file out. */
+  push(name: string, files: Record<string, string | null>): Promise<string>
   connect(p: Project, ...names: string[]): Promise<void>
   fullDepth(on: boolean): Promise<void>
   stop(): Promise<void>
@@ -41,7 +41,7 @@ export async function mapWorld(name: string, repositories: Record<string, Record
       values (${git[n]}, ${x.A}, ${installation}, 'github', ${String(54_000 + i)}, ${full(n)}, 'main', true, ${`${gh.webUrl}/${full(n)}`}, ${`${gh.webUrl}/${full(n)}.git`}, ${now})`
   }
 
-  async function push(n: string, files: Record<string, string>): Promise<string> {
+  async function push(n: string, files: Record<string, string | null>): Promise<string> {
     const jwt = signAppJwt(gh.privateKeyPem, { iss: gh.appId }, Math.floor(Date.now() / 1000))
     const answer = await fetch(`${gh.apiUrl}/app/installations/42/access_tokens`, { method: 'POST', headers: { authorization: `Bearer ${jwt}` } })
     const { token } = (await answer.json()) as { token: string }
@@ -51,7 +51,7 @@ export async function mapWorld(name: string, repositories: Record<string, Record
       return (await res.json()) as { sha: string; commit: { sha: string; commit: { tree: { sha: string } } } }
     }
     const head = await api('GET', '/branches/main')
-    const tree = await api('POST', '/git/trees', { base_tree: head.commit.commit.tree.sha, tree: Object.entries(files).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content })) })
+    const tree = await api('POST', '/git/trees', { base_tree: head.commit.commit.tree.sha, tree: Object.entries(files).map(([path, content]) => ({ path, mode: '100644', type: 'blob', ...(content === null ? { sha: null } : { content }) })) })
     const commit = await api('POST', '/git/commits', { message: 'a push', tree: tree.sha, parents: [head.commit.sha] })
     await api('PATCH', '/git/refs/heads/main', { sha: commit.sha })
     return commit.sha
@@ -70,7 +70,7 @@ export async function mapWorld(name: string, repositories: Record<string, Record
       }
     },
     async fullDepth(on) {
-      await changeFlag(x.w.t.db, 'specs.full_depth', () => (on ? { enabled: true, allowOrgs: [x.A] } : { enabled: true }), { audit: x.w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DGN-1 test' })
+      await changeFlag(x.w.t.db, 'specs.full_depth', () => ({ enabled: true, ...(on ? { allowOrgs: [x.A] } : { denyOrgs: [x.A] }) }), { audit: x.w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DGN-1 test' })
       await x.w.deps.flags.refresh()
     },
     async stop() {

@@ -18,6 +18,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { KNOWLEDGE_SOURCE_PROJECTS_MAX, KnowledgeSourceAskList, KnowledgeSourceList, KnowledgeSourceSharing, KnowledgeSourceSharingResult } from '@nexgile/platform-client'
 import { addMember, BASE, type Person } from '../../../test/helpers/two-orgs.ts'
+import { readRulesOf } from '../../../test/helpers/skills-read.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
@@ -521,8 +522,8 @@ async function tool(person: Person, projectId: string, name: string, args: Recor
   await ensureInternalAgentClient(w.t.db)
   const [chatId, messageId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${person.userId})`
-  await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, skill_reads) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5,
-    (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null))`
+  await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
+  await readRulesOf(w.t, messageId)
   const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: person.userId, orgId: A, projectId, scopes: ['specs:read'], ttlSeconds: 900, now: now(), turn: { chatId, messageId } })
   const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
   await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => w.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))

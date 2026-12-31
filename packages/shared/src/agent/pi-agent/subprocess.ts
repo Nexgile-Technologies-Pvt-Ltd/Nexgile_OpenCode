@@ -20,7 +20,7 @@ import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
 import { PI_TOOLS_NOT_FOR_HELPERS } from '../core/helper-tools.ts'
-import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession, sessionTriesOut, threadHasRunSteps, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
+import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession, mistakeLimitOf, sessionTriesOut, threadHasRunSteps, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
 import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
@@ -277,6 +277,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
       piAuth = { ...piAuth, credential: { type: 'iam', accessKeyId: keyGrant.token, secretAccessKey: KEY_PROXY_PLACEHOLDER_AWS_SECRET, ...(region ? { region } : {}) } };
     }
     if (legacyApiKey) legacyApiKey = keyGrant.token;
+    // An endpoint without a key: the token says whose requests these are, and goes no further than the proxy (CTL-1)
+    else if (!piAuth) legacyApiKey = keyGrant.token;
   }
 
   // Derive AWS env vars from the piAuth credential (single fetch, no race).
@@ -284,6 +286,14 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   const providerEnv = await this.buildProviderEnv(runtime);
   const env = buildPiSubprocessEnv({ envOverrides: this.config.envOverrides, awsEnv, providerEnv, sessionDir });
   if (keyGrant) Object.assign(env, keyProxyEnv(env, keyGrant));
+
+  // Ended while the credentials were read: nobody would stop the process
+  if (this.isEnded) {
+    keyGrant?.revoke();
+    const ended = new Error('The agent was ended while its process started');
+    this.subprocessReadyReject?.(ended);
+    throw ended;
+  }
 
   // Spawn the subprocess (through the cloud runner's process limits for the agent when it set them, RUN-09 and RUN-16)
   const launch = wrapChildCommand(nodePath, args, 'agent');
@@ -350,6 +360,11 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   const plansFolderPath = getSessionPlansPath(this.config.workspace.rootPath, sessionId);
   const workingDirectory = this.config.session?.workingDirectory || cwd;
 
+  // Profile model settings (PRV-04): temperature, verbosity, rate limit, custom model info; and the error limit, which a Specs agent has without a profile
+  const ownSettings = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.modelSettings : undefined;
+  const mistakeLimit = mistakeLimitOf(sessionId, ownSettings);
+  const modelSettings = mistakeLimit > 0 ? { ...ownSettings, consecutiveMistakeLimit: mistakeLimit } : ownSettings;
+
   // Send init command (flat structure matching subprocess InboundMessage type)
   this.send({
     type: 'init',
@@ -378,8 +393,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     customModels: runtime.customModels,
     // Provider-specific options (PRV-02): applied to each request by the subprocess
     providerOptions,
-    // Profile model settings (PRV-04): temperature, verbosity, rate limit, custom model info
-    modelSettings: this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.modelSettings : undefined,
+    modelSettings,
     autoCompactWindow: this.config.autoCompactWindow,
     // Default terminal profile (#32): the bash tool runs commands in this shell.
     shellProfile: this.shellProfile ?? undefined,
@@ -553,8 +567,9 @@ async function grantProviderKey(this: PiAgent, opts: {
   interceptor: boolean;
 }): Promise<AgentKeyGrant | null> {
   const broker = getAgentKeyBroker();
-  if (!broker || !opts.hasCredential) return null;
+  if (!broker || (!opts.hasCredential && !broker.keyless?.())) return null;
   const slug = this.config.connectionSlug;
+  if ((!slug || !opts.interceptor) && !opts.hasCredential) return null;
   if (!slug) throw new KeyBrokerRefusal('The cloud runs agents only with an AI connection whose key it holds.');
   // Without the interceptor nothing would send the provider's requests to the proxy
   if (!opts.interceptor) throw new KeyBrokerRefusal('The cloud cannot start this agent: its network interceptor, which sends provider requests through the key proxy, is missing.');

@@ -1,5 +1,6 @@
 /** What several rounds need. */
 import { about, type Here, missing } from '../round.ts'
+import type { Thing } from '../../things/index.ts'
 
 interface Field {
   name: string
@@ -31,7 +32,7 @@ export function ownField(kind: any, here: Here, isWanted: (field: Field) => bool
   // which choices there are can be another matter in each place, so one of them comes last
   const all = (kind.fields as Field[]).filter((field) => !field.isFixed && isWanted(field)).sort((a, b) => Number(a.type.startsWith('choice')) - Number(b.type.startsWith('choice')))
     .map((field) => [field.name, valueFor(field, here)] as const).filter(([, value]) => value !== undefined)
-  return all[0] ? { [all[0][0]]: all[0][1] } : missing({ why: 'thing_missing', about: 'a field of its own' })
+  return all[0] ? { [all[0][0]]: all[0][1] } : missing({ why: 'thing_missing', about: 'a field of its own' satisfies Thing })
 }
 /** Those that a new record needs, beside `but`. */
 export function neededFields(kind: any, here: Here, but: readonly string[] = []): Record<string, any> {
@@ -48,3 +49,6 @@ export function mondayAfter(days: number, here: Here): string {
   const day = new Date(`${here.day(days)}T00:00:00Z`)
   return new Date(day.getTime() + ((8 - day.getUTCDay()) % 7) * 86_400_000).toISOString().slice(0, 10)
 }
+
+/** A picture of one point. */
+export const POINT = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (sign) => sign.charCodeAt(0))

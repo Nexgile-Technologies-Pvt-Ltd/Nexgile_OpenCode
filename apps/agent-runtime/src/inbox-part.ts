@@ -2,6 +2,7 @@
 import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks, DurableEngine } from '@nexgile/agent-runtime/contracts'
 import { fileMailer, InboxClockwork, OutsideDesk, OutsideRules, PostgresApprovals, PostgresQuestions, smtpMailer, type Mailer, type OutsideParts, type PeopleDeps, type RecordInTx } from '@nexgile/agent-runtime/people'
+import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import { PlanDesk } from '@nexgile/agent-runtime/plans'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { hasFeature } from './features.ts'
@@ -31,10 +32,10 @@ export interface Inbox {
 const mailerOf = (mail: MailSettings): Mailer => (mail.kind === 'folder' ? fileMailer(mail.folder) : smtpMailer(mail))
 
 /** `isInTests`: the tests of a package, in which nobody gets an email and every address may stand there. */
-export function createInbox(base: { settings: Settings; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; harm?: HarmDesk; files: FileDesk; isInTests: boolean; log: Log; clock: Clock }): Inbox {
-  const { settings, store, record, engine, content, harm, files, isInTests, log, clock } = base
+export function createInbox(base: { settings: Settings; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; harm?: HarmDesk; files: FileDesk; designs: MailDesigns; isInTests: boolean; log: Log; clock: Clock }): Inbox {
+  const { settings, store, record, engine, content, harm, files, designs, isInTests, log, clock } = base
   const looksIntoFiles: PeopleDeps['looksIntoFiles'] = (areaId) => (files.isOn(areaId) ? ({ person, ...file }) => files.lookAt(areaId, { ...file, by: { kind: 'person', id: person } }) : null)
-  const parts: OutsideParts = { isOn: (areaId) => isInTests || hasFeature(settings, areaId, 'flows'), sends: settings.mail !== null, keys: settings.encryptionKeys, ...(isInTests && { isInTests }) }
+  const parts: OutsideParts = { isOn: (areaId) => isInTests || hasFeature(settings, areaId, 'flows'), sends: settings.mail !== null, keys: settings.encryptionKeys, designs, ...(isInTests && { isInTests }) }
   const deps = { store, record, engine, content, ...(harm && { harm }), clock, log, looksIntoFiles, outside: parts }
   const [approvals, questions] = [new PostgresApprovals(deps), new PostgresQuestions(deps)]
   // one for everything, so that a mail server sees one program

@@ -18,7 +18,7 @@
  *   (`RELAY_REFUSALS`). That is written on the relay, for the page of the connection, and into the audit log.
  *
  * **Orders for Git servers** (RPO-9), and for a Jira, are taken and answered with the others, in places of their own; git.ts asks for
- * them.
+ * them. **An order for a connection** (MCH-12, systems/tunnels.ts) is given once, and answered by the line that the relay opens for it.
  *
  * Nothing here can name an address: an order has the relay's own word for a source. The kill switch `specs.knowledge_relay` is
  * asked before anything else; off, a relay hears `feature_disabled` and comes back later, and no order is written.
@@ -47,6 +47,7 @@ import {
 } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
+import { MemoryRateLimitStore } from '../http/middleware/rate-limit.ts'
 import type { StoredPlace } from '../knowledge/connections/kinds.ts'
 import { storeCheck } from '../knowledge/connections/store.ts'
 import { ConnectorError, ITEM_ERRORS, SOURCE_ERRORS, type ConnectorErrorCode } from '../knowledge/connectors/connector.ts'
@@ -63,6 +64,7 @@ import { ANSWER_LABEL, LEASE_MS, ORDER_LABEL, ORDER_LIVES_MS, TRIES } from './or
 import { digestOf, isPublicKey, signatureProblem, signedHeaders, type SignedHeaders } from './signatures.ts'
 import { RELAY_ANSWERS_CHANNEL, RELAY_ORDERS_CHANNEL, RelaySignals } from './signals.ts'
 import { foundOf, isSilent, relayOfConnection, type RelayRow } from './store.ts'
+import { RelaySystems, type RelaySystemsDeps } from './systems/service.ts'
 import { isServed, standingOf } from './versions.ts'
 
 export const RELAY_FLAG = 'specs.knowledge_relay'
@@ -76,8 +78,8 @@ const REFUSED_AGAIN_MS = 60 * 60_000
 const NONCE_LIVES_MS = 2 * RELAY_LIMITS.clockMs
 
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never
-/** An order for documents. Those for Git servers are git.ts's. */
-export type RelayAsk = WithoutId<Exclude<RelayOrder, { do: 'git' | 'git_repositories' }>>
+/** An order for documents. Those for Git servers are git.ts's, and those for a program's connection systems/tunnels.ts's. */
+export type RelayAsk = WithoutId<Exclude<RelayOrder, { do: 'git' | 'git_repositories' | 'tunnel' }>>
 export interface RelayOriginal extends RelayRead {
   body: ReadableStream<Uint8Array>
 }
@@ -108,6 +110,8 @@ export interface RelayDeps {
   gitEnabled?(orgId: string): boolean
   /** RPO-9: the relay says something else of its Git servers than before; these connections go to one of them. */
   onGitServers?(tx: OrgTx, installationIds: readonly string[]): Promise<void>
+  /** MCH-12: the systems in a customer's network. `enabled`: the switch `cloud.private_network`, which needs the one before it; off when left out. */
+  systems?: Pick<RelaySystemsDeps, 'enabled' | 'isTaken' | 'rateLimitStore' | 'limits' | 'metrics'>
   metrics?: { orders(kind: string, result: string): void; refusedRequests(reason: string): void; waitedSeconds(kind: string, seconds: number): void }
 }
 
@@ -156,6 +160,8 @@ export class RelayService implements RelayPort {
   private readonly streams: GitStreams
   /** RPO-9: requests to the Git servers of a relay. */
   readonly git: GitRelay
+  /** MCH-12: the systems that programs in the workspaces reach. */
+  readonly systems: RelaySystems
 
   constructor(private readonly deps: RelayDeps) {
     this.signals = new RelaySignals(deps)
@@ -171,14 +177,18 @@ export class RelayService implements RelayPort {
         deps.metrics?.waitedSeconds(kind, seconds)
       },
     })
+    const systems = deps.systems ?? { enabled: () => false, isTaken: () => false, rateLimitStore: new MemoryRateLimitStore() }
+    this.systems = new RelaySystems({ ...deps, metrics: undefined, ...systems, signals: this.signals, enabled: (orgId) => this.enabled(orgId) && systems.enabled(orgId) })
   }
 
   enabled(orgId: string): boolean {
     return this.deps.enabled(orgId)
   }
 
-  close(): Promise<void> {
-    return this.signals.close()
+  async close(): Promise<void> {
+    // each connection hears why it ends, which can go through the database
+    await this.systems.tunnels.close()
+    await this.signals.close()
   }
 
   /** A request to a Jira that the relay names. Throws a `GitRelayError`. */
@@ -345,11 +355,12 @@ export class RelayService implements RelayPort {
     const free = me.isPaused ? 0 : body.free
     // a Jira is asked in the places for Git
     const freeGit = this.isGitOn(me.orgId) || body.trackers.length > 0 ? body.freeGit : 0
-    if (free + freeGit === 0 || !isServed(standing, now())) return answer([])
+    const freeTunnels = this.systems.enabled(me.orgId) ? body.freeTunnels : 0
+    if (free + freeGit + freeTunnels === 0 || !isServed(standing, now())) return answer([])
     const until = performance.now() + (body.wait ? RELAY_LIMITS.waitMs : 0)
     for (;;) {
       const woken = this.signals.next(me.relayId, Math.max(0, Math.min(LOOK_MS, until - performance.now())), signal)
-      const orders = await this.take(me, free, freeGit).catch((err: unknown) => {
+      const orders = await this.take(me, { free, freeGit, freeTunnels }).catch((err: unknown) => {
         woken.cancel()
         throw err
       })
@@ -361,22 +372,24 @@ export class RelayService implements RelayPort {
     }
   }
 
-  private async take(me: SignedIn, free: number, freeGit: number): Promise<RelayOrder[]> {
+  private async take(me: SignedIn, { free, freeGit, freeTunnels }: { free: number; freeGit: number; freeTunnels: number }): Promise<RelayOrder[]> {
     const { db, now, decryptForOrg } = this.deps
     return db.withOrg(
       me.orgId,
       async (tx) => {
         const at = new Date(now())
         const open = tx.fragment`org_id = ${tx.orgId} and relay_id = ${me.relayId} and expires_at > ${at} and tries < ${TRIES}`
-        // what writes at a Git server is given once, and nothing is given again whose answer began
+        // what writes at a Git server is given once, and so is a connection; nothing is given again whose answer began
         const rows = await tx.named('relay.take')<TakenRow>`
           with documents as materialized (
-            select id from relay_orders where ${open} and kind not like 'git%' and (state = 'waiting' or (state = 'taken' and taken_until < ${at})) order by created_at limit ${free} for update skip locked),
+            select id from relay_orders where ${open} and kind not like 'git%' and kind <> 'tunnel' and (state = 'waiting' or (state = 'taken' and taken_until < ${at})) order by created_at limit ${free} for update skip locked),
           git as materialized (
             select id from relay_orders where ${open} and kind like 'git%' and (state = 'waiting' or (state = 'taken' and taken_until < ${at} and kind <> 'git_write' and answer_encrypted is null))
-            order by created_at limit ${freeGit} for update skip locked)
+            order by created_at limit ${freeGit} for update skip locked),
+          tunnels as materialized (
+            select id from relay_orders where ${open} and kind = 'tunnel' and state = 'waiting' order by created_at limit ${freeTunnels} for update skip locked)
           update relay_orders o set state = 'taken', tries = o.tries + 1, taken_until = ${new Date(now() + LEASE_MS)}
-          where o.org_id = ${tx.orgId} and o.id in (select id from documents union all select id from git)
+          where o.org_id = ${tx.orgId} and o.id in (select id from documents union all select id from git union all select id from tunnels)
           returning o.id, o.order_encrypted as "order"`
         const orders: RelayOrder[] = []
         for (const row of rows) {
@@ -481,7 +494,8 @@ export class RelayService implements RelayPort {
   private async noteRefusal(tx: OrgTx, me: SignedIn, orderId: string, encrypted: Uint8Array, reason: RelayRefusal): Promise<void> {
     const order = RelayOrder.parse(JSON.parse(new TextDecoder().decode(await this.deps.decryptForOrg(tx, { label: ORDER_LABEL, id: orderId }, unpackEncrypted(new Uint8Array(encrypted))))))
     const relay = await relayOfConnection(tx, me.connectionId)
-    if (!relay) return
+    // a connection to a system is refused on its own line, and never answered here
+    if (!relay || order.do === 'tunnel') return
     const isTracker = order.do === 'git' && relay.trackers.some((t) => t.ref === order.source)
     const known = (isTracker ? relay.trackers : order.do === 'git' || order.do === 'git_repositories' ? relay.gitHosts : relay.sources).find((s) => s.ref === order.source)
     const source = known?.name ?? order.source

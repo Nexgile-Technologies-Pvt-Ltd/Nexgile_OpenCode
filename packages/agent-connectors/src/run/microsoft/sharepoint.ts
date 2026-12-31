@@ -30,7 +30,8 @@ export async function atSite(parts: Asks, method: AppRequest['method'], site: st
   const asked = valuesFor(query)
   // it says how it is written, and a type of ours in front of it would say less
   const bytes = body === undefined ? undefined : { data: new TextEncoder().encode(JSON.stringify(body)), type: PLAIN }
-  const isChange = method !== 'GET'
+  // some questions go as a POST too. SharePoint's own fault says nothing about a change then, and the question goes again by itself
+  const isChange = method !== 'GET' && how?.prepares !== true
   const answer = await parts.ask(
     { method, at: 'sites', path: `${steps.map((_, at) => `/{site_${at}}`).join('')}${path}`, query: asked.places, headers: { Accept: PLAIN, ...headers } },
     { ...Object.fromEntries(steps.map((step, at) => [`site_${at}`, step])), ...values, ...asked.values },

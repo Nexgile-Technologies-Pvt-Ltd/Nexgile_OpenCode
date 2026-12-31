@@ -56,6 +56,7 @@ beforeAll(async () => {
   }
   sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
   await ensureInternalAgentClient(w.t.db)
+  await flag('specs.full_depth', true)
 }, 120_000)
 
 afterAll(async () => {
@@ -118,6 +119,7 @@ const SAYS: Record<ProjectWaitKind, { title: string | null; asked: string; fact:
   contract_clause: { title: 'The shop hands over its data.', asked: 'read it', fact: /Its number: 2\.4/, link: /\/demands\?list=[0-9a-f-]{36}&demand=[0-9a-f-]{36}$/ },
   restricted_text: { title: null, asked: 'decide', fact: /- 1 text$/m, link: /\/waiting-texts$/ },
   expert_question: { title: null, asked: 'answer', fact: /- 2 questions to answer$/m, link: /\/checks$/ },
+  sent_page: { title: null, asked: 'read it', fact: /- 1 page$/m, link: /\/take-over\?sent=1$/ },
   rule_check: { title: null, asked: 'answer', fact: /- 1 rule$/m, link: /\/checks\?first=rules$/ },
   rule_sample: { title: 'The old till', asked: 'answer', fact: /rules of an old system that chance picked[^\n]*\n(?:- [^\n]*\n)*- 3 rules$/m, link: /\/old-system\?system=[0-9a-f-]{36}&step=experts$/ },
   question_set: { title: 'Before we build the basket', asked: 'answer', fact: /- 1 question$/m, link: /\/answer\/[^/]+\/[0-9a-f-]{36}$/ },
@@ -134,9 +136,12 @@ const SAYS: Record<ProjectWaitKind, { title: string | null; asked: string; fact:
   chat_question: { title: 'A basket on every device', asked: 'answer', fact: /questions of the agent in another chat of theirs[^\n]*\n(?:- [^\n]*\n)*- 2 questions$/m, link: /\/ask\?chat=[0-9a-f-]{36}$/ },
   page_alert: { title: null, asked: 'have test cases drafted, or write them', fact: /- The page: "Count the stock: [^"]+"\n- What is open: 2 criteria have no test$/m, link: /\/s\/[^/]+\/requirements\?alert=untested$/ },
   status_proposal: { title: 'Keep the basket', asked: 'review it and say yes or no', fact: /the check says that the code does it/i, link: /\/items\?check=[0-9a-f-]{36}&proposal=[0-9a-f-]{36}$/ },
+  long_run: { title: null, asked: 'read it', fact: /- 1 page$/m, link: /\/take-over\?run=[0-9a-f-]{36}$/ },
   old_system: { title: 'The old till', asked: 'open it, and do the step that is next', fact: /The step that is next: read$/im, link: /\/old-system\?system=[0-9a-f-]{36}&step=read$/ },
   suggestion: { title: 'The basket', asked: 'review it and say yes or no', fact: /- 1 suggestion$/m, link: /\/s\/[^/]+\/design\?suggestion=[0-9a-f-]{36}$/ },
   proposed_point: { title: 'Who may empty a basket?', asked: 'review it and say yes or no', fact: /- 1 point\n- Its number: OP-\d+$/m, link: /\/open-points\/OP-\d+$/ },
+  written_page: { title: 'The shelves of the shop', asked: 'read it', fact: /- 1 page$/m, link: /\/take-over\?chat=[0-9a-f-]{36}$/ },
+  past_work: { title: null, asked: 'read it', fact: /- Nothing of it is a work item before a person takes it over$/m, link: /\/items\/past$/ },
   meeting: { title: 'Weekly', asked: 'review it and say yes or no', fact: /- 1 decision$/m, link: /\/knowledge\/[0-9a-f-]{36}\?panel=meeting$/ },
   skill_proposal: { title: 'Write requirements', asked: 'read it', fact: /The proposal: change this skill\n- What was seen: "People asked for the case that it fails\."\n- Seen in 10 places$/m, link: /\/automations\?sheet=proposal:[0-9a-f-]{36}$/ },
 }

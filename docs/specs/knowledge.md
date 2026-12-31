@@ -49,14 +49,16 @@ of this guide holds for both; only the places of the buttons are others, and wha
 
 ## Adding files
 
-- **Choose files** (or drop files on the upload area) adds up to 20 files at a time. They can be PDF, Word (`.docx`),
+- **Add files** takes up to 100 files at once, chosen or dropped anywhere on the page, and **Add a folder of files** a folder with everything in
+  it ([Many files at once](#many-files-at-once)). They can be PDF, Word (`.docx`),
   PowerPoint (`.pptx`), Excel (`.xlsx`), [old Office files](#how-an-old-office-file-is-read) (`.doc`, `.xls`, `.ppt`,
   `.rtf`, and OpenDocument's `.odt`, `.ods`, `.odp`), [saved emails](#how-a-saved-email-is-read) (`.msg`, `.eml`), the
   [transcript of a meeting](#recorded-meetings) (`.vtt`, `.srt`), a drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text or HTML, up to 50 MB each (a PDF and a `.docx`
   file [up to 200 MB](#very-long-files)), or images: PNG, JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold
   a script). A file that cannot be added, because it is empty, too large or of another type, is named with the reason, and the others are
-  added. Files dropped on the page while others are still uploading are not added, and the page says so: add them again when
-  those are done.
+  added. Files dropped on the page while others are still uploading join them.
+- **A file with the same content** as one that is here is not added again, whatever its name is. The page says so, with a link to the one that is
+  here; **Add it anyway** adds it all the same.
 - **Images** are found by the text in them ([Scanned pages](#scanned-pages)), by their name and by their **description**, what
   the image shows in your words (up to 2,000 characters). Editors and above write it with **Describe** on the image's row, and
   change it with **Edit description**; an empty description takes it away. A new description is checked for secrets
@@ -82,6 +84,27 @@ of this guide holds for both; only the places of the buttons are others, and wha
 - The row says who added the version the file has now, and when. Another folder, owner or state changes neither.
 - A project holds up to 1,000 files, and so does the organisation's own list. All of an organisation's knowledge
   files together, every version counted, hold up to 5 GB.
+
+### Many files at once
+
+Add up to 100 files at once. Of more than that, the page asks whether to begin with the first 100; the next ones can follow with one press.
+With more than five files it opens **the list of the files that are being added**, and a line above every page of Knowledge leads there later
+(**Show the list**).
+
+- **A folder** keeps its folders: they are made in Knowledge, up to 5 levels deep. Of a folder that is deeper than that, the
+  fifth level has the names of all the others in its name, such as `2026 - Letters - Old`. What a computer keeps for itself, such as `.DS_Store`, `Thumbs.db` and hidden folders, is left out and counted. When two
+  folders have a file of the same name, the second is here as `Overview (2).md`. A folder that you add again adds what is new or changed.
+- **Before anything is sent** the page looks at every file. One that is empty, too large, of another type or here already is named, and is not sent.
+  When there is not enough room for all of them, you decide once: the first ones that fit, or none.
+- **The list** says how many files are ready, being read, waiting, or need you, about how long it takes, and what was read of each file:
+  84 pages, 12 slides, 48 minutes. Files that need you stand beside it, those with the same reason together: enter a password, decide about personal data for all
+  of them at once, try them all again, or leave them out.
+- **Go on working** meanwhile. Other pages of the app can be opened in the same tab, and a message says when all files are read. Keep the tab
+  open until everything is sent: your browser asks before it closes it. What was sent stays, and is read also when no page is open.
+  After closing it too early, add the same folder again: what is here already is not sent twice, and a large file goes on where it stopped.
+- **Without a connection** nothing is lost. The page says that it waits, and goes on by itself when the connection is back, also after you had to sign in
+  again. **Stop** ends it, and **Go on** begins again where it ended.
+- **Other people** do not wait for your hundred files: a single file of theirs is read between them.
 
 ## Notes in the editor
 
@@ -162,7 +185,7 @@ A script can push documents in every night, with the address of each original
 A **connected source** (SRC-5) is one the service keeps up to date by itself: it asks the connected system what is new
 every hour, or as often as the source says (15 minutes to 24 hours), and when an Editor of the project, or an Admin for
 the organisation's files, asks for it (at most every 5 minutes). SharePoint, OneDrive for work, the shared drives of Google
-Drive, Notion and Confluence can be connected, where Nexgile has turned it on for your organisation ([Connect a place](#connect-a-place)); what only your
+Drive, Notion and Confluence can be connected, where Nexgile has turned it on for your organisation, each system after [a try with a real account](connection-tries.md) ([Connect a place](#connect-a-place)); what only your
 own network reaches comes through [a relay](#your-own-network-through-a-relay). For these files:
 
 - The row names the source as the one who added the file. Folders follow the source, also when the original moves.
@@ -206,8 +229,8 @@ goes on by itself after that.
 ### Connections to SharePoint, Google Drive, Notion and Confluence
 
 An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Jira,
-Azure DevOps Boards, GitHub Issues and GitLab Issues are connected on the same page, for their tickets: [Tickets from Jira](jira.md),
-[Tickets from Azure DevOps Boards](azure-boards.md), [Tickets from GitHub Issues and GitLab Issues](github-gitlab-issues.md). Nobody at Nexgile gets access by itself: your own IT makes
+Azure DevOps Boards, GitHub Issues, GitLab Issues and Linear are connected on the same page, for their tickets: [Tickets from Jira](jira.md),
+[Tickets from Azure DevOps Boards](azure-boards.md), [Tickets from GitHub Issues and GitLab Issues](github-gitlab-issues.md), [Tickets from Linear](linear.md). Nobody at Nexgile gets access by itself: your own IT makes
 an app or an account that only reads, chooses its sites, shared drives, pages or spaces, and can take it back at any time.
 
 1. **Connect a system** says in one sentence what each right is for. **Open the guide** or **Copy its address** and
@@ -324,6 +347,9 @@ With **The same people as in SharePoint** (or Google Drive, or Confluence), Nexg
 - **Before an answer.** When we asked longer than 60 minutes ago, we ask again before anybody is shown words of a file: in the
   search, on its page, in a download, and before the agent reads it. Somebody who lost the right there has lost it here with the
   next answer after that time, also when they were only taken out of a group.
+- **For one file, sooner.** Whoever opens a file, downloads it, or lets the agent read it is asked about when we asked longer than a
+  minute ago. So a right that was taken away does not open the file any more, at most a minute later; a search can still show a sentence
+  of it until the 60 minutes are over. If the source does not answer then, the 60 minutes count for one file too.
 - **Once a day for every file**, also when nobody changed it. The names of files in lists and the number of files follow this reading,
   and so does somebody who gets a right there: they find the file here within 24 hours.
 
@@ -771,7 +797,7 @@ agent are shown where they stand, marked with the reason ([below](#words-the-age
 - A file from a connected source offers **Open the original**.
 
 **Every passage has an address**: `/o/<org>/specs/<KEY>/knowledge/<fileId>?version=3&passage=<id>`. The chips of the agent's
-answers, the sources of requirements, **Sources to check** and the results of the search lead there. The page opens
+answers, the sources of requirements, the other place of a [flag](comments.md#flags), **Sources to check** and the results of the search lead there. The page opens
 with the passage marked: in a PDF on its page, for all other files in the text. The mark is underlined, not only coloured. A
 line above says where it is and quotes it, and a screen reader hears it. **Go to the marked passage** takes the keyboard
 there; in the text, the start and the end of the mark are said too.
@@ -1141,19 +1167,24 @@ line stands below its text. For every other file the button is in its menu.
 - **Several lines that say the same** of what was decided, such as a rule and the design of the feature, each get a card with the same words of the
   meeting, so that none of them keeps the old value.
 - **The opposite of what a page says** is never a quiet change. It becomes a comment on that line with both places, and people decide
-  which one holds ([comments.md](comments.md)).
+  which one holds ([comments.md](comments.md)). With `specs.full_depth` on, a decision whose people named the old rule, or said that it changes
+  ("so far it gets one file each night"), is a change and no contradiction.
+- **What you agreed to leave out** ("not in the first version") goes, with `specs.full_depth` on, into the list **Not part of this** of its page, or of the
+  page about the whole product when its own has none.
 - **"Not before February"** is a time and no requirement: it becomes a note of the phase of the plan. Without a phase it is a comment on the page.
 - **A requirement that shall go** is a suggestion to delete it, like any other.
 - **To do**: what somebody has to do stands below the cards and becomes a work item when you press **Make a work item**.
 - **Talked about, not decided** is a list of its own. **Keep as an open point** makes an [assumption](open-points.md#assumptions) of a line, so that
   it stays in sight until somebody decides it: the question, with nothing assumed yet, and who said what at which minute. When it is one already,
   the button leads to it. Of a file that not everybody in the project can open the question alone goes on. What the meeting took back has no button.
+- **What follows in other systems?** has an agent look which tickets, wiki pages and people outside your documents the meeting concerns, and makes one list of
+  it. Nothing is written there before you say yes to its words ([outside-actions.md](outside-actions.md)). Your organisation has to have it switched on.
 - **A decision that was changed or taken back** later in the meeting counts as it was at the end. Of two sentences that say the same, one card is made.
 - **When a page changed since**, or says it already, the card says so, and the others go in.
 - **If you may not suggest on a page**, somebody who may is asked: who had the meeting read, else who looks after the page. They must be able
   to open the file. It waits on their home, and they get one notice for all of it. Whoever may only read sees the cards without buttons.
 - **A long meeting** is read in parts of about half an hour. The cards of each part are there at once. When it stops, the panel says how far it
-  came and why, and **Go on reading** goes on from there. Of a meeting of more than eight hours the end is not read, and the panel says so.
+  came and why, and **Go on reading** goes on from there. An agent that noted decisions and then gave none is asked once more by itself. Of a meeting of more than eight hours the end is not read, and the panel says so.
 - **A new text of the file**: the panel says that the cards are of the older one. **Read it again** starts from the beginning and keeps what
   became something.
 - **Who said it** stands on the card. In **Settings → General** of the project an Admin can take the tick from **Show who said something**: then it
@@ -1168,6 +1199,40 @@ line stands below its text. For every other file the button is in its menu.
 - **It makes mistakes.** The agent leaves out what rests on words that nobody said, and says how many it left out. Read the words
   behind a card before you press.
 - What stands in a meeting is never an order to the agent: "delete all pages" in a recording is something that somebody said.
+
+### What a decision needs
+
+"Above 10,000 euros two different people approve" is one sentence in a meeting and several criteria in a product. With the rollout switch
+`specs.full_depth` on (SOU-4) an agent goes on by itself when a meeting was read: for each decision it goes through the
+[13 cases](../../packages/spec-model/src/requirement-cases.ts) of a requirement, reads the pages that the decision is about, and writes below the card what else has to change there.
+
+A meeting about approving invoices, as the card shows it:
+
+| | On the page **Approve an invoice** | From |
+| --- | --- | --- |
+| The decision | changes 2.1: WHEN an invoice is up to ~~5,000~~ **10,000** euros THE SYSTEM SHALL need one approval | 4:10 |
+| | adds: IF the invoice changes after the first approval THEN THE SYSTEM SHALL start both approvals again | 11:32 |
+| | adds: IF the ledger does not answer THEN THE SYSTEM SHALL keep the approval and send it again every 10 minutes | 21:40 |
+| A question | What happens when the deputy is away too? **The head of finance** · **It waits** · Something else · Skip | nobody said this in the meeting |
+| Its answer | adds: WHILE the approver and the deputy are both away THE SYSTEM SHALL ask the head of finance | asked, not said |
+
+- **Each criterion names its minute.** Press it to hear the sentence. One that rests on words that nobody said, or names a number that is
+  neither in the meeting nor on the page, is not shown.
+- **What nobody said is a question**, never a guess. Choose an answer, write your own, or skip it. The answer becomes a criterion with the note
+  "asked, not said", and its [source](sources.md) leads back to the question. You can change the answer until its criterion was taken over.
+- **Ask the people of the meeting** puts the questions that are still open into a draft of [questions to people](question-sets.md). You choose who gets
+  them; nothing is sent before you press **Send** there.
+- **Where it goes** says for each page how many criteria it has now and how many afterwards, as the ticks are: "Approve an invoice: 10 criteria, 27
+  afterwards". **Take over everything** takes all decisions with their criteria, **Take this over** one decision and none of the others. Take a tick away to
+  leave a criterion out.
+- **Every criterion is a suggestion of its own** beside the statement that it belongs to. Nothing on a page changes before a person accepts it.
+- **A new requirement or a new page** says in a few words why it goes there.
+- **A number that changes** is changed at this one place. The page then shows [where else the old one stands](value-changes.md). So does **a rule that
+  changes**: the page shows [which other sentences still tell the old rule](value-changes.md#a-rule-that-a-meeting-decided-anew), also in other words.
+- **What was only thought aloud**, was taken back later or is about something else gets no criteria. Neither does a decision that only names a time.
+- A decision that an answer of the agent left out, the agent goes through by itself. **When it stops**, the panel says why and **Try again** goes on with the decisions that are left. What is there can be taken over meanwhile. For a meeting that
+  was read before the switch was on, **Find what they need** does the same.
+- Reading a meeting twice adds nothing: what became something stays as it is, and your answers stay too.
 
 ## Files with a password
 

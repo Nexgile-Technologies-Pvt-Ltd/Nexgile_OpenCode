@@ -1,9 +1,9 @@
 /** What a work item shows of its project: the people, the specs, the statuses and the phases (`WorkItemContent`). */
 import { useEffect, useMemo } from 'react'
-import type { ProjectModelWords, SpecProjectDetail, WorkItemPhase, WorkItemStatusList } from '@nexgile/platform-client'
+import type { SpecProjectDetail, WorkItemPhase, WorkItemStatusList } from '@nexgile/platform-client'
 import { changesSpecs, useChoicesRound } from '../hooks/use-choices'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
-import { useModelWords } from '../model-words/use-model-words'
+import { useModelWords, type ModelWordsHere } from '../model-words/use-model-words'
 import { useProjectPeople, type ProjectPerson } from '../project-people'
 import { usePhases } from '../views/use-phases'
 import { useProjectStatuses } from './use-statuses'
@@ -15,9 +15,9 @@ export interface ItemLookups {
   specs: ReadonlyMap<string, { slug: string; title?: string }>
   /** Null until they are read. */
   statuses: WorkItemStatusList | null
-  phases: readonly Pick<WorkItemPhase, 'id' | 'name'>[]
+  phases: readonly Pick<WorkItemPhase, 'id' | 'name' | 'fromPast'>[]
   /** CWK-7: what Recommended, Strong and Quick mean here; null until it is read. */
-  modelWords: ProjectModelWords | null
+  modelWords: ModelWordsHere | null
 }
 
 /** They are read once for the project, not again for each of its items. `reload`: something of the project changed. */

@@ -29,6 +29,8 @@ import {
   Code2,
   RefreshCw,
   Tag,
+  ArrowDownToLine,
+  ArrowUpToLine,
   Send,
   FolderKanban,
   Check,
@@ -38,6 +40,8 @@ import {
 } from 'lucide-react'
 import { useSetAtom } from 'jotai'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
+import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
+import { useAskedToComputer, useAskToComputer } from '@/hooks/useChatsToComputer'
 import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom } from '@/atoms/project-page'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { getStateColor, getStateIcon, type SessionStatusId } from '@/config/session-status-config'
@@ -50,6 +54,7 @@ import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/sessio
 import { SendCraftyHereMenuItem } from '@/components/crafty/SendCraftyHereMenuItem'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
 import { openChatInWorkbench } from '@/atoms/workbench'
+import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 
 import { ProjectMenuItems, type SessionMenuProjectOption } from './ProjectMenuItems'
 export type { SessionMenuProjectOption } from './ProjectMenuItems'
@@ -119,6 +124,10 @@ export function SessionMenu({
   const threadsEnabled = useThreadsEnabled()
   const requestMove = useSetAtom(moveChatToThreadRequestAtom)
   const requestContinue = useSetAtom(continueChatAsProjectRequestAtom)
+  const canGoToCloud = useCanGoToCloud(item)
+  const openToCloud = useOpenChatToCloud()
+  const toComputer = useAskedToComputer(item)
+  const askToComputer = useAskToComputer()
 
   // Get menu components from context (works with both DropdownMenu and ContextMenu)
   const { MenuItem, Separator, Sub, SubTrigger, SubContent } = useMenuComponents()
@@ -130,6 +139,21 @@ export function SessionMenu({
         <MenuItem onClick={onSendToWorkspace}>
           <Send className="h-3.5 w-3.5" />
           <span className="flex-1">{t("sessionMenu.sendToWorkspace")}</span>
+        </MenuItem>
+      )}
+
+      {/* Going on in the cloud, with the chat's folder and its changes (CLI-5): the desktop app only */}
+      {canGoToCloud && (
+        <MenuItem onClick={() => openToCloud(sessionId)} data-testid="session-menu-to-cloud">
+          <ArrowUpToLine className="h-3.5 w-3.5" />
+          <span className="flex-1">{t('chat.toCloud.title')}</span>
+        </MenuItem>
+      )}
+      {/* The other way, for a chat of a cloud workspace (CLI-6) */}
+      {toComputer && (
+        <MenuItem onClick={() => askToComputer(toComputer)} data-testid="session-menu-to-computer">
+          <ArrowDownToLine className="h-3.5 w-3.5" />
+          <span className="flex-1">{t('chat.toComputer.title')}</span>
         </MenuItem>
       )}
 
@@ -288,6 +312,7 @@ export function SessionMenu({
         <Code2 className="h-3.5 w-3.5" />
         <span className="flex-1">{t("workbench.openChatInEditor")}</span>
       </MenuItem>
+      <OpenInVsCodeItem item={MenuItem} place={item.workingDirectory ? { folder: item.workingDirectory } : null} />
 
       {/* Open in New Window */}
       <MenuItem onClick={onOpenInNewWindow}>

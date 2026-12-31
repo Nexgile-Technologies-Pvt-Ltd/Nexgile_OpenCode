@@ -9,14 +9,17 @@
 import { lookup } from 'node:dns/promises'
 import type { FetchRules } from './session.ts'
 
-/** Hosts that answer from the fake: Microsoft's, Google's, Atlassian's, Notion's, Slack's, GitHub's, GitLab's and Figma's own, and the made-up customer's. */
-export const FAKE_DOCUMENT_HOSTS = ['login.microsoftonline.com', 'graph.microsoft.com', 'smba.trafficmanager.net', 'login.botframework.com', 'fabrikam.sharepoint.com', 'fabrikam-my.sharepoint.com', 'oauth2.googleapis.com', 'www.googleapis.com', 'admin.googleapis.com', 'api.atlassian.com', 'api.media.atlassian.com', 'fabrikam.atlassian.net', 'confluence.fabrikam.test', 'jira.fabrikam.test', 'mcp.fabrikam.test', 'mcp.northwind.test', 'login.northwind.test', 'api.notion.com', 'slack.com', 'api.github.com', 'gitlab.com', 'github.fabrikam.test', 'gitlab.fabrikam.test', 'api.figma.com', 'figma-alpha-api.s3.us-west-2.amazonaws.com', 'zoom.us', 'api.zoom.us', 'us02web.zoom.us', 'meet.googleapis.com'] as const
+/** Hosts that answer from the fake: Microsoft's, Google's, Atlassian's, Notion's, Slack's, GitHub's, GitLab's, Linear's and Figma's own, and the made-up customer's. */
+export const FAKE_DOCUMENT_HOSTS = ['login.microsoftonline.com', 'graph.microsoft.com', 'smba.trafficmanager.net', 'login.botframework.com', 'fabrikam.sharepoint.com', 'fabrikam-my.sharepoint.com', 'oauth2.googleapis.com', 'www.googleapis.com', 'admin.googleapis.com', 'api.atlassian.com', 'api.media.atlassian.com', 'fabrikam.atlassian.net', 'confluence.fabrikam.test', 'jira.fabrikam.test', 'mcp.fabrikam.test', 'mcp.northwind.test', 'login.northwind.test', 'api.notion.com', 'slack.com', 'api.github.com', 'gitlab.com', 'api.linear.app', 'github.fabrikam.test', 'gitlab.fabrikam.test', 'api.figma.com', 'figma-alpha-api.s3.us-west-2.amazonaws.com', 'zoom.us', 'api.zoom.us', 'us02web.zoom.us', 'meet.googleapis.com'] as const
 
 /** The host of `infra/dev/fake-service-files.ts`, from which Studio reads the file of a service on a development machine (CNX-12). */
 export const FAKE_SERVICE_FILE_HOSTS = ['files.ledgerly.test'] as const
 
 /** The Git hosts of `infra/dev/fake-open-git.ts`, whose repositories everybody can read (BLD-7): the two largest, and one that nobody knows. */
 export const FAKE_OPEN_GIT_HOSTS = ['github.com', 'gitlab.com', 'git.northwind.test'] as const
+
+/** The scanners that the fake of the document systems answers for too (SCN-3, `infra/dev/fake-scanners.ts`). */
+export const FAKE_SCANNER_HOSTS = ['sonar.fabrikam.test', 'sonarcloud.io', 'api.snyk.io', 'api.eu.snyk.io'] as const
 
 /** A public address (of example.com's range, never called): the fake's own is this machine's, which the rules refuse. */
 const SHOWN_ADDRESS = '93.184.215.14'

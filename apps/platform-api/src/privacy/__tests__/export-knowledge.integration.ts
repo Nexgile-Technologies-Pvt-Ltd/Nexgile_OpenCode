@@ -63,7 +63,7 @@ function rowsAbout(about: About, tail: string): Array<[string, Fields]> {
   const by = p.P.lead.userId
   const { projectId: project_id, fileId: file_id, sourceId: source_id, externalId: external_id } = about
   const w = (table: string) => `${table}${tail}`
-  const [connection, tracker, spec, import_, reading, automation, run, figma, removal, item, theme] = Array.from({ length: 11 }, () => randomUUID()) as string[]
+  const [connection, tracker, spec, import_, reading, automation, run, figma, removal, item, theme, decision, agentRun] = Array.from({ length: 13 }, () => randomUUID()) as string[]
   const id = () => randomUUID()
   return [
     ['knowledge_folders', { id: id(), org_id, project_id, name: w('knowledge_folders'), created_by: by }],
@@ -85,7 +85,8 @@ function rowsAbout(about: About, tail: string): Array<[string, Fields]> {
     ['knowledge_removals', { id: removal, org_id, project_id, file_id: id(), reason: 'legal', source_kind: w('knowledge_removals').toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 40), asked_by: by, versions: 2, bytes: 12, state: 'removed', places_state: 'known', removed_at: AT }],
     ['knowledge_removal_places', { org_id, removal_id: removal, kind: 'comment', object_id: w('knowledge_removal_places'), project_id, passages: 1, chars: 41, current_text: true }],
     ['spec_meeting_readings', { id: reading, org_id, project_id, file_id, file_version: 1, words_hash: 'b'.repeat(64), parts: 1, parts_read: 1, started_by: by, started_at: AT, updated_at: AT, refusal: { code: NEVER } }],
-    ['spec_meeting_points', { id: id(), org_id, project_id, reading_id: reading, file_id, part: 0, position: 0, kind: 'todo', text: w('spec_meeting_points'), short: 'Ask', quote: 'Ask them', speaker: `Speaker${tail}`, who: `Who${tail}`, folder: ['Sales'], state: 'open' }],
+    ['spec_meeting_points', { id: decision, org_id, project_id, reading_id: reading, file_id, part: 0, position: 0, kind: 'todo', text: w('spec_meeting_points'), short: 'Ask', quote: 'Ask them', speaker: `Speaker${tail}`, who: `Who${tail}`, folder: ['Sales'], state: 'open' }],
+    ['spec_meeting_questions', { id: id(), org_id, project_id, reading_id: reading, file_id, decision_id: decision, position: 0, text: w('spec_meeting_questions'), answers: [{ answer: 'Yes', text: 'It does' }], state: 'answered', words: 'Yes', answered_by: by, answered_at: AT }],
     ['figma_files', { id: figma, org_id, project_id, connection_id: connection, file_key: `Fk${tail}`, name: w('figma_files'), problem: null, hook_id: id(), hook_external_id: NEVER, hook_secret: NEVER_HEX, created_by: by }],
     ['figma_frames', { id: id(), org_id, project_id, file_id: figma, node_id: '1:2', name: w('figma_frames'), state: 'waiting' }],
     ['measurement_imports', { id: import_, org_id, project_id, digest: (tail === 'Open' ? 'c' : tail === 'Shut' ? 'd' : 'e').repeat(64), row_count: 3, first_day: '2026-11-01', last_day: '2026-11-30', imported_by: by, imported_at: AT }],
@@ -93,6 +94,10 @@ function rowsAbout(about: About, tail: string): Array<[string, Fields]> {
     ['tracker_projects', { id: tracker, org_id, project_id, connection_id: connection, kind: 'jira', address: 'https://jira.a.test', external_id: `10-${tail}`, key: 'SHOP', name: w('tracker_projects'), shape: { types: [NEVER] }, created_by: by }],
     ['tracker_mappings', { id: id(), org_id, tracker_id: tracker, mapping: { types: { Bug: w('tracker_mappings') } }, saved_by: by, saved_at: AT }],
     ['tracker_sync', { org_id, tracker_id: tracker, ticket_fields: { 'Cost centre': w('tracker_sync') }, hook_id: id(), hook_secret: NEVER_HEX, hook_made_at: AT, updated_by: by, updated_at: AT }],
+    ['ticket_agent_projects', { org_id, tracker_id: tracker, assigned: true, accounts: [{ id: 'a9', handle: null, name: w('ticket_agent_projects') }], updated_by: by, updated_at: AT }],
+    ['ticket_agent_news', { id: id(), org_id, tracker_id: tracker, address: 'https://jira.a.test', ticket_id: '12', kind: 'comment', change_id: `13${tail}`, account_name: NEVER, told_at: AT, heard_at: AT }],
+    ['ticket_agent_runs', { id: agentRun, org_id, tracker_id: tracker, address: 'https://jira.a.test', ticket_id: `12${tail}`, ticket_key: w('ticket_agent_runs'), thread_id: id(), how: 'assigned', asked_by: by, text_digest: '0'.repeat(32), round_at: AT, created_at: AT, updated_at: AT }],
+    ['ticket_agent_comments', { id: id(), org_id, tracker_id: tracker, address: 'https://jira.a.test', ticket_id: `12${tail}`, run_id: agentRun, kind: 'question', words: { text: w('ticket_agent_comments') }, digest: '0'.repeat(32), created_at: AT }],
     ['tracker_links', { id: id(), org_id, tracker_id: tracker, project_id, item_id: item, link_id: id(), external_id: 12, key: w('tracker_links'), known: { title: NEVER }, created_at: AT }],
     ['tracker_people', { org_id, address: `https://jira${tail}.a.test`, account_id: 'a1', name: w('tracker_people'), user_id: by, confirmed_by: by, confirmed_at: AT }],
     ['plan_tickets', { id: id(), org_id, tracker_id: tracker, spec_id: spec, level: 'epic', title: w('plan_tickets'), asked_at: AT, asked_title: 'd'.repeat(64), external_id: 9, key: 'SHOP-9', known: { title: NEVER } }],
@@ -116,12 +121,12 @@ const OF_THE_ORGANISATION = [
 /** Tables whose row is about one file: without that file it says nothing. The others are about a project. */
 const OF_A_FILE = [
   'knowledge_files', 'knowledge_versions', 'knowledge_pages', 'knowledge_threads', 'knowledge_meetings', 'knowledge_recordings', 'knowledge_picture_descriptions', 'document_mark_removals',
-  'spec_meeting_points',
+  'spec_meeting_points', 'spec_meeting_questions',
 ]
 /** The same for tables whose rows have no words. */
 const ABOUT_A_FILE_BY_ITS_ID = ['knowledge_links', 'spec_meeting_readings', 'knowledge_similar_files']
 /** Rows of one per organisation, or without a word of their own: looked for by what they say. */
-const WITHOUT_A_WORD = ['knowledge_source_projects', 'knowledge_similar_files', 'knowledge_links', 'knowledge_label_settings', 'spec_meeting_readings', 'measurement_imports', 'feedback_theme_labels', 'library_settings']
+const WITHOUT_A_WORD = ['knowledge_source_projects', 'knowledge_similar_files', 'knowledge_links', 'knowledge_label_settings', 'spec_meeting_readings', 'measurement_imports', 'feedback_theme_labels', 'library_settings', 'ticket_agent_settings']
 
 async function newFile(name: string, projectId = p.project.id): Promise<About> {
   const page = await p.note(p.P.lead, projectId, `${name}.md`, `# ${name}\n\nA line.\n`)
@@ -180,6 +185,7 @@ describe('knowledge and what comes from outside, in the export of an organisatio
       ['knowledge_similar_files', { org_id: p.A, file_id: a, other_id: b, agreement: 97, kept_at: AT }],
       ['knowledge_similar_files', { org_id: p.A, file_id: low, other_id: high, agreement: 96, kept_at: AT }],
       ['knowledge_label_settings', { org_id: p.A, default_rule: 'no_copy', updated_by: p.P.owner.userId }],
+      ['ticket_agent_settings', { org_id: p.A, writes_questions: false, updated_by: p.P.owner.userId, updated_at: AT }],
       ['library_settings', { org_id: p.A, review_required: true, scan_level: 'warn', updated_by: p.P.owner.userId }],
     ])
     // only the readers of its source may open it, and the Owner is none of them

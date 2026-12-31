@@ -15,7 +15,8 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { fieldProblems, forServer, isProgram, mailboxesOf, type SignInWay, unsaidFor } from '@nexgile/agent-connectors/settings'
 import { type Chosen, missingRights, openIn, rightsIn, rightsNeeded, rightsOutOf, type SignedInAs } from '@nexgile/agent-connectors/rights'
 import { addressesOf, filledLine, withSettings } from '@nexgile/agent-connectors/calls'
-import { type ActionDescription, type AppDescription, rightsOf, type Words } from '@nexgile/agent-connectors/schema'
+import { type ActionDescription, type AppDescription, rightsOf, stepsOf, type Words } from '@nexgile/agent-connectors/schema'
+import { durationMs } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../../contracts/index.ts'
 import type { HttpSettings } from '../http/settings.ts'
 import { type InOwnHeader, type KeyInAddress, type KeyInHeader, type OfInstalledApp, type OfProgram, type OfStatement, USUAL_TOKEN_SECONDS } from '../http/sign-ins/settings.ts'
@@ -40,8 +41,8 @@ const list = z.array(line).min(1).max(1_000)
 
 const OwnSchema = z.strictObject({
   app: line.describe('The system, by its id in the catalogue: "todoist".'),
-  sign_in: z.union([z.enum(['key', 'channel']), z.strictObject({ program: client }), z.strictObject({ certificate: certified }), z.strictObject({ area: client }), z.strictObject({ person: client }), z.strictObject({ service_account: z.strictObject({ acts_for: PeopleSchema }) })], {
-    error: 'Say how the Runtime signs in: key, channel as the bot that answers people there, { program: { client_id: ... } } with a secret, { certificate: { client_id: ... } } with a key whose certificate the system knows, { area: { client_id: ... } } when an administrator agrees once for the whole area, { person: { client_id: ... } } when each person uses their own account, or { service_account: { acts_for: [...] } } with the people in whose name it may work.',
+  sign_in: z.union([z.enum(['key', 'channel', 'none']), z.strictObject({ program: client }), z.strictObject({ certificate: certified }), z.strictObject({ area: client }), z.strictObject({ person: client }), z.strictObject({ service_account: z.strictObject({ acts_for: PeopleSchema }) })], {
+    error: 'Say how the Runtime signs in: key, none where the system knows no account, channel as the bot that answers people there, { program: { client_id: ... } } with a secret, { certificate: { client_id: ... } } with a key whose certificate the system knows, { area: { client_id: ... } } when an administrator agrees once for the whole area, { person: { client_id: ... } } when each person uses their own account, or { service_account: { acts_for: [...] } } with the people in whose name it may work.',
   }),
   fields: z.record(z.string(), line).describe('What this system needs to know beside the sign-in, such as the name of the site.').optional(),
   actions: z.array(line).max(1_000).describe('The only actions that this area allows. Without it, all of the catalogue but those that have to be named (`when_named`).').optional(),
@@ -64,7 +65,7 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
     const say = (path: PropertyKey[], message: string) => ctx.addIssue({ code: 'custom', path, message })
     const app = own(apps, id)
     if (!app) return say(['app'], `The catalogue here has no system "${id}". There is ${named(Object.keys(apps))}.`)
-    const ways = [...(app.sign_in.key ? ['key'] : []), ...(app.sign_in.channel ? ['channel'] : []), ...(app.sign_in.program ? ['{ program: { client_id: ... } }'] : []), ...(app.sign_in.certificate ? [`{ certificate: { client_id: ...${app.sign_in.certificate.account ? ', user: ...' : ''} } }`] : []), ...(app.sign_in.consent ? ['{ area: { client_id: ... } }', '{ person: { client_id: ... } }'] : []), ...(app.sign_in.service_account ? ['{ service_account: { acts_for: [...] } }'] : [])]
+    const ways = [...(app.sign_in.none ? ['none'] : []), ...(app.sign_in.key ? ['key'] : []), ...(app.sign_in.channel ? ['channel'] : []), ...(app.sign_in.program ? ['{ program: { client_id: ... } }'] : []), ...(app.sign_in.certificate ? [`{ certificate: { client_id: ...${app.sign_in.certificate.account ? ', user: ...' : ''} } }`] : []), ...(app.sign_in.consent ? ['{ area: { client_id: ... } }', '{ person: { client_id: ... } }'] : []), ...(app.sign_in.service_account ? ['{ service_account: { acts_for: [...] } }'] : [])]
     if (waysOf(app, sign_in) === undefined) say(['sign_in'], `${app.name} does not sign in like this. It takes ${ways.join(' or ')}.`)
     else if (typeof sign_in === 'object' && 'certificate' in sign_in) {
       const { account } = app.sign_in.certificate!
@@ -95,7 +96,7 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
 /** The actions for which the area wants nobody asked, whatever the catalogue says. A list that nobody can read lets nothing through. */
 export const asksNobodyIn = ({ asks_nobody }: { asks_nobody?: unknown }, { action }: JsonObject): boolean => Array.isArray(asks_nobody) && asks_nobody.includes(action)
 
-const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn === 'key' ? app.sign_in.key : signIn === 'channel' ? app.sign_in.channel : 'program' in signIn ? app.sign_in.program : 'certificate' in signIn ? app.sign_in.certificate : 'service_account' in signIn ? app.sign_in.service_account : app.sign_in.consent)
+const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn === 'none' ? app.sign_in.none : signIn === 'key' ? app.sign_in.key : signIn === 'channel' ? app.sign_in.channel : 'program' in signIn ? app.sign_in.program : 'certificate' in signIn ? app.sign_in.certificate : 'service_account' in signIn ? app.sign_in.service_account : app.sign_in.consent)
 
 /** A connection with everything that the description says: the settings of the way over HTTP, and what the area allows. */
 export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_second'> {
@@ -154,15 +155,18 @@ function signedInFor(signIn: OpenApp['sign_in'], scope: string): OpenApp['sign_i
 export const signedInAs = ({ way, acts_for }: Pick<OpenApp, 'way' | 'acts_for'>): SignedInAs => ({ isProgram: isProgram(way), hasMailboxes: way !== 'service_account' && acts_for !== undefined })
 
 function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: Chosen, at: (address: string) => string, fields: Readonly<Record<string, string>>): OpenApp['sign_in'] {
+  if (signIn === 'none') return 'none'
   if (typeof signIn === 'string') {
     const { as } = app.sign_in.key!
     if (as === 'user') return 'key_as_user'
     if (typeof as !== 'object') return as
     if ('basic' in as) return { basic: { user: filledLine(as.basic, { settings: fields }) } }
     if ('path' in as) return as
-    if (as.with === undefined && as.in_address === undefined) return { header: as.header }
+    if (as.with === undefined && as.in_address === undefined && as.signs === undefined) return { header: as.header }
     const [before, after] = (as.with ?? '${key}').split('${key}').map((part) => filledLine(part, { settings: fields })) as [string, string]
-    return { header: as.header, around: [before, after], ...(as.in_address && { in_address: { name: as.in_address.name, below: as.in_address.at.map((one) => at(app.addresses[one]!).replace(/\/+$/, '')) } }) }
+    // one that stands on a setting which nobody has filled in is not there
+    const below = (names: readonly string[]): string[] => names.flatMap((one) => (Object.hasOwn(app.addresses, one) ? [at(app.addresses[one]!).replace(/\/+$/, '')] : []))
+    return { header: as.header, around: [before, after], ...(as.in_address && { in_address: { name: as.in_address.name, below: below(as.in_address.at) } }), ...(as.signs && { signs: { below: below(as.signs.at) } }) }
   }
   if ('program' in signIn) {
     const { token_url, client_in, scope: given, asks_rights, audience, in_header, extra = {} } = app.sign_in.program!
@@ -187,12 +191,12 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
   }
   // the file with the key says which account it is
   if ('service_account' in signIn) return { oauth: { token_url: at(app.sign_in.service_account!.token_url), client_id: NO_OWNER, signed: { as: 'grant', algorithm: 'RS256' } } }
-  const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, scope: given, told_in, asks_in, asks_rights, pkce } = app.sign_in.consent!
+  const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, scope: given, told_in, asks_in, asks_rights, pkce, answer_at, renews_itself: own } = app.sign_in.consent!
   const { client_id, acts_for } = 'area' in signIn ? signIn.area : signIn.person
   const needed = asks_rights === false ? [] : rightsNeeded(app, allowed, { hasMailboxes: acts_for !== undefined })
   const elsewhere = elsewhereOf(app, needed, fields)
   const scope = given === undefined ? [...new Set([...always, ...needed.filter((right) => !isElsewhere(app, right))])].join(between_rights) : filledLine(given, { settings: fields })
-  const consent = { authorize_url: at(authorize_url), token_url: at(token_url), client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }), ...(elsewhere && { elsewhere }), ...(told_in === 'nowhere' && { saysNoRights: true as const, ...(rightsLackingIn({ app, allowed, way: 'area' in signIn ? 'area' : 'person', acts_for }, scope) !== null && { asksOtherwise: true as const }) }), ...(asks_in === 'json' && { asksInJson: true as const }), ...(pkce === false && { knowsNoPkce: true as const }) }
+  const consent = { authorize_url: at(authorize_url), token_url: at(token_url), client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }), ...(elsewhere && { elsewhere }), ...(told_in === 'nowhere' && { saysNoRights: true as const, ...(rightsLackingIn({ app, allowed, way: 'area' in signIn ? 'area' : 'person', acts_for }, scope) !== null && { asksOtherwise: true as const }) }), ...(told_in === 'permissions' && { rightsIn: told_in }), ...(asks_in === 'json' && { asksInJson: true as const }), ...(pkce === false && { knowsNoPkce: true as const }), ...(answer_at && { answerAt: stepsOf(answer_at) }), ...(own && { renewsItself: { change: { ...own.change, url: at(own.change.url) }, renew: { ...own.renew, url: at(own.renew.url) }, afterMs: durationMs(own.after)! } }) }
   return 'area' in signIn ? { area: consent } : { person: consent }
 }
 
@@ -236,6 +240,19 @@ export function rightsLackingIn({ app, allowed, way, acts_for }: Pick<OpenApp, '
   if (granted === null) return null
   const missing = missingRights(app, rightsNeeded(app, chosen, signedInAs({ way, acts_for })), rightsIn(granted))
   return missing.length === 0 ? null : { system: app.name, rights: missing.map((right) => ({ right, title: app.rights[right]?.title ?? { en: right, de: right } })), page: way === 'service_account' ? app.sign_in.service_account!.page : app.rights_page }
+}
+
+/** What helps where this interface does not take a program with a secret. */
+export const otherWays = ({ own_tokens: own = {} }: Pick<AppDescription, 'own_tokens'>, at: string): string => `${own[at]?.not_with?.includes('certificate') ? '' : 'a certificate in place of the secret, or with '}the account of a person or of the area`
+
+/** The allowed actions and starts at another interface of the vendor that does not take this way to sign in, such as a program with a secret at SharePoint. */
+export function closedToSignIn({ app, allowed: { actions, starts }, own_tokens: tokens = {} }: Pick<OpenApp, 'app' | 'allowed' | 'own_tokens'>): { names: string[]; at: string } | null {
+  const at = Object.keys(app.own_tokens ?? {}).find((name) => Object.hasOwn(tokens, name) && tokens[name] === null)
+  if (at === undefined) return null
+  const of = <One extends Pick<ActionDescription, 'right' | 'right_with'>>(all: Readonly<Record<string, One>> = {}, some: ReadonlySet<string> | null): string[] => Object.entries(all).filter(([id, { right, right_with: more = {} }]) =>
+    (some === null || some.has(id)) && [right, ...Object.values(more)].some((one) => rightsOf({ right: one }).some((name) => ownTokenFor(app, name)?.[0] === at))).map(([id]) => id)
+  const names = [...of(app.actions, actions), ...of(app.starts, starts)]
+  return names.length === 0 ? null : { names, at }
 }
 
 /** Rights that an access does not have. */

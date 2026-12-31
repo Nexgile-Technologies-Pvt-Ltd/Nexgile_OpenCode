@@ -1,6 +1,6 @@
 /** Whether a rule may decide now: what the release says of it, what the area says since then, and the day where the area is. */
 import { expect, test } from 'bun:test'
-import type { RuleStanding } from '../../agent-step/index.ts'
+import type { RuleStanding, VariantStanding } from '../../agent-step/index.ts'
 import { ManualClock } from '../../testing/index.ts'
 import { type RulesInUseParts, StoredRulesInUse } from '../index.ts'
 
@@ -21,7 +21,12 @@ function rulesInUse(at: string, { now = [], isKnown = true }: { now?: Awaited<Re
     },
     releases: { open: async (...of: unknown[]) => (asked.push(of), { manifest: { name: 'refund' } }), active: async () => null },
   } as unknown as RulesInUseParts
-  return { asked, whyNot: (rule: Partial<RuleStanding> = {}) => new StoredRulesInUse(parts).whyNot(SCOPE, { ...RULE, ...rule }) }
+  const inUse = new StoredRulesInUse(parts)
+  return {
+    asked,
+    whyNot: (rule: Partial<RuleStanding> = {}) => inUse.whyNot(SCOPE, { ...RULE, ...rule }),
+    whyNotVariant: (variant: Partial<VariantStanding> = {}) => inUse.whyNotVariant(SCOPE, 'refund-allowed', { id: 'austria', state: 'approved', approved: { ...RULE.approved!, digest: 'b'.repeat(64) }, ...variant }),
+  }
 }
 
 test('an approved rule decides from its first day to its last one, as the day is where the area is', async () => {
@@ -49,4 +54,17 @@ test('a rule whose source has changed since the release does not decide', async 
 
 test('nobody decides for a run that is not there', async () => {
   expect(rulesInUse('2027-02-01T12:00:00Z', { isKnown: false }).whyNot()).rejects.toThrow('The run run-1 is not known here.')
+})
+
+test('a variant of its table is an entry of its own in the area, by the text of it that was approved (STP-2)', async () => {
+  const { asked, whyNotVariant } = rulesInUse('2027-02-01T12:00:00Z', { now: [{ entry: 'rule/refund-allowed.austria', state: 'outdated', reason: null }] })
+  expect(await whyNotVariant()).toBe('Its source has changed since it was approved.')
+  expect(asked).toEqual([['finance', SCOPE.releaseDigest], ['finance', 'refund', [{ entry: 'rule/refund-allowed.austria', digest: 'b'.repeat(64) }]]])
+  expect(await rulesInUse('2027-02-01T12:00:00Z').whyNotVariant()).toBeNull()
+})
+
+test.each(['draft', 'tested'] as const)('a variant that the release calls %s does not decide, whatever the area says', async (state) => {
+  const { asked, whyNotVariant } = rulesInUse('2027-02-01T12:00:00Z')
+  expect(await whyNotVariant({ state, approved: undefined })).toBe('Nobody has approved it yet.')
+  expect(asked).toEqual([])
 })

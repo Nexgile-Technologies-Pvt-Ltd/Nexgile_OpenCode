@@ -33,7 +33,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   kept: { title: 'What a workflow keeps for its next run', about: 'Two runs at the same time never write over what the other one has kept without anybody hearing of it.' },
   chats: { title: 'Agents that people talk with', about: 'In a conversation no workflow stands around the agent. What it may do there has to be decided in the files of its tools.' },
   questions: { title: 'Questions about tables', about: 'What the business map says about the tables that agents are asked about, and about the numbers with one meaning ([Questions about data](questions.md)).' },
-  filetables: { title: 'Tables from files', about: 'A table that came as CSV or Excel is a part of the package, and every row of it is read before a release ([Tables from files](questions.md#tables-from-files)).' },
+  filetables: { title: 'Tables from files', about: 'A table that came as CSV, Excel or JSON is a part of the package, and every row of it is read before a release ([Tables from files](questions.md#tables-from-files)).' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
   judges: { title: 'Judges', about: 'A judge says whether an answer is good, where no business system shows it ([Judges](judges.md)). One that cannot judge leaves its test without a result.' },
   groups: { title: 'Tests that compare groups of people', about: 'With `alike`, a test runs its cases once more for each group of people and compares what comes out ([Tests that compare groups](fairness-tests.md)). One that looks at nothing would find nothing.' },
@@ -236,6 +236,11 @@ export const CODES = codes({
     says: 'A judge says how bad a result is that it never gives, or that is good.',
     why: 'Nobody would ever hear of it: a critical finding would be shown as a small one, or not at all.',
   },
+  JUDGE_VALUES: {
+    group: 'judges', severity: 'error',
+    says: 'The values in the file of a judge are not those that the function "judge" of its program takes.',
+    why: 'The program would end with a mistake each time, and no answer would ever be judged.',
+  },
   ALIKE_PERSON: {
     group: 'groups', severity: 'error',
     says: 'A test compares groups of people, and the words of its person do not stand in a case, or one that a comparison needs is missing.',
@@ -381,6 +386,12 @@ export const CODES = codes({
     group: 'tables', severity: 'warning',
     says: 'A row of a decision table never decides anything: nothing fits its conditions, or rows above it, or more important ones, take all its cases.',
     why: 'Somebody wrote this row for a reason, and the rule does not do what they think.',
+  },
+
+  VARIANT_HOLDS_AGAINST_CHANGE: {
+    group: 'tables', severity: 'warning',
+    says: 'The basis of a decision table was changed in a cell in which a variant has a value of its own.',
+    why: 'The variant keeps its own value, and that may be right. But nobody has looked since, and the other variants all follow the basis.',
   },
 
   WRITE_WITHOUT_HANDOVER: {
@@ -640,22 +651,22 @@ export const CODES = codes({
   },
   SCRIPT_WITHOUT_RUN: {
     group: 'scripts', severity: 'error',
-    says: 'A script has no function "run" that takes the input and gives a result.',
-    why: 'The step would have nothing to call, or no result for the steps after it.',
+    says: 'A script has no function "run" that takes the input and gives a result, or the program of a judge has no function "judge" that gives a mark.',
+    why: 'The step would have nothing to call, or no result for the steps after it, and the judge would judge nothing.',
   },
   SCRIPT_WRONG_RESULT: {
     group: 'scripts', severity: 'error',
-    says: 'A result that stands in a script does not fit the output of its step.',
-    why: 'The step would fail each time that the script takes this way.',
+    says: 'A result that stands in a script does not fit the output of its step, or is no mark of its judge.',
+    why: 'The step would fail each time that the script takes this way, and an answer would not be judged.',
   },
   SCRIPT_RESULT_LEFT_OUT: {
     group: 'scripts', severity: 'warning',
-    says: 'A script gives a field that the output of its step does not name.',
-    why: 'The field is left out, and no later step ever sees it.',
+    says: 'A script gives a field that the output of its step does not name, or that no judge takes.',
+    why: 'The field is left out, and nobody ever sees it.',
   },
   SCRIPT_UNKNOWN_FIELD: {
     group: 'scripts', severity: 'error',
-    says: 'A script takes a field from its input that the step does not give it.',
+    says: 'A script takes a field from its input that the step, or the judge, does not give it.',
     why: 'The field is never there, so the script fails or works with nothing.',
   },
   SCRIPT_NOT_IN_BOX: {
@@ -670,7 +681,7 @@ export const CODES = codes({
   },
   SCRIPT_UNUSED: {
     group: 'scripts', severity: 'warning',
-    says: 'No step uses a script.',
+    says: 'No step uses a script, and no judge.',
     why: 'A second person has to read every script before a release, and this one for nothing.',
   },
 
@@ -739,6 +750,16 @@ export const CODES = codes({
     says: 'An agent has a workbench, and works where there is none.',
     why: 'A workbench belongs to one agent in one step of a case. Where several work side by side, or where people talk with the agent, its commands would be refused in every run.',
   },
+  PUSH_WITHOUT_REPOSITORY: {
+    group: 'workbenches', severity: 'error',
+    says: 'Something would push to a repository, where none lies on a workbench.',
+    why: 'What a push sends is made on a workbench, and the Runtime takes it from there. Without one, there is nothing to send, and the action would fail in every run.',
+  },
+  PUSH_WITHOUT_REQUEST: {
+    group: 'workbenches', severity: 'error',
+    says: 'An agent may send more commits to a pull request, and can open none.',
+    why: 'A push goes only to a branch for which a pull request is open, so that somebody has seen what goes out for the first time. Every push would be refused.',
+  },
   IMPROVES_AN_ACTION: {
     group: 'scores', severity: 'error',
     says: 'A step lets an agent answer several times, and this agent can change something in a business system.',
@@ -758,6 +779,11 @@ export const CODES = codes({
     group: 'scores', severity: 'error',
     says: 'A rule that scores answers gives no number in the field that is named, or a person decides it.',
     why: 'Nobody could say which answer is the best one.',
+  },
+  JUDGE_REAL_WORK: {
+    group: 'judges', severity: 'error',
+    says: 'A judge says that it is for real work of a kind that it cannot judge.',
+    why: 'It would never have a result there, and whoever chooses it believes that the work is judged.',
   },
   JUDGE_NOT_FOR_ANSWERS: {
     group: 'scores', severity: 'error',
@@ -827,6 +853,16 @@ export const CODES = codes({
     group: 'written', severity: 'warning',
     says: 'Nothing uses a template.',
     why: 'Whoever approves the package reads every file of it, and this one for nothing.',
+  },
+  TAKEN_OUT_OF_PAGE: {
+    group: 'written', severity: 'warning',
+    says: 'Something in a template of HTML will not be in the file: a script, a frame, a form, or something from outside.',
+    why: 'It could do something on the computer of whoever opens the file. A script or a picture from outside stays only where the package says so.',
+  },
+  PICTURE_WITHOUT_WORDS: {
+    group: 'written', severity: 'warning',
+    says: 'A picture in a template of HTML has no words.',
+    why: 'Whoever has the page read out does not hear that something is there.',
   },
   FILE_NAME_CHANGED: {
     group: 'written', severity: 'warning',

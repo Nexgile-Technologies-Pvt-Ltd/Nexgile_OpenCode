@@ -12,6 +12,8 @@
  *   request. The account of a token or an app does not, and what Nexgile wrote itself (its drift check) is left out.
  */
 import { bitbucketChecks, bitbucketReview } from '@nexgile/shared/threads/host-checks'
+import type { RequestJobs } from '@nexgile/shared/threads/failed-jobs'
+import { checksWithJobs } from '@nexgile/shared/threads/host-jobs'
 import type { PrComment, PrInlineComment, PrReview, PrView } from '@nexgile/shared/threads/pr-watch'
 import type { ThreadMergeMethod } from '@nexgile/shared/threads/types'
 import { watchedPrOf, type WatchedRequest } from '../host-pull-requests.ts'
@@ -27,6 +29,8 @@ export interface BitbucketPrFacts {
   comments: readonly BitbucketComment[]
   /** The repository is private; unknown counts as public. */
   private: boolean
+  /** PRQ-8: the steps of the pipelines that failed. */
+  failed?: RequestJobs
 }
 
 /** How each way of GitHub's Merge button is called, the closest first. */
@@ -88,7 +92,8 @@ export function prViewOf(f: BitbucketPrFacts): PrView {
     isDraft: pr.draft,
     ...mergeStateOf(f),
     reviewDecision: reviewDecisionOf(f),
-    statusCheckRollup: bitbucketChecks(f.builds),
+    statusCheckRollup: checksWithJobs(bitbucketChecks(f.builds), f.failed?.jobs ?? []),
+    ...(f.failed?.lacks ? { logsLack: f.failed.lacks } : {}),
     comments,
     reviews,
     ...(pr.headSha ? { headRefOid: pr.headSha } : {}),

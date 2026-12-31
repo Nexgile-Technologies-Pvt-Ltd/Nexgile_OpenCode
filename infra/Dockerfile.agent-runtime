@@ -31,6 +31,7 @@ COPY apps/agent-runtime/package.json apps/agent-runtime/
 COPY apps/cli/package.json apps/cli/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
+COPY apps/own-machine/package.json apps/own-machine/
 COPY apps/platform-api/package.json apps/platform-api/
 COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
@@ -53,6 +54,7 @@ COPY packages/document-systems/package.json packages/document-systems/
 COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/protect/package.json packages/protect/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/redaction/package.json packages/redaction/
 COPY packages/server/package.json packages/server/
@@ -65,6 +67,7 @@ COPY packages/spec-editor/package.json packages/spec-editor/
 COPY packages/spec-model/package.json packages/spec-model/
 COPY packages/text-recognition/package.json packages/text-recognition/
 COPY packages/text-vectors/package.json packages/text-vectors/
+COPY packages/tunnel/package.json packages/tunnel/
 COPY packages/ui/package.json packages/ui/
 
 # Production dependencies of the Runtime only: no devDependencies, no optional native packages, no lifecycle scripts. The program needs no
@@ -88,6 +91,8 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # beside it the one that reads what was found once more, 195 MB (#1997). Two files of each publisher by revision and checksum. Without it the folder is empty, and whoever wants to search by meaning gives a folder or a model of a vendor.
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS search-model
 ARG SEARCH_MODEL=none
+# `--build-arg PAGE_MODEL=page-reader-1` puts the four small models beside them that read handwriting, formulas, charts and stamps on scans (BLD-4), 395 MB.
+ARG PAGE_MODEL=none
 WORKDIR /src
 COPY packages/text-vectors/src/model.ts packages/text-vectors/src/fetch-model.ts packages/text-vectors/src/
 RUN --mount=type=secret,id=extra_ca,required=false \
@@ -100,6 +105,11 @@ RUN --mount=type=secret,id=extra_ca,required=false \
         bun packages/text-vectors/src/fetch-model.ts granite /models/granite; \
         bun packages/text-vectors/src/fetch-model.ts sorting /models/hs-rerank-1 ;; \
       *) echo "SEARCH_MODEL is none or granite, not $SEARCH_MODEL" >&2; exit 1 ;; \
+    esac; \
+    case "$PAGE_MODEL" in \
+      none) ;; \
+      page-reader-1) bun packages/text-vectors/src/fetch-model.ts pages /models/page-reader-1 ;; \
+      *) echo "PAGE_MODEL is none or page-reader-1, not $PAGE_MODEL" >&2; exit 1 ;; \
     esac
 
 # The same packages without what no program loads (#2098): their tests, the TypeScript that they were made of, their builds for a browser. The
@@ -186,6 +196,7 @@ COPY packages/db/src /app/packages/db/src
 COPY packages/diagram-source/src /app/packages/diagram-source/src
 COPY packages/document-systems/src /app/packages/document-systems/src
 COPY packages/file-readers/src /app/packages/file-readers/src
+COPY packages/protect/src /app/packages/protect/src
 COPY packages/redaction/src /app/packages/redaction/src
 COPY packages/sheet-cells/src /app/packages/sheet-cells/src
 COPY packages/text-recognition/src /app/packages/text-recognition/src

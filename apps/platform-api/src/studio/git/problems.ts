@@ -46,7 +46,7 @@ export function problemOfHost(err: unknown, writing: boolean): ProblemFacts | nu
 }
 
 /** Problems that the job tries again by itself. */
-export const PASSING: ReadonlySet<StudioGitProblemCode> = new Set(['not_answering', 'rate_limited'])
+export const PASSING: ReadonlySet<StudioGitProblemCode> = new Set(['not_answering', 'rate_limited', 'main_first'])
 
 /** What `saveVersion` refused, for a change that came from Git. Null for any other error. */
 export function problemOfSave(err: unknown): ProblemFacts | null {

@@ -789,6 +789,15 @@
                 "pattern": "^[a-z0-9.+-]{1,60}\\/[a-z0-9.+*-]{1,80}$"
               },
               "description": "The kinds of files that are possible."
+            },
+            "reading": {
+              "type": "string",
+              "enum": [
+                "text",
+                "everything",
+                "itself"
+              ],
+              "description": "How much is read on pages that are pictures: \"text\" is their words, \"everything\" also handwriting, tables, formulas, charts, stamps and signatures, and \"itself\" that only where the words are not sure. Without it, the area says so."
             }
           },
           "required": [
@@ -1665,6 +1674,46 @@
                           "maxLength": 10000,
                           "description": "The text of the email, without a greeting and without a link: the Runtime writes both."
                         },
+                        "facts": {
+                          "minItems": 1,
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "description": "What it is: \"Price\"."
+                              },
+                              "value": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 10000,
+                                "description": "The value: \"${steps.offer.output.total}\". One that is empty is left out."
+                              }
+                            },
+                            "required": [
+                              "label",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "What the question is about, one line for each: [{ label: Price, value: \"${steps.offer.output.total}\" }]. They stand below the text of the email, and on the page."
+                        },
+                        "button": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "What stands on the button of the email: \"Yes, it is right\". It opens the page, where the person answers. Without it: \"Open and answer\"."
+                        },
+                        "no": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "The words of the link below the button, for whoever says no: \"No, something is wrong\". It opens the page too."
+                        },
                         "page": {
                           "type": "string",
                           "minLength": 1,
@@ -1734,6 +1783,46 @@
                           "minLength": 1,
                           "maxLength": 10000,
                           "description": "The text of the email, without a greeting and without a link: the Runtime writes both."
+                        },
+                        "facts": {
+                          "minItems": 1,
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "description": "What it is: \"Price\"."
+                              },
+                              "value": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 10000,
+                                "description": "The value: \"${steps.offer.output.total}\". One that is empty is left out."
+                              }
+                            },
+                            "required": [
+                              "label",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "What the question is about, one line for each: [{ label: Price, value: \"${steps.offer.output.total}\" }]. They stand below the text of the email, and on the page."
+                        },
+                        "button": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "What stands on the button of the email: \"Yes, it is right\". It opens the page, where the person answers. Without it: \"Open and answer\"."
+                        },
+                        "no": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "The words of the link below the button, for whoever says no: \"No, something is wrong\". It opens the page too."
                         },
                         "page": {
                           "type": "string",
@@ -1806,6 +1895,12 @@
                     ]
                   },
                   "description": "Kinds of values that may stand in this email: \"amount\", \"person\" for what is personal, \"text\" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word."
+                },
+                "design": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "maxLength": 64,
+                  "description": "The design of the organization that this email has, and for people outside the page behind it too, by its name. Without it, or where an area has none of this name: the one that the area has chosen."
                 }
               },
               "required": [
@@ -1819,7 +1914,7 @@
               "properties": {
                 "people": {
                   "minItems": 1,
-                  "maxItems": 5,
+                  "maxItems": 20,
                   "type": "array",
                   "items": {
                     "type": "object",
@@ -1841,6 +1936,12 @@
                         "minLength": 1,
                         "maxLength": 10000,
                         "description": "\"en\" or \"de\", fixed or from the case. Without it, or when there is no text in it: the first language of the email."
+                      },
+                      "group": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "To which group this person belongs, such as \"Purchasing\". For \"enough: each_group\"."
                       }
                     },
                     "required": [
@@ -1848,7 +1949,58 @@
                     ],
                     "additionalProperties": false
                   },
-                  "description": "Who is asked. The answer of one of them is enough."
+                  "description": "Who is asked. Without \"enough\", the answer of one of them is enough."
+                },
+                "enough": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "one",
+                        "all",
+                        "each_group"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 20
+                    }
+                  ],
+                  "description": "How many of them have to say yes: \"one\", a number such as 3, \"all\", or \"each_group\" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too."
+                },
+                "yes": {
+                  "type": "object",
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64,
+                      "description": "A field of the form with choices."
+                    },
+                    "is": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "The \"value\" of the choice that is a yes."
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "is"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Which answer is a yes, for \"enough\": { field: answer, is: \"yes\" }. Without it, every answer is one."
+                },
+                "remind": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "So long after the email, whoever has not answered is reminded once. Without it: after half of the time."
+                },
+                "end": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "So long after the email, their link ends, and people of the area are asked. Not longer than the deadline, which holds without it."
                 },
                 "files": {
                   "minItems": 1,
@@ -2910,13 +3062,17 @@
             "template": {
               "type": "string",
               "maxLength": 69,
-              "description": "A file in templates/: \"claim.docx\", \"differences.xlsx\" or \"report.pptx\". Its places, such as {{invoice.number}}, are filled from \"with\"."
+              "description": "A file in templates/: \"claim.docx\", \"differences.xlsx\", \"report.pptx\", \"product.html\" or \"order.xml\". Its places, such as {{invoice.number}}, are filled from \"with\"."
             },
             "content": {
               "type": "string",
               "minLength": 1,
               "maxLength": 100000,
               "description": "In place of a template: the document itself, as Markdown. It has the same places as a template."
+            },
+            "blocks": {
+              "description": "In place of a template: the document as a list of blocks: headings, texts, figures, tables and pictures. Their words have the same places as a template.",
+              "$ref": "#/$defs/WrittenBlocks"
             },
             "rows": {
               "type": "string",
@@ -2951,6 +3107,29 @@
               },
               "description": "Of \"rows\": which fields of an entry are written, in this order. Without it, all of them."
             },
+            "value": {
+              "description": "In place of a template: what stands in a file of JSON, \"${steps.sum.output}\" or an object with such values."
+            },
+            "shape": {
+              "description": "Of \"value\": the shape that the next program expects. Its fields come in this order, and what it does not name is left out. A value that does not fit is not written.",
+              "$ref": "#/$defs/Data"
+            },
+            "amounts": {
+              "type": "string",
+              "enum": [
+                "text",
+                "number"
+              ],
+              "description": "How exact amounts stand there: \"text\" for \"1234.50\", which keeps every digit in every program, or \"number\" for 1234.50. \"text\" when nothing is written."
+            },
+            "layout": {
+              "type": "string",
+              "enum": [
+                "readable",
+                "compact"
+              ],
+              "description": "\"readable\" for each field in a line of its own, \"compact\" for everything in one line without a space. \"readable\" when nothing is written."
+            },
             "with": {
               "type": "object",
               "propertyNames": {
@@ -2970,9 +3149,35 @@
                 "pdf",
                 "md",
                 "txt",
-                "csv"
+                "csv",
+                "html",
+                "json",
+                "jsonl",
+                "xml"
               ],
-              "description": "The kind of the file. Without it, a template stays what it is, a text becomes a file of Word, and a list one of Excel. With \"pdf\" there is a PDF, and the file that it was made of."
+              "description": "The kind of the file. Without it, a template stays what it is, a text becomes a file of Word, blocks a page of HTML, a list a file of Excel, and a value JSON. \"jsonl\" is JSON with one entry of a list in each line. With \"pdf\" there is a PDF, and the file that it was made of."
+            },
+            "html": {
+              "type": "object",
+              "properties": {
+                "scripts": {
+                  "type": "boolean",
+                  "const": true,
+                  "description": "The scripts that stand in the template stay in the file. Whoever says yes to a version of the package says yes to them. Without it, they are taken out."
+                },
+                "pictures_from": {
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::\\d{1,5})?$"
+                  },
+                  "description": "Servers whose pictures can stand in the page with their address. Whoever opens the file asks them for the pictures. Without it, only pictures of the case are there, inside the file."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Of a page of HTML: what it may have beside its words."
             },
             "language": {
               "type": "string",
@@ -4570,6 +4775,67 @@
                   "additionalProperties": false,
                   "description": "What it may reach. Without it, nothing: the box has no way out."
                 },
+                "repositories": {
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "connection": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]*$",
+                        "maxLength": 64,
+                        "description": "A connection of the kind \"git\" in connections.yaml. The settings of the area say there which server it is, which repositories agents may work in, and how their branches begin."
+                      },
+                      "repository": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10000,
+                        "description": "The name of the repository, as the server has it: \"acme/shop\". It can come from the run: \"${input.repository}\". A list there gives several."
+                      },
+                      "from": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10000,
+                        "description": "The branch from which the agent begins, and into which its pull request goes. The main branch of the repository when nothing is written, or when the run has no value for it."
+                      },
+                      "branch": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10000,
+                        "description": "How the branch of the agent is called: \"agent/issue-${input.number}\". It begins as the area says. When nothing is written, the agent finds a name."
+                      }
+                    },
+                    "required": [
+                      "connection",
+                      "repository"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Git repositories that lie in /work when the agent begins, each in a folder with its name. The agent works on a branch of its own. A push and a pull request are actions of the business map, with their limits and approvals, and the key of the server is never on the workbench."
+                },
+                "checks": {
+                  "type": "object",
+                  "properties": {
+                    "within": {
+                      "type": "string",
+                      "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                      "description": "How long the agent waits for the checks of one push: \"2h\". The workbench is closed meanwhile and costs nothing. After it, the agent hears that nobody has answered."
+                    },
+                    "tries": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10,
+                      "description": "How often the agent may repair what a red check has found, and push again. After it, a push is refused, and a person goes on. 3 when nothing is written."
+                    }
+                  },
+                  "required": [
+                    "within"
+                  ],
+                  "additionalProperties": false,
+                  "description": "What happens after a push while the server tests it: how long the agent waits, and how often it repairs. \"2h\" and 3 when nothing is written."
+                },
                 "commands": {
                   "type": "integer",
                   "minimum": 1,
@@ -4990,7 +5256,12 @@
                   "bank_code",
                   "ip_address",
                   "mac_address",
-                  "location"
+                  "location",
+                  "link",
+                  "date",
+                  "time",
+                  "age",
+                  "device_number"
                 ]
               },
               "description": "What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file."
@@ -5516,6 +5787,15 @@
                 "pattern": "^[a-z0-9.+-]{1,60}\\/[a-z0-9.+*-]{1,80}$"
               },
               "description": "The kinds of files that are possible."
+            },
+            "reading": {
+              "type": "string",
+              "enum": [
+                "text",
+                "everything",
+                "itself"
+              ],
+              "description": "How much is read on pages that are pictures: \"text\" is their words, \"everything\" also handwriting, tables, formulas, charts, stamps and signatures, and \"itself\" that only where the words are not sure. Without it, the area says so."
             }
           },
           "required": [
@@ -5699,6 +5979,168 @@
           "additionalProperties": false
         }
       ]
+    },
+    "WrittenBlocks": {
+      "minItems": 1,
+      "maxItems": 500,
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "heading": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "description": "A heading. It can have places: \"{{product.name}}\"."
+              },
+              "level": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "const": 1
+                  },
+                  {
+                    "type": "number",
+                    "const": 2
+                  },
+                  {
+                    "type": "number",
+                    "const": 3
+                  },
+                  {
+                    "type": "number",
+                    "const": 4
+                  }
+                ],
+                "description": "How deep it stands: 1 for the title of the document. Without it, the first block is 1 and every other one 2."
+              }
+            },
+            "required": [
+              "heading"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100000,
+                "description": "Paragraphs, lists and links, as Markdown with places."
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "figures": {
+                "minItems": 1,
+                "maxItems": 12,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "What the figure is: \"Price\"."
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500,
+                      "description": "The figure, with places: \"{{price}} EUR\"."
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "A few figures beside each other, each with its name."
+              }
+            },
+            "required": [
+              "figures"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "table": {
+                "type": "string",
+                "maxLength": 1000,
+                "pattern": "^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)*$",
+                "description": "The name of a list in \"with\". It becomes a table with a row for each entry."
+              },
+              "columns": {
+                "minItems": 1,
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64,
+                      "description": "A field of an entry."
+                    },
+                    "heading": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "description": "What stands above the column. The name of the field when nothing is written."
+                    }
+                  },
+                  "required": [
+                    "field"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Which fields of an entry are written, in this order."
+              }
+            },
+            "required": [
+              "table",
+              "columns"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "picture": {
+                "type": "string",
+                "maxLength": 1000,
+                "pattern": "^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)*$",
+                "description": "The name of a file in \"with\": a picture of the case. It stands in a page of HTML. In every other kind, its words stand there."
+              },
+              "alt": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "description": "What is on the picture, for whoever cannot see it: \"{{product.name}}, from the front\"."
+              }
+            },
+            "required": [
+              "picture",
+              "alt"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
     },
     "ScoredBy": {
       "anyOf": [

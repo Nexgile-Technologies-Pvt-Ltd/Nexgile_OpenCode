@@ -11,7 +11,7 @@ import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import type { Connection, ModelsOfArea } from '../draft.ts'
-import { type Draft, draftOf, isSameDraft, leadsElsewhere, newLabels, partsOf, placeFields, signsInOtherwise, valueOf, type Way } from '../provider.ts'
+import { type Draft, draftOf, isSameDraft, leadsElsewhere, newLabels, ownPartsOf, placeFields, signsInOtherwise, valueOf, type Way, withNamed } from '../provider.ts'
 import { type Given, KeyFields, MoreFields, PlaceFields, SignInFields, useWrong, WhyNot } from './ProviderFields.tsx'
 
 /** What a person has begun to change in a card. */
@@ -20,6 +20,8 @@ export interface Open {
   way: Way | null
   /** Null: as they are saved. */
   fields: Draft['fields'] | null
+  /** Null: as they are saved. Which secrets of the area stand for its own ones. */
+  named: NonNullable<Draft['named']> | null
   /** The number of the change on which it was made. Undefined: the page does not know it yet. */
   base: number | null | undefined
   /** With the address, the labels and what only some need. */
@@ -67,12 +69,12 @@ function Editing({ area, me, connection, open, setOpen, known, timeZone, onClose
   const [given, setGiven] = useState<Given>({})
 
   const saved = held.value === null ? null : draftOf(held.value)
-  const draft: Draft | null = saved && { kind: saved.kind, way: open.way ?? saved.way, fields: open.fields ?? saved.fields }
+  const draft: Draft | null = saved && { kind: saved.kind, ...(saved.maker && { maker: saved.maker }), way: open.way ?? saved.way, fields: open.fields ?? saved.fields, named: open.named ?? saved.named ?? {} }
   const isOther = saved !== null && !isSameDraft(saved, draft!)
   const isElsewhere = isOther && leadsElsewhere(saved, draft!)
   const isOtherwise = isOther && signsInOtherwise(saved, draft!)
   const asksSecond = isElsewhere || (isOther && newLabels(saved, draft!).length > 0)
-  const needed: readonly string[] = draft ? partsOf(draft) : held.parts
+  const needed: readonly string[] = draft ? ownPartsOf(draft) : held.parts
   // where it leads elsewhere, a second person agrees first, and only then somebody gives the key for the new place
   const parts = !isElsewhere && (held.key === 'missing' || isOtherwise || open.isReplacing) ? needed : []
   const own = Object.fromEntries(parts.flatMap((part) => ((given[part] ?? '').trim() === '' ? [] : [[part, given[part]!]])))
@@ -157,12 +159,12 @@ function Editing({ area, me, connection, open, setOpen, known, timeZone, onClose
     },
   }
   // the Runtime has found something in a field that is not on the page yet
-  const showsAll = open.showsAll || (draft !== null && [...placeFields(draft.kind).map((one) => one.name), 'labels'].some((one) => wrong.has(one)))
+  const showsAll = open.showsAll || (draft !== null && [...placeFields(draft).map((one) => one.name), 'labels'].some((one) => wrong.has(one)))
   // of one that has none so far, somebody can also change the labels alone
   const needsKeys = isOtherwise || open.isReplacing || hasKeys || !isOther
   return (
     <div ref={box} className="space-y-4">
-      {fields ? <SignInFields {...fields} {...keys} /> : <KeyFields {...keys} wrong={wrong} />}
+      {fields ? <SignInFields {...fields} {...keys} area={area} choose={(part, name) => setOpen({ ...open, named: withNamed(draft!, part, name).named!, base: open.base === undefined ? held.change : open.base })} /> : <KeyFields {...keys} wrong={wrong} />}
       {fields && showsAll && (
         <>
           <PlaceFields {...fields} />

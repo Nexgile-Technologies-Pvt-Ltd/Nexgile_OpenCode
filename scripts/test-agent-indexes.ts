@@ -9,6 +9,9 @@
  *
  * With `--base` a whole knowledge base is kept in it: 50 kills of the program that writes there, the way from our own database into it and back while agents ask, and 50
  * known questions among 10,000 parts. Our own database is the one of `TEST_DATABASE_URL`, and without it one more container.
+ *
+ * With `--facts` the facts of knowledge bases lie in it (docs/agents/knowledge-facts.md, "In a Neo4j of your own"): 40 known questions, everything that somebody can change
+ * over there, 50 kills of the program that writes there, and 200,000 facts. That is for `neo4j` alone.
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -187,29 +190,50 @@ const programOf = (called: string): { name: string; program: Program } => {
 /** What `--base` can be asked of: the databases with a language for questions, in which a base keeps an index of its own beside other data. */
 export const WITH_BASE = ['yugabytedb', 'arangodb', 'singlestore', 'neo4j']
 
-/** Whether the tests went well with it. `parts`: so many of them in place of the list of tests. `own`: our own database, for the tests of a whole knowledge base in place of the list. */
-async function tried(called: string, { parts, own }: { parts: number; own: string | null }): Promise<boolean> {
+/** What `--facts` can be asked of. */
+export const WITH_FACTS = ['neo4j', 'neo4j@5.26']
+/** The tests of the facts that somebody can run against the program itself. */
+export const FACT_TESTS = ['__tests__/questions.integration', '__tests__/reading.integration', 'graph/__tests__/probe.test', ...['keeps', 'reads', 'stops', 'killed', 'many'].map((one) => `graph/__tests__/${one}.integration`)]
+
+/** One program that answers. `place`: what `NEXGILE_INDEX_PROGRAMS` takes. */
+export async function startProgram(called: string): Promise<{ name: string; address: string; place: string; stop(): Promise<void> }> {
   const { name, program } = programOf(called)
   const { container, at } = await begin(name, program)
   const remove = async (): Promise<void> => void (await docker('rm', '-f', '-v', container))
   const stopped = (): void => void remove().then(() => process.exit(130))
-  process.once('SIGINT', stopped).once('SIGTERM', stopped)
+  const signals = process as unknown as Record<'once' | 'off', (event: 'SIGINT' | 'SIGTERM', listener: () => void) => void>
+  for (const one of ['SIGINT', 'SIGTERM'] as const) signals.once(one, stopped)
+  const stop = async (): Promise<void> => {
+    for (const one of ['SIGINT', 'SIGTERM'] as const) signals.off(one, stopped)
+    await remove()
+  }
   try {
     await untilItAnswers(program, at, container)
-    const files = own === null ? ['./src/connectors/company-index/__tests__/programs.integration.ts'] : ['killed', 'moves', 'many'].map((one) => `./src/knowledge-bases/__tests__/own-index-${one}.integration.ts`)
+  } catch (error) {
+    await stop()
+    throw error
+  }
+  const address = program.address(at)
+  return { name, address, place: `${name}=${address}`, stop }
+}
+
+/** Whether the tests went well with it. `parts`: so many of them in place of the list of tests. `own`: our own database, for the tests of a whole knowledge base, or of its facts, in place of the list. */
+async function tried(called: string, { parts, own, isOfFacts }: { parts: number; own: string | null; isOfFacts: boolean }): Promise<boolean> {
+  const { name, address, stop } = await startProgram(called)
+  try {
+    const files = isOfFacts ? FACT_TESTS.map((one) => `./src/knowledge-facts/${one}.ts`) : own === null ? ['./src/connectors/company-index/__tests__/programs.integration.ts', './src/proof/indexes/__tests__/programs.integration.ts'] : ['killed', 'moves', 'many'].map((one) => `./src/knowledge-bases/__tests__/own-index-${one}.integration.ts`)
     const child = Bun.spawn(['bun', 'test', '--timeout', '60000', ...files], {
       cwd: join(root, 'packages/agent-runtime'), stdio: ['ignore', 'inherit', 'inherit'],
-      env: { ...process.env, NEXGILE_INDEX_PROGRAMS: `${name}=${program.address(at)}`, ...(parts > 0 && { NEXGILE_INDEX_PARTS: String(parts) }), ...(own !== null && { TEST_DATABASE_URL: own }) },
+      env: { ...process.env, ...(isOfFacts ? { NEXGILE_FACTS_NEO4J: address } : { NEXGILE_INDEX_PROGRAMS: `${name}=${address}` }), ...(parts > 0 && { NEXGILE_INDEX_PARTS: String(parts) }), ...(own !== null && { TEST_DATABASE_URL: own }) },
     })
     return (await child.exited) === 0
   } finally {
-    process.off('SIGINT', stopped).off('SIGTERM', stopped)
-    await remove()
+    await stop()
   }
 }
 
 if (import.meta.main) {
-  const { positionals: wanted, values } = parseArgs({ args: Bun.argv.slice(2), options: { parts: { type: 'string', default: '0' }, base: { type: 'boolean', default: false } }, allowPositionals: true })
+  const { positionals: wanted, values } = parseArgs({ args: Bun.argv.slice(2), options: { parts: { type: 'string', default: '0' }, base: { type: 'boolean', default: false }, facts: { type: 'boolean', default: false } }, allowPositionals: true })
   const parts = Number(values.parts)
   const unknown = wanted.filter((name) => !NAMES.includes(name))
   if (unknown.length > 0) {
@@ -224,14 +248,19 @@ if (import.meta.main) {
     console.error(`Write the names of the programs before --base, and no --parts. It is for ${WITH_BASE.join(', ')}.`)
     process.exit(2)
   }
+  if (values.facts && (values.base || parts > 0 || wanted.length === 0 || wanted.some((name) => !WITH_FACTS.includes(name)))) {
+    console.error(`Write the names of the programs before --facts, and neither --base nor --parts. It is for ${WITH_FACTS.join(' and ')}.`)
+    process.exit(2)
+  }
+  const needsOwn = values.base || values.facts
   const given = process.env.TEST_DATABASE_URL
-  const beside = values.base && !given ? await begin('pgvector', PROGRAMS.pgvector!) : null
+  const beside = needsOwn && !given ? await begin('pgvector', PROGRAMS.pgvector!) : null
   if (beside) await untilItAnswers(PROGRAMS.pgvector!, beside.at, beside.container)
-  const own = !values.base ? null : (given ?? PROGRAMS.pgvector!.address(beside!.at))
+  const own = !needsOwn ? null : (given ?? PROGRAMS.pgvector!.address(beside!.at))
   const failed: string[] = []
   for (const name of wanted.length > 0 ? wanted : NAMES) {
     console.log(`== ${name}`)
-    const isWell = await tried(name, { parts, own }).catch((error: unknown) => {
+    const isWell = await tried(name, { parts, own, isOfFacts: values.facts }).catch((error: unknown) => {
       console.error(error instanceof Error ? error.message : error)
       return false
     })

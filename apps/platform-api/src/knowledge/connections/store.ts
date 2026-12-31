@@ -166,6 +166,14 @@ export async function findConnection(tx: OrgTx, id: string): Promise<ConnectionR
   return (await listConnections(tx, id))[0] ?? null
 }
 
+/** The kind of the connection that a source is read through; null for one without, and for none. */
+export async function kindOfSource(tx: OrgTx, sourceId: string): Promise<KnowledgeConnectionKind | null> {
+  if (!UUID.test(sourceId)) return null
+  const [row] = await tx.named('knowledge.connections.kind_of_source')<{ kind: KnowledgeConnectionKind }>`
+    select c.kind from knowledge_sources s join knowledge_connections c on c.org_id = s.org_id and c.id = s.connection_id where s.id = ${sourceId} and s.org_id = ${tx.orgId}`
+  return row?.kind ?? null
+}
+
 /** Locks the row until the transaction ends; null when there is none. */
 export async function lockConnection(tx: OrgTx, id: string): Promise<ConnectionRow | null> {
   if (!UUID.test(id)) return null
@@ -237,10 +245,11 @@ export async function drivesInUse(tx: OrgTx, connectionId: string): Promise<Arra
   return rows.map(({ id, name }) => ({ id, ref: driveAddress(id), name }))
 }
 
-/** The found places over the ones that are chosen now: a place that was added or taken out during a check is left as it is. */
+/** The found places over the ones that are chosen now: a place that was added or taken out during a check is left as it is. One that has another name there now is known by its id. */
 export function mergePlaces(chosen: readonly StoredPlace[], found: readonly StoredPlace[]): StoredPlace[] {
   const byRef = new Map(found.map((p) => [p.ref.toLowerCase(), p]))
-  return chosen.map((p) => byRef.get(p.ref.toLowerCase()) ?? p)
+  const byId = new Map(found.flatMap((p) => (p.id === null ? [] : [[p.id, p] as const])))
+  return chosen.map((p) => byRef.get(p.ref.toLowerCase()) ?? (p.id === null ? undefined : byId.get(p.id)) ?? p)
 }
 
 /** The sources of a connection, locked. One that was counted and not started (`preview`) is not one yet. */

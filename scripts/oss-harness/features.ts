@@ -26,11 +26,11 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'accounts',
     title: 'Accounts, organisations, roles and sign-in',
     pages: [
-      'cloud/sign-in', 'cloud/signing-in', 'cloud/single-sign-on', 'cloud/single-sign-on-entra-id', 'cloud/single-sign-on-google-workspace',
-      'cloud/single-sign-on-okta', 'cloud/directory', 'cloud/organisations-and-roles', 'cloud/organisation-settings', 'cloud/api-tokens', 'cloud/oauth', 'cloud/home', 'cloud/setup',
-      'cloud/notifications', 'cloud/notifications-and-tokens', 'specs/roles', 'specs/guests', 'specs/deputies', 'specs/handover',
+      'cloud/sign-in', 'cloud/signing-in', 'cloud/single-sign-on', 'cloud/allowed-addresses', 'cloud/single-sign-on-entra-id', 'cloud/single-sign-on-google-workspace',
+      'cloud/single-sign-on-okta', 'cloud/directory', 'cloud/organisations-and-roles', 'cloud/roles', 'cloud/rule-sets', 'cloud/organisation-settings', 'cloud/api-tokens', 'cloud/oauth', 'cloud/home', 'cloud/setup',
+      'cloud/notifications', 'cloud/notifications-and-tokens', 'cloud/on-the-phone', 'specs/roles', 'specs/guests', 'specs/deputies', 'specs/handover',
     ],
-    routes: ['auth', 'me', 'orgs', 'invitations', 'setupHandovers', 'sso', 'scim', 'oauth', 'guests', 'guest', 'legal', 'waitlist', 'keys', 'notifications', 'handover', 'specs.guests', 'specs.members', 'specs.deputies'],
+    routes: ['auth', 'me', 'orgs', 'addressList', 'roles', 'ruleSets', 'invitations', 'setupHandovers', 'sso', 'scim', 'oauth', 'guests', 'guest', 'legal', 'waitlist', 'keys', 'notifications', 'push', 'handover', 'specs.guests', 'specs.members', 'specs.deputies'],
     channels: ['auth', 'onboarding', 'credentials', 'cloud-workspace'],
   },
   {
@@ -38,10 +38,10 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Connecting code: Git hosts, uploads, templates, specs in a repository',
     pages: [
       'cloud/connect-a-repository', 'cloud/github-app', 'cloud/git-hosts', 'cloud/azure-devops', 'cloud/bitbucket', 'cloud/bitbucket-server', 'cloud/gitlab', 'cloud/git-server',
-      'cloud/git-relay', 'cloud/code-upload', 'specs/repository', 'specs/repository-templates',
+      'cloud/git-relay', 'cloud/code-upload', 'cloud/repository-wiki', 'cloud/read-pull-requests', 'cloud/review-pull-requests', 'cloud/data-connections', 'cloud/data-questions', 'specs/repository', 'specs/repository-templates',
     ],
     routes: [
-      'git', 'repositories', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
+      'git', 'repositories', 'wiki', 'pullRequests', 'pullRequestReview', 'data', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
       'specs.repositoryCreations', 'specs.repoStatus', 'specs.imports', 'specs.exports', 'specs.archives', 'specs.downloads',
     ],
     channels: ['git', 'sourceControl'],
@@ -50,14 +50,14 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'workspace',
     title: 'Cloud workspaces: chats, terminal, browser, files, AI connections',
     pages: [
-      'cloud/workspaces-and-runners', 'cloud/working-in-a-workspace', 'cloud/browser-and-terminal', 'cloud/files-in-the-browser',
-      'cloud/features-in-the-browser', 'cloud/scheduled-tasks', 'cloud/sources', 'cloud/ai-connections', 'cloud/organisation-ai', 'cloud/secrets-and-keys',
+      'cloud/workspaces-and-runners', 'cloud/working-in-a-workspace', 'cloud/browser-and-terminal', 'cloud/screen', 'cloud/previews', 'cloud/web-editor', 'cloud/move-a-chat', 'cloud/files-in-the-browser',
+      'cloud/features-in-the-browser', 'cloud/inner-systems', 'cloud/scheduled-tasks', 'cloud/start-a-task', 'cloud/agents-in-tickets', 'cloud/chat-programs', 'cloud/slack', 'cloud/task-limits', 'cloud/threads-from-outside', 'cloud/api-threads', 'cloud/threads-from-other-tools', 'cloud/sources', 'cloud/personal-sign-ins', 'cloud/ai-connections', 'cloud/organisation-ai', 'cloud/dictation', 'cloud/secrets-and-keys', 'cloud/own-machines', 'cloud/environments', 'cloud/docker-in-a-workspace',
     ],
-    routes: ['workspaces', 'runner', 'fileTransfers', 'ai', 'sourceSignIns', 'secrets', 'objects', 'storage', 'specs.agentModels', 'specs.modelWords'],
+    routes: ['workspaces', 'threadMachines', 'environments', 'machines', 'tasks', 'starts', 'ticketStarts', 'chatPrograms', 'threads', 'callbackHosts', 'runner', 'network', 'previews', 'webEditor', 'fileTransfers', 'chatMoves', 'ai', 'sourceSignIns', 'personSources', 'secrets', 'objects', 'storage', 'specs.agentModels', 'specs.modelWords'],
     channels: [
       'server', 'sessions', 'session', 'tasks', 'workspaces', 'window', 'file', 'fs', 'system', 'output', 'shell', 'LLM_Connection', 'chatgpt', 'copilot',
       'pi', 'drafts', 'input', 'sources', 'oauth', 'workspace', 'workspaceSettings', 'permissions', 'trust', 'sandbox', 'terminal', 'browser-pane',
-      'browser-empty-state', 'browser-settings', 'browser-workflow', 'debug', 'lsp', 'chatContext', 'resources', 'projects', 'threads',
+      'browser-empty-state', 'browser-settings', 'browser-workflow', 'screen', 'webEditor', 'chatMoves', 'containers', 'debug', 'lsp', 'chatContext', 'resources', 'projects', 'threads',
     ],
   },
   {
@@ -65,11 +65,11 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'What Nexgile knows of the code: index, graph, history, search, owners, findings',
     pages: [
       'cloud/code-index', 'cloud/code-graph', 'cloud/code-history', 'specs/search', 'specs/code-uses', 'specs/code-owners', 'specs/unused-code',
-      'specs/new-code', 'specs/api-callers', 'specs/export-api-logs', 'specs/security-findings', 'specs/removed-files', 'specs/second-look',
+      'specs/new-code', 'specs/api-callers', 'specs/export-api-logs', 'specs/security-findings', 'cloud/security-findings', 'cloud/other-scanners', 'cloud/code-searches', 'specs/removed-files', 'specs/second-look',
     ],
     routes: [
       'specs.search', 'specs.codeUses', 'specs.codeOwners', 'specs.codePage', 'specs.codeRules', 'specs.codeAreas', 'specs.codeImports', 'specs.unusedCode',
-      'specs.newCode', 'specs.apiCallers', 'specs.findings', 'specs.securityContacts', 'specs.secondLook', 'specs.knowledgeRemovals',
+      'specs.newCode', 'specs.apiCallers', 'specs.findings', 'specs.securityContacts', 'specs.secondLook', 'specs.knowledgeRemovals', 'security', 'codeSearches',
     ],
     channels: ['workbench'],
   },
@@ -78,13 +78,13 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Writing specs together: documents, designs, contracts, templates, versions, files',
     pages: [
       'specs/getting-started', 'specs/good-examples', 'specs/screen-pieces', 'specs/editing', 'specs/attachments', 'specs/comments', 'specs/suggestions', 'specs/versions', 'specs/templates',
-      'specs/terms', 'specs/word-and-pdf', 'specs/checks', 'specs/product-documents', 'specs/design-documents', 'specs/api-contracts', 'specs/standards',
+      'specs/terms', 'specs/value-changes', 'specs/word-and-pdf', 'specs/checks', 'specs/product-documents', 'specs/design-documents', 'specs/api-contracts', 'specs/standards',
       'specs/spec-folders',
     ],
     routes: [
-      'specs.projects', 'specs.specs', 'specs.connections', 'specs.designMap', 'specs.contents', 'specs.document', 'specs.documentFiles', 'specs.documentMarks', 'specs.activity', 'specs.workflows', 'specs.collab', 'specs.events',
-      'specs.suggestions', 'specs.projectDocs', 'specs.designDocs', 'specs.designCategories', 'specs.templates', 'specs.orgTemplates', 'specs.writingStandard', 'specs.requirementCases', 'specs.orgRequirementCases', 'specs.caseStates',
-      'specs.contracts', 'specs.terms', 'specs.orgTerms', 'specs.comments', 'specs.offers', 'specs.reviewWalk', 'specs.commentChecks', 'specs.versions', 'specs.attachments', 'specs.wordTemplate', 'specs.returnedFiles',
+      'specs.projects', 'specs.specs', 'specs.connections', 'specs.designMap', 'specs.mapFeatures', 'specs.contents', 'specs.document', 'specs.documentFiles', 'specs.documentMarks', 'specs.activity', 'specs.workflows', 'specs.collab', 'specs.events',
+      'specs.suggestions', 'specs.projectDocs', 'specs.designDocs', 'specs.designCategories', 'specs.templates', 'specs.orgTemplates', 'specs.writingStandard', 'specs.requirementCases', 'specs.orgRequirementCases', 'specs.caseStates', 'specs.depthCheck',
+      'specs.contracts', 'specs.terms', 'specs.orgTerms', 'specs.comments', 'specs.flags', 'specs.offers', 'specs.reviewWalk', 'specs.commentChecks', 'specs.versions', 'specs.attachments', 'specs.wordTemplate', 'specs.returnedFiles',
       'specs.checks', 'specs.traceability', 'specs.standards', 'activity',
     ],
     channels: ['specs'],
@@ -97,7 +97,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'specs/connect-coding-agents', 'specs/question-sets', 'specs/expert-interviews',
     ],
     routes: [
-      'mcp', 'skills', 'specs.skills', 'specs.skillProposals', 'specs.agentChats', 'specs.agentJobs', 'specs.automations', 'specs.aiTestSets', 'specs.questionSets',
+      'mcp', 'skills', 'specs.skills', 'specs.skillProposals', 'specs.agentChats', 'specs.severalAnswers', 'specs.pagesToTake', 'specs.pageTakes', 'specs.sentPages', 'specs.agentJobs', 'specs.automations', 'specs.aiTestSets', 'specs.questionSets',
       'specs.questionAnswers', 'specs.expertInterviews', 'specs.expertQuestions', 'specs.shares',
       // Studio (ADR 0033) has no group of its own: there are as many groups as people, one deep part for each
       'studio', 'studioLink',
@@ -128,7 +128,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     pages: [
       'specs/knowledge', 'specs/private-area', 'specs/knowledge-sources', 'specs/sources', 'specs/share-a-source', 'specs/old-specs', 'specs/missing-topics', 'specs/past-versions',
       'specs/figma-frames', 'specs/clickable-designs', 'specs/one-page-summary', 'specs/feedback', 'specs/feedback-button', 'specs/connect-confluence', 'specs/connect-figma', 'specs/connect-google-drive', 'specs/connect-google-meet', 'specs/connect-notion',
-      'specs/connect-relay', 'specs/connect-sharepoint', 'specs/connect-slack', 'specs/connect-teams', 'specs/connect-teams-meetings', 'specs/connect-zoom', 'specs/meetings-arrive', 'specs/connect-mcp', 'specs/other-systems',
+      'specs/connect-relay', 'specs/connect-sharepoint', 'specs/connect-slack', 'specs/connect-teams', 'specs/connect-teams-meetings', 'specs/connect-zoom', 'specs/meetings-arrive', 'specs/connection-tries', 'specs/connect-mcp', 'specs/other-systems',
     ],
     routes: [
       'specs.knowledge', 'specs.knowledgeConnections', 'specs.knowledgeMail', 'specs.knowledgeShared', 'specs.meetings', 'specs.arrivals', 'specs.sources', 'specs.sourceQuestions', 'specs.figma', 'specs.drawings', 'specs.summaries', 'specs.systems', 'specs.feedback',
@@ -141,11 +141,11 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'From spec to merged code: work items, trackers, cloud runs, pull requests, releases',
     pages: [
       'specs/work-items', 'specs/work-item-views', 'specs/jira', 'specs/azure-boards', 'specs/github-gitlab-issues', 'specs/connect-jira', 'specs/connect-azure-boards',
-      'specs/connect-github-issues', 'specs/connect-gitlab-issues', 'specs/run-in-cloud',
-      'specs/pull-requests', 'specs/drift-checks', 'specs/releases', 'specs/release-fixes', 'specs/urgent-fixes', 'specs/scope', 'specs/impact', 'specs/connections', 'specs/overlaps',
+      'specs/connect-github-issues', 'specs/connect-gitlab-issues', 'specs/linear', 'specs/connect-linear', 'specs/outside-actions', 'specs/outside-actions-decision', 'specs/run-in-cloud',
+      'specs/pull-requests', 'cloud/automatic-review', 'cloud/approval-rules', 'cloud/pull-request-templates', 'specs/drift-checks', 'specs/releases', 'specs/release-fixes', 'specs/urgent-fixes', 'specs/scope', 'specs/impact', 'specs/connections', 'specs/overlaps',
     ],
     routes: [
-      'specs.workItems', 'specs.programWork', 'specs.workItemStatuses', 'specs.statusProposals', 'specs.views', 'specs.trackers', 'specs.trackerSync', 'specs.trackerSending', 'specs.cloudRuns', 'specs.drift', 'specs.differences', 'specs.alerts',
+      'specs.workItems', 'specs.programWork', 'specs.workItemStatuses', 'specs.statusProposals', 'specs.views', 'specs.trackers', 'specs.trackerSync', 'specs.trackerSending', 'specs.outsideActions', 'specs.outsideActionKinds', 'specs.outsideActionAccounts', 'specs.cloudRuns', 'reviews', 'specs.drift', 'specs.differences', 'specs.alerts',
       'specs.releases', 'specs.releaseFixes', 'specs.urgentFixes', 'specs.scope', 'specs.impact', 'specs.overlaps',
     ],
     channels: ['prWatch', 'review'],
@@ -158,7 +158,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'specs/oddities', 'specs/feature-flags', 'specs/config-tables', 'specs/measurements', 'specs/quality-targets', 'specs/open-points', 'specs/phase-4-acceptance',
     ],
     routes: [
-      'specs.recovery', 'specs.codeSorts', 'specs.pastWork', 'specs.oldSystem', 'specs.ruleVerdicts', 'specs.ruleSamples', 'specs.wordChanges', 'specs.oldSystemFiles', 'specs.features', 'specs.room', 'specs.featureDesigns', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
+      'specs.recovery', 'specs.codeSorts', 'specs.pastWork', 'specs.oldSystem', 'specs.ruleVerdicts', 'specs.ruleReasons', 'specs.ruleSamples', 'specs.wordChanges', 'specs.valueChanges', 'specs.oldSystemFiles', 'specs.features', 'specs.featurePairs', 'specs.room', 'specs.featureDesigns', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
       'specs.measurements', 'specs.results', 'specs.quality', 'specs.openPoints',
     ],
     channels: [],
@@ -193,12 +193,12 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'tests-and-operation',
     title: 'Test cases, test runs and bugs; plans, limits, operation of the cloud',
     pages: [
-      'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/limits', 'cloud/feature-flags', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
+      'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/budgets', 'cloud/limits', 'cloud/feature-flags', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
       'cloud/observability', 'cloud/slo', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
       'cloud/infrastructure', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack',
     ],
     routes: [
-      'health', 'openapi', 'usage', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.lineTests', 'specs.testData', 'specs.testExecutions',
+      'health', 'openapi', 'usage', 'budgets', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.lineTests', 'specs.testData', 'specs.testExecutions',
       'specs.testBugs',
     ],
     channels: [],

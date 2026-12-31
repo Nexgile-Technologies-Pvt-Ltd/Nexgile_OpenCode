@@ -7,7 +7,7 @@
  * items are one line that can be opened.
  */
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
-import { madeBy } from './made.ts'
+import { goneDrafts, madeBy } from './made.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { goesBack, indexRun, type RunIndex, type StepState } from './run-index.ts'
 import { sentenceOf, startedRun, type Tone } from './sentence.ts'
@@ -102,8 +102,10 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
     // how far somebody outside has come stands on the page of what they were asked; what they said is told by the approval or the question
     case 'outside.sent':
     case 'outside.opened':
-    case 'outside.answered':
       return false
+    // the word of one of several stands nowhere else
+    case 'outside.answered':
+      return event.v === 2
     // the page about its computer has every act. Here stands what a person had a hand in, and what did not go well
     case 'computer.opened':
       return event.times > 1
@@ -115,8 +117,8 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
     case 'workbench.did':
       return event.end === 'refused' || event.end === 'asks' || event.end === 'gone' || event.act === 'hand_out' || event.act === 'ask_for_package'
     case 'approval.said':
-      // the word that ends an approval is told by `approval.decided`, which comes next
-      return event.moreNeeded > 0
+      // the word that ends an approval is told by `approval.decided`, which comes next. After a yes for a later time that is much later
+      return event.moreNeeded > 0 || (event.v === 3 && event.goesAt !== null)
     default:
       return true
   }
@@ -199,6 +201,7 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
 
   const waitingSteps = new Set<string>()
   const receiptOf = receiptsOf(events, index, words)
+  const gone = goneDrafts(events)
   for (const view of events) {
     const { event } = view
     if (event.type === 'newer') {
@@ -213,7 +216,7 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
     const waits = isWaiting(event, index)
     if (waits && step) waitingSteps.add(step.key)
     const tone = waits === undefined ? sentence.tone : waits ? 'waiting' : 'plain'
-    ;(step ? listFor(step) : top).push({ kind: 'line', number: view.number, at: view.at, ...sentence, tone, values: view.values, ...(view.bytes !== undefined && { bytes: view.bytes }), ...receiptOf(event), ...madeBy(view) })
+    ;(step ? listFor(step) : top).push({ kind: 'line', number: view.number, at: view.at, ...sentence, tone, values: view.values, ...(view.bytes !== undefined && { bytes: view.bytes }), ...receiptOf(event), ...madeBy(view, gone) })
   }
 
   // what is going on now stands at the end of its place, unless it is told already what it waits for

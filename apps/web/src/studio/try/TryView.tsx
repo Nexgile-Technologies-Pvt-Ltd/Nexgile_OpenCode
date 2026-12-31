@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next'
 import { LoadingRows } from '../../shell/LoadingState'
 import { PAGE_STACK } from '../layout'
-import { roleAllows, type StudioTry } from '@nexgile/platform-client'
+import { memberAllows, type StudioTry } from '@nexgile/platform-client'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { platform } from '../../shell/platform'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -81,7 +81,7 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
     return (
       <FileDeskContext.Provider value={desk}>
         <ChatPage
-          {...shared} chatId={place.chat} begin={begin} withAgent={withAgent} takesModels={takesModels} orgSlug={org.slug} read={read} version={version} mayEdit={mayEdit} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} isApart={isApart} desk={desk}
+          {...shared} chatId={place.chat} begin={begin} withAgent={withAgent} takesModels={takesModels} orgSlug={org.slug} read={read} version={version} mayEdit={mayEdit} mayManageRuntimes={memberAllows(org, 'studio.runtime.manage')} isApart={isApart} desk={desk}
           onArrived={onArrived} onReload={onReload} onTestMade={onTestMade}
         />
       </FileDeskContext.Provider>
@@ -95,7 +95,7 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
           {hasChat && place.open === null && place.again === null && <TwoWays now="case" hrefOf={hrefOf} onMove={onMove} />}
           {(place.open !== null || place.again !== null) && <p><ShellLink href={hrefOf({})} onClick={onMove} className={LINK} data-try-back="">{t('studio.try.back')}</ShellLink></p>}
           {place.open !== null ? <TryPage key={place.open} {...shared} tryId={place.open} read={read} version={version} mayEdit={mayEdit} onArrived={onArrived} onTestMade={onTestMade} />
-          : <Start key={`${place.again} ${place.step}`} {...shared} isApart={isApart} place={place} read={read} version={version} mayEdit={mayEdit} orgSlug={org.slug} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} onStarted={onStarted} onArrived={onArrived} />}
+          : <Start key={`${place.again} ${place.step}`} {...shared} isApart={isApart} place={place} read={read} version={version} mayEdit={mayEdit} orgSlug={org.slug} mayManageRuntimes={memberAllows(org, 'studio.runtime.manage')} onStarted={onStarted} onArrived={onArrived} />}
         </div>
       </div>
     </PinDeskContext.Provider>

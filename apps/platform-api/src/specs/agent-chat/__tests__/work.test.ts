@@ -4,11 +4,12 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { AGENT_CHAT_LIMITS, SUGGESTION_LIMITS, type AgentChatTodo } from '@nexgile/platform-client'
-import { evenGroups, withRulesBelow, type ProposalSource } from '../proposals.ts'
+import type { ProposalSource } from '../proposals.ts'
+import { evenGroups, withRulesBelow } from '../with-text.ts'
 import { isNextPiece, pieceNote, sourcesOfPieces, withNextPiece } from '../page-pieces.ts'
 import { textOfParts } from '../go-on.ts'
 import { afterPart, capOfPart, firstPart, goesOverParts, isAtWork, needsUsd, partMsOf, progressOf, workJson, workOf, WORK_WAITS_MS, type PartEnd, type Seen, type StoredWork } from '../work.ts'
-import { capsOfWork, isWritingTool, WORKFLOW_SKILL_SOURCES } from '../workflow-caps.ts'
+import { capsOfWork, isWritingTool, turnCapsOf, withStrongTime, WORKFLOW_SKILL_SOURCES, workflowCapsOf } from '../workflow-caps.ts'
 import { pagesJson, pagesOf, titlesLeft, withPiece, type StoredPage } from '../written-pages.ts'
 
 const NOW = Date.parse('2026-12-30T12:00:00.000Z')
@@ -53,6 +54,15 @@ describe('which caps', () => {
     expect(firstPart({ ...CONFIG, chatRequestTimeoutMs: 60_000 }, 'writing', { nowMs: NOW, maxCostUsd: 1, partUsd: 1 }).until).toBe('2026-12-30T12:03:00.000Z')
   })
 
+  test('a question to the strong model: twice the time for the same money, never longer than longer work, which keeps its own time', () => {
+    expect(withStrongTime(CONFIG, turnCapsOf(CONFIG))).toEqual({ maxCostUsd: 0.5, timeoutMs: 360_000, workflow: null, isSlow: true })
+    const tight = { ...CONFIG, chatWorkflowTimeoutMs: 200_000 }
+    expect(withStrongTime(tight, turnCapsOf(tight)).timeoutMs).toBe(200_000)
+    const smaller = { ...CONFIG, chatWorkflowTimeoutMs: 60_000 }
+    expect(withStrongTime(smaller, turnCapsOf(smaller))).toEqual(turnCapsOf(smaller))
+    expect(withStrongTime(CONFIG, workflowCapsOf(CONFIG, 'review'))).toEqual(workflowCapsOf(CONFIG, 'review'))
+  })
+
   test('every run that writes goes on; one that only has helpers read does not. The tools that write are known with and without their server', () => {
     expect([...new Set(Object.values(WORKFLOW_SKILL_SOURCES)), 'writing' as const, 'plan' as const, 'merge' as const].every(goesOverParts)).toBe(true)
     expect(goesOverParts('helpers')).toBe(false)
@@ -81,6 +91,14 @@ describe('what follows a part', () => {
     expect(next({}, { asked: true }, { titlesLeft: 2 })).toEqual({ ends: 'done' })
   })
 
+  test('an agent that leaves its list behind is asked once, and then believed when each title that it planned is there', () => {
+    const left = { writes: 4, done: 0, left: 2 }
+    expect(next({ part: 1, seen: { writes: 0, done: 0 } }, { writingLeft: true }, left)).toEqual({ goes: 'now' })
+    expect(next({ part: 2, seen: { writes: 4, done: 0 } }, { writingLeft: true }, left)).toEqual({ ends: 'done' })
+    // a title is missing, there is no plan, or it had no time to answer: its word is not enough
+    for (const [e, s] of [[{}, { titlesLeft: 1 }], [{}, { titles: 0 }], [{ partOver: true }, {}]] as const) expect(next({ part: 2, seen: { writes: 4, done: 0 } }, { writingLeft: true, ...e }, { ...left, ...s })).toEqual({ goes: 'now' })
+  })
+
   test('one whose time, money or context was over goes on, unless all that it planned is there', () => {
     for (const e of [{ partOver: true }, { status: 'failed', errorCode: 'timeout' }, { status: 'failed', errorCode: 'cost_limit' }, { status: 'failed', errorCode: 'context_full' }] as const) expect(next({}, e, { titlesLeft: 2 })).toEqual({ goes: 'now' })
     expect(next({}, { partOver: true }, { left: 1 })).toEqual({ goes: 'now' })
@@ -107,11 +125,20 @@ describe('what follows a part', () => {
     expect(afterPart(work({ part: 1 }), end({ status: 'failed', errorCode: 'runner_unavailable' }), seen({ writes: 0, began: false }))).toMatchObject({ ends: 'failed' })
     // a server that went away takes nothing with it: the next part begins at once
     expect(afterPart(work(), end({ status: 'failed', errorCode: 'lost' }), seen())).toMatchObject({ goes: 'now' })
+    // also when it went away before the first word
+    expect(afterPart(work({ part: 1 }), end({ status: 'failed', errorCode: 'lost' }), seen({ writes: 0, done: 0, titles: 0, began: false }))).toMatchObject({ goes: 'now', failures: 1 })
+  })
+
+  test('#2417: calls that failed again and again end it, unless the part had come further before that; then once more from a new beginning', () => {
+    const mistakes = (w: Partial<StoredWork>, s: Partial<Seen>) => afterPart(work(w), end({ status: 'failed', errorCode: 'mistakes' }), seen(s))
+    expect(mistakes({ part: 1, seen: { writes: 0, done: 0 } }, { writes: 0, done: 0, titles: 0 })).toMatchObject({ ends: 'mistakes' })
+    expect(mistakes({}, { writes: 2, done: 0, titlesLeft: 2 })).toMatchObject({ ends: 'mistakes' })
+    expect(mistakes({ quiet: 1 }, { writes: 3, done: 0, titlesLeft: 2 })).toEqual({ goes: 'now', quiet: 0, failures: 0 })
   })
 
   test('what no other part can mend ends the work', () => {
     const why = (errorCode: NonNullable<PartEnd['errorCode']>) => next({}, { status: 'failed', errorCode }, { titlesLeft: 5 })
-    expect([why('limit_reached'), why('plan_limit'), why('runner_time_limit'), why('feature_disabled'), why('code_unavailable')]).toEqual([{ ends: 'day' }, { ends: 'plan' }, { ends: 'plan' }, { ends: 'stopped' }, { ends: 'failed' }])
+    expect([why('limit_reached'), why('plan_limit'), why('budget_ended'), why('runner_time_limit'), why('feature_disabled'), why('code_unavailable')]).toEqual([{ ends: 'day' }, { ends: 'plan' }, { ends: 'budget' }, { ends: 'plan' }, { ends: 'stopped' }, { ends: 'failed' }])
     expect(next({}, { status: 'canceled' }, { titlesLeft: 5 })).toEqual({ ends: 'stopped' })
   })
 })
@@ -158,10 +185,37 @@ describe('the titles of a page', () => {
     expect(titlesLeft(withPiece(pages, card({ text: text('One', 'The second', 'The third') }))[0]!)).toEqual([])
   })
 
+  test('a plan that names the parts of the page too: they are written and missing like the rest, and only requirements are counted', () => {
+    const outline = ['Overview', 'Words', 'Requirements', 'One', 'Two', 'Rules', 'Not part of this', 'Open questions']
+    const whole = (more: string) => `# Matching\n\n## Overview\n\nWhat it is.\n\n## Words\n\n- **Clerk**: a person.\n\n## Requirements\n\n${more}`
+    const far = (pages: StoredPage[]) => pagesJson(pages, []).map(({ written, planned, left }) => ({ written, planned, left }))
+    let pages = withPiece([], card({ outline, text: whole(text('One')) }))
+    expect(far(pages)).toEqual([{ written: 1, planned: 2, left: ['Two', 'Rules', 'Not part of this', 'Open questions'] }])
+    // a requirement in other words is there; a part that is not there is missing by its name
+    pages = withPiece(pages, card({ text: `${whole(text('One', 'The second'))}\n\n## Rules\n\nDays are working days.\n\n## Not part of this\n\n- Paying.\n` }))
+    expect(far(pages)).toEqual([{ written: 2, planned: 2, left: ['Open questions'] }])
+    pages = withPiece(pages, card({ text: `${whole(text('One', 'The second'))}\n\n## Rules\n\nDays are working days.\n\n## Not part of this\n\n- Paying.\n\n## Open questions\n\n- Who decides?\n` }))
+    expect(far(pages)).toEqual([{ written: 2, planned: 2, left: [] }])
+  })
+
   test('a small change to a page that exists is no page; a new requirement in it is one', () => {
     const change = { page: { documentId: 'd1' }, title: 'Payments', kind: 'requirements', whole: false }
     expect(withPiece([], { ...change, text: 'I want to pay' })).toEqual([])
     expect(withPiece([], { ...change, text: text('Refund') })[0]).toMatchObject({ documentId: 'd1', unit: 'requirements', written: ['Refund'] })
+  })
+
+  test('requirements for the page of a feature count, though the words come without their heading "Requirements"', () => {
+    const change = { page: { documentId: 'd2' }, title: 'Filters', kind: 'feature', whole: false }
+    const one = '### REQ-FLT-019: Pots that fit\n\n**User Story:** As a shopper, I want it.\n\n#### Acceptance Criteria\n\n1. WHEN a THEN THE shop SHALL b.'
+    let pages = withPiece([], { ...change, text: one })
+    expect(pages).toMatchObject([{ documentId: 'd2', unit: 'requirements', written: ['Pots that fit'] }])
+    // the same one with a new number is no second one, with its heading or without
+    pages = withPiece(pages, { ...change, text: `## Requirements\n\n${one.replace('019', '024')}` })
+    pages = withPiece(pages, { ...change, text: one.replace('019: Pots that fit', '020: On sale') })
+    expect(pagesJson(pages, [])).toMatchObject([{ written: 2, planned: 2, left: [] }])
+    // other words in the page are no page that it writes
+    for (const text of ['- **Pot size:** the width in centimetres.', '## Words\n\n- **On sale:** cheaper than usual.', '7. WHEN c THEN THE shop SHALL d.', '## Open questions\n\n- Which pets?'])
+      expect(withPiece([], { ...change, text })).toEqual([])
   })
 
   test('thirty pages with two hundred long titles each stay below what the column holds', () => {

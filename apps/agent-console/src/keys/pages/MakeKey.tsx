@@ -17,6 +17,7 @@ import { ShownOnce } from '../../ui/ShownOnce.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
+import { ownersText } from '../../memory/owners.ts'
 import { daysFor, emptyDraft, fieldsNamed, keyRolesOf, nameOfAgent, newKeyOf, type KeyChoices, type KeyDraft, type KeyField } from '../draft.ts'
 
 interface Made {
@@ -100,7 +101,7 @@ function KeyForm({ area, list, close, made, added }: { area: AreaOfMe; list: Key
   const isClient = draft.role === 'caller' && draft.comesWith === 'token' && known.data?.clients === true
   const submit = (event: FormEvent): void => {
     event.preventDefault()
-    const wanted = newKeyOf(draft, known.data ?? { workers: [], agents: [], clients: false }, new Date())
+    const wanted = newKeyOf(draft, known.data ?? { workers: [], agents: [], memory: null, clients: false }, new Date())
     if ('missing' in wanted) return lacks(wanted.missing)
     setMissing([])
     if (state.kind !== 'sends') setSent({ name: wanted.body.name, isClient, before: list.data?.keys.map((key) => key.id) ?? [] })
@@ -139,13 +140,15 @@ function KeyForm({ area, list, close, made, added }: { area: AreaOfMe; list: Key
           </label>
         ))}
       </Choices>
-      {(draft.role === 'worker' || draft.role === 'agent' || draft.role === 'caller') && (
+      {(draft.role === 'worker' || draft.role === 'agent' || draft.role === 'caller' || draft.role === 'memory') && (
         <KnownPart known={known}>
           {known.data && draft.role === 'worker' && <ForWorker choices={known.data} draft={draft} change={change} errorOf={errorOf} />}
           {known.data && draft.role === 'agent' && <ForAgent choices={known.data} draft={draft} change={change} errorOf={errorOf} />}
           {known.data?.clients && draft.role === 'caller' && <ForCaller draft={draft} change={change} errorOf={errorOf} />}
+          {known.data?.memory && draft.role === 'memory' && <ForMemory owners={known.data.memory.owners} draft={draft} change={change} errorOf={errorOf} />}
         </KnownPart>
       )}
+      {draft.role === 'guard' && <ForGuard area={area.id} draft={draft} change={change} errorOf={errorOf} />}
       <Field field="lastDay" label={t('keys.lastDay')} hint={t('keys.lastDay.more')} error={errorOf('lastDay')}>
         {(shared) => <input {...shared} type="date" min={days.least} max={days.most} value={draft.lastDay} onChange={(event) => change({ lastDay: event.target.value })} />}
       </Field>
@@ -268,6 +271,49 @@ function ForAgent({ choices: { agents }, draft, change, errorOf }: PartProps) {
   )
 }
 
+/** With which policies a program with a model of its own asks, and how often. */
+function ForGuard({ area, draft: { guard }, change, errorOf }: Omit<PartProps, 'choices'> & { area: string }) {
+  const { t } = useTexts()
+  const id = useId()
+  const known = useAnswer('guard.policies', { params: { area } })
+  const { policies, perMinute } = guard
+  return (
+    <>
+      <Choices field="policies" label={t('keys.guard')} hint={t('keys.guard.more')} error={errorOf('policies')}>
+        {([null, []] as const).map((way) => (
+          <label key={String(way === null)} className="flex min-h-8 items-start gap-2 py-1 text-label pointer-coarse:min-h-11">
+            <input type="radio" name={`${id}-policies`} className="mt-1 size-4 shrink-0" checked={(policies === null) === (way === null)} onChange={() => change({ guard: { ...guard, policies: way } })} />
+            <span className="min-w-0 font-medium">{t(way === null ? 'keys.guard.all' : 'keys.guard.some')}</span>
+          </label>
+        ))}
+        {policies !== null && (
+          <KnownPart known={known} isSecond>
+            {known.data?.policies.length === 0 && <p className="ps-6 text-label text-secondary">{t('keys.guard.none')}</p>}
+            <div className="max-h-72 overflow-y-auto ps-6">
+              {known.data?.policies.map(({ name, title }) => (
+                <label key={name} className="flex min-h-8 items-start gap-2 py-1 text-label pointer-coarse:min-h-11">
+                  <input
+                    type="checkbox"
+                    className="mt-1 size-4 shrink-0"
+                    checked={policies.includes(name)}
+                    onChange={(event) => change({ guard: { ...guard, policies: event.target.checked ? [...policies, name] : policies.filter((one) => one !== name) } })}
+                  />
+                  <span className="min-w-0 wrap-anywhere">
+                    <span className="font-medium">{name}</span> {title !== null && <span className="text-secondary">{visible(title)}</span>}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </KnownPart>
+        )}
+      </Choices>
+      <Field field="perMinute" label={t('keys.guard.perMinute')} hint={t('keys.guard.perMinute.more')} error={errorOf('perMinute')}>
+        {(shared) => <input {...shared} inputMode="numeric" maxLength={6} autoComplete="off" value={perMinute} onChange={(event) => change({ guard: { ...guard, perMinute: event.target.value } })} />}
+      </Field>
+    </>
+  )
+}
+
 /** Whether a program that asks our agents gets a key, or comes with a token of the sign-in service that the company has. */
 function ForCaller({ draft, change, errorOf }: Omit<PartProps, 'choices'>) {
   const { t } = useTexts()
@@ -291,6 +337,45 @@ function ForCaller({ draft, change, errorOf }: Omit<PartProps, 'choices'>) {
         </Field>
       )}
     </>
+  )
+}
+
+/** About whom a program writes what agents remember, and about whom it reads it. */
+function ForMemory({ owners, draft: { memory }, change, errorOf }: Omit<PartProps, 'choices'> & { owners: NonNullable<KeyChoices['memory']>['owners'] }) {
+  const texts = useTexts()
+  const { t } = texts
+  const id = useId()
+  const tick = (does: 'read' | 'write', name: string, isOn: boolean): void => change({ memory: { ...memory, [does]: isOn ? [...memory[does], name] : memory[does].filter((one) => one !== name) } })
+  return (
+    <Choices field="memory" label={t('keys.memory')} hint={t('keys.memory.more')} error={errorOf('memory')}>
+      <ul className="divide-y divide-subtle rounded-md border">
+        {owners.map(({ name, isPeople }) => (
+          <li key={name} className="flex flex-wrap items-center gap-x-6 gap-y-1 px-3 py-1.5">
+            <span className="min-w-0 flex-1 basis-48">
+              <span className="block text-label font-medium wrap-anywhere">{ownersText(texts, name)}</span>
+              {isPeople && (
+                <span id={`${id}-${name}`} className="block text-label text-secondary">
+                  {t('keys.memory.people')}
+                </span>
+              )}
+            </span>
+            {(['write', 'read'] as const).map((does) => (
+              <label key={does} className="flex min-h-8 items-center gap-2 text-label pointer-coarse:min-h-11">
+                <input
+                  type="checkbox"
+                  className="size-4 shrink-0"
+                  aria-label={t('keys.memory.of', { name: ownersText(texts, name), does: t(`keys.memory.${does}`) })}
+                  aria-describedby={isPeople ? `${id}-${name}` : undefined}
+                  checked={memory[does].includes(name)}
+                  onChange={(event) => tick(does, name, event.target.checked)}
+                />
+                {t(`keys.memory.${does}`)}
+              </label>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </Choices>
   )
 }
 

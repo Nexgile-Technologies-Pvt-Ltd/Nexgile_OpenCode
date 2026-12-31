@@ -206,6 +206,21 @@ describe('the broker over a real proxy', () => {
     await expect(b.grant({ sessionId: 'k', connectionSlug: 'nowhere', backend: 'pi', piProvider: 'google-vertex-x' })).rejects.toThrow('which address')
   })
 
+  it('a keyless endpoint gets a grant while budgets in money are kept (CTL-1), also where it speaks http; its address may be one that the proxy does not know', async () => {
+    let isCounted = false
+    const b = createRunnerKeyBroker({ proxy, connection: slug => connections[slug] ?? null, loadKey: async () => { throw new Error('there is no key') }, piBaseUrls: () => [], keyless: () => isCounted })
+    expect([b.keyless!(), await b.grant({ sessionId: 'free', connectionSlug: 'keyless', backend: 'pi' })]).toEqual([false, null])
+    isCounted = true
+    expect(b.keyless!()).toBe(true)
+    const grant = (await b.grant({ sessionId: 'free', connectionSlug: 'keyless', backend: 'pi' }))!
+    seenKeys = []
+    expect((await fetch(grant.proxied(`http://127.0.0.1:${upstream.port}/v1/chat/completions`)!, { method: 'POST', headers: { authorization: `Bearer ${grant.token}` }, body: '{}' })).status).toBe(200)
+    expect(seenKeys).toEqual([''])
+    connections.lost = conn({ slug: 'lost', providerType: 'pi_compat', authType: 'none' })
+    expect(await b.grant({ sessionId: 'free', connectionSlug: 'lost', backend: 'pi' })).toBeNull()
+    grant.revoke()
+  })
+
   it('the token rotates when the session\'s connection changes: the old grant stops working', async () => {
     const b = broker()
     const first = (await b.grant({ sessionId: 'rot', connectionSlug: 'other', backend: 'pi' }))!

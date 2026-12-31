@@ -253,10 +253,12 @@ describe('the calls', () => {
     walk(src)
     expect(files.length).toBeGreaterThanOrEqual(5)
     const around = files.filter(path => /\bfetch\s*\(|XMLHttpRequest|\bEventSource\s*\(|\bWebSocket\s*\(|['"`]\/api\/v1/.test(readFileSync(path, 'utf-8')))
-    // the page for programs shows them the addresses of the API, and asks for nothing there itself (OPN-1); the way into a trial is a link that the browser opens in a tab of its own (HST-1)
-    expect(around.map(path => relative(src, path).replaceAll('\\', '/')).sort()).toEqual(['hosted/TrialCard.tsx', 'programs/examples.ts'])
-    const trial = readFileSync(join(src, 'hosted/TrialCard.tsx'), 'utf-8')
-    expect(trial).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|\bEventSource\s*\(|\bWebSocket\s*\(/)
-    expect(trial.match(/['"`]\/api\/v1/g)).toHaveLength(1)
+    // the page for programs shows them the addresses of the API, and asks for nothing there itself (OPN-1); the way into a trial is a link that the browser opens in a tab of its own (HST-1), and so is the file with the measurements of a month (RDY-8)
+    expect(around.map(path => relative(src, path).replaceAll('\\', '/')).sort()).toEqual(['hosted/TrialCard.tsx', 'hosted/watch/StatePage.tsx', 'programs/examples.ts'])
+    for (const path of ['hosted/TrialCard.tsx', 'hosted/watch/StatePage.tsx']) {
+      const page = readFileSync(join(src, path), 'utf-8')
+      expect(page).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|\bEventSource\s*\(|\bWebSocket\s*\(/)
+      expect(page.match(/['"`]\/api\/v1/g)).toHaveLength(1)
+    }
   })
 })

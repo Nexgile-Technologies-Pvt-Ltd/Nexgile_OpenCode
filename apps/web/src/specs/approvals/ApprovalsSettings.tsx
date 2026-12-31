@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { APPROVAL_TEMPLATE_LIMITS, DEFAULT_APPROVAL_POLICY, SPEC_PHASES, type ApprovalPolicy, type ApprovalTemplate, type SpecProjectDetail } from '@nexgile/platform-client'
+import { APPROVAL_TEMPLATE_LIMITS, type ApprovalPolicy, type ApprovalTemplate, canWorkIn, DEFAULT_APPROVAL_POLICY, memberAllows, SPEC_PHASES, type SpecProjectDetail } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { settingsNow } from '../../settings/merge-settings'
@@ -33,7 +33,6 @@ import { PolicyFields } from './PolicyFields'
 
 const STANDARD = 'standard'
 /** Who can be named in a template: the organisation's roles that may approve in a project at all. */
-const MAY_EDIT = new Set(['owner', 'admin', 'editor'])
 
 /** The sentence of a failed call about a template. */
 export function templateProblem(error: unknown): SpecsProblem {
@@ -122,7 +121,7 @@ export function ApprovalsSettings({ org, project, client, onNotAllowed: tellNotA
           templates={loaded.templates}
           chosen={loaded.chosen}
           canChoose={projectAllows(project, 'project.manage')}
-          canManage={org.role === 'owner' || org.role === 'admin'}
+          canManage={memberAllows(org, 'specs.manage')}
           busy={busy}
           saved={saved}
           problem={problem}
@@ -243,7 +242,7 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
   useEffect(() => {
     let alive = true
     loadOrgPeople(client, org.orgId).then(
-      ({ people }) => alive && setCandidates(people.filter((p) => !p.accountDeleted && MAY_EDIT.has(p.role)).map((p) => ({ userId: p.userId, displayName: p.displayName || (p.email ?? null) }))),
+      ({ people }) => alive && setCandidates(people.filter((p) => !p.accountDeleted && canWorkIn(p, 'specs')).map((p) => ({ userId: p.userId, displayName: p.displayName || (p.email ?? null) }))),
       // without the list, roles can still be chosen
       () => alive && setCandidates([]),
     )

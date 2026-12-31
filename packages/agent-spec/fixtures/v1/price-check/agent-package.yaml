@@ -1,0 +1,7 @@
+# Many people outside answer here: three of eight suppliers have to say yes to a price, and one of each group at the customer to a new drawing.
+format: nexgile.agents/v1
+name: price-check
+version: "1.0.0"
+title: Check of a new price
+description: A new price for an order holds when three of the eight suppliers of the part say that it is right. A new drawing holds when purchasing and quality of the customer say yes.
+owner: role:buyer

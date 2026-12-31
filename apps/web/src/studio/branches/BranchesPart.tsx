@@ -1,42 +1,43 @@
 /** The part of the page about Git that is about the branches (BLD-8): the head of the page with its buttons, the list, and the dialogs. */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { StudioGitConnection, StudioProject } from '@nexgile/platform-client'
+import type { StudioGit, StudioGitMake, StudioProject } from '@nexgile/platform-client'
+import { SecondaryButton } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
-import { navigateShell } from '../../shell/router'
 import { LINK, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { CARD } from '../layout'
-import { studioProjectPath } from '../paths'
+import { focusLater } from '../meanwhile'
 import { useKept } from '../tests/use-kept'
 import { Branches, NewBranchButton } from './Branches'
 import { BranchDialog, type BranchAction } from './dialogs'
+import { MakeRepository } from './MakeRepository'
+import { goAndSay, takeSaid } from './said'
 
 /** How long the list waits before it asks again whether somebody changed another branch. */
 const LOOK_MS = 15_000
-
-/** What was done, for the page that comes after it: a branch that somebody made, or the main one after a branch went. It is said there once. */
-let saidFor: { id: string; words: string } | null = null
-function takeSaid(id: string): string {
-  const words = saidFor?.id === id ? saidFor.words : ''
-  saidFor = null
-  return words
-}
 
 export interface BranchesPartProps {
   client: StudioClient
   orgId: string
   orgSlug: string
   project: StudioProject
-  connection: StudioGitConnection | null
+  /** Null before the first answer about the repository. */
+  git: StudioGit | null
+  /** May connect the project with a repository: `studio.git.manage`. */
+  mayManage: boolean
+  /** Makes a repository, and connects the project with it. */
+  onMake(body: StudioGitMake): Promise<void>
   /** Reads the project again: how many branches it has stands in its bar. */
   onReload(): Promise<void>
   /** The connection with a repository, beside the list. */
   children: ReactNode
 }
 
-export default function BranchesPart({ client, orgId, orgSlug, project: { id: projectId, version }, connection, onReload, children }: BranchesPartProps) {
+export default function BranchesPart({ client, orgId, orgSlug, project, git, mayManage, onMake, onReload, children }: BranchesPartProps) {
   const { t } = useTranslation()
+  const { id: projectId, version } = project
+  const connection = git?.connection ?? null
   const params = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
   // `version`: with a newer one the list says something else about this branch
   const read = useCallback((signal: AbortSignal) => client.call('studio.branches.list', { params }, { signal }), [client, params, version]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -62,20 +63,37 @@ export default function BranchesPart({ client, orgId, orgSlug, project: { id: pr
   }
   const here = list?.branches.find(({ id }) => id === projectId)
   const { repository } = connection ?? {}
+  // the main one says where all are, and a project has one repository
+  const mayMake = mayManage && git !== null && connection === null && project.branch?.isMain !== false
+  const [isMaking, setMaking] = useState(false)
+  const makeButton = useRef<HTMLButtonElement>(null)
+  const title = useRef<HTMLSpanElement>(null)
+  const make = async (body: StudioGitMake) => {
+    const focus = focusLater()
+    await onMake(body)
+    setMaking(false)
+    done(t('studio.repository.done', { repository: `${body.owner}/${body.name}` }))
+    focus(title.current)
+  }
   return (
     <div className="flex min-w-0 flex-col gap-4" data-branches-part="" data-ready={list ? '' : undefined}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <span role="heading" aria-level={2} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.branches.title')}</span>
+          <span ref={title} role="heading" aria-level={2} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.branches.title')}</span>
           {repository && (repository.url && !repository.removed ? <a href={repository.url} target="_blank" rel="noreferrer" className={`${LINK} wrap-anywhere`} data-branches-repository="">{repository.fullName}</a> : <span className="text-label-sm text-secondary wrap-anywhere">{repository.fullName}</span>)}
         </p>
-        {list?.may.change && <NewBranchButton onAction={setAction} isFull={list.branches.length >= list.limit} limit={list.limit} />}
+        <div className="flex flex-wrap gap-2">
+          {mayMake && <SecondaryButton ref={makeButton} onClick={() => setMaking(!isMaking)} aria-expanded={isMaking} data-open-make-repository="">{t('studio.repository.title')}</SecondaryButton>}
+          {list?.may.change && <NewBranchButton onAction={setAction} isFull={list.branches.length >= list.limit} limit={list.limit} />}
+        </div>
       </div>
       <SaidHere>{said !== '' && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-branches-said="">{said}</p>}</SaidHere>
       <div className="grid min-w-0 items-start gap-4 min-[70rem]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-3">
           {error !== null && <Problem error={error} onRetry={again} reading={reading} />}
-          {list ? <Branches client={client} params={params} orgSlug={orgSlug} list={list} onAction={(next) => { setSaid(''); setAction(next) }} onDone={done} /> : error === null && <div className={CARD}><LoadingRows label={t('studio.branches.reading')} /></div>}
+          {list ? <Branches client={client} params={params} orgSlug={orgSlug} list={list} onAction={(next) => { setSaid(''); setAction(next) }} onDone={done}>
+            {mayMake && isMaking && <MakeRepository client={client} orgId={orgId} orgSlug={orgSlug} project={project} onMake={make} onClose={() => { setMaking(false); makeButton.current?.focus() }} />}
+          </Branches> : error === null && <div className={CARD}><LoadingRows label={t('studio.branches.reading')} /></div>}
         </div>
         {children}
       </div>
@@ -83,12 +101,11 @@ export default function BranchesPart({ client, orgId, orgSlug, project: { id: pr
         <BranchDialog
           client={client} params={params} action={action} list={list} here={here} isInGit={connection !== null} onClose={() => setAction(null)}
           onDone={(words, branch) => {
-            done(words)
             // whoever makes one wants to work on it, and the one that is gone has no page any more
-            const next = action.do === 'make' ? branch?.id : action.do === 'delete' && action.id === projectId ? list.branches[0]!.id : undefined
-            if (!next) return
-            saidFor = { id: next, words }
-            navigateShell(studioProjectPath(orgSlug, next, 'git'))
+            const next = action.do === 'make' || action.do === 'takeIn' ? branch?.id : action.do === 'delete' && action.id === projectId ? list.branches[0]!.id : undefined
+            if (!next) return done(words)
+            setAction(null)
+            goAndSay(orgSlug, next, words)
           }}
         />
       )}

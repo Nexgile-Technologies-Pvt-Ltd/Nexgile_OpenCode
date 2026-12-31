@@ -24,12 +24,15 @@ import {
 import {
   ENTIRE_SCREEN_APP,
   type ComputerUseCapture,
+  type ComputerUseDeed,
+  type ComputerUseFilm,
   type ComputerUseHost,
   type ComputerUsePermissionAnswer,
   type ComputerUseRequest,
   type ComputerUseResult,
   type ComputerUseRect,
   type ComputerUseSettings,
+  type ComputerUseStep,
   type ComputerUseTypeResult,
   type ComputerUseWindow,
 } from './types.ts';
@@ -56,10 +59,21 @@ export interface ComputerUseControllerOptions {
   sleep?: (ms: number) => Promise<void>;
   /**
    * Called before every action that looks at or controls the computer (not `list_apps` or
-   * `cursor_position`). Throws when another session is using the computer right now.
+   * `cursor_position`). Throws when another session is using the computer right now. On a cloud
+   * workspace's screen it waits instead, and says whether a person had the screen meanwhile.
    */
-  claim?: () => void;
+  claim?: () => void | Promise<{ changedHands: boolean }>;
+  /** What the agent did, for the film of a cloud workspace's screen. */
+  acted?: (step: ComputerUseStep) => void;
+  film?: { start(): Promise<void>; finish(): Promise<ComputerUseFilm | null> };
 }
+
+/** What the film calls an action; none for those that only look or make no change. */
+const DEED: Partial<Record<ComputerUseRequest['action'], ComputerUseDeed>> = {
+  click: 'click', double_click: 'double_click', right_click: 'right_click', move: 'point', drag: 'drag', scroll: 'scroll', type: 'type', key: 'press',
+};
+
+const CHANGED_HANDS = 'A person had the screen since your last action, so windows may have moved or changed.';
 
 const POINTER_ACTIONS = new Set(['click', 'double_click', 'right_click', 'move', 'drag', 'scroll']);
 const INPUT_ACTIONS = new Set([...POINTER_ACTIONS, 'type', 'key']);
@@ -150,7 +164,10 @@ export class ComputerUseController {
     const unavailable = await this.options.host.unavailableReason();
     if (unavailable) throw new Error(unavailable);
 
-    if (request.action !== 'list_apps' && request.action !== 'cursor_position') this.options.claim?.();
+    if (request.action === 'start_film' || request.action === 'stop_film') return this.film(request.action);
+
+    this.changedHands = false;
+    if (request.action !== 'list_apps' && request.action !== 'cursor_position') await this.claim();
 
     switch (request.action) {
       case 'list_apps':
@@ -165,6 +182,33 @@ export class ComputerUseController {
         if (INPUT_ACTIONS.has(request.action)) return this.input(request, settings);
         throw new Error(`Unknown action "${String(request.action)}".`);
     }
+  }
+
+  private changedHands = false;
+
+  private async claim(): Promise<void> {
+    const claimed = await this.options.claim?.();
+    if (claimed?.changedHands) this.changedHands = true;
+  }
+
+  /** Places in an older screenshot mean nothing after a person had the screen: the agent looks again first. */
+  private refuseAfterPerson(): void {
+    if (this.changedHands) throw new Error(`${CHANGED_HANDS} Nothing was done: take a screenshot first, then go on from what it shows.`);
+  }
+
+  private async film(action: 'start_film' | 'stop_film'): Promise<ComputerUseResult> {
+    const { film } = this.options;
+    if (!film) throw new Error('A film is made only of the screen of a cloud workspace, not of a person\'s computer.');
+    if (action === 'start_film') {
+      await this.claim();
+      await film.start();
+      return { text: 'The film runs: it keeps what the programs show, a picture for each of your steps, and leaves out the time in which nothing moves. Give each action a short `target`, then end the film with "stop_film" before you answer: a film that still runs when your turn ends is not kept.' };
+    }
+    const made = await film.finish();
+    if (!made) throw new Error('No film was running, so there is none. Begin one with "start_film" before the first step.');
+    const pictures = made.steps.filter(step => step.picture).length;
+    const kept = [made.video ? `a film of ${Math.round(made.video.seconds)} seconds` : 'no film (it could not be made)', `${pictures} ${pictures === 1 ? 'picture' : 'pictures'} of steps`].join(' and ');
+    return { text: `Kept ${kept}. The person sees them under your answer; do not describe where the files are.`, film: made };
   }
 
   // ---------------------------------------------------------------------------
@@ -212,7 +256,7 @@ export class ComputerUseController {
     }
     // The prompt may have waited a long time: claim the computer again before acting, so a chat that
     // took it over meanwhile is not used at the same time.
-    this.options.claim?.();
+    await this.claim();
   }
 
   /** Windows a screenshot must not show: this app's own, blocked apps and apps the user denied. */
@@ -352,7 +396,7 @@ export class ComputerUseController {
       const size = screenshotSize(target.bounds.width, target.bounds.height);
       const capture = await host.captureWindow(target, { hide, size: { width: size.width, height: size.height } });
       return this.captureResult(capture,
-        `Screenshot of ${target.app} window ${target.id} "${target.title}" (${capture.width}x${capture.height}${scaledNote(size, target.bounds.width, target.bounds.height)}). `
+        this.sayChangedHands() + `Screenshot of ${target.app} window ${target.id} "${target.title}" (${capture.width}x${capture.height}${scaledNote(size, target.bounds.width, target.bounds.height)}). `
         + `For actions on ${target.app}, pass app "${target.app}" and x/y in this image (0,0 is its top-left corner).`
         + (target.disabled ? ` This window is waiting for a dialog and takes no input; run "list_apps" and act on the dialog's window.` : '')
         + this.hiddenNote(capture));
@@ -364,11 +408,15 @@ export class ComputerUseController {
     const size = screenshotSize(screen.width, screen.height);
     const capture = await host.captureScreen({ hide, size: { width: size.width, height: size.height } });
     return this.captureResult(capture,
-      `Screenshot of the entire screen (${capture.width}x${capture.height}${scaledNote(size, screen.width, screen.height)}). `
+      this.sayChangedHands() + `Screenshot of the entire screen (${capture.width}x${capture.height}${scaledNote(size, screen.width, screen.height)}). `
       + (settings.mode === 'full'
         ? 'Without `app`, x/y are coordinates in this image.'
         : 'In background-window mode, act on one app at a time: pass `app` and coordinates in a screenshot of that app\'s window.')
       + this.hiddenNote(capture));
+  }
+
+  private sayChangedHands(): string {
+    return this.changedHands ? `${CHANGED_HANDS} ` : '';
   }
 
   private async focus(request: ComputerUseRequest, settings: ComputerUseSettings): Promise<ComputerUseResult> {
@@ -512,6 +560,7 @@ export class ComputerUseController {
     if (action === 'type' && (typeof request.text !== 'string' || request.text.length === 0)) {
       throw new Error('"type" needs `text`.');
     }
+    this.refuseAfterPerson();
     if (action === 'key' && (typeof request.keys !== 'string' || !request.keys.trim())) {
       throw new Error('"key" needs `keys`, e.g. "Return" or "ctrl+s".');
     }
@@ -534,6 +583,7 @@ export class ComputerUseController {
       previousPointer = await host.pointerPosition().catch(() => null);
     }
 
+    const at = Date.now();
     try {
       if (target && !target.focused) await host.focusWindow(target.id);
       if (pointer) {
@@ -585,6 +635,11 @@ export class ComputerUseController {
     }
 
     const appName = target?.app ?? keyboardApp?.app;
+    const did = DEED[action];
+    if (did) {
+      const what = action === 'key' ? request.keys!.trim() : request.target;
+      this.options.acted?.({ did, at, ...(what ? { what } : {}), ...(appName ? { app: appName } : {}) });
+    }
     const where = appName ? ` in ${appName}` : '';
     if (action === 'type' && typed && typed.typed < request.text!.length) {
       const by = typed.interruptedBy ? `${typed.interruptedBy} took the keyboard focus` : 'another window took the keyboard focus';

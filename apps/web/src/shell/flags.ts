@@ -15,8 +15,8 @@
  * - What is switched off while somebody writes on the page goes only when their words are sent or gone (`typedNow`): the
  *   form would go with them. Until then the platform refuses it and says why, and the words stay in the form.
  */
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import type { FlagKey, Me, PlatformClient } from '@nexgile/platform-client'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { isTryPlace, TRY_SWITCHES, tryPlaceKey, type FlagKey, type Me, type PlatformClient, type TryPlace } from '@nexgile/platform-client'
 import { typedNow } from './kept-typing'
 import { platform } from './platform'
 
@@ -105,6 +105,20 @@ export class FlagsStore {
    */
   isSetOn(scope: FlagScope, key: FlagKey): boolean {
     return this.values.get(scope)?.[key] === true
+  }
+
+  /**
+   * SWI-2: whether the platform said that one system of a connection is on in the organisation: its switch is, and this system behind it, which
+   * is opened by itself. An older platform answers for the switch only.
+   */
+  isPlaceOn(orgId: string, place: TryPlace): boolean {
+    return this.isSetOn(orgId, TRY_SWITCHES[place]) && !this.isPlaceOff(orgId, place)
+  }
+
+  /** Whether the platform said that this system is off, for what shows only while its switch is on anyway. */
+  isPlaceOff(orgId: string, place: TryPlace): boolean {
+    const values: Readonly<Record<string, boolean | undefined>> | undefined = this.values.get(orgId)
+    return values?.[tryPlaceKey(place)] === false
   }
 
   /** Whether the whole answer for `scope` has arrived, not only what came with the session. */
@@ -234,6 +248,32 @@ export function useSetFlag(key: FlagKey, orgId: string | null, store: FlagsStore
   return store.isSetOn(scope, key)
 }
 
+/** `useSetFlag` for somebody who asks for many flags: what it answers changes when an answer does. */
+export function useSetFlags(orgId: string | null, store: FlagsStore = flagsStore): (key: FlagKey) => boolean {
+  const scope: FlagScope = orgId ?? 'me'
+  const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  useEffect(() => store.watch(scope), [store, scope])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's version says when its answers changed
+  return useCallback((key: FlagKey) => store.isSetOn(scope, key), [store, scope, version])
+}
+
+/** `isPlaceOn` and `isPlaceOff` for the kind of any connection, kept fresh as `useSetFlag` keeps it. What is not opened by itself is on. */
+export function useOpenSystems(orgId: string, store: FlagsStore = flagsStore): { isOn(kind: string): boolean; isOff(kind: string): boolean } {
+  const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  useEffect(() => store.watch(orgId), [store, orgId])
+  return useMemo(
+    () => ({ isOn: (kind: string) => !isTryPlace(kind) || store.isPlaceOn(orgId, kind), isOff: (kind: string) => isTryPlace(kind) && store.isPlaceOff(orgId, kind) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's version says when its answers changed
+    [store, orgId, version],
+  )
+}
+
+/** The spaces in which a flag that is off by default is on; `isKnown`: each of them has said it. */
+export function useSpacesWith(key: FlagKey, orgIds: readonly string[], store: FlagsStore = flagsStore): { ids: string[]; isKnown: boolean } {
+  const said = useFlagInAny(key, orgIds, store)
+  return { ids: orgIds.filter((id) => store.isSetOn(id, key)), isKnown: said !== 'wait' && orgIds.every((id) => store.readOffByDefault(id, key) !== 'wait') }
+}
+
 /** After a switch was turned here: the menu and the pages follow at once, not with the next look a minute later. The answer may come from an instance that has not heard it yet. */
 export async function followUntil(orgId: string, isSo: () => boolean, store: Pick<FlagsStore, 'load'> = flagsStore, pause = 300): Promise<void> {
   for (let i = 0; i < 10; i++) {
@@ -249,4 +289,19 @@ export function useFlagOffByDefault(key: FlagKey, orgId: string | null, store: F
   useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   useEffect(() => store.watch(scope), [store, scope])
   return store.readOffByDefault(scope, key)
+}
+
+/**
+ * `useFlagOffByDefault` for a page that shows several of the person's spaces: `on` as soon as it is on in one of them, `off` once all have
+ * answered, `wait` until then. A space that could not be asked counts as off: the page has nothing to show for it.
+ */
+export function useFlagInAny(key: FlagKey, orgIds: readonly string[], store: FlagsStore = flagsStore): 'wait' | 'on' | 'off' {
+  useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  const ids = orgIds.join(' ')
+  useEffect(() => {
+    const stops = ids.split(' ').filter(Boolean).map((id) => store.watch(id))
+    return () => stops.forEach((stop) => stop())
+  }, [store, ids])
+  if (orgIds.some((id) => store.isSetOn(id, key))) return 'on'
+  return orgIds.some((id) => store.readOffByDefault(id, key) === 'wait') ? 'wait' : 'off'
 }

@@ -5,8 +5,8 @@
  * use, and the keys of these. The keys go through the pipe between the two programs, and into no file and no variable.
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { areaConnection, connectionsIn, everyModel, modelChoice, type ModelSettings, ofArea, partsToGive, writtenOf } from '@nexgile/agent-runtime/models'
-import type { ModelKeys } from '@nexgile/agent-runtime/secrets'
+import { areaConnection, type ConnectionSettings, connectionsIn, everyModel, keysIn, modelChoice, type ModelSettings, ofArea, partsToGive, writtenOf } from '@nexgile/agent-runtime/models'
+import type { ModelKeys, NamedPlace } from '@nexgile/agent-runtime/secrets'
 import { z } from 'zod'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
@@ -18,13 +18,17 @@ const Sent = z.strictObject({
   connections: z.record(z.string(), areaConnection),
   /** By the connection, and then by the part. */
   keys: z.record(z.string(), z.record(z.string(), z.string())),
+  /** The secrets of the area with which some of them sign in, by their names. */
+  named: z.record(z.string(), z.string()),
   /** The area has the part `models`: its models have values of their own, and the report says them. */
   hasPart: z.boolean(),
 })
 export type ModelsForTests = z.output<typeof Sent>
 
+const namedIn = (connection: ConnectionSettings): NamedPlace[] => keysIn(connection).flatMap(({ place }) => ('named' in place ? [place] : []))
+
 /** One line. */
-export async function modelsForTests({ settings, areaSettings, keys }: { settings: Pick<Settings, 'models' | 'areas'>; areaSettings: Pick<AreaSettingsNow, 'look' | 'of'>; keys: Pick<ModelKeys, 'partsOf'> }, area: string): Promise<string> {
+export async function modelsForTests({ settings, areaSettings, keys }: { settings: Pick<Settings, 'models' | 'areas'>; areaSettings: Pick<AreaSettingsNow, 'look' | 'of'>; keys: Pick<ModelKeys, 'partsOf' | 'namedOf'> }, area: string): Promise<string> {
   await areaSettings.look()
   const [roles, connections] = [areaSettings.of(area, 'models'), areaSettings.of(area, 'modelConnections')]
   const used = [...new Set(Object.values(roles).flatMap(everyModel).map(({ connection }) => connection))].filter((name) => Object.hasOwn(connections, name) && !Object.hasOwn(settings.models.connections, name))
@@ -34,6 +38,7 @@ export async function modelsForTests({ settings, areaSettings, keys }: { setting
     connections: Object.fromEntries(used.map((name): [string, JsonObject] => [name, writtenOf(connections[name]!)])),
     hasPart: hasFeature(settings, area, 'models'),
     keys: Object.fromEntries(await Promise.all(withKey.map(async (name) => [name, await keys.partsOf(area, name)] as const))),
+    named: await keys.namedOf(used.flatMap((name) => namedIn(connections[name]!))),
   })
 }
 
@@ -48,9 +53,11 @@ export function withModels(settings: Settings, area: string, { roles, connection
 }
 
 /** Without Studio nobody gives a key: tests have a database of their own, and an administrator gives a key to a Runtime with real work. */
-export function assertNoStoredKeys({ models }: Settings, area: string): void {
+export function assertNoStoredKeys({ areas, models }: Pick<Settings, 'areas' | 'models'>, area: string): void {
+  const { secrets = {} } = areas.find(({ id }) => id === area) ?? {}
   const connections = connectionsIn(models, area)
   const used = new Set(Object.values(models.areas[area] ?? {}).flatMap(everyModel).map(({ connection }) => connection))
-  const stored = [...used].filter((name) => partsToGive(connections[name]!).length > 0)
+  const isGiven = ({ named }: NamedPlace): boolean => secrets[named]?.place === 'stored'
+  const stored = [...used].filter((name) => partsToGive(connections[name]!).length > 0 || namedIn(connections[name]!).some(isGiven))
   if (stored.length > 0) throw new SettingsError(stored.map((name) => ({ field: `models.areaConnections.${area}.${name}`, message: 'has a key that is "stored", and no administrator is there in a test: name a file or a variable' })))
 }

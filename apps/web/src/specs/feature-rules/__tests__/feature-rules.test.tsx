@@ -17,7 +17,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { FeatureRuleList, PlatformApiError, RULE_CHANGE_ACTIONS, SpecRuleChangeList, RULE_FIX_STAGES, type CodeToday, type FeatureRuleCertainty, type FeatureRuleDecision, type FeatureRuleView, type PlatformErrorCode } from '@nexgile/platform-client'
 import { parseSpecMarkdown, specSchema, suggestionMark } from '@nexgile/spec-editor'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
-import { countRules, RULE_CERTAINTIES, ruleCountsText } from '@nexgile/spec-model/rule-certainty'
+import { countRules, NO_SOURCE_NAMED, RULE_CERTAINTIES, ruleCountsText } from '@nexgile/spec-model/rule-certainty'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { CERTAINTY_WORDS, countsWords } from '../certainty'
 import { confirmPresses, confirmProblem, mayConfirmRules, RuleCertaintyState, type ConfirmState } from '../RuleCertainty'
@@ -278,10 +278,10 @@ describe('the Rules tab', () => {
     expect(textOf(list({ state: { status: 'ready', value: none } }))).toContain('No rules yet.')
     expect(textOf(list({ state: { status: 'ready', value: { ...rules(), items: rules().items.slice(1, 3) } }, filter: 'retired' }))).toContain('No rule was retired yet.')
     expect(list({ state: { status: 'loading' } })).toContain('aria-busy="true"')
-    expect(textOf(list({ state: { status: 'error', error: new TypeError('offline') } }))).toContain('Retry')
+    expect(list({ state: { status: 'error', error: new TypeError('offline') } })).toMatch(/>Try again<\/button>/)
     const off = textOf(list({ state: { status: 'error', error: new PlatformApiError({ status: 403, code: 'feature_disabled', message: 'off' }) } }))
     expect(off).toContain('Rule states are turned off.')
-    expect(off).not.toContain('Retry')
+    expect(off).not.toContain('Try again')
     expect(list({ hrefOf: () => null })).not.toContain('<a ')
     expect(list({ selectedRule: id(1) })).toContain('aria-current="true"')
   })
@@ -350,6 +350,13 @@ describe('RUL-2: how far a rule can be relied on', () => {
     const moved = textOf(one(certainty({ evidence: { pieces: 3, unchecked: 1, changed: 2, earlierWording: 0 } })))
     expect(moved).toContain('The code of 2 places changed since it was read.')
     expect(moved).toContain('1 place in the code is not compared with its file yet.')
+    // DPH-4: a rule that a file says is not one that nobody asked for; and that no source was named is said in the reader's language
+    const told = certainty({ state: 'without_evidence', evidence: { ...NONE, told: 2 } })
+    expect(textOf(one(told))).toContain('◆ A source says it. No code is named for it')
+    expect(ruleMarksOf({ ...reworded, items: [{ ...reworded.items[0]!, certainty: told }] }, t).map((m) => [m.text, m.label])).toEqual([['source named', 'A source says it. No code is named for it. Show the rule']])
+    const unnamed = textOf(one(certainty({ state: 'concluded', reason: 'Der Agent hat keine Quelle dafür genannt.', evidence: NONE })))
+    expect(unnamed).toContain('The agent named no source for it.')
+    expect(unnamed).not.toContain('Why:')
     // DBR-7: read in a test alone, in a test beside the code, and a test that somebody switched off since
     const inTest = (evidence: Partial<FeatureRuleCertainty['evidence']>) => textOf(one(certainty({ evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0, ...evidence } })))
     expect(inTest({ tests: 1, testsOff: 0 })).toContain('Only a test says this. No line of the code it checks is named.')
@@ -449,6 +456,10 @@ describe('RUL-2: how far a rule can be relied on', () => {
       [id(4), 'without_evidence', 'no code named'],
     ])
     expect(marks[2]!.label).toBe('Concluded, not read in the code. Show the rule')
+    // DPH-4: of a page without code, nobody is sent to the code
+    const unnamed = marked()
+    unnamed.items = unnamed.items.map((item) => (item.id === id(2) ? { ...item, certainty: { ...item.certainty!, reason: NO_SOURCE_NAMED.en } } : item))
+    expect(ruleMarksOf(unnamed, t)[2]).toMatchObject({ text: 'concluded', label: 'Concluded by the agent. Show the rule' })
     let state = stateOf(FEATURE)
     state = state.apply(setRuleMarks(state.tr, marks))
     const decos = ruleMarksKey.getState(state)!.find()

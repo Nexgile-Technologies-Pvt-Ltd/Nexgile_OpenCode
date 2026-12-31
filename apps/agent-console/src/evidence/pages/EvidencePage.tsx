@@ -238,7 +238,7 @@ function Changes({ area, asked, time, timeZone }: ListProps) {
         <Segments<Group | ''>
           label={t('evidence.changes.of')}
           field="group"
-          options={[{ id: '', name: t('evidence.all') }, ...GROUPS.map((id) => ({ id, name: t(`evidence.group.${id}`) }))]}
+          options={[{ id: '', name: t('evidence.all') }, ...GROUPS.filter((id) => id !== 'help' || area.sees.help).map((id) => ({ id, name: t(`evidence.group.${id}`) }))]}
           chosen={group}
           onChoose={(id) => go({ group: id, changesBefore: '' })}
         />

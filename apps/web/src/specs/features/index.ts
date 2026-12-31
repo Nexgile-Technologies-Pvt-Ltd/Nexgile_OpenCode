@@ -6,6 +6,7 @@
  */
 import { createElement } from 'react'
 import { registerSpecSidePanel } from '../editor/registries'
+import { CameToBePanel } from '../items/past/CameToBe'
 import { ChangesPanel } from './ChangesPanel'
 import { ConnectedPanel } from './ConnectedPanel'
 
@@ -25,9 +26,18 @@ if (typeof window !== 'undefined') {
     component: ({ ctx }) => createElement(ConnectedPanel, { ctx }),
     visible: (ctx) => ctx.kind === 'feature',
   })
+  // PAS-2: the finished work from the history of the code that made the feature
+  const removeCameToBe = registerSpecSidePanel({
+    id: 'feature-came-to-be',
+    titleKey: 'specs.pastWork.cameToBe.title',
+    order: 12,
+    component: ({ ctx }) => createElement(CameToBePanel, { ctx }),
+    visible: (ctx) => ctx.kind === 'feature',
+  })
   if (import.meta.hot)
     import.meta.hot.dispose(() => {
       removePanel()
       removeConnected()
+      removeCameToBe()
     })
 }

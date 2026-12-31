@@ -46,7 +46,7 @@ const SWITCHES = [WORD_CHANGES_FLAG, 'specs.agent_drafting'] as const satisfies 
 /** Ends of an agent job that say nothing about the texts: the change pauses until somebody sees to it. */
 const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled'])
 /** Ends that say that the plan has no room for a machine now: that is no failed job. */
-const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit'])
+const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended'])
 /** Ends of a job whose agent had no chance to answer. */
 const NOT_ASKED: ReadonlySet<string> = new Set(['runner_unavailable', 'lost'])
 

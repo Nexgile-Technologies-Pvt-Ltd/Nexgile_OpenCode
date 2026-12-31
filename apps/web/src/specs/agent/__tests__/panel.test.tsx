@@ -282,6 +282,30 @@ describe('the Agent tab', () => {
     // a job not final yet says nothing of guesses
     expect(view({ job: { ...done, status: 'running', guessCount: 2 } })).not.toContain('data-agent-guesses')
   })
+
+  test('DPH-4: a draft in full depth says how many questions stand at their requirements, and what its text does not have', () => {
+    const left = (questions: number, missing: string[]) => ({ kind: 'draft_depth' as const, questions, missing })
+    const done = job({ status: 'succeeded', suggestionCount: 3, finishedAt: '2026-12-02T10:00:47.000Z', result: left(4, ['Pay by invoice', 'Give money back']) })
+    const html = view({ job: done, onOpenComments: noop })
+    expect(textOf(html)).toContain('4 questions are open that no source answers. Each stands as a comment at its requirement: answer them there.')
+    expect(textOf(element(html, 'data-agent-open-questions'))).toBe('Open comments')
+    expect(element(html, 'data-agent-missing=')).toContain('data-agent-missing="2"')
+    expect(textOf(html)).toContain('The agent planned 2 more requirements and did not write them. Ask it to go on with them:')
+    expect(textOf(html)).toContain('Pay by invoice')
+    expect(textOf(html)).toContain('Give money back')
+    // one of each
+    const one = view({ job: { ...done, result: left(1, ['Pay by invoice']) } })
+    expect(textOf(one)).toContain('One question is open that no source answers.')
+    expect(textOf(one)).toContain('The agent planned one more requirement and did not write it.')
+    expect(one).not.toContain('data-agent-open-questions')
+    // nothing left, a report that was cleared, and a job that still runs
+    for (const result of [left(0, []), null, { kind: 'draft_depth', counts: {}, cleared: true as const }]) {
+      const none = view({ job: { ...done, result } as typeof done, onOpenComments: noop })
+      expect(none).not.toContain('data-agent-questions')
+      expect(none).not.toContain('data-agent-missing')
+    }
+    expect(view({ job: { ...done, status: 'running' } })).not.toContain('data-agent-questions')
+  })
 })
 
 describe('when the work on the document stands over the chats (PGE-3)', () => {

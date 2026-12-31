@@ -45,3 +45,6 @@ Ein Kunde liest einen Brief einmal, auf dem Telefon, zwischen zwei anderen Dinge
 
 Der fertige Brief mit Betreff, zum Kopieren. Darunter ein oder zwei Zeilen für die Person, die gefragt hat: was noch in eckigen Klammern steht und wo du unsicher warst.
 Keine Erklärung, wie du ihn geschrieben hast.
+
+**Sprache:** Schreib den Brief in der Sprache, in der der Kunde geschrieben hat, außer die Person möchte eine andere. Was du daneben sagst, steht in der
+Sprache der Person.

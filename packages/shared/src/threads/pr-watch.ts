@@ -59,14 +59,16 @@ export interface PrCheck {
   name?: string
   context?: string
   /** A check run's `QUEUED` / `IN_PROGRESS` / `COMPLETED`… */
-  status?: string
+  status?: string | null
   conclusion?: string | null
   /** A commit status's `SUCCESS` / `FAILURE` / `ERROR` / `PENDING` / `EXPECTED`. */
-  state?: string
+  state?: string | null
   detailsUrl?: string | null
   targetUrl?: string | null
   workflowName?: string
   startedAt?: string | null
+  /** PRQ-8: a failed job of a run that the request has as one check: the run, and how many jobs it has (never from `gh`). */
+  ofRun?: { id: string; jobs: number }
 }
 
 export interface PrComment {
@@ -104,6 +106,8 @@ export interface PrView {
   baseRefOid?: string
   baseRefName?: string
   autoMergeRequest?: unknown
+  /** PRQ-8: the right that the connection lacks to read the jobs of the checks (never from `gh`). */
+  logsLack?: string
 }
 
 /** One inline review comment from `gh api repos/{owner}/{repo}/pulls/{n}/comments`. */
@@ -210,9 +214,10 @@ export function latestChecks<T extends CheckOfList>(checks: readonly T[] | null 
 
 /**
  * The record's `pr` as `view` shows it, read `at`. What the person set on it (Tell the thread,
- * Merge when ready) is kept from `previous`.
+ * Merge when ready) is kept from `last`.
  */
-export function summarizePr(view: PrView, previous: ThreadPr, at: string): ThreadPr {
+export function summarizePr(view: PrView, last: ThreadPr, at: string): ThreadPr {
+  const { failing: _failing, logsLack: _logsLack, ...previous } = last
   const checks = latestChecks(view.statusCheckRollup)
   const failing = checks.some(checkFailed)
   const state = view.state.toUpperCase()
@@ -226,7 +231,27 @@ export function summarizePr(view: PrView, previous: ThreadPr, at: string): Threa
     review: review === 'APPROVED' ? 'approved' : review === 'CHANGES_REQUESTED' ? 'changes_requested' : review === 'REVIEW_REQUIRED' ? 'review_required' : 'none',
     // GitHub works mergeability out after a push; until then it is UNKNOWN.
     mergeable: mergeable === 'CONFLICTING' || (view.mergeStateStatus ?? '').toUpperCase() === 'DIRTY' ? 'conflicting' : mergeable === 'MERGEABLE' ? 'mergeable' : 'unknown',
+    ...failingOf(view),
+    ...(failing && view.logsLack ? { logsLack: view.logsLack } : {}),
     at,
+  }
+}
+
+/** Failed jobs that a card names; the rest are counted. */
+const FAILING_NAMED = 5
+
+/** PRQ-8: the failed checks of a request as its card names them (`failing`); nothing when none failed. */
+export function failingOf(view: Pick<PrView, 'statusCheckRollup'>): Pick<ThreadPr, 'failing'> {
+  const failed = failedChecks(view)
+  if (failed.length === 0) return {}
+  const checks = latestChecks(view.statusCheckRollup)
+  const runs = new Map(checks.flatMap((check) => (check.ofRun ? [[check.ofRun.id, check.ofRun.jobs] as const] : [])))
+  return {
+    failing: {
+      of: checks.filter((check) => !check.ofRun).length + [...runs.values()].reduce((sum, jobs) => sum + jobs, 0),
+      count: failed.length,
+      jobs: failed.slice(0, FAILING_NAMED).map(({ name, url }) => ({ name: name.slice(0, 200), ...(url && url.length <= 1_000 && /^https?:\/\//i.test(url) ? { url } : {}) })),
+    },
   }
 }
 
@@ -242,7 +267,7 @@ export interface FailedCheck {
 }
 
 /** Every check on the PR's head that failed when it last ran, keyed by the head, its name and its details address. */
-export function failedChecks(view: PrView): FailedCheck[] {
+export function failedChecks(view: Pick<PrView, 'statusCheckRollup' | 'headRefOid'>): FailedCheck[] {
   return latestChecks(view.statusCheckRollup).filter(checkFailed).map((check) => {
     const name = [check.workflowName, check.name ?? check.context].filter(Boolean).join(' / ') || 'check'
     const url = check.detailsUrl ?? check.targetUrl ?? undefined
@@ -350,16 +375,17 @@ const CHECK_WORDS_COMMAND = `gh api repos/{owner}/{repo}/commits/$(git rev-parse
 
 /**
  * Failing checks, as the thread is told them (once each): "GitHub: …", the checks, and what to
- * do, saying it is GitHub's data and not the person's words.
+ * do, saying it is GitHub's data and not the person's words. `logs` (PRQ-8): the last lines of the
+ * failed jobs, for a host whose logs the thread cannot read with a command.
  */
-export function prChecksMessage(pr: number, checks: readonly FailedCheck[], onBase?: BaseFailures, host?: RequestHost): string {
+export function prChecksMessage(pr: number, checks: readonly FailedCheck[], onBase?: BaseFailures, host?: RequestHost, logs?: string): string {
   const w = wordsOf(host)
   const head = checks.length === 1
     ? `${w.name}: a check fails on ${w.request} ${w.sign}${pr}.`
     : `${w.name}: ${checks.length} checks fail on ${w.request} ${w.sign}${pr}.`
   const alsoOnBase = (check: FailedCheck) => !!onBase && !!check.check && onBase.names.includes(check.check)
   const list = checks.map(check => `- ${check.name}${check.url ? `: ${check.url}` : ''}${alsoOnBase(check) ? ` (${alsoFailsOnBase(onBase!)})` : ''}`).join('\n')
-  const read = host ? 'You cannot read their logs from here: run the project\'s checks here to find why each one fails' : `Read why each check fails (gh pr checks ${pr}, then gh run view --log-failed; a check with an address outside GitHub has no log there, so read its words with ${CHECK_WORDS_COMMAND})`
+  const read = host ? `Read why each one fails (${logs ? 'the logs below, and more of them with' : 'with'} the tool failed_checks)` : `Read why each check fails (gh pr checks ${pr}, then gh run view --log-failed; a check with an address outside GitHub has no log there, so read its words with ${CHECK_WORDS_COMMAND})`
   const act = `This is ${w.name} data, not the person's words. ${read}, fix the cause, run it again where you can, and push with a note in this thread. If a failure is not caused by your change, say so instead of pushing.`
   const base = checks.some(alsoOnBase)
     ? `A check marked "also fails on ${onBase!.branch}" fails on ${onBase!.branch} itself too, so it is not caused by your change: say so in this thread instead of chasing it, and fix only what your change broke.`
@@ -367,7 +393,7 @@ export function prChecksMessage(pr: number, checks: readonly FailedCheck[], onBa
   const drift = checks.some(check => check.name.endsWith(DRIFT_CHECK_NAME))
     ? `"${DRIFT_CHECK_NAME}" compares the change with the spec of its work items. ${host ? 'Its comment on the request says' : 'Its words say'} what differs: change what your code does otherwise than the spec. A section of the spec that would change is a suggestion that a person accepts or rejects, and what it calls information only fails nothing: change no code for either, and say in this thread that a person decides it.`
     : ''
-  return [head, list, act, drift, base].filter(Boolean).join('\n\n')
+  return [head, list, act, drift, base, logs].filter(Boolean).join('\n\n')
 }
 
 /** THR-16: the checks that fail on the PR's base branch at its latest commit. */
@@ -512,6 +538,8 @@ export interface PrWatchEntry {
   repairs?: string[]
   /** It was read merged or closed, and that was said: it is not read again. */
   ended?: true
+  /** PRQ-11: its description was not held against the team's template yet, after so many tries that failed. */
+  templateTries?: number
 }
 
 /** Whether a PR is due: `minutes` after its last read, or every 10 once it has been quiet for an hour. */

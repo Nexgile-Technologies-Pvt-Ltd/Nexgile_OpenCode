@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { inputDigest } from '../key.ts'
 import { turnOf, type Waiting } from '../turns.ts'
-import { type LedgerWorld, ledgerWorld } from './db.ts'
+import { type LedgerWorld, ledgerWorld, refund } from './db.ts'
 
 let w: LedgerWorld
 beforeAll(async () => (w = await ledgerWorld()), 60_000)
@@ -102,4 +102,35 @@ test('what killed programs have left behind goes after an hour', async () => {
   await w.sql`insert into turns (area_id, name, holder, until) select 'finance', repeat(n::text, 64), repeat('f', 64), now() - n * interval '40 minutes' from generate_series(1, 5) n`
   await (await take('a'))!.end(true)
   expect((await w.sql`select left(name, 1) as name from turns`).map(({ name }: { name: string }) => name)).toEqual(['1'])
+})
+
+test('what the others of a run have written down for a connection: with their actions alone, of this run alone, and while nobody else of the run is at it', async () => {
+  const begun = async (runId: string, actionId: string, memory: object | null) => {
+    const claim = refund()
+    const taken = await w.ledger.claim({ ...claim, scope: { ...claim.scope, runId }, actionId })
+    if (taken.kind !== 'claimed') throw new Error(taken.kind)
+    await w.ledger.send('finance', taken.attempt.attemptId, { answerWithinMs: 30_000 })
+    if (memory) await w.ledger.writeDown('finance', taken.attempt.attemptId, memory as never)
+    return taken.attempt.attemptId
+  }
+  const [run, other] = ['run-finance', 'run-finance-2']
+  await begun(run, 'enrich-people', { paid: ['Kim'] })
+  await begun(run, 'enrich-one', { paid: ['Otto'] })
+  await begun(run, 'write-down-call', { begun: true })
+  await begun(run, 'enrich-one', null)
+  await begun(other, 'enrich-one', { paid: ['Una'] })
+  const mine = await begun(run, 'enrich-one', { paid: ['Nele'] })
+  const next = await begun(run, 'enrich-one', null)
+  const of = { connection: 'apollo', actions: ['enrich-one', 'enrich-people'] }
+  const waiting = { signal: new AbortController().signal, withinMs: 0 }
+  const got = (await w.ledger.inRun('finance', { attemptId: mine, runId: run }, of, waiting))!
+  expect([got.written, got.turn.isOurs()]).toEqual([[{ paid: ['Kim'] }, { paid: ['Otto'] }], true])
+  // one after the other in a run, and another run waits for nobody
+  expect(await w.newLedger().inRun('finance', { attemptId: next, runId: run }, of, waiting)).toBeNull()
+  const others = (await w.ledger.inRun('finance', { attemptId: mine, runId: other }, of, waiting))!
+  expect(others.written).toEqual([{ paid: ['Una'] }])
+  await got.turn.end(true)
+  const then = (await w.newLedger().inRun('finance', { attemptId: next, runId: run }, of, waiting))!
+  expect(then.written).toEqual([{ paid: ['Kim'] }, { paid: ['Otto'] }, { paid: ['Nele'] }])
+  await Promise.all([others.turn.end(true), then.turn.end(true)])
 })

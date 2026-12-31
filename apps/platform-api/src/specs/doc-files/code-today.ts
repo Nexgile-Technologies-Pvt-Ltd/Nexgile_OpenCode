@@ -43,7 +43,7 @@ export function othersOf(document: { id: string; kind: string; markdown: string 
 const blocksUpTo = (markdown: string, kind: SpecDocumentKind) => placesOf(documentTree(parseSpecMarkdown(markdown, kind).doc))
 
 /**
- * Below which text block each stands: the last one of its words, and of a requirement with a heading of its own that heading. In the shared
+ * Below which text block each stands: the last one of its words, and of a requirement with a heading of its own that heading, in a spec and in a feature. In the shared
  * document of comments and suggestions the blocks have other numbers; where it has not the same blocks as the text, the list at the end says it alone.
  */
 export function remarksOf(others: readonly OtherToday[], markdown: string, kind: SpecDocumentKind, text: DocFileDocument['text'], t: Translate): DocFileRemark[] {
@@ -52,7 +52,7 @@ export function remarksOf(others: readonly OtherToday[], markdown: string, kind:
   if ('json' in text && places.length !== blocksUpTo(markdown, kind).length) return []
   const lines = markdown.split('\n')
   return others.flatMap(({ anchor, lines: said }) => {
-    const end = kind === 'requirements' && anchor.kind === 'requirement' ? anchor.line : anchor.endLine
+    const end = anchor.kind === 'requirement' && !anchor.isLine ? anchor.line : anchor.endLine
     const place = places[blocksUpTo(lines.slice(0, end).join('\n'), kind).length - 1]
     return place === undefined ? [] : [{ place, id: kindOfAnchorId(anchor.id) === 'heading' ? null : writtenAnchorId(anchor.id).id, label: t('specs.codeToday.label'), lines: said }]
   })

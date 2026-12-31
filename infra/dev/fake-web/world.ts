@@ -19,11 +19,11 @@ export interface MadeUpWeb {
   lookUp(host: string): Promise<string[]>
 }
 
-/** `more`: pages beside those that are always here. */
-export function createMadeUpWeb({ more = [] }: { more?: readonly Listed[] } = {}): MadeUpWeb {
+/** `more`: pages beside those that are always here. `now`: from when a search counts back. */
+export function createMadeUpWeb({ more = [], now }: { more?: readonly Listed[]; now?: () => Date } = {}): MadeUpWeb {
   const seen: SeenRequest[] = []
   const portal = createPortal()
-  const searches = createSearches(() => [...listed(), ...more])
+  const searches = createSearches(() => [...listed(), ...more], now)
   const answer = (request: WebRequest): WebAnswer | null => {
     const { method, host, path, body } = request
     seen.push({ method, host, path, body })

@@ -28,7 +28,6 @@ import {
   generateModeSlug,
   getAllModes,
   getGroupName,
-  listedModes,
   modeLengthErrors,
   modeNamedLike,
   modeSchemaErrors,
@@ -54,6 +53,7 @@ import { SpecWorkflowSettings } from './SpecWorkflowSettings'
 import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { notifyModesChanged, useCustomModes } from '@/hooks/useCustomModes'
+import { useListedModes } from '@/hooks/useListedModes'
 import { showFirstError } from '@/lib/first-error'
 import { openSettingsFile } from '@/lib/settings-file'
 import { routes } from '@/lib/navigate'
@@ -144,7 +144,7 @@ export default function ModesSettingsPage() {
 
   const [selected, setSelected] = React.useState<string>(() => session?.modeSlug || 'code')
   const allModes = React.useMemo(() => getAllModes(customModes), [customModes])
-  const modes = React.useMemo(() => listedModes(allModes), [allModes])
+  const modes = useListedModes(customModes)
   const current = allModes.find(mode => mode.slug === selected) ?? allModes.find(mode => mode.slug === 'code')!
   const customMode = listing?.customModes.find(mode => mode.slug === current.slug)
   const isCustom = !!customMode

@@ -413,6 +413,7 @@ test('the whole way with the keyboard, and pressing twice makes one branch', asy
   await hands.press(more)
   await expect(page.locator('[data-branch-action="rename"]')).toBeFocused()
   await page.keyboard.press('ArrowDown')
+  await expect(page.locator('[data-branch-action="rules"]')).toBeFocused()
   await page.keyboard.press('Enter')
   const rules = dialog(page, 'branch-rules')
   await hands.mark(rules.locator('[data-branch-rule="mayRelease"]'))

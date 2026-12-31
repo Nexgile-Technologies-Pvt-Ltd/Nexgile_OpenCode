@@ -10,6 +10,7 @@
  * external content (`<untrusted_artifact_content>`, `<untrusted_scanner_output>`).
  */
 
+import { casesSection, openQuestionsSection, partsSection, SPEC_AGENT_CASES_LANGUAGE, SPEC_AGENT_QUESTIONS_LANGUAGE, SPEC_AGENT_QUESTIONS_MAX } from './agent-job-depth.ts';
 import { bugfixPromptGuide } from './bugfix.ts';
 import { requirementsPromptGuide } from './ears.ts';
 import { EARS_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
@@ -355,6 +356,13 @@ export interface SpecAgentJobPromptInput {
    * assumed and the places that rest on it. Absent: nothing is said about assumptions, as before.
    */
   assumptions?: boolean;
+  /**
+   * DPH-4: the requirements are written in full depth (`specs.full_depth`): in parts, with what nobody answers as questions at their requirement
+   * (`parseSpecAgentOpenQuestions`), and with how each requirement stands with the project's list of cases (`parseSpecAgentCases`), when the
+   * writing rules have one. `asked`: the questions that agents asked about the document and nobody answered yet. For a whole requirements
+   * document only, not for a passage of it. Absent: as before.
+   */
+  inDepth?: { cases: boolean; asked?: readonly string[] };
   /**
    * IMP-3: the rules of the features this spec changes, for a requirements or bugfix document. The agent is asked, after
    * the document, for a `rule-changes` block that says which criterion changes, replaces or removes which of them
@@ -934,20 +942,25 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
     lines.push('</untrusted_feature_rules>', '');
   }
 
-  const after = [...(input.namedSources ? [SPEC_AGENT_NAMED_SOURCES_LANGUAGE] : []), ...(input.openPoints ? [SPEC_AGENT_OPEN_POINTS_LANGUAGE] : []), ...(input.assumptions ? [SPEC_AGENT_ASSUMPTIONS_LANGUAGE] : []), ...(input.guesses ? ['guesses'] : []), ...(rules.length > 0 ? [RULE_CHANGES_LANGUAGE] : [])];
-  const blocks = after.length === 0 ? '' : after.length === 1 ? ` but the ${after[0]} block below` : ` but the ${['two', 'three', 'four', 'five'][after.length - 2]} blocks below`;
+  const deep = input.target === 'requirements' && !input.selection ? input.inDepth : undefined;
+  // what nobody answers is a question there, so a guess has no place of its own
+  const guesses = input.guesses === true && !deep;
+  const after = [...(input.namedSources ? [SPEC_AGENT_NAMED_SOURCES_LANGUAGE] : []), ...(input.openPoints ? [SPEC_AGENT_OPEN_POINTS_LANGUAGE] : []), ...(input.assumptions ? [SPEC_AGENT_ASSUMPTIONS_LANGUAGE] : []), ...(guesses ? ['guesses'] : []), ...(deep ? [SPEC_AGENT_QUESTIONS_LANGUAGE, ...(deep.cases ? [SPEC_AGENT_CASES_LANGUAGE] : [])] : []), ...(rules.length > 0 ? [RULE_CHANGES_LANGUAGE] : [])];
+  const blocks = after.length === 0 ? '' : after.length === 1 ? ` but the ${after[0]} block below` : ` but the ${['two', 'three', 'four', 'five', 'six'][after.length - 2]} blocks below`;
   lines.push(...houseRulesSection(input.writingRules ?? [], input.target));
+  if (deep) lines.push(...partsSection({ plan: input.kind === 'draft' }), '');
   lines.push(
     '## Answer',
     '',
-    `Answer with exactly one fenced code block tagged \`${SPEC_AGENT_REPLY_LANGUAGE}\` that holds the whole of ${words}, and nothing after it${blocks}.`,
+    `Answer with exactly one fenced code block tagged \`${SPEC_AGENT_REPLY_LANGUAGE}\` that holds the whole of ${words}${deep && input.kind === 'draft' ? ' (or its first part, with the plan before it)' : ''}, and nothing after it${blocks}.`,
     'Open it with a fence longer than any fence inside the document (for example ````markdown with four backticks) and close it with the same fence.',
     `The document must be at most ${SPEC_AGENT_REPLY_MAX_CHARS.toLocaleString('en-US')} characters. Do not wrap it in any other text inside the block.`,
   );
   if (input.namedSources) lines.push('', ...namedSourcesSection(input.target));
   if (input.openPoints) lines.push('', ...openPointsSection(input.tools !== undefined, levels || input.tools?.trust === true));
   if (input.assumptions) lines.push('', ...assumptionsSection(input.target, input.tools !== undefined));
-  if (input.guesses) lines.push('', ...guessesSection(input.assumptions === true));
+  if (guesses) lines.push('', ...guessesSection(input.assumptions === true));
+  if (deep) lines.push('', ...openQuestionsSection({ assumptions: input.assumptions === true, cases: deep.cases, asked: (deep.asked ?? []).slice(-SPEC_AGENT_QUESTIONS_MAX).map((q) => escapeUntrustedData(oneLine(q))) }), ...(deep.cases ? ['', ...casesSection()] : []));
   if (rules.length > 0) lines.push('', ...ruleChangesSection(rules, rules.some((r) => r.concluded), rules.some((r) => r.observed)));
   return `${lines.join('\n')}\n`;
 }
@@ -1110,7 +1123,7 @@ export function parseSpecAgentGuesses(text: string): SpecAgentGuess[] {
 }
 
 /** The values of a fenced block with one JSON object a line, or one JSON array of them. What does not parse is left out. */
-function jsonItems(body: string): unknown[] {
+export function jsonItems(body: string): unknown[] {
   const trimmed = body.trim();
   if (trimmed.startsWith('[')) {
     try {
@@ -1287,11 +1300,11 @@ interface ReplyBlock {
   body: string;
 }
 
-const isDocumentTag = (tag: string) => /^(markdown|md)$/i.test(tag);
+export const isDocumentTag = (tag: string) => /^(markdown|md)$/i.test(tag);
 
 /** The tags of the blocks an answer has after its document: a block with one of them ends the document before it. */
 const isAnswerTag = (tag: string) =>
-  [RULE_CHANGES_LANGUAGE, DESIGN_REASONS_LANGUAGE, SPEC_AGENT_ASSUMPTIONS_LANGUAGE, SPEC_AGENT_GUESSES_LANGUAGE, SPEC_AGENT_NAMED_SOURCES_LANGUAGE, SPEC_AGENT_OPEN_POINTS_LANGUAGE].includes(tag.toLowerCase());
+  [RULE_CHANGES_LANGUAGE, DESIGN_REASONS_LANGUAGE, SPEC_AGENT_ASSUMPTIONS_LANGUAGE, SPEC_AGENT_GUESSES_LANGUAGE, SPEC_AGENT_NAMED_SOURCES_LANGUAGE, SPEC_AGENT_OPEN_POINTS_LANGUAGE, SPEC_AGENT_QUESTIONS_LANGUAGE, SPEC_AGENT_CASES_LANGUAGE].includes(tag.toLowerCase());
 
 /** The line that closes the block opened with `fence` before line `from`, with CommonMark's rules; -1 when none does. */
 function closingLine(lines: readonly string[], from: number, fence: string): number {
@@ -1362,9 +1375,9 @@ function unclosedDocumentEnd(lines: readonly string[], from: number, fence: stri
  * The top-level fenced code blocks of an answer, with CommonMark's fence rules (the closing fence uses the same
  * character and is at least as long as the opening one, so shorter fences inside a block are content) and, for the
  * document, `documentClosingLine`'s and `unclosedDocumentEnd`'s. A block never closed runs to the end of the answer:
- * `unclosed` has its tag.
+ * `unclosed` has its tag, and `rest` what stands in it.
  */
-function replyBlocks(text: string): { blocks: ReplyBlock[]; unclosed?: string } {
+export function replyBlocks(text: string): { blocks: ReplyBlock[]; unclosed?: string; rest?: string } {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const blocks: ReplyBlock[] = [];
   for (let i = 0; i < lines.length; i++) {
@@ -1377,7 +1390,7 @@ function replyBlocks(text: string): { blocks: ReplyBlock[]; unclosed?: string } 
     const tag = info.split(/\s+/)[0] ?? '';
     let close = isDocumentTag(tag) ? documentClosingLine(lines, i + 1, fence) : closingLine(lines, i + 1, fence);
     if (close < 0 && isDocumentTag(tag)) close = unclosedDocumentEnd(lines, i + 1, fence);
-    if (close < 0) return { blocks, unclosed: tag };
+    if (close < 0) return { blocks, unclosed: tag, rest: lines.slice(i + 1).join('\n') };
     const closed = CLOSE_FENCE.test(lines[close]!);
     let end = close;
     while (!closed && end > i + 1 && !lines[end - 1]!.trim()) end--;
@@ -1443,6 +1456,21 @@ export function askForSpecAgentAnswer(tag: string): string {
   return `Your last message holds no code block tagged \`${tag}\`, so nothing of it can be used. Answer now in the form that "## Answer" in my first message asks for: write the whole answer inside the code block, not a part of it, and nothing about this message. Do not read anything more.`;
 }
 
+/** The heading by which the runner knows that half an answer is of use too (`takesLastWords`). A prompt says under it what its agent answers then. */
+export const SPEC_AGENT_LAST_WORDS_HEADING = '## When you are told that the time is over';
+export const takesLastWords = (prompt: string): boolean => prompt.includes(`\n${SPEC_AGENT_LAST_WORDS_HEADING}\n`);
+/** The part of its money, or of its time, after which such an agent is stopped at its next look and asked for its answer: the rest is for writing it. */
+export const SPEC_AGENT_LAST_WORDS_AT = 0.7;
+
+/** What the runner asks then, in the same session. */
+export function askForSpecAgentLastWords(tag: string): string {
+  return [
+    '## The time is over',
+    '',
+    `Your work was stopped here: it has taken nearly all that it may cost. Do not open, search or list anything any more. Answer now in the form that "## Answer" in my first message asks for, in one code block tagged \`${tag}\`, with what you found and checked so far. What you did not get to is named as the section "${SPEC_AGENT_LAST_WORDS_HEADING.slice(3)}" says. An answer that comes later is lost.`,
+  ].join('\n');
+}
+
 // ---------------------------------------------------------------------------
 // Runner channels (`specs:runAgentJob`, `specs:cancelAgentJob`, `specs:agentJobFinished`)
 // ---------------------------------------------------------------------------
@@ -1455,8 +1483,16 @@ export function askForSpecAgentAnswer(tag: string): string {
 export interface SpecAgentCheckoutRequest {
   /** The repository's `mountPath` (PLT-15's `WorkspaceInfo`, RUN-03): one of the runner's connected checkouts. */
   repositoryPath: string;
-  /** `refs/heads/<default branch>` for SAG-08's checks; `refs/pull/<n>/head` for SAG-06 (SYNC-6, GitLab: `refs/merge-requests/<iid>/head`). */
+  /**
+   * `refs/heads/<default branch>` for SAG-08's checks; `refs/pull/<n>/head` for SAG-06 (SYNC-6, GitLab: `refs/merge-requests/<iid>/head`; PRQ-3, a server of
+   * Bitbucket: `refs/pull-requests/<n>/from`). Azure DevOps has only `refs/pull/<n>/merge`, the merge of the two sides: it is taken with the `commit` in it.
+   */
   ref: string;
+  /**
+   * SCN-2: exactly this commit of `ref`, so that many jobs one after the other read the same code. Nothing is fetched while the clone has it; the job ends
+   * `ref_not_found` when `ref` does not lead to it any more and the Git host does not give it out by itself. Not with `diffBase`.
+   */
+  commit?: string;
   /** SAG-06: the base branch; when set, the runner fills `SPEC_AGENT_DIFF_STAT_PLACEHOLDER` in the prompt. */
   diffBase?: string;
   /** SAG-06: at most this many changed files listed in the diff summary (default 300, 1 to 1,000). */
@@ -1472,7 +1508,10 @@ export const SPEC_AGENT_DIFF_MAX_FILES_LIMIT = 1000;
 
 // the characters that Git takes in a branch's name, letters of every writing among them (`发布/5.0`)
 const CHECKOUT_BRANCH_REF = /^refs\/heads\/[^\s~^:?*[\\\p{Cc}]{1,200}$/u;
-const CHECKOUT_PULL_REF = /^refs\/(?:pull|merge-requests)\/[0-9]{1,9}\/head$/;
+const CHECKOUT_PULL_REF = /^refs\/(?:(?:pull|merge-requests)\/[0-9]{1,9}\/head|pull-requests\/[0-9]{1,9}\/from)$/;
+/** What the two sides are when they are merged: never the commit that is asked for, so it goes only with that one. */
+const CHECKOUT_MERGE_REF = /^refs\/pull\/[0-9]{1,9}\/merge$/;
+const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const BRANCH_NAME = /^[^\s~^:?*[\\\p{Cc}]{1,200}$/u;
 
 /**
@@ -1495,17 +1534,23 @@ function refFormatProblem(name: string): string | null {
 
 /**
  * Why a checkout request cannot be used, before any Git command runs (the runner then ends the job `ref_not_found`):
- * `ref` must be `refs/heads/<name>`, `refs/pull/<n>/head` or GitLab's `refs/merge-requests/<n>/head` and pass Git's ref rules; `diffBase` a branch name;
+ * `ref` must be `refs/heads/<name>`, `refs/pull/<n>/head`, GitLab's `refs/merge-requests/<n>/head` or Bitbucket's `refs/pull-requests/<n>/from`, with `commit` also
+ * `refs/pull/<n>/merge`, and pass Git's ref rules; `diffBase` a branch name;
  * `maxFiles` 1 to 1,000. Whether `repositoryPath` is one of the runner's checkouts only the runner knows.
  */
 export function specAgentCheckoutProblem(checkout: SpecAgentCheckoutRequest): string | null {
-  const { ref, diffBase, maxFiles } = checkout;
-  if (!CHECKOUT_BRANCH_REF.test(ref) && !CHECKOUT_PULL_REF.test(ref)) return 'ref';
+  const { ref, commit, diffBase, maxFiles } = checkout;
+  if (!CHECKOUT_BRANCH_REF.test(ref) && !CHECKOUT_PULL_REF.test(ref) && !(commit !== undefined && CHECKOUT_MERGE_REF.test(ref))) return 'ref';
   if (refFormatProblem(ref)) return 'ref';
+  if (commit !== undefined && (!COMMIT_ID.test(commit) || diffBase !== undefined)) return 'commit';
   if (diffBase !== undefined && (!BRANCH_NAME.test(diffBase) || refFormatProblem(diffBase) || refFormatProblem(`refs/heads/${diffBase}`))) return 'diffBase';
   if (maxFiles !== undefined && (!Number.isInteger(maxFiles) || maxFiles < 1 || maxFiles > SPEC_AGENT_DIFF_MAX_FILES_LIMIT)) return 'maxFiles';
   return null;
 }
+
+/** Not at all, for many small decisions one after the other; or briefly. */
+export const SPEC_AGENT_THINKING = ['off', 'low'] as const;
+export type SpecAgentThinking = (typeof SPEC_AGENT_THINKING)[number];
 
 /** What platform-api sends with `specs:runAgentJob`. */
 export interface SpecAgentJobRequest {
@@ -1517,6 +1562,8 @@ export interface SpecAgentJobRequest {
   checkout?: SpecAgentCheckoutRequest;
   llmConnection?: string;
   model?: string;
+  /** PAS-1: how long the model thinks before it answers; absent: as the workspace has it. A runner of before refuses the field. */
+  thinking?: SpecAgentThinking;
   /** The runner stops the turn when the session's cost reaches this. */
   maxCostUsd: number;
   /** The runner stops the turn after this wall time. */
@@ -1600,7 +1647,7 @@ const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/;
 export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('agent job request must be an object');
   const v = value as Record<string, unknown>;
-  const known = new Set(['jobId', 'prompt', 'workingDirectory', 'checkout', 'llmConnection', 'model', 'maxCostUsd', 'timeoutMs', 'mcp']);
+  const known = new Set(['jobId', 'prompt', 'workingDirectory', 'checkout', 'llmConnection', 'model', 'thinking', 'maxCostUsd', 'timeoutMs', 'mcp']);
   const extra = Object.keys(v).find((k) => !known.has(k));
   if (extra) throw new TypeError(`agent job request has an unknown field: ${extra.slice(0, 40)}`);
   if (typeof v.jobId !== 'string' || !JOB_ID.test(v.jobId)) throw new TypeError('jobId must be an id');
@@ -1614,16 +1661,18 @@ export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
     // the job `ref_not_found` instead of refusing the call
     const c = v.checkout as Record<string, unknown> | null;
     if (!c || typeof c !== 'object' || Array.isArray(c)) throw new TypeError('checkout must be an object');
-    const extraKey = Object.keys(c).find((k) => !['repositoryPath', 'ref', 'diffBase', 'maxFiles'].includes(k));
+    const extraKey = Object.keys(c).find((k) => !['repositoryPath', 'ref', 'commit', 'diffBase', 'maxFiles'].includes(k));
     if (extraKey) throw new TypeError(`checkout has an unknown field: ${extraKey.slice(0, 40)}`);
     if (typeof c.repositoryPath !== 'string' || !c.repositoryPath || c.repositoryPath.length > 1000 || c.repositoryPath.includes('\0')) throw new TypeError('checkout.repositoryPath must be a path');
     if (typeof c.ref !== 'string' || !c.ref || c.ref.length > 300) throw new TypeError('checkout.ref must be 1 to 300 characters');
+    if (c.commit !== undefined && (typeof c.commit !== 'string' || c.commit.length > 100)) throw new TypeError('checkout.commit must be a commit');
     if (c.diffBase !== undefined && (typeof c.diffBase !== 'string' || !c.diffBase || c.diffBase.length > 300)) throw new TypeError('checkout.diffBase must be 1 to 300 characters');
     if (c.maxFiles !== undefined && typeof c.maxFiles !== 'number') throw new TypeError('checkout.maxFiles must be a number');
     if (v.workingDirectory !== undefined) throw new TypeError('a request has a checkout or a workingDirectory, not both');
     checkout = {
       repositoryPath: c.repositoryPath,
       ref: c.ref,
+      ...(c.commit !== undefined ? { commit: c.commit as string } : {}),
       ...(c.diffBase !== undefined ? { diffBase: c.diffBase as string } : {}),
       ...(c.maxFiles !== undefined ? { maxFiles: c.maxFiles as number } : {}),
     };
@@ -1632,6 +1681,7 @@ export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
     const s = v[name];
     if (s !== undefined && (typeof s !== 'string' || !s || s.length > 200)) throw new TypeError(`${name} must be 1 to 200 characters`);
   }
+  if (v.thinking !== undefined && !(SPEC_AGENT_THINKING as readonly unknown[]).includes(v.thinking)) throw new TypeError(`thinking must be ${SPEC_AGENT_THINKING.join(' or ')}`);
   if (typeof v.maxCostUsd !== 'number' || !Number.isFinite(v.maxCostUsd) || v.maxCostUsd <= 0 || v.maxCostUsd > SPEC_AGENT_MAX_COST_USD_LIMIT) {
     throw new TypeError('maxCostUsd must be above 0 and at most 100');
   }
@@ -1648,6 +1698,7 @@ export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
     ...(checkout ? { checkout } : {}),
     ...(v.llmConnection !== undefined ? { llmConnection: v.llmConnection as string } : {}),
     ...(v.model !== undefined ? { model: v.model as string } : {}),
+    ...(v.thinking !== undefined ? { thinking: v.thinking as SpecAgentThinking } : {}),
     ...(mcp ? { mcp } : {}),
   };
 }

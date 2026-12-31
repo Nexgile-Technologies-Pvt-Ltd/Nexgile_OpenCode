@@ -49,6 +49,19 @@ function unsuffix(dir: string): void {
   }
 }
 
+/** Pushes over HTTP are allowed (http-backend also allows them when REMOTE_USER is set), and as on GitHub a clone may leave out the contents of files (`--filter=blob:none`) and ask for them later. */
+function serve(dest: string, env: Record<string, string>): void {
+  gitOk(['config', 'http.receivepack', 'true'], { cwd: dest, env })
+  gitOk(['config', 'uploadpack.allowFilter', 'true'], { cwd: dest, env })
+}
+
+/** A bare repository without a commit, as `POST /orgs/{org}/repos` makes one (BLD-8). */
+export function buildEmptyRepo(dest: string, defaultBranch: string): void {
+  mkdirSync(dirname(dest), { recursive: true })
+  gitOk(['init', '-q', '--bare', '-b', defaultBranch, dest])
+  serve(dest, gitEnv())
+}
+
 /** Builds one fixture repository at `dest` (a bare repository). */
 export function buildFixtureRepo(repo: FixtureRepository, dest: string, repoRoot: string): void {
   const work = mkdtempSync(join(tmpdir(), 'fake-github-fixture-'))
@@ -66,10 +79,7 @@ export function buildFixtureRepo(repo: FixtureRepository, dest: string, repoRoot
     gitOk(['-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', `Initial commit of ${repo.fullName.split('/')[1]}`], { cwd: work, env })
     mkdirSync(dirname(dest), { recursive: true })
     gitOk(['clone', '-q', '--bare', work, dest], { env })
-    // Pushes over HTTP are allowed (http-backend also allows them when REMOTE_USER is set).
-    gitOk(['config', 'http.receivepack', 'true'], { cwd: dest, env })
-    // As on GitHub: a clone may leave out the contents of files (`--filter=blob:none`) and ask for them later
-    gitOk(['config', 'uploadpack.allowFilter', 'true'], { cwd: dest, env })
+    serve(dest, env)
     gitOk(['remote', 'remove', 'origin'], { cwd: dest, env })
   } finally {
     rmSync(work, { recursive: true, force: true })
@@ -113,7 +123,7 @@ export function revParse(gitDir: string, ref: string): string | null {
   return r.code === 0 ? r.stdout.trim() : null
 }
 
-/** The commit a branch stands on. A branch's file says it without a git process; a packed branch needs one. */
+/** The commit a branch stands on. A branch's own file says it without a git process, and `packed-refs` does for a packed one. */
 export function branchSha(gitDir: string, branch: string): string | null {
   if (branch.split('/').includes('..')) return null
   try {
@@ -121,6 +131,12 @@ export function branchSha(gitDir: string, branch: string): string | null {
     if (/^[0-9a-f]{40}$/.test(sha)) return sha
   } catch {
     // no such file: the branch is packed, or there is none
+    try {
+      const packed = readFileSync(join(gitDir, 'packed-refs'), 'utf8').split('\n').find((line) => line.endsWith(` refs/heads/${branch}`))
+      if (packed && /^[0-9a-f]{40} /.test(packed)) return packed.slice(0, 40)
+    } catch {
+      // none are packed
+    }
   }
   return revParse(gitDir, `refs/heads/${branch}`)
 }

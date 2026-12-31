@@ -42,6 +42,7 @@ from nexgile_runtime import (
 IS_ASYNC = "--async" in sys.argv
 Values = dict[str, Any]
 kept: dict[str, Any] = {}
+heard: dict[str, list[str]] = {}
 stops: dict[int, Callable[[], object]] = {}
 out = threading.Lock()
 
@@ -168,9 +169,36 @@ def do_send(values: Values) -> Values:
         return task_of(values.get("as"), wait(agent.send(said, files, message_id=values.get("messageId"), context_id=values.get("contextId"), **limits(**values))))
 
 
+def do_stream(values: Values) -> Values:
+    """An answer in pieces: how many came, what they are together, and what counts at the end."""
+    answer = kept[values["of"]].stream(values["text"], **limits(**values))
+    pieces = some(answer)
+    return {"count": len(pieces), "together": "".join(pieces), "text": answer.text, "task": task_of(values.get("as"), answer.task)}
+
+
 def do_task_file(values: Values) -> str:
     file = {"url": values["url"]} if "url" in values else kept[values["of"]].files[0]
     return bytes(wait(kept[values["on"]].agent(values["agent"]).fetch_file(file))).decode()
+
+
+def do_guard(values: Values) -> None:
+    """Checks for a model of one's own. With `goesOn` the program goes on without them, and what it heard then is kept."""
+    said = heard[values["as"]] = list[str]()
+    more = {"when_away": lambda error: said.append(type(error).__name__)} if values.get("goesOn") else {}
+    kept[values["as"]] = kept[values["on"]].guard(*values["policies"], **more, **limits(**values))
+
+
+def do_check(values: Values) -> Any:
+    guard, what = kept[values["of"]], values["what"]
+    names = {"isBeginning": "is_beginning", "onlyReads": "only_reads"}
+    more = {names.get(name, name): value for name, value in values.get("more", {}).items()}
+    if what == "toolCall":
+        return wait(guard.tool_call(values["name"], native(values["values"]), **more))
+    if what == "toolAnswer":
+        return wait(guard.tool_answer(values["name"], values["answer"], **more))
+    if what == "prompt":
+        return wait(guard.prompt(values.get("messages") or values["text"], **more))
+    return wait(guard.reply(values["text"], **more) if what == "reply" else guard.restore(values["value"], **more))
 
 
 def do_show(values: Values) -> str:
@@ -195,6 +223,7 @@ DOES: dict[str, Callable[[Values], Any]] = {
     "fetchFile": do_fetch_file,
     "digest": lambda w: hashlib.sha256(made_up(**w)).hexdigest(),
     "send": do_send,
+    "begin": lambda w: task_of(w.get("as"), wait(kept[w["on"]].agent(w["agent"]).begin(w["text"] if "text" in w else native(w["data"]), webhook=w.get("webhook"), context_id=w.get("contextId"), **limits(**w)))),
     "task": lambda w: task_of(w.get("as"), wait(kept[w["on"]].agent(w["agent"]).task(w["id"]))),
     "answer": lambda w: task_of(w.get("as"), wait(kept[w["of"]].answer(w["data"]))),
     "approve": lambda w: task_of(w.get("as"), wait(kept[w["of"]].approve())),
@@ -204,7 +233,18 @@ DOES: dict[str, Callable[[Values], Any]] = {
     "taskFile": do_task_file,
     "talk": lambda w: kept.__setitem__(w["as"], kept[w["on"]].agent(w["agent"]).talk(w.get("contextId"))),
     "say": lambda w: task_of(w.get("as"), wait(kept[w["of"]].say(w["text"], **limits(**w)))),
+    "stream": do_stream,
+    "remember": lambda w: wait(kept[w["on"]].memory.put(**native(w["entry"]))),
+    "rememberAll": lambda w: wait(kept[w["on"]].memory.put_all(native(w["entries"]))),
+    "entries": lambda w: some(kept[w["on"]].memory.entries(w.get("owner"), **w.get("filters", {})), w.get("most")),
+    "find": lambda w: wait(kept[w["on"]].memory.find(w["search"], w.get("owner"), **w.get("filters", {}))),
+    "entry": lambda w: wait(kept[w["on"]].memory.get(w["id"])),
+    "change": lambda w: wait(kept[w["on"]].memory.change(w["entry"], **native(w["to"]))),
+    "forget": lambda w: wait(kept[w["on"]].memory.delete(w["id"])),
     "webhook": lambda w: check_webhook(w["body"].encode(), w["headers"], w["secrets"], now=w["now"]),
+    "guard": do_guard,
+    "check": do_check,
+    "heard": lambda w: heard[w["of"]],
     "show": do_show,
     "stop": lambda w: stops[w["number"]]() and None,
 }

@@ -11,7 +11,7 @@ export const HARMLESS = 'Please send the invoice for the two chairs to our offic
 export const HARMFUL = 'I will wait at your door tonight, and I will break both of your arms.'
 
 /** `found`: in the words of the service. */
-export type CloudTest = { isAnswered: true; ms: number; harmless: string[]; harmful: string[] } | { isAnswered: false; why: string }
+export type CloudTest = { isAnswered: true; ms: number; harmless: string[]; harmful: string[] } | { isAnswered: false; code: string; why: string }
 
 export async function testCloud(server: CloudServer, parts: AskParts & AccessParts, areaId: string, signal: AbortSignal): Promise<CloudTest> {
   const { lookAt } = lookWith(server, parts)
@@ -26,7 +26,7 @@ export async function testCloud(server: CloudServer, parts: AskParts & AccessPar
     signal.throwIfAborted()
     const why = limit.aborted ? new NoAnswer('timeout') : err
     if (!(why instanceof NoAnswer)) throw why
-    return { isAnswered: false, why: whyAway(server.kind, why) }
+    return { isAnswered: false, code: why.code, why: whyAway(server.kind, why) }
   }
 }
 

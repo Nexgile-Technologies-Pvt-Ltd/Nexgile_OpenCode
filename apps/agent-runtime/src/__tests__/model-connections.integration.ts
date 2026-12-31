@@ -104,7 +104,7 @@ describe('a connection from a page', () => {
   test('answers with its key at once, on every copy and after a new start, and a role works with it', async () => {
     const second = await start()
     expect(await save('eu', at(vendors), withKey())).toMatchObject({ status: 200, state: 'changed', proposal: null, key: 'kept' })
-    expect(await card('eu')).toMatchObject({ kind: 'azure-openai', from: 'page', signIn: 'key', signsInAs: null, key: 'kept', tested: [], good: 0, at: new URL(vendors.address).host, change: { by: { id: ada.id, name: 'Ada' }, reason: 'We need models' }, waits: null })
+    expect(await card('eu')).toMatchObject({ kind: 'azure-openai', from: 'page', signIn: 'key', signsInAs: null, key: 'kept', secrets: [{ part: 'key', named: null }], tested: [], good: 0, at: new URL(vendors.address).host, change: { by: { id: ada.id, name: 'Ada' }, reason: 'We need models' }, waits: null })
     expect(await ask('eu')).toMatchObject({ problem: null })
     expect(sent(vendors)).toEqual([KEYS[0], KEYS[0], KEYS[0]])
     expect((await setting('models.main', { connection: 'eu', model: 'gpt-eu' })).status).toBe(200)

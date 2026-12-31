@@ -10,11 +10,12 @@
  * | `servicenow` | table and columns, or the files of a record | record to make or change, or a file that is put beside one or taken away |
  * | `sharepoint` | search, or the files of a folder | a file that is put or taken away, or a folder that is made |
  * | `sftp` | the files of a folder | the same |
+ * | `git` | pull requests, a branch, comments, checks, an issue | a push of a branch, a pull request, an answer in one |
  * | `worker` | function | function |
  * | `documents` | search, or the facts about a thing | not possible |
  * | `tables` | the tables about which an agent may ask questions | not possible |
  * | `knowledge` | search | not possible |
- * | `web` | search, the address of one page, or an address with the steps of a browser | not possible |
+ * | `web` | search, a question that is answered with sources, the address of one page, or an address with the steps of a browser | not possible |
  * | `app` | an action of the ready connection that changes nothing | one that changes something |
  *
  * No address and no secret stands here: they are in the settings of the area.
@@ -26,8 +27,9 @@ import { PERSON_PARAMETER, readQuery } from './query.ts'
 import { FieldNameSchema, IdSchema, text } from './text.ts'
 import { DurationSchema, ExpressionSchema, JsonSchema, Sha256Schema, TemplateSchema } from './values.ts'
 import { ColumnNameSchema, FetchFileCallSchema, FilesReadCallSchema, MakeFolderCallSchema, PutFileCallSchema, RemoveFileCallSchema } from './file-calls.ts'
+import { GitActionCallSchema, GitReadCallSchema } from './git-calls.ts'
 import { checkSentFiles, SentAsSchema } from './sent-files.ts'
-import { BrowseReadCallSchema, PageReadCallSchema } from './web.ts'
+import { AskWebReadCallSchema, BrowseReadCallSchema, PageReadCallSchema, WEB_FINDS, WEB_SEARCH_FIELDS } from './web.ts'
 import { ActionAnswerSchema, checkForms, ReadAnswerSchema, SoapSchema, XmlSchema } from './xml.ts'
 
 const name = text({ max: PACKAGE_LIMITS.value, lines: 'one' })
@@ -246,7 +248,7 @@ export const QuestionReadCallSchema = z.strictObject({
     .describe('The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. [] only beside "given_tables".'),
   given_tables: z
     .literal(true)
-    .describe('The tables of the CSV and Excel files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables".')
+    .describe('The tables of the CSV, Excel and JSON files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables".')
     .optional(),
   person: row_rules.describe('The database has rules about rows of its own, and they hold beside those of the business map. Only for a connection with the rights of the person.').optional(),
   limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most lines of an answer.'),
@@ -295,6 +297,8 @@ export const SearchReadCallSchema = z.strictObject({
     .optional(),
   where: z.array(DocumentConditionSchema).min(1).max(PACKAGE_LIMITS.conditions).describe('Only for a connection of the kind "knowledge": only the documents for which all of these are true. The model hears that others are left out, and cannot ask for them.').optional(),
   limit: z.int().min(1).max(100).describe('The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it.').optional(),
+  finds: z.enum(WEB_FINDS).describe('Only for the web: what is looked for. "pages", when nothing is written. Not every search finds "news", "pictures" and "videos".').optional(),
+  ...WEB_SEARCH_FIELDS,
 })
 
 /** What the approved facts of the documents of this package say about a thing, or how two things belong together. */
@@ -342,15 +346,15 @@ export const AppReadCallSchema = z.strictObject({
 export const AppActionCallSchema = z.strictObject(appCall)
 
 export const ReadCallSchema = z
-  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, QuestionReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, AskFactsReadCallSchema, PageReadCallSchema, BrowseReadCallSchema, FunctionCallSchema, AppReadCallSchema, FilesReadCallSchema, FetchFileCallSchema], {
-    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "question", "search", "facts", "ask_facts", "page" or "browse" of the web, "function" and "version", "action" and "version" of a ready connection, or "files_in" or "fetch" for files.',
+  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, QuestionReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, AskFactsReadCallSchema, AskWebReadCallSchema, PageReadCallSchema, BrowseReadCallSchema, FunctionCallSchema, AppReadCallSchema, FilesReadCallSchema, FetchFileCallSchema, GitReadCallSchema], {
+    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "question", "search", "facts", "ask_facts", "ask_web", "page" or "browse" of the web, "function" and "version", "action" and "version" of a ready connection, "files_in" or "fetch" for files, or "git" for a repository.',
   })
   .meta({ id: 'ReadCall' })
 export type ReadCall = z.infer<typeof ReadCallSchema>
 
 export const ActionCallSchema = z
-  .union([HttpActionCallSchema, ToolCallSchema, SkillActionCallSchema, RecordActionCallSchema, FunctionCallSchema, AppActionCallSchema, PutFileCallSchema, MakeFolderCallSchema, RemoveFileCallSchema], {
-    error: 'Say how the system is called: "method" and "path", "tool" and "digest", "skill" and "digest" of another agent, "table" with "change" and "values", "function" and "version", "action" and "version" of a ready connection, or "put" and "into", "make_folder" or "remove_file" for files.',
+  .union([HttpActionCallSchema, ToolCallSchema, SkillActionCallSchema, RecordActionCallSchema, FunctionCallSchema, AppActionCallSchema, PutFileCallSchema, MakeFolderCallSchema, RemoveFileCallSchema, GitActionCallSchema], {
+    error: 'Say how the system is called: "method" and "path", "tool" and "digest", "skill" and "digest" of another agent, "table" with "change" and "values", "function" and "version", "action" and "version" of a ready connection, "put" and "into", "make_folder" or "remove_file" for files, or "git" for a repository.',
   })
   .meta({ id: 'ActionCall' })
 export type ActionCall = z.infer<typeof ActionCallSchema>

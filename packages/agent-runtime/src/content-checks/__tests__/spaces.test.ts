@@ -4,7 +4,7 @@
  */
 import { afterAll, expect, test } from 'bun:test'
 import { readingOf } from '@nexgile/agent-spec/orders'
-import { CONTENT_SHAPES } from '../../contracts/index.ts'
+import { USUAL_SHAPES } from '../../contracts/index.ts'
 import { findInReading } from '../find.ts'
 import { brokenAt } from '../harm/__tests__/ways-to-write.ts'
 import { createContentChecks, MemoryHiddenValues, parseContentPolicy, processMeaningFinder } from '../index.ts'
@@ -30,7 +30,7 @@ const apart = (gap: string) => ofLines((line) => line.trim().split(' ').map((wor
 
 const SIGN = /\[[a-z_]+ \d+(?:\.\d+)? [a-z]{5}\]/g
 const bare = (text: string) => text.replace(/[^\p{L}\p{N}§]/gu, '')
-const policy = parseContentPolicy({ places: { to_model: Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, 'hide'])) } })
+const policy = parseContentPolicy({ places: { to_model: Object.fromEntries(USUAL_SHAPES.map((kind) => [kind, 'hide'])) } })
 async function measure(way: (text: string) => string): Promise<{ left: number; hidden: number }> {
   const checks = createContentChecks({ values: new MemoryHiddenValues(), policyOf: () => policy, meanings })
   const each = await Promise.all(
@@ -66,7 +66,7 @@ for (const [name, more, way] of [
   }, 60_000)
 }
 
-const all = new Set(CONTENT_SHAPES)
+const all = new Set(USUAL_SHAPES)
 const found = (text: string) => findInReading(text, readingOf(text), all).map(({ kind, start, end }) => `${kind}: ${text.slice(start, end)}`)
 
 test('a table with spaces between its columns keeps its figures: one in ten rows of four has the check digit of a card by chance', () => {

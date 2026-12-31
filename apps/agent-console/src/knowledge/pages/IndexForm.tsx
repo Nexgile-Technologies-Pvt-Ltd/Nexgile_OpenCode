@@ -15,6 +15,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { Segments } from '../../ui/Segments.tsx'
+import { Tick } from '../../ui/Tick.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { type AboutIndex, aboutOf, beginning, type Found, formOfStore, type IndexTest, isOnlyProposed, missingIn, placeAsked, resultText, secondFor, testedAs, type There, toKeep, toTest, useText, waysOfStore, whyText, withAbout, withField, withFound, wordsOf } from '../index-form.ts'
@@ -101,9 +102,10 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
       kind: `index ${base} ${store.store} ${hasDocuments ? 'write' : ''}`,
       words,
       isTested: true,
+      hasOnlyOwn: true,
       create: 'bases.index.keep',
       asks: (draft) => ({ create: t(aboutOf(draft).use === 'write' ? 'bases.index.keep.own' : 'bases.index.keep.title', { store: visible(store.title) }), save: t('bases.index.keep.change') }),
-      save: (_, { settings: written, secret, replaces, secretEndsAt, reason }) => client('knowledge_bases.save_index', { params, body: { settings: toKeep(written), secret, replaces, reason, ...(secretEndsAt !== undefined && { secretEndsAt }) } }, TAKES),
+      save: (_, { settings: written, secret, replaces, secretEndsAt, test: isForTests, reason }) => client('knowledge_bases.save_index', { params, body: { settings: toKeep(written), secret, replaces, test: isForTests, reason, ...(secretEndsAt !== undefined && { secretEndsAt }) } }, TAKES),
       lacks: (draft) => said(missingIn(draft, 'keep', store)),
       looser: secondFor,
       heldBack: (now) => (needsTest(now) && !isRight(now) ? `${id}-test` : null),
@@ -241,6 +243,7 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
           </FormGrid>
         )}
         <Fields {...shared} place="" fields={form.fields.filter((field) => !isFirst(field))} more={t('connect.more.few')} />
+        <Tick field="test" label={t('bases.index.forTests')} hint={t('bases.index.forTests.hint')} error={wrong.get('test') ?? null} isOn={draft.test} set={(isOn) => (edit.heal('test'), edit.setDraft({ ...draft, test: isOn }))} />
         {there && <IndexesThere there={there} chosen={about.index.trim()} isBusy={found === 'asks'} choose={(index) => void choose(index)} />}
         {tested?.found && <SeenIndex index={about.index.trim()} found={tested.found} />}
         {store.asPerson && about.use === 'read' && (about.asPerson || tested?.code === 'personal' || tested?.found?.isPersonal) && <AskAsPerson about={about} title={store.title} wrong={wrong} set={set} />}

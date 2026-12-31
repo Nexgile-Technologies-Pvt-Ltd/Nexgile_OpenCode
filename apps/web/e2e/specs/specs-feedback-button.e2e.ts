@@ -837,7 +837,8 @@ test('BTN-2: the keyboard, axe in light and dark, six languages, own words and a
           const found = document.documentElement.scrollWidth > innerWidth ? ['the page'] : []
           if (panel.scrollWidth > panel.clientWidth) found.push('the window')
           const box = panel.getBoundingClientRect()
-          if (box.x < 0 || box.y < 0 || box.right > innerWidth || box.bottom > innerHeight) found.push(`stands out: ${JSON.stringify(box)}`)
+          // Firefox puts it a hundred-thousandth of a pixel below the edge
+          if (box.x < -.1 || box.y < -.1 || box.right > innerWidth + .1 || box.bottom > innerHeight + .1) found.push(`stands out: ${JSON.stringify(box)}`)
           for (const one of root.querySelectorAll('button, input, a')) if (one.getBoundingClientRect().height < (one.matches('.link') ? 24 : 44)) found.push(`${one.id || one.className} is ${one.getBoundingClientRect().height} high`)
           const pen = document.createElement('canvas').getContext('2d')!
           for (const one of root.querySelectorAll('input')) {

@@ -10,6 +10,7 @@ import type { Db } from '@nexgile/db'
 import { STUDIO_GROUPS } from '@nexgile/agent-spec/parts'
 import { STUDIO_GAPS_GROUPS, type StudioGapsGroup } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
+import { peopleWho } from '../../authz/own-roles.ts'
 import { FlagService, standingOf, type FlagEnvironment, type FlagRules } from '../../flags/flags.ts'
 import { flagDefinition } from '../../flags/registry.ts'
 import { changeFlag, dbFlagSource, FlagChangeError } from '../../flags/store.ts'
@@ -47,8 +48,8 @@ export function openedFor(part: StudioGapsGroup, before: FlagRules | null, to: P
   return tidy({ ...rules, denyOrgs: without(rules.denyOrgs, orgs), open: { ...open, orgs: also(open?.orgs, orgs.filter((id) => !rules.allowOrgs?.includes(id))) } })
 }
 
-/** The rules after it was closed again. An organisation that has it because everybody does is named as the one that does not. */
-export function closedFor(part: StudioGapsGroup, before: FlagRules | null, to: PartReach, env: FlagEnvironment): FlagRules {
+/** The rules after it was closed again. An organisation that has it because everybody does, or because it began with it (`fromStart`), is named as the one that does not. */
+export function closedFor(part: StudioGapsGroup, before: FlagRules | null, to: PartReach, env: FlagEnvironment, fromStart: ReadonlySet<string> = new Set()): FlagRules {
   const rules = before ?? { enabled: true }
   const { open } = rules
   if ('everybody' in to) return tidy({ ...rules, open: { ...open, everybody: undefined } })
@@ -56,7 +57,7 @@ export function closedFor(part: StudioGapsGroup, before: FlagRules | null, to: P
   const { orgs } = to
   const left = tidy({ ...rules, allowOrgs: without(rules.allowOrgs, orgs), open: { ...open, orgs: without(open?.orgs, orgs) } })
   const def = flagDefinition(keyOf(part))!
-  const still = orgs.filter((orgId) => standingOf(def, left, env, { orgId }) !== 'closed')
+  const still = orgs.filter((orgId) => standingOf(def, left, env, { orgId }, fromStart.has(orgId)) !== 'closed')
   return tidy({ ...left, denyOrgs: also(left.denyOrgs, still) })
 }
 
@@ -73,12 +74,15 @@ export interface OpenDeps {
 
 /** Opens or closes one part. True: the rules are other ones now. */
 export async function changeReach(d: OpenDeps, part: StudioGapsGroup, isOpen: boolean, to: PartReach): Promise<boolean> {
-  const { changed, changeId, before, after } = await changeFlag(d.db, keyOf(part), (rules) => (isOpen ? openedFor(part, rules, to) : closedFor(part, rules, to, d.env)), {
+  // what an organisation began with never changes, so it may be read before the lock of the flag
+  const fromStart = new Set([...((await dbFlagSource(d.db).choices!()).get(keyOf(part)) ?? [])].flatMap(([orgId, choice]) => (choice.fromStart ? [orgId] : [])))
+  const { changed, changeId, before, after } = await changeFlag(d.db, keyOf(part), (rules) => (isOpen ? openedFor(part, rules, to) : closedFor(part, rules, to, d.env, fromStart)), {
     audit: d.audit, operator: d.operator, reason: d.reason, ...(d.now && { now: d.now }),
     async also(tx, was, is) {
       const def = flagDefinition(keyOf(part))!
       for (const orgId of 'orgs' in to ? to.orgs : []) {
-        if ((standingOf(def, was ?? undefined, d.env, { orgId }) !== 'closed') === (standingOf(def, is, d.env, { orgId }) !== 'closed')) continue
+        const isOpenBy = (rules: FlagRules | undefined) => standingOf(def, rules, d.env, { orgId }, fromStart.has(orgId)) !== 'closed'
+        if (isOpenBy(was ?? undefined) === isOpenBy(is)) continue
         await d.audit.record({ action: 'studio.part.opened', orgId, actor: { type: 'operator', id: d.operator }, target: { type: 'organization', id: orgId }, outcome: 'success', details: { part, isOpen, reason: d.reason.slice(0, 200) } }, tx)
       }
     },
@@ -103,8 +107,8 @@ export async function tellThoseWhoAsked({ db, notifier, env }: Pick<OpenDeps, 'd
         with was as (select asked_by, asked_at from org_studio_parts where org_id = ${orgId} and part = ${part} and asked_at is not null for update)
         update org_studio_parts p set asked_at = null, asked_by = null, asked_for = null from was where p.org_id = ${orgId} and p.part = ${part} returning was.asked_by as by, was.asked_at as at`
       if (!ask) return 0
-      const people = await tx.named('studio.parts.who_decides')<{ id: string }>`select user_id::text as id from memberships where org_id = ${orgId} and role in ('owner', 'admin') and (ends_at is null or ends_at > now()) order by user_id`
-      const recipients = people.some(({ id }) => id === ask.by) ? [ask.by!] : people.map(({ id }) => id)
+      const people = await peopleWho(tx, 'org.update')
+      const recipients = ask.by !== null && people.includes(ask.by) ? [ask.by] : people
       if (recipients.length === 0) return 0
       await notifier.notify(tx, { type: 'studio.part.opened', orgId, recipients, actorId: null, payload: { part, name: STUDIO_GROUPS[part].title }, dedupeKey: `studio:part:opened:${orgId}:${part}:${ask.at.getTime()}` })
       return 1
@@ -119,6 +123,8 @@ export interface PartInOrg {
   part: StudioGapsGroup
   standing: 'closed' | 'open' | 'on'
   isOn: boolean
+  /** It began with the part when it was made. */
+  fromStart: boolean
   /** Studio itself is on for the organisation: without it a part does nothing. */
   hasStudio: boolean
   turned: { isOn: boolean; by: string | null; at: Date; reason: string } | null
@@ -140,7 +146,7 @@ export async function whoHasWhat(db: Db, env: FlagEnvironment, logger: Logger, o
   return (only.part ? [only.part] : STUDIO_GAPS_GROUPS).flatMap((part) => orgs.map(({ id: orgId, slug }): PartInOrg => {
     const row = by.get(`${orgId} ${part}`)
     return {
-      orgId, slug, part, standing: flags.standing(keyOf(part), orgId), isOn: flags.isEnabled(keyOf(part), { orgId }), hasStudio: flags.isEnabled('studio.enabled', { orgId }),
+      orgId, slug, part, standing: flags.standing(keyOf(part), orgId), isOn: flags.isEnabled(keyOf(part), { orgId }), fromStart: flags.isFromStart(keyOf(part), orgId), hasStudio: flags.isEnabled('studio.enabled', { orgId }),
       turned: row?.turnedAt ? { isOn: row.isOn!, by: row.turnedBy, at: row.turnedAt, reason: row.reason! } : null,
       asked: row?.askedAt ? { by: row.askedBy, at: row.askedAt, for: row.askedFor! } : null,
     }
@@ -165,11 +171,11 @@ export function describeParts(all: readonly PartInOrg[]): string[] {
 
 /** One line for each organisation that has a part, or could have it, or asks for it. */
 export function describeWho(all: readonly PartInOrg[], isAll = false): string[] {
-  return all.flatMap(({ slug, part, standing, isOn, hasStudio, turned, asked }) => {
+  return all.flatMap(({ slug, part, standing, isOn, fromStart, hasStudio, turned, asked }) => {
     if (!isAll && standing === 'closed' && !asked) return []
     const state = isOn ? 'on' : standing === 'closed' ? 'not open' : 'open, off'
     const who = turned && `turned ${turned.isOn ? 'on' : 'off'} ${turned.at.toISOString()} by ${turned.by ?? 'somebody who is gone'}: ${line(turned.reason)}`
     const wish = asked && standing === 'closed' ? `asked for ${asked.at.toISOString()} by ${asked.by ?? 'somebody who is gone'}: ${line(asked.for)}` : null
-    return [[slug, part, STUDIO_GROUPS[part].title, `${state}${hasStudio ? '' : ' (Studio is off)'}`, ...(who ? [who] : []), ...(wish ? [wish] : [])].join('\t')]
+    return [[slug, part, STUDIO_GROUPS[part].title, `${state}${hasStudio ? '' : ' (Studio is off)'}`, ...(fromStart ? ['began with it'] : []), ...(who ? [who] : []), ...(wish ? [wish] : [])].join('\t')]
   })
 }

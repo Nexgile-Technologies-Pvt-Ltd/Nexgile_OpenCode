@@ -48,3 +48,6 @@ Without such a tool, give the slides in this form and say that it is no file yet
 - Are all numbers from what you were given? A number that you need and do not have is a place in square brackets.
 
 Your answer beside the file: the list of the titles, what is missing, and how long the talk takes about.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

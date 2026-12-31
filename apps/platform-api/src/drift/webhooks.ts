@@ -40,6 +40,8 @@ const sha = (v: unknown): string | null => (typeof v === 'string' && SHA.test(v.
 export async function pullRequestHeadsOf(
   e: Pick<GitEvent, 'event' | 'action' | 'payload'>,
   rowOf: (driftCheckId: string) => Promise<{ prNumber: number; headSha: string } | null> = async () => null,
+  /** PRQ-1: another check of ours. */
+  checkName: string = CHECK_NAME,
 ): Promise<Array<{ prNumber: number; headSha: string; trigger: PullRequestJobPayload['trigger'] }>> {
   const p = (e.payload ?? {}) as Record<string, any>
   if (e.event === 'pull_request') {
@@ -49,7 +51,7 @@ export async function pullRequestHeadsOf(
     return number && head ? [{ prNumber: number, headSha: head, trigger: 'webhook' }] : []
   }
   if (e.event === 'check_run') {
-    if (e.action !== 'rerequested' || p.check_run?.name !== CHECK_NAME) return []
+    if (e.action !== 'rerequested' || p.check_run?.name !== checkName) return []
     const head = sha(p.check_run?.head_sha)
     if (!head) return []
     const repoId = p.repository?.id

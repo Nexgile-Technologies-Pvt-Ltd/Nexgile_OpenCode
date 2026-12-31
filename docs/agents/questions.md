@@ -224,7 +224,7 @@ What is refused, each time with a sentence that says what to write instead:
 2. **The query is held against the map** as it is on this day, with the roles that the person has now. What does not fit is refused with a sentence, and the
    model may put it right twice. A third time nothing is asked, and the agent says what it could not find out.
 3. **The database says what the question would read** before it runs, and one that would read more than the connection allows is not run (`too_expensive`).
-   PostgreSQL, MySQL, MariaDB, Snowflake and BigQuery say it: `most_megabytes` in the [settings of the connection](databases.md#what-a-question-may-read), 500
+   PostgreSQL, MySQL, MariaDB, Snowflake, BigQuery and MongoDB say it: `most_megabytes` in the [settings of the connection](databases.md#what-a-question-may-read), 500
    when nothing stands there. For SQL Server, Oracle, Redshift and Databricks the time is the limit.
 4. **The query runs with the login that can only read.** After five seconds, or after `most_seconds` in a warehouse, the database ends it, and the model hears
    what would make the question smaller: a shorter time, fewer tables, one group of rows.
@@ -263,6 +263,7 @@ In a [conversation](conversations.md) of the Console the answer stands there in 
   only a part of a table, and never when they see all of it. The agent is told the same with the rule, such as `region == "north"`, and says it beside the numbers, so that
   nobody takes the turnover of their own region for that of the company. A rule that names a column of which agents never hear is not told to it.
 - **How this was asked**: the query that ran, its values, the tables, the numbers with one meaning, how many lines came back, how much was read of how much, and which day was "today".
+  For [MongoDB](#documents-of-mongodb) it also says in words how the answer was found, and how many documents were looked at.
 
 When a word of the question can mean two things in the map, the agent asks the person back and names them. When the tables do not hold what somebody asks for, it says "I
 cannot answer this from these tables" and what is missing. Both are told to the model, and the 60 questions below measure how well it keeps to it.
@@ -340,7 +341,7 @@ A meaning is changed in Studio and comes with the next release, as every entry o
 
 `apps/agent-runtime/src/__tests__/sixty` has a made-up company with 1,200 orders, 60 questions of its people in five roles, in English and German, with the answer that is right, and ten
 questions that the tables cannot answer. Each change of the Runtime asks them all with a scripted model, which shows that every one of them can be asked, that the numbers come out and that nobody sees
-a row of another role. How well a real model does is measured with one command, on your own database for tests:
+a row of another role. On MongoDB they are asked by `mongodb.container.ts` beside it (`bun run test:databases`). How well a real model does is measured with one command, on your own database for tests:
 
 ```sh
 TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/sixty/real-models.ts models.yaml
@@ -364,9 +365,96 @@ In a [test of the package](tests.md) a question goes the same way: the map and t
 `person: { account: mia, roles: [role:sales-de] }`. A [try in Studio](try-a-draft.md#talk-with-an-agent) shows the same card below the answer. The person of a try is made up and has a role and no
 email address, so a role whose rows go by `${person.email}` sees none there. In a [test made from a real case](tests.md#from-a-real-case) the answer comes from the test, and the query is still held against the map.
 
+## Documents of MongoDB
+
+A collection of [MongoDB](databases.md#prepare-mongodb) is asked like a table. The map says what its documents mean, the model writes the same `SELECT`, and the same
+program holds it against the map. Only the end is another one: in place of SQL the program writes a pipeline.
+
+### A collection, and a list inside of it
+
+An order often holds its lines as a list. "Which products did we send most of?" goes over these lines and not over the orders, so each such list is a table of its own.
+Its name is the collection, a point, and the list with `[]` behind it:
+
+```yaml
+# ontology/objects/order.yaml
+title: Orders
+table: orders
+key: [order_no]
+fields:
+  order_no: { type: string, title: Order, column: _id, agents_may: [show, join] }
+  region: { type: string, title: Region, column: ship_to.region, agents_may: [show, group] }     # a field inside of another one
+  total: { type: string, format: decimal, currency: EUR, title: Total, column: total, agents_may: [show, add_up] }
+
+# ontology/objects/order-line.yaml
+title: Order lines
+table: orders.lines[]                  # one row for each item of the list "lines"
+key: []
+fields:
+  order_no: { type: string, title: Order, column: _id, agents_may: [show, join] }                # from the document around it
+  sku: { type: string, title: Article, column: "lines[].sku", agents_may: [show, group] }        # from the item
+  pieces: { type: integer, title: Pieces, column: "lines[].pieces", agents_may: [show, add_up] }
+```
+
+- A list inside of a list is one more table, `orders.lines[].serials[]`, up to three of them inside of each other. A list of plain values has its value under the name of
+  the list: `column: "tags[]"`.
+- **Rules about rows hold for each table.** The rule of the orders does not reach the lines by itself, so write one for them too. It can name a field of the document around
+  them, such as `region == "DE"` with `column: ship_to.region`.
+- **A field is read by what the map says it is.** One document has `total` as a number, the next one as the text `"1204.50"`: both count. A day can be a `Date`, or a text such as
+  `2027-03-04`. What cannot be read so, such as `03.04.2027` for a day or "n/a" for an amount, is an empty value, and never an error or a guess.
+- Text without a letter, `null` and a field that is not there are all the same: empty.
+- A list inside of documents is for questions. [A read with its own call](databases.md#databases-of-documents) takes the documents, and reads `lines.sku` as a list.
+
+**A draft** comes from the documents, because MongoDB has no list of its fields. The Runtime looks at up to 1,000 of them, the oldest and the newest ones, and at the rule for
+documents (`$jsonSchema`) when the collection has one. It offers each list as a table, and writes beside the entry what a person has to know: "1,000 documents were looked at: "total"
+is a text in 12, "shippedAt" is missing in 204." Without a model the names of the fields are the titles, and somebody puts them into words. An administrator can also make one [in the Console](#in-the-console).
+
+### From the question to the pipeline
+
+- **The program knows eight steps** and no other one: `$match`, `$project`, `$set`, `$unwind`, `$lookup`, `$group`, `$sort` and `$limit`. The operators inside of them stand in a list too. None
+  writes, runs a program, or reads a collection that the question does not name. Right before the pipeline leaves, a second program holds it against these lists once more.
+- **No text of the model is a field, a step or an operator.** A text of the question is a value: `"$gt"` and `"$name"` are looked for as these letters.
+- **A first step that an index can help** takes the documents that can matter, by the days, the values and the rows that the person may see. Then each value is read as the map says, and all
+  conditions are held against it exactly.
+- **Several tables of one document** are read together: orders with their lines cost one look at the orders. That needs a key that no two documents have alike, `_id` or a field with a
+  unique index.
+- **Another collection is found by an index.** When no index of it begins with the field that joins the two, and it has more than 1,000 documents, the question is refused with the field that needs
+  one, because the database would read all of that collection again for each row.
+
+| Limit | What holds |
+| --- | --- |
+| Time | five seconds, `maxTimeMS`. Then the database ends it |
+| What is read | `most_megabytes` of the connection, 500 without it. The database says before whether it has an index for the first step, and how many documents fit it. Without an index it is the whole collection. More than the limit is refused with both numbers |
+| Memory | what MongoDB gives to one step, 100 MB. It may not write to its disk for it (`allowDiskUse: false`), so a question that needs more is refused |
+| Lines | those of the read, at most 1,000 |
+
+### How it was found
+
+Under **How this was asked** the answer has the way in words, with the names of the map, then the steps in one line, how many documents were looked at, and the whole pipeline:
+
+> It goes through “Order lines”, each together with what belongs to it from “Orders”. Only rows with this count: Placed at is from Mar 1, 2027 to Mar 7, 2027. There is one line for each value of Article. The
+> largest Pieces comes first. Only the first 3 lines are taken.
+>
+> `$match  $unwind lines  $group sku  $sort  $limit 3`, 1,204 documents looked at
+
+A program writes this sentence from the question that ran, and not the model. Whoever knows no MongoDB can see from it that the wrong days or the wrong rows were counted, and say so under
+[**Was that right?**](#was-that-right). The [record](record.md) keeps the way too.
+
+### Why DynamoDB takes no questions
+
+DynamoDB finds documents by a key. It does not add them up or group them, and it joins nothing. "The three best sellers of March" would mean that the Runtime reads the whole table, page by page, pays for each of them,
+and adds up in its own memory. So DynamoDB stays with [reads that somebody has written](databases.md#prepare-dynamodb): they name the key, and each one costs what its author knows. The
+[checks of the map](map-checks.md) say so at a table of DynamoDB that has `questions`. When people need to ask such data, take it to a warehouse or to PostgreSQL first, as
+Amazon offers it (export to S3, zero-ETL to Redshift), and connect that.
+
+### How far this was tried
+
+On MongoDB 8.0 and 4.4, with the [60 questions](#how-well-it-answers): all have the same numbers as on PostgreSQL, once with a collection for each table, and once with documents as they grow over the years, with the lines
+inside of the orders and with numbers and days in several forms. Of a cluster that is spread over several machines (sharded): MongoDB looks from one collection into another one that is spread only since 5.1, and before that such a question is
+refused. Atlas speaks the same protocol, and was not tried.
+
 ## Tables from files
 
-Targets, a list of offices, prices of a supplier: many tables stand in no database. They come as a file of Excel or CSV, and are asked about in the same
+Targets, a list of offices, prices of a supplier: many tables stand in no database. They come as a file of Excel, CSV or JSON, and are asked about in the same
 way, with the same numbers with one meaning, links to other tables from files, rows for each role, and examples:
 
 ```yaml
@@ -391,6 +479,31 @@ questions:
 - **One question asks one place.** A table from a file and one of a database are two connections, and no question brings the two together.
 - **A new version of the table** is a new release. [The page with the changes](changes.md) shows how many rows it has now, and the rows that are different.
 
+### Lists in a file of JSON
+
+What another program hands out is often JSON: a list of objects, or one object on each line (`.json`, `.jsonl`, `.ndjson`). Each list in it is a table, and each of its
+items is a row:
+
+```json
+[ { "no": "R-1", "customer": { "name": "Muster GmbH" }, "total": 120.5, "lines": [ { "sku": "S-1", "pieces": 2 }, { "sku": "S-2", "pieces": 1 } ] } ]
+```
+
+| Table | Columns |
+|---|---|
+| `returns`, of the file `returns.json` | `no`, `customer.name`, `total` |
+| `returns, lines` | `no` (of the return), `sku`, `pieces` |
+
+- **A field inside of another one is a column** and is called by both, `customer.name`.
+- **A list inside of an item is a table of its own.** Its first column names the item to which each row belongs: by its number, such as `id`, `no` or `orderNo`, or by another
+  column whose values are short, hold a digit and stand only once. When there is none, both tables get the number of the row. The two belong together, so a question can go over both.
+- **Several lists beside each other** in one object, `{"exported": "2027-03-01", "orders": [...], "customers": [...]}`, are a table each. What stands beside them is one row, and Studio leaves it out until somebody ticks it.
+- **One value where others have a list** counts as a list with one item. An empty list has no rows. A list inside of a list has no name, so it stands in its cell as it is written.
+- **What each column holds** is found out as for every other file, and a day that is written as a text is a day. A number keeps its digits: one with more than 15 of them
+  is a text, so that nothing is rounded. What an export of MongoDB writes for a day, an exact number or an id (`{"$date": "…"}`) is read as that value.
+- **A file is there as a whole or not at all.** `Line 41,234 is no complete JSON: character 30 of it does not fit.` names the first place that is wrong.
+- **An object that is used as a list,** `{"R-1": {…}, "R-2": {…}}`, is one row with many columns, because nothing in the file says that its names are values. Write it as a list before you add it.
+- **Limits:** those of every other table, and 60 levels inside of each other. A field with a text of more than 4,000 characters is left out, and the page says so.
+
 ### Files that people add to a conversation
 
 With `given_tables: true` a read of the kind `question` takes in the files of the person too, beside the tables of the package:
@@ -401,15 +514,16 @@ connection: our-files
 call: { question: [target], given_tables: true, limit: 200 }   # question: [] asks nothing but the files of the person
 ```
 
-The area needs `features: [chat, questions, files]`. Then a CSV file or a workbook in a message is text for the agent, as before, and a table that it can ask:
+The area needs `features: [chat, questions, files]`. Then a CSV file, a workbook or a file of JSON in a message is text for the agent, as before, and a table that it can ask:
 
 - **Only the person who has added a file can ask it,** and only in that conversation, from that message on. What somebody else has added to a shared case,
   and what an agent or a workflow made, is never asked. An administrator sees in the record that a file was asked, and no row of it.
 - **Each sheet that is shown is a table.** It is called by its file, `umsaetze_maerz` for "Umsätze März.csv", and with several sheets by the sheet too,
-  `bestand_lager`. A name that the package has already gets a number. The names and columns reach the model as data from outside, never as instructions.
+  `bestand_lager`. So is each [list in a file of JSON](#lists-in-a-file-of-json), `returns` and `returns_lines`. A name that the package has already gets a number. The names and columns reach the model as data from outside, never as instructions.
 - **The Runtime finds out what each column holds:** whole numbers, amounts, days, moments, yes or no, or text. Decimal commas, signs for money, percentages and
   days as `14.03.2026` are read by one rule for the whole column. Where a rule was chosen, for example the day before the month, the agent hears it and can say it.
-- **Two of these tables can be joined** by columns with the same name, when no value stands twice in one of the two. Files of a person and tables of a
+- **Two of these tables can be joined** by columns with the same name, when no value stands twice in one of the two, and a list of JSON with the
+  items around it. Files of a person and tables of a
   database are two connections, and are never joined.
 - **A table is there as a whole or not at all.** A line with one value too many is named, `Line 88,021 has 4 values, and there are 3 columns.`, and nothing of the
   sheet can be asked. A formula without a result in the file, a password and a damaged file are said in the same way.
@@ -454,16 +568,16 @@ behind it may do too. The page then leads to a conversation with this agent in *
 
 ### Add a file with tables
 
-**Add CSV or Excel** stands beside a conversation in **Try it**, under **Tables from a file**, and above **Tables and numbers** on the business map. It takes a
-file of up to 20 MB (`.csv`, `.tsv`, `.txt`, `.xlsx`, `.xlsm`):
+**Add CSV, Excel or JSON** stands beside a conversation in **Try it**, under **Tables from a file**, and above **Tables and numbers** on the business map. It takes a
+file of up to 20 MB (`.csv`, `.tsv`, `.txt`, `.xlsx`, `.xlsm`, `.json`, `.jsonl`, `.ndjson`):
 
-1. **The file is read on the person's computer.** Each sheet that holds a table is shown with its columns, their kinds and their first values, and with
+1. **The file is read on the person's computer.** Each sheet that holds a table, and each [list in a file of JSON](#lists-in-a-file-of-json), is shown with its columns, their kinds and their first values, and with
    everything that is worth knowing: a sum that was left out, an amount or a day that can be read in two ways, a cell that holds an error of Excel. A sheet
    that cannot be taken in says why, with its line and column. Nothing is saved yet.
 2. **The person decides** which sheets become tables, what each column holds, whether agents may use it, which agents may be asked, and which roles see the
    rows. A column that looks as if it says something about a person is closed from the start.
 3. **Add** makes one version of the draft: the rows as `tables/<id>.csv`, a business object for each table, and, the first time, the connection `files`
-   and the read `ask-tables` of the agents that were chosen. Where no [policy](policies.md) allows this read yet, the agents and the roles that see the
+   and the read `ask-tables` of the agents that were chosen. A list of JSON gets a link to the table around it. Where no [policy](policies.md) allows this read yet, the agents and the roles that see the
    rows get one, because an agent does only what the person behind it may do too. The table can be asked in **Try it** at once, and waits for approval on
    the business map like every other entry.
 
@@ -498,6 +612,32 @@ which the page takes in.
 does the known answer still come out? A column that was renamed in the database shows there, with the numbers that use it. In an area for the real
 work, the [watch of the sources](map-watch.md) does this by itself.
 
+## In the Console
+
+The page of a database under **Connections** leads to **Questions in plain language** (`connections/all/<name>/questions`), when the area has the switch
+`questions`. Administrators, operators, builders and auditors see on it what the active packages say about this database, and ask an agent beside it:
+
+- **What each table means:** its fields in words, what agents may never ask, which rows each role sees, and the numbers with one meaning. A collection of
+  MongoDB and the lists in its documents stand together, because they are one thing for the people who work with it. All of it comes out of the signed packages. The Console
+  changes nothing of it: people write and approve it in Studio.
+- **Ask a question** is a conversation like every other one, with an agent that has a read of the kind `question` for this database. It needs the part `chat`, and a role that
+  may talk to the agent. The answer has its chart or its lines, **How this was asked**, and [Was that right?](#was-that-right) under it. **Whole conversation** opens it on its own page.
+- **A JSON file becomes tables** shows the [lists of a file](#lists-in-a-file-of-json) with their first rows, on the computer of the person and before anything
+  leaves it. A list that is not ticked is taken out of the file. **Ask about it** puts the rest into the next message, for an agent that [takes files of people](#files-that-people-add-to-a-conversation). It needs the
+  part `files`. The file may have 20 MB, and the area often allows less for a message.
+
+**Look what is there** is for administrators. **Look now** asks the database for its tables or collections, with the account of the connection and nothing else: names, how many rows, and which lists
+are in the documents. They choose up to 50 of them, and **Make a draft** gives a first description. Of a collection the program looks at up to 1,000 documents, and
+says at each field what a person should know: "text in 12" when it is an amount in the others, "missing in 204" when some documents do not have it. A field whose name holds a point or
+begins with `$` is named among the open points, because no question can ask for it. **Change the words** is for what the fields
+are called and what they mean, and **Save as a file** gives `map-<connection>.json`, which Studio takes in on the [business map](business-map.md) of a project, as it takes the file of
+[`nexgile-agents map draft`](command-line.md).
+
+- **Nothing of a draft is kept,** and nobody can ask about it. Whoever leaves the page without the file loses it, and the page says so before.
+- No model sees anything of it. Studio can [ask a model for the words](#draft-from-the-database).
+- Each look stands in the record of the area as `connection.tables_looked_at`, with who it was, before the database hears of it. One runs at a time for each database, and the page waits at most 90 seconds for it.
+- A database that [takes no questions](#why-dynamodb-takes-no-questions) has the page too. It says why.
+
 ## What the check says
 
 [The check of a package](checks.md#questions-about-tables) finds what does not fit together before anything is approved: a number over a table
@@ -512,7 +652,9 @@ name that the object gives for it, and a value is handed over beside the query.
 
 `packages/agent-spec/src/asked` reads a query of a model: `askableOf` collects what can be asked, `patterns.ts` finds the examples that fit a question and the one that a query follows, `checkQuestion` holds a query against it and gives a tree
 without a word of the model, and `periods.ts` works out days. `writeQuestion` in `packages/agent-ontology/src/questions` writes the query of each of the
-nine databases from this tree. `packages/agent-runtime/src/own-tables/answer.ts` works the same tree out row by row without SQL, for tables from files, and
-`packages/agent-runtime/src/ontology-checks/__tests__/asked-tests.ts` holds the two against each other on every database. `packages/agent-spec/src/own-tables` reads what
-people have written into the cells of a sheet, and holds the file of a package against its business object.
+nine databases from this tree. For MongoDB `writePipeline` beside it writes the steps, `guard.ts` has the lists of what may stand in them, and `way.ts` says in words how an answer was found.
+`packages/agent-runtime/src/own-tables/answer.ts` works the same tree out row by row without SQL, for tables from files, and `asked-tests.ts` and `asked-documents.ts` in
+`packages/agent-runtime/src/ontology-checks/__tests__` hold the others against it on every database. `packages/agent-spec/src/own-tables` reads what
+people have written into the cells of a sheet, finds the lists in a file of JSON (`json.ts`), and holds the file of a package against its business object.
+`apps/agent-runtime/src/table-desk` and `apps/agent-console/src/asking` are the page of the Console.
 `packages/agent-spec/src/testing/question-attacks.ts` has the attacks that must never come through. Whoever adds a word to the language adds it to all of them.

@@ -12,6 +12,7 @@
  * read-only), removed with the session after success, failure, cancel and timeout; no source when the server does not
  * answer, when the source cannot be made, or for a job canceled meanwhile; leftovers of a restarted runner removed.
  */
+import type { BudgetEndNotice } from '@nexgile/core/types'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
@@ -25,7 +26,7 @@ import { getCredentialManager } from '@nexgile/shared/credentials'
 import { saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
 import { SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_WRITE_TOOLS, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
-import { specAgentJobSourceSlug, type SpecAgentJobResult } from '@nexgile/shared/specs'
+import { SPEC_AGENT_LAST_WORDS_HEADING, specAgentJobSourceSlug, type SpecAgentJobResult } from '@nexgile/shared/specs'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { AGENT_JOB_REF_PREFIX, agentJobCheckoutPath, spawnCodeIndexGit, type CodeIndexGit } from '../../services/code-index'
@@ -46,7 +47,7 @@ let root: string
 let checkout: string
 let brokenRoot: string
 
-interface Completion { sessionId: string; workspaceId: string; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string }
+interface Completion { sessionId: string; workspaceId: string; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string; errorText?: string; refused?: true; mistakes?: number; budgetEnd?: BudgetEndNotice }
 
 /** A session manager double: each sendMessage runs `turn`, which decides when and how the turn ends. */
 function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
@@ -57,6 +58,7 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
   /** The sessions of the workspace when the runner starts */
   const leftBehind: Array<{ id: string; workspaceId: string; name: string; hidden?: boolean }> = []
   const listeners = new Set<(e: Completion) => void>()
+  const watchers = new Map<string, Set<(e: unknown) => void>>()
   const usage = new Map<string, { inputTokens: number; outputTokens: number; costUsd: number }>()
   let n = 0
   const complete = (e: Completion) => { for (const l of [...listeners]) l(e) }
@@ -74,6 +76,11 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
         setUsage: (u) => usage.set(id, { ...usage.get(id)!, ...u }),
         finish: (finalText) => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'complete', finalText }),
         fail: () => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'error' }),
+        /** The error limit stopped it (#2417). */
+        endAtMistakes: () => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'interrupted', mistakes: 20 }),
+        /** A budget in money is used up (CTL-1): before the turn, or in the middle of it. */
+        endAtBudget: (refused) => complete({ sessionId: id, workspaceId: WORKSPACE_ID, budgetEnd: { scope: 'person', work: 'all', period: 'day', amountUsd: 25, resetsAt: '2027-01-05T00:00:00.000Z', timeZone: 'UTC' }, ...(refused ? { reason: 'error', refused: true, finalText: 'A budget is used up.' } : { reason: 'interrupted', errorText: 'A budget is used up.' }) }),
+        activity: (event) => { for (const l of watchers.get(id) ?? []) l(event) },
       })
     },
     async cancelProcessing(id: string) {
@@ -87,9 +94,13 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
       return u ? { id, model: 'deepseek-chat', tokenUsage: { ...u, totalTokens: u.inputTokens + u.outputTokens, contextTokens: 0 } } : null
     },
     onSessionComplete(l: (e: Completion) => void) { listeners.add(l); return () => listeners.delete(l) },
-    onSessionActivity() { return () => {} },
+    onSessionActivity(id: string, l: (e: unknown) => void) {
+      const own = watchers.get(id) ?? watchers.set(id, new Set()).get(id)!
+      own.add(l)
+      return () => own.delete(l)
+    },
   }
-  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted, leftBehind }
+  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted, leftBehind, watching: () => [...watchers.values()].reduce((sum, own) => sum + own.size, 0) }
 }
 
 interface FakeTurn {
@@ -97,6 +108,10 @@ interface FakeTurn {
   setUsage(u: Partial<{ inputTokens: number; outputTokens: number; costUsd: number }>): void
   finish(finalText?: string): void
   fail(): void
+  endAtBudget(refused?: boolean): void
+  endAtMistakes(): void
+  /** An event of the session, as its agent sends it. */
+  activity(event: unknown): void
 }
 
 interface HarnessOptions {
@@ -207,7 +222,7 @@ describe('specs:runAgentJob', () => {
       t.setUsage({ inputTokens: 1200, outputTokens: 300, costUsd: 0.0123 })
       setTimeout(() => t.finish(REPLY), 10)
     })
-    const ack = await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ workingDirectory: checkout, llmConnection: 'deepseek', model: 'deepseek-chat' }))
+    const ack = await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ workingDirectory: checkout, llmConnection: 'deepseek', model: 'deepseek-chat', thinking: 'off' }))
     expect(ack).toEqual({ sessionId: 's1' })
     expect(h.created).toEqual([{
       workspaceId: WORKSPACE_ID,
@@ -221,6 +236,7 @@ describe('specs:runAgentJob', () => {
         workingDirectory: checkout,
         llmConnection: 'deepseek',
         model: 'deepseek-chat',
+        thinkingLevel: 'off',
       },
       internal: { emitCreatedEvent: false },
     }])
@@ -410,6 +426,35 @@ describe('specs:runAgentJob', () => {
     expect(thrown.logs.join('\n')).not.toContain(FAKE_KEY)
   })
 
+  it('TIM-3: says when the job ended because its model did not answer, and not when it answered after all or nobody paid the bill', async () => {
+    const endOf = async (...events: unknown[]) => {
+      const h = harness(t => { setTimeout(() => { for (const e of events) t.activity(e); t.fail() }, 5) })
+      await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
+      const { error, detail } = await h.finished() as { error?: string; detail?: string }
+      expect(h.watching()).toBe(0)
+      return `${error} ${detail}`
+    }
+    const said = (code: string) => ({ type: 'typed_error', error: { code } })
+    for (const code of ['rate_limited', 'service_error', 'service_unavailable', 'network_error', 'invalid_model']) expect(await endOf(said(code))).toBe('turn_failed model_away')
+    expect(await endOf(said('billing_error'))).toBe('turn_failed turn_error')
+    expect(await endOf(said('service_error'), { type: 'text_delta', text: 'Here' })).toBe('turn_failed turn_error')
+    expect(await endOf(said('service_error'), said('billing_error'))).toBe('turn_failed turn_error')
+  })
+
+  it('#2417: says when the agent was stopped because its calls failed again and again', async () => {
+    const h = harness(t => { setTimeout(() => t.endAtMistakes(), 5) })
+    await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
+    expect(await h.finished()).toMatchObject({ ok: false, error: 'turn_failed', detail: 'mistakes' })
+  })
+
+  it('CTL-1: says when a budget in money ended the job, before it began or in the middle', async () => {
+    for (const refused of [true, false]) {
+      const h = harness(t => { setTimeout(() => t.endAtBudget(refused), 5) })
+      await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
+      expect(await h.finished()).toMatchObject({ ok: false, error: 'turn_failed', detail: 'budget_ended' })
+    }
+  })
+
   it('refuses an answer over 1,000,000 characters', async () => {
     const h = harness(t => { t.finish('x'.repeat(1_000_001)) })
     await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
@@ -477,6 +522,145 @@ describe('specs:runAgentJob', () => {
       const dear = harness(saying('Nothing.', () => {}))
       await dear.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS, maxCostUsd: 0.15 }))
       expect(await dear.finished()).toMatchObject({ ok: false, error: 'cost_limit' })
+    })
+  })
+
+  describe('the last words of a job whose prompt says what to answer when the time is over (SCN-2)', () => {
+    const ANSWER = '```json\n{"suspicions": [], "notRead": [{"file": "a.ts"}]}\n```\n'
+    const ASKS = `${PROMPT}\n\n${SPEC_AGENT_LAST_WORDS_HEADING}\n\nName what you did not read.\n\n## Answer\n\nAnswer with one fenced code block tagged \`json\`, and nothing after it, in exactly this shape:\n`
+    /** Reads on and on, a file each 10 ms for so many dollars, until it is asked for its answer. */
+    const reading = (step: number, last: (t: FakeTurn) => void) => {
+      let n = 0
+      let cost = 0
+      return (t: FakeTurn) => {
+        if (++n > 1) return last(t)
+        const timer = setInterval(() => { t.setUsage({ costUsd: (cost += step) }); t.activity({ type: 'tool_start', toolName: 'Read' }) }, 10)
+        setTimeout(() => clearInterval(timer), 1500)
+      }
+    }
+    const answers = (t: FakeTurn) => t.finish(ANSWER)
+
+    it('are asked for at 70 % of the money, once, in the same session', async () => {
+      const h = harness(reading(0.05, answers), 5)
+      await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS, maxCostUsd: 1 }))
+      const result = await h.finished()
+      expect(result).toMatchObject({ ok: true, reply: ANSWER })
+      expect(result.usage.costUsd).toBeGreaterThanOrEqual(0.7)
+      expect(result.usage.costUsd).toBeLessThan(0.95)
+      expect([h.sent.length, h.canceled, h.created.length]).toEqual([2, ['s1'], 1])
+      expect(h.sent[1]!.message).toContain('Do not open, search or list anything any more')
+      expect(h.sent[1]!.message).toContain('`json`')
+    })
+
+    it('are asked for at 70 % of the time as well', async () => {
+      const h = harness(reading(0, answers), 5)
+      await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS, timeoutMs: 1000 }))
+      expect(await h.finished()).toMatchObject({ ok: true, reply: ANSWER })
+      expect(h.sent).toHaveLength(2)
+    })
+
+    it('leave an answer alone that is being written, and a job whose prompt does not say so', async () => {
+      const writes = harness(t => { t.setUsage({ costUsd: 0.9 }); t.activity({ type: 'text_delta', text: 'x' }); setTimeout(() => t.finish(ANSWER), 60) }, 5)
+      await writes.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS }))
+      expect(await writes.finished()).toMatchObject({ ok: true, reply: ANSWER })
+      expect(writes.sent).toHaveLength(1)
+      const other = harness(reading(0.05, answers), 5)
+      await other.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS.replace(SPEC_AGENT_LAST_WORDS_HEADING, '## Rules') }))
+      expect(await other.finished()).toMatchObject({ ok: false, error: 'cost_limit' })
+      expect(other.sent).toHaveLength(1)
+    })
+
+    it('do not lift the cap, and nobody is asked after a stop', async () => {
+      const dear = harness(reading(0.05, (t) => t.setUsage({ costUsd: 1.2 })), 5)
+      await dear.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS }))
+      expect(await dear.finished()).toMatchObject({ ok: false, error: 'cost_limit' })
+      const stopped = harness(reading(0.01, answers), 5)
+      await stopped.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS }))
+      await Bun.sleep(30)
+      await stopped.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)
+      expect(await stopped.finished()).toMatchObject({ ok: false, error: 'canceled' })
+      expect(stopped.sent).toHaveLength(1)
+    })
+  })
+
+  describe('an answer in parts (DPH-4)', () => {
+    const PARTS = `${PROMPT}\n\n## In parts\n\nA few at a time.\n\n## Answer\n\nAnswer with exactly one fenced code block tagged \`markdown\` that holds the whole of the requirements document, and nothing after it.\n`
+    const TITLES = ['Pay by card', 'Pay later', 'Give money back', 'Show the price', 'Send the bill', 'Remind of a bill']
+    const one = (n: number) => `### Requirement ${n}: ${TITLES[n - 1]}\n\n#### Acceptance Criteria\n\n1. WHEN case ${n} comes up THE SYSTEM SHALL do step ${n}.`
+    const HEAD = '# Requirements Document\n\n## Requirements'
+    const fence = (body: string) => `\`\`\`markdown\n${body}\n\`\`\`\n`
+    const PLAN = `\`\`\`plan\n${TITLES.join('\n')}\n\`\`\`\n`
+    const FIRST = PLAN + fence([HEAD, one(1), one(2), one(3), one(4)].join('\n\n'))
+    const SECOND = fence([one(5), one(6)].join('\n\n'))
+    const saying = (...replies: Array<string | ((t: FakeTurn) => void)>) => {
+      let n = 0
+      return (t: FakeTurn) => {
+        const reply = replies[n++]
+        t.setUsage({ inputTokens: 100 * n, outputTokens: 10 * n, costUsd: 0.1 * n })
+        if (typeof reply === 'string') t.finish(reply)
+        else if (reply) reply(t)
+        else t.fail()
+      }
+    }
+    const run = async (turn: (t: FakeTurn) => void, extra: Record<string, unknown> = {}) => {
+      const h = harness(turn)
+      await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: PARTS, ...extra }))
+      return h
+    }
+    const titlesIn = (reply: string | undefined) => [...(reply ?? '').matchAll(/^### Requirement \d+: (.+)$/gm)].map(m => m[1])
+
+    it('is asked for the next requirements of its plan in the same session, and is one document in the end', async () => {
+      const h = await run(saying(FIRST, SECOND))
+      const result = await h.finished()
+      expect(result).toMatchObject({ ok: true, usage: { inputTokens: 200, costUsd: 0.2 } })
+      expect(result.reply!.match(/```markdown/g)).toHaveLength(1)
+      expect(titlesIn(result.reply)).toEqual(TITLES)
+      expect(h.sent.map(x => x.id)).toEqual(['s1', 's1'])
+      expect(h.sent[1]!.message).toContain('- Send the bill\n- Remind of a bill')
+      expect(h.logs.join('\n')).not.toContain('Send the bill')
+    })
+
+    it('that was cut goes on from the heading where it was cut', async () => {
+      const whole = [HEAD, ...TITLES.map((_, i) => one(i + 1))].join('\n\n')
+      const cut = `\`\`\`markdown\n${whole.slice(0, whole.indexOf('case 4'))}`
+      const h = await run(saying(cut, fence([one(4), one(5), one(6)].join('\n\n'))))
+      expect(titlesIn((await h.finished()).reply)).toEqual(TITLES)
+      expect(h.sent[1]!.message).toContain('cut in the section "### Requirement 4: Show the price"')
+    })
+
+    it('keeps what is whole when the next part does not come, or the time or the money ends in it', async () => {
+      for (const [turn, extra] of [
+        [saying(FIRST), {}],
+        [saying(FIRST, 'I have nothing more to say.'), {}],
+        [saying(FIRST, () => {}), { maxCostUsd: 0.15 }],
+        [saying(FIRST, () => {}), { timeoutMs: 1_000 }],
+      ] as const) {
+        const h = await run(turn, extra)
+        const result = await h.finished()
+        expect(result).toMatchObject({ ok: true })
+        expect(titlesIn(result.reply)).toEqual(TITLES.slice(0, 4))
+        expect(h.sent).toHaveLength(2)
+      }
+    })
+
+    it('ends canceled when a person stops it in the second part, and at the cost cap when it is reached in the first', async () => {
+      const canceled = await run(saying(FIRST, () => {}))
+      while (canceled.sent.length < 2) await Bun.sleep(2)
+      await canceled.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)
+      expect(await canceled.finished()).toMatchObject({ ok: false, error: 'canceled' })
+      const dear = await run(saying(() => {}), { maxCostUsd: 0.05 })
+      expect(await dear.finished()).toMatchObject({ ok: false, error: 'cost_limit' })
+    })
+
+    it('is not gone on with for a prompt that does not say so, and an agent that never ends is asked at most 19 times', async () => {
+      const before = harness(saying(FIRST, 'never asked'))
+      await before.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: PARTS.replace('## In parts', '') }))
+      expect(await before.finished()).toMatchObject({ ok: true, reply: FIRST })
+      expect(before.sent).toHaveLength(1)
+      let n = 0
+      const endless = await run(t => t.finish(n++ === 0 ? `${HEAD}\n\`\`\`markdown\n${HEAD}\n\n### Part 0\n\nText.\n\n### Part 1\n\nTe` : `\`\`\`markdown\n### Part ${n - 1}\n\nText.\n\n### Part ${n}\n\nTe`))
+      expect(await endless.finished()).toMatchObject({ ok: true, reply: expect.stringContaining('### Part 19\n\nText.\n```') })
+      expect(endless.sent).toHaveLength(20)
     })
   })
 

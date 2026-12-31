@@ -97,7 +97,7 @@ export function RunBeside(props: RunBesideProps) {
     document.addEventListener('keydown', press)
     return () => document.removeEventListener('keydown', press)
   }, [isBeside])
-  const inside = (id: string, leave: () => void) => <Inside {...props} key={run} id={id} around={around} onGo={go} onClose={leave} />
+  const inside = (id: string, leave: () => void) => <Inside key={run} {...props} id={id} around={around} onGo={go} onClose={leave} />
   return isBeside ? <Aside inside={inside} onClose={close} /> : <Over inside={inside} onClose={close} />
 }
 

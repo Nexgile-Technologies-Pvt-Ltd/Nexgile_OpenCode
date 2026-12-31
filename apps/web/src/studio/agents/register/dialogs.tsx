@@ -2,7 +2,7 @@
  * What a person notes about agents, for one or for many at once (LIB-1): the folder, the tags and who answers. When somebody else noted
  * something meanwhile, nothing is written: the dialog says who it was, the list is read again, and a second press is about what is there now.
  */
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { registryKeyOf, STUDIO_REGISTRY_LIMITS as L, type Member, type StudioOwnerInput, type StudioRegistryItem, type StudioRegistryList, type StudioRegistryNote, type StudioRegistryRef } from '@nexgile/platform-client'
@@ -37,11 +37,11 @@ export interface NoteDialogProps {
 
 const refOf = (item: StudioRegistryItem): StudioRegistryRef => (item.kind === 'own' ? { projectId: item.agent.project.id, agent: item.agent.id, revision: item.revision } : { outsideId: item.outside.id, revision: item.revision })
 
-/** `items`: the agents that the request was about. */
-export function Refused({ error, items }: { error: unknown; items?: readonly StudioRegistryItem[] }) {
+/** `items` or `names`: the agents that the request was about, `names` by their file. */
+export function Refused({ error, items, names }: { error: unknown; items?: readonly StudioRegistryItem[]; names?: ReadonlyMap<string, string> }) {
   const { t } = useTranslation()
   if (error === null) return null
-  const problem = registryProblem(t, error, items)
+  const problem = registryProblem(t, error, items, names)
   if ('text' in problem) return <Notice><p data-registry-refused="">{problem.text}</p></Notice>
   return problem.silent ? null : <RequestError problem={problem} />
 }
@@ -185,8 +185,8 @@ export function TagDialog(props: NoteDialogProps) {
 }
 
 /** The people of the organisation, read once for each dialog. */
-export function useOrgPeople(client: StudioClient, orgId: string): PeopleLoad {
-  const { value, error } = useRead(useCallback(() => loadOrgPeople(client, orgId), [client, orgId]))
+export function useOrgPeople(client: StudioClient, orgId: string, isWanted = true): PeopleLoad {
+  const { value, error } = useRead(useMemo(() => (isWanted ? () => loadOrgPeople(client, orgId) : null), [client, orgId, isWanted]))
   return value ? { status: 'ready', value } : error !== null ? { status: 'error', error } : { status: 'loading' }
 }
 

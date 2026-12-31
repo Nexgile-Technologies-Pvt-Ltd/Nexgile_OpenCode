@@ -1,11 +1,11 @@
 /** The search by meaning as the one who says to which topics a message belongs (GRD-5). How right the real model is, is measured by hand: docs/agents/only-these-topics.md. */
 import { describe, expect, test } from 'bun:test'
-import { onlyTopicsOf } from '@nexgile/agent-spec/content-rules'
+import { NOT_HEARD, onlyTopicsOf } from '@nexgile/agent-spec/content-rules'
 import { QuestionVectors } from '../../../search/question.ts'
 import { VectorProblem } from '../../../search/vectors.ts'
 import { ManualClock } from '../../../testing/manual-clock.ts'
 import { madeUpVectorModel, type MadeUpVectorsOptions } from '../../../testing/made-up-vectors.ts'
-import { type SaidBefore, TopicsInSearch } from '../index.ts'
+import { type Judged, type SaidBefore, TopicsInSearch } from '../index.ts'
 
 const { topics } = onlyTopicsOf({ topics: [{ name: 'Money back', about: 'Refund and reimbursement', examples: ['refund please'] }, { name: 'Holidays', about: 'Vacation and leave' }] })
 const signal = new AbortController().signal
@@ -33,9 +33,25 @@ describe('to which topics a message belongs, by its meaning', () => {
     expect(await topicsIn(judge('the price for Austria then', [PERSON('What about my refund?')]))).toEqual([[]])
   })
 
+  test('a follow-up belongs to the last message that was about something: not to a yes, and never to one that was left out', async () => {
+    const { judge } = setUp()
+    const next = async (...before: SaidBefore[]) => (await topicsIn(judge('and for Austria?', before)))![0]
+    expect(await next(PERSON('refund refund refund'))).toEqual([0])
+    expect(await next(PERSON('refund refund refund'), PERSON('Yes, thanks!'), { by: 'agent', text: 'Anything else?' }, PERSON(NOT_HEARD.no_sense))).toEqual([0])
+    expect(await next(PERSON('refund refund refund'), PERSON(NOT_HEARD.off_topic))).toEqual([])
+    expect(await next()).toEqual([])
+  })
+
   test('two sentences, one of them about something else', async () => {
     const { judge } = setUp()
     expect((await topicsIn(judge('My refund, my reimbursement. The price, the cost.')))!.toSorted((a, b) => b.length - a.length)).toEqual([[0], []])
+  })
+
+  test('a part is called by its own sentence, and a message about one thing has no name', async () => {
+    const { judge } = setUp()
+    const { parts } = (await judge('My refund, my reimbursement. The price, the cost, as it stands since yesterday on the page of the shop that I like so much.')) as Judged
+    expect(parts.map(({ topics, called }) => [topics, called]).toSorted()).toEqual([[[], 'The price, the cost, as it stands since yesterday on the pa…'], [[0], '']])
+    expect((await judge('Kosten') as Judged).parts[0]!.called).toBe('')
   })
 
   test('the vectors of the subjects and of the topics are made once', async () => {

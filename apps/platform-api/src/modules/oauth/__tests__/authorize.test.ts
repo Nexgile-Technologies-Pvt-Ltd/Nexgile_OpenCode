@@ -28,7 +28,7 @@ const CLIENT = {
   disabled_at: null as Date | null,
 }
 
-function setup(client: typeof CLIENT | null = CLIENT) {
+function setup(client: typeof CLIENT | null = CLIENT, coworkOpen = false) {
   const stored: unknown[][] = []
   const tx = {
     named: (name: string) => async (_s: TemplateStringsArray, ...values: unknown[]) => {
@@ -40,7 +40,7 @@ function setup(client: typeof CLIENT | null = CLIENT) {
   const db = { system: async (_task: string, fn: (t: Tx) => Promise<unknown>) => fn(tx) } as unknown as Db
   const metrics = createOAuthMetrics(new MetricsRegistry())
   const run = (q: OAuthAuthorizeQuery) =>
-    authorizeRequest({ db, publicUrl: URL_, extraSchemes: [], registrationOpen: true, metrics, log: createLogger({ env: 'test', version: 't', format: 'json', level: 'error', write: () => {} }), now: new Date('2026-12-02T10:00:00Z') }, q)
+    authorizeRequest({ db, publicUrl: URL_, extraSchemes: [], registrationOpen: true, coworkOpen, metrics, log: createLogger({ env: 'test', version: 't', format: 'json', level: 'error', write: () => {} }), now: new Date('2026-12-02T10:00:00Z') }, q)
   return { run, stored, metrics }
 }
 
@@ -106,6 +106,22 @@ describe('authorize', () => {
       expect(stored).toEqual([])
     })
   }
+
+  test('the scopes of Cowork (DOR-3) are asked for while they are there for anybody, and left out otherwise', async () => {
+    const scopesFor = async (scope: string, coworkOpen: boolean) => {
+      const { run, stored } = setup(CLIENT, coworkOpen)
+      const { location } = await run({ ...ok, scope })
+      return (stored[0] as string[] | undefined)?.[3] ?? new URL(location).searchParams.get('error')
+    }
+    const all = 'specs:read specs:write cowork:read cowork:write'
+    expect(await scopesFor(all, true)).toBe('{"specs:read","specs:write","cowork:read","cowork:write"}')
+    // a client that read of them an hour ago signs in all the same, without them
+    expect(await scopesFor(all, false)).toBe('{"specs:read","specs:write"}')
+    expect(await scopesFor('cowork:read', true)).toBe('{"cowork:read"}')
+    expect(await scopesFor('cowork:read cowork:write', false)).toBe('invalid_scope')
+    // who asks for nothing gets what they always got
+    expect(await scopesFor('', true)).toBe('{"specs:read","specs:write"}')
+  })
 
   test('without resource the request gets /mcp and is counted; without scope it gets both', async () => {
     const { run, stored, metrics } = setup()

@@ -6,7 +6,8 @@
  *    ("Starting the workspace", with the time since the view opened and no promised duration, D2). `failed` shows the
  *    words for its `stateReason` with Try again (`workspaces.start`) and Delete; `stopped` offers Start; a 404 or a
  *    workspace being deleted is gone. Still not `running` after 5 minutes: one `workspace_startup_slow` breadcrumb
- *    with the workspace id and the last state (no names).
+ *    with the workspace id and the last state (no names). While all workspaces are busy it waits in line (`waits`,
+ *    TIM-4): read as often, with its place, and the time starts again when its turn has come.
  * 2. Runner, once `running` and WEB-05 has opened the runner connection: `cloud-workspace:get-status` and the push
  *    `cloud-workspace:status-changed` (RUN-03): each repository checking out, ready, failed (its words, RUN-03's
  *    message as text, and Try again: `cloud-workspace:sync-repositories`) or disconnected.
@@ -24,7 +25,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { CloudRepositoryStatus, CloudWorkspaceStatus, TrustSummary } from '@nexgile/shared/protocol'
 import type { Workspace, WorkspaceState } from '@nexgile/platform-client'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
-import { shownState } from './state-labels'
+import { isInLine, shownState } from './state-labels'
 import type { AgentsClient } from './workspaces-store'
 
 export const STARTUP_POLL_MS = 2_000
@@ -43,7 +44,7 @@ export interface StartupBreadcrumbs {
   addBreadcrumb(breadcrumb: { category: string; message: string; data?: Record<string, string | number> }): void
 }
 
-export type PlatformPhase = 'loading' | 'starting' | 'running' | 'stopped' | 'failed' | 'gone'
+export type PlatformPhase = 'loading' | 'waits' | 'starting' | 'running' | 'stopped' | 'failed' | 'gone'
 
 export interface TrustView {
   /** The summary shown, or null while it is read. */
@@ -99,8 +100,9 @@ const PLATFORM_OF: Record<WorkspaceState, PlatformPhase> = {
   deleted: 'gone',
 }
 
-export function platformPhaseOf(ws: Pick<Workspace, 'state' | 'desiredState'>): PlatformPhase {
+export function platformPhaseOf(ws: Pick<Workspace, 'state' | 'desiredState' | 'line'>): PlatformPhase {
   if (ws.desiredState === 'deleted') return 'gone'
+  if (isInLine(ws)) return 'waits'
   return PLATFORM_OF[shownState(ws)] ?? 'starting'
 }
 
@@ -275,6 +277,14 @@ export class WorkspaceStartup {
     }
   }
 
+  /** Takes it out of the line for a free workspace. Throws when the platform refused: it began meanwhile, or is not reached. */
+  async leaveLine(): Promise<void> {
+    const { workspace } = await this.deps.client.call('workspaces.stop', { params: { orgId: this.deps.orgId, workspaceId: this.deps.workspaceId } })
+    if (this.disposed) return
+    this.applyWorkspace(workspace)
+    this.plan()
+  }
+
   /** Try again on a failed checkout: RUN-03 fetches or clones every connected repository again. */
   async syncRepositories(): Promise<void> {
     const runner = this.runner
@@ -344,7 +354,9 @@ export class WorkspaceStartup {
     if (shown && Date.parse(workspace.stateChangedAt) < Date.parse(shown.stateChangedAt)) return
     this.deps.onWorkspace?.(workspace)
     const platform = platformPhaseOf(workspace)
-    this.set({ workspace, platform })
+    const hasBegun = this.snapshot.platform === 'waits' && platform !== 'waits'
+    if (hasBegun) this.slowReported = false
+    this.set({ workspace, platform, ...(hasBegun ? { openedAt: this.now() } : {}) })
     if (platform === 'starting' && !this.slowReported && this.now() - this.snapshot.openedAt >= STARTUP_SLOW_MS) {
       this.slowReported = true
       this.deps.crash?.addBreadcrumb({ category: 'agents', message: 'workspace_startup_slow', data: { workspaceId: workspace.id, state: workspace.state } })

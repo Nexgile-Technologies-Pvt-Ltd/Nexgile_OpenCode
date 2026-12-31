@@ -5,6 +5,8 @@
  * organisation does, so an answer never tells whether an object exists.
  *
  * POST /api/v1/orgs/:orgId/objects/:objectId/complete       60 a minute per person, Idempotency-Key supported
+ * GET  /api/v1/orgs/:orgId/objects/:objectId/parts          120 a minute per person
+ * PUT  /api/v1/orgs/:orgId/objects/:objectId/parts/:part    600 a minute per person: parts of 8 MiB, streamed into storage
  * GET  /api/v1/orgs/:orgId/objects/:objectId                120 a minute per person
  * GET  /api/v1/orgs/:orgId/objects/:objectId/download-url   60 a minute per person
  * GET  /api/v1/me/objects/:objectId/download-url            60 a minute per person (a personal export's owner)
@@ -17,13 +19,16 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { callerUserId, type ObjectRow } from './classes.ts'
+import { requireAll } from '../address-lists/pages.ts'
+import { callerUserId, type ObjectRow, type ObjectState } from './classes.ts'
 import { COUNTED_STATES, namesLiteral } from './quota.ts'
 
 type Routes = typeof ROUTES
 
 const COMPLETE_PER_PERSON: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const GET_PER_PERSON: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+/** Parts of 8 MiB each: a file of 500 MB has 63 of them. */
+const PARTS_PER_PERSON: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 const LINK_PER_PERSON: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const USAGE_PER_PERSON: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 
@@ -31,6 +36,9 @@ const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ?
 
 export function storageHandlers(deps: AppDeps): {
   'objects.complete': HandlerDef<Routes['objects.complete']>
+  'objects.completeMany': HandlerDef<Routes['objects.completeMany']>
+  'objects.parts': HandlerDef<Routes['objects.parts']>
+  'objects.part': HandlerDef<Routes['objects.part']>
   'objects.get': HandlerDef<Routes['objects.get']>
   'objects.downloadUrl': HandlerDef<Routes['objects.downloadUrl']>
   'me.objects.downloadUrl': HandlerDef<Routes['me.objects.downloadUrl']>
@@ -78,6 +86,51 @@ export function storageHandlers(deps: AppDeps): {
       },
     },
 
+    'objects.completeMany': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: COMPLETE_PER_PERSON,
+      audit: { none: 'as objects.complete: storage.verify audits each object when it decides' },
+      async handle(ctx, { body }) {
+        const userId = callerUserId(ctx)
+        if (!userId) throw new ApiError('not_found')
+        const states = new Map<string, { id: string; state: ObjectState }>()
+        // in one order, so that two requests with the same uploads never wait for each other
+        for (const id of [...new Set(body.objectIds)].sort()) {
+          const done = await objects().complete(orgScope(ctx).tx, id, userId).catch((err: unknown) => {
+            if (err instanceof ApiError && err.code === 'not_found') return null
+            // one of which a part is missing does not hold up the others
+            if (err instanceof ApiError && (err.details as { reason?: string } | undefined)?.reason === 'parts_missing') return { id, state: 'pending' as const }
+            throw err
+          })
+          if (done) states.set(id, { id, state: done.state })
+        }
+        if (states.size === 0) throw new ApiError('not_found')
+        return { objects: [...new Set(body.objectIds)].flatMap((id) => states.get(id) ?? []) }
+      },
+    },
+
+    'objects.parts': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: GET_PER_PERSON,
+      audit: null,
+      async handle(ctx, { params }) {
+        const userId = callerUserId(ctx)
+        if (!userId) throw new ApiError('not_found')
+        return objects().partsOf(orgScope(ctx).tx, params.objectId, userId)
+      },
+    },
+
+    'objects.part': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: PARTS_PER_PERSON,
+      audit: { none: 'a part of an upload: storage.verify audits the object when it decides' },
+      async handle(ctx, { params, query, bodyStream }) {
+        const userId = callerUserId(ctx)
+        if (!userId) throw new ApiError('not_found')
+        return objects().putPart(params.orgId, params.objectId, userId, { part: params.part, sha256: query.sha256, declaredLength: ctx.headers.get('content-length'), body: bodyStream })
+      },
+    },
+
     'objects.get': {
       authz: { action: 'org.read', orgFrom: 'params.orgId' },
       rateLimit: GET_PER_PERSON,
@@ -108,7 +161,10 @@ export function storageHandlers(deps: AppDeps): {
         const userId = callerUserId(ctx)
         if (!userId) throw new ApiError('not_found')
         const o = await readable(ctx, await objects().findPersonal(userId, input.params.objectId))
-        const link = await objects().signDownload(o)
+        // it holds something of every organisation of the person: each may have a list of its addresses (CTL-4)
+        const { principal } = ctx
+        const expiresInSeconds = principal.kind === 'user' ? await deps.db.withUser(userId, (tx) => requireAll(deps.addressLists, tx, principal), { name: 'storage.personal_link' }) : undefined
+        const link = await objects().signDownload(o, expiresInSeconds ? { expiresInSeconds } : {})
         await auditLink(ctx, o)
         return link
       },

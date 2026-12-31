@@ -64,6 +64,7 @@ export function wordsOfApp(app: AppDescription, language: 'en' | 'de'): FormWord
       return OF_APP.field(place)
     },
     part(part) {
+      if (part.name === 'signing_key' && typeof key?.as === 'object' && 'signs' in key.as && key.as.signs) return say(key.as.signs.title)
       // the key of a service account is a file of the system, and no private key that somebody has made
       if (part.name === 'key' && part.isLong) return service_account && !certificate ? say(service_account.title) : partWords(part)
       return part.isLong || part.name === 'secret' || part.name === 'key_password' || !key ? partWords(part) : say(key.title)

@@ -230,6 +230,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.input.SET_PROMPT_SUGGESTIONS,
   RPC_CHANNELS.input.GET_AGENT_REACTIONS,
   RPC_CHANNELS.input.SET_AGENT_REACTIONS,
+  RPC_CHANNELS.input.GET_PROMPT_HINTS,
+  RPC_CHANNELS.input.SET_PROMPT_HINTS,
   RPC_CHANNELS.input.GET_VOICE_ENGINES,
   RPC_CHANNELS.input.TRANSCRIBE_VOICE,
 
@@ -319,6 +321,28 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.browserPane.INPUT,
   RPC_CHANNELS.browserPane.SET_VIEW_SIZE,
   RPC_CHANNELS.browserPane.FRAME,
+
+  // The screen of a cloud workspace (MCH-7): served by the runner only; the desktop never sends them
+  RPC_CHANNELS.screen.STATE,
+  RPC_CHANNELS.screen.START,
+  RPC_CHANNELS.screen.STOP,
+  RPC_CHANNELS.screen.TAKEOVER,
+  RPC_CHANNELS.screen.SET_SIZE,
+  RPC_CHANNELS.screen.COPY,
+  RPC_CHANNELS.screen.WATCH,
+  RPC_CHANNELS.screen.UNWATCH,
+  RPC_CHANNELS.screen.FRAME_ACK,
+  RPC_CHANNELS.screen.INPUT,
+  RPC_CHANNELS.screen.STATE_CHANGED,
+  RPC_CHANNELS.screen.FRAME,
+  // Docker and the system packages of a cloud workspace (MCH-5): served by the runner only
+  RPC_CHANNELS.containers.STATE,
+  RPC_CHANNELS.containers.SET_ON,
+  RPC_CHANNELS.containers.RESET,
+  RPC_CHANNELS.containers.ADD_PACKAGES,
+  RPC_CHANNELS.containers.REMOVE_PACKAGES,
+  RPC_CHANNELS.containers.RESET_PACKAGES,
+  RPC_CHANNELS.containers.STATE_CHANGED,
 
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
@@ -462,6 +486,25 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.cloudAccount.SIGN_IN,
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
+
+  // chatToCloud — a chat of this computer, its folder and this computer's Nexgile Cloud account (CLI-5)
+  RPC_CHANNELS.chatToCloud.GET_OVERVIEW,
+  RPC_CHANNELS.chatToCloud.LOOK,
+  RPC_CHANNELS.chatToCloud.GET_TARGETS,
+  RPC_CHANNELS.chatToCloud.SEND,
+  RPC_CHANNELS.chatToCloud.GO_ON,
+  RPC_CHANNELS.chatToCloud.STOP,
+  RPC_CHANNELS.chatToCloud.CHANGED,
+
+  // chatToComputer — a chat of a cloud workspace comes into a folder of this computer, with this computer's Nexgile Cloud account (CLI-6)
+  RPC_CHANNELS.chatToComputer.GET_OVERVIEW,
+  RPC_CHANNELS.chatToComputer.LOOK,
+  RPC_CHANNELS.chatToComputer.FOLDER,
+  RPC_CHANNELS.chatToComputer.BRING,
+  RPC_CHANNELS.chatToComputer.GO_ON,
+  RPC_CHANNELS.chatToComputer.STOP_STEP,
+  RPC_CHANNELS.chatToComputer.STOP,
+  RPC_CHANNELS.chatToComputer.CHANGED,
 
   // workItems — Nexgile Cloud's work items on this computer, run in its local projects (HND-03)
   RPC_CHANNELS.workItems.LIST,
@@ -907,7 +950,12 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.automations.CREATE_SCHEDULE,
   RPC_CHANNELS.automations.UPDATE_SCHEDULE,
   RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
+  RPC_CHANNELS.automations.START_TASKS,
   RPC_CHANNELS.automations.CHANGED,
+  RPC_CHANNELS.automations.GET_LIMITS,
+  RPC_CHANNELS.automations.SET_LIMITS,
+  RPC_CHANNELS.automations.RAISE_LIMITS,
+  RPC_CHANNELS.automations.LIMITS_CHANGED,
 
   // memory — memory view and settings (runs where the workspace's agents run)
   RPC_CHANNELS.memory.GET_OVERVIEW,
@@ -998,11 +1046,15 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.GET_THREAD_STEP,
   RPC_CHANNELS.threads.SEND_TO_THREAD,
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
+  RPC_CHANNELS.threads.SET_THREAD_MACHINE,
+  RPC_CHANNELS.threads.ANSWER_MEMORY_NOTE,
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
   RPC_CHANNELS.threads.REMEMBER_INSIGHTS,
   RPC_CHANNELS.threads.PR_ACTION,
   RPC_CHANNELS.threads.SET_PR_SWITCH,
+  RPC_CHANNELS.threads.GET_PR_JOB_LOG,
+  RPC_CHANNELS.threads.GET_PR_TEXT,
   RPC_CHANNELS.threads.GET_WAKE_LINK,
   RPC_CHANNELS.threads.ANSWER_BUDGET,
   RPC_CHANNELS.threads.ANSWER_ASK,
@@ -1027,6 +1079,12 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.COMPARE_THREADS,
   RPC_CHANNELS.threads.KEEP_ATTEMPT,
   RPC_CHANNELS.threads.START_WORK_ITEM_THREAD,
+  RPC_CHANNELS.threads.GET_WAIT,
+  RPC_CHANNELS.threads.ANSWER_WAIT,
+  RPC_CHANNELS.threads.START_OUTSIDE_THREAD,
+  RPC_CHANNELS.threads.SEND_TO_OUTSIDE_THREAD,
+  RPC_CHANNELS.threads.READ_OUTSIDE_THREAD,
+  RPC_CHANNELS.threads.ANSWER_OUTSIDE_ASK,
 
   // pages — workspace pages (mini dashboards)
   RPC_CHANNELS.pages.GET,
@@ -1110,6 +1168,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatContext.STATUS,
   RPC_CHANNELS.chatContext.SUGGEST,
   RPC_CHANNELS.chatContext.CHECK_FILES,
+  RPC_CHANNELS.chatContext.NAMES,
 
   // coworkSpecs — the specs of the repositories that the workspace's chats work in (CWK-1): the workspace's server has the access
   RPC_CHANNELS.coworkSpecs.GET_STATUS,
@@ -1129,11 +1188,19 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codeGraph.FLAG_READS,
   RPC_CHANNELS.codeGraph.UNUSED,
   RPC_CHANNELS.codeGraph.JOBS,
+  // security — SCN-2: what a repository holds, on the cloud runner, for platform-api's specs-agent service
+  RPC_CHANNELS.security.SURVEY_REPOSITORY,
+  RPC_CHANNELS.security.READ_CODE,
   // codeReading — RPO-5.1: the repositories the Specs agent opens on demand, on the cloud runner, for platform-api's specs-agent service
   RPC_CHANNELS.codeReading.OPEN,
   RPC_CHANNELS.codeReading.STATUS,
   RPC_CHANNELS.codeReading.SEARCH,
   RPC_CHANNELS.codeReading.AGAIN,
+
+  // environmentBuild — MCH-3: the build of an environment, on the cloud runner that was started for it, for platform-api's environments service
+  RPC_CHANNELS.environmentBuild.START,
+  RPC_CHANNELS.environmentBuild.STATUS,
+  RPC_CHANNELS.environmentBuild.STOP,
   // codeRelease — RPO-10: the code of a project's releases, on the cloud runner, for the same service
   RPC_CHANNELS.codeRelease.OPEN,
   RPC_CHANNELS.codeRelease.STATUS,
@@ -1142,6 +1209,31 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // codeHistory — DBR-3.2: which commits changed some lines; PAS-1: what was merged; on the cloud runner, for the same service
   RPC_CHANNELS.codeHistory.LINES,
   RPC_CHANNELS.codeHistory.MERGED,
+  // machine — MCH-1: the workspace stands still while its volume is copied, and what of its machine is in use; MCH-2: what a workspace and the
+  // machines of its threads say to each other; on the cloud runner, for platform-api
+  RPC_CHANNELS.machine.HOLD,
+  RPC_CHANNELS.machine.RELEASE,
+  RPC_CHANNELS.machine.LOAD,
+  RPC_CHANNELS.machine.THREAD,
+  RPC_CHANNELS.machine.HOME,
+  // previews — SHW-1 and SHW-2: the apps behind preview addresses, on the cloud runner, for platform-api's previews service
+  RPC_CHANNELS.previews.DESCRIBE,
+  RPC_CHANNELS.previews.APPS,
+  RPC_CHANNELS.previews.START,
+  RPC_CHANNELS.previews.COMMENT,
+  RPC_CHANNELS.previews.LINK,
+  // webEditor — SHW-6: a person's editor in the browser, on the cloud runner, for platform-api's web-editor service
+  RPC_CHANNELS.webEditor.OPEN,
+  RPC_CHANNELS.webEditor.STATE,
+  RPC_CHANNELS.webEditor.CLOSE,
+
+  // chatMoves — CLI-5: a chat that comes from a person's computer, on the cloud runner, for platform-api's chat-moves service
+  RPC_CHANNELS.chatMoves.PREPARE,
+  RPC_CHANNELS.chatMoves.TAKE,
+  RPC_CHANNELS.chatMoves.DROP,
+  RPC_CHANNELS.chatMoves.LOOK,
+  RPC_CHANNELS.chatMoves.GIVE,
+  RPC_CHANNELS.chatMoves.GONE,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live

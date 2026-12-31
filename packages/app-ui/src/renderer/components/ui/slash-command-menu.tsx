@@ -4,10 +4,12 @@ import { Command as CommandPrimitive } from 'cmdk'
 import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Download, FilePlus2, FileSearch, FileText, Gauge, Layers, MessageCircleQuestion, Minimize2, MousePointerClick, Puzzle, Shapes, ShieldCheck, Sparkles, SquareSlash, Target, WandSparkles, Workflow } from 'lucide-react'
 import { matchModesForSlash } from '@nexgile/shared/modes'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
-import { useHostCapabilities, useRoleAllows } from '@/host'
+import { useRoleAllows } from '@/host'
+import { useComputerUse } from '@/hooks/useComputerUse'
 import { cn } from '@/lib/utils'
 import { fuzzyMatch } from '@/lib/fuzzy-match'
 import {
+  INLINE_MENU_FITTED,
   INLINE_MENU_FOOTER,
   INLINE_MENU_ITEM,
   INLINE_MENU_LIST,
@@ -24,7 +26,7 @@ import { EDITOR_SLASH_COMMANDS, PROMPT_SLASH_COMMANDS, isCommandNameSteeringCann
 import type { SlashInvocation } from '@nexgile/shared/plugins/types'
 import { mcpPromptArgumentHint, mcpPromptCommandName } from '@nexgile/shared/slash-commands/mcp-prompts'
 import type { McpPromptGroup } from '@nexgile/shared/protocol'
-import { inlineMenuBox, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
+import { inlineMenuBox, inlineMenuMaxHeight, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 
 // ============================================================================
 // Types
@@ -647,11 +649,11 @@ export function InlineSlashCommand({
     <div
       ref={menuRef}
       data-inline-menu
-      className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, INLINE_MENU_ORIGIN, className)}
-      style={{ ...inlineMenuBox(position, SLASH_MENU_WIDTH), bottom: bottomPosition }}
+      className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, INLINE_MENU_ORIGIN, INLINE_MENU_FITTED, className)}
+      style={{ ...inlineMenuBox(position, SLASH_MENU_WIDTH), bottom: bottomPosition, maxHeight: inlineMenuMaxHeight(position) }}
     >
       {/* Keep the keyboard in the composer when an entry is clicked: what the user types right after picking one follows the command */}
-      <div ref={listRef} className={SLASH_LIST_STYLE} role="listbox" aria-label={t('slash.menuLabel')} onMouseDown={(e) => e.preventDefault()}>
+      <div ref={listRef} data-menu-list className={SLASH_LIST_STYLE} role="listbox" aria-label={t('slash.menuLabel')} onMouseDown={(e) => e.preventDefault()}>
         {filteredSections.map((section) => (
           <React.Fragment key={section.id}>
             {/* Section header */}
@@ -1076,7 +1078,7 @@ export function useInlineSlashCommand({
   // A `/name` is being typed that nothing matched yet (skills and steering load asynchronously)
   const unmatchedSlashRef = React.useRef(false)
 
-  const computerUse = useHostCapabilities().isMethodAvailable('getComputerUseSettings')
+  const computerUse = useComputerUse() !== null
   const maySchedule = useRoleAllows('automations:createSchedule')
 
   // Build sections from commands and modes

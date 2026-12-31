@@ -287,6 +287,23 @@ describe('the test report', () => {
     expect(shown.match(/<details open=""><summary[^>]*>What came out/g)).toHaveLength(1)
     expect(show()).not.toContain('data-report-groups')
   })
+  test('a test over the variants of a table (STP-2): one table with those in which it went wrong, and why', () => {
+    const wrong = [{ id: 'austria', title: 'Austria <b>', passed: 1, runs: 3, why: 'The amount is <i>wrong</i>.' }, { id: 'basis', title: null, passed: 0, runs: 3, why: null }, { id: 'gone', title: null, passed: 0, runs: 3, why: 'There is no such variant.' }]
+    const one = { id: 'everywhere', title: 'In every country', must: true, locked: false, passed: 1, runs: 3, why: 'In the variant "Austria": The amount is wrong.' }
+    const shown = show(report({ notPassed: [{ ...one, variants: { all: 42, wrong } }] }))
+    contains(shown, ['Went wrong in 3 of 42 variants', 'Austria <b>', '1 of 3 runs', 'The amount is <i>wrong</i>.', 'Basis', 'gone', 'There is no such variant.'])
+    // the reason stands in the table, and not once more above it
+    expect(shown).not.toContain('In the variant &quot;Austria&quot;')
+    expect(show(report({ notPassed: [one] }))).toContain('In the variant &quot;Austria&quot;')
+    expect(shown).toContain('aria-label="The variants in which “In every country” went wrong"')
+  })
+  test('real runs of a test set (EVA-6): how many, and the way to one that did not pass', () => {
+    const row = { setId: IDS.beta, caseId: 'c000000000000005' }
+    const shown = show(report({ counts: { cases: 5, must: 0, locked: 1, runs: 5, rows: 3 }, notPassed: [{ id: '4', title: 'A refund of 105 euros', must: false, locked: false, passed: 0, runs: 1, why: 'It ended with another result.', row }] }))
+    contains(shown, ['One of the cases is locked.', '3 of the cases are real runs of test sets.', 'A refund of 105 euros (passed 0 of 1 runs)', 'Open the run', 'It ended with another result.'])
+    expect(shown).toMatch(new RegExp(`href="[^"]*/tests\\?set=${row.setId}&amp;cases=ready&amp;search=${row.caseId}"`))
+    expect(show()).not.toContain('data-report-rows')
+  })
   test('that failed: which cases, a locked one only by its number, and an exception only where one can be given', () => {
     const shown = show(BROKEN)
     contains(shown, ['All cases that have to pass passed: no', 'Nothing got worse since the last release: not checked', '2 cases that didn’t pass every time', 'A refund <script>after</script> a year (passed 2 of 5 runs) It has to pass.', 'It said yes.', 'Locked case 3 (passed 0 of 5 runs)', 'Allow an exception from a rule'])

@@ -195,6 +195,8 @@ const Part = z.discriminatedUnion('kind', [
     amount: z.object({ value: z.string(), currency: z.string() }).nullable(),
     /** `used`: it was approved, and the action has begun. */
     state: z.enum(['open', 'given', 'refused', 'over', 'withdrawn', 'used']),
+    /** Enough people have said yes for this time. It is `open` until then, and waits for nobody. */
+    goesAt: Time.nullable(),
     peopleNeeded: z.int(),
     decisions: z.array(z.object({ person: z.string(), isMine: z.boolean(), answer: z.enum(['yes', 'no']), at: Time })),
     you: z.object({ may: z.boolean(), why: z.enum([...WHY_NOT, 'own', 'wanted', 'said_yes']).nullable(), sees: Sees.nullable() }).nullable(),

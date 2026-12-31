@@ -2,7 +2,9 @@
 import { Agent } from './agents.ts'
 import { type FileInfo, ROUTES, type RunFile, type RunInfo, type RunPage, type RunRow, type Started, type StartRequest, type Starts, type Told } from './api.ts'
 import { FileRefused, NexgileError, NotReached, Refused, RunFailed } from './errors.ts'
+import { Guard, type GuardOptions } from './guard.ts'
 import { type Answer, type Asked, Line, type LineEvent, type LineOptions, Time, type Values, type Waiting } from './line.ts'
+import { Memory } from './memory.ts'
 
 /** So many bytes of a file go in one request. */
 const PIECE = 1024 * 1024
@@ -149,6 +151,9 @@ export class Runtime {
 
 /** One area of a Runtime, for whoever holds a key of it. */
 export class Area {
+  /** What agents remember about a customer, a person, a case or the area. */
+  readonly memory = new Memory(this)
+
   constructor(/** @internal */ readonly line: Line, readonly name: string) {}
 
   /** The method and the address of a route, and what of the values stands in its query. */
@@ -288,6 +293,9 @@ export class Area {
 
   /** A workflow or an agent that an administrator has opened for other platforms (docs/agents/asked-by-others.md): for questions, approvals and conversations. */
   agent = (name: string): Agent => new Agent(this, name)
+
+  /** Checks for a program with a model of its own (docs/agents/checks-for-programs.md), by one or several policies of the area: `finance.guard(['shop']).prompt(text)`. */
+  guard = (policies: string[], options: GuardOptions = {}): Guard => new Guard(this, policies, options)
 }
 
 const hexDigest = async (bytes: ArrayBuffer): Promise<string> => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((byte) => byte.toString(16).padStart(2, '0')).join('')

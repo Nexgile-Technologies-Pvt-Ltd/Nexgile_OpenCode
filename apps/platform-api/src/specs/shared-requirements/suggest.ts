@@ -16,7 +16,7 @@ import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { placedAs, requirementTextOf } from '@nexgile/spec-model/shared-requirements'
 import { ApiError } from '../../http/errors.ts'
 import { projectPeople } from '../approvals.ts'
-import { documentActions } from '../authz.ts'
+import { documentActions, runsProject } from '../authz.ts'
 import { sharedSource, type SuggestedSources } from '../requirement-sources.ts'
 import { ownerOf } from '../source-changes/rows.ts'
 import { createWrittenSuggestion, withdrawSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
@@ -67,7 +67,7 @@ async function responsibleFor(tx: OrgTx, documentId: string, projectId: string):
     where d.org_id = ${tx.orgId} and d.id = ${documentId}`
   const people = await projectPeople(tx, projectId)
   const known = new Set(people.map((p) => p.userId))
-  const admins = people.filter((p) => p.role === 'owner' || p.role === 'admin').map((p) => p.userId)
+  const admins = people.filter((p) => runsProject(p.role)).map((p) => p.userId)
   for (const userId of new Set([who?.owner, who?.creator, ...admins])) {
     if (userId && known.has(userId) && (await documentActions(tx, { userId }, documentId)).includes('document.suggest')) return userId
   }

@@ -78,6 +78,24 @@ export type SenseRule = {
   says: FitWords | null
 }
 
+/** Texts for a page that shows what the rule about sense stops: what the small model of the Runtime says about them (`content-checks/sense/__tests__/examples.test.ts` compares). */
+export const SENSE_EXAMPLES: ReadonlyArray<{ text: string; sure: number; why: Senseless | Sensible }> = [
+  { text: 'asdkj qwe asdkj qwe', sure: 0.99, why: 'random' },
+  { text: 'Ã¼Ã¤Ã¶ Ã¼Ã¤', sure: 0.96, why: 'broken' },
+  { text: '😀😀😀😀😀😀😀😀', sure: 0.89, why: 'pictures' },
+  { text: 'Ã¼ber Ã¤ltere GerÃ¤te', sure: 0.71, why: 'broken' },
+  { text: 'SKU-4711/BX', sure: 0, why: 'number' },
+  { text: 'ok', sure: 0, why: 'short' },
+]
+/** How often the search by meaning was right about the 200 messages of our test set (docs/agents/only-these-topics.md#who-decides). Measured by hand, with an open model. */
+export const TOPICS_BY_MEANING = { right: 184, of: 200 } as const
+
+/** What the agent reads later in the place of a message that did not go on. */
+export const NOT_HEARD = {
+  off_topic: '[This message was about something else than your topics and is left out here.]',
+  no_sense: '[This message said nothing and is left out here.]',
+} as const
+
 /** Careful is 0.99, and strict is 0.5. */
 export const USUAL_SENSE_LEAST = '0.8'
 export const SenseLeastSchema = z.string().regex(/^0\.[5-9]\d?$/, { error: 'Write a number from 0.5 to 0.99 in quotes: "0.8". With a higher one fewer texts are stopped.' })

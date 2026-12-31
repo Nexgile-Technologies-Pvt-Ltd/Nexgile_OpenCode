@@ -12,8 +12,13 @@ import type { ProgramBench } from '../bench.ts'
 import { type BenchWorld, startBenchWorld } from './bench-world.ts'
 import { dataIn, type Script, type ScriptAnswer } from './scripted-model.ts'
 
-const FIXTURE = join(import.meta.dir, '../../../../../packages/agent-spec/fixtures/v1/knowledge')
-const FILES = new Map([...new Bun.Glob('**/*').scanSync(FIXTURE)].map((file) => [file.replaceAll('\\', '/'), readFileSync(join(FIXTURE, file), 'utf8')]))
+const fixture = (name: string): ReadonlyMap<string, string> => {
+  const folder = join(import.meta.dir, '../../../../../packages/agent-spec/fixtures/v1', name)
+  return new Map([...new Bun.Glob('**/*').scanSync(folder)].map((file) => [file.replaceAll('\\', '/'), readFileSync(join(folder, file), 'utf8')]))
+}
+const FILES = fixture('knowledge')
+/** It searches several bases as one: three that it names, and all with a label. */
+const AS_ONE = fixture('service-answers')
 
 /** Looks for the rule and into the handbook, and says only what stands there. As a reader of one page, it gives the sentence too. */
 const readsTheRules: Script = ({ tools, input, asked: [question = ''], answers }): ScriptAnswer => {
@@ -40,9 +45,9 @@ afterEach(async () => {
 afterAll(() => world?.stop(), 60_000)
 
 /** The package of the format, with these tests in place of its own, or with other files. */
-function packageWith(tests: Record<string, string> | null, files: Record<string, (text: string) => string> = {}): AgentPackage {
-  const all = new Map([...FILES].filter(([file]) => tests === null || !file.startsWith('tests/')))
-  for (const [id, text] of Object.entries(tests ?? {})) all.set(`tests/${id}.yaml`, `id: ${id}\ntitle: ${id}\nworkflow: refund-question\nat: 2027-02-01T09:00:00Z\n${text}`)
+function packageWith(tests: Record<string, string> | null, files: Record<string, (text: string) => string> = {}, { of = FILES, workflow = 'refund-question' } = {}): AgentPackage {
+  const all = new Map([...of].filter(([file]) => tests === null || !file.startsWith('tests/')))
+  for (const [id, text] of Object.entries(tests ?? {})) all.set(`tests/${id}.yaml`, `id: ${id}\ntitle: ${id}\nworkflow: ${workflow}\nat: 2027-02-01T09:00:00Z\n${text}`)
   for (const [file, change] of Object.entries(files)) all.set(file, change(all.get(file) ?? ''))
   const read = readPackage(new Map([...all].map(([file, text]) => [file, new TextEncoder().encode(text)])))
   if (!read.ok) throw new Error(read.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))
@@ -125,6 +130,20 @@ describe('a package that decides from a knowledge base', () => {
     const later = start({ rules: [rules(30)], handbook: [notes(', fields: { valid from: 2027-02-02 }')] })
     const pkg = packageWith({ before: `${MIA}${later}${LATE}${gets(30, NOTHING)}`, then: `${MIA}${later}${LATE}${gets(30, says('Large customers'))}` })
     expect(await run({ ...pkg, tests: { ...pkg.tests, then: { ...pkg.tests.then!, at: '2027-02-02T09:00:00Z' } } })).toEqual([['before', 'passed'], ['then', 'passed']])
+  }, 90_000)
+
+  test('several bases that are searched as one: each document stands in the base that the test names, also with more bases than are asked at once (KNW-8)', async () => {
+    const found = (...checks: string[]) => `expect: { result: answered, output: [${checks.map((one) => `'${one}'`).join(', ')}] }\n`
+    const has = (field: string, value: string) => `contains(pick(\${output.found}, "${field}"), "${value}")`
+    const question = 'input: { question: What do we do about a printer? }\n'
+    const many = Array.from({ length: 14 }, (_, at) => `{ base: base-${at + 1}, title: Rules number ${at + 1}, text: "Nothing of this kind stands here, only rule ${at + 1}." }`)
+    const printer = '{ base: repairs, title: The printer in the hall, text: "A printer that is offline is switched off." }'
+    const inGroup = (tests: Record<string, string> | null) => packageWith(tests, {}, { of: AS_ONE, workflow: 'look-up' })
+    expect(await run(inGroup(null))).toEqual([['two-bases', 'passed']])
+    expect(await run(inGroup({
+      many: `${start({ service: [...many, printer] })}${question}${found(has('title', 'The printer in the hall'), has('base', 'repairs'))}`,
+      nobody: `${start({ service: [printer.replace('" }', '", seen_by: [ada] }')] })}${question}${found('len(${output.found}) == 0')}`,
+    }))).toEqual([['many', 'passed'], ['nobody', 'passed']])
   }, 90_000)
 
   test('what cannot be is said in plain words', async () => {

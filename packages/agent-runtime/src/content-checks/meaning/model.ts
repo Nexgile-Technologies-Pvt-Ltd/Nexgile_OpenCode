@@ -12,6 +12,8 @@ import type { Word } from './words.ts'
 export const LABELS = ['O', 'B-PER', 'I-PER', 'B-ADR', 'I-ADR', 'B-LOC', 'I-LOC', 'B-ORG', 'I-ORG', 'B-USR', 'I-USR'] as const
 export type Meaning = 'PER' | 'ADR' | 'LOC' | 'ORG' | 'USR'
 const COUNT = LABELS.length
+/** 1 for each label that a text can begin with. */
+const BEGINS = LABELS.map((label) => (label.startsWith('I-') ? 0 : 1))
 
 /** Whether label `b` may follow label `a`: `I-PER` only behind `B-PER` or `I-PER`. */
 export const mayFollow = (a: number, b: number): boolean => {
@@ -61,7 +63,7 @@ export function chancesOf(words: readonly Word[], { rows, scale, steps, lists }:
     let sum = 0
     for (let label = 0; label < COUNT; label++) {
       let value = 0
-      if (i === 0) value = LABELS[label]!.startsWith('I-') ? 0 : 1
+      if (i === 0) value = BEGINS[label]!
       else for (let before = 0; before < COUNT; before++) value += left[(i - 1) * COUNT + before]! * step[before * COUNT + label]!
       sum += left[i * COUNT + label] = value * own[i * COUNT + label]!
     }
@@ -85,14 +87,17 @@ export function chancesOf(words: readonly Word[], { rows, scale, steps, lists }:
   return left
 }
 
+/** The place of the label that begins each meaning. The one that goes on with it stands behind it. */
+const MEANINGS = LABELS.flatMap((label, at) => (label.startsWith('B-') ? [{ meaning: label.slice(2) as Meaning, at }] : []))
+
 /** The meanings that are sure enough, from the chances of `chancesOf`. */
 export function hitsOf(chances: Float64Array, sure: Sure): MeaningHit[] {
   const hits: MeaningHit[] = []
   for (let i = 0; i * COUNT < chances.length; i++) {
     let best: { meaning: Meaning; begins: boolean; chance: number } | null = null
-    for (let label = 1; label < COUNT; label += 2) {
-      const [begins, goesOn] = [chances[i * COUNT + label]!, chances[i * COUNT + label + 1]!]
-      const meaning = LABELS[label]!.slice(2) as Meaning
+    for (const { meaning, at } of MEANINGS) {
+      const begins = chances[i * COUNT + at]!
+      const goesOn = chances[i * COUNT + at + 1]!
       const chance = begins + goesOn
       if (chance >= sure[meaning] && chance > (best?.chance ?? 0)) best = { meaning, begins: begins > goesOn, chance }
     }
@@ -106,7 +111,7 @@ export function hitsOf(chances: Float64Array, sure: Sure): MeaningHit[] {
 
 /** How likely it is that word `i` belongs to a meaning. */
 export function chanceOf(chances: Float64Array, i: number, meaning: Meaning): number {
-  const label = LABELS.indexOf(`B-${meaning}`)
+  const label = MEANINGS.find((one) => one.meaning === meaning)!.at
   return chances[i * COUNT + label]! + chances[i * COUNT + label + 1]!
 }
 

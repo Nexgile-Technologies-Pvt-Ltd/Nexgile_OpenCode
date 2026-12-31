@@ -53,9 +53,15 @@ const crossings = (page: Page) => page.locator('[data-canvas-picture]').evaluate
     for (const text of card.querySelectorAll(':scope > span:not(.sr-only)')) {
       const inner = rect(text)
       if (inner.top < outer.top || inner.bottom > outer.bottom + 0.5 || inner.left < outer.left || inner.right > outer.right + 0.5) wrong.push(`${card.getAttribute('data-step')}: "${text.textContent}" leaves its card`)
-      const lines = document.createRange()
-      lines.selectNodeContents(text)
-      const shown = [...lines.getClientRects()].filter(line => line.top < inner.bottom - 2 * zoom)
+      // word for word, without what only the voice reads and what ends with "…" at the edge of its box
+      const shown: DOMRect[] = []
+      const words = document.createTreeWalker(text, NodeFilter.SHOW_TEXT)
+      while (words.nextNode()) {
+        if (words.currentNode.parentElement!.closest('.sr-only, .truncate')) continue
+        const lines = document.createRange()
+        lines.selectNodeContents(words.currentNode)
+        shown.push(...[...lines.getClientRects()].filter(line => line.top < inner.bottom - 2 * zoom))
+      }
       if (shown.some(line => line.right > outer.right + 1 || line.left < outer.left - 1)) wrong.push(`${card.getAttribute('data-step')}: a line of "${text.textContent}" is too wide`)
     }
     const texts = [...card.querySelectorAll(':scope > span:not(.sr-only)')].map(rect)

@@ -1,8 +1,8 @@
 /** KNW-4: what the panel knows while its requests are on their way, late, refused, or crossed by those of somebody else. */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type MeetingPoint, type MeetingPoints, type PlatformErrorCode } from '@nexgile/platform-client'
-import { createMeetingStore, type MeetingClient } from '../store'
-import { FILE, meeting, ORG, page, point, PROJECT, reading } from './fixtures'
+import { createMeetingStore, TAKE_AT_ONCE, type MeetingClient } from '../store'
+import { criterion, deep, FILE, meeting, ORG, page, point, PROJECT, question, reading } from './fixtures'
 
 interface Call { id: string; input: { params: Record<string, string>; body?: unknown }; answer(value: unknown): void; refuse(error: unknown): void }
 function setup() {
@@ -172,5 +172,83 @@ describe('the store of a meeting', () => {
     stop()
     store.clearProblem()
     expect(heard).toBe(1)
+  })
+})
+
+describe('decisions with everything they need (SOU-4)', () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => deep({ short: `d${i}`, criteria: [criterion()] }))
+  const done = (p: MeetingPoint): MeetingPoint => ({ ...p, state: 'done', criteria: p.criteria.map((c) => ({ ...c, state: 'done' as const })) })
+
+  test('many go a few at a time, and how far it is stands there; what was said to be done is what was sent', async () => {
+    const points = many(TAKE_AT_ONCE + 2)
+    const { calls, store, ids } = await ready(points)
+    const press = store.suggest(points.map((p) => p.id))
+    await settle()
+    expect(store.snapshot()).toMatchObject({ busy: 'suggest', far: { done: 0, of: points.length } })
+    expect((calls[1]!.input.body as { points: string[] }).points).toEqual(points.slice(0, TAKE_AT_ONCE).map((p) => p.id))
+    // a second press while it works sends nothing
+    expect(await store.suggest([points[0]!.id])).toBe(false)
+    calls[1]!.answer(meeting(points.map((p, i) => (i < TAKE_AT_ONCE ? done(p) : p))))
+    await settle()
+    expect(store.snapshot()).toMatchObject({ busy: 'suggest', far: { done: TAKE_AT_ONCE, of: points.length } })
+    calls[2]!.answer(meeting(points.map(done)))
+    expect(await press).toBe(true)
+    expect(ids()).toEqual(['meetings.get', 'meetings.suggest', 'meetings.suggest'])
+    expect(store.snapshot()).toMatchObject({ busy: null, far: null, taken: points.flatMap((p) => [p.id, p.criteria[0]!.id]) })
+  })
+  test('it breaks off in the middle: what came before is said, and why the rest did not go', async () => {
+    const points = many(TAKE_AT_ONCE + 2)
+    const { calls, store } = await ready(points)
+    const press = store.suggest(points.map((p) => p.id))
+    await settle()
+    calls[1]!.answer(meeting(points.map((p, i) => (i < TAKE_AT_ONCE ? done(p) : p))))
+    await settle()
+    calls[2]!.refuse(refusal(500, 'internal'))
+    expect(await press).toBe(false)
+    expect(store.snapshot()).toMatchObject({ busy: null, far: null, problem: { retryable: true } })
+    expect(store.snapshot().taken).toHaveLength(TAKE_AT_ONCE * 2)
+  })
+  test('without criteria it is one request, as before', async () => {
+    const points = Array.from({ length: 40 }, (_, i) => point({ short: `p${i}` }))
+    const { calls, store } = await ready(points)
+    void store.suggest(points.map((p) => p.id))
+    await settle()
+    expect((calls[1]!.input.body as { points: string[] }).points).toHaveLength(40)
+    expect(store.snapshot().far).toBeNull()
+  })
+  test('the tick of a criterion shows at once, and is thrown back when it is refused', async () => {
+    const [p] = many(1)
+    const { calls, store } = await ready([p!])
+    const on = () => store.snapshot().meeting!.points[0]!.criteria[0]!.ticked
+    void store.tick(p!.criteria[0]!.id, false)
+    expect(on()).toBe(false)
+    await settle()
+    expect(calls[1]!.input).toMatchObject({ params: { pointId: p!.criteria[0]!.id }, body: { ticked: false } })
+    calls[1]!.refuse(refusal(500, 'internal'))
+    await settle()
+    expect(on()).toBe(true)
+  })
+  test('an answer, the cases and the questions to people: each once, and a refusal keeps what is there', async () => {
+    const q = question()
+    const { calls, store, ids } = await ready([deep({ questions: [q] })])
+    void store.answer(q.id, { answer: 'chosen', choice: 1 })
+    expect(store.snapshot().busy).toEqual({ question: q.id })
+    expect(await store.answer(q.id, { answer: 'skip' })).toBe(false)
+    expect(calls[1]!.input).toEqual({ params: { orgId: ORG, projectId: PROJECT, fileId: FILE, questionId: q.id }, body: { answer: 'chosen', choice: 1 } })
+    calls[1]!.refuse(refusal(409, 'conflict', { reason: 'point_taken' }))
+    await settle()
+    expect(store.snapshot().busy).toBeNull()
+    expect(store.snapshot().problem).not.toBeNull()
+    calls[2]!.answer(meeting([deep({ questions: [q] })]))
+    await settle()
+    void store.askPeople([q.id])
+    void store.findCases()
+    expect(ids().slice(3)).toEqual(['meetings.ask'])
+    calls[3]!.answer(meeting([]))
+    await settle()
+    void store.findCases()
+    calls[4]!.refuse(refusal(409, 'agent_not_ready' as PlatformErrorCode))
+    await settle()
+    expect(store.snapshot().problem).toMatchObject({ isSetup: true })
   })
 })

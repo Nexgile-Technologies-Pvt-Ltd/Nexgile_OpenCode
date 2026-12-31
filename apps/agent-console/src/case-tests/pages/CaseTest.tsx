@@ -22,7 +22,7 @@ import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { formOf, movedTo, type RightForm, rightOf, type Wrong } from '../right.ts'
 import { byName, type CaseTest, type OpenCase, testPath, waitsText } from '../words.ts'
-import { Look } from './Look.tsx'
+import { Asks, Look } from './Look.tsx'
 import { Failed, FailedStep } from './Refusal.tsx'
 import { RightFields, RightSaid } from './Right.tsx'
 
@@ -170,22 +170,6 @@ function Where({ test, open, times, isMine }: { test: CaseTest; open: OpenCase; 
       {state === 'agreed' && waits !== null && <Notice>{waitsText(texts, waits)}</Notice>}
       {isOff && <Notice>{t('caseTests.off')}</Notice>}
     </>
-  )
-}
-
-/** A server of the company or a rule of the area lets it go only when a person has looked at it with care. */
-function Asks({ asks }: { asks: OpenCase['asks'] }) {
-  const { t } = useTexts()
-  return (
-    <Notice title={t('caseTests.asks')}>
-      <ul className="list-disc ps-5">
-        {asks.map(({ check, reason }, index) => {
-          const harm = /^harm:(\w+)$/.exec(check)?.[1]
-          const name = harm === undefined ? visible(check) : t(`content.harm.${harm}` as 'content.harm.hate')
-          return <li key={index} className="wrap-anywhere">{reason === null ? name : `${name}: ${visible(reason)}`}</li>
-        })}
-      </ul>
-    </Notice>
   )
 }
 

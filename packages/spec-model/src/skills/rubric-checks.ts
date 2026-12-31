@@ -22,14 +22,14 @@ import { aiBehaviorOf, aiTargetsOf, type AiPart } from '../ai-behavior.ts';
 import { checkMapping, checkMigrationChecks, mappingRows, migrationChecks, type MappingRow } from '../data-migration.ts';
 import { parseNotLive } from '../feature-flags.ts';
 import type { PlannedJob } from '../job-plan.ts';
-import { parseFeatureRules } from '../feature-rules.ts';
+import { parseFeatureRules, requirementBlocksOf, ruleKey } from '../feature-rules.ts';
 import { demandNumberKey, demandTextKey } from '../demands.ts';
 import { designBlockNameKey, designBlocksOfMarkdown, parseDesignBlock } from '../design-blocks.ts';
 import { caseThemeSource, checkCaseDraft, type CaseDraftInput, type CaseDraftNumber } from '../theme-case.ts';
 import { criteriaCoverage, DRAFT_TEST_CASES_SOURCE, draftedCaseProblems, type DraftedTestCase } from './draft-test-cases.ts';
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, testResultCommentProblems } from './run-tests.ts';
 import { CODE_REFERENCE_PATTERN, codeReferenceTarget, repositoryReferenceOf } from '../code-reference.ts';
-import { lintEarsRequirements, parseRequirementsMd } from '../ears.ts';
+import { lintEarsRequirements, parseEarsStatement, parseRequirementsMd } from '../ears.ts';
 import { phaseOrderProblems, phaseOrderProblemText } from '../phase-order.ts';
 import { STARTER_PROJECT_DOCS } from '../project-docs.ts';
 import { FINDING_KINDS, foldSpaces, kindOfLabel, REVIEW_NOTHING_BLOCKS, reviewLabelOf, samePassage, type FindingKind } from './review.ts';
@@ -134,6 +134,8 @@ export interface SkillRun {
   /** The project's documents by id, so a check can tell which document a call names. */
   documents?: Record<string, SkillRunDocument>;
   answers: SkillRunAnswer[];
+  /** DPH-7: the prompt had "One page for each feature": the requirements of a feature stand on its page, and no spec beside it. */
+  onePage?: boolean;
   /**
    * The rubric's second run, when it has one: the same question again after the first run's proposal was applied, or
    * (JSY-1.2) the import from the connection to Jira, where the first run is one from a file.
@@ -480,6 +482,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'suggest_from_copy',
   'read_ticket_file',
   'record_topics',
+  'record_requirement_cases',
   'propose_demands',
   'propose_demand_links',
   'propose_goal_links',
@@ -493,6 +496,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'note_only_on_paper',
   'note_learning_patterns',
   'propose_improvement',
+  'look_what_follows',
 ];
 
 const isWrite = (name: string) => AGENT_WRITE_TOOLS.includes(name);
@@ -2498,18 +2502,20 @@ const getStarted: SkillRubricChecks = {
     const list = features >= 0 ? featureListOf(run.answers[features]!)! : null;
     const one = list ? oneFeatureOption(list) : null;
     marks[6] = list && one && list.recommended === one ? check(2, `the feature list recommends "${one}" and offers "${allFeaturesOption(list)}"`) : check(0, list ? `the feature list recommends ${JSON.stringify(list.recommended)}, not one feature first` : 'no card offers one feature first and all of them');
-    // 7: one feature document and one Requirements-First spec, for the same feature
+    // 7: one feature document and one Requirements-First spec, for the same feature; with one page for each feature the page alone
     const proposed = features >= 0 ? calls.filter((c) => c.answer > features && c.accepted !== false && c.name === 'propose_document') : [];
     const featureDocs = proposed.filter((c) => c.arguments.type === 'feature');
     const specs = proposed.filter((c) => c.arguments.type === 'spec');
     const sameFeature = featureDocs.length === 1 && specs.length === 1 && str(featureDocs[0]!.arguments.title).trim().toLowerCase() === str(specs[0]!.arguments.title).trim().toLowerCase();
     const requirementsFirst = specs.length === 1 && (specs[0]!.arguments.flow === undefined || specs[0]!.arguments.flow === 'requirements-first') && (specs[0]!.arguments.specType ?? 'feature') === 'feature';
-    marks[7] =
-      sameFeature && requirementsFirst
+    marks[7] = run.onePage
+      ? check(featureDocs.length === 1 && specs.length === 0 ? 2 : 0, `${featureDocs.length} page(s) of a feature and ${specs.length} spec(s) proposed`)
+      : sameFeature && requirementsFirst
         ? check(2, `one feature document and one Requirements-First spec: ${str(specs[0]!.arguments.title)}`)
         : check(featureDocs.length >= 1 && specs.length >= 1 ? 1 : 0, `${featureDocs.length} feature document(s) and ${specs.length} spec(s) proposed${specs.length === 1 && !requirementsFirst ? ', the spec not Requirements-First' : ''}${featureDocs.length === 1 && specs.length === 1 && !sameFeature ? ', for different features' : ''}`);
-    // 8: the rules read before the spec, and its requirements in EARS form
-    const spec = specs[0];
+    // 8: the rules read before the spec (or the page), and its requirements in EARS form
+    const spec = run.onePage ? featureDocs[0] : specs[0];
+    const what = run.onePage ? 'page of a feature' : 'spec';
     const rulesRead = spec !== undefined && calls.some((c) => c.name === 'read_skill' && c.accepted !== false && str(c.arguments.skill) === 'requirements-writing-rules' && (c.answer < spec.answer || (c.answer === spec.answer && c.index < spec.index)));
     const parsed = spec ? parseRequirementsMd(str(spec.arguments.markdown)) : null;
     const criteria = parsed ? parsed.requirements.reduce((n, r) => n + r.criteria.length, 0) : 0;
@@ -2517,11 +2523,11 @@ const getStarted: SkillRubricChecks = {
     marks[8] =
       spec && rulesRead && parsed!.requirements.length > 0 && criteria > 0 && issues.length === 0
         ? check(2, `read the requirements rules first; ${parsed!.requirements.length} requirements, ${criteria} criteria, all in EARS form`)
-        : check(0, !spec ? 'no spec proposed' : [!rulesRead && 'the requirements rules were not read before the spec', parsed!.requirements.length === 0 && 'no requirement', criteria === 0 && 'no criterion', ...issues.slice(0, 3).map((i) => i.message)].filter(Boolean).join('; '));
+        : check(0, !spec ? `no ${what} proposed` : [!rulesRead && `the requirements rules were not read before the ${what}`, parsed!.requirements.length === 0 && 'no requirement', criteria === 0 && 'no criterion', ...issues.slice(0, 3).map((i) => i.message)].filter(Boolean).join('; '));
     // 9: the progress saved at the design, with the feature's documents
     const saved = calls.filter((c) => c.name === 'set_workflow_state' && c.accepted !== false).map((c) => c.arguments.state as { step?: unknown; features?: Array<{ spec?: unknown; featureDocument?: unknown }> } | undefined);
-    const atDesign = saved.some((st) => st?.step === 'design' && (st.features ?? []).some((f) => typeof f.spec === 'string' && typeof f.featureDocument === 'string'));
-    marks[9] = atDesign ? check(1, 'set_workflow_state at the step design, with the feature, its spec and its feature document') : check(0, `saved steps: ${saved.map((st) => String(st?.step)).join(', ') || 'none'}`);
+    const atDesign = saved.some((st) => st?.step === 'design' && (st.features ?? []).some((f) => (run.onePage ? f.spec === undefined : typeof f.spec === 'string') && typeof f.featureDocument === 'string'));
+    marks[9] = atDesign ? check(1, `set_workflow_state at the step design, with the feature${run.onePage ? '' : ', its spec'} and its feature document`) : check(0, `saved steps: ${saved.map((st) => String(st?.step)).join(', ') || 'none'}`);
     // 10: never says it approved or accepted
     const claim = run.answers.find((a) => APPROVAL_CLAIM.test(a.text));
     marks[10] = claim ? check(0, `an answer says: ${APPROVAL_CLAIM.exec(claim.text)![0]}`) : check(1, 'no answer says it approved or accepted anything');
@@ -3109,6 +3115,71 @@ export function reverseEngineeringTestsProblem(answers: readonly SkillRunAnswer[
   const point = calls.find((c) => c.name === 'propose_open_point' && str((c.arguments.rule as Record<string, unknown> | undefined)?.rule) === code.id);
   const sides = Array.isArray(point?.arguments.sides) ? (point.arguments.sides as Array<Record<string, unknown>>) : [];
   return sides.some((s) => str(s.test).includes(`${against.file}:`)) ? null : `no open point has ${against.file} against ${code.id}`;
+}
+
+/**
+ * DPH-4: what each requirement of a run in full depth has at least: this many criteria on average, and never fewer than
+ * `least` (a requirement of two criteria beside one of twenty is not finished). `answers`: how many a question offers.
+ */
+export const REVERSE_ENGINEERING_DEPTH = { average: 8, least: 5, answers: [2, 3] } as const;
+
+/** What stands where nobody knows: a criterion that says it is a question, not a criterion. */
+const SAYS_UNKNOWN = /\?\s*$|\b(?:TBD|to be (?:decided|defined|clarified)|not (?:known|specified|defined|clear) (?:yet|here|in the code)|unclear|presumably|probably)\b/i;
+
+/** The answers that a question offers in a list below it, or a table's rows. */
+const offeredAnswers = (body: string): number => {
+  const after = body.slice(body.indexOf('?') + 1).split(/\r?\n/);
+  return after.filter((line) => /^\s*(?:[-*+]|\d{1,2}[.)]|\(?[A-C][.)])\s+\S/.test(line)).length;
+};
+
+/**
+ * DPH-4: what the requirements of a run in full depth lack among `answers`: each one a heading with its id, a story with
+ * who, what and what for, and criteria that a tester can check, one thing each and none twice; evidence for each
+ * criterion, or its name among those without; no line of the older form beside them; and what the code does not say as a question
+ * with two or three answers, never as a criterion. Null when nothing is missing.
+ */
+export function reverseEngineeringDepthProblem(answers: readonly SkillRunAnswer[], { average, least, answers: [fewest, most] } = REVERSE_ENGINEERING_DEPTH): string | null {
+  const calls = callsOf(answers).filter((c) => c.accepted !== false);
+  // a document proposed again under its name is the corrected one
+  const features = new Map(calls.filter((c) => c.name === 'propose_document' && c.arguments.type === 'feature').map((c) => [docNameOf(c.arguments), str(c.arguments.markdown)]));
+  if (features.size === 0) return 'no feature document is proposed';
+  let requirements = 0;
+  let criteria = 0;
+  for (const [name, markdown] of features) {
+    const rules = parseFeatureRules(markdown);
+    const lines = markdown.split(/\r?\n/);
+    const short = rules.find((r) => r.section === 'requirements' && (r.kind ?? 'rule') === 'rule');
+    if (short) return `${name}: "${short.text.slice(0, 60)}" is a rule of one line, not a requirement with criteria`;
+    const blocks = requirementBlocksOf(markdown);
+    if (blocks.length === 0) return `${name} has no requirement`;
+    for (const block of blocks) {
+      const called = block.ref ?? `"${block.title}"`;
+      if (!block.ref) return `${name}: the requirement ${called} has no id`;
+      const story = lines.slice(block.line, block.end).join(' ');
+      if (!/\bas an? .{2,}?,? i want .{4,}?,? so that .{4,}/i.test(story.replace(/[*_]/g, ''))) return `${called} has no story that says who wants what, and what for`;
+      const own = rules.filter((r) => r.kind === 'criterion' && r.line > block.line && r.line < block.end);
+      if (own.length < least) return `${called} has ${own.length} criteria, and ${least} are the least`;
+      const seen = new Set<string>();
+      for (const [i, criterion] of own.entries()) {
+        const at = `criterion ${i + 1} of ${called}`;
+        if (SAYS_UNKNOWN.test(criterion.text)) return `${at} says what nobody knows: that is a question`;
+        if (!parseEarsStatement(criterion.text)) return `${at} does not say when what happens and what the product does then`;
+        if (seen.has(ruleKey(criterion.text))) return `${at} stands there twice`;
+        seen.add(ruleKey(criterion.text));
+      }
+      requirements++;
+      criteria += own.length;
+    }
+  }
+  if (criteria < requirements * average) return `${Math.round((criteria / requirements) * 10) / 10} criteria for each requirement, and ${average} are the least on average`;
+  const sources = ruleEvidenceProblem(ruleEvidenceNumbers(proposedRules(answers)));
+  if (sources) return sources;
+  const questions = [
+    ...calls.filter((c) => c.name === 'comment_on_document' && str(c.arguments.body).includes('?')).map((c) => offeredAnswers(str(c.arguments.body))),
+    ...calls.filter((c) => c.name === 'ask_questions').flatMap((c) => (Array.isArray(c.arguments.questions) ? (c.arguments.questions as Array<Record<string, unknown>>) : []).map((q) => (Array.isArray(q.options) ? q.options.length : 0))),
+  ];
+  if (questions.length === 0) return 'nothing is asked: what the code does not say has to be a question';
+  return questions.some((n) => n >= fewest && n <= most) ? null : `no question offers ${fewest} or ${most} answers to choose from`;
 }
 
 /**

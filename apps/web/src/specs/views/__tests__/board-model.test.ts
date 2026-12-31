@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { WORK_ITEM_STATUSES, type WorkItemListItem } from '@nexgile/platform-client'
 import {
   BOARD_FOLDED,
+  doneColumns,
   boardColumns,
   boardField,
   CARD_FIELDS,
@@ -50,6 +51,9 @@ describe('columns', () => {
     expect(cols.find((c) => c.value === 'ready')!.section!.items.length).toBe(1)
     expect(cols.find((c) => c.value === 'done')).toMatchObject({ count: 0, section: null })
     expect(BOARD_FOLDED.status).toEqual(['done', 'canceled'])
+    // PAS-2: the ones that open with the work from before
+    const own = (value: string, category: 'done' | 'canceled' | 'ready') => ({ value, label: value, category, id: value })
+    expect(doneColumns([{ value: 'done', label: 'Done', category: 'done', id: null }, own('s1', 'done'), own('s2', 'canceled'), own('s3', 'ready')])).toEqual(['done', 's1'])
   })
 
   test('phase columns follow the project order and end with No phase; assignee columns are the people read, then Unassigned', () => {
@@ -178,7 +182,7 @@ describe('the fields a card reads', () => {
   test('every field BoardCard shows is read for the board (Blocked\'s reason vanished after the move\'s recheck without it)', () => {
     const source = readFileSync(join(import.meta.dir, '..', 'BoardCard.tsx'), 'utf8')
     // always in a list item, whatever the fields asked for
-    const always = new Set(['id', 'key', 'number', 'projectId', 'version', 'updatedAt'])
+    const always = new Set(['id', 'key', 'number', 'projectId', 'version', 'updatedAt', 'fromPast'])
     const shown = [...new Set([...source.matchAll(/\bitem\.(\w+)/g)].map((m) => m[1]!))].filter((f) => !always.has(f))
     expect(shown).toContain('blockedReason')
     expect(shown.filter((f) => !(CARD_FIELDS as readonly string[]).includes(f))).toEqual([])

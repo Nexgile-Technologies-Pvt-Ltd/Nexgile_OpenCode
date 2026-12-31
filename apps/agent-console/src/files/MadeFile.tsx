@@ -22,7 +22,7 @@ export interface MadeFileProps {
 const EVERY_MS = 600_000
 
 /** Whoever wants to read one opens it: an answer stays short. */
-const WITH_PAGES: readonly string[] = ['word', 'powerpoint', 'pdf', 'text']
+const WITH_PAGES: readonly string[] = ['word', 'powerpoint', 'pdf', 'text', 'web', 'json', 'xml']
 const WRITTEN = { path: 'files/written', load: async () => (await withLateTexts(import('./WrittenLook.tsx'), 'inbox.problem', 'made', 'paper', 'written')).WrittenLook }
 
 /** With its name below it, as it stands under an answer. */

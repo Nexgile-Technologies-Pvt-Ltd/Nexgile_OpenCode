@@ -57,6 +57,13 @@ export interface ByWords {
   parts: PartHit[]
   /** Whether others have a word of the question, too. */
   more: boolean
+  /** In how many of the parts of this edition each telling word of the question stands, in the order of these words. Left out: the question has none. */
+  counted?: CountedWords
+}
+export interface CountedWords {
+  counts: number[]
+  /** All parts of the edition. */
+  parts: number
 }
 
 /** `size`: all that stands in this edition. `fits`: how many of its parts this one may read, when they fit the conditions. */
@@ -81,7 +88,7 @@ export async function findByWords(tx: AreaTx, { shelf, edition, question, most, 
   const rare = few.filter((i) => !often.has(i) && counted.get(i)! > 0)
   // the best parts may have several of these words: they are looked for together, unless enough parts have a rarer one
   if (tooMany.length > 1 && rare.reduce((sum, i) => sum + counted.get(i)!, 0) < limits.read) found = await lookFor(rare)
-  if (found.candidates === 0) return { parts: [], more: false }
+  if (found.candidates === 0) return { parts: [], more: false, counted: { counts: words.map((_, i) => often.get(i) ?? 0), parts: size.parts } }
   const counts = words.map((_, i) => often.get(i) ?? counted.get(i)!)
 
   const isWhole = often.size === 0 && found.candidates <= limits.read
@@ -106,7 +113,7 @@ export async function findByWords(tx: AreaTx, { shelf, edition, question, most, 
       const has = [...finder.countIn(wordsOf(`${one.of.title} ${one.place} ${one.text}`)).keys()]
       return { ...one, share: has.length / Math.max(1, words.length), weighed: has.reduce((sum, word) => sum + says[word]!, 0) / all }
     }),
-    more: more || !isWhole,
+    more: more || !isWhole, counted: { counts, parts: size.parts },
   }
 }
 

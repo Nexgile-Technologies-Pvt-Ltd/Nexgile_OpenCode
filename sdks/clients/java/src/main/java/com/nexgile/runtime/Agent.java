@@ -8,15 +8,7 @@ import java.util.*;
  * What stands under "They ask ours" in the Console, over the open protocol A2A: for questions, approvals and conversations. It wants the key of a platform
  * that asks our agents, or a token of the sign-in service. In the name of a person, the access key is their token.
  */
-public final class Agent {
-    final Area area;
-    private final String name;
-
-    Agent(Area area, String name) {
-        this.area = area;
-        this.name = name;
-    }
-
+public record Agent(Area area, String name) {
     /** A file for a field of the input. */
     public record InputFile(String field, String name, byte[] bytes) {}
 
@@ -33,19 +25,33 @@ public final class Agent {
 
     public Task send(Map<String, ?> data, Send how) { return send(data, how, null); }
 
+    /** The same without waiting: the task as it is at once. */
+    public Task begin(Map<String, ?> data, Send how) { return begin(data, how, null); }
+
+    /**
+     * The same, and at each change the Runtime calls the address {@code webhook}, which begins with https and lies at a host that an administrator has allowed.
+     * {@link Webhook#check} knows such a call. Null: it calls nobody.
+     */
+    public Task begin(Map<String, ?> data, Send how, String webhook) { return handIn(data, how, null, webhook, new Line.Time(how.limit())); }
+
+    public Task begin(String text, Send how, String webhook) { return handIn(text, how, null, webhook, new Line.Time(how.limit())); }
+
     Task send(Object said, Send how, Task task) {
         var time = new Line.Time(how.limit());
+        var now = handIn(said, how, task, null, time);
+        return now.isSettled() ? now : now.await(time);
+    }
+
+    Task handIn(Object said, Send how, Task task, String webhook, Line.Time time) {
         var parts = new ArrayList<Object>(List.of(said instanceof String ? Map.of("text", said) : Map.of("data", said)));
         for (var file : how.files()) parts.add(Map.of("raw", Base64.getEncoder().encodeToString(file.bytes()), "filename", file.name(), "metadata", Map.of("field", file.field())));
-        var message = new LinkedHashMap<String, Object>();
-        message.put("messageId", how.messageId() == null ? UUID.randomUUID().toString() : how.messageId());
-        message.put("role", "ROLE_USER");
-        message.put("parts", parts);
+        var message = new HashMap<String, Object>(Map.of("messageId", how.messageId() == null ? UUID.randomUUID().toString() : how.messageId(), "role", "ROLE_USER", "parts", parts));
         if (task != null) message.put("taskId", task.id());
         if (how.contextId() != null) message.put("contextId", how.contextId());
-        var sent = Json.object(ask("POST", "/message:send", Map.of("message", message, "configuration", Map.of("returnImmediately", true)), time));
-        var now = new Task(this, Json.object(sent.get("task")));
-        return now.isSettled() ? now : now.await(time);
+        var configuration = new HashMap<String, Object>(Map.of("returnImmediately", true));
+        if (webhook != null) configuration.put("taskPushNotificationConfig", Map.of("url", webhook));
+        var sent = ask("POST", "/message:send", Map.of("message", message, "configuration", configuration), time);
+        return new Task(this, Json.object(Json.object(sent).get("task")));
     }
 
     /** A task that was begun before. */
@@ -89,6 +95,20 @@ public final class Agent {
             var answered = send(text, new Send(null, contextId, List.of(), limit), null);
             contextId = answered.contextId();
             return answered;
+        }
+
+        /** The answer while the agent writes it: {@code for (var piece : talk.stream("Where is my parcel?")) System.out.print(piece);} It is sent when the first piece is asked for. */
+        public Pieces stream(String text) { return stream(text, List.of(), null); }
+
+        /** The same with files, and for a time at most. */
+        public Pieces stream(String text, List<InputFile> files, Duration limit) { return new Pieces(this, text, new Send(UUID.randomUUID().toString(), null, files, limit)); }
+
+        Agent agent() { return Agent.this; }
+
+        Task begun(String text, Send how, Line.Time time) {
+            var now = handIn(text, new Send(how.messageId(), contextId, how.files(), how.limit()), null, null, time);
+            contextId = now.contextId();
+            return now;
         }
     }
 }

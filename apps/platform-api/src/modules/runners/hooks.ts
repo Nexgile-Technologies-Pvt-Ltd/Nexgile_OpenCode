@@ -8,7 +8,8 @@
  * - PLT-04 `onMemberRemoved` (`runners.workspace_access`, in the removal's transaction): the person's access rows go
  *   (`workspace.access_revoked`, reason `left_organization`, and a `workspace_access` notification, so PLT-08 closes
  *   their connections); the workspaces they owned are stopped (`workspace.stopped`, reason `owner_left`) and stay
- *   stopped until an admin transfers them (`POST …/transfer`). A reconcile is queued in the same transaction.
+ *   stopped until an admin transfers them (`POST …/transfer`). A reconcile is queued in the same transaction. The machines of the organisation
+ *   that they were trusted with (MCH-9) forget them.
  * - PLT-05 "repositories removed" (`runners.workspaces`, after the rows are marked removed): every running workspace
  *   that uses one of them is stopped (`workspace.stopped`, reason `repository_removed`). It may be started again: its
  *   runner then gets tokens for the repositories that are still reachable (PLT-15), and the removed ones show
@@ -19,10 +20,11 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { registerRepositoriesRemovedHook } from '../git/hooks.ts'
 import { auditActorOf, registerOnMemberRemoved, registerOnOrgDeleted } from '../orgs/hooks.ts'
-import { accessOfUser, deleteAccess, notifyAccess } from './access.ts'
+import { accessOfUser, deleteAccess, notifyAccess, isOwnersRole } from './access.ts'
 import type { RunnerServices } from './index.ts'
 import { RECONCILE_JOB } from './reconciler.ts'
 import { getWorkspace, lockWorkspace, setDesiredState, type WorkspaceRow } from './store.ts'
+import { ownsIt } from '@nexgile/platform-client'
 
 /** The actor of the rows these hooks write when no person did it. */
 export const RUNNER_HOOKS_ACTOR = { type: 'system' as const, id: 'runners.hooks' }
@@ -34,9 +36,9 @@ export interface RunnerHookDeps {
 }
 
 /** Queue a reconcile of the workspace in `tx` (it exists only if the change commits). */
-async function queueReconcile(runners: RunnerServices, tx: OrgTx, workspaceId: string, at: Date): Promise<void> {
-  if (!runners.reconciler) return
-  await runners.queue.enqueue({ kind: RECONCILE_JOB, payload: { workspace_id: workspaceId }, dedupeKey: `${RECONCILE_JOB}:${workspaceId}:${at.getTime()}` }, tx)
+async function queueReconcile(runners: RunnerServices, tx: OrgTx, ws: WorkspaceRow, at: Date): Promise<void> {
+  if (!runners.providerOf(ws)) return
+  await runners.queue.enqueue({ kind: RECONCILE_JOB, payload: { workspace_id: ws.id }, dedupeKey: `${RECONCILE_JOB}:${ws.id}:${at.getTime()}` }, tx)
 }
 
 async function lockedWorkspaces(tx: OrgTx, ids: readonly string[]): Promise<WorkspaceRow[]> {
@@ -105,11 +107,14 @@ export function registerRunnerHooks(deps: RunnerHookDeps): () => void {
       tx,
       candidates.map((r) => r.id),
     )
+    // MCH-9: nor are they trusted with a machine of the organisation any more
+    await tx.named('runners.member_machines')`delete from own_machine_people where org_id = ${tx.orgId} and user_id = ${event.userId}`
+    await tx.named('runners.member_machine_pools')`delete from own_machine_pool_people where org_id = ${tx.orgId} and user_id = ${event.userId}`
     const access = await accessOfUser(tx, event.userId)
     for (const row of access) {
       await deleteAccess(tx, row.workspaceId, event.userId)
       await notifyAccess(tx, row.workspaceId, event.userId, null)
-      if (row.role !== 'owner') {
+      if (!isOwnersRole(row.role)) {
         await event.audit.record({ ...base(row.workspaceId), action: 'workspace.access_revoked', details: { user_id: event.userId, role: row.role, reason: 'left_organization' } }, tx)
       }
     }
@@ -118,7 +123,7 @@ export function registerRunnerHooks(deps: RunnerHookDeps): () => void {
     for (const ws of owned) {
       if (await runners.requestStop(tx, ws, 'owner_left')) {
         await event.audit.record({ ...base(ws.id), action: 'workspace.stopped', details: { reason: 'owner_left', from_state: ws.state } }, tx)
-        await queueReconcile(runners, tx, ws.id, event.at)
+        await queueReconcile(runners, tx, ws, event.at)
         stopped++
       }
     }
@@ -139,7 +144,7 @@ export function registerRunnerHooks(deps: RunnerHookDeps): () => void {
       event.orgId,
       async (tx) => {
         const rows = await tx.named('runners.workspaces_using_repositories')<{ id: string }>`
-          select distinct w.id from workspaces w join workspace_repositories wr on wr.workspace_id = w.id
+          select distinct w.id from workspaces w join workspace_repositories wr on wr.workspace_id = coalesce(w.thread_of, w.id)
           where w.org_id = ${tx.orgId} and wr.repository_id in ${tx.sql([...event.repositoryIds])} and w.desired_state = 'running' and w.state <> 'deleted'
           order by w.id`
         const changed: string[] = []

@@ -4,6 +4,7 @@ import type { Budget } from '../../budgets/index.ts'
 import { MailDelayed, MailRefused } from '../../people/mail/mailer.ts'
 import { isSigned } from '../../programs/testing/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
+import { tellSecretsToRenew } from '../../secrets/index.ts'
 import { sealSecret } from '../../secrets/stored.ts'
 import { type EndedRole, giveRole, listAlertMessages, listAreaEvents, listLastAlerts, listToldAlerts, listTroubles, putAlertSecret, takeAlertMessages, takeEveryRole, takeRole } from '../../store/index.ts'
 import { ALERT_TIMES, type AlertDesk, alertsOfBudgets, type AlertWay, NOT_SENT, wayKey, writeAlert } from '../index.ts'
@@ -567,6 +568,26 @@ describe('an email', () => {
     expect(w.mails.filter(({ subject }) => subject.includes('approval')).map(({ to }) => to).toSorted()).toEqual(['desk@acme.test', 'fia@acme.test', 'otto@acme.test'])
     expect(w.mails.filter(({ subject }) => subject.includes('ends on')).map(({ to, subject }) => [to, subject])).toEqual([['sam@acme.test', '[Finance] The time of the agent "clerk" of "refunds" ends on 2026-12-11']])
     expect(w.mails.find(({ to }) => to === 'desk@acme.test')!.subject).toBe('[Finance] 1 approval for "finance-lead" waits, the first one for 1 hour')
+  })
+
+  test('about a named secret goes 30, 7 and 1 days before to the role that looks after it, once each, whatever the alert says of other things', async () => {
+    w.rule('ends', { when: { kind: 'ends_soon', days: 2 }, tell: [{ by: 'email', owner: true }], againMinutes: null })
+    let renewBy = '2026-12-31'
+    const day = async (days: number) => {
+      w.later(days * 24 * 60 * MINUTE)
+      await tellSecretsToRenew({ store: w.t.store, clock: w.clock, settingsOf: () => ({ 'shop-key': { place: 'stored', owner: 'finance-lead', renewBy } }) }, 'finance')
+      await w.goOn(desk, 2 * MINUTE)
+      return w.mails.splice(0).map(({ to, subject }) => [to, subject])
+    }
+    const mail = [['fia@acme.test', '[Finance] The time of the secret "shop-key" ends on 2026-12-31']]
+    // it begins on the 1st of December
+    expect([await day(0), await day(1), await day(21), await day(2), await day(5), await day(1)]).toEqual([mail, [], [], mail, mail, []])
+    renewBy = '2027-12-31'
+    expect(await day(0)).toEqual([])
+    // it was renewed: whoever was told hears that once, and not at each step before
+    await w.goOn(desk, HOUR)
+    expect(w.mails.map(({ to, subject }) => [to, subject])).toEqual([['fia@acme.test', '[Finance] Over: The time of the secret "shop-key" ends on 2026-12-31']])
+    expect((await w.told()).filter(({ alert, over }) => alert === 'ends' && over === null)).toEqual([])
   })
 
   test('to somebody who has lost their access meanwhile is not sent', async () => {

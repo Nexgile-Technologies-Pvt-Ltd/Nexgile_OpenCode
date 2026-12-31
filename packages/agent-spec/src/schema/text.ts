@@ -7,12 +7,11 @@
 import { z } from 'zod'
 import { isFieldName } from '../documents/fields.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { isBuiltInName } from './patterns.ts'
 
 export const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
 export const FIELD_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-/** What every JavaScript object has already. `${input.constructor}` must never mean anything, so nobody can name a field like this. */
-const BUILT_IN_NAMES: ReadonlySet<string> = new Set([...Object.getOwnPropertyNames(Object.prototype), 'prototype'])
 
 /** Names of devices on Windows. A file `con.yaml` cannot be made there. */
 export const DEVICE_NAMES = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/
@@ -32,10 +31,6 @@ export function characterCount(value: string): number {
   let count = 0
   for (const _ of value) count++
   return count
-}
-
-export function isBuiltInName(name: string): boolean {
-  return BUILT_IN_NAMES.has(name)
 }
 
 /** What is wrong with the characters of a text, or null. */

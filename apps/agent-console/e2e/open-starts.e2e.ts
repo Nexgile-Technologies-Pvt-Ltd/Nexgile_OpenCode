@@ -25,6 +25,7 @@ async function start(page: Page, order: string): Promise<void> {
 }
 
 test('an employee starts a case with the keyboard, follows it, and finds it again', async ({ browser, bench }) => {
+  await bench.asWritten('dairy')
   await bench.tell('starts', { area: 'dairy', triggers: TRIGGERS, runs: 2 })
   const [first, second] = [await browser.newContext(), await browser.newContext()]
   const { page, refused } = await open(bench, first, '', 'Emma', ['employee'])
@@ -99,6 +100,7 @@ test('an employee starts a case with the keyboard, follows it, and finds it agai
 })
 
 test('whoever has no start open to them has no such pages, and an operator reads for whom a start is open', async ({ browser, bench }) => {
+  await bench.asWritten('mill')
   await bench.tell('starts', { area: 'mill', triggers: TRIGGERS })
   const [first, second] = [await browser.newContext(), await browser.newContext()]
   const { page } = await open(bench, first, '', 'Lea', ['shop-lead'], 'mill')
@@ -129,6 +131,7 @@ test('whoever has no start open to them has no such pages, and an operator reads
 })
 
 test('whoever sees a start that they may not use reads which roles it takes', async ({ context, bench }) => {
+  await bench.asWritten('mill')
   await bench.tell('starts', { area: 'mill', triggers: TRIGGERS })
   const { page } = await open(bench, context, '/starts', 'Ada', ['administrator'], 'mill')
   const starts = page.getByRole('main').getByRole('listitem')
@@ -140,6 +143,7 @@ test('whoever sees a start that they may not use reads which roles it takes', as
 })
 
 test('the inbox leads to the run for whom it is theirs, and to nobody else who is asked about it', async ({ browser, bench }) => {
+  await bench.asWritten('dairy', 'finance')
   await bench.tell('starts', { area: 'finance', triggers: TRIGGERS })
   const [first, second] = [await browser.newContext(), await browser.newContext()]
   const { page } = await open(bench, first, '/starts/orders.returns.desk', 'Emma', ['employee'], 'finance')
@@ -162,6 +166,7 @@ test('the inbox leads to the run for whom it is theirs, and to nobody else who i
 })
 
 test('on a phone and in German', async ({ browser, bench }) => {
+  await bench.asWritten('dairy')
   await bench.tell('starts', { area: 'dairy', triggers: TRIGGERS })
   const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 } })
   const { page } = await open(bench, context, '/starts', 'Emma', ['employee'])

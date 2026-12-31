@@ -1,4 +1,4 @@
-import { type ApiError, DISK_FULL, RUNTIME_FULL } from '../api/client.ts'
+import { type ApiError, DISK_FULL, ONLY_LOOK, RUNTIME_FULL } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { useConnection, useTexts } from '../state/console.tsx'
 import { Notice } from './Notice.tsx'
@@ -12,6 +12,13 @@ const WORDS: Record<string, TextKey> = {
   page_closed: 'shell.error.pageClosed',
   too_large: 'shell.error.tooLarge',
   too_large_on_the_way: 'shell.error.tooLargeOnTheWay',
+}
+
+/** Where the reason says more than the code. */
+const WHY: Record<string, TextKey> = {
+  [DISK_FULL]: 'shell.error.diskFull',
+  [RUNTIME_FULL]: 'shell.error.runtimeFull',
+  [ONLY_LOOK]: 'shell.error.onlyLook',
 }
 
 type Said = Pick<ApiError, 'code' | 'requestId'> & { reason?: string | null }
@@ -29,7 +36,7 @@ export function ErrorNotice({ error, isPage = false }: { error: Said; isPage?: b
 export function ErrorWords({ error, isPage = false }: { error: Said; isPage?: boolean }) {
   const { t } = useTexts()
   const wasSignedOut = useWasSignedOut(error)
-  const words = isPage && error.code === 'bad_request' ? 'shell.error.badAddress' : error.reason === DISK_FULL ? 'shell.error.diskFull' : error.reason === RUNTIME_FULL ? 'shell.error.runtimeFull' : (WORDS[error.code] ?? 'shell.error.other')
+  const words = isPage && error.code === 'bad_request' ? 'shell.error.badAddress' : (WHY[error.reason ?? ''] ?? WORDS[error.code] ?? 'shell.error.other')
   return (
     <Notice kind="bad" title={t(wasSignedOut ? 'shell.error.wasSignedOut' : words)}>
       {!wasSignedOut && error.requestId && <p className="wrap-anywhere text-secondary">{t('shell.error.number', { number: error.requestId })}</p>}

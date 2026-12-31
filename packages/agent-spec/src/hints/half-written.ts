@@ -2,7 +2,7 @@
  * What a half-written file says, in the shape that the list of places (`../places`) needs. A field with a wrong value is left out, so that
  * the rest of the file still says which steps and which fields there are.
  */
-import type { TemplateOfAgent } from '../schema/agents.ts'
+import type { DataOfAgent, TemplateOfAgent } from '../schema/agents.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import type { Json } from '../schema/values.ts'
@@ -18,6 +18,14 @@ const texts = (value: unknown): string[] => listOf(value).filter((one) => typeof
 /** The templates that an agent fills. */
 export const templatesOf = (value: unknown): TemplateOfAgent[] =>
   listOf(fieldsOf(value).templates).map(fieldsOf).map(({ name, with: given }) => ({ template: '', name: textOf(name), with: fieldsOf(given) as Record<string, Json> }))
+
+/** The same for the files of JSON. */
+export const dataFilesOf = (value: unknown): DataOfAgent[] =>
+  listOf(fieldsOf(value).data).map(fieldsOf).map(({ id, name, shape, with: given }) => ({ id: textOf(id), name: textOf(name), shape: dataOf(shape) ?? objectOf(null), ...(isFields(given) && { with: given as Record<string, Json> }) }))
+
+/** What a test expects in single variants of a table. */
+export const variantsInTest = (value: unknown): { but: Record<string, { output: string[] }> } =>
+  ({ but: Object.fromEntries(Object.entries(fieldsOf(fieldsOf(value).but)).map(([id, one]) => [id, { output: listOf(fieldsOf(one).output).map(textOf) }])) })
 
 /** The fields of these names that are texts. */
 const onlyTexts = (value: Fields, ...names: string[]): Record<string, string> => Object.fromEntries(names.flatMap((name) => (typeof value[name] === 'string' ? [[name, value[name]]] : [])))
@@ -53,9 +61,10 @@ const stepsOf = (value: unknown): Step[] => listOf(value).map((step, index) => s
 /** The email and the people outside, with the texts that are there. A question and an approval have the same. */
 export function askingOf({ mail, outside }: Fields): { mail: unknown; outside: unknown } {
   const { people, files } = fieldsOf(outside)
+  const factsIn = (value: unknown) => (Array.isArray(value) ? { facts: value.map((one) => ({ label: '', value: textOf(fieldsOf(one).value) })) } : {})
   const textsIn = (value: unknown) => Object.fromEntries(Object.entries(fieldsOf(value)).filter(([, text]) => typeof text === 'string'))
   return {
-    mail: isFields(mail) ? { texts: Object.fromEntries(Object.entries(fieldsOf(mail.texts)).map(([language, words]) => [language, textsIn(words)])) } : undefined,
+    mail: isFields(mail) ? { texts: Object.fromEntries(Object.entries(fieldsOf(mail.texts)).map(([language, words]) => [language, { ...textsIn(words), ...factsIn(fieldsOf(words).facts) }])) } : undefined,
     // each keeps its place, as a step does
     outside: isFields(outside) ? { people: listOf(people).map(textsIn), files: listOf(files).map(textOf) } : undefined,
   }
@@ -96,6 +105,8 @@ function stepOf(value: Fields, name: string): Step {
       // whether it is a PDF says what it gives
       step.name = textOf(value.name)
       for (const name of ['template', 'content', 'rows', 'as']) if (typeof step[name] !== 'string') delete step[name]
+      if (dataOf(value.shape)) step.shape = dataOf(value.shape)
+      else delete step.shape
       break
     case 'remember':
       step.name = textOf(value.name)

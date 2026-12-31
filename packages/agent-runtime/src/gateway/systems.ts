@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, type LeavesRecord, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
 import { NoRoom } from '../engine/large.ts'
@@ -13,7 +13,8 @@ import { keptInAnswer } from '../files/in-answer.ts'
 import { type Evidence, untilItAnswers } from '../ledger/index.ts'
 import { AGAIN_MS } from '../connectors/deadline.ts'
 import { SETTINGS_AWAY } from '../connectors/failure.ts'
-import { baseOfAccount } from '../connectors/knowledge/account.ts'
+import { plainWithinMs } from '../connectors/http/plain.ts'
+import { isKnowledgeAccount } from '../connectors/knowledge/account.ts'
 import { isKeyAway } from '../keys/not-here.ts'
 import { isAway, madeSaveable, StoreError } from '../store/index.ts'
 import { cleanedValue } from '../secrets/without.ts'
@@ -33,7 +34,7 @@ export const WRITE_WITHIN_MS = 60_000
 /** A browser has to be started, and then it does up to twenty steps. */
 export const BROWSE_WITHIN_MS = 90_000
 /** A function of an action worker has this time from its begin, and waits for a worker on top of it. */
-const whole = ({ connection, operation }: Pick<PreparedRead, 'connection' | 'operation'>, ms: number): number => (connection.kind === 'web' && 'browse' in operation ? BROWSE_WITHIN_MS : ms + (connection.kind === 'worker' ? BEGIN_WITHIN_MS : 0))
+const whole = ({ connection, operation }: Pick<PreparedRead, 'connection' | 'operation'>, ms: number): number => plainWithinMs(operation) ?? (connection.kind === 'web' && 'browse' in operation ? BROWSE_WITHIN_MS : ms + (connection.kind === 'worker' ? BEGIN_WITHIN_MS : 0))
 export const writeWithinMs = (tool: PreparedAction): number => whole(tool, WRITE_WITHIN_MS)
 /** A connector ends its call by itself. When it does not, nobody waits longer than this after the time is over. */
 const GRACE_MS = 5_000
@@ -77,6 +78,15 @@ export interface Asking {
   person?(): Promise<RunPerson | null>
   /** For a question in plain language: writes down the query that has gone to the database. */
   asked?(asked: AskedDatabase): Promise<void>
+  /** For a call that a schedule makes by itself: writes down what came back, with what the area hides hidden. */
+  heard?(heard: HeardCall): Promise<void>
+}
+
+/** One plain call. `status` and `begins` are null when no answer came, and `code` is null when it is the expected one. */
+export interface HeardCall extends Omit<Heard, 'status'> {
+  at: Date
+  status: number | null
+  code: string | null
 }
 
 /** For a system that can ask something back before it does the work. */
@@ -181,7 +191,7 @@ export class Systems {
   /** The call of an action. */
   async write(asking: Asking, tool: PreparedAction, call: WriteCall): Promise<Evidence> {
     let isWholeProof = false
-    const outcome = await this.leavesNoTrace(asking, tool).then((is) => ((isWholeProof = is), this.call('write', asking, tool, { ...call, timeoutMs: writeWithinMs(tool) }))).catch((err: unknown): NotSent => {
+    const outcome = await this.leavesNoTrace(asking, tool, call.input).then((is) => ((isWholeProof = is), this.call('write', asking, tool, { ...call, timeoutMs: writeWithinMs(tool) }))).catch((err: unknown): NotSent => {
       // its connector is found in the database, before anything leaves. What goes wrong later does not come here: see `inTime`
       if (!isAway(err)) throw err
       return { kind: 'not_sent', code: SETTINGS_AWAY, message: `The settings of the connection "${tool.connection.name}" cannot be read at the moment.` }
@@ -217,6 +227,8 @@ export class Systems {
     if (found?.kind === 'not_known' && 'cannotTell' in found && found.cannotTell) return { saw: 'unclear', code: found.code, message: found.message }
     // that is the answer to the call itself, so no look can say anything else
     if (found?.kind === 'refused') return { saw: 'not_happened', code: found.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(unhurried(asking), found)), details: BY_SYSTEM, ofAttempt: true }
+    // a check of the package can take a part of it for the whole
+    if (found?.kind === 'not_found' && found.goesOn) return { saw: 'not_happened', code: 'not_whole', message: 'A part of this is done, and the rest is not there yet.', goesOn: true }
     if (found?.kind !== 'found' && found?.kind !== 'answered') return null
     const kept = found.kind === 'answered' && found.files ? await this.withFiles(asking, tool, found, way.call) : found
     if (found.kind === 'found') await this.tellPlace(asking, tool, way.call, found)
@@ -236,7 +248,7 @@ export class Systems {
   async lookAndShow(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, run: NonNullable<ExprValues['run']>): Promise<{ evidence: CheckEvidence; shown: Json }> {
     const { check } = tool
     const unclear = (code: string, message: string): { evidence: CheckEvidence; shown: Json } => ({ evidence: { saw: 'unclear', code, message }, shown: null })
-    if (await this.leavesNoTrace(asking, tool)) return { evidence: { saw: 'unclear', code: 'no_trace', message: 'This system shows no program afterwards what was done there. A person has to look.', forGood: true }, shown: null }
+    if (await this.leavesNoTrace(asking, tool, input)) return { evidence: { saw: 'unclear', code: 'no_trace', message: 'This system shows no program afterwards what was done there. A person has to look.', forGood: true }, shown: null }
     const filled = check.with ? evaluateValue(check.with, { input, run }) : null
     if (filled && !filled.ok) return unclear('check_failed', `The input of the check cannot be made: ${filled.problem.message}`)
     // without "with", the fields of the same name are taken
@@ -256,10 +268,10 @@ export class Systems {
   }
 
   /** `ToolConnector.leavesNoTrace` */
-  private async leavesNoTrace({ scope: { areaId }, accounts, isAlone }: Asking, { connection, operation }: PreparedAction): Promise<boolean> {
+  private async leavesNoTrace({ scope: { areaId }, accounts, isAlone }: Asking, { connection, operation }: PreparedAction, input: JsonObject): Promise<boolean> {
     if (isAlone) return true
     const account = accounts.get(connection.name)
-    return account !== undefined && (await this.parts.connectors.of(areaId, account))?.leavesNoTrace?.(operation) === true
+    return account !== undefined && (await this.parts.connectors.of(areaId, account))?.leavesNoTrace?.(operation, input) === true
   }
 
   /** What the run waits for when the system is an action worker and none is there; null when the call can leave. `ToolConnector.workerFor` */
@@ -337,7 +349,9 @@ export class Systems {
     const told = links.size === 0 ? inside : { ...inside, files: new Map([...inside.files!].map(([id, file]) => [id, links.has(id) ? { ...file, link: links.get(id)!.address } : file])) }
     // what stands around the calls sees the true values, as with every other system
     const send = async (): Promise<ToolOutcome> => withoutLinks(await to.connector[way](told, asking.signal), [...links.values()])
+    const at = this.parts.clock.now()
     const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()), way === 'write'))
+    if (plainWithinMs(tool.operation) !== null) await this.heard(asking, at, outcome)
     this.noteUse(asking, to.call, outcome)
     await this.tellIfRefused(asking, to.call, outcome)
     await this.exchanged(asking, tool, outcome.exchange)
@@ -373,6 +387,21 @@ export class Systems {
     } catch (err) {
       this.parts.log.warn('place_of_file_not_written', { tool: id, problem: errorName(err) })
     }
+  }
+
+  /** What came back stands on the page of the schedule. As every text from outside, a rule of the area can hide a part of it or all. */
+  private async heard(asking: Asking, at: Date, { kind, heard, ...more }: ToolOutcome): Promise<void> {
+    if (!asking.heard) return
+    const { clock } = this.parts
+    const code = kind === 'done' ? null : (more as { code: string }).code
+    const tookMs = heard?.tookMs ?? Math.max(0, clock.now().getTime() - at.getTime())
+    await untilItAnswers({ clock, signal: asking.signal }, async () => {
+      const shown = heard?.begins == null ? null : await this.shown(unhurried(asking), heard.begins).catch((error: unknown) => {
+        if (isAway(error)) throw error
+        return null
+      })
+      await asking.heard!({ at, status: heard?.status ?? null, tookMs, code, begins: typeof shown?.value === 'string' ? shown.value : null, isCut: heard?.isCut ?? false })
+    })
   }
 
   /** Nobody can ask for these words again, so a database that is away for a moment must not make them lost. */
@@ -454,7 +483,7 @@ export class Systems {
    * A key of the installation is not taken any more. A try says it to whoever tries. For a person, only what never reached the system is about
    * the client of the installation: when the system itself turns them away, it may be about them alone.
    */
-  private async tellIfRefused({ onlyForTests }: Asking, { areaId, connection, forPerson }: ToolCall, outcome: ToolOutcome): Promise<void> {
+  private async tellIfRefused({ onlyForTests }: Pick<Asking, 'onlyForTests'>, { areaId, connection, forPerson }: ToolCall, outcome: ToolOutcome): Promise<void> {
     if (outcome.kind === 'done' || onlyForTests || !isSignInRefused(outcome.code)) return
     if (forPerson !== null && outcome.kind !== 'not_sent') return
     await this.parts.signIns?.tell(areaId, connection, forPerson === null ? 'key' : 'client')
@@ -486,8 +515,8 @@ export class Systems {
    * place of what the area hides; null when a check refuses to show it. Null: its system has nothing to show beside the input.
    */
   async shows(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null): Promise<ShownNow | NotSent | Refusal | Extract<ToolOutcome, { kind: 'not_known' }> | null> {
-    // as in `asksFirst`
-    if (tool.connection.kind !== 'app') return null
+    // as in `asksFirst`, and a server of Git repositories: it says where a push goes, and a push that it refuses is no question for a person
+    if (tool.connection.kind !== 'app' && tool.connection.kind !== 'git') return null
     const to = await this.wayTo(asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS })
     if ('code' in to) return to
     const told = await this.told(asking, to.connector, to.call)
@@ -500,6 +529,17 @@ export class Systems {
     await this.tellIfRefused(asking, to.call, outcome)
     if (outcome.kind !== 'done') return { ...outcome, message: await this.wordsOf(asking, outcome) }
     return { kind: 'done', output: outcome.output as unknown as ShownBefore, shown: ((await this.shown(asking, outcome.output))?.value as unknown as ShownBefore | undefined) ?? null }
+  }
+
+  /**
+   * One call of a check of a connection, whose way `of-check.ts` or `of-proof.ts` has looked at: nobody but the check gets its answer, so nothing of it is hidden for
+   * anybody. Like every call it ends in its time, brings nobody down, and whoever looks after the sign-ins hears when the system refuses this one.
+   */
+  async ofCheck(way: 'read' | 'write' | 'shows', connector: ToolConnector, call: ToolCall, signal: AbortSignal): Promise<ToolOutcome> {
+    const about = { id: String(call.operation.action ?? way), connection: { name: call.connection } }
+    const outcome = await this.inTime({ signal }, about, call, async () => (way === 'shows' ? (await connector.shows?.(call, signal)) ?? { kind: 'not_sent' as const, code: 'no_action', message: '' } : connector[way](call, signal)), way === 'write')
+    await this.tellIfRefused({ onlyForTests: false }, call, outcome)
+    return outcome
   }
 
   /** The connector as it is now. Whatever was said or changed before does not count. */
@@ -559,7 +599,7 @@ export class Systems {
   }
 
   /** No connector holds a run up, and none brings it down. */
-  private async inTime<T>({ signal }: Asking, tool: PreparedRead | PreparedAction, { timeoutMs, wakeMs = 0, heldMs = () => 0 }: Pick<ToolCall, 'timeoutMs' | 'wakeMs' | 'heldMs'>, work: () => Promise<T>, changesSomething = false): Promise<T | Extract<ToolOutcome, { kind: 'not_known' }>> {
+  private async inTime<T>({ signal }: Pick<Asking, 'signal'>, tool: Pick<PreparedRead, 'id'> & { connection: Pick<PreparedRead['connection'], 'name'> }, { timeoutMs, wakeMs = 0, heldMs = () => 0 }: Pick<ToolCall, 'timeoutMs' | 'wakeMs' | 'heldMs'>, work: () => Promise<T>, changesSomething = false): Promise<T | Extract<ToolOutcome, { kind: 'not_known' }>> {
     let timer: ReturnType<typeof setTimeout> | undefined
     const silence = new Promise<Extract<ToolOutcome, { kind: 'not_known' }>>((resolve) => {
       const from = performance.now()
@@ -655,7 +695,7 @@ function withFilesOfAgent(output: DataSchema): DataSchema {
 }
 
 const notSetUp = (name: string, account: string): string =>
-  baseOfAccount(account) === null ? `The connection "${name}" is not set up in this area.` : `The connection "${name}" leads to a knowledge base, and those are switched off in this area.`
+  !isKnowledgeAccount(account) ? `The connection "${name}" is not set up in this area.` : `The connection "${name}" leads to knowledge bases, and those are switched off in this area.`
 const otherKind = (name: string, is: string, needs: string): string => `The connection "${name}" is of the kind "${is}" here, and the package needs "${needs}".`
 
 const MOST_NOTES = 50

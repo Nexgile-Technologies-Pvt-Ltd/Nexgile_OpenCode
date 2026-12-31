@@ -4,22 +4,26 @@
  *
  * What a person or a system gave is looked at twice in a run: when it comes in, and again on its way to the model. So it is here.
  */
-import { TRIED_LIMITS as L, type TriedFind, type TriedGap, type TriedText } from '@nexgile/agent-spec/content-rules'
+import { type Follow, SEVERITIES, type Severity, TRIED_LIMITS as L, type TriedFind, type TriedGap, type TriedJudged, type TriedText } from '@nexgile/agent-spec/content-rules'
 import { placesOfOrders, readingOf } from '@nexgile/agent-spec/orders'
 import { CONTENT_RULES, CONTENT_SHAPES, type ContentAnswer, type ContentGapKind, type ContentPlace, type HarmFinding, type OrderMark } from '../../contracts/index.ts'
 import { CheckAway } from '../check-away.ts'
 import { createContentChecks, type SeenText } from '../checks.ts'
 import { sameValueKey } from '../find.ts'
+import { followOfOwn, followOfTopic, tableOf } from '../follows.ts'
 import { withoutAround } from '../harm/around.ts'
 import { countOf } from '../harm/find-harms.ts'
 import { stretchesOf } from '../harm/sentences.ts'
 import { MemoryHiddenValues } from '../hidden-values.ts'
+import { JUDGED_CHECK } from '../judged/name.ts'
 import { OUTSIDE_PLACES } from '../kinds.ts'
 import { type MeaningFinder, MeaningsAway } from '../meaning/finder.ts'
 import type { OutsideCheck } from '../outside-checks.ts'
-import { personOf } from '../persons.ts'
+import { HAS_SPELLINGS, personOf } from '../persons.ts'
+import type { SaidBefore } from '../fit/talk.ts'
 import type { ContentPolicy } from '../policy.ts'
 import { signsIn, withoutForeignSigns } from '../signs.ts'
+import { type SaysTopics, tryFit } from './try-fit.ts'
 
 export interface TryTextOptions {
   /** What holds for the text (`rulesForText`). */
@@ -29,6 +33,12 @@ export interface TryTextOptions {
   outside?: readonly OutsideCheck[]
   /** What the rules ask for and nobody looks for here, as the caller knows it. */
   gaps?: readonly TriedGap[]
+  /** What was said before the text, the oldest first (GRD-5). */
+  before?: readonly SaidBefore[]
+  /** Says to which topics of an agent the text belongs. Left out: nobody can here. */
+  topics?: SaysTopics
+  /** Of amounts of money, for whoever gives a model that judges: this file goes to Studio without the prices of models. */
+  sumOf?: (costs: string[]) => string
   /** For the servers, which can have rules of their own for an area. */
   areaId?: string
   signal?: AbortSignal
@@ -88,10 +98,14 @@ export async function tryText({ text, place }: { text: string; place: ContentPla
   if (OUTSIDE_PLACES.has(place) && first.answer.verdict !== 'refuse' && first.waitsFor.length === 0) looked.push(await look('to_model', first.answer.value))
 
   const finds = new Finds()
+  const judged = judgedIn(looked, options)
   for (const one of looked) await addFinds(finds, one, options.policy, meanings, signal)
   const last = looked.at(-1)!
   const verdicts = looked.map(({ answer }) => answer.verdict)
   const { found, more } = finds.list(text)
+  // an agent hears nothing of what was stopped before it
+  const goesOn = place === 'input' && !verdicts.includes('refuse') && looked.every(({ waitsFor }) => waitsFor.length === 0)
+  const fit = goesOn ? await tryFit({ text: first.answer.value, reads: last.answer.value, before: options.before ?? [], policy: options.policy, topics: options.topics, signal }) : undefined
   return {
     verdict: verdicts.includes('refuse') ? 'refuse' : looked.some(({ waitsFor }) => waitsFor.length > 0) ? 'wait' : verdicts.includes('ask') ? 'ask' : 'pass',
     raises: looked.some(({ answer }) => answer.raisesApproval),
@@ -100,6 +114,8 @@ export async function tryText({ text, place }: { text: string; place: ContentPla
     more,
     gaps: [...[...away].map(([gap, why]): TriedGap => ({ gap, why })), ...gapsOf(looked, options.policy), ...gaps].slice(0, MOST_GAPS),
     tookMs: Math.round((performance.now() - began) * 10) / 10,
+    ...(fit && { fit }),
+    ...(judged && { judged }),
   }
 }
 
@@ -107,10 +123,10 @@ export async function tryText({ text, place }: { text: string; place: ContentPla
 function inParts(text: string): TriedText['reads'] {
   const parts: TriedText['reads'] = []
   let at = 0
-  for (const { start, end, kind, number } of signsIn(text)) {
+  for (const { start, end, kind, number, shown } of signsIn(text)) {
     if (start > at) parts.push(text.slice(at, start))
-    const { person, spelling } = kind === 'name' ? personOf(number) : { person: number, spelling: 1 }
-    parts.push({ kind, number: spelling === 1 ? String(person) : `${person}.${spelling}` })
+    const { person, spelling } = HAS_SPELLINGS.has(kind) ? personOf(number) : { person: number, spelling: 1 }
+    parts.push({ kind, number: spelling === 1 ? String(person) : `${person}.${spelling}`, ...(shown !== undefined && { shown }) })
     at = end
   }
   if (at < text.length) parts.push(text.slice(at))
@@ -149,18 +165,21 @@ class Finds {
 
 async function addFinds(finds: Finds, { place, text, seen, answer, waitsFor }: Looked, policy: ContentPolicy, meanings: MeaningFinder, signal: AbortSignal | undefined): Promise<void> {
   const places = () => [place]
-  const own = new Map(policy.own.map((rule) => [rule.name, rule.places[place]]))
+  const own = new Map(policy.own.map((rule) => [rule.name, rule]))
+  const table = tableOf(policy)
+  const badOf = (severity: Severity | undefined, follows: Follow | null = null) => ({ ...(severity && { severity }), ...(follows && { follows }) })
   // the same value again and again is one line
   const values = seen.flatMap((one) => one.values)
   for (const kind of CONTENT_SHAPES) {
     const rule = policy.places[place][kind]
     for (const [key, same] of Map.groupBy(values.filter((value) => value.kind === kind), sameValueKey)) {
-      finds.add(`value ${kind} ${key}`, { what: 'value', kind, rule: null, words: plain(same[0]!.words), places: places(), then: rule, count: same.length })
+      finds.add(`value ${kind} ${key}`, { what: 'value', kind, rule: null, words: plain(same[0]!.words), places: places(), then: rule, count: same.length, ...badOf(policy.severity?.of[kind]) })
     }
   }
   for (const [name, all] of Map.groupBy(seen.flatMap((one) => one.own), (hit) => hit.name)) {
     for (const [words, same] of Map.groupBy(all, ({ value }) => plain(value))) {
-      finds.add(`own ${name} ${words}`, { what: 'value', kind: 'own', rule: name, words, places: places(), then: own.get(name)!, count: same.length })
+      const rule = own.get(name)!
+      finds.add(`own ${name} ${words}`, { what: 'value', kind: 'own', rule: name, words, places: places(), then: rule.places[place], count: same.length, ...badOf(rule.severity, followOfOwn(rule, place, table)) })
     }
   }
   for (const server of seen.flatMap((one) => one.servers ?? [])) {
@@ -171,17 +190,49 @@ async function addFinds(finds: Finds, { place, text, seen, answer, waitsFor }: L
   if (answer.marks.length > 0) {
     const words = wordsOfMarks(text, policy)
     for (const { kind, count, by } of answer.marks) {
-      if (kind !== 'topic') finds.add(`mark ${kind}`, { what: 'mark', mark: kind, words: words(kind), places: places(), then: policy.marks[kind], count })
-      else if (by !== undefined) finds.add(`topic ${by}`, { what: 'topic', name: by, places: places(), then: policy.topics.find(({ name }) => name === by)?.then ?? 'note' })
+      if (kind !== 'topic') finds.add(`mark ${kind}`, { what: 'mark', mark: kind, words: words(kind), places: places(), then: policy.marks[kind], count, ...badOf(policy.severity?.of[kind]) })
+      else if (by !== undefined) {
+        const topic = policy.topics.find(({ name }) => name === by)
+        finds.add(`topic ${by}`, { what: 'topic', name: by, places: places(), then: topic?.then ?? 'note', ...(topic && badOf(topic.severity, followOfTopic(topic, table))) })
+      }
     }
   }
   if (answer.harms) {
     const words = await wordsOfHarms(text, answer.harms, meanings, signal)
     answer.harms.forEach(({ harm, level, rule, count }, i) => finds.add(`harm ${harm}`, { what: 'harm', harm, level, words: words[i]!, places: places(), then: rule as 'note' | 'ask' | 'refuse', count }))
   }
-  for (const { check: name, says, reason, isAway = false } of answer.checks ?? []) finds.add(`says ${name}`, { what: 'server', name, says, reason, isAway, places: places() })
+  // what a model judges stands beside the finds (`judgedIn`)
+  for (const { check: name, says, reason, isAway = false, judged } of answer.checks ?? []) if (!judged && name !== JUDGED_CHECK) finds.add(`says ${name}`, { what: 'server', name, says: says === 'warn' ? 'note' : says, reason, isAway, places: places() })
   if (answer.refusedBy?.forPeople) finds.add(`says ${answer.refusedBy.name}`, { what: 'server', name: answer.refusedBy.name, says: 'refuse', reason: answer.refusedBy.reason, isAway: false, places: places() })
-  for (const name of waitsFor) finds.add(`waits ${name}`, { what: 'server', name, says: 'wait', reason: null, isAway: true, places: places() })
+  for (const name of waitsFor) if (name !== JUDGED_CHECK) finds.add(`waits ${name}`, { what: 'server', name, says: 'wait', reason: null, isAway: true, places: places() })
+}
+
+/** What the model has judged in all places that the text went through. Null: no rule in words holds for it. */
+function judgedIn(looked: readonly Looked[], { policy, sumOf = (costs) => costs[0]! }: Pick<TryTextOptions, 'policy' | 'sumOf'>): TriedJudged | null {
+  const did = looked.flatMap(({ place, answer, waitsFor }) => (answer.judging ? [{ place, judging: answer.judging, answer, waits: waitsFor.includes(JUDGED_CHECK) }] : []))
+  if (did.length === 0) return null
+  const rules = new Map<string, TriedJudged['rules'][number]>()
+  const table = tableOf(policy)
+  for (const { place, answer } of did) {
+    for (const { check: name, reason, judged } of answer.checks ?? []) {
+      if (!judged) continue
+      const { question, sets, severity, sentence, words } = judged
+      const key = `${question ?? `own/${name}`} ${sentence}`
+      const known = rules.get(key)
+      if (known) known.places = [...new Set([...known.places, place])]
+      else rules.set(key, { name, question, sets, severity, then: table[severity], sentence: sentence.slice(0, 2_000), words: words && words.slice(0, 2_000), why: reason && reason.slice(0, 2_000), places: [place] })
+    }
+  }
+  const failed = did.find(({ judging }) => judging.without !== null)
+  const away = policy.judged?.away ?? 'ask'
+  return {
+    rules: [...rules.values()].sort((a, b) => SEVERITIES.indexOf(b.severity) - SEVERITIES.indexOf(a.severity)).slice(0, L.finds),
+    asked: Math.max(...did.map(({ judging }) => judging.asked)),
+    without: failed ? { why: failed.judging.without!, then: failed.waits ? 'wait' : away } : null,
+    calls: did.reduce((all, { judging }) => all + judging.calls, 0),
+    costUsd: sumOf(did.map(({ judging }) => judging.costUsd)),
+    tookMs: Math.max(...did.map(({ judging }) => judging.tookMs)),
+  }
 }
 
 /** The first words of each mark, as they stand in the text. */

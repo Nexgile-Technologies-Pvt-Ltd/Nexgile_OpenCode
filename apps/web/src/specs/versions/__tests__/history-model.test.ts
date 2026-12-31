@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { en } from '../../__tests__/fixtures'
-import { authorNames, comparePairFor, dayOf, historyGroups, historyRights, initialsOf, KIND_KEYS, restoredFromOf, restoreNotice, versionSourceBadges, versionTitle } from '../history-model'
+import { authorNames, comparePairFor, dayOf, historyGroups, historyRights, initialsOf, KIND_KEYS, restoredFromOf, restoreNotice, takenOverBy, takenOverWords, versionSourceBadges, versionTitle } from '../history-model'
 import { ANA, BEN, version } from './fixtures'
 
 describe('rows', () => {
@@ -100,4 +100,27 @@ describe('a restore version names the version it came from', () => {
     expect(restoredFromOf(before, [restore, before, source], title)).toBeNull()
     expect(restoredFromOf(version({ kind: 'named', name: 'x', restoredFromVersionId: source.id }), [source], title)).toBeNull()
   })
+})
+
+test('BIG-2: the version that a page of the agent began with says who took it over; no other version does', () => {
+  const taken = { revision: null, createdBy: ANA, createdByName: 'Ana Lima', sources: ['agent'] }
+  expect(takenOverBy(version(taken), en)).toBe('Ana Lima')
+  expect(en('specs.versions.takenOver', { name: 'Ana Lima' })).toBe('Written by the agent, taken over by Ana Lima')
+  // whose account is gone
+  expect(takenOverBy(version({ ...taken, createdByName: null }), en)).toBe('Someone')
+  // a page that somebody typed, a change of the agent later, and a version that somebody named after such a change
+  expect(takenOverBy(version({ ...taken, sources: [] }), en)).toBeNull()
+  expect(takenOverBy(version({ ...taken, createdBy: null, createdByName: null }), en)).toBeNull()
+  expect(takenOverBy(version({ ...taken, revision: 4, kind: 'named', name: 'Draft' }), en)).toBeNull()
+})
+
+test('BIG-3: pages that one press took over are named with each other, three at most, and the rest is counted', () => {
+  const taken = { revision: null, createdBy: ANA, createdByName: 'Ana Lima', sources: ['agent'] }
+  const words = (takenWith?: { others: number; names: string[] }, over = {}) => takenOverWords(version({ ...taken, ...(takenWith ? { takenWith } : {}), ...over }), en, 'en')
+  expect(words()).toBe('Written by the agent, taken over by Ana Lima')
+  expect(words({ others: 1, names: ['Pay an invoice'] })).toBe('Written by the agent, taken over by Ana Lima together with Pay an invoice')
+  expect(words({ others: 3, names: ['Pay', 'Approve', 'Import'] })).toBe('Written by the agent, taken over by Ana Lima together with Pay, Approve, and Import')
+  expect(words({ others: 4, names: ['Pay', 'Approve', 'Import'] })).toBe('Written by the agent, taken over by Ana Lima together with Pay, Approve, Import and 1 other page')
+  expect(words({ others: 59, names: ['Pay', 'Approve', 'Import'] })).toBe('Written by the agent, taken over by Ana Lima together with Pay, Approve, Import and 56 other pages')
+  expect(words({ others: 59, names: ['Pay'] }, { revision: 4 })).toBeNull()
 })

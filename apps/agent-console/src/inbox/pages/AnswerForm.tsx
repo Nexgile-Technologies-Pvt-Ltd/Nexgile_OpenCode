@@ -36,11 +36,15 @@ export interface QuestionFormProps {
   fields: readonly FormField[]
   /** Whether a field is asked, after what stands in the others. Without it, all are. */
   isShown?: ((name: string, written: Written) => boolean) | undefined
+  /** What stands in the fields when the form opens. */
+  begins?: Written | undefined
   /** What was given before, in this browser or in another one. */
   given: readonly Given[]
   /** `mine`: this person has answered. `late`: somebody else has, or it is over. */
   is: 'open' | 'mine' | 'late'
   mayAnswer: boolean
+  /** Above the button, how long the answer holds. Without it: that the first one counts. */
+  forGood?: string
   /** When the page heard last what holds, and how it asks again. */
   at: number | null
   refresh(): Promise<void>
@@ -75,7 +79,7 @@ export function AnswerForm({ place, view, title, fields, isShown, at, refresh }:
   )
 }
 
-export function QuestionForm({ title, fields: all, isShown, given, is, mayAnswer, at, refresh, answer: ask, decline, give: hand, onTaken }: QuestionFormProps) {
+export function QuestionForm({ title, fields: all, isShown, begins = {}, given, is, mayAnswer, forGood, at, refresh, answer: ask, decline, give: hand, onTaken }: QuestionFormProps) {
   const texts = useTexts()
   const { t } = texts
   const { state, send } = useSend(refresh)
@@ -83,7 +87,7 @@ export function QuestionForm({ title, fields: all, isShown, given, is, mayAnswer
   const focusOn = useFocusAfterDrawing()
   // the file that was given last for a field is the one that is chosen, also after the page was loaded again
   const [files, setFiles] = useState<Record<string, Given>>(() => Object.fromEntries(given.map((file) => [file.field, file])))
-  const [written, setWritten] = useState<Written>({})
+  const [written, setWritten] = useState<Written>(begins)
   const fields = isShown ? all.filter(({ name }) => isShown(name, written)) : all
   const [problems, setProblems] = useState<Record<string, string>>({})
   const [said, setSaid] = useState<string | null>(null)
@@ -167,7 +171,7 @@ export function QuestionForm({ title, fields: all, isShown, given, is, mayAnswer
           onFile={(file) => void give(field.name, file)}
         />
       ))}
-      <p className="text-label">{t('inbox.question.forGood')}</p>
+      <p className="text-label">{forGood ?? t('inbox.question.forGood')}</p>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" look="main" disabled={isOff}>
           {t('inbox.question.send')}

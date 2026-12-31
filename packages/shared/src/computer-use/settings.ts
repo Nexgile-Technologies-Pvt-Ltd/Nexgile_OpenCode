@@ -6,6 +6,7 @@ import { loadStoredConfig, saveConfig } from '../config/storage/config-file.ts';
 import {
   DEFAULT_COMPUTER_USE_SETTINGS,
   type ComputerUseMode,
+  type ComputerUsePlace,
   type ComputerUseSettings,
 } from './types.ts';
 import { addAppToList, appListIncludes, isEntireScreenApp, removeAppFromList } from './app-policy.ts';
@@ -19,11 +20,28 @@ function cleanList(value: unknown): string[] | undefined {
   return list;
 }
 
+let place: ComputerUsePlace = 'computer';
+
+/** Whose screen `computer_use` works on here, as its host says. */
+export function computerUsePlace(): ComputerUsePlace {
+  return place;
+}
+
+/**
+ * On a cloud workspace's own screen (MCH-7) computer use is on unless its owner turned it off, and always has the whole
+ * screen: there is no person's pointer or window to give back.
+ */
+export function setComputerUsePlace(next: ComputerUsePlace): void {
+  if (place === next) return;
+  place = next;
+  invalidateToolCaches();
+}
+
 /** Fill in defaults and drop malformed values. */
 export function normalizeComputerUseSettings(stored: Partial<ComputerUseSettings> | undefined | null): ComputerUseSettings {
-  const mode: ComputerUseMode = stored?.mode === 'full' ? 'full' : 'background';
+  const mode: ComputerUseMode = place === 'workspace' || stored?.mode === 'full' ? 'full' : 'background';
   return {
-    enabled: stored?.enabled === true,
+    enabled: place === 'workspace' ? stored?.enabled !== false : stored?.enabled === true,
     mode,
     // "Entire screen" is never saved: it is asked once per session (older versions saved it).
     allowedApps: (cleanList(stored?.allowedApps) ?? [...DEFAULT_COMPUTER_USE_SETTINGS.allowedApps]).filter(app => !isEntireScreenApp(app)),
@@ -108,6 +126,11 @@ export function getComputerUseSettingsForSession(sessionId: string): ComputerUse
  */
 export function isComputerUseOffered(sessionId?: string): boolean {
   return (getComputerUseEnabled() || isComputerUseAllowedForSession(sessionId)) && !lastUnavailableReason;
+}
+
+/** {@link isComputerUseOffered}, for the tool list: `workspace` on a cloud workspace's own screen, where the tool has more to it. */
+export function computerUseOffer(sessionId?: string): boolean | 'workspace' {
+  return isComputerUseOffered(sessionId) && (place === 'workspace' ? 'workspace' : true);
 }
 
 /**

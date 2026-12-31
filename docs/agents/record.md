@@ -126,7 +126,9 @@ The events stay, and the check of the chain holds as before. The record says `re
 
 ## When a person asks for their data
 
-"Which data about me do you have? Send me a copy. Then delete it." Whoever may use the server answers this with three commands. In Kubernetes they begin with `kubectl exec -i deployment/agents -- nexgile-agent-runtime record …`.
+"Which data about me do you have? Send me a copy. Then delete it." In an area with the part `organization_rules` an operator does all of this on the page [Requests of people](requests-of-people.md), which counts the days of the law, looks into the memory, the kept values, the knowledge bases and the channels too, and keeps the proof.
+
+Without it, whoever may use the server answers this with three commands. In Kubernetes they begin with `kubectl exec -i deployment/agents -- nexgile-agent-runtime record …`.
 
 **1. Find the cases.** Take what you know of the person: the name, email addresses, phone numbers, the number of the customer, an IBAN.
 
@@ -157,7 +159,7 @@ It opens every run of every area with `encryptionKeys` and reads what came in, w
 bun run apps/agent-runtime/src/main.ts record export --area finance --case 0193… --with-personal-data --files ./0193-files --out 0193.jsonl
 ```
 
-The file has all runs of the case, for each sign the value behind it, what judges and people wrote about a run (`opinion`), and which of its values were replaced for a test (`case-test`). The papers that people sent lie in the new folder. A password or a key is named and not given out. The copy also names your employees and says how your rules work: go through it before you send something on. In Kubernetes, write into `/tmp` of one pod and fetch the file with `kubectl exec <pod> -- cat /tmp/0193.jsonl > 0193.jsonl`.
+The file has all runs of the case, for each sign the value behind it, what judges and people wrote about a run, about a call in it, about its conversation and in a [round](quality.md#judge-the-runs-that-you-choose) (`opinion`), and which of its values were replaced for a test (`case-test`). The papers that people sent lie in the new folder. A password or a key is named and not given out. The copy also names your employees and says how your rules work: go through it before you send something on. In Kubernetes, write into `/tmp` of one pod and fetch the file with `kubectl exec <pod> -- cat /tmp/0193.jsonl > 0193.jsonl`.
 
 **3. Delete them**, as the next section says, and give step 1 once more: it finds nothing.
 

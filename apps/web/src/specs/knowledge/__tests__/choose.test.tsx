@@ -170,7 +170,7 @@ describe('the choice', () => {
   })
 
   test("only the organisation's Owners and Admins may choose", () => {
-    expect((['owner', 'admin', 'editor', 'viewer'] as const).map(canConnectPlaces)).toEqual([true, true, false, false])
+    expect((['owner', 'admin', 'editor', 'viewer'] as const).map((role) => canConnectPlaces({ role }))).toEqual([true, true, false, false])
   })
 })
 

@@ -38,3 +38,6 @@ The new text. Below it **What to look at**, only when there is something: places
 with the reason. Do not decide such a place yourself.
 
 When a text has a legal effect, such as a contract or a decision of an office, say that the original still counts and that somebody who answers for it has to compare the two.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

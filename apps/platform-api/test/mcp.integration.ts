@@ -48,7 +48,8 @@ import { auditEventProblems, createAuditSink } from '../src/audit/sink.ts'
 import { FlagService } from '../src/flags/flags.ts'
 import { changeFlag, dbFlagSource } from '../src/flags/store.ts'
 import { generateApiToken } from '../src/auth/api-token-format.ts'
-import { createNote, createUploads, deleteFile } from '../src/knowledge/files.ts'
+import { createNote, deleteFile } from '../src/knowledge/files.ts'
+import { createUploads } from '../src/knowledge/uploads.ts'
 import { processExtractor } from '../src/knowledge/extractor.ts'
 import { createIngestHandler } from '../src/knowledge/ingest.ts'
 import { INGEST_JOB } from '../src/knowledge/queue.ts'
@@ -77,8 +78,10 @@ const hasVector = await serverHasVector()
  * Every tool a client lists: all but the proposal tools of an Ask the agent turn (AGT-2.2), listed for a turn's token
  * only, and AGT-4.2's `read_chat_attachment`, listed for the chat's own client only.
  */
+/** Tools behind a switch that is off here: WIS-3's wikis of repositories, NXT-1's actions in other systems. */
+const SWITCHED_OFF: readonly string[] = ['read_repository_wiki', 'look_what_follows']
 const LISTED_TOOL_NAMES = SPECS_MCP_TOOL_NAMES.filter(
-  (name) => !(SPECS_MCP_CHAT_ONLY_TOOLS as readonly string[]).includes(name) && !(SPECS_MCP_AGENT_ONLY_TOOLS as readonly string[]).includes(name),
+  (name) => !(SPECS_MCP_CHAT_ONLY_TOOLS as readonly string[]).includes(name) && !(SPECS_MCP_AGENT_ONLY_TOOLS as readonly string[]).includes(name) && !SWITCHED_OFF.includes(name),
 )
 
 setDefaultTimeout(30_000)
@@ -731,8 +734,8 @@ describe('clients and instances', () => {
 
   test("a token of the nexgile-specs-agent client lists only the read tools; its writes answer forbidden", async () => {
     await withClient(await clientOf(P.dana, 'Ask the agent', { scopes: ['specs:read'], clientId: SPECS_AGENT_CLIENT_ID }), async (c) => {
-      // without a turn, not GRN-2's Questions card nor the code opened for a turn (RPO-5, RPO-10), nor what only the runs of Improve our skills read (LRN-4)
-      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(t) && !SPECS_MCP_STUDIO_ONLY_TOOLS.includes(t) && !OPENED_FOR_A_TURN.has(t) && !isLearningTool(t)).sort())
+      // without a turn, not GRN-2's Questions card nor the code opened for a turn (RPO-5, RPO-10), nor what only the runs of Improve our skills read (LRN-4), nor the pages that a run writes (WHL-3)
+      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(t) && !SPECS_MCP_STUDIO_ONLY_TOOLS.includes(t) && !OPENED_FOR_A_TURN.has(t) && !isLearningTool(t) && !SWITCHED_OFF.includes(t) && t !== 'read_run_page').sort())
       expect((await call(c, 'get_work_item', { item: K[1]! })).isError).toBeUndefined()
       for (const [name, args] of [
         ['update_work_item_status', { item: K[1]!, status: 'in_review' }],

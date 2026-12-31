@@ -249,4 +249,15 @@ public sealed partial class Area
 
     /// <summary>A workflow or an agent that an administrator has opened for other platforms (docs/agents/asked-by-others.md): for questions, approvals and conversations.</summary>
     public Agent Agent(string name) => new(this, name);
+
+    /// <summary>What agents remember about a customer, a person, a case or the area.</summary>
+    public Memory Memory => new(this);
+
+    /// <summary>
+    /// Checks for a program with a model of its own (docs/agents/checks-for-programs.md), by one or several policies of the area:
+    /// <c>finance.Guard(["shop"]).PromptAsync(text)</c>. An answer is waited for ten seconds, or for <paramref name="limit"/>. When the Runtime does not answer in
+    /// time, or with a 500, the call throws, and nothing goes on unchecked. With <paramref name="whenAway"/> what was given goes on as it is, with
+    /// <c>not_checked</c> among its <c>Gaps</c>, and this hears why, so that somebody can note it. A no of the Runtime always throws.
+    /// </summary>
+    public Guard Guard(IReadOnlyList<string> policies, Action<NexgileException>? whenAway = null, TimeSpan? limit = null) => new(this, policies, whenAway, limit);
 }

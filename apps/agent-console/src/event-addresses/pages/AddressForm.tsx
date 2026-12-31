@@ -4,7 +4,9 @@ import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
-import { idOf, newName } from '../../schedules/form.ts'
+import { idOf, newName } from '../../schedules/names.ts'
+import { SHARED_CHOICE } from '../../secrets/shared.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { type SettingButtonProps, useSending, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { fieldOf } from '../../starts/input.ts'
 import { GoAway } from '../../starts/pages/GoAway.tsx'
@@ -22,7 +24,7 @@ import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { type AddressDraft, type AddressValue, type Choices, draftOf, emptyDraft, isSame, type OneAddress, placeOf, type Problems, read } from '../form.ts'
+import { type AddressDraft, type AddressValue, type Choices, draftOf, emptyDraft, isSame, needsSecret, type OneAddress, placeOf, type Problems, read } from '../form.ts'
 import { messageKey } from '../messages.ts'
 import { settingWords } from '../setting-words.ts'
 import { nameOf } from '../words.ts'
@@ -206,9 +208,12 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
       )}
       <SignFields {...shared} choices={choices} takesKey={address !== null && saved.form === 'access_key'} places={places} />
       {one === null ? (
-        <p className="text-label text-secondary">{t('addresses.form.new.secret')}</p>
+        <>
+          {needsSecret(draft) && <OpenPage page={SHARED_CHOICE} area={area} chosen={draft.named === '' ? null : draft.named} choose={(named) => set('secret', { named: named ?? '' })} error={wrongOf('secret')} />}
+          {draft.named === '' && <p className="text-label text-secondary">{t('addresses.form.new.secret')}</p>}
+        </>
       ) : (
-        <SecretPart area={area.id} address={one.address} mayChange={one.mayChange && one.address.state !== 'gone'} isOther={draft.form !== saved.form} at={at} refresh={refresh} />
+        <SecretPart area={area} address={one.address} mayChange={one.mayChange && one.address.state !== 'gone'} isOther={draft.form !== saved.form} own={saved.named !== draft.named ? null : () => set('secret', { named: '' })} isOwnNext={saved.named !== '' && draft.named === ''} at={at} refresh={refresh} />
       )}
       <Take {...shared} names={tried.names} />
       {draft.workflow !== '' && (
@@ -320,7 +325,7 @@ export function TheAddress({ address }: { address: string }) {
   return (
     <div>
       <p className="mb-1 text-label font-medium">{t('addresses.address')}</p>
-      <CopyText text={address} name={t('addresses.address')} label={t('addresses.address.copy')} copied="addresses.address.copied" notCopied="keys.copied.not" />
+      <CopyText text={address} name={t('addresses.address')} label={t('addresses.address.copy')} copied="addresses.address.copied" notCopied="shell.copied.not" />
     </div>
   )
 }

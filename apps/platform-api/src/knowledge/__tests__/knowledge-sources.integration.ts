@@ -719,7 +719,8 @@ describe('input and limits', () => {
     expect(await refused([pushed(id, ok), { ...pushed(id, ok), name: 'other.md' }])).toEqual(['body.files.1.source'])
     const { source: _source, ...bare } = pushed(id, ok)
     expect(await refused([pushed(id, ok), bare])).toEqual(['body.files.1.source'])
-    expect(await refused([{ ...bare, folderPath: ['A'] }])).toEqual(['body.files.0.folderPath'])
+    // EAS-4: a file of nobody's source may have folders too, below the folder it is added to
+    expect(await refused([{ ...bare, folderPath: ['A', ''] }])).toEqual(['body.files.0.folderPath.1'])
     expect(await refused([pushed(id, { ...ok, folderPath: ['A'] })], { folderId: Bun.randomUUIDv7() })).toEqual(['body.files.0.folderPath'])
     for (const part of ['', 'a/b', ' a', 'a'.repeat(101)]) expect(await refused([pushed(id, { ...ok, folderPath: ['A', part] })])).toEqual(['body.files.0.folderPath.1'])
     expect(await refused([pushed(id, { ...ok, description: 'Not an image.' })])).toEqual(['body.files.0.description'])
@@ -754,7 +755,7 @@ describe('input and limits', () => {
     expect((await push(id, [o(3)])).status).toBe(201)
   })
 
-  test('a token uploads 240 times an hour and 120 a minute, a person in the app 60 an hour', async () => {
+  test('a token and a person in the app upload 240 times an hour and 120 a minute, a person and their token together', async () => {
     const quick = (await mint(P.admin, ['knowledge:write'])).token
     const status = async (call: () => Promise<Answer>, times: number) => {
       let last = 0
@@ -766,15 +767,17 @@ describe('input and limits', () => {
     // refused bodies count too, and cost nothing
     const byToken = () => by(quick, 'POST', projectFiles(), { files: [] })
     const byPerson = () => w.call(P.owner, 'POST', projectFiles(), { files: [] })
-    const limited = (await Promise.all([status(byToken, 120), status(byPerson, 60)])) as number[]
+    const limited = (await Promise.all([status(byToken, 120), status(byPerson, 120)])) as number[]
     expect(limited).toEqual([400, 400])
     expect([(await byToken()).status, (await byPerson()).status]).toEqual([429, 429])
     w.clock.now += 120_000
-    expect(await status(byToken, 119)).toBe(400)
+    expect(await Promise.all([status(byToken, 119), status(byPerson, 119)])).toEqual([400, 400])
     w.clock.now += 120_000
     expect([(await byToken()).status, (await byPerson()).status]).toEqual([429, 429])
-    // a person's own uploads and those of their token are counted apart, up to 240 together
+    // a person's own uploads and those of their token are counted together
     const theirs = (await mint(P.owner, ['knowledge:write'])).token
+    expect((await by(theirs, 'POST', projectFiles(), { files: [] })).status).toBe(429)
+    w.clock.now += 3_600_000
     expect((await by(theirs, 'POST', projectFiles(), { files: [] })).status).toBe(400)
   })
 

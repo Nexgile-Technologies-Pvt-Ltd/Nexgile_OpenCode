@@ -1,0 +1,11 @@
+id: place
+title: Place
+description: Where the visit is, and the way there.
+key: [address]
+fields:
+  address: { type: string, title: Address }
+  town: { type: string, title: Town }
+state: approved
+source: { kind: service, ref: google-maps, place: find-address }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

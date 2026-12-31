@@ -199,7 +199,7 @@ export function datesIn(text: string, { order, near, language = null }: DatesOf)
   return out
 }
 
-export interface DatesToMove {
+export interface DatesOfCase {
   /** Every day that the case names, also those of its own steps. Birthdays do not count: they are on no side of anything. */
   days: Iterable<number>
   /** The months and years that it names alone, by their middle. */
@@ -211,14 +211,23 @@ export interface DatesToMove {
   timeZone: string
   /** Every day that the package names. */
   fixed: Iterable<number>
+}
+export interface DatesToMove extends DatesOfCase {
   /** From 0 to below 1. */
   random(): number
 }
 
 const MOST_WEEKS = 160
+/** Asks the slow clock only once a day, but for the days on which it changes. */
 const offsetAt = (zone: string) => {
   const say = new Intl.DateTimeFormat('en', { timeZone: zone, timeZoneName: 'longOffset' })
-  return (at: number): string => say.formatToParts(at).find(({ type }) => type === 'timeZoneName')!.value
+  const exactly = (at: number): string => say.formatToParts(at).find(({ type }) => type === 'timeZoneName')!.value
+  const begins = new Map<number, string>()
+  const atBegin = (day: number): string => begins.get(day) ?? begins.set(day, exactly(day * DAY_MS)).get(day)!
+  return (at: number): string => {
+    const day = Math.floor(at / DAY_MS)
+    return atBegin(day) === atBegin(day + 1) ? atBegin(day) : exactly(at)
+  }
 }
 /** The day on which it is, where the package counts. */
 const dayIn = (zone: string) => {
@@ -284,11 +293,8 @@ function inMonths(ways: readonly number[][], months: readonly number[], days: re
   return null
 }
 
-/**
- * By how many days all dates move: whole weeks, and no date comes to the other side of one that the package names. About a year, so that the time
- * of the year stays, when there is room for it. Null: there is no room at all, and the dates stay.
- */
-export function daysToMove({ days, months: named = [], countsInMonths = false, moments, timeZone, fixed, random }: DatesToMove): number | null {
+/** The shifts that are right for one case. None: there is no room at all, and its dates stay. */
+function waysToMove({ days, months: named = [], countsInMonths = false, moments, timeZone, fixed }: DatesOfCase, offsetsOf: (zone: string) => (at: number) => string): number[] {
   const bounds = [...new Set(fixed)].sort((a, b) => a - b)
   const [months, own] = [[...new Set(named)], [...new Set(days)]]
   let [least, most] = [-MOST_WEEKS * 7, MOST_WEEKS * 7]
@@ -306,13 +312,40 @@ export function daysToMove({ days, months: named = [], countsInMonths = false, m
     if (low > 0 && bounds[low - 1] === day) most = Math.min(most, 0)
   }
   const room = Array.from({ length: 2 * MOST_WEEKS + 1 }, (_, index) => (index - MOST_WEEKS) * 7).filter((shift) => shift !== 0 && shift >= least && shift <= most)
-  if (room.length === 0) return null
+  if (room.length === 0) return []
   // where the clocks have not changed in between, nine in the morning stays nine in the morning
-  const at = offsetAt(timeZone)
+  const at = offsetsOf(timeZone)
   const same = room.filter((shift) => moments.every((moment) => at(moment.getTime()) === at(moment.getTime() + shift * DAY_MS)))
-  const good = same.length > 0 ? same : room
+  // and "on 15 March at five in the evening" is written with the same `+01:00`, also when nothing has happened on that day yet
+  const noon = (day: number): string => at((day + 0.5) * DAY_MS)
+  const whole = same.filter((shift) => own.every((day) => noon(day) === noon(day + shift)))
+  const good = whole.length >= ENOUGH ? whole : same.length > 0 ? same : room
   const away = (shift: number): number => Math.min(...[1, 2, 3].map((years) => Math.abs(Math.abs(shift) - years * 364)))
   const nearest = good.filter((shift) => away(shift) <= 28)
-  const chosen = (countsInMonths || months.length > 0 ? inMonths([nearest, good], months, [...own, ...moments.map(dayIn(timeZone))], countsInMonths) : null) ?? (nearest.length > 0 ? nearest : good)
-  return chosen[Math.floor(random() * chosen.length)]!
+  return (countsInMonths || months.length > 0 ? inMonths([nearest, good], months, [...own, ...moments.map(dayIn(timeZone))], countsInMonths) : null) ?? (nearest.length > 0 ? nearest : good)
+}
+
+/**
+ * By how many days all dates move: whole weeks, and no date comes to the other side of one that the package names. About a year, so that the time
+ * of the year stays, when there is room for it. Null: there is no room at all, and the dates stay.
+ */
+export const daysToMove = ({ random, ...dates }: DatesToMove): number | null => moveTogether([dates], random)[0]!
+
+/** A shift that fits nearly as many cases as the best one is as good, or somebody could tell from the cases which one was taken. */
+const NEARLY = 0.95
+/** The same for all cases of a set. As many as can move together do, and the others by a shift that is right for them. */
+export function moveTogether(cases: readonly DatesOfCase[], random: () => number): Array<number | null> {
+  const zones = new Map<string, (at: number) => string>()
+  const ways = cases.map((dates) => new Set(waysToMove(dates, (zone) => zones.get(zone) ?? zones.set(zone, offsetAt(zone)).get(zone)!)))
+  const out: Array<number | null> = cases.map(() => null)
+  for (let open = [...ways.keys()].filter((at) => ways[at]!.size > 0); open.length > 0; ) {
+    const fits = new Map<number, number>()
+    for (const at of open) for (const shift of ways[at]!) fits.set(shift, (fits.get(shift) ?? 0) + 1)
+    const most = Math.max(...fits.values())
+    const good = [...fits].filter(([, count]) => count >= most * NEARLY).map(([shift]) => shift).sort((a, b) => a - b)
+    const chosen = good[Math.floor(random() * good.length)]!
+    for (const at of open) if (ways[at]!.has(chosen)) out[at] = chosen
+    open = open.filter((at) => out[at] === null)
+  }
+  return out
 }

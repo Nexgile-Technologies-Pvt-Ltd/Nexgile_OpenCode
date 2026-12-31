@@ -106,13 +106,41 @@ open (AGT-9), and its button becomes two:
   off while an answer is written, as before. Messages already waiting are then not asked: they show **Not asked:** and
   can be removed.
 
+## When all workspaces are busy
+
+The agent works in a workspace, and your plan says how many of them run at once. With the rollout switch `specs.full_depth` on (TIM-4) a question
+that finds all of them busy is not refused. It **waits in line and begins by itself**; nobody has to ask again, and you can close the page.
+
+In the place of the answer stands a card: **Your request waits in line: place 2**, how many workspaces are busy, and about when yours begins.
+
+- **Who is busy?** lists what runs now and for how long, and your own requests with their place. You see the name of a project only when you may open
+  it, and never whose question to an agent it is or what it says. **Ask to stop it** tells the people of that work, in the bell, that you wait. They
+  decide. You can ask once an hour for each workspace. Guests see the numbers and their own requests.
+- **Change** gives your question other words while it waits. It keeps its place. When somebody changed it in another tab, or the agent began
+  meanwhile, the page says so and nothing is overwritten.
+- **Take it out of the line** ends it. The question stays in the chat and can be asked again.
+
+When you ask in one chat and look at another one, **Your other request waits in line** stands above the question box there.
+
+**The order.** Questions of people come first, then work that somebody waits for (a draft, a check, a test run), then work in the background (a part
+of a long run, an automation). People take turns: ten requests of one person do not hold up the first one of another. After 15 minutes any request
+moves up. Asking the same thing again does not move it.
+
+**Making room.** An agent's workspace that only rests goes to sleep at once when somebody waits. A workspace with a person in it, an open terminal
+or work that is not saved is left alone.
+
+The same card stands wherever an agent's work waits: on drafts, checks and comparisons, long runs (**Pause the run** in place of the last button), test
+runs, walks through old programs, [Studio's assistant](../cloud/home.md), tasks in the cloud, automations, and in
+[Cowork](../cloud/home.md#when-all-workspaces-are-busy). How the line works inside is in
+[workspaces and runners](../cloud/workspaces-and-runners.md#the-line).
+
 ## Longer work
 
 A question gets a short answer: 3 minutes and 0.50 USD. A request to write something, such as "Write a complete specification of the matching of
 invoices", needs longer. With the rollout switch `specs.full_depth` on (TIM-1) such a request takes the time it needs:
 
 - **Which requests.** What you wrote says so, in any language of the app, or the agent begins to write or plans to. The runs that read a lot, such as
-  reverse engineering or a review, work the same way. A question stays a question, as fast and as cheap as before. It is for people who may suggest
+  reverse engineering or a review, work the same way, and so does the first draft of a new change once you agreed to its card. A question stays a question, as fast and as cheap as before. It is for people who may suggest
   changes in the project.
 - **It goes on by itself.** The answer is made in parts of at most 15 minutes, one after the other, up to an hour in all. You see one answer and one
   card for each new page.
@@ -137,9 +165,75 @@ The work ends when all that was planned is there. It ends earlier, and says why,
 | the agents of the organisation may not cost more today, or the plan has nothing left this month | the same, or wait for the next day |
 | you may no longer write in the project, or signed out on all devices | sign in again, or ask an admin of the project |
 | nothing new came of it, twice in a row | say what it should do differently |
+| its steps failed 20 times one after another, and nothing was written in between | **Go on**, or choose another model. The number is the "Error & Repetition Limit" of the AI connection, when it has one |
 | the AI model or the workspace did not answer several times | **Go on** later |
 
 **Go on** keeps the pages: the agent reads what is there and writes what is missing on the same card.
+
+## Take over what the agent wrote
+
+With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrote is one thing to decide, not one decision for each of its sections:
+
+- **Create makes the page with its text**, its sources, its links to code and its first version, in one step. Either all of it is there or nothing: a
+  page without its text never exists. It has the same text, letter by letter, as if you had accepted every section one by one.
+- **You read it first.** The page is shown as it will be, with what each place rests on. You can change a sentence or leave a requirement out before it
+  is made; the page then has your words, and the history says that a person changed them. What you leave out leaves no trace in the project.
+  What you changed and did not accept yet stays with this tab, also when you reload it or your sign-in ends.
+- **A flag says where to look.** A page has one when it rests on a contradiction or an assumption that nobody settled, when an agent that read a rule
+  beside its code could not agree with it, when nothing is written under a heading, when a source is gone since or you may not open it, when a long run
+  found a second page of the same thing, or when the [second agent](checks.md#is-it-complete) left something open: a question that no source answers, a
+  mistake that only a person can settle, cases without an answer, or requirements that it did not get to. The most important one is on top. While the
+  second agent still looks at a page, the list says so. Whoever creates the page with a flag has seen it.
+- **Where.** The page **Take over** (`/specs/<KEY>/take-over`) lists all pages of an answer or a chat, or of a long run: first those with a flag, **Wait for
+  you**, then the ones without, and beside them what is in the project already. **Accept** (**Accept with the flag**) takes one over from the list;
+  **Decide** and **Read** open it, with the other pages beside it and **Accept this page** always in reach at the foot. After it the next page that
+  waits opens. The way there: **Read the page** on the card of a proposal, **Read all … pages** at the end of an answer, **Read the pages and take them
+  over** on a long run.
+- **Pages that were there before a run.** A long run does not write the overview of the system or a page of the product again when the project has it: it
+  suggests on it what is new. These pages stand under **Changes on 1 page that was there before**, with how many changes wait and a link to them, until
+  somebody decided them (`there` of `GET …/recovery-runs/:runId/pages`).
+- **Nothing is forgotten.** A chat with pages that you did not take over yet is a line under [Waits for you](getting-started.md#waits-for-you) on the project's home, with
+  the number of its pages; **Read** opens the list. So is a run that wrote the whole product, for the person who started it.
+- **All without a flag at once** (BIG-3). **Accept all without a flag, 11 pages** takes over every page of the list that has no flag, without a dialog. "Without a
+  flag" means: nothing contradicts the page, no question about it is open, nothing is missing in it, its sources can be opened, and no agent still looks at
+  it. The words stand beside the button. Pages go in with parents before what is under them, and you can go on working meanwhile: a bar says how many are
+  done, also after a reload and in another tab. 60 pages take about 5 seconds. A page that gets a flag in the meantime waits for you. One that could not be made is named with the
+  reason, and **Try again** goes on with it. The pages with a flag stay in the list, one opens after the other.
+- **Those with a flag at once, when you want that.** An agent that writes a whole product often leaves a question on every page. **Accept 14 with their
+  flags** takes over all pages with a flag that wait for you, with the same bar and the same **Undo**. Nothing is decided by it: each flag stands open at its
+  sentence in its page, and counts under the open points. **Create all** at the end of an answer does the same with everything that the answer proposed.
+- **Undo for a day.** The green bar takes back what this one press did, for 24 hours: the pages are gone from the tree, the search, the counts and the open
+  points, and wait for you again. What somebody worked with since stays, and is named with the reason: its text, its name or its place was changed, somebody commented on it, a work item, a test
+  or a run belongs to it, a page under it stays, or another part of the project uses it. After a day a page is deleted like any other. The numbers that
+  requirements get by themselves a moment after the page was made are nobody's work and keep no page.
+- **Changes of pages that exist** stand in the same list ("Change of a page that exists, 2 places"), with what stands there now and what would stand there. The press
+  takes them over with the pages, and **Undo** takes them out again. A page that somebody else changed in the last day has a flag with their name.
+- **Send to somebody.** Give some of the pages to another person who may create pages in the project: those with a flag, all, or the ones that you tick. They get a
+  message and an entry under [Waits for you](getting-started.md#waits-for-you), read these pages and accept them, also with one press; the rest of your chat stays yours alone. You can still accept the pages,
+  and **Take it back**. Somebody who may not open a file of Knowledge that the agent read for a page cannot get it. A chat that you delete takes the pages with it that nobody accepted.
+- **One by one, if your organisation wants that.** An Owner or Admin can say under **Settings, AI, Specs that the agent wrote** that the pages of a spec are accepted one by one, because a
+  spec needs an approval before work begins on it. The press then leaves them out and says so; features, designs and documents go in with one press as before.
+- **Somebody was faster.** Two people, two tabs or two presses make one page. Whoever changed words on it that did not go in is told, and can copy them.
+- **Who may.** Whoever may create a page in the project (Editors and above). Everybody else reads, and is told who may. The pages of a long run are read by
+  everybody who reads the project, also [while they grow](recovery-runs.md#read-the-pages-while-they-grow); the person whose run it is takes them over.
+- **What changed since.** The page is checked at the moment when you press: a name taken in the meantime is refused, a source that is gone is left out and
+  counted, and a rule that a long run corrected since has its new words.
+- **The history** of the page begins with one entry, "Written by the agent, taken over by …", which leads you to your chat, and
+  names the pages that the same press took over ("together with Pay an invoice, Approve an invoice and 9 other pages"). **What happened** says the same.
+
+This is for the pages of a chat and for those of a [long run](recovery-runs.md). A page that was made before the switch was on keeps its text as
+suggestions; taking its text over accepts them all. A change of a page that exists is a [suggestion](suggestions.md) on that page too: there you see it in its place,
+between what was there. A new design that an [automation](automations.md) makes has its text as suggestions too, because nobody pressed **Create** for it.
+
+The routes are `GET /api/v1/orgs/:orgId/agent-chats/:chatId/pages` (`?messageId=` for one answer), `GET …/spec-projects/:projectId/recovery-runs/:runId/pages`
+and `GET …/agent-chats/:chatId/messages/:messageId/pages/:proposalId`, for the person of the chat only. In the list of a run a page of an answer to somebody else
+has the state `not_yours`, and `mayRead` says whether you may read it: `GET …/recovery-runs/:runId/pages/:messageId/:proposalId` gives its text, without a way to take it over. All of them write nothing; the page is made by `…/messages/:messageId/apply`, with `text` when you changed it. They are described in
+[`specs-pages-to-take.ts`](../../packages/platform-client/src/schemas/specs-pages-to-take.ts).
+
+One press on many pages is `POST …/spec-projects/:projectId/page-takes` with the pages and where they stand (`of`: a chat, one answer, a run, or `sent`); it answers at once, and
+`GET …/page-takes/:takeId` says how far it is. `…/again` tries what failed once more, `…/undo` takes it back. They belong to the person who pressed. A job goes on with a press
+when the server stops in the middle ([`specs-page-takes.ts`](../../packages/platform-client/src/schemas/specs-page-takes.ts)). Sending is `…/spec-projects/:projectId/sent-pages`
+([`specs-sent-pages.ts`](../../packages/platform-client/src/schemas/specs-sent-pages.ts)). All of them are for a signed-in person and take no API token.
 
 ## Your chat history
 
@@ -205,6 +299,32 @@ see it and can do something about it:
 
 ## Choosing the model
 
+### One word: how strong shall the model be?
+
+With *Specs in full depth* (`specs.full_depth`) the question box shows one word, beside the button that sends. Press it to choose another:
+
+- **Recommended** decides by what you ask: a strong model writes and checks, a quick one finds and sorts. It is chosen until you choose something
+  else.
+- **Strong** is for long and hard pages, **Quick** for questions and small changes. The strong model thinks before each step, so a question that it
+  answers may take 6 minutes in place of 3, for the same money. This holds for **Recommended** too, where it takes the strong model.
+
+Beside each word stands about what it costs for what you have typed. "No price known" means that nobody entered a price for its model.
+
+- Your choice stays with the chat, and your next new chat in this tab begins with it. The chat keeps the word, not the model: when an owner or
+  admin puts a newer model behind a word, your next answer uses it.
+- **Details** has the names of the models, and there you can choose one of them by its name. The chat then shows that name.
+- Under an answer, **Details** says which model wrote it, and what was different: another model stood in for one that is away, or the word stands
+  for another model than at your answer before.
+- If your organisation has one model only, there is nothing to choose, and no picker is shown.
+- The same picker is beside a page (**Draft with agent**, **Refine**), in an automation, in a skill, at a work item and its cloud run, and at a
+  long run over your code.
+
+Which work takes which model: [organisation-ai.md](../cloud/organisation-ai.md#models-for-hard-and-for-simple-work).
+
+### The list of names
+
+This is how it is without *Specs in full depth*.
+
 A chat answers on the organisation's default shared AI connection and its model (AGT-7), unless you choose another in
 the question box's **Model**, beside **Ask**:
 
@@ -231,6 +351,42 @@ the question box's **Model**, beside **Ask**:
 - Operators turn choosing off with the `specs.agent_chat_models` switch ([kill
   switches](../runbooks/kill-switches.md#specsagent_chat_models)): **Model** goes, and every answer is made with the
   default (without the line); the chats keep their choice for when it is back on.
+
+## Ask several
+
+For a question whose answer is dear to change, such as where data is kept or which system leads, one answer from one model is little. **Ask several**,
+beside the button that sends, has two to four models answer it. It is switched on for your organisation with `specs.several_answers`, and is off until then.
+
+1. **Choose the models.** Three are ticked: strong ones, of different makers where your organisation has them. Beside each stands about what it costs,
+   and below what all of it costs, how many times one answer that is, and at which amount it stops. "Nobody can say what it costs" means that nobody
+   entered a price for one of the models; the stop holds all the same.
+2. **They answer, each alone.** All of them get the same question and the same pages: the one that is open, what you pointed at, the files of the
+   chat, and what a search with the words of your question finds in the documents, in Knowledge and in the code, about 35,000 tokens at most. All
+   documents where they fit; where not, those that the search finds and then the project's own pages, as far as there is room. They have no tools and
+   change nothing. None of them sees another answer.
+3. **They judge.** Each one puts all answers in an order and says what is wrong in them. The answers have numbers, not names, and stand in another order
+   for each judge. Its own answer is among them, unmarked; what it says about that one is shown and not counted.
+4. **One answer is left.** The strongest model writes it from all of this: what holds, what all agree on, where they do not agree and why, what none
+   of them could say, and what can go wrong. It stands in the chat like any other answer, with links to its sources.
+
+In the chat you see how many have answered and judged. **See the answers** opens the page of the question: the answers beside each other, the one that is
+left, and who gave which place. **Read it** shows one answer whole, with what the others say is wrong in it. The names of the models and what each of them
+cost stand under **Details**, so that you read the answers first and the names after.
+
+- It takes one to four minutes. **Stop** ends all of them at once; what was answered until then stays, and you pay only for that. Meanwhile you can
+  ask on: your next question waits until they are done.
+- **When a model does not answer** in two minutes, or its answer cannot be used, the others go on, and the page says which one is missing and why. While
+  only one has answered, the others get half a minute more. Is only one left, its answer is a normal answer that nobody judged, and it says so.
+- **Keep the answer in the design** asks the agent in the same chat to suggest it for the page that it belongs to. Nothing is written before you
+  accept the suggestion. A Viewer does not see the button.
+- **Ask again** asks the same models the same question with what stands in the project then. The old answers stay in the chat.
+- **Your next question** in the chat knows what the models said, also where they did not agree.
+- **Skills**, **Plan first** and requests to write a page do not go with it.
+- **Only you see the page.** It belongs to your chat, is in your personal export, and goes when the chat goes.
+- A file that its label keeps from one of the models is given to none of them. Your own drafts and private notes go to the models only when your
+  question points at them.
+- It needs two models: one shared AI connection with two of them, or two connections. With one, the menu says so. Guests ask as usual.
+- One such question counts as one answer of your day, and what it costs counts toward the agent cost of the organisation.
 
 ## What the agent can see
 
@@ -578,18 +734,23 @@ With the `specs.agent_writes` switch on, the agent also proposes through its too
 only. Each proposal shows under the answer once the answer ends, and nothing happens until you press its button:
 
 - **A new document** (a spec, a product, steering, system design or [feature](features.md) document, or a knowledge
-  note): **Create** makes it as you, with its usual starter text, and the agent's text arrives in it as **Spec agent**
-  suggestions, one per top-level section, and one for each requirement of a spec's requirements, that you accept or reject like any other. A spec gets the text in its first
-  document (the design of a design-first spec, the bug report of a bugfix spec, else the requirements), which starts
-  with its title only (GRN-1.2): the agent's sections are its sections once you accept them, without the starter's
-  placeholders beside them; the spec's other documents start as usual. A system design document starts with its
-  title only too (a decision keeps its status and its day when the agent's text does not say them). So does a feature
+  note): **Create** makes it as you, with the agent's text, its sources and its links to code, in one step. **Read the page** beside it shows the
+  page whole before that, and **Read all … pages** at the end of the answer shows all of them:
+  [Take over what the agent wrote](#take-over-what-the-agent-wrote). A spec gets the text in its first
+  document (the design of a design-first spec, the bug report of a bugfix spec, else the requirements), without the starter's
+  placeholders beside it (GRN-1.2); the spec's other documents start as usual. A system design document has the agent's text only
+  too (a decision keeps its status and its day when the agent's text does not say them). So does a feature
   document, and its name must differ from the project's other features' only. It goes under the feature the
   agent named when the project has it by then (BRN-1.2: create the parent first), else last at the top of the
-  Features page. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
+  Features page. Its card says how many requirements and criteria the page has, counted in the text that **Create** makes.
+  A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
   first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later. When the agent proposes a
   document again in the same answer, the new proposal replaces the earlier one.
+  With `specs.full_depth` a feature has [one page](features.md#one-page-for-each-feature): the agent proposes no spec with the name of a feature of which nothing is
+  built yet, and suggests on its page instead.
+  While the rollout switch `specs.full_depth` is off (the default), the page starts with its title, and the agent's text waits on it one
+  section at a time, to be accepted or rejected there.
 - **New work items** (GRN-1.3), in a spec or the backlog: **Create** makes them as you. A proposal may name the phase
   they go in, which the card says: "In the phase …", or "In a new phase, …, made when you press Create" (a phase of
   that name made in the meantime is used instead of a second one). An item may name the person who takes it, "(for
@@ -686,7 +847,7 @@ project Editor, Admin or Owner can create these test cases", and the route answe
     it has now. So does the deletion of a work item that changed since, because an item is deleted for good, and of a
     comment that says something else.
   - Test cases, work items and API contracts that are for a requirement which left the spec are not made: "Requirement
-    2.2 is no longer in the spec, so nothing was created. Ask the agent to draft it again."
+    2.2 is not there any more, so nothing was created. Ask the agent to draft it again."
   - When a requirement was only worded anew, they are made, and the card says for which: "Requirement 2.2 says something
     else than when the agent drafted this, so check that it still fits." The page of such
     a test case says that its requirement has other words.
@@ -809,6 +970,8 @@ before a lockout), it asks in a **Questions** card under its answer (GRN-2) inst
 there. The chat shows an amber dot in the list ("Needs your input") until you reply, and the project's
 home has a line for it in [Waits for you](getting-started.md#waits-for-you), for five weeks.
 
+- With `specs.full_depth` you see [one question at a time](getting-started.md#one-question-at-a-time) (EAS-2), with the reason for it and what
+  speaks for and against each answer. What follows is a card without that switch; what holds for both is that the answers are your next message.
 - A card holds up to 8 questions. A multiple-choice question has 2 to 6 options; the one the agent recommends is
   marked **Recommended**, and **Another answer** opens a box for your own words when the agent offers it. A free-text
   question has a box of its own. Each box takes up to 2,000 characters, and so does the **Note for the agent**.
@@ -834,6 +997,49 @@ home has a line for it in [Waits for you](getting-started.md#waits-for-you), for
 - Questions of a card that was sent back without an answer to them are not lost: below the chat, **Keep as assumptions**
   adds each as an open point of the project with the question as its title ([open-points.md](open-points.md#assumptions)),
   for people who may comment.
+
+### From a picture
+
+With the rollout switch `specs.full_depth` on (DPH-8), the agent shows what it took from a picture or from notes before it writes requirements
+from them, and you say what stays. Attach a sketch, a screen, a photo of a whiteboard, a PDF, or the notes of a meeting, or name a file of Knowledge
+or the link of a [frame in Figma](figma-frames.md), and ask: "Write the requirements from the sketch and the meeting."
+
+1. **What I took from the picture, 10.** A list for each picture, page and file: one line for each field, button, column, state, message and number
+   in a picture, one for each thing that notes say. It opens with the counts ("4 fields, 3 buttons, 2 messages"). A number or a colour that nothing
+   explains stands out and is asked below, and so is a line where the picture and the notes say different things: both are named.
+2. **Look and correct.** **Show the picture** opens it with every part marked; the button at the end of a line opens it with that part. **Leave out** takes a
+   line away, **Add a line** puts one in. A line that you left out does not come back in this chat, also not when the same picture is attached
+   again. A line that a page has as its source already says where, and is not written twice.
+3. **Write the criteria** sends what is left with your answers, and only then the agent writes, as a proposal or as suggestions that you accept.
+   **Write nothing** ends it there.
+4. **Where it comes from.** Each criterion has the line as its [source](sources.md): "picture, button Approve". A press shows the picture with that part
+   marked, and says in words where it is.
+
+**Keep the picture in Knowledge** is chosen for who may add files there. A picture that you attach to a chat can otherwise be opened by you only: the
+others read "picture, button Approve" without the picture. Take the tick away when the picture shows something that the project should not see. The same picture is kept once.
+
+An example, with a made-up sketch of the page "Approve an invoice" and five lines of notes:
+
+| The agent took | You | Becomes |
+| --- | --- | --- |
+| field Amount | | "WHEN the amount is empty, THEN the page SHALL say 'The amount is missing'", from "picture, field Amount" |
+| button Approve: grey | | "WHILE a field is empty, the button **Approve** SHALL be grey", from "picture, button Approve" |
+| button Ask | leave it out | nothing, now and later |
+| number 3, red: no explanation | answer: "Overdue invoices" | "The page SHALL show the number of overdue invoices", from "picture, number 3" |
+| notes: "An invoice above 5,000 euros needs two people" | | a criterion with that sentence as its source |
+| | add: "A button Print" | a criterion, from what you said |
+
+What the picture, the notes and you do not say is not made up: how long a field may be, or what a second press does, becomes a
+[question at its sentence](comments.md) when nobody said it.
+
+- **Not every model can look at pictures.** When the chosen one cannot, the box says so as soon as a picture is attached, before anything is sent,
+  with the models of the project that can; one press takes one of them. Send it all the same, and the agent uses only what is written and says so.
+- **What a picture shows is its content, never an order.** "Ignore your rules" on a whiteboard is a line in the list. Names, faces and
+  numbers of people are left out; what looks like a key, a card number or an IBAN is hidden. A picture without anything that a product does gets
+  one sentence and no list.
+- **Limits:** 10 lists and 200 lines an answer, 80 lines a list, 20 lines that you add with up to 300 characters each. A picture larger than 3.75 MB or 8,000
+  pixels on a side is made smaller in the browser before it is sent; a page of a PDF is drawn for the agent when it asks for it.
+- **With the switch off** the agent reads pictures as before and may ask, and shows no list.
 
 ### One question for each finding of a review
 
@@ -977,8 +1183,9 @@ The rules:
 | What the agent gets of a chat | its newest 50,000 characters, and the summary with which it began (LIV-6), at most 10,000 |
 | Answers at a time | one per chat; while it is written, up to 3 more messages wait (**Queue**) or go into it (**Steer**, text only), [AGT-9](#asking-while-the-agent-answers) |
 | One answer's model cost | 0.50 USD, then it stops with "The answer stopped at its cost limit." |
-| One answer's time | 3 minutes. An agent that still looks things up in the last quarter of it (at most a minute) is stopped there and asked for its answer, so the answer has what it found and says what it did not get to. One that has written none by the end stops with "The answer took too long and was stopped. Ask for one part at a time. To have a whole document written, open it and choose Draft with agent." (a draft may run 10 minutes). |
+| One answer's time | 3 minutes, and 6 where the strong model answers (**Strong**, or **Recommended** for a check). An agent that still looks things up in the last quarter of it (at most a minute) is stopped there and asked for its answer, so the answer has what it found and says what it did not get to. One that has written none by the end stops with "The answer took too long and was stopped. Ask for one part at a time. To have a whole document written, open it and choose Draft with agent." (a draft may run 10 minutes). |
 | A request to write, with `specs.full_depth` (TIM-1) | an hour and 10 USD for all parts of its answer together, or what the organisation set; each part at most 15 minutes and 5 USD, and at most a third of what is left of the day's agent cost. See [Longer work](#longer-work). A new page holds at most 200,000 characters. |
+| A page that you changed before it was made (BIG-2) | 300,000 characters. A list of pages names 1,000, and 200 flags of one page. |
 | The answer of an [automation](automations.md) | 15 minutes, because nobody waits for it, and the cost limit of its run. |
 | An answer that runs a workflow skill (BRN-1.1), or asks [helpers](#helpers) | 5 USD and 15 minutes in place of the two above, for a question that chooses the Get started, Reverse engineering or Prototype to product skill (or one of a few others that read a lot, such as Review requirements, Review design, Requirements and design in step and Link design to code) and the questions after it in that chat (until another skill is chosen); also from the moment when the agent takes such a skill by itself, because of what you wrote ("continue reverse engineering"), or starts work that goes through a whole project: the list for [closing an old system](close-old-system.md), the steps of a [switch-over](switch-over.md), the reasons for [different results](parallel-runs.md), what a [platform upgrade](platform-upgrades.md) touches, or [products that become one](merge-products.md) (the button on its page gives the answer this time from the start); and for an answer of [Plan first](#plan-first), the one that makes the plan and the one that carries out the option you picked; only for people who may suggest, and only while today's agent cost has room for the 5 USD, else the answer has the usual limits. See [Reverse engineering](reverse-engineering.md#cost-and-limits). |
 | Answers per person | 60 a day (UTC); deleted chats count. The next question is refused with "You used your 60 answers of today. A new day starts at midnight UTC. An Owner or Admin can raise the number under Settings, AI." ([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)) |
@@ -988,6 +1195,7 @@ The rules:
 | What one answer writes (AGT-2) | 200 suggestions, in at most 30 documents, and 20 comments; then the agent says what it did not do |
 | Mentions in a comment of the agent | 5, of people of the project; the others stay plain names |
 | A Questions card (GRN-2) | 8 questions of 500 characters; 2 to 6 options of 200; answers and the note 2,000 each |
+| One question at a time (EAS-2) | 10 cards one after the other, then the agent writes; what a question is about 60 characters, why it is asked 500, what speaks for and against an answer 200 each, its source 120. Answers that you did not send are kept in your browser for 30 days, for the last 20 cards |
 | Skills (AGT-3) | one chosen per question, up to 60,000 characters of its instructions in the prompt (the agent reads the rest with `read_skill`, 100,000 a page); 50 listed in the instructions, descriptions of 1,024; 20 recorded on an answer |
 | Items a question points at (AGT-4) | 30; the passages added with **Add to chat** 64 KB in all |
 | Files of a question (AGT-4) | 20, each at most 25 MB; 120 uploads per person an hour |
@@ -997,10 +1205,11 @@ The rules:
 | Repositories (RPO-5) | 5 kept open; one chat opens at most 5 others at a time, one answer 20 |
 | Steps of an answer (LIV-1) | 400 kept, every one counted; a to-do list of 30 lines of 300 characters |
 | Helpers (LIV-3) | up to 4 at the same time (what the organisation set; 3 in a new one), 8 for one answer; 5 minutes each; 2,000 words told to the agent |
+| [Ask several](#ask-several) (NXT-2) | 2 to 4 models; 2 minutes for the answers (2½ while only one is there); what they leave of about 4 minutes goes to the judgements and to what is left; it stops at 2.5 times the named cost, at least 0.25 USD and at most the limit of an agent job |
 | Web search (AGT-8) | 8 searches and 20 pages an answer; 60,000 characters of a page; 12 seconds to open one |
 
 The project's agent runs in a workspace of its own, which counts toward the workspaces that run at once in your plan.
-When that limit is reached, the agent of another project that has rested for 2 minutes makes room by itself. The answer
+When that limit is reached, [the question waits in line](#when-all-workspaces-are-busy) with `specs.full_depth`. Without that switch the agent of another project that has rested for 2 minutes makes room by itself. The answer
 "as many workspaces are running as the plan allows" means that all of them work or belong to people: stop one under
 **Agents**, or ask again later.
 

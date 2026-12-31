@@ -39,6 +39,7 @@ const graph = (type: string, message: string): Pick<Refusal, 'status' | 'body'> 
 /** https://linear.app/developers/graphql#error-handling: `userPresentableMessage` is for a person, and `message` for a programmer. */
 const linear = (status: number, code: string, message: string, said: string): Pick<Refusal, 'status' | 'body'> => ({ status, body: { data: null, errors: [{ message, extensions: { code, type: code.toLowerCase().replaceAll('_', ' '), userPresentableMessage: said } }] } })
 const clickup = (status: number, ECODE: string, err: string): Pick<Refusal, 'status' | 'body'> => ({ status, body: { err, ECODE } })
+const contentful = (status: number, id: string, message: string, details?: Json) => ({ status, body: { requestId: '85f-5fc7-6c80-0a1a-ad3e', sys: { type: 'Error', id }, message, ...(details !== undefined && { details }) } })
 const notion = (status: number, code: string, message: string, more: JsonObject = {}): Pick<Refusal, 'status' | 'body'> => ({ status, body: { object: 'error', status, code, message, ...more } })
 type Means = Refusal['means']
 /** One line of a list: the code, what it means, its status and the words. */
@@ -53,7 +54,7 @@ const SLACK: readonly Line[] = [
   ['restricted_action', 'not_allowed', 403], ['restricted_action_read_only_channel', 'not_allowed', 403],
   // "Cannot post top-level messages into a thread-only channel": nobody can
   ['restricted_action_thread_only_channel', 'server_refused', 403],
-  ['channel_not_found', 'not_found', 404], ['thread_not_found', 'not_found', 404], ['file_not_found', 'not_found', 404], ['message_not_found', 'not_found', 404], ['user_not_found', 'not_found', 404], ['users_not_found', 'not_found', 404],
+  ['channel_not_found', 'not_found', 404], ['thread_not_found', 'not_found', 404], ['file_not_found', 'not_found', 404], ['file_deleted', 'not_found', 404], ['message_not_found', 'not_found', 404], ['user_not_found', 'not_found', 404], ['users_not_found', 'not_found', 404],
   ['is_archived', 'server_refused', 403], ['msg_too_long', 'server_refused', 400], ['message_limit_exceeded', 'server_refused', 403], ['messages_tab_disabled', 'server_refused', 403], ['storage_limit_reached', 'server_refused', 403],
   ['ratelimited', 'too_many_calls', 429], ['rate_limited', 'too_many_calls', 429],
 ]
@@ -198,10 +199,13 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   // https://developers.asana.com/docs/errors
   asana: [{ entry: 'codes.unauthorized', status: 401, body: { errors: [{ message: 'Not Authorized', code: 'unauthorized', help: 'For more information on API status codes and how to handle them, read the docs on errors.' }] }, means: 'sign_in_needed' }],
   // https://developer.atlassian.com/cloud/trello/guides/rest-api/status-codes/ and .../rate-limits/
+  // The last two are in no document of Trello, but in answers that developers show: https://community.developer.atlassian.com/t/75410 and /t/80222
   trello: [
     { entry: 'codes.API_TOKEN_LIMIT_EXCEEDED', status: 429, body: { error: 'API_TOKEN_LIMIT_EXCEEDED', message: 'Rate limit exceeded' }, means: 'too_many_calls' },
     { entry: 'codes.API_KEY_LIMIT_EXCEEDED', status: 429, body: { error: 'API_KEY_LIMIT_EXCEEDED', message: 'Rate limit exceeded' }, means: 'too_many_calls' },
     { entry: 'permission requested', status: 401, body: 'unauthorized card permission requested', means: 'not_allowed' },
+    { entry: 'read-only workspace', status: 401, body: 'Unauthorized for read-only workspace', means: 'not_allowed' },
+    { entry: 'codes.BOARD_TOO_MANY_OPEN_LISTS', status: 401, body: { error: 'BOARD_TOO_MANY_OPEN_LISTS', message: 'Board has too many open lists' }, means: 'server_refused' },
   ],
   // "Token not found": somebody has taken the access back. "Team not authorized": its person has not chosen this workspace. https://developer.clickup.com/docs/common_errors
   clickup: [
@@ -263,6 +267,68 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     { entry: 'codes.CONFLICT', status: 409, body: { status: 409, code: 'CONFLICT', message: 'A write conflict occurred. Retry the request.' }, means: 'too_many_calls' },
     { entry: 'throttle limit for calls', status: 429, body: { status: 429, code: 'TOO_MANY_REQUESTS', message: 'Resource level throttle limit for calls to this resource is reached.' }, means: 'day_used_up' },
   ],
+  // https://docs.x.com/fundamentals/response-codes-and-errors, the kinds of problems at the end of https://docs.x.com/x-api/posts/create-post, and https://docs.x.com/x-api/fundamentals/rate-limits
+  x: [
+    ...([
+      ['resource-not-found', 404, 'not_found', 'Could not find post with id: [12].'], ['dm-conversation-not-found', 404, 'not_found', 'The conversation was not found.'], ['dm-recipient-not-found', 404, 'not_found', 'The recipient of the message was not found.'],
+      ['not-authorized-for-resource', 403, 'not_allowed', 'Sorry, you are not authorized to see the post with id: [12].'], ['not-authorized-for-field', 403, 'not_allowed', 'Field Authorization Error: [non_public_metrics]'], ['field-unauthorized', 403, 'not_allowed', 'Field Authorization Error: [non_public_metrics]'],
+      ['disallowed-resource', 403, 'not_allowed', 'You may not see this.'], ['missing-scopes', 403, 'not_allowed', 'This request requires the OAuth 2.0 scope tweet.write.'], ['client-forbidden', 403, 'server_refused', 'You must use keys and tokens from a developer App that is attached to a Project.'],
+      ['credits-depleted', 402, 'server_refused', 'Your enrolled account does not have any credits to fulfill this request.'], ['spend-cap-reached', 403, 'server_refused', 'Your enrolled account has reached its billing cycle spend cap.'], ['usage-capped', 429, 'server_refused', 'Usage cap exceeded: Monthly product cap'],
+      ['user-suspended', 403, 'server_refused', 'The authenticated user is suspended and cannot perform this action.'], ['user-deactivated', 403, 'server_refused', 'The authenticated user is deactivated.'], ['dm-safety-rejected', 403, 'server_refused', 'The message was rejected.'],
+      ['dm-safety-limited', 403, 'server_refused', 'The account may not send messages for now.'], ['dm-bad-url', 400, 'server_refused', 'The message has an address that is not allowed.'], ['dm-recipient-not-accepting', 403, 'server_refused', 'The recipient does not accept Direct Messages from this account.'],
+      ['dm-recipient-blocks-sender', 403, 'server_refused', 'The recipient has blocked the sender.'], ['dm-recipient-cannot-receive', 403, 'server_refused', 'The recipient cannot get messages.'], ['dm-sender-not-permitted', 403, 'server_refused', 'The sender may not send messages.'],
+      ['dm-rate-limited', 429, 'too_many_calls', 'Too many messages.'], ['too-many-requests', 429, 'too_many_calls', 'Too Many Requests'], ['dm-request-in-progress', 409, 'still_running', 'The same message is on its way.'],
+      ['idempotency-conflict', 409, 'still_running', 'A request with this Idempotency-Key is on its way.'], ['idempotency-response-unavailable', 409, 'still_running', 'The first request with this Idempotency-Key was done, and its response is not there any more.'],
+    ] as const).map(([code, status, means, detail]) => ({ entry: `codes.${code}`, status, body: { title: 'Refused', type: `https://api.x.com/2/problems/${code}`, detail, status }, means })),
+    ...([
+      ['per 24 hours', 429, 'day_used_up', 'Rate limit exceeded: the per-user limit of 100 requests per 24 hours for this endpoint has been reached (0 requests remaining).'], ['duplicate content', 403, 'server_refused', 'You are not allowed to create a Tweet with duplicate content.'],
+      ['Reply to this conversation', 403, 'server_refused', 'Reply to this conversation is not allowed because you have not been mentioned or otherwise engaged by the author of the post you are replying to.'],
+      ['reply to a Tweet that is deleted', 403, 'server_refused', 'You attempted to reply to a Tweet that is deleted or not visible to you.'], ['cashtag', 403, 'server_refused', 'Posts created with this App can have one cashtag at most.'],
+    ] as const).map(([entry, status, means, detail]) => ({ entry, status, body: { title: 'Forbidden', type: 'about:blank', detail, status }, means })),
+  ],
+  // https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes, https://developers.facebook.com/docs/graph-api/guides/error-handling and .../instagram-api-with-instagram-login/messaging-api
+  instagram: ([
+    ['190', 'sign_in_needed', 400, 190, 463, 'Error validating access token: Session has expired.'], ['10', 'not_allowed', 403, 10, undefined, '(#10) Application does not have permission for this action'], ['200', 'not_allowed', 403, 200, undefined, 'Permissions error'],
+    ['4', 'too_many_calls', 400, 4, undefined, '(#4) Application request limit reached'], ['17', 'too_many_calls', 400, 17, undefined, 'User request limit reached'], ['32', 'too_many_calls', 400, 32, undefined, 'Page request limit reached'],
+    ['613', 'too_many_calls', 400, 613, undefined, 'Calls to this api have exceeded the rate limit.'], ['80002', 'too_many_calls', 400, 80002, undefined, 'There have been too many calls to this Instagram account.'],
+    ['33', 'not_found', 400, 100, 33, "Unsupported get request. Object with ID '12345' does not exist"], ['24', 'not_found', 400, 24, 2207006, 'The media with this number cannot be found'], ['2534014', 'not_found', 400, 100, 2534014, '(#100) No matching user found'],
+    ['2207042', 'day_used_up', 400, 9, 2207042, 'You reached maximum number of posts that is allowed to be published by Content Publishing API.'], ['2207051', 'server_refused', 400, 4, 2207051, 'We restrict certain activity to protect our community.'],
+    ['2207050', 'server_refused', 400, 25, 2207050, 'The Instagram account is restricted.'], ['25', 'server_refused', 400, 25, undefined, 'The Instagram account is restricted.'],
+    ['2534022', 'server_refused', 403, 10, 2534022, '(#10) This message is sent outside of allowed window.'], ['2018278', 'server_refused', 403, 10, 2018278, '(#10) This message is sent outside of allowed window.'], ['551', 'server_refused', 400, 551, undefined, "This person isn't available right now."],
+    ['9004', 'server_refused', 400, 9004, 2207052, 'The media could not be fetched from this uri'], ['36000', 'server_refused', 400, 36000, 2207004, 'The image is too large to download. It should be less than 8 MiB.'], ['36001', 'server_refused', 400, 36001, 2207005, 'The image format PNG is not supported.'],
+    ['36003', 'server_refused', 400, 36003, 2207009, 'The submitted image with aspect ratio (3.00:1) cannot be published.'], ['36004', 'server_refused', 400, 36004, 2207010, 'The caption was 2300 characters long.'], ['352', 'server_refused', 400, 352, 2207026, 'Unsupported format. Please check whether your video follows our specifications.'],
+  ] as const).map(([code, means, status, said, subcode, message]) => ({ entry: `codes.${code}`, status, body: { error: { message, type: 'OAuthException', code: said, ...(subcode !== undefined && { error_subcode: subcode }), fbtrace_id: 'A-made-up' } }, means })).concat([
+    { entry: 'not a professional account', status: 400, body: { error: { message: '(#10) The Instagram account is not a professional account.', type: 'OAuthException', code: 10, fbtrace_id: 'A-made-up' } }, means: 'server_refused' } as never,
+  ]),
+  // https://www.contentful.com/developers/docs/references/errors/
+  contentful: [
+    { entry: 'codes.AccessTokenInvalid', ...contentful(401, 'AccessTokenInvalid', 'The access token you sent could not be found or is invalid.'), means: 'sign_in_needed' },
+    { entry: 'codes.AccessDenied', ...contentful(403, 'AccessDenied', 'Forbidden'), means: 'not_allowed' },
+    { entry: 'codes.NotFound', ...contentful(404, 'NotFound', 'The resource could not be found.'), means: 'not_found' },
+    { entry: 'codes.VersionMismatch', ...contentful(409, 'VersionMismatch', ''), means: 'version_changed' },
+    { entry: 'codes.ValidationFailed', ...contentful(422, 'ValidationFailed', 'Validation error', { errors: [{ name: 'required', path: ['fields', 'title', 'de-DE'], details: 'The property "title" is required here' }] }), means: 'server_refused' },
+    { entry: 'codes.UnresolvedLinks', ...contentful(422, 'UnresolvedLinks', 'Validation error', { errors: [{ name: 'notResolvable', path: ['fields', 'author', 'en-US'], link: { type: 'Link', linkType: 'Entry', id: 'nobody' } }] }), means: 'server_refused' },
+    { entry: 'codes.InvalidEntry', ...contentful(422, 'InvalidEntry', 'Validation error'), means: 'server_refused' },
+    { entry: 'codes.UnknownField', ...contentful(422, 'UnknownField', 'A field that was sent is unknown.'), means: 'server_refused' },
+    { entry: 'codes.BadRequest', ...contentful(400, 'BadRequest', 'The body of your request must contain a valid JSON object'), means: 'server_refused' },
+    { entry: 'codes.InvalidQuery', ...contentful(400, 'InvalidQuery', 'The query you sent was invalid.'), means: 'server_refused' },
+    { entry: 'codes.RateLimitExceeded', ...contentful(429, 'RateLimitExceeded', 'You have exceeded the rate limit of the Organization this Space belongs to by making too many API requests within a short timespan.'), headers: { 'X-Contentful-RateLimit-Reset': '1' }, means: 'too_many_calls' },
+  ],
+  // https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#publish-a-workflow: "then `reason` is `review_required` and `versionId` is present"
+  n8n: [{ entry: 'codes.review_required', status: 409, body: { message: 'This version needs a review before it can be published.', reason: 'review_required', versionId: 'e4c4c91a-76d7-4e8a-a15e-02e7822e44c5' }, means: 'server_refused' }],
+  // https://developer.instantly.ai/api-reference/campaign/create-campaign: a field that is wrong or does not exist
+  instantly: [{ entry: 'codes.FST_ERR_VALIDATION', status: 400, body: { statusCode: 400, code: 'FST_ERR_VALIDATION', error: 'Bad Request', message: 'body/name must NOT have fewer than 1 characters' }, means: 'server_refused' }],
+  // https://docs.apollo.io/reference/error-codes, /reference/status-codes, and the examples on the pages of contacts, deals and conversations for what has no code yet
+  apollo: [
+    { entry: 'codes.AUTHENTICATION', status: 401, body: { error_details: { code: 'AUTH.AUTHENTICATION.API_KEY_INVALID', message: 'This API key is not valid.', suggestions: [], context: {} } }, means: 'sign_in_needed' },
+    { entry: 'codes.AUTHORIZATION', status: 403, body: { error_details: { code: 'AUTH.AUTHORIZATION.API_KEY_SCOPE_DENIED', message: 'This API key does not have access to this endpoint.', suggestions: [], context: {} } }, means: 'not_allowed' },
+    { entry: 'codes.API_ACCESS_NOT_ENABLED', status: 403, body: { error_details: { code: 'AUTH.AUTHORIZATION.API_ACCESS_NOT_ENABLED', message: 'API access is not enabled for your team.', suggestions: [], context: {} } }, means: 'server_refused' },
+    { entry: 'codes.RATE_LIMIT', status: 429, body: { error_details: { code: 'USAGE.RATE_LIMIT.PLATFORM_RATE_LIMIT', message: 'Apollo is temporarily rejecting API requests because of unusually high load across the platform.', suggestions: [], context: {} } }, means: 'too_many_calls' },
+    { entry: 'codes.NOT_FOUND', status: 404, body: { error_details: { code: 'WEBHOOK_RESULT.NOT_FOUND.REQUEST_ID_UNKNOWN', message: 'No result with this request_id is known.', suggestions: [], context: {} } }, means: 'not_found' },
+    { entry: 'on paid plans', status: 403, body: { message: 'This endpoint is only available to Apollo users on paid plans.' }, means: 'server_refused' },
+    { entry: 'Insufficient credits', status: 422, body: { error: 'Insufficient credits. Please upgrade your plan.' }, means: 'server_refused' },
+    ...[['does not exist', 'Oops! This contact does not exist in Apollo.'], ['is not a valid ID', 'Parameters misconfigured. 2342432 is not a valid ID'], ['has been deleted', 'This contact has been deleted.'], ['as it is deleted', 'Cannot update contact as it is deleted.'], ['You are not authorized to view this page', 'You are not authorized to view this page.']].map(([entry, error]) => ({ entry: entry!, status: 422, body: { error: error! }, means: 'not_found' as const })),
+  ],
   // https://developer.calendly.com/api-docs/error-responses
   calendly: ['Event in the past', 'Event is already canceled'].map((message) => ({ entry: `codes.${message}`, status: 403, body: { title: 'Permission Denied', message }, means: 'server_refused' })),
   // https://help.sap.com/docs/SAP_NETWEAVER_AS_ABAP_FOR_SOH_740/68bf513362174d54b58cddec28794093/ (service that nobody may call), and RFC 6585 for 428: the change came without the version
@@ -276,6 +342,18 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     { entry: 'codes.S21', ...workday(404, 'S21', 'resource not found'), means: 'not_found' },
     { entry: 'codes.S22', ...workday(403, 'S22', 'permission denied'), means: 'not_allowed' },
   ],
+  // https://developers.google.com/youtube/v3/docs/errors, and the errors below each method
+  youtube: ([
+    ['userRateLimitExceeded', 'too_many_calls', 403, 'User Rate Limit Exceeded'], ['rateLimitExceeded', 'too_many_calls', 403, 'Rate Limit Exceeded'], ['uploadRateLimitExceeded', 'too_many_calls', 429, 'The channel has uploaded too many thumbnails recently. Please try the request again later.'],
+    ['quotaExceeded', 'day_used_up', 403, 'The request cannot be completed because you have exceeded your quota.'], ['dailyLimitExceeded', 'day_used_up', 403, 'Daily Limit Exceeded'], ['uploadLimitExceeded', 'day_used_up', 400, 'The user has exceeded the number of videos they may upload.'],
+    ['conflict', 'version_changed', 409, 'The API request cannot be completed because the requested operation would conflict with an existing item.'], ['insufficientPermissions', 'not_allowed', 403, 'Request had insufficient authentication scopes.'],
+    ['youtubeSignupRequired', 'server_refused', 401, 'Unauthorized'], ['ineligibleAccount', 'server_refused', 403, 'The YouTube account used to authorize the API request must be merged with the user\'s Google account.'],
+    ['authenticatedUserAccountClosed', 'server_refused', 403, 'The YouTube account of the authenticated user is closed.'], ['authenticatedUserAccountSuspended', 'server_refused', 403, 'The YouTube account of the authenticated user is suspended.'],
+    ['authenticatedUserNotChannel', 'server_refused', 403, 'The API server failed to associate the request with a YouTube channel.'], ['unsupportedSupervisedAccount', 'server_refused', 403, 'The authenticated user is a supervised account.'],
+    ['channelClosed', 'server_refused', 403, 'The channel has been closed.'], ['channelSuspended', 'server_refused', 403, 'The channel has been suspended.'], ['commentsDisabled', 'server_refused', 403, 'The video has disabled comments.'],
+    ['mfkWrite', 'server_refused', 400, 'The API does not support the ability to insert or update a video that has been designated as "made for kids."'], ['operationNotSupported', 'server_refused', 400, 'The API user is not able to insert a comment in reply to the top-level comment.'],
+    ['forbiddenPrivacySetting', 'server_refused', 403, 'The request attempts to set an invalid privacy setting for the video.'], ['UPDATE_TITLE_NOT_ALLOWED_DURING_TEST_AND_COMPARE', 'server_refused', 400, 'The title cannot be changed while a test runs.'],
+  ] as const).map(([code, means, status, message]) => ({ entry: `codes.${code}`, status, body: { error: { code: status, message, errors: [{ domain: 'youtube.quota', reason: code, message }] } }, means })),
   box: BOX.map(([code, means, status, message = '']) => ({ entry: `codes.${code}`, status, body: { type: 'error', status, code, message, request_id: '0' }, means })),
   dropbox: DROPBOX.map(([code, means, status, error_summary]) => ({ entry: `codes.${code}`, status, body: { error_summary, error: { '.tag': error_summary.split('/')[0]! } }, means })),
   docusign: [

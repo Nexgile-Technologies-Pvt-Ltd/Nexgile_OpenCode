@@ -58,6 +58,7 @@ const HOSTS = {
     who: 'web.settings.git.gitlab.hooks.who',
     secret: 'web.settings.git.gitlab.hooks.secret',
     steps: ['web.settings.git.gitlab.hooks.stepOpen', 'web.settings.git.gitlab.hooks.stepFields', 'web.settings.git.gitlab.hooks.stepEvents', 'web.settings.git.gitlab.hooks.stepSave'],
+    review: 'web.settings.git.gitlab.hooks.stepReview',
     guide: 'connect-gitlab',
   },
   azure_devops: {
@@ -71,26 +72,32 @@ const HOSTS = {
     once: 'web.settings.git.azure.hooks.once',
     secret: 'web.settings.git.azure.hooks.password',
     steps: ['web.settings.git.azure.hooks.stepOpen', 'web.settings.git.azure.hooks.stepEvents', 'web.settings.git.azure.hooks.stepFields', 'web.settings.git.azure.hooks.stepProjects'],
+    review: 'web.settings.git.azure.hooks.stepReview',
     guide: 'connect-azure-devops',
   },
   bitbucket: {
     ...WITH_SECRET,
     who: 'web.settings.git.bitbucket.hooks.who',
     steps: ['web.settings.git.bitbucket.hooks.stepOpen', 'web.settings.git.bitbucket.hooks.stepFields', 'web.settings.git.bitbucket.hooks.stepEvents', 'web.settings.git.bitbucket.hooks.stepRepositories'],
+    review: 'web.settings.git.bitbucket.hooks.stepReview',
     guide: 'connect-bitbucket',
   },
   bitbucket_server: {
     ...WITH_SECRET,
     who: 'web.settings.git.bitbucket.hooks.whoServer',
     steps: ['web.settings.git.bitbucket.hooks.stepOpenServer', 'web.settings.git.bitbucket.hooks.stepFields', 'web.settings.git.bitbucket.hooks.stepEventsServer', 'web.settings.git.bitbucket.hooks.stepSaveServer'],
+    review: 'web.settings.git.bitbucket.hooks.stepReviewServer',
     guide: 'connect-bitbucket-server',
   },
-} as const satisfies Record<HooksHost, { steps: readonly string[]; guide: GuideId } & Record<'title' | 'open' | 'help' | 'who' | 'again' | 'make' | 'makeAgain' | 'once' | 'secret', string>>
+} as const satisfies Record<HooksHost, { steps: readonly string[]; /** One more event, for the automatic review: what people ask of it in a comment. */ review: string; guide: GuideId } & Record<'title' | 'open' | 'help' | 'who' | 'again' | 'make' | 'makeAgain' | 'once' | 'secret', string>>
+
+/** The steps that name the events. */
+const EVENTS_STEPS: ReadonlySet<string> = new Set(['web.settings.git.gitlab.hooks.stepEvents', 'web.settings.git.azure.hooks.stepEvents', 'web.settings.git.bitbucket.hooks.stepEvents', 'web.settings.git.bitbucket.hooks.stepEventsServer'])
 
 /** The words of the button that opens the dialog, and of the dialog's title, which takes the connection's `name`. */
 export const hooksWords = (host: HooksHost): { open: string; title: string } => HOSTS[host]
 
-export function HostHooksDialog({ host, installation, onMade, onClose }: { host: HooksHost; installation: GitInstallation; onMade(): void; onClose(): void }) {
+export function HostHooksDialog({ host, installation, hasReview = false, onMade, onClose }: { host: HooksHost; installation: GitInstallation; /** The automatic review is switched on (PRQ-3). */ hasReview?: boolean; onMade(): void; onClose(): void }) {
   const { t } = useTranslation()
   const words = HOSTS[host]
   const org = useCurrentOrg()
@@ -145,7 +152,7 @@ export function HostHooksDialog({ host, installation, onMade, onClose }: { host:
       {made
         ? (
             <>
-              <HookValues host={host} made={made} />
+              <HookValues host={host} made={made} hasReview={hasReview} />
               {host === 'gitlab' && <GitLabSigningToken installationId={installation.id} />}
             </>
           )
@@ -161,7 +168,7 @@ export function HostHooksDialog({ host, installation, onMade, onClose }: { host:
 }
 
 /** What to do at the host, and the values for it; the focus goes to it, because the button that was pressed is gone. */
-export function HookValues({ host, made }: { host: HooksHost; made: HooksAnswer }) {
+export function HookValues({ host, made, hasReview = false }: { host: HooksHost; made: HooksAnswer; hasReview?: boolean }) {
   const { t } = useTranslation()
   const words = HOSTS[host]
   const told = useRef<HTMLDivElement>(null)
@@ -175,7 +182,7 @@ export function HookValues({ host, made }: { host: HooksHost; made: HooksAnswer 
         {made.secretToken && <ToldValue name="secret" label={t(words.secret)} value={made.secretToken} copy />}
       </ToldValues>
       <ol className="flex list-decimal flex-col gap-2 ps-5 text-label-sm">
-        {words.steps.map(key => <li key={key}>{t(key)}</li>)}
+        {words.steps.map(key => <li key={key}>{t(key)}{hasReview && EVENTS_STEPS.has(key) && <> {t(words.review)}</>}</li>)}
       </ol>
       <p className="text-label-sm">
         <a href={guidePath(words.guide)} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center gap-1.5 font-medium text-accent underline underline-offset-4">

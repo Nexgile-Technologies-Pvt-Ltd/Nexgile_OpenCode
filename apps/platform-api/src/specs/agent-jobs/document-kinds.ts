@@ -42,6 +42,7 @@ import {
   parseSpecAgentGuesses,
   parseSpecAgentNamedSources,
   parseSpecAgentOpenPoints,
+  parseSpecAgentOpenQuestions,
   withOpenPointKeys,
   openPointNumbersIn,
   isAmbiguousAnchor,
@@ -86,15 +87,17 @@ import { codeQueryOf } from './code-query.ts'
 import { invalid, registerAgentJobKind, type AgentJobKind, type AgentJobOutcome, type AgentJobsEnv, type CreateAgentJobInput } from './service.ts'
 import { readerOfJob, type AgentJobRow } from './store.ts'
 import { projectWritingStandard } from '../templates.ts'
+import { rulesWithText } from '../agent-chat/rules-with-text.ts'
 import { ruleSkillsOf } from '../agent-chat/skill-rules.ts'
 import { shippedSkillOf } from '../builtin-skills.ts'
-import { withCases } from '../requirement-cases/agent.ts'
-import { readableSkill } from '../agent-chat/skills.ts'
 import { recordJobUses, type UsingJob } from '../skill-uses/record.ts'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
 import { houseRulesOf } from '@nexgile/spec-model/skills/house-rules'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import type { SpecAgentJobResult } from '@nexgile/spec-model'
+import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
+import { openQuestionsOf } from '../flags/raise.ts'
+import { writeDraftDepth } from './draft-depth.ts'
 
 const SPEC_TARGETS: readonly SpecDocKind[] = ['requirements', 'bugfix', 'design', 'tasks']
 const STEERING_NAMES = { 'steering-product': 'product', 'steering-tech': 'tech', 'steering-structure': 'structure' } as const
@@ -198,6 +201,8 @@ interface DocumentJobContext {
   openPoints?: boolean
   /** REG-4: the answer has an `assumptions` block to read. */
   assumptions?: boolean
+  /** DPH-4: the prompt asked for requirements in full depth: what it has beside the text is read too, for a page in this language. */
+  inDepth?: { language: SpecLanguage }
   /** IMP-3: the rules the prompt listed, in its order: their rows' ids, and the ids people gave them. */
   rules?: Array<{ id: string; ref: string | null }>
 }
@@ -267,6 +272,10 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       const documents = await promptDocuments(tx, job, spec)
       const standard = await projectWritingStandard(tx, job.projectId)
       const language = writingLanguageOf({ kind: doc.kind, markdown: doc.markdown }, steering ? [] : documents.map((d) => ({ kind: d.target, markdown: d.markdown })), standard.language)
+      // SSK-2.2: the team's writing rules for the target's kind
+      const writingRules = ctx.skillRules && job.requestedBy ? await jobWritingRules(tx, job, job.requestedBy, ctx.fullDepth === true) : null
+      // DPH-4: a whole requirements document comes in parts, with its open questions and how it stands with the list of cases
+      const inDepth = ctx.fullDepth && job.target === 'requirements' && !job.selection ? { cases: writingRules?.hasCases === true, asked: (await openQuestionsOf(tx, doc.id)).flatMap((q) => (q.membersOnly ? [] : [q.question])) } : null
       const input: SpecAgentJobPromptInput = {
         kind,
         specName: spec?.title ?? project?.name ?? 'Project',
@@ -294,8 +303,8 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(ctx.openPoints ? { openPoints: true } : {}),
         // REG-4: a fact that nothing gives is an assumption, not an invented number
         ...(ctx.assumptions ? { assumptions: true } : {}),
-        // SSK-2.2: the team's writing rules for the target's kind
-        ...(ctx.skillRules && job.requestedBy ? { writingRules: await jobWritingRules(tx, job, job.requestedBy, ctx.fullDepth === true) } : {}),
+        ...(writingRules ? { writingRules: writingRules.rules } : {}),
+        ...(inDepth ? { inDepth } : {}),
         // DSI-4: the team's words for what the documents are about
         ...(ctx.terms ? { terms: await ctx.terms({ specId: spec?.id ?? null, texts: [doc.markdown, job.instruction ?? '', spec?.title ?? '', ...documents.map((d) => d.markdown)] }) } : {}),
       }
@@ -314,6 +323,7 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(ctx.namedSources ? { namedSources: true } : {}),
         ...(ctx.openPoints ? { openPoints: true } : {}),
         ...(ctx.assumptions ? { assumptions: true } : {}),
+        ...(inDepth ? { inDepth: { language } } : {}),
         ...(rules.length > 0 ? { rules: rules.map((r) => ({ id: r.id, ref: r.ref })) } : {}),
       }
       const render = (found: Pick<SpecAgentJobPromptInput, 'knowledge' | 'knowledgeNotChecked' | 'codeSnippets'>) =>
@@ -334,7 +344,8 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       const context = raw as DocumentJobContext
       const parsed = explainSpecAgentDocumentReply(reply)
       if (!parsed.ok) return []
-      return planSuggestions({ base: context.base, reply: parsed.markdown, kind: context.editorKind, ...(context.selection ? { selection: context.selection } : {}) }).suggestions.map((s) => s.markdown)
+      const suggested = planSuggestions({ base: context.base, reply: parsed.markdown, kind: context.editorKind, ...(context.selection ? { selection: context.selection } : {}) }).suggestions.map((s) => s.markdown)
+      return context.inDepth ? [...suggested, ...parseSpecAgentOpenQuestions(reply).map((q) => q.question)] : suggested
     },
 
     async onResult(env: AgentJobsEnv, job, result, raw) {
@@ -348,7 +359,15 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       // GRN-6.2: a guess is about text the agent wrote, so only an answer that changed something has any
       const guesses = context.guesses ? parseSpecAgentGuesses(result.reply) : []
       await proposeDraftedRuleChanges(env, job, result.reply, markdown, context)
-      if (planned.suggestions.length === 0) return { suggestionCount: 0, skippedCount: planned.skipped }
+      const { inDepth } = context
+      const writeDepth = async () => {
+        if (inDepth && job.requestedBy) await writeDraftDepth(env, job, result.reply, { documentId: context.documentId, kind: context.editorKind, markdown, language: inDepth.language }, await commentActorOf(env, job, job.requestedBy, result))
+      }
+      if (planned.suggestions.length === 0) {
+        // a page that says everything already can still have something that nobody answered
+        await writeDepth()
+        return { suggestionCount: 0, skippedCount: planned.skipped }
+      }
       // GRN-6.1: a suggestion that cites the person's sources says which in its note
       const titles = context.sourceTitles ?? []
       const plan: SuggestionPlan =
@@ -366,7 +385,9 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       const sourced = named.length > 0 || assumed.length > 0 ? await plannedSources(env, job, { markdown, kind: context.editorKind }, plan, named, assumed) : null
       const { outcome: written, sources: kept } = await writeBlockSuggestions(env, job, result, context.documentId, sourced?.plan ?? plan)
       if (sourced) env.logger.info('Agent job: sources named', { event: 'specs.agent_job.sources', job_id: job.id, org_id: job.orgId, named: named.length, assumed: assumed.length, kept, unplaced: sourced.unplaced, refused: problemCounts(sourced.refused) })
-      if ('error' in written || written.suggestionCount === 0 || guesses.length === 0) return written
+      if ('error' in written || written.suggestionCount === 0) return written
+      await writeDepth()
+      if (guesses.length === 0) return written
       return { ...written, guessCount: await writeGuessComments(env, job, result, context.documentId, guesses) }
     },
   }
@@ -557,22 +578,21 @@ async function proposeDraftedRuleChanges(env: AgentJobsEnv, job: AgentJobRow, re
 }
 
 /** SSK-2.2: the skills of the project tied to the target's kind of writing, with their current text (and, DPH-3, the list of cases under it), as `userId` may read them. */
-async function jobWritingRules(tx: OrgTx, job: Pick<AgentJobRow, 'target'> & UsingJob, userId: string, fullDepth: boolean): Promise<SpecAgentWritingRule[]> {
+async function jobWritingRules(tx: OrgTx, job: Pick<AgentJobRow, 'target'> & UsingJob, userId: string, fullDepth: boolean): Promise<{ rules: SpecAgentWritingRule[]; hasCases: boolean }> {
   const { projectId } = job
   const action = job.target === null ? null : specAgentRuleActionOf(job.target)
-  if (!action) return []
   const out: SpecAgentWritingRule[] = []
+  let hasCases = false
+  if (!action) return { rules: out, hasCases }
   const used: string[] = []
-  for (const k of await ruleSkillsOf(tx, projectId, fullDepth, action)) {
-    const skill = await readableSkill(tx, { userId, projectId }, k.id)
-    if (!skill) continue
+  for (const skill of await rulesWithText(tx, { userId, projectId }, await ruleSkillsOf(tx, projectId, fullDepth, action), action, fullDepth)) {
     used.push(skill.id)
-    const instructions = skillInstructionsOf(skill.markdown)
-    const shipped = shippedSkillOf(k.source)
-    out.push({ name: skill.name, title: skill.title, instructions: withCases(instructions, k.cases), houseRules: shipped ? houseRulesOf(instructions, skillInstructionsOf(shipped.markdown)) : null })
+    if (skill.cases?.text) hasCases = true
+    const shipped = shippedSkillOf(skill.source)
+    out.push({ name: skill.name, title: skill.title, instructions: skill.words, houseRules: shipped ? houseRulesOf(skillInstructionsOf(skill.markdown), skillInstructionsOf(shipped.markdown)) : null })
   }
   await recordJobUses(tx, job, used)
-  return out
+  return { rules: out, hasCases }
 }
 
 /**
@@ -588,10 +608,7 @@ export async function writeGuessComments(env: AgentJobsEnv, job: AgentJobRow, re
   const comments = env.comments
   if (!comments || !job.requestedBy || guesses.length === 0) return 0
   if (!env.flagEnabled('specs.agent_job_guesses', { orgId: job.orgId, userId: job.requestedBy })) return 0
-  const model = result.usage.model ? { model: result.usage.model.slice(0, 100) } : {}
-  const actor: CommentActor = job.automationId
-    ? { userId: job.requestedBy, source: 'automation', sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId, job.id)), agentRunId: job.id, ...model } }
-    : { userId: job.requestedBy, source: 'agent', sourceDetails: { agentRunId: job.id, ...model } }
+  const actor = await commentActorOf(env, job, job.requestedBy, result)
   let made = 0
   for (const guess of guesses.slice(0, AGENT_JOB_LIMITS.guessesMax)) {
     try {
@@ -607,6 +624,14 @@ export async function writeGuessComments(env: AgentJobsEnv, job: AgentJobRow, re
     }
   }
   return made
+}
+
+/** The agent, for the person who asked, as the author of a comment; for a job an automation started, that automation's. */
+async function commentActorOf(env: AgentJobsEnv, job: AgentJobRow, userId: string, result: Pick<SpecAgentJobResult, 'usage'>): Promise<CommentActor> {
+  const model = modelOf(result)
+  return job.automationId
+    ? { userId, source: 'automation', sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId, job.id)), agentRunId: job.id, ...model } }
+    : { userId, source: 'agent', sourceDetails: { agentRunId: job.id, ...model } }
 }
 
 /** SAG-04: the name of the automation that started a job, for its suggestions' badge (none once it was deleted). */
@@ -665,6 +690,40 @@ async function keptNote(env: AgentJobsEnv, job: AgentJobRow): Promise<string | n
   )
 }
 
+/** Refuses a job whose suggestions would be more than a document holds: none is written then. */
+export async function noRoomFor(env: AgentJobsEnv, job: AgentJobRow, documentId: string, count: number): Promise<AgentJobOutcome | null> {
+  const max = Math.min(env.suggestions.maxPending ?? 500, 500)
+  const pending = await env.db.withOrg(
+    job.orgId,
+    async (tx) =>
+      (
+        await tx.named('specs.agent_jobs.pending_count')<{ n: number }>`
+          select count(*)::int as n from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending'`
+      )[0]?.n ?? 0,
+    { name: 'specs.agent_jobs.pending_count' },
+  )
+  return pending + count > max ? { error: 'too_many_pending', detail: `pending:${pending}` } : null
+}
+
+const modelOf = (result: Pick<SpecAgentJobResult, 'usage'>) => (result.usage.model ? { model: result.usage.model.slice(0, 100) } : {})
+
+/** The agent, for the person who asked: who a job's suggestions are of. */
+export const agentActorOf = (job: AgentJobRow, userId: string, result: Pick<SpecAgentJobResult, 'usage'>): SuggestionActor => ({
+  userId,
+  source: 'agent',
+  sourceRef: `agent-job:${job.id}`,
+  sourceDetails: { agentRunId: job.id, ...modelOf(result) },
+})
+
+/** What a job comes to when a suggestion was refused in a way that holds for the ones after it too, or null. `so`: what it has written and left out. */
+export function endedBy(err: unknown, so: { suggestionCount: number; skippedCount: number }): AgentJobOutcome | null {
+  const code = err instanceof ApiError ? err.code : null
+  if (code === 'limit_reached' || code === 'suggestions_paused') return so
+  if (code === 'feature_disabled') return { error: 'feature_disabled', status: 'canceled', ...so }
+  if (code === 'not_found') return { error: 'target_gone', detail: 'document_deleted', ...so }
+  return null
+}
+
 /**
  * SAG-01 step 6: the planned whole-block suggestions written into the live document as the agent's (actor: the person
  * who asked, source `agent`, `agent-job:<jobId>`; for a job an automation started, source `automation`,
@@ -686,18 +745,9 @@ export async function writeBlockSuggestions(
   const ids: Array<string | null> = plan.suggestions.map(() => null)
   if (plan.suggestions.length === 0) return { outcome: { suggestionCount: 0, skippedCount: plan.skipped }, ids, sources }
   if (!job.requestedBy) return { outcome: { error: 'target_gone', detail: 'requester_deleted' }, ids, sources }
-  const max = Math.min(env.suggestions.maxPending ?? 500, 500)
-  const pending = await env.db.withOrg(
-    job.orgId,
-    async (tx) =>
-      (
-        await tx.named('specs.agent_jobs.pending_count')<{ n: number }>`
-          select count(*)::int as n from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending'`
-      )[0]?.n ?? 0,
-    { name: 'specs.agent_jobs.pending_count' },
-  )
-  if (pending + plan.suggestions.length > max) return { outcome: { error: 'too_many_pending', detail: `pending:${pending}` }, ids, sources }
-  const model = result.usage.model ? { model: result.usage.model.slice(0, 100) } : {}
+  const full = await noRoomFor(env, job, documentId, plan.suggestions.length)
+  if (full) return { outcome: full, ids, sources }
+  const model = modelOf(result)
   const actor: SuggestionActor = as ??
     (job.automationId
       ? {
@@ -708,7 +758,7 @@ export async function writeBlockSuggestions(
           sourceRef: `automation:${job.automationId}`,
           sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId, job.id)), agentRunId: job.id, ...model },
         }
-      : { userId: job.requestedBy, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id, ...model } })
+      : agentActorOf(job, job.requestedBy, result))
   const drafts = plan.suggestions.some((p) => p.sources) ? null : await draftsAtHand(env, job)
   // said once, with the first suggestion
   const atHand = [await chaptersNote(env, job), await keptNote(env, job)].filter((note) => note !== null)
@@ -734,11 +784,8 @@ export async function writeBlockSuggestions(
         made++
       } else skipped++
     } catch (err) {
-      const code = err instanceof ApiError ? err.code : null
-      const rest = plan.suggestions.length - i
-      if (code === 'limit_reached' || code === 'suggestions_paused') return { outcome: { suggestionCount: made, skippedCount: skipped + rest }, ids, sources }
-      if (code === 'feature_disabled') return { outcome: { error: 'feature_disabled', status: 'canceled', suggestionCount: made, skippedCount: skipped + rest }, ids, sources }
-      if (code === 'not_found') return { outcome: { error: 'target_gone', detail: 'document_deleted', suggestionCount: made, skippedCount: skipped + rest }, ids, sources }
+      const outcome = endedBy(err, { suggestionCount: made, skippedCount: skipped + plan.suggestions.length - i })
+      if (outcome) return { outcome, ids, sources }
       throw err
     }
   }

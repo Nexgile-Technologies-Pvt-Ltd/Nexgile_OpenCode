@@ -66,7 +66,9 @@ Send the secret the way your company sends passwords, not in an email or a chat.
 | Google shows `redirect_uri_mismatch` when somebody signs in. | Compare the address of step 3 with the one in Nexgile, letter by letter. A change takes some minutes at Google. |
 | Google says that access is blocked by the administrator. | Approve the client in the Admin console, as after step 3. |
 | Some rights are missing. | The person left a box empty on Google's page. They sign in again and leave both ticked. |
-| Your company does not allow it there. | Look whether the two APIs of step 1 are on. |
+| A part of Google Meet that is needed is turned off for Nexgile. | Turn on the two APIs of step 1. It takes some minutes until it counts. |
+| A rule of your company there keeps Nexgile out. | Approve the client in the Admin console, as after step 3. |
+| This account has no calendar there. | Google Calendar is turned off for this person in the Admin console. |
 
 ## What the check does
 

@@ -592,8 +592,8 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
 
   const namesOf = (p: ConfluencePerson) => (cloud ? [p.accountId] : [p.username, p.userKey])
   const behind = options.searchBehindMs ?? 0
-  type Found = Findable & { page: Page; comment: Comment | null }
-  /** The pages and comments that a CQL query finds, or what is wrong with it. */
+  type Found = Findable & { page: Page; comment: Comment | null; file?: Attachment }
+  /** The pages and comments, and the attached files where it asks for them, that a CQL query finds, or what is wrong with it. */
   function search(cql: string, who: ConfluencePerson): Found[] | string {
     const question = questionOf(cql, { now: now(), me: namesOf(who)[0]! })
     if (typeof question === 'string') return question
@@ -615,13 +615,20 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
           creator: namesOf(comment.versions[0]!.by), contributors: comment.versions.flatMap(({ by }) => namesOf(by)), created: comment.versions[0]!.at, lastmodified: version.at,
         })
       }
+      for (const file of /\btype\s*(?:=|in)\s*\(?[^)]*\battachment\b/i.test(cql) ? page.attachments : []) {
+        const version = known(file.versions)
+        if (version) found.push({
+          page, comment: null, file, type: 'attachment', id: file.id, space: page.space.key, labels: [], title: file.title, text: file.title, parent: null, above, container: page.id,
+          creator: namesOf(file.versions[0]!.by), contributors: file.versions.flatMap(({ by }) => namesOf(by)), created: file.versions[0]!.at, lastmodified: version.at,
+        })
+      }
       return found
     })
     const found = all.filter((one) => question.fits(one)).sort(byNumber)
     for (const { field, isDown } of [...question.order].reverse()) found.sort((a, b) => (isDown ? -1 : 1) * (field === 'title' ? a.title.localeCompare(b.title, 'en') : a[field] - b[field]))
     return found
   }
-  const shown = (expand: ReadonlySet<string>) => ({ page, comment }: Found) => (comment ? commentV1(comment, expand) : contentV1(page, expand))
+  const shown = (expand: ReadonlySet<string>) => ({ page, comment, file }: Found) => (file ? attachmentV1(page, file, expand) : comment ? commentV1(comment, expand) : contentV1(page, expand))
 
   // ── routes ───────────────────────────────────────────────────────────────
 
@@ -988,7 +995,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     }
     if (kind === 'attachments') {
       if (!may(request.method === 'DELETE' ? 'detach' : 'attachment')) return outOfScope()
-      if (!id) return listV2(request, visible(who, ['current', 'archived']).flatMap((page) => page.attachments.map((a) => ({ id: a.id, page, a }))).sort(byNumber), ({ page, a }) => attachmentV2(page, a), 50)
+      if (!id) return listV2(request, visible(who, ['current', 'archived']).flatMap((page) => page.attachments.map((a) => ({ id: a.id, versions: a.versions, page, a }))).sort(byNumber).sort(q.get('sort')?.endsWith('modified-date') ? byTime(q.get('sort')) : () => 0), ({ page, a }) => attachmentV2(page, a), 50)
       const page = [...pages.values()].find((p) => p.attachments.some((a) => a.id === id)) ?? trash.get(id)?.page
       if (!page || !seesPage(page, who)) return missing(request)
       const gone = trash.get(id)

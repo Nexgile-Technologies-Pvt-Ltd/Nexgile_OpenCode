@@ -13,21 +13,30 @@
  * - `readWatchedPullRequestsNow`: every watched PR read once, due or not (after a wake).
  * - `scheduledMatchers`: every workspace's scheduled tasks (`SchedulerTick` matchers), for `nextWakeAt` and the
  *   runs missed while the runner was stopped.
+ * - `startableTasks`: the same tasks as the platform knows them, so that something from outside can start one (AUT-1).
  * - `localTimeZone` and `runScheduleTool`: the zone the coordinator's `schedule_task` stores and the tool itself
  *   (the runner's time zone check).
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadAutomationsConfigLenient, resolveAutomationsConfigPath } from '@nexgile/shared/automations'
-import { getWorkspaces } from '@nexgile/shared/config'
+import { getThreadsSettings, getWorkspaces } from '@nexgile/shared/config'
 import { loadWorkspaceProjects, type LoadedProject } from '@nexgile/shared/projects'
+import { fieldsAskedFor, TASK_START_FIELD_NAME_MAX, type StartableTask } from '@nexgile/shared/threads/task-starts'
 import { threadQuestionNow } from '@nexgile/shared/threads/approvals'
 import { appClosedThreads } from '@nexgile/shared/threads/lifecycle'
 import { watchedPrTargets } from '@nexgile/shared/threads/pr-watch'
-import { projectThreadsPaths, readThreadsIndex, type ThreadsIndex } from '@nexgile/shared/threads'
+import { onOwnMachine, projectThreadsPaths, readThreadsIndex, type ThreadsIndex } from '@nexgile/shared/threads'
+import { waitsForBudget } from '@nexgile/shared/threads/state'
+import type { RunModels } from '@nexgile/shared/threads/run-models'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import type { WorkItemThreadAsk } from '@nexgile/shared/threads/work-items'
 import { expandPath } from '@nexgile/shared/utils'
-import { getThreadsService, githubTriggerTasks, threadsServiceStarted } from '../../threads/service'
+import type { GuestHost } from '../../threads/far/guest'
+import type { GuestThreadRunner } from '../../threads/far/guest-runner'
+import type { FarThreads } from '../../threads/far/home'
+import type { HomeMessage } from '../../threads/far/protocol'
+import { getThreadsService, githubTriggerTasks, threadsServiceStarted, type ThreadsService } from '../../threads/service'
 
 export { localTimeZone, runScheduleTool } from '../../threads/schedule-tool'
 
@@ -67,8 +76,7 @@ export function threadsProjects(): BackgroundProject[] {
 
 /**
  * What `threads:openProject` does, for every project and without a window: watch its PRs and GitHub event triggers,
- * schedule its Queued threads (a thread marked running that no session runs is marked `app_closed` first), and let
- * its coordinator go on. One project that fails does not keep the others from it; each failure is in `failed`.
+ * mark each thread that a stop cut off as `app_closed`, begin with its Queued threads, and let its coordinator go on. One project that fails does not keep the others from it; each failure is in `failed`.
  */
 export async function startProjectsInBackground(): Promise<{ projects: BackgroundProject[]; failed: Array<{ projectId: string; error: string }> }> {
   const service = getThreadsService()
@@ -77,7 +85,10 @@ export async function startProjectsInBackground(): Promise<{ projects: Backgroun
   for (const p of projects) {
     try {
       service.watchProject(p.workspaceId, p.projectId)
-      await service.runner.schedule(p.workspaceId, p.projectId)
+      await service.runner.markCutOff(p.workspaceId, p.projectId)
+      // In the background: a long line of Queued threads must not keep the workspace shut for everybody until the last of them ran
+      void service.runner.schedule(p.workspaceId, p.projectId)
+      service.tellOutsideThreads(p.workspaceId, p.projectId)
       service.coordinator.resume(p.workspaceId, p.projectId)
     } catch (error) {
       failed.push({ projectId: p.projectId, error: error instanceof Error ? error.message.slice(0, 300) : String(error) })
@@ -105,14 +116,25 @@ function threadsIndexOf(p: Pick<BackgroundProject, 'workspaceRootPath' | 'slug'>
   return index
 }
 
-/** Threads whose turn runs (their record says `running`) and coordinator turns that run, in every project. */
+/** CTL-1: a budget was changed: the threads and coordinators that wait for money look now. */
+export function budgetsChanged(): void {
+  if (!threadsServiceStarted()) return
+  const service = getThreadsService()
+  service.runner.budgetsChanged()
+  service.coordinatorIfStarted?.budgetsChanged()
+}
+
+/** CTL-7: a chat that waited for a sign-in goes on with these words. False: it is no thread, and goes on by itself. */
+export const takeNotice = (...notice: Parameters<ThreadsService['takeNotice']>): boolean => getThreadsService().takeNotice(...notice)
+
+/** Threads whose turn runs on this machine (their record says `running`, and they do not wait for money) and coordinator turns that run, in every project. */
 export function threadsActivity(projects: BackgroundProject[] = threadsProjects()): { threadsWorking: number; coordinatorTurns: number } {
   let threadsWorking = 0
   for (const p of projects) {
     try {
       const index = threadsIndexOf(p)
       if (index.paused) continue
-      threadsWorking += index.threads.filter(t => t.running && !t.resolvedAt).length
+      threadsWorking += index.threads.filter(t => t.running && !t.resolvedAt && !waitsForBudget(t) && !onOwnMachine(t)).length
     } catch {
       // A project whose threads cannot be read counts nothing
     }
@@ -152,17 +174,21 @@ export function threadsWatchSummary(projects: BackgroundProject[] = threadsProje
   const githubTriggers = new Map<string, { repo: string; event: string }>()
   let nextRetryAt: number | null = null
   for (const p of projects) {
-    let threads: ThreadRecord[] = []
+    let index: ThreadsIndex | null = null
     try {
-      threads = threadsIndexOf(p).threads
+      index = threadsIndexOf(p)
     } catch {
-      threads = []
+      index = null
     }
-    for (const thread of threads) {
+    const triesAt = (at: string | undefined) => {
+      const until = at ? Date.parse(at) : NaN
+      if (Number.isFinite(until) && until > now && (nextRetryAt === null || until < nextRetryAt)) nextRetryAt = until
+    }
+    triesAt(index?.coordinatorWaitsUntil)
+    for (const thread of index?.threads ?? []) {
       if (thread.resolvedAt) continue
       for (const target of watchedPrTargets(thread)) pullRequests.set(`${target.pr.repo}#${target.pr.number}`, { repo: target.pr.repo, number: target.pr.number })
-      const until = thread.retry ? Date.parse(thread.retry.until) : NaN
-      if (Number.isFinite(until) && until > now && (nextRetryAt === null || until < nextRetryAt)) nextRetryAt = until
+      if (!onOwnMachine(thread)) triesAt(thread.retry?.until)
     }
     const repo = githubRepoOfFolder(p.folder)
     if (!repo) continue
@@ -175,7 +201,7 @@ export function threadsWatchSummary(projects: BackgroundProject[] = threadsProje
 
 /** The threads of a project that a stop cut off (`app_closed`) and that wait for Resume. */
 export function appClosedThreadsOf(p: Pick<BackgroundProject, 'workspaceRootPath' | 'slug'>): ThreadRecord[] {
-  return appClosedThreads(readThreadsIndex(p.workspaceRootPath, p.slug).threads)
+  return appClosedThreads(readThreadsIndex(p.workspaceRootPath, p.slug).threads.filter(thread => !onOwnMachine(thread)))
 }
 
 /**
@@ -197,6 +223,29 @@ export function threadTitle(workspaceId: string, projectSlug: string, threadId: 
   const workspace = getWorkspaces().find(w => w.id === workspaceId)
   if (!workspace) return undefined
   return threadsIndexOf({ workspaceRootPath: workspace.rootPath, slug: projectSlug }).threads.find(t => t.id === threadId)?.title
+}
+
+/**
+ * SHW-1: the thread a chat belongs to, or the chat of a thread, among every project of the workspace; undefined for a
+ * chat of its own, or a thread whose chat is not there.
+ */
+export function threadAndChat(which: { sessionId: string } | { threadId: string }): { threadId: string; sessionId: string } | undefined {
+  for (const project of threadsProjects()) {
+    const thread = threadsIndexOf(project).threads.find(t => !t.movedToFolderAt && ('sessionId' in which ? t.sessionId === which.sessionId : t.id === which.threadId))
+    if (thread?.sessionId) return { threadId: thread.id, sessionId: thread.sessionId }
+  }
+  return undefined
+}
+
+/** CTL-12: which thread a chat is and in which project it works, by the ids that a report names; empty for a chat of its own. */
+export function placeOfChat(sessionId: string, projectId?: string): { threadId?: string; projectSlug?: string } {
+  const projects = threadsProjects()
+  for (const project of projects) {
+    const thread = threadsIndexOf(project).threads.find(t => t.sessionId === sessionId)
+    if (thread) return { threadId: thread.id, projectSlug: project.slug }
+  }
+  const own = projectId ? projects.find(p => p.projectId === projectId) : undefined
+  return own ? { projectSlug: own.slug } : {}
 }
 
 /**
@@ -259,4 +308,69 @@ export function scheduledMatchers(): ScheduledMatcherInfo[] {
     }
   }
   return out
+}
+
+/**
+ * AUT-1: the scheduled tasks as the platform keeps them, so that a message to a task's address can be checked while the workspace
+ * sleeps: their names, whether each is on, what a run of it is, and the names of the fields that its instructions ask for. Null when an
+ * automations file cannot be read: what the platform knows then stays, instead of every task being gone. A task without an id, written by
+ * hand, cannot be named from outside and is left out.
+ */
+export function startableTasks(): StartableTask[] | null {
+  const threads = getThreadsSettings().enabled
+  const out: StartableTask[] = []
+  try {
+    for (const workspace of getWorkspaces()) {
+      const file = resolveAutomationsConfigPath(workspace.rootPath)
+      if (!existsSync(file)) continue
+      const { config } = loadAutomationsConfigLenient(JSON.parse(readFileSync(file, 'utf-8')))
+      const projects = new Map(loadWorkspaceProjects(workspace.rootPath).map(project => [project.config.id, project.config]))
+      for (const m of config.automations.SchedulerTick ?? []) {
+        const prompt = m.actions.find(action => action.type === 'prompt')
+        if (!m.id || prompt?.type !== 'prompt') continue
+        const project = m.projectId ? projects.get(m.projectId) : undefined
+        const folder = (project?.workingDirectory ?? '').trim()
+        const asThread = !!project && threads && !!folder && folder !== 'none'
+        out.push({
+          id: m.id,
+          name: (m.name?.trim() || 'Scheduled task').slice(0, 300),
+          ...(project ? { project: { id: project.id, slug: project.slug, name: project.name.slice(0, 300) } } : {}),
+          // A task whose project is gone or archived runs nothing either
+          enabled: m.enabled !== false && !(m.projectId && !project) && !project?.archivedAt,
+          runs: asThread ? (m.runMode === 'inside_thread' ? 'continue' : 'thread') : 'chat',
+          uses: fieldsAskedFor(prompt.prompt).filter(name => name.length <= TASK_START_FIELD_NAME_MAX),
+        })
+      }
+    }
+  } catch {
+    return null
+  }
+  return out
+}
+
+// ─── Threads on machines of their own (MCH-2) ────────────────────────────────
+
+/** The threads of this workspace that work on machines of their own; null before anything uses threads, and where there are none. */
+export function farThreads(): FarThreads | null {
+  return threadsServiceStarted() ? getThreadsService().farThreads : null
+}
+
+/** A message of the machine of a thread. It may be the first thing that uses threads since the start. */
+export async function takeFromThreadMachine(machineId: string, threadId: string, message: unknown): Promise<unknown> {
+  const service = getThreadsService()
+  void service.runner
+  return service.farThreads?.take(machineId, threadId, message as HomeMessage) ?? { kind: 'not_known' }
+}
+
+/** What the machine of a thread needs of the service there (`GuestHost`). */
+export function guestThread(): Pick<GuestHost, 'runner' | 'round' | 'projectChanged'> {
+  return {
+    runner: () => getThreadsService().runner as GuestThreadRunner,
+    round: async (threadId, { change, checks, models }) => {
+      const of = threadsProjects().find(p => readThreadsIndex(p.workspaceRootPath, p.slug).threads.some(thread => thread.id === threadId && !onOwnMachine(thread)))
+      if (!of) throw new Error(`Thread not found: ${threadId}`)
+      await getThreadsService().runRound(of.workspaceId, of.projectId, threadId, { change: change as WorkItemThreadAsk, checks, ...(models ? { models: models as RunModels } : {}) })
+    },
+    projectChanged: () => { for (const p of threadsProjects()) getThreadsService().changed(p.workspaceId, p.projectId) },
+  }
 }

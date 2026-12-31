@@ -123,7 +123,7 @@ in an open question when no source answers it, or in the words "not needed" with
 | **Wrong input** | What happens when something that is typed, chosen or sent is missing, wrong or not allowed? | IF the amount of an invoice is empty THEN THE system SHALL refuse the invoice with the message "Enter an amount" | Nobody and no other system enters, chooses or sends anything. |
 | **Below and above each limit** | What happens just below a limit, exactly at it, and just above it? | WHEN an invoice of exactly 10,000 euros is approved THEN THE system SHALL ask for no second approval | Nothing depends on a number, an amount, a size, a length or a time. |
 | **No right** | What happens when somebody who may not do it, or may not see it, tries to? | IF a person without the role Approver opens an invoice THEN THE system SHALL show it without the button Approve | No person starts it or sees it: the system does it alone. |
-| **Two people at once** | What happens when two people change the same thing at the same moment? | IF somebody else approved the invoice in the meantime THEN THE system SHALL show the name of that person | Nothing is changed, or only one person can ever reach it. |
+| **Two people at once** | What happens when two people change the same thing at the same moment, or one decides on what the other has just changed? | IF somebody else approved the invoice in the meantime THEN THE system SHALL show the name of that person | Nothing is changed, or only one person can ever reach it. |
 | **An outside system fails** | What happens when another system that this needs is down, slow, or gives a wrong answer? | IF the bank does not answer within 10 seconds THEN THE system SHALL try again after 5 minutes | It needs no other system, no mail server and no file from elsewhere. |
 | **Done twice** | What happens when the same thing is pressed, sent or run a second time? | WHEN the same invoice arrives a second time THEN THE system SHALL keep only one invoice | Nothing is done: it only shows something. |
 | **Taken back** | Can it be undone, by whom, and until when? | WHEN an approver takes an approval back within 24 hours THEN THE system SHALL show the invoice as Open again | Nothing is decided, sent or changed that somebody could want to undo. |
@@ -178,6 +178,7 @@ For each requirement of a requirements document and each rule of a feature docum
 - **An agent never overwrites a person.** What each of them said stands in a row of its own. A person's "not needed" always
   counts; a person's question counts until an agent finds the criteria that answer it; taken back, what the agent found
   is there again. Nobody can say "answered" by hand.
+- **What the agent only suggests waits too.** It may name a criterion of a suggestion: the case is `missing` until a person accepts it.
 - **It follows the text**, also when the requirement gets another number or title, or is cut out of one page and pasted
   into another page of the project. A copy gets nothing. `isOutdated` says that the requirement reads differently than
   when the agent looked.

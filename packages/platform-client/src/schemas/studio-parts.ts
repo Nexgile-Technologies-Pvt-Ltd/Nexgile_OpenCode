@@ -46,6 +46,8 @@ export const StudioPart = z.strictObject({
   turned: z.strictObject({ isOn: z.boolean(), by: StudioPerson.nullable(), at: Timestamp, reason: z.string() }).nullable(),
   /** How often it was turned here. Whoever turns it says which number they saw. */
   number: z.number().int().min(0),
+  /** The organisation began with it when it was made: nobody had to turn it on. */
+  fromStart: z.boolean(),
   /** Somebody asked Nexgile to open it, and it is not open yet. */
   asked: z.strictObject({ by: StudioPerson.nullable(), at: Timestamp, for: z.string() }).nullable(),
 })
@@ -62,7 +64,7 @@ export type StudioParts = z.infer<typeof StudioParts>
  * What a part works with now. `stops`: it does nothing while the part is off. `holds`: a rule that somebody made with the part, which holds also
  * while the organisation has it off, so that nobody gets around it that way. It is changed once the part is on again.
  */
-export const STUDIO_PART_STOPS = ['tokens', 'trial', 'waiting_skills', 'waiting_tests', 'waiting_tables', 'waiting_rules'] as const
+export const STUDIO_PART_STOPS = ['tokens', 'trial', 'waiting_skills', 'waiting_tests', 'waiting_tables', 'mail_designs', 'waiting_rules'] as const
 export const STUDIO_PART_HOLDS = ['locks', 'unit_rules', 'shut_projects', 'owners_needed', 'skill_approval', 'known_answers', 'content_rules', 'severities', 'hosted_runtime'] as const
 export const StudioPartStops = z.strictObject({
   stops: z.array(z.strictObject({ what: z.enum(STUDIO_PART_STOPS), count: z.number().int().min(1) })),

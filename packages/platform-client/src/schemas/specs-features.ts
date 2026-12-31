@@ -120,6 +120,8 @@ export const FeatureChange = z.strictObject({
   finishedAt: Timestamp.nullable(),
   /** DOC-1.2: what the spec's latest finish did to this feature. */
   update: FeatureUpdate,
+  /** DPH-1: how many of its requirements wait on the feature as suggestions, word for word; absent when none does. */
+  requirementsWaiting: z.number().int().min(1).optional(),
   linkedAt: Timestamp,
   linkedBy: Id.nullable(),
 })
@@ -252,7 +254,7 @@ export const FeatureConnected = z.strictObject({
   designs: z.array(z.strictObject({ documentId: Id, specId: Id, specSlug: z.string().max(64), specTitle: z.string().max(200), title: z.string().max(200) })).max(FEATURE_CONNECTED_MAX.designs),
   /** The project's system design documents the feature links to or that link to it, by title. */
   systemDesigns: z.array(z.strictObject({ documentId: Id, name: z.string().max(64), title: z.string().max(200), direction: z.enum(CONNECTED_DIRECTIONS) })).max(FEATURE_CONNECTED_MAX.systemDesigns),
-  /** The live work items of its specs, by spec (as `specs`) and number. */
+  /** The live work items of its specs, by spec (as `specs`) and number; after them those that were made from the page itself (`specId` null, DPH-7). */
   workItems: z
     .array(
       z.strictObject({
@@ -262,7 +264,7 @@ export const FeatureConnected = z.strictObject({
         /** The status's category; `statusName` is the project's own name for it (null: the built-in one). */
         status: z.enum(WORK_ITEM_STATUSES),
         statusName: z.string().max(40).nullable(),
-        specId: Id,
+        specId: Id.nullable(),
       }),
     )
     .max(FEATURE_CONNECTED_MAX.workItems),

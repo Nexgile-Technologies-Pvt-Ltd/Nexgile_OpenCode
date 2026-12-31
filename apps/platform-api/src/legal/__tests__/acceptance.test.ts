@@ -38,7 +38,7 @@ const people: Record<string, Principal> = {
 }
 const notPeople: Record<string, Principal> = {
   serviceToken: { kind: 'api_token', tokenId: 't2', orgId: 'o', tokenKind: 'service', userId: 'u4', scopes: [], serviceRole: 'editor' },
-  runner: { kind: 'runner', runnerInstanceId: 'r', orgId: 'o', workspaceId: 'w', credentialId: 'c', credential: 'session' },
+  runner: { kind: 'runner', runnerInstanceId: 'r', orgId: 'o', workspaceId: 'w', homeWorkspaceId: 'w', credentialId: 'c', credential: 'session' },
   operator: { kind: 'operator', name: 'ops' },
   anonymous: { kind: 'anonymous' },
 }

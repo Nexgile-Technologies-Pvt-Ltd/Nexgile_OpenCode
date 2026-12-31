@@ -28,12 +28,14 @@ import type { Logger } from '../../observability/logger.ts'
 import { followDifferencesInTx } from '../../drift/differences/follow-text.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { followDemandLinksInTx } from '../demands/link-rows.ts'
+import { behindSinceInTx } from '../design-behind.ts'
 import { followGoalLinksInTx, followGoalsInTx, hasGoalDocumentKind, writerOf } from '../goals/follow.ts'
 import { followCaseStatesInTx } from '../requirement-cases/rows.ts'
 import { followScopeInTx } from '../scope/rows.ts'
 import { followSharedInTx } from '../shared-requirements/follow.ts'
 import { followRuleChangesInTx, hasLinkedCriteria } from '../rule-change-rows.ts'
 import { followSourcesInTx } from '../source-rows.ts'
+import { noticeChangeInTx } from '../value-changes/notice.ts'
 import { followWordsInTx, hasKeptWords } from '../work-items/begun-with.ts'
 
 /** A new revision of a document's Markdown, as handlers receive it. */
@@ -72,16 +74,20 @@ export function offDocumentMaterialized(name: string): void {
  * They keep things of the document for everybody (its links, its search index), so they read the whole project, also after a
  * change by somebody who sees a part of it (SGN-7). A page of a private area (KNW-3) has its links and marks too: they are its project's,
  * so nobody else is shown them.
+ * False: one of them failed, and the log says which.
  */
-export async function runMaterializedHandlers(e: DocumentMaterialized, log: Logger): Promise<void> {
+export async function runMaterializedHandlers(e: DocumentMaterialized, log: Logger): Promise<boolean> {
+  let isDone = true
   for (const [name, { handle, unchanged }] of HANDLERS) {
     if (e.markdownChanged === false && !unchanged) continue
     try {
       await asPlatform(() => handle(e), { privateAreas: 'platform' })
     } catch (err) {
+      isDone = false
       log.warn('A materialized-document handler failed', { event: 'specs.collab.materialize_handler_failed', handler: name, document_id: e.documentId, revision: e.revision, err })
     }
   }
+  return isDone
 }
 
 export type MaterializeOutcome =
@@ -98,6 +104,10 @@ export interface MaterializeInput {
   actorUserId: string | null
   /** What made the server change these come from, when that was a program; a person or Nexgile itself without it. */
   program?: 'agent' | 'automation' | 'mcp' | 'api' | undefined
+  /** SOU-3: a change that was made in one go (a suggestion was accepted), and no typing that may go on. */
+  atOnce?: boolean | undefined
+  /** SOU-3: the suggestions whose words these are; their rows say a moment later that they were accepted. */
+  suggestionIds?: readonly string[] | undefined
   /** SPECS_MAX_DOCUMENT_BYTES. */
   maxBytes: number
   /** The last stored update the Markdown holds (a room's); absent when it was read from the database in this transaction. */
@@ -149,8 +159,11 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
   const size = Buffer.byteLength(input.markdown)
   const maxBytes = documentMaxBytes(row.kind, input.maxBytes)
   if (size > maxBytes) return { status: 'too_large', revision: current, sizeBytes: size, maxBytes }
+  await noticeChangeInTx(tx, { documentId: input.documentId, projectId: row.projectId, kind: row.kind, actorUserId: input.actorUserId, atOnce: input.atOnce === true, suggestionIds: input.suggestionIds ?? [] })
+  const behindSince = await behindSinceInTx(tx, { documentId: input.documentId, kind: row.kind, isFromProgram: input.program === 'api', suggestionIds: input.suggestionIds ?? [] })
   const [updated] = await tx.named('specs.collab.materialize.write')<{ revision: string }>`
-    update spec_documents set markdown = ${input.markdown}, markdown_sha256 = ${sha}, size_bytes = ${size}, revision = revision + 1, updated_at = now(), text_changed_at = now()
+    update spec_documents set markdown = ${input.markdown}, markdown_sha256 = ${sha}, size_bytes = ${size}, revision = revision + 1, updated_at = now(), text_changed_at = now(),
+      behind_since = ${behindSince}
     where id = ${input.documentId} and org_id = ${tx.orgId}
     returning revision::text as revision`
   const revision = Number(updated?.revision ?? current + 1)

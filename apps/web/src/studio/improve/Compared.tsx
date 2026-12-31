@@ -8,6 +8,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
+import { BADGE } from '../judges/parts'
 import { CARD, SECTION_TITLE } from '../layout'
 import { studioProjectPath } from '../paths'
 import { dollars } from '../runtimes/runtime-words'
@@ -56,13 +57,13 @@ export function Fell({ numbers, ...where }: Where & { numbers: Numbers }) {
   )
 }
 
-export function Table({ numbers, version, ...where }: Where & { numbers: Numbers; version: number }) {
+export function Table({ numbers, version, cases: all, isInCard = false, ...where }: Where & { numbers: Numbers; version: number; /** That there are: only the newest ones are tried. */ cases: number; isInCard?: boolean }) {
   const { t } = useTranslation()
   const { tests, cases, unjudged, others, scores, usd, ms, repaired } = numbers
   const share = ({ good, of }: { good: number; of: number }) => t('studio.improve.goodOf', { good: formatNumber(good), all: formatNumber(of) })
   const rows: Array<{ key: string; label: ReactNode; before: ReactNode; after: ReactNode; isBetter: boolean }> = [
     ...(tests.before.of > 0 ? [{ key: 'tests', label: t('studio.improve.row.tests'), before: share(tests.before), after: share(tests.after), isBetter: tests.after.good > tests.before.good }] : []),
-    ...(cases.before.of > 0 ? [{ key: 'cases', label: t('studio.improve.row.cases', { count: cases.before.of, number: formatNumber(cases.before.of) }), before: share(cases.before), after: share(cases.after), isBetter: cases.after.good > cases.before.good }] : []),
+    ...(cases.before.of > 0 ? [{ key: 'cases', label: t(all > cases.before.of ? 'studio.improve.row.newestCases' : 'studio.improve.row.cases', { count: cases.before.of, number: formatNumber(cases.before.of) }), before: share(cases.before), after: share(cases.after), isBetter: cases.after.good > cases.before.good }] : []),
     ...(others.before.of > 0 ? [{ key: 'others', label: t('studio.improve.row.others'), before: share(others.before), after: share(others.after), isBetter: others.after.good > others.before.good }] : []),
     ...scores.map(({ judge, before, after }) => {
       const words = (value: number | null) => (value === null ? '' : scoreWords(t, judgeCalled(where.model.judges, judge), value))
@@ -71,9 +72,11 @@ export function Table({ numbers, version, ...where }: Where & { numbers: Numbers
     ...(usd ? [{ key: 'usd', label: t('studio.improve.row.cost'), before: dollars(usd.before), after: dollars(usd.after), isBetter: false }] : []),
     ...(ms ? [{ key: 'ms', label: t('studio.improve.row.time'), before: ranWords(t, ms.before), after: ranWords(t, ms.after), isBetter: false }] : []),
   ]
+  // the page of a finding is about its cases
+  if (isInCard) rows.sort((a, b) => Number(b.key === 'cases') - Number(a.key === 'cases'))
   return (
-    <section aria-labelledby="before-and-after" className={CARD} data-improve-part="tests">
-      <h3 id="before-and-after" className={SECTION_TITLE}>{t('studio.improve.compared.title')}</h3>
+    <section aria-labelledby="before-and-after" className={isInCard ? 'flex min-w-0 flex-col gap-3' : CARD} data-improve-part="tests">
+      <h3 id="before-and-after" className={isInCard ? 'sr-only' : SECTION_TITLE}>{t('studio.improve.compared.title')}</h3>
       {rows.length === 0 && <p className="text-secondary" data-nothing-compared="">{t('studio.improve.compared.nothing')}</p>}
       {rows.length > 0 && (
         <table className="w-full table-fixed text-start">
@@ -89,7 +92,7 @@ export function Table({ numbers, version, ...where }: Where & { numbers: Numbers
               <tr key={key} className="border-t border-border" data-row={key}>
                 <th scope="row" dir="auto" className="py-2.5 pe-2 text-start align-top font-normal wrap-anywhere">{label}</th>
                 <td className="py-2.5 pe-2 align-top tabular-nums">{before}</td>
-                <td className={`py-2.5 align-top tabular-nums ${isBetter ? 'font-semibold' : ''}`}>{after}</td>
+                <td className="py-2.5 align-top tabular-nums">{isBetter ? <span className={`${BADGE} -ms-2 whitespace-normal bg-success-tint font-semibold text-success`} data-better="">{after}</span> : after}</td>
               </tr>
             ))}
           </tbody>

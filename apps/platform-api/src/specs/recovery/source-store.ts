@@ -107,7 +107,7 @@ const samePlace = (row: PromiseRow, place: PromisePlace) =>
   'fileId' in place ? row.fileId === place.fileId : row.trackerId === place.trackerId && row.ticketKey === place.ticketKey && row.comment === place.comment
 
 /** Whether two quotes of one place are the same promise: the same words, or one inside the other. */
-const sameWords = (a: string, b: string) => {
+export const sameQuote = (a: string, b: string): boolean => {
   const [x, y] = [` ${wordsOf(a)} `, ` ${wordsOf(b)} `]
   return x.includes(y) || y.includes(x)
 }
@@ -121,7 +121,7 @@ export async function keepPromises(tx: OrgTx, by: RunReader, promises: readonly 
   const kept: PromiseRow[] = []
   let known = 0
   for (const p of promises) {
-    if ([...there, ...kept].some((row) => samePlace(row, p.place) && sameWords(row.quote, p.quote))) {
+    if ([...there, ...kept].some((row) => samePlace(row, p.place) && sameQuote(row.quote, p.quote))) {
       known++
       continue
     }
@@ -164,7 +164,7 @@ export async function promisesFound(tx: OrgTx, runId: string, ids: readonly stri
 export async function promisesWithCode(tx: OrgTx, runId: string, named: ReadonlyArray<{ place: PromisePlace; quote: string }>, at: Date): Promise<number> {
   if (named.length === 0) return 0
   const open = await readPromises(tx, runId, { open: true })
-  return promisesFound(tx, runId, open.filter((row) => named.some((n) => samePlace(row, n.place) && sameWords(row.quote, n.quote))).map((row) => row.id), at)
+  return promisesFound(tx, runId, open.filter((row) => named.some((n) => samePlace(row, n.place) && sameQuote(row.quote, n.quote))).map((row) => row.id), at)
 }
 
 /** Two areas became one: what they read and found is of the one that stays. */
@@ -177,6 +177,7 @@ export async function moveSources(tx: OrgTx, from: string, to: string): Promise<
 export async function forgetInRuns(tx: OrgTx, fileId: string): Promise<void> {
   await tx.readFilesAs('platform', async () => {
     await tx.named('specs.recovery.promises_forget')`delete from recovery_promises where org_id = ${tx.orgId} and file_id = ${fileId}`
+    await tx.named('specs.recovery.orders_forget')`delete from recovery_orders where org_id = ${tx.orgId} and file_id = ${fileId}`
     await tx.named('specs.recovery.reads_forget')`delete from recovery_reads where org_id = ${tx.orgId} and file_id = ${fileId}`
   })
 }

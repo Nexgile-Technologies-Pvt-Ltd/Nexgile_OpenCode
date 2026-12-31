@@ -1,7 +1,10 @@
 /** The fields of a connection to models, and what is wrong with them. The same ones stand in a card beside the roles and in the dialog that adds a provider. */
-import { type ReactNode, type RefObject, useState } from 'react'
+import { Fragment, type ReactNode, type RefObject, useState } from 'react'
 import { LongText } from '../../http-services/pages/Fields.tsx'
 import type { TextKey } from '../../i18n/index.ts'
+import type { AreaOfMe } from '../../pages/index.ts'
+import { SHARED_CHOICE } from '../../secrets/shared.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Notice } from '../../ui/Notice.tsx'
@@ -10,7 +13,7 @@ import { Field } from '../../ui/PageField.tsx'
 import type { Failure } from '../../ui/ReasonDialog.tsx'
 import { Tick } from '../../ui/Tick.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { type Draft, type FieldName, type FormField, isLong, moreFields, placeFields, placeOf, problemsOf, wayFields, YES } from '../provider.ts'
+import { type Draft, type FieldName, type FormField, isLong, moreFields, partsOf, placeFields, placeOf, problemsOf, wayFields, YES } from '../provider.ts'
 import { choiceWords, fieldWords, partWords, PROBLEMS, wayWords } from '../provider-words.ts'
 
 export type Wrong = ReadonlyMap<string, ReactNode>
@@ -68,7 +71,7 @@ export interface FieldsProps {
 
 function OneField({ field: { name, choices, isYes, usual, isRequired }, draft, set, wrong, heal }: FieldsProps & { field: FormField }) {
   const { t } = useTexts()
-  const { label, hint } = fieldWords(draft.kind, name)
+  const { label, hint } = fieldWords(draft, name)
   const error = wrong.get(name) ?? null
   const value = draft.fields[name] ?? ''
   const write = (text: string): void => {
@@ -84,7 +87,7 @@ function OneField({ field: { name, choices, isYes, usual, isRequired }, draft, s
           <select {...shared} value={value === '' ? choices[0] : value} onChange={(event) => write(event.target.value === choices[0] ? '' : event.target.value)}>
             {choices.map((one) => (
               <option key={one} value={one}>
-                {t(choiceWords(draft.kind, one))}
+                {t(choiceWords(draft, one))}
               </option>
             ))}
           </select>
@@ -106,14 +109,16 @@ const list = (fields: readonly FormField[], props: FieldsProps): ReactNode[] =>
   ))
 
 /** Where it leads, and what holds for the texts that go there. */
-export const PlaceFields = (props: FieldsProps) => <Rows>{list([...placeFields(props.draft.kind), { name: 'labels' }], props)}</Rows>
+export const PlaceFields = (props: FieldsProps) => <Rows>{list([...placeFields(props.draft), { name: 'labels' }], props)}</Rows>
 
 /** What the way to sign in asks for. `parts`: the secrets that have to be given now. */
-export function SignInFields({ parts, given, give, ...props }: FieldsProps & KeyFieldsProps) {
+export function SignInFields({ parts, given, give, area, choose, ...props }: FieldsProps & KeyFieldsProps & Sharing) {
   const { t } = useTexts()
   const { draft, wrong } = props
   const { hint } = wayWords(draft.kind, draft.way)
   const fields = wayFields(draft)
+  // one that is kept is not asked for, and nothing about it stands here
+  const shown = partsOf(draft).filter((part) => parts.includes(part) || draft.named?.[part] !== undefined)
   return (
     <div className="space-y-4">
       {hint && (
@@ -122,16 +127,28 @@ export function SignInFields({ parts, given, give, ...props }: FieldsProps & Key
         </p>
       )}
       {wrong.has('way') && <p className="text-label font-medium text-destructive wrap-anywhere">{wrong.get('way')}</p>}
-      {(fields.length > 0 || parts.length > 0) && (
+      {(fields.length > 0 || shown.length > 0) && (
         <Rows>
           {list(fields, props)}
-          <KeyCells parts={parts} given={given} give={give} wrong={wrong} />
+          {shown.map((part) => (
+            <Fragment key={part}>
+              <div className="min-w-0 empty:hidden @lg:col-span-2">
+                <OpenPage page={SHARED_CHOICE} area={area} of={shown.length > 1 ? t(partWords(part)!.label) : null} chosen={draft.named?.[part] ?? null} choose={(name) => choose(part, name)} />
+              </div>
+              {parts.includes(part) && <KeyCells parts={[part]} isAlone={shown.length === 1} given={given} give={give} wrong={wrong} />}
+            </Fragment>
+          ))}
         </Rows>
       )}
     </div>
   )
 }
 
+interface Sharing {
+  area: AreaOfMe
+  /** A secret of the area stands for this part. Null: it gets its own. */
+  choose(part: string, name: string | null): void
+}
 export interface KeyFieldsProps {
   parts: readonly string[]
   given: Given
@@ -140,10 +157,10 @@ export interface KeyFieldsProps {
 /** The secrets alone. */
 export const KeyFields = (props: KeyFieldsProps & { wrong: Wrong }) => (
   <Rows>
-    <KeyCells {...props} />
+    <KeyCells {...props} isAlone={props.parts.length === 1} />
   </Rows>
 )
-function KeyCells({ parts, given, give, wrong }: KeyFieldsProps & { wrong: Wrong }) {
+function KeyCells({ parts, given, give, wrong, isAlone }: KeyFieldsProps & { wrong: Wrong; isAlone: boolean }) {
   const { t } = useTexts()
   return (
     <>
@@ -151,7 +168,7 @@ function KeyCells({ parts, given, give, wrong }: KeyFieldsProps & { wrong: Wrong
         const words = partWords(part)
         const value = given[part] ?? ''
         return (
-          <div key={part} className={isLong(part) || parts.length === 1 ? WHOLE_ROW : 'min-w-0'}>
+          <div key={part} className={isLong(part) || isAlone ? WHOLE_ROW : 'min-w-0'}>
             <Field field={`keys.${part}`} label={t('connect.part.label', { part: words ? t(words.label) : visible(part) })} hint={words?.hint && t(words.hint)} error={wrong.get(`keys.${part}`) ?? null}>
               {(shared) =>
                 isLong(part) ? (
@@ -199,7 +216,7 @@ export function WhyNot({ draft, failure: { error, isHeard }, isKey = false }: { 
     const at = draft ? placeOf(draft, field) : field
     if (at === null) return null
     if (at.startsWith('keys.')) return partWords(at.slice('keys.'.length))?.label ?? null
-    return at === 'way' ? 'models.provider.way' : at === 'kind' ? 'models.provider.kind' : fieldWords(draft!.kind, at as FieldName).label
+    return at === 'way' ? 'models.provider.way' : at === 'kind' ? 'models.provider.kind' : fieldWords(draft!, at as FieldName).label
   }
   return (
     <Notice kind="bad" title={t(words)}>

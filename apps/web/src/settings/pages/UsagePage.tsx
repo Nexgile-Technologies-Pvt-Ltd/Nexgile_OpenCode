@@ -3,12 +3,14 @@
  *
  * - The plan block (`plan.get`, every member): the plan's name, each limit with its value ("No limit" for none) and
  *   when the monthly limits reset.
+ * - While `cloud.person_budgets` is on: the budgets in money for owners and admins (`BudgetsCard.tsx`, CTL-1), and for everybody the way to their own use.
  * - For owners and admins (`usage.read`):
  *   - the meters of the current or previous period (`usage.summary`): used, limit and a bar with its percent as text,
  *     marked at 80% and 100% (PLT-11's warning levels); below them, once there are any, the knowledge files that stay at
  *     their source, with their bytes there and those of their text here (SRC-11, `storage.usage`);
  *   - the daily view (`usage.daily`): a meter, a range of UTC days (at most 400) and a grouping the meter is recorded by, as a bar chart of the
  *     day's totals and a table;
+ *   - the machines of threads (`usage.threads`, MCH-1, `UsageThreads.tsx`), of the same period as the meters;
  *   - "Export CSV" (`usage.export` through `client.download`) for the range: `day,meter,dimension,quantity`. A failed
  *     export says why and offers Retry.
  */
@@ -19,10 +21,14 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
-import { roleAllows, WORKSPACE_KINDS, type UsageSummary, type Workspace } from '@nexgile/platform-client'
+import { memberAllows, WORKSPACE_KINDS, type UsageSummary, type Workspace } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { ShellLink } from '../../shell/ShellLink'
+import { BudgetsCard } from '../../budgets/BudgetsCard'
+import { BUDGETS_FLAG } from '../../budgets/model'
 import { sizeWords } from '../../specs/knowledge/model'
 import { spreadsheetSeparator } from '../../specs/spreadsheet'
 import { platform } from '../../shell/platform'
@@ -55,6 +61,8 @@ import {
   withRest,
   type DailyGroup,
 } from './usage-model'
+import { UsageThreadsCard } from './UsageThreads'
+import { UsageContainersCard } from './UsageContainers'
 import { workspaceTitle } from './workspaces-model'
 
 const UsageChart = lazy(() => import('./UsageChart'))
@@ -64,10 +72,12 @@ const FIELD = 'h-9 w-full min-w-0 rounded-md border border-border bg-background 
 export default function UsagePage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const meters = roleAllows(org.role, 'usage.read')
+  const meters = memberAllows(org, 'usage.read')
+  const hasBudgets = useSetFlag(BUDGETS_FLAG, org.orgId)
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}{hasBudgets && <> <ShellLink href={`/account/usage?space=${encodeURIComponent(org.slug)}`} className="text-accent underline underline-offset-2" data-usage-own="">{t('web.budgets.ownUse')}</ShellLink></>}</SettingsPageHeading>
+      {meters && <BudgetsCard />}
       <PlanBlock />
       {meters && <MetersSection />}
       {meters && <DailySection />}
@@ -116,28 +126,32 @@ function MetersSection() {
   const { state, reload } = useLoaded(`usage:${org.orgId}:${period}`, () => platform.call('usage.summary', { params: { orgId: org.orgId }, query: { period } }))
 
   return (
-    <SettingsCard icon={Gauge} id={`${id}-meters`} title={t('web.settings.usage.meters.title')}>
-      <fieldset className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-2 text-label-sm">
-        <legend className="sr-only">{t('web.settings.usage.meters.period')}</legend>
-        {(['current', 'previous'] as const).map(p => (
-          <label key={p} className="relative flex cursor-pointer">
-            <input className="peer absolute inset-0 size-full cursor-pointer opacity-0" type="radio" name={`${id}-period`} value={p} checked={period === p} onChange={() => setPeriod(p)} data-usage-period={p} />
-            <span className="rounded-md border border-transparent bg-sunken px-3 py-2 font-medium text-secondary peer-checked:border-accent/30 peer-checked:bg-accent-tint peer-checked:text-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent">
-              {t(p === 'current' ? 'web.settings.usage.meters.current' : 'web.settings.usage.meters.previous')}
+    <>
+      <SettingsCard icon={Gauge} id={`${id}-meters`} title={t('web.settings.usage.meters.title')}>
+        <fieldset className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-2 text-label-sm">
+          <legend className="sr-only">{t('web.settings.usage.meters.period')}</legend>
+          {(['current', 'previous'] as const).map(p => (
+            <label key={p} className="relative flex cursor-pointer">
+              <input className="peer absolute inset-0 size-full cursor-pointer opacity-0" type="radio" name={`${id}-period`} value={p} checked={period === p} onChange={() => setPeriod(p)} data-usage-period={p} />
+              <span className="rounded-md border border-transparent bg-sunken px-3 py-2 font-medium text-secondary peer-checked:border-accent/30 peer-checked:bg-accent-tint peer-checked:text-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent">
+                {t(p === 'current' ? 'web.settings.usage.meters.current' : 'web.settings.usage.meters.previous')}
+              </span>
+            </label>
+          ))}
+          {state.status === 'ready' && (
+            <span className="text-secondary sm:ml-auto" data-usage-period-range="">
+              {t('web.settings.usage.meters.range', { from: formatDay(state.data.period.start, locale), to: formatDay(state.data.period.end, locale) })}
             </span>
-          </label>
-        ))}
-        {state.status === 'ready' && (
-          <span className="text-secondary sm:ml-auto" data-usage-period-range="">
-            {t('web.settings.usage.meters.range', { from: formatDay(state.data.period.start, locale), to: formatDay(state.data.period.end, locale) })}
-          </span>
-        )}
-      </fieldset>
-      {state.status === 'loading' && <SettingsLoading />}
-      {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="usage-summary" />}
-      {state.status === 'ready' && <MetersTable summary={state.data} personal={org.personal} />}
-      {period === 'current' && <FilesAtSource />}
-    </SettingsCard>
+          )}
+        </fieldset>
+        {state.status === 'loading' && <SettingsLoading />}
+        {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="usage-summary" />}
+        {state.status === 'ready' && <MetersTable summary={state.data} personal={org.personal} />}
+        {period === 'current' && <FilesAtSource />}
+      </SettingsCard>
+      <UsageThreadsCard period={period} />
+      <UsageContainersCard period={period} />
+    </>
   )
 }
 

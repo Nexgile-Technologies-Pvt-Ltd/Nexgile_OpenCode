@@ -12,11 +12,13 @@ import { checkPackage } from '@nexgile/agent-spec/check'
 import { readPackage } from '@nexgile/agent-spec/files'
 import refund from '../../../examples/refund/src/index.ts'
 import claims from './packages/claims.ts'
+import countries from './packages/countries.ts'
 import credit from './packages/credit.ts'
 import creditCheck from './packages/credit-check.ts'
 import dataDelivery from './packages/data-delivery.ts'
 import delays from './packages/delays.ts'
 import eachKind from './packages/each-kind.ts'
+import bills from './packages/bills.ts'
 import orders from './packages/orders.ts'
 import eachValue from './packages/each-value.ts'
 import everything from './packages/everything.ts'
@@ -24,6 +26,7 @@ import figures from './packages/figures.ts'
 import freight from './packages/freight.ts'
 import contractChanges from './packages/contract-changes.ts'
 import signedContract from './packages/signed-contract.ts'
+import smallRepair from './packages/small-repair.ts'
 import helpdesk from './packages/helpdesk.ts'
 import judgedDesk from './packages/judged-desk.ts'
 import severeDesk from './packages/severe-desk.ts'
@@ -34,7 +37,10 @@ import closedTickets from './packages/closed-tickets.ts'
 import letters from './packages/letters.ts'
 import newOffer from './packages/new-offer.ts'
 import offer from './packages/offer.ts'
+import priceCheck from './packages/price-check.ts'
 import openingHours from './packages/opening-hours.ts'
+import customsNews from './packages/customs-news.ts'
+import serviceAnswers from './packages/service-answers.ts'
 import parcels from './packages/parcels.ts'
 import region from './packages/region.ts'
 import sales from './packages/sales.ts'
@@ -42,6 +48,7 @@ import servers from './packages/servers.ts'
 import knowledge from './packages/knowledge.ts'
 import targets from './packages/targets.ts'
 import tasks from './packages/tasks.ts'
+import productPages from './packages/product-pages.ts'
 import turnover from './packages/turnover.ts'
 import waitingOrders from './packages/waiting-orders.ts'
 
@@ -147,6 +154,8 @@ function placesIn(part: string, root: Schema, value: unknown): Set<string> {
     if (Array.isArray(schema.enum) && schema.enum.includes(value)) seen.add(valueOf(at, schema.enum, value))
     if (Array.isArray(value)) return value.forEach((item) => schema.items && visit(schema.items, `${at}/items`, item))
     if (typeof value !== 'object' || value === null) return
+    // the names of a record can be fixed values too: the questions of a law stand under its name
+    if (typeof schema.propertyNames === 'object') for (const key of Object.keys(value)) visit(schema.propertyNames, `${at}/propertyNames`, key)
     for (const [key, inner] of Object.entries(value)) {
       if (schema.properties && key in schema.properties) {
         seen.add(`${part}#${at}/properties/${key}`)
@@ -209,7 +218,7 @@ function open(schemas: Schemas, models: Record<string, any>[]): string[] {
 }
 
 const isField = (place: string) => /\/properties\/[^/]+$/.test(place)
-const PACKAGES = [everything, claims, credit, creditCheck, dataDelivery, delays, newOffer, eachKind, eachValue, figures, freight, helpdesk, judgedDesk, judges, severeDesk, talks, lending, letters, closedTickets, offer, openingHours, orders, refund, region, sales, knowledge, servers, tasks, parcels, signedContract, contractChanges, waitingOrders, targets, turnover]
+const PACKAGES = [everything, productPages, claims, credit, creditCheck, dataDelivery, smallRepair, countries, delays, newOffer, eachKind, eachValue, figures, freight, helpdesk, judgedDesk, judges, severeDesk, talks, lending, bills, letters, closedTickets, offer, openingHours, customsNews, orders, refund, region, sales, knowledge, servers, serviceAnswers, tasks, parcels, signedContract, contractChanges, waitingOrders, targets, turnover, priceCheck]
 
 describe('the kit and the schema of the format', () => {
   const schemas = published()

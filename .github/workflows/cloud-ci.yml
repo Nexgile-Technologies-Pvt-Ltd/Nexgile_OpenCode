@@ -46,6 +46,7 @@ on:
       - "packages/file-readers/**"
       - "packages/pi-agent-server/**"
       - "packages/platform-client/**"
+      - "packages/protect/**"
       - "packages/protocol/**"
       - "packages/redaction/**"
       - "packages/server-core/**"
@@ -56,6 +57,7 @@ on:
       - "packages/spec-model/**"
       - "packages/text-recognition/**"
       - "packages/text-vectors/**"
+      - "packages/tunnel/**"
       - "packages/ui/**"
       - "infra/**"
       - "scripts/cloud-dev/**"
@@ -229,6 +231,10 @@ jobs:
           echo "TEST_AZURITE_URL=https://127.0.0.1:10000/devstoreaccount1" >> "$GITHUB_ENV"
           echo "TEST_AZURITE_CA_FILE=$tls/cert.pem" >> "$GITHUB_ENV"
 
+      # A customer's program in Python works under the load of a Monday (infra/load/agents/monday.integration.ts)
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
       # The trials of Studio start a real Runtime and open its pages, the Console (apps/platform-api/src/studio/hosted/__tests__/)
       - name: Build the Console
         run: bun run --cwd apps/agent-console build
@@ -395,6 +401,9 @@ jobs:
       - name: A cluster with gVisor for the sealed box
         if: ${{ matrix.image == 'agent-box' || matrix.image == 'agent-browser' || matrix.image == 'agent-workbench-general' }}
         run: |
+          # GitHub's machines put memory aside on their disk, and that does not count against the memory of a pod: a box could
+          # hold more than it has. A machine of Kubernetes has none of it, else its kubelet does not start; kind starts it anyway
+          sudo swapoff -a
           kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml --wait 180s
           sh infra/agent-runtime/kind/gvisor.sh agents
 
@@ -460,6 +469,7 @@ jobs:
           NEXGILE_IMAGE_AGENT_BOX: nexgile/agent-box:ci
           NEXGILE_IMAGE_AGENT_OFFICE: nexgile/agent-office:ci
         run: |
+          sudo swapoff -a # as above
           kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml --wait 180s
           sh infra/agent-runtime/kind/gvisor.sh agents
           bun test ./infra/tests/agent-runtime-chart.test.ts
@@ -568,6 +578,10 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile --ignore-scripts
+
+      # BLD-11: programs of others are made with this file. Here, because this job has the whole history.
+      - name: No program that was made with an older .proto file breaks
+        run: bun apps/agent-runtime/scripts/proto.ts --since
 
       - name: Every migration on an empty database
         run: DATABASE_URL="$SERVER_URL/ci_all" bun packages/db/src/migrate.ts up --text

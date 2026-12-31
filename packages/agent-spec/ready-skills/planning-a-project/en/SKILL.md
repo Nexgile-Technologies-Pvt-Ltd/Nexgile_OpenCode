@@ -39,3 +39,6 @@ For something small, with one person and a few days, a list with days is enough.
 - Waiting counts too: delivery takes three weeks, although nobody works on it.
 - When a plan is behind: first which steps set the end, then what can be left out, done side by side or by somebody else. "Everybody works faster" is no plan.
 - Days as working days, and name the public holidays that you counted. They are different in each country and region: ask when it matters.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

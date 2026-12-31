@@ -8,7 +8,7 @@ It needs the parts `knowledge` and `knowledge_facts` in the area, from the page 
 
 | | Facts of a knowledge base (this page) | [Facts of a package](knowledge.md#facts-out-of-documents) |
 | --- | --- | --- |
-| Where they stand | In the database of the Runtime, beside the documents of the area | In the files of the package |
+| Where they stand | In the database of the Runtime, beside the documents of the area, and [in a Neo4j of your own](#in-a-neo4j-of-your-own), when you want it | In the files of the package |
 | How many | 1,000,000 in a base | 10,000 |
 | Change | At once, without a release | With a release |
 | Asked with | A question in plain words, up to six links | The name of one thing, up to four links |
@@ -82,6 +82,54 @@ Nothing that a model writes is ever run as a query. A path knows no tables, no c
 
 What a question costs belongs to the money of the base for a day (`draftUsd` in its settings, one US dollar when nothing is written), and the same question is paid once.
 
+## The whole graph
+
+One thing with its facts answers a question. Whether the facts are any good shows only when all of them are seen at once. In the tab **Facts**, **Whole graph** shows them as one picture, and **As a table** shows the same as lists.
+
+At first there is a circle for each kind, with the number of its things, and a line for each relation between two kinds, with the number of its facts. Come closer to a circle, with a press, the wheel or two fingers, and it opens. A kind with more than 200 things opens into groups first: around the thing that most of them belong to ("Around Northwind lamps"), and where there is none, by their names. A group opens again, down to the single things. **Everything** goes back to the beginning. At most 2,000 marks are drawn at a time: when there are more lines, the weakest ones are left out, and the page says how many.
+
+Under the picture stands what you have pressed, in words: how many things and facts it has, what it is joined with, and the way to its facts and to its list.
+
+**Only what you may see is counted and drawn.** Two people with different rights see different numbers, and nothing says that there is more. Facts that wait for a person are left out until you choose them under **Approved**.
+
+### Find something in it
+
+- **Filters**, for the picture, the table and the files alike: the kind, the relation, the document, the day on which a fact was found, how sure the model was, and whether a person or a rule has approved it. What you have chosen stands in the address, so you can send it to somebody. They see what they may see of it.
+- **How sure** is what the model has said about each fact that it read, in percent. Facts that people or programs have added have no such number, and neither have those that were read before this number was kept. The filter leaves them out.
+- **Find a thing** looks for a name and goes there.
+- **The shortest way between two things** goes over the facts that you have chosen, in both directions. It stands there as sentences, each with its document, and is marked in the picture. When another way is as short, it shows one of them.
+
+### Worth a look
+
+The list beside the picture always counts all approved facts, whatever the filters are:
+
+| What | Where to repair it |
+| --- | --- |
+| Two that are probably the same: written nearly alike | There, with **The same** or **Two things**. The picture is counted again at once |
+| Things with no relation: their only facts wait, were refused, or are no longer in their document | In the list of this document |
+| Relations that contradict each other: a relation says that there can be only one, and the documents name several | At the facts of this thing: take out the one that is not true, or correct the document |
+| Kinds with only one thing: perhaps it belongs to another kind, or its documents were not read yet | On the page of the kinds |
+
+The page shows the first fifty of each. Nothing is changed by looking, and the picture itself changes nothing.
+
+### Without a mouse, and without the picture
+
+The table has everything that the picture has, as four lists: kinds, relations, things and facts. They can be searched and sorted, and each number leads to what it counts.
+
+The picture works with the keyboard, too: the arrow keys go from circle to circle, Enter goes into one and shows the facts of a thing, Escape goes out again, plus and minus come closer and go farther away, and 0 shows everything. Each step is read out. Whoever has chosen less movement in their system sees no flight, and the names stand on the circles, so no colour has to be known.
+
+### Take it along
+
+**Save as** gives the facts that you have chosen:
+
+- **The picture as you see it**, as a PNG, with the name of the base, the day and the filters below it. Your browser makes it.
+- **Everything with its words**, as JSON: the kinds and relations, each thing with its other names, and each fact with its words, its document, its place, who approved it and how sure the model was.
+- **Nodes and relations**, as [GraphML](https://graphml.graphdrawing.org/), which many programs for graphs can open.
+
+A file goes through the same rights as the page: each document is asked for again while the file is written, also in the system that it comes from. The record says who has saved facts of which base, how many and in which format. What is in a file is out of the reach of the Runtime from then on: a document that is erased later stays in it.
+
+A graph [that was there already](#a-graph-that-is-there-already) in a Neo4j of yours is not in this picture, because the Runtime reads there only what a question needs.
+
 ## For agents and workflows
 
 A read with `ask_facts` asks the same question from a package, for a connection of the kind `knowledge`:
@@ -120,6 +168,144 @@ The words have to stand in the text beside them. The question itself still needs
 
 In a [try of a draft](try-a-draft.md) there is no knowledge base, and the read answers with an empty list and says why.
 
+## In a Neo4j of your own
+
+The facts of a base can also lie in a [Neo4j](https://neo4j.com/docs/) of your company, on your own server or hosted by its makers. Then other programs of yours can use them, you can look at them in the browser of Neo4j, and agents can go from a fact out of a contract to something that your graph has known for years, such as a machine and the hall in which it stands. There are two things to choose, one of them is enough, and both can be there at once:
+
+| | What it does | What the account needs |
+| --- | --- | --- |
+| **Our facts lie there, too** | The Runtime writes the approved facts there, keeps them as they are here, and asks its questions there | To read, to write, and to make constraints and labels |
+| **[Agents may read what is there already](#a-graph-that-is-there-already)** | Questions also go over the labels and relations that you open. Nothing of them is ever changed | To read |
+
+It needs Neo4j 5.26 or later, the Community or the Enterprise edition, or Aura.
+
+> **Whoever may read in that database sees every fact, whatever they may see here.** The rights of a document hold for each question that is asked through the Runtime. They cannot hold for somebody who opens the database itself. The page says so before you choose it. Use a database of its own, or one that only the right people reach.
+
+### Connect it on a page
+
+An administrator of the area does it under **Knowledge bases**, in the tab **Facts** of the base. Beside **Where the facts lie** they choose between the database of the Runtime and your Neo4j, which opens the form. The area needs the part `settings` for that.
+
+1. Write the name of the machine, the database and the account, and give the password. It goes into the [vault](secrets.md) and is never shown again. Without a port, the name is the one of a cluster, which says itself where its machines are. The line is encrypted unless you say otherwise under **More, which few need**.
+2. Say whether the facts are to lie there, and with what our labels begin (`Nx_`, when you choose nothing else). Under **Other names for labels and relations** each kind and each link can get a name of its own.
+3. Press **Look what is there** when agents may also read in your own graph, and choose. Nothing is changed over there.
+4. **Test.** The Runtime writes two nodes and a relation with the names that it will use, reads them, and takes them away again in the same transaction. Of your own graph it says how many nodes it found and three of their names.
+5. **Keep this**, with a reason for the record. Only what a test found right can be kept.
+
+The facts are written while the base goes on answering. The page says how many are there already. The first connection of a base holds at once. Later a second administrator has to agree when the facts would go to another place, or when agents would see more of your graph.
+
+The same in the [settings file](runtime.md#settings) of the Runtime:
+
+```yaml
+areas:
+  plant:
+    features: [knowledge, knowledge_facts]
+    connections:
+      facts-parts:
+        kind: graph
+        secret: { env: PLANT_NEO4J_PASSWORD }
+        settings:
+          base: parts
+          store: neo4j
+          host: graph.acme.example.com
+          port: 7687
+          database: plant
+          user: nexgile
+          keeps: { prefix: Nx_ }
+          reads:
+            kinds:
+              machine: { label: Machine, name: tag, same_as: unit, shows: [built] }
+              hall: { label: Hall, name: name }
+            links:
+              stands_in: { type: STANDS_IN, from: machine, to: hall, title: stands in }
+```
+
+| Setting | What it says |
+| --- | --- |
+| `base` | The knowledge base. One base has one such database, and several bases can share one |
+| `host`, `port`, `database`, `user`, `tls`, `ca`, `at_once` | How the Runtime gets there. `tls` and `ca` are as for [other connections](http.md) |
+| `keeps.prefix` | With what each of our labels and types begins: a letter, then letters, numbers and "_", 20 signs at the most |
+| `keeps.names` | Other names for some of the kinds and links, by their ids: `{ kinds: { unit: Assembly }, links: { waits_for: WAITING } }` |
+| `reads.kinds` | Which labels agents may see. `name` is the property with the name, `title` what people call it, `shows` the properties that stand beside an answer, and `same_as` the kind of our own facts whose things are the same ones |
+| `reads.links` | Which relations agents may see, between which of these kinds. `title` and `back` are the words in both directions |
+
+### What lies there
+
+A thing is a node with two labels, `Nx_Thing` and the one of its kind, such as `Nx_Pump`. A fact is a relation with the words of its link: `(:Nx_Pump)-[:Nx_IS_BUILT_INTO]->(:Nx_Unit)`. Spaces become "_", and every other letter stays as you wrote it, so "Prüf Stand" is `` `Nx_Prüf_Stand` ``. Two kinds that would be called the same get their ids behind the name.
+
+| On a node | |
+| --- | --- |
+| `name`, `also` | Its name, and the others that mean the same |
+| `id`, `number`, `base` | Of the Runtime. By `id` it knows its own nodes again |
+
+| On a relation | |
+| --- | --- |
+| `words`, `place` | What the document says, and where in it |
+| `document`, `document_name`, `address`, `version` | The document: its title, its name in the base, where it stands, and which version of it |
+| `confirmed`, `confirmed_by`, `confirmed_at` | `person` or `rule`, who it was, and when |
+| `readers` | Short marks of who may see the document, in place of the names. Questions of the Runtime keep to them |
+| `id`, `number`, `base` | Of the Runtime |
+
+```cypher
+MATCH (order:Nx_Order)-[fact:Nx_WAITS_FOR]->(unit:Nx_Unit)
+RETURN order.name, unit.name, fact.words, fact.document_name
+```
+
+Only approved facts whose documents are in the version that answers now lie there. What waits for a person, what was refused and what a document no longer says is not there. When a document is erased, each fact that rested on it alone is taken away there, too, and each node that has no fact left. Where the [content rules](content-checks.md) of the area hide something from systems outside, only the hidden text lies there.
+
+**What the Runtime never touches:** nodes, relations and properties that are not its own. It knows its own by the label with the prefix and its `id`. A label of yours that is called like one of ours changes nothing, because nodes without our `id` are not ours. When the Runtime has to take one of its nodes away and you have joined something of yours to it, it leaves the node there and asks you.
+
+### Where a question is answered
+
+As soon as everything is there, a path goes along your Neo4j in one step and not in one step for each link. It is asked as it is here: only over approved links, with the rights of whoever asks, at most 200 answers and two seconds, or five when the path goes over your own graph, too. Each value is given apart from the query, and no model ever writes one.
+
+Your documents, the names that you joined and who approved what stay in the database of the Runtime. So nobody waits when your Neo4j is away, when it is being filled, or when it says something else than the facts here: the question is answered here, the page says so, and a line under **Problems** says what is wrong. Both places give the same answers. A test asks both the same 40 questions each time.
+
+### What is changed over there
+
+People can write in your database, also into what the Runtime has written. It looks whether somebody did:
+
+- **Something is gone.** The Runtime counts its nodes and relations every 30 seconds, and looks at once when a question finds nothing over there that is here.
+- **Something says something else now.** Every ten minutes it compares each of its nodes and relations with what it wrote. In a very large graph it takes longer, so that it never works for more than a minute in an hour.
+
+What it finds stands on the page **Facts**, under **Changed over there**, with what was there before. A person who may approve facts decides:
+
+| | Put back | Take over |
+| --- | --- | --- |
+| A node has another name | It gets its name again | The thing is called like that here, too. The name of before still finds it |
+| A node or a relation was deleted | It is written again | Its facts are refused here, as with **Not true** |
+| Another value was changed, such as the words | The value is written again | Not possible: the words are those of the document |
+| You have joined something to a node that has to go | **Look again**, after you took it away | **Leave it to you**: it loses our label and our properties, and is yours |
+
+Until then these facts are answered from here. The record gets who has decided, with numbers and never with a name.
+
+### Another beginning, back here, and away
+
+- **Another prefix**: write it beside **Your Neo4j** and press **Rename them**. The nodes get their new labels in one step and the relations are written again. Questions are answered here meanwhile.
+- **Back here**: choose **Here**, then **Move them here**. Our nodes, relations and constraints are taken away over there and nothing else. What agents may read of your own graph stays open.
+- **Disconnect this database**: nothing goes there any more. When the database does not answer and will never do so again, tick that our nodes may stay there. The page and a line under **Problems** say for 30 days what was left, and with which label you find it.
+
+All of it goes on where it was when the Runtime is stopped in the middle, and none of it needs a pause of the base.
+
+**Try it on your machine.** `bun run agents:dev --features=knowledge,knowledge_facts,settings` also starts a made-up Neo4j with the machines and halls of a plant. http://127.0.0.1:4180/_dev says what to type into the page.
+
+### A graph that is there already
+
+Your graph knows in which hall a machine stands. A contract in the knowledge base says which supplier repairs it. "Which supplier repairs what stands in Hall 3?" needs both.
+
+**Look what is there** lists up to 200 labels with their relations and properties. Choose what agents may see, and say it in the words that people use:
+
+- **Property with the name**: how people call such a node, such as `tag`. The page proposes one that every node has and that differs from node to node.
+- **The same things as**: a kind of your facts whose things are these nodes. "Unit U-7" of a document and the machine with the tag "U-7" are then one thing. They have to have the same name, and large and small letters make no difference. The test says how many of your things it found.
+- **Properties that agents may read** beside an answer, such as the year in which a machine was built. The others are never read.
+- **Words between them**: "Machine *stands in* Hall", so that the model of the area can turn a question into a path.
+
+An answer over both names both: the document with its place beside each fact of ours, and `Neo4j, database "plant"` beside each step in your graph. A graph alone is enough, too: a base needs no document for it.
+
+- **Everybody who may ask the facts of this base sees what you open.** Your graph has no rights for single people, so the page lets only administrators open something.
+- An account that may only read is enough. The Runtime asks for nothing else, and tells the database that the question only reads.
+- When two of your nodes have the same name, both are found, and the answer shows both.
+- When the database is away, an answer that needs it says that it is missing, and gives what your documents say.
+
 ## Limits
 
 | | |
@@ -129,19 +315,25 @@ In a [try of a draft](try-a-draft.md) there is no knowledge base, and the read a
 | Links that one question goes over | 6 |
 | Answers to one question | 200 |
 | Things that may lie on the way at once | 100,000 |
-| Time in the database for one question | 2 seconds |
+| Time in the database for one question | 2 seconds, and 5 when the path goes over [a graph of your own](#a-graph-that-is-there-already), too |
+| Labels, relations and shown properties of a graph that is there | 40, 80, and 20 for each of them |
 | A question | 500 characters |
 | Facts that one press approves or refuses | 500 |
+| Facts that [the whole graph](#the-whole-graph) counts | 250,000, and 3 seconds in the database. When it takes longer, the page shows a part and says so |
+| Marks that it draws at a time | 2,000 |
 | A reading | 10,000 US dollars at the most. One at a time for each base |
 
-An index [outside of the Runtime](company-index.md) has no facts: they are read out of the documents that the Runtime keeps itself.
+A base that only reads an [index of the company](company-index.md) has no documents here, so there is nothing to read facts out of. It can still ask [a graph that is there already](#a-graph-that-is-there-already). Where the facts themselves lie has nothing to do with an index: they can lie [in a Neo4j of your own](#in-a-neo4j-of-your-own), too.
 
 ## For whoever runs the Runtime
 
-- The tables are `knowledge_fact_maps`, `knowledge_things`, `knowledge_thing_pairs`, `knowledge_facts`, `knowledge_fact_readings`, `knowledge_fact_documents` and `knowledge_fact_compared` ([database.md](database.md)). When a document is erased, its facts and the names that only it gave go with it.
+- The tables of the facts are `knowledge_fact_maps`, `knowledge_things`, `knowledge_thing_pairs`, `knowledge_facts`, `knowledge_fact_readings`, `knowledge_fact_documents` and `knowledge_fact_compared`, and what lies in a Neo4j is written down in `fact_graphs`, `fact_graph_items`, `fact_graph_changes` and `fact_graph_differences` ([database.md](database.md)). When a document is erased, its facts and the names that only it gave go with it.
 - Two copies of the Runtime share the work. Each part of a document is taken by one of them, and one that was killed in the middle is taken again after one minute. What was paid is counted once.
 - The record gets who has approved kinds, begun a reading, approved, refused, joined and taken any of it back, with numbers and never with a name or the words of a document. The log gets the outcome, the length and the time of each question, and not the question.
 - **How fast it is.** A path of six links over 500,000 facts took 0.43 seconds at the 95th percentile on a machine with four processors and PostgreSQL 16. One thing with 50,000 links: 0.35 seconds. Right after a reading, before PostgreSQL has counted the new rows, the pages of a document with 2,000 facts take less than 0.1 seconds.
+- **How fast [the whole graph](#the-whole-graph) is.** Over 120,000 facts, with 20,000 of them at one thing, the first picture took 0.29 seconds in the Runtime at the 95th percentile, going into a kind 0.34, and what is worth a look 0.27. In the browser the picture stood there about one second after the press, and 2,000 marks moved with 60 pictures a second. A file with all of them has 36 MB and takes about half a minute.
+- **How fast [a Neo4j of your own](#in-a-neo4j-of-your-own) is.** 250,000 facts and 92,000 things got into a Neo4j 2026.11 on the same machine in 120 seconds, and were taken away again in 7. A path of four links over them took 0.13 seconds at the 95th percentile, and one thing with 50,000 relations 0.31 seconds.
+- **The facts in a Neo4j are tried against the program itself** each night, in both versions that its makers look after: `bun run test:indexes neo4j --facts`. It gives the same answers to 40 questions as the database of the Runtime, and its program is killed 50 times while documents, names, labels and the place of the facts change: each fact lies there once afterwards. A hosted one (Aura) was not tried yet.
 - **How well a real model does it.** Two models of DeepSeek read 20 short documents of a made-up company with 40 facts and answered 40 questions about them, on 2026-12-29. Your documents, your kinds and your model give other numbers: try it with some questions whose answers you know, before others rely on it.
 
   | Model | Facts found, of 40 | Invented | Questions right, of 40 | "I cannot say" although the facts do | Wrong | US dollars for a round |
@@ -151,4 +343,4 @@ An index [outside of the Runtime](company-index.md) has no facts: they are read 
 
   The wrong one took another link than the one that was meant: "something of Birke" as something of the companies that belong to Birke. The path always stands above the answer, so read it. `packages/agent-runtime/src/knowledge-facts/__tests__/real-models.ts` does the same with a model of yours, and says how.
 
-The same is there as routes: everything below `…/knowledge-bases/<base>/facts` ([runtime-openapi.json](runtime-openapi.json)).
+The same is there as routes: everything below `…/knowledge-bases/<base>/facts`, and for the Neo4j `…/knowledge-bases/<base>/graph` ([runtime-openapi.json](runtime-openapi.json)).

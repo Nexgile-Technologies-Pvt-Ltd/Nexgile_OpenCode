@@ -71,6 +71,10 @@
           "description": "What a program looks at. No model is asked.",
           "$ref": "#/$defs/JudgeCheck"
         },
+        "code": {
+          "description": "A program of this package decides. It runs in the sealed box and asks no model.",
+          "$ref": "#/$defs/JudgeCode"
+        },
         "sees": {
           "maxItems": 7,
           "type": "array",
@@ -86,7 +90,22 @@
               "facts"
             ]
           },
-          "description": "What the model sees beside the answer: the input, what the agent was told (\"instructions\"), what it has read (\"sources\"), its calls of tools with their values and results (\"calls\"), what its searches found (\"searches\"), the whole conversation (\"talk\"), and what is known of the case (\"facts\"). The input when nothing is written."
+          "description": "What the model, or a program of the package, sees beside the answer: the input, what the agent was told (\"instructions\"), what it has read (\"sources\"), its calls of tools with their values and results (\"calls\"), what its searches found (\"searches\"), the whole conversation (\"talk\"), and what is known of the case (\"facts\"). The input when nothing is written."
+        },
+        "real_work": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "run",
+              "answer",
+              "talk",
+              "call"
+            ]
+          },
+          "description": "Which real work of an agent it judges: a run of a workflow (\"run\"), one answer in a conversation (\"answer\"), a whole conversation that is over (\"talk\"), or one call of a tool (\"call\"). The settings of an area say how many of each are judged. Without this field: runs and answers, conversations when it sees \"talk\", and calls when it sees \"calls\"."
         },
         "scale": {
           "anyOf": [
@@ -138,7 +157,7 @@
               "additionalProperties": false
             }
           ],
-          "description": "How the judge counts: \"yes_no\", \"percent\", \"points\" with one point for each, or \"levels\" with what each one means."
+          "description": "How the judge counts: \"yes_no\", \"percent\", \"points\" with one point for each, or \"levels\" with what each one means. A program of the package says right or wrong without it."
         },
         "good_from": {
           "type": "integer",
@@ -380,6 +399,15 @@
                 "pattern": "^[a-z0-9.+-]{1,60}\\/[a-z0-9.+*-]{1,80}$"
               },
               "description": "The kinds of files that are possible."
+            },
+            "reading": {
+              "type": "string",
+              "enum": [
+                "text",
+                "everything",
+                "itself"
+              ],
+              "description": "How much is read on pages that are pictures: \"text\" is their words, \"everything\" also handwriting, tables, formulas, charts, stamps and signatures, and \"itself\" that only where the words are not sure. Without it, the area says so."
             }
           },
           "required": [
@@ -845,7 +873,7 @@
             },
             "only": {
               "minItems": 1,
-              "maxItems": 20,
+              "maxItems": 25,
               "type": "array",
               "items": {
                 "type": "string",
@@ -869,10 +897,15 @@
                   "bank_code",
                   "ip_address",
                   "mac_address",
-                  "location"
+                  "location",
+                  "link",
+                  "date",
+                  "time",
+                  "age",
+                  "device_number"
                 ]
               },
-              "description": "What is looked for: \"email\", \"iban\". All personal data and all keys when nothing is written."
+              "description": "What is looked for: \"email\", \"iban\". All personal data and all keys when nothing is written, without \"date\", \"time\", \"age\", \"link\" and \"device_number\": those are named one by one."
             }
           },
           "required": [
@@ -933,6 +966,84 @@
           "description": "The answer is a text that can be read as JSON."
         }
       ]
+    },
+    "JudgeCode": {
+      "type": "object",
+      "properties": {
+        "language": {
+          "type": "string",
+          "enum": [
+            "python",
+            "javascript"
+          ],
+          "description": "The language of the program: \"python\" is Python 3.12, \"javascript\" is JavaScript in Node.js 22."
+        },
+        "script": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "A file in scripts/: \"sums\" is scripts/sums.py, or scripts/sums.js for JavaScript. It has a function \"judge\" that gets what the judge sees, and gives \"mark\", \"reason\" and \"places\"."
+        },
+        "values": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                }
+              }
+            ]
+          },
+          "description": "What can be set without changing the program, with the names that the function has for it: \"tolerance: \"0.01\"\". A number with a point is written as text."
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "seconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60,
+              "description": "The longest time for one answer. 10 when nothing is written."
+            },
+            "memory_mb": {
+              "type": "integer",
+              "minimum": 64,
+              "maximum": 4096,
+              "description": "The most memory, in MB. 256 when nothing is written."
+            }
+          },
+          "additionalProperties": false,
+          "description": "What the program may have at most. One that needs more is ended, and the answer is not judged."
+        }
+      },
+      "required": [
+        "language",
+        "script"
+      ],
+      "additionalProperties": false
     },
     "JudgeSeverity": {
       "type": "object",

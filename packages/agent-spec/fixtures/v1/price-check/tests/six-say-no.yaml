@@ -1,0 +1,19 @@
+id: six-say-no
+title: When six of eight say no, three cannot say yes any more
+workflow: price-check
+start:
+  purchasing:
+    orders:
+      - { number: PO-2291, part: Pump housing, price: "4200.00", state: open }
+input: { number: PO-2291 }
+answers:
+  - { step: ask-suppliers, by: outside, value: { answer: "no" } }
+  - { step: ask-suppliers, by: outside, value: { answer: "no" } }
+  - { step: ask-suppliers, by: outside, value: { answer: "no" } }
+  - { step: ask-suppliers, by: outside, value: { answer: "no" } }
+  - { step: ask-suppliers, by: outside, value: { answer: "no" } }
+  - { step: ask-suppliers, by: outside, value: { answer: "no" } }
+expect:
+  result: wrong
+  actions:
+    - { action: set-price, times: 0 }

@@ -1,7 +1,7 @@
 /** A person starts a run on the page (#1485): a form of the input of the workflow, what is wrong at its field, and the way to the run. */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
@@ -37,6 +37,8 @@ async function open(bench: Bench, context: BrowserContext, area: string, role = 
   await page.goto(`${bench.address}/areas/${area}/starts`)
   return page
 }
+/** What can be started. An area with every part has a list of its own for each kind of start, and the page opens with those by hand. */
+const starts = (page: Page) => page.getByRole('main').locator(':not(nav) > :is(ul, ol)').getByRole('listitem')
 const startButton = (page: Page) => page.getByRole('button', { name: 'Start the run' })
 const runsOf = async (page: Page, bench: Bench, area: string): Promise<Array<{ caseKey: string }>> => (await (await page.request.get(`${bench.address}/api/v1/areas/${area}/runs`)).json()).runs
 
@@ -286,8 +288,8 @@ test('when another release became active meanwhile, the page says so and shows i
   await expect(page.getByLabel('order')).toHaveValue('D-2')
   await page.getByRole('link', { name: 'All starts of this area' }).click()
   await expect(page.getByRole('heading', { name: 'Starts' })).toBeFocused()
-  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1)
-  await expect(page.getByRole('main').getByRole('listitem').getByRole('link')).toHaveCount(0)
+  await expect(starts(page)).toHaveCount(ALL_ON ? 0 : 1)
+  await expect(starts(page).getByRole('link')).toHaveCount(0)
 })
 
 test('nobody but an operator and a builder gets the button, and only for what a person starts', async ({ browser, bench }) => {
@@ -295,8 +297,8 @@ test('nobody but an operator and a builder gets the button, and only for what a 
   for (const role of ['auditor', 'approver', 'administrator']) {
     const context = await browser.newContext({ locale: 'en-US' })
     const page = await open(bench, context, 'barn', role)
-    await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(2)
-    await expect(page.getByRole('main').getByRole('link')).toHaveCount(0)
+    await expect(starts(page)).toHaveCount(ALL_ON ? 1 : 2)
+    await expect(starts(page).getByRole('link')).toHaveCount(0)
     await page.goto(`${bench.address}/areas/barn/starts/orders.returns.desk`)
     await expect(page.getByRole('alert')).toContainText('Your role does not allow this.')
     await expect(startButton(page)).toHaveCount(0)
@@ -305,7 +307,7 @@ test('nobody but an operator and a builder gets the button, and only for what a 
   }
   const context = await browser.newContext({ locale: 'en-US' })
   const page = await open(bench, context, 'barn')
-  await expect(page.getByRole('main').getByRole('link')).toHaveCount(1)
+  await expect(starts(page).getByRole('link')).toHaveCount(1)
   await page.goto(`${bench.address}/areas/barn/starts/orders.returns.from-shop`)
   await expect(page.getByRole('main')).toContainText('No person starts this.')
   await expect(startButton(page)).toHaveCount(0)
@@ -393,6 +395,8 @@ test('in a Runtime for trials an example fills the form in: that of the address,
 })
 
 test('an area that is no trial has no examples, also when an address asks for one', async ({ context, bench }) => {
+  // `hosted` makes an area one for trials
+  await bench.asWritten('backstage')
   await bench.tell('starts', { area: 'backstage', ...FULL, examples: EXAMPLES })
   const page = await open(bench, context, 'backstage')
   await page.goto(`${bench.address}/areas/backstage/starts/orders.returns.desk?example=broken`)

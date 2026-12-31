@@ -4,8 +4,12 @@
  * of a shared file that holds it (`queue: connect(setting('QUEUE_URL'))`), has the arrow, and the others do not.
  *
  * Nothing is taken away where the code says nothing: a framework that reads a setting by itself names it in no file. A part whose code names
- * none of the settings that it has keeps all of its arrows. Pure.
+ * none of the settings that it has keeps all of its arrows.
+ *
+ * And where no start file has the address of a setting, because it is entered where the system runs, the name of the setting says whose it is:
+ * code that asks at `STOCK_URL` reaches the service that is called "stock". Pure.
  */
+import { nameKey } from '../build.ts'
 import type { FoundPart } from './find.ts'
 
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -72,6 +76,38 @@ function usersOf(setting: string, texts: ReadonlyMap<string, readonly string[]>,
   return users.size === 0 ? null : users
 }
 
+/** `STOCK_URL`, `NEXT_PUBLIC_STOCK_SERVICE_BASE_URL`: the address of what is called "stock". */
+const ADDRESS = /\b(?:(?:NEXT_PUBLIC|VITE|REACT_APP|NUXT_PUBLIC|PUBLIC)_)?([A-Z][A-Z0-9]*(?:_[A-Z0-9]+){0,5}?)(?:_(?:SERVICE|SVC|API))?(?:_(?:HTTP|GRPC|REST|BASE|INTERNAL)){0,2}_(?:URL|URI|HOST|HOSTNAME|ADDR|ADDRESS|ENDPOINT)\b/g
+const PLAIN_NAME = /(?:service|svc|api)$/
+
+/** The parts of a repository with an arrow to each service of the system that a setting of their code is named after, when no start file says where that setting leads. */
+export function asSettingsAreNamed(repository: string, parts: readonly FoundPart[], sources: ReadonlyMap<string, string>): FoundPart[] {
+  const told = new Set(parts.flatMap((p) => p.told ?? []))
+  const services = new Map<string, FoundPart | null>()
+  for (const p of parts) {
+    if (p.kind !== 'service') continue
+    const keys = [p.key, ...(p.called === undefined ? [] : [nameKey(p.called)])]
+    // two that are called alike say nothing
+    for (const key of new Set(keys.flatMap((k) => [k, k.replace(PLAIN_NAME, '')]))) if (key.length > 2) services.set(key, services.has(key) ? null : p)
+  }
+  const foldersOf = (p: FoundPart) => (p.kind === 'store' || p.kind === 'outside' || p.kind === 'piece' ? [] : p.code.filter((c) => c.repository === repository).map((c) => c.path))
+  // a repository that is one service has its code at the root; beside others, the root is nobody's
+  const isOne = parts.filter((p) => foldersOf(p).length > 0).length === 1
+  return parts.map((p) => {
+    const folders = foldersOf(p).filter((f) => f !== '' || isOne)
+    if (folders.length === 0) return p
+    const reaches = new Map<string, string>()
+    for (const [path, text] of sources) {
+      if (!folders.some((f) => f === '' || path === f || path.startsWith(`${f}/`))) continue
+      for (const [setting, name] of text.matchAll(ADDRESS)) {
+        const to = told.has(setting) ? null : services.get(nameKey(name!))
+        if (to && to.key !== p.key && !p.uses.includes(to.key)) reaches.set(to.key, setting)
+      }
+    }
+    return reaches.size === 0 ? p : { ...p, uses: [...p.uses, ...reaches.keys()], reaches: [...(p.reaches ?? []), ...[...reaches].map(([key, setting]) => ({ key, setting }))] }
+  })
+}
+
 /** The parts of a repository with the arrows that are there; `sources`: their code and what they share, without remarks. */
 export function asCodeSays(repository: string, parts: readonly FoundPart[], sources: ReadonlyMap<string, string>): FoundPart[] {
   const textsOf = new Map(parts.map((p) => [p.key, p.code.filter((c) => c.repository === repository && c.path !== '').flatMap(({ path }) => [...sources].filter(([at]) => at === path || at.startsWith(`${path}/`)).map(([, text]) => text))] as const).filter(([, texts]) => texts.length > 0))
@@ -99,8 +135,8 @@ export function asCodeSays(repository: string, parts: readonly FoundPart[], sour
   })
 }
 
-/** Without what only plays a system of others that nobody reaches. */
+/** Without what only plays a system of others that nobody reaches, and without what the rules needed on the way. */
 export const withoutIdleStandIns = (parts: readonly FoundPart[]): FoundPart[] => {
   const reached = new Set(parts.flatMap((p) => p.uses))
-  return parts.filter((p) => !p.standsIn || reached.has(p.key)).map(({ standsIn: _, ...p }) => p)
+  return parts.filter((p) => !p.standsIn || reached.has(p.key)).map(({ standsIn: _, told: __, ...p }) => p)
 }

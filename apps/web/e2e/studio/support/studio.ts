@@ -3,6 +3,8 @@
  * closes it again. Both wait until the platform answers with the new value, so a page that loads afterwards has it.
  */
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import type { NewPartsGroup } from '@nexgile/agent-spec/new-parts'
+import { STUDIO_GROUPS } from '@nexgile/agent-spec/parts'
 import { setFlag } from '../../support/admin.ts'
 import { platformClient } from '../../support/platform.ts'
 
@@ -19,10 +21,28 @@ async function reads(request: APIRequestContext, org: StudioOrg, on: boolean): P
   await expect.poll(async () => (await platformClient(request).call('flags.org', { params: { orgId: org.id } })).flags['studio.enabled'], { timeout: 30_000 }).toBe(on)
 }
 
-export async function openStudio(request: APIRequestContext, org: StudioOrg): Promise<void> {
+/** With `NEXGILE_TEST_PARTS=all` a test has every group of new parts on, but for those that it turns off itself (`setGaps(…, false)`): RDY-2 (#2128), docs/agents/new-parts.md. */
+export const ALL_ON = process.env.NEXGILE_TEST_PARTS === 'all'
+const GROUPS = Object.keys(STUDIO_GROUPS) as NewPartsGroup[]
+
+/** `without`: the test is about how something is without these groups, so they are off in the mode too. `tours`: as in `setGaps`, for the mode that turns on `lib` here. */
+export async function openStudio(request: APIRequestContext, org: StudioOrg, { without = [], tours = false }: { without?: readonly NewPartsGroup[]; tours?: boolean } = {}): Promise<void> {
+  const on = ALL_ON ? GROUPS.filter((group) => !without.includes(group)) : []
   await setFlag('studio.enabled', '--allow-org', org.slug)
+  for (const group of on) await setFlag(`studio.gaps.${group}`, '--allow-org', org.slug)
   await reads(request, org, true)
+  if (!ALL_ON) return
+  const client = platformClient(request)
+  await expect.poll(async () => { const { flags } = await client.call('flags.org', { params: { orgId: org.id } }); return on.filter((group) => !flags[`studio.gaps.${group}`]) }, { timeout: 30_000 }).toEqual([])
+  if (on.includes('lib') && !tours) await noTour(request, org)
 }
+/** For one test that says what stands where without any group, and then turns on some of them. Without the mode, all of them are off anyway. */
+export async function noGaps(request: APIRequestContext, org: StudioOrg): Promise<void> {
+  if (!ALL_ON) return
+  for (const group of GROUPS) await setFlag(`studio.gaps.${group}`, '--remove-allow-org', org.slug)
+  await expect.poll(async () => { const { flags } = await platformClient(request).call('flags.org', { params: { orgId: org.id } }); return GROUPS.filter((group) => flags[`studio.gaps.${group}`]) }, { timeout: 30_000 }).toEqual([])
+}
+const noTour = (request: APIRequestContext, org: StudioOrg) => platformClient(request).call('studio.tours.keep', { params: { orgId: org.id, tour: 'first_project' }, body: { step: null, address: null, quiet: true } })
 
 export async function closeStudio(request: APIRequestContext, org: StudioOrg): Promise<void> {
   await setFlag('studio.enabled', '--remove-allow-org', org.slug)
@@ -33,12 +53,12 @@ export async function closeStudio(request: APIRequestContext, org: StudioOrg): P
  * A group of new parts of Studio (plan #1959, `studio.gaps.<group>`), off by default like Studio. Close what a test opened. With `lib`, no short tour
  * comes to whoever asks: its card would lie on a page that the test is not about. A test of the tours (tours.e2e.ts) wants them.
  */
-export async function setGaps(request: APIRequestContext, org: StudioOrg, group: 'org' | 'lib' | 'kbs' | 'qua' | 'fil' | 'flw' | 'sbx' | 'opn' | 'dat' | 'mem' | 'saf' | 'cht' | 'chn' | 'hst' | 'obs' | 'cnx' | 'mdl', on: boolean, { tours = false } = {}): Promise<void> {
+export async function setGaps(request: APIRequestContext, org: StudioOrg, group: NewPartsGroup, on: boolean, { tours = false } = {}): Promise<void> {
   const key = `studio.gaps.${group}` as const
   await setFlag(key, on ? '--allow-org' : '--remove-allow-org', org.slug)
   const client = platformClient(request)
   await expect.poll(async () => (await client.call('flags.org', { params: { orgId: org.id } })).flags[key], { timeout: 30_000 }).toBe(on)
-  if (group === 'lib' && on && !tours) await client.call('studio.tours.keep', { params: { orgId: org.id, tour: 'first_project' }, body: { step: null, address: null, quiet: true } })
+  if (group === 'lib' && on && !tours) await noTour(request, org)
 }
 
 /**
@@ -88,6 +108,25 @@ export async function expectWholeWords(page: Page, what: string): Promise<void> 
     return found.slice(0, 5)
   })
   expect(broken, `${what}: words that are broken in their middle`).toEqual([])
+}
+
+/**
+ * Tab, and from the end of the page on at its start, as in Chrome. Firefox goes from there to its own bar, where nothing here can press a key:
+ * Playwright's Firefox does not tell the page, whose last stop then keeps the focus whatever is pressed. From that bar a person's Tab comes to
+ * the first link of the page.
+ */
+export async function pressTab(page: Page): Promise<void> {
+  const before = await page.evaluateHandle(() => document.activeElement)
+  await page.keyboard.press('Tab')
+  if (page.context().browser()?.browserType().name() === 'firefox') {
+    await before.evaluate((was) => {
+      const at = document.activeElement
+      // the day, the month and the calendar of a field for a day are stops of their own in it
+      const isInField = at instanceof HTMLInputElement && at.type === 'date'
+      if (at === document.body || (at === was && !isInField)) document.querySelector<HTMLElement>('a[href="#main"]')?.focus()
+    })
+  }
+  await before.dispose()
 }
 
 /** What the keyboard is on can be seen: nothing lies over it, such as a bar that stays at the bottom. */

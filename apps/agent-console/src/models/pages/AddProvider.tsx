@@ -1,18 +1,20 @@
-/** The button that adds a connection to models, and its dialog. */
+/** The button that adds a connection to a cloud or to a server of one's own, and its dialog. The makers that are ready to choose have a page around it (`AddMaker.tsx`). */
 import { useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
+import type { AreaOfMe } from '../../pages/index.ts'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import type { ModelsOfArea } from '../draft.ts'
-import { type Draft, emptyDraft, NAME, partsOf, type Provider, PROVIDERS, valueOf, WAYS } from '../provider.ts'
+import { namesTaken, savedAs } from '../makers/makers.ts'
+import { BY_HAND, type Draft, emptyDraft, NAME, ownPartsOf, type Provider, valueOf, WAYS, withNamed } from '../provider.ts'
 import { PROVIDER_NAMES, wayWords } from '../provider-words.ts'
 import { type Given, MoreFields, PlaceFields, SignInFields, useWrong, WhyNot } from './ProviderFields.tsx'
 
 export interface AddProviderProps {
-  area: string
+  area: AreaOfMe
   me: string
   known: Shown<ModelsOfArea>
   /** `model`: the one that somebody wants to test it with. Empty: none. */
@@ -30,23 +32,21 @@ export function AddProvider({ area, me, known, onAdded }: AddProviderProps) {
   const [given, setGiven] = useState<Given>({})
   const done = useRef<Answer<'models.save_connection'> | null>(null)
   const { connections = [], newOnes = [] } = known.data ?? {}
-  const parts = partsOf(draft)
+  const parts = ownPartsOf(draft)
   const own = Object.fromEntries(parts.flatMap((part) => ((given[part] ?? '').trim() === '' ? [] : [[part, given[part]!]])))
   const isReady = (): boolean => {
-    const problem = !NAME.test(name) ? 'models.provider.name.wrong' : [...connections, ...newOnes].some((one) => one.name === name) ? 'models.provider.name.taken' : null
+    const problem = !NAME.test(name) ? 'models.provider.name.wrong' : namesTaken({ connections, newOnes }).includes(name) ? 'models.provider.name.taken' : null
     return check(draft, parts.filter((part) => !Object.hasOwn(own, part)), problem ? [['name', problem]] : [])
   }
   const hasArrived = ({ reason }: Failure): boolean => {
-    const isMine = (one: { by: { id: string }; reason: string } | null | undefined): boolean => one?.by.id === me && one.reason === reason
-    const isThere = isMine(connections.find((one) => one.name === name)?.change)
-    const isWaiting = isMine(newOnes.find((one) => one.name === name))
-    if (isThere || isWaiting) done.current ??= { state: isWaiting ? 'waits' : 'changed', number: null, proposal: null, key: 'none' }
-    return isThere || isWaiting
+    const state = savedAs({ connections, newOnes }, name, me, reason)
+    if (state) done.current ??= { state, number: null, proposal: null, key: 'none' }
+    return state !== null
   }
   return (
     <ReasonDialog
-      label={`+ ${t('models.provider.add')}`}
-      look="main"
+      label={t('models.makers.others.add')}
+      confirmLook="main"
       title={t('models.provider.add')}
       confirm={t('models.provider.add.now')}
       reasonLabel={t('changes.reason')}
@@ -61,7 +61,7 @@ export function AddProvider({ area, me, known, onAdded }: AddProviderProps) {
       send={async (reason) => {
         done.current = null
         try {
-          done.current = await client('models.save_connection', { params: { area, connection: name }, body: { value: valueOf(draft), keys: parts.length === 0 ? null : own, replaces: null, reason } })
+          done.current = await client('models.save_connection', { params: { area: area.id, connection: name }, body: { value: valueOf(draft), keys: parts.length === 0 ? null : own, replaces: null, reason } })
         } catch (error) {
           if (error instanceof Error && 'fields' in error) say(draft, error as NonNullable<Failure['error']>)
           throw error
@@ -94,7 +94,7 @@ export function AddProvider({ area, me, known, onAdded }: AddProviderProps) {
                 setDraft(emptyDraft(event.target.value as Provider))
               }}
             >
-              {PROVIDERS.map((kind) => (
+              {BY_HAND.map((kind) => (
                 <option key={kind} value={kind}>
                   {t(PROVIDER_NAMES[kind])}
                 </option>
@@ -145,6 +145,11 @@ export function AddProvider({ area, me, known, onAdded }: AddProviderProps) {
             set={setDraft}
             wrong={wrong}
             heal={heal}
+            area={area}
+            choose={(part, one) => {
+              heal(`keys.${part}`)
+              setDraft(withNamed(draft, part, one))
+            }}
             parts={parts}
             given={given}
             give={(part, value) => {

@@ -1,9 +1,11 @@
 /** What goes to a database of documents and what comes from it, without a server. `mongodb.container.ts` asks a real one the same. */
 import { describe, expect, test } from 'bun:test'
+import { NotAllowed } from '@nexgile/agent-ontology/questions'
 import { BSON, Decimal128, Double, Int32, Long, ObjectId, UUID } from 'mongodb'
 import { randomFrom } from '../../../testing/random.ts'
+import { askMongo } from '../documents/ask.ts'
 import { docFrom } from '../documents/bson.ts'
-import { fieldsIn } from '../documents/fields.ts'
+import { fieldsIn, unnamedIn } from '../documents/fields.ts'
 import { type Filter, filterOf, onlyCompares } from '../documents/filter.ts'
 import { isBeside, rightsIn } from '../documents/mongodb.ts'
 import { at, cellOf, Cells, type Doc, Exact, floatNumber, jsonOf, numbersThatBegin, pathOf } from '../documents/value.ts'
@@ -23,6 +25,19 @@ const codeOf = (work: () => unknown): string => {
     return error.code
   }
 }
+
+describe('a question that is about to leave', () => {
+  test('is looked at once more, whoever has made its steps, before the database hears of it', async () => {
+    const asked: string[] = []
+    const db = new Proxy({}, { get: (_, name) => { asked.push(String(name)); throw new Error('The database was asked') } }) as never
+    for (const stages of [[{ $out: 'stolen' }], [{ $merge: { into: 'orders' } }], [{ $match: { $where: 'sleep(1)' } }], [{ $lookup: { from: 'payroll', localField: 'a', foreignField: 'b', as: 'c' } }], [{ $project: { a: { $function: { body: 'x', args: [], lang: 'js' } } } }]]) {
+      const question = { collection: 'orders', stages, first: null, others: ['people'], names: ['a'] }
+      const outcome = await askMongo(db, { question, limit: 10, timeoutMs: 1_000, mostBytes: 1_000 }, new AbortController().signal).catch((error: unknown) => error)
+      expect(outcome).toBeInstanceOf(NotAllowed)
+    }
+    expect(asked).toEqual([])
+  })
+})
 
 describe('a filter of MongoDB', () => {
   test('a value stands for everything that its writing can mean, because each document has sorts of its own', () => {
@@ -189,6 +204,11 @@ describe('the values of a document', () => {
       'address.city': { kind: 'text' }, 'address.geo.lat': { kind: 'decimal' }, 'address.zip': { kind: 'text' }, lines: { kind: 'json', type: 'array of object' }, rate: { kind: 'decimal', digits: 8 }, big: { kind: 'integer', big: true }, promised: { kind: 'moment' }, late: { kind: 'text', type: 'null' },
     })
     expect(Object.keys(found).filter((name) => name === 'address' || name.includes('$') || name.startsWith('with'))).toEqual([])
+    // the draft names what no query can ask for, also inside of documents and lists, and only so many of them
+    const odd = docFrom({ address: { 'a.b': 1, $x: { deeper: 1 } }, lines: [{ 'no.1': 1 }, [{ $y: 1 }]], fine: 1 })
+    expect(unnamedIn([...many, odd, odd])).toEqual(['with.point', '$odd', 'address.a.b', 'address.$x', 'lines[].no.1', 'lines[][].$y'])
+    expect(unnamedIn([docFrom(Object.fromEntries(Array.from({ length: 500 }, (_, no) => [`v.${no}`, 1])))])).toHaveLength(20)
+    expect(unnamedIn([docFrom({ fine: { also: [1, { good: null }] } })])).toEqual([])
     // names that are values, such as days, are no fields
     const days = docFrom({ stock: Object.fromEntries(Array.from({ length: 61 }, (_, day) => [`d${day}`, new Int32(day)])) })
     expect(fieldsIn([days])).toMatchObject([{ name: 'stock', kind: 'json' }])

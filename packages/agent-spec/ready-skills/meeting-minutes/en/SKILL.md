@@ -51,3 +51,6 @@ while everybody still remembers.
 
 When somebody wants the minutes as a mail, write one line above them that says what the readers have to do. An example of notes and what becomes of them
 stands in `references/example.md`.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

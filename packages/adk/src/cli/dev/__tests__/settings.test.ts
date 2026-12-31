@@ -3,11 +3,12 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Surroundings } from '../../command.ts'
 import { openFiles } from '../../folder.ts'
 import { rolesIn } from '../deploy.ts'
 import { openPlace, type Place } from '../place.ts'
-import { modelRoles, ownModel, programsIn, readDevFile, runtimeSettings, testWorkersIn } from '../settings.ts'
+import { modelRoles, ownModel, programsIn, readDevFile, runtimeSettings, testWorkersIn, topicRoles } from '../settings.ts'
 
 let cwd: string
 let place: Place
@@ -202,6 +203,13 @@ test('the roles of a package: of its models without those that only stand in, an
   if (!read.ok) throw new Error('the example cannot be read')
   expect(modelRoles(read.package.model)).toEqual(['main'])
   expect(rolesIn(read.package.model)).toEqual(['finance-head', 'finance-lead'])
+})
+
+test('a package whose rules ask what a text is about has a model for it on this machine', () => {
+  const rolesOf = (rules: AgentPackage['manifest']['content_rules']) => topicRoles({ manifest: { content_rules: rules } as AgentPackage['manifest'] })
+  expect([rolesOf({ only_topics: { topics: [{ name: 'Parcels', about: 'Where a parcel is' }] } }), rolesOf({ topics: [{ name: 'Advice', about: 'What to buy', then: 'refuse' }] }), rolesOf({ topics: [], sense: {} }), rolesOf(undefined)]).toEqual([['judge'], ['judge'], [], []])
+  const judged = { own: [{ name: 'Discounts', rule: 'No discount is promised.', severity: 'high' as const }] }
+  expect([rolesOf({ judged }), rolesOf({ judged: { ...judged, model: 'judge-eu' } }), rolesOf({ judged, only_topics: { topics: [{ name: 'Parcels', about: 'Where a parcel is' }] } }), rolesOf({ severity: { then: { low: 'warn' } } })]).toEqual([['judge'], ['judge-eu'], ['judge'], []])
 })
 
 test('the service that opens old Office files and prints PDFs is the one that the file names', () => {

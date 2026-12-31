@@ -3,13 +3,14 @@ import type { Answer } from '../../api/client.ts'
 import { LongText } from '../../inbox/pages/Values.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dateIn } from '../../ui/time.ts'
-import { aboutText } from '../words.ts'
+import { aboutText, fromProgram, kindText } from '../words.ts'
 import { MemoryLines } from './MemoryLines.tsx'
 
 type Found = Answer<'memory.find'>
@@ -25,7 +26,7 @@ export function FoundEntries({ area, search, found }: { area: string; search: st
       {entries.length > 0 ? (
         <Table
           label={t('memories.found.table')}
-          columns={[{ id: 'entry', name: t('memories.found.entry') }, { id: 'about', name: t('memories.found.about'), className: 'w-1/4' }, { id: 'how', name: t('memories.found.how') }, { id: 'from', name: t('memories.found.from'), className: 'w-1/5' }]}
+          columns={[{ id: 'entry', name: t('memories.found.entry') }, { id: 'kind', name: t('memories.list.kind'), className: 'w-[13%]' }, { id: 'about', name: t('memories.found.about'), className: 'w-[16%]' }, { id: 'how', name: t('memories.found.how'), className: 'w-[17%]' }, { id: 'from', name: t('memories.found.from'), className: 'w-[18%]' }]}
         >
           {entries.map((one) => (
             <OneFound key={`${one.memory} ${one.number}`} area={area} entry={one} timeZone={found.timeZone} />
@@ -35,6 +36,7 @@ export function FoundEntries({ area, search, found }: { area: string; search: st
         about.length > 0 && <Notice>{t('memories.found.none')}</Notice>
       )}
       {more && <p className="text-label text-secondary">{t('memories.found.more')}</p>}
+      {entries.length + about.length > 0 && <AreaClock timeZone={found.timeZone} />}
     </div>
   )
 }
@@ -42,7 +44,7 @@ export function FoundEntries({ area, search, found }: { area: string; search: st
 function OneFound({ area, entry, timeZone }: { area: string; entry: Found['entries'][number]; timeZone: string }) {
   const texts = useTexts()
   const { t, language } = texts
-  const { found, likeness, by, run } = entry
+  const { found, likeness, by, run, program } = entry
   const at = dateIn(language, Date.parse(entry.at), timeZone)
   const from = by !== null ? t('memories.found.byPerson', { who: by.name ?? by.id, at }) : entry.case !== null ? t('memories.found.fromCase', { key: visible(entry.case), at }) : at
   return (
@@ -55,16 +57,19 @@ function OneFound({ area, entry, timeZone }: { area: string; entry: Found['entri
           </p>
         )}
       </RowName>
+      <Cell of="kind">{entry.kind === null ? null : <Pill tone="good">{kindText(texts, entry.kind)}</Pill>}</Cell>
       <Cell of="about">
         <Link to={areaPath(area, 'memory', entry.memory)} className="underline underline-offset-2">
-          <bdi>{aboutText(texts, entry.about)}</bdi>
+          <bdi>{aboutText(texts, entry.about, entry.agent === '')}</bdi>
         </Link>
       </Cell>
       <Cell of="how">
         <Pill tone={found === 'words' ? 'info' : 'good'}>{t(`memories.found.by.${found}`, { likeness: (likeness ?? 0).toLocaleString(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}</Pill>
       </Cell>
       <Cell of="from">
-        {run === null ? (
+        {program !== null && by === null ? (
+          <Pill tone="info">{fromProgram(texts, program, timeZone)}</Pill>
+        ) : run === null ? (
           <bdi>{from}</bdi>
         ) : (
           <Link to={areaPath(area, 'runs', run)} className="underline underline-offset-2">

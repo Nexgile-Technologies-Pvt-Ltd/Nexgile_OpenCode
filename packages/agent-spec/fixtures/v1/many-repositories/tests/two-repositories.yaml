@@ -1,0 +1,24 @@
+id: two-repositories
+title: The same line in two repositories
+workflow: change-all
+at: 2027-02-01T09:00:00Z
+input:
+  number: "7"
+  change: The licence is called MIT-0 now.
+  repositories: [acme/shop, acme/prices]
+start:
+  code:
+    repositories:
+      - name: acme/shop
+        files:
+          package.json: |
+            { "name": "shop", "license": "MIT" }
+      - name: acme/prices
+        branch: trunk
+        files:
+          package.json: |
+            { "name": "prices", "license": "MIT" }
+expect:
+  result: ready
+  output:
+    - len(${output.repositories}) == 2

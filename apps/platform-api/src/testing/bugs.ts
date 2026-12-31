@@ -100,8 +100,8 @@ export async function mayWriteWorkItems(tx: OrgTx, principal: Principal, project
   if (!caller) return false
   const project = await findLiveProject(tx, projectId)
   if (!project) return false
-  const { role, orgRole } = await effectiveAccess(tx, caller, project)
-  if (!role || !specsActionsOf(role, orgRole).includes('workItem.write')) return false
+  const { role, who } = await effectiveAccess(tx, caller, project)
+  if (!role || !specsActionsOf(role, who).includes('workItem.write')) return false
   const scopes = scopesOf(principal)
   return !scopes || scopesCover(scopes, 'specs.workItem.write' as Action)
 }

@@ -6,7 +6,7 @@
 import { isBusy, type ToolOutcome } from '../contracts/index.ts'
 import { overProxy } from '../http/addresses.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
-import { isAway } from '../store/index.ts'
+import { isAway } from '../store/errors.ts'
 
 /**
  * - `refused`: the system answered no, and nothing was changed

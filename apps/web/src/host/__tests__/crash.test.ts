@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { crashBeforeSend } from '@/host/crash-filter'
 import { SHELL_ROUTES } from '../../shell/routes'
-import { CRASH_CONSENT_KEY, createWebCrashReporter, crashRouteOf, MAX_QUEUED_BREADCRUMBS, readCrashConsent, scrubWebEvent, writeCrashConsent, type CrashConsent, type SentryInitOptions, type SentryLike } from '../crash'
+import { CRASH_CONSENT_KEY, createWebCrashReporter, crashRouteOf, MAX_QUEUED_BREADCRUMBS, readCrashConsent, writeCrashConsent, type CrashConsent, type SentryInitOptions, type SentryLike } from '../crash'
+import { scrubWebEvent } from '../crash-scrub'
 
 const ORIGIN = 'https://app.example.test'
 const PATH = '/o/acme-dev/agents/w/0f3c9a51'
@@ -242,6 +243,21 @@ describe('createWebCrashReporter', () => {
     reporter.captureException(new Error('Received `true` for a non-boolean attribute'))
     expect(sentry.sent).toHaveLength(0)
     reporter.captureException(new Error('a real one'))
+    expect(sentry.sent).toHaveLength(1)
+  })
+
+  test("started without a filter, as the shell does, the app's own one holds", async () => {
+    const sentry = fakeSentry()
+    const reporter = createWebCrashReporter({ consent: granted, dsn: 'https://k@example.test/1', loadSentry: sentry.load, location: at(PATH) })
+    reporter.init()
+    await reporter.ready
+    reporter.captureException(new Error('Received `true` for a non-boolean attribute'))
+    expect(sentry.sent).toHaveLength(0)
+    reporter.captureException(new Error('a real one'))
+    expect(sentry.sent).toHaveLength(1)
+    // `mountApp` hands its filter over later: from then on that one is asked
+    reporter.init({ beforeSend: () => null })
+    reporter.captureException(new Error('another real one'))
     expect(sentry.sent).toHaveLength(1)
   })
 

@@ -21,6 +21,10 @@ describe('what a run has for itself alone', () => {
     const text = named({ text: 'Charge [card 1 kfzqt] and [iban 12 kfzqt], not [card 1 aeiou] or [1]' }, own)
     expect(text).toEqual({ text: 'Charge [card 1 ${letters}] and [iban 12 ${letters}], not [card 1 aeiou] or [1]' })
     expect(filledIn(text, own, 'bcdfg').text).toBe('Charge [card 1 bcdfg] and [iban 12 bcdfg], not [card 1 aeiou] or [1]')
+    // behind the letters of a day stands what a model may read of it, and nothing of another kind (GRD-7)
+    const day = named({ text: '[date 1 kfzqt 21 April 2026], [date 2.1 kfzqt 2026-04-28], [date 3 kfzqt], [card 1 kfzqt 21 April 2026]' }, own)
+    expect(day).toEqual({ text: '[date 1 ${letters} 21 April 2026], [date 2.1 ${letters} 2026-04-28], [date 3 ${letters}], [card 1 kfzqt 21 April 2026]' })
+    expect(filledIn(day, own, 'bcdfg').text).toBe('[date 1 bcdfg 21 April 2026], [date 2.1 bcdfg 2026-04-28], [date 3 bcdfg], [card 1 kfzqt 21 April 2026]')
     expect(filledIn(text, own)).toEqual(text)
     expect([lettersIn('a [key 3 bcdfg] b'), lettersIn('[key 3] b'), lettersIn('')]).toEqual(['bcdfg', null, null])
     // twice in a row: the pattern keeps no place in the text

@@ -60,6 +60,19 @@ Their files are used unchanged from those pages.
 
 ---
 
+The container image of the Agent Runtime, when it is built with PAGE_MODEL=page-reader-1, holds the models that read handwriting, formulas, charts
+and stamps on scans. Their files are used unchanged:
+
+- "PP-DocLayoutV4", "PP-OCRv6_medium_det" and "PP-OCRv6_medium_rec" (https://huggingface.co/PaddlePaddle), made by the PaddlePaddle Authors and
+  licensed under the Apache License, Version 2.0. They find the parts and the lines of a page and read a line.
+- "pix2text-mfr-1.5" (https://huggingface.co/breezedeus/pix2text-mfr-1.5), made by breezedeus, MIT. It writes a formula as LaTeX.
+
+A fifth model tells handwriting from print (packages/text-recognition/src/pieces/here/hand.onnx). Nexgile trained it with lines that a program drew
+in open fonts. The file holds numbers and no letters of those fonts. The letters of the made-up pages, with their fonts and licences, are named in
+packages/text-recognition/src/pieces/test-pages/LICENCES.md.
+
+---
+
 The Agent Runtime holds a small model that finds names of people, postal addresses and user names in texts
 (packages/agent-runtime/src/content-checks/meaning/model.bin). Nexgile trained it. The file holds numbers and no text. What it learned from:
 
@@ -106,3 +119,15 @@ https://github.com/microsoft/unilm under this licence:
   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
   CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE
   OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---
+
+The Agent Runtime holds a small model that tells words from random letters (packages/agent-runtime/src/content-checks/sense/model.bin). Nexgile
+trained it. The file holds numbers and no text. What it learned from, and what the sentences of its test are
+(packages/agent-runtime/src/content-checks/sense/__tests__/real-sentences.txt, unchanged):
+
+- Sentences of Tatoeba (https://tatoeba.org), CC-BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/).
+- "MASSIVE 1.1" (https://github.com/alexa/massive), made by Amazon, CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+- "CLINC150" (https://github.com/clinc/oos-eval), by Stefan Larson and others, CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
+- "BANKING77" (https://github.com/PolyAI-LDN/task-specific-datasets), made by PolyAI, CC-BY 4.0.
+- Names of places from GeoNames (https://www.geonames.org), CC-BY 4.0. None of them is in the test.

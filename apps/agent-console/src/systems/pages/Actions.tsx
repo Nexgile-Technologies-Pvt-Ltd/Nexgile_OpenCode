@@ -17,10 +17,12 @@ import { Pill } from '../../ui/Pill.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { systemPath } from '../address.ts'
+import { EffectPill } from '../EffectPill.tsx'
 import { linesOf } from '../fields.ts'
 import { Right } from '../parts.tsx'
 import { askedBefore, isAllowed, type PackageUse } from '../state.ts'
 import type { TryItProps } from '../tries/TryIt.tsx'
+import { Leaves, LetIn } from './Facts.tsx'
 import { Lacks } from './Lacks.tsx'
 import type { OfSystemProps } from './SystemPage.tsx'
 
@@ -44,7 +46,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
   const { address } = useConsole()
   const [text, setText] = useState('')
   const search = useMemo(() => new CatalogueSearch([summaryOf(app)]), [app])
-  const found = text.trim() === '' ? null : new Set(search.find(text, { most: Infinity }).map(({ kind, id }) => `${kind}/${id}`))
+  const found = text.trim() === '' ? null : new Set(search.find(text, { most: Infinity, inOne: true }).map(({ kind, id }) => `${kind}/${id}`))
   const [kind, setKind] = useState<Kind>('all')
   const [part, setPart] = useState('')
   const [actions, starts] = [Object.entries(app.actions), Object.entries(app.starts ?? {})]
@@ -105,14 +107,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
             )}
           </div>
         )}
-        {app.leaves_record && (
-          <p className="max-w-prose text-label break-words">
-            {app.leaves_record.about[language]}{' '}
-            <a href={app.leaves_record.docs} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-              {t('connections.actions.leaves.terms', { system: app.name })}
-            </a>
-          </p>
-        )}
+        <Leaves app={app} />
         <LetIn app={app} />
         {isNothing && <p>{t('connections.actions.find.none')}</p>}
         {shown.length > 0 && (
@@ -180,7 +175,7 @@ const TRYING: readonly string[] = ['builder', 'operator', 'administrator']
 function TryHere(props: Omit<TryItProps, 'examples'>) {
   const { id } = props.app
   const page = useMemo(() => ({ path: `connections/try/${id}`, load: async (): Promise<ComponentType<Omit<TryItProps, 'examples'>>> => {
-    const form = withLateTexts(import('../tries/TryIt.tsx'), 'connect', 'connections', 'connections.account', 'connections.actions', 'connections.setUp', 'connections.try', 'content.kind', 'inbox.comes', 'inbox.problem', 'sending', 'starts.form')
+    const form = withLateTexts(import('../tries/TryIt.tsx'), 'connect', 'connections', 'connections.account', 'connections.actions', 'connections.setUp', 'connections.try', 'content.kind', 'inbox.comes', 'inbox.problem', 'sending', 'starts', 'starts.form')
     const [{ TryIt }, examples] = await Promise.all([form, loadExamples(id)])
     return (given) => <TryIt {...given} examples={examples} />
   } }), [id])
@@ -236,13 +231,14 @@ function partsOf({ parts }: AppDescription, all: ReadonlyArray<[string, ActionDe
 }
 
 /** Whether it only reads, changes something, or asks a person each time, and whether something takes it back. */
-function Does({ one: { changes, undo, asks_first: asks = [] } }: { one: ActionDescription }) {
+function Does({ one }: { one: ActionDescription }) {
+  const { changes, undo, asks_first: asks = [] } = one
   const { t } = useTexts()
-  if (!changes) return <Pill tone="good">{t('connections.actions.reads')}</Pill>
+  if (!changes) return <EffectPill one={one} />
   const isAlways = asks.some(({ when }) => when === undefined)
   return (
     <>
-      <Pill tone={isAlways ? 'bad' : 'info'}>{t(isAlways ? 'connections.actions.first' : 'connections.actions.changes')}</Pill>
+      <EffectPill one={one} />
       {!isAlways && asks.length > 0 && <span className="mt-0.5 block">{t('connections.actions.first.sometimes')}</span>}
       <span className="mt-0.5 block text-secondary">{t(undo ? 'connections.actions.changes.undo' : 'connections.actions.changes.forGood')}</span>
     </>
@@ -349,30 +345,12 @@ function WhoseAccount({ app, one }: { app: AppDescription; one: Needing }) {
   )
 }
 
+/** An action of Jira needs seven rights of small steps, and a line of the list has room for three. */
+const MOST_RIGHTS = 3
 type Needing = Pick<ActionDescription, 'right' | 'right_with' | 'input'> & Partial<Pick<ActionDescription, 'person_only'>>
-/** Rights that the system gives an app only after it has looked at it, and where somebody asks for that. */
-function LetIn({ app }: { app: AppDescription }) {
-  const { t, language } = useTexts()
-  const pages = [...new Set(Object.values(app.rights).flatMap(({ by_vendor: page }) => page ?? []))]
-  if (pages.length === 0) return null
-  const all = Object.values(app.actions)
-  const needing = all.filter((one) => [one.right, ...Object.values(one.right_with ?? {})].flatMap((right) => rightsOf({ right })).some((name) => app.rights[name]?.by_vendor))
-  const titles = new Intl.ListFormat(language).format(needing.map(({ title }) => t('connections.actions.letIn.name', { action: title[language] })))
-  return (
-    <p className="max-w-prose text-label break-words">
-      {needing.length === all.length ? t('connections.actions.letIn.all', { system: app.name }) : t('connections.actions.letIn.some', { system: app.name, actions: titles })}{' '}
-      {pages.map((page) => (
-        <a key={page} href={page} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-          {t('connections.actions.letIn.where', { system: app.name })}
-        </a>
-      ))}
-    </p>
-  )
-}
-
 /**
  * What it needs. `inFull` also says what it needs in place of it when a field says something, such as the address of a shared mailbox. The list
- * says of those only what is missing, so that a line of it stays short.
+ * says of those only what is missing, and of many rights the first ones and each that is missing, so that a line of it stays short.
  */
 function Rights({ app, one, missing, inFull = false }: { app: AppDescription; one: Needing; missing: ReadonlySet<string>; inFull?: boolean }) {
   const { t, language } = useTexts()
@@ -380,6 +358,7 @@ function Rights({ app, one, missing, inFull = false }: { app: AppDescription; on
   const others = Object.entries(one.right_with ?? {}).filter(([, right]) => inFull || rightsOf({ right }).some((name) => missing.has(name)))
   // where people agree with their own accounts, a sentence of its own says it
   const isForPeople = inFull && app.sign_in.consent === undefined && worksAsProgram(app) && isForPeopleOnly(app, one)
+  const first = inFull || rights.length <= MOST_RIGHTS ? rights : rights.filter((right, at) => at < MOST_RIGHTS - 1 || missing.has(right))
   const list = (all: readonly string[]) =>
     all.map((right) => (
       <span key={right} title={app.rights[right]?.title[language]} className="block">
@@ -391,7 +370,8 @@ function Rights({ app, one, missing, inFull = false }: { app: AppDescription; on
     ))
   return (
     <>
-      {rights.length === 0 ? t('connections.actions.right.none') : list(rights)}
+      {rights.length === 0 ? t('connections.actions.right.none') : list(first)}
+      {first.length < rights.length && <span className="block text-secondary">{t('connections.actions.right.more', { count: rights.length - first.length })}</span>}
       {others.map(([field, right]) => (
         <span key={field} className="mt-1 block">
           <span className="block text-secondary">{t('connections.actions.right.with', { field: one.input.properties[field]?.title ?? field })}</span>

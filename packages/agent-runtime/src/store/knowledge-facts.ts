@@ -16,11 +16,13 @@ export interface FactReader {
   reader: readonly string[] | null
   /** Documents of which nobody can say now who may read them. */
   closed?: readonly string[]
+  /** No document at all that comes from one of these systems, such as `sharepoint`. */
+  without?: readonly string[]
 }
 /** `d`: the document of the fact `f`. */
-const readable = (tx: AreaTx, { edition, reader, closed = [] }: Omit<FactReader, 'base'>) => partOf(tx)`
+const readable = (tx: AreaTx, { edition, reader, closed = [], without = [] }: Omit<FactReader, 'base'>) => partOf(tx)`
   d.area_id = f.area_id and d.id = f.document_id and d.editions @> ${edition}::int and (${reader === null} or d.readers is null or d.readers && ${words(tx, reader ?? [])})
-  and (${closed.length === 0} or d.name <> all(${words(tx, closed)}))`
+  and (${closed.length === 0} or d.name <> all(${words(tx, closed)})) and (${without.length === 0} or split_part(d.name, ':', 1) <> all(${words(tx, without)}))`
 /** The numbers of things or facts as an array. PostgreSQL sees how many there are, and makes another plan for ten than for ten thousand. */
 export const numbers = (tx: AreaTx, list: readonly string[]) => {
   if (list.some((id) => !/^\d{1,19}$/.test(id))) throw new TypeError('This is no number of a thing or a fact.')
@@ -139,15 +141,17 @@ export interface NewFact {
   words: string
   part: number
   place: string
+  /** In percent, as the model has said that has read it. */
+  sure?: number | null
 }
 
 /** What one text says. What it has said before stays as it is, with what a person has said about it. How many are new. */
 export async function addFacts(tx: AreaTx, base: string, document: string, facts: readonly NewFact[], { reading, rule }: { reading: number | null; /** The person whose rule approves them. Null: they wait for somebody. */ rule: string | null }, at: Date): Promise<number> {
   if (facts.length === 0) return 0
   return (await sqlOf(tx)`
-    insert into knowledge_facts (area_id, base_id, document_id, from_id, link, to_id, words, part, place, state, by_rule, decided_by, decided_at, reading, made_at)
+    insert into knowledge_facts (area_id, base_id, document_id, from_id, link, to_id, words, part, place, state, by_rule, decided_by, decided_at, reading, sure, made_at)
     select ${tx.area}, ${base}, ${document}::uuid, (v.value->>'from')::bigint, v.value->>'link', (v.value->>'to')::bigint, v.value->>'words', (v.value->>'part')::int, v.value->>'place',
-      ${rule === null ? 'draft' : 'approved'}, ${rule !== null}, ${rule}, ${rule === null ? null : at}::timestamptz, ${reading}, ${at}
+      ${rule === null ? 'draft' : 'approved'}, ${rule !== null}, ${rule}, ${rule === null ? null : at}::timestamptz, ${reading}, (v.value->>'sure')::smallint, ${at}
     from jsonb_array_elements(${saveableJson(facts)}::text::jsonb) with ordinality v order by v.ordinality
     on conflict (area_id, document_id, from_id, link, to_id) do nothing returning id`).length
 }
@@ -165,6 +169,9 @@ export interface FactRow {
   byRule: boolean
   decidedBy: string | null
   decidedAt: Date | null
+  /** In percent, how sure the model was that has read it. Null: nobody has said it. */
+  sure: number | null
+  foundAt: Date
   document: { name: string; title: string; about: AboutBaseDocument; version: number }
 }
 export interface ThingOfFact {
@@ -184,7 +191,7 @@ const toFact = ({ fromId, fromKind, fromName, fromMain, toId, toKind, toName, to
   }
 }
 const factColumns = (tx: AreaTx) => partOf(tx)`
-  f.id::text as id, f.link, f.words, f.part, f.place, f.state, f.by_rule as "byRule", f.decided_by as "decidedBy", f.decided_at as "decidedAt",
+  f.id::text as id, f.link, f.words, f.part, f.place, f.state, f.by_rule as "byRule", f.decided_by as "decidedBy", f.decided_at as "decidedAt", f.sure::int as sure, f.made_at as "foundAt",
   a.root_id::text as "fromId", a.kind as "fromKind", a.name as "fromName", ar.name as "fromMain", b.root_id::text as "toId", b.kind as "toKind", b.name as "toName", br.name as "toMain",
   d.name as "docName", d.title as "docTitle", d.about::text as "docAbout"`
 /**
@@ -426,6 +433,47 @@ export async function decidePair(tx: AreaTx, base: string, [one_, two]: readonly
   return isChanged
 }
 
+/**
+ * A person says that a thing is called otherwise from now on. What documents write stays their word: the name before is another name of the same thing, and
+ * the facts that say it stay with it. `taken`: another thing of this kind has the name, so the two may be one, and that is another question.
+ */
+export async function renameThing(tx: AreaTx, base: string, id: string, { name, key, loose }: Omit<ThingName, 'kind'>, by: string, at: Date): Promise<'done' | 'taken' | 'gone'> {
+  const sql = sqlOf(tx)
+  await sql`select 1 from knowledge_fact_maps where area_id = ${tx.area} and base_id = ${base} for update`
+  await oneAfterTheOther(tx, base)
+  const now = one(await sql<{ kind: string; name: string; key: string; loose: string }>`select kind, name, key, loose from knowledge_things where area_id = ${tx.area} and base_id = ${base} and id = ${id}::bigint and root_id = id`)
+  if (!now) return 'gone'
+  if (now.name === name) return 'done'
+  const other = one(await sql<{ id: string; root: string }>`select id::text as id, root_id::text as root from knowledge_things where area_id = ${tx.area} and base_id = ${base} and kind = ${now.kind} and md5(key) = md5(${key})`)
+  if (other && other.root !== id) return 'taken'
+  const move = async (from: string, to: string): Promise<void> => {
+    await sql`update knowledge_facts set from_id = ${to}::bigint where area_id = ${tx.area} and from_id = ${from}::bigint`
+    await sql`update knowledge_facts set to_id = ${to}::bigint where area_id = ${tx.area} and to_id = ${from}::bigint`
+  }
+  /** A row without a name of its own yet: no name begins with this sign. */
+  const make = async (): Promise<string> =>
+    one(await sql<{ id: string }>`insert into knowledge_things (area_id, base_id, kind, name, key, loose, root_id, made_at) values (${tx.area}, ${base}, ${now.kind}, '-', ${`\u0001${Bun.randomUUIDv7()}`}, '-', ${id}::bigint, ${at}) returning id::text as id`)!.id
+  const call = (row: string, its: { name: string; key: string; loose: string }) => sql`update knowledge_things set name = ${its.name}, key = ${its.key}, loose = ${its.loose} where area_id = ${tx.area} and id = ${row}::bigint`
+  if (key === now.key) await call(id, { name, key, loose })
+  else {
+    // the two change places, and each document stays with the name that it writes
+    const [before, between] = [other?.id ?? (await make()), other ? await make() : null]
+    await move(id, between ?? before)
+    if (between !== null) {
+      await move(before, id)
+      await move(between, before)
+      await call(before, { ...now, key: `\u0001${Bun.randomUUIDv7()}` })
+      await sql`delete from knowledge_things where area_id = ${tx.area} and id = ${between}::bigint`
+    }
+    await call(id, { name, key, loose })
+    await call(before, now)
+    await sql`
+      insert into knowledge_thing_pairs (area_id, base_id, one_id, two_id, why, state, decided_by, decided_at) values (${tx.area}, ${base}, ${id}::bigint, ${before}::bigint, 'said', 'same', ${by}, ${at})
+      on conflict (area_id, one_id, two_id) do update set state = 'same', decided_by = excluded.decided_by, decided_at = excluded.decided_at`
+  }
+  return 'done'
+}
+
 /** Makes the groups of these names again, out of what people have said. */
 async function regroup(tx: AreaTx, names: readonly string[]): Promise<void> {
   const sql = sqlOf(tx)
@@ -483,7 +531,13 @@ export async function dropThings(tx: AreaTx, base: string, ids: readonly string[
   }
   await sql`delete from knowledge_things where area_id = ${tx.area} and id = any(${numbers(tx, empty)})`
   const still = [...left].filter((id) => !empty.includes(id))
-  if (still.length > 0) await regroup(tx, still)
+  if (still.length > 0) {
+    await regroup(tx, still)
+    // a name that only a person has given says nothing without the document whose thing it names
+    await sql`
+      delete from knowledge_things t where t.area_id = ${tx.area} and t.id = any(${numbers(tx, still)}) and not exists (select 1 from knowledge_things o where o.area_id = t.area_id and o.root_id = t.id and o.id <> t.id)
+        and not exists (select 1 from knowledge_facts f where f.area_id = t.area_id and f.from_id = t.id) and not exists (select 1 from knowledge_facts f where f.area_id = t.area_id and f.to_id = t.id)`
+  }
   return empty.length
 }
 /** The names in the facts of these texts, for whoever takes the texts out. */

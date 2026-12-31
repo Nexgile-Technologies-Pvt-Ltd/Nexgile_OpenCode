@@ -9,7 +9,7 @@
  *   in Jira that changes a field back would go on for ever.
  * - **A field that is empty here does not empty the ticket** the first time the two are compared: turning the sending on
  *   for a project whose items have no labels yet takes no label away. From then on an empty field is a value like others.
- *   A priority of None is never sent, because Jira has no such word that is sure.
+ *   A priority of None is sent only to a tracker that has a word of its own for it (`noPriority`): Jira has none that is sure.
  * - **The status** is the one a person chose for it, else one that means it by the mapping (JSY-1.2), else the nearest: a
  *   Jira without a status for In review keeps the ticket in progress. A ticket that is in another status of the same
  *   meaning stays there. Where a tracker knows only open and closed, a ticket is open whatever its item does meanwhile.
@@ -62,8 +62,12 @@ export interface ItemNow {
 /** How words of Nexgile are found there. */
 export interface MeaningsThere {
   priority(name: string): WorkItemPriority | null
+  /** A ticket can be without a priority there, which is what None means here. */
+  noPriority?: boolean
   /** The member an account is. */
   person(accountId: string): string | null
+  /** Whether a ticket is given to this account so that an agent works on it. */
+  agent(accountId: string): boolean
   /** The account of a member. */
   account(userId: string): string | null
   /** Whether a resolution says that a ticket was closed without being built. */
@@ -223,17 +227,20 @@ export function planFor(sends: readonly WorkItemTicketField[], ticket: TicketNow
         break
       }
       case 'priority': {
-        if (item.priority === 'none') {
+        if (item.priority === 'none' && !mean.noPriority) {
           plan.known.priority = { theirs: ticket.priority, ours: 'none' }
           break
         }
-        const same = ticket.priority !== null && mean.priority(ticket.priority) === item.priority
-        if (goes('priority', { theirs: ticket.priority, ours: item.priority, same, from: ticket.priority, to: item.priority })) plan.edit.priority = item.priority
+        const [none, ours] = [mean.noPriority === true && ticket.priority === null, item.priority === 'none' ? null : item.priority]
+        const same = none ? ours === null : ticket.priority !== null && mean.priority(ticket.priority) === item.priority
+        if (goes('priority', { theirs: ticket.priority, ours, same, from: ticket.priority, to: ours })) plan.edit.priority = item.priority
         break
       }
       case 'assignee': {
         const theirs = ticket.assignee && (ticket.assignee.accountId ?? ticket.assignee.name)
-        const same = item.assignee === null ? ticket.assignee === null : !!ticket.assignee?.accountId && mean.person(ticket.assignee.accountId) === item.assignee.userId
+        // an agent has it: nobody took it away, until somebody here says who it is for
+        const byAgent = !!ticket.assignee?.accountId && mean.agent(ticket.assignee.accountId) && (!before.assignee || (!before.assignee.sent && before.assignee.ours === (item.assignee?.userId ?? null)))
+        const same = byAgent || (item.assignee === null ? ticket.assignee === null : !!ticket.assignee?.accountId && mean.person(ticket.assignee.accountId) === item.assignee.userId)
         const account = item.assignee && mean.account(item.assignee.userId)
         if (item.assignee && !same && !account) {
           problem('assignee', 'no_account', item.assignee.name)

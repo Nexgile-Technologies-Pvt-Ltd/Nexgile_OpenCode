@@ -43,7 +43,7 @@ describe('an approval is used once', () => {
     expect(events.map(e => e.type)).toEqual(['approval.asked', 'approval.said', 'approval.decided'])
     const [asking, said, decided] = [events[0]!, events[1]!, events[2]!]
     expect(asking.details).toMatchObject({ peopleNeeded: 1 })
-    expect(said).toEqual({ type: 'approval.said', actor: { kind: 'person', id: 'ada' }, details: { approvalId: a.id, requestKey: 'refund/1', person: 'ada', answer: 'yes', role: 'finance-lead', moreNeeded: 0, reason: 'It is right.', channel: null, saw: decided.details.saw! } })
+    expect(said).toEqual({ type: 'approval.said', actor: { kind: 'person', id: 'ada' }, details: { approvalId: a.id, requestKey: 'refund/1', person: 'ada', answer: 'yes', role: 'finance-lead', moreNeeded: 0, reason: 'It is right.', channel: null, goesAt: null, saw: decided.details.saw! } })
     expect(decided.actor).toEqual({ kind: 'person', id: 'ada' })
     // person, time, rule and the text that was seen
     expect(decided.details).toMatchObject({ result: 'given', people: ['ada'], askedBy: 'refund-above-500', decisions: [{ person: 'ada', at: w.clock.now().toISOString() }] })

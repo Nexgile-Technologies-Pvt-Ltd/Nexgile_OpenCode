@@ -6,6 +6,8 @@
 import { type ReactNode, useId } from 'react'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
+import { SHARED_SECRET } from '../../secrets/shared.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { personName } from '../../settings/words.ts'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useTexts } from '../../state/console.tsx'
@@ -50,7 +52,7 @@ export function HowItIsNow({ area, known, id }: { area: AreaOfMe; known: Shown<K
   const { t } = useTexts()
   const { data } = known
   const isAdministrator = maySee({ needs: 'memory.connect_service' }, area.roles)
-  const dialog = { area: area.id, known, toCard: () => document.getElementById(id) }
+  const dialog = { area, known, toCard: () => document.getElementById(id) }
   const mayMove = isAdministrator && data !== undefined && data.canChange && data.waits === null
   /** Whether their button switches them on. Null: there is none. */
   const talksOf = ({ id, state, isBroken, key, talks }: Kept): { offer: Offer; isOn: boolean } | null => {
@@ -72,7 +74,24 @@ export function HowItIsNow({ area, known, id }: { area: AreaOfMe; known: Shown<K
             isAdministrator && (
               <>
                 {/* of a setting that does not hold nobody can say how it signs in, and no key would help */}
-                {!service.isBroken && service.key !== 'elsewhere' && service.key !== 'none' && (service.state !== 'leaving' || service.key === 'missing') && <GiveKey {...dialog} now={data} service={service} />}
+                {!service.isBroken && service.key !== 'elsewhere' && service.secret === null && service.key !== 'none' && (service.state !== 'leaving' || service.key === 'missing') && <GiveKey {...dialog} now={data} service={service} />}
+                {!service.isBroken && service.state !== 'leaving' && (service.secret !== null || service.key === 'kept' || service.key === 'missing') && (
+                  <div className="basis-full empty:hidden">
+                    <OpenPage
+                      page={SHARED_SECRET}
+                      area={area}
+                      place={`memoryServices.${service.id}`}
+                      title={service.title}
+                      named={service.secret}
+                      hasOwn={service.key === 'kept'}
+                      mayChange={mayMove}
+                      at={known.at}
+                      refresh={() => void known.refresh()}
+                    >
+                      {service.secret !== null && mayMove && <GiveKey {...dialog} now={data} service={service} />}
+                    </OpenPage>
+                  </div>
+                )}
                 {/* each is a button of its own, and it goes when that is so */}
                 {talksOf(service) && <KeepTalks key={String(talksOf(service)!.isOn)} {...dialog} service={service} {...talksOf(service)!} />}
                 {mayMove && service.state === 'moving' && <BringBack {...dialog} now={data} services={[service]} stays={usedOf(data)} />}
@@ -166,7 +185,7 @@ function OfService({ area, now, service, isNamed, children }: { area: AreaOfMe; 
         <Notice kind="bad">{t(forbiddenBy ? `memoryService.notHolding.${forbiddenBy}` : 'memoryService.notHolding', { service: name })}</Notice>
       ) : (
         <>
-          {!isLeaving && <p className="wrap-anywhere">{t('memoryService.leave.now', { service: name })}</p>}
+          {!isLeaving && <p className="wrap-anywhere">{t(service.id === 'own' ? 'memoryService.leave.own' : service.join ? 'memoryService.leave.server' : 'memoryService.leave.now', { service: name })}</p>}
           {said && (
             <p className="wrap-anywhere text-secondary">
               {isLeaving ? t(other ? 'memoryService.left' : 'memoryService.broughtBack', said) : change.approvedBy ? t('memoryService.saidYes.two', { ...said, second: personName(texts, change.approvedBy) }) : t('memoryService.saidYes', said)}
@@ -179,6 +198,8 @@ function OfService({ area, now, service, isNamed, children }: { area: AreaOfMe; 
               {t('memoryService.there', { count: counts.there })} {counts.waiting > 0 && t('memoryService.waiting', { count: counts.waiting })}
             </p>
           )}
+          {!isLeaving && counts.deleting > 0 && <p>{t('memoryService.toDelete', { count: counts.deleting })}</p>}
+          {now.isStopped && !isLeaving && (state === 'moving' || counts.waiting > 0) && <p className="font-medium">{t('memoryService.stopped')}</p>}
           {!isLeaving && counts.kept > 0 && <p>{t('memoryService.kept', { count: counts.kept })}</p>}
           {service.talks && <TalksThere talks={service.talks} name={visible(now.offers.find(({ id }) => id === service.id)?.talks?.title ?? service.title)} moment={moment} />}
         </>

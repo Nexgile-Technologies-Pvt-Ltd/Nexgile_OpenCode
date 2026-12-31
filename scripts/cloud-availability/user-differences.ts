@@ -33,8 +33,8 @@ export interface UserDifference {
 export const USER_DIFFERENCES: readonly UserDifference[] = [
   {
     what: 'Sending a session from the desktop app to a cloud workspace, or back',
-    instead: 'Not available yet. Copy what you need into a chat in the workspace.',
-    match: ['transfer', 'sessions:exportRemoteTransfer', 'sessions:importRemoteTransfer'],
+    instead: 'Once it is turned on for your organisation, **Go on in the cloud** in the menu of a chat of the desktop app sends it, with its branch and its open changes ([Workspaces](./cloud-workspaces.md#sending-a-chat-from-the-desktop-app)). **Go on on my computer** in the menu of a cloud chat brings it to the desktop app, and back into the chat that it came from.',
+    match: ['chatToCloud', 'chatToComputer', 'transfer', 'sessions:exportRemoteTransfer', 'sessions:importRemoteTransfer'],
   },
   {
     what: 'Updating the app, choosing an update channel or an older version, and release notes',
@@ -95,11 +95,6 @@ export const USER_DIFFERENCES: readonly UserDifference[] = [
     what: 'Using your own Chrome, and importing its profiles or cookies',
     instead: 'Each workspace has a browser of its own, in the cloud. It cannot reach the browser on your computer.',
     match: ['chromeBrowser', 'browserCookies'],
-  },
-  {
-    what: 'Computer use: the agent controlling a screen',
-    instead: 'A workspace has no screen to control.',
-    match: ['tools'],
   },
   {
     what: 'Git Bash on Windows',

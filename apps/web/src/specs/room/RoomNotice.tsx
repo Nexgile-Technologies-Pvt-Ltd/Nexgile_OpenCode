@@ -5,7 +5,7 @@
  *
  * **Show what can go** is for everybody who sees the project; **Divide the project** for those who may make one.
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Gauge } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { roomLeft, type RoomLeft, type SpecProjectDetail } from '@nexgile/platform-client'
@@ -14,7 +14,9 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { canCreateProject } from '../permissions'
+import { specsProblem } from '../specs-errors'
 import { DivideProjectDialog } from './DivideProjectDialog'
+import { forgetDivision, keptDivision, type Division } from './kept-division'
 import { MayGoDialog } from './MayGoDialog'
 
 export type RoomOf = 'features' | 'designs'
@@ -36,8 +38,33 @@ export function RoomNotice({ of, room: now, org, project, client, onChanged }: R
   // whoever divides a project here makes the room that ends the notice: it stays until their dialog is closed
   const [last, setLast] = useState(now)
   if (now && now !== last) setLast(now)
+  const [kept, setKept] = useState<Division | null>(null)
+  useEffect(() => {
+    const division = keptDivision(project.id, of)
+    if (!division) return
+    let isHere = true
+    // nothing is deleted here for a project that is gone by now
+    client.call('specs.projects.get', { params: { orgId: org.orgId, projectId: division.copy.projectId } }).then(
+      () => {
+        if (!isHere) return
+        setKept(division)
+        setOpen((other) => other ?? 'divide')
+      },
+      (error: unknown) => {
+        if (specsProblem(error).gone) forgetDivision(project.id)
+      },
+    )
+    return () => {
+      isHere = false
+    }
+  }, [client, org.orgId, project.id, of])
+  const close = () => {
+    setKept(null)
+    setOpen(null)
+  }
   const room = now ?? (open ? last : null)
-  if (!room) return null
+  const divide = open === 'divide' && <DivideProjectDialog org={org} project={project} client={client} of={of} kept={kept} onClose={close} onChanged={onChanged} />
+  if (!room) return divide || null
   const isFull = roomLeft(room) === 0
   const { used, max, weeksLeft } = room
   const title = [
@@ -55,12 +82,12 @@ export function RoomNotice({ of, room: now, org, project, client, onChanged }: R
           <p className="text-foreground/80">{text}</p>
         </div>
       </div>
-      <div className="flex min-w-0 flex-wrap gap-2">
+      <div className="flex min-w-0 flex-wrap gap-2 [&>button]:max-sm:min-h-11 [&>button]:pointer-coarse:min-h-11">
         <SecondaryButton onClick={() => setOpen('mayGo')} data-room-may-go="">{t('specs.room.show')}</SecondaryButton>
-        {canCreateProject(org.role) && <PrimaryButton onClick={() => setOpen('divide')} data-room-divide="">{t('specs.room.divide')}</PrimaryButton>}
+        {canCreateProject(org) && <PrimaryButton onClick={() => setOpen('divide')} data-room-divide="">{t('specs.room.divide')}</PrimaryButton>}
       </div>
       {open === 'mayGo' && <MayGoDialog of={of} orgId={org.orgId} orgSlug={org.slug} project={project} client={client} onClose={() => setOpen(null)} />}
-      {open === 'divide' && <DivideProjectDialog org={org} project={project} client={client} onClose={() => setOpen(null)} onChanged={onChanged} />}
+      {divide}
     </section>
   )
 }

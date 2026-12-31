@@ -22,6 +22,8 @@
  *   is writable inside its sandbox, so a command there could put a link to one of the runner's own sockets in place
  *   of the bridge's; a path that is not a socket is dropped as gone, never connected to.
  *
+ * - **What listens** (SHW-2): `ports` asks every socket for the ports that its command listens on (`LIST\n`, answered `PORTS <n>…\n`).
+ *
  * `onAttempt` hears each `connect` with its result (`ok`, `no_listener`, `timeout`, `limit`) and duration, for
  * RUN-12's `runner_port_router_*` metrics. Nothing here logs a path or a request.
  */
@@ -39,6 +41,8 @@ export interface InboundSocket {
   socket: string
   /** When its process started (ms since epoch); a restart starts it again. */
   startedAt: number
+  /** Ports of it that are not for the workspace: the router neither lists nor reaches them (SHW-6: a person's own editor). */
+  except?: readonly number[]
 }
 
 /** Where the router finds the sockets (the dev-server host). */
@@ -69,13 +73,44 @@ export interface PortRouterOptions {
   now?(): number
 }
 
+/** What came of a connect: the stream, or why there is none, and whose socket answered. */
+export interface PortRouterOutcome {
+  result: PortRouterResult
+  stream?: Duplex
+  /** The socket's owner that answered OK. */
+  owner?: string
+  /** The terminal whose command listens there. */
+  terminalId?: string
+}
+
+/** A port that a command listens on in its sandbox, and who started the command. */
+export interface ListeningPort {
+  owner: string
+  terminalId: string
+  port: number
+}
+
+export interface PortRouterOrder {
+  preferOwner?: string | null
+  onlyOwner?: string
+  /** How long each socket may take to answer, instead of the router's own time: a small server takes few connections at once, and the rest wait. */
+  attemptMs?: number
+}
+
 export interface PortRouter {
   /** A stream to the first dev server that listens on `port` (see the order above), or null when none does. */
-  connect(port: number, options?: { preferOwner?: string | null; onlyOwner?: string }): Promise<Duplex | null>
+  connect(port: number, options?: PortRouterOrder): Promise<Duplex | null>
   /** Whether a dev server answers on `port` now, of `onlyOwner` when it is given (the stream is closed at once). */
   answers(port: number, onlyOwner?: string): Promise<boolean>
   /** Whether something in a dev server's sandbox listens on `port` (thread apps' "is this port free"). */
   listening(port: number): Promise<boolean>
+}
+
+/** A router that also says why there is no stream, and whose dev server answered (SHW-1's previews). */
+export interface PortRouterWithOutcome extends PortRouter {
+  attempt(port: number, options?: PortRouterOrder): Promise<PortRouterOutcome>
+  /** What the commands of every sandbox listen on now, whatever it speaks. */
+  ports(): Promise<ListeningPort[]>
 }
 
 export const PORT_ROUTER_ATTEMPT_MS = 1000
@@ -190,7 +225,34 @@ export async function connectThroughInbound(socketPath: string, port: number, at
   }
 }
 
-export function createPortRouter(source: InboundSocketSource, options: PortRouterOptions = {}): PortRouter {
+/** The answer to `LIST` is a hundred ports at most. */
+const LIST_MAX_CHARS = 1024
+
+/** The ports that the command of one sandbox listens on; none for a bridge that is gone, or one from before `LIST`. */
+async function listPorts(socketPath: string, attemptMs: number): Promise<number[]> {
+  if ((await socketAt(socketPath)) !== 'socket') return []
+  return new Promise((resolve) => {
+    let said = ''
+    const socket = net.connect(socketPath)
+    const finish = () => {
+      clearTimeout(timer)
+      socket.removeAllListeners('close')
+      socket.destroy()
+      const line = /^PORTS((?: \d{1,5})*)\n/.exec(said)
+      resolve(line ? line[1]!.trim().split(' ').filter(Boolean).map(Number).filter(port => port >= 1024 && port <= 65535) : [])
+    }
+    const timer = setTimeout(finish, attemptMs)
+    socket.on('error', finish)
+    socket.once('close', finish)
+    socket.once('connect', () => socket.write('LIST\n'))
+    socket.on('data', (chunk) => {
+      said += chunk.toString('latin1')
+      if (said.includes('\n') || said.length > LIST_MAX_CHARS) finish()
+    })
+  })
+}
+
+export function createPortRouter(source: InboundSocketSource, options: PortRouterOptions = {}): PortRouterWithOutcome {
   const attemptMs = options.attemptMs ?? PORT_ROUTER_ATTEMPT_MS
   const maxPerSocket = options.maxPerSocket ?? PORT_ROUTER_MAX_PER_SOCKET
   const now = options.now ?? Date.now
@@ -237,35 +299,39 @@ export function createPortRouter(source: InboundSocketSource, options: PortRoute
     }
   }
 
-  const connect = async (port: number, connectOptions: { preferOwner?: string | null; onlyOwner?: string } = {}): Promise<Duplex | null> => {
+  const attempt = async (port: number, connectOptions: PortRouterOrder = {}): Promise<PortRouterOutcome> => {
     const started = now()
     const preferOwner = connectOptions.onlyOwner ?? connectOptions.preferOwner ?? null
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       report({ port, result: 'no_listener', ms: 0, asked: 0, preferOwner })
-      return null
+      return { result: 'no_listener' }
     }
     let asked = 0
     let timedOut = false
     let limited = false
     for (const entry of candidates(preferOwner, connectOptions.onlyOwner)) {
+      if (entry.except?.includes(port)) continue
       if ((open.get(entry.socket) ?? 0) >= maxPerSocket) {
         limited = true
         continue
       }
       asked += 1
-      const answer = await ask(entry.socket, port, attemptMs)
+      const answer = await ask(entry.socket, port, connectOptions.attemptMs ?? attemptMs)
       if (answer.kind === 'ok') {
         opened(entry.socket, answer.stream)
         report({ port, result: 'ok', ms: now() - started, asked, preferOwner, owner: entry.owner })
-        return answer.stream
+        return { result: 'ok', stream: answer.stream, owner: entry.owner, terminalId: entry.terminalId }
       }
       if (answer.kind === 'gone') dropped.add(keyOf(entry))
       else if (answer.kind === 'timeout') timedOut = true
       else if (answer.kind === 'closed') limited = true
     }
-    report({ port, result: timedOut ? 'timeout' : limited ? 'limit' : 'no_listener', ms: now() - started, asked, preferOwner })
-    return null
+    const result = timedOut ? 'timeout' : limited ? 'limit' : 'no_listener'
+    report({ port, result, ms: now() - started, asked, preferOwner })
+    return { result }
   }
+
+  const connect = async (port: number, connectOptions?: PortRouterOrder): Promise<Duplex | null> => (await attempt(port, connectOptions)).stream ?? null
 
   const answers = async (port: number, onlyOwner?: string): Promise<boolean> => {
     const stream = await connect(port, onlyOwner === undefined ? {} : { onlyOwner })
@@ -274,5 +340,11 @@ export function createPortRouter(source: InboundSocketSource, options: PortRoute
     return true
   }
 
-  return { connect, answers, listening: port => answers(port) }
+  const ports = async (): Promise<ListeningPort[]> => {
+    const found = await Promise.all(candidates(null).map(async entry => (await listPorts(entry.socket, attemptMs)).filter(port => !entry.except?.includes(port)).map(port => ({ owner: entry.owner, terminalId: entry.terminalId, port }))))
+    // Two commands of one owner can listen on the same port, each in its own sandbox: the router reaches the newer one
+    return [...new Map(found.flat().reverse().map(one => [`${one.owner}:${one.port}`, one])).values()]
+  }
+
+  return { attempt, connect, answers, listening: port => answers(port), ports }
 }

@@ -5,8 +5,9 @@ import {
 } from '@nexgile/agent-spec/schema'
 import { behindResult, calculateResults, resultPlaces, resultsOfFiles, type Calculated, type Calculation, type ResultPath, type RowsRead, type RowsWanted } from '@nexgile/agent-spec/data-step'
 import { hashKeysIn, opensText, sizeOf } from '@nexgile/agent-spec/expr'
+import { isYes } from '@nexgile/agent-spec/mails'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
-import { type AgentStepRequest, type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, personalReadsOf, proposeAfter, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
+import { type AgentStepRequest, type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, personalReadsOf, proposeAfter, rulesOfPage, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
 import { answerOf, inputFile, ownErrors, programOf, runCode, takenFrom } from '../code/index.ts'
@@ -28,7 +29,7 @@ import { stopThatCounts } from './next.ts'
 import { aboveOther, asksOther, broughtByOther, failedThere, isOther, lookedAtByOther, MOST_LEVELS, nameOfCalled, otherFor, tooDeep, whenThereIsRoom } from './others.ts'
 import { notReadable, placeOf, StepProblem } from './problems.ts'
 import { readAgain } from './read-again.ts'
-import { personDecided, ruleDecidedBy } from './rule-decided.ts'
+import { personDecided, ruleDecidedBy, whyNotVariant } from './rule-decided.ts'
 import { classify, improve, rank } from './scores.ts'
 import { computer } from './computers.ts'
 import { keepInKnowledge } from './keeping.ts'
@@ -125,6 +126,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }), ...pinnedReads(run.start),
         ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),
+        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {
@@ -315,11 +317,17 @@ async function writeFile(run: WorkflowRun, work: Work<WriteFileStep>): Promise<D
   const { step, name: { key }, frame } = work
   const { scope, start, checked: { pkg, workflow: { time_zone: timeZone } }, services: { writtenFiles, content, record } } = run
   const name = run.text(step, frame, 'name')
-  const isRows = step.rows !== undefined
-  const data: Read<Json> = isRows ? run.expression(step, frame, 'rows') : run.input(work)
-  const input: Read<Json> = 'problem' in name ? name : 'problem' in data ? data : { value: { name: name.value, [isRows ? 'rows' : 'with']: data.value }, rests: together(name.rests, data.rests) }
+  const from = step.rows !== undefined ? 'rows' : step.value !== undefined ? 'value' : 'with'
+  const data: Read<Json> = from === 'rows' ? run.expression(step, frame, 'rows') : from === 'value' ? run.given(step, frame, 'value', step.shape) : run.input(work)
+  const input: Read<Json> = 'problem' in name ? name : 'problem' in data ? data : { value: { name: name.value, [from]: data.value }, rests: together(name.rests, data.rests) }
   /** It is in the record at once: a file stays when what comes after it fails. */
-  const written = async (result: FileWritten | NotWritten): Promise<FileRow> => {
+  const written = async (result: FileWritten | NotWritten, signal: AbortSignal): Promise<FileRow> => {
+    if (result.kind === 'refused' && result.unfit) {
+      const { file, name: called, misfits } = result.unfit
+      await record.append({ scope, eventKey: `file.not_written:${key}:${file}`, actor: run.actor, event: { type: 'file.not_written', v: 1, step: key, file, name: called, misfits } })
+      // the true values stand in what does not fit, and the message can name one of them
+      throw new StepProblem(result.code, String(await run.looked(work, 'from_outside', result.message, signal)))
+    }
     if (result.kind === 'refused') throw new StepProblem(result.code, result.message, result.again)
     const { id, name: called, type: mediaType, size, digest, lookedBy, version, template, madeFrom } = result.file
     await record.append({
@@ -335,14 +343,14 @@ async function writeFile(run: WorkflowRun, work: Work<WriteFileStep>): Promise<D
     if (!writtenFiles) throw new StepProblem('files_not_here', 'Files cannot be written on this server.')
     const { value: known, unknown } = await content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value })
     if (unknown[0]) throw new StepProblem('content_refused', notPutBack(unknown[0].sign))
-    const type = isRows ? run.checked.partOf('expression', step, 'rows')!.checked.type : run.checked.partOf('value', step, 'with')?.type
+    const type = from === 'rows' ? run.checked.partOf('expression', step, 'rows')!.checked.type : run.checked.partOf('value', step, from)?.type
     const by = { scope, by: { kind: 'workflow', id: start.workflow }, step: key } as const
     const own = await writtenFiles.write(by, {
       name: title, as: as === 'pdf' ? printedFrom(step) : as, template: step.template ?? null,
-      order: { source: sourceOf(step, pkg, title), data: known, type: type ?? { kind: 'object', fields: {} }, ...(step.language !== undefined && { language: step.language }), timeZone },
+      order: { source: sourceOf(step, pkg, title, start.trial !== undefined), data: known, type: type ?? { kind: 'object', fields: {} }, ...(step.language !== undefined && { language: step.language }), timeZone },
     }, signal)
-    let file = await written(own)
-    if (as === 'pdf') file = await written(await writtenFiles.print(by, { file, bytes: (own as Extract<typeof own, { bytes: Uint8Array }>).bytes, isTrial: start.trial !== undefined }, signal))
+    let file = await written(own, signal)
+    if (as === 'pdf') file = await written(await writtenFiles.print(by, { file, bytes: (own as Extract<typeof own, { bytes: Uint8Array }>).bytes, isTrial: start.trial !== undefined }, signal), signal)
     const output = { file: file.id, name: file.name, version: file.version!, ...(as === 'pdf' && { madeFrom: file.madeFrom! }) }
     return run.writeDone(work, output, together((name as Extract<typeof name, { value: string }>).rests, rests))
   }, triesOf(step.retry, ATTEMPT_MS))
@@ -352,15 +360,22 @@ async function writeFile(run: WorkflowRun, work: Work<WriteFileStep>): Promise<D
 /** Of which kind the file is that a PDF is made of. */
 const printedFrom = (step: WriteFileStep): TemplateKind => (step.template === undefined ? 'docx' : kindOfTemplate(step.template)!)
 
-function sourceOf(step: WriteFileStep, pkg: AgentPackage, name: string): FileSource {
+function sourceOf(step: WriteFileStep, pkg: AgentPackage, name: string, isTrial: boolean): FileSource {
   const as = kindToWrite(step)
+  const html = step.html && { html: rulesOfPage(step.html, isTrial) }
+  // whoever wrote the package wrote these words too
+  const text = { as: as === 'pdf' ? 'docx' : (as as 'docx' | 'pptx' | 'md' | 'txt' | 'html'), name, isOurs: true, ...html }
   switch (wayOfWriting(step)!) {
     case 'template':
-      return { way: 'template', kind: kindOfTemplate(step.template!)!, words: pkg.templates[step.template!]! }
+      return { way: 'template', kind: kindOfTemplate(step.template!)!, words: pkg.templates[step.template!]!, name, ...html }
     case 'content':
-      return { way: 'content', as: as === 'pdf' ? 'docx' : (as as 'docx' | 'pptx' | 'md' | 'txt'), text: step.content! }
+      return { way: 'content', text: step.content!, ...text }
+    case 'blocks':
+      return { way: 'blocks', blocks: step.blocks!, ...text }
     case 'rows':
-      return { way: 'rows', as: as as 'xlsx' | 'csv', name, ...(step.columns && { columns: step.columns }) }
+      return { way: 'rows', as: as as 'xlsx' | 'csv' | 'html', name, ...(step.columns && { columns: step.columns }) }
+    case 'value':
+      return { way: 'value', as: as as 'json' | 'jsonl', shape: step.shape!, how: { ...(step.amounts && { amounts: step.amounts }), ...(step.layout && { layout: step.layout }) } }
   }
 }
 
@@ -547,7 +562,7 @@ function ask(run: WorkflowRun, work: Work<AskStep>): Promise<Done> {
   const words = 'problem' in question ? null : run.asking(step, frame, question.value)
   const text = 'problem' in question || words === null ? question : 'problem' in words ? words : { value: question.value, rests: together(question.rests, words.rests) }
   return askPerson(run, work, {
-    text, words: words !== null && 'value' in words ? words.value : undefined, form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up),
+    text, words: words !== null && 'value' in words ? words.value : undefined, ...(step.outside?.enough !== undefined && { counted: { yes: step.outside.yes } }), form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up),
   })
 }
 
@@ -579,6 +594,8 @@ async function rule(run: WorkflowRun, work: Work<RuleStep>): Promise<Done> {
     const { value, rests } = input as Extract<typeof input, { value: unknown }>
     const known = await run.forRule(value)
     const result = evaluateRule(checked, known.value, known.run, known.hides)
+    const whyNot = await whyNotVariant(run.services.rules, run.scope, checked, result)
+    if (whyNot !== null) throw new StepProblem('rule_not_in_use', whyNot)
     if (!result.ok) throw new StepProblem(result.code, result.message)
     const output = known.hide(result.output)
     await ruleDecided(run, work, ruleDecidedBy(checked, { step: work.name.key, rule: step.rule }, value, result, known.hide))
@@ -666,7 +683,7 @@ async function ruleDecided(run: WorkflowRun, { name }: Work<RuleStep>, event: Ex
 async function askPerson(
   run: WorkflowRun,
   work: Work,
-  asks: { text: Read<string>; words?: (deadline: Date) => AskedWords; form: ObjectData; details?: Record<string, QuestionFieldDetails>; to: string; standIn: string | null; deadlineMs: number; endMs: number },
+  asks: { text: Read<string>; words?: (deadline: Date) => AskedWords; form: ObjectData; details?: Record<string, QuestionFieldDetails>; /** So many people outside have to say yes, and the output says whether they have. */ counted?: { yes?: { field: string; is: string } }; to: string; standIn: string | null; deadlineMs: number; endMs: number },
   { mayAsk, decided }: { mayAsk?: () => Promise<void>; decided?: (output: Json, person: string | null) => Promise<void> } = {},
 ): Promise<Done> {
   const { name, frame, step } = work
@@ -692,12 +709,14 @@ async function askPerson(
     const { questionId, retries } = begun.value
     const signal = await ctx.waitFor(questionSignal(questionId), untilOf(frame.deadline))
     if (signal.kind === 'deadline') return OVERDUE
-    const { state, answer, answeredBy, isLookedAt } = signal.value as unknown as Pick<Question, 'state' | 'answer' | 'answeredBy' | 'isLookedAt'>
+    const { state, answer, answeredBy, isLookedAt, outside } = signal.value as unknown as Pick<Question, 'state' | 'answer' | 'answeredBy' | 'isLookedAt' | 'outside'>
     const kept = await run.lastOrAnew(retries, `${round === 1 ? name.key : again}@end`, async stopped => {
       if (state !== 'answered') throw new StepProblem('no_answer', 'Nobody answered in time.')
       const output = isLookedAt ? answer : await run.looked(work, 'input', answer, stopped)
       await decided?.(output, answeredBy)
-      return run.writeDone(work, output, restsOf(asks.text))
+      // where nobody outside may be asked, whoever answers here answers for all of them
+      const counted = asks.counted && (outside ?? { reached: isYes(asks.counted.yes, answer), answers: [] })
+      return run.writeDone(work, counted ? { ...(output as JsonObject), ...(counted as unknown as JsonObject) } : output, restsOf(asks.text))
     })
     if (kept !== null) return { kind: 'done', ...kept }
   }

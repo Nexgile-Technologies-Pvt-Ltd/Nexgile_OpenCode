@@ -64,12 +64,14 @@ describe('chunksWithDevRunnerMarker', () => {
 describe('bundleReport', () => {
   test('the shell entry and its static imports, the app group, the locale chunk loaded at start on its own line, and the app\'s locale chunk', () => {
     const bundle = {
-      'assets/index.js': chunk('assets/index.js', 'entry'.repeat(10), { isEntry: true, imports: ['assets/shared.js', 'assets/locale-en-Abc123.js'], dynamicImports: ['assets/locale-en-app-Def456.js', 'assets/locale-en-specs-Ghi789.js', 'assets/locale-en-studio-Jkl012.js'] }),
+      'assets/index.js': chunk('assets/index.js', 'entry'.repeat(10), { isEntry: true, imports: ['assets/shared.js', 'assets/locale-en-Abc123.js'], dynamicImports: ['assets/locale-en-app-Def456.js', 'assets/locale-en-specs-Ghi789.js', 'assets/locale-en-studio-Jkl012.js', 'assets/locale-en-cowork-Mno345.js', 'assets/locale-en-settings-Pqr678.js'] }),
       'assets/shared.js': chunk('assets/shared.js', 'shared'),
       'assets/locale-en-Abc123.js': chunk('assets/locale-en-Abc123.js', 'locale'.repeat(100)),
       'assets/locale-en-app-Def456.js': chunk('assets/locale-en-app-Def456.js', 'app-locale'.repeat(50), { isDynamicEntry: true }),
       'assets/locale-en-specs-Ghi789.js': chunk('assets/locale-en-specs-Ghi789.js', 'specs-locale'.repeat(10), { isDynamicEntry: true }),
       'assets/locale-en-studio-Jkl012.js': chunk('assets/locale-en-studio-Jkl012.js', 'studio-locale', { isDynamicEntry: true }),
+      'assets/locale-en-cowork-Mno345.js': chunk('assets/locale-en-cowork-Mno345.js', 'security-locale', { isDynamicEntry: true }),
+      'assets/locale-en-settings-Pqr678.js': chunk('assets/locale-en-settings-Pqr678.js', 'settings-locale', { isDynamicEntry: true }),
       'assets/AppRoot.js': chunk('assets/AppRoot.js', 'app'.repeat(20), {
         isDynamicEntry: true,
         imports: ['assets/shared.js', 'assets/app-vendor.js'],
@@ -87,6 +89,8 @@ describe('bundleReport', () => {
     expect(report.appLocales.bytes).toBe(500)
     expect(report.specsLocales.files).toEqual(['assets/locale-en-specs-Ghi789.js'])
     expect(report.studioLocales.files).toEqual(['assets/locale-en-studio-Jkl012.js'])
+    expect(report.coworkLocales.files).toEqual(['assets/locale-en-cowork-Mno345.js'])
+    expect(report.settingsLocales.files).toEqual(['assets/locale-en-settings-Pqr678.js'])
     expect(report.shell.js.gzipBytes).toBeGreaterThan(0)
   })
 })

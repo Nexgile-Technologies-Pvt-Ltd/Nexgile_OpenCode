@@ -14,6 +14,8 @@
  * - `protocolError`: `ErrorScreen` whose Retry loads the page again (`protocol_violation`; reported once);
  * - `stopped`: somebody stopped the workspace, or the platform may not run it (`waitsForAStart`): nothing starts it but a
  *   person, here or elsewhere;
+ * - `line`: all workspaces are busy, and this one waits in line for its start (TIM-4): the start-up view with its place. The view
+ *   reads the workspace, and connects again once it runs;
  * - `failed`: the workspace failed (WEB-04's failed view, with Try again);
  * - `stopped` with `refusedStart`: its start was refused with 402 `quota_exceeded` (PLT-11: a limit of the plan is reached):
  *   the start-up view says which limit, with Start;
@@ -24,7 +26,7 @@
  * - `signIn`: the session ended (the page goes to sign-in). A `session_ended` close about the workspace (the owner
  *   changed the person's role, or took the access away) asks the platform instead (`workspace_access`).
  *
- * While a screen needs the person (`limited`, `error`, `failed`, `stopped`, `capacity`), and while the platform is asked what a close means,
+ * While a screen needs the person or waits for its turn (`limited`, `error`, `failed`, `stopped`, `line`, `capacity`), and while the platform is asked what a close means,
  * the client is held (`CloudRpcClient.hold`): nothing reconnects behind the screen.
  *
  * Every reconnect after a close reads `workspaces.get` again (step 5) and passes it to `onWorkspace`, so a role the
@@ -33,12 +35,13 @@
  */
 import { PlatformApiError, type Workspace } from '@nexgile/platform-client'
 import type { TransportConnectionState } from '@nexgile/app-ui/transport/client'
-import { waitsForAStart } from '../../cloud/agents/state-labels'
+import { isInLine, waitsForAStart } from '../../cloud/agents/state-labels'
 import type { AgentsClient } from '../../cloud/agents/workspaces-store'
 import {
   closeVerdict,
   ERROR_AFTER_CLOSES,
   LIMITED_AFTER_CLOSES,
+  MACHINE_AWAY_RETRY_MS,
   STABLE_AFTER_MS,
   START_AT_MOST_EVERY_MS,
   WAKING_RETRY_AFTER_MS,
@@ -46,7 +49,7 @@ import {
 } from './close-codes'
 import { isGone, mayConnect, noWorkspaceAccess } from './platform'
 
-export type WatchScreen = 'none' | 'waking' | 'wakingSlow' | 'limited' | 'error' | 'protocolError' | 'failed' | 'stopped' | 'capacity' | 'notFound' | 'gone' | 'signIn'
+export type WatchScreen = 'none' | 'waking' | 'wakingSlow' | 'limited' | 'error' | 'protocolError' | 'failed' | 'stopped' | 'line' | 'capacity' | 'notFound' | 'gone' | 'signIn'
 
 export interface WatchSnapshot {
   screen: WatchScreen
@@ -129,6 +132,7 @@ export class ConnectionWatch {
   private wakingSince: number | null = null
   private wakingTimer: unknown = null
   private stableTimer: unknown = null
+  private comeBackTimer: unknown = null
   private lastStartAt: number | null = null
   private reported = false
   private asking = false
@@ -167,6 +171,7 @@ export class ConnectionWatch {
     if (this.disposed) return
     const previous = this.previous
     this.previous = state
+    if (state.status === 'connecting' || state.status === 'connected') this.cancelComeBack()
     if (state.status === 'connected') {
       if (previous?.status !== 'connected') {
         const reconnect = this.connectedOnce
@@ -198,6 +203,19 @@ export class ConnectionWatch {
   private cancelStable(): void {
     if (this.stableTimer !== null) this.clearTimer(this.stableTimer)
     this.stableTimer = null
+  }
+
+  private cancelComeBack(): void {
+    if (this.comeBackTimer !== null) this.clearTimer(this.comeBackTimer)
+    this.comeBackTimer = null
+  }
+
+  private comeBackSoon(): void {
+    this.cancelComeBack()
+    this.comeBackTimer = this.setTimer(() => {
+      this.comeBackTimer = null
+      if (!this.disposed && !this.held) this.deps.client.reconnectNow()
+    }, MACHINE_AWAY_RETRY_MS)
   }
 
   private count(kind: 'limited' | 'error'): number {
@@ -237,8 +255,8 @@ export class ConnectionWatch {
     this.set({ lastCloseCode: code })
     switch (handling) {
       case 'waking':
-        // A crashed runner's workspace says so only once the platform saw it: asked with each close until it is known
-        if (this.snapshot.wakingAfter === null) void this.readWorkspace()
+        // A crashed runner's workspace says so only once the platform saw it, and one that found no free machine is in line again: asked with each close
+        void this.readWorkspace()
         this.startWaking()
         return
       case 'workspace_state':
@@ -283,7 +301,7 @@ export class ConnectionWatch {
   }
 
   /** A screen that needs the person: nothing reconnects until Retry. */
-  private holdOn(screen: 'limited' | 'error' | 'failed' | 'stopped' | 'capacity'): void {
+  private holdOn(screen: 'limited' | 'error' | 'failed' | 'stopped' | 'line' | 'capacity'): void {
     if (!this.held) {
       this.deps.client.hold()
       this.held = true
@@ -380,6 +398,11 @@ export class ConnectionWatch {
         next = 'stop'
         return
       }
+      if (isInLine(ws)) {
+        this.holdOn('line')
+        next = 'stop'
+        return
+      }
       if (ws.state === 'failed') {
         this.holdOn('failed')
         next = 'stop'
@@ -404,6 +427,11 @@ export class ConnectionWatch {
           next = 'stop'
           return
         }
+        if (this.snapshot.workspace && isInLine(this.snapshot.workspace)) {
+          this.holdOn('line')
+          next = 'stop'
+          return
+        }
         this.startWaking()
         return
       }
@@ -416,7 +444,7 @@ export class ConnectionWatch {
       if (why === 'refused' && this.count('error') >= ERROR_AFTER_CLOSES) {
         this.holdOn('error')
         next = 'stop'
-      }
+      } else if (why === 'unavailable' && ws.runsOn) this.comeBackSoon()
     } finally {
       this.asking = false
       // The question's own hold ends; a screen's hold (`holdOn`) stays until Retry
@@ -432,7 +460,10 @@ export class ConnectionWatch {
       if (this.disposed) return
       this.deps.onWorkspace?.(workspace)
       this.set({ workspace })
-      if (this.wakingSince !== null) this.learnWhy(workspace)
+      if (this.wakingSince === null) return
+      this.learnWhy(workspace)
+      // The gateway asked for it, and all are busy: a connection every few seconds would not bring it sooner
+      if (isInLine(workspace)) this.holdOn('line')
     } catch (error) {
       this.log('reading the workspace after a reconnect failed', error instanceof Error ? error.message : error)
     }
@@ -464,7 +495,7 @@ export class ConnectionWatch {
     }
   }
 
-  /** Retry on `wakingSlow`, `limited`, `error`, `failed`, `stopped` and `capacity`: reconnect now and start a new run. */
+  /** Retry on `wakingSlow`, `limited`, `error`, `failed`, `stopped`, `line` and `capacity`: reconnect now and start a new run. */
   retry(): void {
     if (this.disposed) return
     this.run = { kind: null, count: 0 }
@@ -483,6 +514,7 @@ export class ConnectionWatch {
     this.unsubscribe()
     this.stopWaking()
     this.cancelStable()
+    this.cancelComeBack()
     this.listeners.clear()
   }
 }

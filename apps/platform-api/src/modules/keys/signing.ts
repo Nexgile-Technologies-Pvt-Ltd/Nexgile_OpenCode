@@ -21,6 +21,7 @@ import {
   RUNNER_TOKEN_MAX_LIFETIME_SECONDS,
   RunnerTokenClaims,
   runnerTokenAudience,
+  runnerTokenRights,
   type RunnerTokenSubject,
 } from '@nexgile/platform-client/internal'
 import type { Jwks, PublicSigningJwk } from '@nexgile/platform-client'
@@ -73,6 +74,8 @@ export interface SignOptions {
   typ: string
   /** Longest `exp - iat` allowed; `exp` defaults to `iat` plus this. */
   maxLifetimeSeconds: number
+  /** What else stands in the header; never `alg`, `kid` or `typ`. */
+  header?: Readonly<Record<string, unknown>>
 }
 
 export interface RotateResult {
@@ -209,7 +212,7 @@ export class SigningKeys {
     const exp = typeof payload.exp === 'number' ? payload.exp : iat + opts.maxLifetimeSeconds
     if (exp - iat < 1 || exp - iat > opts.maxLifetimeSeconds) throw new RangeError(`signWithPlatformKey: exp - iat must be from 1 to ${opts.maxLifetimeSeconds} seconds`)
     const { kid, key } = await this.activeKey()
-    return new SignJWT({ ...payload, iat, exp }).setProtectedHeader({ alg: 'EdDSA', kid, typ: opts.typ }).sign(key)
+    return new SignJWT({ ...payload, iat, exp }).setProtectedHeader({ ...opts.header, alg: 'EdDSA', kid, typ: opts.typ }).sign(key)
   }
 
   /** A person's runner access token for PLT-08's gateway: 60 seconds, `typ: nexgile-runner-access+jwt`. */
@@ -230,7 +233,7 @@ export class SigningKeys {
       iat,
       exp: iat + RUNNER_TOKEN_MAX_LIFETIME_SECONDS,
     })
-    return this.sign(claims, { typ: RUNNER_ACCESS_TOKEN_TYP, maxLifetimeSeconds: RUNNER_TOKEN_MAX_LIFETIME_SECONDS })
+    return this.sign(claims, { typ: RUNNER_ACCESS_TOKEN_TYP, maxLifetimeSeconds: RUNNER_TOKEN_MAX_LIFETIME_SECONDS, header: runnerTokenRights(subject) })
   }
 
   /**

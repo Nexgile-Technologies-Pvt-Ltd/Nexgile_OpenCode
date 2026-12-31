@@ -148,6 +148,8 @@ export interface SideSheetProps {
   after?: SheetRef | null
   /** The address of the same thing as a page. */
   openFull?: string
+  /** What the entry of that page keeps in the history: the list to go on through there (`walk/sources.ts`). */
+  openFullState?: Record<string, unknown>
   is?: SheetContent
   isUnsaved?: boolean
   keepsText?: boolean
@@ -179,7 +181,7 @@ export function SideSheet(props: SideSheetProps) {
   return column && createPortal(<Sheet {...props} column={column.parentElement} />, column)
 }
 
-function Sheet({ sheet, title, beside, actions, before, after, openFull, is = 'ready', isUnsaved = false, keepsText = false, focusNext, startWidth = 'half', makesRoom = false, isFollowing = false, onClose, children, column }: SideSheetProps & { column: HTMLElement | null }) {
+function Sheet({ sheet, title, beside, actions, before, after, openFull, openFullState, is = 'ready', isUnsaved = false, keepsText = false, focusNext, startWidth = 'half', makesRoom = false, isFollowing = false, onClose, children, column }: SideSheetProps & { column: HTMLElement | null }) {
   const { t } = useTranslation()
   const id = useId()
   const name = sheetName(sheet)
@@ -350,7 +352,7 @@ function Sheet({ sheet, title, beside, actions, before, after, openFull, is = 'r
           {neighbour(after, ChevronDown, t('specs.sheet.after'), 'J', 'after')}
           {/* On the smallest phones there is no room for it beside a state, and there the sheet is a page already */}
           {openFull !== undefined && isThere && (
-            <ShellLink href={openFull} aria-label={t('specs.sheet.openFull')} title={t('specs.sheet.openFull')} className={`${SHEET_BUTTON} ${place === 'page' && beside !== undefined ? 'max-[22.5rem]:hidden' : ''}`} data-sheet-open-full="">
+            <ShellLink href={openFull} {...(openFullState ? { state: openFullState } : {})} aria-label={t('specs.sheet.openFull')} title={t('specs.sheet.openFull')} className={`${SHEET_BUTTON} ${place === 'page' && beside !== undefined ? 'max-[22.5rem]:hidden' : ''}`} data-sheet-open-full="">
               <Maximize2 aria-hidden="true" className="size-4" />
             </ShellLink>
           )}

@@ -208,7 +208,7 @@ describe('who may', () => {
   })
   test('each action says which right is missing, and a program is told that a person is needed', async () => {
     await w.signIn('mia', [], 'User.ReadBasic.All')
-    const actions = Object.entries(w.app.actions).filter(([, one]) => ['talks', 'messages', 'teams'].includes(one.part ?? ''))
+    const actions = Object.entries(w.app.actions).filter(([, one]) => ['talks', 'messages', 'teams'].includes(one.part!))
     expect(actions.length).toBeGreaterThan(33)
     const inputs: JsonObject = { chat: '19:0123456789abcdef0123456789abcdef@thread.v2', channel: invoices, team: TEAM, message: idAt('08:00'), text: 'x', sign: '👍', before: {}, now: {}, name: 'x', people: [EDDIE, ADAM], person: EDDIE, picture: 'aWQ9', words: 'x', meeting: 'MSo1', title: 'x', start: '2027-03-23T09:00:00Z', end: '2027-03-23T10:00:00Z' }
     for (const [action, one] of actions) {

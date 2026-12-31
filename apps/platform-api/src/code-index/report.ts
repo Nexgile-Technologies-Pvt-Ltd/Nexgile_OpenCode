@@ -27,6 +27,8 @@ export function codeIndexReportHandlers(deps: AppDeps): { 'runner.codeIndex.repo
       audit: { none: 'a fact about the checked-out files that the runner works out again at each index job; no setting changes' },
       async handle(ctx, { body }) {
         const p = runnerPrincipal(ctx)
+        // MCH-1: the machine of a thread looks at the thread's branch, which says nothing about the workspace's files
+        if (p.homeWorkspaceId !== p.workspaceId) return { kept: false }
         const kept = await deps.db.withOrg(p.orgId, (tx) => keepContentReport(tx, p.workspaceId, body, new Date(deps.now())), { name: 'code_index.report' })
         if (!kept) throw new ApiError('not_found', 'The workspace does not check this repository out.')
         ctx.log.info('The code index of a workspace reported its files', {

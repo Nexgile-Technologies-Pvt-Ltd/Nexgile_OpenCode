@@ -3,9 +3,11 @@
  * `src/people/outside` has the rules; here are only the queries. Whoever changes one of them holds the row of the question or of the approval
  * first, and then the row here.
  */
+import type { Enough } from '@nexgile/agent-spec/mails'
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import type { Encrypted } from './encrypted.ts'
 import type { InboxKind } from './inbox.ts'
+import { fromColumns, toColumns, type Kept } from './values.ts'
 
 /** The id of all of them in `people`. Which one it was stands beside it, and `outside:<id>` is who that is everywhere else. */
 export const OUTSIDE = 'outside'
@@ -46,10 +48,35 @@ export interface OutsideRow {
   openedAt: Date | null
   endedAt: Date | null
   endedBy: string | null
+  /** How many have to say yes. Null: the first answer counts. */
+  enough: Enough | null
+  group: string | null
+  /** Another one with the same address, who gets the email. */
+  sameAs: string | null
+  /** Those who can still answer are enough to settle it. */
+  canSettle: boolean
+  /** With a rule of how many, or when they do not answer the question. */
+  said: 'yes' | 'no' | null
+  /** Null: the request has them, at `place`. */
+  given: GivenOutside | null
+  /** Who has added them. */
+  addedBy: string | null
+  /** They were asked in the place of this one. */
+  insteadOf: string | null
 }
 
-type RawOutside = Omit<OutsideRow, 'link'> & { link: Uint8Array | null; keyId: string | null }
-const toOutside = ({ link, keyId, ...row }: RawOutside): OutsideRow => ({ ...row, link: link === null ? null : { ciphertext: new Uint8Array(link), keyId: keyId! } })
+/** Whom a person of the area has added. An area can hide the address and the name, and then their signs stand here. */
+export interface GivenOutside {
+  email: string
+  name: string | null
+  language: 'en' | 'de'
+  group?: string
+  /** In the list of the request: they read the words of this one. */
+  like: number
+}
+
+type RawOutside = Omit<OutsideRow, 'link' | 'enough'> & { link: Uint8Array | null; keyId: string | null; enough: string | null }
+const toOutside = ({ link, keyId, enough, ...row }: RawOutside): OutsideRow => ({ ...row, enough: enough !== null && /^\d+$/.test(enough) ? Number(enough) : (enough as Enough | null), link: link === null ? null : { ciphertext: new Uint8Array(link), keyId: keyId! } })
 
 async function listWhere(tx: AreaTx, by: { id?: string; about?: InboxKind; aboutId?: string }, hold: boolean): Promise<OutsideRow[]> {
   const sql = sqlOf(tx)
@@ -57,7 +84,8 @@ async function listWhere(tx: AreaTx, by: { id?: string; about?: InboxKind; about
   const rows = await sql<RawOutside>`
     select id, case when approval_id is null then 'question' else 'approval' end as about, coalesce(approval_id, question_id) as "aboutId", place, state, why, asked_at as "askedAt", ends_at as "endsAt",
       reminded_at as "remindedAt", link_number as "linkNumber", link, key_id as "keyId", tries, wait_until as "waitUntil", codes, codes_since as "codesSince", code_hash as "codeHash", code_at as "codeAt",
-      session_hash as "sessionHash", session_until as "sessionUntil", opened_at as "openedAt", ended_at as "endedAt", ended_by as "endedBy"
+      session_hash as "sessionHash", session_until as "sessionUntil", opened_at as "openedAt", ended_at as "endedAt", ended_by as "endedBy",
+      enough, party as "group", same_as as "sameAs", can_settle as "canSettle", said, given, added_by as "addedBy", instead_of as "insteadOf"
     from outside_people
     where area_id = ${tx.area} and (id = ${by.id ?? null}::text or approval_id = ${by.about === 'approval' ? by.aboutId! : null}::text or question_id = ${by.about === 'question' ? by.aboutId! : null}::text)
     order by place`
@@ -82,14 +110,19 @@ export interface NewOutside {
   endsAt: Date
   /** Why this one is not asked at all, or the link and the time of the reminder. */
   is: { why: string } | { link: Encrypted; remindAt: Date }
+  enough?: Enough
+  group?: string
+  sameAs?: string
+  /** A person of the area asks them. */
+  added?: { given: GivenOutside; by: string; insteadOf: string | null }
 }
 
-export async function addOutside(tx: AreaTx, { id, about, aboutId, place, at, endsAt, is }: NewOutside): Promise<void> {
+export async function addOutside(tx: AreaTx, { id, about, aboutId, place, at, endsAt, is, enough, group, sameAs, added }: NewOutside): Promise<void> {
   const [why, link, remindAt] = 'why' in is ? [is.why, null, null] : [null, is.link, is.remindAt]
   await sqlOf(tx)`
-    insert into outside_people (area_id, id, approval_id, question_id, place, state, why, asked_at, ends_at, next_at, link, key_id, ended_at)
+    insert into outside_people (area_id, id, approval_id, question_id, place, state, why, asked_at, ends_at, next_at, link, key_id, ended_at, enough, party, same_as, given, added_by, instead_of)
     values (${tx.area}, ${id}, ${about === 'approval' ? aboutId : null}, ${about === 'question' ? aboutId : null}, ${place}, ${why === null ? 'asked' : 'not_allowed'}, ${why}, ${at}, ${endsAt}, ${remindAt},
-      ${link?.ciphertext ?? null}, ${link?.keyId ?? null}, ${why === null ? null : at})`
+      ${link?.ciphertext ?? null}, ${link?.keyId ?? null}, ${why === null ? null : at}, ${enough === undefined ? null : String(enough)}, ${group ?? null}, ${sameAs ?? null}, ${added ? JSON.stringify(added.given) : null}::text::jsonb, ${added?.by ?? null}, ${added?.insteadOf ?? null})`
 }
 
 /** Those whose reminder or end is due, and what each is about. */
@@ -104,6 +137,27 @@ export async function remindedOutside(tx: AreaTx, id: string, at: Date): Promise
   await sqlOf(tx)`update outside_people set reminded_at = ${at}, next_at = ends_at where area_id = ${tx.area} and id = ${id} and state = 'asked'`
 }
 
+/** Whether those who can still answer are enough to settle it. */
+export async function noteCanSettle(tx: AreaTx, about: InboxKind, aboutId: string, can: boolean): Promise<void> {
+  await sqlOf(tx)`
+    update outside_people set can_settle = ${can} where area_id = ${tx.area} and can_settle <> ${can}
+      and (approval_id = ${about === 'approval' ? aboutId : null}::text or question_id = ${about === 'question' ? aboutId : null}::text)`
+}
+
+/** What one of several has said, or that somebody does not answer the question. `answer`: the form and the reason. */
+export async function noteOutsideWord(tx: AreaTx, { id, runId }: { id: string; runId: string }, { said, answer }: { said: 'yes' | 'no'; answer: Kept }): Promise<void> {
+  const { json, digest, size } = toColumns(answer, `runs/${runId}`)
+  await sqlOf(tx)`update outside_people set said = ${said}, answer = ${json}::text::jsonb, answer_digest = ${digest}, answer_size = ${size} where area_id = ${tx.area} and id = ${id}`
+}
+
+/** What they have said, in the order of time. */
+export async function listOutsideWords(tx: AreaTx, about: InboxKind, aboutId: string, runId: string): Promise<Array<Pick<OutsideRow, 'id' | 'place' | 'given'> & { said: 'yes' | 'no'; at: Date; answer: Kept }>> {
+  const rows = await sqlOf(tx)<Pick<OutsideRow, 'id' | 'place' | 'given'> & { said: 'yes' | 'no'; at: Date; json: string | null; digest: string | null; size: number | null }>`
+    select id, place, given, said, ended_at as at, answer::text as json, answer_digest as digest, answer_size::float8 as size from outside_people
+    where area_id = ${tx.area} and said is not null and (approval_id = ${about === 'approval' ? aboutId : null}::text or question_id = ${about === 'question' ? aboutId : null}::text) order by ended_at, id`
+  return rows.map(({ json, digest, size, ...row }) => ({ ...row, answer: fromColumns(`runs/${runId}`, json, digest, size)! }))
+}
+
 /** Ends an invitation. What was open in a browser is closed with it. */
 export async function endOutside(tx: AreaTx, id: string, end: { state: Exclude<OutsideState, 'asked'>; why?: string; by?: string; at: Date }): Promise<void> {
   await sqlOf(tx)`
@@ -116,7 +170,7 @@ export async function endOutside(tx: AreaTx, id: string, end: { state: Exclude<O
 export async function renewOutside(tx: AreaTx, id: string, anew: { link: Encrypted; at: Date; remindAt: Date; endsAt: Date }): Promise<void> {
   await sqlOf(tx)`
     update outside_people set state = 'asked', why = null, link = ${anew.link.ciphertext}, key_id = ${anew.link.keyId}, link_number = link_number + 1, next_at = ${anew.remindAt}, ends_at = ${anew.endsAt}, reminded_at = null,
-      tries = 0, wait_until = null, codes = 0, codes_since = null, code_hash = null, code_at = null, session_hash = null, session_until = null, opened_at = null, ended_at = null, ended_by = null
+      said = null, answer = null, answer_digest = null, answer_size = null, tries = 0, wait_until = null, codes = 0, codes_since = null, code_hash = null, code_at = null, session_hash = null, session_until = null, opened_at = null, ended_at = null, ended_by = null
     where area_id = ${tx.area} and id = ${id}`
 }
 
@@ -141,7 +195,8 @@ export async function openOutside(tx: AreaTx, id: string, session: { hash: strin
 
 // ── the emails to them ───────────────────────────────────────────────────────
 
-export type OutsideMailKind = 'asked' | 'remind' | 'again' | 'taken_back'
+/** `settled`: enough of several have answered, so nobody waits for this one any more. */
+export type OutsideMailKind = 'asked' | 'remind' | 'again' | 'taken_back' | 'settled'
 /** `unsure`: a program ended while it sent it, and then it was not needed any more. */
 export type OutsideMailResult = 'sent' | 'unsure' | 'not_needed' | 'refused' | 'given_up'
 

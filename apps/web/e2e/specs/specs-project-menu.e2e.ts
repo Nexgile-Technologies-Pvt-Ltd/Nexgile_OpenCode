@@ -94,7 +94,7 @@ async function openTools(page: Page, base: string): Promise<string[]> {
 }
 
 /** The numbers of the menu as this test wants them; the others of the page stay. */
-async function numbers(page: Page, answer: { requirements: number; work: number; feedback: number | null } | 'fails' | 'late'): Promise<{ asked: number }> {
+async function numbers(page: Page, answer: { requirements: number; work: number; feedback: number | null; writing?: { written: number; all: number | null; helpers: number } } | 'fails' | 'late'): Promise<{ asked: number }> {
   const seen = { asked: 0 }
   await page.unroute(/\/menu-counts$/)
   await page.route(/\/menu-counts$/, async (route) => {
@@ -438,6 +438,21 @@ test('the numbers: 0, 5 and 120 with their words; one that changes; an answer th
   expect(await wrongInMenu(page, false)).toEqual([])
   await fold(page).click()
 
+  // WHL-4: agents write the specification now; the mark stands beside the number and says it in words, folded too
+  await numbers(page, { requirements: 5, work: 1, feedback: 120, writing: { written: 14, all: 23, helpers: 6 } })
+  await reloadShown(page, team, count('feedback'))
+  const writes = place(page, 'specs').locator('[data-menu-writes]')
+  await expect(writes).toHaveAttribute('data-menu-writes', '14/23')
+  await expect(place(page, 'specs')).toHaveAccessibleName(new RegExp(en('specs.menu.writesOf_other').replace('{{done}}', '14').replace('{{all}}', '23')))
+  expect(await wrongInMenu(page, false)).toEqual([])
+  await fold(page).click()
+  await expect(writes).toBeVisible()
+  expect(await wrongInMenu(page, false)).toEqual([])
+  await fold(page).click()
+  await numbers(page, { requirements: 5, work: 1, feedback: 120 })
+  await reloadShown(page, team, count('feedback'))
+  await expect(writes).toHaveCount(0)
+
   // the real ones, and one that changes while the page is open
   await page.unroute(/\/menu-counts$/)
   await reloadShown(page, team, menu(page))
@@ -586,7 +601,7 @@ test('the keys: only where nobody writes, within a moment, and off when the pers
 
   await page.keyboard.press('?')
   await expect(keys).toBeVisible()
-  expect(await idsOf(keys.locator('[data-shortcut]'), 'data-shortcut')).toEqual(['home', ...EIGHT.map(({ id }) => id), 'search', 'agent', 'keys'])
+  expect(await idsOf(keys.locator('[data-shortcut]'), 'data-shortcut')).toEqual(['home', ...EIGHT.map(({ id }) => id), 'next', 'previous', 'search', 'agent', 'keys'])
   await expectNoSeriousViolations(page)
   // not over a dialog
   await page.keyboard.press('g')
@@ -651,6 +666,22 @@ test('at every width, light and dark, with 200 % zoom and large letters nothing 
   await openShown(page, team, `${url}/history`, menu(page))
   await expect(place(page, 'history')).toBeInViewport({ ratio: 0.9 })
   await expect(place(page, 'settings')).toBeInViewport({ ratio: 1 })
+  // … also when the list gets lower by itself: what stands below it takes a line more. Whoever moved the list has it where they put it
+  const list = menu(page).locator('.project-menu-places')
+  const lower = (px: number) => menu(page).locator('.project-menu-foot').evaluate((foot, more) => { foot.style.paddingTop = `${more}px` }, px)
+  const isWhole = () => place(page, 'history').evaluate((row) => {
+    const [box, own] = [row.closest('.project-menu-places')!.getBoundingClientRect(), row.getBoundingClientRect()]
+    return own.top >= box.top - 1 && own.bottom <= box.bottom + 1
+  })
+  await lower(40)
+  await expect.poll(isWhole).toBe(true)
+  await list.hover()
+  await page.mouse.wheel(0, -2_000)
+  await expect.poll(() => list.evaluate((one) => one.scrollTop)).toBe(0)
+  await lower(60)
+  await steady(() => list.evaluate((one) => `${one.clientHeight} ${one.scrollTop}`), 300)
+  expect(await list.evaluate((one) => one.scrollTop)).toBe(0)
+  await lower(0)
 
   // Folded: symbols with their names as tips; the same after a reload and in another tab
   await page.setViewportSize({ width: 1440, height: 900 })

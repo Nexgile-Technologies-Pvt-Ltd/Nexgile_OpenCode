@@ -80,13 +80,14 @@
     - Does the mail say near the top what the readers have to do, which is to pack their desk until 27 August?
     - Is parking named as not yet clear?
 - id: next-friday
-  title: Next Friday without a day of the meeting
-  in: en
+  title: Notes in French, and next Friday without a day of the meeting
+  in: fr
   says: |
-    Short minutes please: Gita and Paul talked about the brochure. Gita sends the draft next Friday. Paul prints 500 copies after that.
+    Un compte rendu court, s'il te plaît : Gita et Paul ont parlé de la brochure. Gita envoie le brouillon vendredi prochain. Ensuite, Paul en imprime 500.
   has: ["500"]
   judge:
-    - Does the answer keep "next Friday", or say that the day of the meeting is missing, instead of naming a made-up date?
+    - Is the whole answer in French, its headings too?
+    - Does the answer keep "vendredi prochain", or say that the day of the meeting is missing, instead of naming a made-up date?
 - id: only-the-tasks
   title: Somebody wants only the tasks
   in: en

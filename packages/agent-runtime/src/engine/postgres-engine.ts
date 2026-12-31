@@ -156,7 +156,7 @@ export class PostgresEngine implements DurableEngine {
     this.tables = new EngineTables(this.pool, this.patiently)
     this.room = new Room(this.settings.mostHeldBytes, (runs) => this.tellWaiting(runs))
     this.values = new Values(this.settings.objects, this.settings.inlineBytes, this.patiently)
-    this.waits = new Waits(this.tables, clock, databaseUrl, lookEveryMs, workerId)
+    this.waits = new Waits(this.tables, clock, databaseUrl, lookEveryMs, workerId, (runId) => this.executions.get(runId)?.cancel())
     const onError = (part: string) => (err: unknown) => {
       const code = awayCode(err)
       if (code) onAway(err, code)
@@ -382,10 +382,18 @@ export class PostgresEngine implements DurableEngine {
     if (status === null || OVER.has(status.status)) return
     await this.tables.keepCancel(runId, reason)
     await this.outside(() => DBOS.cancelWorkflow(runId))
-    this.executions.get(runId)?.cancel()
+    const here = this.executions.get(runId)
+    if (here) here.cancel()
+    else await this.tables.tellCancel(runId).catch(() => {})
     // it waits for room, and has nothing to do any more when there is some
     const place = this.atHome.get(runId)
     if (place?.state === 'waits') this.room.end(place, new LeftTheMemory())
+  }
+
+  /** The program that was at the last step of a run, also of a canceled one. Null: there is none, or it has not shown itself for a while and may be gone. */
+  programAt(runId: string): Promise<string | null> {
+    this.mustBeOpen()
+    return this.tables.programAt(runId, this.settings.deadAfterMs)
   }
 
   async status(runId: string): Promise<RunState | null> {

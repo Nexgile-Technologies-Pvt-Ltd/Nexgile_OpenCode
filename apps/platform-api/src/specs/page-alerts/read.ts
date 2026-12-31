@@ -10,19 +10,23 @@
 import type { OrgTx } from '@nexgile/db'
 import { PAGE_ALERT_KINDS, PAGE_ALERT_LIMITS, type FindingKind, type PageAlert, type PageAlertKind, type SpecPhase } from '@nexgile/platform-client'
 import { currentPhase, type SpecWorkflowState } from '@nexgile/spec-model/flows'
+import { valueKey, valuesIn } from '@nexgile/spec-model/written-values'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
 import { waitsSql } from '../../drift/differences/store.ts'
 import type { FlagKey } from '../../flags/registry.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { designWrittenAt } from '../design-behind.ts'
 import { factsBehind } from '../document-facts.ts'
 import { finishedSpecs, isBehind, isUnwritten, readDesign } from '../feature-designs/store.ts'
 import { canBeWalked } from '../review-walk/store.ts'
 import { changedSources } from '../source-changes/rows.ts'
 import { valuesElsewhere } from '../still-says.ts'
 import { behindSources, summariesOn } from '../summaries/service.ts'
+import { valuesShownOn } from '../value-changes/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { cut } from '../home-waits/words.ts'
+import { ofToday } from '../past-work/today.ts'
 
 const TESTS_FLAG = 'specs.tests' satisfies FlagKey
 
@@ -36,6 +40,8 @@ export interface AlertsReader {
   userId: string
   /** Somebody with a part of the project (SGN-7): a question may quote a page that they do not see. */
   seesPart: boolean
+  /** The page has the panel **A value changed** (SOU-3): what it lists is not said a second time by a card. */
+  hasValuePanel?: boolean
   now: Date
 }
 
@@ -103,7 +109,10 @@ async function flags({ tx, ids }: Question): Promise<FoundAlert[]> {
 async function valueElsewhere({ tx, projectId, ids, reader }: Question): Promise<FoundAlert[]> {
   const found = await valuesElsewhere(tx, projectId, ids)
   const seen = reader.seesPart ? found.map((v) => ({ ...v, places: v.places.filter((p) => p.documentId === v.documentId) })).filter((v) => v.places.length > 0) : found
-  return byDocument(seen).map((own) => {
+  const inPanel = new Set<string>()
+  const keyOf = (documentId: string, was: string, now: string | null) => [documentId, ...[was, now ?? ''].map((v) => valuesIn(v).map(valueKey).join() || v)].join('\n')
+  if (reader.hasValuePanel) for (const id of new Set(seen.map((v) => v.documentId))) for (const { was, now } of await valuesShownOn(tx, projectId, id)) inPanel.add(keyOf(id, was, now))
+  return byDocument(seen.filter((v) => !inPanel.has(keyOf(v.documentId, v.was, v.now)))).map((own) => {
     const first = own[0]!
     return {
       kind: 'value_elsewhere',
@@ -127,7 +136,7 @@ async function untested({ tx, projectId, ids }: Question): Promise<FoundAlert[]>
   const rows = await tx.named('specs.alerts.untested')<{ documentId: string; criteria: string[]; total: number; since: Date }>`
     select n.*, coalesce(n.agreed, n.built, n.tested_at, n.updated_at) as since from (
       select d.id as "documentId", d.updated_at, (s.workflow -> 'approvals' -> d.kind ->> 'approvedAt')::timestamptz as agreed,
-        (select min(w.updated_at) from work_items w where w.org_id = s.org_id and w.spec_id = s.id and w.status in ('in_progress', 'in_review', 'done')) as built,
+        (select min(w.updated_at) from work_items w where w.org_id = s.org_id and w.spec_id = s.id and w.status in ('in_progress', 'in_review', 'done') and ${ofToday(tx)}) as built,
         (select min(c.created_at) from test_cases c join test_case_criteria cc on cc.org_id = c.org_id and cc.case_id = c.id
           where cc.org_id = s.org_id and cc.spec_id = s.id and c.deleted_at is null and c.status = 'active') as tested_at,
         k.criteria, k.total
@@ -165,8 +174,7 @@ async function summaryBehind({ tx, projectId, ids, reader }: Question): Promise<
 
 /**
  * The design of a spec whose requirements were written again after it was, and after it was approved, unless they say now what they said
- * then. A design that was not written since migration 0502, or that came with its text (a copy, an import), has no `text_changed_at`: it was
- * written when the first version with its words was kept, or else when it was made.
+ * then. A design into which only a changed value was put is as old as it was before that (design-behind.ts).
  */
 async function olderThanRequirements({ tx, ids }: Question): Promise<FoundAlert[]> {
   const rows = await tx.named('specs.alerts.design_behind')<{ documentId: string; since: Date; revision: string; sourceId: string; sourceKind: 'requirements' | 'bugfix'; versionId: string | null }>`
@@ -175,9 +183,7 @@ async function olderThanRequirements({ tx, ids }: Question): Promise<FoundAlert[
     join specs s on s.org_id = d.org_id and s.id = d.spec_id and s.deleted_at is null
     join spec_documents r on r.org_id = d.org_id and r.spec_id = s.id and r.kind = case s.type when 'bugfix' then 'bugfix' else 'requirements' end and r.deleted_at is null
     left join lateral (select max(a.created_at) as at from spec_phase_approvals a where a.org_id = d.org_id and a.spec_id = s.id and a.phase = 'design' and a.withdrawn_at is null) a on true
-    cross join lateral (
-      select coalesce(d.text_changed_at, (
-        select min(w.created_at) from spec_document_versions w where w.org_id = d.org_id and w.document_id = d.id and w.markdown_sha256 = d.markdown_sha256), d.created_at) as at) t
+    cross join lateral (select ${designWrittenAt(tx)} as at) t
     left join lateral (
       select w.id, w.markdown_sha256 from spec_document_versions w where w.org_id = r.org_id and w.document_id = r.id and w.created_at <= greatest(t.at, a.at) order by w.created_at desc, w.id desc limit 1) v on true
     where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) and d.kind = 'design' and d.deleted_at is null and d.is_written
@@ -233,7 +239,7 @@ async function workBehind({ tx, ids }: Question): Promise<FoundAlert[]> {
       where x.org_id = ${tx.orgId} and x.is_begun and x.changed_at is not null
         and x.spec_id in (select o.spec_id from spec_documents o where o.org_id = ${tx.orgId} and o.id = any(${uuidArray(ids)}::uuid[]))
       group by x.spec_id, x.work_item_id) k on k.spec_id = s.id
-    join work_items w on w.org_id = d.org_id and w.id = k.work_item_id and w.spec_id = s.id and w.status <> 'canceled'
+    join work_items w on w.org_id = d.org_id and w.id = k.work_item_id and w.spec_id = s.id and w.status <> 'canceled' and ${ofToday(tx)}
     join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
     where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) and d.deleted_at is null
     order by w.status = 'done', w.number`

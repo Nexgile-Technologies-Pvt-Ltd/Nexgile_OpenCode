@@ -20,10 +20,13 @@
  * - CWK-7: what an admin put behind Recommended, Strong and Quick is the model of short work, of an automation's chat and of an answer
  *   that follows a skill, each only where nobody chose a model; with nothing set, or `specs.model_words` off, all is as before.
  *
+ * - TIM-2, with `specs.full_depth`: a chat keeps a word, and each of its answers takes the model that stands behind it then, by the work that is
+ *   asked for; the answer says what the word stood for, who stood in, and which one it was before. `GET …/model-words?for=…` has the prices.
+ *
  * Run by `bun run test:platform models` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { AgentChat, AgentChatDetail, AgentModels, SentAgentChatMessage, type AgentChatModelChoice } from '@nexgile/platform-client'
+import { AgentChat, AgentChatDetail, AgentModels, ProjectModelWords, SentAgentChatMessage, type AgentChatModelChoice, type ModelWord, type ModelWordsFor } from '@nexgile/platform-client'
 import type { SpecAgentChatEvent, SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { setDefaultAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
@@ -68,12 +71,14 @@ const MAIN = 'main'
 const FAST = 'fast'
 const PICKED = 'picked'
 const ELSEWHERE = 'elsewhere'
+/** Whether an answer may have helpers now. */
+let helpersOn = false
 
 /** Shares this app's flags store, so a flag changed here is seen by the routes and the chat environment at once. */
 const sharedApp = () => w.app({ deps: { flags: w.deps.flags } })
 
 beforeAll(async () => {
-  w = await orgsWorld()
+  w = await orgsWorld({ closed: ['specs.full_depth'] })
   c = await twoOrgs(w, 'agm')
   A = c.orgA.id
   B = c.orgB.id
@@ -149,7 +154,7 @@ beforeAll(async () => {
         return { added: [], removed: [] }
       },
     },
-    toolFlag: () => false,
+    toolFlag: (key) => helpersOn && (key === 'specs.mcp' || key === 'specs.agent_helpers'),
     mcpUrl: cfg.mcpUrl,
     flushMs: 50,
     statusPollMs: 200,
@@ -270,7 +275,9 @@ async function turn(who: Person, chatId: string, text = 'Which model answers?') 
   const res = await api.call(who, 'POST', `${chatPath(chatId)}/messages`, { text })
   if (res.status !== 202) throw new Error(`send answered ${res.status} ${res.text}`)
   const sent = SentAgentChatMessage.parse(res.body)
-  const got = await until(() => detail(who, chatId), (d) => d.messages.find((m) => m.id === sent.messageId)?.status === 'done', 10_000, 'the answer to end')
+  const got = await until(() => detail(who, chatId), (d) => d.messages.find((m) => m.id === sent.messageId)?.status !== 'streaming', 10_000, 'the answer to end')
+  const ended = got.messages.find((m) => m.id === sent.messageId)!
+  expect([ended.status, ended.errorCode]).toEqual(['done', null])
   expect(requests.length).toBe(before + 1)
   const req = requests.at(-1)!
   return { req: { llmConnection: req.llmConnection ?? null, model: req.model ?? null }, answer: got.messages.find((m) => m.id === sent.messageId)!, chat: got.chat }
@@ -518,6 +525,27 @@ describe('the kill switch specs.agent_chat_models', () => {
 
 // ── the personal export ─────────────────────────────────────────────────────
 
+interface ExportedChat { id: string; model: unknown; modelWord?: unknown; messages: Array<{ role: string; model: string | null; modelFallback: boolean; answerModel?: unknown }> }
+async function personalExport(person: Person): Promise<ExportedChat[]> {
+  const files: Record<string, unknown> = {}
+  const ctx = {
+    exportId: Bun.randomUUIDv7(),
+    kind: 'personal',
+    orgId: null,
+    userId: person.userId,
+    db: w.t.db,
+    archive: { addRedactedJson: (name: string, value: unknown) => void (files[name] = value), addJson: () => undefined, addText: () => undefined, addStream: () => undefined },
+    count: () => undefined,
+    note: () => undefined,
+    log: w.deps.logger,
+    signal: new AbortController().signal,
+    now: new Date(),
+    deps: {},
+  } as unknown as ExportPartContext
+  await agentChatsPersonalPart(ctx)
+  return files['agent-chats.json'] as ExportedChat[]
+}
+
 describe('the personal export', () => {
   test("carries the chat's model and the answers' fallback mark", async () => {
     const person = await w.signIn(`agm-export-${Date.now().toString(36)}@a.test`)
@@ -528,23 +556,7 @@ describe('the personal export', () => {
     await turn(person, chat.id, 'Before')
     await policy(['claude-*'])
     await turn(person, chat.id, 'After')
-    const files: Record<string, unknown> = {}
-    const ctx = {
-      exportId: Bun.randomUUIDv7(),
-      kind: 'personal',
-      orgId: null,
-      userId: person.userId,
-      db: w.t.db,
-      archive: { addRedactedJson: (name: string, value: unknown) => void (files[name] = value), addJson: () => undefined, addText: () => undefined, addStream: () => undefined },
-      count: () => undefined,
-      note: () => undefined,
-      log: w.deps.logger,
-      signal: new AbortController().signal,
-      now: new Date(),
-      deps: {},
-    } as unknown as ExportPartContext
-    await agentChatsPersonalPart(ctx)
-    const chats = files['agent-chats.json'] as Array<{ id: string; model: unknown; messages: Array<{ role: string; model: string | null; modelFallback: boolean }> }>
+    const chats = await personalExport(person)
     const got = chats.find((x) => x.id === chat.id)!
     expect(got.model).toEqual(choice(FAST, 'deepseek-reasoner'))
     expect(got.messages.filter((m) => m.role === 'agent').map((m) => [m.model, m.modelFallback])).toEqual([
@@ -634,5 +646,273 @@ describe('what stands behind Recommended, Strong and Quick', () => {
     } finally {
       await setFlag(true, 'specs.model_words')
     }
+  })
+})
+
+describe('a word in place of a name (TIM-2)', () => {
+  const STRONG = choice(MAIN, 'claude-main')
+  const MIDDLE = choice(FAST, 'deepseek-reasoner')
+  const QUICK = choice(FAST, 'deepseek-chat')
+  const OTHER = choice(MAIN, 'claude-small')
+  const onRunner = (one: AgentChatModelChoice | null) => ({ llmConnection: one && `org-${one.connection}`, model: one && one.model })
+  const WRITE = 'Write the page about failed payments.'
+  const FIND = 'Where is the retry of a payment described?'
+  const ASK = 'Why does the shop keep the order?'
+
+  async function deep(on: boolean): Promise<void> {
+    await changeFlag(w.t.db, 'specs.full_depth', () => (on ? { enabled: true, allowOrgs: [A] } : { enabled: false }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'TIM-2 test' })
+    await w.deps.flags.refresh()
+  }
+  async function setWords(models: Record<ModelWord, AgentChatModelChoice> | null): Promise<void> {
+    const path = `/api/v1/orgs/${A}/ai-model-words`
+    const { version } = (await api.call(P.owner, 'GET', path)).body
+    const res = await api.call(P.owner, 'PUT', path, { expectedVersion: version, models })
+    if (res.status !== 200) throw new Error(`saving the words answered ${res.status} ${res.text}`)
+  }
+  const wordsPath = (of?: ModelWordsFor, project = projectId, org = A) => `/api/v1/orgs/${org}/spec-projects/${project}/model-words${of ? `?for=${of}` : ''}`
+  async function words(who: Person, of?: ModelWordsFor): Promise<ProjectModelWords> {
+    const res = await api.call(who, 'GET', wordsPath(of))
+    if (res.status !== 200) throw new Error(`the words answered ${res.status} ${res.text}`)
+    return ProjectModelWords.parse(res.body)
+  }
+  async function chatWith(who: Person, modelWord?: ModelWord): Promise<AgentChat> {
+    const res = await api.call(who, 'POST', chatsPath(), modelWord ? { modelWord } : {})
+    if (res.status !== 201) throw new Error(`create answered ${res.status} ${res.text}`)
+    return AgentChat.parse(res.body.chat)
+  }
+
+  beforeAll(() => deep(true))
+  beforeEach(() => setWords({ strong: STRONG, recommended: MIDDLE, quick: QUICK }))
+  afterAll(async () => {
+    await setWords(null)
+    await deep(false)
+  })
+
+  test('Strong for one chat and Quick for another: both keep it, and the word is what is stored', async () => {
+    const [one, two] = [await chatWith(P.editor, 'strong'), await chatWith(P.editor, 'quick')]
+    for (const text of [FIND, WRITE]) {
+      expect((await turn(P.editor, one.id, text)).req).toEqual(onRunner(STRONG))
+      expect((await turn(P.editor, two.id, text)).req).toEqual(onRunner(QUICK))
+    }
+    expect([(await detail(P.editor, one.id)).chat, (await detail(P.editor, two.id)).chat].map((c) => [c.modelWord, c.model])).toEqual([['strong', null], ['quick', null]])
+    const [row] = await w.t.admin`select model_word, model_connection, model_id from spec_agent_chats where id = ${one.id}`
+    expect({ ...row }).toEqual({ model_word: 'strong', model_connection: null, model_id: null })
+  })
+
+  test('Recommended decides by the work: strong to write and to check, quick to find and to sort, and the one between them for the rest; so does a chat without a choice', async () => {
+    for (const chat of [await chatWith(P.editor, 'recommended'), await chatWith(P.editor)]) {
+      for (const [text, model] of [[WRITE, STRONG], ['Check this page for contradictions', STRONG], [FIND, QUICK], ['Sort these requests by theme', QUICK], [ASK, MIDDLE]] as const) {
+        const { req, answer } = await turn(P.editor, chat.id, text)
+        expect([text, req]).toEqual([text, onRunner(model)])
+        expect(answer.answerModel).toMatchObject({ word: 'recommended', model: model.model })
+      }
+    }
+  })
+
+  test('a question to the strong model may take twice as long, for the same money; it stays a question, and nothing else gets that time', async () => {
+    const limits = async (chatId: string, text: string) => {
+      const { answer } = await turn(P.editor, chatId, text)
+      const { timeoutMs, maxCostUsd } = requests.at(-1)!
+      const [job] = await w.t.admin`select payload ->> 'timeoutMs' as ms from jobs where kind = 'agent_chat.watchdog' and payload ->> 'messageId' = ${answer.id}`
+      return [timeoutMs, maxCostUsd, job ? Number(job.ms) : null]
+    }
+    const [short, long] = [[60_000, 0.5, 60_000], [120_000, 0.5, 120_000]]
+    const strong = await chatWith(P.editor, 'strong')
+    expect([await limits(strong.id, FIND), await limits(strong.id, ASK)]).toEqual([long, long])
+    const quick = await chatWith(P.editor, 'quick')
+    expect([await limits(quick.id, FIND), await limits(quick.id, 'Check this page for contradictions')]).toEqual([short, short])
+    // Recommended takes the strong model to check, also where the chat has no word at all
+    for (const chat of [await chatWith(P.editor, 'recommended'), await chatWith(P.editor)]) {
+      expect([await limits(chat.id, FIND), await limits(chat.id, ASK), await limits(chat.id, 'Check this page for contradictions')]).toEqual([short, short, long])
+    }
+    // what it writes has the time of longer work, as with every model
+    expect((await limits(strong.id, WRITE))[0]).toBe(cfg.chatWorkflowTimeoutMs)
+    // a name is no word
+    expect(await limits((await newChat(P.editor, STRONG)).id, FIND)).toEqual(short)
+    await deep(false)
+    try {
+      expect(await limits(strong.id, FIND)).toEqual(short)
+    } finally {
+      await deep(true)
+    }
+  })
+
+  test('nobody said what stands behind the words: what fits does the work', async () => {
+    await setWords(null)
+    const now = await words(P.editor, 'agent')
+    expect([now.canChoose, now.isSet]).toEqual([true, true])
+    const chat = await chatWith(P.editor)
+    expect((await turn(P.editor, chat.id, WRITE)).req.model).toBe(now.words!.strong.model)
+    expect((await turn(P.editor, chat.id, FIND)).req.model).toBe(now.words!.quick.model)
+    // for a run in a cloud workspace Recommended is what it was
+    expect((await words(P.editor, 'run')).isSet).toBe(false)
+  })
+
+  test('an admin puts another model behind Strong: the next answer uses it, and says so once', async () => {
+    const chat = await chatWith(P.editor, 'strong')
+    expect((await turn(P.editor, chat.id, WRITE)).answer.answerModel).toEqual({ word: 'strong', kind: 'strong', model: 'claude-main' })
+    await setWords({ strong: OTHER, recommended: MIDDLE, quick: QUICK })
+    const next = await turn(P.editor, chat.id, WRITE)
+    expect([next.req, next.answer.answerModel, next.chat.modelWord]).toEqual([onRunner(OTHER), { word: 'strong', kind: 'strong', model: 'claude-small', before: 'claude-main' }, 'strong'])
+    expect((await turn(P.editor, chat.id, WRITE)).answer.answerModel).toEqual({ word: 'strong', kind: 'strong', model: 'claude-small' })
+  })
+
+  test('the model behind a word is no longer allowed: another one stands in, and the answer names both', async () => {
+    const chat = await chatWith(P.editor, 'strong')
+    await policy(['deepseek-*'])
+    const { req, answer } = await turn(P.editor, chat.id, ASK)
+    expect(req.model).toStartWith('deepseek-')
+    expect(answer.answerModel).toMatchObject({ word: 'strong', model: req.model!, insteadOf: 'claude-main' })
+    expect(answer.modelFallback).toBeUndefined()
+    // nothing is left that is allowed: the default does it, as without a word
+    await policy(['nowhere-*'])
+    expect((await words(P.editor, 'agent')).canChoose).toBe(false)
+  })
+
+  test('a chat that has a named model keeps it; when that one is gone, Recommended answers and it says so', async () => {
+    const chat = await newChat(P.editor, STRONG)
+    const { req, answer } = await turn(P.editor, chat.id, FIND)
+    expect([req, answer.answerModel]).toEqual([onRunner(STRONG), undefined])
+    await policy(['deepseek-*'])
+    const gone = await turn(P.editor, chat.id, FIND)
+    expect([gone.req, gone.answer.modelFallback, gone.chat.model]).toEqual([onRunner(QUICK), true, STRONG])
+  })
+
+  test('a chat has a word or a name: each takes the place of the other, both at once are refused, and nothing else of that change is written', async () => {
+    const chat = await chatWith(P.editor, 'quick')
+    const change = async (body: unknown) => api.call(P.editor, 'PATCH', chatPath(chat.id), body)
+    const now = async () => (({ model, modelWord = null }) => [model, modelWord])((await detail(P.editor, chat.id)).chat)
+    expect((await change({ model: STRONG })).status).toBe(200)
+    expect(await now()).toEqual([STRONG, null])
+    expect((await change({ modelWord: 'strong' })).status).toBe(200)
+    expect(await now()).toEqual([null, 'strong'])
+    for (const body of [{ model: QUICK, modelWord: 'quick', title: 'No' }, { modelWord: 'best', title: 'No' }, { modelWord: 5 }, { modelWord: 'STRONG' }, { word: 'quick' }]) {
+      const res = await change(body)
+      expect([res.status, res.body.error.code]).toEqual([400, 'validation_failed'])
+    }
+    expect(errorOf(await change({ model: QUICK, modelWord: 'quick' }))[2]).toEqual([expect.objectContaining({ path: 'body.modelWord' })])
+    expect([await now(), (await detail(P.editor, chat.id)).chat.title]).toEqual([[null, 'strong'], ''])
+    expect((await change({ modelWord: null })).status).toBe(200)
+    expect(await now()).toEqual([null, null])
+    expect((await api.call(P.editor, 'POST', chatsPath(), { model: QUICK, modelWord: 'quick' })).status).toBe(400)
+  })
+
+  test('two changes at the same moment: the chat has one of them, whole', async () => {
+    const chat = await chatWith(P.editor)
+    const all = await Promise.all([{ modelWord: 'strong' }, { model: QUICK }, { modelWord: 'quick' }].map((body) => api.call(P.editor, 'PATCH', chatPath(chat.id), body)))
+    expect(all.map((res) => res.status)).toEqual([200, 200, 200])
+    const { model, modelWord = null } = (await detail(P.editor, chat.id)).chat
+    expect<unknown[]>([[null, 'strong'], [QUICK, null], [null, 'quick']]).toContainEqual([model, modelWord])
+  })
+
+  test('a helper reads with the quick model while Recommended writes; the answer says so only where it may have helpers', async () => {
+    // both words have models of one connection, which may have the same sources
+    await setWords({ strong: MIDDLE, recommended: MIDDLE, quick: QUICK })
+    const asked = async (word?: 'strong') => {
+      const { answer } = await turn(P.editor, (await chatWith(P.editor, word)).id, WRITE)
+      const { helpers } = requests.at(-1)!
+      return [helpers ? [helpers.llmConnection, helpers.model] : null, answer.answerModel?.helpers]
+    }
+    expect(await asked()).toEqual([null, undefined])
+    helpersOn = true
+    try {
+      expect(await asked()).toEqual([[`org-${FAST}`, 'deepseek-chat'], 'deepseek-chat'])
+      // Strong is strong for all of it
+      expect(await asked('strong')).toEqual([[undefined, undefined], undefined])
+      // another connection may have other rules about who reads what: the helpers stay with the answer's own
+      await setWords({ strong: STRONG, recommended: MIDDLE, quick: QUICK })
+      expect(await asked()).toEqual([[undefined, undefined], undefined])
+    } finally {
+      helpersOn = false
+    }
+  })
+
+  test('what each word costs is said by the work, never as 0, and as not known where nobody knows a price', async () => {
+    // two models whose provider publishes a price, and one that nobody knows a price of
+    await connection('priced', 'Priced', ['deepseek-flash', 'deepseek-v4-pro', 'made-up-1'], 'deepseek-flash')
+    const [FLASH, PRO, UNKNOWN] = ['deepseek-flash', 'deepseek-v4-pro', 'made-up-1'].map((model) => choice('priced', model)) as [AgentChatModelChoice, AgentChatModelChoice, AgentChatModelChoice]
+    await setWords({ strong: UNKNOWN, recommended: PRO, quick: FLASH })
+    const { prices } = await words(P.viewer, 'agent')
+    expect(Object.keys(prices!).sort()).toEqual(['build', 'check', 'other', 'read'])
+    for (const by of Object.values(prices!)) for (const usd of Object.values(by!)) expect(usd === null || usd > 0).toBe(true)
+    expect(prices!.build!.strong).toBeNull()
+    expect(prices!.build!.recommended).toBeNull()
+    expect(prices!.build!.quick!).toBeGreaterThan(prices!.read!.quick!)
+    expect(prices!.other!.recommended!).toBeGreaterThan(prices!.other!.quick!)
+    await setWords({ strong: PRO, recommended: PRO, quick: FLASH })
+    const known = (await words(P.viewer, 'agent')).prices!.build!
+    // its helpers read with the quick one, so Recommended costs a little less than Strong
+    expect([known.quick! < known.recommended!, known.recommended! < known.strong!]).toEqual([true, true])
+    expect(Object.keys((await words(P.viewer, 'run')).prices!)).toEqual(['build'])
+    // asked as before, it is as before
+    expect(await words(P.viewer)).not.toHaveProperty('prices')
+    await setWords(null)
+    expect((await api.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/ai-connections/${connections.get('priced')!.id}`)).status).toBeLessThan(300)
+  })
+
+  test('what the first answers of such chats did cost says it better, from the third chat on', async () => {
+    await connection('learned', 'Learned', ['deepseek-v4-pro'], 'deepseek-v4-pro')
+    await setWords({ strong: STRONG, recommended: MIDDLE, quick: choice('learned', 'deepseek-v4-pro') })
+    const named = async () => (await words(P.editor, 'agent')).prices!.build!.quick!
+    const before = await named()
+    for (let i = 0; i < 3; i++) {
+      expect(await named()).toBe(before)
+      const chat = await chatWith(P.editor, 'quick')
+      for (let n = 0; n < 3; n++) await turn(P.editor, chat.id, WRITE)
+      // the further ones know what the first one read: they say nothing about the next chat
+      await w.t.admin`
+        update spec_agent_chat_messages m set cost_usd = case when exists (select 1 from spec_agent_chat_messages b where b.chat_id = m.chat_id and b.role = 'agent' and (b.created_at, b.id) < (m.created_at, m.id)) then 0.001 else 0.42 end
+        where chat_id = ${chat.id} and role = 'agent'`
+    }
+    expect(before).not.toBeCloseTo(0.42, 2)
+    expect(await named()).toBeCloseTo(0.42, 4)
+    await setWords(null)
+    expect((await api.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/ai-connections/${connections.get('learned')!.id}`)).status).toBeLessThan(300)
+  })
+
+  test('a guest is told what the words stand for in no other way than before, and no price', async () => {
+    const guest = await w.signIn(`agm-word-guest-${Date.now().toString(36)}@a.test`)
+    await w.t.admin.begin(async (tx) => {
+      await guestRows(tx, { orgId: A, by: P.owner.userId, now: w.clock.now, projectId, userId: guest.userId, role: 'viewer', email: guest.email })
+    })
+    const res = await api.call(guest, 'GET', wordsPath('agent'))
+    expect(res.status).toBe(200)
+    expect(res.body).not.toHaveProperty('prices')
+    expect(res.text).not.toContain(FAST)
+  })
+
+  test("Grace's organisation, and who is outside the project, get 404 everywhere; a malformed question is refused", async () => {
+    for (const who of [P.outsider, P.outsideProject]) for (const of of ['agent', 'run', undefined] as const) expect((await api.call(who, 'GET', wordsPath(of))).status).toBe(404)
+    expect((await api.call(P.outsider, 'GET', wordsPath('agent', projectId, B))).status).toBe(404)
+    expect((await api.call(null, 'GET', wordsPath('agent'))).status).toBe(401)
+    expect((await api.call(P.editor, 'GET', `${wordsPath()}?for=everything`)).status).toBe(400)
+    const chat = await chatWith(P.editor, 'quick')
+    for (const who of [P.outsider, P.viewer, P.owner]) expect((await api.call(who, 'PATCH', chatPath(chat.id), { modelWord: 'strong' })).status).toBe(404)
+    expect((await detail(P.editor, chat.id)).chat.modelWord).toBe('quick')
+  })
+
+  test('the personal export has the word, and what it stood for', async () => {
+    const chat = await chatWith(P.viewer, 'strong')
+    await turn(P.viewer, chat.id, ASK)
+    const got = (await personalExport(P.viewer)).find((x) => x.id === chat.id)!
+    expect([got.modelWord, got.messages.at(-1)!.answerModel]).toEqual(['strong', expect.objectContaining({ word: 'strong', model: 'claude-main' })])
+    // what the routes say has neither the connection nor the kind of work
+    expect((await detail(P.viewer, chat.id)).messages.at(-1)!.answerModel).toEqual({ word: 'strong', kind: 'strong', model: 'claude-main' })
+  })
+
+  test('with the switch off a word is refused, a chat that has one runs on the default, and all is as before', async () => {
+    const chat = await chatWith(P.editor, 'strong')
+    await deep(false)
+    try {
+      for (const res of [await api.call(P.editor, 'POST', chatsPath(), { modelWord: 'quick' }), await api.call(P.editor, 'PATCH', chatPath(chat.id), { modelWord: 'quick', title: 'No' })])
+        expect(errorOf(res)).toEqual([403, 'feature_disabled', { flag: 'specs.full_depth' }])
+      const { req, answer } = await turn(P.editor, chat.id, WRITE)
+      expect([req, answer.answerModel, answer.modelFallback]).toEqual([onRunner(null), undefined, undefined])
+      expect(await words(P.editor, 'agent')).toEqual(await words(P.editor))
+      expect((await words(P.editor, 'agent')).prices).toBeUndefined()
+    } finally {
+      await deep(true)
+    }
+    expect((await turn(P.editor, chat.id, WRITE)).req).toEqual(onRunner(STRONG))
   })
 })

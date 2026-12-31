@@ -29,12 +29,13 @@ export const OFFERS_AT_ONCE = 50
 /**
  * Why the change of a finding is not in the text yet, or was not suggested:
  * - it waits: `may_not_accept` (the person may not decide there), `approved` (the document is approved: accepting opens it again,
- *   which is a decision of its own), `not_accepted` (somebody changed the suggestion, or another one writes other words for the text);
+ *   which is a decision of its own), `not_accepted` (somebody changed the suggestion, or another one writes other words for the text),
+ *   `text_waits` (the section that it belongs to is only suggested yet);
  * - nothing was written: `not_waiting` (the suggestion of `waiting` was taken back or rejected), `gone` (no such finding in the document), `settled` (it is resolved), `no_offer`, `changed` (the words it was
  *   offered for are others by now, or it does not fit there), `rewritten` (it offers another text now than the person saw, `texts`),
  *   `other_waits` (another change for this finding waits: `suggestionId`), `may_not_suggest` (the other document is not theirs to change), `full` (as many suggestions wait there as may).
  */
-export const OFFER_REASONS = ['may_not_accept', 'approved', 'not_accepted', 'gone', 'settled', 'no_offer', 'changed', 'rewritten', 'other_waits', 'not_waiting', 'may_not_suggest', 'full'] as const
+export const OFFER_REASONS = ['may_not_accept', 'approved', 'not_accepted', 'text_waits', 'gone', 'settled', 'no_offer', 'changed', 'rewritten', 'other_waits', 'not_waiting', 'may_not_suggest', 'full'] as const
 export type OfferReason = (typeof OFFER_REASONS)[number]
 
 export const TakeOffersBody = z

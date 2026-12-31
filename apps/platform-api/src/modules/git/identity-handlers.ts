@@ -5,28 +5,38 @@
  * GET    /api/v1/me/git-identities                 me.gitIdentities.list    the signed-in person
  * POST   /api/v1/me/git-identities/github          me.gitIdentities.link    the signed-in person (503 without the App)
  * DELETE /api/v1/me/git-identities/github          me.gitIdentities.unlink  the signed-in person (404 when none)
+ * POST   /api/v1/me/git-identities/accounts        me.gitAccounts.link      the signed-in person (PRQ-6, person/service.ts)
+ * DELETE /api/v1/me/git-identities/accounts/:orgId/:accountId   me.gitAccounts.unlink
  * GET    /api/v1/orgs/:orgId/git/settings          git.settings.get         repo.list (every member)
  * PUT    /api/v1/orgs/:orgId/git/settings          git.settings.update      git.installation.manage (owners, admins)
+ * POST   /api/v1/orgs/:orgId/git/settings/remind   git.settings.remind      git.installation.manage (PRQ-6)
  *
  * The link's callback is PLT-05's `git.callback` (handlers.ts asks `isLinkCallback` first). Turning the setting off
  * deletes the agent workspaces that held only some people's repositories (agent-workspace.ts
  * `retireAccessWorkspaces`), after the change commits.
  */
-import type { ROUTES } from '@nexgile/platform-client'
+import type { OrgTx } from '@nexgile/db'
+import type { OrgGitSettings, ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { cut } from '../identity/store.ts'
-import { orgGitSettings, putOrgGitSettings } from './git-settings.ts'
+import { mayApproveOwn, orgGitSettings, putApproveOwn, putCommitChoice, putOrgGitSettings } from './git-settings.ts'
+import { PULL_REQUESTS_FLAG } from '../../pull-requests/env.ts'
 import { gitIdentitiesOf, startLink, unlinkGitHub } from './github/identity-link.ts'
+import { askTheOthers, gitOrganisationsOf, isMember, peopleLinked } from './person/places.ts'
+import { forgetCommits } from './person/commits.ts'
+import { commitChoice, PERSON_COMMITS_FLAG, type CommitChoice } from './person/service.ts'
+import { metaOf } from './person/sign-in-handlers.ts'
 
 type Routes = typeof ROUTES
 
 const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
+/** An Owner or Admin reminds the others: nobody is asked twice a day anyway, but each press looks at everybody. */
+const REMINDS: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 600 }
 /** Links a person may start per 10 minutes (each is a trip to GitHub). */
 export const LINK_STARTS_PER_10_MINUTES = 10
 
@@ -41,10 +51,20 @@ export function gitIdentityHandlers(deps: AppDeps): {
   'me.gitIdentities.list': HandlerDef<Routes['me.gitIdentities.list']>
   'me.gitIdentities.link': HandlerDef<Routes['me.gitIdentities.link']>
   'me.gitIdentities.unlink': HandlerDef<Routes['me.gitIdentities.unlink']>
+  'me.gitAccounts.link': HandlerDef<Routes['me.gitAccounts.link']>
+  'me.gitAccounts.unlink': HandlerDef<Routes['me.gitAccounts.unlink']>
   'git.settings.get': HandlerDef<Routes['git.settings.get']>
   'git.settings.update': HandlerDef<Routes['git.settings.update']>
+  'git.settings.remind': HandlerDef<Routes['git.settings.remind']>
 } {
   const git = deps.git
+  const people = deps.personGit
+  const readsPullRequests = (orgId: string): boolean => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId })
+  /** ... with whether people may approve what is their own (PRQ-5), where they can approve something here. */
+  const withApprovals = async (tx: OrgTx, settings: OrgGitSettings): Promise<OrgGitSettings> => (readsPullRequests(tx.orgId) ? { ...settings, approveOwn: await mayApproveOwn(tx) } : settings)
+  /** The settings with whose name stands on commits, unless that is switched off. `counts`: with how many people have linked an account. */
+  const withCommits = async (orgId: string, userId: string | undefined, settings: OrgGitSettings, choice: CommitChoice, counts: boolean): Promise<OrgGitSettings> =>
+    people.isOn({ orgId, ...(userId ? { userId } : {}) }) ? { ...settings, commits: { ...choice, people: counts ? await peopleLinked(deps.db, orgId, choice.identity) : null } } : settings
   return {
     'me.gitIdentities.list': {
       authz: async (ctx) => (ctx.principal.kind === 'user' ? 'allow' : 'deny'),
@@ -52,8 +72,9 @@ export function gitIdentityHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx) {
         const identities = await gitIdentitiesOf(git, signedIn(ctx))
+        const organisations = (await gitOrganisationsOf(deps.db, people, signedIn(ctx))).filter((org) => !deps.addressLists.outside(ctx.principal, org.id))
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { identities, github: { available: git.app !== null } }
+        return { identities, github: { available: git.app !== null }, ...(organisations.length > 0 ? { organisations } : {}) }
       },
     },
 
@@ -74,8 +95,38 @@ export function gitIdentityHandlers(deps: AppDeps): {
       audit: { none: OWN_AUDIT },
       async handle(ctx) {
         const gone = await unlinkGitHub(git, ctx, signedIn(ctx))
+        // PRQ-6: and what organisations keep of it, whether or not it was linked for what agents read
+        await people.unlinkEverywhere(signedIn(ctx), people.gitHubUrl(), metaOf(ctx))
         if (!gone) throw new ApiError('not_found', 'No GitHub account is linked.')
         ctx.log.info('GitHub account unlinked', { event: 'github_link_removed' })
+        return undefined
+      },
+    },
+
+    'me.gitAccounts.link': {
+      authz: async (ctx) => (ctx.principal.kind === 'user' ? 'allow' : 'deny'),
+      rateLimit: { key: 'user', limit: LINK_STARTS_PER_10_MINUTES, windowSeconds: 600 },
+      audit: { none: 'the link is audited when the Git server sends the person back (user.git_account_linked)' },
+      async handle(ctx, { body }) {
+        const who = { orgId: body.orgId, userId: signedIn(ctx) }
+        if (!(await isMember(deps.db, who))) throw new ApiError('not_found')
+        deps.addressLists.require(ctx.principal, who.orgId)
+        const url = await people.begin(who, body.baseUrl.replace(/\/+$/, ''))
+        if (url === null) throw new ApiError('not_found', 'No account can be linked there for this organisation.')
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { url }
+      },
+    },
+
+    'me.gitAccounts.unlink': {
+      authz: async (ctx) => (ctx.principal.kind === 'user' ? 'allow' : 'deny'),
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const who = { orgId: params.orgId, userId: signedIn(ctx) }
+        if (await isMember(deps.db, who)) deps.addressLists.require(ctx.principal, who.orgId)
+        if (!(await isMember(deps.db, who)) || !(await people.unlink(who, params.accountId, metaOf(ctx)))) throw new ApiError('not_found', 'This account is not linked.')
+        ctx.log.info('Git account unlinked', { event: 'git.person_account_unlinked', org_id: who.orgId })
         return undefined
       },
     },
@@ -87,7 +138,9 @@ export function gitIdentityHandlers(deps: AppDeps): {
       async handle(ctx) {
         const { tx } = orgScope(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return orgGitSettings(tx)
+        const userId = ctx.principal.kind === 'user' ? ctx.principal.userId : undefined
+        const mayChange = (await deps.authorizer.check(tx, ctx.principal, 'git.installation.manage', { orgId: tx.orgId })).allow
+        return withCommits(tx.orgId, userId, await withApprovals(tx, await orgGitSettings(tx)), await commitChoice(tx), mayChange)
       },
     },
 
@@ -97,11 +150,24 @@ export function gitIdentityHandlers(deps: AppDeps): {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const userId = signedIn(ctx)
-        const { settings, changed } = await deps.db.withOrg(
+        const { settings, changed, was, choice, taken } = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
-            const out = await putOrgGitSettings(tx, userId, body.agentReadsPersonAccess, new Date(deps.now()))
-            if (out.changed) {
+            if (body.commits && !people.isOn({ orgId: tx.orgId, userId })) throw new ApiError('feature_disabled', 'Commits in the name of a person are turned off for now.', { details: { flag: PERSON_COMMITS_FLAG } })
+            if (body.approveOwn !== undefined && !readsPullRequests(tx.orgId)) throw new ApiError('feature_disabled', 'The pages of pull requests are turned off for now.', { details: { flag: PULL_REQUESTS_FLAG } })
+            const now = new Date(deps.now())
+            const ownBefore = await mayApproveOwn(tx)
+            const isOwnChanged = body.approveOwn !== undefined && (await putApproveOwn(tx, userId, body.approveOwn, now)) && body.approveOwn !== ownBefore
+            const reads = body.agentReadsPersonAccess === undefined ? null : await putOrgGitSettings(tx, userId, body.agentReadsPersonAccess, now)
+            const choice = body.commits ?? (await commitChoice(tx))
+            const was = body.commits ? await putCommitChoice(tx, userId, choice, now) : choice
+            const isAnother = was.identity !== choice.identity || was.required !== choice.required
+            const settings = await withApprovals(tx, await orgGitSettings(tx))
+            // what is not needed any more goes in the same moment: the accounts with our bot, the access with names only
+            const taken = choice.identity === was.identity || choice.identity === 'person' ? []
+              : choice.identity === 'bot' ? await people.take(tx, null, {}, 'setting', { type: 'user', id: userId }, metaOf(ctx)) : await people.forgetAccess(tx)
+            if (choice.identity === 'bot' && was.identity !== 'bot') await forgetCommits(tx)
+            if (reads?.changed || isAnother || isOwnChanged) {
               await deps.auditSink.record(
                 {
                   action: 'git.settings_changed',
@@ -109,18 +175,28 @@ export function gitIdentityHandlers(deps: AppDeps): {
                   actor: { type: 'user', id: userId },
                   target: { type: 'organization', id: tx.orgId },
                   outcome: 'success',
-                  details: { agent_reads_person_access: out.settings.agentReadsPersonAccess },
-                  requestId: ctx.requestId,
-                  ip: ctx.clientIp,
-                  userAgent: cut(ctx.headers.get('user-agent'), 512),
+                  details: { agent_reads_person_access: settings.agentReadsPersonAccess, ...(isAnother ? { commit_identity: choice.identity, commit_identity_required: choice.required } : {}), ...(isOwnChanged ? { approve_own: body.approveOwn! } : {}) },
+                  ...metaOf(ctx),
                 },
                 tx,
               )
             }
-            return out
+            return { settings, changed: reads?.changed === true, was, choice, taken }
           },
           { userId, name: 'git.settings.update' },
         )
+        people.giveAllBack(taken)
+        if (was.identity !== choice.identity || was.required !== choice.required) {
+          ctx.log.info('Whose name stands on commits changed', { event: 'git.commit_identity_changed', org_id: params.orgId, commit_identity: choice.identity, required: choice.required, accounts_ended: taken.length })
+        }
+        if (choice.identity === 'person' && was.identity !== 'person') {
+          // also those who linked GitHub for what agents read: that they allowed is less
+          const asked = await askTheOthers(deps, people, { orgId: params.orgId, userId }, 'person').catch((err: unknown) => {
+            ctx.log.warn('People were not asked to link an account', { event: 'git.person_accounts_not_asked', org_id: params.orgId, detail: err instanceof Error ? err.name : 'error' })
+            return 0
+          })
+          ctx.log.info('People were asked to link an account', { event: 'git.person_accounts_asked', org_id: params.orgId, people: asked })
+        }
         if (changed) {
           ctx.log.info('Organisation Git settings changed', { event: 'git.settings_changed', org_id: params.orgId, agent_reads_person_access: settings.agentReadsPersonAccess })
           // after the commit: every person's next turn runs on the project's own agent workspace again
@@ -134,7 +210,21 @@ export function gitIdentityHandlers(deps: AppDeps): {
             }
           }
         }
-        return settings
+        return withCommits(params.orgId, userId, settings, choice, true)
+      },
+    },
+
+    'git.settings.remind': {
+      authz: { action: 'git.installation.manage', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: REMINDS,
+      audit: { none: 'nothing is changed: people get a message, as when the setting was chosen' },
+      async handle(ctx, { params }) {
+        const who = { orgId: params.orgId, userId: signedIn(ctx) }
+        const { identity } = await deps.db.withOrg(who.orgId, (tx) => people.choiceOf(tx, who.userId), { userId: who.userId, name: 'git.settings.choice' })
+        if (identity === 'bot') throw new ApiError('conflict', 'Commits here are our bot’s: nobody has to link an account.')
+        const asked = await askTheOthers(deps, people, who, identity)
+        ctx.log.info('People were reminded to link an account', { event: 'git.person_accounts_asked', org_id: who.orgId, people: asked })
+        return { people: asked }
       },
     },
   }

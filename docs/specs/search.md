@@ -11,11 +11,16 @@ The index landed with M1; the query, the API and the MCP tool with M2; the searc
 | Searched | How it is cut | Opens at |
 |---|---|---|
 | Spec documents (requirements, bugfix, design, tasks) and product, steering and system design documents | Top-level blocks (SPC-15's `splitSpecBlocks`) grouped under their nearest heading, at most 2,000 characters a chunk; a longer block is cut at line ends | The section: its heading path (such as "Requirement 2 > Acceptance Criteria") and the block it starts at (its number among the document's top-level blocks, from 0, as the editor counts them); a task list also keeps its first task's id |
+| The number of a criterion typed alone, `AC-CHK-003.2` or `CHK-003.2` (DPH-1) | Nothing: the number is counted and stands in no text, so the passages that name its requirement lead to the document, whose text is read | The criterion (`?place=`), before everything else that was found, in a spec and on the page of a feature |
 | API contracts (DSI-1) | One chunk for the file (its name, title, version, description, servers and groups), one for each route or channel, and one for each component; a longer one is cut at 2,000 characters | A route or channel: open in the contract's Read view (`?view=read&route=`). A component: its line in the source text (`?component=`). The file: the contract |
 | Comments | One chunk per comment: its body, with mentions written as `@Name`, then the quote of its thread | The thread (resolved threads stay searchable, marked resolved) |
 | Work items | One chunk per item: key, title, purpose, acceptance lines, out of scope and label names | The item |
 | Test cases (TST-1) | One chunk per case: its key (`TC-2`) and title; typing a key finds that case first | The case |
 | Open points (REG-1) | One chunk per point: its key (`OP-12`), title, note and decision with its reason; never what a side says, which not everyone may read | The point |
+
+| Messages of Feedback (EAS-5) | One chunk per message: its key (`FB-7`), title and text | The message |
+
+Messages are found by the [search with a tab for each kind](#one-search-with-a-tab-for-each-kind) only.
 
 The document's title (an H1 that opens it) is not part of a heading path: it is the result's title. Front matter and
 fenced code are indexed as text. HTML comments (`<!-- … -->`) are not.
@@ -125,7 +130,8 @@ What a person types is read in two parts: the filters, then the words.
 - **A mistyped word** (`specs/search/instead.ts`). When still nothing is found, a signed-in person is offered the search that was
   probably meant: "invoise" gets **Did you mean “invoice”?** The words come from the names and titles in the projects that the person can view, with
   one letter apart for a word of four to seven letters and two for a longer one (two neighbours that changed places count as one). It is
-  offered only when it finds something, and never searched by itself.
+  offered only when it finds something, and never searched by itself. The search with a tab for each kind (EAS-5) also offers it when another
+  word of the query stands in no title: "delivry free" gets “delivery free”.
 - **Not all of the words.** When nothing holds all of the words, the search shows what holds the most of them, and says so above the
   results: "contract ends because nobody pays" finds the passage that says "A contract ends when an invoice stays open". At least two of
   the words are there, or one when two or three were typed. A phrase in quotes is always there, and an excluded word never; `or` says itself
@@ -168,7 +174,8 @@ the spec's title and slug, or the name of a product, steering or system design d
 thread of a comment (and whether it is resolved), or the item's key and title. The snippet is at most 1,200 characters
 from `ts_headline` (two fragments around the matched words): plain text, with the ranges of the matched words as
 `marks`, so the web app draws `<mark>` from the ranges and never renders HTML from a document. It calls the document of a
-spec "Sign in: Requirements" and leaves out the signs that Markdown writes for bold and code. In a text without
+spec "Sign in: Requirements" and leaves out what Markdown writes beside the words: bold, code, the sign of a heading, and the
+brackets and the address of a link. In a text without
 spaces, and for a question in one, `text-search/highlight.ts` finds the matched characters instead of `ts_headline`, and
 takes at most two pieces of the text around them. `url` opens the result
 in the web app: the document at the section's block (`?block=`), a contract at its route or component, the document with the thread open
@@ -246,7 +253,71 @@ sentence for it, PostgreSQL down included ("Specs are not available right now. T
 `packages/shared/src/i18n/locales/en.json`.
 
 The end-to-end checks are in `apps/web/e2e/specs/specs-search.e2e.ts` and, for the languages,
-`apps/web/e2e/specs/specs-search-languages.e2e.ts`.
+`apps/web/e2e/specs/specs-search-languages.e2e.ts`. Those of the search with a tab for each kind are in
+`apps/web/e2e/specs/specs-search-everywhere.e2e.ts`.
+
+## One search with a tab for each kind
+
+EAS-5 (#2279), while the organisation has `specs.full_depth`. Without it everything on this page is as described above. The search page, the
+quick field and the agent's `search_specs` then ask one function, `searchEverywhere` (`specs/search/everywhere/index.ts`), so all three find
+the same: the passages above, the text of the files of Knowledge, the messages of Feedback, and what has the words as its name.
+
+| Tab | What is in it |
+|---|---|
+| Requirements | Pages of features, requirements, product and steering documents, glossaries; what else has no tab of its own |
+| Designs | Designs, system design documents, API contracts, clickable designs |
+| Knowledge | Passages of files, notes and pages, of a file two at most; files by their name |
+| Feedback | Messages and themes |
+| Work | Work items, task lists, open points, change requests, releases, phases |
+| Tests | Test cases, runs of tests, bugs that testers wrote down |
+| Comments | Comments |
+| Code | Passages of the project's repositories |
+| Skills | The project's skills |
+
+- **Knowledge is not copied.** Its own index is asked, with the rights, the labels and the days its search has (`knowledge/everywhere.ts` and the
+  function `knowledge_search_places`), and Specs' index with `spec_search_everywhere` (both from migration `*_search_everywhere.sql`).
+- **The counts** are of what this person may open. What they may not is neither found nor counted, and a place that they have not got at all, or
+  that an operator switched off, has no tab.
+- **Order.** In a tab: the key or the name that was typed, what holds today before what is retired, canceled, replaced, withdrawn or not valid
+  today (`past`), the words as they were typed before other forms of them, titles, then the rank. **All** shows the best of each kind first, at
+  most ten of a kind and twenty in all, because the ranks of two indexes say nothing about each other (`everywhere/order.ts`).
+- **An index that does not answer** within 3 s, or fails, leaves the others as they are. Its kinds are `missing`, and the page names them with
+  **Retry**. When both fail the search fails.
+- **A criterion** that has the words is named by its number, and the page opens at it (`?place=1.2`). A file opens at the passage
+  (`?passage=<n>`), with its page, slide, sheet or minute as the file has it as a heading.
+- A filter of the field other than `project:`, and a [place](places.md), speak of documents, comments and items. Knowledge, Feedback and what is
+  found by its name have nothing then.
+- One `project:KEY` is a search in that project alone: with the files the organisation shares with it, those of the person's private area
+  there, and what is near in meaning.
+
+**The page** (`apps/web/src/specs/search/everywhere/`) is `/o/:orgSlug/specs/search?q=<words>&tab=<kind>&since=<days>`. The project stands beside the tabs
+and in `q` as `project:KEY`, where the pages of a project put it. What is typed takes the place of the address before; a tab, a project and a time
+are steps that Back undoes. From 1,024 px on the passage of the chosen result stands beside the list, with its headings and **Open**, **Copy a
+link to these lines** and **Ask the agent**, which puts the passage into the question box of the project's agent and sends nothing. On a narrower
+screen a result opens at once. With the keyboard: the arrow keys in the tabs; Down in the field, then Up and Down between the results; Enter
+opens one; Tab leads on to the panel.
+
+**The quick field** shows the first result of three kinds, then "See all results". It and the button in the bar of a page are called "Search
+everything". In a project, a result says its project's key only when it comes from another project.
+
+**Code** is searched on the machine of the project's agent alone, in one project at a time, as `search_code_all` does it. A search does not start the
+machine: the tab says that it sleeps, and an Owner or Admin starts it there. The tab is there while `specs.search_all_code` and
+`specs.open_repository` are on. A repository that is being read for the first time, that the person may not open on its Git server, or that failed
+is named.
+
+```
+GET /api/v1/orgs/:orgId/specs-search/everywhere?q=&projectId=&tab=&since=&place=&cursor=&limit=&partly=   specs.search.everywhere
+GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-search?q=                                          specs.search.code
+```
+
+`tab` is one kind (not `code`), in pages of `limit`; without it the answer is **All**, in one page. `since` is a number of days. The answer has `total`,
+`tabs` (each with its `count`), `items`, `missing`, `notChecked`, `instead`, `partly` and `nextCursor` (`SearchEverywherePage` in
+`packages/platform-client/src/schemas/specs-search-everywhere.ts`). An item is a `passage`, a passage of `knowledge`, a `feedback` message or a thing
+that was `named`; `around` is its whole passage with the words marked. A token needs `specs:read`, for Knowledge `knowledge:read` too, and has no Feedback
+and nothing by its name. 60 searches a minute per person, 120 per token.
+
+With 1,000 features, 1,000 files and 20,000 messages in each of two projects 95 of 100 answers took less than 0.8 s
+(`everywhere/__tests__/large.integration.ts`, 4 cores).
 
 ## The API and the MCP tool
 
@@ -301,8 +372,10 @@ Rows live in `spec_search_chunks` (migration `0075_specs_search.sql`, [../cloud/
 - **Restores**: a restored spec is indexed again by its `specs.spec.restored` activity, and in any case by its next
   revision.
 - **Catch-up**: `specs.search.verify` runs every 10 minutes. It indexes again whatever changed in the last hour, one
-  organisation at a time, and writes only chunks that differ from their source. A handler or job that failed is
-  repaired within 10 minutes once the cause is gone. API contracts without any chunk, and the comments on them, are
+  organisation at a time, and writes only chunks that differ from their source. When it did not come through for longer
+  than that, it looks back to its last run that did, at most a week: an index that is a day behind catches up within 10
+  minutes once the cause is gone. After a longer stop than a week, run the reindex below. One thing that cannot be
+  indexed holds up no other; the job then ends as failed and looks at it again the next time. API contracts without any chunk, and the comments on them, are
   indexed too: those of before contracts were searched.
 
 Timings measured on the platform's test database (Intel Xeon @ 2.10 GHz, 4 cores):

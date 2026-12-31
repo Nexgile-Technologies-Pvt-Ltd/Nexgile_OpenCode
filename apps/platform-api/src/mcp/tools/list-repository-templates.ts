@@ -40,7 +40,7 @@ export const listRepositoryTemplatesTool = defineSpecsTool('list_repository_temp
         throw err
       },
     )
-    return { list: await listTemplates(tx, deps.app.git.github.webUrl, found.org.role, true), mayStart }
+    return { list: await listTemplates(tx, deps.app.git.github.webUrl, found.org.standing, true), mayStart }
   })
   const templates = list.items.map((t) => ({ id: t.id, repository: t.fullName, host: t.host, purpose: t.purpose, mayUse: t.mayUse && mayStart }))
   const wanted = input.template?.toLowerCase()

@@ -133,11 +133,12 @@ const changeTodo: AppFunction = async (parts) => {
   return shown(value as unknown as Todo, list ?? { id: place.list, displayName: '' })
 }
 
+/** A second time it is gone already, by the first one. So a request whose answer got lost goes again only as the next try, which knows of the first. */
 const deleteTodo: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
   const place = placeOf(input.todo)
   if (known === null) await writeDown({ begun: true })
-  await sent(parts, 'DELETE', `${TASKS}/{task}`, { values: place, how: { mayRepeat: true, ...(known !== null && { takes: [404] }) } })
+  await sent(parts, 'DELETE', `${TASKS}/{task}`, { values: place, how: known === null ? {} : { mayRepeat: true, takes: [404] } })
   return {}
 }
 

@@ -3,8 +3,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { WORKSPACE_LINE_LIMITS, WorkspaceLine, type BusyWorkspace } from '@nexgile/platform-client'
 import { guestRows } from '../../../../../test/helpers/guests.ts'
 import { addMember, uniqueEmail, type Person, type WorldApp } from '../../../../../test/helpers/two-orgs.ts'
+import type { ExportPartContext } from '../../../../privacy/index.ts'
 import { FlagService, staticFlagSource } from '../../../../flags/flags.ts'
 import { cancelTurn } from '../../../../specs/agent-chat/service.ts'
+import { workspaceLinePart } from '../privacy.ts'
 import { askWorld, type AskWorld } from './ask-world.ts'
 import { lineWorld, type LineWorld, type Server } from './line-world.ts'
 
@@ -172,7 +174,17 @@ describe('who is busy', () => {
     expect(await of(eve)).toMatchObject({ of: 'person', state: 'works', name: "Eve's box", owner: { userId: eve.userId }, mine: true, work: [] })
     expect(await of(ben)).toMatchObject({ name: "Eve's box", owner: { userId: eve.userId }, mine: false })
     expect(await of(vic)).toMatchObject({ name: null, owner: null, mine: false })
-    await l.w.t.admin`update workspaces set state = 'deleted', desired_state = 'deleted', deleted_at = now() where id = ${box}`
+    // The machine of one of its threads (MCH-1) is named by the same rule, and by whose workspace it is in, never by its thread
+    const machine = Bun.randomUUIDv7()
+    await l.w.t.admin`insert into workspaces (id, org_id, name, owner_user_id, kind, thread_of, desired_state, state, provider) values (${machine}, ${acme.orgId}, 'a machine', ${eve.userId}, 'thread', ${box}, 'running', 'running', 'fake')`
+    await l.w.t.admin`insert into thread_machines (workspace_id, org_id, parent_id, thread_id, started_by, created_at) values (${machine}, ${acme.orgId}, ${box}, 'secret-thread', ${eve.userId}, now())`
+    const thread = async (who: Person) => (await look(who)).line.busy!.find((w) => w.workspaceId === machine)
+    expect(await thread(eve)).toMatchObject({ of: 'thread', name: "Eve's box", threadOf: box, owner: { userId: eve.userId }, mine: true, work: [] })
+    expect(await thread(ben)).toMatchObject({ of: 'thread', name: "Eve's box", mine: false })
+    expect(await thread(vic)).toMatchObject({ of: 'thread', name: null, owner: null, mine: false })
+    expect((await thread(vic))!.threadOf).toBeUndefined()
+    for (const who of [eve, ben, vic]) expect((await look(who)).text).not.toContain('secret-thread')
+    await l.w.t.admin`update workspaces set state = 'deleted', desired_state = 'deleted', deleted_at = now() where id in ${l.w.t.admin([box, machine])}`
   })
 
   test('with the switch off the routes are closed, and somebody without a session gets nothing', async () => {
@@ -181,6 +193,19 @@ describe('who is busy', () => {
       expect([method, answer.status, answer.body.error.code, answer.body.error.details]).toEqual([method, 403, 'feature_disabled', { flag: 'specs.full_depth' }])
       expect((await app.call(null as never, method, at, method === 'POST' ? {} : undefined)).status).toBe(401)
     }
+  })
+
+  test("the personal export has the person's own requests, without a word of them", async () => {
+    await busy()
+    await waiting(ben, projects[1]!, 'Where is the limit of a refund?')
+    const files: Record<string, unknown> = {}
+    const counts: Record<string, number> = {}
+    const ctx = (who: Person) => ({ userId: who.userId, db: l.w.t.db, archive: { addRedactedJson: (name: string, value: unknown) => void (files[name] = value) }, count: (name: string, n: number) => void (counts[name] = n) }) as unknown as ExportPartContext
+    await workspaceLinePart(ctx(ben))
+    expect(files['workspace-requests.json']).toEqual([{ orgId: acme.orgId, projectId: projects[1], kind: 'chat', state: 'waiting', askedAt: expect.stringMatching(/^20.*Z$/), startedAt: null, endedAt: null }])
+    expect([counts, JSON.stringify(files)]).toEqual([{ workspace_line: 1 }, expect.not.stringContaining('refund')])
+    await workspaceLinePart(ctx(globex.owner))
+    expect(files['workspace-requests.json']).toEqual([])
   })
 
   test('1,000 that wait: the answer is short and quick', async () => {
@@ -257,6 +282,11 @@ describe('other words for a question that waits', () => {
     await until('all are answered', async () => (await ask.message(after.messageId)).status === 'done')
     expect(ask.turns.map((t) => t.req.messageId)).toEqual([first.messageId, q.messageId, after.messageId])
     expect(JSON.stringify(ask.turns[1]!.req)).toContain('And who sets it?')
+    // the time of its answer counts from when it began, and is told as long as the answer is there
+    const { codeRead } = await ask.message(q.messageId)
+    expect(codeRead?.wait).toEqual({ state: 'over', at: expect.any(String), for: 'line' })
+    expect(Date.parse(codeRead!.wait!.at)).toBeLessThanOrEqual(l.w.clock.now)
+    expect((await ask.message(first.messageId)).codeRead?.wait).toBeUndefined()
     // it has begun: too late
     const late = await change(ben, q, { text: 'Never mind', was: await text(q.questionId) })
     expect([late.status, late.body.error.code]).toEqual([409, 'not_queued'])
@@ -270,6 +300,15 @@ describe('other words for a question that waits', () => {
     const lost = both.find((a) => a.status === 409)!
     expect([lost.body.error.code, lost.body.error.details]).toEqual(['conflict', { reason: 'changed' }])
     expect(await text(q.questionId)).toBe(both[0]!.status === 200 ? 'One' : 'Two')
+  })
+
+  test('a question that an earlier part of its answer worked on stays as it is', async () => {
+    await busy()
+    const q = await waiting(ben, projects[1]!, 'Write down every rule of a refund')
+    await l.w.t.admin`update workspace_line set resume = jsonb_set(resume, '{payload,turn,work}', '{"part": 2}'::jsonb) where subject = ${`chat:${q.messageId}`}`
+    const answer = await change(ben, q, { text: 'Never mind', was: 'Write down every rule of a refund' })
+    expect([answer.status, answer.body.error?.code]).toEqual([409, 'not_queued'])
+    expect(await text(q.questionId)).toBe('Write down every rule of a refund')
   })
 
   test('nobody else changes it, and nothing but a question that waits is changed', async () => {

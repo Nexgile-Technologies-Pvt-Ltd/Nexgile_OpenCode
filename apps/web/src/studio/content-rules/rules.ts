@@ -6,8 +6,10 @@ import {
   type AwayRule, CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, type FoundRule, HARM_AT_FIRST, HARM_LEVELS, harmIn, type HarmLevels, type HarmRule, type HarmSetting, isSameHarm,
   looksForAnyHarm, NO_HARM_PLACES, PERSONAL_SHAPES, writtenSays,
 } from '@nexgile/agent-spec/content'
-import { allowsMemoryService, findLawSet, isSameWritten, KNOWN_MEMORY_SERVICES, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
+import { findLawSet, isSameWritten, KNOWN_MEMORY_SERVICES, KNOWN_OUTSIDE_PLACES, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
+import { DATA_PLACES, MAKERS_OF_RULES } from '@nexgile/agent-spec/model-makers'
 import type { StudioContentRulesAt } from '@nexgile/platform-client'
+import type { FitChange, FitRules } from './fit-rules'
 
 /** The own rules of the organisation, and beside them the ready sets that are on (SAF-8). */
 export type Rules = ShownRules & Pick<WrittenRules, 'sets'>
@@ -28,9 +30,9 @@ const said = <T extends object>(fields: T): T => Object.fromEntries(Object.entri
 
 /** Whatever says nothing any more is left out, so that a version never holds an empty list. */
 export function withContent(rules: Rules, change: Partial<Content>): Rules {
-  const { harm, sources, ...others } = { ...rules.content, ...change }
-  // an empty `harm` says something: somebody looks for self-harm. So does an empty `sources`: the usual share, and a person
-  return said({ ...rules, content: { ...said(others), ...(harm !== undefined && harm !== null && { harm }), ...(sources && { sources }) } })
+  const { harm, sources, sense, ...others } = { ...rules.content, ...change }
+  // an empty `harm` says something: somebody looks for self-harm. So does an empty `sources`: the usual share, and a person. And an empty `sense`: the usual rule about texts without any
+  return said({ ...rules, content: { ...said(others), ...(harm !== undefined && harm !== null && { harm }), ...(sources && { sources }), ...(sense && { sense }) } })
 }
 
 // ── kinds of data ────────────────────────────────────────────────────────────
@@ -107,6 +109,14 @@ export const sourcesOf = ({ content }: Rules): SourcesRule | null => (content?.s
 /** Both parts are written, so that a version says what somebody has seen when they chose. Null: it says nothing any more. */
 export const withSources = (change: Partial<SourcesRule> | null): Change => (rules) => withContent(rules, { sources: change === null ? undefined : { ...(sourcesOf(rules) ?? sourcesRuleOf({})), ...change } })
 
+// ── only these topics, and texts without sense ───────────────────────────────
+
+export const fitRulesOf = ({ content }: Rules): FitRules => ({ onlyTopics: (content?.onlyTopics ?? null) as FitRules['onlyTopics'], sense: (content?.sense ?? null) as FitRules['sense'] })
+export const withFit = (change: FitChange): Change => (rules) => {
+  const { onlyTopics, sense } = change(fitRulesOf(rules))
+  return withContent(rules, { onlyTopics: (onlyTopics ?? undefined) as Content['onlyTopics'], sense: (sense ?? undefined) as Content['sense'] })
+}
+
 // ── checks outside ───────────────────────────────────────────────────────────
 
 /** The services of clouds, in the order in which the page names them. Each is asked by its kind, whatever a Runtime calls it. */
@@ -169,30 +179,49 @@ export const withWords = (all: readonly string[] = [], { added, gone }: { added:
 export const linesOf = (text: string): string[] => [...new Set(text.split('\n').map((line) => line.trim()).filter(Boolean))]
 export const differenceOf = (was: readonly string[], is: readonly string[]): { added: string[]; gone: string[] } => ({ added: is.filter((one) => !was.includes(one)), gone: was.filter((one) => !is.includes(one)) })
 
-/** Models: a list that is empty allows each name, so it is left out. */
-export const withModels = (change: { names: { added: string[]; gone: string[] }; labels: { added: string[]; gone: string[] } }): Change => (rules) =>
-  said({ ...rules, models: said({ names: withWords(rules.models?.names, change.names), labels: withWords(rules.models?.labels, change.labels) }) })
+type Came = { added: readonly string[]; gone: readonly string[] }
+const NOTHING_CAME: Came = { added: [], gone: [] }
+/** Models: a list that is empty says nothing, so it is left out. */
+export const withModels = ({ names, labels, notFrom = NOTHING_CAME, notIn = NOTHING_CAME }: { names: Came; labels: Came; notFrom?: Came; notIn?: Came }): Change => ({ models, ...rules }) =>
+  said({
+    ...rules,
+    models: said({
+      names: withWords(models?.names, names), labels: withWords(models?.labels, labels),
+      notFrom: MAKERS_OF_RULES.filter((one) => withWords(models?.notFrom, notFrom).includes(one)), notIn: DATA_PLACES.filter((one) => withWords(models?.notIn, notIn).includes(one)),
+    }),
+  })
 
-// ── where agents remember ────────────────────────────────────────────────────
+// ── what of other companies may be used ──────────────────────────────────────
 
-/** `areas`: nothing is said. `nowhere`: only in the database of the Runtime. */
-export type MemoryChoice = 'areas' | 'nowhere' | 'some'
-export const memoryChoiceOf = ({ memory }: Rules): MemoryChoice => (!memory ? 'areas' : memory.services.length === 0 ? 'nowhere' : 'some')
+/** `memory`: where agents remember (REM-1). `outside`: where their code and browsers run (APP-4). */
+export type ListedPart = 'memory' | 'outside'
+/** `areas`: nothing is said. `nowhere`: only in the Runtime and its own boxes. */
+export type ListedChoice = 'areas' | 'nowhere' | 'some'
+const namesIn = (part: ListedPart, { memory, outside }: Rules): string[] | undefined => (part === 'memory' ? memory?.services : outside?.places)
+const withNames = (part: ListedPart, rules: Rules, names: string[]): Rules => (part === 'memory' ? { ...rules, memory: { services: names } } : { ...rules, outside: { places: names } })
+/** Those that this page knows, with the names of their companies. */
+export const KNOWN_OF: Readonly<Record<ListedPart, Readonly<Record<string, string>>>> = { memory: KNOWN_MEMORY_SERVICES, outside: KNOWN_OUTSIDE_PLACES }
+
+export function listedChoiceOf(part: ListedPart, rules: Rules): ListedChoice {
+  const names = namesIn(part, rules)
+  return !names ? 'areas' : names.length === 0 ? 'nowhere' : 'some'
+}
 /** Those that this page knows, and those that somebody has written elsewhere. */
-export const memoryServicesOf = ({ memory }: Rules): Array<{ id: string; isAllowed: boolean }> =>
-  [...new Set([...Object.keys(KNOWN_MEMORY_SERVICES), ...(memory?.services ?? [])])].map((id) => ({ id, isAllowed: allowsMemoryService(memory, id) }))
+export function listedOf(part: ListedPart, rules: Rules): Array<{ id: string; isAllowed: boolean }> {
+  const names = namesIn(part, rules)
+  return [...new Set([...Object.keys(KNOWN_OF[part]), ...(names ?? [])])].map((id) => ({ id, isAllowed: names?.includes(id) ?? true }))
+}
 
 /** `some` begins with all that there are, and the person takes away what is not wanted. */
-export const withMemory = (choice: MemoryChoice): Change => (rules) => {
-  const { memory: _, ...others } = rules
-  if (choice === memoryChoiceOf(rules)) return rules
-  return choice === 'areas' ? others : { ...others, memory: { services: choice === 'nowhere' ? [] : Object.keys(KNOWN_MEMORY_SERVICES) } }
+export const withListed = (part: ListedPart, choice: ListedChoice): Change => (rules) => {
+  if (choice === listedChoiceOf(part, rules)) return rules
+  if (choice !== 'areas') return withNames(part, rules, choice === 'nowhere' ? [] : Object.keys(KNOWN_OF[part]))
+  const { [part]: _, ...others } = rules
+  return others
 }
 /** Without the last one it is nowhere. Where somebody else has left it to the areas meanwhile, taking one away allows the others. */
-export const withMemoryService = (id: string, isAllowed: boolean): Change => (rules) => {
-  const services = memoryServicesOf(rules).filter((one) => (one.id === id ? isAllowed : one.isAllowed)).map((one) => one.id)
-  return { ...rules, memory: { services } }
-}
+export const withOneListed = (part: ListedPart, id: string, isAllowed: boolean): Change => (rules) =>
+  withNames(part, rules, listedOf(part, rules).filter((one) => (one.id === id ? isAllowed : one.isAllowed)).map((one) => one.id))
 
 // ── ready sets for laws ──────────────────────────────────────────────────────
 

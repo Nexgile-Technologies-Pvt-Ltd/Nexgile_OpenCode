@@ -42,13 +42,13 @@ describe('the matrix', () => {
     expect([...mine.matchAll(/aria-selected="true"/g)]).toHaveLength(4)
     expect(mine).toContain('aria-multiselectable="true"')
   })
-  test('200 features in 300 places put only what is in view into the page, and always the cell with the Tab stop', () => {
+  test('1,000 features in 300 places put only what is in view into the page, and always the cell with the Tab stop', () => {
     const many: Place[] = Array.from({ length: 300 }, (_, n) => ({ id: uid(1000 + n), name: `Site ${n}`, group: null }))
-    const features = Array.from({ length: 200 }, (_, n) => ({ id: uid(2000 + n), name: `f-${n}`, title: `Feature ${n}`, level: 1, states: [] }))
-    const html = grid({ at: { row: 150, column: 250 } }, places({ places: many, features }))
+    const features = Array.from({ length: 1_000 }, (_, n) => ({ id: uid(2000 + n), name: `f-${n}`, title: `Feature ${n}`, level: 1, states: [] }))
+    const html = grid({ at: { row: 950, column: 250 } }, places({ places: many, features }))
     expect([...html.matchAll(/role="gridcell"/g)].length).toBeLessThan(900)
-    expect(html).toContain('data-at="150:250"')
-    expect(html).toContain('aria-rowcount="201"')
+    expect(html).toContain('data-at="950:250"')
+    expect(html).toContain('aria-rowcount="1001"')
   })
   test('names are text, whatever is in them', () => {
     const html = grid({}, places({ places: PLACES.map((p) => ({ ...p, name: EVIL + p.id, group: p.group && EVIL })), features: [{ id: uid(1), name: 'x', title: EVIL, level: 1, states: [] }] }))

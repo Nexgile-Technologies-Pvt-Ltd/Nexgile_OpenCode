@@ -48,13 +48,18 @@ interface ChangeProps {
   onChangeFirst(): void
   onRefuse(): void
   onAllow(decisionId: string): void
+  /** On the page of a finding (EVA-7) all of it stands in one card, which the page draws, with its own title. */
+  isInCard?: boolean
+  /** There is still something to repair after what a person said to the last one: the mistake came back, or they said no. */
+  isOpenStill?: boolean
 }
 
+const PLAIN = 'flex min-w-0 flex-col gap-3'
 /** Below this many cases a change can look better by chance. */
 const FEW = 3
 
 export function Change(props: ChangeProps) {
-  const { group, look, canPropose, mayEdit, busy, error, orgSlug, projectId, model, newestVersion, heading, onStop, onTake, onChangeFirst, onRefuse, onAllow } = props
+  const { group, look, canPropose, mayEdit, busy, error, orgSlug, projectId, model, newestVersion, heading, onStop, onTake, onChangeFirst, onRefuse, onAllow, isInCard = false, isOpenStill = false } = props
   const { t } = useTranslation()
   const state = useMemo(() => triedOf(look), [look])
   const way = proposalOf(state)
@@ -66,18 +71,27 @@ export function Change(props: ChangeProps) {
   const where = { orgSlug, projectId, model }
   const decision = look?.decision ?? null
   const isBusy = busy !== null
+  const box = isInCard ? PLAIN : CARD
+  const presses = may ? [
+    may.take && (change!.verdict === 'worse'
+      ? <SecondaryButton key="take" onClick={onTake} disabled={isBusy} data-take="worse">{t(busy === 'take' ? 'studio.improve.taking' : 'studio.improve.takeAnyway', { version: formatNumber(newestVersion + 1) })}</SecondaryButton>
+      : <PrimaryButton key="take" onClick={onTake} disabled={isBusy} data-take="">{t(busy === 'take' ? 'studio.improve.taking' : 'studio.improve.takeOver', { version: formatNumber(newestVersion + 1) })}</PrimaryButton>),
+    may.change && canPropose && <SecondaryButton key="change" onClick={onChangeFirst} disabled={isBusy} data-change-first="">{t('studio.improve.changeFirst')}</SecondaryButton>,
+    may.refuse && <SecondaryButton key="no" onClick={onRefuse} disabled={isBusy} data-say-no="">{t('studio.improve.no.press')}</SecondaryButton>,
+  ] : []
+  const size = changed && <span className={`${BADGE} border border-border`} data-change-size={changed.lines}>{t('studio.improve.change.files', { count: changed.files.length, number: formatNumber(changed.files.length) })}, {t('studio.improve.change.lines', { count: changed.lines, number: formatNumber(changed.lines) })}</span>
   const title = (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
       <span aria-hidden="true" className={ICON_TILE}><Sparkles className="size-5" /></span>
       <h3 id="proposed-change" ref={heading} tabIndex={heading && -1} className={`${SECTION_TITLE} me-auto`}>{t(way?.missing ? 'studio.improve.missing.title' : 'studio.improve.change.title')}</h3>
-      {changed && <span className={`${BADGE} border border-border`} data-change-size={changed.lines}>{t('studio.improve.change.files', { count: changed.files.length, number: formatNumber(changed.files.length) })}, {t('studio.improve.change.lines', { count: changed.lines, number: formatNumber(changed.lines) })}</span>}
+      {size}
     </div>
   )
   return (
     <>
-      <section aria-labelledby="proposed-change" className={CARD} data-improve-part="change" data-change-state={change?.state ?? 'none'} data-verdict={change?.verdict ?? undefined}>
-        {title}
-        <p dir="auto" className="font-medium wrap-anywhere lg:sr-only" data-of-group="">{written(group.name)} <span className="block text-label-sm font-normal text-secondary">{groupWords(t, group, group.now)}</span></p>
+      <section aria-labelledby="proposed-change" className={box} data-improve-part="change" data-change-state={change?.state ?? 'none'} data-verdict={change?.verdict ?? undefined}>
+        {!isInCard && title}
+        {!isInCard && <p dir="auto" className="font-medium wrap-anywhere lg:sr-only" data-of-group="">{written(group.name)} <span className="block text-label-sm font-normal text-secondary">{groupWords(t, group, group.now)}</span></p>}
         {numbers && <Fell {...where} numbers={numbers} />}
         <SaidHere>{isWorking && <Working state={state} waits={change.state === 'waiting'} usd={change.costUsd} most={change.usd} mayEdit={mayEdit} isBusy={isBusy} onStop={() => onStop(change.id)} />}</SaidHere>
         {change?.state === 'failed' && <p dir="auto" className="rounded-lg bg-destructive-tint px-3 py-2 text-label-sm text-destructive wrap-anywhere" data-change-failed="">{t('studio.improve.change.failed')} {change.message}</p>}
@@ -105,12 +119,13 @@ export function Change(props: ChangeProps) {
         {look?.isOutdated && way?.edits && <ul role="list" className="flex min-w-0 flex-col gap-1.5">{way.edits.map((edit, index) => <li key={index} dir="auto" className="wrap-anywhere">{written(editWords(t, edit, titlesOf(model)))}</li>)}</ul>}
         {way && way.why !== '' && <p dir="auto" className="text-secondary wrap-anywhere" data-why=""><span className="font-semibold text-foreground">{t('studio.improve.change.why')}</span> {written(way.why)}</p>}
         {change === null && <p className="text-secondary" data-cause={group.cause}>{t(CAUSES[group.cause].long)} {mayEdit && canPropose && t('studio.improve.change.how')}</p>}
-        {mayEdit && canPropose && !isWorking && (change === null || (way === null && may?.again) || look?.isOutdated) && <Propose {...props} isAgain={change !== null} />}
+        {mayEdit && canPropose && !isWorking && (change === null || (way === null && may?.again) || look?.isOutdated || (isOpenStill && look?.decision)) && <Propose {...props} isAgain={change !== null} />}
         {mayEdit && !canPropose && !isWorking && (change === null || way === null) && <p className="text-label-sm text-secondary" data-cannot-propose="">{t('studio.improve.change.lookFirst')}</p>}
       </section>
-      {numbers && !isWorking && <Table {...where} numbers={numbers} version={change!.version} />}
+      {numbers && !isWorking && <Table {...where} numbers={numbers} version={change!.version} cases={group.cases} isInCard={isInCard} />}
+      {isInCard && state && !isWorking && <OthersTried state={state} usd={change!.costUsd} />}
       {decision && (
-        <section aria-label={t('studio.improve.decision')} className={CARD} data-decision={decision.decision}>
+        <section aria-label={t('studio.improve.decision')} className={isInCard ? `${PLAIN} border-t border-border pt-3` : CARD} data-decision={decision.decision}>
           <p dir="auto" className="wrap-anywhere">
             {decision.decision === 'taken' ? t('studio.improve.took', { name: nameOr(t, decision.by), time: formatDateTime(decision.at), version: formatNumber(decision.version!) }) : t('studio.improve.saidNo', { name: nameOr(t, decision.by), time: formatDateTime(decision.at) })}
           </p>
@@ -127,11 +142,7 @@ export function Change(props: ChangeProps) {
       <Refused error={error} />
       {may && (may.take || may.change || may.refuse) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2.5" data-improve-part="say">
-          {may.take && (change!.verdict === 'worse'
-            ? <SecondaryButton onClick={onTake} disabled={isBusy} data-take="worse">{t(busy === 'take' ? 'studio.improve.taking' : 'studio.improve.takeAnyway', { version: formatNumber(newestVersion + 1) })}</SecondaryButton>
-            : <PrimaryButton onClick={onTake} disabled={isBusy} data-take="">{t(busy === 'take' ? 'studio.improve.taking' : 'studio.improve.takeOver', { version: formatNumber(newestVersion + 1) })}</PrimaryButton>)}
-          {may.change && canPropose && <SecondaryButton onClick={onChangeFirst} disabled={isBusy} data-change-first="">{t('studio.improve.changeFirst')}</SecondaryButton>}
-          {may.refuse && <SecondaryButton onClick={onRefuse} disabled={isBusy} data-say-no="">{t('studio.improve.no.press')}</SecondaryButton>}
+          {isInCard ? [...presses].reverse() : presses}
           {may.change && <p className="min-w-0 flex-1 basis-64 text-label-sm text-secondary">{t('studio.improve.second')}</p>}
         </div>
       )}
@@ -181,6 +192,13 @@ function doingWords(t: ReturnType<typeof useTranslation>['t'], doing: Doing): st
   return t(doing.at === 'cases' ? 'studio.improve.doing.cases' : 'studio.improve.doing.tests', share)
 }
 
+/** Under the numbers: how many others were tried and left, and what all of it has cost. */
+function OthersTried({ state, usd }: { state: ImproveState; usd: string }) {
+  const { t } = useTranslation()
+  const others = (state.ways ?? []).filter((one, index) => index !== state.best && one.left === null && one.edits !== null).length
+  return <p className="text-label-sm text-secondary" data-others-tried={others}>{others > 0 && `${t(state.best === null ? 'studio.findings.allTried' : 'studio.findings.others', { count: others, number: formatNumber(others) })} `}{t('studio.findings.tryCost', { usd: dollars(usd) })}</p>
+}
+
 /** The ways that were not proposed, and what it took. */
 function HowTried({ look: { change, models }, state, way, model }: { look: StudioImproveChangeLook; state: ImproveState; way: Way | null; model: PackageModel }) {
   const { t } = useTranslation()
@@ -210,7 +228,7 @@ function HowTried({ look: { change, models }, state, way, model }: { look: Studi
           </ol>
         )}
         <dl className="flex min-w-0 flex-col gap-1.5">
-          <Detail label={t('studio.rounds.last.started')}>{t('studio.rounds.last.startedBy', { name: nameOr(t, change.startedBy), time: formatDateTime(change.startedAt) })}</Detail>
+          <Detail label={t('studio.rounds.last.started')}>{change.isByItself ? t('studio.findings.began', { time: formatDateTime(change.startedAt) }) : t('studio.rounds.last.startedBy', { name: nameOr(t, change.startedBy), time: formatDateTime(change.startedAt) })}</Detail>
           <Detail label={t('studio.rounds.next.where')}>{t('studio.releases.run.place', { runtime: change.runtime.name, area: change.testArea })}</Detail>
           <Detail label={t('studio.improve.tried.cost')}>{t('studio.improve.tried.costOf', { usd: dollars(change.costUsd), most: dollars(change.usd) })}</Detail>
           {Object.keys(models).length > 0 && <Detail label={t('studio.rounds.last.models')}>{Object.entries(models).map(([role, name]) => `${role}: ${name}`).join(', ')}</Detail>}

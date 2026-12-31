@@ -110,6 +110,9 @@ order, and goes further down: each document opens to its **requirements**, with 
 to its headings. The product overview stands first, unless somebody put it into a folder, and the [features](features.md#the-feature-tree) come
 last, below one another.
 
+- **A feature and its changes.** With the switch `specs.full_depth` each name stands in the tree once: the page of a feature, and below it, under **Changes**, the
+  specs that change it. The page of a feature says what it does. A change says what will be different. While a feature has [a second
+  page](features.md#features-with-a-second-page) with the same name, that one is marked **second page**, below the feature too.
 - **To a requirement.** A press on it moves the text there and marks the place for two seconds. The page is not loaded again, and the address then
   names the requirement (`…/requirements#REQ-SAV-002`; `#AC-SAV-002.1` is a single criterion): whoever gets the link sees that place.
 - **A name that goes on where another one ends** ("Returns" and "Returns on one page") is cut off before what tells the two apart.

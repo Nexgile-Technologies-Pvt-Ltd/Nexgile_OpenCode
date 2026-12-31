@@ -1,0 +1,25 @@
+id: open-deals
+title: Find the open deals with a company
+object: deal
+connection: apollo
+call: { action: find-deals, version: "1", limit: 10 }
+input:
+  type: object
+  properties:
+    account: { type: string, title: Only of this saved company, maxLength: 60 }
+    isClosed: { type: boolean, title: Only closed ones (true) or open ones (false) }
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      name: { type: string, title: Name }
+      amount: { type: string, title: Amount, nullable: true, format: decimal }
+      currency: { type: string, title: "Currency of the amount, with three letters", nullable: true }
+      stage: { type: string, title: Stage, nullable: true }
+    required: [name]
+  maxItems: 10
+state: approved
+source: { kind: service, ref: apollo, place: find-deals }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

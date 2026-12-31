@@ -39,6 +39,8 @@ export interface FoundPart {
   reaches?: Array<{ key: string; setting: string }>
   /** Hosts that nothing in its own repository is called like: another one of the project may have the part (`asOneSystem`). Never stored. */
   open?: Array<{ host: string; setting: string }>
+  /** With `deep`: the settings whose address a start file gives, wherever it leads (reached.ts). Never stored. */
+  told?: string[]
   /** What goes over the arrows to some of `uses`, as its code shows it (carries.ts). */
   words?: Array<{ key: string; word: string }>
   /** A program of this repository plays it while one develops: it is a system of others when somebody reaches it. */
@@ -286,6 +288,8 @@ export function partsOfRepository(repository: string, files: RepositoryFiles, de
     for (const d of at.length > 0 ? at : folderOf(path) === '' && parts.length === 1 ? parts : []) for (const s of systemsOfSettings(settingsIn(text))) d.systems.add(s)
   }
 
+  if (deep) for (const d of parts) if (d.reaches.length > 0) d.part.told = [...new Set(d.reaches.filter((r) => r.host !== 'localhost').map((r) => r.setting))]
+
   // the names become arrows, and the known systems boxes
   const systems = new Map<string, Draft>()
   for (const d of parts) {
@@ -329,7 +333,7 @@ export function joined(parts: readonly FoundPart[]): FoundPart[] {
   for (const p of parts) {
     const known = byKey.get(p.key)
     if (!known) {
-      byKey.set(p.key, { ...p, code: [...p.code], uses: [...p.uses], seenIn: [...p.seenIn], ...(p.reaches ? { reaches: [...p.reaches] } : {}), ...(p.words ? { words: [...p.words] } : {}), ...(p.open ? { open: [...p.open] } : {}) })
+      byKey.set(p.key, { ...p, code: [...p.code], uses: [...p.uses], seenIn: [...p.seenIn], ...(p.reaches ? { reaches: [...p.reaches] } : {}), ...(p.words ? { words: [...p.words] } : {}), ...(p.open ? { open: [...p.open] } : {}), ...(p.told ? { told: [...p.told] } : {}) })
       continue
     }
     known.line ??= p.line
@@ -341,6 +345,7 @@ export function joined(parts: readonly FoundPart[]): FoundPart[] {
     if (p.reaches) known.reaches = [...(known.reaches ?? []), ...p.reaches]
     if (p.words) known.words = [...(known.words ?? []), ...p.words]
     if (p.open) known.open = [...(known.open ?? []), ...p.open]
+    if (p.told) known.told = [...(known.told ?? []), ...p.told]
   }
   for (const p of byKey.values()) {
     const at = new Set<string>()

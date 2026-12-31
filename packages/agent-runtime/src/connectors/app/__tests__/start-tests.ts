@@ -6,7 +6,8 @@ import { createHash, createHmac } from 'node:crypto'
 import { describe, expect, test } from 'bun:test'
 import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from 'jose'
 import { eventsIn, listIn, saidUnder, signedBytes, valueAt } from '@nexgile/agent-connectors/calls'
-import { type AppDescription, type AppEvent, type AppSignature, type Examples, type ExchangeExample, type Place, rightsOf, stepsOf, type StartDescription, type StartExample } from '@nexgile/agent-connectors/schema'
+import { rightsFor } from '@nexgile/agent-connectors/rights'
+import { type AppDescription, type AppEvent, type AppSignature, type Examples, type ExchangeExample, type Place, stepsOf, type StartDescription, type StartExample } from '@nexgile/agent-connectors/schema'
 import { asSent, withAt, withRun } from '@nexgile/agent-connectors/testing'
 import type { AskedForStart, AskForStart, EventFound, Json, JsonObject, SentEvent, WaitingStart } from '../../../contracts/index.ts'
 import { AppEvents, type AppConnector } from '../index.ts'
@@ -63,7 +64,7 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       const renewalOf = (seen: Seen) => all.flatMap(renewalsOf).find(({ request: one }) => (renewal!.request ? strict(seen, one, renewal!.request.at) : strictAnywhere(seen, one)) === null)
       const isRenewal = (seen: Seen): boolean => renewalOf(seen) !== undefined
       /** What the function has to know first. It is there in every test, also when somebody has chosen something else (`isOther`). */
-      const early = (seen: Seen, isOther = false) => example.ask.before?.find(({ request: one }) => (isOther ? seen.method === one.method && seen.path.endsWith(one.path) : strictAnywhere(seen, one) === null))
+      const early = (seen: Seen, isOther = false) => (isOther ? (example.ask.before ?? []) : all.flatMap((one) => one.ask.before ?? [])).find(({ request: one }) => (isOther ? seen.method === one.method && seen.path.endsWith(one.path) : strictAnywhere(seen, one) === null))
       const requests = (seen: Seen[]) => seen.filter((one) => !/(?:^|&)grant_type=/.test(one.body ?? '') && !isRenewal(one) && !isBefore(one) && !early(one))
       /** The system tells what is new by itself, as long as it is asked to. Everything else is the question. */
       const asking = (play: Play, isOther = false) => {
@@ -103,11 +104,15 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         }
       })
 
-      if (remembers) test.concurrent('what the look before has kept comes back as it is while nothing is new, and the first look tells nothing', async () => {
+      if (remembers) test.concurrent('what the look before has kept stays while nothing is new, and the first look tells nothing', async () => {
         const known = example.remembered as JsonObject
-        expect((await good(asking(() => ({ body: nothing })).connector.happened(ask()))).remember).toEqual(known)
-        const first = await good(asking(playing(example)).connector.happened(ask({ remembered: null })))
+        expect((await good(asking(() => ({ body: nothing })).connector.happened(ask()))).remember).toEqual(example.still === undefined ? known : (example.still as JsonObject))
+        const { first: begins } = example.ask
+        const { connector, seen } = asking(begins ? (one) => (strictAnywhere(one, begins.request) === null ? { body: asSent(begins.answer) } : { status: 400, body: { message: strictAnywhere(one, begins.request) } }) : playing(example))
+        const first = await good(connector.happened(ask({ remembered: null })))
         expect([first.entries, first.more, Object.keys(first.remember!)]).toEqual([[], false, Object.keys(known)])
+        // it takes the mark, and reads nothing of what was there
+        if (begins) return expect([first.remember, requests(seen).length]).toEqual([(example.still ?? known) as JsonObject, 1])
         // its next look knows all of it
         expect((await good(asking(playing(example)).connector.happened(ask({ remembered: first.remember! })))).entries).toEqual([])
       })
@@ -129,7 +134,7 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
           expect(asked).toMatchObject({ ok: false })
           if (asked.ok) continue
           if (status !== '500') expect(asked.code).toBe(code)
-          if (status === '403') for (const right of rightsOf(start)) expect(asked.message).toContain(app.rights[right]!.title.en)
+          if (status === '403') for (const right of rightsFor(start, example.input as JsonObject)) expect(asked.message).toContain(app.rights[right]!.title.en)
           expect(requests(seen).every(({ method }) => (request ? method === request.method : ['GET', 'HEAD', 'POST'].includes(method)))).toBeTrue()
         }
         for (const body of ['<html>Sign in</html>', '{}', 'null', '7']) if (JSON.stringify(nothing) !== body) expect(await asking(() => ({ body })).connector.happened(ask())).toMatchObject({ ok: false })
@@ -331,7 +336,7 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         if (event.account !== undefined && person !== undefined) {
           // the start works in one name, and nobody has to ask the system for it
           const settings = (...people: string[]) => ({ ...ourSettings(), sign_in: { service_account: { acts_for: people } } })
-          const { name } = examples.account
+          const name = examples.account.name!
           const began = expect.objectContaining({ kind: 'proven', found: [expect.objectContaining({ trigger: 'p.w.t' })] })
           const by = (chosen: JsonObject, ...people: string[]) => read(body, { settings: settings(...people), account: null }, [{ ...waiting, chosen }])
           const { [person]: _, ...unnamed } = waiting.chosen

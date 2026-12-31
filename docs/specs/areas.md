@@ -24,6 +24,12 @@ What belongs to no part is only for people with a role on the whole project: spe
 and design documents, releases, open points, feedback, demands, reports, automations, skills, test runs, bugs and the settings.
 A document that is [shared](roles.md#sharing-one-document) with somebody is theirs beside their part.
 
+With the switch `specs.full_depth` (off for now) they also have the page **Designs**, as a [map of the system](design-documents.md#the-features-on-the-map)
+on which only the parts that their own features live on have a name. Every other part is a grey box without a word, and no
+answer of the server holds its name, its kind or what lives there. A press on a feature or on a named part shows its open flags, its work and its tests, as
+far as those are theirs. The documents of the design, the lines of code and saying where a feature lives stay with
+people who have a role on the whole project.
+
 ## Giving a part
 
 The project's Owners and Admins do it in **Settings > Access to parts**, with **Give access to a part**: a member of the organisation,
@@ -67,6 +73,8 @@ exist: it says the same whether the thing exists or not.
 - **Numbers of work items have gaps** (SHOP-1, SHOP-3), because the project counts all of them.
 - **The agent** answers from what the person sees, in the chat and in a coding tool over MCP. It is not
   offered the code: the project's repositories are for people with a role on the whole project.
+- **The report of a long run** is that of the pages in their part: how much is in these and what is to be decided about them, without what
+  the code says, what the run cost or any other page ([the report](recovery-runs.md#the-page)).
 - **Tokens, MCP sign-ins and the API** of the person give the same as the app.
 
 ## What can this person see?

@@ -1,4 +1,4 @@
-import type { Round } from '../round.ts'
+import { about, type Round } from '../round.ts'
 import { always, has, mondayAfter } from './help.ts'
 
 export const workday: Round = {
@@ -24,7 +24,7 @@ export const workday: Round = {
       const asked = await make('ask-absence', { person, type, from, to: from, comment: mark })
       const { request } = asked
       await read('read-request', { request }, { has: { person } })
-      await read('find-absences', { person, from: day(30), to: day(90) }, { has: (all: any[]) => all.some((one) => one.from <= from) })
+      await read('find-absences', { person, from: day(30), to: day(90) }, { has: about(request, (all: any[]) => all.some((one) => one.from <= from)) })
       await start('request-started', { person }, { request }, { within: '2m' })
       await change('withdraw-absence', { request, comment: mark }, { has: { state: 'withdrawn' } })
       await gone(asked)

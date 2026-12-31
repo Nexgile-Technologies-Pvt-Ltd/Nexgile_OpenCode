@@ -1,36 +1,41 @@
 /**
  * What a box says about itself (MAP-3), for what the person asked the map to show: its state, the work on it, how much of it is proved, or what
- * changed since the last release. Pure.
+ * changed since the last release. While it shows features (DGN-4) these are chips on the box, and it says only that its text and the code differ. Pure.
  *
  * Each of these is a sign (`SignIs`), which the styles know by its border, and words. `legendOf` says what the words on the map mean: only of
  * those that stand there. A box without words is one too: people, stores and systems of others are not looked up in the code.
  */
 import type { TFunction } from 'i18next'
-import { DESIGN_MAP_LIMITS, type DesignMap, type DesignMapBox, type DesignMapFact, type DesignMapShow, type DesignMapState, type DesignMapWork } from '@nexgile/platform-client'
+import { DESIGN_MAP_LIMITS, type DesignMap, type DesignMapBox, type DesignMapFact, type DesignMapShow, type DesignMapState, type DesignMapWork, type MapFeature } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { statusLabel } from '../items/statuses'
-import { inOrder, type MapAbout, type ShownItem, type ShownMap } from './map-model'
+import { hasOpen } from './map-features'
+import { isUnnamed } from './map-part'
+import { inOrder, type MapAbout, type MapShow, type ShownItem, type ShownMap } from './map-model'
 
-export type SignIs = DesignMapState | 'work' | 'waits' | 'proved' | 'failed' | 'unproved' | 'changed'
+export type SignIs = DesignMapState | 'concluded' | 'work' | 'waits' | 'proved' | 'failed' | 'unproved' | 'changed' | 'features' | 'open' | 'quiet' | 'hidden'
 export interface BoxSign {
   words: string
   is: SignIs
 }
 
-export const SHOW_KEYS: Readonly<Record<DesignMapShow, string>> = {
+export const SHOW_KEYS: Readonly<Record<MapShow, string>> = {
+  features: 'specs.designMap.show.features',
   state: 'specs.designMap.show.state',
   work: 'specs.designMap.show.work',
   tests: 'specs.designMap.show.tests',
   changes: 'specs.designMap.show.changes',
 }
 /** What has to be readable for it; the state says it itself. */
-const NEEDS: Readonly<Record<DesignMapShow, DesignMapFact | null>> = { state: null, work: 'work', tests: 'tests', changes: 'changes' }
+const NEEDS: Readonly<Record<MapShow, DesignMapFact | null>> = { features: null, state: null, work: 'work', tests: 'tests', changes: 'changes' }
 
 /** They have no code of their own that somebody could compare. */
 const NOT_LOOKED_UP = new Set<DesignMapBox['kind']>(['person', 'outside', 'store'])
 
 function stateOf(t: TFunction, box: DesignMapBox): BoxSign | null {
   const { state } = box
+  // DGN-1: an agent says that it is there, and nobody confirmed it: whether its text matches is the smaller question
+  if (box.concludedFrom && state !== 'differs') return { is: 'concluded', words: t('specs.designMap.state.concluded') }
   if (state === 'matches') return { is: state, words: t('specs.designMap.state.matches') }
   if (state === 'differs') return { is: state, words: t('specs.designMap.state.differs', { count: Math.max(1, box.differences) }) }
   if (state === 'decided') return { is: state, words: t('specs.designMap.state.decided') }
@@ -74,7 +79,7 @@ function changesOf(t: TFunction, { since }: DesignMapBox): BoxSign | null {
   return words.length === 0 ? null : { is: 'changed', words: words.join(', ') }
 }
 
-const SIGNS: Readonly<Record<DesignMapShow, (t: TFunction, box: DesignMapBox) => BoxSign | null>> = { state: stateOf, work: workOf, tests: testsOf, changes: changesOf }
+const SIGNS: Readonly<Record<MapShow, (t: TFunction, box: DesignMapBox) => BoxSign | null>> = { features: (t, box) => (isUnnamed(box) ? { is: 'hidden', words: '' } : box.state === 'differs' ? stateOf(t, box) : null), state: stateOf, work: workOf, tests: testsOf, changes: changesOf }
 
 /** Null: there is nothing to say of it. */
 export function signOf(t: TFunction, box: DesignMapBox, { show, failed }: MapAbout): BoxSign | null {
@@ -83,8 +88,20 @@ export function signOf(t: TFunction, box: DesignMapBox, { show, failed }: MapAbo
   return SIGNS[show](t, box)
 }
 
+/** "3 features, 1 open"; null where none lives. */
+export function featureWords(t: TFunction, features: readonly MapFeature[]): string | null {
+  if (features.length === 0) return null
+  const open = features.filter(hasOpen).length
+  return [t('specs.designMap.features.count', { count: features.length }), open > 0 && t('specs.designMap.features.withOpen', { count: open })].filter(Boolean).join(', ')
+}
+
 /** Of what is joined: how many have something that somebody should see. */
-export function signOfGroup(t: TFunction, boxes: readonly DesignMapBox[], { show }: MapAbout): BoxSign | null {
+export function signOfGroup(t: TFunction, boxes: readonly DesignMapBox[], { show }: MapAbout, features: readonly MapFeature[] = []): BoxSign | null {
+  if (show === 'features') {
+    if (boxes.some(isUnnamed)) return { is: 'hidden', words: '' }
+    const words = featureWords(t, features)
+    return words === null ? null : { is: 'features', words }
+  }
   const differ = show === 'state' ? boxes.filter((b) => b.state === 'differs').length : 0
   return differ === 0 ? null : { is: 'differs', words: t('specs.designMap.more.differ', { count: differ }) }
 }
@@ -102,7 +119,7 @@ export interface LegendEntry {
 }
 
 /** What a box without a word is called, for each thing that the map shows. */
-const NONE_KEYS: Readonly<Record<ShownMap['about']['show'], string>> = {
+const NONE_KEYS: Readonly<Record<DesignMapShow, string>> = {
   state: 'specs.designMap.legend.none.state',
   work: 'specs.designMap.legend.none.work',
   tests: 'specs.designMap.legend.none.tests',
@@ -116,14 +133,24 @@ export function legendOf(t: TFunction, map: ShownMap, release: DesignMap['releas
   const signs = boxes.map((box) => ({ box, sign: signOf(t, box, about) }))
   const has = (is: SignIs, when: (box: DesignMapBox) => boolean = () => true) => signs.some(({ box, sign }) => sign?.is === is && when(box))
   const entry = (is: LegendEntry['is'], isThere: boolean, words: string, means: string, values: Record<string, unknown> = {}): LegendEntry[] => (isThere ? [{ is, words: t(words, values), means: t(means, values) }] : [])
-  const none = (means: string, values?: Record<string, unknown>) => entry('none', signs.some(({ sign }) => sign === null), NONE_KEYS[about.show], means, values)
+  const none = (means: string, values?: Record<string, unknown>) => entry('none', signs.some(({ sign }) => sign === null), about.show === 'features' ? '' : NONE_KEYS[about.show], means, values)
   const unknown = entry('unknown', has('unknown'), 'specs.designMap.state.unknown', 'specs.designMap.legend.unknown')
   switch (about.show) {
+    case 'features': {
+      const features = inOrder(map).flatMap((i) => i.features)
+      return [
+        ...entry('open', features.some(hasOpen), 'specs.designMap.legend.open', 'specs.designMap.legend.openMeans'),
+        ...entry('quiet', features.some((f) => !hasOpen(f)), 'specs.designMap.legend.quiet', 'specs.designMap.legend.quietMeans'),
+        ...entry('differs', has('differs'), 'specs.designMap.legend.difference', 'specs.designMap.legend.differs'),
+        ...entry('hidden', map.items.some((i) => (i.is === 'box' ? [i.box] : i.hides).some(isUnnamed)), 'specs.designMap.legend.hidden', 'specs.designMap.legend.hiddenMeans'),
+      ]
+    }
     case 'state':
       return [
         ...entry('differs', has('differs'), 'specs.designMap.legend.difference', 'specs.designMap.legend.differs'),
         ...unknown,
         ...entry('decided', has('decided'), 'specs.designMap.state.decided', 'specs.designMap.legend.decided'),
+        ...entry('concluded', has('concluded'), 'specs.designMap.state.concluded', 'specs.designMap.legend.concluded'),
         ...entry('not_checked', has('not_checked', (b) => b.checkedAt !== null), 'specs.designMap.state.notLately', 'specs.designMap.legend.notLately', { count: DESIGN_MAP_LIMITS.checkedDays }),
         ...entry('not_checked', has('not_checked', (b) => b.checkedAt === null), 'specs.designMap.state.notChecked', 'specs.designMap.legend.notChecked'),
         ...entry('not_written', has('not_written'), 'specs.designMap.state.notWritten', 'specs.designMap.legend.notWritten'),

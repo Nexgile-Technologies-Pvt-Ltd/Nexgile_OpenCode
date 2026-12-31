@@ -36,7 +36,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and each way to sign in works', async () => {
     const { body } = await own('/_dev')
     expect(body).toMatchObject({ organisation: 'https://dev.azure.com/fabrikam', tenant: made.azure.tenantName, tenantId: made.azure.tenantId, apps: { app, stakeholder }, person })
-    expect(Object.keys(body.commands)).toEqual(['app', 'tenant', 'user', 'repository', 'project', 'token', 'commit', 'pull_request', 'board', 'work_item', 'service_hook', 'throttle', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'tenant', 'user', 'repository', 'project', 'token', 'commit', 'pull_request', 'comment', 'build', 'builds', 'board', 'work_item', 'service_hook', 'throttle', 'fail'].map(c => `POST /_dev/${c}`))
     const all = [...body.repositories].sort()
     expect(all).toContain('Rückgaben & Zahlung/Rückgaben')
     const signIns = [await signIn(app.clientId, { client_secret: app.secret }), await signIn(certificateApp.clientId, signedInWith(body.apps.certificateApp, certificateApp.clientId, made.azure.tenantId, Date.now())), basic(person.token)]

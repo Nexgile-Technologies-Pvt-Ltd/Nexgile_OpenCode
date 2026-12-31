@@ -8,11 +8,13 @@ import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentRule, type C
 export {
   AWAY_RULES, type AwayRule, CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, type ContentRule, type ContentShape, FOUND_RULES, type FoundRule, HARM_ANSWERS, HARM_LEVELS,
   HARM_RULES, type HarmAnswer, type HarmLevel, type HarmLevels, type HarmRule, LONGEST_OWN, LONGEST_READABLE, MARK_RULES, type MarkRule, ORDER_MARKS, type OrderMark, OUTSIDE_FAILS, type OutsideFails, READABLE_MOST,
-  SHAPES_FOR_PEOPLE, TOPIC_RULES, type TopicRule, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES,
+  HIDDEN_DATES, HIDDEN_LINKS, type HiddenAs, SHAPES_BY_CHOICE, SHAPES_FOR_PEOPLE, TOPIC_RULES, type TopicRule, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES,
 } from '../content-rules/words.ts'
 export * from './harm-choices.ts'
+/** The ready rules in words by name, without what a model reads of them: that is long, and stands in `content-rules`. */
+export { isQuestionId, nameOfQuestion, type QuestionId } from '../content-rules/judged/names.ts'
 
-/** The kinds that are personal data, in the order in which people ask for them. A key or a token is none. */
+/** The kinds that are personal data, in the order in which people ask for them. A key or a token is none, and those of `SHAPES_BY_CHOICE` are asked for one by one. */
 export const PERSONAL_SHAPES = [
   'name', 'address', 'birth_date', 'user_name', 'passport', 'national_id', 'tax_id', 'health_id', 'us_ssn', 'driving_licence', 'number_plate',
   'card', 'iban', 'bank_code', 'email', 'phone', 'ip_address', 'mac_address', 'location',

@@ -19,6 +19,7 @@ import { createAgentJobWith } from '../agent-jobs/service.ts'
 import { placesOf } from '../comment-kinds.ts'
 import { checkBody, checkCommentRate, insertReply } from '../comments.ts'
 import { takeChanges, type PickChange } from '../finding-offers.ts'
+import { keepText } from '../flags/keep.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import type { ReviewWalkEnv } from './env.ts'
 import { orderedWalk } from './order.ts'
@@ -65,7 +66,7 @@ const GOES_ON: ReadonlySet<string> = new Set(['open', 'asked', 'skipped'])
 const isFree = (step: StepState) => step.state === 'open' || step.state === 'skipped'
 
 /** The questions of these findings that the person may read: what another place says is for those who may open it. */
-async function questionsFor(tx: OrgTx, userId: string, projectId: string, documentId: string, threads: readonly WalkedThread[]): Promise<Map<string, StoredQuestion>> {
+export async function questionsFor(tx: OrgTx, userId: string, projectId: string, documentId: string, threads: readonly WalkedThread[]): Promise<Map<string, StoredQuestion>> {
   const questions = await questionsOf(tx, threads.map((t) => t.id))
   const elsewhere = threads.filter((t) => t.other !== null && questions.has(t.id))
   const places = await placesOf(tx, userId, elsewhere.map((t) => ({ id: t.id, projectId, documentId, other: t.other })))
@@ -265,20 +266,37 @@ const refused = (threadId: string, reason: NonNullable<TakenOffer['reason']>): T
 /** Takes one of the agent's answers, or the person's own words. */
 export async function answerStep(env: ReviewWalkEnv, asked: WalkAsked, input: AnswerReviewWalkBody): Promise<Seen & { item: AnsweredReviewWalk['item'] }> {
   const step = await env.db.withOrg(asked.orgId, (tx) => stepOf(tx, asked, input.threadId), about(asked, 'step'))
-  const item = input.answer ? await takeAnswer(env, asked, step, input.answer, input.accept ?? false) : await sayInOwnWords(env, asked, step, input.own!, input.accept ?? false)
+  const taken = input.answer ? await takeAnswer(env, asked, step, input.answer, input.accept ?? false) : null
+  // the comment says that the text stays, as it says what a person answered in words of their own
+  const item = taken ? (taken.state === 'kept' ? null : taken) : await sayInOwnWords(env, asked, step, input.own!, input.accept ?? false)
   return { ...(await readWalk(env, asked)), item }
 }
 
-async function takeAnswer(env: ReviewWalkEnv, { actor, orgId, documentId }: WalkAsked, { thread, question }: Step, { madeAt, n }: { madeAt: string; n: number }, accept: boolean): Promise<TakenOffer> {
+/**
+ * Puts one of the answers of a question into the text, or keeps the text (SOU-2, flags/keep.ts). `kept` when it stays; refused when the answers
+ * are others by now than the person saw. `reason`: why, in the words of the person.
+ */
+export async function takeAnswer(
+  env: ReviewWalkEnv,
+  { actor, orgId, documentId }: WalkAsked,
+  { thread, question }: Pick<Step, 'thread' | 'question'>,
+  { madeAt, n }: { madeAt: string; n: number },
+  accept: boolean,
+  reason?: string,
+): Promise<TakenOffer | { threadId: string; state: 'kept' }> {
   const answer = question?.answers[n]
   // the answers are others than the person saw
   if (!question || !answer || question.madeAt.toISOString() !== madeAt) return refused(thread.id, thread.status === 'open' ? 'rewritten' : 'settled')
-  const { side } = answer
+  const { side, change } = answer
+  if (change === 'keep') {
+    const kept = await keepText(env, actor, orgId, { documentId, threadId: thread.id }, { answer: answer.title, reason })
+    return kept.state === 'kept' ? { threadId: thread.id, state: 'kept' } : refused(thread.id, kept.reason)
+  }
   const place = side === 'here' ? { documentId, anchor: question.anchor } : { documentId: otherOf(thread)?.documentId, anchor: question.otherAnchor }
   const pick: PickChange = () => {
     if (!place.documentId || !place.anchor) return 'no_offer'
-    const details = { agentRunId: question.jobId ?? undefined, model: question.model?.slice(0, 100), answerTo: question.question, answer: answer.title, because: answer.pro || undefined }
-    return { offer: { change: answer.change, text: answer.text }, documentId: place.documentId, anchor: place.anchor, by: { source: 'agent', sourceDetails: details }, isRewritten: false, settles: answer.settles }
+    const details = { agentRunId: question.jobId ?? undefined, model: question.model?.slice(0, 100), answerTo: question.question, answer: answer.title, because: reason ?? (answer.pro || undefined) }
+    return { offer: { change, text: answer.text }, documentId: place.documentId, anchor: place.anchor, by: { source: 'agent', sourceDetails: details }, isRewritten: false, settles: answer.settles }
   }
   const isThis = (there: { answerTo: string | null; answer: string | null }) => there.answerTo === question.question && there.answer === answer.title
   const [item] = await takeChanges(env.suggestions, actor, orgId, documentId, new Map([[thread.id, pick]]), { side, accept, isThis })

@@ -2,12 +2,13 @@
  * The project event stream (SPC-02 step 11): `GET /api/v1/orgs/:orgId/spec-projects/:projectId/events`, Server-Sent
  * Events that tell open pages that comments, suggestions, approvals, work items or documents of a project changed.
  *
- * - One event per `spec_activity` row of the project: `{ id, type, verb, objectType, objectId, documentId?, at }`.
+ * - One event per `spec_activity` row of the project: `{ id, type, verb, objectType, objectId, documentId?, specId?, at }`.
  *   `type` is the row's `event_type` when the change gave one, else `<object type>.changed`, the object type named
  *   as pages know it (`spec_document` → `document`, `user` → `member`, …). Never the row's data.
  * - Delivery: `recordSpecsEvent` notifies `spec_activity` with `<project_id>:<id>` in the change's transaction; each
  *   instance listens once and wakes the project's streams, which read the rows after their last id. Every stream
- *   also reads every 5 s (notifications are hints, PLT-02), so nothing is lost while the listener reconnects.
+ *   also reads every 5 s (notifications are hints, PLT-02), so nothing is lost while the listener reconnects. In a crowd each one does that
+ *   less often (`EVENTS_POLLS_IN_CROWD`), and only a few streams read at the same moment (`EVENTS_READS_AT_ONCE`).
  * - A knowledge file that was renamed, deleted, trusted, …: the streams send one `knowledge_file.changed` about the project, without
  *   the file's id, so that nobody hears of a file they cannot open. Some of these changes have an activity row (`audit/project-feed.ts`),
  *   and all of them notify `<project_id>:knowledge` (`tellKnowledgeChanged`). Of one without a row a stream that was away is not told
@@ -61,6 +62,8 @@ export const AGENTS_AT_WORK_CHANNEL = 'agents_at_work'
 const agentsAtWorkMessage = (pages: number | undefined): string => `event: ${AGENTS_AT_WORK_EVENT}\ndata: ${JSON.stringify({ pages })}\n\n`
 
 export const EVENTS_POLL_MS = 5000
+/** In a crowd a stream lets up to so many of its own looks pass, less one. */
+export const EVENTS_POLLS_IN_CROWD = 6
 /** How long after a row was read a row with a lower id is still waited for (its transaction had not committed yet). */
 export const EVENTS_LATE_MS = 60_000
 /** The rows a stream remembers having read; with more in a minute, the lowest ids are taken as complete. */
@@ -104,6 +107,7 @@ interface ActivityEventRow {
   objectType: string
   objectId: string
   documentId: string | null
+  specId?: string | null
   eventType: string | null
   at: Date
   /** The stream's own person made the change. */
@@ -120,6 +124,7 @@ export function toProjectEvent(row: ActivityEventRow, pages?: number): SpecsProj
     objectType,
     objectId: row.objectId,
     ...(row.documentId ? { documentId: row.documentId } : {}),
+    ...(row.specId ? { specId: row.specId } : {}),
     at: row.at.toISOString(),
     ...(pages !== undefined && (!row.own || row.verb === TYPED) ? { pages } : {}),
   }
@@ -269,6 +274,33 @@ async function partOf(tx: OrgTx, projectId: string, userId: string): Promise<str
   return row?.part ?? ''
 }
 
+/**
+ * So many streams read at the same moment (WLK-4). A change wakes every page of the project. With forty of them all connections of the
+ * instance were busy telling the pages, and whoever opened a page waited behind that. What comes while a stream waits for its turn is read with it.
+ */
+export const EVENTS_READS_AT_ONCE = 4
+
+/** Runs what it is given, so many at once, in the order in which it came. */
+export class Turns {
+  private busy = 0
+  private readonly waiting: Array<() => void> = []
+
+  constructor(private readonly most: number) {}
+
+  async run<T>(work: () => Promise<T>): Promise<T> {
+    if (this.busy >= this.most) await new Promise<void>((go) => this.waiting.push(go))
+    else this.busy++
+    try {
+      return await work()
+    } finally {
+      // the next one takes the place, so nobody who comes later goes first
+      const next = this.waiting.shift()
+      if (next) next()
+      else this.busy--
+    }
+  }
+}
+
 /** What the person may do in the project now, as one text to compare; null when they cannot read it any more. */
 async function accessTo(tx: OrgTx, projectId: string, userId: string) {
   // the route's own check (`document.read`, which on a project of people is everyone who can view it), so the
@@ -318,6 +350,7 @@ export class ToldLately {
 /** The open event streams of this instance, and the one listener that wakes them. */
 export class ProjectEventStreams {
   private readonly lately = new ToldLately()
+  private readonly turns = new Turns(EVENTS_READS_AT_ONCE)
   /** Since when nothing was missed of what `lately` holds; null while nobody listens. */
   private listeningSince: number | null = null
   private readonly byProject = new Map<string, Set<Stream>>()
@@ -337,6 +370,11 @@ export class ProjectEventStreams {
   private crowdOf(projectId: string): number | undefined {
     const pages = this.openStreams(projectId)
     return pages > SPECS_EVENT_CROWD ? pages : undefined
+  }
+
+  /** The more pages, the less often each of them looks by itself: together they look about as often as a few do, and each one every half minute at least. */
+  private pollsToWait(projectId: string): number {
+    return Math.min(EVENTS_POLLS_IN_CROWD, Math.max(1, Math.ceil(this.openStreams(projectId) / SPECS_EVENT_CROWD)))
   }
 
   /**
@@ -372,8 +410,8 @@ export class ProjectEventStreams {
     const last = after ?? ids.at(-1) ?? floor
     const areas = tx.areasOf === input.userId
     // a resumed stream does not know what the part held before, so its first read says that it changed
-    const part = areas && input.after === null ? await partOf(tx, input.projectId, input.userId) : ''
     const access = await accessTo(tx, input.projectId, input.userId)
+    const part = areas && input.after === null && !access?.wholeProject ? await partOf(tx, input.projectId, input.userId) : ''
     const lately = this.newsOf(input.projectId, input.userId, readMs)
     const isKnown = input.role === undefined || input.role === access?.role
     this.perPerson.set(key, (this.perPerson.get(key) ?? 0) + 1)
@@ -414,7 +452,14 @@ export class ProjectEventStreams {
     const set = this.byProject.get(input.projectId) ?? new Set<Stream>()
     set.add(stream)
     this.byProject.set(input.projectId, set)
-    stream.timers.push(setInterval(() => void this.read(stream), this.deps.pollMs ?? EVENTS_POLL_MS))
+    let passed = 0
+    stream.timers.push(
+      setInterval(() => {
+        if (++passed < this.pollsToWait(stream.projectId)) return
+        passed = 0
+        void this.read(stream)
+      }, this.deps.pollMs ?? EVENTS_POLL_MS),
+    )
     stream.timers.push(setInterval(() => stream.send(': heartbeat\n\n'), this.deps.heartbeatMs ?? EVENTS_HEARTBEAT_MS))
     return new ReadableStream<Uint8Array>({
       start: (c) => {
@@ -530,8 +575,11 @@ export class ProjectEventStreams {
     stream.reading = (async () => {
       try {
         do {
-          stream.again = false
-          const more = await this.readOnce(stream)
+          const more = await this.turns.run(async () => {
+            // all that was told until now is in this read
+            stream.again = false
+            return stream.closed ? false : this.readOnce(stream)
+          })
           if (more) stream.again = true
         } while (stream.again && !stream.closed)
       } catch (err) {
@@ -553,11 +601,11 @@ export class ProjectEventStreams {
         const access = await accessTo(tx, stream.projectId, stream.userId)
         if (!access) return null
         const rows = await tx.named('specs.events.read')<ActivityEventRow>`
-          select id::text as id, verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", event_type as "eventType", at,
+          select id::text as id, verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", spec_id as "specId", event_type as "eventType", at,
             actor_user_id is not distinct from ${stream.userId}::uuid as own
           from spec_activity a
           where org_id = ${tx.orgId} and project_id = ${stream.projectId} and id > ${stream.rows.floor.toString()}::bigint
-            and id <> all(${stream.rows.above}::bigint[])
+            and id not in (select unnest(${stream.rows.above}::bigint[]))
           order by a.id limit ${BATCH}`
         const readable = new Map<string, boolean>()
         for (const r of rows) {
@@ -575,7 +623,7 @@ export class ProjectEventStreams {
               and (d.spec_id is null or (d.kind = 'contract' and s.deleted_at is null))`
           if (gone) deletes.add(r.id)
         }
-        return { rows, readable, deletes, ...access, part: stream.areas ? await partOf(tx, stream.projectId, stream.userId) : '' }
+        return { rows, readable, deletes, ...access, part: stream.areas && !access.wholeProject ? await partOf(tx, stream.projectId, stream.userId) : '' }
       },
       { userId: stream.userId, areas: stream.areas, name: 'specs.events.read' },
     )

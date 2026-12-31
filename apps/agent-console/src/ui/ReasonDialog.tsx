@@ -93,6 +93,8 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
+  const scrolls = useRef<HTMLDivElement>(null)
+  const problem = useRef<HTMLDivElement>(null)
   const [reason, setReason] = useState('')
   const [isMissing, setMissing] = useState(false)
   const [isSending, setSending] = useState(false)
@@ -119,6 +121,16 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
       if (address.here() === here) voice.say(wasSent.current ? (ending.current() ?? '') : t('reason.gone'))
     }
   }, [])
+  /** With nothing in it to fill in, a long text on a phone could not be scrolled with the keyboard. */
+  useEffect(() => {
+    const text = scrolls.current!
+    text.toggleAttribute('tabindex', false)
+    if (text.scrollHeight > text.clientHeight && !text.querySelector('input, select, textarea, button, a')) text.tabIndex = 0
+  })
+  /** What went wrong stands below everything that was filled in, so in a long form nobody would see it. */
+  useEffect(() => {
+    if (last !== null && !isSending) problem.current?.scrollIntoView({ block: 'nearest' })
+  }, [last, isSending])
   const done = (): void => {
     // Without a dialog, the page was faster than the answer, and has said it. It can still be there for a moment
     if (dialog.current && !isClosed.current) {
@@ -170,7 +182,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
         <h2 id={`${id}-title`} className="shrink-0 border-b border-subtle px-4 py-4 text-title break-words sm:px-6">
           {title}
         </h2>
-        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:px-6 sm:py-5">
+        <div ref={scrolls} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:px-6 sm:py-5">
           {children}
           {reasonLabel !== null && (
             <div>
@@ -196,7 +208,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
               )}
             </div>
           )}
-          <div role="alert" className="empty:hidden">
+          <div ref={problem} role="alert" className="empty:hidden">
             {failure && !isThere && !isSending && failed(failure)}
           </div>
         </div>

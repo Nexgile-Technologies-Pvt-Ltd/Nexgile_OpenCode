@@ -152,21 +152,22 @@ describe('a refusal', () => {
 })
 
 describe('what works with a token', () => {
-  const states = (o: Partial<Pick<GitConnection, 'host' | 'canPush' | 'scopes' | 'webhook' | 'credentialState'>>) => Object.fromEntries(bitbucketFunctions({ host: 'bitbucket.org', canPush: true, scopes: ['repository', 'repository:write', 'pullrequest', 'pullrequest:write'], webhook: true, credentialState: 'valid', ...o }).map((f) => [f.key.split('.').at(-1)!, f.state]))
-  const all: ReturnType<typeof states> = { clone: 'works', push: 'works', code: 'works', pushes: 'works', follow: 'works', export: 'works', drift: 'works' }
+  const states = (o: Partial<Pick<GitConnection, 'host' | 'canPush' | 'scopes' | 'webhook' | 'credentialState'>>) => Object.fromEntries(bitbucketFunctions({ host: 'bitbucket.org', canPush: true, scopes: ['repository', 'repository:write', 'pullrequest', 'pullrequest:write', 'pipeline'], webhook: true, credentialState: 'valid', ...o }).map((f) => [f.key.split('.').at(-1)!, f.state]))
+  const all: ReturnType<typeof states> = { clone: 'works', push: 'works', code: 'works', pushes: 'works', follow: 'works', checks: 'works', export: 'works', drift: 'works' }
+  const server: ReturnType<typeof states> = Object.fromEntries(Object.entries(all).filter(([key]) => key !== 'checks'))
 
   test('what writes needs both permissions to write, a drift check the one to read pull requests and the webhook; a token whose scopes Bitbucket does not tell is taken as it is', () => {
     expect(states({})).toEqual(all)
     expect(states({ scopes: [] })).toEqual(all)
     expect(states({ webhook: false })).toEqual({ ...all, pushes: 'later', follow: 'later', drift: 'webhook' })
-    expect(states({ scopes: ['repository', 'pullrequest'], canPush: false })).toEqual({ ...all, push: 'scope', export: 'scope' })
-    expect(states({ scopes: ['repository', 'repository:write'] })).toEqual({ ...all, push: 'scope', follow: 'scope', export: 'scope', drift: 'scope' })
-    expect(states({ scopes: ['repository'], canPush: false, webhook: false })).toEqual({ ...all, push: 'scope', pushes: 'later', follow: 'scope', export: 'scope', drift: 'both' })
-    // a server has one permission for both, and no names of scopes
+    expect(states({ scopes: ['repository', 'pullrequest', 'pipeline'], canPush: false })).toEqual({ ...all, push: 'scope', export: 'scope' })
+    expect(states({ scopes: ['repository', 'repository:write'] })).toEqual({ ...all, push: 'scope', follow: 'scope', checks: 'scope', export: 'scope', drift: 'scope' })
+    expect(states({ scopes: ['repository'], canPush: false, webhook: false })).toEqual({ ...all, push: 'scope', pushes: 'later', follow: 'scope', checks: 'scope', export: 'scope', drift: 'both' })
+    // a server has one permission for both, and no names of scopes; its builds run in another program (PRQ-8)
     const host = 'bitbucket.example.com'
-    expect(states({ host, scopes: [] })).toEqual(all)
-    expect(states({ host, scopes: [], canPush: false })).toEqual({ ...all, push: 'scope', export: 'scope', drift: 'scope' })
-    expect(states({ host, scopes: [], canPush: false, webhook: false })).toEqual({ ...all, push: 'scope', pushes: 'later', follow: 'later', export: 'scope', drift: 'both' })
+    expect(states({ host, scopes: [] })).toEqual(server)
+    expect(states({ host, scopes: [], canPush: false })).toEqual({ ...server, push: 'scope', export: 'scope', drift: 'scope' })
+    expect(states({ host, scopes: [], canPush: false, webhook: false })).toEqual({ ...server, push: 'scope', pushes: 'later', follow: 'later', export: 'scope', drift: 'both' })
     for (const credentialState of ['invalid', 'expired'] as const) expect(new Set(Object.values(states({ credentialState })))).toEqual(new Set(['token']))
   })
 
@@ -181,6 +182,10 @@ describe('what works with a token', () => {
     expect(cases[4]).toContain(words('bitbucket.functions.needsRequests'))
     for (const key of ['needsServerWrite', 'needsServerWriteAndWebhook']) expect(cases[5]).toContain(words(`bitbucket.functions.${key}`))
     expect(cases[5]).not.toContain('pull requests, ')
+    // PRQ-8: the logs of Pipelines need a permission of their own; a server has no such row
+    expect(cases[3]).toContain(words('bitbucket.functions.needsPipelines'))
+    expect(cases[0]).not.toContain(words('bitbucket.functions.needsPipelines'))
+    expect([cases[0]!, cases[5]!].map((html) => html.includes(words('functions.checks')))).toEqual([true, false])
     for (const html of cases) expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/\{\{|merge request|service hook|GitLab|GitHub|Azure/i)
   })
 

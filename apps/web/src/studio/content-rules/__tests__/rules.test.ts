@@ -4,7 +4,7 @@ import { CONTENT_HARMS, CONTENT_PLACES, HARM_AT_FIRST, HARM_CHOICES, HARM_LEVELS
 import { changesOfRules, KNOWN_MEMORY_SERVICES, type OrganizationRules, OrganizationRulesSchema } from '@nexgile/agent-spec/content-rules'
 import {
   type Change, checkAtFirst, checkOf, CLOUDS, differenceOf, harmOf, harmToChange, KIND_CHOICES, type KindChoice, kindChoiceOf, kindLines, linesOf, ownChecks, type Rules, rulesOf, rulesOfKind, withCheck, withContent, withEntry, withHarmSetting,
-  memoryChoiceOf, memoryServicesOf, sourcesOf, withKinds, withMemory, withMemoryService, withModels, withSources, withWords,
+  listedChoiceOf, listedOf, sourcesOf, withKinds, withListed, withOneListed, withModels, withSources, withWords,
 } from '../rules'
 
 const all = (...changes: Change[]): Rules => changes.reduce<Rules>((rules, change) => change(rules), {})
@@ -171,32 +171,51 @@ describe('lists', () => {
     isRight(rules)
     expect(withModels({ names: { added: [], gone: ['claude-*'] }, labels: none })(rules)).toEqual({ models: { labels: ['eu'] } })
     expect(withModels({ names: { added: [], gone: ['claude-*'] }, labels: { added: [], gone: ['eu'] } })(rules)).toEqual({})
+    // makers and places (BLD-1): in the order of the page, and only what this person ticked goes in or out
+    const ticked = withModels({ names: none, labels: none, notFrom: { added: ['azure', 'groq'], gone: [] }, notIn: { added: ['china'], gone: [] } })
+    expect(ticked({ models: { notFrom: ['xai'] } })).toEqual({ models: { notFrom: ['groq', 'xai', 'azure'], notIn: ['china'] } })
+    expect(withModels({ names: none, labels: none, notFrom: { added: [], gone: ['azure', 'groq'] }, notIn: { added: [], gone: ['china'] } })(ticked({}))).toEqual({})
+    // a change of the names alone leaves them
+    expect(withModels({ names: none, labels: none })({ models: { notIn: ['unknown'] } })).toEqual({ models: { notIn: ['unknown'] } })
   })
 })
 
 describe('where agents remember', () => {
   const KNOWN = Object.keys(KNOWN_MEMORY_SERVICES)
   test('left to the areas, nowhere outside, or at some services: the choice begins with all, and each is taken away by itself', () => {
-    expect([memoryChoiceOf({}), memoryChoiceOf(all(withMemory('nowhere'))), memoryChoiceOf(all(withMemory('some')))]).toEqual(['areas', 'nowhere', 'some'])
-    const some = all(withMemory('some'), withMemoryService('mem0', false))
+    expect([listedChoiceOf('memory', {}), listedChoiceOf('memory', all(withListed('memory', 'nowhere'))), listedChoiceOf('memory', all(withListed('memory', 'some')))]).toEqual(['areas', 'nowhere', 'some'])
+    const some = all(withListed('memory', 'some'), withOneListed('memory', 'mem0', false))
     isRight(some)
     expect(some).toEqual({ memory: { services: KNOWN.filter((id) => id !== 'mem0') } })
-    expect(withMemoryService('mem0', true)(some)).toEqual({ memory: { services: KNOWN } })
+    expect(withOneListed('memory', 'mem0', true)(some)).toEqual({ memory: { services: KNOWN } })
     // chosen once more, nothing is ticked again
-    expect(withMemory('some')(some)).toEqual(some)
-    expect(withMemory('areas')(some)).toEqual({})
+    expect(withListed('memory', 'some')(some)).toEqual(some)
+    expect(withListed('memory', 'areas')(some)).toEqual({})
   })
   test('without the last one it is nowhere, and never everywhere', () => {
-    const none = all(withMemory('some'), ...KNOWN.map((id) => withMemoryService(id, false)))
+    const none = all(withListed('memory', 'some'), ...KNOWN.map((id) => withOneListed('memory', id, false)))
     expect(none).toEqual({ memory: { services: [] } })
-    expect(memoryChoiceOf(none)).toBe('nowhere')
+    expect(listedChoiceOf('memory', none)).toBe('nowhere')
   })
   test('one that this page does not know stays, and can be taken away', () => {
     const rules: Rules = { memory: { services: ['house', 'mem0'] } }
-    expect(memoryServicesOf(rules).filter(({ isAllowed }) => isAllowed).map(({ id }) => id)).toEqual(['mem0', 'house'])
-    expect(withMemoryService('house', false)(rules)).toEqual({ memory: { services: ['mem0'] } })
+    expect(listedOf('memory', rules).filter(({ isAllowed }) => isAllowed).map(({ id }) => id)).toEqual(['mem0', 'house'])
+    expect(withOneListed('memory', 'house', false)(rules)).toEqual({ memory: { services: ['mem0'] } })
     // somebody else has left it to the areas meanwhile
-    expect(withMemoryService('mem0', false)({})).toEqual({ memory: { services: KNOWN.filter((id) => id !== 'mem0') } })
+    expect(withOneListed('memory', 'mem0', false)({})).toEqual({ memory: { services: KNOWN.filter((id) => id !== 'mem0') } })
+  })
+})
+
+describe('where code and browsers run', () => {
+  test('the choices are those of the memory services, and neither touches the other', () => {
+    const memory: Rules = { memory: { services: ['mem0'] } }
+    const some = withListed('outside', 'some')(memory)
+    isRight(some)
+    expect(some).toEqual({ ...memory, outside: { places: ['browserbase', 'e2b'] } })
+    expect(withOneListed('outside', 'e2b', false)(some)).toEqual({ ...memory, outside: { places: ['browserbase'] } })
+    expect(withListed('outside', 'nowhere')(some)).toEqual({ ...memory, outside: { places: [] } })
+    expect(withListed('outside', 'areas')(some)).toEqual(memory)
+    expect([listedChoiceOf('outside', memory), listedChoiceOf('memory', { outside: { places: [] } })]).toEqual(['areas', 'areas'])
   })
 })
 

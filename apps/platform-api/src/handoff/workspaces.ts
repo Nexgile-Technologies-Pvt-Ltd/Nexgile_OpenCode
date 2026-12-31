@@ -6,9 +6,10 @@
  * when an automation names no workspace.
  */
 import type { OrgTx } from '@nexgile/db'
-import { PROJECT_REPOSITORIES_MAX, type OrgRole, type WorkspaceRole } from '@nexgile/platform-client'
+import { mayThere, type OrgRole, placeIn, PROJECT_REPOSITORIES_MAX, type WorkspaceRole } from '@nexgile/platform-client'
+import { standingOfRow } from '../authz/own-roles.ts'
+import type { Standing } from '../authz/policy.ts'
 import { ApiError } from '../http/errors.ts'
-import { effectiveRole } from '../modules/runners/access.ts'
 import { isArchivedSql } from '../specs/repo-sync/unread.ts'
 import { uuidArray } from '../specs/work-items/rules.ts'
 
@@ -30,7 +31,7 @@ export interface RunnableWorkspace {
 
 interface WorkspaceRow extends Omit<RunnableWorkspace, 'repositories'> {
   role: WorkspaceRole | null
-  orgRole: OrgRole | null
+  who: Standing
   repositories: string[] | null
 }
 
@@ -63,10 +64,11 @@ export const repositoryArchived = (names: readonly string[]): ApiError =>
 export async function runnableWorkspaces(tx: OrgTx, userId: string, repositoryIds: readonly string[], onlyId?: string): Promise<RunnableWorkspace[]> {
   if (repositoryIds.length === 0) return []
   const rows = await tx.named('handoff.options.workspaces')<WorkspaceRow>`
-    select w.id, w.name, w.state, a.role, m.role as "orgRole", w.last_active_at as "lastActive",
+    select w.id, w.name, w.state, a.role, ${standingOfRow(tx)} as who, w.last_active_at as "lastActive",
       array(select wr.repository_id::text from workspace_repositories wr
             where wr.org_id = w.org_id and wr.workspace_id = w.id and wr.repository_id = any(${uuidArray(repositoryIds)}::uuid[]) order by wr.position) as repositories,
-      (select max(x.created_at) from work_item_runs x where x.org_id = w.org_id and x.workspace_id = w.id and x.requested_by = ${userId}) as "lastRun"
+      greatest((select max(x.created_at) from work_item_runs x where x.org_id = w.org_id and x.workspace_id = w.id and x.requested_by = ${userId}),
+        (select max(t.created_at) from cowork_threads t where t.org_id = w.org_id and t.workspace_id = w.id and t.acts_for = ${userId})) as "lastRun"
     from workspaces w
       join workspace_access a on a.workspace_id = w.id and a.user_id = ${userId}
       join memberships m on m.org_id = w.org_id and m.user_id = ${userId}
@@ -74,10 +76,7 @@ export async function runnableWorkspaces(tx: OrgTx, userId: string, repositoryId
       and (${onlyId ?? null}::uuid is null or w.id = ${onlyId ?? null}::uuid)
     order by w.created_at, w.id limit 500`
   return rows
-    .filter((w) => {
-      const role = effectiveRole(w.role, w.orgRole)
-      return (role === 'owner' || role === 'editor') && (w.repositories?.length ?? 0) > 0
-    })
+    .filter((w) => mayThere(placeIn(w.role, w.who), 'cowork.threads.start') && (w.repositories?.length ?? 0) > 0)
     .map((w) => ({ id: w.id, name: w.name, state: w.state, repositories: w.repositories ?? [], lastRun: w.lastRun, lastActive: w.lastActive }))
 }
 

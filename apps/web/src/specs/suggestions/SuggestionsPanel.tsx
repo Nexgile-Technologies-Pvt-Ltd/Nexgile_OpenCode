@@ -87,7 +87,7 @@ import { useReviewStore, type ReviewStore } from './review-state'
 import { basisOf, SuggestionBasis } from './SuggestionBasis'
 import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
 import { useShellPath } from '../../shell/router'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { askPath } from '../paths'
@@ -163,6 +163,8 @@ export interface SuggestionsPanelViewProps {
   onOpenThread?(threadId: string): void
   /** SYNC-4: false while `specs.suggestion_answers` is off: accepting then leaves the comment open, and the card says so. */
   answersOn?: boolean
+  /** TIM-2: true where a model has a word in place of its name: the badge of the agent then names no model. */
+  hidesModels?: boolean
   /** `why`: the reason that the person wrote, for whoever suggested it. */
   onDecide(id: string, decision: Decision, why?: string): void
   /** The person signed in: who may only suggest takes their own suggestion back (whoever decides rejects it instead). */
@@ -174,9 +176,10 @@ export interface SuggestionsPanelViewProps {
   onRetry(): void
 }
 
-function Badge({ record, chatHref }: { record: Pick<Suggestion, 'source' | 'sourceRef'>; chatHref?: string | null }) {
+function Badge({ record, chatHref, hidesModels }: { record: Pick<Suggestion, 'source' | 'sourceRef'>; chatHref?: string | null; hidesModels?: boolean }) {
   const { t } = useTranslation()
-  const badge = sourceBadge(record, t)
+  const named = sourceBadge(record, t)
+  const badge = hidesModels && record.source === 'agent' ? { ...named, name: null } : named
   return (
     <span className="inline-flex min-w-0 max-w-full items-baseline gap-1" data-source-badge={badge.source}>
       <span className="shrink-0 rounded border border-border bg-foreground/[0.04] px-1 text-label-sm font-medium">{badge.label}</span>
@@ -192,7 +195,7 @@ function Badge({ record, chatHref }: { record: Pick<Suggestion, 'source' | 'sour
 
 function Texts({ record }: { record: Suggestion }) {
   const { t } = useTranslation()
-  const words = shortChange(shownText(record.beforeText, t), shownText(record.afterText, t))
+  const words = shortChange(shownText(record.beforeText, t, record.afterText), shownText(record.afterText, t, record.beforeText))
   return (
     <span className="flex min-w-0 flex-col gap-0.5 text-left text-label-sm">
       {record.beforeText !== '' && (
@@ -281,7 +284,7 @@ function RejectWithReason({ record, author, busy, onReject, onClose }: { record:
 /** What the buttons of an entry do. */
 type ItemActions = Pick<SuggestionsPanelViewProps, 'onShow' | 'onOpenThread' | 'onDecide' | 'onReopen' | 'onWithdraw'>
 
-interface PendingItemProps extends Pick<SuggestionsPanelViewProps, 'proposed' | 'pathname' | 'answersOn' | 'canDecide' | 'busy'> {
+interface PendingItemProps extends Pick<SuggestionsPanelViewProps, 'proposed' | 'pathname' | 'answersOn' | 'hidesModels' | 'canDecide' | 'busy'> {
   record: Suggestion
   /** When it was made, in words. */
   ago: string
@@ -312,7 +315,7 @@ const PendingItem = memo(function PendingItem({ record, ago, shown, changed, cha
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
         <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: suggestionColour(record.source === 'person' ? (record.authorUserId ?? '') : `${record.source}:${record.authorUserId ?? ''}`) }} />
         <span className="min-w-0 break-words font-medium" data-suggestion-author="">{author}</span>
-        <Badge record={record} chatHref={chatHref} />
+        <Badge record={record} chatHref={chatHref} hidesModels={props.hidesModels} />
         <When at={record.createdAt} ago={ago} />
       </div>
       <button
@@ -341,6 +344,7 @@ const PendingItem = memo(function PendingItem({ record, ago, shown, changed, cha
           )}
         </p>
       )}
+      {record.sourceRef.requirements?.some((r) => r.unsure) && <p className="text-label-sm text-foreground/80" data-suggestion-unsure="">{t('specs.suggestions.panel.unsureFeature')}</p>}
       <Answered record={record} />
       <SuggestionBasis basis={basisOf(record.id, props.proposed ?? [])} pathname={props.pathname ?? ''} />
       {record.answersThreadId && (
@@ -403,7 +407,7 @@ const PendingItem = memo(function PendingItem({ record, ago, shown, changed, cha
 
 const decidedTime = (record: Suggestion) => record.decidedAt ?? record.updatedAt
 
-const DecidedItem = memo(function DecidedItem({ record, ago, chatHref, isAsked = false }: { record: Suggestion; ago: string; chatHref: string | null; isAsked?: boolean }) {
+const DecidedItem = memo(function DecidedItem({ record, ago, chatHref, isAsked = false, hidesModels }: { record: Suggestion; ago: string; chatHref: string | null; isAsked?: boolean; hidesModels?: boolean }) {
   const { t } = useTranslation()
   return (
     <li
@@ -415,7 +419,7 @@ const DecidedItem = memo(function DecidedItem({ record, ago, chatHref, isAsked =
     >
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
         <span className="min-w-0 break-words font-medium">{authorOf(record, t)}</span>
-        <Badge record={record} chatHref={chatHref} />
+        <Badge record={record} chatHref={chatHref} hidesModels={hidesModels} />
       </div>
       {/* what was accepted, not what was proposed, where somebody changed it before */}
       <Texts record={record.acceptedText === undefined ? record : { ...record, afterText: record.acceptedText }} />
@@ -617,6 +621,7 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
               proposed={props.proposed}
               pathname={props.pathname}
               answersOn={props.answersOn}
+              hidesModels={props.hidesModels}
               canDecide={props.canDecide}
               asksToReopen={Boolean(props.lockedFile && props.onReopen)}
               mayOpenThread={props.onOpenThread !== undefined}
@@ -636,7 +641,7 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
           </h3>
           <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-labelledby="spec-suggestions-decided" data-suggestions-decided="">
             {props.decided.map((r) => (
-              <DecidedItem key={r.id} record={r} ago={ago(decidedTime(r))} chatHref={props.chatHref?.(r) ?? null} isAsked={r.id === props.asked} />
+              <DecidedItem key={r.id} record={r} ago={ago(decidedTime(r))} chatHref={props.chatHref?.(r) ?? null} isAsked={r.id === props.asked} hidesModels={props.hidesModels} />
             ))}
           </ol>
           {props.hasMoreDecided && (props.onMoreDecided
@@ -709,6 +714,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const { project } = useAgentDrawer()
   const askPage = project && project.projectId === ctx.projectId && !ctx.shared ? askPath(project.orgSlug, project.projectKey) : null
   const answersOn = useFlag('specs.suggestion_answers', ctx.guest ? null : ctx.orgId)
+  const hidesModels = useSetFlag('specs.full_depth', ctx.guest ? null : ctx.orgId)
   const { proposed } = useSourcesSnapshot(sourcesStoreFor(client, ctx.orgId, ctx.documentId))
   const pathname = useShellPath()
   const right = useDecideRight(client, ctx)
@@ -938,6 +944,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       onShow={(id) => void showSuggestion(ctx.editor, id)}
       onOpenThread={(threadId) => openThread(commentStoreFor(client, ctx.orgId, ctx.documentId), threadId)}
       answersOn={answersOn}
+      hidesModels={hidesModels}
       proposed={proposed}
       pathname={pathname}
       onDecide={decideOne}

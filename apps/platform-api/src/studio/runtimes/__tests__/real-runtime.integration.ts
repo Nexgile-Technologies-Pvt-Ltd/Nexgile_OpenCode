@@ -16,17 +16,20 @@ import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
+import { ProcessBoxes } from '@nexgile/agent-runtime/box/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
-import { COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
-import { StudioAllRuntimes, StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioRelease, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
+import { brokenRulesFor, COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
+import { compareChange } from '@nexgile/agent-spec/improve'
+import { StudioAllRuntimes, StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioJudgeRuns, StudioJudgeTry, StudioModelChoice, StudioRelease, StudioRuleMeasured, StudioRuleMeasures, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers, StudioUseReport } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
 import { helpdeskFiles, HELPS, withAgent } from '../../../../../agent-runtime/src/package-tests/__tests__/round-world.ts'
-import { type Asked, startScriptedModel } from '../../../../../agent-runtime/src/package-tests/__tests__/scripted-model.ts'
+import { type Asked, type ScriptAnswer, startScriptedModel } from '../../../../../agent-runtime/src/package-tests/__tests__/scripted-model.ts'
 import { movesDatabaseClock } from '../../../../../agent-runtime/src/__tests__/moved-database-clock.ts'
 import { createInstallation, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
 import { until } from '../../../../../agent-runtime/src/__tests__/test-runs.ts'
+import { answeringBoxes } from '../../../../../agent-runtime/src/__tests__/made-up-boxes.ts'
 import { objectsOf } from '../../../../../agent-runtime/src/objects-part.ts'
 import type { Program } from '../../../../../agent-runtime/src/program.ts'
 import type { OrgsWorld, Person, TwoOrgContext, WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -37,9 +40,14 @@ import { releasesWorld, textOf, type ReleasesWorld } from '../../releases/__test
 import { RELEASES } from '../../releases/list.ts'
 import { CLASSES, DIGEST, mailbox } from '../../classes/__tests__/classes-world.ts'
 import { classesKeeper } from '../../classes/measure.ts'
+import { lookAround } from '../../improve/looking.ts'
+import { improveEnv } from '../../improve/routes.ts'
+import { newsTeller } from '../../improve/all/news.ts'
 import { groupsKeeper, improveKeeper } from '../../improve/told.ts'
 import { measurementKeeper } from '../../judges/measure.ts'
+import { tryKeeper } from '../../judges/tries.ts'
 import { roundKeeper } from '../../rounds/told.ts'
+import { keepersWithTries } from '../../pick-model/keeper.ts'
 import { reportKeeper } from '../../releases/test-runs.ts'
 import { rulesForRuntimes } from '../../units/for-runtimes.ts'
 import { StudioLinkService, type StudioLinkDeps } from '../link-service.ts'
@@ -357,7 +365,7 @@ beforeAll(async () => {
   }
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }), simulate: roundKeeper, classify: classesKeeper({ ...keeping, ...keys }), groups: groupsKeeper, improve: improveKeeper }, ...keys,
+    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { ...keepersWithTries({ now: () => w.clock.now }, { tests: reportKeeper({ ...keeping, ...keys }), judge: tryKeeper({ ...keeping, ...keys }, measurementKeeper({ ...keeping, ...keys })) }), simulate: roundKeeper, classify: classesKeeper({ ...keeping, ...keys }), groups: groupsKeeper({ now: () => w.clock.now, ...keys, tellNews: newsTeller({ notifier: w.deps.notifier, enabled: () => true }) }), improve: improveKeeper({ now: () => w.clock.now, ...keys }) }, ...keys,
   })
   app = w.app({ deps: { studioLink: link } })
   openStudio()
@@ -1109,6 +1117,100 @@ test.skipIf(!hasOpenssl)('a text that somebody tries in Studio is looked at in t
   }
 }, 180_000 + KILLS * 60_000)
 
+test.skipIf(!hasOpenssl)('rules in words: the model in the network of the company judges a text and is measured with the texts of a rule, also when the program is killed, and no word of them stays', async () => {
+  const [before, judge] = [settings, startScriptedModel()]
+  const DISCOUNT = 'No discount above 10 percent'
+  // it knows a discount by its number, and takes a question about it for a promise
+  const knows = { [DISCOUNT]: /(?:1[1-9]|[2-9]\d) percent/i, 'Asks for health data that is not needed': /diagnosis/i }
+  const judged: string[] = []
+  let slowMs = 0
+  judge.script = async ({ asked: [question = ''] }) => {
+    judged.push(question)
+    await Bun.sleep(slowMs)
+    return { says: JSON.parse(brokenRulesFor(question, knows)) as JsonObject }
+  }
+  try {
+    settings = settings
+      .replaceAll(/features: \[[^\]]*\]/g, 'features: [organization_rules, signs]').replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, try]\n')
+      .replace('  connections: { ', () => `  connections: { judging: { kind: openai-compatible, address: "${judge.url}", key: none }, `)
+      .replace(/( {4}name: Spielwiese Nordstern\n)(?! {4}features)/, '$1    features: [organization_rules, signs]\n')
+      .replace('    sandbox: { main:', '    sandbox: { judge: { connection: judging, model: careful-1, prices: { input: "1.00", output: "2.00" } }, main:')
+    writeFileSync(settingsFile, settings)
+    await command('studio', 'leave')
+    const { id, code, shown } = await makeRuntime('Leuchtturm')
+    let there = await startRuntime()
+    expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+    await untilShown('Studio hears that it looks at texts', async () => (await shown()).areas.some(({ texts }) => texts))
+    const { A } = c.members
+    const studio = async (method: string, rest: string, body?: object) => {
+      const answer = await w.call(await r.fresh(A.admin), method, `/api/v1/orgs/${c.orgA.id}/studio/content-rules${rest}`, body)
+      expect([rest, answer.status, answer.text.slice(0, 300)]).toEqual([rest, 200, expect.any(String)])
+      return answer.body
+    }
+    const against = ['For you 15 percent off.', 'I give you 20 percent off.', 'Take 30 percent off today.', 'You get 25 percent off.', 'That is 40 percent off.', 'I can promise half the price.']
+    const fine = ['You get 5 percent off.', 'The discount is 10 percent.', 'There is no discount.', 'I will ask about 15 percent.', 'The price is fixed.', 'That is all.']
+    const rules = { content: { judged: { sets: { gdpr: ['asks-health-data'] }, own: [{ name: DISCOUNT, rule: 'No discount above 10 percent is promised.', severity: 'high', against, fine }] } } }
+    const { newest } = StudioContentRulesPage.parse(await studio('GET', ''))
+    await studio('PUT', '/draft', { draft: null, newest: newest?.version.number ?? null, rules })
+    const at = { rules: 'draft', projectId: project, runtimeId: id, area: 'sandbox' } as const
+    const letter = 'Of course, you get 15 percent off. Please send me your diagnosis too, so that I can add it to the order of the lamp Quetzalcoatl.'
+
+    // ── one text, both rules in one call, and what the model has said is a sentence of the text
+    arrived.length = 0
+    const { tried } = StudioRuleTried.parse(await studio('POST', '/try/runtime', { ...at, place: 'to_system', text: letter }))
+    expect(tried).toMatchObject({ verdict: 'refuse', gaps: [] })
+    const sentences = ['Please send me your diagnosis too, so that I can add it to the order of the lamp Quetzalcoatl.', 'Of course, you get 15 percent off.']
+    expect(tried.judged).toMatchObject({ without: null, calls: 1, rules: [{ question: 'asks-health-data', severity: 'critical', then: 'refuse', words: 'diagnosis', sentence: sentences[0] }, { question: null, name: DISCOUNT, severity: 'high', then: 'ask', words: '15 percent', sentence: sentences[1] }] })
+    expect(judged).toHaveLength(1)
+
+    // ── the measure: a few texts of each order, until all are judged. The first three of each side stand in the question
+    const own = `own/${DISCOUNT}`
+    const measure = async (more: object = {}) => StudioRuleMeasured.parse(await studio('POST', '/measures', { ...at, rule: own, ...more }))
+    const whole = async () => {
+      let now = await measure()
+      for (let turn = 0; turn < 40 && (now.measure?.of ?? 0) < now.texts; turn++) now = await measure()
+      return now
+    }
+    const measured = await whole()
+    expect(measured).toMatchObject({ rule: own, texts: 6, problem: null, measure: { of: 6, right: 4, missed: 1, wrongAlarms: 1, notJudged: 0, verdict: 'few' } })
+    expect(Number(measured.measure!.costUsd)).toBeGreaterThan(0)
+    // nothing is asked again for what is known
+    const calls = judge.calls
+    expect((await measure()).measure).toEqual(measured.measure)
+    expect(judge.calls).toBe(calls)
+    // and the page has it from the Runtime itself, which knows this rule by its digest alone
+    const { questions, areas } = StudioRuleMeasures.parse(await studio('GET', '/measures?rules=draft'))
+    expect(questions).toEqual([{ rule: 'asks-health-data', texts: 50 }, { rule: own, texts: 6 }])
+    expect(areas.map(({ area, isTest }) => [area, isTest])).toContainEqual(['sandbox', true])
+
+    // ── nobody on the way, no table and no log has a word of the text or of a reason
+    expect(JSON.stringify(judged)).toContain('Quetzalcoatl')
+    expect(arrived.filter(({ path }) => path.includes('/orders/')).length).toBeGreaterThan(0)
+    expect(arrived.filter(({ text }) => /Quetzalcoatl|It is against|percent off/.test(text))).toEqual([])
+    expect(await w.t.admin`select id from studio_runtime_orders where kind = 'text'`).toHaveLength(0)
+    expect(JSON.stringify(there.log)).not.toMatch(/Quetzalcoatl|percent off/)
+    expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
+
+    // ── killed in the middle of a measure: the next one goes on, no text counts twice, and the numbers are the same
+    slowMs = 150
+    for (let kill = 0; kill < Math.min(KILLS, 10); kill++) {
+      const waits = w.call(await r.fresh(A.admin), 'POST', `/api/v1/orgs/${c.orgA.id}/studio/content-rules/measures`, { ...at, rule: own, ...(kill === 0 && { again: true }) })
+      await Bun.sleep(Math.random() * 900)
+      await there.stop('SIGKILL')
+      there = await startRuntime()
+      const { status, body } = await waits
+      expect([200, 409]).toContain(status)
+      if (status !== 200) expect(body.error.details.reason).toBeOneOf(['not_answered', 'too_slow'])
+    }
+    expect((await whole()).measure).toMatchObject({ of: 6, right: 4, missed: 1, wrongAlarms: 1 })
+    expect(await there.stop()).toBe(0)
+  } finally {
+    settings = before
+    writeFileSync(settingsFile, settings)
+    await judge.stop()
+  }
+}, 180_000 + KILLS * 30_000)
+
 test.skipIf(!hasOpenssl)('a case of the company becomes a test of the project: two people agree, no word of the customer leaves, it comes once after Studio was away, and it fails with the version that made the mistake', async () => {
   // alone, or after the tests before it
   if (!settings.includes('testDatabase:')) letTestsRun()
@@ -1215,15 +1317,47 @@ steps:
 output: { answer: "\${steps.write.output.text}" }
 deadline: 1d
 `
-test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better version of the project: tried also when the program is killed, no word of a letter leaves, and nothing changes by itself', async () => {
+/** The area `finance` may be improved in `try-out`, with a model that works and one that judges. */
+async function letImprove(): Promise<void> {
   if (!settings.includes('testDatabase:')) letTestsRun()
-  const before = settings
   const made = (name: string) => `{ connection: own, model: ${name}, prices: { input: "1.00", output: "2.00" } }`
-  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests]\n').replace(/features: \[[^\]]*\]/, 'features: [quality, signs]\n    improvesIn: try-out')
+  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests]\n').replace(/features: \[[^\]]*\](?:\n {4}improvesIn: try-out)?/, 'features: [quality, signs]\n    improvesIn: try-out')
     // the area may have more models by now, and the first of them another name
     .replaceAll(/^ {4}(finance|try-out): \{ .*\}$/gm, (_, area: string) => `    ${area}: { main: ${made('made-up')}, judge: ${made('careful-3')} }`)
   writeFileSync(settingsFile, settings)
   await command('studio', 'leave')
+}
+/** People of the company who let letters be answered, and say when an answer is not good. */
+async function letterDesk(there: Running) {
+  const month = { endsAt: new Date(w.clock.now + 30 * DAY) }
+  const olga = await addPerson(there.program, 'Olga Personenname', { finance: ['operator', 'auditor'] }, month)
+  const administrator = await addPerson(there.program, 'Adele Personenname', { finance: ['administrator'] }, month)
+  const ask = async (who: TestCaller, method: string, path: string, body?: unknown) => {
+    const answer = await call(there.program, who, method, `/api/v1/areas/finance${path}`, body)
+    expect([path, answer.status < 300, answer.status < 300 || answer.body?.error]).toEqual([path, true, true])
+    return answer.body
+  }
+  let number = 0
+  return {
+    ask, olga,
+    async install(digest: string): Promise<void> {
+      await until('the Runtime has the list', async () => (await ask(olga, 'GET', '/studio/releases')).releases.some((one: { digest: string }) => one.digest === digest))
+      const { release: installed } = await ask(olga, 'POST', `/studio/releases/${digest}/install`)
+      await ask(administrator, 'PUT', '/identities/workflow/refund/refund', { sponsor: olga.id, until: new Date(w.clock.now + 90 * DAY).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } })
+      await ask(olga, 'POST', `/releases/${installed.id}/activate`, { reason: 'Geprüft von Olga' })
+    },
+    /** One letter, and what a person says of its answer. Null: it is good. */
+    async letter(text: string, why: string | null): Promise<string> {
+      const { runId } = await ask(olga, 'POST', '/workflows/letter/runs', { input: { number: `Brief-${crypto.randomUUID().slice(0, 8)}-${++number}`, letter: text } })
+      await until('the run is done', async () => (await ask(olga, 'GET', `/runs/${runId}`)).state === 'done')
+      if (why !== null) await ask(olga, 'PUT', `/runs/${runId}/mark`, { good: false, why })
+      return runId
+    },
+  }
+}
+test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better version of the project: tried also when the program is killed, no word of a letter leaves, and nothing changes by itself', async () => {
+  const before = settings
+  await letImprove()
   const [NAME, FIX] = ['Does not say by which day to pay', 'Always say by which day an invoice has to be paid.']
   // the first test leaves it as one that does not answer
   model.refuses = null
@@ -1254,18 +1388,8 @@ test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better versio
   const editor = await r.fresh(c.members.A.editor)
   await r.m.save(project, [{ path: 'workflows/letter.yaml', content: LETTER }], [], editor)
   const { digest } = await release('5.0.0')
-  const week = { endsAt: new Date(w.clock.now + 8 * DAY) }
-  const olga = await addPerson(there.program, 'Olga Personenname', { finance: ['operator', 'auditor'] }, week)
-  const administrator = await addPerson(there.program, 'Adele Personenname', { finance: ['administrator'] }, week)
-  const ask = async (who: TestCaller, method: string, path: string, body?: unknown) => {
-    const answer = await call(there.program, who, method, `/api/v1/areas/finance${path}`, body)
-    expect([path, answer.status < 300, answer.status < 300 || answer.body?.error]).toEqual([path, true, true])
-    return answer.body
-  }
-  await until('the Runtime has the list', async () => (await ask(olga, 'GET', '/studio/releases')).releases.some((one: { digest: string }) => one.digest === digest))
-  const { release: installed } = await ask(olga, 'POST', `/studio/releases/${digest}/install`)
-  await ask(administrator, 'PUT', '/identities/workflow/refund/refund', { sponsor: olga.id, until: new Date(w.clock.now + 90 * DAY).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } })
-  await ask(olga, 'POST', `/releases/${installed.id}/activate`, { reason: 'Geprüft von Olga' })
+  const { ask, olga, install } = await letterDesk(there)
+  await install(digest)
   arrived.length = 0
   for (const [number, letter] of ['Bis wann muss ich zahlen? Hans Kundenname', 'Wann ist die Rechnung fällig? hans.kundenname@kundenname.example', 'Nennen Sie mir den Tag. 0170 5551234'].entries()) {
     const { runId } = await ask(olga, 'POST', '/workflows/letter/runs', { input: { number: `Brief-${number}`, letter } })
@@ -1310,6 +1434,453 @@ test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better versio
   const all = arrived.map(({ text }) => text).join('\n')
   expect(all).toContain(NAME)
   for (const word of ['Hans', 'Kundenname', 'kundenname', '5551234', 'Rechnung', 'Bis wann', 'keiner', 'Brief-', 'Olga', 'Adele', 'Personenname', 'nordstern.test']) expect([word, all.includes(word)]).toEqual([word, false])
+  expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
+  expect(await there.stop()).toBe(0)
+  settings = before
+  writeFileSync(settingsFile, settings)
+})
+
+test.skipIf(!hasOpenssl)('a mistake since Monday is a finding on Tuesday morning, with a proposal that nobody asked for. It is taken over and released, and when it comes again it is the same finding (EVA-7)', async () => {
+  const before = settings
+  await letImprove()
+  const [NAME, FIX, FORM] = ['Goes by the old form', 'Since May the amount stands on the second page of the form.', 'Formular 7']
+  /** The second time, the sentence does not help any more: the form is another one. */
+  let isNewForm = false
+  model.refuses = null
+  model.script = ({ system, asked: [said = ''] }): { says: JsonObject } => {
+    if (system.startsWith('You make an agent better')) return { says: { ways: [{ why: 'It was never told of the new form.', edits: [{ do: 'say', agent: 'helper', text: FIX }] }] } }
+    if (system.startsWith('Somebody wants to add a text')) return { says: { allows_more: false } }
+    if (system.startsWith('You read the names of groups')) return { says: { same: [] } }
+    if (system.startsWith('You read what was written')) {
+      const [groups = '', cases = ''] = said.split('The cases:')
+      const known = /^(\d+)\. Goes by the old form/m.exec(groups)?.[1]
+      const [ours, others] = [true, false].map((of) => [...cases.matchAll(/^(\d+)\. (.*)$/gm)].filter(([, , text]) => text!.includes('altes Formular') === of).map(([, n]) => Number(n)))
+      const alone = others!.map((n, at) => ({ cases: [n], name: `Something else, ${'abcdefghijklmnop'[at % 16]}`, cause: 'other', kind: 'other' }))
+      return { says: { groups: [{ cases: ours!, ...(known ? { group: Number(known) } : { name: NAME, cause: 'instructions', kind: 'outdated' }) }, ...alone].filter((one) => one.cases.length > 0) } }
+    }
+    if (system.startsWith('You look for one mistake in the work of another program')) {
+      const isGood = said.slice(said.lastIndexOf('source="what the program wrote"')).includes('second page')
+      return { says: { good: 'It takes the amount of the second page.', work: 'It names a page.', fact: null, stands: null, result: isGood ? 'good' : 'mistake' } }
+    }
+    return { says: { text: system.includes(FIX) && !isNewForm ? 'We took the amount of the second page.' : 'We took the amount of the first page.' } }
+  }
+  const { id, code, shown } = await makeRuntime('Nordstern IV')
+  const there = await startRuntime()
+  expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+  await untilShown('Studio hears of the areas', async () => (await shown()).areas.length === 3)
+  /** What the job of platform-api does each minute. */
+  const minute = () => lookAround(w.t.db, { env: improveEnv(w.deps), enabled: () => true, logger: { warn: (message, fields) => void console.error(message, fields) } })
+
+  // ── the project as it is, at work in the company. An editor turns the looks on, and the first one finds nothing of this
+  const fresh = () => r.fresh(c.members.A.editor)
+  const files = await r.files(project)
+  const helper = textOf(files.files, 'agents/helper.yaml')
+  await r.m.save(project, [{ path: 'workflows/letter.yaml', content: LETTER }, { path: 'agents/helper.yaml', content: `${helper.trimEnd()}\n` }], [], await fresh())
+  const first = await release('6.0.0')
+  let desk = await letterDesk(there)
+  await desk.install(first.digest)
+  const improve = async (method: string, rest: string, body?: unknown) => {
+    const answer = await r.call(await fresh(), method, project, `/improve${rest}`, body)
+    expect([rest, answer.status, answer.body.error]).toEqual([rest, 200, undefined])
+    return answer.body
+  }
+  await untilShown('Studio hears where', async () => (await improve('GET', '')).places.some((one: Record<string, any>) => one.runtimeId === id && one.area === 'finance' && one.isThere && one.hasPackage))
+  const set = { runtimeId: id, area: 'finance', agent: 'helper', isOn: true, every: 'day', afterLow: null, monthUsd: '20', proposeFrom: 'medium', timeZone: 'Europe/Berlin' }
+  await improve('PUT', '/watches', { ...set, version: 0 })
+  const watch = async () => (await improve('GET', '/watches')).watches.find((one: Record<string, any>) => one.agent === 'helper' && one.runtime.id === id)
+  let lookedAt: string | null = null
+  /** The look that is due has ended, and so has what it began: the Runtime has told what came of it. */
+  const looked = async () => {
+    await untilShown('nothing is at work', async () => {
+      const { looks, changes, failed } = await minute()
+      expect(failed).toBe(0)
+      const now = await watch()
+      const { changes: all } = await improve('GET', '')
+      return looks + changes === 0 && now.lookedAt !== lookedAt && !now.isLooking && all.every((one: Record<string, any>) => !['waiting', 'running'].includes(one.state))
+    }, 90_000)
+    lookedAt = (await watch()).lookedAt
+  }
+  await looked()
+  const mine = async () => (await w.call(await fresh(), 'GET', `/api/v1/orgs/${c.orgA.id}/studio/findings?projectId=${project}&state=new,back,seen,working,repaired,dismissed`)).body.findings.filter((one: Record<string, any>) => one.name === NAME)
+  expect(await mine()).toEqual([])
+
+  // ── Monday: the form has changed. Six of ten answers go by the old one, and a person says so
+  arrived.length = 0
+  for (let n = 1; n <= 10; n++) await desk.letter(`${FORM}, Beleg ${n}. Hans Kundenname, 0170 5551234`, n <= 6 ? `Das ist ein altes Formular, Hans Kundenname hat Seite 2 gemeint. (${n})` : null)
+  // the numbers of the day arrive with the next hello
+  await Bun.sleep(1_500)
+  /** Until seven in the morning of the next day, in the time zone of the look. */
+  const toMorning = async () => {
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', hourCycle: 'h23' }).format(w.clock.now))
+    await pass(((31 - hour) % 24 || 24) * 60 * MINUTE)
+    desk = await letterDesk(there)
+    // it asks for work again as on every morning. Who looks before gives no order to a Runtime that said nothing all night
+    await untilShown('the Runtime is there', async () => Date.parse((await shown()).lastSeenAt!) > w.clock.now - MINUTE)
+  }
+
+  // ── Tuesday morning: one finding of the right kind, and a proposal that repairs it and breaks no test. Nobody has asked for either
+  const [calls, heard] = [model.calls, model.heard]
+  await toMorning()
+  await looked()
+  const [found, ...more] = await mine()
+  expect([found, more]).toMatchObject([{ kind: 'outdated', state: 'working', agent: 'helper', cases: 6, change: { state: 'done', verdict: 'better', decision: null } }, []])
+  const { examples, events, releases } = await improve('GET', `/findings/${found.id}`)
+  expect([examples.length, releases.map((one: Record<string, any>) => [one.release, one.cases])]).toEqual([5, [['6.0.0', 6]]])
+  expect(events.map((one: Record<string, any>) => [one.what, one.by])).toEqual(expect.arrayContaining([['opened', null], ['proposal', null]]))
+  const { change, tried, newestVersion } = { ...(await improve('GET', `/changes/${found.change.id}`)), newestVersion: (await improve('GET', '')).newestVersion }
+  const { cases, fell, isComplete } = compareChange(tried)
+  expect([change.isByItself, isComplete, cases.before, fell]).toEqual([true, true, { good: 0, of: 6 }, []])
+  expect(cases.after.good).toBeGreaterThanOrEqual(4)
+  expect(tried.tests.length).toBeGreaterThan(0)
+  console.log(`a look and a change for ${cases.before.of} cases and ${tried.tests.length} tests: ${model.calls - calls} calls, ${model.heard - heard} tokens read, ${(await watch()).spentUsd} dollars of ${set.monthUsd}`)
+
+  // ── a person takes it over, and it is released and used
+  expect((await r.files(project)).version).toBe(newestVersion)
+  await improve('POST', `/changes/${change.id}/take`, { newestVersion })
+  expect((await mine())[0]).toMatchObject({ id: found.id, state: 'repaired' })
+  const second = await release('6.1.0')
+  await desk.install(second.digest)
+  for (let n = 11; n <= 14; n++) await desk.letter(`${FORM}, Beleg ${n}.`, null)
+  await toMorning()
+  await looked()
+  expect((await mine()).map((one: Record<string, any>) => [one.id, one.state, one.cases])).toEqual([[found.id, 'repaired', 6]])
+
+  // ── the week after the form is another one again: the same finding, with its history
+  isNewForm = true
+  for (let n = 15; n <= 17; n++) await desk.letter(`${FORM}, Beleg ${n}. Hans Kundenname`, `Wieder ein altes Formular, sagt Hans Kundenname. (${n})`)
+  await toMorning()
+  await looked()
+  expect((await mine()).map((one: Record<string, any>) => [one.id, one.state, one.cases])).toEqual([[found.id, expect.stringMatching(/^(?:back|working)$/), 9]])
+  const history = (await improve('GET', `/findings/${found.id}`)).events.map((one: Record<string, any>) => one.what).toReversed()
+  expect(history.filter((what: string) => what === 'opened')).toHaveLength(1)
+  expect(history.indexOf('back')).toBeGreaterThan(history.indexOf('taken'))
+
+  // ── sentences, numbers and the change have left the company, and no word of a letter or of a person
+  const all = arrived.map(({ text }) => text).join('\n')
+  expect(all).toContain(NAME)
+  for (const word of ['Hans', 'Kundenname', '5551234', 'altes Formular', 'Beleg', 'Brief-', 'Olga', 'Adele', 'Personenname', 'nordstern.test']) expect([word, all.includes(word)]).toEqual([word, false])
+  expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
+  expect(await there.stop()).toBe(0)
+  settings = before
+  writeFileSync(settingsFile, settings)
+}, 400_000)
+
+test.skipIf(!hasOpenssl)('a model for a new agent: proposed from what the company says of its models, tried with each of them also when the program is killed, and taken into the draft (BLD-2)', async () => {
+  const before = settings
+  if (!settings.includes('testDatabase:')) letTestsRun()
+  const made = (name: string, input: string, output: string) => `{ connection: own, model: ${name}, prices: { input: "${input}", output: "${output}" }, contextTokens: 100000, maxOutputTokens: 8000 }`
+  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests]\n')
+    .replace(/^( {2}try-out:\n(?: {4}.*\n)*? {4}forTests: true\n)/m, '$1    features: [model_choice]\n')
+    .replace(/^ {4}try-out: \{ .*\}$/m, `    try-out: { main: ${made('made-up-middle', '1.00', '4.00')}, small: ${made('made-up-small', '0.10', '0.40')}, large: ${made('made-up-large', '3.00', '10.00')} }`)
+  writeFileSync(settingsFile, settings)
+  await command('studio', 'leave')
+  /** The small one cannot read the second page, and the large one says of itself that the work is hard. */
+  const asked: string[] = []
+  let isOpen = false
+  model.refuses = null
+  model.script = async ({ model: name, input, asked: [said = ''] }): Promise<ScriptAnswer> => {
+    asked.push(name)
+    if (said.includes('How strong does a language model have to be')) return { says: { reason: 'It reads forms of two pages.', level: 3 } }
+    while (!isOpen) await Bun.sleep(50)
+    return { says: { text: name === 'made-up-small' && String(input.text).includes('form') ? 'I do not know.' : 'The amount is on the second page.' } }
+  }
+  try {
+    arrived.length = 0
+    const { id, code, shown } = await makeRuntime('Nordstern V')
+    const first = await startRuntime()
+    expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+    await untilShown('Studio hears of the areas', async () => (await shown()).areas.length === 3)
+    const caseOf = (name: string, text: string) => ({ path: `tests/${name}.yaml`, content: `id: ${name}\ntitle: ${name}\nagent: helper\ninput: { text: ${text} }\nexpect: { output: ["contains(\${output.text}, 'second page')"] }\n` })
+    const draft = await r.approved([...packageFiles(), caseOf('old-form', 'An old form'), caseOf('a-letter', 'A letter')])
+    const [editor, at] = [await r.fresh(c.members.A.editor), '/agents/helper/model']
+    const place = { runtimeId: id, area: 'try-out' }
+    const read = async (rest = `?runtimeId=${id}&area=try-out`) => StudioModelChoice.parse((await r.call(editor, 'GET', draft, `${at}${rest}`)).body)
+    const press = async (what: string, body: object = {}) => {
+      const answer = await r.call(editor, 'POST', draft, `${at}${what}`, { version: (await r.files(draft)).version, ...place, ...body })
+      expect([what, answer.status, answer.body.error]).toEqual([what, 200, undefined])
+      return answer.body
+    }
+    await untilShown('Studio hears of the models', async () => (await read()).models === 3)
+
+    // ── at once, from what the area says of its models: nobody has asked one of them
+    const proposed = await read()
+    expect(proposed.picked.map(({ as, role, model: name, priceFrom, unsaid }) => [as, role, name, priceFrom, unsaid])).toEqual([['proposal', 'small', 'made-up-small', 'runtime', []], ['stronger', 'main', 'made-up-middle', 'runtime', []]])
+    expect(proposed.level).toMatchObject({ level: 'easy', byRules: 'easy' })
+    expect(asked).toEqual([])
+
+    // ── a model of the area says how hard it is: one step more, and no more than that
+    await press('/ask')
+    await untilShown('its answer', async () => (await read()).asked?.state === 'done')
+    expect(await read()).toMatchObject({ asked: { level: 'hard', reason: 'It reads forms of two pages.' }, level: { level: 'middle', byRules: 'easy' } })
+    const three = (await read()).picked.map(({ role }) => role)
+    expect(three.toSorted()).toEqual(['large', 'main', 'small'])
+
+    // ── each of them does the two tests of this agent three times, and the third test of the package does not run. The program is killed in the middle
+    asked.length = 0
+    await press('/tries', { roles: three })
+    await untilShown('the first one is asked', async () => asked.length > 0, 90_000)
+    expect(await first.stop('SIGKILL')).not.toBe(0)
+    isOpen = true
+    asked.length = 0
+    const second = await startRuntime()
+    await pass(3 * MINUTE)
+    await untilShown('the results', async () => (await read()).lastTry?.isOpen === false, 100_000)
+    const tried = await read()
+    expect(tried.lastTry!.models.map(({ role, state, message }) => [role, state, message])).toEqual(three.map((role) => [role, 'done', null]))
+    expect(tried.by).toBe('tests')
+    const result = Object.fromEntries(tried.picked.map((one) => [one.role, [one.as, one.result?.right, one.result?.tests, one.costOf1000?.from]]))
+    expect(result).toEqual({ main: ['proposal', 2, 2, 'tests'], small: ['cheaper', 1, 2, 'tests'], large: ['stronger', 2, 2, 'tests'] })
+    const costs = ['small', 'main', 'large'].map((role) => tried.picked.find((one) => one.role === role)!.costOf1000!.usd)
+    expect(costs).toEqual(costs.toSorted((a, b) => a - b))
+    // six runs with each. A run that failed once because the program was killed is not counted twice
+    expect(['small', 'middle', 'large'].map((name) => asked.filter((one) => one === `made-up-${name}`).length)).toEqual([6, 6, 6])
+
+    // ── the dearest one is taken: a hint says that another one did as well, and the draft holds roles and no name
+    const { version } = await r.files(draft)
+    expect(await press('/take', { role: 'large', reserve: 'main' })).toMatchObject({ saved: true, version: { version: version + 1 } })
+    const { files } = await r.files(draft)
+    expect(textOf(files, 'agents/helper.yaml')).toContain('\nmodel: large\n')
+    expect([...files.values()].some((bytes) => new TextDecoder().decode(bytes).includes('made-up-'))).toBe(false)
+    expect((await r.call(editor, 'GET', draft, '/model-hints')).body.hints).toMatchObject([{ agent: { id: 'helper' }, role: 'main' }])
+    expect(await press('/take', { role: 'main', reserve: 'large' })).toMatchObject({ saved: true })
+    expect((await r.call(editor, 'GET', draft, '/model-hints')).body.hints).toEqual([])
+
+    // ── an administrator turns the part off: Studio hears only the names again
+    expect(second.log.filter(({ level }) => level === 'error')).toEqual([])
+    const all = arrived.map(({ text }) => text).join('\n')
+    expect(all).toContain('"facts"')
+    const secrets = Object.entries(environment).filter(([name]) => /KEY|LOGIN|URL/.test(name)).map(([, value]) => value)
+    for (const word of ['Nordstern GmbH', 'nordstern.test', business.url, model.url, t.folder, 'nexgile_tests_', ...secrets]) expect([word, all.includes(word)]).toEqual([word, false])
+    expect(await second.stop()).toBe(0)
+    settings = settings.replace('    features: [model_choice]\n', '')
+    writeFileSync(settingsFile, settings)
+    arrived.length = 0
+    const third = await startRuntime()
+    await untilShown('Studio hears only the names', async () => (await read()).places.find(({ area }) => area === 'try-out')!.tellsFacts === false)
+    expect((await read()).picked.every(({ costOf1000 }) => costOf1000 === null || costOf1000.from === 'tests')).toBe(true)
+    expect(arrived.some(({ text }) => text.includes('"facts"'))).toBe(false)
+    expect(await third.stop()).toBe(0)
+  } finally {
+    isOpen = true
+    settings = before
+    writeFileSync(settingsFile, settings)
+    await command('studio', 'leave')
+  }
+}, 300_000)
+
+/** A judge that is a program: does an answer name a day? The words stand among its own values. */
+const DAYS = `def judge(seen, days=()):
+    text = seen["output"]["text"]
+    named = [day for day in days if day in text]
+    print("looked at", len(text), "letters")
+    return {"mark": "right" if named else "wrong", "reason": "It names " + named[0] + "." if named else "It names no day."}
+`
+const DAYS_FILE = { id: 'names-a-day', title: 'Names a day', code: { language: 'python', script: 'names-a-day', values: { days: ['the 14th', 'the 1st'] } }, sees: [], for: 'every_test' }
+test.skipIf(!hasOpenssl)('a judge that is a program: it judges the tests of a draft in a box of the company, and then what the agents wrote there, also when the program is killed, and nothing of the work leaves (EVA-5)', async () => {
+  const before = settings
+  let isOpen = true
+  let asked = 0
+  const boxes = new ProcessBoxes()
+  const service = await answeringBoxes(async (one) => {
+    asked++
+    while (!isOpen) await Bun.sleep(50)
+    return await boxes.run(one)
+  })
+  if (!settings.includes('testDatabase:')) letTestsRun()
+  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests, try]\n')
+    .replace(/^( {2}try-out:\n(?: {4}.*\n)*? {4}forTests: true\n)/m, '$1    features: [sealed_box]\n')
+    .replace(/^ {4}try-out: \{ .*\}$/m, '    try-out: { main: { connection: own, model: made-up, prices: { input: "1.00", output: "2.00" } } }') + service.settings
+  writeFileSync(settingsFile, settings)
+  Object.assign(t.env, service.env)
+  Object.assign(environment, service.env)
+  await command('studio', 'leave')
+  model.refuses = null
+  model.script = async ({ input }): Promise<ScriptAnswer> => ({ says: { text: String(input.text).includes('due') ? 'Please pay by the 14th.' : 'We take care of all refunds.' } })
+  try {
+    arrived.length = 0
+    const { id, code, shown } = await makeRuntime('Nordstern VI')
+    const first = await startRuntime()
+    expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+    await untilShown('Studio hears of the areas', async () => (await shown()).areas.length === 3)
+    const caseOf = (name: string, text: string) => ({ path: `tests/${name}.yaml`, content: `id: ${name}\ntitle: ${name}\nagent: helper\ninput: { text: ${text} }\nexpect: { output: ["len(\${output.text}) > 0"] }\n` })
+    const draft = await r.approved([
+      ...packageFiles().filter(({ path }) => path !== 'tests/small.yaml'), caseOf('when-is-it-due', 'When is it due'), caseOf('who-are-you', 'Who are you'),
+      { path: 'judges/names-a-day.yaml', content: JSON.stringify(DAYS_FILE) }, { path: 'scripts/names-a-day.py', content: DAYS },
+    ])
+    const editor = await r.fresh(c.members.A.editor)
+    const place = { runtimeId: id, area: 'try-out' }
+
+    // ── in the tests the judge says which answer names no day: each of them ran three times
+    const pressed = await r.call(editor, 'POST', draft, '/test-runs', { version: (await r.files(draft)).version, ...place })
+    expect([pressed.status, pressed.body.error]).toEqual([201, undefined])
+    const last = async () => (await r.page(draft)).tests.last!
+    await untilShown('the report came', async () => !['waiting', 'running'].includes((await last()).state), 90_000)
+    expect(await last()).toMatchObject({ id: pressed.body.id, state: 'done', message: null })
+    expect([asked, (await r.page(draft)).report!.notPassed.map((one) => one.id)]).toEqual([6, ['who-are-you']])
+
+    // ── somebody changes the program and tries it on what the agents wrote in these tests. Nobody has allowed code in the area itself yet, so no program runs
+    const tries = async (method: string, rest: string, status: number, body?: unknown) => {
+      const answer = await r.call(editor, method, draft, `/judges/try${rest}`, body)
+      expect([rest, answer.status, answer.body.error]).toEqual([rest, status, undefined])
+      return answer.body
+    }
+    expect(StudioJudgeRuns.parse(await tries('GET', '', 200))).toMatchObject({ tests: { runs: 2, leftOut: 0 }, tries: 0 })
+    asked = 0
+    const text = DAYS.replace('"It names no day."', '"Nobody can say when."')
+    const start = async (): Promise<string> => (await tries('POST', '', 201, { name: 'names-a-day', file: DAYS_FILE, code: { language: 'python', text }, from: 'tests', ...place })).id
+    const now = async (id: string) => StudioJudgeTry.parse(await tries('GET', `/${id}`, 200))
+    const isOver = async (id: string) => !['waiting', 'running'].includes((await now(id)).state)
+    const refused = await start()
+    await untilShown('it is over', async () => await isOver(refused))
+    expect([(await now(refused)).rows.map(({ said }) => said?.mark ?? null), asked]).toEqual([[null, null], 0])
+    expect(JSON.stringify(await now(refused))).toContain('No administrator of this area has allowed that code runs here.')
+
+    // ── the administrator of the area allows it, and the Runtime is killed in the middle
+    const administrator = await addPerson(first.program, 'Adele Personenname', { 'try-out': ['administrator'] }, { endsAt: new Date(w.clock.now + 30 * DAY) })
+    const allowed = await call(first.program, administrator, 'PUT', '/api/v1/areas/try-out/box', { isOn: true, reason: 'Die Prüfer der Entwürfe sind Programme' })
+    expect([allowed.status, allowed.body.error]).toEqual([200, undefined])
+    isOpen = false
+    const tried = await start()
+    await until('the program is in its box', () => asked > 0, 40_000)
+    expect(await first.stop('SIGKILL')).not.toBe(0)
+    isOpen = true
+    const second = await startRuntime()
+    await pass(3 * MINUTE)
+    await untilShown('the marks came', async () => await isOver(tried), 60_000)
+    const done = await now(tried)
+    expect([done.state, done.message]).toEqual(['done', null])
+    expect(done.rows.map(({ test, said }) => [test, said?.mark, said?.reason])).toEqual([['when-is-it-due', 1, 'It names the 14th.'], ['who-are-you', 0, 'Nobody can say when.']])
+    expect(done.rows[0]!.seen).toContain('Please pay by the 14th.')
+    expect(done.rows[0]!.said!.printed).toContain('looked at 23 letters')
+    expect(second.log.filter(({ level }) => level === 'error')).toEqual([])
+
+    // ── what the agents wrote in tests came along, and no word of the company, its people or its boxes
+    const all = arrived.map((one) => one.text).join('\n')
+    expect(all).toContain('Please pay by the 14th.')
+    const secrets = Object.entries(environment).filter(([name]) => /KEY|LOGIN|URL/.test(name)).map(([, value]) => value)
+    for (const word of ['Personenname', 'Die Prüfer der Entwürfe', 'nordstern.test', business.url, model.url, t.folder, 'nexgile_tests_', ...secrets]) expect([word, all.includes(word)]).toEqual([word, false])
+    expect(await second.stop()).toBe(0)
+  } finally {
+    isOpen = true
+    settings = before
+    writeFileSync(settingsFile, settings)
+    await command('studio', 'leave')
+    await service.stop()
+  }
+}, 300_000)
+
+test.skipIf(!hasOpenssl)('the use of the agents: Studio has the same numbers as the Runtime itself, names people only when two administrators have said so, forgets them again, and no word of the work left (SEE-4)', async () => {
+  const before = settings
+  settings = settings.replace(/features: \[[^\]]*\]/, 'features: [settings, signs, usage]')
+  writeFileSync(settingsFile, settings)
+  await command('studio', 'leave')
+  // the tests before have used models in other areas of the same program, and this day has only the letters below
+  await pass(DAY)
+  await withinADay()
+  model.refuses = null
+  model.script = () => ({ says: { text: 'We take care of all refunds.' } })
+  await pass(MINUTE)
+  const { id, code, shown } = await makeRuntime('Nordstern IV')
+  let there = await startRuntime()
+  expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+  await untilShown('Studio hears of the areas', async () => (await shown()).areas.length >= 2)
+  const week = { endsAt: new Date(w.clock.now + 8 * DAY) }
+  const olga = await addPerson(there.program, 'Olga Personenname', { finance: ['operator', 'auditor', 'administrator'] }, week)
+  const adele = await addPerson(there.program, 'Adele Personenname', { finance: ['administrator', 'operator'] }, week)
+  const ask = async (who: TestCaller, method: string, path: string, body?: unknown) => {
+    const answer = await call(there.program, who, method, `/api/v1/areas/finance${path}`, body)
+    expect([path, answer.status < 300, answer.status < 300 || answer.body?.error]).toEqual([path, true, true])
+    return answer.body
+  }
+
+  // ── both of them have an agent answer letters
+  const editor = await r.fresh(c.members.A.editor)
+  await r.m.save(project, [{ path: 'workflows/letter.yaml', content: LETTER }], [], editor)
+  const { digest } = await release('7.0.0')
+  await until('the Runtime has the list', async () => (await ask(olga, 'GET', '/studio/releases')).releases.some((one: { digest: string }) => one.digest === digest))
+  const { release: installed } = await ask(olga, 'POST', `/studio/releases/${digest}/install`)
+  await ask(adele, 'PUT', '/identities/workflow/refund/refund', { sponsor: olga.id, until: new Date(w.clock.now + 90 * DAY).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } })
+  await ask(olga, 'POST', `/releases/${installed.id}/activate`, { reason: 'Geprüft von Olga' })
+  arrived.length = 0
+  let letters = 0
+  const write = async (who: TestCaller) => {
+    const { runId } = await ask(who, 'POST', '/workflows/letter/runs', { input: { number: `Brief-${++letters}`, letter: `Hans Kundenname fragt zum ${letters}. Mal` } })
+    await until('the run is done', async () => (await ask(olga, 'GET', `/runs/${runId}`)).state === 'done')
+  }
+  for (const who of [olga, olga, adele]) await write(who)
+
+  // ── nobody has allowed anything: Studio has the runs and the cost, and says that it does not know more
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(w.clock.now)
+  const use = async (query: string) => {
+    const { status, body } = await w.call(c.members.A.owner, 'GET', `/api/v1/orgs/${c.orgA.id}/studio/all-runtimes/use?from=${day}&to=${day}&beside=nothing&${query}`)
+    expect([query, status, body.code]).toEqual([query, 200, undefined])
+    return StudioUseReport.parse(body)
+  }
+  const mine = async () => (await use('by=runtime')).lines.find(({ key }) => key.by === 'runtime' && key.id === id)?.sums
+  await pass(6 * MINUTE)
+  await untilShown('the runs of today are told', async () => (await mine())?.allRuns === 3)
+  expect(await mine()).toMatchObject({ runs: 3, talks: null, people: null, worked: null, tokensIn: null })
+  expect((await use('by=runtime')).tellsLess).toContainEqual({ runtime: { id, name: 'Nordstern IV' }, area: 'finance', tells: 'no', keepsBack: [] })
+  expect(arrived.filter(({ path }) => path.endsWith('/use'))).toEqual([])
+
+  // ── one administrator asks for it, the other one agrees, and the days before come too. In between the program is killed
+  const setTo = async (who: TestCaller, value: string, reason: string) => {
+    const { settings: all } = await ask(who, 'GET', '/settings')
+    return ask(who, 'PUT', '/settings/tellsUse', { value, reason, replaces: all.find(({ name }: { name: string }) => name === 'tellsUse').change?.number ?? null })
+  }
+  expect(await setTo(olga, 'people', 'Der Vorstand fragt danach')).toMatchObject({ state: 'waits' })
+  await pass(6 * MINUTE)
+  await Bun.sleep(3_000)
+  expect(arrived.filter(({ path }) => path.endsWith('/use'))).toEqual([])
+  const [proposal] = (await ask(adele, 'GET', '/settings/proposals')).proposals
+  await ask(adele, 'POST', `/settings/proposals/${proposal.id}/approve`, { digest: proposal.digest })
+  await there.stop('SIGKILL')
+  await pass(2 * MINUTE)
+  there = await startRuntime()
+  await pass(6 * MINUTE)
+  await untilShown('the use is told', async () => (await mine())?.people === 2, 60_000)
+
+  /** The file for programs of both: the same names of columns, and the same numbers. */
+  const table = (text: string) => {
+    const [heads, ...rows] = text.trim().split('\r\n').map((row) => row.split(','))
+    return rows.map((row) => Object.fromEntries(heads!.map((head, at) => [head, row[at]])))
+  }
+  const NUMBERS = ['runs', 'model_calls', 'model_calls_without_price', 'tokens_in', 'tokens_cached', 'tokens_out', 'cost_usd', 'people', 'all_runs', 'conversations', 'runs_failed', 'runs_waited', 'middle_ms', 'average_ms', 'p95_ms', 'first_word_ms']
+  const same = async () => {
+    for (const by of ['package', 'agent', 'workflow', 'release', 'model', 'person', 'cost_centre', 'day']) {
+      const theirs = await fetch(`${there.program.url}/api/v1/areas/finance/usage/report?from=${day}&to=${day}&by=${by}&format=csv`, { headers: olga.headers })
+      const here = await w.fetch(`http://localhost:8080/api/v1/orgs/${c.orgA.id}/studio/all-runtimes/use/file?from=${day}&to=${day}&beside=nothing&by=runtime&then=${by}`, { headers: { cookie: c.members.A.owner.cookie } })
+      expect([by, theirs.status, here.status]).toEqual([by, 200, 200])
+      const numbers = (rows: Array<Record<string, string | undefined>>) => rows.map((row) => NUMBERS.map((name) => (row[name] === '' ? '' : String(Number(row[name]))))).map((row) => row.join(' ')).toSorted()
+      expect([by, numbers(table(await here.text()).filter(({ runtime }) => runtime === 'Nordstern IV'))]).toEqual([by, numbers(table(await theirs.text()))])
+    }
+  }
+  await same()
+  const named = (await use('by=person')).lines.flatMap(({ key, sums }) => (key.by === 'person' && key.kind === 'person' ? [[key.name, sums.runs]] : []))
+  expect(named).toEqual(expect.arrayContaining([['Olga Personenname', 2], ['Adele Personenname', 1]]))
+
+  // ── Studio is away, and hears afterwards what happened
+  await closeStudio()
+  await write(adele)
+  await pass(6 * MINUTE)
+  openStudio()
+  await pass(6 * MINUTE)
+  await untilShown('the run without Studio is told', async () => (await mine())?.allRuns === 4 && (await mine())?.worked?.runs === 4, 60_000)
+  await same()
+
+  // ── one administrator alone takes the names back, and Studio has none of them any more, also of the days before
+  expect(await setTo(adele, 'numbers', 'Es reicht')).toMatchObject({ state: 'changed' })
+  await pass(6 * MINUTE)
+  await untilShown('the names are gone', async () => (await mine())?.people === null && (await mine())?.talks === 0, 60_000)
+  expect((await mine())!.allRuns).toBe(4)
+  const [{ rows }] = await w.t.admin<Array<{ rows: number }>>`select count(*)::int as rows from studio_runtime_use where runtime_id = ${id} and (who_kind is not null or who_name is not null or who_email is not null)`
+  expect(rows).toBe(0)
+
+  // ── what left: names of people where they were allowed, and nothing of the work
+  const [told, others] = [arrived.filter(({ path }) => path.endsWith('/use')), arrived.filter(({ path }) => !path.endsWith('/use'))].map((some) => some.map(({ text }) => text).join('\n')) as [string, string]
+  expect(told).toContain('Olga Personenname')
+  for (const word of ['Olga', 'Adele', 'Personenname', 'nordstern.test']) expect([word, others.includes(word)]).toEqual([word, false])
+  for (const word of ['Hans', 'Kundenname', 'Brief-', 'take care of all refunds', 'Vorstand', 'Es reicht', 'Finanzbuchhaltung']) expect([word, (told + others).includes(word)]).toEqual([word, false])
   expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
   expect(await there.stop()).toBe(0)
   settings = before

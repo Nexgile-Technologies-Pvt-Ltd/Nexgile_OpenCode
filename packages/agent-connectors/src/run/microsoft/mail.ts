@@ -370,7 +370,8 @@ const deleteDraft: AppFunction = async (parts) => {
   if (known === null) await writeDown({ begun: true, folder: mail!.parentFolderId ?? '' })
   // the first try has thrown it away already, so it lies in another folder now
   else if (mail === null || mail.parentFolderId !== known.folder) return {}
-  await sent(parts, 'DELETE', `${box.path}/messages/{draft}`, { values: { ...box.values, draft }, how: { mayRepeat: true, takes: [404] } })
+  // Once in one try: a draft keeps its number among the deleted mails, and the second one would delete it there for good
+  await sent(parts, 'DELETE', `${box.path}/messages/{draft}`, { values: { ...box.values, draft }, how: { takes: [404] } })
   return {}
 }
 

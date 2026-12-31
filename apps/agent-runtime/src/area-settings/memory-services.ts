@@ -19,6 +19,11 @@ const addressesOf = (kind: MemoryServiceKind, settings: MemoryServiceSettings): 
 
 /** Whether the rules of the organisation let any area use this service. It is asked each time, because a new version of them holds within seconds. Null: they do. */
 export type OrganizationAbove = (service: string) => string | null
+/** By what it is asked about: a memory service, or a place outside in which code and browsers run. */
+export interface OrganizationRulesAbove {
+  memory?: OrganizationAbove
+  outside?: OrganizationAbove
+}
 export interface Forbidden {
   by: 'organization' | 'settings_file'
   message: string
@@ -71,7 +76,8 @@ export function memoryServicesKind({ areas, development }: Pick<Settings, 'areas
       return problems.length > 0 ? { ok: false, problems } : reading
     },
     write: (value) => value as unknown as JsonObject,
-    isNoSecret: (path) => path.length === 1 && path[0] === 'key',
+    // the fields of a tool can be called "key" or "token". What stands in them is looked at when the setting is read
+    isNoSecret: (path) => path[0] === 'join' || (path.length === 1 && path[0] === 'key'),
     async look(id, value, key) {
       const rule = above(key!)
       if (rule !== null) return [{ path: [], message: rule }]

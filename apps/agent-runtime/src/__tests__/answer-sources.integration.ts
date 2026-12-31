@@ -192,7 +192,7 @@ test('the model that compares the meaning is not there: a program still finds th
 })
 
 test('without the part in the area no such package runs', async () => {
-  // the area `sales` has not switched it on
+  // the area `sales` has not switched it on, also in the mode "all on"
   await expect(activate(program, sourcedLetters(), 'sales')).rejects.toThrow(/answer_sources/)
 })
 

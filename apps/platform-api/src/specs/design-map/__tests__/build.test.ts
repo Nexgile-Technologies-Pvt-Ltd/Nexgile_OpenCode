@@ -130,6 +130,20 @@ describe('what is written becomes a box', () => {
       ['OrdersDb', 'store', null, null],
     ])
   })
+  test('the page of a sheet is the system of others that it is about, once, and nothing that runs here (WLK-2)', () => {
+    const sheet = (...lines: string[]) => ['```integration', ...lines, '```'].join('\n')
+    // as a long run over a product left them: the overview of the map, and a page that an area wrote about the same system
+    const overview = doc('System', 'overview', block('name: Accounts', 'kind: service', 'depends_on: [DellbrookNursery]'), block('name: DellbrookNursery', 'title: Dellbrook Nursery', 'kind: outside', 'responsibility: Grows our plants'))
+    for (const title of ['Dellbrook Nursery integration', 'Integration with Dellbrook Nursery', 'Dellbrook-Nursery Integration']) {
+      const map = system([overview, doc(title, 'service', 'Tells the nursery what was sold.', sheet('name: dellbrook', 'purpose: Tell a nursery what was sold'))])
+      expect(map.boxes.map((b) => [nameKey(b.name), b.kind, b.documents.length])).toEqual([['accounts', 'service', 1], ['dellbrooknursery', 'outside', 2]])
+      expect(read(map).arrows).toHaveLength(1)
+    }
+    // a service of ours that has the sheet of its provider on its page stays one, and so does one that is only called so
+    expect(read(system([doc('Payments', 'service', 'Takes the money.', sheet('name: Cardway'))])).boxes).toEqual([['Payments', 'service', null, 'Takes the money'], ['Cardway', 'outside', null, null]])
+    expect(read(system([doc('Tax integration', 'service', 'Our own service.', block('name: Reader', 'part_of: Tax integration'), sheet('name: Taxway'))])).boxes[0]).toEqual(['Tax integration', 'service', null, 'Our own service'])
+    expect(read(system([doc('Data integration', 'service', 'Our own service.')])).boxes).toEqual([['Data integration', 'service', null, 'Our own service']])
+  })
   test("an overview's table names parts that are not written yet; a row with a link is the document", () => {
     const map = system([doc('System', 'overview', '## Services', '| Service | Responsibility | Technology |\n|---|---|---|\n| Web portal | Pages. | React |\n| Billing | Bills. | Go |\n| [Till](design-checkout.md) | Sells. | |'), doc('Checkout', 'service', '')])
     expect(map.boxes.map((b) => [b.name, b.kind, b.state, b.line])).toEqual([
@@ -220,6 +234,17 @@ describe('circles, doubles and states', () => {
     expect(state({})).toBe('matches')
     expect(state({ 'services/letters/print.ts': 'unchecked' })).toBe('not_checked')
     expect(state({ 'services/letters/print.ts': 'missing' })).toBe('differs')
+  })
+  test('what an agent concluded says from which lines, each opened there; a part that a person wrote says nothing (DGN-1)', () => {
+    const hosts = new Map([['acme/shop', { provider: 'github', htmlUrl: 'https://git.test/acme/shop', branch: 'main' }]])
+    const docs = [doc('System', 'overview', block('name: Night', 'kind: job', 'concluded_from:', '  - acme/shop//db/night.sql:3', '  - acme/bank//run.ts'), block('name: Shop', 'kind: service', 'code: [acme/shop//src]'))]
+    const map = Level.parse(levelOf(buildMap({ ...inputOf(docs), hosts }), 'system'))
+    const [night, shop] = ['Night', 'Shop'].map((name) => map.boxes.find((b) => b.name === name)!)
+    expect(night!.concludedFrom).toEqual([
+      { repository: 'acme/shop', path: 'db/night.sql', line: 3, url: 'https://git.test/acme/shop/blob/main/db/night.sql#L3' },
+      { repository: 'acme/bank', path: 'run.ts', line: null, url: null },
+    ])
+    expect(shop).not.toHaveProperty('concludedFrom')
   })
   test('where a place is opened: on its own host and branch, not where it is known to be gone, nor where nobody can say which host it is', () => {
     const docs = [doc('Night', 'service', 'Runs.', block('name: Night', 'code: [jobs/night.jcl, ACME.CNTL/PAY, jobs, ., "acme/api//src/a b.ts", "acme/zip//cobol", "acme/zip//cobol/A.cbl", "acme/zip//ACME.PLI/PAY", "acme/old//x.ts", "acme/odd//x.ts"]'), '[gone](jobs/gone.jcl)')]

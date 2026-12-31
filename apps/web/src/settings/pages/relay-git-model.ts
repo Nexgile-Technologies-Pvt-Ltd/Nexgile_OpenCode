@@ -133,16 +133,17 @@ export function relayHelpKey(reason: string): string {
 /** Each thing with whether it needs to push, and whether it needs the webhook or is only faster with it. A server without a REST API is for workspaces alone. */
 const CLONE = { key: 'web.settings.git.functions.clone' }
 const PUSH = { key: 'web.settings.git.functions.push', push: true } as const
-const REVIEWS = (follow: string, exports: string, drift: string) =>
+const REVIEWS = (follow: string, exports: string, drift: string, ...more: ReadonlyArray<{ key: string }>) =>
   [
     { key: 'web.settings.git.functions.code' },
     { key: 'web.settings.git.functions.pushes', webhook: 'faster' },
     { key: follow, webhook: 'hourly' },
+    ...more,
     { key: exports, push: true },
     { key: drift, push: true, webhook: 'needed' },
   ] as const
 const FUNCTIONS: Readonly<Record<string, ReadonlyArray<{ key: string; push?: true; webhook?: WebhookUse }>>> = {
-  gitlab: [CLONE, PUSH, ...REVIEWS('web.settings.git.functions.follow', 'web.settings.git.functions.export', 'web.settings.git.functions.drift')],
+  gitlab: [CLONE, PUSH, ...REVIEWS('web.settings.git.functions.follow', 'web.settings.git.functions.export', 'web.settings.git.functions.drift', { key: 'web.settings.git.functions.checks' })],
   bitbucket: [CLONE, { ...PUSH, key: 'web.settings.git.azure.functions.push' }, ...REVIEWS('web.settings.git.azure.functions.follow', 'web.settings.git.azure.functions.export', 'web.settings.git.azure.functions.drift')],
 }
 

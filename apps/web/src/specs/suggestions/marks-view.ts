@@ -38,6 +38,8 @@ export function suggestionAuthorLabel(record: Pick<Suggestion, 'source' | 'sourc
     case 'automation':
       // SGN-6: the words of a newer version of a requirement that several projects use
       if (record.sourceRef.sharedRequirement) return t('specs.suggestions.source.sharedRequirement', { name: record.sourceRef.sharedRequirement })
+      // DPH-1: a requirement of a finished change, as the change has it
+      if (record.sourceRef.finishedSpecId) return record.sourceRef.finishedSpec ? t('specs.suggestions.source.finishedChange', { name: record.sourceRef.finishedSpec }) : t('specs.suggestions.source.finishedChangeUnnamed')
       if (isFromPage(record)) return t('specs.suggestions.source.publishedPage')
       // SAG-06: "the drift check on #12"
       if (record.sourceRef.driftCheckId && record.sourceRef.prNumber) return t('specs.suggestions.source.driftCheck', { number: record.sourceRef.prNumber })

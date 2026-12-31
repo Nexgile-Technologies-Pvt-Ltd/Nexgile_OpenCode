@@ -12,6 +12,7 @@ import { inLetters } from '../components/text-scale'
 import { initialsOf, assigneeWords, setInJira } from '../items/model'
 import { workItemPath } from '../paths'
 import { Cell, CellActionsContext, projectKeyOf } from './cells'
+import { FromPastMark } from './FromPastMark'
 import { RewordedMark } from './RewordedMark'
 import { attentionOf, type ListGroup, type ListLine } from './model/by-phase'
 import { COLUMNS, type CellEdit, type ColumnChoice, type TableColumnId } from './model/columns'
@@ -49,6 +50,7 @@ export function GroupAbout({ group, today }: { group: ListGroup; today: string }
   const parts: ReactNode[] = []
   if (!phase) parts.push(t('specs.views.groupCount', { count: section.count ?? section.items.length }))
   else if (isFinished) {
+    if (phase.fromPast) parts.push(t('specs.views.past.phase'))
     parts.push(t('specs.views.list.finishedOn', { day: formatLongDay(phase.finishedAt!, today, { locale }) }), t('specs.views.groupCount', { count: phase.itemCount }))
   } else {
     if (phase.targetDate) {
@@ -279,6 +281,7 @@ export const ItemRow = memo(function ItemRow(props: ItemRowProps) {
           <span className="work-title" dir="auto">{shortName(item.title ?? '', 300)}</span>
         </SheetLink>
         {item.agentRun && <span className="work-agent" title={t('specs.views.list.agentWorks')} data-agent-works={item.agentRun.status}><LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /><span className="sr-only">{t('specs.views.list.agentWorks')}</span></span>}
+        {item.fromPast && <FromPastMark className="work-chip" />}
         {attention && !(attention.kind === 'blocked' && hasStatus) && <Attention attention={attention} />}
       </div>
       <div role="none" className="work-fields" data-choosable={isChosen === undefined ? undefined : ''}>

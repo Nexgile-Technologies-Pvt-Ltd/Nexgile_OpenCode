@@ -2,10 +2,11 @@
  * What a page says, as the counter reads it (MSR-3): its requirements with their criteria, and its statements.
  *
  * A page of a change (`requirements`) is read by the product's own parser (`packages/spec-model/src/ears.ts`), and the
- * page of a feature by `feature-rules.ts`. Three things are read here, because a counter that skipped them would call a
+ * page of a feature by `feature-rules.ts`. Four things are read here, because a counter that skipped them would call a
  * deep page shallow, or a shallow one deep:
  *
  * - criteria in a table instead of a list, and under a bold label or a heading without a number;
+ * - criteria with numbers typed by hand (`1.1. WHEN …`), which are no list;
  * - a list inside a criterion belongs to that criterion, unless a line of it is a rule of its own;
  * - what no reader sees (comments of Markdown, code, the template's `<placeholders>`) is not counted.
  */
@@ -90,6 +91,8 @@ function seenLines(markdown: string): string[] {
 
 const HEADING = /^\s{0,3}(#{1,6})[ \t]+(\S.*?)[ \t]*#*[ \t]*$/
 const ITEM = /^(\s*)(?:[-*+]|\d{1,9}[.)])[ \t]+(\S.*)$/
+/** `1.1. WHEN …`: numbers that a model types itself. They make no list, so the product's parser finds no criterion, and a reader does. */
+const TYPED_NUMBER = /^\s{0,3}(\d+(?:\.\d+)+)[.)]?[ \t]+(\S.*)$/
 const ROW = /^\s*\|(.*?)\|?\s*$/
 const FRAME = /^[\s|:=+\-_]+$/
 const CRITERIA_LABEL = /^\s*(?:\*\*|__)\s*acceptance criteria\s*:?\s*(?:\*\*|__)\s*:?\s*$/i
@@ -100,6 +103,8 @@ const isCriteriaHeading = (name: string) => /^acceptance criteria\b/i.test(name)
 const isCriteriaLabel = (line: string) => CRITERIA_LABEL.test(line) || isTranslatedCriteriaLabel(line)
 const storyIn = (line: string) => STORY.exec(line)?.[1]?.replace(/\*+$/, '').trim() ?? translatedUserStory(line)
 const placeholder = (text: string) => findTemplatePlaceholders(text).length > 0
+/** The line that Get started puts on the page of a feature until its spec is done (get-started.md): neither a requirement nor a statement. */
+const comesLater = (text: string) => /\brequirements come from its spec\b/i.test(text)
 
 /** Words that begin a column of criteria: `Criterion`, `When`, `Rule`, and the German and French ones. */
 const CRITERIA_COLUMN = /^(criteri(?:on|a)|rules?|when|given|then|kriteri(?:um|en)|regeln?|wenn|dann|critères?|règles?|quand|lorsque|alors)\b/i
@@ -137,8 +142,11 @@ function itemsBetween(lines: readonly string[], from: number, to: number): Line[
       continue
     }
     const item = ITEM.exec(line)
+    const typed = TYPED_NUMBER.exec(line)
     if (item) {
       out.push({ line: i + 1, id: null, text: item[2]!, indent: item[1]!.replace(/\t/g, '    ').length })
+    } else if (typed && isRule(typed[2]!)) {
+      out.push({ line: i + 1, id: typed[1]!, text: typed[2]!, indent: 0 })
     } else if (out.length > 0 && out.at(-1)!.line === i && /^\s{2,}\S/.test(line)) {
       // it goes on in the next line
       const last = out.at(-1)!
@@ -244,7 +252,7 @@ function oneLineRules(text: string, lines: readonly string[], taken: ReadonlyArr
   const seen = new Set<string>()
   for (const rule of rules) {
     const line = lines[rule.line]!
-    if (storyIn(line) || placeholder(line) || HEADING.test(line)) continue
+    if (storyIn(line) || placeholder(line) || comesLater(line) || HEADING.test(line)) continue
     const key = ruleKey(rule.text)
     if (seen.has(key)) continue
     seen.add(key)
@@ -346,7 +354,7 @@ export function statementsOf(markdown: string): Statement[] {
   const out: Statement[] = []
   for (const s of sentencesBetween(lines, 0, lines.length)) {
     if (heads.has(s.line) || storyIn(lines[s.line - 1]!) || isCriteriaLabel(lines[s.line - 1]!)) continue
-    if (/^\s*[_*][^_*].*[^_*][_*]\.?\s*$/.test(lines[s.line - 1]!) || placeholder(s.text)) continue
+    if (/^\s*[_*][^_*].*[^_*][_*]\.?\s*$/.test(lines[s.line - 1]!) || placeholder(s.text) || comesLater(s.text)) continue
     const text = plainRuleText(s.text)
     if (text.endsWith(':') || (text.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < STATEMENT_MIN_SIGNS) continue
     if (openMarksOf(s.text).length > 0) continue

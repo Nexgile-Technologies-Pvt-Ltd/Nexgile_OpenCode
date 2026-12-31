@@ -91,6 +91,11 @@ export interface ToolCall {
   /** For so much longer the caller waits when the system was asleep and has to wake up first, such as a warehouse in the cloud. */
   wakeMs?: number
   /**
+   * A check of the connection reads (RDY-4, docs/agents/check-a-connection.md), and no run stands behind it. Its questions are those of this program, so it
+   * goes on with an account that may do too much, and says that. `forPerson` is an address already. Only the way of a check sets it, never a run.
+   */
+  isForCheck?: true
+  /**
    * For a read of documents: only these may be in the answer, each in exactly this version. Every other one that the person may read is
    * named in `documents`, and nothing of its text is anywhere in the outcome. Not there: every document. A connector that reads no documents
    * does not look at it.
@@ -103,14 +108,14 @@ export const isHeaderValue = (text: string): boolean => /^[\x21-\x7e]([\x20-\x7e
 
 /**
  * Why a person says yes before a change, whatever the package says: everybody can see it, it goes to many people, something is gone for good, it
- * changes who may do what, it costs money, or it starts something over there that does more than the action itself, such as a workflow.
+ * changes who may do what, it costs money, it starts something over there that does more than the action itself, such as a workflow, or a whole team works with what it changes.
  */
-export const ASK_REASONS = ['public', 'many', 'deletes', 'rights', 'costs', 'starts'] as const
+export const ASK_REASONS = ['public', 'many', 'deletes', 'rights', 'costs', 'starts', 'team'] as const
 export type AskReason = (typeof ASK_REASONS)[number]
 
 /** Why somebody whom an action names gets nothing of it, and what a person reads beside its text. As in the catalogue of ready connections. */
-export const LEFT_OUT_BECAUSE = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already'] as const
-export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'costs', 'left'] as const
+export const LEFT_OUT_BECAUSE = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already', 'not_checked', 'in_another'] as const
+export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks', 'begins', 'ends', 'runs_already', 'not_public'] as const
 /**
  * What would come of an action, for the person who says yes to it: the finished text with its values, who gets it and who is left out, what it costs. The
  * system says it, and changes nothing for that.
@@ -118,13 +123,19 @@ export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'w
 export type ShownBefore = {
   /** In whose name everybody sees it. */
   as?: { name: string; handle?: string }
-  /** One for each letter, post or record. `files`: of the case. `raw`: what goes out beside it, such as the text with its layout. The yes holds for it too. */
-  parts: Array<{ to?: string; title?: string; text?: string; files?: string[]; raw?: JsonObject }>
+  /** One for each letter, post or record. `files`: of the case. `raw`: what goes out beside it, such as the text with its layout. The yes holds for it too.
+   *  `before`: the words that stand there now, when `text` takes their place. `described`: what each picture shows, for people who cannot see it, and null
+   *  where nobody has written that. */
+  parts: Array<{ to?: string; title?: string; text?: string; before?: string; files?: string[]; described?: Array<string | null>; raw?: JsonObject }>
   /** To how many people it goes, or how many records it changes. */
   people?: number
   records?: number
   leftOut?: Array<{ name: string; why: (typeof LEFT_OUT_BECAUSE)[number] }>
   facts?: Array<{ kind: (typeof SHOWN_KINDS)[number]; value: string }>
+  /** Of a change of rights: everybody who may open it before or after, those with a difference first. Null: nothing. */
+  rights?: Array<{ who: string; about?: string; before: string | null; after: string | null }>
+  /** Of a file: the version of now, and the one that people will see. */
+  versions?: Array<{ version: string; by: string | null; at: string | null; comment: string | null; isNow?: true }>
 }
 
 /** The code of an outcome when the system asks something back before it does the work. `asks` has it, when a person can answer. */
@@ -133,25 +144,31 @@ export const ASKS_BACK = 'asks_back'
 export const TOO_MANY_CALLS = 'too_many_calls'
 /** The code when the system takes no more calls until its next day begins, such as 100,000 calls in 24 hours for the whole company. It has looked at nothing. */
 export const DAY_USED_UP = 'day_used_up'
-/** Whether the system has done nothing with this call because there were too many before it. The case waits then, and that is no failed attempt. */
-export const isBusy = (code: string): boolean => code === TOO_MANY_CALLS || code === DAY_USED_UP
+/** The code when the thing that a read waits for is still at work over there, such as the run of a workflow. The system has answered, and there is nothing to tell yet. */
+export const STILL_AT_WORK = 'still_at_work'
+/** Whether the same call is to be made again later: there were too many before it, or it asks for the end of something that is not over. The case waits then, and that is no failed attempt. */
+export const isBusy = (code: string): boolean => code === TOO_MANY_CALLS || code === DAY_USED_UP || code === STILL_AT_WORK
 /** For so long a case waits for a system that takes no more calls. Then this work has failed, and the package says what comes next. */
 export const LONGEST_BUSY_MS = 3_600_000
 /** A day, and a little more: many systems count the last 24 hours, and others begin a new day at some time of their own. */
 export const LONGEST_DAY_MS = 26 * 3_600_000
+/** Work over there can wait for a person of its own. Whoever wants to know sooner that it is not over says so with the time of the step or of the case. */
+export const LONGEST_AT_WORK_MS = 7 * 24 * 3_600_000
 /** For so long a case waits after this code. */
-export const longestBusyMs = (code: string): number => (code === DAY_USED_UP ? LONGEST_DAY_MS : LONGEST_BUSY_MS)
+export const longestBusyMs = (code: string): number => (code === DAY_USED_UP ? LONGEST_DAY_MS : code === STILL_AT_WORK ? LONGEST_AT_WORK_MS : LONGEST_BUSY_MS)
 const BUSY_PAUSE_MS = { first: 10_000, most: 60_000 }
 const DAY_PAUSE_MS = 15 * 60_000
+/** What has taken an hour takes some minutes more, and each question is a saved step. */
+const LONG_WORK = { after: 60, pauseMs: 5 * 60_000 }
 /**
  * The pause after a system has not taken a call `times` times in a row: at most 10 seconds, then 20, 40 and 60. `name` is the one of the call.
  * It says how much of that it waits, half of it at the least: those that were sent away together would be sent away again together.
- * When the day of the system is used up, up to a quarter of an hour.
+ * When the day of the system is used up, up to a quarter of an hour. Of something that is still at work after an hour, up to five minutes.
  */
 export function busyPauseMs(times: number, name: string, code: string = TOO_MANY_CALLS): number {
   let hash = 2_166_136_261
   for (const sign of `${name}#${times}`) hash = Math.imul(hash ^ sign.codePointAt(0)!, 16_777_619)
-  const most = code === DAY_USED_UP ? DAY_PAUSE_MS : Math.min(BUSY_PAUSE_MS.first * 2 ** Math.min(times - 1, 10), BUSY_PAUSE_MS.most)
+  const most = code === DAY_USED_UP ? DAY_PAUSE_MS : code === STILL_AT_WORK && times > LONG_WORK.after ? LONG_WORK.pauseMs : Math.min(BUSY_PAUSE_MS.first * 2 ** Math.min(times - 1, 10), BUSY_PAUSE_MS.most)
   return Math.round(most * (0.5 + ((hash >>> 0) % 1_000) / 2_000))
 }
 
@@ -187,6 +204,15 @@ export interface CallMemory {
    * - Cancel: rejects while it waits.
    */
   turn?(of: { name: string; isOfAccount: boolean }, signal: AbortSignal): Promise<Turn | null>
+  /**
+   * What the other attempts of the same run have written down for this connection, however they ended, and the turn that holds them off meanwhile.
+   * Null: it was not our turn in the time of the call.
+   *
+   * - Repeat: the same attempt has the turn still, and hears what is written down by now.
+   * - Restart: the same attempt goes on with it, and others wait until the time of the turn is over.
+   * - Cancel: rejects while it waits.
+   */
+  inRun?(signal: AbortSignal): Promise<{ turn: Turn; written: JsonObject[] } | null>
 }
 
 /** The time in which nobody else of the Runtime changes the same thing. */
@@ -282,6 +308,8 @@ export interface ReadUse {
   readBytes: number | null
   /** From the question to its last row. */
   ms: number
+  /** So many documents were looked at, from a database that keeps documents and says it. */
+  documents?: number
 }
 
 /** The terms of a system do not allow to keep what it answered. */
@@ -364,6 +392,23 @@ export type ToolOutcome = (
   exchange?: Exchange
   /** Only for a question in plain language: the query that has gone to the database, also when no answer came. */
   asked?: AskedDatabase
+  /** Only for a call that a schedule of the area makes by itself: what came back, for the operators. Left out: nothing did. */
+  heard?: Heard
+}
+
+/** The operation of a plain call: whoever asks says what is sent, and the connection says where to. No file of a package can hold it. */
+export interface PlainCall {
+  /** Seconds. */
+  within: number
+}
+/** What a service answered to a plain call. The secrets in it are hidden already. */
+export interface Heard {
+  status: number
+  tookMs: number
+  /** Null: the answer has no text. */
+  begins: string | null
+  /** The answer goes on behind `begins`. */
+  isCut: boolean
 }
 
 /**
@@ -396,8 +441,11 @@ export type FoundWrite =
   | { kind: 'answered'; output: Json; notes: string[]; files?: CameAlong[]; exchange?: Exchange }
   /** The same, and the answer is a no: nothing was changed. */
   | { kind: 'refused'; code: string; message: string; asks?: AskedBack; exchange?: Exchange }
-  /** Not now. It may still be on its way, and somebody may have taken the number away, so this alone does not prove that nothing happened. */
-  | { kind: 'not_found' }
+  /**
+   * Not now. It may still be on its way, and somebody may have taken the number away, so this alone does not prove that nothing happened. `goesOn`: nothing
+   * is on its way, a part is done and written down, and the same call does the rest: nobody has to wait for anything before it goes out again.
+   */
+  | { kind: 'not_found'; goesOn?: true }
   /**
    * `waitsFor`, `waitsUntil`: as in the answer to the write. `cannotTell`: the connector could show it for sure, and not now, such as while a search
    * does not know what is new, or while the system does not answer. Then a check of the package that does not show it proves nothing either.
@@ -541,14 +589,15 @@ export interface ToolConnector {
 
   /**
    * Whether nobody can see in this system afterwards that such a write has happened, such as the message of a bot that cannot read what it has
-   * sent. Then the yes of the system is the whole proof, and after a lost answer a person says it: the check of the package is not asked,
-   * because whatever it reads proves nothing. A connector without this method leaves something that a check can see.
+   * sent, or a post that somebody writes in the own name. Then the yes of the system is the whole proof, and after a lost answer a person says
+   * it: the check of the package is not asked, because whatever it reads proves nothing. A connector without this method leaves something that a
+   * check can see.
    *
    * - Repeat: the same answer.
    * - Restart: ask again.
    * - Cancel: does not concern it.
    */
-  leavesNoTrace?(operation: ToolCall['operation']): boolean
+  leavesNoTrace?(operation: ToolCall['operation'], input: JsonObject): boolean
 
   /**
    * For a system that comes to us, such as an action worker: null when one is there that can take this call. Else the run of `from` waits for

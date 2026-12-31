@@ -2,13 +2,13 @@
  * What a model has found worth keeping in a case, and waits for a person: Keep, or Not. An agent reads nothing of it before somebody has said Keep
  * (docs/agents/memory.md).
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId } from 'react'
 import { type Answer, ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { LongText, OutsideBox } from '../../inbox/pages/Values.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
-import { failureOf, Lost, useLostRemoval } from '../../state/lost.ts'
+import { Lost } from '../../state/lost.ts'
 import { Button, type Look } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -16,19 +16,11 @@ import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { momentIn } from '../../ui/time.ts'
-import { aboutText } from '../words.ts'
+import { aboutText, fromProgram, kindText, whoseText } from '../words.ts'
+import { useAnsweredLines } from './answered-lines.ts'
 
 export type Proposal = Answer<'memory.proposals'>['proposals'][number]
 type Deed = { does: 'keep' } | { does: 'replace'; version: number } | { does: 'refuse' }
-/** What a list says once one of its lines is gone. */
-type Ended = 'keep' | 'replace' | 'refuse' | 'decided' | 'unknown'
-interface Answered {
-  id: string
-  /** Its place in the list, where the keyboard goes on. */
-  place: number
-  ended: Ended
-}
-type State = { is: 'busy' } | { is: 'failed'; id: string; why: ApiError | Lost } | { is: 'overtaken' } | null
 
 export interface ProposalListProps {
   area: string
@@ -50,62 +42,30 @@ const isOvertaken = (why: ApiError | Lost): boolean => why instanceof ApiError &
 
 export function ProposalList({ area, timeZone, proposals, as, isShort = false, at, refresh }: ProposalListProps) {
   const { t } = useTexts()
-  const { address, client, voice } = useConsole()
-  const [state, setState] = useState<State>(null)
-  const list = useRef<HTMLUListElement>(null)
-  const top = useRef<HTMLDivElement>(null)
-  /** What the page has not said yet. */
-  const sent = useRef<Answered | null>(null)
-  // the list without the line is there first, and then the keyboard goes to what stands in its place
-  const [, waitFor] = useLostRemoval<Answered>('', at, ({ id }) => proposals.some((one) => one.id === id), ({ place, ended }) => {
-    sent.current = null
-    setState(ended === 'decided' ? { is: 'overtaken' } : null)
-    const lines = list.current?.querySelectorAll<HTMLElement>(':scope > li') ?? []
-    ;(lines[Math.min(place, lines.length - 1)] ?? top.current)?.focus()
-    voice.say(t(`memories.waits.done.${ended}`))
+  const { client } = useConsole()
+  const lines = useAnsweredLines<Deed['does']>({
+    at, refresh, isOvertaken,
+    isThere: (id) => proposals.some((one) => one.id === id),
+    say: (ended) => t(`memories.waits.done.${ended === 'overtaken' ? 'decided' : ended}`),
   })
-  const onSent = (one: Answered): void => {
-    sent.current = one
-    waitFor(one)
-  }
-  useEffect(() => {
-    const here = address.here()
-    return () => {
-      // with its last line the whole list can go, and with that even the page of somebody who has no role here
-      if (sent.current === null || address.here() !== here) return
-      document.querySelector<HTMLElement>('main h1')?.focus()
-      voice.say(t(`memories.waits.done.${sent.current.ended}`))
-    }
-  }, [])
-  const answer = async ({ id }: Proposal, place: number, deed: Deed): Promise<void> => {
-    setState({ is: 'busy' })
-    try {
-      await (as === 'own' ? client('my_memory.refuse_proposal', { params: { area, proposal: id } }) : client('memory.answer_proposal', { params: { area, proposal: id }, body: deed }))
-      onSent({ id, place, ended: deed.does })
-    } catch (error) {
-      const why = failureOf(error)
-      if (isOvertaken(why)) onSent({ id, place, ended: 'decided' })
-      else {
-        setState({ is: 'failed', id, why })
-        if (why instanceof Lost) onSent({ id, place, ended: 'unknown' })
-      }
-    }
-    await refresh()
-    setState((now) => (now?.is === 'busy' ? null : now))
-  }
+  const answer = (id: string, place: number, deed: Deed): Promise<void> =>
+    lines.answer({ id, place }, deed.does, () => (as === 'own' ? client('my_memory.refuse_proposal', { params: { area, proposal: id } }) : client('memory.answer_proposal', { params: { area, proposal: id }, body: deed })))
   return (
-    <div ref={top} tabIndex={-1}>
+    <div ref={lines.top} tabIndex={-1}>
       <div role="alert" className="mb-3 empty:hidden">
-        {state?.is === 'overtaken' && <Notice>{t('memories.waits.done.decided')}</Notice>}
+        {lines.isOvertaken && <Notice>{t('memories.waits.done.decided')}</Notice>}
       </div>
-      <ul ref={list} className={isShort ? 'divide-y divide-subtle' : 'space-y-4'}>
-        {proposals.map((one, place) => (
-          <OneProposal
-            key={one.id} area={area} timeZone={timeZone} proposal={one} as={as} isShort={isShort} isBusy={state?.is === 'busy'}
-            answer={(deed) => void answer(one, place, deed)}
-            failure={state?.is === 'failed' && state.id === one.id ? <NotAnswered why={state.why} at={at} /> : null}
-          />
-        ))}
+      <ul ref={lines.list} className={isShort ? 'divide-y divide-subtle' : 'space-y-4'}>
+        {proposals.map((one, place) => {
+          const why = lines.failureOf(one.id)
+          return (
+            <OneProposal
+              key={one.id} area={area} timeZone={timeZone} proposal={one} as={as} isShort={isShort} isBusy={lines.isBusy}
+              answer={(deed) => void answer(one.id, place, deed)}
+              failure={why && <NotAnswered why={why} at={at} />}
+            />
+          )
+        })}
       </ul>
     </div>
   )
@@ -131,9 +91,9 @@ function OneProposal({ area, timeZone, proposal, as, isShort, isBusy, answer, fa
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
-  const { text, about, run, case: key, kind, sentence, place, overAt, against, expiresAt, agent, package: name } = proposal
+  const { text, about, run, case: key, kind, sentence, place, overAt, against, expiresAt, program } = proposal
   const day = (at: string): string => momentIn(language, Date.parse(at), timeZone)
-  const from = key === null ? t('memories.waits.fromNothing') : t('memories.waits.from', { key: visible(key) })
+  const from = program !== null ? t('memories.waits.fromProgram', { from: fromProgram(texts, program, timeZone) }) : key === null ? t('memories.waits.fromNothing') : t('memories.waits.from', { key: visible(key) })
   const now = against?.now ?? null
   const button = (label: TextKey, deed: Deed, look: Look = 'usual') => (
     <Button look={look} disabled={isBusy} aria-describedby={id} onClick={() => answer(deed)}>
@@ -147,18 +107,22 @@ function OneProposal({ area, timeZone, proposal, as, isShort, isBusy, answer, fa
       </div>
       <p className="mt-1 mb-2 text-label break-words text-secondary">
         <bdi>{aboutText(texts, about)}</bdi> ·{' '}
-        {key === null || as === 'own' ? (
+        {key === null || run === null || as === 'own' ? (
           <bdi>{from}</bdi>
         ) : (
           <Link to={areaPath(area, 'runs', run)} className="underline underline-offset-2">
             <bdi>{from}</bdi>
           </Link>
         )}
-        {!isShort && ` · ${t('memory.of', { agent, package: name })}`}
+        {!isShort && program === null && ` · ${whoseText(texts, proposal)}`}
       </p>
-      <OutsideBox source={place === '' ? t('memories.waits.said') : t('memories.waits.saidIn', { place: visible(place) })} note={isShort ? undefined : t('memories.waits.kind', { kind: visible(kind) })}>
-        <LongText text={sentence} label={t('memories.waits.sentence')} />
-      </OutsideBox>
+      {sentence === null ? (
+        !isShort && <p className="text-label text-secondary">{t('memories.waits.kind', { kind: kindText(texts, kind) })}</p>
+      ) : (
+        <OutsideBox source={place === '' ? t('memories.waits.said') : t('memories.waits.saidIn', { place: visible(place) })} note={isShort ? undefined : t('memories.waits.kind', { kind: visible(kind) })}>
+          <LongText text={sentence} label={t('memories.waits.sentence')} />
+        </OutsideBox>
+      )}
       {against !== null &&
         (now === null ? (
           <p className="mt-2 text-label">{t('memories.waits.against.gone', { number: against.number })}</p>

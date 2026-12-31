@@ -99,6 +99,12 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   page (epic OLD): with `bank-demo` and `payroll-demo` it is the test set of 200 pieces of code sorted by hand
   (`apps/platform-api/bench/old-systems`).
 
+- `containers-demo/` is `acme-dev/containers-demo` (in no installation: a test's own install copies it): the parcels of a
+  company, kept in PostgreSQL. The same rules are written in Java, .NET and Node.js, and the tests of each start their
+  database with Testcontainers; `compose.yaml` starts a page with a database. For Docker in a workspace (MCH-5), and with
+  `.nexgile/environment.yaml` an example of an environment that has Debian packages and images. The passwords start with
+  `example-only`.
+
 `specs-projects/` is not a repository: it holds the fixture Specs projects the built-in skills are
 tested against (SSK-3.2; its README gives the layout).
 

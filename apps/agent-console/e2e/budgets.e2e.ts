@@ -200,7 +200,7 @@ test('each person has five dollars a day: whoever has used them reads it when th
   const { page: mia, id } = await open(bench, theirs, 'exchequer', { name: 'Mia Member', roles: ['operator'], address: `${bench.address}/areas/exchequer/starts` })
   await useUp(bench, 'exchequer', '5', { person: id })
   await spend(bench, 'exchequer', '1', { person: await newPerson(bench, 'exchequer', 'Otto Meyer') })
-  await mia.getByRole('region', { name: /Refund by mail/ }).getByRole('link').click()
+  await mia.getByRole('region', { name: /Refund by mail/ }).getByRole('link', { name: /^Start / }).click()
   await mia.getByLabel('invoiceId').fill('INV-1')
   await mia.getByLabel('amount').fill('10.00')
   const count = await runsOf(page, bench, 'exchequer', 'done')
@@ -242,7 +242,7 @@ test('a run that waits says why and until when on its page, without an amount, a
   await useUp(bench, 'bursary', '3')
   const theirs = await browser.newContext()
   const { page: olga } = await open(bench, theirs, 'bursary', { name: 'Olga Operator', roles: ['operator'], address: `${bench.address}/areas/bursary/starts` })
-  await olga.getByRole('region', { name: /Refund by mail/ }).getByRole('link').click()
+  await olga.getByRole('region', { name: /Refund by mail/ }).getByRole('link', { name: /^Start / }).click()
   await olga.getByLabel('invoiceId').fill('INV-1')
   await olga.getByLabel('amount').fill('10.00')
   await settled(olga)
@@ -406,6 +406,7 @@ test('where two people have to agree, a budget and its change wait for the secon
 })
 
 test('a budget that the settings file holds is only shown, and without the part “Changes” the others can still get more', async ({ context, browser, bench }) => {
+  await bench.asWritten('safe', 'till')
   for (const area of ['safe', 'till']) await bench.tell('bookings', { area, sponsor: 'Paula Sponsor' })
   const { page } = await open(bench, context, 'safe')
   await bench.tell('book', { area: 'safe' })
@@ -573,7 +574,7 @@ test('zero closes: nothing begins, whoever tries reads the reason, and the page 
 
   const theirs = await browser.newContext()
   const { page: mia, id } = await open(bench, theirs, 'obol', { name: 'Mia Member', roles: ['operator'], address: `${bench.address}/areas/obol/starts` })
-  await mia.getByRole('region', { name: /Refund by mail/ }).getByRole('link').click()
+  await mia.getByRole('region', { name: /Refund by mail/ }).getByRole('link', { name: /^Start / }).click()
   await mia.getByLabel('invoiceId').fill('INV-1')
   await mia.getByLabel('amount').fill('10.00')
   await settled(mia)
@@ -663,6 +664,7 @@ test('the Runtime takes every kind of budget that the form can make, under the n
 })
 
 test('in an area without the part, the page is as it was: no budget is shown and none is asked for', async ({ context, bench }) => {
+  await bench.asWritten('garden')
   const { id } = await bench.signInAs(context, 'Adam Admin', { garden: ['administrator'] })
   expect(id).toBeTruthy()
   const page = await context.newPage()

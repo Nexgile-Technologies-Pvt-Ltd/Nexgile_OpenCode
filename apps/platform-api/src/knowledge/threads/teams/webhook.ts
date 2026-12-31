@@ -35,8 +35,8 @@ export interface TeamsMessage extends ChatMessage {
 }
 
 export async function receiveTeams(deps: TeamsWebhookDeps, message: TeamsMessage): Promise<{ refused: boolean; answer: TeamsAnswer }> {
-  const done = (result: ThreadResult, more: { at?: Connected | undefined; reason?: string; answer?: TeamsAnswer } = {}) => {
-    noteResult(deps, message.log, TEAMS, result, more)
+  const done = async (result: ThreadResult, more: { at?: Connected | undefined; reason?: string; answer?: TeamsAnswer } = {}) => {
+    await noteResult(deps, message.log, TEAMS, result, more)
     return { refused: result === 'refused', answer: more.answer ?? {} }
   }
   const activity = activityOf(message.body)
@@ -102,7 +102,7 @@ async function askForProject(deps: TeamsWebhookDeps, connected: readonly Connect
   const first = running[0] ?? connected[0]!
   const no = (result: DialogProblem): Answered => ({ result, at: first, answer: problemDialog(result) })
   if (running.length === 0) return no('connection_paused')
-  const on = running.filter((c) => deps.enabled(c.orgId))
+  const on = running.filter((c) => deps.enabled(c.orgId, TEAMS))
   if (on.length === 0) return no('switched_off')
   const [{ team, channel }, conversation] = [recordOf(activity.channelData), recordOf(activity.conversation)]
   const channelId = textOf(recordOf(channel).id)
@@ -148,7 +148,7 @@ async function save(deps: TeamsWebhookDeps, connected: readonly Connected[], act
   const no = (result: DialogProblem): Answered => ({ result, at: at ?? connected[0]!, answer: problemDialog(result) })
   if (!at || !picked) return no('connection_gone')
   if (at.paused) return no('connection_paused')
-  if (!deps.enabled(at.orgId)) return no('switched_off')
+  if (!deps.enabled(at.orgId, TEAMS)) return no('switched_off')
   const { id, url } = picked.carried
   const sender = await senderIn(askThrough(await openConnection(deps.connections, at.orgId, at.id, signal), signal), activity, id, tenantId)
   if (typeof sender === 'string') return no(sender)

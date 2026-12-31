@@ -67,9 +67,18 @@ export type MeetingChoiceKind = (typeof MEETING_CHOICE_KINDS)[number]
  */
 export const ARRIVING_MEETING_STATES = ['asked', 'outside', 'waiting', 'none', 'taken', 'left', 'refused'] as const
 export type ArrivingMeetingState = (typeof ARRIVING_MEETING_STATES)[number]
-/** Why one could not be taken. Open list. */
-export const ARRIVING_MEETING_REFUSALS = ['may_not_add', 'project_full', 'too_many', 'deleted_for_good', 'gone', 'connection_paused', 'not_allowed_there'] as const
+/**
+ * Why one could not be taken. Open list. `not_allowed_there`: the company there gives programs no transcripts; `closed_there`: the place does
+ * not give this one to this person; `unreadable`: it answers with errors, or with what cannot be read.
+ */
+export const ARRIVING_MEETING_REFUSALS = ['may_not_add', 'project_full', 'too_many', 'deleted_for_good', 'gone', 'connection_paused', 'not_allowed_there', 'closed_there', 'unreadable'] as const
 export type ArrivingMeetingRefusal = (typeof ARRIVING_MEETING_REFUSALS)[number]
+/** What somebody there can mend: it is asked for again, less and less often, for as long as a meeting is looked for. */
+export const ARRIVING_MEETING_MENDED: readonly ArrivingMeetingRefusal[] = ['not_allowed_there', 'closed_there', 'unreadable']
+
+/** Why the last look at a place with the reader's own account did not work. Open list; anything else is `unreachable`. */
+export const ARRIVING_PLACE_PROBLEMS = ['unreachable', 'too_many_requests', 'rights_missing', 'policy_blocked', 'api_disabled', 'account_lacks', 'app_refused'] as const
+export type ArrivingPlaceProblem = (typeof ARRIVING_PLACE_PROBLEMS)[number]
 
 const noControls = (s: string) => !/\p{Cc}/u.test(s)
 const L = ARRIVING_MEETING_LIMITS
@@ -97,6 +106,10 @@ export const ArrivingMeetingPlace = z.strictObject({
   /** The reader's choices there in all projects, and the files that came of them and are here: what a disconnection is about. */
   choices: z.number().int().min(0),
   files: z.number().int().min(0),
+  /** Meetings from there are switched off, while others may arrive (SWI-2): it can only be left. Absent: on. */
+  isOff: z.literal(true).optional(),
+  /** Why nothing comes from there for the reader now, though they are signed in (SWI-3). Absent: the last look worked. */
+  problem: z.enum(ARRIVING_PLACE_PROBLEMS).optional(),
 })
 export type ArrivingMeetingPlace = z.infer<typeof ArrivingMeetingPlace>
 

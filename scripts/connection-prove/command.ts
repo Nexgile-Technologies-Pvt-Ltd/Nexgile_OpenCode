@@ -19,6 +19,7 @@ import { CHAT_PROGRAMS } from './chat/bots.ts'
 import { proveChat } from './chat/command.ts'
 import { connectorDoors } from './doors.ts'
 import { Journals, type Kept } from './journal.ts'
+import { isKind, proveKind } from './kinds/command.ts'
 import { progress, sayLeft, shownAs, type Stop, stopper, things, writeDown } from './screen.ts'
 import { type SignedIn, signIn, type WayName, WAYS, waysFor } from './sign-in.ts'
 import { NobodyThere, openTerminal, type Terminal } from './terminal.ts'
@@ -37,6 +38,9 @@ const USAGE = `Checks a ready connection, or a bot in a chat program, with a rea
       --port <port>         for a bot: where that address leads to on this machine, 4178 without it
       --certificate <file>  the certificate of the company, when a proxy stands between (PEM)
       --made-up <address>   a made-up copy of the system in place of the real one, to try this command
+
+  bun run connection:prove database | index | model | cloud-check
+                                           the same for what is no ready connection: its systems and its own options
 
 It asks for keys and secrets itself, and never takes one as an argument.`
 
@@ -60,7 +64,11 @@ export async function main(args: readonly string[]): Promise<number> {
   }
 }
 
+const networkWith = (certificate: string | undefined) =>
+  openNetwork({ settings: networkSettings.parse(certificate === undefined ? {} : { certificates: [resolve(certificate)] }), secret: () => Promise.reject(new Error('there is no such secret')), readFile: async (path) => readFileSync(path, 'utf8') })
 async function prove(args: readonly string[], terminal: Terminal): Promise<number> {
+  const [kind, ...behind] = args
+  if (isKind(kind)) return proveKind(kind, behind, { terminal, network: networkWith, journals: (folder) => new Journals(folder), root: ROOT })
   let parsed
   try {
     parsed = parseArgs({
@@ -76,7 +84,7 @@ async function prove(args: readonly string[], terminal: Terminal): Promise<numbe
     terminal.say(USAGE)
     return values.help ? 0 : 2
   }
-  const network = () => openNetwork({ settings: networkSettings.parse(values.certificate === undefined ? {} : { certificates: [resolve(values.certificate)] }), secret: () => Promise.reject(new Error('there is no such secret')), readFile: async (path) => readFileSync(path, 'utf8') })
+  const network = () => networkWith(values.certificate)
   const folder = resolve(ROOT, values.folder)
   const journals = new Journals(join(folder, 'journal'))
   if (system !== undefined && Object.hasOwn(CHAT_PROGRAMS, system)) {

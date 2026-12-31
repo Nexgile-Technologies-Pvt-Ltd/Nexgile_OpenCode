@@ -35,6 +35,7 @@ import { coveredExamples, findPersonalData, scanPersonalData, type PersonalDataF
 import { KNOWLEDGE_ATTACHMENTS, packFiles } from './attached-files.ts'
 import { isMessageType } from '@nexgile/file-readers/file-types'
 import { FileLocked } from '@nexgile/file-readers/locked'
+import { PAGE_KEY } from '@nexgile/file-readers/pictures'
 import { openFile, readableFile } from '@nexgile/file-readers/read-file'
 import { officeHadNoRoom } from '@nexgile/file-readers/office-run'
 import { CANNOT_HIDE_EXIT, CONVERT_ERROR_EXIT, LOCKED_EXITS, NO_PICTURE_EXIT, NO_ROOM_EXIT } from './converter-exits.ts'
@@ -125,7 +126,14 @@ async function main(): Promise<void> {
     }
     const { bytes, contentType } = await readableFile(file, given, password)
     if (process.argv[3] === 'picture') {
-      const picture = await (await import('@nexgile/file-readers/picture-bytes')).pictureIn(bytes, contentType, process.argv[4] ?? '')
+      const key = process.argv[4] ?? ''
+      const readers = await import('@nexgile/file-readers/picture-bytes')
+      const page = PAGE_KEY.exec(key)?.[1]
+      const picture = page
+        ? contentType === 'application/pdf'
+          ? await (await import('./recognise/draw.ts')).pagePicture(bytes, Number(page), readers.PDF_PICTURE_MAX_BYTES)
+          : null
+        : await readers.pictureIn(bytes, contentType, key)
       if (picture) await Bun.write(Bun.stdout, picture)
       else process.exitCode = NO_PICTURE_EXIT
       return

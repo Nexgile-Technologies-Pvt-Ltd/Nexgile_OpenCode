@@ -36,6 +36,7 @@
  */
 import type { APIRequestContext, Browser, BrowserContext, Locator, Page, Request } from '@playwright/test'
 import type { ApiTokenScope, CreateSpecProjectRequest, CreateSpecRequest, PlatformClient, Spec, SpecProjectDetail, SpecProjectMember, SpecsRole } from '@nexgile/platform-client'
+import { setFlag } from '../../support/admin.ts'
 import { expect, pageEnds, test as base, type FakeGithubHelpers, type TestOrg } from '../../support/fixtures.ts'
 import { ConsoleGuard } from '../../support/guards.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED, rescueCutLoads } from '../../support/load.ts'
@@ -156,6 +157,17 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
     for (const person of opened) await pageEnds(person.page)
     for (const person of opened) await person.context.close().catch(() => {})
     for (const person of opened) person.consoleGuard.check()
+  },
+})
+
+/**
+ * For the tests of a page as it was before "Specs in full depth": their organisation is without `specs.full_depth`, which everybody has. They go with
+ * the code of before; what took the place of such a page has tests of its own.
+ */
+export const testBefore = test.extend({
+  org: async ({ org }, use) => {
+    await setFlag('specs.full_depth', '--deny-org', org.slug)
+    await use(org)
   },
 })
 

@@ -81,7 +81,7 @@ test('for every small change of a package, the two sides never say the same', ()
 
 test('every reason of the Runtime against a release has a sentence of the Console', () => {
   const reasons: Record<Exclude<InstallRefusal | ChangeRefusal, 'not_found' | 'reason_unusable'>, true> = {
-    another_is_active: true, bad_signature: true, code_not_allowed: true, digest_differs: true, format_too_new: true, in_use: true, key_expired: true, key_revoked: true, missing_bases: true, missing_connections: true, missing_features: true, missing_labels: true, missing_models: true, missing_packages: true, packages_later: true, breaks_others: true, used_by_others: true, not_a_release: true, package_invalid: true,
+    another_is_active: true, bad_signature: true, code_not_allowed: true, digest_differs: true, format_too_new: true, in_use: true, key_expired: true, key_revoked: true, missing_bases: true, missing_connections: true, missing_features: true, missing_labels: true, missing_models: true, missing_packages: true, missing_tools: true, packages_later: true, breaks_others: true, used_by_others: true, not_a_release: true, package_invalid: true,
     release_revoked: true, release_unusable: true, test_report_missing: true, tests_not_passed: true, unknown_key: true, version_taken: true,
   }
   for (const texts of [en, de]) for (const reason of Object.keys(reasons)) expect(refusalText(texts, reason)).toMatch(/[.:]$/)

@@ -356,6 +356,34 @@ describe('an answer that ended', () => {
     expect(textOf(made)).toContain(en('specs.agent.chat.proposal.deleted'))
   })
 
+  test('BIG-2: with the switch a page can be read whole before Create, alone or with the others; without it the card is as before', () => {
+    const doc = (id: string, over: object = {}): AgentChatProposal => ({ id, kind: 'document', summary: 'A page', documentType: 'feature', title: `Page ${id}`, name: `page-${id}`, specType: null, flow: null, scope: null, markdown: '## Overview\n\nText.', applied: null, ...over })
+    const made = { at: AT, withText: true, created: { type: 'feature', id: DOC, specId: null, specSlug: null, name: 'page-p2' }, skipped: 0 }
+    const messages = (...proposals: AgentChatProposal[]) => ({ messages: [question, answer({ proposals })] })
+    const at = answer().id
+    const two = messages(doc('p1'), doc('p2', { applied: made }), doc('p3', { documentType: 'note', title: 'Notes.md' }))
+    const on = view(two, { withText: true, onApplyAll: async () => true })
+    expect(on).toContain(`href="/o/acme/specs/AGT/take-over?chat=${CHAT}&amp;answer=${at}&amp;page=${at}.p1"`)
+    expect(on).toContain(`href="/o/acme/specs/AGT/take-over?chat=${CHAT}&amp;answer=${at}"`)
+    expect(textOf(on)).toContain('Read all 2 pages')
+    // what is there already is opened by its own link, and a note is made as it is
+    expect(on.match(/data-proposal-read=/g)).toHaveLength(1)
+    expect(textOf(on)).toContain('Created Page p2, with its text.')
+    expect(textOf(on)).toContain(en('specs.agent.chat.proposal.pageTextNote'))
+    expect(textOf(on)).toContain(en('specs.agent.chat.proposal.noteTextNote'))
+    expect(textOf(on)).not.toContain('as suggestions')
+    // one page alone has only its own link
+    expect(view(messages(doc('p1')), { withText: true })).not.toContain('data-proposals-read-all')
+    // Create all is one press on the server where the pages have their text
+    const calls = { client: { call: async () => { throw new Error('nothing is asked before the press') } } as never, orgId: DOC, projectId: DOC }
+    const all = view(messages(doc('p1'), doc('p2'), doc('p3', { documentType: 'note', title: 'Notes.md' })), { withText: true, onApplyAll: async () => true, takes: calls })
+    expect(textOf(all)).toContain(en('specs.agent.chat.proposal.createAll', { count: 3 }))
+    expect(all.match(/data-proposals-create-all/g)).toHaveLength(1)
+    const off = view(two, { onApplyAll: async () => true })
+    expect(off).not.toContain('take-over')
+    expect(textOf(off)).toContain(en('specs.agent.chat.proposal.documentTextNote'))
+  })
+
   test("FB-3: a feedback proposal shows the quote, the new brief and the agent's reason as text, with its button; once applied, what changed and a link to the theme", () => {
     const THEME = '01a2273d-97a2-7000-9e62-0000000000e3'
     const triage: AgentChatProposal = {

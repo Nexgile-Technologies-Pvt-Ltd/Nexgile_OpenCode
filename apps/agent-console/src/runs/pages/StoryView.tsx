@@ -1,5 +1,6 @@
 /** The first depth: what happened, in sentences, with the values beside them. */
 import { Fragment, useEffect, useRef, useState } from 'react'
+import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { byName, GivenFiles, nameOfFile } from '../../inbox/pages/GivenFiles.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -17,9 +18,13 @@ import { Dot } from './StateMark.tsx'
 /** Few runs have a program that an agent has written. */
 const AGAIN = { path: 'runs/program-again', load: async () => (await withLateTexts(import('./ProgramAgain.tsx'), 'inbox.data', 'made', 'runs.code')).ProgramAgain }
 
+/** Only in an area where calls are judged. */
+const SCORE = { path: 'runs/score', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).AtItsPlace }
+
 /** Groups with so many entries stand open. */
 const SMALL = 6
 
+type JudgedCall = Answer<'quality.run'>['calls'][number]
 interface Shown {
   times: Times
   /** On paper nothing can be opened, so everything is. */
@@ -34,6 +39,8 @@ interface Shown {
   runsAgain?: { area: string; run: string }
   /** The line that somebody was sent to, and the groups around it (EVA-1). */
   wanted?: { line: StoryLine; inside: readonly StoryGroup[] }
+  /** What judges say about single calls, each at its line (EVA-3). */
+  scores?: { area: string; of: ReadonlyMap<StoryLine, JudgedCall> }
 }
 
 const isOnTheWay = (item: StoryItem, { wanted }: Pick<Shown, 'wanted'>): boolean => wanted !== undefined && (item.kind === 'line' ? item === wanted.line : wanted.inside.includes(item))
@@ -62,13 +69,14 @@ function Item({ item, isInside = false, ...shown }: Shown & { item: StoryItem; i
       <time dateTime={item.at} className="text-label whitespace-nowrap text-secondary tabular-nums">
         {shown.times.time(item.at)}
       </time>
-      {item.kind === 'line' ? <Line line={item} isWanted={isOnTheWay(item, shown)} {...(!shown.isWhole && { actionPath: shown.actionPath, eventsPath: shown.eventsPath, filePath: shown.filePath, runsAgain: shown.runsAgain })} /> : <Group group={item} {...shown} />}
+      {item.kind === 'line' ? <Line line={item} isWanted={isOnTheWay(item, shown)} {...(!shown.isWhole && { actionPath: shown.actionPath, eventsPath: shown.eventsPath, filePath: shown.filePath, runsAgain: shown.runsAgain, scores: shown.scores })} /> : <Group group={item} {...shown} />}
     </li>
   )
 }
 
-function Line({ line, isWanted, actionPath, eventsPath, filePath, runsAgain }: { line: StoryLine; isWanted: boolean } & Pick<Shown, 'actionPath' | 'eventsPath' | 'filePath' | 'runsAgain'>) {
+function Line({ line, isWanted, actionPath, eventsPath, filePath, runsAgain, scores }: { line: StoryLine; isWanted: boolean } & Pick<Shown, 'actionPath' | 'eventsPath' | 'filePath' | 'runsAgain' | 'scores'>) {
   const { t } = useTexts()
+  const score = scores?.of.get(line)
   const box = useWanted<HTMLDivElement>(isWanted)
   return (
     <div ref={box} {...(isWanted && { tabIndex: -1, className: '-mx-2 min-w-0 rounded-md bg-fill-selected px-2 py-1 outline-none focus-visible:outline-2 focus-visible:outline-focus', 'data-wanted': line.number })} {...(!isWanted && { className: 'min-w-0' })}>
@@ -97,6 +105,11 @@ function Line({ line, isWanted, actionPath, eventsPath, filePath, runsAgain }: {
             {t('runs.file.look')}
           </Link>
         </p>
+      )}
+      {score && (
+        <div className="mt-1 ml-4">
+          <OpenPage page={SCORE} area={scores!.area} one={score} />
+        </div>
       )}
       {line.program !== undefined && runsAgain && <OpenPage page={AGAIN} {...runsAgain} number={line.program} />}
     </div>

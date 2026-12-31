@@ -15,7 +15,7 @@ import { checkOut, hidden } from '../code/content.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import type {
-  Actor, Approvals, AskedPeople, Benches, BenchAnswer, BenchCall, BenchLook, BenchNet, ContentChecks, ContentShape, DurableEngine, Json, JsonObject, Observations, PackageSource, Problem, RunEvent, RunScope, Stops, WorkbenchDoes, WorkbenchEnd,
+  Actor, Approvals, AskedPeople, Benches, BenchAnswer, BenchCall, BenchLook, BenchNet, ContentChecks, ContentShape, DurableEngine, Json, JsonObject, Observations, PackageSource, Problem, RunEvent, RunScope, Stop, StopPlace, Stops, WorkbenchDoes, WorkbenchEnd,
 } from '../contracts/index.ts'
 import { fileName, type Files, MOST_OF_A_FILE } from '../files/index.ts'
 import { startersOf } from '../gateway/facts.ts'
@@ -26,22 +26,23 @@ import { lengthOf } from '../interpreter/checked.ts'
 import { type Known, knownValues } from '../interpreter/hidden.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { askedOf } from '../people/change.ts'
-import { approvalDigest, mayDecide, type RecordInTx, whoOf } from '../people/index.ts'
+import { approvalDigest, mayDecide, mayDecideNow, type RecordInTx, sightOfApproval, whoOf } from '../people/index.ts'
 import { personIn } from '../people/testers.ts'
 import { digestOf } from '../record/digest.ts'
 import { CannotDecrypt, decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import type { Recoveries } from '../recovery/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import {
-  addPart, allowedInRun, type AreaTx, beginWorkbench, type ComputerState, filesOfComputer, FINAL_RUN_STATES, forgetFolder, getApproval, getConnection, getFile, getRecoveryOfRun, getRun, getWorkbench, holdRun, listFoldersDue, listOpenWorkbenches,
-  listParts, listWorkbenches, releaseOfRun, type ObjectStore, saveWorkbench, stateOfWorkbench, type Store, type WorkbenchPart, type WorkbenchRow,
+  addPart, allowedInRun, type RepositoryState, type ChecksNow, type AreaTx, beginWorkbench, type ComputerState, filesOfComputer, FINAL_RUN_STATES, forgetFolder, getApproval, getConnection, getFile, getRecoveryOfRun, getRun, getWorkbench, holdRun, listFoldersDue, listOpenWorkbenches,
+  listApprovalsOfRun, listParts, listWorkbenches, releaseOfRun, type ObjectStore, saveWorkbench, stateOfWorkbench, type Store, type WorkbenchPart, type WorkbenchRow,
 } from '../store/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
+import { type Difference, hiddenIn } from './changes.ts'
 import { BenchFolder, FolderGone, isFolderLost, type KeptEntry } from './folder.ts'
-import { benchRules, commandWords, endWords, HOW_TO_LOAD, outputForModel, shownOutput, sizeWords, titleOfAsked, type WantedOnBench, benchSignal } from './words.ts'
-import type { WorkOnBench } from './work.ts'
-
-export interface BenchPlace { areaId: string; runId: string; step: string }
+import { benchRules, commandWords, endWords, HOW_TO_LOAD, outputForModel, shownOutput, sizeWords, titleOfAsked, type WantedOfGit, type WantedOnBench, benchSignal, isOfGit } from './words.ts'
+import { type DeskOfGit, type Fetched, GitOnBench, type GitOnBenchOptions, type WaysToGit } from './git-desk.ts'
+import { beginRepositories, type BenchRepository, checksOf, hears, keepRepository, outputOf, repositoriesOf, stateAfter } from './repositories.ts'
+import type { BenchPlace, WorkOnBench } from './work.ts'
 
 export interface WorkbenchesOptions {
   store: Store
@@ -64,6 +65,8 @@ export interface WorkbenchesOptions {
   isHere(areaId: string): boolean
   /** The password with which the service asks this mirror for packages, from the vault of the area. Null: nobody gave one for this address. Rejects with `SecretUnreadable` while its place is away. */
   passwordOf(areaId: string, connection: string, mirror: { kind: PackagesFrom; address: string }): Promise<string | null>
+  /** The servers with the repositories of the area, and what agents have prepared for a push. */
+  git: Pick<GitOnBenchOptions, 'repositories' | 'changes' | 'facts'>
 }
 
 /** How a workbench begins, for an agent that has one as a tool: with its first act. */
@@ -86,7 +89,10 @@ export interface BenchCallOf {
 
 export type DidOnBench =
   /** `receipt`: under which what a command printed is kept, because an amount in it is the work of a program. */
-  | { is: 'over'; text: string; isError: boolean; receipt: string | null; files: WroteFile[]; ms: number }
+  /** `ready`: the input of the action of the package that has to do the rest. */
+  | { is: 'over'; text: string; isError: boolean; receipt: string | null; files: WroteFile[]; ms: number; ready?: JsonObject }
+  /** A server still checks what was pushed. Somebody asks again after so long. */
+  | { is: 'checked_there'; nextMs: number; ms: number }
   /** The command goes on. Whoever asks for the same again waits for its end. */
   | { is: 'runs'; ms: number }
   | { is: 'asks'; approvalId: string; ms: number }
@@ -106,6 +112,26 @@ const OVER = no('over', 'Nobody works on this workbench any more.')
 
 /** Who looks. An access key is no person. */
 export interface BenchWatcher { person: string | null; /** Whether they see the values of the cases of this area. */ seesValues: boolean }
+
+/** A repository on the workbench, for people. */
+export interface RepositoryNow {
+  connection: string
+  repository: string
+  folder: string
+  state: RepositoryState
+  checks: ChecksNow
+  branch: string | null
+  into: string | null
+  pullRequest: string | null
+  /** Of the page of the pull request on the server. */
+  address: string | null
+  /** So often the agent has repaired what the checks have found, and so often it may. */
+  tries: number
+  mostTries: number
+  /** Since then it waits for the checks, without a box. */
+  waitsSince: Date | null
+  why: string | null
+}
 
 /** A command that is at work, as people see it. */
 export interface RunningNow { number: number | null; command: string; folder: string | null; by: string | null; isInBackground: boolean; since: Date; output: string; outputBytes: number }
@@ -148,9 +174,13 @@ export interface WorkbenchNow {
   /** Whoever looks may answer the question for which it waits. Not whoever has started the run, for example. */
   mayDecide: boolean
   approvalId: string | null
+  /** For what it waits: a package beside the named ones, or an action of the agent, such as a pull request. */
+  asksFor: 'package' | 'action' | null
   running: RunningNow[]
   /** What the agent has handed out, by the numbers of the files. */
   files: Array<{ id: string; name: string; size: number }>
+  /** Empty: the package names none. */
+  repositories: RepositoryNow[]
 }
 /** An entry of the folder, for people. */
 export interface FolderEntryNow { path: string; kind: KeptEntry['kind']; size: number | null; changedAt: Date | null; to: string | null }
@@ -193,9 +223,16 @@ interface Told { answers: Array<{ key: string; did: DidOnBench }>; signs: string
 
 export class StoredWorkbenches {
   private readonly made: MadeFiles
+  private readonly git: GitOnBench
 
   constructor(private readonly options: WorkbenchesOptions) {
     this.made = new MadeFiles(options)
+    const desk: DeskOfGit = {
+      finish: (doing, act) => this.finish(doing, act), fetched: (doing, all) => this.fetched(doing, all), rests: ({ at, row }) => this.restsAt(at, row),
+      runs: (doing, command, folder) => this.runs(doing, { do: 'run', command, folder, seconds: null }, false),
+      isStopped: async ({ work, call: { scope } }) => (await this.stopOf(scope, work)) !== null,
+    }
+    this.git = new GitOnBench({ ...options, ...options.git }, desk)
   }
 
   // --- The step -----------------------------------------------------------------------------------------------------------------------------
@@ -210,11 +247,15 @@ export class StoredWorkbenches {
   }
 
   async begin(scope: RunScope, step: string, { title, mostMs, mostUsd, work, forPerson }: BeginsBench): Promise<void> {
-    const { store, clock } = this.options
+    const { store, clock, keys } = this.options
     const { runId, caseId } = scope
-    await store.inArea(scope.areaId, (tx) => beginWorkbench(tx, {
-      runId, step, caseId, title, image: work.bench.image, mostMs, mostUsd, mostCommands: work.bench.commands ?? USUAL_WORKBENCH.commands, work: work as unknown as JsonObject, forPerson, keepMs: lengthOf(work.bench.keep), startedAt: clock.now(),
-    }), 'workbenches.begin')
+    await store.inArea(scope.areaId, async (tx) => {
+      await beginWorkbench(tx, {
+        runId, step, caseId, title, image: work.bench.image, mostMs, mostUsd, mostCommands: work.bench.commands ?? USUAL_WORKBENCH.commands, work: work as unknown as JsonObject, forPerson, keepMs: lengthOf(work.bench.keep), startedAt: clock.now(),
+      })
+      const caseKey = work.repositories?.length ? await openCaseKey(keys, tx, scope) : null
+      if (caseKey) await beginRepositories(tx, { ...scope, step }, work.repositories!, caseKey)
+    }, 'workbenches.begin')
   }
 
   /** The step is over: the box goes, and its folder stays for the time that the package says. `isCanceled`: nobody waits for what is at work in it. */
@@ -223,7 +264,10 @@ export class StoredWorkbenches {
     const at = { ...scope, step }
     const before = await store.inArea(scope.areaId, (tx) => getWorkbench(tx, scope.runId, step), 'workbenches.end')
     if (before === null || before.endedAt !== null) return
-    if (before.times > 0 && benches !== null && !isCanceled) await this.settles(at, before, { isForced: true })
+    if (before.times > 0 && benches !== null && !isCanceled) {
+      await this.settles(at, before, { isForced: true })
+      await this.looksOnceMore(at, before, scope)
+    }
     // also one that is only on its way yet
     const box = this.boxOf(at, before)
     await benches?.close(box)
@@ -239,6 +283,19 @@ export class StoredWorkbenches {
     if (before.box === null) await benches?.close(box)
   }
 
+  /** Before the box goes: what the agent has changed in a repository and nobody has pushed. */
+  private async looksOnceMore(at: BenchPlace, { box }: WorkbenchRow, scope: RunScope): Promise<void> {
+    const { store, keys } = this.options
+    if (box === null) return
+    const { caseKey, all } = await store.inArea(at.areaId, async (tx) => {
+      const caseKey = await openCaseKey(keys, tx, scope)
+      return { caseKey, all: await repositoriesOf(tx, at, caseKey) }
+    }, 'workbenches.repositories')
+    if (caseKey === null || all.every(({ base }) => base === null)) return
+    const heads = await this.git.heads({ box, signal: AbortSignal.timeout(30_000) }, all, { withFiles: true }).catch(() => null)
+    if (heads !== null) await store.inArea(at.areaId, (tx) => this.hearsOf(tx, at, caseKey, [], heads), 'workbenches.repositories')
+  }
+
   /** The run was canceled. What was open is closed at once. */
   async endAll(areaId: string, runId: string): Promise<void> {
     const { run, open } = await this.options.store.inArea(areaId, async (tx) => ({ run: await holdRun(tx, runId), open: await listWorkbenches(tx, runId) }), 'workbenches.end_all')
@@ -251,25 +308,42 @@ export class StoredWorkbenches {
    * last for days. The next act of each gets another one with the same folder.
    */
   async rest(areaId: string): Promise<number> {
-    const { store, stops, benches, clock } = this.options
+    const { store, benches } = this.options
     if (benches === null) return 0
     let rested = 0
     for (const { runId, step } of await store.inArea(areaId, listOpenWorkbenches, 'workbenches.open')) {
       const row = await store.inArea(areaId, (tx) => getWorkbench(tx, runId, step), 'workbenches.row')
       if (row === null || row.endedAt !== null || row.box === null || row.begun !== null || row.takenBy !== null) continue
-      const { workflowId, agentId, bench } = workOf(row)
-      if (!(await stops.covering({ areaId, runId, workflowId, agentId, ...(bench.network && { connection: bench.network.connection }) }))) continue
-      const at = { areaId, runId, step }
-      await this.settles(at, row, { isForced: true })
-      await benches.close(this.boxOf(at, row))
-      await this.change(at, (_tx, now) => {
-        // a command that began meanwhile has another box
-        if (now.begun === null && now.box === row.box) now.box = null
-        waits(now, clock.now())
-      })
+      if (!(await this.stopOf({ areaId, runId }, workOf(row)))) continue
+      await this.restsAt({ areaId, runId, step }, row)
       rested++
     }
     return rested
+  }
+
+  /** The box goes, and the next act gets another one with the same folder. The clock stands still until then. */
+  private async restsAt(at: BenchPlace, row: WorkbenchRow): Promise<void> {
+    const { benches, clock } = this.options
+    if (row.box !== null) {
+      await this.settles(at, row, { isForced: true })
+      await benches?.close(this.boxOf(at, row))
+    }
+    await this.change(at, (_tx, now) => {
+      // a command that began meanwhile has another box
+      if (now.begun === null && now.box === row.box) now.box = null
+      waits(now, clock.now())
+    })
+  }
+
+  /** Whoever has stopped a connection over which the work reaches something has stopped the work. */
+  private async stopOf({ areaId, runId }: Pick<RunScope, 'areaId' | 'runId'>, { workflowId, agentId, bench, repositories = [] }: WorkOnBench, place?: StopPlace): Promise<Stop | null> {
+    const { stops } = this.options
+    const about = { areaId, runId, workflowId, agentId }
+    const accounts = repositories.length === 0 ? null : await this.git.accountsOf({ areaId, runId }, { agentId })
+    const ofServers = repositories.flatMap(({ connection }) => [connection, accounts!.get(connection) ?? connection])
+    const [first, ...others] = new Set([...(bench.network ? [bench.network.connection] : []), ...ofServers])
+    for (const connection of others) if (await stops.covering({ ...about, connection })) return stops.covering({ ...about, connection }, place)
+    return stops.covering({ ...about, ...(first !== undefined && { connection: first }) }, place)
   }
 
   /** Deletes the folders whose time is over. Returns how many. */
@@ -302,7 +376,7 @@ export class StoredWorkbenches {
   // --- An act of the agent --------------------------------------------------------------------------------------------------------------------
 
   async act(call: BenchCallOf, signal: AbortSignal): Promise<DidOnBench> {
-    const { store, stops, clock } = this.options
+    const { store, clock } = this.options
     const { scope, step, key, wanted } = call
     const from = performance.now()
     const ms = () => Math.round(performance.now() - from)
@@ -313,9 +387,8 @@ export class StoredWorkbenches {
       row = (await store.inArea(scope.areaId, (tx) => getWorkbench(tx, scope.runId, step), 'workbenches.row'))!
     }
     if (row.endedAt !== null) return { is: 'failed', code: 'no_workbench', message: ENDED, ms: ms() }
-    const { workflowId, agentId, bench } = workOf(row)
     const isBegun = row.begun === key || row.begun === lost(key)
-    const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, agentId, ...(bench.network && { connection: bench.network.connection }) }, { scope, step: key, again: call.isAgain === true })
+    const stop = await this.stopOf(scope, workOf(row), { scope, step: key, again: call.isAgain === true })
     if (stop && !isBegun) {
       await this.settles(at, row, { isForced: true })
       if (row.box !== null) await this.options.benches?.close(this.boxOf(at, row))
@@ -328,15 +401,18 @@ export class StoredWorkbenches {
       await this.change(at, async (tx, now) => void (now.takenBy !== null && (await this.gives(tx, scope, now, 'quiet'))))
     }
     try {
-      if (wanted.do === 'ask_for_package') {
+      if (wanted.do === 'ask_for_package' || wanted.do === 'read_checks' || wanted.do === 'prepare_answer') {
         const asking = await this.without(call, at, signal, ms)
-        return 'is' in asking ? { ...asking, ms: ms() } : await this.asked(asking, wanted)
+        if ('is' in asking) return { ...asking, ms: ms() }
+        return wanted.do === 'ask_for_package' ? await this.asked(asking, wanted) : ((asking.told.answers.find((one) => one.key === key)?.did) ?? this.git.does(asking, wanted))
       }
       const doing = await this.opens(call, at, signal, ms)
       if ('is' in doing) return { ...doing, ms: ms() }
       const before = doing.told.answers.find((one) => one.key === key)
       if (before) return { ...before.did, ms: ms() }
-      const did = await this.does(doing, wanted, stop !== null)
+      const fetching = await this.git.fetches(doing)
+      if (fetching !== null) return fetching
+      const did = isOfGit(wanted) ? await this.git.does(doing, wanted) : await this.does(doing, wanted, stop !== null)
       if (did.is !== 'over' || !stop) return did
       // its end is in the record, and the agent hears it when the work goes on
       await this.options.benches!.close(doing.box)
@@ -352,7 +428,7 @@ export class StoredWorkbenches {
     }
   }
 
-  private async does(doing: Doing, wanted: Exclude<WantedOnBench, { do: 'ask_for_package' }>, isStopped: boolean): Promise<DidOnBench> {
+  private async does(doing: Doing, wanted: Exclude<WantedOnBench, { do: 'ask_for_package' } | WantedOfGit>, isStopped: boolean): Promise<DidOnBench> {
     switch (wanted.do) {
       case 'run': return this.runs(doing, wanted, isStopped)
       case 'start': return this.starts(doing, wanted)
@@ -428,7 +504,7 @@ export class StoredWorkbenches {
 
   private async runs(doing: Doing, { command, folder, seconds }: Extract<WantedOnBench, { do: 'run' }>, isStopped: boolean): Promise<DidOnBench> {
     const { at, box, call: { scope, key }, work, signal } = doing
-    const { store, stops } = this.options
+    const { store } = this.options
     const most = work.bench.command_seconds ?? USUAL_WORKBENCH.command_seconds
     const begun = await this.begins(doing, { command, folder, seconds: Math.min(seconds ?? most, most), isInBackground: false })
     if ('is' in begun) return begun
@@ -444,8 +520,7 @@ export class StoredWorkbenches {
       if (stopped) continue
       const now = await store.inArea(scope.areaId, (tx) => getWorkbench(tx, scope.runId, at.step), 'workbenches.row')
       if (now === null || now.endedAt !== null) return { is: 'failed', code: 'no_workbench', message: ENDED, ms: doing.ms() }
-      const { workflowId, agentId, bench } = work
-      if (await stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, agentId, ...(bench.network && { connection: bench.network.connection }) })) {
+      if (await this.stopOf(scope, work)) {
         stopped = true
         await this.ends(box, key)
         continue
@@ -740,6 +815,8 @@ export class StoredWorkbenches {
     const { end, look = null, number = null, isKept, notes = [], events = [], wrote = [], waitsFor = null } = act
     const net = benches === null || box === '' ? [] : await benches.net(box, row.heard)
     const kept = isKept ? await folder.keep(benches!, box, key, doing.parts, signal) : null
+    // where the agent stands in a repository can only be another place after a command with Git
+    const heads = doing.repositories.length > 0 && box !== '' && act.act === 'run' && isKept && /\bgit\b/.test(act.on ?? '') ? await this.git.heads(doing, doing.repositories) : null
     const outside = netWords(net)
     const why = look && !look.running ? endWords(look, { seconds: act.seconds ?? 0, memoryMb: mbOf(doing.work.bench).memory, diskMb: mbOf(doing.work.bench).disk, processes: PROCESSES }) : null
     const printed = look ? shownOutput(look.body, look) : act.output ?? ''
@@ -758,7 +835,7 @@ export class StoredWorkbenches {
     const hasPrinted = (look !== null || act.act === 'read' || act.act === 'find') && (shown?.printed ?? '') !== '' && doing.call.actor.kind === 'agent'
     const receipt = hasPrinted ? idFrom('obs', [scope.areaId, scope.runId, key]) : null
     if (receipt !== null) await this.options.observations.keep({ observationId: receipt, scope, tool: ON_WORKBENCH, input: { command: shown!.on ?? '' }, forPerson: null, at: clock.now().toISOString(), version: null, output: { output: shown!.printed!, exit: look && !look.running ? look.code : null } })
-    const did: DidOnBench = { is: 'over', text, isError: end !== 'done' && end !== 'runs', receipt, files: wrote, ms: doing.ms() }
+    const did: DidOnBench = { is: 'over', text, isError: end !== 'done' && end !== 'runs', receipt, files: wrote, ms: doing.ms(), ...(act.ready && { ready: act.ready }) }
     const eventKey = end === 'asks' ? `${key}:asks` : key
     let isNew = false
     const after = await this.change(at, async (tx, now) => {
@@ -774,6 +851,8 @@ export class StoredWorkbenches {
       }
       for (const [name, event] of events) await this.write(tx, scope, name, doing.call.actor, event)
       if (kept) await addPart(tx, { runId: scope.runId, step: at.step }, kept.part)
+      if (doing.repositories.length > 0) await this.hearsOf(tx, at, caseKey, net, heads)
+      await act.inTx?.(tx)
       const size = { entries: kept?.entries ?? now.entries, bytes: kept?.bytes ?? now.bytes }
       await this.write(tx, scope, `workbench.did:${eventKey}`, doing.call.actor, {
         type: 'workbench.did', v: 1, step: at.step, number: now.acts + 1, act: act.act, on: shown === null ? null : (act.on === null ? null : shown.on!), with: act.with === undefined || shown === null ? null : shown.with!, folder: act.folder ?? null, end,
@@ -793,6 +872,8 @@ export class StoredWorkbenches {
         told: closed(at, 'told', caseKey, JSON.stringify({ answers: end === 'asks' ? told.answers : [...told.answers, { key: eventKey, did }].slice(-3), signs: doing.told.signs, news: isPerson ? byHand(told.news) : null, ...((act.restored ?? told.restored) !== undefined && { restored: act.restored ?? told.restored! }) } satisfies Told)),
       })
       if (isPerson) now.handAt = clock.now()
+      // people can take their time with it, and the clock of the work stands still
+      if (act.ready) waits(now, clock.now())
       if (waitsFor !== null) waits(now, clock.now())
     })
     if (isNew && kept) {
@@ -829,9 +910,14 @@ export class StoredWorkbenches {
   /** For an act that needs no box. */
   private async without(call: BenchCallOf, at: BenchPlace, signal: AbortSignal, ms: () => number): Promise<Doing | Later> {
     const { store, keys, objects } = this.options
-    const { row, caseKey } = await store.inArea(at.areaId, async (tx) => ({ row: (await getWorkbench(tx, at.runId, at.step))!, caseKey: await openCaseKey(keys, tx, call.scope) }), 'workbenches.open')
+    const { row, caseKey, repositories } = await store.inArea(at.areaId, async (tx) => {
+      const caseKey = await openCaseKey(keys, tx, call.scope)
+      return { row: (await getWorkbench(tx, at.runId, at.step))!, caseKey, repositories: await repositoriesOf(tx, at, caseKey) }
+    }, 'workbenches.open')
     if (caseKey === null) return DELETED
-    return { call, at, row, work: workOf(row), caseKey, box: '', parts: [], folder: new BenchFolder(objects, at, caseKey), rules: { sites: [], never: [], packages: [] }, hides: [], told: this.toldIn(at, caseKey, row), signal, ms }
+    const work = workOf(row)
+    await this.git.access(at, work, repositories)
+    return { call, at, row, work, caseKey, box: '', repositories, ways: NO_WAYS, parts: [], folder: new BenchFolder(objects, at, caseKey), rules: { sites: [], never: [], packages: [] }, hides: [], told: this.toldIn(at, caseKey, row), signal, ms }
   }
 
   /** The same as `opened`. When it breaks off because the step is over, nobody else knows of the box that is on its way. */
@@ -849,14 +935,18 @@ export class StoredWorkbenches {
   private async opened(call: BenchCallOf, at: BenchPlace, signal: AbortSignal, ms: () => number): Promise<Doing | Later> {
     const { store, clock, keys, benches, objects } = this.options
     const { scope } = call
-    const { row, caseKey, restore, parts, allowed } = await store.inArea(scope.areaId, async (tx) => ({
-      caseKey: await openCaseKey(keys, tx, scope), row: (await getWorkbench(tx, at.runId, at.step))!, restore: await getRecoveryOfRun(tx, at.runId), parts: await listParts(tx, at), allowed: await allowedInRun(tx, at.runId),
-    }), 'workbenches.open')
+    const { row, caseKey, restore, parts, allowed, repositories } = await store.inArea(scope.areaId, async (tx) => {
+      const caseKey = await openCaseKey(keys, tx, scope)
+      return {
+        caseKey, repositories: await repositoriesOf(tx, at, caseKey), row: (await getWorkbench(tx, at.runId, at.step))!, restore: await getRecoveryOfRun(tx, at.runId), parts: await listParts(tx, at), allowed: await allowedInRun(tx, at.runId),
+      }
+    }, 'workbenches.open')
     if (caseKey === null) return DELETED
     if (benches === null) return { is: 'failed', code: 'no_workbench', message: 'This Runtime has no service that makes sealed boxes with a workbench any more.' }
     const work = workOf(row)
     const rules = await this.rulesFor(scope, work.bench, allowed)
     if ('problem' in rules) return { is: 'failed', code: 'no_workbench', message: rules.problem }
+    const ways = await this.git.waysTo(scope, repositories, work, signal)
     const { processors = USUAL_WORKBENCH.processors } = work.bench
     const { memory, disk } = mbOf(work.bench)
     // one that went on while the database went back has a folder that the record does not know
@@ -865,6 +955,7 @@ export class StoredWorkbenches {
     const asked: BenchCall = {
       id, image: work.bench.image, sites: rules.sites, never: rules.never, packages: await this.withLogins(scope.areaId, work.bench.network?.connection ?? '', rules.packages),
       limits: { memory: memory * 1024 * 1024, disk: disk * 1024 * 1024, processes: PROCESSES, processors }, keepSeconds: IDLE_SECONDS,
+      repositories: ways.sources, author: ways.author,
     }
     const opened = await benches.open(asked, signal)
     if (opened.kind === 'refused') {
@@ -874,7 +965,7 @@ export class StoredWorkbenches {
       await this.change(at, (_tx, held) => waits(held, clock.now()))
       return { is: 'later', why, message: opened.message }
     }
-    const doing: Doing = { call, at, row, work, caseKey, box: id, parts, folder: new BenchFolder(objects, at, caseKey), rules, hides: rules.hides, told: this.toldIn(at, caseKey, row), signal, ms }
+    const doing: Doing = { call, at, row, work, caseKey, box: id, repositories, ways, parts, folder: new BenchFolder(objects, at, caseKey), rules, hides: rules.hides, told: this.toldIn(at, caseKey, row), signal, ms }
     if (opened.isNew || row.box !== id) {
       const isAnew = row.times > 0
       // until the folder is in it, nobody takes it for the one of before
@@ -939,6 +1030,68 @@ export class StoredWorkbenches {
     }))
   }
 
+  // --- Repositories ---------------------------------------------------------------------------------------------------------------------------
+
+  /** The folder with what was fetched lies in the store before the record says that it is there. */
+  private async fetched(doing: Doing, all: readonly Fetched[]): Promise<void> {
+    const { at, call: { scope }, box, caseKey, signal, row: { times } } = doing
+    const { store, benches } = this.options
+    const kept = await doing.folder.keep(benches!, box, `fetch/${times}`, doing.parts, signal)
+    // what Git and the server have said comes from outside
+    const { texts, note } = await this.in(doing, Object.fromEntries(all.map(({ one, says }) => [String(one.number), says])))
+    const told: string[] = []
+    doing.row = await this.change(at, async (tx, now) => {
+      const still = new Set((await repositoriesOf(tx, at, caseKey)).filter(({ state }) => state === 'waiting').map((one) => one.number))
+      if (kept) {
+        await addPart(tx, at, kept.part)
+        Object.assign(now, { entries: kept.entries, bytes: kept.bytes })
+      }
+      if (saysSomething(note)) await this.write(tx, scope, `content.checked:${at.step}:fetch:${times}`, SYSTEM, { ...noteEvent(null, 'from_outside', note).event, requestKey: doing.call.key } as RunEvent)
+      for (const { one, why } of all) {
+        // another program was faster
+        if (!still.has(one.number)) continue
+        const says = texts?.[String(one.number)] ?? (why === null ? `${one.repository} lies in /work/${one.folder}.` : `${one.repository} could not be fetched.`)
+        told.push(says)
+        await keepRepository(tx, at, why === null ? one : { ...one, why: texts === null ? 'It could not be fetched.' : says.slice(0, 1_000) }, caseKey)
+        now.acts++
+        await this.write(tx, scope, `workbench.did:${at.step}:fetch:${times}:${one.number}`, SYSTEM, {
+          type: 'workbench.did', v: 1, step: at.step, number: now.acts, act: 'fetch_repository', on: one.repository, with: null, folder: `/work/${one.folder}`, end: why === null ? 'done' : 'failed', code: null, says, output: null, outputBytes: 0, receipt: null,
+          reached: [], refused: [], loaded: 0, files: [], approvalId: null, entries: now.entries, bytes: now.bytes, ms: doing.ms(),
+        })
+      }
+      const heard = this.toldIn(at, caseKey, now)
+      now.told = closed(at, 'told', caseKey, JSON.stringify({ ...heard, news: [heard.news, ...told].filter((one) => one).join('\n') || null } satisfies Told))
+    })
+    doing.told = this.toldIn(at, caseKey, doing.row)
+    const after = await store.inArea(scope.areaId, async (tx) => ({ repositories: await repositoriesOf(tx, at, caseKey), parts: await listParts(tx, at) }), 'workbenches.repositories')
+    Object.assign(doing, after)
+    if (kept) await benches!.ask(box, `fetch/${times}/kept`, { do: 'kept', number: kept.number })
+  }
+
+  /** What the servers have given since, and where the agent stands now. */
+  private async hearsOf(tx: AreaTx, at: BenchPlace, caseKey: Uint8Array, net: readonly BenchNet[], heads: ReadonlyMap<number, { head: string; isTouched: boolean }> | null): Promise<void> {
+    for (const one of await repositoriesOf(tx, at, caseKey)) {
+      const isNew = hears(one, net)
+      const { head = one.head, isTouched = false } = heads?.get(one.number) ?? {}
+      if (!isNew && head === one.head && !(isTouched && one.state === 'unchanged')) continue
+      const now = { ...one, head }
+      await keepRepository(tx, at, { ...now, state: isTouched && one.state === 'unchanged' ? 'changed' : stateAfter(now) }, caseKey)
+    }
+  }
+
+  /** What came of an action that an act of this workbench has prepared. */
+  async sent(scope: RunScope, step: string, came: Parameters<GitOnBench['sent']>[1], signal: AbortSignal): Promise<{ text: string } | { later: string }> {
+    const { store, keys } = this.options
+    const caseKey = await store.inArea(scope.areaId, (tx) => openCaseKey(keys, tx, scope), 'workbenches.key')
+    return caseKey === null ? { text: '' } : this.git.sent({ scope, step, caseKey, signal }, came)
+  }
+
+  /** What became of each repository, for the output of the step. */
+  async repositoriesOf(scope: RunScope, step: string): Promise<Json> {
+    const { store, keys } = this.options
+    return outputOf(await store.inArea(scope.areaId, async (tx) => repositoriesOf(tx, { ...scope, step }, await openCaseKey(keys, tx, scope)), 'workbenches.repositories'))
+  }
+
   // --- What people do -----------------------------------------------------------------------------------------------------------------------
 
   /** The workbenches of a run, for whoever sees the values of its cases, and whoever may take over. Null: there is no such run. */
@@ -947,7 +1100,7 @@ export class StoredWorkbenches {
     const found = await this.rowsFor(areaId, runId, watcher)
     if (!found) return null
     const caseKey = await store.inArea(areaId, (tx) => readCaseKey(keys, tx, { areaId, caseId: found.caseId }), 'workbenches.key')
-    return Promise.all(found.rows.map(async ({ mayTake, mayDecide, ...before }) => {
+    return Promise.all(found.rows.map(async ({ mayTake, mayDecide, action, ...before }) => {
       const at = { areaId, runId, step: before.step }
       let row: typeof before = before
       const front = this.atWork(at, caseKey, row).front
@@ -959,12 +1112,16 @@ export class StoredWorkbenches {
       const work = workOf(row)
       const now = clock.now()
       const live = row.endedAt === null && row.box !== null ? await this.live(at, row, { ...found, caseKey }, signal) : { running: [], memory: null }
+      const repositories = work.repositories === undefined ? [] : (await store.inArea(areaId, (tx) => repositoriesOf(tx, at, caseKey), 'workbenches.repositories')).map((one): RepositoryNow => {
+        const { connection, repository, folder, state, checks, own, branch, into, pullRequest, address, tries, waitsSince, why } = one
+        return { connection, repository, folder, state, checks, branch: branch ?? own, into, pullRequest, address, tries, mostTries: checksOf(work.bench).tries, waitsSince: waitsSince === null ? null : new Date(waitsSince), why }
+      })
       const files = await store.inArea(areaId, async (tx) => Promise.all((await filesOfComputer(tx, { runId, field: benchSignal(row.step), keys: [row.step] })).map((id) => getFile(tx, id))), 'workbenches.files')
       const { step, title, image, times, acts, commands, mostCommands, mostMs, mostUsd, costUsd, allowed, refused, entries, bytes, startedAt, endedAt, keepUntil, keepMs, takenBy, approvalId } = row
       return {
-        step, title, image, state: stateOfWorkbench(row), ...(await this.reachOf({ areaId, runId }, work.bench, row.endedAt !== null)), allowed, refused,
+        step, title, image, state: action !== null && stateOfWorkbench(row) !== 'taken' ? 'asks' : stateOfWorkbench(row), ...(await this.reachOf({ areaId, runId }, work.bench, row.endedAt !== null)), allowed, refused,
         times, acts, commands, mostCommands, activeMs: activeMsOf(row, now), mostMs, costUsd, mostUsd, processors: work.bench.processors ?? USUAL_WORKBENCH.processors, memoryMb: mbOf(work.bench).memory, diskMb: mbOf(work.bench).disk,
-        ...live, bytes, entries, startedAt, endedAt, keepUntil, keepMs, isFolderGone: row.folderGoneAt !== null, takenBy, mayTake, mayDecide, approvalId, files: files.flatMap((file) => (file ? [{ id: file.id, name: file.name, size: file.size }] : [])),
+        ...live, bytes, entries, startedAt, endedAt, keepUntil, keepMs, isFolderGone: row.folderGoneAt !== null, takenBy, mayTake, mayDecide, approvalId: approvalId ?? action, asksFor: approvalId !== null ? 'package' : action !== null ? 'action' : null, files: files.flatMap((file) => (file ? [{ id: file.id, name: file.name, size: file.size }] : [])), repositories,
       }
     }))
   }
@@ -977,18 +1134,51 @@ export class StoredWorkbenches {
     return { sites: [...(bench.network?.sites ?? [])], packages: Object.entries(bench.network?.packages ?? {}).map(([from, names]) => ({ from: from as PackagesFrom, names: [...names] })) }
   }
 
+  /**
+   * What somebody is asked to let out into a repository, line by line, as it was when the question was made. `isTrue`: they decide about it, and read the true values.
+   * Null: its time is over, or the data of the case is deleted.
+   */
+  async changeOf(asked: { areaId: string; runId: string; repository: string; commit: string }, { isTrue }: { isTrue: boolean }, signal: AbortSignal): Promise<Difference | null> {
+    const [found, scope] = [await this.options.git.changes.differenceOf(asked), await this.scopeOf(asked)]
+    return found === null || scope === null || isTrue ? found : await hiddenIn(this.options.content, scope, found, signal)
+  }
+  /** A picture that stands in it, by its name there. Nobody reads what is on it, so whoever does not decide sees it only where the rules of the area let such a file through. */
+  async pictureOfChange(asked: { areaId: string; runId: string; repository: string; commit: string; picture: string }, { isTrue }: { isTrue: boolean }, signal: AbortSignal): Promise<{ type: string; bytes: Uint8Array } | null> {
+    const [found, scope] = [await this.options.git.changes.pictureOf(asked), await this.scopeOf(asked)]
+    if (found === null || scope === null || isTrue) return found
+    const { shown } = await checkOut(this.options.content, scope, { output: '', errors: '', files: [{ name: `picture.${found.type.slice(6)}`, bytes: found.bytes }] }, signal)
+    return shown === null ? null : found
+  }
+  private scopeOf({ areaId, runId }: { areaId: string; runId: string }): Promise<RunScope | null> {
+    return this.options.store.inArea(areaId, async (tx) => {
+      const run = await getRun(tx, runId)
+      return run && { areaId, runId, caseId: run.caseId, releaseDigest: (await releaseOfRun(tx, runId))! }
+    }, 'workbenches.scope')
+  }
+
   /** Whether this person may look at this one. */
   async mayWatch(areaId: string, runId: string, step: string, watcher: BenchWatcher): Promise<boolean> {
     return (await this.rowsFor(areaId, runId, watcher))?.rows.some((row) => row.step === step) ?? false
   }
 
   /** Those that this person may see, or null when there is no such run. */
-  private async rowsFor(areaId: string, runId: string, { person, seesValues }: BenchWatcher): Promise<{ caseId: string; releaseDigest: string; rows: Array<WorkbenchRow & { costUsd: string; mayTake: boolean; mayDecide: boolean }> } | null> {
+  private async rowsFor(areaId: string, runId: string, { person, seesValues }: BenchWatcher): Promise<{ caseId: string; releaseDigest: string; rows: Array<WorkbenchRow & { costUsd: string; mayTake: boolean; mayDecide: boolean; action: string | null }> } | null> {
     return this.options.store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
       if (!run) return null
-      const rows = await Promise.all((await listWorkbenches(tx, runId)).map(async (row) => ({ ...row, mayTake: person !== null && (await this.mayTake(tx, row, person)) === null, mayDecide: person !== null && (await this.mayAnswer(tx, row, person)) })))
-      return { caseId: run.caseId, releaseDigest: (await releaseOfRun(tx, runId))!, rows: rows.filter(({ mayTake }) => mayTake || seesValues) }
+      const benches = await listWorkbenches(tx, runId)
+      // the agent of a workbench waits in the same way for an action of its own, and the row does not know that
+      const hasOne = benches.some((row) => (row.endedAt === null && row.approvalId === null) || workOf(row).repositories !== undefined)
+      const asked = hasOne ? await listApprovalsOfRun(tx, runId) : []
+      const open = asked.filter(({ state }) => state === 'open')
+      const reader = person === null ? null : await personIn(tx, person)
+      // whoever is asked whether something goes into a repository also sees the work from which it comes
+      const seesWork = (row: WorkbenchRow): boolean => reader !== null && workOf(row).repositories !== undefined && asked.some((one) => one.requestKey.startsWith(`${row.step}/`) && sightOfApproval(mayDecideNow(one, reader), reader, false) === 'shown')
+      const rows = await Promise.all(benches.map(async (row) => {
+        const action = row.endedAt === null && row.approvalId === null ? (open.find(({ requestKey }) => requestKey.startsWith(`${row.step}/`))?.id ?? null) : null
+        return { ...row, action, mayTake: person !== null && (await this.mayTake(tx, row, person)) === null, mayDecide: person !== null && (await this.mayAnswer(tx, { approvalId: row.approvalId ?? action }, person)) }
+      }))
+      return { caseId: run.caseId, releaseDigest: (await releaseOfRun(tx, runId))!, rows: rows.filter((row) => row.mayTake || seesValues || seesWork(row)) }
     }, 'workbenches.look')
   }
 
@@ -1062,7 +1252,7 @@ export class StoredWorkbenches {
 
   /** A command with their own hands, or the end of the one that is at work. `key`: the same request twice is done once. */
   async hand({ areaId, runId, step, person, act, key }: BenchPlace & { person: string; act: { do: 'run'; command: string } | { do: 'stop' }; key: string }, signal: AbortSignal): Promise<{ kind: 'done' } | No> {
-    const { store, stops, clock } = this.options
+    const { store, clock } = this.options
     const from = performance.now()
     const at = { areaId, runId, step }
     const found = await store.inArea(areaId, async (tx) => {
@@ -1076,8 +1266,8 @@ export class StoredWorkbenches {
     }, 'workbenches.hand')
     if ('kind' in found) return found
     const { scope, row: before } = found
-    const { workflowId, agentId, bench } = workOf(before)
-    if (await stops.covering({ areaId, runId, workflowId, agentId, ...(bench.network && { connection: bench.network.connection }) })) return no('stopped', 'A person has stopped this, so nobody works on it now.')
+    const { bench } = workOf(before)
+    if (await this.stopOf({ areaId, runId }, workOf(before))) return no('stopped', 'A person has stopped this, so nobody works on it now.')
     const id = `hand:${step}:${key}`
     const call: BenchCallOf = { scope, step, key: id, actor: { kind: 'person', id: person }, wanted: { do: 'run', command: act.do === 'run' ? act.command : '', folder: null, seconds: null }, begins: null as never }
     let doing: Doing | Later
@@ -1136,9 +1326,10 @@ export class StoredWorkbenches {
   private async settles(at: BenchPlace, before: WorkbenchRow, { isForced }: { isForced: boolean }): Promise<void> {
     const { store, benches, clock, keys, objects } = this.options
     if (benches === null || before.box === null) return
-    const { caseId, releaseDigest, caseKey, parts } = await store.inArea(at.areaId, async (tx) => {
+    const { caseId, releaseDigest, caseKey, parts, repositories } = await store.inArea(at.areaId, async (tx) => {
       const run = (await getRun(tx, at.runId))!
-      return { caseId: run.caseId, releaseDigest: (await releaseOfRun(tx, at.runId))!, caseKey: await readCaseKey(keys, tx, { areaId: at.areaId, caseId: run.caseId }), parts: await listParts(tx, at) }
+      const caseKey = await readCaseKey(keys, tx, { areaId: at.areaId, caseId: run.caseId })
+      return { caseId: run.caseId, releaseDigest: (await releaseOfRun(tx, at.runId))!, caseKey, parts: await listParts(tx, at), repositories: await repositoriesOf(tx, at, caseKey) }
     }, 'workbenches.settle')
     if (caseKey === null) return
     const { front, jobs } = this.atWork(at, caseKey, before)
@@ -1148,7 +1339,7 @@ export class StoredWorkbenches {
     const from = performance.now()
     const signal = AbortSignal.timeout(120_000)
     const work = workOf(before)
-    const base = { at, row: before, work, caseKey, box: before.box, parts, folder: new BenchFolder(objects, at, caseKey), rules: { sites: [], never: [], packages: [] }, hides: [], told: this.toldIn(at, caseKey, before), signal, ms: () => Math.round(performance.now() - from) }
+    const base = { at, row: before, work, caseKey, box: before.box, repositories, ways: NO_WAYS, parts, folder: new BenchFolder(objects, at, caseKey), rules: { sites: [], never: [], packages: [] }, hides: [], told: this.toldIn(at, caseKey, before), signal, ms: () => Math.round(performance.now() - from) }
     try {
       if (own === null) {
         // what they have written until now is a part of the folder
@@ -1302,16 +1493,19 @@ export class StoredWorkbenches {
 }
 
 type Looked = { kind: 'look'; body: Uint8Array } & BenchLook
-type Later = Extract<DidOnBench, { is: 'later' | 'failed' }> extends infer One ? (One extends unknown ? Omit<One, 'ms'> : never) : never
+export type Later = Extract<DidOnBench, { is: 'later' | 'failed' }> extends infer One ? (One extends unknown ? Omit<One, 'ms'> : never) : never
 /** What an agent wrote, with the true values for the box and with the signs for the record. */
 interface Out { goes: string; shown: string; notes: ContentNote[] }
-interface Doing {
+export interface Doing {
   call: BenchCallOf
   at: BenchPlace
   row: WorkbenchRow
   work: WorkOnBench
   caseKey: Uint8Array
+  /** Empty: this act needs none. */
   box: string
+  repositories: BenchRepository[]
+  ways: WaysToGit
   parts: WorkbenchPart[]
   folder: BenchFolder
   rules: BenchRules
@@ -1322,7 +1516,7 @@ interface Doing {
   ms(): number
 }
 /** What came of an act, before it is written down. */
-interface Finished {
+export interface Finished {
   act: WorkbenchDoes
   on: string | null
   with?: string
@@ -1350,9 +1544,14 @@ interface Finished {
   restored?: string
   /** The command in the background that is over with it. */
   over?: string | null
+  /** The input of an action that has to do the rest. */
+  ready?: JsonObject
+  /** What is written down with it. */
+  inTx?(tx: AreaTx): Promise<void>
 }
 
 const SYSTEM: Actor = { kind: 'system' }
+const NO_WAYS: WaysToGit = { sources: [], refused: new Map(), author: null, away: null }
 const DELETED: Later = { is: 'failed', code: 'data_deleted', message: 'The data of this case is deleted, so nobody works on it any more.' }
 const NO_FOLDER = no('no_folder', 'The folder of this workbench is not there any more: its time is over, or the data of the case is deleted.')
 /** What the agent hears with its next act, once however many commands the person gave. */
@@ -1385,6 +1584,7 @@ function netWords(net: readonly BenchNet[]): { reached: string[]; refused: Array
   for (const one of net) {
     if (one.kind === 'refused') refused.set(one.host, one.why ?? 'It is not on the list.')
     if (one.kind === 'package_refused') refused.set(`${one.name} (${one.of})`, one.why)
+    if (one.kind === 'repository_refused') refused.set(one.repository, one.why)
   }
   const loaded = new Map(net.flatMap((one) => (one.kind === 'package' ? [[`${one.of} ${one.name} ${one.version}`, { from: one.of, name: one.name, version: one.version, digest: one.digest, bytes: one.bytes, because: one.because }] as const] : [])))
   const all = [...refused].slice(0, MOST_NAMED).map(([what, why]) => ({ what: what.slice(0, 300), why: why.slice(0, 300) }))

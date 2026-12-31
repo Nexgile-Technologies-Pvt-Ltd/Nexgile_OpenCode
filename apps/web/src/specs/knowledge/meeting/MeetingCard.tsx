@@ -2,54 +2,13 @@
  * KNW-4: one thing that a meeting decided: its page, what changes there, where that is in the tree, and the minute in which it was said.
  * The tick says whether **Suggest these changes** takes it. A decision that says the opposite of its page shows both.
  */
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Play, TextSearch } from 'lucide-react'
-import type { MeetingPoint, MeetingPointProblem } from '@nexgile/platform-client'
+import type { MeetingPoint } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
-import { clockOf } from '@nexgile/file-readers/transcript-text'
+import { FOCUS, LINK, MinuteButton, PROBLEMS, Said } from './card-parts'
 import { canMove, canTake, changeWords, outcomeWords, pageHref, placeWords, resultHref, timeWords, titleOfPlace, type PageAddress } from './model'
-
-const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-accent'
-export const LINK = `rounded-sm text-accent underline underline-offset-2 ${FOCUS}`
-
-const PROBLEMS: Record<MeetingPointProblem, string> = {
-  changed: 'specs.knowledge.meeting.problem.changed',
-  there: 'specs.knowledge.meeting.problem.there',
-  words_gone: 'specs.knowledge.meeting.problem.wordsGone',
-  page_gone: 'specs.knowledge.meeting.problem.pageGone',
-  full: 'specs.knowledge.meeting.problem.full',
-  not_allowed: 'specs.knowledge.meeting.problem.notAllowed',
-  personal_data: 'specs.knowledge.meeting.problem.personalData',
-  failed: 'specs.knowledge.meeting.problem.failed',
-}
-
-/** Plays the minute, or shows it in the text where there is no recording any more. */
-export function MinuteButton({ second, hasRecording, onShow }: { second: number; hasRecording: boolean; onShow(second: number): void }) {
-  const { t } = useTranslation()
-  const time = clockOf(second)
-  const Icon = hasRecording ? Play : TextSearch
-  const words = t(hasRecording ? 'specs.knowledge.meeting.line.play' : 'specs.knowledge.meeting.line.show', { time })
-  return (
-    <button type="button" onClick={() => onShow(second)} aria-label={words} title={words} className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-foreground/[0.05] px-2 text-label-sm tabular-nums hover:bg-foreground/10 ${FOCUS}`} data-meeting-minute={second}>
-      <Icon aria-hidden="true" className="size-3" />
-      {time}
-    </button>
-  )
-}
-
-/** The words of the meeting that a point rests on, and who said them. */
-export function Said({ point }: { point: MeetingPoint }) {
-  const { t } = useTranslation()
-  const who = point.speaker ?? (point.second === null ? null : t('specs.knowledge.meeting.participant'))
-  return (
-    <figure className="min-w-0" data-meeting-said="">
-      <blockquote className="border-s-2 border-border ps-2 wrap-anywhere" dir="auto">{point.quote}</blockquote>
-      {who !== null && <figcaption className="ps-2 text-foreground/70">{point.second === null ? who : t('specs.knowledge.meeting.saidBy', { name: who, time: clockOf(point.second) })}</figcaption>}
-    </figure>
-  )
-}
 
 export interface MeetingCardProps {
   point: MeetingPoint
@@ -64,9 +23,11 @@ export interface MeetingCardProps {
   onTick(ticked: boolean): void
   onMove(): void
   onShow(second: number): void
+  /** What it needs besides (SOU-4). */
+  children?: ReactNode
 }
 
-export function MeetingCard({ point, at, me, mayTake, isBusy, isMoving, hasRecording, onTick, onMove, onShow }: MeetingCardProps) {
+export function MeetingCard({ point, at, me, mayTake, isBusy, isMoving, hasRecording, onTick, onMove, onShow, children }: MeetingCardProps) {
   const { t } = useTranslation()
   const id = useId()
   const { place } = point
@@ -102,6 +63,7 @@ export function MeetingCard({ point, at, me, mayTake, isBusy, isMoving, hasRecor
               {placeWords(t, place)}
             </p>
           )}
+          {point.why !== null && !isDone && <p className="text-label-sm text-foreground/70 wrap-anywhere" data-meeting-there-because="">{t('specs.knowledge.meeting.needs.why')} <span dir="auto">{point.why}</span></p>}
           {time !== null && <p className="text-label-sm text-foreground/70 wrap-anywhere" data-meeting-time="">{time}</p>}
           {isAgainst && (
             <dl className="mt-1 flex min-w-0 flex-col gap-1 text-label-sm" data-meeting-sides="">
@@ -130,6 +92,7 @@ export function MeetingCard({ point, at, me, mayTake, isBusy, isMoving, hasRecor
               {t('specs.knowledge.meeting.move.choose')}
             </SecondaryButton>
           )}
+          {children}
         </div>
       </div>
     </li>

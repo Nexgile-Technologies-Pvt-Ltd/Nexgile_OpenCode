@@ -28,12 +28,12 @@ const EDDIE = { id: IDS.created, name: 'Eddie Editor' }
 const MIA = { id: IDS.acme, name: 'Mia Member' }
 const branch = (n: number, name: string, more: Partial<StudioBranch> = {}): StudioBranch => StudioBranch.parse({
   id: id(n), name, isMain: n === 1, version: 3, madeFrom: n === 1 ? null : { id: id(1), name: 'main', version: 2 }, madeBy: EDDIE, madeAt: ago(9_000),
-  lastChange: { at: ago(5), by: EDDIE, madeBy: 'person', message: '', changedFiles: 1 }, ahead: 0, behind: 0, protected: false, mayRelease: n === 1, mayChange: true, deleted: null, ...more,
+  lastChange: { at: ago(5), by: EDDIE, madeBy: 'person', message: '', changedFiles: 1 }, ahead: 0, behind: 0, protected: false, mayRelease: n === 1, mayChange: true, git: null, deleted: null, ...more,
 })
 const MAIN = branch(1, 'main', { protected: true, lastChange: { at: ago(1_500), by: OLIVIA, madeBy: 'person', message: '', changedFiles: 1 } })
 const NEXT = branch(2, 'new-form', { ahead: 4, behind: 1 })
 const GIFTS = branch(3, 'gifts', { ahead: 2, lastChange: { at: ago(2_900), by: MIA, madeBy: 'person', message: '', changedFiles: 1 } })
-const list = (branches: StudioBranch[], more: Partial<StudioBranches> = {}): StudioBranches => StudioBranches.parse({ branches, deleted: [], may: { change: true, rule: true }, limit: STUDIO_BRANCH_LIMITS.branches, ...more })
+const list = (branches: StudioBranch[], more: Partial<StudioBranches> = {}): StudioBranches => StudioBranches.parse({ branches, deleted: [], may: { change: true, rule: true }, limit: STUDIO_BRANCH_LIMITS.branches, outside: null, ...more })
 const client = (answer: Answer = { status: 500 }) => createWebPlatformClient({ fetch: fakeFetch(() => answer).fetch, onUnauthorized() {} })
 const show = (of: StudioBranches, here = id(2)) => html(<Branches client={client()} params={{ orgId: IDS.acme, projectId: here }} orgSlug="acme-dev" list={of} onAction={() => {}} onDone={() => {}} />)
 const rowOf = (page: string, name: string) => new RegExp(`<tr[^>]*data-branch="${name}".*?</tr>`).exec(page)![0]

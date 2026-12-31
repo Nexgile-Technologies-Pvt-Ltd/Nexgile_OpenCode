@@ -189,23 +189,25 @@ async function driveOfPictures(parts: Asks, site: string): Promise<string> {
   if (!isText(id)) throw new TypeError('Graph did not say which library this is.')
   return id
 }
+const PICTURE = '/drives/{drive}/root:/SitePages/{page}/{name}'
 const NO_NAME = /["*:<>?/\\|#%\u0000-\u001f]+/g
 /** The part of the page that shows it. Its name in the library is the same in each try, so it lies there once. */
 async function storedPicture(parts: FunctionParts, drive: string, page: string, at: number, { file, alt }: Picture): Promise<Part> {
   const name = `${at + 1}-${file.digest.slice(0, 8)}-${file.name.replace(NO_NAME, '-').slice(-100)}`
-  const { value } = await parts.ask({ method: 'PUT', path: '/drives/{drive}/root:/SitePages/{page}/{name}:/content', query: { '@microsoft.graph.conflictBehavior': 'replace' } }, { drive, page: page.replace(/\.aspx$/i, '').replace(NO_NAME, '-'), name }, { bytes: { data: await wholeOf(file, MOST_PICTURE), type: file.type }, mayRepeat: true, prepares: true })
-  const { id } = value as unknown as Stored
-  const { webUrl, image, sharepointIds: ids } = (await got(parts, '/drives/{drive}/items/{item}', { values: { drive, item: id }, query: { $select: 'id,webUrl,image,sharepointIds' } })) as unknown as Stored
+  const place = { drive, page: page.replace(/\.aspx$/i, '').replace(NO_NAME, '-'), name }
+  // the name holds what the picture is, so one that is there already is this one, and is not put there again
+  await parts.ask({ method: 'PUT', path: `${PICTURE}:/content`, query: { '@microsoft.graph.conflictBehavior': 'fail' } }, place, { bytes: { data: await wholeOf(file, MOST_PICTURE), type: file.type }, mayRepeat: true, prepares: true, takes: [409] })
+  const { webUrl, image, sharepointIds: ids } = (await got(parts, PICTURE, { values: place, query: { $select: 'id,webUrl,image,sharepointIds' } })) as unknown as Stored
   if (webUrl === undefined || ids?.listItemUniqueId === undefined) throw new TypeError('Graph did not say where the picture lies.')
   const [width, height] = [image?.width ?? 0, image?.height ?? 0]
-  const place = { siteid: ids.siteId!, webid: ids.webId!, listid: ids.listId!, uniqueid: ids.listItemUniqueId }
+  const its = { siteid: ids.siteId!, webid: ids.webId!, listid: ids.listId!, uniqueid: ids.listItemUniqueId }
   // https://learn.microsoft.com/en-us/graph/api/sitepage-create#example
   return {
     '@odata.type': '#microsoft.graph.standardWebPart', webPartType: IMAGE,
     data: {
       dataVersion: '1.9', title: 'Image', description: 'Show an image on your page',
-      properties: { imageSourceType: 2, altText: alt, overlayText: '', ...place, imgWidth: width, imgHeight: height, fixAspectRatio: false, captionText: '', alignment: 'Center' },
-      serverProcessedContent: { imageSources: [{ key: 'imageSource', value: decoded(new URL(webUrl).pathname) }], customMetadata: [{ key: 'imageSource', value: { ...place, width: String(width), height: String(height) } }], searchablePlainTexts: [{ key: 'altText', value: alt }] },
+      properties: { imageSourceType: 2, altText: alt, overlayText: '', ...its, imgWidth: width, imgHeight: height, fixAspectRatio: false, captionText: '', alignment: 'Center' },
+      serverProcessedContent: { imageSources: [{ key: 'imageSource', value: decoded(new URL(webUrl).pathname) }], customMetadata: [{ key: 'imageSource', value: { ...its, width: String(width), height: String(height) } }], searchablePlainTexts: [{ key: 'altText', value: alt }] },
     },
   }
 }
@@ -365,7 +367,8 @@ const publishPage: AppFunction = async (parts) => {
     return shown(page)
   }
   if (known === null) await writeDown({ begun: true })
-  const { status } = await sent(parts, 'POST', `${PAGE}/publish`, { values, how: { mayRepeat: true, takes: [423] } })
+  // a second one publishes the page once more, with a new version. The next try sees above that it is published
+  const { status } = await sent(parts, 'POST', `${PAGE}/publish`, { values, how: { takes: [423] } })
   if (status === 423) throw await busy(parts, site.id, page.id, 'and it can be published when they are done.')
   const now = (await got(parts, PAGE, { values, query: { $select: FACTS } })) as unknown as Page
   if (!isPublished(now)) parts.note('This site has a person look at each page first. It is shown to everybody after their yes.')

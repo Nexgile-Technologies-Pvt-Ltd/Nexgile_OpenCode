@@ -180,9 +180,16 @@ describe('a criterion does what a rule can', () => {
     expect(good<{ certainty: { state: string }; counts: unknown }>(await confirm('AC-ORD-002.1'))).toMatchObject({ certainty: { state: 'confirmed' }, counts: { confirmed: 1, read: 1, concluded: 1, withoutEvidence: 1 } })
     const refused = await confirm('REQ-ORD-002')
     expect([refused.status, refused.body.error.details.reason]).toEqual([409, 'has_criteria'])
+    const item = good<{ id: string }>(await w.call(P.editor, 'POST', `${org()}/spec-projects/${project}/work-items`, { title: 'Cancel after payment' }), 201)
+    const looksWrong = (ref: string) => w.call(P.editor, 'POST', `${org()}/spec-projects/${project}/open-points`, { kind: 'behaviour', title: `Is ${ref} right?`, ruleId: named(list, ref).id, sides: [{ target: { kind: 'work_item', workItemId: item.id }, says: 'A paid order is cancelled.' }] })
+    const ofTitle = await looksWrong('REQ-ORD-002')
+    expect([ofTitle.status, ofTitle.body.error.details.reason]).toEqual([409, 'has_criteria'])
+    expect((await looksWrong('AC-ORD-002.1')).status).toBe(201)
 
     const found = async (q: string) => good<{ items: Array<{ id: string; ref: string }> }>(await w.call(P.viewer, 'GET', `${org()}/spec-projects/${project}/test-cases/rules?${new URLSearchParams({ q })}`)).items.map((r) => r.ref)
-    expect(await found('ORD-002')).toEqual(['AC-ORD-002.1', 'AC-ORD-002.2', 'AC-ORD-002.3'])
+    // by the number or the title of the requirement too, though the title itself is not tested
+    for (const q of ['ORD-002', 'REQ-ORD-002', 'paid cannot cancelled']) expect([q, await found(q)]).toEqual([q, ['AC-ORD-002.1', 'AC-ORD-002.2', 'AC-ORD-002.3']])
+    expect(await found('req-ord-002 refuse')).toEqual(['AC-ORD-002.2'])
     const testCase = await inA((tx) => createTestCase(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, as(P.owner), project, { title: 'Refused after payment', steps: [{ action: 'Cancel', expected: 'Refused' }] }))
     good(await w.call(P.editor, 'PUT', `${org()}/test-cases/${testCase.id}/rules/${named(list, 'AC-ORD-002.2').id}`))
     expect(named(await rules(feature), 'AC-ORD-002.2').tests).toMatchObject({ cases: 1 })
@@ -211,6 +218,50 @@ describe('a criterion does what a rule can', () => {
     expect((await inA((tx) => rulesOf(tx, { features: [feature] }))).map((r) => r.ref)).toEqual(['AC-ORD-002.1', 'AC-ORD-002.2', 'AC-ORD-002.3', null])
     // what somebody wrote down by its id is found, whatever it is
     expect((await inA((tx) => rulesOf(tx, { ids: [named(list, 'REQ-ORD-002').id] }))).map((r) => r.ref)).toEqual(['REQ-ORD-002'])
+  })
+
+  test('a requirement is proved when each of its criteria is, and a search for a place says what it is', async () => {
+    const project = await aProject()
+    const feature = await aFeature(project, page(requirement('REQ-ORD-002', 'A paid order cannot be cancelled', CRITERIA.slice(0, 2)), '- REQ-ORD-009 An order has a number.\n'))
+    const list = await rules(feature)
+    const state = async (ref: string) => {
+      const of = `${ref.startsWith('AC') ? 'criterion' : 'requirement'}:${feature}/${ref}`
+      const { nodes } = good<Connections>(await w.call(P.viewer, 'GET', `${org()}/spec-projects/${project}/connections?${new URLSearchParams({ of, depth: '1' })}`))
+      const own = nodes.find((n) => n.ref === of)!
+      return 'hidden' in own ? 'hidden' : own.state
+    }
+    const passes = async (ref: string) => {
+      const { id } = await inA((tx) => createTestCase(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, as(P.owner), project, { title: `Checks ${ref}`, status: 'active', steps: [{ action: 'Cancel', expected: 'Refused' }] }))
+      good(await w.call(P.editor, 'PUT', `${org()}/test-cases/${id}/rules/${named(list, ref).id}`))
+      const run = good<{ run: { id: string } }>(await w.call(P.editor, 'POST', `${org()}/spec-projects/${project}/test-runs`, { name: `Run ${ref}`, caseIds: [id] }), 201).run.id
+      const [execution] = (await w.t.admin`select id, version from test_executions where run_id = ${run}`) as Array<{ id: string; version: number }>
+      good(await w.call(P.editor, 'PATCH', `${org()}/test-executions/${execution!.id}`, { version: execution!.version, result: 'pass', comment: 'Seen.' }))
+    }
+    await passes('AC-ORD-002.1')
+    // one of two criteria: the requirement is not proved by it
+    const [first, whole] = [await state('AC-ORD-002.1'), await state('REQ-ORD-002')]
+    expect(first).not.toBe(whole)
+    expect(whole).toBe(await state('AC-ORD-002.2'))
+    await passes('AC-ORD-002.2')
+    expect(await state('REQ-ORD-002')).toBe(first)
+
+    const found = async (q: string) => good<{ items: Array<{ anchor: string }> }>(await w.call(P.editor, 'GET', `${org()}/spec-projects/${project}/demand-requirements?${new URLSearchParams({ q })}`)).items.map((r) => r.anchor)
+    expect(await found('requirement ORD-')).toEqual(['REQ-ORD-002'])
+    expect(await found('criterion ORD-')).toEqual(['AC-ORD-002.1', 'AC-ORD-002.2'])
+    expect(await found('rule ORD-')).toEqual(expect.arrayContaining(['REQ-ORD-009']))
+  })
+
+  test('a requirement that a finished change ends counts with its criteria among the retired', async () => {
+    const project = await aProject()
+    const text = page(requirement('REQ-ORD-002', 'A paid order cannot be cancelled', CRITERIA))
+    const feature = await aFeature(project, text)
+    const list = await rules(feature)
+    await w.t.admin`update feature_rules set gone_at = now(), retired_at = now(), retired_reason = 'Not sold any more' where document_id = ${feature} and ref is not null`
+    // the text is the one that was read, so its rows are only listed
+    const after = await rules(feature)
+    expect(after.counts).toMatchObject({ live: 1, retired: 3 })
+    expect(after.items.filter((r) => r.state === 'retired')).toHaveLength(4)
+    expect(list.counts.retired).toBe(0)
   })
 
   test('an expert is asked about the criteria, not about the title', async () => {

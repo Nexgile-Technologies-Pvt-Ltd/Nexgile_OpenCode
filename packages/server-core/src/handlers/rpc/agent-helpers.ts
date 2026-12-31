@@ -3,7 +3,7 @@
  * one of these for a turn whose request has `helpers`, asks it from the agent's tool, and has it look after the time and the
  * money whenever it does so for the turn.
  *
- * - Each helper is a hidden session of its own: fresh memory, the turn's model and folder, Explore mode, no app memory, kept
+ * - Each helper is a hidden session of its own: fresh memory, the turn's folder, its model or the one that `helpers` names (TIM-2), Explore mode, no app memory, kept
  *   apart from every other session. It reads through one source for all helpers of the turn, with their own token, and is
  *   refused every tool that does not read (`setSessionIsHelper`). It is not offered `ask_helpers`, so it has no helpers.
  * - At most `atOnce` work at the same time, over all calls of the turn; the others wait for their turn, as they do while the
@@ -56,7 +56,7 @@ const MEMORY_WAIT_MS = 60_000
 const CANCEL_AGAIN_MS = 500
 const WAIT_GRACE_MS = 10_000
 
-type HelperSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
+type HelperSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity' | 'setWork'>
 
 export interface AgentHelpersOptions {
   sessions: HelperSessions
@@ -66,6 +66,8 @@ export interface AgentHelpersOptions {
   helpers: SpecAgentChatHelpers
   /** The turn's MCP address. */
   url: string
+  /** The person whose question the chat answers: their budget counts for its helpers too. */
+  askedBy?: string
   workingDirectory?: string
   llmConnection?: string
   model?: string
@@ -277,6 +279,12 @@ export class AgentHelpers {
     }
   }
 
+  /** The connection and the model of a helper: those that the platform named for helpers, else the answer's. */
+  private theirModel(): { llmConnection?: string; model?: string } {
+    const { llmConnection, model } = this.o.helpers.model ? this.o.helpers : this.o
+    return { ...(llmConnection ? { llmConnection } : {}), ...(model ? { model } : {}) }
+  }
+
   private woken(h: Helper): Promise<void> {
     return new Promise((resolve) => { h.wake = resolve })
   }
@@ -312,8 +320,7 @@ export class AgentHelpers {
           enabledSourceSlugs: [this.slug],
           memoryEnabled: false,
           workingDirectory: this.o.workingDirectory ?? 'none',
-          ...(this.o.llmConnection ? { llmConnection: this.o.llmConnection } : {}),
-          ...(this.o.model ? { model: this.o.model } : {}),
+          ...this.theirModel(),
         },
         { emitCreatedEvent: false },
       )
@@ -321,6 +328,7 @@ export class AgentHelpers {
       // before its first message: which tools it has, and what a call may do, is judged by these
       setSessionIsHelper(id, { source: this.slug })
       setSessionUnwatched(id, true)
+      sessions.setWork?.(id, { kind: 'specs', goesOnBy: 'sender', ...(this.o.askedBy ? { askedBy: this.o.askedBy } : {}) })
       setSessionForSpecsAgent(id, true)
       keepSpecAgentSessionApart(id, true)
       setSessionVerbatim(id, true)

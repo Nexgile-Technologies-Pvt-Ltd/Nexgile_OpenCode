@@ -671,7 +671,7 @@ describe("a person's own name", () => {
 
     const res = await rename(a, first.session, '  Ada Lovelace  ')
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ displayName: 'Ada Lovelace', workArea: null, acceptsAtOnce: false })
+    expect(await res.json()).toEqual({ displayName: 'Ada Lovelace', workArea: null, acceptsAtOnce: false, quietUseSign: false })
     expect((await meOf(a, first.session)).body.user?.displayName).toBe('Ada Lovelace')
     const [user] = await userRows(email)
     const audit = await auditRows(a.ip, 'user.name_changed')

@@ -1,5 +1,5 @@
 /** What an owner or administrator may set up, and how far it is (docs/cloud/home.md). Without React. */
-import { SETUP_HANDOVER_COLLEAGUES, type OrgRole, type OrgSetup, type SetupHandover, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { SETUP_HANDOVER_COLLEAGUES, memberAllows, type MemberStanding, type OrgSetup, type SetupHandover, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { formatDate, formatDollars } from '../format'
 import { serverNow } from '../server-clock'
 import type { Words } from './waiting-words'
@@ -24,6 +24,9 @@ export interface SetupStep {
   /** What the colleagues are doing, in one line. */
   handed: Words | null
 }
+
+/** What it takes to finish a step: a model's key is a secret of the organisation, and the limits are a setting of it. */
+const NEEDS: Readonly<Record<SetupStepId, string>> = { ai: 'secret.org.manage', people: 'member.invite', signIn: 'org.sso.manage', git: 'git.installation.manage', limits: 'org.update' }
 
 const HAND_STEPS: Readonly<Record<SetupStepId, SetupHandoverStepName | null>> = { ai: null, people: null, signIn: 'sign_in', git: 'git', limits: 'limits' }
 
@@ -59,10 +62,10 @@ const usd = (amount: number) => formatDollars(amount)
 
 /**
  * The steps for this person. A personal space has nobody to invite and no company sign-in. A plan without a company sign-in
- * leaves that step out: nobody can finish it. Company sign-in is the owner's (`org.sso.manage`). An organisation that uses no AI has
+ * leaves that step out: nobody can finish it. Somebody sees the steps that they can finish: company sign-in is the owner's. An organisation that uses no AI has
  * decided about the model, and has no limits to look at.
  */
-export function setupSteps(setup: OrgSetup, { personal, role, usesAi }: { personal: boolean; role: OrgRole; usesAi: boolean }, now = serverNow()): SetupStep[] {
+export function setupSteps(setup: OrgSetup, { personal, who, usesAi }: { personal: boolean; who: MemberStanding; usesAi: boolean }, now = serverNow()): SetupStep[] {
   const { people, git, limits } = setup
   const steps: (Omit<SetupStep, 'handStep' | 'handovers' | 'handed'> | null)[] = [
     !usesAi ? { id: 'ai', name: 'web.home.setup.ai.name', page: 'ai', done: true, state: { key: 'web.home.setup.ai.unused' }, action: 'web.home.setup.change' } : {
@@ -77,7 +80,7 @@ export function setupSteps(setup: OrgSetup, { personal, role, usesAi }: { person
         : people.members > 1 ? { key: 'web.home.setup.people.members', values: { count: people.members } } : { key: 'web.home.setup.people.alone' },
       action: 'web.home.setup.people.invite',
     },
-    personal || setup.signIn === 'not_in_plan' || role !== 'owner' ? null : {
+    personal || setup.signIn === 'not_in_plan' ? null : {
       id: 'signIn', name: 'web.home.setup.signIn.name', page: 'sso', done: setup.signIn === 'on',
       state: { key: setup.signIn === 'on' ? 'web.home.setup.signIn.on' : setup.signIn === 'domain' ? 'web.home.setup.signIn.domain' : 'web.home.setup.signIn.off' },
       action: setup.signIn === 'off' ? 'web.home.setup.setUp' : setup.signIn === 'on' ? 'web.home.setup.change' : 'web.home.setup.goOn',
@@ -96,7 +99,7 @@ export function setupSteps(setup: OrgSetup, { personal, role, usesAi }: { person
       action: limits.withoutPrice ? 'web.home.setup.limits.enterPrice' : limits.policySaved ? 'web.home.setup.change' : 'web.home.setup.limits.review',
     },
   ]
-  return steps.filter(step => step !== null).map((step) => {
+  return steps.filter(step => step !== null).filter(step => memberAllows(who, NEEDS[step.id])).map((step) => {
     const handStep = personal ? null : HAND_STEPS[step.id]
     const handovers = setup.handovers.filter(one => one.step === handStep && (!step.done || isOpen(one, now)))
     return { ...step, handStep, handovers, handed: step.done ? null : handedLine(handovers, now) }

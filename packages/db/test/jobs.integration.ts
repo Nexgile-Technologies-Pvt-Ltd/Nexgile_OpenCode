@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
 import type { Db } from '../src/db.ts'
-import { createJobQueue, MAX_ERROR_LENGTH, scheduleKey } from '../src/jobs.ts'
+import { createJobQueue, JOBS_SOON_CHANNEL, MAX_ERROR_LENGTH, scheduleKey } from '../src/jobs.ts'
 import { ORG_A, ORG_B, twoOrgFixture } from '../src/testing.ts'
 import { testDb } from './helpers.ts'
 
@@ -106,6 +106,24 @@ describe('claiming', () => {
     await t.admin.unsafe(`alter database "${name}" reset enable_nestloop`)
   })
 
+  test('a job of a later turn waits for those of an earlier one, and at most its turns in minutes', async () => {
+    const queue = createJobQueue(await anotherDb())
+    const kinds = ['test.places']
+    await t.admin`delete from jobs`
+    const many: string[] = []
+    for (let turn = 0; turn < 6; turn++) many.push(await queue.enqueue({ kind: 'test.places', payload: {}, orgId: ORG_A.id, turn }))
+    // two of somebody else come after all of them
+    const other = [await queue.enqueue({ kind: 'test.places', payload: {}, orgId: ORG_A.id }), await queue.enqueue({ kind: 'test.places', payload: {}, orgId: ORG_A.id, turn: 1 })]
+    const order: string[] = []
+    for (let i = 0; i < 4; i++) order.push(...(await queue.claim('w', kinds, 1, 60)).map((job) => job.id))
+    expect(order).toEqual([many[0]!, other[0]!, many[1]!, other[1]!])
+    // the last one has waited for five minutes: whoever comes now does not go before it any more
+    await t.admin`update jobs set run_at = run_at - interval '5 minutes 1 second' where id = ${many[5]!}`
+    const late = await queue.enqueue({ kind: 'test.places', payload: {}, orgId: ORG_A.id })
+    expect((await queue.claim('w', kinds, 2, 60)).map((job) => job.id)).toEqual([many[5]!, late])
+    await t.admin`delete from jobs where kind = 'test.places'`
+  })
+
   test('organisations take turns: the jobs that one queued by the thousand hold up nobody else', async () => {
     const queue = createJobQueue(await anotherDb())
     const kinds = ['test.turn', 'test.mail']
@@ -203,6 +221,23 @@ describe('claiming', () => {
     expect(await queue.fail(id, 'dead-worker', new Error('late'))).toBeNull()
     expect(await other.complete(id, 'live-worker')).toBe(true)
     expect((await jobRow(id)).status).toBe('done')
+  })
+
+  test('a claim whose answer was lost: its jobs are put back at once, without an attempt, and no others are', async () => {
+    const queue = createJobQueue(t.db)
+    const ids: string[] = []
+    for (let i = 0; i < 4; i++) ids.push(await queue.enqueue({ kind: 'test.lost', payload: { i }, maxAttempts: 1 }))
+    const [known] = await queue.claim('worker', ['test.lost'], 1, 300)
+    const lost = await queue.claim('worker', ['test.lost'], 2, 300)
+    const [others] = await queue.claim('other', ['test.lost'], 1, 300)
+    expect(await queue.giveBack('worker', [known!.id])).toBe(2)
+    expect(await queue.giveBack('worker', [known!.id])).toBe(0)
+    const again = await queue.claim('worker', ['test.lost'], 4, 300)
+    expect(again.map((j) => [j.id, j.attempt]).sort()).toEqual(lost.map((j) => [j.id, 1] as [string, number]).sort())
+    for (const j of again) expect(await queue.complete(j.id, 'worker')).toBe(true)
+    expect(await queue.complete(known!.id, 'worker')).toBe(true)
+    expect(await queue.complete(others!.id, 'other')).toBe(true)
+    expect(await queue.giveBack('worker', [])).toBe(0)
   })
 
   test('a heartbeat keeps the lock; only the holder can extend it', async () => {
@@ -354,6 +389,39 @@ describe('enqueue', () => {
     const depth = await queue.depth()
     expect(depth['test.depth']).toBe(3)
     expect(depth['test.many']).toBeUndefined()
+  })
+})
+
+describe('a job that somebody waits for', () => {
+  test('is told to who listens when its transaction commits, and is due by the clock of the database', async () => {
+    const queue = createJobQueue(t.db)
+    const heard: string[] = []
+    const other = await anotherDb()
+    const { unlisten } = await other.listen(JOBS_SOON_CHANNEL, (kind) => heard.push(kind))
+    const settled = async (n: number) => { for (let i = 0; i < 200 && heard.length < n; i++) await Bun.sleep(10) }
+    let inside = -1
+    const id = await t.db.withOrg(ORG_A.id, async (tx) => {
+      const made = await queue.enqueue({ kind: 'test.soon', payload: {}, dedupeKey: 'soon-1', isSoon: true }, tx)
+      await Bun.sleep(100)
+      inside = heard.length
+      return made
+    })
+    await settled(1)
+    expect([inside, heard]).toEqual([0, ['test.soon']])
+    expect((await t.admin`select run_at <= now() as due from jobs where id = ${id}`) as unknown).toEqual([{ due: true }])
+
+    // the same job again, one that nobody waits for, and one whose change did not happen: nobody is told
+    await t.db.withOrg(ORG_A.id, (tx) => queue.enqueue({ kind: 'test.soon', payload: {}, dedupeKey: 'soon-1', isSoon: true }, tx))
+    await queue.enqueue({ kind: 'test.later', payload: {} })
+    await t.db.withOrg(ORG_A.id, async (tx) => {
+      await queue.enqueue({ kind: 'test.never', payload: {}, isSoon: true }, tx)
+      throw new Error('taken back')
+    }).catch(() => {})
+    await queue.enqueue({ kind: 'test.last', payload: {}, isSoon: true })
+    await settled(2)
+    expect(heard).toEqual(['test.soon', 'test.last'])
+    await unlisten()
+    await expect(queue.enqueue({ kind: 'test.soon', payload: {}, isSoon: true, runAt: new Date() })).rejects.toThrow('now and for a later time')
   })
 })
 

@@ -200,6 +200,7 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
               program={program}
               busy={busy}
               onStart={() => setDialog({ kind: 'start' })}
+              onChanged={() => void reload(false)}
               onStop={() => change(() => client.call('specs.lostPrograms.stopSession', { params: at, body: {} }), { key: 'specs.lostPrograms.said.stopped' })}
             />
           )}

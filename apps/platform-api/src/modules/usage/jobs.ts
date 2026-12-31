@@ -5,7 +5,8 @@
  * - `usage.quota_check`, every 5 minutes: the monthly limits of every organisation that has one (warnings), and the
  *   stops whose 10 minutes are over (warnings.ts);
  * - `usage.reconcile`, daily: the rollups of the last 3 days (reconcile.ts);
- * - `usage.retention`, daily: usage events after 400 days, rollups after 25 months, notices after 13 months.
+ * - `usage.spend_purses`, every 5 minutes: purses of runners that are gone, or closed for ten minutes, are settled (CTL-1, budgets.ts);
+ * - `usage.retention`, daily: usage events after 400 days, rollups after 25 months, notices after 13 months; the same for budgets in money.
  */
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { RunnerServices } from '../runners/index.ts'
@@ -19,6 +20,7 @@ export const USAGE_JOB_PERIODS = {
   'usage.runner_seconds': 3600,
   'usage.members': 86_400,
   'usage.quota_check': 300,
+  'usage.spend_purses': 300,
   'usage.reconcile': 86_400,
   'usage.retention': 86_400,
 } as const
@@ -44,12 +46,16 @@ export function registerUsageJobs(registry: JobRegistry, usage: UsageServices, r
     const stopped = await runDueStops({ ...deps, runners })
     if (notices > 0 || stopped > 0) ctx.log.info('Quotas checked', { event: 'usage_quota_check', notices, stopped })
   })
+  reg('usage.spend_purses', async (_p, ctx) => {
+    const { settled, gaps } = await usage.budgets.settle()
+    if (settled > 0) ctx.log.info('Purses of runners settled', { event: 'usage_spend_purses', settled, gaps })
+  })
   reg('usage.reconcile', async (_p, ctx) => {
     const drift = await reconcileRollups({ db: ctx.db, log: ctx.log, metrics: usage.metrics }, ctx.now())
     ctx.log.info('Usage rollups reconciled', { event: 'usage_reconcile', corrected: drift.length })
   })
   reg('usage.retention', async (_p, ctx) => {
     const r = await runUsageRetention(ctx.db, ctx.now())
-    ctx.log.info('Usage retention done', { event: 'usage_retention', usage_events_deleted: r.events, usage_daily_deleted: r.daily, quota_notices_deleted: r.notices })
+    ctx.log.info('Usage retention done', { event: 'usage_retention', usage_events_deleted: r.events, usage_daily_deleted: r.daily, container_days_deleted: r.containers, quota_notices_deleted: r.notices, spend_deleted: r.spend })
   })
 }

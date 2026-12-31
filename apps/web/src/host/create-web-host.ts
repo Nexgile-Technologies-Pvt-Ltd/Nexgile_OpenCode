@@ -30,6 +30,7 @@ import { WsRpcClient, type WsRpcClientOptions } from '@nexgile/app-ui/transport/
 import { buildClientApi } from '@nexgile/app-ui/transport/build-api'
 import { CHANNEL_MAP } from '@nexgile/app-ui/transport/channel-map'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
+import { holdPageFor } from '@nexgile/app-ui/shared/page-leave'
 import { setWorkspaceBreadcrumbSink } from '@nexgile/app-ui/shared/workspace-breadcrumbs'
 import type { HostCapabilities } from '@/host/types'
 import { i18n } from '@nexgile/shared/i18n'
@@ -69,6 +70,7 @@ import { hostRoleAllows, peekAppHost, type WorkspaceAccess } from '@/host'
 import { downloadBytes } from '@/lib/browser-download'
 import { isForbiddenRole } from '@/lib/feature-disabled'
 import { isConnectionLoss, wordConnectionLoss } from '@/lib/file-error'
+import { callNeeds } from '@nexgile/shared/protocol/cloud-rights'
 import { refusedForRole, roleRefusalKey } from './role-refusal'
 import { isScreenCommand } from './screen-commands'
 import type { PlatformClient } from '@nexgile/platform-client'
@@ -104,6 +106,8 @@ export interface RunnerConnection {
    * role changes, so it is right for as long as the host is.
    */
   role?: WorkspaceAccess
+  /** With `role`: what the organisation's own roles let them do there (CTL-3); unset: all that the role allows. */
+  rights?: readonly string[]
 }
 
 export interface WebHost {
@@ -234,12 +238,14 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   // out here so a production build folds it and leaves the counter out of the workspace page's chunk
   // (`build/guards.ts` fails a build that has it).
   const send = (channel: string, args: unknown[]): Promise<unknown> => {
-    const refused = refusedForRole(channel, conn.role)
+    const refused = refusedForRole(channel, conn, args)
     return refused ? Promise.reject(refused) : client.invoke(channel, ...args)
   }
+  // The page is not loaded again in the middle of a call that does something (leavePageKeeping)
+  const held = (channel: string, args: unknown[], call: Promise<unknown>) => (callNeeds(channel, args).length > 0 ? holdPageFor(call) : call)
   const settled: Parameters<typeof buildClientApi>[0] = {
     invoke: (channel, ...args) =>
-      send(channel, args).catch((error: unknown) => {
+      held(channel, args, send(channel, args)).catch((error: unknown) => {
         if (goingAway(error)) return new Promise<never>(() => {})
         wordConnectionLoss(error, i18n.t('workbench.fileError.connection'))
         if (isForbiddenRole(error) && !isScreenCommand(channel, args)) {

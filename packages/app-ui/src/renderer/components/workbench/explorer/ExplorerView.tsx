@@ -36,6 +36,7 @@ import {
   type FolderState,
   type TreeKey,
 } from './explorer-tree'
+import { ExplorerMenu } from './ExplorerMenu'
 import { EXPLORER_FOCUS_EVENT, takeExplorerFocusRequest } from './focus-request'
 
 /** How often git status refreshes while the window has focus (changes in closed folders) */
@@ -240,6 +241,14 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
     else openFile(row.entry.path)
   }, [openFile, toggleFolder])
 
+  /** What **Open in VS Code** opens for a row: a folder itself, a file in the folder of the session that it is in. */
+  const placeOf = (path: string) => {
+    const row = rows.find(one => one.entry.path === path)
+    if (!row) return null
+    const folder = row.entry.kind === 'directory' ? path : row.root ?? root
+    return folder === null ? null : { folder, ...(row.entry.kind !== 'directory' && { file: path }) }
+  }
+
   const focusRow = React.useCallback((path: string) => {
     setFocusedPath(path)
     requestAnimationFrame(() => document.getElementById(rowId(path))?.focus())
@@ -330,87 +339,89 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
       )}
 
       {rows.length > 0 && (
-        <div
-          role="tree"
-          aria-label={t('workbench.explorer.treeLabel', { name: rootName })}
-          className="flex-1 min-h-0 overflow-auto py-1 text-[0.8125rem]"
-          onKeyDown={onTreeKeyDown}
-        >
-          {rows.map((row) => {
-            const { entry } = row
-            const decoration = decorationOf(row)
-            const isDir = entry.kind === 'directory'
-            const Icon = isDir ? (row.expanded ? FolderOpen : Folder) : File
-            const Chevron = row.expanded ? ChevronDown : ChevronRight
-            const rootStatus = row.isRoot ? statuses.get(entry.path) : undefined
-            const rootBranch = rootStatus?.repo ? rootStatus.branch ?? t('workbench.explorer.detached') : null
-            // Every row is named by its text: a root "app (session folder)", a changed file "index.ts, Modified"
-            // (the words are for screen readers, the capitals and the letter beside the name are not)
-            const rootLabel = row.isRoot ? t('workbench.explorer.rootLabel', { name: entry.name }) : undefined
-            const spokenName = rootLabel ?? (decoration ? `${entry.name}, ${statusLabel(decoration)}` : undefined)
-            return (
-              <React.Fragment key={entry.path}>
-                <div
-                  id={rowId(entry.path)}
-                  role="treeitem"
-                  aria-level={row.level}
-                  aria-expanded={isDir ? !!row.expanded : undefined}
-                  aria-selected={entry.path === focusedPath}
-                  aria-busy={row.loading || undefined}
-                  tabIndex={entry.path === tabStopPath ? 0 : -1}
-                  title={entry.path}
-                  data-path={entry.path}
-                  data-root={row.isRoot ? '' : undefined}
-                  data-git-status={decoration ?? undefined}
-                  data-ignored={entry.ignored ? '' : undefined}
-                  className={cn(
-                    'flex h-[22px] cursor-pointer select-none items-center gap-1 pr-2 -outline-offset-2 hover:bg-fill-hover',
-                    entry.path === focusedPath && 'bg-fill-hover',
-                  )}
-                  style={{ paddingLeft: 6 + (row.level - 1) * 12 }}
-                  onFocus={() => setFocusedPath(entry.path)}
-                  onClick={() => activate(row)}
-                >
-                  {isDir
-                    ? <Chevron className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                    : <span className="w-3.5 shrink-0" aria-hidden />}
-                  <Icon className={cn('h-3.5 w-3.5 shrink-0', isDir ? 'text-accent/80' : 'text-muted-foreground', entry.ignored && 'opacity-60')} aria-hidden />
-                  {/* An ignored file reads dimmer, in a colour that still meets text contrast */}
-                  <span className={cn('min-w-0 flex-1 truncate', entry.ignored && 'text-tertiary', decoration && DECORATION_COLOR[decoration], entry.isSymlink && 'italic', row.isRoot && 'text-[0.6875rem] font-semibold uppercase tracking-wide')}>
-                    {spokenName ? (
-                      // One text for screen readers (a separate span would be read with a space before its comma)
-                      <>
-                        <span aria-hidden="true">{entry.name}</span>
-                        <span className="sr-only">{spokenName}</span>
-                      </>
-                    ) : entry.name}
-                  </span>
-                  {rootBranch && (
-                    <span aria-hidden className="flex min-w-0 shrink items-center gap-0.5 truncate text-[0.6875rem] text-muted-foreground">
-                      <GitBranch className="h-3 w-3 shrink-0" />
-                      <span className="truncate">{rootBranch}</span>
+        <ExplorerMenu placeOf={placeOf}>
+          <div
+            role="tree"
+            aria-label={t('workbench.explorer.treeLabel', { name: rootName })}
+            className="flex-1 min-h-0 overflow-auto py-1 text-[0.8125rem]"
+            onKeyDown={onTreeKeyDown}
+          >
+            {rows.map((row) => {
+              const { entry } = row
+              const decoration = decorationOf(row)
+              const isDir = entry.kind === 'directory'
+              const Icon = isDir ? (row.expanded ? FolderOpen : Folder) : File
+              const Chevron = row.expanded ? ChevronDown : ChevronRight
+              const rootStatus = row.isRoot ? statuses.get(entry.path) : undefined
+              const rootBranch = rootStatus?.repo ? rootStatus.branch ?? t('workbench.explorer.detached') : null
+              // Every row is named by its text: a root "app (session folder)", a changed file "index.ts, Modified"
+              // (the words are for screen readers, the capitals and the letter beside the name are not)
+              const rootLabel = row.isRoot ? t('workbench.explorer.rootLabel', { name: entry.name }) : undefined
+              const spokenName = rootLabel ?? (decoration ? `${entry.name}, ${statusLabel(decoration)}` : undefined)
+              return (
+                <React.Fragment key={entry.path}>
+                  <div
+                    id={rowId(entry.path)}
+                    role="treeitem"
+                    aria-level={row.level}
+                    aria-expanded={isDir ? !!row.expanded : undefined}
+                    aria-selected={entry.path === focusedPath}
+                    aria-busy={row.loading || undefined}
+                    tabIndex={entry.path === tabStopPath ? 0 : -1}
+                    title={entry.path}
+                    data-path={entry.path}
+                    data-root={row.isRoot ? '' : undefined}
+                    data-git-status={decoration ?? undefined}
+                    data-ignored={entry.ignored ? '' : undefined}
+                    className={cn(
+                      'flex h-[22px] cursor-pointer select-none items-center gap-1 pr-2 -outline-offset-2 hover:bg-fill-hover',
+                      entry.path === focusedPath && 'bg-fill-hover',
+                    )}
+                    style={{ paddingLeft: 6 + (row.level - 1) * 12 }}
+                    onFocus={() => setFocusedPath(entry.path)}
+                    onClick={() => activate(row)}
+                  >
+                    {isDir
+                      ? <Chevron className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                      : <span className="w-3.5 shrink-0" aria-hidden />}
+                    <Icon className={cn('h-3.5 w-3.5 shrink-0', isDir ? 'text-accent/80' : 'text-muted-foreground', entry.ignored && 'opacity-60')} aria-hidden />
+                    {/* An ignored file reads dimmer, in a colour that still meets text contrast */}
+                    <span className={cn('min-w-0 flex-1 truncate', entry.ignored && 'text-tertiary', decoration && DECORATION_COLOR[decoration], entry.isSymlink && 'italic', row.isRoot && 'text-[0.6875rem] font-semibold uppercase tracking-wide')}>
+                      {spokenName ? (
+                        // One text for screen readers (a separate span would be read with a space before its comma)
+                        <>
+                          <span aria-hidden="true">{entry.name}</span>
+                          <span className="sr-only">{spokenName}</span>
+                        </>
+                      ) : entry.name}
                     </span>
-                  )}
-                  {decoration && (
-                    isDir
-                      ? <span aria-hidden className={cn('mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-current', DECORATION_COLOR[decoration])} />
-                      : <span aria-hidden className={cn('w-3 shrink-0 text-center text-[0.6875rem] font-semibold', DECORATION_COLOR[decoration])}>{DECORATION_LETTER[decoration]}</span>
-                  )}
-                </div>
-                {row.error && (
-                  <div role="none" className="truncate py-0.5 text-[0.6875rem] text-destructive" style={{ paddingLeft: 6 + row.level * 12 + 18 }}>
-                    {t('workbench.explorer.readFailed', { error: fileErrorText(t, row.error, row.entry.path) })}
+                    {rootBranch && (
+                      <span aria-hidden className="flex min-w-0 shrink items-center gap-0.5 truncate text-[0.6875rem] text-muted-foreground">
+                        <GitBranch className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{rootBranch}</span>
+                      </span>
+                    )}
+                    {decoration && (
+                      isDir
+                        ? <span aria-hidden className={cn('mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-current', DECORATION_COLOR[decoration])} />
+                        : <span aria-hidden className={cn('w-3 shrink-0 text-center text-[0.6875rem] font-semibold', DECORATION_COLOR[decoration])}>{DECORATION_LETTER[decoration]}</span>
+                    )}
                   </div>
-                )}
-                {row.truncated && (
-                  <div role="none" className="truncate py-0.5 text-[0.6875rem] text-muted-foreground" style={{ paddingLeft: 6 + row.level * 12 + 18 }}>
-                    {t('workbench.explorer.truncated')}
-                  </div>
-                )}
-              </React.Fragment>
-            )
-          })}
-        </div>
+                  {row.error && (
+                    <div role="none" className="truncate py-0.5 text-[0.6875rem] text-destructive" style={{ paddingLeft: 6 + row.level * 12 + 18 }}>
+                      {t('workbench.explorer.readFailed', { error: fileErrorText(t, row.error, row.entry.path) })}
+                    </div>
+                  )}
+                  {row.truncated && (
+                    <div role="none" className="truncate py-0.5 text-[0.6875rem] text-muted-foreground" style={{ paddingLeft: 6 + row.level * 12 + 18 }}>
+                      {t('workbench.explorer.truncated')}
+                    </div>
+                  )}
+                </React.Fragment>
+              )
+            })}
+          </div>
+        </ExplorerMenu>
       )}
 
       {rootState && rootState !== 'loading' && !('error' in rootState) && rootState.truncated && (

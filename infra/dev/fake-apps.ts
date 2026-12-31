@@ -50,6 +50,7 @@ import { createDocusign } from './fake-apps/docusign.ts'
 import { createCalendly } from './fake-apps/calendly.ts'
 import { createGoogleMaps } from './fake-apps/google-maps.ts'
 import { createLinkedIn } from './fake-apps/linkedin.ts'
+import { createApollo } from './fake-apps/apollo.ts'
 import { createJira, createJiraDataCenter } from './fake-apps/atlassian.ts'
 import { createClickup } from './fake-apps/clickup.ts'
 import { createConfluence, createConfluenceDataCenter } from './fake-apps/confluence.ts'
@@ -70,11 +71,18 @@ import { createStripe } from './fake-apps/stripe.ts'
 import { createSuccessfactors } from './fake-apps/successfactors.ts'
 import { createWorkday } from './fake-apps/workday.ts'
 import { createZendesk } from './fake-apps/zendesk.ts'
+import { createX } from './fake-apps/x.ts'
+import { createInstagram } from './fake-apps/instagram.ts'
+import { createInstantly } from './fake-apps/instantly.ts'
+import { createArxiv } from './fake-apps/arxiv.ts'
+import { createHackerNews } from './fake-apps/hacker-news.ts'
+import { createN8n } from './fake-apps/n8n.ts'
+import { createContentful } from './fake-apps/contentful.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export { BadCommand, BadOrder, FAULT_KINDS, FAULTS, madeUpAddress, PEOPLE, SERVICE_NAMES, type Entry, type FaultKind, type FaultOrder, type ServiceName } from './fake-apps/core.ts'
 export { ELSEWHERE_HOST, FREIGHT_HOST, FREIGHT_KEYS, KEY_HEADER as FREIGHT_KEY_HEADER } from './fake-apps/a2a/card.ts'
-export { DEV_GOOGLE } from './fake-apps/google.ts'
+export { DEV_GOOGLE, youtubeChannel } from './fake-apps/google.ts'
 export { DEV_ENTRA, entraId } from './fake-apps/microsoft.ts'
 export { DEV_SIGN_IN, SIGN_IN_HOST } from './fake-apps/oauth.ts'
 export { DEV_SLACK_APP, slackSignature, slackUser } from './fake-apps/slack.ts'
@@ -96,6 +104,9 @@ export { DEV_TRELLO, trelloToken } from './fake-apps/trello.ts'
 export { DEV_LINEAR, linearKey, linearSignature } from './fake-apps/linear.ts'
 export { DEV_FRESHDESK } from './fake-apps/freshdesk.ts'
 export { DEV_GOOGLE_MAPS, googleMapsKey, idOfPlace } from './fake-apps/google-maps.ts'
+export { APOLLO_PATHS, apolloId, apolloKey } from './fake-apps/apollo.ts'
+export { contentfulId, contentfulToken, DEV_CONTENTFUL } from './fake-apps/contentful.ts'
+export { DEV_N8N, n8nKey, n8nPassphrase, n8nWorkflow } from './fake-apps/n8n.ts'
 export { DEV_LINKEDIN, linkedInPage, linkedInPerson, linkedInToken } from './fake-apps/linkedin.ts'
 export { DEV_HUBSPOT, hubspotSignature } from './fake-apps/hubspot.ts'
 export { DEV_SHOPIFY, SHOPIFY_SCOPES, shopifySignature, shopifyToken } from './fake-apps/shopify.ts'
@@ -103,6 +114,9 @@ export { DEV_STRIPE, stripeKey, stripeSignature } from './fake-apps/stripe.ts'
 export { DEV_SUCCESSFACTORS, successfactorsPerson } from './fake-apps/successfactors.ts'
 export { DEV_WORKDAY, workdayPerson } from './fake-apps/workday.ts'
 export { DEV_ZENDESK, zendeskField, zendeskMacro, zendeskSignature } from './fake-apps/zendesk.ts'
+export { DEV_X, X_SCOPES, xAccount, xSigns, xToken } from './fake-apps/x.ts'
+export { DEV_INSTAGRAM, INSTAGRAM_PEOPLE, INSTAGRAM_SCOPES, instagramAccount, instagramPerson, instagramToken, jpegOf } from './fake-apps/instagram.ts'
+export { instantlyKey, instantlyId, INSTANTLY_SCOPES } from './fake-apps/instantly.ts'
 
 export const FAKE_APPS_PORT = 4154
 export const FAKE_APPS_PORT_VARIABLE = 'NEXGILE_DEV_APPS_PORT'
@@ -114,7 +128,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, shopify: createShopify, workday: createWorkday, successfactors: createSuccessfactors, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, github_enterprise_server: createGithubServer, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly, box: createBox, dropbox: createDropbox, docusign: createDocusign, google_maps: createGoogleMaps, linkedin: createLinkedIn }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, shopify: createShopify, workday: createWorkday, successfactors: createSuccessfactors, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, github_enterprise_server: createGithubServer, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly, box: createBox, dropbox: createDropbox, docusign: createDocusign, google_maps: createGoogleMaps, linkedin: createLinkedIn, apollo: createApollo, x: createX, instagram: createInstagram, instantly: createInstantly, arxiv: createArxiv, hacker_news: createHackerNews, n8n: createN8n, contentful: createContentful }
 
 /** What a test does with the services in its own process. */
 export interface Apps {
@@ -634,6 +648,18 @@ const WORLD_COMMANDS = {
   'DELETE /_dev/worlds/<id>': 'takes one away',
 }
 
+/** What people have done at a service before a test begins, as its commands say it: `{ "did": [{ "command": "mail", "to": "mia", … }] }`. For the services that hold no records of their own form. */
+function hasDone({ name, commands }: AppService, start: unknown): void {
+  const all = isRecord(start) && Object.keys(start).every(key => key === 'did') && Array.isArray(start.did) ? start.did : null
+  if (!all?.every(one => isRecord(one) && typeof one.command === 'string')) throw new BadCommand(`${name} begins with { "did": [{ "command": "<one of its commands>", … }] }`)
+  for (const { command, ...input } of all as Array<{ command: string } & Record<string, unknown>>) {
+    const found = Object.hasOwn(commands, command) ? commands[command]! : null
+    if (!found) throw new BadCommand(`${name} has no command ${JSON.stringify(command.slice(0, 40))}: it has ${Object.keys(commands).join(', ')}`)
+    // a world is there at once, and nobody waits for it
+    if (found.run(input) instanceof Promise) throw new BadCommand(`${name} needs time for ${command}, so it cannot stand at the beginning`)
+  }
+}
+
 export async function startFakeApps(options: FakeAppsOptions = {}): Promise<FakeApps> {
   let origin = ''
   const main = createSet(options, () => origin, WORLD_COMMANDS)
@@ -646,8 +672,9 @@ export async function startFakeApps(options: FakeAppsOptions = {}): Promise<Fake
     const set = createSet(options, () => url)
     for (const [name, value] of Object.entries({ ...options.worldsBegin, ...start })) {
       const service = set.services.get(name as ServiceName)
-      if (!service?.begin) throw new BadCommand(`nobody can say with what ${JSON.stringify(name.slice(0, 40))} begins: that is possible for ${[...set.services.values()].filter(one => one.begin).map(one => one.name).join(', ')}`)
-      service.begin(value)
+      if (!service) throw new BadCommand(`there is no service ${JSON.stringify(name.slice(0, 40))}: there are ${[...set.services.keys()].join(', ')}`)
+      if (service.begin) service.begin(value)
+      else hasDone(service, value)
     }
     const world: World = {
       ...set.apps,

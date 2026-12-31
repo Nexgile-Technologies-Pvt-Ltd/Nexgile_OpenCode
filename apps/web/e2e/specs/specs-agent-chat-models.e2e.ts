@@ -124,6 +124,8 @@ test.describe('the model of a chat (AGT-7)', () => {
     const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
     await shareConnections(team, model, [model.model, 'second-a', 'second-b'])
+    // with it the choice is one word, and the names stand under its Details: specs-model-picker.e2e.ts
+    await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
     const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor', [VIEWER]: 'viewer' }, 'MD')
     const projectId = target.project.id
     const page = team.people[ANA]!.page
@@ -260,6 +262,7 @@ test.describe('the model of a chat with runner containers (AGT-7)', () => {
     }, { reply: 'ok', aliases: 1 })
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
     await shareConnections(team, model, [model.model, model.models[1]!])
+    await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
     const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'MR')
     const page = team.people[ANA]!.page
     await page.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/ask`)

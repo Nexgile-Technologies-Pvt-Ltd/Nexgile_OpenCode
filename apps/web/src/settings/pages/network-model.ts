@@ -11,7 +11,7 @@
  * - Who may change the list: `org.update` (owners and admins); the server decides again (403 otherwise).
  * - A refused save (`validation_failed`) names each entry by `details[].path` (`body.allowedHosts.<n>`).
  */
-import { EGRESS_MAX_HOSTS, EgressHost, roleAllows, type OrgRole } from '@nexgile/platform-client'
+import { EGRESS_MAX_HOSTS, EgressHost, memberAllows, type MemberStanding } from '@nexgile/platform-client'
 import { PROVIDER_SIGN_IN_HOSTS } from '@/components/sources/provider-hosts'
 import providerHostsFile from '../../../../../infra/runner/security/provider-hosts.json'
 
@@ -40,6 +40,7 @@ export const BUILT_IN_HOSTS: readonly string[] = [...new Set([...BUILT_IN_START_
 
 export interface NetworkPreset {
   id: 'google' | 'microsoft' | 'slack' | 'java' | 'dotnet' | 'go' | 'rust' | 'php' | 'ruby' | 'conda' | 'browsers'
+    | 'docker-hub' | 'ghcr' | 'mcr' | 'debian' | 'editor'
   labelKey: string
   hosts: readonly string[]
 }
@@ -77,6 +78,24 @@ export const BUILD_PRESETS: readonly NetworkPreset[] = [
     hosts: ['cdn.playwright.dev', 'playwright.download.prss.microsoft.com', 'storage.googleapis.com', 'googlechromelabs.github.io', 'download.cypress.io', 'cdn.cypress.io'],
   },
 ]
+
+/**
+ * MCH-5: where Docker and `apt-get` in a workspace fetch from, shown while the organisation has them (docs/cloud/docker-in-a-workspace.md).
+ * Docker Hub names its hosts in its allowlist, and `production.cloudfront.docker.com` is where a pull was sent to on 31 December 2026.
+ */
+export const CONTAINER_PRESETS: readonly NetworkPreset[] = [
+  {
+    id: 'docker-hub',
+    labelKey: 'web.settings.network.presetDockerHub',
+    hosts: ['registry-1.docker.io', 'auth.docker.io', 'production.cloudfront.docker.com', 'production.cloudflare.docker.com', 'docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com'],
+  },
+  { id: 'ghcr', labelKey: 'web.settings.network.presetGhcr', hosts: ['ghcr.io', 'pkg-containers.githubusercontent.com'] },
+  { id: 'mcr', labelKey: 'web.settings.network.presetMcr', hosts: ['mcr.microsoft.com', '*.data.mcr.microsoft.com'] },
+  { id: 'debian', labelKey: 'web.settings.network.presetDebian', hosts: ['deb.debian.org'] },
+]
+
+/** Where VS Code in the browser takes its extensions from (SHW-6): Open VSX, and the place that it sends a download on to. */
+export const EDITOR_PRESET: NetworkPreset = { id: 'editor', labelKey: 'web.settings.network.presetEditor', hosts: ['open-vsx.org', 'openvsx.eclipsecontent.org'] }
 
 export type HostFault = 'scheme' | 'port' | 'address' | 'wildcard' | 'tooLong' | 'invalid' | 'duplicate' | 'tooMany'
 
@@ -166,8 +185,8 @@ export function presetListed(text: string, preset: Pick<NetworkPreset, 'hosts'>)
   return preset.hosts.every(host => listed.has(host))
 }
 
-export function networkControls(role: OrgRole): { canEdit: boolean } {
-  return { canEdit: roleAllows(role, 'org.update') }
+export function networkControls(who: MemberStanding): { canEdit: boolean } {
+  return { canEdit: memberAllows(who, 'org.update') }
 }
 
 /**

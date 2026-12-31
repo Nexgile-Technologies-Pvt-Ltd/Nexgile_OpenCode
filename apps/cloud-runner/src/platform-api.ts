@@ -27,6 +27,8 @@ export interface PlatformApiOptions {
   backoffMs?: number
   sleep?: (ms: number) => Promise<void>
   random?: () => number
+  /** `failures`: a call that went well writes no line (MCH-2: a thread tells its workspace several times in a second). */
+  logs?: 'all' | 'failures'
 }
 
 export class PlatformApiError extends Error {
@@ -36,6 +38,10 @@ export class PlatformApiError extends Error {
     /** The code of a JSON error answer (`error.details.reason`, `error.code`, `error` or `code`), when there is one. */
     readonly code: string | undefined,
     message: string,
+    /** The platform's own words for a person (`error.message`), of a 4xx. */
+    readonly said?: string,
+    /** `error.details.code`: the code of whoever the platform asked (MCH-2). */
+    readonly detail?: string,
   ) {
     super(message)
     this.name = 'PlatformApiError'
@@ -92,7 +98,7 @@ export function createPlatformApi(opts: PlatformApiOptions): PlatformApi {
         if (attempt <= retries) { await sleep(backoff(attempt)); continue }
         throw lastError
       }
-      logEvent('runner.platform_call', { route, status: response.status, attempt, ms: Math.round(performance.now() - started) }, response.ok ? 'info' : 'warn')
+      if (!response.ok || opts.logs !== 'failures') logEvent('runner.platform_call', { route, status: response.status, attempt, ms: Math.round(performance.now() - started) }, response.ok ? 'info' : 'warn')
       if (response.ok) {
         const text = await response.text()
         let data: unknown
@@ -106,8 +112,8 @@ export function createPlatformApi(opts: PlatformApiOptions): PlatformApi {
         if (!parsed.success) throw new PlatformApiError(route, response.status, 'invalid_answer', `${route}: the answer does not match the schema`)
         return parsed.data
       }
-      const code = await errorCode(response)
-      lastError = new PlatformApiError(route, response.status, code, `${route} answered ${response.status}${code ? ` ${code}` : ''}`)
+      const { code, words, detail } = await problemIn(response)
+      lastError = new PlatformApiError(route, response.status, code, `${route} answered ${response.status}${code ? ` ${code}` : ''}`, response.status < 500 ? words : undefined, detail)
       if (response.status >= 500 && attempt <= retries) { await sleep(backoff(attempt)); continue }
       throw lastError
     }
@@ -127,17 +133,24 @@ export function createPlatformApi(opts: PlatformApiOptions): PlatformApi {
  * runner credential is 401 `unauthenticated` with `details.reason` (`token_used`, `token_expired`, …, PLT-15), which
  * is the more useful code. The flat `{ error: '<code>' }` and `{ code }` forms are kept for the fake platform.
  */
-export async function errorCode(response: Response): Promise<string | undefined> {
+export const errorCode = async (response: Response): Promise<string | undefined> => (await problemIn(response)).code
+
+/** The code, and `error.message` for a person. */
+async function problemIn(response: Response): Promise<{ code?: string; words?: string; detail?: string }> {
   try {
     const body = await response.json() as { error?: unknown; code?: unknown }
-    const err = typeof body.error === 'object' && body.error !== null ? body.error as { code?: unknown; details?: unknown } : null
-    const reason = err && typeof err.details === 'object' && err.details !== null ? (err.details as { reason?: unknown }).reason : undefined
+    const err = typeof body.error === 'object' && body.error !== null ? body.error as { code?: unknown; message?: unknown; details?: unknown } : null
+    const { reason, code: detail } = err && typeof err.details === 'object' && err.details !== null ? err.details as { reason?: unknown; code?: unknown } : {}
     const code = typeof body.error === 'string' ? body.error
       : typeof reason === 'string' ? reason
       : typeof err?.code === 'string' ? err.code
       : typeof body.code === 'string' ? body.code : undefined
-    return code && /^[a-z0-9_.-]{1,64}$/i.test(code) ? code : undefined
+    return {
+      ...(code && /^[a-z0-9_.-]{1,64}$/i.test(code) ? { code } : {}),
+      ...(typeof err?.message === 'string' && err.message ? { words: err.message.replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 1_500) } : {}),
+      ...(typeof detail === 'string' && /^[a-z0-9_.-]{1,64}$/i.test(detail) ? { detail } : {}),
+    }
   } catch {
-    return undefined
+    return {}
   }
 }

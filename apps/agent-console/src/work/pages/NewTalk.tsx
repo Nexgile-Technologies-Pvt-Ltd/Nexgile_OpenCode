@@ -1,6 +1,7 @@
 /** The page before a conversation: with whom, what happens with the data, and questions to begin with. The first message makes the conversation. */
 import { useState } from 'react'
 import type { Answer } from '../../api/client.ts'
+import { EXAMPLE } from '../../chat/example.ts'
 import { Composer, draftOfNew } from '../../chat/pages/Composer.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { workPath } from '../../state/address.ts'
@@ -10,7 +11,7 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import type { Look } from '../work-pages.ts'
 import { AboutData } from './AboutData.tsx'
-import { type Agent, EXAMPLE } from './ChooseAgent.tsx'
+import type { Agent } from './ChooseAgent.tsx'
 
 export interface NewTalkProps {
   area: AreaOfMe

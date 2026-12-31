@@ -11,7 +11,7 @@
  * - Each refusal has its words (`tokenProblem`), and the dialog keeps what was typed.
  */
 import type { z } from 'zod'
-import { API_TOKEN_EXPIRY_DAYS, API_TOKEN_SCOPES, PERSONAL_TOKENS_MAX, standingOf, type ApiToken, type ApiTokenScope, type ApiTokenScopeInfo, type CreatedApiToken, type MemberStanding, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
+import { API_TOKEN_EXPIRY_DAYS, API_TOKEN_SCOPES, PERSONAL_TOKENS_MAX, scopeFits, type ApiToken, type ApiTokenScope, type ApiTokenScopeInfo, type CreatedApiToken, type MemberStanding, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
 import { codeOf, invalidFields, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
 
 export const TOKEN_NAME_MAX = 80
@@ -21,7 +21,6 @@ export const DEFAULT_EXPIRY_DAYS = API_TOKEN_EXPIRY_DAYS.default
 export const EXPIRES_SOON_DAYS = 7
 
 const DAY_MS = 86_400_000
-const ROLE_RANK: Readonly<Record<OrgRole, number>> = { viewer: 0, editor: 1, admin: 2, owner: 3 }
 
 /** A `201` answer: the token (shown once) and its row. */
 export type CreatedToken = z.infer<typeof CreatedApiToken>
@@ -46,11 +45,8 @@ export function isTokenForm(kept: unknown): kept is TokenFormValues {
   return (kind === 'days' && typeof days === 'number') || (kind === 'date' && typeof date === 'string')
 }
 
-/** Whether the role reaches the scope's lowest role, or an extra right of the member gives it. */
-export function scopeAllowed(info: Pick<ApiTokenScopeInfo, 'minRole' | 'auditor'>, who: OrgRole | MemberStanding): boolean {
-  const { role, auditor } = standingOf(who)
-  return ROLE_RANK[role] >= ROLE_RANK[info.minRole] || (info.auditor === true && auditor === true)
-}
+/** Whether the scope would open anything that it is for: by the role, an extra right or an own role of the organisation. */
+export const scopeAllowed = (info: Pick<ApiTokenScopeInfo, 'opens'>, who: MemberStanding): boolean => scopeFits(info, who)
 
 /**
  * SGN-10: what a token of a guest with a role on a project can reach (platform-api's `GUEST_PROJECT_ROUTES`): the project's
@@ -61,8 +57,16 @@ const GUEST_TOKEN_SCOPES: ReadonlySet<ApiTokenScope> = new Set<ApiTokenScope>(['
 /** The scopes of a service token: without those that only make sense for somebody (Studio's, OPN-1). */
 export const SERVICE_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = API_TOKEN_SCOPES.filter(info => !info.personalOnly)
 
-/** The scopes to choose from while Studio takes tokens, or without its own while it does not (`studio.gaps.opn`). */
-export const offeredScopes = (scopes: readonly ApiTokenScopeInfo[], studio: boolean): readonly ApiTokenScopeInfo[] => (studio ? scopes : scopes.filter(info => info.area !== 'studio'))
+/** The rights for threads (DOR-2). */
+const THREAD_SCOPES: ReadonlySet<string> = new Set<ApiTokenScope>(['threads:read', 'threads:write'])
+export const isForThreads = (token: Pick<ApiToken, 'scopes'>): boolean => token.scopes.some(scope => THREAD_SCOPES.has(scope))
+
+/**
+ * The scopes to choose from: Studio's while it takes tokens (`studio.gaps.opn`), those of own machines while the organisation has these
+ * (`cloud.own_machines`), and those of threads while they can be started from outside the app (`cloud.start_outside`).
+ */
+export const offeredScopes = (scopes: readonly ApiTokenScopeInfo[], on: { studio: boolean; machines: boolean; threads: boolean }): readonly ApiTokenScopeInfo[] =>
+  scopes.filter(({ area, scope }) => (area !== 'studio' || on.studio) && (area !== 'machines' || on.machines) && (!THREAD_SCOPES.has(scope) || on.threads))
 
 /** Where the person can have API tokens: an organisation they belong to, or one whose guest they are with a role on a project. */
 export interface TokenPlace {
@@ -71,17 +75,18 @@ export interface TokenPlace {
   personal?: boolean
   role: OrgRole
   auditor?: boolean
+  rights?: readonly string[]
   scopes: readonly ApiTokenScopeInfo[]
 }
 
 /** Their organisations, then those that have them as a guest of a project; a guest of single documents only has no tokens. */
 export function tokenPlaces(
-  memberships: ReadonlyArray<{ orgId: string; name: string; personal?: boolean; role: OrgRole; auditor?: boolean }>,
+  memberships: ReadonlyArray<{ orgId: string; name: string; personal?: boolean; role: OrgRole; auditor?: boolean; rights?: readonly string[] }>,
   guestOrgs: ReadonlyArray<{ orgId: string; name: string; projects?: readonly unknown[] }>,
 ): TokenPlace[] {
   const guestScopes = API_TOKEN_SCOPES.filter(info => GUEST_TOKEN_SCOPES.has(info.scope))
   return [
-    ...memberships.map(m => ({ orgId: m.orgId, name: m.name, personal: m.personal, role: m.role, ...(m.auditor && { auditor: true }), scopes: API_TOKEN_SCOPES })),
+    ...memberships.map(m => ({ orgId: m.orgId, name: m.name, personal: m.personal, role: m.role, ...(m.auditor && { auditor: true }), ...(m.rights && { rights: m.rights }), scopes: API_TOKEN_SCOPES })),
     ...guestOrgs
       .filter(g => (g.projects?.length ?? 0) > 0 && !memberships.some(m => m.orgId === g.orgId))
       // no organisation role: the lowest, which every scope of a guest is for
@@ -153,7 +158,7 @@ export interface TokenFormProblems {
 }
 
 /** What the dialog says before sending anything (en.json keys). */
-export function tokenFormProblems(values: TokenFormValues, who: OrgRole | MemberStanding, now: Date): TokenFormProblems {
+export function tokenFormProblems(values: TokenFormValues, who: MemberStanding, now: Date): TokenFormProblems {
   const problems: TokenFormProblems = {}
   const name = values.name.trim()
   if (!name) problems.name = 'web.apiTokens.create.nameRequired'
@@ -169,7 +174,7 @@ export function tokenFormProblems(values: TokenFormValues, who: OrgRole | Member
 }
 
 /** The body of `me.apiTokens.create` (and WEB-18's service token create, with its role). */
-export function createTokenBody(values: TokenFormValues, who: OrgRole | MemberStanding, now: Date): { name: string; scopes: ApiTokenScope[]; expiresInDays: number } | null {
+export function createTokenBody(values: TokenFormValues, who: MemberStanding, now: Date): { name: string; scopes: ApiTokenScope[]; expiresInDays: number } | null {
   if (Object.keys(tokenFormProblems(values, who, now)).length > 0) return null
   const scopes = API_TOKEN_SCOPES.filter(info => values.scopes.includes(info.scope) && scopeAllowed(info, who)).map(info => info.scope)
   return { name: values.name.trim(), scopes, expiresInDays: expiresInDays(values.expiry, now)! }

@@ -124,6 +124,7 @@ class TalkRoom implements Room {
     }
   }
   kept = async () => ({ asked: [], others: [] })
+  judgeByProgram: Room['judgeByProgram'] = () => Promise.reject(new Error('This room has no sealed box.'))
   evidence = async (): Promise<Evidence> => ({ ...NOTHING, agents: [{ step: 'answer', agent: this.test.agent ?? 'letters', input: {}, output: 'x' }], tools: this.done.map((tool) => ({ agent: 'help', tool, input: {}, output: null })), calls: this.calls })
   readsOf = async (): Promise<[]> => []
   reveal = async (_: string, value: Json): Promise<Json> => value

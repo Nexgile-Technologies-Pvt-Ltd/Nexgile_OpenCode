@@ -60,6 +60,8 @@ export interface SeenRun {
   kept: SeenKeptChange[]
   /** The actions that this run did. One that another run had done is not here. */
   done: Array<{ action: string; requestKey: string; input: JsonObject }>
+  /** A person has taken back something that it did. */
+  isTakenBack?: boolean
 }
 export interface SeenFile {
   name: string
@@ -104,7 +106,7 @@ export async function seeCase({ store, record, files, content }: SeenOptions, { 
       end: ask.state === 'over' || ask.state === 'withdrawn' ? ask.state : 'answered', answer: await load('answer' in ask ? ask.answer : undefined),
     })))
     const done = await Promise.all(read.attempts.filter(({ state }) => state === 'done').map(async ({ action, requestKey, input }) => ({ action, requestKey, input: (await load(input)) as JsonObject })))
-    const own: SeenRun = { id: row.id, workflow: row.workflow, place, state: row.state, startedAt: row.startedAt ?? row.createdAt, startedBy: row.startedBy, input: await load(row.input), output: await load(row.output), steps, events, asks, kept: read.kept, done }
+    const own: SeenRun = { id: row.id, workflow: row.workflow, place, state: row.state, startedAt: row.startedAt ?? row.createdAt, startedBy: row.startedBy, input: await load(row.input), output: await load(row.output), steps, events, asks, kept: read.kept, done, isTakenBack: read.attempts.some(({ state, undoes }) => state === 'done' && undoes !== null) }
     const inner: SeenRun[] = []
     for (const { key, kind } of last) {
       const started = kind === 'workflow' ? await store.inArea(areaId, (tx) => getRun(tx, innerRunId(row.id, key)), 'case_tests.inner') : null
@@ -113,7 +115,7 @@ export async function seeCase({ store, record, files, content }: SeenOptions, { 
     return [own, ...inner]
   }
 
-  const given = await store.inArea(areaId, async (tx) => [...(await listGivenFilesOfCase(tx, caseId)), ...(await listFilesOfCase(tx, caseId))].map(({ id, name }) => ({ id, name })), 'case_tests.files')
+  const given = await store.inArea(areaId, async (tx) => [...(await listGivenFilesOfCase(tx, caseId)).filter(({ state }) => state === 'ready'), ...(await listFilesOfCase(tx, caseId))].map(({ id, name }) => ({ id, name })), 'case_tests.files')
   const texts = new Map<string, SeenFile>()
   for (const { id, name } of given) {
     const file = await files.read({ areaId, caseId }, id, signal)

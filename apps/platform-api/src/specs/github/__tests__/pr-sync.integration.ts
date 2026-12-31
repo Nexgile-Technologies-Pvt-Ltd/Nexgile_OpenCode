@@ -830,6 +830,23 @@ describe('backfill, the PR comment and two organisations', () => {
     expect(comments()).toHaveLength(1)
   })
 
+  test('PAS-2: a pull request of work from before the project was planned here gets no comment, and one that also belongs to an item of today names only that', async () => {
+    const past = await newItem(project.ops, 'Done long ago')
+    const number = await open(REPO.beta, `${past}: the first basket`)
+    await w.t.admin`update work_items set status = 'done', from_past = true where project_id = ${project.ops} and number = ${Number(past.split('-')[1])}`
+    await deliver()
+    expect((await run(COMMENT_JOB)).filter(Boolean)).toEqual([])
+    const comments = () => gh.state.pull(REPO.beta, number)!.comments
+    expect(comments()).toHaveLength(0)
+    const today = await newItem(project.ops, 'Goes on with it')
+    await dev(REPO.beta, `/${number}/edit`, { title: `${past} and ${today}` })
+    await deliver()
+    expect((await run(COMMENT_JOB)).filter(Boolean)).toEqual([])
+    expect(comments()).toHaveLength(1)
+    expect(comments()[0]!.body).toContain(`[${today}]`)
+    expect(comments()[0]!.body).not.toContain(`[${past}]`)
+  })
+
   test('AC13: GitHub takes longer than the database waits for a silent transaction: the comment is written, once', async () => {
     const key = await newItem(project.ops, 'A slow host')
     const number = await open(REPO.beta, `${key} slow`)

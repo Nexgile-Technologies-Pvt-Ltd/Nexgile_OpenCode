@@ -34,7 +34,11 @@ export interface BrowserDockTabs {
   expanded: boolean
   /** Sessions this panel moved to their own window with Open window (BRW-13), until Bring back. */
   windowed?: string[]
+  /** What the panel shows: the browser, the workspace's screen (MCH-7), or the databases that the chat asks (WIS-4). */
+  view?: DockView
 }
+
+export type DockView = 'browser' | 'screen' | 'data'
 
 export const BROWSER_DOCK_TABS_KEY = 'nexgile-browser-dock-tabs'
 
@@ -65,3 +69,9 @@ export function bringTabBack(dock: BrowserDockTabs, id: string): BrowserDockTabs
 export function isTabInWindow(dock: BrowserDockTabs | undefined, id: string): boolean {
   return !!dock?.windowed?.includes(id)
 }
+
+/** Shows one of the views in a session's panel, and opens the panel with `open`. */
+export const showDockViewAtom = atom(null, (get, set, { dockId, view, open = false }: { dockId: string; view: DockView; open?: boolean }) => {
+  set(browserDockTabsAtom, docks => ({ ...docks, [dockId]: { ...(docks[dockId] ?? EMPTY_DOCK_TABS), view } }))
+  if (open) set(toggleBrowserDockAtom, { sessionId: dockId, open: true })
+})

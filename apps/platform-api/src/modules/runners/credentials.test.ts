@@ -24,12 +24,14 @@ function row(over: Partial<CredentialRow> = {}): CredentialRow {
     id: '0193a000-0000-7000-8000-000000000001',
     orgId: '0193a000-0000-7000-8000-000000000002',
     workspaceId: '0193a000-0000-7000-8000-000000000003',
+    homeWorkspaceId: '0193a000-0000-7000-8000-000000000003',
     runnerInstanceId: '0193a000-0000-7000-8000-000000000004',
     kind: 'bootstrap',
     expiresAt: at(BOOTSTRAP_TTL_MS),
     usedAt: null,
     revokedAt: null,
     instanceStoppedAt: null,
+    ownMachineId: null,
     ...over,
   }
 }

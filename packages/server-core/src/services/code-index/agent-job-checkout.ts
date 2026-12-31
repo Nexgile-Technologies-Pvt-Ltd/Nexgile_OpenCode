@@ -97,6 +97,9 @@ export function connectedRepositoryOf(deps: Pick<AgentJobCheckoutDeps, 'reposito
   return null
 }
 
+/** Whether a job works or begins now. It is asked at each step of a clean-up and never copied: another job may begin while one goes on. */
+export type JobsAtWork = Pick<ReadonlySet<string>, 'has'>
+
 /** `ref_not_found` when the remote has no such ref, else `fetch_failed`: a code, never Git's text. */
 function fetchError(stderr: string): SpecAgentCheckoutError {
   return /couldn't find remote ref|not our ref|no such ref|unknown revision|invalid refspec/i.test(stderr) ? 'ref_not_found' : 'fetch_failed'
@@ -122,6 +125,33 @@ async function fetchInto(deps: AgentJobCheckoutDeps, repo: string, from: string,
     deps.log?.(`SPECS_AGENT_JOB: ${step} failed (${kind}), once more`)
     await new Promise((done) => setTimeout(done, deps.fetchAgainMs ?? FETCH_AGAIN_MS))
   }
+}
+
+/** Whether the clone has the commit. */
+export async function hasCommit(git: CodeIndexGit, repo: string, commit: string): Promise<boolean> {
+  return (await git(['-C', repo, 'cat-file', '-e', `${commit}^{commit}`], { timeoutMs: LOCAL_TIMEOUT_MS })).code === 0
+}
+
+/** SCN-2: puts the job's ref on exactly this commit; only what the clone does not have yet is fetched: by the ref, then by itself (not every Git host allows that). */
+async function commitInto(deps: AgentJobCheckoutDeps, repo: string, jobId: string, ref: string, commit: string): Promise<{ error: SpecAgentCheckoutError; detail: string } | null> {
+  if (!(await hasCommit(deps.git, repo, commit))) {
+    const byRef = await fetchInto(deps, repo, ref, tempRef(jobId), 'fetch')
+    if (byRef && byRef.error !== 'ref_not_found') return byRef
+    if (!(await hasCommit(deps.git, repo, commit))) {
+      const bySelf = await fetchInto(deps, repo, commit, tempRef(jobId), 'fetch_commit')
+      if (bySelf) return bySelf.error === 'fetch_failed' && bySelf.detail.endsWith('other') ? { error: 'ref_not_found', detail: 'fetch_commit' } : bySelf
+    }
+  }
+  const set = await deps.git(['-C', repo, 'update-ref', tempRef(jobId), commit], { timeoutMs: LOCAL_TIMEOUT_MS })
+  return set.code === 0 ? null : { error: 'ref_not_found', detail: 'no_commit' }
+}
+
+/** Makes sure that the clone has this commit; null when it has. Nothing is left of the job. */
+export async function fetchCommit(deps: AgentJobCheckoutDeps, repo: string, jobId: string, ref: string, commit: string): Promise<{ error: SpecAgentCheckoutError; detail: string } | null> {
+  if (await hasCommit(deps.git, repo, commit)) return null
+  const problem = await commitInto(deps, repo, jobId, ref, commit)
+  await deps.git(['-C', repo, 'update-ref', '-d', tempRef(jobId)], { timeoutMs: LOCAL_TIMEOUT_MS })
+  return problem
 }
 
 /** A path from Git's output as a line of the summary: no control character (a name cannot forge a line), no data tag. */
@@ -180,7 +210,7 @@ export async function removeAgentJobCheckout(deps: AgentJobCheckoutDeps, jobId: 
  * Removes what earlier jobs left (a runner stopped during a turn): every folder of `.agent-jobs` and every temporary
  * ref of a job not in `active`, in each connected checkout. Returns how many folders and refs went.
  */
-export async function sweepAgentJobCheckouts(deps: AgentJobCheckoutDeps, active: ReadonlySet<string>): Promise<number> {
+export async function sweepAgentJobCheckouts(deps: AgentJobCheckoutDeps, active: JobsAtWork): Promise<number> {
   let removed = 0
   const folder = join(deps.workspaceRoot, AGENT_JOB_CHECKOUT_FOLDER)
   let entries: string[] = []
@@ -221,7 +251,7 @@ export async function prepareAgentJobCheckout(
   deps: AgentJobCheckoutDeps,
   jobId: string,
   req: SpecAgentCheckoutRequest,
-  active: ReadonlySet<string> = new Set(),
+  active: JobsAtWork = new Set<string>(),
 ): Promise<PreparedAgentJobCheckout> {
   const problem = specAgentCheckoutProblem(req)
   if (problem) return { ok: false, error: 'ref_not_found', detail: `invalid_${problem}` }
@@ -243,7 +273,7 @@ export async function prepareAgentJobCheckout(
   if (!existsSync(join(repo, '.git'))) return { ok: false, error: 'ref_not_found', detail: 'no_clone' }
   const path = agentJobCheckoutPath(deps.workspaceRoot, jobId)
 
-  await sweepAgentJobCheckouts(deps, new Set([...active, jobId]))
+  await sweepAgentJobCheckouts(deps, { has: (id) => id === jobId || active.has(id) })
   // A retry of the same job (platform-api's queue delivers at least once) starts from nothing
   await removeAgentJobCheckout(deps, jobId, repo)
 
@@ -251,7 +281,7 @@ export async function prepareAgentJobCheckout(
     await removeAgentJobCheckout(deps, jobId, repo)
     return { ok: false, error, detail }
   }
-  const noHead = await fetchInto(deps, repo, req.ref, tempRef(jobId), 'fetch')
+  const noHead = req.commit === undefined ? await fetchInto(deps, repo, req.ref, tempRef(jobId), 'fetch') : await commitInto(deps, repo, jobId, req.ref, req.commit)
   if (noHead) return fail(noHead.error, noHead.detail)
   const head = await deps.git(['-C', repo, 'rev-parse', '--verify', '--quiet', `${tempRef(jobId)}^{commit}`], { timeoutMs: LOCAL_TIMEOUT_MS })
   const commit = head.stdout.trim()

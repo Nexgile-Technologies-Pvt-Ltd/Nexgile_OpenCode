@@ -1,6 +1,6 @@
 /** Who asks one of our agents (OPN-4): a program that an administrator has named, and perhaps the person in whose name it asks. */
-import { findPersonOfToken, getPerson, hashOfClient, type PersonRow, rolesInAreas } from '@nexgile/agent-runtime/store'
-import { callerByHash, KEY_START, type KeyCaller, keyCaller, noteCaller, type PersonCaller } from '../http/caller.ts'
+import { findPersonOfToken, getPerson, hashOfClient, IN_THEIR_NAME, type PersonRow, rolesInAreas } from '@nexgile/agent-runtime/store'
+import { callerByHash, isProgramKey, KEY_START, type KeyCaller, keyCaller, noteCaller, type PersonCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import type { Runtime } from '../runtime.ts'
 import { type ProvenProgram, ServiceDown, SignInRefused } from '../sign-in/service.ts'
@@ -9,7 +9,10 @@ import { AskedError } from './protocol.ts'
 export interface Asker {
   /** The program. */
   key: KeyCaller
-  /** In whose name it asks, when a token of the sign-in service has proven it. What a message says about a person counts for nothing. */
+  /**
+   * In whose name it asks, when a token of the sign-in service has proven it, or when they have made this key for it themselves (TLK-3). What a message says
+   * about a person counts for nothing.
+   */
   person: PersonCaller | null
   /** When its token ends. Null: it came with an access key, which is looked at again and again. */
   until: Date | null
@@ -35,11 +38,19 @@ async function whoSends(runtime: Runtime, request: Request, area: string): Promi
   try {
     const key = await keyCaller(runtime, header)
     // one of another area is as unknown here as one that nobody has made
-    if (key?.area === area) return { key, person: null, until: null }
+    if (key?.area === area) return await askerWithKey(runtime, key)
   } catch (error) {
     if (!(error instanceof HttpError) || error.code !== 'not_signed_in') throw error
   }
   throw notSignedIn('This access key is not known here, or it has ended.')
+}
+
+/** A key that was made for one example can speak for the person who made it, as long as they work here. */
+export async function askerWithKey(runtime: Pick<Runtime, 'store'>, key: KeyCaller): Promise<Asker> {
+  if (!isProgramKey(key) || !key.program.may.some((may) => IN_THEIR_NAME.includes(may))) return { key, person: null, until: null }
+  const person = await personOf(runtime, key.madeBy)
+  if (!person) throw new AskedError('NOT_ALLOWED', 'The person who has made this key does not work here any more. Somebody else makes a new one.')
+  return { key, person, until: null }
 }
 
 async function askerWithToken(runtime: Runtime, token: string, area: string): Promise<Asker> {
@@ -64,7 +75,7 @@ async function askerWithToken(runtime: Runtime, token: string, area: string): Pr
 }
 
 /** A person without a session, as they are now. Null: they do not work here any more. */
-async function personFrom({ store }: Pick<Runtime, 'store'>, { id, name, email, deactivatedAt }: PersonRow): Promise<PersonCaller | null> {
+export async function personFrom({ store }: Pick<Runtime, 'store'>, { id, name, email, deactivatedAt }: PersonRow): Promise<PersonCaller | null> {
   if (deactivatedAt !== null) return null
   const roles = await store.asAdministrator((tx) => rolesInAreas(tx, id), 'a2a.roles')
   const areas = new Map([...Map.groupBy(roles, ({ area }) => area)].map(([area, those]) => [area, new Set(those.map(({ role }) => role))]))

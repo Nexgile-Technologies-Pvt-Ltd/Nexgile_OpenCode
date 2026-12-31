@@ -39,6 +39,10 @@ function limitsOfServer(): Map<string, string> {
 
 /** Pages with one limit alone: their model has the words of `limit_reached`, without the limit's name. */
 const ONE_LIMIT: Readonly<Record<string, readonly string[]>> = {
+  'cloud/data/words.ts': ['data_connections'],
+  'cloud/previews/share-model.ts': ['previews_per_workspace'],
+  'cloud/security/problems.ts': ['findings_per_take'],
+  'roles/model.ts': ['own_roles'],
   'settings/pages/publish-model.ts': ['publish_targets'],
   'settings/pages/repository-templates-model.ts': ['repository_templates_per_org'],
   'specs/api-callers/model.ts': ['api_caller_logs'],
@@ -83,7 +87,7 @@ const ONE_LIMIT: Readonly<Record<string, readonly string[]>> = {
 /** Only an agent or a program meets these, and reads the server's own sentence; or the page never lets it come so far. */
 const NOT_FOR_PEOPLE: readonly string[] = [
   'attachments_per_message', 'automation_note_changes', 'automation_notes', 'bugs_per_turn', 'differences_per_run', 'event_streams_per_project', 'images_per_document', 'knowledge_links', 'learning_patterns', 'open_points_proposed', 'per_night',
-  'proposals_per_message', 'storage_quota', 'waiting', 'wireframe_versions',
+  'proposals_per_message', 'run_reads', 'storage_quota', 'waiting', 'wireframe_versions',
 ]
 
 const full = (limit: string, max: unknown = 5000) => ({ status: 422, code: 'limit_reached', message: `The limit ${limit} is reached.`, details: { limit, max } })

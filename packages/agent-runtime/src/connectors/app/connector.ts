@@ -9,22 +9,23 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
-import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
+import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded, rightsThereOf } from '@nexgile/agent-connectors/rights'
 import { type AppFunctions, type AppPrepares, type AppShows, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, MOST_SHOWN, NotAllowed, NotDone, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, leavesRecord, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { isProgram, unsaidFor } from '@nexgile/agent-connectors/settings'
 import { ownIn, withOwn } from '@nexgile/agent-spec/apps'
-import { AppActionCallSchema, AppReadCallSchema, type DataSchema, IdSchema, KeySentAsSchema, type ObjectData, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { AppActionCallSchema, AppReadCallSchema, type DataSchema, durationMs, IdSchema, KeySentAsSchema, type ObjectData, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
 import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type FoundWrite, isBusy, type Json, type JsonObject, type LeavesRecord, type ShownBefore, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { filePlaces } from '../../files/in-input.ts'
 import { lengthOf } from '../../interpreter/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
 import { CallFailure } from '../failure.ts'
-import { failureIn, type Meant, type Means, valueIn, xmlValueIn } from '../http/answer.ts'
+import { failureIn, isPage, noIn, ofItsKind, type Meant, type Means, valueIn, xmlValueIn } from '../http/answer.ts'
 import { nameIn } from '../http/file.ts'
 import { checked, type HttpRequest } from '../http/request.ts'
+import type { SharedPace } from '../http/paces.ts'
 import { envelopeOf, soapHeaders, type SoapMessage } from '../http/soap.ts'
 import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
 import { bytesOf } from '../json.ts'
@@ -33,13 +34,13 @@ import { outputSchemaOf } from '../output.ts'
 import { asRefusal, entriesIn, entryIn, meantBy, outputFrom, personalIn, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
 import { bodyOf, type FilesOfCall } from './body.ts'
 import { boundProblem } from './bounds.ts'
-import { answerFor, type Answered, appFileOf, beforeChange, byFunction, NoRightHelps, refusedBefore, WrongFunction } from './by-function.ts'
+import { answerFor, type Answered, appFileOf, beforeChange, byFunction, NoRightHelps, refusedBefore, saidByQuestion, WrongFunction } from './by-function.ts'
 import { LEAST_OWN_BYTES, MARK_OF_SECRET } from './events.ts'
 import { CompanyFields } from './fields.ts'
 import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
-import { actionIn, type Apps, inNameOf, type OpenApp, openAppSchema, placed } from './settings.ts'
+import { actionIn, type Apps, inNameOf, type OpenApp, openAppSchema, otherWays, placed } from './settings.ts'
 import { testApp } from './test.ts'
-import { uuidOf, valuesOf } from './values.ts'
+import { isGiven, uuidOf, valuesOf } from './values.ts'
 
 /** A list that never ends would keep a run for nothing. */
 const MOST_PAGES = 1_000
@@ -152,7 +153,7 @@ interface Prepared {
   needs: readonly string[]
 }
 /** What a call can need: an action, a start, or the question which fields there are. */
-type Needing = Pick<ActionDescription, 'right' | 'right_with'> & Partial<Pick<ActionDescription, 'input' | 'person_only'>>
+type Needing = Pick<ActionDescription, 'right' | 'right_with'> & Partial<Pick<ActionDescription, 'input' | 'person_only' | 'right_too'>>
 /** What has a function in place of one request: an action, the look for one, or the question of a start. */
 interface OfFunction extends Pick<Prepared, 'system' | 'app'> {
   action: Pick<ActionDescription, 'code' | 'answer'>
@@ -173,6 +174,15 @@ interface Sending {
   line?: string
 }
 
+/** With what the system counts the calls to an address. A made-up copy or a proxy of the company counts for itself. */
+function togetherOf({ app, addresses }: OpenApp, part: string): SharedPace | null {
+  const at = app.pace?.together?.findIndex((one) => one.at.includes(part)) ?? -1
+  if (at === -1) return null
+  const { at: [first], every, per_hour: perHour } = app.pace!.together![at]!
+  const of = `${app.id}/${at} ${new URL(addresses[first!]!).host}`
+  return every === undefined ? { of, perHour: perHour! } : { of, everyMs: durationMs(every)! }
+}
+
 export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, shows = SHOWS, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, hears, ...options }: AppConnectorOptions): AppConnector {
   const way = new HttpWay(openAppSchema(apps), options)
   const now = options.now ?? (() => new Date())
@@ -180,17 +190,21 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   const accounts = new Map<string, { id: string; until: number }>()
 
   /** One call from its settings to its outcome. Whoever minds the limits of a day hears of one that is used up, and of the first call that works again. */
+  /** The calls in which only one kind of calls was used up for the day. The operators are told of the whole system, and whoever needs this kind hears it from the call. */
+  const ofItsKindOnly = new WeakSet<System>()
   async function through(kind: 'read' | 'write', call: Parameters<typeof way.run>[1], work: (system: System) => Promise<ToolOutcome>, signal?: AbortSignal): Promise<ToolOutcome> {
     let app: AppDescription | null = null
+    const opened: { system?: System } = {}
     const outcome = await way.run(kind, call, (system) => {
       app = system.settings.app
+      opened.system = system
       return work(system)
     }, signal)
     const { name } = (app ?? {}) as Partial<AppDescription>
     if (name === undefined || !dayLimits) return outcome
     if (outcome.kind === 'done') await dayLimits.works(call.areaId, call.connection)
     // one that was not sent is told already
-    else if (outcome.kind === 'refused' && outcome.code === DAY_USED_UP) await dayLimits.usedUp(call.areaId, call.connection, name)
+    else if (outcome.kind === 'refused' && outcome.code === DAY_USED_UP && !ofItsKindOnly.has(opened.system!)) await dayLimits.usedUp(call.areaId, call.connection, name)
     return outcome
   }
 
@@ -201,7 +215,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const { app, own_tokens: tokens = {}, addresses } = system.settings
     if (!Object.hasOwn(tokens, at)) return system
     const signIn = tokens[at]!
-    if (signIn === null) throw new CallFailure('not_sent', 'not_with_this_sign_in', `The connection signs in as a program with a secret, and ${app.name} does not take that for this. ${app.own_tokens![at]!.not_with?.includes('certificate') ? 'It works' : 'It works with a certificate in place of the secret, or'} with the account of a person or of the area.`)
+    if (signIn === null) throw new CallFailure('not_sent', 'not_with_this_sign_in', `The connection signs in as a program with a secret, and ${app.name} does not take that for this. It works with ${otherWays(app, at)}.`)
     if (!Object.hasOwn(addresses, at)) {
       const missing = unsaidFor(app, at, system.settings.fields).map((field) => app.settings![field]!.title.en)
       throw new CallFailure('not_sent', 'setting_missing', `The settings of the connection do not say everything that this needs: ${missing.map((title) => `"${title}"`).join(' and ')}. An administrator fills it in.`)
@@ -272,7 +286,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false, means, part, line }: Sending): Promise<Answered> {
     const { refusals } = system.settings.app
     const heard = (status: number, value: unknown) => void (line !== undefined && hears?.({ line, status, value }))
-    const isChange = !isRead && how.prepares !== true && request.method !== 'GET' && request.method !== 'HEAD'
+    const isChange = !isRead && how.prepares !== true && (how.costs === true || (request.method !== 'GET' && request.method !== 'HEAD'))
     const take = async (response: Response, at: Date, secrets: readonly string[]): Promise<Answered> => {
       const { status, headers } = response
       const said = { status, headers, at }
@@ -299,19 +313,32 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         heard(status, undefined)
         return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
       }
-      const { value, notes } = request.soap ? await xmlValueIn(response, { schema: null, system: system.name, secrets, namespaces: undefined, isSoap: true }) : await valueIn(response, system.name)
+      // where a file is not there, whoever keeps the files says it with a page for people
+      if (how.asFile !== undefined && isPage(headers)) {
+        await response.body?.cancel()
+        heard(status, undefined)
+        return { ...said, value: undefined, notes: [], file: null }
+      }
+      const { value, notes } = request.soap || how.asXml ? await xmlValueIn(response, { schema: null, system: system.name, secrets, namespaces: undefined, isSoap: request.soap !== undefined }) : !isAnswer && how.takes?.includes(status) ? await noIn(response, system.name, secrets) : await valueIn(response, system.name)
       heard(status, value)
       const refused = isAnswer ? refusedBehind(value, answer?.says_no ?? refusals?.says_no, run, { system: system.name, headers, at, secrets, refusals, isChange }) : null
       if (refused) throw refused
       return { ...said, value, notes: status === 202 && isChange ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
     }
+    const hasOwnDay = part !== undefined && system.settings.app.pace?.own_day?.includes(part) === true
+    const hasOwnLimit = part !== undefined && system.settings.app.pace?.own_limit?.includes(part) === true
+    const together = part === undefined ? null : togetherOf(system.settings, part)
     return system.ask(request, take, {
-      ...(part !== undefined && { part }), hasKey, ...(isRead && { isRead }), ...(how.spaced && { spaced: how.spaced }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
-      ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
+      ...(part !== undefined && { part }), ...(hasOwnDay && { hasOwnDay }), ...(hasOwnLimit && { hasOwnLimit }), hasKey, ...(isRead && { isRead }), ...(how.spaced && { spaced: how.spaced }), ...(together && { together }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
+      ...(isStore && { withoutSignIn: true }), ...(how.within !== undefined && { signal: AbortSignal.timeout(how.within) }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
       means: (body, status, headers, now) => {
         heard(status, body)
         return means ? means(body, status, headers, now) : meantBy(request.soap ? asRefusal(body, refusals) : body, status, refusals, { isChange, headers, now })
       },
+    }).catch((error: unknown) => {
+      if (!hasOwnDay || !(error instanceof CallFailure) || error.code !== DAY_USED_UP) throw error
+      ofItsKindOnly.add(system)
+      throw ofItsKind(error)
     })
   }
 
@@ -379,7 +406,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     } catch (error) {
       if (error instanceof BadInput) throw badOf(kind)(error.message)
       if (error instanceof ChangedThere || error instanceof NotAllowed) throw refusedBefore(error)
-      const failure = error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : error
+      const failure = error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : saidByQuestion(error)
       throw kind === 'write' ? beforeChange(failure) : failure
     }
   }
@@ -396,7 +423,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     } catch (error) {
       if (error instanceof BadInput) throw badOf(kind)(error.message)
       if (error instanceof ChangedThere || error instanceof NotAllowed) throw refusedBefore(error)
-      throw error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : error
+      throw error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : saidByQuestion(error)
     }
   }
 
@@ -429,7 +456,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** What the description has a function for. */
-  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, more: Pick<FunctionParts, 'told' | 'agreed' | 'remembered'> = {}): ReturnType<typeof byFunction> {
+  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, more: Pick<FunctionParts, 'told' | 'agreed' | 'isAgreed' | 'remembered'> = {}): ReturnType<typeof byFunction> {
     const named = Object.hasOwn(functions, app.id) && Object.hasOwn(functions[app.id]!, action.code!) ? functions[app.id]![action.code!]! : null
     if (!named) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${action.code}" for ${app.name}.`)
     const notes = new Set<string>()
@@ -490,7 +517,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         }
         // nobody was asked, so nobody has said what it is: it is made here in the same way
         const agreed = kind === 'write' && action.shows !== undefined && action.code !== undefined ? (call.agreed ?? (await shownBy(system, call, action.shows, given, own, 'write', early).catch((error: unknown) => { throw beforeChange(error) }))) : undefined
-        const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1, agreed && { agreed })
+        const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1, agreed && { agreed, ...(call.agreed !== undefined && { isAgreed: true }) })
         const said = { kind: 'done', at: at.toISOString(), version: versionIn(value, action.answer ?? {}, headers, values), more: false, ...leavesOf(system, action), ...personalIn(action), ...(files.length > 0 && { files }) } as const
         // the system has said yes, and nothing about what it made
         if (kind === 'write' && value === undefined && needsAnswer(action.output)) return { ...said, output: null, notes: [...early, ...notes] }
@@ -577,13 +604,14 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
 
   /** Who has signed in, in the words of the system. */
   async function whose(system: System): Promise<{ name: string; id: string; at: Date }> {
-    const { account } = system.settings.app
-    const { value, at } = await asked(system, account.request, { input: {}, run: {} }, undefined, { isRead: true })
-    const said = [valueAt(value, account.name), valueAt(value, account.id)]
+    const { account, sign_in: ways, name: ofSystem } = system.settings.app
+    const { value, at } = await asked(system, account.request, { input: {}, run: {} }, undefined, { isRead: true, ...(account.as_xml && { how: { asXml: true } }) })
+    const said = (['name', 'id'] as const).map((part) => (account[part] === undefined ? undefined : valueAt(value, account[part])) ?? (account.or && valueAt(value, account.or[part])))
     const isThere = said[1] !== undefined && said[1] !== null
+    if (ways.none && isThere) return { name: ofSystem, id: NOBODY, at }
     // some systems tell nobody whose account it is: an answer proves that the one of the settings is let in
     const [name, id] = account.is_setting !== undefined && isThere ? Array<Json>(2).fill(system.settings.fields[account.is_setting]!) : said
-    if (id === undefined || id === null || typeof id === 'object') throw new CallFailure('unusable', 'bad_answer', `${system.name} does not say whose account this is.`)
+    if (id === undefined || id === null || typeof id === 'object') throw new CallFailure('unusable', 'bad_answer', ways.none ? `This is no answer of ${ofSystem}.` : `${system.name} does not say whose account this is.`)
     return { name: (typeof name === 'string' && name !== '' ? name : String(id)).slice(0, MOST_SIGNS_OF_NAME), id: String(id).slice(0, MOST_SIGNS_OF_NAME), at }
   }
 
@@ -605,7 +633,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     if (named !== undefined) {
       const own = { ...input, [field]: named }
       const needs = neededFor(system, one, own, connection)
-      return { system: way === 'service_account' ? system.as(inNameOf(system.settings, named, needs)) : system, input: own, needs }
+      const too = one.right_too === undefined ? [] : rightsThereOf(app, rightsOf({ right: one.right_too }), rightsNeeded(app, system.settings.allowed))
+      return { system: way === 'service_account' ? system.as(inNameOf(system.settings, named, [...needs, ...too])) : system, input: own, needs }
     }
     if (way === 'service_account') throw no(`The settings of the connection "${connection}" do not allow work in this name ("${field}"). An administrator writes down for whom its service account works.`)
     if (!hasOwn && people.length === 0) throw no(`The connection "${connection}" signs in as a program, which has no mailbox of its own, and its settings name none. An administrator writes down in which ones it may work ("acts_for").`)
@@ -730,25 +759,29 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       return all.filter(({ value }) => value.trim() !== '')
     })
 
+  /** The files that stand in a field of the action with `format: file`. */
+  function filesOf({ operation, input, person }: Pick<ToolCall, 'operation' | 'input' | 'person'>, isMeant: (action: ActionDescription, field: string | number | undefined) => boolean = () => true): string[] {
+    const named = [ReadOperationSchema, WriteOperationSchema].map((schema) => schema.safeParse(operation)).find(({ success }) => success)?.data
+    const app = named && Object.hasOwn(apps, named.app) ? apps[named.app]! : null
+    const action = named && app ? actionIn(app, named) : null
+    if (!named || !action) return []
+    try {
+      return filePlaces(action.input, valuesOf(named, action, { input, person }, badOf('read'))).filter(({ path: [field] }) => isMeant(action, field)).map(({ id }) => String(id))
+    } catch (error) {
+      // an input that cannot be sent is told by the call itself
+      if (error instanceof CallFailure) return []
+      throw error
+    }
+  }
+
   return {
     kind: 'app',
     read: (call, signal) => run('read', call, signal),
     write: (call, signal) => run('write', call, signal),
 
-    /** The files that stand in a field of the action with `format: file`. */
-    opens({ operation, input, person }) {
-      const named = [ReadOperationSchema, WriteOperationSchema].map((schema) => schema.safeParse(operation)).find(({ success }) => success)?.data
-      const app = named && Object.hasOwn(apps, named.app) ? apps[named.app]! : null
-      const action = named && app ? actionIn(app, named) : null
-      if (!named || !action) return []
-      try {
-        return filePlaces(action.input, valuesOf(named, action, { input, person }, badOf('read'))).map(({ id }) => String(id))
-      } catch (error) {
-        // an input that cannot be sent is told by the call itself
-        if (error instanceof CallFailure) return []
-        throw error
-      }
-    },
+    opens: (call) => filesOf(call),
+    /** Those that the system gets by itself. */
+    linksTo: (call) => filesOf(call, ({ fetches = [] }, field) => fetches.includes(String(field))),
 
     asksFirst({ operation, input, person }) {
       const { success, data } = WriteOperationSchema.safeParse(operation)
@@ -795,15 +828,17 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       }
     },
 
-    leavesNoTrace(asked) {
+    leavesNoTrace(asked, input) {
       const { success, data } = WriteOperationSchema.safeParse(asked)
-      return success && Object.hasOwn(apps, data.app) && actionIn(apps[data.app]!, data)?.unseen === true
+      const action = success && Object.hasOwn(apps, data.app) ? actionIn(apps[data.app]!, data) : null
+      if (!success || !action?.unseen) return false
+      return action.unseen === true || !action.unseen.without.some((field) => isGiven(data, action, input, field))
     },
 
     async findWrite(call, signal): Promise<FoundWrite | null> {
       const operation = operationOf('write', call.operation)
       const wanted = outputSchemaOf(call.outputSchema)
-      let found: { times: number } | null = null
+      let found: { times: number; goesOn: boolean } | null = null
       const outcome = await withNewFields(call, () => through('read', call, async (opened) => {
         const nothing: Extract<ToolOutcome, { kind: 'done' }> = { kind: 'done', output: null, at: now().toISOString(), version: null, more: false, notes: [] }
         const { app, fields } = opened.settings
@@ -817,7 +852,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const { own, reading, shape } = openedFor(action, wanted)
         const { value, notes, at } = await lookedFor(system, call, action, { input, run: values }, own)
         const { entries } = answer.list === undefined && !Array.isArray(value) ? { entries: valueAt(value, answer.value ?? [], values) === undefined ? [] : [entryIn(value, answer, reading, values)] } : entriesIn(value, answer, reading, values, system.name, (one) => mark === undefined || isOurs(one, mark, values))
-        found = { times: entries.length }
+        found = { times: entries.length, goesOn: valueAt(value, ['goesOn'], values) === true }
         if (entries.length === 0) return nothing
         const whole = await withOwnFields(system, call, action, input, own, entries.slice(0, 1))
         const { output, notes: ofNumbers } = outputFrom(shape, whole.entries[0]!, system.name)
@@ -831,9 +866,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const isAboutUs = kind === 'refused' && code !== 'bad_input' && !isBusy(code)
         return { kind: 'not_known', code, message, ...(!isAboutUs && { cannotTell: true as const }) }
       }
-      const { times } = (found ?? {}) as { times?: number }
+      const { times, goesOn } = (found ?? {}) as { times?: number; goesOn?: boolean }
       if (times === undefined) return null
-      return times === 0 ? { kind: 'not_found' } : { kind: 'found', times, output: outcome.output, notes: outcome.notes }
+      return times === 0 ? { kind: 'not_found', ...(goesOn && { goesOn }) } : { kind: 'found', times, output: outcome.output, notes: outcome.notes }
     },
 
     async happened({ areaId, connection, since, until, chosen, renew = false, remembered = null, ...named }, signal): Promise<AskedForStart> {
@@ -885,9 +920,11 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const itself = signed?.subject ?? client_id
         const { name, id, at } = isItself ? { name: itself, id: itself, at: now() } : await whose(system)
         if (app.account.also) await asked(system, app.account.also, { input: {}, run: {} }, undefined, { isRead: true })
-        // that an administrator over there has agreed to the other interface too shows only when it is asked for
+        // that an administrator over there has agreed to the other interface too shows only when it is asked for. One that does not take this way to sign in is
+        // no reason to say that nothing works: each of its actions says so, and the test of the connection names them
         const needed = rightsNeeded(app, system.settings.allowed)
-        for (const [other, { rights_begin: begin }] of Object.entries(app.own_tokens ?? {})) if (needed.some((right) => right.startsWith(begin))) await signedInAt(system, other).scope()
+        const isTaken = (other: string) => system.settings.own_tokens?.[other] !== null
+        for (const [other, { rights_begin: begin }] of Object.entries(app.own_tokens ?? {})) if (isTaken(other) && needed.some((right) => right.startsWith(begin))) await signedInAt(system, other).scope()
         const closed = asksForEach && app.acts_for ? await closedTo(system, acts_for.slice(0, MOST_ASKED_FOR)) : {}
         return { ...done, output: { name, id, granted: tellsRights(system.settings) ? await system.scope() : null, ...closed }, at: at.toISOString() }
       }, signal)
@@ -912,6 +949,8 @@ const leftOut = (names: readonly string[]): string => `The field${names.length =
 /** Whether an entry has our mark, alone or among others. */
 const isOurs = (entry: Json, mark: Place, run: Run): boolean => [valueAt(entry, mark, run)].flat().some((found) => found === run.attempt || found === run.uuid)
 
+/** In place of the number of an account, for a system that knows none. */
+export const NOBODY = 'nobody'
 /** It is kept and shown on pages, and another system says what it is. */
 const MOST_SIGNS_OF_NAME = 200
 

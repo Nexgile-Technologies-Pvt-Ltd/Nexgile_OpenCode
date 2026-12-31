@@ -64,6 +64,8 @@ export const RunnerAiPolicy = z.object({
   allowBypassPermissions: z.boolean().optional(),
   allowWorkspaceConnections: z.boolean(),
   defaultConnectionSlug: OrgConnectionWorkspaceSlug.optional(),
+  /** EVR-3: where speech may be turned into text; left out: at every connection. */
+  dictation: z.discriminatedUnion('kind', [z.object({ kind: z.literal('connection'), connection: OrgConnectionWorkspaceSlug }), z.object({ kind: z.literal('browser') })]).optional(),
 })
 export type RunnerAiPolicy = z.infer<typeof RunnerAiPolicy>
 

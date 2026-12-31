@@ -113,6 +113,8 @@ export const CLOUD_RUN_AI_WAITS = {
   ai_limit: 'specs.cloudRun.waits.aiLimit',
   /** Another failure: tried again three times at most, within some minutes. */
   ai_failed: 'specs.cloudRun.waits.aiFailed',
+  /** A budget in money is used up (CTL-1): it goes on with the next one, or when somebody raises it. */
+  ai_budget: 'specs.cloudRun.waits.aiBudget',
 } as const
 export type CloudRunAiWait = keyof typeof CLOUD_RUN_AI_WAITS
 

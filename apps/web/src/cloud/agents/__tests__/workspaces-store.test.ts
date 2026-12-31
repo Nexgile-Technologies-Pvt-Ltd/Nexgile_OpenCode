@@ -8,7 +8,7 @@ import { PlatformApiError, type Workspace, type WorkspaceState } from '@nexgile/
 import { createWebPlatformClient } from '../../../shell/platform'
 import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch'
 import { isLeaving, listAllWorkspaces, POLL_FAST_MS, POLL_SLOW_MS, WorkspacesStore, type AgentsClient, type Visibility } from '../workspaces-store'
-import { workspace } from './fixtures'
+import { inLine, workspace } from './fixtures'
 
 /** A clock the test moves by hand: timers fire only when `advance` passes them. */
 function fakeTimers() {
@@ -198,6 +198,14 @@ describe('the interval', () => {
       off()
     })
   }
+
+  test('TIM-4: every 2 s while one waits in line for its start', async () => {
+    const { s, timers } = store([[inLine()]])
+    const off = s.subscribe(() => {})
+    await settle()
+    expect(timers.planned()).toEqual([POLL_FAST_MS])
+    off()
+  })
 
   test('back to 30 s once the passing workspace settles', async () => {
     const id = inState('starting').id

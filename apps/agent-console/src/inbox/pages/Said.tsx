@@ -48,13 +48,13 @@ export function SaidBefore({ view, times }: { view: Approval; times: Times }) {
   )
 }
 
-export function DecisionLine({ decision: { person, answer, reason, wanted, at, channel }, fields, times }: { decision: Decision; fields: Fields; times: Times }) {
+export function DecisionLine({ decision: { person, answer, reason, wanted, at, goesAt, channel }, fields, times }: { decision: Decision; fields: Fields; times: Times }) {
   const texts = useTexts()
   const { t } = texts
   return (
     <>
       <p className="break-words">
-        {t(answer === 'yes' ? 'inbox.said.yes' : 'inbox.said.no', { who: visible(person) })}{' '}
+        {answer === 'yes' && goesAt ? t('inbox.said.yes.later', { who: visible(person), at: times.moment(goesAt) }) : t(answer === 'yes' ? 'inbox.said.yes' : 'inbox.said.no', { who: visible(person) })}{' '}
         <span className="text-secondary">
           {times.moment(at)}
           {channel && ` · ${t('inbox.said.in', { channel: channelName(texts, channel) })}`}

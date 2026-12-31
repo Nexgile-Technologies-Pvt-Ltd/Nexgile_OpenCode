@@ -14,20 +14,22 @@ import { ApiError } from '../../../http/errors.ts'
 import type { StudioActor } from '../../projects/service.ts'
 import { countRuntimes } from '../../runtimes/store.ts'
 import { newLabel } from '../service.ts'
+import { type HostedUsed, tooMuchFor } from '../watch/used.ts'
+import { windowsOfState } from '../watch/windows.ts'
 import { ownAddresses, readAddress } from './addresses.ts'
 import { exportPathOf, proofOf, tell } from './call.ts'
 import { type HostedSecrets, hashOf, isOwnKeyId, type KeyKind, listKeyOf, newSecrets, openDoorKey, openSecrets, OwnKeyAway, sealSecrets, type SecretsEnv, withNewKey } from './keys.ts'
-import { addressIn, addressOfHosted, type HostedConfig, type HostedRegion, isHostedFor, regionOf } from './settings.ts'
+import { addressIn, addressOfHosted, type HostedConfig, type HostedRegion, isHostedFor, regionOf, SIGN_IN_BACK } from './settings.ts'
 import { firstSettings, specOf } from './spec.ts'
-import { exportKeyOf, type HostedReach } from './steps.ts'
-import { countHosted, edit, findDomain, findHosted, type HostedRow, insertHosted, isOpen, keyOf, listAddresses, lockAndCountHosted, lockOpenHosted, readHosted } from './store.ts'
+import { exportKeyOf } from './buckets.ts'
+import { lastExport } from './copies/store.ts'
+import type { HostedReach } from './steps.ts'
+import { countHosted, edit, findDomain, findHosted, type HostedRow, insertHosted, isOpen, keyOf, listAddresses, lockAndCountHosted, lockOpenHosted, readHosted, seesRuntime } from './store.ts'
 
 export const HOSTED_STEP_JOB = 'studio.hosted.step'
 export const HOSTED_DOMAIN_JOB = 'studio.hosted.domain'
 /** Its name among the Runtimes of the organisation, which nobody changes. */
 export const HOSTED_RUNTIME_NAME = 'Runtime hosted by Nexgile'
-/** Where a person who signed in comes back to in the Runtime (`apps/agent-runtime/src/sign-in`). */
-const SIGN_IN_BACK = '/sign-in/callback'
 /** An address of the export works for so long. */
 const EXPORT_SECONDS = 600
 
@@ -46,11 +48,11 @@ export interface HostedRights {
   manage: boolean
 }
 
-const refuse = (reason: string, message: string) => new ApiError('conflict', message, { details: { reason } })
-const wrong = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
-const none = () => new ApiError('not_found', 'There is no Runtime that Nexgile runs for this organisation.')
+export const refuse = (reason: string, message: string) => new ApiError('conflict', message, { details: { reason } })
+export const wrong = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
+export const none = () => new ApiError('not_found', 'There is no Runtime that Nexgile runs for this organisation.')
 
-const personOf = (id: string | null, name: string | null) => (id ? { id, name: name?.slice(0, 200) ?? null } : null)
+export const personOf = (id: string | null, name: string | null) => (id ? { id, name: name?.slice(0, 200) ?? null } : null)
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null
 
 const DONE: Readonly<Record<StudioHostedStep, (row: HostedRow) => Date | null>> = {
@@ -75,7 +77,7 @@ async function hostedJson({ config, studioAddress }: Pick<HostedServiceEnv, 'con
     domain: domain && region && {
       name: domain.name, state: domain.state, target: new URL(addressIn(region, row.label)).hostname, problem: domain.problem, lookedAt: iso(domain.lookedAt), validUntil: iso(domain.validUntil),
     },
-    version: row.version, runtimeId: row.runtimeId, takesOver: row.state === 'ready' && (row.told < row.generation || row.machineSize !== row.size), problem: row.problem, stopped: row.stopped, refused: row.refused,
+    version: row.version, runtimeId: (await seesRuntime(tx, row.runtimeId)) ? row.runtimeId : null, takesOver: row.state === 'ready' && (row.told < row.generation || row.machineSize !== row.size), problem: row.problem, stopped: row.stopped, refused: row.refused,
     leaving: isLeaving
       ? {
           askedBy: personOf(row.leaveAskedBy, row.leaveAskedByName), askedAt: row.leaveAskedAt!.toISOString(),
@@ -114,16 +116,16 @@ const inRecord = (address: string): { host: string; port: number } => {
   return { host, port: Number(port ?? 443) }
 }
 
-function record<A extends AuditAction>(env: Pick<HostedServiceEnv, 'audit'>, tx: OrgTx, actor: StudioActor, action: A, id: string, details: AuditDetailsOf<A>): Promise<void> {
+export function record<A extends AuditAction>(env: Pick<HostedServiceEnv, 'audit'>, tx: OrgTx, actor: StudioActor, action: A, id: string, details: AuditDetailsOf<A>): Promise<void> {
   return env.audit.record({ orgId: tx.orgId, actor: actor.audit, action, target: { type: 'studio_hosted', id }, outcome: 'success', ...actor.meta, details }, tx)
 }
 
 /** A job looks at it as soon as this transaction ends. */
-const hurry = (env: Pick<HostedServiceEnv, 'queue'>, tx: OrgTx, id: string) => env.queue.enqueue({ kind: HOSTED_STEP_JOB, orgId: tx.orgId, payload: { hosted_id: id } }, tx)
+export const hurry = (env: Pick<HostedServiceEnv, 'queue'>, tx: OrgTx, id: string) => env.queue.enqueue({ kind: HOSTED_STEP_JOB, orgId: tx.orgId, payload: { hosted_id: id } }, tx)
 const hurryDomain = (env: Pick<HostedServiceEnv, 'queue'>, tx: OrgTx, id: string) => env.queue.enqueue({ kind: HOSTED_DOMAIN_JOB, orgId: tx.orgId, payload: { hosted_id: id } }, tx)
 
 /** The one of now, for a change of it. `was`: what the person saw. */
-async function hold(tx: OrgTx, was: number | null): Promise<HostedRow> {
+export async function hold(tx: OrgTx, was: number | null): Promise<HostedRow> {
   const row = await lockOpenHosted(tx)
   if (!row) throw none()
   if (!isOpen(row)) throw refuse('leaving', 'It ends. Nothing about it can be changed any more.')
@@ -150,7 +152,7 @@ async function checkKey({ config, ownKeys }: Pick<HostedServiceEnv, 'config' | '
 }
 
 /** Its secrets, when the customer's key can be used. */
-const open = (env: SecretsEnv, tx: OrgTx, row: HostedRow): Promise<HostedSecrets> =>
+export const open = (env: SecretsEnv, tx: OrgTx, row: HostedRow): Promise<HostedSecrets> =>
   openSecrets(env, tx, row.id, keyOf(row), row.secrets!).catch((err: unknown) => {
     throw err instanceof OwnKeyAway ? refuse('key_away', 'Your own key cannot be used now, and without it nobody opens what this change needs.') : err
   })
@@ -176,7 +178,7 @@ export async function orderHosted(env: HostedServiceEnv, tx: OrgTx, actor: Studi
     throw new ApiError('limit_reached', `An organisation can connect at most ${STUDIO_RUNTIME_LIMITS.runtimes} Runtimes. Remove one that is not used any more.`, { details: { limit: 'studio_runtimes_per_org', max: STUDIO_RUNTIME_LIMITS.runtimes } })
   }
   await tx.named('studio.hosted.runtime')`insert into studio_runtimes (id, org_id, name, created_by, created_at) values (${runtimeId}, ${tx.orgId}, ${HOSTED_RUNTIME_NAME}, ${actor.userId}, ${at})`
-  await insertHosted(tx, { id, label: newLabel(), region: region.code, size: order.size, image: config.image, orderedBy: actor.userId, key, secrets: sealed, listHash: hashOf(listKeyOf(secrets)), settings: firstSettings(order), runtimeId }, at)
+  await insertHosted(tx, { id, label: newLabel(), region: region.code, size: order.size, image: config.image, orderedBy: actor.userId, key, secrets: sealed, listHash: hashOf(listKeyOf(secrets)), settings: firstSettings(order), runtimeId, timeZone: order.area.timeZone }, at)
   await record(env, tx, actor, 'studio.hosted.ordered', id, { region: region.code, size: order.size, encryptedBy: key.kind, runtimeId })
   await hurry(env, tx, id)
 }
@@ -185,6 +187,9 @@ const isThere = () => refuse('is_there', 'Your organisation has one already.')
 export async function resizeHosted(env: HostedServiceEnv, tx: OrgTx, actor: StudioActor, was: number, size: StudioHostedSize): Promise<void> {
   const row = await hold(tx, was)
   if (row.size === size) return
+  const [watched] = await tx.named('studio.hosted.used')<{ used: HostedUsed | null }>`select used from studio_hosted_watch where org_id = ${tx.orgId} and hosted_id = ${row.id}`
+  const tooMuch = tooMuchFor(size, watched?.used ?? null)
+  if (tooMuch) throw refuse(`too_much_${tooMuch}`, tooMuch === 'storage' ? 'What it holds has no room in this size. Delete old runs and files in the Runtime first.' : 'More people worked with it in the last 30 days than this size has places for.')
   await edit(tx, row.id, 'set_size', new Date(env.now()), tx.fragment`size = ${size}`, false)
   await record(env, tx, actor, 'studio.hosted.resized', row.id, { size, before: row.size })
   await hurry(env, tx, row.id)
@@ -333,7 +338,7 @@ export async function setHostedSettings(env: HostedServiceEnv, inOrg: InOrg, act
     const secrets = withSecrets(await open(env, tx, row), changes)
     const reach = env.reach.get(row.region)
     if (!reach || !row.machineUrl || !row.door || !row.machineId) return { row, ask: null }
-    const spec = specOf({ ...row, settings: text, generation: row.generation + 1 }, secrets, { address: addressOfHosted(reach.region, row.label, await findDomain(tx, row.id)), isPaused: false, region: reach.region, studioAddress: env.studioAddress, code: null })
+    const spec = specOf({ ...row, settings: text, generation: row.generation + 1 }, secrets, { address: addressOfHosted(reach.region, row.label, await findDomain(tx, row.id)), isPaused: false, region: reach.region, copies: reach.copies, studioAddress: env.studioAddress, code: null })
     return { row, ask: { calls: reach.calls, at: { url: row.machineUrl, door: await openDoorKey(env, tx, row.machineId, row.door) }, spec } }
   })
   const said = ask && (await tell(ask.calls, ask.at, ask.spec, true))
@@ -360,6 +365,7 @@ export async function askToLeave(env: HostedServiceEnv, tx: OrgTx, actor: Studio
   if (row.exportId) throw refuse('busy', 'The export of before is still being deleted. Try again in a moment.')
   const at = new Date(env.now())
   await edit(tx, row.id, 'ask_leave', at, tx.fragment`state = 'leaving', state_at = ${at}, problem = null, leave_asked_at = ${at}, leave_asked_by = ${actor.userId}, export_id = ${Bun.randomUUIDv7()}`, true)
+  await windowsOfState(tx, row.id, row.state, 'leaving', at, false)
   await record(env, tx, actor, 'studio.hosted.leave_asked', row.id, { days: L.leavingDays })
   await hurry(env, tx, row.id)
 }
@@ -376,6 +382,7 @@ export async function askToStay(env: HostedServiceEnv, tx: OrgTx, actor: StudioA
   if (row.edits !== was) throw refuse('changed', 'Somebody else changed it meanwhile. Look at it again.')
   const at = new Date(env.now())
   await edit(tx, row.id, 'ask_stay', at, tx.fragment`state = 'changing', state_at = ${at}, problem = null, leave_asked_at = null, leave_asked_by = null, delete_at = null`, true)
+  await windowsOfState(tx, row.id, row.state, 'changing', at, false)
   await record(env, tx, actor, 'studio.hosted.stays', row.id, {})
   await hurry(env, tx, row.id)
 }
@@ -391,6 +398,7 @@ export async function askToEnd(env: HostedServiceEnv, tx: OrgTx, actor: StudioAc
   if (row.state === 'ending') return
   const at = new Date(env.now())
   await edit(tx, row.id, 'ask_end', at, tx.fragment`state = 'ending', state_at = ${at}, stopped_why = null, problem = null, ended_why = 'asked', ended_by = ${actor.userId}`, false)
+  if (row.readyAt) await windowsOfState(tx, row.id, row.state, 'ending', at, false)
   await record(env, tx, actor, 'studio.hosted.end_asked', row.id, { hasExport: row.exportAt !== null })
   await hurry(env, tx, row.id)
 }
@@ -404,21 +412,28 @@ const made = async (tx: OrgTx): Promise<HostedRow> => {
 /** Where the file is for the next minutes. */
 export async function exportAddress(env: HostedServiceEnv, tx: OrgTx, actor: StudioActor): Promise<StudioHostedExport> {
   const row = await made(tx)
-  const reach = env.reach.get(row.region)
-  if (!reach) throw none()
+  if (!env.reach.has(row.region)) throw none()
   const secrets = await open(env, tx, row)
   await record(env, tx, actor, 'studio.hosted.export_taken', row.id, { bytes: row.exportBytes! })
+  return addressOfExport(env, tx, row, row.exportId!, secrets)
+}
+
+/** Of a file with everything that lies in the bucket of the Runtime. */
+export async function addressOfExport(env: HostedServiceEnv, tx: OrgTx, row: HostedRow, exportId: string, secrets: HostedSecrets): Promise<StudioHostedExport> {
+  const { region, buckets } = env.reach.get(row.region)!
   const until = Math.floor(env.now() / 1000) + EXPORT_SECONDS
   const at = (address: string): StudioHostedExport => ({ address, until: new Date(until * 1000).toISOString() })
-  if (reach.buckets && secrets.bucket) return at(reach.buckets.address(row.id, exportKeyOf(row.exportId!), EXPORT_SECONDS, secrets.bucket))
+  if (buckets && secrets.bucket) return at(buckets.address(row.id, exportKeyOf(exportId), EXPORT_SECONDS, secrets.bucket))
   // on this computer the file lies on the volume of the machine
   if (!row.machineId || !row.door) throw refuse('not_made', 'The machine with the export does not answer now.')
-  return at(`${addressIn(reach.region, row.label)}${exportPathOf(row.exportId!)}?${new URLSearchParams({ until: String(until), proof: proofOf(await openDoorKey(env, tx, row.machineId, row.door), row.exportId!, until) })}`)
+  return at(`${addressIn(region, row.label)}${exportPathOf(exportId)}?${new URLSearchParams({ until: String(until), proof: proofOf(await openDoorKey(env, tx, row.machineId, row.door), exportId, until) })}`)
 }
 
 /** The keys that open what is encrypted in the export: connections and secrets that people wrote into the Runtime. */
 export async function exportKeys(env: HostedServiceEnv, tx: OrgTx, actor: StudioActor): Promise<StudioHostedKeys> {
-  const row = await made(tx)
+  const now = await lockOpenHosted(tx)
+  // one that was made while the Runtime goes on needs them as well
+  const row = now && isOpen(now) && (await lastExport(tx, now.id))?.state === 'made' ? now : await made(tx)
   const { keys } = await open(env, tx, row)
   await record(env, tx, actor, 'studio.hosted.keys_taken', row.id, { count: keys.length })
   return { keys: keys.map(({ id, key }) => ({ id, key })) }

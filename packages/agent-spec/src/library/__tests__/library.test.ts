@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { good } from '../../check/__tests__/helpers.ts'
 import { readPackage } from '../../files/index.ts'
-import type { Rule } from '../../schema/rules.ts'
+import type { Rule, Variant } from '../../schema/rules.ts'
 import { differenceOf, forLibrary, forProject, isSameTable } from '../index.ts'
 
 const { rules } = readPackage(good('delays')).package!.model
@@ -13,7 +13,7 @@ const changed = (rule: Rule, change: (next: any) => void): Rule => {
   return next
 }
 const APPROVED: NonNullable<Rule['approved']> = { by: 'user:lead', at: '2027-11-30T08:00:00Z', digest: 'a'.repeat(64), tested: false }
-const NOTHING = { rows: { added: 0, changed: 0, removed: 0, moved: false }, columns: { added: 0, changed: 0, removed: 0 }, fits: false, otherwise: false, words: false }
+const NOTHING = { rows: { added: 0, changed: 0, removed: 0, moved: false }, columns: { added: 0, changed: 0, removed: 0 }, fits: false, otherwise: false, variants: { added: 0, changed: 0, removed: 0, chosen: false }, words: false }
 
 describe('what each project says for itself', () => {
   test('a table is the same whoever answers for it, and another one when a word or a number of it is another', () => {
@@ -105,5 +105,53 @@ describe('what is different between two versions', () => {
     expect(differenceOf(reasons, column).columns).toEqual({ added: 0, changed: 1, removed: 0 })
     const counted = Object.keys(signs.output.properties)[0]!
     expect(differenceOf(signs, changed(signs, (rule) => (rule.output.properties[counted].title = 'x'))).columns).toEqual({ added: 0, changed: 1, removed: 0 })
+  })
+})
+
+describe('a table with variants', () => {
+  const country = readPackage(good('countries')).package!.model.rules['refund-by-country']!
+  const [austria, switzerland] = country.table!.variants!.of as [Variant, Variant]
+  const variant = (rule: Rule, id: string) => rule.table!.variants!.of.find((one) => one.id === id)!
+
+  test('who approved a variant, and who answers for it, is for each project', () => {
+    const kept = forLibrary(country, 'refunds', 2)
+    expect(kept.table!.variants!.of.map(({ state, approved }) => [state, approved])).toEqual([['draft', undefined], ['draft', undefined], ['draft', undefined]])
+    expect(isSameTable(kept, country)).toBe(true)
+    expect(isSameTable(changed(country, ({ table }) => (table.variants.of[0].owner = 'role:other')), country)).toBe(true)
+    expect(isSameTable(changed(country, ({ table }) => (table.variants.of[0].values = ['AT', 'DE'])), country)).toBe(false)
+  })
+
+  test('a newer version takes the approval only from what it changes', () => {
+    const [one, two] = [forLibrary(country, country.id, 1), forLibrary(changed(country, ({ table }) => (table.variants.of[0].cells.small.when.amount = { at_most: '250.00' })), country.id, 2)]
+    const mine = changed({ ...one, state: 'approved', approved: APPROVED }, ({ table }) => {
+      for (const variant of table.variants.of) Object.assign(variant, { state: 'approved', approved: APPROVED })
+      table.variants.of[1].owner = 'role:switzerland-head'
+    })
+    const next = forProject(two, mine, one)
+    expect([next.state, next.approved]).toEqual(['approved', APPROVED])
+    expect(variant(next, 'austria')).toMatchObject({ state: 'draft', cells: { small: { when: { amount: { at_most: '250.00' } } } } })
+    expect(variant(next, 'austria')).not.toHaveProperty('approved')
+    expect(variant(next, 'switzerland')).toEqual({ ...switzerland, owner: 'role:switzerland-head', approved: APPROVED })
+    // the basis changed: whoever approves it looks again, and the variants stay as they were approved
+    const other = forProject(forLibrary(changed(country, ({ table }) => (table.rows[2].then.who = 'legal')), country.id, 3), mine, one)
+    expect(other.state).toBe('draft')
+    expect(other.table!.variants!.of.map(({ state }) => state)).toEqual(['approved', 'approved', 'approved'])
+    // another field chooses: that is another question for each of them
+    const by = forProject(forLibrary(changed(country, ({ table }) => (table.variants.by = 'reason')), country.id, 4), mine, one)
+    expect([by.state, ...by.table!.variants!.of.map(({ state }) => state)]).toEqual(['draft', 'draft', 'draft', 'draft'])
+    // nothing is new
+    expect(forProject(forLibrary(country, country.id, 5), mine, one)).toEqual({ ...mine, version: 5 })
+  })
+
+  test('what is different is counted by variants', () => {
+    const next = changed(country, ({ table }) => {
+      table.variants.of[0].cells.small.when.amount = { at_most: '250.00' }
+      table.variants.of.splice(1, 1)
+      table.variants.of.push({ ...austria, id: 'italy', title: 'Italy', values: ['IT'] })
+    })
+    expect(differenceOf(country, next)).toEqual({ ...NOTHING, variants: { added: 1, changed: 1, removed: 1, chosen: false } })
+    expect(differenceOf(country, changed(country, ({ table }) => (table.variants.when_none = 'refuse')))).toEqual({ ...NOTHING, variants: { ...NOTHING.variants, chosen: true } })
+    expect(differenceOf(country, changed(country, ({ table }) => (table.variants.when_none = 'basis')))).toEqual(NOTHING)
+    expect(differenceOf(country, changed(country, ({ table }) => delete table.variants))).toEqual({ ...NOTHING, variants: { added: 0, changed: 0, removed: 3, chosen: false } })
   })
 })

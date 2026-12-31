@@ -5,9 +5,12 @@ import { useAddHelpEntry } from '../../shell/help-entry'
 import { FirstStepsDrawer } from '../first-steps/FirstStepsDrawer'
 import type { PanelOfPage } from '../editor/document-frame'
 import { useFirstSteps } from '../first-steps/use-first-steps'
+import { useSession } from '../../shell/session'
+import { useFlagOffByDefault, useSetFlag } from '../../shell/flags'
+import { useFeatureTools } from '../menu/menu-choices'
 import { ProjectMenu, ProjectMenuLoading } from '../menu/ProjectMenu'
 import { PageCatch } from './PageCatch'
-import { menuPlaceOf, type PlaceId } from './project-places'
+import { menuPlaceOf, type FeatureTool, type PlaceId } from './project-places'
 import { ProjectPlaceholder, PublishFrame, type LoadingFrame } from './project-frame-context'
 import { SkeletonRows } from './parts'
 import { SPECS_PAGE } from './specs-styles'
@@ -18,9 +21,9 @@ import './thumb.css'
 // Standalone file viewers have no project tabs.
 type ProjectPage = Extract<SpecsRoute, { key: string }>['page']
 const pagePlaces: Record<ProjectPage, PlaceId | null> = {
-  project: 'specs', requirements: 'specs', newChange: 'specs', tools: 'specs', contents: 'specs', spec: 'specs', contract: 'specs', specImpact: 'specs', specPlan: 'specs',
+  project: 'specs', requirements: 'specs', newChange: 'specs', tools: 'specs', contents: 'specs', takeOver: 'specs', runReport: 'specs', spec: 'specs', contract: 'specs', specImpact: 'specs', specPlan: 'specs',
   programme: 'programme', programmeReleases: 'programme', programmeRelease: 'programme', programmeWeeks: 'programme', programmeWeek: 'programme',
-  items: 'items', epics: 'items', item: 'items', itemRun: 'items', projectRequests: 'items', projectRequest: 'items', urgentFixes: 'items', urgentFix: 'items',
+  items: 'items', pastWork: 'items', outsideActions: 'items', outsideList: 'items', epics: 'items', item: 'items', itemRun: 'items', projectRequests: 'items', projectRequest: 'items', urgentFixes: 'items', urgentFix: 'items',
   tests: 'tests', testCase: 'tests', testRuns: 'tests', testRun: 'tests', testBugs: 'tests', testBug: 'tests',
   testLinks: 'tests', aiTestSets: 'tests', aiTestSet: 'tests', testData: 'tests', testDataSet: 'tests',
   feedback: 'feedback', feedbackItem: 'feedback', themes: 'feedback', theme: 'feedback', compareCases: 'feedback', feedbackConnect: 'feedback',
@@ -30,12 +33,12 @@ const pagePlaces: Record<ProjectPage, PlaceId | null> = {
   sharedRequirements: 'features', sharedRequirement: 'features', platformUpgrades: 'features', platformUpgrade: 'features',
   lostPrograms: 'features', lostProgram: 'features', whatChanged: 'features', forks: 'features',
   design: 'design', designDoc: 'design', designComponent: 'design', databaseImport: 'design', uploadedCode: 'design',
-  codeUses: 'design', unusedCode: 'design', configTables: 'design', configTable: 'design', recovery: 'design', oldSystem: 'design', wordChanges: 'design',
+  codeUses: 'design', unusedCode: 'design', configTables: 'design', configTable: 'design', recovery: 'design', oldSystem: 'design', wordChanges: 'design', verdictFile: 'design',
   skills: 'skills', skill: 'skills', knowledge: 'knowledge', oldSpecs: 'knowledge', drawings: 'knowledge', drawing: 'knowledge', knowledgeFile: null, documentFile: null,
-  ask: 'ask', waitingTexts: 'ask', automations: 'automations', automation: 'automations', automationRun: 'automations', automationRuns: 'automations',
+  ask: 'ask', severalAnswers: 'ask', waitingTexts: 'ask', automations: 'automations', automation: 'automations', automationRun: 'automations', automationRuns: 'automations',
   securityFindings: 'security', securityFinding: 'security', openPoints: 'openPoints', openPoint: 'openPoints', oddities: 'openPoints',
   questionSets: 'questionSets', questionSet: 'questionSets', questionAnswers: 'questionSets', topics: 'topics',
-  sourcesToCheck: 'sourcesToCheck', sourceQuestions: 'sourcesToCheck', requirementsWithoutSource: null, stageList: 'specs', waits: 'specs', differences: 'specs', difference: 'specs', results: null,
+  sourcesToCheck: 'sourcesToCheck', sourceQuestions: 'sourcesToCheck', requirementsWithoutSource: null, ruleReasons: 'ruleReasons', stageList: 'specs', waits: 'specs', differences: 'specs', difference: 'specs', results: null,
   scope: 'scope', demands: 'demands', releases: 'releases', release: 'releases', releaseCompare: 'releases',
   changes: 'changes', change: 'changes', history: 'history', settings: 'settings',
 }
@@ -55,7 +58,7 @@ const panelOf = (page: SpecsRoute['page']): PanelOfPage => (page === 'knowledge'
 const KNOWLEDGE_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['knowledgeFile', 'drawings', 'drawing'])
 
 /** SHL-1: the place of the side menu that a page belongs to. */
-export function placeOf(route: SpecsRoute): PlaceId | null {
+export function placeOf(route: SpecsRoute, isInDepth = false): PlaceId | null {
   if (!('key' in route)) return null
   switch (route.page) {
     case 'project':
@@ -63,14 +66,17 @@ export function placeOf(route: SpecsRoute): PlaceId | null {
       return 'home'
     case 'tools':
     case 'results':
-    case 'recovery':
     case 'parity':
       return route.page
+    // WHL-6: the start and the run write requirements, also of a product that nobody built; what an old system does has a page of its own
+    case 'recovery':
+      return isInDepth ? 'specs' : 'recovery'
     case 'differences':
     case 'difference':
       return 'differences'
     case 'oldSystem':
     case 'wordChanges':
+    case 'verdictFile':
       return 'recovery'
     case 'requirementsWithoutSource':
       return 'specs'
@@ -86,13 +92,25 @@ export function placeOf(route: SpecsRoute): PlaceId | null {
   }
 }
 
+/** EAS-1: the tools that had no place of their own while they stood as tiles below the list of features. */
+const FEATURE_TOOL_PAGES: Partial<Record<SpecsRoute['page'], FeatureTool>> = {
+  merge: 'merge', cutover: 'cutover', ruleChecks: 'ruleChecks', ruleCheckProgress: 'ruleCheckProgress', expertInterview: 'ruleCheckProgress', measurements: 'measurements', places: 'places', sharedRequirements: 'sharedRequirements',
+  sharedRequirement: 'sharedRequirements', platformUpgrades: 'upgrades', platformUpgrade: 'upgrades', lostPrograms: 'lostPrograms', lostProgram: 'lostPrograms', whatChanged: 'whatChanged', forks: 'forks',
+}
+
+export const featureToolOf = (route: SpecsRoute): FeatureTool | null => FEATURE_TOOL_PAGES[route.page] ?? null
+
 /** The page of `route`, and beside it the project's side menu and the steps to get started. `above`: what stands over a page without a project. */
 export function SpecsPageBoundary({ route, above, children }: { route: SpecsRoute; above?: ReactNode; children: ReactNode }) {
   const org = useOptionalCurrentOrg()
   const [frame, publish] = useState<LoadingFrame | null | undefined>(undefined)
   const key = 'key' in route ? route.key : null
   const isDocument = DOCUMENT_PAGES.has(route.page)
-  const place = placeOf(route)
+  const isInDepth = useSetFlag('specs.full_depth', org?.orgId ?? null)
+  // the menu keeps the tool that was open: until the switch is known, nobody opened "What the old system does"
+  const isAsked = useFlagOffByDefault('specs.full_depth', org?.orgId ?? null) === 'wait'
+  const place = route.page === 'recovery' && isAsked ? null : placeOf(route, isInDepth)
+  const tool = isInDepth ? featureToolOf(route) : null
   const placeholder = useMemo(() => {
     if (!frame || frame.org !== org || frame.key !== key || isViewer(route.page)) return null
     return frame.render(place, isDocument)
@@ -112,12 +130,19 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
     return () => document.body.classList.remove('specs-over')
   }, [])
   const project = isWithMenu && frame ? frame.project : null
+  // EAS-1: what somebody uses stays near the list of features for a month
+  const userId = useSession().session?.user.id ?? null
+  const [, noteTool] = useFeatureTools({ userId, orgId: org?.orgId ?? '', projectId: project?.id ?? null })
+  const opened = tool ?? (isInDepth && place === 'parity' ? place : null)
+  useEffect(() => {
+    if (opened) noteTool(opened)
+  }, [opened, noteTool])
   // HLP-1: the steps to the first change that is built
   const firstSteps = useFirstSteps(project && org, project, address, panelOf(route.page))
   useAddHelpEntry('getStarted', firstSteps && 'specs.firstSteps.help', () => firstSteps?.open())
   return (
     <>
-      {isWithMenu && (project ? <ProjectMenu org={org} project={project} current={menuPlaceOf(place)} page={address} firstSteps={firstSteps} /> : failedAt !== address && <ProjectMenuLoading />)}
+      {isWithMenu && (project ? <ProjectMenu org={org} project={project} current={tool ?? menuPlaceOf(place)} page={address} firstSteps={firstSteps} /> : failedAt !== address && <ProjectMenuLoading />)}
       <div className="min-w-0 flex-1 outline-none specs-thumb" data-specs-page="" {...(isWithMenu && { tabIndex: -1, 'data-skip-target': '' })}>
         {above}
         <PublishFrame.Provider value={publish}>

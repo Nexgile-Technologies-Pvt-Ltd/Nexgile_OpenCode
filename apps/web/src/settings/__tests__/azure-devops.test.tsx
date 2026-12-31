@@ -190,15 +190,29 @@ describe('RPO-3.3: what works with a connection', () => {
   const states = (o: Partial<Parameters<typeof azureFunctions>[0]>) => Object.fromEntries(azureFunctions({ canPush: true, webhook: true, credentialState: 'valid', ...o }).map((f) => [f.key.split('.').at(-1)!, f.state]))
 
   test('each part by the right to push and the service hooks; a sign-in that ended or was refused stops all of them', () => {
-    expect(states({})).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'works', follow: 'works', export: 'works', drift: 'works' })
-    expect(states({ webhook: false })).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'later', follow: 'later', export: 'works', drift: 'webhook' })
-    expect(states({ canPush: false })).toEqual({ clone: 'works', push: 'scope', code: 'works', pushes: 'works', follow: 'works', export: 'scope', drift: 'scope' })
-    expect(states({ canPush: false, webhook: false })).toEqual({ clone: 'works', push: 'scope', code: 'works', pushes: 'later', follow: 'later', export: 'scope', drift: 'both' })
+    expect(states({})).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'works', follow: 'works', checks: 'works', export: 'works', drift: 'works' })
+    expect(states({ webhook: false })).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'later', follow: 'later', checks: 'works', export: 'works', drift: 'webhook' })
+    expect(states({ canPush: false })).toEqual({ clone: 'works', push: 'scope', code: 'works', pushes: 'works', follow: 'works', checks: 'works', export: 'scope', drift: 'scope' })
+    expect(states({ canPush: false, webhook: false })).toEqual({ clone: 'works', push: 'scope', code: 'works', pushes: 'later', follow: 'later', checks: 'works', export: 'scope', drift: 'both' })
     // the right is the person's; whether their token has the scope to push is what Azure DevOps tells nobody
-    const needs = (signIn: 'token' | 'certificate', canPush = true) => azureFunctions({ canPush, webhook: true, credentialState: 'valid', signIn }).flatMap((f) => (f.needs ? [`${f.key.split('.').at(-1)}: ${f.needs.split('.').at(-1)}`] : []))
+    const needs = (signIn: 'token' | 'certificate', canPush = true) => azureFunctions({ canPush, webhook: true, credentialState: 'valid', signIn, scopes: ['code:read', 'build:read'] }).flatMap((f) => (f.needs ? [`${f.key.split('.').at(-1)}: ${f.needs.split('.').at(-1)}`] : []))
     expect(needs('token')).toEqual(['push: worksWithScope', 'export: worksWithScope', 'drift: worksWithScope'])
     expect([needs('certificate'), needs('token', false)]).toEqual([[], []])
     for (const credentialState of ['invalid', 'expired'] as const) expect(new Set(Object.values(states({ credentialState })))).toEqual(new Set(['token']))
+  })
+
+  // PRQ-8
+  test('why a check failed: by what the last check of the connection could read, and what is missing in the words of its way to sign in', () => {
+    const checks = (signIn: 'token' | 'certificate' | undefined, scopes?: string[], credentialState: 'valid' | 'expired' = 'valid') => {
+      const { state, needs } = azureFunctions({ canPush: true, webhook: true, credentialState, signIn, scopes }).find((f) => f.key.endsWith('.checks'))!
+      return needs ? `${state} ${needs.split('.').at(-1)}` : state
+    }
+    expect([checks('token', ['code:read', 'build:read']), checks('certificate', ['code:read', 'build:read'])]).toEqual(['works', 'works'])
+    expect([checks('token', ['code:read']), checks('certificate', ['code:read'])]).toEqual(['scope needsBuildScope', 'scope needsBuild'])
+    // not found out yet: a connection that was checked before this was asked, or without a pipeline to ask about
+    expect([checks('token', []), checks('certificate', []), checks(undefined)]).toEqual(['works worksWithBuildScope', 'works worksWithBuild', 'works worksWithBuild'])
+    expect(checks('token', ['code:read'], 'expired')).toStartWith('token')
+    for (const key of ['needsBuild', 'needsBuildScope', 'worksWithBuild', 'worksWithBuildScope']) expect(en(`web.settings.git.azure.functions.${key}`)).toContain(key.endsWith('Scope') ? 'Build (Read)' : 'View builds')
   })
 
   test('in the words of Azure DevOps: a permission and service hooks, no scope, token or merge request', () => {

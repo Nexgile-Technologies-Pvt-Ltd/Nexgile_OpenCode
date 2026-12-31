@@ -185,10 +185,23 @@ const PLAIN_VALUE_RE = /^(?:[\d.,:\s-]{1,20}|[a-z]+)$/i;
 /** `StripeKey`, but not `SortKey`: only with a value that nobody would type. */
 const KEY_NAME_RE = /key$/i;
 const RANDOM_VALUE_RE = /^(?=.*\d)(?=.*[a-z])\S{16,}$/i;
+/**
+ * How long a credential has to be, not one: `SHORTEST_PASSWORD = 10`, `minPassword: 8` (#2284: an agent that read the code could not
+ * say from how many letters on a password is good, and asked a person). Only a number of up to three digits.
+ */
+const SIZE_BEFORE_CREDENTIAL = '(?<![a-z])(?:shortest|longest|min(?:imum|imal)?|max(?:imum|imal)?)[_-]?(?:password|passwd|secret|token|api[_-]?key)';
+const SIZE_NAME_RE = new RegExp(`${SIZE_BEFORE_CREDENTIAL}$`, 'i');
+const SIZE_VALUE_RE = /^\s{0,20}\d{1,3}\s{0,20}$/;
+/**
+ * A value that a page puts in when it is shown: `value="${url.searchParams.get('token') ?? ''}"`, `value="{{ csrf_token }}"`. A text
+ * inside it counts as a value, unless it is empty or names what is read (`get('token')`, `Form["pwd"]`).
+ */
+const PAGE_EXPRESSION_RE = /^\s{0,20}(?:\$\{[^{}]{1,400}\}|\{\{[^{}]{1,400}\}\}|<%[^%]{1,400}%>|<\?[^?]{1,400}\?>)\s{0,20}$/;
+const isPageExpression = (value: string): boolean => PAGE_EXPRESSION_RE.test(value) && !/["'`]/.test(value.replace(/([([]\s{0,5})(["'`])[\w.-]{0,60}\2(?=\s{0,5}[)\]])|(["'`])\3/g, '$1'));
 
 /** The value of a setting called `name`, masked when it is or holds a credential. */
 function maskSetting(name: string, value: string): string {
-  if (value.trim() === '') return value;
+  if (value.trim() === '' || isPageExpression(value) || (SIZE_NAME_RE.test(name) && SIZE_VALUE_RE.test(value))) return value;
   if (/connection[\s._-]?strings?$/i.test(name)) return maskConnectionString(value);
   if (CREDENTIAL_NAME_RE.test(name) || (CREDENTIAL_IN_NAME_RE.test(name) && !PLAIN_VALUE_RE.test(value)) || (KEY_NAME_RE.test(name) && RANDOM_VALUE_RE.test(value))) return maskKeepingLines(value);
   return value;
@@ -274,15 +287,21 @@ export function redactSecretsInMarkup(text: string): string {
 }
 
 /**
- * The small words with which a sentence goes on after a colon: "Signed in with a wrong password: the lamp is still in the basket." Only a
+ * The small words with which a sentence goes on after a colon: "Signed in with a wrong password: the lamp is still in the basket.", "No
+ * accounts with a password: everybody gets a link by email." (a brief that the agent then read with a hole in its rule, #2225). Only a
  * bare one after `: `, with another word behind it, is no value; in quotes, after `=`, or alone it stays one.
  */
-const SMALL_WORD = 'the|an?|its?|this|that|these|those|he|she|they|we|you|i|no|not|nothing|nobody|there|then|still|der|die|das|den|ein|eine|es|er|sie|wir|man|nichts|kein|keine|le|la|les|une?|il|elle|on|rien|el|los|las|una|se|nada';
+const SMALL_WORD = 'the|an?|its?|this|that|these|those|he|she|they|we|you|i|no|not|nothing|nobody|everybody|everyone|each|every|all|somebody|someone|anybody|anyone|instead|there|then|still|jeder|jede|alle|jemand|der|die|das|den|ein|eine|es|er|sie|wir|man|nichts|kein|keine|le|la|les|une?|il|elle|on|rien|chacun|chaque|tous|el|los|las|una|se|nada|todos|cada|alguien';
 /** The words with which a rule goes on: "Password: must have a digit", "never write a secret: write where it is found". */
 const WORD_OF_A_RULE = 'must|may|should|shall|can|is|are|has|have|if|when|only|at|for|with|who|which|how|what|where|write|say|ask|use|see|muss|darf|soll|kann|ist|hat|nur|wenn|bei|mit|doit|peut|est|si|pour|avec|debe|puede|es|para|con';
 /** How much: "Password: at least 12 characters", "Passwort: mindestens 12 Zeichen". */
 const AN_AMOUNT = 'at least|at most|min(?:imum)?|max(?:imum)?|between|up to|mindestens|höchstens|zwischen|bis zu|au moins|au plus|entre|al menos|como mínimo';
 const SENTENCE_GOES_ON = String.raw`(?<=:\s{1,3})(?:(?:${SMALL_WORD}|${WORD_OF_A_RULE})\s{1,3}[a-zà-ÿ]|(?:${AN_AMOUNT})\s{1,3}(?:\d{1,4}(?![^\s.,;:)])|[a-zà-ÿ]))`;
+
+/** The number behind {@link SIZE_BEFORE_CREDENTIAL} in code: `SHORTEST_PASSWORD = 10`, `"minPassword": 8,`. */
+const SIZE_GOES_ON = String.raw`(?<=${SIZE_BEFORE_CREDENTIAL}["']?\s{0,3}(?::=|[:=])\s{0,3})(?:=\s{0,3})?\d{1,3}(?![^\s,;)\]}])`;
+/** The type of a parameter, a field or a column behind its name: `(password: string): Promise<void>`, `token: string | null`. */
+const TYPE_GOES_ON = String.raw`(?<=:\s{0,3})(?:string|str|bytes|SecureString)(?=\s{0,3}(?:[,;)}\]>|=]|$))`;
 
 /**
  * Value patterns that look like credentials inside free text (log lines,
@@ -298,7 +317,7 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string | ((all: string, prefix: strin
   // --password abc, of a command
   [/((?:^|\s)--(?:password|passwd|token|secret|api-key|access-token|client-secret)\s{1,20}\\{0,8}["']?)[^\s"'\\-][^\s"'\\]*/gi, `$1${REDACTED_VALUE}`],
   // api_key=..., "token": "...", password: ..., Passwort: ...; also in JSON that stands in a text of JSON, where backslashes stand before each quote
-  [new RegExp(String.raw`((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|passwort|kennwort|contrase[nñ]a|mot de passe|token)(?:\\{0,8}["'])?\s*(?::=|=>|={1,3}|[:：])\s*(?:(?:u&|rb|br|[nebrfu@])(?=["']))?(?:\\{0,8}["'])?)(?!${SENTENCE_GOES_ON})(?:[^\s"',;&\\]|\\(?!\\{0,8}["']))+`, 'gi'), `$1${REDACTED_VALUE}`],
+  [new RegExp(String.raw`((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|passwort|kennwort|contrase[nñ]a|mot de passe|token)(?:\\{0,8}["'])?\s*(?::=|=>|={1,3}|[:：])\s*(?:(?:u&|rb|br|[nebrfu@])(?=["']))?(?:\\{0,8}["'])?)(?!${SENTENCE_GOES_ON}|${SIZE_GOES_ON}|${TYPE_GOES_ON})(?:[^\s"',;&\\]|\\(?!\\{0,8}["']))+`, 'gi'), `$1${REDACTED_VALUE}`],
   // 密码：…, 密钥=…: only a value in the letters of a keyboard, since a rule about passwords goes on in Chinese
   [/((?:密码|密碼|口令|密钥|密鑰|秘钥|令牌)["'”]?\s{0,20}(?:[:=：]|是|为|為)\s{0,20}["'“]?)[\x21\x23-\x25\x28-\x2b\x2d-\x3a\x3c-\x7e]{4,}/g, `$1${REDACTED_VALUE}`],
   // SAS and Oracle's loaders: pw=..., orapw="..."

@@ -69,10 +69,12 @@ const vertexFilter = (title: string): Writer<BothWays<string>> =>
 interface Kind {
   title: string
   hasVectors: boolean
+  /** The engine for analytics says none. */
+  saysVersion: boolean
   request(line: HttpLine, query: string, parameters: Record<string, unknown>): Parameters<HttpLine['ask']>[0]
 }
 
-function neptuneStore({ title, hasVectors, request }: Kind): IndexStore<HttpLine> {
+function neptuneStore({ title, hasVectors, saysVersion, request }: Kind): IndexStore<HttpLine> {
   const ask = async (line: HttpLine, query: string, parameters: Record<string, unknown>, signal: AbortSignal) =>
     theList(loose((await line.ask(request(line, query, parameters), signal)).answer).results, title, 'list "results"').map(loose)
   /** Each field under a short name, so that its own can have any sign. */
@@ -84,6 +86,7 @@ function neptuneStore({ title, hasVectors, request }: Kind): IndexStore<HttpLine
   return {
     title,
     can: (place) => ({ words: 'found', meaning: vectorField(place) !== null, write: false }),
+    ...(saysVersion && { version: async (line: HttpLine, signal: AbortSignal) => loose((await line.ask({ method: 'GET', path: '/status' }, signal)).answer).dbEngineVersion }),
     async look(line, label, signal) {
       const [[counted], some] = await Promise.all([ask(line, `MATCH (n:${named(label)}) RETURN count(n) AS parts`, {}, signal), ask(line, `MATCH (n:${named(label)}) RETURN properties(n) AS p LIMIT 20`, {}, signal)])
       const parts = numberOf(counted?.parts)
@@ -131,11 +134,11 @@ function neptuneStore({ title, hasVectors, request }: Kind): IndexStore<HttpLine
 
 export const neptuneAnalytics = neptuneStore({
   title: 'Neptune Analytics',
-  hasVectors: true,
+  hasVectors: true, saysVersion: false,
   request: ({ host }, query, parameters) => ({ method: 'POST', path: '/queries', headers: { graphIdentifier: host.split('.')[0]! }, body: { language: 'OPEN_CYPHER', query, ...(Object.keys(parameters).length > 0 && { parameters }) } }),
 })
 export const neptune = neptuneStore({
   title: 'Neptune Database',
-  hasVectors: false,
+  hasVectors: false, saysVersion: true,
   request: (_, query, parameters) => ({ method: 'POST', path: '/opencypher', body: { query, ...(Object.keys(parameters).length > 0 && { parameters: JSON.stringify(parameters) }) } }),
 })

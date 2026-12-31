@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FeatureTree, ProjectDocumentSummary, RestoredDocument, SPECS_PROJECT_DOCS_ROUTES } from '@nexgile/platform-client'
+import { MAX_FEATURES_PER_PROJECT } from '@nexgile/spec-model/features'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
@@ -207,7 +208,7 @@ describe('a deleted document', () => {
     await remove(doc.id)
     await w.t.admin`
       insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes)
-      select gen_random_uuid(), org_id, project_id, kind, 'f-' || n, 'F ' || n, markdown, markdown_sha256, size_bytes from spec_documents, generate_series(1, 200) n where id = ${doc.id}`
+      select gen_random_uuid(), org_id, project_id, kind, 'f-' || n, 'F ' || n, markdown, markdown_sha256, size_bytes from spec_documents, generate_series(1, ${MAX_FEATURES_PER_PROJECT}::int) n where id = ${doc.id}`
     expect((await bringBack(projectId, doc.id)).body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'features_per_project' } })
     // a retired one takes no room and stays retired
     await w.t.admin`update spec_documents set retired_at = now() where id = ${doc.id}`

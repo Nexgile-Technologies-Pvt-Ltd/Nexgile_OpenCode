@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { HELD_TEXT_DAYS, HELD_TEXTS_WAITING_MAX } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { createRemovalHandler } from '../../../knowledge/removal/job.ts'
+import { onlyFromOffice } from '../../../../test/helpers/address-list.ts'
 import { removeFile } from '../../../knowledge/removal/remove.ts'
 import { A, log, now, P, project, w } from '../../../knowledge/__tests__/sync-world.ts'
 import { RESTRICTED_TOOL_RULES } from '../../../mcp/restricted.ts'
@@ -182,7 +183,7 @@ describe('an answer of Ask the agent', () => {
     // no tool of the agent decides on a text
     expect(Object.keys(SPECS_MCP_TOOLS).filter((t) => /held|restricted|send_anyway/.test(t))).toEqual([])
     // every one that says something is held in a chat, or makes a card that asks
-    expect(Object.entries(RESTRICTED_TOOL_RULES).filter(([, rule]) => rule === 'nothing').map(([name]) => name).sort()).toEqual(['link_pull_request', 'note_learning_patterns', 'note_program', 'propose_demand_links', 'propose_demands', 'read_ticket_file', 'record_screen', 'record_try', 'set_workflow_state', 'start_next_work_item'])
+    expect(Object.entries(RESTRICTED_TOOL_RULES).filter(([, rule]) => rule === 'nothing').map(([name]) => name).sort()).toEqual(['link_pull_request', 'note_learning_patterns', 'note_only_on_paper', 'note_program', 'propose_demand_links', 'propose_demands', 'read_ticket_file', 'record_screen', 'record_try', 'set_workflow_state', 'start_next_work_item'])
 
     const sent = await decide(P.editor, 'send', (await held(P.editor, `?chatId=${turn.chatId}`)).map((t) => t.id))
     expect(sent.texts.map((t) => t.state)).toEqual(['sent', 'sent', 'sent'])
@@ -490,6 +491,24 @@ describe('a connected program', () => {
     expect((await suggests(p, spec.documentId, 'Something else.').catch(() => ({ code: 'unauthorized' }))).code).toBe('unauthorized')
     expect((await decide(P.editor, 'send')).texts[0]!.state).toBe('sent')
     expect(await suggestionTexts(spec.documentId)).toEqual([expect.objectContaining({ source: 'mcp', author: P.editor.userId })])
+  })
+
+  test('an organisation that its programs reach only from the office (CTL-4): what a person lets through later is sent, wherever the program is by then', async () => {
+    const { ids } = await filesFor({ contract: ['editor'] })
+    const spec = await aSpec()
+    const p = await program(P.editor)
+    await reads(p, ids.contract!)
+    await suggests(p, spec.documentId)
+    await setFlag('cloud.ip_list', true)
+    await onlyFromOffice(w, A, 'on', [app], ['tokens'])
+    try {
+      // the program itself is somewhere else
+      expect((await suggests(p, spec.documentId, 'Something else.')).code).toBe('forbidden')
+      expect((await decide(P.editor, 'send')).texts[0]!.state).toBe('sent')
+      expect(await suggestionTexts(spec.documentId)).toEqual([expect.objectContaining({ source: 'mcp', author: P.editor.userId })])
+    } finally {
+      await onlyFromOffice(w, A, null, [app])
+    }
   })
 })
 

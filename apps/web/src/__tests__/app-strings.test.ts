@@ -4,11 +4,13 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import i18next, { type i18n as I18n } from 'i18next'
-import { appStringsOptions, loadAppStrings, loadSpecsStrings, loadStudioStrings, resetAppStrings, withSpecsStrings, type AppStringsSource } from '../app-strings'
+import { appStringsOptions, loadAppStrings, loadCoworkStrings, loadSettingsStrings, loadSpecsStrings, loadStudioStrings, resetAppStrings, withCoworkStrings, withSettingsStrings, withSpecsStrings, type AppStringsSource } from '../app-strings'
 
 const SHELL = { 'web.title': 'The shell' }
 const SPECS = { 'specs.home.title': 'Specs' }
 const STUDIO = { 'studio.home.title': 'Studio' }
+const SECURITY = { 'web.security.title': 'Security' }
+const SETTINGS = { 'web.settings.title': 'Settings' }
 const APP = { 'chat.send': 'Send', 'chat.files_one': '{{count}} file', 'chat.files_other': '{{count}} files' }
 
 function counted(messages: Record<string, string>): { source: AppStringsSource; calls: () => number } {
@@ -92,6 +94,22 @@ describe('loadAppStrings', () => {
     expect([studio.calls(), i18n.t('studio.home.title'), i18n.t('specs.home.title')]).toEqual([1, 'Studio', 'specs.home.title'])
   })
 
+  test('the page Security waits for its own strings, which are a set of their own (SCN-1)', async () => {
+    const i18n = await shellI18n()
+    const security = counted(SECURITY)
+    await Promise.all([loadCoworkStrings(i18n, security.source), loadCoworkStrings(i18n, security.source)])
+    expect(await withCoworkStrings(i18n, () => Promise.resolve('the page'))()).toBe('the page')
+    expect([security.calls(), i18n.t('web.security.title'), i18n.t('specs.home.title')]).toEqual([1, 'Security', 'specs.home.title'])
+  })
+
+  test('the settings and the account wait for theirs', async () => {
+    const i18n = await shellI18n()
+    const settings = counted(SETTINGS)
+    await Promise.all([loadSettingsStrings(i18n, settings.source), loadSettingsStrings(i18n, settings.source)])
+    expect(await withSettingsStrings(i18n, () => Promise.resolve('the page'))()).toBe('the page')
+    expect([settings.calls(), i18n.t('web.settings.title'), i18n.t('specs.home.title')]).toEqual([1, 'Settings', 'specs.home.title'])
+  })
+
   test('strings that nobody waits for come in silence: a page that is being written in is not drawn anew', async () => {
     const i18n = await shellI18n()
     let added = 0
@@ -117,8 +135,10 @@ describe('appStringsOptions', () => {
     const { source, calls } = counted(APP)
     const specs = counted(SPECS)
     const studio = counted(STUDIO)
+    const security = counted(SECURITY)
+    const settings = counted(SETTINGS)
     let instance: I18n | undefined
-    const i18n = await shellI18n(appStringsOptions(() => instance!, message => reports.push(message), source, specs.source, studio.source))
+    const i18n = await shellI18n(appStringsOptions(() => instance!, message => reports.push(message), source, specs.source, studio.source, security.source, settings.source))
     instance = i18n
     let added = 0
     i18n.store.on('added', () => added++)
@@ -127,8 +147,8 @@ describe('appStringsOptions', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(reports).toEqual(['[i18n] "chat.send" is not in the shell\'s strings: loading the others (build/locale-split.ts)'])
-    expect([calls(), specs.calls(), studio.calls()]).toEqual([1, 1, 1])
-    expect(added).toBe(3)
+    expect([calls(), specs.calls(), studio.calls(), security.calls(), settings.calls()]).toEqual([1, 1, 1, 1, 1])
+    expect(added).toBe(5)
     expect([i18n.t('chat.send'), i18n.t('specs.home.title'), i18n.t('studio.home.title')]).toEqual(['Send', 'Specs', 'Studio'])
   })
 
@@ -136,7 +156,7 @@ describe('appStringsOptions', () => {
     let bring = (): void => undefined
     const source: AppStringsSource = () => new Promise(done => { bring = () => done({ default: APP }) })
     let instance: I18n | undefined
-    const i18n = await shellI18n(appStringsOptions(() => instance!, () => undefined, source, counted({}).source, counted({}).source))
+    const i18n = await shellI18n(appStringsOptions(() => instance!, () => undefined, source, counted({}).source, counted({}).source, counted({}).source))
     instance = i18n
     let added = 0
     i18n.store.on('added', () => added++)
@@ -149,7 +169,7 @@ describe('appStringsOptions', () => {
 
   test('a key the shell has asks for nothing, and the page is drawn again when strings are added', async () => {
     const reports: string[] = []
-    const options = appStringsOptions(() => i18next, message => reports.push(message), counted(APP).source, counted(SPECS).source, counted(STUDIO).source)
+    const options = appStringsOptions(() => i18next, message => reports.push(message), counted(APP).source, counted(SPECS).source, counted(STUDIO).source, counted(SECURITY).source)
     const i18n = await shellI18n(options)
     expect(i18n.t('web.title')).toBe('The shell')
     expect(reports).toEqual([])

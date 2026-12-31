@@ -1,0 +1,36 @@
+id: way
+title: Find the way there
+description: "With the traffic of that time. Google allows to keep none of this: it leaves the record after the run, and the page of the visit after a day."
+object: place
+connection: google-maps
+call: { action: find-way, version: "1", values: { language: en } }
+input:
+  type: object
+  properties:
+    from: { type: string, title: "From: an address, the number of a place, or latitude and longitude such as 50.9413, 6.9583", minLength: 3, maxLength: 1000 }
+    to: { type: string, title: "To: an address, the number of a place, or latitude and longitude", minLength: 3, maxLength: 1000 }
+    by: { type: string, title: "By what. Without it, by car", enum: [car, motorbike, bicycle, foot, train_and_bus] }
+    arriveAt: { type: string, title: "Be there at, in place of the time to leave", format: date-time }
+  required: [from, to]
+output:
+  type: object
+  properties:
+    isFound: { type: boolean, title: There is a way }
+    minutes: { type: integer, title: "Minutes on the way, with the traffic when it was asked for" }
+    minutesWithoutTraffic: { type: integer, title: Minutes on an empty road }
+    metres: { type: integer, title: Length in metres }
+    leavesAt: { type: string, title: Leaves at, format: date-time }
+    arrivesAt: { type: string, title: Arrives at, format: date-time }
+    hasFerry: { type: boolean, title: A ferry is on the way }
+    warnings:
+      type: array
+      title: What Google wants to be shown beside the way
+      items:
+        type: string
+    line: { type: string, title: "The way as one line, for a picture of a map" }
+    link: { type: string, title: The way at Google Maps, format: uri }
+  required: [isFound]
+state: approved
+source: { kind: service, ref: google-maps, place: find-way }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

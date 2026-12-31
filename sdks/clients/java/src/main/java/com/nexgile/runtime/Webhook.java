@@ -31,9 +31,7 @@ public final class Webhook {
         var isRight = false;
         for (var secret : secrets) {
             var wanted = signed(secret, id + "." + at + ".", body);
-            for (var one : given.length > 10 ? List.of(given).subList(0, 10) : List.of(given)) {
-                if (one.matches("v1,[A-Za-z0-9+/]{43}=")) isRight |= MessageDigest.isEqual(wanted, Base64.getDecoder().decode(one.substring(3)));
-            }
+            for (var one : given.length > 10 ? List.of(given).subList(0, 10) : List.of(given)) if (one.matches("v1,[A-Za-z0-9+/]{43}=")) isRight |= MessageDigest.isEqual(wanted, Base64.getDecoder().decode(one.substring(3)));
         }
         if (!isRight) throw new NexgileException.WrongSignature("The signature of this call is not right.");
         if (Duration.between(Instant.ofEpochSecond(Long.parseLong(at)), now).abs().compareTo(Duration.ofMinutes(5)) > 0) throw new NexgileException.WrongSignature("This call is too old, so it can be a copy that somebody sends again.");

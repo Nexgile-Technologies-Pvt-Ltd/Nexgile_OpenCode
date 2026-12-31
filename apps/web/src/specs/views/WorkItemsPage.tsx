@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
@@ -16,7 +17,10 @@ import { useAskAgent } from '../help/useAskAgent'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { mayMakeWorkItem, NewWorkItemDialog } from '../items/NewWorkItem'
+import { usePastNext } from '../items/past/use-past-next'
 import { useProjectStatuses } from '../items/use-statuses'
+import { pastWorkPath } from '../paths'
+import { mayChangeFeatures } from '../permissions'
 import { usePhases } from './use-phases'
 import type { TableLookups } from './cells'
 import type { ViewKind } from './model/query-url'
@@ -25,9 +29,10 @@ import { useProjectPeople } from '../project-people'
 import { ViewsWorkspace } from './ViewsWorkspace'
 
 /** What an empty project offers here (HLP-3). */
-function NoWork({ org, project, client, onWrite }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onWrite: (() => void) | null }) {
+function NoWork({ org, project, client, onWrite, hasPast }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onWrite: (() => void) | null; hasPast: boolean }) {
   const { t } = useTranslation()
   const ask = useAskAgent(org, project, client)
+  const past = usePastNext(useSetFlag('specs.full_depth', org.orgId) && !hasPast && mayChangeFeatures(project), client, org.orgId, project.id)
   return (
     <PlaceAfterRequirement
       place="items"
@@ -37,6 +42,8 @@ function NoWork({ org, project, client, onWrite }: { org: CurrentOrg; project: S
       ways={[
         onWrite && ask && { label: t('specs.help.empty.work.make'), onPress: () => ask('workItems') },
         onWrite && { label: t('specs.help.empty.work.write'), onPress: onWrite, data: { 'data-new-item-open': '' } },
+        // PAS-2: what was built before anybody planned here, and once somebody had it read, what was found
+        past !== null && { label: t(past.is === 'offer' ? 'specs.pastWork.offer' : 'specs.pastWork.next.look'), href: pastWorkPath(org.slug, project.key, { start: past.is === 'offer' }), data: { 'data-past-work-offer': past.is } },
       ]}
     />
   )
@@ -44,7 +51,7 @@ function NoWork({ org, project, client, onWrite }: { org: CurrentOrg; project: S
 
 function ItemsController({ org, project, client, exportClient, kind }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; exportClient: ExportClient; kind: ViewKind }) {
   const { people, assignees } = useProjectPeople(client, org.orgId, project)
-  const [phases, reloadPhases, phasesRead, phasesFailed] = usePhases(client, org.orgId, project.id)
+  const [phases, reloadPhases, phasesRead, phasesFailed, pastCount] = usePhases(client, org.orgId, project.id)
   const [statuses, reloadStatuses] = useProjectStatuses(client, org.orgId, project.id)
   const specs = useSpecsByName(org.orgId, project.id, client)
   const lookups = useMemo<TableLookups>(
@@ -58,7 +65,7 @@ function ItemsController({ org, project, client, exportClient, kind }: { org: Cu
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items" word="work-item" bar={<div ref={setSlot} className="bar-place" data-bar-place="" />}>
       {/* Only the view reads its initial filters and subscriptions from the new address. */}
-      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} phasesFailed={phasesFailed} bar={{ slot, features: specs, assignees }} whenEmpty={<NoWork org={org} project={project} client={client} onWrite={mayWrite ? () => setWriting(true) : null} />} />
+      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} phasesFailed={phasesFailed} pastCount={pastCount} bar={{ slot, features: specs, assignees }} whenEmpty={<NoWork org={org} project={project} client={client} onWrite={mayWrite ? () => setWriting(true) : null} hasPast={pastCount > 0} />} />
       {writing && <NewWorkItemDialog org={org} project={project} client={client} features={specs} assignees={assignees} onClose={() => setWriting(false)} />}
     </ProjectFrame>
   )

@@ -1,7 +1,7 @@
 /** WHL-2: the tree of a product: its order and codes, each change with what it refuses, what no change may ever break, and the estimate. */
 import { describe, expect, test } from 'bun:test'
 import { ID_PREFIX_REGEX } from '../requirement-ids.ts'
-import { ASSUMED_TREE_RATES, branchOf, changeTree, chosenBranches, codeFor, familiesWithin, inOrder, partsOf, requirementsOf, treeCount, treeEstimate, treeOfDraft, type DraftFeature, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeResult } from '../product-tree.ts'
+import { ASSUMED_TREE_RATES, branchesFor, branchOf, builtOf, changeTree, chosenBranches, codeFor, familiesWithin, inOrder, isToWrite, partsOf, requirementsOf, TREE_MODEL_FACTORS, treeCount, treeEstimate, isWrittenAlready, treeOfDraft, type DraftFeature, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeResult } from '../product-tree.ts'
 
 let ids = 0
 const newId = () => `f${String(++ids).padStart(4, '0')}`
@@ -175,6 +175,23 @@ describe('changes', () => {
     expect(other.filter((f) => f.state === 'left_out').map((f) => [f.name, f.reason, f.leftWith])).toEqual([['Place an order', 'a page of its own', null], ['Give the money back', 'not now', null]])
     expect(named(back, 'Checkout and orders').changed).toEqual(['taken_back'])
   })
+  test('what the program left out is written already, until a person or an agent has a word in it', () => {
+    const tree = shop().map((f) => (f.name === 'Basket' ? { ...f, state: 'left_out' as const, reason: 'Shopping basket' } : f));
+    const basket = (list: readonly ProductFeature[]) => isWrittenAlready(named(list, 'Basket'));
+    expect(basket(tree)).toBe(true);
+    // renamed it is still written already; with a reason of its own it is what a person says
+    expect(isWrittenAlready(named(make(tree, { do: 'rename', ...of(tree, 'Basket'), name: 'Cart' }), 'Cart'))).toBe(true);
+    const said = make(tree, { do: 'leave_out', ...of(tree, 'Basket'), reason: 'Not wanted' });
+    expect([basket(said), named(said, 'Basket').reason]).toEqual([false, 'Not wanted']);
+    const back = make(tree, { do: 'take_back', ...of(tree, 'Basket') });
+    expect([basket(back), named(back, 'Basket').state, named(back, 'Basket').reason]).toEqual([false, 'in', null]);
+    expect(basket(make(back, { do: 'leave_out', ...of(back, 'Basket') }))).toBe(false);
+    // one that a person added and left out again, and what goes with the feature above it
+    const more = make(tree, { do: 'add', parentId: null, name: 'Gift cards', sentence: '' });
+    expect(isWrittenAlready(named(make(more, { do: 'leave_out', ...of(more, 'Gift cards') }), 'Gift cards'))).toBe(false);
+    const family = make(tree, { do: 'leave_out', ...of(tree, 'Checkout and orders') });
+    expect(family.filter(isWrittenAlready).map((f) => f.name)).toEqual(['Basket']);
+  })
   test('somebody else was faster, or it is gone, or a person approved it', () => {
     const tree = shop()
     const now = make(tree, { do: 'rename', ...of(tree, 'Basket'), name: 'Cart' })
@@ -240,6 +257,111 @@ test('5,000 changes in any order: no file is lost, no code is there twice, nothi
   for (const kind of ['rename', 'move', 'join', 'divide', 'leave_out', 'take_back', 'add']) expect(made[kind]).toBeGreaterThan(20)
 })
 
+describe('the first release and what comes later', () => {
+  const NEW: DraftFeature[] = [
+    { name: 'Invoices', code: 'INV', requirements: 2, parts: [{ name: 'Receive one', requirements: 6 }, { name: 'Approve one', requirements: 8, parts: [{ name: 'While away', requirements: 3 }] }] },
+    { name: 'Exports', code: 'EXP', requirements: 4, later: true, parts: [{ name: 'For the tax adviser', requirements: 5, later: true }] },
+    { name: 'Seeing who did what', code: 'LOG', requirements: 3, idea: 'An auditor asks for it' },
+  ]
+  const later = (tree: readonly ProductFeature[]) => inOrder(tree).filter(({ feature }) => feature.later).map(({ feature }) => feature.name)
+  const estimate = (tree: readonly ProductFeature[]) => treeEstimate(tree, { rates: ASSUMED_TREE_RATES, factors: TREE_MODEL_FACTORS, shared: 0, model: 'recommended' })
+
+  test('what the agents said of a feature stays with it', () => {
+    const tree = shop(NEW)
+    expect(later(tree)).toEqual(['Exports', 'For the tax adviser'])
+    expect(named(tree, 'Seeing who did what').idea).toBe('An auditor asks for it')
+    expect('later' in named(tree, 'Invoices') || 'idea' in named(tree, 'Invoices')).toBe(false)
+  })
+  test('putting one later takes everything under it along; bringing one back brings the ones above it', () => {
+    const tree = shop(NEW)
+    const out = make(tree, { do: 'release', ...of(tree, 'Approve one'), later: true })
+    expect(later(out)).toEqual(['Approve one', 'While away', 'Exports', 'For the tax adviser'])
+    expect(named(out, 'Approve one')).toMatchObject({ later: true, changed: ['release'], changedBy: 'person', version: 2 })
+    const back = make(out, { do: 'release', ...of(out, 'While away'), later: false }, { do: 'release', ...of(out, 'For the tax adviser'), later: false })
+    expect(later(back)).toEqual([])
+  })
+  test('one that is there already is no change, and one that somebody else changed is refused', () => {
+    const tree = shop(NEW)
+    const same = changeTree(tree, { do: 'release', ...of(tree, 'Exports'), later: true }, ctx)
+    expect(same.ok && same.touched.length).toBe(0)
+    expect(refusal(changeTree(tree, { do: 'release', id: named(tree, 'Exports').id, version: 9, later: false }, ctx))).toBe('version')
+  })
+  test('what is put or added under a later feature is later', () => {
+    const tree = shop(NEW)
+    const now = make(tree, { do: 'move', ...of(tree, 'Approve one'), parentId: named(tree, 'Exports').id }, { do: 'add', parentId: named(tree, 'Exports').id, name: 'For the bank', sentence: '' })
+    expect(later(now)).toEqual(['Exports', 'For the tax adviser', 'Approve one', 'While away', 'For the bank'])
+  })
+  test('joined: the first release holds, and what a source asks for is no idea', () => {
+    const tree = shop(NEW)
+    const joined = make(tree, { do: 'join', ...of(tree, 'Receive one'), into: named(tree, 'Exports').id, intoVersion: 1 })
+    expect(later(joined)).toEqual(['For the tax adviser'])
+    const asked = make(tree, { do: 'join', ...of(tree, 'Receive one'), into: named(tree, 'Seeing who did what').id, intoVersion: 1 })
+    expect('idea' in named(asked, 'Seeing who did what')).toBe(false)
+    // an idea that goes into a feature of a source makes it none
+    const other = make(tree, { do: 'join', ...of(tree, 'Seeing who did what'), into: named(tree, 'Receive one').id, intoVersion: 1 })
+    expect('idea' in named(other, 'Receive one')).toBe(false)
+  })
+  test('divided: the parts are what the whole was', () => {
+    const tree = shop(NEW)
+    const now = make(tree, { do: 'divide', ...of(tree, 'Seeing who did what'), where: 'under', parts: [{ name: 'By invoice', sentence: '' }] }, { do: 'divide', ...of(tree, 'For the tax adviser'), where: 'beside', parts: [{ name: 'For the bank', sentence: '' }] })
+    expect(named(now, 'By invoice').idea).toBe('An auditor asks for it')
+    expect(named(now, 'For the bank').later).toBe(true)
+  })
+  test('a later feature is a short page without a requirement', () => {
+    const tree = shop(NEW)
+    expect(requirementsOf(named(tree, 'Exports'))).toBe(0)
+    const now = estimate(tree)
+    const all = estimate(make(tree, { do: 'release', ...of(tree, 'For the tax adviser'), later: false }))
+    expect(now.pages).toBe(all.pages)
+    expect(all.requirements).toBe(now.requirements + 9)
+    expect(now.lowUsd).toBeLessThan(all.lowUsd)
+    // only what comes later is left: it is written all the same
+    const only = estimate(make(tree, { do: 'leave_out', ...of(tree, 'Invoices') }, { do: 'leave_out', ...of(tree, 'Seeing who did what') }))
+    expect(only).toMatchObject({ pages: 2, requirements: 0, criteria: 0 })
+    expect(only.minutes).toBeGreaterThan(0)
+    expect(only.highUsd).toBeGreaterThan(0)
+  })
+})
+
+describe('WHL-7: what is built of the pages of the project', () => {
+  const lacks = { kind: 'differs' as const, short: 'no download', text: 'The page asks for a download.', notBuilt: true as const }
+  const paged = (...names: string[]) => (tree: ProductFeature[]) => tree.map((f) => (names.includes(f.name) ? { ...f, documentId: f.id } : f))
+  const states = (tree: ProductFeature[]) => {
+    const built = builtOf(tree)
+    return Object.fromEntries(tree.flatMap((f) => (built.has(f.id) ? [[f.name, built.get(f.id)]] : [])))
+  }
+  const PLAN = [
+    { name: 'Invoices', files: 0, parts: [{ name: 'Approving', files: 4 }, { name: 'Paying', files: 0 }] },
+    { name: 'Suppliers', files: 0, parts: [{ name: 'Their addresses', files: 2 }] },
+    { name: 'Reminders', files: 0 },
+    { name: 'Reports', files: 7, differences: [lacks] },
+    { name: 'Search', files: 3, differences: [{ kind: 'differs' as const, short: 'two values', text: 'The page says 10, the code 20.' }] },
+    { name: 'Only in the code', files: 9 },
+  ]
+  test('a page with code, one without, and one of which something was not found; what has no page is not in it', () => {
+    expect(states(paged('Invoices', 'Approving', 'Paying', 'Suppliers', 'Their addresses', 'Reminders', 'Reports', 'Search')(shop(PLAN)))).toEqual({
+      // one of its parts is not built
+      Invoices: 'partly',
+      Approving: 'built',
+      Paying: 'not_built',
+      // a heading whose parts are all built
+      Suppliers: 'built',
+      'Their addresses': 'built',
+      Reminders: 'not_built',
+      Reports: 'partly',
+      // it does something else, and it does it
+      Search: 'built',
+    })
+  })
+  test('parts without a page say that something of the page above is there; a part that is left out says nothing', () => {
+    expect(states(paged('Suppliers')(shop(PLAN)))).toEqual({ Suppliers: 'built' })
+    const tree = paged('Invoices', 'Approving', 'Paying')(shop(PLAN))
+    expect(states(make(tree, { do: 'leave_out', ...of(tree, 'Paying') }))).toEqual({ Invoices: 'built', Approving: 'built' })
+    expect(states(make(tree, { do: 'leave_out', ...of(tree, 'Approving') }))).toEqual({ Invoices: 'not_built', Paying: 'not_built' })
+    expect(states(shop(PLAN))).toEqual({})
+  })
+})
+
 describe('every file counts once', () => {
   const beside = { leftOut: [{ files: 100 }, { files: 7 }], shared: [{ files: 40 }] }
   test('in a feature, in a part that several use, or left out, whoever left it out', () => {
@@ -260,37 +382,97 @@ describe('every file counts once', () => {
 })
 
 describe('what it will be', () => {
-  const o = { rates: ASSUMED_TREE_RATES, shared: 4, model: 'strong' } as const
+  const o = { rates: ASSUMED_TREE_RATES, factors: TREE_MODEL_FACTORS, shared: 4, model: 'strong' } as const
+  /** Until the last page is written; the rules are still compared with the code then. */
+  const written = { ...o, rates: { ...o.rates, checkMinutes: 0 } }
   test('pages, requirements, criteria, designs, time and cost follow each change', () => {
     const tree = shop()
     const all = treeEstimate(tree, o)
-    expect(all).toMatchObject({ pages: 10, designs: 8 })
+    expect(all).toMatchObject({ pages: 10, designs: 10 + 4 })
     expect(all.requirements).toBe(tree.reduce((n, f) => n + requirementsOf(f), 0))
     expect(all.criteria).toBe(all.requirements * 8)
     expect(all.highUsd).toBeGreaterThan(all.lowUsd)
     const less = treeEstimate(make(tree, { do: 'leave_out', ...of(tree, 'Checkout and orders') }), o)
-    expect(less).toMatchObject({ pages: 6, designs: 7 })
+    expect(less).toMatchObject({ pages: 6, designs: 6 + 4 })
     expect(less.highUsd).toBeLessThan(all.highUsd)
     expect(treeEstimate(make(tree, { do: 'add', parentId: null, name: 'Gift cards', sentence: '' }), o).requirements).toBe(all.requirements + 3)
   })
-  test('the shop of the plan: 23 features of 778 files are about 160 requirements in about 50 minutes', () => {
+  test('the shop of the plan: 23 features of 778 files are about 160 requirements, written in about 50 minutes and checked in about 100', () => {
     const tree = shop(Array.from({ length: 23 }, (_, i) => ({ name: `Feature ${i}`, files: 34 })))
     const { requirements, criteria, minutes } = treeEstimate(tree, o)
     expect(requirements).toBe(161)
     expect(criteria).toBe(1_288)
-    expect(minutes).toBe(54)
+    expect(treeEstimate(tree, written).minutes).toBe(54)
+    expect(minutes).toBe(103)
   })
-  test('one large family takes its time, however many helpers there are', () => {
-    const parts = Array.from({ length: 10 }, (_, i) => ({ name: `Part ${i}`, requirements: 10 }))
-    expect(treeEstimate(shop([{ name: 'All of it', requirements: 10, parts }]), o).minutes).toBe(220)
-    expect(treeEstimate(shop(parts), o).minutes).toBe(34)
+  test('one family takes its time, however many helpers there are; a large one is divided among them', () => {
+    const parts = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `Part ${i}`, requirements: 10 }))
+    const family = (n: number) => treeEstimate(shop([{ name: 'All of it', requirements: 10, parts: parts(n - 1) }]), written).minutes
+    expect([family(3), family(6), family(12)]).toEqual([60, 120, 120])
+    expect(treeEstimate(shop(parts(10)), written).minutes).toBe(34)
+    // half of the writing goes on beside the checks, and what is left of them comes after it
+    expect(treeEstimate(shop(parts(10)), o).minutes).toBe(Math.ceil((100 / 6) * 2 + 100 * o.rates.checkMinutes - 100 / 6))
+    // without code a helper gets fewer of them, and more write at the same time (WHL-7)
+    const planned = (n: number) => treeEstimate(shop([{ name: 'All of it', requirements: 10, parts: parts(n - 1) }]), { ...o, isNew: { pages: 0 } }).minutes
+    expect([planned(3), planned(6), planned(12)]).toEqual([60, 60, 60])
+    // a part of it never takes longer than all of it: small pages beside three large ones do not make them quicker
+    const uneven = (small: number) => treeEstimate(shop([{ name: 'All of it', requirements: 10, parts: [...parts(2), ...Array.from({ length: small }, (_, i) => ({ name: `Small ${i}`, requirements: 1 }))] }]), { ...o, isNew: { pages: 0 } }).minutes
+    expect([uneven(0), uneven(6)]).toEqual([60, 60])
+  })
+  test('a branch costs something however little it writes, and a page of the design too', () => {
+    const { branchUsd, pageUsd } = o.factors.strong
+    const wide = o.rates.highUsd / ((o.rates.lowUsd + o.rates.highUsd) / 2)
+    const high = (features: Parameters<typeof shop>[0], shared = 0) => treeEstimate(shop(features), { ...o, shared }).highUsd
+    const some = (n: number, requirements: number) => Array.from({ length: n }, (_, i) => ({ name: `Feature ${i}`, requirements }))
+    // one of six requirements is a branch with its designs, six of one are two
+    expect(high(some(6, 1)) - high(some(1, 6))).toBeCloseTo((branchUsd + pageUsd) * wide, 1)
+    // each part that several share has its page, and the whole of it one
+    expect(high(some(1, 6), 3) - high(some(1, 6))).toBeCloseTo(4 * pageUsd * wide, 1)
+    expect([branchesFor(0, false), branchesFor(1, false), branchesFor(36, false), branchesFor(6, true)]).toEqual([0, 1, 8, 3])
   })
   test('nothing in it costs nothing; what is approved is not counted again; a quicker model costs less', () => {
     const tree = shop()
     const out = tree.filter((f) => f.parentId === null).reduce((now, f) => make(now, { do: 'leave_out', id: f.id, version: 1 }), tree)
-    expect(treeEstimate(out, o)).toEqual({ pages: 0, requirements: 0, criteria: 0, designs: 0, minutes: 0, lowUsd: 0, highUsd: 0 })
+    expect(treeEstimate(out, o)).toEqual({ pages: 0, requirements: 0, criteria: 0, designs: 0, product: 0, minutes: 0, lowUsd: 0, highUsd: 0 })
     expect(treeEstimate(tree.map((f) => ({ ...f, approvedAt: '2027-01-01T00:00:00.000Z' })), o).pages).toBe(0)
     expect(treeEstimate(tree, { ...o, model: 'quick' }).highUsd).toBeLessThan(treeEstimate(tree, { ...o, model: 'recommended' }).highUsd)
+  })
+  test('WHL-7: nobody writes a page that the project has: it is not counted and costs nothing', () => {
+    const tree = shop()
+    const paged = tree.map((f) => (f.name === 'Returns' ? { ...f, documentId: 'd1' } : f))
+    const [all, less] = [treeEstimate(tree, o), treeEstimate(paged, o)]
+    expect(less.pages).toBe(all.pages - 1)
+    expect(less.requirements).toBe(all.requirements - requirementsOf(named(tree, 'Returns')))
+    expect(less.highUsd).toBeLessThan(all.highUsd)
+    expect(treeEstimate(tree.map((f) => ({ ...f, documentId: f.id })), o)).toEqual({ pages: 0, requirements: 0, criteria: 0, designs: 0, product: 0, minutes: 0, lowUsd: 0, highUsd: 0 })
+    expect(paged.filter(isToWrite)).toHaveLength(tree.length - 1)
+  })
+  test('WHL-7: of a product that nobody built: its own pages come first, once however many families there are, and a design for each feature', () => {
+    const tree = shop()
+    const [built, planned] = [treeEstimate(tree, o), treeEstimate(tree, { ...o, shared: 0, isNew: { pages: 4 } })]
+    expect([planned.designs, planned.product, planned.pages]).toEqual([10, 4, built.pages])
+    // what comes later has its purpose alone, and nobody thinks of how it is built
+    expect(treeEstimate(tree.map((f) => (f.name === 'Returns' ? { ...f, later: true } : f)), { ...o, shared: 0, isNew: { pages: 4 } }).designs).toBe(9)
+    expect(planned.highUsd).toBeGreaterThan(built.highUsd + 4 * o.rates.highUsd - 5 * o.factors.strong.pageUsd * 1.4)
+    // nobody begins before they are there; then more of them write at the same time than in code
+    const features = treeEstimate(tree, { ...o, isNew: { pages: 0 } }).minutes
+    expect(planned.minutes).toBe(features + 4 * o.rates.minutes)
+    expect(features).toBeLessThan(built.minutes)
+    const all = familiesWithin(tree, 100, { ...o, isNew: { pages: 4 } })
+    expect(all).toHaveLength(4)
+    // a budget that holds a family alone does not hold it with them
+    const one = treeEstimate(branchOf(tree, all[0]!.id), { ...o, shared: 0 }).highUsd
+    expect(familiesWithin(tree, one, { ...o, isNew: { pages: 4 } }).map((f) => f.code)).not.toContain(all[0]!.code)
+    expect(familiesWithin(tree, one + 4 * o.rates.highUsd + 2, { ...o, isNew: { pages: 4 } }).map((f) => f.code)).toContain(all[0]!.code)
+  })
+  test('WHL-7: a page for later is short, takes its part of the time, and has no requirement', () => {
+    const tree = shop().map((f) => ({ ...f, later: true as const }))
+    const e = treeEstimate(tree, o)
+    expect([e.requirements, e.criteria, e.pages]).toEqual([0, 0, tree.length])
+    // nobody designs what comes later: beside its pages there are only the branches, and the parts that several share
+    expect(e.designs).toBe(4)
+    expect(e.highUsd).toBeLessThan(treeEstimate(shop(), o).highUsd / 2)
+    expect(e.minutes).toBeGreaterThan(0)
   })
   test('which families a budget holds', () => {
     const tree = shop()
@@ -309,7 +491,7 @@ test('1,000 features are changed and counted in less than 50 ms', () => {
   for (let i = 0; i < 20; i++) {
     const from = performance.now()
     const now = make(tree, { do: 'move', id: tree[20]!.id, version: 1, parentId: tree[500]!.parentId === null ? tree[500]!.id : tree[500]!.parentId })
-    treeEstimate(now, { rates: ASSUMED_TREE_RATES, shared: 0, model: 'strong' })
+    treeEstimate(now, { rates: ASSUMED_TREE_RATES, factors: TREE_MODEL_FACTORS, shared: 0, model: 'strong' })
     times.push(performance.now() - from)
   }
   expect(times.toSorted((a, b) => a - b)[10]!).toBeLessThan(50)

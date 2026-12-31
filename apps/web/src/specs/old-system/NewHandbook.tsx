@@ -16,7 +16,7 @@ import type { ProjectParams } from './useOldSystem'
 export function NewHandbook({ client, params, more, onRead }: { client: SpecsClient; params: ProjectParams; more: boolean; /** Its text is read and it can be compared. */ onRead(file: LooseFile): void }) {
   const { t, i18n } = useTranslation()
   const { orgId, projectId } = params
-  const added = useChangeFiles({ client, orgId, projectId, before: [], locale: i18n.language || 'en', onSay: () => {} })
+  const added = useChangeFiles({ client, orgId, projectId, before: [], onSay: () => {} })
   /** Those that were read and are no handbook: a recording, or one that somebody moved meanwhile. */
   const [others, setOthers] = useState<readonly string[]>([])
   const [read, setRead] = useState<string | null>(null)

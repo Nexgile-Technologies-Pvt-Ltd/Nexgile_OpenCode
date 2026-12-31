@@ -1,0 +1,21 @@
+# Names only. With which account each system is called stands in the settings of the Runtime.
+connections:
+  apollo:
+    kind: app
+    app: apollo
+    title: Apollo
+    description: Companies, people and deals. Only what nobody has saved yet can cost a credit.
+    access: itself
+  google-maps:
+    kind: app
+    app: google-maps
+    title: Google Maps
+    description: Finds the address and the way, and draws the map.
+    access: itself
+  # An administrator signs in at LinkedIn. Without it the page of the visit has everything but this part.
+  linkedin:
+    kind: app
+    app: linkedin
+    title: LinkedIn
+    description: Reads what the page of the company says to everybody.
+    access: itself

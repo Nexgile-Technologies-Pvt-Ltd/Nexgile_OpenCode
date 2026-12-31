@@ -58,7 +58,9 @@ import {
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent, type LogLevel, type RunnerLogEvent } from './log.ts'
+import type { PersonGitSessions } from './person-git/index.ts'
 import type { MetricsRegistry } from './telemetry/metrics.ts'
+import { redactText } from './telemetry/redact.ts'
 
 /** OPS-16's key that switches the terminal and dev servers off for a workspace (RUN-08's heartbeat). */
 export const TERMINAL_FEATURE = 'cloud.terminal'
@@ -112,6 +114,8 @@ export interface RunnerTerminalsOptions {
   env?: () => Readonly<Record<string, string | undefined>>
   /** Whether a dev server answers on a port (the port router's answer: each is on a network of its own). */
   portAnswers?: (port: number) => Promise<boolean>
+  /** Whose name a shell's commits get, where an organisation chose the person's (PRQ-6). */
+  personGit?: Pick<PersonGitSessions, 'shellOpened' | 'shellTyped'>
   appVersion?: string
   limits?: TerminalLimits
   flushIntervalMs?: number
@@ -134,8 +138,14 @@ export interface RunnerTerminals {
   activeShells(): number
   /** RUN-08's `dev_server`: dev servers that are running. */
   runningDevServers(): number
+  /** MCH-12: who opened the terminals of a session that run now; null when it was not one person alone. */
+  openedBy(sessionId: string): string | null
   /** RUN-17: the inbound sockets of the dev servers and (RUN-22) the shells that run now (the port router's source). */
   inboundSockets(): InboundSocket[]
+  /** SHW-1: the command of the newest dev server of an owner, without the secrets in it; null when none was started. */
+  devServerCommand(owner: string): string | null
+  /** SHW-2: when a dev server of this owner was stopped last, by a person or an agent; null when none was. */
+  devServerStoppedAt(owner: string): number | null
   /** A deleted session's shell and dev servers end with it. */
   closeSession(sessionId: string): void
   /** Stops every running terminal when the kill switch is on; returns how many it stopped. */
@@ -263,6 +273,8 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     }
     const launch = launcher()
     if (!launch) return { ...TERMINAL_SHELL, args: [...TERMINAL_SHELL.args] }
+    // its id is the session's (PRQ-6)
+    await options.personGit?.shellOpened(context.sessionId, opening.get(context.sessionId) ?? null)
     const plan = await launch({
       command: TERMINAL_SHELL.file,
       args: [...TERMINAL_SHELL.args],
@@ -305,9 +317,12 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
   const opening = new Map<string, string | null>()
   /** Why a terminal's process is about to end, when the runner ends it */
   const ending = new Map<string, ExitReason>()
+  /** SHW-2: when a dev server was stopped, by its owner */
+  const stoppedAt = new Map<string, number>()
 
   const exited = (terminalId: string, entry: Tracked, code: number | null, reason: ExitReason): void => {
     entry.running = false
+    if (entry.kind === 'task' && (reason === 'stopped' || reason === 'closed')) stoppedAt.set(entry.sessionId, now())
     log('terminal.exited', { terminalId, sessionId: entry.sessionId, kind: entry.kind, code, reason }, reason === 'pty_host_lost' ? 'warn' : 'info')
   }
 
@@ -380,6 +395,7 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     if (!entry) return
     const at = now()
     entry.lastInputAt = at
+    if (entry.kind === 'shell') options.personGit?.shellTyped(terminalId, writer)
     if (!writer) return
     if (!entry.openedBy) {
       // Nobody known opened it (a dev server of a session without a member): the first writer is its owner
@@ -524,6 +540,16 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     runningDevServers() {
       return manager.stats().runningTasks
     },
+    openedBy(sessionId) {
+      const people = new Set<string | null>()
+      for (const entry of tracked.values()) {
+        if (entry.sessionId !== sessionId || entry.kind !== 'shell' || !entry.running) continue
+        people.add(entry.openedBy)
+        for (const writer of entry.sharedLogged.keys()) people.add(writer)
+      }
+      const [person = null] = people
+      return people.size === 1 ? person : null
+    },
     inboundSockets() {
       pruneShellInbound()
       const shells: InboundSocket[] = []
@@ -533,6 +559,12 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
       }
       return [...devHost.inboundSockets(), ...shells]
     },
+    devServerCommand(owner) {
+      const tasks = manager.list(owner).filter(t => t.kind === 'task' && t.command)
+      const newest = tasks.sort((a, b) => Number(b.running) - Number(a.running) || b.startedAt - a.startedAt)[0]
+      return newest?.command ? redactText(newest.command) : null
+    },
+    devServerStoppedAt: owner => stoppedAt.get(owner) ?? null,
     closeSession(sessionId) {
       for (const [terminalId, entry] of tracked) if (entry.sessionId === sessionId && entry.running) ending.set(terminalId, 'closed')
       manager.closeSession(sessionId)

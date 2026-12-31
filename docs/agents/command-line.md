@@ -54,6 +54,7 @@ nexgile-agents verify my-agent/.nexgile/my-agent-0.1.0.release.tar.gz --public-k
 | `stops` | The stops that hold now, who set them and why | `--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
 | `stops lift <stop>` | Takes a stop away, so that what waited goes on | `--reason <text>`: why, needed<br>`--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
 | `check-server <address>` | Asks a server of your company, which [checks texts or actions](company-checks.md), as the Runtime does, and also what it has to refuse, such as a wrong signature. See [Try your server first](company-checks.md#try-your-server-first) | `--secret-file <file>`: the secret with which the Runtime signs; without it, the variable `NEXGILE_CHECK_SECRET`<br>`--opa <path>`: the server is an Open Policy Agent, and this is the path of the rule<br>`--token-file <file>`: the token for it; without it, the variable `NEXGILE_OPA_TOKEN`, when it is there<br>`--header <name: value>`: sent with each request, once or several times<br>`--seconds <number>`: how long the Runtime waits, 3 without it<br>`--value <file>`: JSON to ask about, too<br>`--place <place>`: where this value goes, `to_system` without it |
+| `check-memory <address>` | Tries a [memory service of your company](own-memory-service.md) from outside, before an administrator connects it: every call, wrong keys, two owners who must not see each other, forgetting, and time. What it writes is made up, and it deletes that at the end. See [Try it from outside](own-memory-service.md#try-it-from-outside) | `--key-file <file>`: the key with which the Runtime signs in. Without it, its text is in the variable `NEXGILE_MEMORY_KEY`<br>`--header <name: value>`: also sent with each request, repeatable<br>`--seconds <number>`: how long a step of an agent waits, 2 without it |
 | `version` | The version of the command and the format of packages that it reads | |
 
 Every command has these options too:
@@ -262,7 +263,7 @@ after/ontology/actions/book-refund.yaml:22:8 riskier action.limit changed in boo
 | Code | Means |
 | --- | --- |
 | 0 | Good |
-| 1 | The package, or what you asked for, has a problem. `verify` refuses a release with this code, and `check-server` names a wrong answer. Or a person was asked, and did not say yes |
+| 1 | The package, or what you asked for, has a problem. `verify` refuses a release with this code, and `check-server` and `check-memory` name what is wrong. Or a person was asked, and did not say yes |
 | 2 | Wrong use: a command, an option or a folder that does not exist |
 | 3 | The Runtime or the database does not know you, or does not let you |
 | 4 | The Runtime, the database or the server cannot be reached, or cannot answer now |

@@ -26,6 +26,10 @@
  *     infra/runner/github-smoke.sh does): --github https://api.github.com --github-web https://github.com and the
  *     App's id, slug, bot user id, installation and key file.
  *
+ *   ... serve --dir /tmp/fake-platform --features cloud.desktop_screen[,...]
+ *     The features that are not for everybody yet and that this workspace has (the heartbeat's `enabledFeatures`).
+ *     `cloud.containers` also turns Docker and system packages on (at most 1 GB of memory and 4 GB of disk).
+ *
  *   bun run apps/cloud-runner/scripts/dev-platform.ts mint --dir /tmp/fake-platform --role viewer [--sub <id>] [--name Alice]
  *     [--workspace <uuid>] [--ttl 60] [--service test --act <id>]
  *     Prints one token valid for 60 s, signed with <dir>/key.json: a person's client token, or with
@@ -70,7 +74,7 @@ const ROLES = ['owner', 'editor', 'viewer'] as const
 
 function usage(message?: string): never {
   if (message) console.error(`dev-platform: ${message}`)
-  console.error('usage: dev-platform.ts serve --dir <folder> [--port <n>] [--host <address>] [--public-url <url>] [--github <url> [--github-web <url>] [--repos <owner/name,...>] [--mount-root <folder>] [--github-key <pem>] [--app-id <n>] [--app-slug <slug>] [--bot-user-id <n>] [--installation <n>] [--token-ttl <s>]]')
+  console.error('usage: dev-platform.ts serve --dir <folder> [--port <n>] [--host <address>] [--public-url <url>] [--github <url> [--github-web <url>] [--repos <owner/name,...>] [--mount-root <folder>] [--github-key <pem>] [--app-id <n>] [--app-slug <slug>] [--bot-user-id <n>] [--installation <n>] [--token-ttl <s>]] [--features <key,...>]')
   console.error('       dev-platform.ts mint --dir <folder> --role owner|editor|viewer [--sub <id>] [--name <text>] [--workspace <uuid>] [--ttl <s>]')
   console.error('       dev-platform.ts mint --dir <folder> --service <name> --act <id>')
   process.exit(2)
@@ -103,6 +107,7 @@ const { values } = (() => {
         'token-ttl': { type: 'string' },
         host: { type: 'string' },
         'public-url': { type: 'string' },
+        features: { type: 'string' },
       },
       strict: true,
     })
@@ -145,6 +150,10 @@ async function serve(): Promise<void> {
       console.log(`${new Date().toISOString()} ${entry.method} ${entry.path}${showBody && entry.body !== undefined ? ` ${JSON.stringify(entry.body)}` : ''}`)
     },
   })
+  if (values.features) {
+    const enabledFeatures = values.features.split(',')
+    platform.setHeartbeatAnswer({ enabledFeatures, ...(enabledFeatures.includes('cloud.containers') ? { containers: { isOn: true, memoryMb: 1024, diskGb: 4 } } : {}) })
+  }
   const saved: PlatformFile = { orgId: platform.orgId, workspaceId: platform.workspaceId, runnerId: platform.runnerId, port: Number(new URL(platform.url).port), url: platform.url }
   writeFileSync(platformFile, `${JSON.stringify(saved, null, 2)}\n`, { mode: 0o600 })
 

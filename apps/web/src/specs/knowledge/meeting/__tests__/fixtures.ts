@@ -1,4 +1,4 @@
-import { MeetingPoint, MeetingPoints, type MeetingPlace, type MeetingReading } from '@nexgile/platform-client'
+import { MeetingCriterion, MeetingPoint, MeetingPoints, MeetingQuestion, type MeetingPlace, type MeetingReading } from '@nexgile/platform-client'
 
 const id = (n: number) => `01a2bd0f-0000-7000-8000-${String(n).padStart(12, '0')}`
 export const ORG = id(1)
@@ -43,9 +43,22 @@ export function point(over: Partial<MeetingPoint> = {}): MeetingPoint {
     problem: null,
     doneBy: null,
     asked: null,
+    why: null,
+    isOutside: false,
+    criteria: [],
+    questions: [],
+    cases: null,
     ...over,
   })
 }
+
+/** SOU-4: a criterion that a decision needs besides. */
+export const criterion = (over: Partial<MeetingCriterion> = {}): MeetingCriterion =>
+  MeetingCriterion.parse({ id: id(next++), kind: 'add', state: 'open', ticked: true, place: null, isOutside: false, was: null, text: 'IF the same person approves twice THEN THE SYSTEM SHALL refuse', case: 'who', quote: 'Nobody counts twice.', second: 130, speaker: 'Olivia', questionId: null, maySuggest: true, result: null, problem: null, doneBy: null, asked: null, ...over })
+export const question = (over: Partial<MeetingQuestion> = {}): MeetingQuestion =>
+  MeetingQuestion.parse({ id: id(next++), case: 'absence', text: 'Who approves when the deputy is away too?', answers: [{ answer: 'The head of finance', text: 'IF … SHALL ask the head of finance' }, { answer: 'Nobody', text: 'IF … SHALL wait' }], state: 'open', answer: null, answeredBy: null, answeredAt: null, setId: null, ...over })
+/** A decision whose cases an agent went through. */
+export const deep = (over: Partial<MeetingPoint> = {}): MeetingPoint => point({ cases: { state: 'done', problem: null }, ...over })
 
 export const reading = (over: Partial<MeetingReading> = {}): MeetingReading => ({
   id: id(6),
@@ -64,4 +77,4 @@ export const reading = (over: Partial<MeetingReading> = {}): MeetingReading => (
   ...over,
 })
 
-export const meeting = (points: MeetingPoint[], over: Partial<MeetingPoints> = {}): MeetingPoints => MeetingPoints.parse({ fileId: FILE, reading: reading(), points, notReadable: null, mayTake: true, isRestricted: false, price: null, ...over })
+export const meeting = (points: MeetingPoint[], over: Partial<MeetingPoints> = {}): MeetingPoints => MeetingPoints.parse({ fileId: FILE, reading: reading(), points, notReadable: null, mayTake: true, isRestricted: false, price: null, pages: [], mayAsk: false, ...over })

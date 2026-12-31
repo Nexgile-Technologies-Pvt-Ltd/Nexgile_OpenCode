@@ -1,13 +1,16 @@
 /**
  * `areas/<area>/connections`: the systems outside this Runtime with which agents work, in up to four lists.
  * - All connections of the area, and `connections/all/<name>`: one of them, whatever its kind. `connections/new-connection` adds one (docs/agents/connections.md).
+ *   `connections/all/<name>/questions`: what the tables of a database mean, and a place to ask it in plain language (docs/agents/questions.md#in-the-console).
  * - The catalogue of ready connections, in `connections?list=ready`, and `connections/ready/<system>`: all that one of them can do (docs/agents/ready-connections.md).
+ *   `connections/together/<project>`: what several of them do together in a ready project of the app store.
  * - The agents of other platforms, in `connections?list=agents`, `connections/new-a2a`: add one, and `connections/a2a/<name>`: one of them
  *   (docs/agents/other-agents.md).
  * - The MCP servers, in `connections?list=mcp`, `connections/new-mcp`: add one, and `connections/<name>`: one of them (docs/agents/mcp.md).
  */
 import { loadSystems } from '@nexgile/agent-connectors/late'
 import type { ComponentProps } from 'react'
+import { QUESTIONS } from '../asking/address.ts'
 import { connectionsPath } from '../connections/address.ts'
 import { withLateTexts } from '../i18n/index.ts'
 import { serversPath } from '../mcp/address.ts'
@@ -19,8 +22,8 @@ import { Tabs } from '../ui/Tabs.tsx'
 import { type ConsolePageProps, isHere } from './index.ts'
 
 /** Loaded when somebody opens them: each of these pages is large, and nobody waits for the code of the others. */
-const ALL = { path: 'connections/all', load: async () => (await withLateTexts(import('../connections/pages/AllConnections.tsx'), 'a2a', 'changes', 'connect', 'connections', 'connections.account', 'connections.actions', 'connections.setUp', 'content.kind', 'database', 'mcp', 'setting')).AllConnections }
-const ADD = { path: 'connections/new', load: async () => (await withLateTexts(import('../connections/pages/AddConnection.tsx'), 'a2a', 'changes', 'connect', 'connections', 'connections.account', 'connections.actions', 'connections.setUp', 'content.kind', 'database', 'mcp', 'setting')).AddConnection }
+const ALL = { path: 'connections/all', load: async () => (await withLateTexts(import('../connections/pages/AllConnections.tsx'), 'a2a', 'changes', 'connect', 'connect.check', 'connect.documents', 'connect.field', 'connections', 'connections.account', 'connections.actions', 'connections.setUp', 'content.kind', 'database', 'mcp', 'setting')).AllConnections }
+const ADD = { path: 'connections/new', load: async () => (await withLateTexts(import('../connections/pages/AddConnection.tsx'), 'a2a', 'changes', 'connect', 'connect.check', 'connect.documents', 'connect.field', 'connections', 'connections.account', 'connections.actions', 'connections.setUp', 'content.kind', 'database', 'mcp', 'setting')).AddConnection }
 const CATALOGUE = {
   path: 'connections/catalogue',
   load: async () => {
@@ -29,8 +32,10 @@ const CATALOGUE = {
   },
 }
 const SYSTEM = { path: 'connections/system', load: async () => (await import('../systems/pages/SystemPage.tsx')).SystemPage }
-const AGENTS = { path: 'connections/a2a', load: async () => (await import('../other-agents/pages/OtherAgents.tsx')).OtherAgents }
-const SERVERS = { path: 'connections/mcp', load: async () => (await import('../mcp/pages/Servers.tsx')).Servers }
+const ASK = { path: 'connections/questions', load: async () => (await withLateTexts(import('../asking/pages/AskPage.tsx'), 'asking')).AskPage }
+const TOGETHER = { path: 'connections/together', load: async () => (await withLateTexts(import('../systems/pages/Together.tsx'), 'connect', 'connections', 'connections.actions', 'connections.together')).Together }
+const AGENTS = { path: 'connections/a2a', load: async () => (await withLateTexts(import('../other-agents/pages/OtherAgents.tsx'), 'a2a', 'changes', 'connect', 'connect.check', 'connect.field', 'connections', 'connections.account', 'connections.actions', 'content.kind', 'mcp', 'setting')).OtherAgents }
+const SERVERS = { path: 'connections/mcp', load: async () => (await withLateTexts(import('../mcp/pages/Servers.tsx'), 'changes', 'connections', 'documents', 'mcp')).Servers }
 
 /** Each of them stands in the address before the name of a connection. `http` and `database` are from before all kinds had one page. */
 const ONE = ['all', 'http', 'database']
@@ -43,9 +48,11 @@ export function Connections(props: ConsolePageProps) {
   const [hasAll, hasAgents, hasServers] = [isHere({ feature: 'connections' }, area), isHere({ feature: 'a2a' }, area), isHere({ feature: 'mcp' }, area)]
   const [part, name, tab = ''] = rest
   if (hasAll && part === 'ready' && name !== undefined) return <OpenPage key={name} page={SYSTEM} area={area} app={name} tab={tab} />
+  if (hasAll && part === 'together' && name !== undefined) return <OpenPage key={name} page={TOGETHER} area={area} project={name} />
   if (hasAll && part !== undefined && NEW.includes(part)) return <OpenPage key={part} page={ADD} {...props} />
   if (hasAgents && (part === 'new-a2a' || (part === 'a2a' && name !== undefined))) return <OpenPage key={rest.join('/')} page={AGENTS} {...props} />
   const isOne = hasAll && part !== undefined && ONE.includes(part) && name !== undefined
+  if (isOne && tab === QUESTIONS && isHere({ feature: 'questions' }, area)) return <OpenPage key={`${name}/${tab}`} page={ASK} area={area} me={me} name={name} />
   const has = { all: hasAll, ready: hasAll, agents: hasAgents, mcp: hasServers }
   const query = address.query()
   // links of before the list of all connections: they lead to the catalogue
@@ -67,8 +74,8 @@ function Lists({ area, shown, list }: { area: string; shown: readonly List[]; li
   const tabs = {
     all: { to: connectionsPath(area), name: t('connect.list.all') },
     ready: { to: cataloguePath(area), name: t('connections.ready') },
-    agents: { to: agentsPath(area), name: t('a2a.agents') },
-    mcp: { to: serversPath(area), name: t('mcp.servers') },
+    agents: { to: agentsPath(area), name: t('connections.agents') },
+    mcp: { to: serversPath(area), name: t('connections.servers') },
   }
   return <Tabs label={t('connections.lists')} tabs={shown.map((one) => ({ ...tabs[one], isShown: one === list }))} />
 }

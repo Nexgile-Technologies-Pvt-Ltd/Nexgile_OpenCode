@@ -24,7 +24,9 @@ import { join } from 'node:path'
 import { FIELD } from '../../apps/platform-api/test/fakes/azure-processes.ts'
 import { madeUpCertificate, type AppCertificate } from '../../apps/platform-api/test/fakes/certificate.ts'
 import type { AddWorkItem, ChangeWorkItem } from '../../apps/platform-api/test/fakes/fake-azure-boards.ts'
+import { idOf } from '../../apps/platform-api/test/fakes/fake-azure-git.ts'
 import { createFakeAzureDevOps, type AccessLevel, type FakeAzureDevOps, type ProjectRole } from '../../apps/platform-api/test/fakes/fake-azure-devops.ts'
+import { madeUpJobs } from '../../apps/platform-api/test/fakes/pipelines.ts'
 import { serveSources, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
 import { BadCommand, failCommand, need, ownPages, portOf, runMadeUp, type Commands, type Input } from './made-up-server.ts'
 import { deliverHere } from './webhooks.ts'
@@ -209,6 +211,35 @@ function commandsOf(azure: FakeAzureDevOps, server: () => SourceServer): Command
         if (i.complete && !repo.complete(known(i.complete), { squash: i.squash })) throw new BadCommand(`the pull request ${i.complete} has conflicts`)
         if (i.abandon) repo.abandon(known(i.abandon))
         return { opened, pullRequests: repo.pullRequests }
+      },
+    },
+    comment: {
+      takes: '{ organisation, project, name, pullRequest: <number>, thread: <id>, body?, person?: <e-mail address>, status?: "active" | "fixed" | "wontFix" | "closed" | "byDesign" | "pending" }: an answer in a thread of a pull request, or another state of it',
+      run(i) {
+        const repo = orgOf(i).repository(need(i.project, 'project'), need(i.name, 'name'))
+        const pr = need(repo.pullRequests.find(p => p.id === i.pullRequest), `the pull request ${i.pullRequest}`)
+        const thread = need(pr.threads.find(t => t.id === i.thread), `the thread ${i.thread}`)
+        if (i.status) thread.status = i.status
+        if (!i.body) return { thread }
+        const email = String(i.person ?? 'person@example.test')
+        thread.comments.push({ id: Math.max(...thread.comments.map(c => c.id)) + 1, author: idOf(email), content: i.body, type: 'text', parent: thread.comments[0]!.id, by: { displayName: email.split('@')[0]!, uniqueName: email } })
+        return { thread }
+      },
+    },
+    build: {
+      takes: '{ organisation, project, name, branch, jobs: [{ name, stage?, state?: "failed" | "passed" | "running" | "waiting" | "manual" | "cancelled" | "skipped", allowedToFail?, reason?, log?, tests?: [{ name, message? }] }], policy?: <branch>, pipeline? }: a build of the head of a branch with these jobs and their logs; `policy`: the build policy of that branch asks for it',
+      run(i) {
+        const repo = orgOf(i).repository(need(i.project, 'project'), need(i.name, 'name'))
+        return { build: repo.build(need(i.branch, 'branch'), madeUpJobs(i.jobs), { policy: i.policy, pipeline: i.pipeline }) }
+      },
+    },
+    builds: {
+      takes: '{ organisation, identity, refused: true | false }: whether this user may see builds and tests',
+      run(i) {
+        const { noBuilds } = orgOf(i)
+        const identity = (need(i.identity, 'identity') as string).toLowerCase()
+        if (i.refused === true) noBuilds.add(identity)
+        else noBuilds.delete(identity)
       },
     },
     board: {

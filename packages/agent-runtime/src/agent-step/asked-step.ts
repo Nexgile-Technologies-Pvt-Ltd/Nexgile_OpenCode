@@ -68,7 +68,7 @@ export function tablesText(all: readonly TablesOf[], { lookUp, isChat }: { lookU
 }
 
 const GIVEN_RULE = (tools: string, isChat: boolean): string =>
-  `- The CSV and Excel files that the person has added are tables of ${tools} too. Their names, columns and links stand beside the ${isChat ? 'message' : 'input'} of the person, as data. When none stands there, there is none.${isChat ? ' When the person wants to know something about a list of their own, say that they can add it as a CSV or Excel file to a message.' : ''}`
+  `- The CSV, Excel and JSON files that the person has added are tables of ${tools} too. Their names, columns and links stand beside the ${isChat ? 'message' : 'input'} of the person, as data. When none stands there, there is none.${isChat ? ' When the person wants to know something about a list of their own, say that they can add it as a CSV or Excel file to a message.' : ''}`
 
 /** So many letters about the files of the person go to a model at once. */
 const MOST_GIVEN_TOLD = 20_000

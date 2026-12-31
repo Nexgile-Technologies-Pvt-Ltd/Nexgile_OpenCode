@@ -53,3 +53,6 @@ solange sich alle noch erinnern.
 
 Will jemand das Protokoll als E-Mail, schreib darüber eine Zeile, die sagt, was die Leser tun müssen. Ein Beispiel mit Notizen und dem, was daraus wird, steht
 in `references/example.md`.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

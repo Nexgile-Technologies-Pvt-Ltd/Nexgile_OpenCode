@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { inlineMenuBox, inlineMenuPosition } from '../inline-menu-position'
+import { inlineMenuBox, inlineMenuMaxHeight, inlineMenuPosition } from '../inline-menu-position'
 
 const rect = (left: number, top: number, right: number) => ({ left, top, right, x: left, y: top }) as DOMRect
 
@@ -33,5 +33,16 @@ describe('where a composer menu opens', () => {
     const input = { getBoundingClientRect: () => rect(340, 700, 900), getCaretRect: () => null }
     expect(inlineMenuPosition(input, 'one\ntwo\n/co')).toEqual({ x: 340, y: 760, left: 340, right: 900 })
     expect(inlineMenuPosition(input)).toEqual({ x: 340, y: 720, left: 340, right: 900 })
+  })
+  // On a phone the menu was higher than the chat and lay under the header's buttons (EVR-2)
+  it('is no higher than the chat, and never without a row', () => {
+    const input = { getBoundingClientRect: () => rect(16, 540, 344), getCaretRect: () => rect(30, 548, 31), getPaneTop: () => 161 }
+    expect(inlineMenuPosition(input)).toEqual({ x: 30, y: 548, left: 16, right: 344, top: 161 })
+    expect(inlineMenuMaxHeight(inlineMenuPosition(input), 0)).toBe(379)
+    // The window that an open keyboard leaves begins further down than the chat does
+    expect(inlineMenuMaxHeight({ x: 30, y: 548, top: 161 }, 200)).toBe(332)
+    // The home page's message box stands in no chat
+    expect(inlineMenuMaxHeight({ x: 30, y: 300 }, 0)).toBe(284)
+    expect(inlineMenuMaxHeight({ x: 30, y: 200, top: 161 }, 0)).toBe(140)
   })
 })

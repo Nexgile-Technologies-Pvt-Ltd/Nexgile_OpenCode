@@ -5,7 +5,8 @@
  * Error limit (the profile's `consecutiveMistakeLimit`): after that many
  * tool calls in a row fail, the turn stops and the session asks the person how to
  * go on, as the Coding Agent does when its consecutive-mistake limit is reached.
- * 0 or unset = no limit (OpenCode's behaviour before profiles existed).
+ * 0 or unset = no limit (OpenCode's behaviour before profiles existed); a Specs agent,
+ * which nobody watches, has one of its own when nothing is set (`mistakeLimitOf`).
  *
  * Only the main agent's tool calls count (a subagent's calls are its own business),
  * a successful one resets the count, and every new message from the person starts
@@ -15,11 +16,13 @@
  * SessionManager methods; the class delegates to them.
  */
 
+import { mistakeLimitOf } from '@nexgile/shared/agent'
 import { resolveSessionConnection } from '@nexgile/shared/agent/backend'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
-import type { ProfileModelSettings } from '@nexgile/shared/config/profile-settings'
+import { modelPricesOf, type ProfileModelPrices, type ProfileModelSettings } from '@nexgile/shared/config/profile-settings'
+import { sessionModelNow } from './mini-completion'
 import { sessionLog } from './runtime'
 import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
@@ -31,16 +34,18 @@ export function mistakeLimitMessage(limit: number): string {
 }
 
 /** The model settings of the profile the session runs on (its own, else the default it resolves to). */
-export function sessionModelSettings(managed: ManagedSession): ProfileModelSettings | undefined {
+export const sessionModelSettings = (managed: ManagedSession): ProfileModelSettings | undefined => connectionOf(managed)?.modelSettings
+
+function connectionOf(managed: ManagedSession) {
   const workspaceDefault = loadWorkspaceConfig(managed.workspace.rootPath)?.defaults?.defaultLlmConnection
-  return resolveSessionConnection(managed.llmConnection, workspaceDefault)?.modelSettings
+  return resolveSessionConnection(managed.llmConnection, workspaceDefault)
 }
 
+/** The prices that replace what the engine says the session's turns cost: the profile's, or those of the organisation's contract. */
+export const sessionModelPrices = (managed: ManagedSession): ProfileModelPrices | undefined => modelPricesOf(connectionOf(managed), sessionModelNow(managed))
+
 /** The error limit of the profile the session runs on, or 0 for none. */
-export function sessionMistakeLimit(managed: ManagedSession): number {
-  const limit = sessionModelSettings(managed)?.consecutiveMistakeLimit
-  return typeof limit === 'number' && limit > 0 ? limit : 0
-}
+export const sessionMistakeLimit = (managed: ManagedSession): number => mistakeLimitOf(managed.id, sessionModelSettings(managed))
 
 /**
  * Count a finished main-agent tool call. Returns true when this one reached the
@@ -56,6 +61,7 @@ export async function noteToolOutcome(this: SessionManager, managed: ManagedSess
   if (!limit || managed.consecutiveToolErrors < limit || !managed.isProcessing || managed.stopRequested) return false
 
   managed.consecutiveToolErrors = 0
+  managed.turnMistakes = limit
   sessionLog.info(`Session ${managed.id}: ${limit} tool calls in a row failed; stopping the turn and asking the user`)
   // Stops like the Stop button, without its "Response interrupted" line: the notice says why
   await this.cancelProcessing(managed.id, true)

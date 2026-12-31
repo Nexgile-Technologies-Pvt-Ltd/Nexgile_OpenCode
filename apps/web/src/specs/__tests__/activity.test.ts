@@ -43,6 +43,36 @@ describe('activityWords', () => {
     expect(words('test_case.rule_linked')).toBe('Alice linked a test case to a rule')
   })
 
+  test('BIG-2: a page that arrived with the text of the agent says who took it over; one that a person made says so as before', () => {
+    const made = (verb: string, data: Record<string, unknown>, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb, objectType: 'spec_document', data, ...over }))
+    expect(made('specs.project_document.created', { kind: 'feature', by_agent: true })).toBe('Alice took over a feature that the agent wrote')
+    expect(made('specs.design_document.created', { by_agent: true })).toBe('Alice took over a design document that the agent wrote')
+    expect(made('specs.spec.created', { by_agent: true }, { objectType: 'spec', objectId: SPEC })).toBe('Alice took over Dark mode toggle, which the agent wrote')
+    expect(made('specs.project_document.created', { kind: 'feature' })).toBe('Alice added a feature')
+    expect(made('specs.design_document.created', { by_agent: 'x' })).toBe('Alice added a design document')
+    expect(made('specs.spec.created', {}, { objectType: 'spec', objectId: SPEC })).toBe('Alice created Dark mode toggle')
+  })
+
+  test('PAS-2: the work that is already done: who corrected it, made work items of it or took them back, and how many', () => {
+    const did = (data: Record<string, unknown>) => say(entry({ verb: 'specs.past_work.changed', objectType: 'past_work', data }))
+    expect(did({ change: 'corrected' })).toBe('Alice corrected the work that is already done')
+    expect(did({ change: 'taken_over', items: 1_140, phases: 7 })).toBe('Alice made work items of the work that is already done: 1,140')
+    expect(did({ change: 'taken_back', items: 96, phases: 7 })).toBe('Alice took back work items of the work that is already done: 96')
+    expect(did({ change: 'started' })).toBe('Alice worked on reading the work that is already done from the history of the code')
+    expect(did({ change: 'toString' })).toBe(did({ change: 'started' }))
+  })
+
+  test('SOU-5: the reasons of the requirements: who had them compared, and of how many somebody said something', () => {
+    const did = (data: Record<string, unknown>) => say(entry({ verb: 'specs.rule_reasons.changed', objectType: 'rule_reasons', data }))
+    expect(did({ change: 'started' })).toBe('Alice started to compare tickets and change requests with the requirements')
+    expect(did({ change: 'kept', rules: 1_200 })).toBe('Alice kept the reasons of requirements: 1,200')
+    expect(did({ change: 'refused', rules: 2 })).toBe('Alice said that tickets or change requests do not fit requirements: 2')
+    expect(did({ change: 'taken_back', rules: 1 })).toBe('Alice took back what was said about the reasons of requirements: 1')
+    expect(did({ change: 'done', rules: 161 })).toBe('Tickets and change requests are compared with the requirements')
+    expect(did({ change: 'paused', reason: 'budget' })).toBe('Alice worked on comparing tickets and change requests with the requirements')
+    expect(did({ change: 'toString' })).toBe(did({ change: 'paused' }))
+  })
+
   test('a suggestion names the spec of its document; entries that follow each other and say the same are one row with their number', () => {
     const accepted = (id: string, over: Partial<SpecActivityEntry> = {}) => entry({ id, verb: 'specs.suggestion.accepted', objectType: 'spec_suggestion', objectId: id, ...over })
     expect(say(accepted('1', { specId: SPEC }))).toBe('Alice accepted a suggested change in Dark mode toggle')
@@ -432,6 +462,7 @@ describe('activityWords', () => {
     expect(doc('specs.project_document.created', 'feature')).toBe('Alice added a feature')
     expect(doc('specs.project_document.moved', 'feature')).toBe('Alice moved a feature')
     expect(doc('specs.project_document.moved', undefined)).toBe('Alice made a change')
+    expect(say(entry({ verb: 'specs.feature.placed', objectType: 'spec_document', objectId: 'd', data: { project_id: 'p', added: 1, removed: 0 } }))).toBe('Alice said where a feature lives on the map')
     // a kind that is not one is a plain change
     expect(doc('specs.project_document.created', 'system_design')).toBe('Alice made a change')
     expect(doc('specs.project_document.created', 'toString')).toBe('Alice made a change')

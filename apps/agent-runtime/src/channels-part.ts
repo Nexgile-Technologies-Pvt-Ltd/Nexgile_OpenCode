@@ -114,7 +114,11 @@ export function createChannels(base: ChannelsBase, { areas: made, answers = NOTH
         events: eventsAddress(settings.address, area, kind),
         async secretOf(secret) {
           if (!(await store.inArea(area, (tx) => mayBeUsed(tx, kind), 'channels.agreed'))) return null
-          return secretIn(area, kind, given, secret).catch((err: unknown) => {
+          // another copy of the program may have given this bot another secret a moment ago. That of another bot is for the channel that comes in its place
+          await areaSettings.look().catch(() => {})
+          const [now, { bot }] = [settingsOf(area)[kind] ?? given, programOf(kind)!]
+          if (bot !== undefined && now[bot] !== given[bot]) throw new ChannelProblem('away', 'bot_changed')
+          return secretIn(area, kind, now, secret).catch((err: unknown) => {
             throw err instanceof SecretUnreadable ? new ChannelProblem(err.code === 'away' ? 'away' : 'login', `secret_${err.code}`) : err
           })
         },

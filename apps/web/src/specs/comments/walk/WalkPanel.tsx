@@ -285,5 +285,6 @@ function Card({ ctx, comments, walk: { store, state }, offers, people, placeAt, 
 function take(store: WalkStore, finding: SpecCommentThread, pick: Parameters<Parameters<typeof WalkCard>[0]['onTake']>[0], accept: boolean): Promise<void> {
   if ('own' in pick) return store.answer(finding.id, pick, accept)
   const { take: how, change } = pick.choice
-  return how === 'offer' ? store.takeOffer(finding, change, accept) : store.answer(finding.id, { answer: how }, accept)
+  if (how !== 'offer') return store.answer(finding.id, { answer: how }, accept)
+  return change ? store.takeOffer(finding, change, accept) : Promise.resolve()
 }

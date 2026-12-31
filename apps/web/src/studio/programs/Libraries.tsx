@@ -3,7 +3,7 @@ import { type ReactNode, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookOpen } from 'lucide-react'
 import {
-  INSTALL_LINES, librariesFor, LIBRARY_REGISTRIES, type LibraryLine, type LibraryRelease, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARIES_GUIDE, PROGRAM_LIBRARY_NAMES, PROGRAM_LIBRARY_VALUES, programExample,
+  INSTALL_LINES, librariesFor, LIBRARY_REGISTRIES, type LibraryLine, type LibraryRelease, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARIES_GUIDE, PROGRAM_LIBRARY_NAMES, PROGRAM_LIBRARY_VALUES, programExample,
   type ProgramLibrary,
 } from '@nexgile/agent-spec/program-libraries'
 import { CARD, SECTION_TITLE } from '../layout'
@@ -12,13 +12,14 @@ import { CODE, CopiedLine, CopyButton, ExampleTabs, LINK, type Copied } from './
 /** A browser breaks a line behind `--` too, and `--version` is one word. */
 const inWords = (line: string): ReactNode => line.split(/(--\w+)/).map((part) => (part.startsWith('--') ? <span key={part} className="whitespace-nowrap">{part}</span> : part))
 
-/** `releases`: what is at the public registries. Studio is a page for every Runtime, so it names the newest. */
-export function Libraries({ open, onOpen, releases }: { open: ProgramLibrary; onOpen(library: ProgramLibrary): void; releases?: readonly LibraryRelease[] }) {
+/** `releases`: what is at the public registries. Studio is a page for every Runtime, so it names the newest. `hasMemory`: also how a program tells agents what it knows (REM-4). */
+export function Libraries({ open, onOpen, releases, hasMemory = false }: { open: ProgramLibrary; onOpen(library: ProgramLibrary): void; releases?: readonly LibraryRelease[]; hasMemory?: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   const [copied, setCopied] = useState<Copied>(null)
   const name = t('studio.programs.libraries.example', { name: PROGRAM_LIBRARY_NAMES[open] })
   const lineName = t('studio.programs.libraries.line', { name: PROGRAM_LIBRARY_NAMES[open] })
+  const memoryName = t('studio.programs.libraries.memoryExample', { name: PROGRAM_LIBRARY_NAMES[open] })
   const { version } = librariesFor(null, releases)
   const line = version === null ? null : INSTALL_LINES[open](version)
   const file = <a href={PROGRAM_LIBRARIES_FILES} target="_blank" rel="noreferrer noopener" className={`${LINK} underline`} data-programs-libraries-file="">{t('studio.programs.libraries.fileTake')}<span className="sr-only"> {t('studio.programs.build.newTab')}</span></a>
@@ -47,6 +48,15 @@ export function Libraries({ open, onOpen, releases }: { open: ProgramLibrary; on
           <pre key={open} dir="ltr" tabIndex={0} role="region" aria-label={name} className={`${CODE} w-full`} data-programs-library=""><code>{programExample(open)}</code></pre>
           <CopyButton text={programExample(open)} name="library" label={t('studio.programs.build.copyThis', { name })} copied={copied} onCopied={setCopied} />
         </div>
+        {hasMemory && (
+          <section aria-labelledby={`${id}-memory`} className="flex min-w-0 flex-col items-start gap-2 border-t border-border pt-3" data-programs-memory="">
+            <h3 id={`${id}-memory`} className="text-label font-semibold">{t('studio.programs.libraries.memory')}</h3>
+            <p className="text-label-sm text-secondary">{t('studio.programs.libraries.memoryText')}</p>
+            <pre key={open} dir="ltr" tabIndex={0} role="region" aria-label={memoryName} className={`${CODE} w-full`} data-programs-memory-example=""><code>{memoryExample(open)}</code></pre>
+            <CopyButton text={memoryExample(open)} name="memory" label={t('studio.programs.build.copyThis', { name: memoryName })} copied={copied} onCopied={setCopied} />
+            <p className="text-label-sm text-secondary">{t('studio.programs.libraries.memoryAgain')} {t('studio.programs.libraries.memoryKey')}</p>
+          </section>
+        )}
         <CopiedLine copied={copied} />
       </div>
       <p className="text-label-sm text-secondary">{t('studio.programs.libraries.again')}</p>

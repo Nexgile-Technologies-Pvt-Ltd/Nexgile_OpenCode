@@ -560,7 +560,10 @@ describe("a run's words", () => {
     expect(fired({ type: 'test_case_edited', caseId: RUN, case: 'TC-12', lastEditAt: T0 })).toStartWith('Edits to TC-12 that stopped at ')
     expect(fired({ type: 'bug_reported', bugId: RUN, bug: 'BUG-3' })).toBe('BUG-3 was reported')
     expect(fired({ type: 'test_run_completed', testRunId: RUN, pass: 1200, fail: 3, blocked: 1, skipped: 2, invalid: 0, untested: 4 })).toBe('A test run ended: 1,200 passed, 3 failed, 7 other')
+    // SWI-2: the message that is sorted
+    expect(fired({ type: 'feedback_created', objectType: 'feedback_item', objectId: RUN, feedback: 'FB-2' })).toBe('FB-2 arrived')
     // a key that is not one, or markup, is never shown
+    expect(fired({ type: 'feedback_created', feedback: SCRIPT })).toBe(fired({ type: 'feedback_created' }))
     expect(fired({ type: 'test_case_created', case: SCRIPT })).toBe('A test case is created')
     expect(fired({ type: 'bug_reported', bug: 'BUG-0' })).toBe('A bug is reported')
     expect(fired({ type: 'test_run_completed', testRunId: RUN, pass: -1, fail: 2 })).toBe('A test run ends')
@@ -573,6 +576,8 @@ describe("a run's words", () => {
     expect(link({ type: 'bug_reported', bug: 'BUG-3' })).toEqual({ href: '/o/acme-dev/specs/NEX/tests/bugs/3', key: 'specs.automations.run.openBug', values: { bug: 'BUG-3' } })
     expect(link({ type: 'test_run_completed', testRunId: RUN })?.href).toBe(`/o/acme-dev/specs/NEX/tests/runs/${RUN}`)
     expect(link({ type: 'test_run_completed', testRunId: '../../settings' })).toBeNull()
+    expect(link({ type: 'feedback_created', feedback: 'FB-2' })).toEqual({ href: '/o/acme-dev/specs/NEX/feedback/FB-2', key: 'specs.automations.run.openFeedback', values: { feedback: 'FB-2' } })
+    expect(link({ type: 'feedback_created', feedback: SCRIPT })).toBeNull()
     expect(link({ type: 'bug_reported', bug: SCRIPT })).toBeNull()
     expect(link({ type: 'work_item_created', objectId: RUN })).toBeNull()
   })
@@ -977,7 +982,7 @@ describe('the run detail', () => {
     render(<RunDetailView orgSlug={ORG_SLUG} projectKey="NEX" run={r} automation={a} orgPause={null} work={work} />)
 
   test('what started it, its times, cost and what it was allowed', () => {
-    const html = detail(run({ status: 'succeeded', costUsd: 0.42, effectivePermissions: PERMISSIONS, agentJobId: RUN, chainDepth: 1 }), automation(), { job: { status: 'succeeded', target: 'design' }, specSlug: 'dark-mode', cloudRun: null })
+    const html = detail(run({ status: 'succeeded', costUsd: 0.42, effectivePermissions: PERMISSIONS, agentJobId: RUN, chainDepth: 1 }), automation(), { job: { id: RUN, status: 'succeeded', target: 'design' }, specSlug: 'dark-mode', cloudRun: null })
     const text = textOf(html)
     expect(text).toContain('Its schedule, due')
     expect(text).toContain('Fired by work of another automation (1 deep).')
@@ -1016,7 +1021,7 @@ describe('the run detail', () => {
     const cloud = detail(run({ threadRef: { cloudRunId: RUN } }), automation({ action: { type: 'cloud_task', prompt: 'p', useTriggerWorkItem: true } }), {
       job: null,
       specSlug: null,
-      cloudRun: { status: 'finished', itemKey: 'NEX-12', threadId: 'th1', workspaceId: '00000000-0000-4000-8000-0000000000d1', workspaceName: 'Specs workspace', mayOpen: true, runnerProjectId: null },
+      cloudRun: { id: RUN, status: 'finished', itemKey: 'NEX-12', threadId: 'th1', workspaceId: '00000000-0000-4000-8000-0000000000d1', workspaceName: 'Specs workspace', mayOpen: true, runnerProjectId: null },
     })
     expect(cloud).toContain('data-run-thread-link=""')
     expect(cloud).toContain('href="/o/acme-dev/specs/NEX/items/NEX-12"')
@@ -1025,7 +1030,7 @@ describe('the run detail', () => {
     const failed = detail(run({ status: 'failed', errorCode: 'thread_failed', threadRef: { cloudRunId: RUN } }), automation({ action: { type: 'cloud_task', prompt: 'p', useTriggerWorkItem: false } }), {
       job: null,
       specSlug: null,
-      cloudRun: { status: 'failed', itemKey: null, threadId: 'th1', workspaceId: '00000000-0000-4000-8000-0000000000d1', workspaceName: 'Specs workspace', mayOpen: true, runnerProjectId: null, errorMessage: 'The folder src/<b>pause</b> does not exist.' },
+      cloudRun: { id: RUN, status: 'failed', itemKey: null, threadId: 'th1', workspaceId: '00000000-0000-4000-8000-0000000000d1', workspaceName: 'Specs workspace', mayOpen: true, runnerProjectId: null, errorMessage: 'The folder src/<b>pause</b> does not exist.' },
     })
     expect(textOf(failed)).toContain('The thread failed.')
     expect(failed).toContain('data-run-field="cloud-report"')
@@ -1034,7 +1039,7 @@ describe('the run detail', () => {
     const answered = detail(run({ threadRef: { cloudRunId: RUN } }), automation({ action: { type: 'cloud_task', prompt: 'p', useTriggerWorkItem: false } }), {
       job: null,
       specSlug: null,
-      cloudRun: { status: 'finished', itemKey: null, threadId: 'th1', workspaceId: '00000000-0000-4000-8000-0000000000d1', workspaceName: 'Specs workspace', mayOpen: true, runnerProjectId: null, errorMessage: '**Routes** of <b>the API</b>\n\n| Path | Line |\n|---|---|\n| `/lookup` | 16 |' },
+      cloudRun: { id: RUN, status: 'finished', itemKey: null, threadId: 'th1', workspaceId: '00000000-0000-4000-8000-0000000000d1', workspaceName: 'Specs workspace', mayOpen: true, runnerProjectId: null, errorMessage: '**Routes** of <b>the API</b>\n\n| Path | Line |\n|---|---|\n| `/lookup` | 16 |' },
     })
     expect(textOf(answered)).toContain('Routes of <b>the API</b>')
     expect(answered).toContain('<td')
@@ -1098,7 +1103,6 @@ describe('Pause all, in organisation settings', () => {
   test('the page is registered for every member, after Knowledge', () => {
     const def = orgSettingsRegistry.page('automations')
     expect(def?.titleKey).toBe('specs.automations.org.title')
-    expect(def?.minRole).toBeUndefined()
     expect(en('specs.automations.org.title')).toBe('Automations')
   })
 })

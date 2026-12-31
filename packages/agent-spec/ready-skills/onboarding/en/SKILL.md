@@ -39,3 +39,6 @@ Short, friendly, a few days before: when, where, whom to ask for, what to bring,
 - Do not make up names, rooms or rules of your company. "Open: who shows the machine?" helps more.
 - No private matters in a plan that others read. Pay, health and the reason for a change belong nowhere in it.
 - For a trainee: name who is responsible for them, and more talks. For somebody who comes back after a long time: what has changed since then, and do not explain what they know.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

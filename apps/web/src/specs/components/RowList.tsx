@@ -124,6 +124,8 @@ export function RowList<T>({ items, rowOf, label, labelledBy, chosen, onChosen, 
   const onKeyDownCapture = (event: KeyboardEvent<HTMLUListElement>) => {
     // Keys of an open menu come here too, although it is drawn elsewhere
     if (event.altKey || event.ctrlKey || event.metaKey || !event.currentTarget.contains(event.target as Node)) return
+    // A list that is open in a row has its keys for itself
+    if ((event.target as Element).closest('select')) return
     const take = () => {
       event.preventDefault()
       event.stopPropagation()
@@ -198,6 +200,7 @@ export function RowList<T>({ items, rowOf, label, labelledBy, chosen, onChosen, 
     getItemKey: (index) => order[index]!,
     overscan: 14,
     scrollMargin: page.margin,
+    initialRect: page.atFirst,
     // The row with the Tab stop is drawn also when it is out of sight, so that Tab finds the list
     rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(rows.length) : withRow(defaultRangeExtractor(range), at)), [isPrinting, rows.length, at]),
   })

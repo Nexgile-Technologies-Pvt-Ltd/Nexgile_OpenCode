@@ -25,7 +25,7 @@ export interface RulesActor extends StudioActor {
 
 /** Also on a route without a transaction of its own. */
 export function rulesActor(ctx: RequestContext): RulesActor {
-  const member = ctx.org!
+  const member = ctx.org!.standing
   return { ...actorOf(ctx), mayWrite: memberAllows(member, 'studio.runtime.manage'), mayApprove: memberAllows(member, 'studio.release.approve'), seesNames: memberAllows(member, 'audit.read') && (!('scopes' in ctx.principal) || scopesCover(ctx.principal.scopes, 'audit.read')), isAtPage: ctx.principal.kind === 'user' }
 }
 

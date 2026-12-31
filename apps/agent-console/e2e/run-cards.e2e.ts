@@ -285,6 +285,7 @@ test('the overview of the area has them too, and leads into the list', async ({ 
 })
 
 test('who sees only their own runs counts only those, and has no scores to choose', async ({ bench, context }) => {
+  await bench.asWritten('altimeter')
   const { id: lea } = await bench.signInAs(context, 'Lea', { altimeter: ['finance-lead'] })
   await filled(bench, 'altimeter', [{ name: 'lea', count: 11, from: 6, to: 0.01, person: lea, failed: 2, costUsd: '0.01' }])
   const page = await context.newPage()
@@ -297,6 +298,7 @@ test('who sees only their own runs counts only those, and has no scores to choos
 })
 
 test('an area without the part has none of it, on no page', async ({ bench, context }) => {
+  await bench.asWritten('finance')
   await bench.signInAs(context, 'Olga', { finance: ['operator'] })
   const page = await context.newPage()
   for (const path of ['', '/runs', '/agents/refunds/refund-clerk']) {
@@ -308,8 +310,8 @@ test('an area without the part has none of it, on no page', async ({ bench, cont
 })
 
 test('light and dark, wide and on a phone, in both languages, and within a second with a thousand runs', async ({ bench, context, browserName }) => {
-  await filled(bench, 'tachometer', [{ name: 'many', count: 600, from: 6, to: 0.02, failed: 30, tokens: 12_345_678, costUsd: '1234.5', personMs: 400_000_000, talks: 200 }, { name: 'old', count: 400, from: 13, to: 7.1, failed: 33, tokens: 2_345_678, costUsd: '2.5', personMs: 4_000 }])
-  const page = await open(bench, context, 'tachometer', ['operator'], '/runs', 'Nora')
+  await filled(bench, 'hygrometer', [{ name: 'many', count: 600, from: 6, to: 0.02, failed: 30, tokens: 12_345_678, costUsd: '1234.5', personMs: 400_000_000, talks: 200 }, { name: 'old', count: 400, from: 13, to: 7.1, failed: 33, tokens: 2_345_678, costUsd: '2.5', personMs: 4_000 }])
+  const page = await open(bench, context, 'hygrometer', ['operator'], '/runs', 'Nora')
   const took: number[] = []
   for (let time = 0; time < 5; time += 1) {
     await page.reload({ waitUntil: 'commit' })

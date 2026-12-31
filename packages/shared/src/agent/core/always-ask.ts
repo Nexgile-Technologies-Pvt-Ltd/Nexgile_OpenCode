@@ -29,7 +29,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { resolveConfigDir } from '../../config/paths.ts';
 import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
 
-export type AlwaysAskKind = 'deletion' | 'protected_path';
+/** `rules`: a set of rules of the chat asks (CTL-6, `rule-checks.ts`). */
+export type AlwaysAskKind = 'deletion' | 'protected_path' | 'rules';
 
 export interface AlwaysAskMatch {
   kind: AlwaysAskKind;
@@ -145,6 +146,8 @@ export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext 
     if (!isInside(root, absolutePath)) continue;
     if (name === 'permissions.json') return 'permission rules (permissions.json)';
     if (name === 'automations.json') return 'hook configuration (automations.json)';
+    // What the tasks used is what their limits are held by
+    if (name === 'automations-usage.json') return 'the use of the scheduled tasks (automations-usage.json)';
   }
   // A workspace's own config.json sets the default permission mode of every new chat, so an
   // agent must not change it unasked (it could raise its own future permission level).

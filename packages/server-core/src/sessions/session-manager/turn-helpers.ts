@@ -5,8 +5,10 @@
  */
 
 import type { MidStreamBehavior } from '@nexgile/shared/config'
+import type { RedirectMetadata } from '@nexgile/shared/agent/backend'
 import type { FileAttachment, SendMessageOptions } from '@nexgile/shared/protocol'
-import type { Message, StoredAttachment, TokenUsage } from '@nexgile/core/types'
+import { outsideMessageNote } from '@nexgile/shared/threads/outside'
+import type { BudgetEndNotice, Message, StoredAttachment, TokenUsage } from '@nexgile/core/types'
 
 export interface AutoRetryPendingHost {
   autoRetryPending?: {
@@ -137,6 +139,14 @@ export interface SessionCompletionEvent {
    * (the time limit of one turn). A turn that a person stopped has none.
    */
   errorText?: string
+  /** A budget in money was used up (CTL-1): the turn did not begin (`refused`) or was stopped. The work can go on at `resetsAt`. */
+  budgetEnd?: BudgetEndNotice
+  /** With `budgetEnd`: it goes on by itself then, with another turn. Its work is not over. */
+  goesOn?: boolean
+  /** The error limit stopped it (PRV-04): so many tool calls had failed one after another. */
+  mistakes?: number
+  /** It waits for somebody to sign in at a source (CTL-7), in one sentence. It goes on by itself then. */
+  waitsFor?: string
   /** With `reason` `error`: what kind of error it was, as its row names it. */
   errorCode?: string
   /**
@@ -204,6 +214,23 @@ export function isInQueuedContinuation(queue: ReadonlyArray<{ message: string; m
     || queue.some(other => other.mergeWith === entry)
 }
 
+/** What goes with words that are steered into the running turn: who sent them, when not the person in the app. */
+export function steerMetadata(messageId: string | undefined, options: SendMessageOptions | undefined): RedirectMetadata {
+  const note = outsideNoteOf(options)
+  return {
+    ...(messageId ? { messageId } : {}),
+    ...(options?.sender ? { sender: options.sender } : {}),
+    ...(note ? { note } : {}),
+  }
+}
+
+/** DOR-1: what the model is told beside words that came from outside the app. */
+export function outsideNoteOf(options: Pick<SendMessageOptions, 'outside' | 'author' | 'hidden'> | undefined): string | undefined {
+  // The brief of a thread, which is hidden, says it itself
+  if (!options?.outside || options.hidden) return undefined
+  return outsideMessageNote({ ...options.outside, person: options.author ?? { id: '', name: '' } })
+}
+
 /** Text redirects cannot carry attachments or options that affect model input. */
 export function canSteerTextPayload(
   attachments?: FileAttachment[],
@@ -212,11 +239,13 @@ export function canSteerTextPayload(
 ): boolean {
   if (attachments?.length || storedAttachments?.length) return false
   return !Object.entries(options ?? {}).some(([key, value]) => {
-    if (value === undefined || key === 'optimisticMessageId') return false
+    if (value === undefined || key === 'optimisticMessageId' || key === 'sentAs') return false
     if ((key === 'skillSlugs' || key === 'badges') && Array.isArray(value) && !value.length) return false
     if (key === 'hidden' && value === false) return false
     // Only how the chat shows the message: the model reads the same words
     if (key === 'sender' || key === 'shownAs' || key === 'author' || key === 'actsFor') return false
+    // The model is told in the note that goes with the words (steerMetadata)
+    if (key === 'outside') return false
     // Unknown future options conservatively use the full-payload path.
     return true
   })

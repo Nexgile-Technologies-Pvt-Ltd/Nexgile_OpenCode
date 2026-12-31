@@ -5,7 +5,7 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
-import { setPermissionMode, parsePermissionMode, hydratePreviousPermissionMode } from '@nexgile/shared/agent'
+import { clampPermissionMode, setPermissionMode, parsePermissionMode, hydratePreviousPermissionMode, type PermissionMode } from '@nexgile/shared/agent'
 import { resolveSessionConnection, resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { getDefaultThinkingLevel, resolveNewSessionThinkingLevel } from '@nexgile/shared/config'
 import { getWorkspaceByNameOrId, loadConfigDefaults } from '@nexgile/shared/config'
@@ -38,7 +38,8 @@ import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { rememberedEffortFor } from '@nexgile/shared/agent/thinking-levels'
 import { getAllowedConnectionModel as getUtilityModelFallback } from '@nexgile/shared/config'
 import { sourceSlugsOnForSession } from './project-tools'
-import { setWorksFor, worksForOf } from './turn-persons'
+import { isScheduled } from '../../artifacts/provenance'
+import { nobodySince, setWorksFor, worksForOf, type SessionWork } from './turn-persons'
 import { getLlmConnection } from '@nexgile/shared/config'
 import { getLastSessionChoice, type LastSessionChoice } from '@nexgile/shared/config/storage'
 import { takesProjectSessionDefaults, type ProjectSessionDefaults } from '@nexgile/shared/projects/session-defaults'
@@ -78,7 +79,8 @@ export async function createSession(
   this: SessionManager,
   workspaceId: string,
   options?: import('@nexgile/shared/protocol').CreateSessionOptions,
-  internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string },
+  /** `permissionModeAtMost`: a looser mode, wherever it comes from, is lowered to this one. */
+  internal?: { id?: string; emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: import('./managed-session').ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode; work?: SessionWork },
 ): Promise<Session> {
   const workspace = getWorkspaceByNameOrId(workspaceId)
   if (!workspace) {
@@ -121,11 +123,13 @@ export async function createSession(
   }
   // An organization's managed default (issue #79) takes precedence over the workspace and app defaults.
   // Whoever asks for Bypass permissions gets Auto where the organization forbids it.
-  const defaultPermissionMode = permittedPermissionMode(getManagedSettings(), requestedPermissionMode
+  const resolvedPermissionMode = permittedPermissionMode(getManagedSettings(), requestedPermissionMode
     ?? getManagedSettings().defaultPermissionMode
     ?? projectDefaults?.permissionMode
     ?? wsConfig?.defaults?.permissionMode
     ?? globalDefaults.workspaceDefaults.permissionMode)
+  const atMost = (mode: PermissionMode): PermissionMode => (internal?.permissionModeAtMost ? clampPermissionMode(mode, internal.permissionModeAtMost) : mode)
+  const defaultPermissionMode = atMost(resolvedPermissionMode)
 
   const userDefaultWorkingDir = wsConfig?.defaults?.workingDirectory || undefined
   // Resolve thinking level with caller-first precedence, matching permissionMode above:
@@ -435,6 +439,7 @@ export async function createSession(
 
   // Use storage layer to create and persist the session
   const storedSession = await createStoredSession(workspaceRootPath, {
+    id: internal?.id,
     name: options?.name,
     permissionMode: defaultPermissionMode,
     workingDirectory: resolvedWorkingDir,
@@ -462,6 +467,8 @@ export async function createSession(
     enabledSourceSlugs: options?.enabledSourceSlugs,
     // Cloud runner (RUN-06): the member who created it over RPC; a subtask or branch keeps its parent's
     startedBy: internal?.startedBy ?? (inheritFromSessionId ? this.sessions.get(inheritFromSessionId)?.startedBy : undefined),
+    // An automation's chat says so from its first write, so that a run whose app was killed right then is found again (AUT-1)
+    triggeredBy: internal?.triggeredBy,
   })
 
   // Branch: copy messages from source session up to and including the branch point
@@ -574,11 +581,13 @@ export async function createSession(
   })
   if (options?.unattended) managed.unattended = true
   // A subtask works for the person whose request made it, who need not be the one who started its parent (CWK-1)
-  setWorksFor(managed, internal?.worksFor ?? (inheritFromSessionId ? worksForOf(this.sessions.get(inheritFromSessionId)) : undefined))
+  const { triggeredBy } = internal ?? {}
+  const behind = inheritFromSessionId ? worksForOf(this.sessions.get(inheritFromSessionId)) : triggeredBy ? nobodySince(isScheduled(triggeredBy.event) ? 'schedule' : 'event') : undefined
+  setWorksFor(managed, internal?.worksFor ?? behind, internal?.work)
   // A project's thread or coordinator keeps the mode its project chose (never a branch of one)
   if (options?.modeLocked && !validatedBranch) managed.modeLocked = true
   if (customAgent) {
-    if (customAgent.permissions?.mode && !options?.permissionMode) managed.permissionMode = permittedPermissionMode(getManagedSettings(), customAgent.permissions.mode)
+    if (customAgent.permissions?.mode && !options?.permissionMode) managed.permissionMode = atMost(permittedPermissionMode(getManagedSettings(), customAgent.permissions.mode))
     if (customAgent.model && !options?.model) managed.model = customAgent.model
     if (!options?.enabledSourceSlugs) managed.enabledSourceSlugs = withAgentSources(managed.enabledSourceSlugs, customAgent)
     sessionLog.info(`Session ${storedSession.id}: custom agent "${customAgent.id}" (${customAgent.scope})`)

@@ -63,7 +63,7 @@ export class ImproveRuntime extends MadeUpRuntime {
   }
 }
 
-const NONE = { low_score: 0, mark: 0, repair: 0, said_no: 0, test: 0 }
+export const NONE = { low_score: 0, mark: 0, repair: 0, said_no: 0, test: 0, error: 0, asked_again: 0, handed_over: 0 }
 export const wrongGroup = (name: string, over: Partial<WrongGroup> = {}): WrongGroup => ({
   id: crypto.randomUUID(), name, cause: 'instructions', cases: 14, from: { ...NONE, low_score: 14 }, agent: 'help-desk', since: { version: '1.8.0', isNew: true }, last: new Date().toISOString().slice(0, 10), ...over,
 })

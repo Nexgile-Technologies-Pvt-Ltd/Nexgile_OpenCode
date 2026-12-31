@@ -47,6 +47,8 @@ export type CaseData = {
   kept: KeptData[]
   start: Array<Array<{ address?: string; key?: string; title: string; text: string; changed_at?: string; until?: string; for?: Json }>>
   expect: { actions: Array<{ with?: JsonObject }>; kept: Array<KeptData & { has_not?: Named<Json[]> }> }
+  /** What people have written beside the case, in a set of tests (EVA-6). It goes along as a note. */
+  said?: string[]
 }
 
 /** Where a page of the web is, when a test can have it there. */
@@ -58,6 +60,9 @@ type KeptData = { key?: string; is?: Named<Json>; has?: Named<Json[]> }
 
 /** What a test cannot hold. A person reads a sentence about each. */
 export const NOT_IN_TEST = ['waited_for_event', 'no_known_end', 'file_without_text', 'long_file', 'not_kept'] as const
+/** What a person has to know who looks for data of people that nobody has found. */
+export const NOTES_OF_TEST = [...NOT_IN_TEST, 'names_not_found'] as const
+export type NoteOfTest = (typeof NOTES_OF_TEST)[number]
 export type NotInTest = (typeof NOT_IN_TEST)[number]
 /** Why the knowledge base did not take a document of a step `keep-in-knowledge`. In a test it does, because each test has a base of its own whose owner says yes. */
 const NOT_KEPT: ReadonlySet<string> = new Set(['refused_by_owner', 'not_in_time', 'taken_out', 'base_deleted', 'base_not_open', 'person_not_allowed', 'kept_of_a_person', 'not_its_document', 'stands_outside', 'no_knowledge'])

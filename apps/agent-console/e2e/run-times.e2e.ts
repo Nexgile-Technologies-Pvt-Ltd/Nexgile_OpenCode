@@ -87,7 +87,7 @@ test('in German, in the dark and on a phone it says the same, and nothing stands
 test('a run from before this was measured says so, and never 0', async ({ bench, context }) => {
   const { page } = await open(bench, context, 'before')
   expect((await numbers(page)).slice(0, 3)).toEqual(['until the first word: not measured', 'altogether: 14.2 s', 'model: not measured'])
-  await expect(main(page)).toContainText('Nobody measured the calls of the models in this run, because it is from before this was measured.')
+  await expect(main(page)).toContainText('Nobody measured the calls of the models in this run. It is from before this was measured, or its program ended in the middle of a call.')
   await expect(went(page)).toHaveCount(0)
   await expect(calls(page).getByRole('row').nth(1)).toHaveText(/Read the letter.*not measured.*not measured.*900.*not measured.*not measured.*80.*not measured/)
   await expect(calls(page)).not.toContainText('not told by the vendor')
@@ -95,7 +95,7 @@ test('a run from before this was measured says so, and never 0', async ({ bench,
 
 test('an update in the middle of a run: the call before it was not measured, and the one after it was', async ({ bench, context }) => {
   const { page } = await open(bench, context, 'both')
-  await expect(main(page)).toContainText('1 call of a model was not measured, because it is from before this was measured. Its time counts for the program itself.')
+  await expect(main(page)).toContainText('1 call of a model was not measured. It is from before this was measured, or its program ended in the middle of it. Its time counts for the program itself.')
   await expect(lines(page)).toHaveCount(1)
   await expect(calls(page).getByRole('row').nth(1)).toContainText('not measured')
   await expect(calls(page).getByRole('row').nth(2)).toHaveText(/780\sms.*412 · USD\s0\.0041/)
@@ -130,6 +130,23 @@ test('a run that a step has started counts in the time of the run, and says wher
   await expect(number(page, 'model')).toContainText(/12\.4\ss/)
   await expect(lines(page).nth(1)).toContainText('Model: Read the letter in “Refund a customer”')
   await expect(calls(page).getByRole('row').nth(2)).toContainText('Read the letter in “Refund a customer”')
+})
+
+test('a call that was broken off has its line, with its time, about how many tokens and why, and is no mistake of the model', async ({ bench, context }) => {
+  const { page, id } = await open(bench, context, 'cut')
+  expect((await numbers(page)).slice(0, 3)).toEqual(['until the first word: 900 ms', 'altogether: 14.2 s', 'model: 13.9 s'])
+  // the last bar ends where the call was broken off
+  await expect(lines(page).last()).toHaveText(/^Model: Write the answer: from 4\.5\ss to 14\ss, once, first word after 5\.3\ss/)
+  await expect(calls(page).getByRole('row').nth(2)).toHaveText(/Write the answer.*made-up.*780\sms.*of 9\.5\ss.*about 2,611.*not told by the vendor.*not told by the vendor.*about 96.*it was broken off/)
+  // its program was killed: what the call can have cost at most, and no time
+  await expect(calls(page).getByRole('row').nth(3)).toHaveText(/not measured.*about 2,104.*about 4,096.*it was broken off/)
+  await expect(calls(page).locator('.text-destructive')).toHaveCount(0)
+  await expect(main(page)).toContainText('1 call of a model was not measured.')
+  await fits(page)
+  await expectAccessible(page)
+
+  await page.goto(`${bench.address}/areas/equinox/runs/${id}/events`)
+  await expect(main(page)).toContainText('The call of the model made-up was broken off before its answer was there.')
 })
 
 test('while it runs, the page follows', async ({ bench, context }) => {
@@ -206,6 +223,7 @@ test('the page of the models has half, 95 and 99 of 100 for each model, and for 
 })
 
 test('an area without the page of the models has the page of the run as before', async ({ bench, context }) => {
+  await bench.asWritten('vista')
   const { id } = await bench.tell('timedRun', { area: 'vista', kind: 'letter' })
   await bench.signInAs(context, 'Olga', { vista: ['operator'] })
   const page = await context.newPage()

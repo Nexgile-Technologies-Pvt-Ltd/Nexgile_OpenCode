@@ -5,7 +5,7 @@
  */
 
 /** The kinds of route OPS-13 step 2 bounds. */
-export type PolicyBound = 'public' | 'sign_in' | 'accounts' | 'invitations' | 'state_changing' | 'exports' | 'workspace_create' | 'start_or_wake' | 'webhook'
+export type PolicyBound = 'public' | 'sign_in' | 'accounts' | 'invitations' | 'state_changing' | 'exports' | 'workspace_create' | 'start_or_wake' | 'thread_machine_start' | 'webhook'
 
 export interface LimitExemption {
   route: string
@@ -119,6 +119,13 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'rotation (PLT-09). 600 a minute per address.',
   },
   {
+    route: 'push.arrived',
+    bound: 'public',
+    reason:
+      'The browser says once for each message that it arrived (EVR-1), and a company\'s people have one address: 600 a minute. The token in ' +
+      'the message is the proof; without a good one it is 404, and with one it notes a time and nothing else.',
+  },
+  {
     route: 'audit.export',
     bound: 'exports',
     reason:
@@ -184,6 +191,22 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'export: what the person already sees page by page, at most 10,000 items (422 rows_per_export past it, counted before ' +
       'anything is read), built in one short transaction and audited (specs.work_items.exported). 10 a minute per person; ' +
       'specs.project.view.',
+  },
+  {
+    route: 'reviews.numbers.export',
+    bound: 'exports',
+    reason:
+      'PRQ-2\'s CSV of what the automatic review found and cost, a row for each month and repository, not OPS-07\'s data export: what the ' +
+      'person already sees on the page, of the repositories they may see, for a limited number of months, built in one short transaction ' +
+      'and audited (review.numbers_exported). A token reads it too, for a program that draws the numbers. 30 an hour per person.',
+  },
+  {
+    route: 'studio.hosted.export',
+    bound: 'exports',
+    reason:
+      'The address of the file with everything of a hosted Runtime (RDY-7), not OPS-07\'s data export: it makes no file (the Runtime made it ' +
+      'when the customer asked for it), and the address holds for ten minutes. Audited (studio.hosted.export_taken). 60 a minute per ' +
+      'person; studio.hosted.order.',
   },
   {
     route: 'specs.testRuns.export',
@@ -276,6 +299,22 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'capped per document and per person, and messages per connection (SPECS_COLLAB_*).',
   },
   {
+    route: 'machines.line',
+    bound: 'public',
+    reason:
+      'The WebSocket of a program on a machine of a customer (MCH-9): public only because no person calls it. All machines of a company ' +
+      'come from one address, up to 500 for an organisation, and connect again at the same moment after a cut or a release of ours: with ' +
+      '60 a minute some of them would stay away for minutes. 1,200 a minute per address, at most 1,000 connections of a copy that have ' +
+      'not said who they are, ten seconds for that, and nothing is read before the signature was checked but one indexed row.',
+  },
+  {
+    route: 'machines.release',
+    bound: 'public',
+    reason:
+      'Which version of the program for own machines is the newest (MCH-9): the same few lines for everybody, from memory. All machines of a ' +
+      'company ask from one address, also at the same moment after a restart. 600 a minute per address.',
+  },
+  {
     route: 'specs.codeImports.git.refs',
     bound: 'public',
     reason:
@@ -293,6 +332,14 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'The runners of a deployment share a few addresses, and a workspace asks for each import of its project when it starts and ' +
       'when there is a newer version: 60 a minute would stop the clones of a busy morning. 600 a minute per address.',
   },
+  ...(['specs.featurePairs.join', 'specs.featurePairs.takeBack'] as const).map((route): LimitExemption => ({
+    route,
+    bound: 'state_changing',
+    reason:
+      'One press joins every pair of a feature and its spec, or takes all of them back (DPH-7): the page sends one call for each, one ' +
+      'after the other, so that Stop ends it after the pair that is on its way. A pair is joined once, so the pairs of the project bound ' +
+      'them. 300 a minute per person.',
+  })),
   {
     route: 'specs.codeUploads.part',
     bound: 'state_changing',
@@ -303,6 +350,24 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'so what a person can store stays bounded by those. 600 a minute per person.',
   },
   {
+    route: 'chatMoves.part',
+    bound: 'state_changing',
+    reason:
+      'One part of 5 MB of a chat that a person takes from the desktop app into a workspace (CLI-5): 500 MB are 100 parts, and 120 a minute ' +
+      'would hold back a move from some 80 Mbit/s on. A part counts only for a move that chatMoves.begin started (30 an hour and three at ' +
+      'the same time for a person), has to be of exactly the size that was announced, and one that is sent again replaces itself. ' +
+      '1,200 a minute per person.',
+  },
+  {
+    route: 'objects.part',
+    bound: 'state_changing',
+    reason:
+      'One part of 8 MB of a large file that a person adds (EAS-4): 500 MB are 63 parts, and 120 a minute would hold back a hundred ' +
+      'files at once. A part counts only for an upload of the caller that the route of its feature started, which has its own limit, its ' +
+      'largest size and its place in the storage quota; it has to be of exactly the size that was announced, and one that is sent again ' +
+      'replaces itself. 600 a minute per person.',
+  },
+  {
     route: 'workspaces.rpc',
     bound: 'start_or_wake',
     reason:
@@ -310,6 +375,14 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'at the least) or someone stops it through workspaces.stop, which counts with starts (30 an hour per workspace). So a ' +
       'workspace is woken at most 12 times an hour through connections on top of those stops; upgrades are 30 a minute per person ' +
       'and 60 per address (PLT-08).',
+  },
+  {
+    route: 'starts.receive',
+    bound: 'webhook',
+    reason:
+      'AUT-1: any tool sends to the address of one task, whose secret names the organisation: 3,600 a minute per address (`task_messages`) and 60 ' +
+      'wrong ones per network address. Beyond, it answers 429 with Retry-After and not 202: each message is a run that somebody waits for, so a ' +
+      'message that is dropped in silence is lost, and the senders try again.',
   },
   {
     route: 'billing.webhook',
@@ -350,7 +423,7 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'the alarms of one team because of another. 3,000 a minute guard against a flood; a call with a wrong secret costs a hash and one read by an index, and ' +
       "a project's address takes 600 calls a minute from wherever they come, one after another, so a storm of one project holds one database connection.",
   },
-  ...(['relay.work', 'relay.answer', 'relay.file', 'relay.body', 'relay.part', 'relay.end', 'relay.event'] as const).map((route): LimitExemption => ({
+  ...(['relay.work', 'relay.answer', 'relay.file', 'relay.body', 'relay.part', 'relay.end', 'relay.event', 'relay.systems'] as const).map((route): LimitExemption => ({
     route,
     bound: 'webhook',
     reason:
@@ -359,7 +432,7 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'answers 429 with Retry-After: a dropped answer would lose a file or cut a clone, and the program tries again. A webhook ' +
       'of a Git server that it passes on (relay.event) also counts for its connection, as one that comes here itself does.',
   })),
-  ...(['studioLink.ask', 'studioLink.now', 'studioLink.numbers', 'studioLink.agents', 'studioLink.proofs', 'studioLink.cases', 'studioLink.tests', 'studioLink.release', 'studioLink.contentRules', 'studioLink.package', 'studioLink.file', 'studioLink.progress', 'studioLink.answer'] as const).map((route): LimitExemption => ({
+  ...(['studioLink.ask', 'studioLink.now', 'studioLink.numbers', 'studioLink.use', 'studioLink.agents', 'studioLink.proofs', 'studioLink.cases', 'studioLink.caseSets', 'studioLink.tests', 'studioLink.release', 'studioLink.contentRules', 'studioLink.mailDesign', 'studioLink.package', 'studioLink.file', 'studioLink.progress', 'studioLink.answer'] as const).map((route): LimitExemption => ({
     route,
     bound: 'webhook',
     reason:
@@ -367,6 +440,13 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'and brings the answers, each request signed with its own key. It is counted for itself (LINK_REQUESTS_PER_MINUTE), and over that it ' +
       'answers 429 with Retry-After: the program tries again, and nothing that it tells is lost.',
   })),
+  {
+    route: 'chatPrograms.hear',
+    bound: 'webhook',
+    reason:
+      'What people write to the bot in a chat program (DOR-4). Each program is counted for itself (CHAT_EVENTS_PER_MINUTE), and over that it answers 429 with ' +
+      'Retry-After: the chat program sends the event again, or shows the person that it did not arrive. A dropped one would be a task that nobody hears of.',
+  },
   // The company's directory sends its people and groups one by one, thousands on the first day: no person calls these routes, only a
   // service token of its own scope, which has 1,800 requests a minute (modules/api-tokens/auth.ts). An organisation keeps at most
   // 50,000 people and 2,000 groups of it.

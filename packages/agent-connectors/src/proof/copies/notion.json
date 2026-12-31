@@ -34,6 +34,7 @@
   "find-databases": ["done"],
   "find-pages": ["done"],
   "find-rows": ["done"],
+  "kinds": ["done"],
   "make-page": ["done"],
   "make-row": ["done"],
   "move-page": ["done"],

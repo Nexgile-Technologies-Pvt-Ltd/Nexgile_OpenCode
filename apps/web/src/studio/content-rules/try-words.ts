@@ -3,11 +3,12 @@ import type { TFunction } from 'i18next'
 import type { ContentPlace } from '@nexgile/agent-spec/content'
 import { CONTENT_PLACES, HARM_LEVELS } from '@nexgile/agent-spec/content'
 import { written } from '@nexgile/agent-spec/signs'
-import { STUDIO_RULE_TRY_LIMITS as L, type StudioContentRulesPage, type StudioRuleExampleFault, type StudioRuleExampleText, type StudioTriedFind, type StudioTriedText, type StudioWhichRules } from '@nexgile/platform-client'
+import { STUDIO_RULE_TRY_LIMITS as L, type StudioContentRulesPage, type StudioRuleExampleFault, type StudioRuleExampleText, type StudioSeverity, type StudioTriedFind, type StudioTriedText, type StudioWhichRules } from '@nexgile/platform-client'
 import { formatBytes, formatList, formatNumber } from '../../format'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import type { StudioProblem } from '../studio-errors'
-import { checkName, kindWord, placesWord, rulesProblem, titleOf } from './words'
+import { asksForModel } from './fit-words'
+import { checkName, kindWord, partName, placesWord, rulesProblem, titleOf } from './words'
 
 /** Where a person writes a text to try. */
 export const TEXT_FIELD = 'max-h-[60vh] w-full min-w-0 resize-y rounded-md border border-[color:var(--border-control)] bg-background px-3 py-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'
@@ -18,8 +19,8 @@ export type Tone = 'good' | 'quiet' | 'attention' | 'stop'
 const HOT_KINDS: ReadonlySet<string> = new Set(['card', 'iban', 'us_ssn', 'secret', 'passport', 'national_id', 'health_id', 'tax_id', 'driving_licence', 'bank_code'])
 export const toneOfKind = (kind: string): Tone => (HOT_KINDS.has(kind) ? 'stop' : 'attention')
 
-/** "person 1". The word of a kind that only a newer Runtime knows is its own name. */
-export const signWords = (t: TFunction, { kind, number }: { kind: string; number: string }): string => t(`studio.contentRules.signs.${kind}`, { number, defaultValue: `${kind} ${number}` })
+/** "person 1", or for a date what a model reads of it: "21 April 2026". The word of a kind that only a newer Runtime knows is its own name. */
+export const signWords = (t: TFunction, { kind, number, shown }: { kind: string; number: string; shown?: string | undefined }): string => shown || t(`studio.contentRules.signs.${kind}`, { number, defaultValue: `${kind} ${number}` })
 
 const isPlace = (place: string): place is ContentPlace => CONTENT_PLACES.some((one) => one === place)
 /** What stands above the second box: only what goes out is kept, and not read by a model. */
@@ -33,6 +34,8 @@ export interface FoundLine {
   /** As it stands in the text. Null: nobody can see it. */
   words: string | null
   more: string[]
+  /** How bad it is, where the rules say it (GRD-4). */
+  severity: StudioSeverity | null
   result: string
   tone: Tone
 }
@@ -51,6 +54,8 @@ function ruleOf(t: TFunction, find: StudioTriedFind): string {
   }
 }
 function resultOf(t: TFunction, find: StudioTriedFind): { result: string; tone: Tone } {
+  // the text goes on as with a note, and somebody is told of it
+  if ('follows' in find && find.follows === 'warn') return { result: t('studio.contentRules.judged.follow.warn'), tone: 'attention' }
   switch (find.what) {
     case 'value': return { result: find.then === 'let_through' ? t('studio.contentRules.try.found.nothing') : t(`studio.unit.contentRule.${find.then}`), tone: find.then === 'hide' ? toneOfKind(find.kind) : HOW[find.then]! }
     // a hidden order is the thing on this page that somebody must not overlook
@@ -72,7 +77,7 @@ export const foundLines = (t: TFunction, { found }: StudioTriedText, place: Cont
       // a rule can hold only for what goes on to a model
       ...(known.length > 0 && !known.includes(place) ? [placesWord(t, known)] : []),
     ]
-    return { key: `${at}`, rule: ruleOf(t, find), words: 'words' in find ? find.words : null, more, ...resultOf(t, find) }
+    return { key: `${at}`, rule: ruleOf(t, find), words: 'words' in find ? find.words : null, more, severity: ('severity' in find && find.severity) || null, ...resultOf(t, find) }
   })
 
 /** What becomes of the whole text, as sentences. None: it goes on. */
@@ -93,14 +98,19 @@ export interface GapLine { key: string; text: string }
 export function gapLines(t: TFunction, { gaps }: Pick<StudioTriedText, 'gaps'>): GapLine[] {
   return [...Map.groupBy(gaps, ({ gap, why }) => `${gap} ${why ?? ''}`)].map(([key, same]) => {
     const { gap, why } = same[0]!
-    const names = formatList([...new Set(same.flatMap(({ name }) => (name === undefined ? [] : [gap === 'server' ? checkName(t, name) : t('studio.contentRules.try.gap.name', { name: written(name) })])))])
+    const names = formatList([...new Set(same.flatMap(({ name }) => (name === undefined ? [] : [gap === 'server' ? checkName(t, name) : t('studio.contentRules.try.gap.name', { name: partName(t, name) })])))])
     const isLeft = (gap === 'topic' || gap === 'server') && why === 'not_here'
+    if (gap === 'judged') return { key, text: t('studio.contentRules.try.gap.judged') }
+    if (gap === 'rule' && why === 'no_part') return { key, text: t('studio.contentRules.try.gap.ruleNoPart', { names }) }
     return { key, text: t(isLeft ? `studio.contentRules.try.gap.${gap}NotHere` : `studio.contentRules.try.gap.${gap}`, { names }) }
   })
 }
-/** Whether a Runtime could look for more than Studio did. `sentences`: only its model can say what the sentences mean (SAF-5). */
-export const asksForRuntime = ({ gaps, sentences }: Pick<StudioTriedText, 'gaps' | 'sentences'>): 'found' | 'sentences' | null =>
-  gaps.some(({ gap, why }) => (gap === 'topic' || gap === 'server') && why === 'not_here') ? 'found' : sentences?.without === 'not_here' ? 'sentences' : null
+/**
+ * Whether a Runtime could look for more than Studio did, and in which card that is said. `sentences`: only its model can say what the sentences mean (SAF-5).
+ * `fit`: its model says more exactly to which topics a text belongs (GRD-5).
+ */
+export const asksForRuntime = ({ gaps, sentences, fit }: Pick<StudioTriedText, 'gaps' | 'sentences' | 'fit'>): 'found' | 'sentences' | 'fit' | null =>
+  gaps.some(({ gap, why }) => (gap === 'topic' || gap === 'server' || gap === 'judged') && why === 'not_here') ? 'found' : sentences?.without === 'not_here' ? 'sentences' : fit && asksForModel(fit) ? 'fit' : null
 
 // ── with which rules ─────────────────────────────────────────────────────────
 
@@ -139,6 +149,7 @@ export function faultWords(t: TFunction, fault: StudioRuleExampleFault, example:
     case 'hidden': case 'readable': return t(`studio.contentRules.example.fault.${fault.what}`, { words: shortText(fault.words) })
     case 'then': return example ? t('studio.contentRules.example.fault.then', { is: endWord(t, fault.is), wanted: endWord(t, example.then) }) : endWord(t, fault.is)
     case 'waits': return t(fault.is ? 'studio.contentRules.example.fault.waits' : 'studio.contentRules.example.fault.goesOn')
+    case 'agent': return example?.agent === undefined ? t(`studio.contentRules.example.agent.${fault.is}`) : t('studio.contentRules.example.fault.agent', { is: t(`studio.contentRules.example.agent.${fault.is}`), wanted: t(`studio.contentRules.example.agent.${example.agent}`) })
   }
 }
 /** "No longer than 5,000", and the like: what is wrong with an example that somebody writes. Each field has at most one. */

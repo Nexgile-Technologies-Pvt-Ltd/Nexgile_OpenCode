@@ -1,15 +1,16 @@
 /** The settings that administrators change in the Console: the reader that every part of the program asks, and the desk where a change is made (BAS-2, #1981). */
 import { isDeepStrictEqual } from 'node:util'
-import { kindOf, LiveSettings, type NamedKind, SettingsDesk, withChange, withoutChange } from '@nexgile/agent-runtime/area-settings'
+import { kindOf, LiveSettings, type NamedKind, type SettingKind, SettingsDesk, withChange, withoutChange } from '@nexgile/agent-runtime/area-settings'
 import type { Clock, ServiceState } from '@nexgile/agent-runtime/contracts'
-import type { Store } from '@nexgile/agent-runtime/store'
+import { listPartsFromStart, listPeopleFor, type Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { AroundConnections, ServerRules } from './area-settings/connections.ts'
 import type { AroundAddresses } from './area-settings/event-addresses.ts'
-import type { OrganizationAbove } from './area-settings/memory-services.ts'
+import type { OrganizationRulesAbove } from './area-settings/memory-services.ts'
 import type { AroundSchedules } from './area-settings/schedules.ts'
 import { areaSettingKinds, type AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasName, SETTINGS_OF_THE_FILE, type SettingOfPages } from './area-settings/names.ts'
+import { SecretUses, type SettingWithSecrets } from './area-settings/secret-uses.ts'
 import { type AreaFeature, hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import type { AroundParts } from './new-parts/kind.ts'
@@ -17,7 +18,7 @@ import { needsNow } from './new-parts/needs.ts'
 import { partsNow, type PartsNow } from './new-parts/now.ts'
 import { type AroundStops, rulesOver, whatStops } from './new-parts/stops.ts'
 import { lookingPart, type Part } from './parts.ts'
-import { fitRulesOf, type Settings } from './settings.ts'
+import { type Settings, waitingRules } from './settings.ts'
 
 /** Each copy of the Runtime looks for changes so often: one short question for all areas together. */
 export const LOOK_EVERY_MS = 2_000
@@ -27,10 +28,12 @@ export interface AreaSettingsInProgram {
   settingsDesk: SettingsDesk
   /** Which parts the areas have, what they need and what stands still without them (RDY-1). */
   newParts: PartsInProgram
+  /** Who uses the named secrets of the areas (TOL-1). */
+  secretUses: SecretUses
   part: Part
 }
 
-export type PartsInProgram = AroundParts & Pick<PartsNow, 'inFile' | 'rests'>
+export type PartsInProgram = AroundParts & Pick<PartsNow, 'inFile' | 'fromStart' | 'rests'>
 
 /** What the program has that says more about parts than the settings do. */
 export interface AroundNewParts {
@@ -41,9 +44,10 @@ export interface AroundNewParts {
 /** Kinds whose values hold on their own, and with which nobody works when this part is off. */
 const USED_BY: Readonly<Partial<Record<SettingOfPages, AreaFeature>>> = { budgets: 'budgets', quality: 'quality' }
 
-export async function createAreaSettings({ settings, store, clock, log, serverRules, studioRules, above, connections, schedules, eventAddresses, memoryAbove, aroundParts }: { settings: Settings; store: Store; clock: Clock; log: Log; /** Which addresses a page may name. */ serverRules?: ServerRules; /** What the units in Studio say about the content checks (ORG-3). */ studioRules?: Pick<StudioRules, 'contentOf' | 'onChange'>; /** The rules of the organisation (SAF-1). */ above?: (name: string, value: unknown) => unknown; /** What is around the connections. */ connections?: AroundConnections; schedules?: AroundSchedules; eventAddresses?: AroundAddresses; /** Which memory services the rules of the organisation allow. */ memoryAbove?: OrganizationAbove; aroundParts?: AroundNewParts }, everyMs = LOOK_EVERY_MS): Promise<AreaSettingsInProgram> {
-  const parts = partsNow(settings)
-  const kindsFor = (of: Settings, now: PartsNow, around?: AroundParts) => areaSettingKinds(of, clock, serverRules, studioRules, connections, schedules, eventAddresses, memoryAbove, { now, ...(around && { around }) })
+export async function createAreaSettings({ settings, store, clock, log, serverRules, studioRules, above, connections, schedules, eventAddresses, organizationAbove, aroundParts }: { settings: Settings; store: Store; clock: Clock; log: Log; /** Which addresses a page may name. */ serverRules?: ServerRules; /** What the units in Studio say about the content checks (ORG-3). */ studioRules?: Pick<StudioRules, 'contentOf' | 'onChange'>; /** The rules of the organisation (SAF-1). */ above?: (name: string, value: unknown) => unknown; /** What is around the connections. */ connections?: AroundConnections; schedules?: AroundSchedules; eventAddresses?: AroundAddresses; /** Which memory services the rules of the organisation allow. */ organizationAbove?: OrganizationRulesAbove; aroundParts?: AroundNewParts }, everyMs = LOOK_EVERY_MS): Promise<AreaSettingsInProgram> {
+  const parts = partsNow(settings, await store.asAdministrator(listPartsFromStart, 'settings.parts_from_start'))
+  const peopleFor: AroundConnections['peopleFor'] = (area, who) => store.inArea(area, (tx) => listPeopleFor(tx, who), 'settings.people')
+  const kindsFor = (of: Settings, now: PartsNow, around?: AroundParts) => areaSettingKinds(of, clock, serverRules, studioRules, { ...connections, peopleFor }, schedules, eventAddresses, organizationAbove, { now, ...(around && { around }) })
   const byId = new Map(settings.areas.map((area) => [area.id, area]))
   const needsTwo = (area: string, name: string): boolean => hasName(byId.get(area)?.twoPeople ?? [], name)
   /** The kinds of an area that has only these parts, and whether anything works with a value of one of them then. */
@@ -81,7 +85,7 @@ export async function createAreaSettings({ settings, store, clock, log, serverRu
       // the rule stays where it is, of the area, of its units or of the organisation, and nobody holds a text against it any more
       const goes = (part: AreaFeature): boolean => hasFeature(settings, areaId, part) && !then.includes(part)
       const content = areaSettings.of(areaId, 'content')
-      const isUnheld = (goes('answer_sources') && content.sources !== null) || (goes('organization_rules') && fitRulesOf(content).length > 0)
+      const isUnheld = (goes('answer_sources') && content.sources !== null) || (goes('organization_rules') && waitingRules(content).length > 0)
       return [...new Set([...fall, ...(isUnheld ? ['content'] : [])])].sort()
     },
     inUse: aroundParts?.inUse ?? (async () => []),
@@ -103,5 +107,6 @@ export async function createAreaSettings({ settings, store, clock, log, serverRu
     needsTwo,
   })
 
-  return { areaSettings, settingsDesk, newParts: { inFile: parts.inFile, rests: parts.rests, ...partsAround }, part: lookingPart('area-settings', () => areaSettings.look(), everyMs, forget) }
+  const secretUses = new SecretUses(settings, () => kinds as unknown as Readonly<Record<SettingWithSecrets, SettingKind>>)
+  return { areaSettings, settingsDesk, secretUses, newParts: { inFile: parts.inFile, fromStart: parts.fromStart, rests: parts.rests, ...partsAround }, part: lookingPart('area-settings', () => areaSettings.look(), everyMs, forget) }
 }

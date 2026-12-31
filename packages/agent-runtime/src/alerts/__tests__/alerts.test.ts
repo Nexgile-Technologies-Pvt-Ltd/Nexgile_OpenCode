@@ -1,4 +1,5 @@
 /** What an alert may say in the settings, when nobody is told, and the words of its messages (OBS-4). */
+import { WORK_KINDS } from '@nexgile/agent-spec/work-kinds'
 import { describe, expect, test } from 'bun:test'
 import type { Json } from '../../contracts/index.ts'
 import type { AlertTimeRow } from '../../store/index.ts'
@@ -43,6 +44,10 @@ describe('an alert in the settings', () => {
     expect(wrongOf({ when: { kind: 'finding' }, tell: [EMAIL] })).toEqual([])
     expect(wrongOf({ when: { kind: 'finding' }, forMinutes: 5, tell: [EMAIL] })).toEqual(['forMinutes is not there for what judges find: it is told at once, or once a day'])
     expect(wrongOf({ when: { kind: 'finding', from: 'terrible' }, tell: [EMAIL] })).toHaveLength(1)
+    for (const work of WORK_KINDS) expect(wrongOf({ when: { kind: 'score', under: 4, work }, tell: [EMAIL] })).toEqual([])
+    expect(wrongOf({ when: { kind: 'finding', work: 'letter' }, tell: [EMAIL] })).toHaveLength(1)
+    // a kind of work is there for what judges say, and for nothing else
+    expect(wrongOf({ when: { kind: 'cost', usd: '10', per: 'day', work: 'talk' }, tell: [EMAIL] })).toHaveLength(1)
     expect(wrongOf({ when: { kind: 'moon' }, tell: [EMAIL] })).toHaveLength(1)
     expect(wrongOf({ when, tell: [EMAIL], text: 'hi' })).toHaveLength(1)
   })
@@ -96,12 +101,18 @@ describe('the words', () => {
       [{ kind: 'finding', from: 'low' }, { about: { ...REFUNDS, judge: 'ready:leaks-nothing@1' }, found: { title: 'Leaks nothing', findings: 2, last: NOW.toISOString() } }, 'The judge "Leaks nothing" found something critical in the work of the agent "clerk" of "refunds"'],
       [{ kind: 'finding', from: 'low' }, { about: { day: '2026-12-01' }, found: { findings: 1200, high: 200, medium: 400, low: 600 } }, 'Judges found 1,200 things that are not good: 200 high, 400 medium and 600 low'],
       [{ kind: 'finding', from: 'high' }, { about: { ...REFUNDS, day: '2026-12-01' }, found: { findings: 1, high: 1 } }, 'Judges found one thing that is not good of the agent "clerk" of "refunds": 1 high'],
+      [{ kind: 'score', under: 4, work: 'talk' }, { about: { ...REFUNDS, work: 'talk' }, found: { score: 3.4, judged: 40 } }, 'The score of the conversations of the agent "clerk" of "refunds" is 3.4, which is under 4'],
+      [{ kind: 'score', under: 4, work: 'call' }, { about: { ...REFUNDS, work: 'call', tool: 'action:book-refund' }, found: { score: 3.4, judged: 40 } }, 'The score of the calls of "book-refund" of the agent "clerk" of "refunds" is 3.4, which is under 4'],
+      [{ kind: 'finding', from: 'low', work: 'answer' }, { about: { ...REFUNDS, judge: 'ready:leaks-nothing@1', work: 'answer' }, found: { title: 'Leaks nothing', findings: 2, last: NOW.toISOString() } }, 'The judge "Leaks nothing" found something critical in the answers of the agent "clerk" of "refunds"'],
+      [{ kind: 'finding', from: 'low', work: 'call' }, { about: { day: '2026-12-01', work: 'call' }, found: { findings: 2, low: 2 } }, 'Judges found 2 things that are not good in the calls: 2 low'],
+      [{ kind: 'rule_found', from: 'high', atLeast: 1, withinMinutes: 60 }, { about: { ...REFUNDS, what: 'text', rule: 'no-advice' }, found: { name: 'No advice on law', severity: 'high', runs: 2, notLetIn: 1 } }, 'The rule "No advice on law" (high) found something in 2 runs of the agent "clerk" of "refunds", and in a text that was not let in'],
       [{ kind: 'connection_away' }, { about: { connection: 'orders' }, found: { refused: false } }, 'The connection "orders" does not answer'],
       [{ kind: 'connection_away' }, { about: { connection: 'orders' }, found: { refused: true } }, 'The connection "orders" does not take our sign-in'],
       [{ kind: 'approval_waits' }, { about: { role: 'finance-lead' }, found: { waiting: 3, oldest: '2026-11-29T09:00:00Z' } }, '3 approvals for "finance-lead" wait, the first one for 2 days 3 hours'],
       [{ kind: 'schedule_late' }, { about: { schedule: 'nightly' }, found: { due: NOW.toISOString() } }, 'The schedule "nightly" did not start its run'],
       [{ kind: 'queue_long', runs: 100 }, { about: {}, found: { runs: 140 } }, '140 runs wait for their turn'],
       [{ kind: 'ends_soon', days: 14 }, { about: { what: 'secret', connection: 'orders' }, found: { until: '2026-12-05T10:00:00Z' } }, 'The secret of the connection "orders" ends on 2026-12-05'],
+      [{ kind: 'ends_soon', days: 14 }, { about: { what: 'named_secret', named: 'shop-key', days: '30' }, found: { until: '2027-01-05T22:59:59.999Z' } }, 'The time of the secret "shop-key" ends on 2027-01-05'],
       [{ kind: 'ends_soon', days: 14 }, { about: { what: 'access_key', key: 'the shop' }, found: { until: '2026-11-30T10:00:00Z' } }, 'The access key "the shop" ended on 2026-11-30'],
       [{ kind: 'ends_soon', days: 14 }, { about: { what: 'model', model: 'large-1', connection: 'house' }, found: { until: '2026-12-10T22:59:59.999Z' } }, 'The model "large-1" of the connection "house" ends on 2026-12-10'],
       [{ kind: 'ends_soon', days: 14 }, { about: { what: 'certificate', connection: 'orders' }, found: { until: null } }, 'The certificate of the connection "orders" ends soon'],
@@ -109,6 +120,8 @@ describe('the words', () => {
       [{ kind: 'tries_over' }, { about: { run: 'r-1' }, found: { ...NIGHT, state: 'over', why: 'last' } }, '"Every night" of 2026-12-01 at 13:00 (Europe/Berlin) did not go well, 2 times'],
       [{ kind: 'tries_over' }, { about: { run: 'r-1' }, found: { ...NIGHT, isSchedule: false, state: 'asks', why: 'changed' } }, 'A run of "Every night" failed, and somebody has to go on with it'],
       [{ kind: 'tries_over' }, { about: { run: 'r-1', try: '1' }, found: { ...NIGHT, state: 'waits', next: NOW.toISOString() } }, '"Every night" of 2026-12-01 at 13:00 (Europe/Berlin) failed at the first run and is tried again'],
+      [{ kind: 'calls_wrong' }, { about: { schedule: 'call._k3f9a2xy', what: 'failed' }, found: { title: 'Export the stock', times: 3, status: 503, tookMs: 30_000 } }, 'The call "Export the stock" went wrong 3 times one after the other'],
+      [{ kind: 'calls_wrong' }, { about: { schedule: 'call._k3f9a2xy', what: 'slow' }, found: { title: 'Export the stock', status: 204, tookMs: 12_400 } }, 'The call "Export the stock" took 12.4 seconds, which is too long'],
       ...([['away', 'does not answer'], ['slow', 'is too slow'], ['limit', 'takes no more requests for now'], ['refused', 'does not take our key'], ['gone', 'is not there any more']] as const).map(([reason, words]): [AlertWhen, Pick<AlertTimeRow, 'about' | 'found'>, string] => (
         [{ kind: 'model_away' }, { about: { connection: 'main', model: 'large' }, found: { reason } }, `The model "large" of the connection "main" ${words}`])),
       [{ kind: 'connection_away' }, { about: { several: 'yes' }, found: { refused: false, count: 40, first: { connection: 'a' } } }, 'The connection "a" does not answer, and 39 more like this'],
@@ -129,6 +142,7 @@ describe('the words', () => {
     expect(day.lines).toEqual(['Such a message comes once a day at most. What is critical is told at once.'])
     const critical = { about: { package: 'refunds', agent: 'clerk', judge: 'ready:leaks-nothing@1' }, found: { title: 'Leaks nothing', findings: 2, last: '2026-12-01T11:00:00Z' } }
     expect(said({ kind: 'finding', from: 'low' }, critical).facts).toEqual([['Findings', '2'], ['The last one', '2026-12-01 at 12:00 (Europe/Berlin)'], ['Since', '2026-12-01 at 10:30 (Europe/Berlin)']])
+    expect(said({ kind: 'score', under: 4, work: 'talk' }, { about: { package: 'refunds', agent: 'clerk', work: 'talk' }, found: { score: 3.4, judged: 40 } }).facts[0]).toEqual(['Conversations that were judged', '40'])
     expect(said({ kind: 'finding', from: 'low' }, { ...critical, overAt: NOW, overWhy: 'fine' }, 'over').lines).toEqual(['Nothing like it was found for 1 day 12 hours.'])
   })
 

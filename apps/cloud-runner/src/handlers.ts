@@ -9,7 +9,7 @@
  *
  * Load it only after the runner's config folder is set (it loads the engine).
  */
-import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost } from '@nexgile/server-core/handlers'
+import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost, IContainersHost, IScreenHost } from '@nexgile/server-core/handlers'
 import { cleanupRpcClientResources, registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
 import { registerCodeGraphHandlers, type CodeUsesSource } from '@nexgile/server-core/handlers/rpc/code-graph'
 import { registerCodeHistoryHandlers, type CodeHistorySource } from '@nexgile/server-core/handlers/rpc/code-history'
@@ -18,17 +18,21 @@ import { registerCodeReadingHandlers, type CodeReading } from '@nexgile/server-c
 import { registerCodeReleaseHandlers, type CodeReleases } from '@nexgile/server-core/handlers/rpc/code-releases'
 import { registerSpecAgentWebHandlers, type SpecAgentWebReader } from '@nexgile/server-core/handlers/rpc/spec-agent-web'
 import { registerBrowserLiveViewHandlers, registerBrowserPaneHandlers, type BrowserPaneHandlerLog } from '@nexgile/server-core/handlers/rpc/browser-pane'
+import { registerContainersHandlers } from '@nexgile/server-core/handlers/rpc/containers'
+import { registerScreenHandlers } from '@nexgile/server-core/handlers/rpc/screen'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
-import { createChannelGuard, type ChannelGuard, type ChannelTable } from './channel-guard.ts'
+import { createChannelGuard, type ChannelGuard, type ChannelGuardOptions, type ChannelTable } from './channel-guard.ts'
 import { logEvent } from './log.ts'
 import { redactText } from './telemetry/redact.ts'
 import { registerCloudWorkspaceHandlers } from './github/cloud-workspace.ts'
 import { registerTrustHandlers } from './trust/channels.ts'
 import { registerSandboxHandlers } from './handlers/sandbox.ts'
 import { registerArtifactHandlers } from './artifacts.ts'
+import { noMachine } from './containers/none.ts'
+import { noScreen } from './screen/none.ts'
 import { registerUnavailableTerminalHandlers, type RunnerTerminals } from './terminal.ts'
 import { registerUnavailableEditorHandlers, type RunnerEditorServices } from './editor-services.ts'
 import { runnerOverrides } from './overrides.ts'
@@ -38,7 +42,15 @@ import { registerRunnerBrowserSettingsHandlers, type BrowserSettingsOverrideOpti
 import { registerRunnerBrowserWorkflowHandlers, type RunnerWorkflowPageHost } from './browser-workflows.ts'
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
 import { registerTestAccountsFileHandler } from './test-accounts-file.ts'
+import { registerMachineLoad, type MachineLoadReader } from './machine-load.ts'
+import { registerThreadLineHandlers, type ThreadLineOptions } from './thread-machine.ts'
+import { registerMachineHandlers, type VolumeHold } from './volume-hold.ts'
+import { registerPreviewHandlers, type RunnerPreviews } from './previews.ts'
+import type { WebEditors } from './web-editor/editors.ts'
+import { registerWebEditorHandlers } from './web-editor/handlers.ts'
+import { registerChatMoveHandlers } from './chat-moves.ts'
 import { registerSourceHandlers } from './sources/channels.ts'
+import { registerEnvironmentBuildHandlers, type EnvironmentBuilds } from './environment/channels.ts'
 import { SignInStarters } from './sources/oauth-start-guard.ts'
 import type { SourceSignInRecordRequest } from '@nexgile/platform-client/internal'
 
@@ -47,8 +59,8 @@ export function runnerChannelTable(testHandlers: boolean): ChannelTable {
   return testHandlers ? { ...CLOUD_CHANNELS, ...TEST_CHANNEL_ENTRIES } : CLOUD_CHANNELS
 }
 
-export function createRunnerGuard(testHandlers: boolean): ChannelGuard {
-  return createChannelGuard(runnerChannelTable(testHandlers))
+export function createRunnerGuard(testHandlers: boolean, options: Pick<ChannelGuardOptions, 'waitsFor' | 'route' | 'onPush'> = {}): ChannelGuard {
+  return createChannelGuard(runnerChannelTable(testHandlers), options)
 }
 
 type ServerHandlerContext = Parameters<typeof registerCoreRpcHandlers>[2]
@@ -61,6 +73,10 @@ export interface RunnerHandlerOptions {
   workspaceRoot?: string
   /** RUN-14: the browser host whose Browser panel and live view channels the runner serves. */
   browser: RunnerBrowserPanelHost
+  /** MCH-7: the workspace's screen; without one its state is `off` and every other call says so. */
+  screen?: IScreenHost | null
+  /** MCH-5: the workspace's Docker and system packages; without a sandbox for the commands there is neither. */
+  machine?: IContainersHost | null
   /** Where a panel call's failure is written (default: the runner's log, URLs without query or path). */
   browserLog?: BrowserPaneHandlerLog
   /** RUN-07: the runner's terminals; without them each terminal channel answers `CAPABILITY_UNAVAILABLE`. */
@@ -89,6 +105,14 @@ export interface RunnerHandlerOptions {
    * one (any other workspace, or no gateway) every `specs:agentWebOpen` answers `failed` / `no_browser`.
    */
   webReader?: SpecAgentWebReader | null
+  /** MCH-1: lets the workspace stand still while its volume is copied for a thread; without one the copy is refused. */
+  volumeHold?: VolumeHold | null
+  /** MCH-2: threads on machines of their own; without it this runner knows no such thread, and is not the machine of one. */
+  threadLine?: ThreadLineOptions | null
+  /** MCH-3: the build of an environment, in a workspace that was made for one; any other answers `not_a_build`. */
+  environmentBuilds?: EnvironmentBuilds | null
+  /** What of the machine is in use (`machine-load.ts`). */
+  machineLoad?: MachineLoadReader | null
   /** RUN-18: the browser's Chromium version for Settings > Browser's "check browser", without starting it. */
   chromiumVersion?: () => string | null
   /** RUN-18: where the test account and project file events go, and the checkouts their paths are read against. */
@@ -98,6 +122,12 @@ export interface RunnerHandlerOptions {
    * platform) `oauth:start` refuses every start, since only platform-api's hosted callback can finish one.
    */
   recordSignIn?: ((body: SourceSignInRecordRequest) => Promise<void>) | null
+  /** SHW-1: the apps behind preview addresses. */
+  previews?: Pick<RunnerPreviews, 'describe' | 'running' | 'start' | 'comment' | 'link'> | null
+  /** SHW-6: the editors in the browser, one for each person; without them every call says so. */
+  webEditors?: Pick<WebEditors, 'open' | 'state' | 'close'> | null
+  /** CLI-5: takes the chats that people move here; without it (no platform) every call says so. */
+  chatMoves?: Parameters<typeof registerChatMoveHandlers>[1]
   /** WEB-16: the hosted callback (default `NEXGILE_SOURCE_OAUTH_CALLBACK_URL`); tests pass their own. */
   sourceOAuthCallbackUrl?: () => string | null
 }
@@ -137,6 +167,10 @@ export function registerRunnerHandlers(
   // same guard as every other channel (input and set-view-size need editor; the rest as the table says)
   registerBrowserPaneHandlers(guarded, options.browser, { log: options.browserLog ?? BROWSER_PANEL_LOG })
   registerBrowserLiveViewHandlers(guarded, options.browser)
+  // MCH-7: the workspace's screen, on the same guard (its state and picture need viewer, the rest editor)
+  registerScreenHandlers(guarded, options.screen ?? noScreen())
+  // MCH-5: Docker and the system packages, on the same guard (their state needs viewer, the rest editor)
+  registerContainersHandlers(guarded, options.machine ?? noMachine())
   // RUN-18: recorded workflows, one recorder per member, on the same browsers (start, stop and the saves need editor)
   registerRunnerBrowserWorkflowHandlers(guarded, options.browser, deps)
   // RUN-07: the terminal channels on the same guard (list, getOutput and the pushes need viewer; the rest editor),
@@ -161,9 +195,22 @@ export function registerRunnerHandlers(
   registerCodeHistoryHandlers(guarded, options.codeHistory ?? null)
   // AGT-8: specs:agentWebOpen (platform-api's specs-agent service only), a page for the Specs agent's web tools
   registerSpecAgentWebHandlers(guarded, options.webReader ?? null)
+  // MCH-3: environmentBuild:start, status and stop (platform-api's environments service only)
+  registerEnvironmentBuildHandlers(guarded, options.environmentBuilds ?? null)
   // #793: specs:testAccountsFile (platform-api's specs-agent service only), the test agent's .nexgile/browser.json for
   // the project's Test accounts settings, read against the same checkouts as Settings > Browser
   registerTestAccountsFileHandler(guarded, options.browserSettings?.checkouts ? { checkouts: options.browserSettings.checkouts } : {})
+  // MCH-1: machine:hold, machine:release and machine:load (platform-api's thread-machines service only)
+  registerMachineHandlers(guarded, options.volumeHold ?? null)
+  registerMachineLoad(guarded, options.machineLoad ?? null)
+  // MCH-2: machine:home and machine:thread (the same service)
+  registerThreadLineHandlers(guarded, options.threadLine ?? { home: null, guest: null })
+  // SHW-1, SHW-2: previews:describe, apps, start, comment and link (platform-api's previews service only)
+  registerPreviewHandlers(guarded, options.previews ?? null)
+  // SHW-6: webEditor:open, state and close (platform-api's web-editor service only)
+  registerWebEditorHandlers(guarded, options.webEditors ?? null)
+  // CLI-5, CLI-6: chatMoves:prepare, take, drop, look, give and gone (platform-api's chat-moves service only)
+  registerChatMoveHandlers(guarded, options.chatMoves ?? null)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.
   for (const channel of guard.unusedOverrides()) logEvent('runner.override_unused', { channel }, 'error')
@@ -172,12 +219,12 @@ export function registerRunnerHandlers(
 /**
  * What the runner drops when a client disconnects (bootstrap's `cleanupClientResources`): core's per-client
  * state, and the client's watches of every browser (RUN-14: removed from each watch list; a holder's
- * take-over is not ended at once, it ends after 10 minutes without input).
+ * take-over is not ended at once, it ends after 10 minutes without input), and of the screen (MCH-7).
  */
-export function runnerClientCleanup(browser: Pick<IBrowserLiveViewHost, 'releaseClient'>): (clientId: string) => void {
+export function runnerClientCleanup(...views: Pick<IBrowserLiveViewHost, 'releaseClient'>[]): (clientId: string) => void {
   return (clientId) => {
     cleanupRpcClientResources(clientId)
-    browser.releaseClient(clientId)
+    for (const view of views) view.releaseClient(clientId)
   }
 }
 

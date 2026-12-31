@@ -2,6 +2,7 @@
  * The facts out of the documents of a knowledge base (KBS-9, #2002): which kinds are approved, the reading of documents, what waits for a person, two
  * names of one thing, and questions over the links between things. docs/agents/knowledge-facts.md is the page.
  */
+import { NEO4J } from '@nexgile/agent-runtime/connectors/fact-graph'
 import { addressOfPart } from '@nexgile/agent-runtime/knowledge-bases'
 import { type AroundThing, BY_HAND, type FactAnswer, FACT_LIMITS, FactMapSchema, type FactRefusal, FactsRefused, type FactsView, KindSchema, LinkKindSchema, PATH_LIMITS, type ReadStep } from '@nexgile/agent-runtime/knowledge-facts'
 import type { FactReadingRow, FactRow, ThingRow } from '@nexgile/agent-runtime/store'
@@ -15,8 +16,8 @@ import { asked as askedBase, at as placeOf, BasePath, type Context, limit, Maker
 const feature = 'knowledge_facts' as const
 const FACTS = `${ONE}/facts`
 
-const CODES: Record<FactRefusal, HttpErrorCode> = { changed: 'conflict', person_only: 'forbidden', no_kinds: 'conflict', bad_kinds: 'bad_request', is_reading: 'conflict', nothing_to_read: 'conflict', not_paused: 'conflict', too_little: 'bad_request', full: 'conflict' }
-async function asked<T>(work: Promise<T>): Promise<T> {
+const CODES: Record<FactRefusal, HttpErrorCode> = { changed: 'conflict', person_only: 'forbidden', no_kinds: 'conflict', bad_kinds: 'bad_request', is_reading: 'conflict', nothing_to_read: 'conflict', not_paused: 'conflict', too_little: 'bad_request', full: 'conflict', too_slow: 'unavailable' }
+export async function asked<T>(work: Promise<T>): Promise<T> {
   try {
     return await askedBase(work)
   } catch (error) {
@@ -25,13 +26,13 @@ async function asked<T>(work: Promise<T>): Promise<T> {
   }
 }
 /** The facts belong to the knowledge bases, and without them there is nothing at these addresses. */
-function at(ctx: Context): ReturnType<typeof placeOf> {
+export function at(ctx: Context): ReturnType<typeof placeOf> {
   if (!hasFeature(ctx.runtime.settings, ctx.area, 'knowledge')) throw new HttpError('not_found', 'The facts of a knowledge base need the part "knowledge" beside "knowledge_facts" in this area.')
   return placeOf(ctx)
 }
 
 /** `next` of a page of a list: where the following one begins. */
-const cursor = <T>(schema: z.ZodType<T>) =>
+export const cursor = <T>(schema: z.ZodType<T>) =>
   z.string().max(2_000).transform((text, ctx): T => {
     try {
       const read = schema.safeParse(JSON.parse(Buffer.from(text, 'base64url').toString('utf8')))
@@ -40,15 +41,16 @@ const cursor = <T>(schema: z.ZodType<T>) =>
     ctx.addIssue({ code: 'custom', message: 'is not the "next" of a page before' })
     return z.NEVER
   })
-const nextOf = (at: object | null): string | null => at && Buffer.from(JSON.stringify(at)).toString('base64url')
+export const nextOf = (at: object | null): string | null => at && Buffer.from(JSON.stringify(at)).toString('base64url')
 
-const Number = z.string().regex(/^[1-9]\d{0,17}$/, 'is not the number of something in this list')
+export const Number = z.string().regex(/^[1-9]\d{0,17}$/, 'is not the number of something in this list')
+export const FACTS_PATH = FACTS
 const Kind = KindSchema
 const Link = LinkKindSchema
 const Thing = z.object({ id: z.string(), kind: z.string(), name: z.string(), /** Every other name that a person has said to mean the same. */ also: z.array(z.string()) })
 const Side = z.object({ /** The thing, whatever this document calls it. */ id: z.string(), kind: z.string(), name: z.string(), /** As this document writes it. */ written: z.string() })
 const State = z.enum(['draft', 'approved', 'refused', 'gone'])
-const Fact = z.object({
+export const Fact = z.object({
   id: z.string(),
   from: Side,
   link: z.string(),
@@ -62,9 +64,22 @@ const Fact = z.object({
   state: State,
   /** Whoever has approved or refused it. Null: nobody yet. */
   decided: z.object({ by: Maker, at: Time, /** The rule for trusted sources has approved it, and this person has made the rule. */ byRule: z.boolean() }).nullable(),
+  /** In percent: how sure the model was that has read it, as it says itself. Null: nobody knows. */
+  sure: z.int().nullable(),
+  foundAt: Time,
   document: z.object({ name: z.string(), title: z.string(), version: z.int(), /** Where the original stands, at this place. Null: only here. */ address: z.string().nullable() }),
   /** Another approved fact says something that cannot be true at the same time. */
   contradicts: z.boolean(),
+})
+/** What a graph of the customer says about something: its properties that agents may see. They come from outside. */
+const Shown = z.record(z.string(), z.string())
+/** A fact on the way to an answer. One that stands in a graph of the customer has no document, and names that graph in its place. */
+const FactOfAnswer = Fact.extend({
+  document: Fact.shape.document.nullable(),
+  foundAt: Time.nullable(),
+  /** Of the path, from 1. Null: it says otherwise than one that lies on the way. */
+  step: z.int().nullable(),
+  graph: z.object({ /** Such as `Neo4j, database "plant"`. */ title: z.string(), from: Shown, to: Shown, link: Shown }).nullable(),
 })
 const Reading = z.object({
   number: z.int(),
@@ -97,7 +112,9 @@ const Reading = z.object({
 })
 const Step = z.object({ from: Kind, link: Link, /** It is gone the other way round. */ isBack: z.boolean(), to: Kind })
 const Named = z.object({ id: z.string(), kind: z.string(), name: z.string() })
-const NotAsked = z.array(z.string())
+export const NotAsked = z.array(z.string())
+/** `empty`: no link is approved yet. `begins`, `fills`: the facts are being written there. `goes`: they are taken away there. */
+export const GraphState = z.enum(['empty', 'begins', 'fills', 'ready', 'goes'])
 const View = z.object({
   may: z.object({ ask: z.boolean(), /** Approve and join. */ decide: z.boolean(), /** Let a model read documents. */ read: z.boolean(), /** Say which kinds are approved. */ set: z.boolean(), /** Say which sources are trusted. */ trust: z.boolean() }),
   /** Of the base: the one that answers. 0: there is none yet. */
@@ -122,15 +139,26 @@ const View = z.object({
   isComparing: z.boolean(),
   hasModel: z.boolean(),
   limits: z.object({ links: z.int(), answers: z.int(), /** Milliseconds. */ ms: z.int() }),
+  /**
+   * A graph of the customer that is asked together with the facts (KNW-4): what of it an administrator has opened, by the names that people know. `same`: kinds of the base whose
+   * things are nodes over there, too. Null: none is asked.
+   */
+  theirs: z.object({ /** Such as `Neo4j, database "plant"`. */ title: z.string(), kinds: z.array(Kind), links: z.array(Link), same: z.array(z.string()) }).nullable(),
+  /** The facts lie in a Neo4j of the customer as well. Null: only in the database of the Runtime. */
+  graph: z.object({ title: z.string(), /** `ready`: questions are answered there. Until then they are answered here. */ state: GraphState, /** So many of ours were changed over there, and wait for a person. */ differences: z.int() }).nullable(),
 })
 
-type Factual = FactRow & { contradicts?: boolean }
+type Factual = Omit<FactRow, 'document' | 'foundAt'> & { document: FactRow['document'] | null; foundAt: Date | null; contradicts?: boolean }
 const sideOf = ({ id, kind, name, main }: FactRow['from']): z.input<typeof Side> => ({ id, kind, name: main, written: name })
-async function factsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly Factual[]): Promise<Array<z.input<typeof Fact>>> {
+const documentOf = ({ name, title, version, about }: FactRow['document'], place: string): z.input<typeof Fact>['document'] => ({ name, title, version, address: addressOfPart(about, place) })
+export async function factsOf(ctx: Pick<Context, 'runtime' | 'area'>, all: ReadonlyArray<FactRow & { contradicts?: boolean }>): Promise<Array<z.input<typeof Fact>>> {
+  return (await allFactsOf(ctx, all)).map((one, i) => ({ ...one, foundAt: all[i]!.foundAt, document: documentOf(all[i]!.document, one.place) }))
+}
+async function allFactsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly Factual[]): Promise<Array<Omit<z.input<typeof FactOfAnswer>, 'step' | 'graph'>>> {
   const maker = await makersIn(runtime, area, all.map(({ decidedBy }) => (decidedBy === null ? null : { kind: 'person', id: decidedBy })))
-  return all.map(({ id, from, link, to, words, place, part, state, decidedBy, decidedAt, byRule, document, contradicts = false }) => ({
-    id, from: sideOf(from), link, to: sideOf(to), words, place, part, state, contradicts, decided: decidedBy === null ? null : { by: maker({ kind: 'person', id: decidedBy }), at: decidedAt!, byRule },
-    document: { name: document.name, title: document.title, version: document.version, address: addressOfPart(document.about, place) },
+  return all.map(({ id, from, link, to, words, place, part, state, decidedBy, decidedAt, byRule, sure, foundAt, document, contradicts = false }) => ({
+    id, from: sideOf(from), link, to: sideOf(to), words, place, part, state, sure, foundAt, contradicts, decided: decidedBy === null ? null : { by: maker({ kind: 'person', id: decidedBy }), at: decidedAt!, byRule },
+    document: document && documentOf(document, place),
   }))
 }
 async function readingsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly FactReadingRow[]): Promise<Array<z.input<typeof Reading>>> {
@@ -143,10 +171,11 @@ const stepOf = ({ from, link, isBack, to }: ReadStep): z.input<typeof Step> => (
 async function viewOf(ctx: Context, view: FactsView): Promise<z.input<typeof View>> {
   const { map: { kinds, links, trusted, version, changedBy, changedAt, trustedBy, facts }, readings, ...rest } = view
   const personOf = (id: string) => ({ kind: 'person' as const, id })
+  const lies = await ctx.runtime.graphDesk.now(ctx.area, ctx.params.base)
   const maker = await makersIn(ctx.runtime, ctx.area, [changedBy, trustedBy].map((id) => (id === null ? null : personOf(id))))
   return {
     ...rest, kinds, links, trusted, kindsVersion: version, changed: changedBy === null ? null : { by: maker(personOf(changedBy)), at: changedAt! }, trustedBy: trustedBy === null ? null : maker(personOf(trustedBy)),
-    factsOfLinks: facts, readings: await readingsOf(ctx, readings), limits: { links: PATH_LIMITS.links, answers: PATH_LIMITS.answers, ms: PATH_LIMITS.ms },
+    factsOfLinks: facts, readings: await readingsOf(ctx, readings), limits: { links: PATH_LIMITS.links, answers: PATH_LIMITS.answers, ms: PATH_LIMITS.ms }, graph: lies && { title: NEO4J, state: lies.state, differences: lies.differences },
   }
 }
 const now = async (ctx: Context) => viewOf(ctx, await asked(ctx.runtime.facts.view(...at(ctx))))
@@ -350,8 +379,9 @@ export const knowledgeFactRoutes = [
       /**
        * Why nobody can say it. Null: there is an answer. `no_facts`: no kinds are approved. `no_name`: no name in the question is one that the facts know. `cannot`: the approved
        * links do not say it. `bad_path`: no path came that can be gone. `nothing`: no fact leads to an end. `too_many`, `too_long`: it goes over too much. `not_asked`: the model did not answer, `why` says the reason.
+       * `graph_away`: the path goes over the graph of the customer that is asked together with the facts, and that one does not answer.
        */
-      cannot: z.enum(['no_facts', 'no_name', 'cannot', 'bad_path', 'nothing', 'too_many', 'too_long', 'not_asked']).nullable(),
+      cannot: z.enum(['no_facts', 'no_name', 'cannot', 'bad_path', 'nothing', 'too_many', 'too_long', 'not_asked', 'graph_away']).nullable(),
       why: z.enum(['no_model', 'no_price', 'no_money', 'away', 'late', 'kept', 'for_decision']).nullable(),
       /** What was looked up. Null: there was no path. */
       path: z.object({ start: Named, end: Named.nullable(), steps: z.array(Step) }).nullable(),
@@ -360,17 +390,19 @@ export const knowledgeFactRoutes = [
       /** Null: nobody can say how many the caller may read. */
       count: z.int().nullable(),
       more: z.boolean(),
-      facts: z.array(Fact.extend({ /** Of the path, from 1. Null: it says otherwise than one that lies on the way. */ step: z.int().nullable() })),
+      facts: z.array(FactOfAnswer),
       /** Facts beside the path that a document said once and does not say any more. */
       gone: z.int(),
       isUndecided: z.boolean(),
       isComparing: z.boolean(),
       notAsked: NotAsked,
+      /** Something of the graph of the customer that is asked together with the facts can be missing. `away`: it does not answer. `kept`: the rules of the area keep a name here. */
+      missing: z.enum(['away', 'kept']).nullable(),
     }),
     async handle(ctx) {
       const { facts, path, ...answer }: FactAnswer & { version: number } = await asked(ctx.runtime.facts.ask(...at(ctx), ctx.body.question, { limit: ctx.body.limit, signal: ctx.request.signal }))
-      const shown = await factsOf(ctx, facts)
-      return { ...answer, path: path && { start: path.start, end: path.end, steps: path.steps.map(stepOf) }, facts: shown.map((fact, i) => ({ ...fact, step: facts[i]!.step })) }
+      const shown = await allFactsOf(ctx, facts)
+      return { ...answer, path: path && { start: path.start, end: path.end, steps: path.steps.map(stepOf) }, facts: shown.map((fact, i) => ({ ...fact, step: facts[i]!.step, graph: facts[i]!.graph ?? null })) }
     },
   }),
 ]

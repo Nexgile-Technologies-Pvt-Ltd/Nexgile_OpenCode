@@ -74,12 +74,12 @@ describe('the page', () => {
     const text = textOf(markup)
     expect([...markup.matchAll(/data-hosted-row="(\w+)"/g)].map(([, row]) => row)).toEqual(['region', 'size', 'key', 'address', 'signIn', 'goesOutFrom'])
     for (const words of [
-      'Runtime hosted by Nexgile', 'Your own machines, your own database and your own keys. It does not end like a trial.', 'Works', 'EU, Frankfurt', 'Machine, database, files, exports and logs stay there', 'Medium · 200 people at once',
+      'Runtime hosted by Nexgile', 'Your own machines, your own database and your own keys. It does not end like a trial.', 'Works', 'EU, Frankfurt', 'Machine, database, files, exports, backups and logs stay there', 'Medium · 200 people at once',
       'Your own, in AWS KMS', 'agents.acme.example', 'Only by your sign-in service', '203.0.113.14 and 203.0.113.15', 'erp.acme.example', 'Everything else is closed.', 'What is used outside of EU, Frankfurt', 'Your sign-in service at login.acme.example',
     ]) expect(text, words).toContain(words)
     expect(text).toMatch(/renewed (?:Jan 3|3 Jan)/)
     expect(text).toMatch(/certificate until (?:Apr 2|2 Apr)/)
-    expect(actions(markup)).toEqual(['open', 'leave', 'size', 'key', 'renew', 'domain', 'changeSignIn', 'address', 'settings'])
+    expect(actions(markup)).toEqual(['open', 'move', 'size', 'key', 'renew', 'domain', 'changeSignIn', 'address', 'settings'])
     // every step is done, so nothing says how far it is
     expect(steps(markup)).toEqual([])
     // what somebody typed is a text

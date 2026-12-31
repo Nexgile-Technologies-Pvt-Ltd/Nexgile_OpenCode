@@ -10,7 +10,7 @@
  * 3. The request is stored for 10 minutes and the browser goes to the consent page, `/oauth/consent?request=<id>` on
  *    the same origin; the page sends a person without a session to sign in first.
  */
-import { OAUTH_WEB_PATHS, type OAuthAuthorizeQuery, type OAuthErrorPageCode } from '@nexgile/platform-client'
+import { isCoworkOAuthScope, OAUTH_WEB_PATHS, type OAuthAuthorizeQuery, type OAuthErrorPageCode } from '@nexgile/platform-client'
 import type { Db } from '@nexgile/db'
 import type { RedirectOutput } from '../../http/bind-routes.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -31,6 +31,8 @@ export interface AuthorizeDeps {
   extraSchemes: readonly string[]
   /** False while new client ID metadata documents are not accepted (OPS-16's `specs.oauth_registration`). */
   registrationOpen: boolean
+  /** Whether the scopes of Cowork's threads are there for anybody (DOR-3, `cloud.start_outside`). */
+  coworkOpen: boolean
   metrics: OAuthMetrics
   log: Logger
   now: Date
@@ -76,12 +78,15 @@ export async function authorizeRequest(deps: AuthorizeDeps, q: OAuthAuthorizeQue
   if (!resources.ok) return toClient(resources.error, resources.description)
   const scopes = resolveScopes(q.scope, client.kind)
   if (!scopes.ok) return toClient(scopes.error, scopes.description)
+  // a client that learned of them while they were on signs in without them now, rather than not at all (RFC 6749 §3.3: the token says what it has)
+  const asked = deps.coworkOpen ? scopes.scopes : scopes.scopes.filter((scope) => !isCoworkOAuthScope(scope))
+  if (asked.length === 0) return toClient('invalid_scope', 'Starting work in Cowork from other tools is turned off for now.')
   if (resources.defaulted) deps.metrics.resourceDefaulted.inc({})
 
   const id = await createRequest(deps.db, {
     clientId: client.id,
     redirectUri,
-    scopes: scopes.scopes,
+    scopes: asked,
     resources: resources.resources,
     state: q.state ?? null,
     codeChallenge: q.code_challenge,

@@ -31,11 +31,14 @@ test('a limit that its words repeat is found, as a number and in letters', () =>
   expect([repeats('It came back three times.', 3), repeats('Above 3,000 euros.', 3000), repeats('Above 3000.00 euros.', 3000), repeats('It came back ${input.again} times.', 3), repeats('It has 30 stars.', 3)]).toEqual([true, true, true, false, false])
 })
 
+const summaries = await summariesOfReady()
 describe.each([...READY])('$id', ({ id, title, description }) => {
+  // What the systems of the catalogue can do is known in @nexgile/agent-connectors, which holds the projects that use them against it (ready-projects.test.ts)
+  const apps = Object.values(summaries[id].needs.connections).filter(({ kind }) => kind === 'app')
   test('the check finds nothing, not even a warning', async () => {
     const { ok, findings } = checkPackage(await filesOfReady(id), { cedar })
-    expect(findings).toEqual([])
-    expect(ok).toBeTrue()
+    expect(findings.map(({ file, code, path }) => [file, code, path[0], path.at(-1)])).toEqual(apps.map(() => ['connections.yaml', 'UNKNOWN_NAME', 'connections', 'app']))
+    expect(ok).toBe(apps.length === 0)
   })
 
   test('the store says the title and the description of the package', async () => {
@@ -115,16 +118,16 @@ describe.each([...OWN_READY_IDS])('the files of %s', (id) => {
   })
 })
 
-test('fifteen are for every company, one or more for every area of work, in the order of the areas', () => {
+test('twenty are for every company, one or more for every area of work, in the order of the areas', () => {
   const general = READY.filter(({ industry }) => industry === undefined)
-  expect(general).toHaveLength(15)
+  expect(general).toHaveLength(20)
   expect([...new Set(general.map(({ area }) => area))]).toEqual([...STORE_AREAS])
 })
 
 test('four are for each industry, behind the others and in the order of the industries', () => {
-  expect(READY).toHaveLength(39)
-  expect(READY.slice(15).map(({ industry }) => industry)).toEqual(INDUSTRIES.flatMap((industry) => [industry, industry, industry, industry]))
-  expect(READY.slice(15).map(({ id }) => id)).toEqual([...INDUSTRY_READY_IDS])
+  expect(READY).toHaveLength(44)
+  expect(READY.slice(20).map(({ industry }) => industry)).toEqual(INDUSTRIES.flatMap((industry) => [industry, industry, industry, industry]))
+  expect(READY.slice(20).map(({ id }) => id)).toEqual([...INDUSTRY_READY_IDS])
   for (const { id, area } of READY) expect(STORE_AREAS, id).toContain(area)
 })
 

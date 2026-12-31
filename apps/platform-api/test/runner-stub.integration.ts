@@ -103,7 +103,7 @@ beforeAll(async () => {
     inProcess: false,
     activity: { openConnections: async () => 0, runnerBusy: runnerBusyFrom(w.t.db, () => Date.now()) },
   })
-  const runnerControl = createRunnerControl({ config: cfg, db: w.t.db, logger: captured.logger, metrics, auditSink, provider: () => dp, keys: w.deps.keys, now: () => Date.now(), heartbeatSeconds: HEARTBEAT_SECONDS })
+  const runnerControl = createRunnerControl({ config: cfg, db: w.t.db, logger: captured.logger, metrics, auditSink, providerOf: () => dp, keys: w.deps.keys, now: () => Date.now(), heartbeatSeconds: HEARTBEAT_SECONDS })
   app = w.app({ config: { runners: cfg.runners }, deps: { runners, runnerControl } })
   fetchInternal = (req, socketIp) => app.internalApp.app.fetch(req, { socketIp })
 }, 300_000)
@@ -304,7 +304,7 @@ describe('the stub as a plain container', () => {
   }
 
   test(
-    'an unknown bootstrap token: `register refused 401` and exit 1 (and the platform logs runner_auth_refused)',
+    'an unknown bootstrap token: `register refused 401` and exit 75 (and the platform logs runner_auth_refused)',
     async () => {
       if (reason) return
       const name = await runStub({ NEXGILE_PLATFORM_URL: platformUrl }, newRunnerToken('bootstrap'))
@@ -312,7 +312,7 @@ describe('the stub as a plain container', () => {
         const r = await docker('container', 'inspect', '--format', '{{.State.Status}} {{.State.ExitCode}}', name)
         return r.stdout.trim().startsWith('exited') ? r.stdout.trim() : null
       }, 30_000, 'the stub exits')
-      expect(exit).toBe('exited 1')
+      expect(exit).toBe('exited 75')
       const logs = await logsOf(name)
       expect(logs).toContain('register refused 401')
       expect(logs).not.toMatch(TOKEN_TEXT)

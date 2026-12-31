@@ -3,6 +3,7 @@ import { always, has, neededFields, ownField } from './help.ts'
 
 /** Only a customer begins a conversation. So a person writes one before, as a visitor of their own page. */
 export const intercom: Round = {
+  there: { 'find-articles': [{ words: 'a' }, { words: 'e' }] },
   back: {
     'make-ticket': ({ ticket }) => ['delete-ticket', { ticket }],
     'make-customer': ({ customer }) => ['delete-customer', { customer }],

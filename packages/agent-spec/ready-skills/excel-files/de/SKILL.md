@@ -45,3 +45,6 @@ Wie eine gute Tabelle aussieht und wie aus einer vollen eine saubere wird, steht
 - Eine Formel zeigt ihr letztes Ergebnis. Hängt sie an einer anderen Datei, kann es alt sein: Sag das dazu.
 - Ausgeblendete Zeilen und Spalten zählen in Summen mit. Wenn du von welchen weißt, nenn sie.
 - Namen, Gehälter und Angaben zur Gesundheit bleiben in der Datei. In deiner Antwort stehen sie nur, wenn die Frage sie braucht.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

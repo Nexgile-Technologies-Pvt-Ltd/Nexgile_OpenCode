@@ -1,7 +1,9 @@
 /** What was written (FIL-4), for whoever may open the file: its versions, its text, and what is different between two of them. docs/agents/written-files.md is the page. */
 import { z } from 'zod'
 import { Id } from '../http/fields.ts'
+import { closedPage } from '../http/closed-page.ts'
 import { route } from '../http/routes.ts'
+import { pageOf, textOf, TextView } from '../inbox/file-text.ts'
 import { comparisonOf, ComparisonView, LinesView, lookOf, versionsOf, VersionsView } from '../inbox/file-versions.ts'
 import { fileOf } from './file-pages.ts'
 
@@ -30,6 +32,33 @@ export const fileVersionRoutes = [
     params: File,
     answer: LinesView,
     handle: async (ctx) => lookOf(ctx.runtime, ctx.area, await fileOf(ctx, ctx.params.file), ctx.request.signal),
+  }),
+  route({
+    id: 'files.text',
+    method: 'GET',
+    path: `${FILE}/text`,
+    who: { kind: 'any_role' },
+    feature: 'files',
+    summary: 'A page of HTML, or a file of JSON or XML, as it is written: its beginning, to look at before it leaves. Of a file that was not written because a value does not fit its shape, what came, with each place that does not fit. For whoever may open the file.',
+    params: File,
+    answer: TextView,
+    errors: ['conflict'],
+    handle: async (ctx) => textOf(ctx.runtime, ctx.area, await fileOf(ctx, ctx.params.file)),
+  }),
+  route({
+    id: 'files.shown',
+    method: 'GET',
+    path: `${FILE}/shown`,
+    who: { kind: 'any_role' },
+    feature: 'files',
+    summary: 'A page of HTML as a browser shows it, for whoever may open the file. The page is closed: it has no program, no origin of its own and no network, its links lead nowhere, and nothing can be sent from it. Only a frame gets it so; whoever opens the address by itself saves it.',
+    params: File,
+    answer: { own: 'The page as `text/html` with a policy that closes it' },
+    errors: ['conflict'],
+    async handle(ctx) {
+      const found = await fileOf(ctx, ctx.params.file)
+      return closedPage(ctx.request, await pageOf(ctx.runtime, ctx.area, found), found.file.name)
+    },
   }),
   route({
     id: 'files.compare',

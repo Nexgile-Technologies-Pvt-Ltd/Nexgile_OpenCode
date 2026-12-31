@@ -1,0 +1,12 @@
+id: answered-on-x-already
+title: A mention that has an answer from us gets no second one, and the agent does not read it again
+workflow: round
+input: { round: "2030-04-04", days: 14 }
+recorded:
+  - { read: mentions, gave: [{ post: "110", text: "Is there a lamp for the balcony?", link: "https://x.test/somebody/status/110" }] }
+  - { read: our-answers-on-x, gave: [{ post: "910", answerTo: "110", link: "https://x.test/acme-lamps/status/910" }] }
+  - { read: comments-under-videos, gave: [] }
+  - { read: comments-under-pictures, gave: [] }
+  - { read: messages-that-wait, gave: [] }
+  - { read: campaigns, gave: [] }
+expect: { result: ready, output: ["not is_missing(${output.x}) and len(${output.x}) == 0"], actions: [{ action: answer-on-x, times: 0 }] }

@@ -171,6 +171,13 @@ A run that is over with a result such as "refused by the rule" has not failed. T
 | Fetch one | `area.fetch_file(file)` | `area.fetchFile(file)` | `area.fetchFile(id)` | `area.FetchFileAsync(id)` |
 | Ask an agent | `area.agent(name).send(…)` | `area.agent(name).send(…)` | `area.agent(name).send(…)` | `area.Agent(name).SendAsync(…)` |
 | Talk with one | `area.agent(name).talk()` | `area.agent(name).talk()` | `area.agent(name).talk()` | `area.Agent(name).Talk()` |
+| [Check a text or a call of a tool](#checks-for-a-model-of-your-own) | `area.guard("shop").prompt(…)` | `area.guard('shop').prompt(…)` | `area.guard("shop").prompt(…)` | `area.Guard(["shop"]).PromptAsync(…)` |
+| Have something remembered | `area.memory.put(…)` | `area.memory.put(…)` | `area.memory().put(…)` | `area.Memory.PutAsync(…)` |
+| The same for many | `area.memory.put_all(…)` | `area.memory.putAll(…)` | `area.memory().putAll(…)` | `area.Memory.PutAllAsync(…)` |
+| What is remembered | `area.memory.entries({"customer": "cus-1001"})` | `area.memory.entries({ owner })` | `area.memory().entries(owner, Map.of())` | `area.Memory.EntriesAsync(owner)` |
+| Find some of it | `area.memory.find("days to pay")` | `area.memory.find('days to pay')` | `area.memory().find("days to pay", Map.of())` | `area.Memory.FindAsync("days to pay")` |
+| One entry with all its versions | `area.memory.get(id)` | `area.memory.get(id)` | `area.memory().get(id)` | `area.Memory.GetAsync(id)` |
+| Change it, delete it | `area.memory.change(entry, text=…)`, `delete(id)` | `area.memory.change(entry, { text })`, `delete(id)` | `area.memory().change(id, version, Change.text(…))`, `delete(id)` | `area.Memory.ChangeAsync(id, version, text)`, `DeleteAsync(id)` |
 | Check a call | `check_webhook(…)` | `checkWebhook(…)` | `Webhook.check(…)` | `Webhook.Check(…)` |
 | Any other route | `area.call("schedules.list")` | `area.call('schedules.list')` | `area.call("schedules.list", Map.of())` | `area.CallAsync("schedules.list")` |
 
@@ -186,13 +193,88 @@ The last line takes each route that an access key may call, by the name that it 
 
 A file is handed in first and stands in the input like any other value: `area.start("claim", {"photo": photo})`. The library sends it in pieces, goes on after a break and waits until the [look into it](files.md) is over. A file that comes back is compared with its checksum. The area needs the part `files`.
 
+### What agents remember
+
+A CRM or a contract system knows what an agent should know in its next case. In an area with the part `memory` your program writes it down, and [every agent of the area reads it that works on the same customer, person or case](memory.md#what-programs-know). It needs an [access key](runtime.md#access-keys) of the kind **Program for the memory**, which does nothing else and says about whom it may write and read.
+
+```python
+sent = finance.memory.put(owner={"customer": "cus-1001"}, kind="agreement", text="30 days to pay", key="crm-8817", source="CRM")
+print(sent["is"])
+
+# all that has changed since yesterday, also thousands
+for one in finance.memory.put_all(CRM):
+    print(one["key"], one["is"], one["message"] or "")
+
+# what is remembered about a customer
+for entry in finance.memory.entries({"customer": "cus-1001"}):
+    print(entry["text"], "from", entry["source"])
+
+# a correction
+found = finance.memory.find("how many days to pay", {"customer": "cus-1001"})["entries"][0]
+finance.memory.change(found, text="14 days to pay")
+```
+
+```js
+const sent = await finance.memory.put({ owner: { customer: 'cus-1001' }, kind: 'agreement', text: '30 days to pay', key: 'crm-8817', source: 'CRM' })
+console.log(sent.is)
+
+// all that has changed since yesterday, also thousands
+for (const one of await finance.memory.putAll(CRM)) console.log(one.key, one.is, one.message ?? '')
+
+// what is remembered about a customer
+for await (const entry of finance.memory.entries({ owner: { customer: 'cus-1001' } })) console.log(entry.text, 'from', entry.source)
+
+// a correction
+const found = (await finance.memory.find('how many days to pay', { owner: { customer: 'cus-1001' } })).entries[0]
+await finance.memory.change(found, { text: '14 days to pay' })
+```
+
+```java
+var sent = finance.memory().put(Remembered.about("customer", "cus-1001").kind("agreement").text("30 days to pay").key("crm-8817").source("CRM"));
+System.out.println(sent.is());
+
+// all that has changed since yesterday, also thousands
+for (var one : finance.memory().putAll(CRM)) System.out.println(one.key() + " " + one.is() + " " + (one.message() == null ? "" : one.message()));
+
+// what is remembered about a customer
+finance.memory().entries(Map.of("customer", "cus-1001"), Map.of()).forEach(entry -> System.out.println(entry.text() + " from " + entry.source()));
+
+// a correction
+var found = finance.memory().find("how many days to pay", Map.of("customer", "cus-1001")).entries().get(0);
+finance.memory().change(found.id(), found.version(), Memory.Change.text("14 days to pay"));
+```
+
+```csharp
+var sent = await finance.Memory.PutAsync(new Remembered { Owner = new { customer = "cus-1001" }, Kind = "agreement", Text = "30 days to pay", Key = "crm-8817", Source = "CRM" });
+Console.WriteLine(sent.Is);
+
+// all that has changed since yesterday, also thousands
+foreach (var one in await finance.Memory.PutAllAsync(Crm)) Console.WriteLine($"{one.Key} {one.Is} {one.Message}");
+
+// what is remembered about a customer
+await foreach (var entry in finance.Memory.EntriesAsync(new { customer = "cus-1001" })) Console.WriteLine($"{entry.Text} from {entry.Source}");
+
+// a correction
+var found = (await finance.Memory.FindAsync("how many days to pay", new { customer = "cus-1001" })).Entries[0];
+await finance.Memory.ChangeAsync(found.Id, found.Version, text: "14 days to pay");
+```
+
+- **The same `key` of the same `source` is one entry.** So send what you have every night: what has not changed stays as it is, and what has changed gets its next version.
+- **It is no error when an entry is not kept.** `is` says what became of it: `kept`, `changed`, `known`, `waits` for a person, or `refused`, and then `why` and `message` say the reason. `hidden` names what the rules of the area have hidden in the text.
+- **Many entries go 100 at a time.** You get the answers in the order in which you gave them. When it fails in between, send all of them again.
+- After a line that broke, an entry that has just been kept can come back as `known`: the first try had done it.
+- With `{"customer": True}` as the owner, `entries` gives those of all customers, and without an owner all that the key may read.
+
 ### Questions, approvals and conversations
 
 A run stops where a person has to decide, and **an access key never decides**. Your program can bring the answer of a person when it comes in the name of that person: instead of the key, it shows a token of your sign-in service, and the person has the role that is asked for. That goes over the door for [other platforms](asked-by-others.md): an administrator opens the workflow or the agent there, and puts your program on its list.
 
 ```python
 desk = Runtime().area("finance").agent("refunds").talk()
-print(desk.say("Is inv-1011 paid?").text)
+answer = desk.stream("Is inv-1011 paid?")
+for piece in answer:
+    print(piece, end="", flush=True)
+print("", answer.task.state)
 
 said = desk.say("Then please refund it.")
 if said.approval:
@@ -201,7 +283,27 @@ if said.approval:
 print(said.text)
 ```
 
+`stream` gives the answer in pieces, while the agent writes it. After the last one, `task` is what `say` gives: the whole answer as it counts, or what the agent asks for. A line that breaks is opened again, and no word comes twice. When the agent writes again what it had written, the whole new text comes on a new line. The pieces need the part `programs` in the area. Without it, the whole answer comes at its end.
+
+A program that does not want to wait begins a task with `begin` in place of `send`, and goes on. It asks for the task by its `id` later, or gives the address where the Runtime calls it at each change, as `webhook`. The host of that address is one that [an administrator has allowed](programs.md#a-call-when-something-happens).
+
 `question` holds the fields that are asked for, and `answer({…})` gives them. `approval` says what would be done, and `approve()` and `refuse(reason)` answer it. Whoever has asked for something cannot approve it, as everywhere, except for the small actions that a policy names. To give a fresh token each time, hand the library a function instead of a key.
+
+### Checks for a model of your own
+
+A program that talks with a model of its own can have each text and each call of a tool [looked at before and after](checks-for-programs.md), with the rules of your company. It needs a key with the role **Program with its own model**.
+
+```python
+guard = Runtime().area("finance").guard("shop")
+asked = guard.prompt("My name is Kim Schneider, IBAN AT61 1904 3002 3457 3201. Where is my money?", talk="chat-7")
+
+if asked["result"] in ("go_on", "changed"):
+    print(guard.reply(my_model(asked["text"]), talk="chat-7")["text"])
+else:
+    print(asked["says"] or asked["ask"]["question"])
+```
+
+`prompt`, `tool_call`, `tool_answer`, `reply` and `restore` have the same names in all four languages, written as each language does it, and there is a whole talk among the examples of each. While the Runtime is away they raise an error, so nothing goes on unchecked. A program that has to go on says so with `when_away` (`whenAway`), a function of yours that hears of each text that nobody has looked at.
 
 ### A call of the Runtime
 
@@ -226,4 +328,4 @@ A page that comes from the address of the Runtime itself, such as one that your 
 
 ## What was tried, and what was not
 
-One [list of tests](../../sdks/clients/README.md#one-list-of-tests) runs in all four languages against the real programs: lines that break at every place, 200 starts over such a line, a Runtime that is away for half a minute, proxies with a password, certificates of an own authority, files that stop in the middle, and that the key stands in no error. It ran on Linux with Python 3.10 to 3.13, Node, Bun, Java 21 (built for 17) and .NET 8 and 10. It did not run on Windows and macOS yet, and not against a proxy that asks for a Windows sign-in.
+One [list of tests](../../sdks/clients/README.md#one-list-of-tests) runs in all four languages against the real programs: lines that break at every place, 200 starts over such a line, a Runtime that is away for half a minute, 200 entries for the memory over a line that breaks, proxies with a password, certificates of an own authority, files that stop in the middle, and that the key stands in no error. It ran on Linux with Python 3.10 to 3.13, Node, Bun, Java 21 (built for 17) and .NET 8 and 10. It did not run on Windows and macOS yet, and not against a proxy that asks for a Windows sign-in.

@@ -17,11 +17,11 @@
 import { THREAD_PERSON_SAID_KEPT, THREAD_PERSON_SAID_MAX, type ProjectChatEntry, type ThreadRecord, type ThreadSaid } from './types.ts'
 
 /** `said` with the person's new words at the end: the last `THREAD_PERSON_SAID_KEPT`, each cut at `THREAD_PERSON_SAID_MAX`. */
-export function keepPersonSaid(said: readonly ThreadSaid[] | undefined, text: string, at: string, options: { passedOn?: boolean } = {}): ThreadSaid[] {
+export function keepPersonSaid(said: readonly ThreadSaid[] | undefined, text: string, at: string, options: { passedOn?: boolean; outside?: boolean } = {}): ThreadSaid[] {
   const words = text.trim()
   if (!words) return [...(said ?? [])]
   const kept = words.length > THREAD_PERSON_SAID_MAX ? `${words.slice(0, THREAD_PERSON_SAID_MAX - 1)}…` : words
-  return [...(said ?? []), { text: kept, at, ...(options.passedOn ? { passedOn: true as const } : {}) }].slice(-THREAD_PERSON_SAID_KEPT)
+  return [...(said ?? []), { text: kept, at, ...(options.passedOn ? { passedOn: true as const } : {}), ...(options.outside ? { outside: true as const } : {}) }].slice(-THREAD_PERSON_SAID_KEPT)
 }
 
 /** What the person wrote last in the thread's own pane. */

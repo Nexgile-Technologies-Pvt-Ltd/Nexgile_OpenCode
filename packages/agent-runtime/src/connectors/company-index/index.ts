@@ -12,8 +12,9 @@ import { aboutStore, type CompanyIndexSettings, type StoreName, wayOf } from './
 export { IndexAway, StoreProblem, type Work } from '../../search/stores/index.ts'
 export type { Around, LineParts, OpenConnection } from './line.ts'
 export { DOES, type Does, type IndexForm, indexForms, type WayIntoIndex, type WhatItDoes } from './forms.ts'
+export { indexDoor } from './proof.ts'
 export * from './settings.ts'
-export { testOfIndex } from './test.ts'
+export { testOfIndex, testOfStore } from './test.ts'
 
 const OVER_HTTP: Partial<Record<StoreName, IndexStore<HttpLine>>> = {
   arangodb: stores.arangodb, 'azure-ai-search': stores.azureAiSearch, opensearch: stores.opensearch, elasticsearch: stores.elasticsearch, qdrant: stores.qdrant, weaviate: stores.weaviate, milvus: stores.milvus, pinecone: stores.pinecone, 'vertex-ai-search': stores.vertexAiSearch, 'rag-engine': stores.ragEngine, neptune: stores.neptune, 'neptune-analytics': stores.neptuneAnalytics,

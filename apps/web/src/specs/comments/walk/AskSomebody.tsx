@@ -16,9 +16,11 @@ export interface AskSomebodyProps {
   /** Answers why it was not sent: an i18n key. */
   onAsk(person: MentionCandidate, note: string): Promise<string | null>
   onCancel(): void
+  /** What the button says, where asking does not lead on to a next question. */
+  sendLabel?: string
 }
 
-export function AskSomebody({ people, userId, isBusy, onAsk, onCancel }: AskSomebodyProps) {
+export function AskSomebody({ people, userId, isBusy, onAsk, onCancel, sendLabel }: AskSomebodyProps) {
   const { t } = useTranslation()
   const id = useId()
   const [person, setPerson] = useState<Pickable | null>(null)
@@ -85,7 +87,7 @@ export function AskSomebody({ people, userId, isBusy, onAsk, onCancel }: AskSome
       )}
       <div className="flex flex-wrap gap-1.5">
         <PrimaryButton type="submit" className={COMMENT_BUTTON} disabled={isBusy} aria-busy={isBusy || undefined} data-walk-ask-send="">
-          {t('specs.comments.walk.ask.send')}
+          {sendLabel ?? t('specs.comments.walk.ask.send')}
         </PrimaryButton>
         <SecondaryButton className={COMMENT_BUTTON} disabled={isBusy} onClick={onCancel} data-walk-ask-cancel="">
           {t('specs.comments.kinds.cancel')}

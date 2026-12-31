@@ -35,17 +35,17 @@ export interface EventSecrets {
   places: Array<Exclude<SecretPlace, 'stored'>>
 }
 
-type Readers = Map<string, ReadonlyArray<() => Promise<string>>>
+type Readers = Map<string, ReadonlyArray<() => Promise<string[]>>>
 
 /** Gives the secrets of a trigger, read anew for each event. An event whose secret cannot be read is refused, and the operators of the area hear why. */
-export function eventSecrets({ areas, folder }: Pick<Settings, 'areas' | 'folder'>, secrets: Pick<AreaSecrets, 'readPlace'>): (areaId: string, trigger: string) => ReadonlyArray<() => Promise<string>> {
+export function eventSecrets({ areas, folder }: Pick<Settings, 'areas' | 'folder'>, secrets: Pick<AreaSecrets, 'readBoth'>): (areaId: string, trigger: string) => ReadonlyArray<() => Promise<string[]>> {
   const all = new Map<string, Readers>()
   for (const { id, events } of areas) {
     all.set(id, new Map(events.map(({ trigger, places }) => [
       trigger,
       places.map((one, at) => {
         const where = referenceOf(one, folder)
-        return () => secrets.readPlace(id, `events.${trigger}.${at === 0 ? 'secret' : 'oldSecret'}`, where, 'its events are refused')
+        return () => secrets.readBoth(id, `events.${trigger}.${at === 0 ? 'secret' : 'oldSecret'}`, where, 'its events are refused')
       }),
     ])))
   }
@@ -57,7 +57,7 @@ const EFFECT = 'its events are refused'
  * The same for the ready connections of an area, those of a page included: the secrets that are only for their events. Many have none, because the
  * system signs with the one of the program.
  */
-export function connectionEventSecrets(now: Pick<ConnectionsNow, 'of'>, { folder }: Pick<Settings, 'folder'>, secrets: Pick<AreaSecrets, 'readPlace' | 'given'>): (areaId: string, connection: string, kept?: ReadonlySet<string>) => ReadonlyArray<() => Promise<string[]>> {
+export function connectionEventSecrets(now: Pick<ConnectionsNow, 'of'>, { folder }: Pick<Settings, 'folder'>, secrets: Pick<AreaSecrets, 'readBoth' | 'given'>): (areaId: string, connection: string, kept?: ReadonlySet<string>) => ReadonlyArray<() => Promise<string[]>> {
   return (areaId, connection, kept) => {
     const { events, moreSecrets = [] } = now.of(areaId).all.find(({ name, kind }) => name === connection && kind === 'app') ?? {}
     const own = moreSecrets[0]
@@ -66,7 +66,7 @@ export function connectionEventSecrets(now: Pick<ConnectionsNow, 'of'>, { folder
     return (events?.places ?? []).flatMap((place, at) => {
       if (place === 'stored') return []
       const where = referenceOf(place, folder)
-      return [async () => [await secrets.readPlace(areaId, `connections.${connection}.events.${at === 0 ? 'secret' : 'oldSecret'}`, where, EFFECT)]]
+      return [() => secrets.readBoth(areaId, `connections.${connection}.events.${at === 0 ? 'secret' : 'oldSecret'}`, where, EFFECT)]
     })
   }
 }
@@ -96,7 +96,7 @@ export async function lookAtEventSecrets({ areas }: Pick<Settings, 'areas'>, sec
         if (typeof place !== 'object' || (!('env' in place) && !('file' in place))) continue
         const field = `areas.${id}.${of}.${at === 0 ? 'secret' : 'oldSecret'}`
         try {
-          if ([await read()].flat().every((value) => keyOfSecret(value) === null)) log.warn('event_secret_short', { field, why: `It has fewer than ${LEAST_SECRET_BYTES} bytes, so its events are refused.` })
+          if ((await read()).every((value) => keyOfSecret(value) === null)) log.warn('event_secret_short', { field, why: `It has fewer than ${LEAST_SECRET_BYTES} bytes, so its events are refused.` })
         } catch (err) {
           if (!(err instanceof SecretUnreadable)) throw err
           log.warn('event_secret_missing', { field, why: err.message })

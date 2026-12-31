@@ -3,11 +3,13 @@
  * each of them: a new one is added there by hand, with its reason.
  */
 import type { Json, JsonObject } from '../contracts/json.ts'
+import type { StudioLinkMailDesign } from '@nexgile/agent-spec/studio-link'
 import { type Talk, talkColumns, type TalkRow, toTalk } from './a2a-talks.ts'
 import { toArea, type AreaRow } from './areas.ts'
 import { appendTo } from './area-events.ts'
 import { all, one, pageSize, partOf, sqlOf, type AdminTx } from './internal.ts'
 import type { AreaEventRow, EventPlace, NewAreaEvent, ReceiverName } from './events.ts'
+import type { ProofPlace } from './connection-proofs.ts'
 import type { FactsOfDay, ProofCounts, ProofDay } from './proofs.ts'
 import type { RulesChangeOfStore, RulesChoiceRow, RulesRow, RulesVersionRow } from './organization-rules.ts'
 import type { TrustChangeOfStore, TrustRow } from './studio-trust.ts'
@@ -16,14 +18,21 @@ import type { StopRow } from './stops.ts'
 import type { StudioDay } from './studio.ts'
 import type { Stop } from '../contracts/stops.ts'
 import type { DoorGrant } from './door.ts'
+import type { GuardGrant } from './guard.ts'
 import type { KeyUseRow } from './encrypted.ts'
+import type { ProgramGrant } from './program-grant.ts'
+import type { KeyMemory } from './program-memory.ts'
 import { type CallError, type FunctionName, NO_WORKER, WORKERS_CHANNEL, type WorkerGrant } from './workers.ts'
 
-/** Makes an area, or changes its name, zone and settings: they come from the settings of the installation at each start. */
-export async function putArea(tx: AdminTx, area: { id: string; name: string; timeZone: string; settings?: Json; at: Date }): Promise<void> {
+/**
+ * Makes an area, or changes its name, zone and settings: they come from the settings of the installation at each start. `partsFromStart`: the parts that it
+ * begins with when it is made now. One that is there already keeps what it began with.
+ */
+export async function putArea(tx: AdminTx, area: { id: string; name: string; timeZone: string; settings?: Json; partsFromStart?: readonly string[]; at: Date }): Promise<void> {
   const settings = JSON.stringify(area.settings ?? {})
   await sqlOf(tx)`
-    insert into areas (id, name, time_zone, settings, created_at) values (${area.id}, ${area.name}, ${area.timeZone}, ${settings}::text::jsonb, ${area.at})
+    insert into areas (id, name, time_zone, settings, parts_from_start, created_at)
+    values (${area.id}, ${area.name}, ${area.timeZone}, ${settings}::text::jsonb, array(select jsonb_array_elements_text(${JSON.stringify(area.partsFromStart ?? [])}::text::jsonb)), ${area.at})
     on conflict (id) do update set name = excluded.name, time_zone = excluded.time_zone, settings = excluded.settings, closed_at = null
       where (areas.name, areas.time_zone, areas.settings) is distinct from (excluded.name, excluded.time_zone, excluded.settings) or areas.closed_at is not null`
 }
@@ -36,6 +45,12 @@ export async function closeArea(tx: AdminTx, areaId: string, at: Date): Promise<
 export async function listAreas(tx: AdminTx): Promise<AreaRow[]> {
   return (await sqlOf(tx)<Parameters<typeof toArea>[0]>`
     select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas order by id`).map(toArea)
+}
+
+/** The parts that each area began with when it was made. Those that began with none are not named. */
+export async function listPartsFromStart(tx: AdminTx): Promise<Map<string, string[]>> {
+  const rows = await sqlOf(tx)<{ area: string; parts: string }>`select id as area, to_json(parts_from_start)::text as parts from areas where parts_from_start <> '{}'`
+  return new Map(rows.map(({ area, parts }) => [area, JSON.parse(parts) as string[]]))
 }
 
 /** The number of the newest change of each area that is open. */
@@ -353,22 +368,36 @@ export interface FoundKey {
   role: KeyRole
   /** Only for the role `worker`. */
   worker: WorkerGrant | null
+  /** What a key of the role `memory` reads and writes. */
+  memory: KeyMemory | null
   /** Only for the role `agent`. */
   agent: DoorGrant | null
+  /** Only for the role `guard`. */
+  guard: GuardGrant | null
+  /** Only for the role `program`. */
+  program: ProgramGrant | null
   /** Only for a program that comes with a token of the sign-in service. */
   clientId: string | null
   createdBy: string
+  createdAt: Date
   lastUsedAt: Date | null
 }
 
 /** The key of a program, while it holds. The key is looked up by its hash, and says itself for which area it is. */
 export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Promise<FoundKey | null> {
   const row = one(
-    await sqlOf(tx)<Omit<FoundKey, 'worker' | 'agent'> & { worker: string | null; agent: string | null }>`
-      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.client_id as "clientId", k.created_by as "createdBy", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
+    await sqlOf(tx)<Omit<FoundKey, 'worker' | 'agent' | 'memory' | 'guard' | 'program'> & { worker: string | null; agent: string | null; memory: string | null; guard: string | null; program: string | null }>`
+      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.guard::text as guard, k.program::text as program, k.client_id as "clientId", k.created_by as "createdBy", k.created_at as "createdAt", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
       where k.key_hash = ${keyHash} and k.revoked_at is null and k.ends_at > ${now} and a.closed_at is null`,
   )
-  return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant) }
+  return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), guard: row.guard === null ? null : (JSON.parse(row.guard) as GuardGrant), program: row.program === null ? null : (JSON.parse(row.program) as ProgramGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant), memory: row.memory === null ? null : (JSON.parse(row.memory) as KeyMemory) }
+}
+
+/** By their hashes, the keys of an area with this name that hold now. A name can stand there twice. */
+export async function keysNamed(tx: AdminTx, area: string, name: string, now: Date): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ hash: string }>`
+    select key_hash as hash from access_keys where area_id = ${area} and name = ${name} and revoked_at is null and ends_at > ${now} order by created_at limit 2`
+  return rows.map(({ hash }) => hash)
 }
 
 /** Which of these keys still hold. */
@@ -379,8 +408,11 @@ export async function openAccessKeys(tx: AdminTx, ids: readonly string[], now: D
   return rows.map(({ id }) => id)
 }
 
-export async function touchAccessKey(tx: AdminTx, area: string, keyId: string, at: Date): Promise<void> {
-  await sqlOf(tx)`update access_keys set last_used_at = ${at} where area_id = ${area} and id = ${keyId}`
+/** `before`: the use that was known. False: another call has written its own since then. */
+export async function touchAccessKey(tx: AdminTx, area: string, keyId: string, at: Date, before?: Date | null): Promise<boolean> {
+  const part = partOf(tx)
+  const rows = await sqlOf(tx)`update access_keys set last_used_at = ${at} where area_id = ${area} and id = ${keyId} ${before === undefined ? part`` : part`and last_used_at is not distinct from ${before}::timestamptz`} returning id`
+  return rows.length > 0
 }
 
 /** Stops the whole Runtime: every area sees it. */
@@ -526,18 +558,25 @@ export interface StudioLinkRow {
   rulesDigest: string | null
   /** The newest version of the organisation's content rules of which Studio has told, whether or not it holds here (SAF-1). */
   contentRules: { number: number; digest: string } | null
+  /** The designs of emails of which Studio has told (STP-3), and the digest of that list. Null: it has told of none yet. */
+  mailDesigns: { digest: string; designs: StudioLinkMailDesign[] } | null
   /** Whether Studio has said with which keys the organisation signs. The list of releases that was kept before that is asked for once more. */
   hasSigningKeys: boolean
 }
 
 export async function getStudioLink(tx: AdminTx): Promise<StudioLinkRow | null> {
   const row = one(
-    await sqlOf(tx)<Omit<StudioLinkRow, 'contentRules'> & { contentRules: string | null }>`
+    await sqlOf(tx)<Omit<StudioLinkRow, 'contentRules' | 'mailDesigns'> & { contentRules: string | null; mailDesigns: string | null; mailDesignsDigest: string | null }>`
       select runtime_id as "runtimeId", name, organization, public_key as "publicKey", private_key as "privateKey", key_id as "keyId", paired_by as "pairedBy", paired_at as "pairedAt",
         heard_at as "heardAt", refused, refused_at as "refusedAt", clock_behind_ms::float8 as "clockBehindMs", releases_digest as "releasesDigest", rules_digest as "rulesDigest",
-        content_rules::text as "contentRules", signing_keys is not null as "hasSigningKeys" from studio_link`,
+        content_rules::text as "contentRules", mail_designs::text as "mailDesigns", mail_designs_digest as "mailDesignsDigest", signing_keys is not null as "hasSigningKeys" from studio_link`,
   )
-  return row && { ...row, privateKey: new Uint8Array(row.privateKey), contentRules: row.contentRules === null ? null : (JSON.parse(row.contentRules) as StudioLinkRow['contentRules']) }
+  if (!row) return null
+  const { mailDesignsDigest: digest, mailDesigns: designs, ...link } = row
+  return {
+    ...link, privateKey: new Uint8Array(row.privateKey), contentRules: row.contentRules === null ? null : (JSON.parse(row.contentRules) as StudioLinkRow['contentRules']),
+    mailDesigns: digest === null || designs === null ? null : { digest, designs: JSON.parse(designs) as StudioLinkMailDesign[] },
+  }
 }
 
 /** Keeps the key of a new pairing. False: there is one already, and somebody has to leave it first. Studio gets the numbers of every day again. */
@@ -593,6 +632,11 @@ export async function putStudioReleases(tx: AdminTx, publicKey: string, list: { 
 /** Studio has told of a newer version of the content rules of the organisation. */
 export async function putStudioContentRules(tx: AdminTx, publicKey: string, rules: NonNullable<StudioLinkRow['contentRules']>): Promise<void> {
   await sqlOf(tx)`update studio_link set content_rules = ${JSON.stringify({ number: rules.number, digest: rules.digest })}::text::jsonb where public_key = ${publicKey}`
+}
+
+/** The designs of which Studio has told, for the connection with this key. */
+export async function putStudioMailDesigns(tx: AdminTx, publicKey: string, { digest, designs }: { digest: string; designs: readonly StudioLinkMailDesign[] }): Promise<void> {
+  await sqlOf(tx)`update studio_link set mail_designs = ${JSON.stringify(designs)}::text::jsonb, mail_designs_digest = ${digest} where public_key = ${publicKey}`
 }
 
 export async function getStudioReleases(tx: AdminTx): Promise<{ digest: string; releases: Json; keys: Json } | null> {
@@ -668,13 +712,16 @@ export interface StudioAgentDay {
   failed: number
   /** With at most six digits after the point. */
   costUsd: string
+  /** Its runs of the sample of this day that judges have scored, and the sum of their scores from 1 to 5. */
+  judged: number
+  scoreSum: string
   version: number
 }
 
 /** The days of agents that changed since Studio heard of them, the oldest first. Without a line that an older program wrote as `facts/librarian`: Studio refuses the whole message for it. */
 export async function listUntoldAgentDays(tx: AdminTx, limit: number): Promise<StudioAgentDay[]> {
   return all(await sqlOf(tx)<StudioAgentDay>`
-    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, package, agent, runs, failed, trim_scale(round(cost_usd, 6))::text as "costUsd", version
+    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, package, agent, runs, failed, trim_scale(round(cost_usd, 6))::text as "costUsd", judged, trim_scale(round(score_sum, 6))::text as "scoreSum", version
     from studio_agent_days where told < version and strpos(agent, '/') = 0 order by studio_agent_days.day, area_id, package, agent limit ${limit}`)
 }
 
@@ -690,16 +737,19 @@ export async function deleteOldAgentDays(tx: AdminTx, before: string): Promise<n
   return (await sqlOf(tx)`delete from studio_agent_days where day < ${before}::date returning day`).length
 }
 
-interface RawDay extends Omit<ProofDay, 'counts' | 'facts'> {
+interface RawDay extends Omit<ProofDay, 'counts' | 'facts' | 'requests'> {
   counts: string | null
   facts: string | null
+  requests: string | null
 }
-const dayOf = ({ counts, facts, ...row }: RawDay): ProofDay => ({ ...row, counts: counts === null ? null : (JSON.parse(counts) as ProofCounts), facts: facts === null ? null : (JSON.parse(facts) as FactsOfDay) })
+const dayOf = ({ counts, facts, requests, ...row }: RawDay): ProofDay => ({
+  ...row, counts: counts === null ? null : (JSON.parse(counts) as ProofCounts), facts: facts === null ? null : (JSON.parse(facts) as FactsOfDay), requests: requests === null ? null : (JSON.parse(requests) as ProofDay['requests']),
+})
 
 /** The days that changed since Studio heard of them, the oldest first. */
 export async function listUntoldProofDays(tx: AdminTx, limit: number): Promise<ProofDay[]> {
   return all(await sqlOf(tx)<RawDay>`
-    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, counts::text as counts, facts::text as facts, is_whole as "isWhole", version from proof_days where told < version order by proof_days.day, area_id limit ${limit}`).map(dayOf)
+    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, counts::text as counts, facts::text as facts, requests::text as requests, is_whole as "isWhole", version from proof_days where told < version order by proof_days.day, area_id limit ${limit}`).map(dayOf)
 }
 /** Studio has these. What was counted in the meantime stays to be told. */
 export async function markProofDaysTold(tx: AdminTx, days: ReadonlyArray<Pick<ProofDay, 'area' | 'day' | 'version'>>): Promise<void> {
@@ -870,6 +920,22 @@ export async function noteMarked(tx: AdminTx, { life, waits }: Pick<Installation
   await sqlOf(tx)`update installation set is_marked = true where life = ${life} and waits = ${waits} and not is_marked`
 }
 
+/** The moment to which the database came back, while an area waits since then. Where one goes back further than the others, that one. Null: none waits. */
+export async function waitsSince(tx: AdminTx): Promise<Date | null> {
+  const [row] = await sqlOf(tx)<{ at: Date | null }>`select min(back_to) as at from recoveries where id in (select id from recoveries where opened_at is null)`
+  return row?.at ?? null
+}
+/** The moment to which this restore took the database, for all its areas. */
+export async function wentBackTo(tx: AdminTx, recoveryId: string): Promise<Date | null> {
+  const [row] = await sqlOf(tx)<{ at: Date | null }>`select min(back_to) as at from recoveries where id = ${recoveryId}`
+  return row?.at ?? null
+}
+/** Since when no area waits after a restore. Null: one does, or there was none. */
+export async function allOpenSince(tx: AdminTx): Promise<Date | null> {
+  const [row] = await sqlOf(tx)<{ at: Date | null }>`select case when bool_and(opened_at is not null) then max(opened_at) end as at from recoveries`
+  return row?.at ?? null
+}
+
 const RESTORED_AGAIN = 'server:restored-again'
 
 /**
@@ -937,6 +1003,22 @@ export async function askForSentTalks(tx: AdminTx, at: Date): Promise<number> {
 export async function fillOwnIndexesAgain(tx: AdminTx, at: Date): Promise<number> {
   await sqlOf(tx)`delete from outside_documents`
   return (await sqlOf(tx)`update outside_indexes set state = 'fills', whole_to = 0, changed_at = ${at}, next_at = null, held_by = null, held_until = null where state in ('fills', 'ready') returning 1 as ok`).length
+}
+
+/**
+ * The same of the facts that lie in a Neo4j of the customer: nobody here knows what was written there since the copy, so all of it is written once more. No new
+ * thing and no new fact gets a number that one had since then: what the customer has hung on a node of ours would hang on another thing.
+ */
+export async function writeFactGraphsAgain(tx: AdminTx, at: Date): Promise<number> {
+  const sql = sqlOf(tx)
+  if ((await sql`select 1 as ok from fact_graphs limit 1`).length === 0) return 0
+  for (const sequence of ['knowledge_things_id_seq', 'knowledge_facts_id_seq']) await sql`select setval(${sequence}::text::regclass, nextval(${sequence}::text::regclass) + 100000000)`
+  const again = partOf(tx)`select 1 from fact_graphs g where g.area_id = x.area_id and g.id = x.graph_id and g.state in ('begins', 'fills', 'ready')`
+  await sql`delete from fact_graph_items x where exists (${again})`
+  await sql`delete from fact_graph_changes x where exists (${again})`
+  await sql`delete from fact_graph_differences x where exists (${again})`
+  await sql`update fact_graphs set held_by = null, held_until = null, next_at = null`
+  return (await sql`update fact_graphs set state = 'begins', changed_at = ${at}, nodes = null, relations = null, compared_at = null where state in ('begins', 'fills', 'ready') returning 1 as ok`).length
 }
 
 /**
@@ -1154,7 +1236,14 @@ export async function putTrustSeal(tx: AdminTx, { change, keyId, seal }: Pick<Tr
 
 /** Those that two people have agreed to and Studio does not have, in all areas. The one that waits longest comes first. */
 export async function listCaseTestsForStudio(tx: AdminTx, at: Date, limit?: number): Promise<Array<{ areaId: string; id: string }>> {
-  return all(await sqlOf(tx)<{ areaId: string; id: string }>`select area_id as "areaId", id::text as id from case_tests where state = 'agreed' and next_at <= ${at} order by next_at, id limit ${pageSize(limit)}`)
+  return all(await sqlOf(tx)<{ areaId: string; id: string }>`select area_id as "areaId", id::text as id from case_tests where state = 'agreed' and set_id is null and next_at <= ${at} order by next_at, id limit ${pageSize(limit)}`)
+}
+/** Sets to which two people have agreed, whose tests were all looked at once more, in all areas. The one that waits longest comes first. */
+export async function listCaseSetsForStudio(tx: AdminTx, at: Date, limit?: number): Promise<Array<{ areaId: string; id: string }>> {
+  return all(await sqlOf(tx)<{ areaId: string; id: string }>`
+    select area_id as "areaId", id::text as id from case_sets s where state = 'agreed' and (next_at is null or next_at <= ${at})
+      and not exists (select 1 from case_set_runs r join case_tests t on t.area_id = r.area_id and t.id = r.test_id where r.area_id = s.area_id and r.set_id = s.id and t.state = 'asked')
+    order by agreed_at, id limit ${pageSize(limit)}`)
 }
 
 export interface DueTalk {
@@ -1202,6 +1291,28 @@ export async function listRefusedConnections(tx: AdminTx): Promise<RefusedConnec
   )
 }
 
+/** The checks of ready connections in these areas on which nobody works now, the oldest first. */
+export async function listConnectionChecksToTake(tx: AdminTx, areas: readonly string[], now: Date, limit: number): Promise<Array<{ areaId: string; connection: string }>> {
+  return all(
+    await sqlOf(tx)<{ areaId: string; connection: string }>`
+      select area_id as "areaId", connection from connection_checks c
+      where state in ('open', 'leaving') and area_id in (select jsonb_array_elements_text(${JSON.stringify(areas)}::text::jsonb)) and (held_until is null or held_until <= ${now})
+        and not exists (select 1 from recoveries r where r.area_id = c.area_id and r.opened_at is null)
+      order by asked_at, area_id, connection limit ${limit}`,
+  )
+}
+
+/** The same of databases, indexes, models and services that look at texts. */
+export async function listConnectionProofsToTake(tx: AdminTx, areas: readonly string[], now: Date, limit: number): Promise<Array<{ areaId: string } & ProofPlace>> {
+  return all(
+    await sqlOf(tx)<{ areaId: string } & ProofPlace>`
+      select area_id as "areaId", kind, name from connection_proofs p
+      where state in ('open', 'leaving') and area_id in (select jsonb_array_elements_text(${JSON.stringify(areas)}::text::jsonb)) and (held_until is null or held_until <= ${now})
+        and not exists (select 1 from recoveries r where r.area_id = p.area_id and r.opened_at is null)
+      order by asked_at, area_id, kind, name limit ${limit}`,
+  )
+}
+
 /**
  * For which connections runs wait that nothing holds up: none of them is refused. Whether the settings have it now is for the caller to say. Before
  * that, the waits of runs that are over go. `tellAgain`: a signal that was on its way before then and never came counts as not sent.
@@ -1214,4 +1325,48 @@ export async function listConnectionsWaitedFor(tx: AdminTx, tellAgain: Date): Pr
       where (w.told_at is null or w.told_at < ${tellAgain}) and not exists (select 1 from connection_tests t where t.area_id = w.area_id and t.connection = w.connection and t.refused_since is not null)
       order by 1, 2, 3`,
   )
+}
+
+// ── One pace for the whole Runtime (APP-3) ───────────────────────────
+// Some systems know us by our address on the internet and by no account. They see all areas, and all copies of the program, as one. The times are those of
+// the database, so the clocks of several machines do not matter.
+
+/** Null: the call may go now. Else: so many milliseconds until it is worth asking again. */
+export type PaceWait = number | null
+
+/** One call at a time, and `everyMs` between the end of one and the beginning of the next. It counts as open for `openMs` when nobody says that it is over. */
+export async function beginAlone(tx: AdminTx, { name, holder, everyMs, openMs }: { name: string; holder: string; everyMs: number; openMs: number }): Promise<PaceWait> {
+  const [began] = await sqlOf(tx)`
+    insert into shared_paces as p (name, holder, next_at) values (${name}, ${holder}, clock_timestamp() + ${openMs + everyMs}::int * interval '1 millisecond')
+    on conflict (name) do update set holder = excluded.holder, next_at = clock_timestamp() + ${openMs + everyMs}::int * interval '1 millisecond'
+    where p.next_at <= clock_timestamp()
+    returning name`
+  if (began) return null
+  const row = one(await sqlOf(tx)<{ isOpen: boolean; ms: number }>`
+    select holder is not null as "isOpen", greatest(0, extract(epoch from next_at - clock_timestamp()) * 1000)::int as ms from shared_paces where name = ${name}`)
+  // when the open one is over nobody knows, and then the pause begins
+  return !row ? 0 : row.isOpen ? Math.min(row.ms, everyMs) : row.ms
+}
+
+/** The call is over, and the pause begins. One that somebody else has taken over in the meantime stays theirs. */
+export async function endAlone(tx: AdminTx, { name, holder, everyMs }: { name: string; holder: string; everyMs: number }): Promise<void> {
+  await sqlOf(tx)`
+    update shared_paces set holder = null, next_at = clock_timestamp() + ${everyMs}::int * interval '1 millisecond'
+    where name = ${name} and holder = ${holder}`
+}
+
+/** A tenth of an hour's calls may come at once. The others come at an even pace, so that no hour has more than its number, whenever somebody begins to count. */
+const AT_ONCE = 0.1
+
+export async function countInHour(tx: AdminTx, { name, perHour }: { name: string; perHour: number }): Promise<PaceWait> {
+  const [each, ahead] = [3_600_000 / (perHour * (1 - AT_ONCE)), (3_600_000 * AT_ONCE) / (1 - AT_ONCE)]
+  const [counted] = await sqlOf(tx)`
+    insert into shared_paces as p (name, next_at) values (${name}, clock_timestamp() + ${each}::float8 * interval '1 millisecond')
+    on conflict (name) do update set next_at = greatest(p.next_at, clock_timestamp()) + ${each}::float8 * interval '1 millisecond'
+    where p.next_at <= clock_timestamp() + ${ahead - each}::float8 * interval '1 millisecond'
+    returning name`
+  if (counted) return null
+  const row = one(await sqlOf(tx)<{ ms: number }>`
+    select greatest(0, extract(epoch from next_at - clock_timestamp()) * 1000 - ${ahead - each}::float8)::int as ms from shared_paces where name = ${name}`)
+  return row?.ms ?? 0
 }

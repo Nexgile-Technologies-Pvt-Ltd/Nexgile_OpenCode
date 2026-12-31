@@ -379,7 +379,7 @@ export const LIVE_VIEW_CHANNELS = [
 export function browserPanelCallerOf(ctx: RequestContext): BrowserPanelCaller {
   const principal = ctx.principal
   if (!principal) return { clientId: ctx.clientId, sub: ctx.clientId, name: '', role: 'owner' }
-  return { clientId: ctx.clientId, sub: principal.sub, name: principal.name, role: principal.role === 'platform' ? 'viewer' : principal.role }
+  return { clientId: ctx.clientId, sub: principal.sub, name: principal.name, role: principal.role === 'platform' ? 'viewer' : principal.role, ...(principal.rights ? { rights: principal.rights } : {}) }
 }
 
 const instanceIdOf = (id: unknown): string => {

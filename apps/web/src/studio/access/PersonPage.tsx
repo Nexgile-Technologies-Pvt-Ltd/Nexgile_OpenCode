@@ -7,7 +7,7 @@ import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore,
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { roleAllows, type StudioPersonAccess, type StudioPersonProject, type StudioPersonProjects } from '@nexgile/platform-client'
+import { memberAllows, type StudioPersonAccess, type StudioPersonProject, type StudioPersonProjects } from '@nexgile/platform-client'
 import { formatDate, formatList, formatNumber, formatRelative } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice } from '../../pages/page-parts'
@@ -188,7 +188,7 @@ function OpenPerson({ userId, client }: { userId: string; client: StudioClient }
   useEffect(() => void store.read(), [store])
   usePeriodicRefresh(() => void store.read(), REFRESH_MS)
   if (error !== null && studioProblem(error).switchedOff) return <FeatureDisabledPage flag={ACCESS_FLAG} />
-  const mayManage = !org.personal && roleAllows(org.role, 'studio.people.manage')
+  const mayManage = !org.personal && memberAllows(org, 'studio.people.manage')
   const isGone = error !== null && studioProblem(error).key === 'studio.errors.gone'
   const person = isGone ? null : (value?.person ?? null)
   const about = person && [person.name ? person.email : '', t(ROLE[person.role]), ...(person.approver ? [t('studio.person.approver')] : []), ...(person.endsAt ? [t('studio.person.until', { date: formatDate(person.endsAt) })] : [])].filter(Boolean)

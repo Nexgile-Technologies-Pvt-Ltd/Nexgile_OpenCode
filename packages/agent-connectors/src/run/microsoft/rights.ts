@@ -250,7 +250,7 @@ interface Picked { Key?: string; DisplayText?: string; IsResolved?: boolean; Ent
 /** Somebody whom the company knows, by the mail address: https://learn.microsoft.com/en-us/previous-versions/office/sharepoint-csom/dn551453(v=office.15) */
 async function pickedBy(parts: Asks, { place }: Thing, mail: string): Promise<{ login: string; name: string; kind: Who } | null> {
   // people, lists of addresses and groups with rights, from everywhere
-  const { value } = await atSite(parts, 'POST', place, PICKER, { body: { queryParams: { QueryString: mail, MaximumEntitySuggestions: 5, AllowEmailAddresses: false, AllowMultipleEntities: false, PrincipalSource: 15, PrincipalType: 7 } }, how: { mayRepeat: true } })
+  const { value } = await atSite(parts, 'POST', place, PICKER, { body: { queryParams: { QueryString: mail, MaximumEntitySuggestions: 5, AllowEmailAddresses: false, AllowMultipleEntities: false, PrincipalSource: 15, PrincipalType: 7 } }, how: { mayRepeat: true, prepares: true } })
   const text = (value as { value?: string } | undefined)?.value
   if (!isText(text)) throw new TypeError('SharePoint did not say who this is.')
   const { Key: login, DisplayText: name = mail, IsResolved: isKnown, EntityData: data } = JSON.parse(text) as Picked
@@ -266,7 +266,6 @@ async function named(parts: Reads, thing: Thing, now: State, text: string): Prom
   if (isAddress(text)) {
     const picked = await pickedBy(parts, thing, text)
     if (picked === null) throw new BadInput(`Your company does not know "${text.slice(0, 200)}". "share-file" invites somebody from outside to one file.`)
-    if (picked.kind === 'everybody') throw new KeptClosed('Only a person opens something to everybody.')
     const { all } = await listedAt<Member>(parts, thing.place, `${WEB}/siteusers`, 1, { query: { $filter: `LoginName eq '${inQuotes(picked.login)}'` } })
     return { principal: all[0]?.Id ?? NEW, name: picked.name, mail: text, kind: picked.kind, isGuest: isGuest({ LoginName: picked.login }), members: [], login: picked.login }
   }

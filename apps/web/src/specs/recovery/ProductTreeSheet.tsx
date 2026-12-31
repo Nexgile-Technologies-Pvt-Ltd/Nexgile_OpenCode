@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, CodeXml, FileText, Mic, Pencil, SquareCheckBig, MessageSquare, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, BookOpen, CalendarClock, ChevronDown, ChevronRight, CodeXml, FileText, Lightbulb, Mic, NotebookText, Pencil, SquareCheckBig, MessageSquare, Text, type LucideIcon } from 'lucide-react'
 import type { KnowledgeFile, RecoveryDifferenceKind, RecoveryFeature, RecoveryPlaceError, RecoverySourceKind, RecoveryTreePlace, RecoveryTreePlaceView, RecoveryTreeSource } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -18,18 +18,18 @@ import { SPECS_LINK } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { KnowledgePreview, previewOffered } from '../knowledge/KnowledgePreview'
-import { knowledgeFilePath } from '../paths'
+import { featurePath, knowledgeFilePath, projectDocPath } from '../paths'
 import { codeHost } from '../sources/model'
 import type { RunParams } from './dialogs'
 import type { RecoveryProblem } from './model'
 import { PlaceName } from './parts'
-import { treeProblem } from './product-tree'
+import { BUILT_KEYS, sourceTitle, treeProblem, type BuiltState } from './product-tree'
 
 export const FEATURE_SHEET = 'feature'
 export const featureSheet = (id: string): SheetRef => ({ kind: FEATURE_SHEET, id })
 
 const KINDS: Record<RecoveryDifferenceKind, FindingKind> = { contradicts: 'contradicts', missing: 'missing', unclear: 'unclear', written_twice: 'twice', differs: 'differs' }
-const SOURCE_ICONS: Record<RecoverySourceKind, LucideIcon> = { repository: CodeXml, document: FileText, recording: Mic, tickets: SquareCheckBig, message: MessageSquare, other: BookOpen }
+const SOURCE_ICONS: Record<RecoverySourceKind, LucideIcon> = { repository: CodeXml, document: FileText, recording: Mic, tickets: SquareCheckBig, message: MessageSquare, page: NotebookText, description: Text, answers: MessageSquare, other: BookOpen }
 const ERROR_KEYS = {
   not_yours: 'specs.recovery.tree.place.notYours',
   hidden: 'specs.recovery.tree.place.hidden',
@@ -43,6 +43,10 @@ export interface FeatureSheetProps {
   /** Null: the tree has no such feature (any more). */
   feature: RecoveryFeature | null
   isReading: boolean
+  /** WHL-7: the product has no code. */
+  isNew: boolean
+  /** How far the code is with the page that the project has of it; null: it has none, or nobody compared them. */
+  built: BuiltState | null
   /** The features that it is under, the first one first. */
   above: readonly RecoveryFeature[]
   before: SheetRef | null
@@ -55,7 +59,7 @@ export interface FeatureSheetProps {
   onRename: (() => void) | null
 }
 
-export function FeatureSheet({ sheet, feature: f, isReading, above, before, after, org, projectKey, client, params, onRename }: FeatureSheetProps) {
+export function FeatureSheet({ sheet, feature: f, isReading, isNew, built, above, before, after, org, projectKey, client, params, onRename }: FeatureSheetProps) {
   const { t } = useTranslation()
   if (!f) return <SideSheet sheet={sheet} title="" is={isReading ? 'loading' : 'missing'} />
   return (
@@ -64,28 +68,37 @@ export function FeatureSheet({ sheet, feature: f, isReading, above, before, afte
         <header className="flex min-w-0 flex-col gap-2">
           {above.length > 0 && <p className="text-secondary wrap-anywhere">{t('specs.recovery.tree.sheet.under', { path: above.map((a) => a.name).join(' › ') })}</p>}
           <p dir="auto" className={`wrap-anywhere ${f.sentence ? '' : 'text-secondary'}`}>{f.sentence || t('specs.recovery.tree.sheet.noSentence')}</p>
+          {f.idea !== undefined && <p className="flex min-w-0 items-start gap-2 rounded-md bg-foreground/[0.06] px-3 py-2" data-tree-sheet-idea=""><Lightbulb aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" /><span dir="auto" className="min-w-0 wrap-anywhere"><b className="font-medium">{t('specs.recovery.tree.new.idea')}:</b> {t('specs.recovery.tree.new.ideaWhy', { why: f.idea })}</span></p>}
+          {f.later && <p className="flex min-w-0 items-start gap-2 rounded-md bg-sunken px-3 py-2" data-tree-sheet-later=""><CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" /><span className="min-w-0 wrap-anywhere"><b className="font-medium">{t('specs.recovery.tree.new.later')}:</b> {t('specs.recovery.tree.new.laterWhy')}</span></p>}
           {onRename && <SecondaryButton className="w-fit gap-2" onClick={onRename} data-tree-sheet-rename=""><Pencil aria-hidden="true" className="size-4" />{t('specs.recovery.tree.act.rename')}</SecondaryButton>}
         </header>
+        {f.documentName && (
+          <Section title={t('specs.recovery.tree.built.page')}>
+            {built && <p className="wrap-anywhere" data-tree-sheet-built={built}><b className="font-medium">{t(BUILT_KEYS[built].word)}.</b> {t(BUILT_KEYS[built].why)}</p>}
+            <ShellLink href={featurePath(org.slug, projectKey, f.documentName)} className={`${OPENER} ${SPECS_LINK}`} data-tree-page={f.documentName}><NotebookText aria-hidden="true" className="size-4 shrink-0 text-secondary" /><span className="min-w-0 flex-1 wrap-anywhere">{t('specs.recovery.tree.built.open')}</span></ShellLink>
+          </Section>
+        )}
         {f.differences.length > 0 && (
           <Section title={t('specs.recovery.tree.sheet.differs')}>
             <ul className="flex min-w-0 flex-col gap-2">
               {f.differences.map((d, i) => (
                 <li key={i} className="flex min-w-0 flex-col items-start gap-1.5 rounded-lg border border-border bg-sunken p-3" data-tree-difference={d.kind}>
-                  <KindChip kind={KINDS[d.kind]} />
+                  <KindChip kind={d.notBuilt ? 'missing' : KINDS[d.kind]} />
                   <p dir="auto" className="max-w-full whitespace-pre-line wrap-anywhere">{d.text}</p>
                 </li>
               ))}
             </ul>
           </Section>
         )}
-        <Section title={t('specs.recovery.tree.sheet.code')}>
+        {!isNew && <Section title={t('specs.recovery.tree.sheet.code')}>
           {f.places.length === 0 && <p className="text-secondary" data-tree-no-code="">{t('specs.recovery.tree.sheet.noCode')}</p>}
           <ul className="flex min-w-0 flex-col divide-y divide-border">
             {f.places.map((place) => <Place key={`${place.repository}\n${place.path}`} place={place} client={client} params={params} withRepository={new Set(f.places.map((p) => p.repository)).size > 1} />)}
           </ul>
-        </Section>
-        {f.sources.length > 0 && (
-          <Section title={t('specs.recovery.tree.sheet.sources')}>
+        </Section>}
+        {(f.sources.length > 0 || (isNew && f.idea === undefined)) && (
+          <Section title={t(isNew ? 'specs.recovery.tree.new.sheet.sources' : 'specs.recovery.tree.sheet.sources')}>
+            {f.sources.length === 0 && <p className="text-secondary" data-tree-no-source="">{t(f.changed.includes('added') && f.changedBy === 'person' ? 'specs.recovery.tree.new.sheet.noSourcePerson' : 'specs.recovery.tree.new.sheet.noSource')}</p>}
             <ul className="flex min-w-0 flex-col divide-y divide-border">
               {f.sources.map((source, i) => <Source key={i} source={source} org={org} projectKey={projectKey} client={client} />)}
             </ul>
@@ -215,11 +228,14 @@ const pageOf = (at: string | null): number | null => {
 }
 
 function Source({ source: s, org, projectKey, client }: { source: RecoveryTreeSource; org: { orgId: string; slug: string }; projectKey: string; client: SpecsClient }) {
+  const { t } = useTranslation()
   const id = useId()
   const [isOpen, setOpen] = useState(false)
   const Icon = SOURCE_ICONS[s.kind]
   const { fileId } = s
-  if (fileId === null) return <li className="flex min-h-11 min-w-0 items-center gap-2 py-1.5"><Icon aria-hidden="true" className="ms-6 size-4 shrink-0 text-secondary" /><span dir="auto" className="min-w-0 flex-1 wrap-anywhere">{s.title}</span>{s.at && <span dir="auto" className="max-w-[50%] shrink-0 text-secondary wrap-anywhere">{s.at}</span>}</li>
+  // a page of the project: its address is made of its name
+  if (s.kind === 'page' && s.documentName) return <li className="min-w-0" data-tree-source-of="page"><ShellLink href={projectDocPath(org.slug, projectKey, s.documentName)} className={`${OPENER} ${SPECS_LINK}`}><Icon aria-hidden="true" className="ms-6 size-4 shrink-0 text-secondary" /><span dir="auto" className="min-w-0 flex-1 wrap-anywhere">{s.title}</span></ShellLink></li>
+  if (fileId === null) return <li className="flex min-h-11 min-w-0 items-center gap-2 py-1.5"><Icon aria-hidden="true" className="ms-6 size-4 shrink-0 text-secondary" /><span dir="auto" className="min-w-0 flex-1 wrap-anywhere">{sourceTitle(s, t)}</span>{s.at && <span dir="auto" className="max-w-[50%] shrink-0 text-secondary wrap-anywhere">{s.at}</span>}</li>
   return (
     <li className="min-w-0" data-tree-source={fileId}>
       <Opener isOpen={isOpen} controls={id} icon={Icon} more={s.at} onPress={() => setOpen(!isOpen)} data-tree-source-open={fileId}><span dir="auto">{s.title}</span></Opener>

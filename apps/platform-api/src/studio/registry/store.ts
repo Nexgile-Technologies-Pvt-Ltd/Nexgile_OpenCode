@@ -4,8 +4,9 @@
  */
 import { forNobody, type OrgTx, type Tx } from '@nexgile/db'
 import type { StudioAgentCard, StudioAgentDoes, StudioOutsideAgent, StudioRegistryFilters } from '@nexgile/platform-client'
+import { memberMay } from '../../authz/own-roles.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
-import { entryOf, SHARERS } from '../access/store.ts'
+import { entryOf, runsStudio } from '../access/store.ts'
 import { textList } from '../lists.ts'
 
 /** One change at a time in an organisation: two people who note something about the same agents are told apart, and no limit is passed by two at once. */
@@ -151,9 +152,9 @@ export function whoHears(tx: OrgTx, { projects, outside }: LeftAgents): Promise<
   return forNobody(tx, () => tx.named('studio.registry.who_hears')<{ id: string; agents: number }>`
     with gone as (select p.id, p.access, p.unit_id is not null as in_unit from unnest(${uuidArray(projects)}::uuid[]) g(id) join studio_projects p on p.org_id = ${tx.orgId} and p.id = g.id),
     heard as (
-      select m.user_id::text as id, case when m.role in ('owner', 'admin') then ${outside}::int else 0 end + (select count(*)::int from gone left join studio_project_rights(m.org_id, m.user_id) r on r.project_id = gone.id
-        where case when gone.access = 'people' or gone.in_unit then r.may = 4 or (r.may is not null and m.role in ('owner', 'admin')) else m.role in ('owner', 'admin') end) as agents
-      from memberships m where m.org_id = ${tx.orgId} and (m.role in ('owner', 'admin') or (m.role = any(${textList(tx, SHARERS)})
+      select m.user_id::text as id, case when ${runsStudio(tx)} then ${outside}::int else 0 end + (select count(*)::int from gone left join studio_project_rights(m.org_id, m.user_id) r on r.project_id = gone.id
+        where case when gone.access = 'people' or gone.in_unit then r.may = 4 or (r.may is not null and ${runsStudio(tx)}) else ${runsStudio(tx)} end) as agents
+      from memberships m where m.org_id = ${tx.orgId} and (${runsStudio(tx)} or (${memberMay(tx, 'studio.project.share')}
         and (exists (select 1 from gone where in_unit)
           or exists (select 1 from studio_project_people e where e.org_id = m.org_id and e.project_id in (select id from gone where access = 'people') and e.may = 'manage' and ${entryOf(tx)}))))
     )
@@ -298,11 +299,13 @@ export interface HeardRow {
   tookMs: number | null
   since: Date | null
   problem: string | null
+  /** How people reach it there beside the Console. Null: this Runtime does not tell it. */
+  doors: string[] | null
 }
 /** What the Runtimes told of their agents. */
 export const heardOfAgents = (tx: OrgTx): Promise<HeardRow[]> =>
   tx.named('studio.registry.heard')<HeardRow>`
-    select runtime_id as "runtimeId", area, package, agent, known_since as "knownSince", last_used_at as "lastUsedAt", asked_at as "askedAt", answers, took_ms as "tookMs", since, problem
+    select runtime_id as "runtimeId", area, package, agent, known_since as "knownSince", last_used_at as "lastUsedAt", asked_at as "askedAt", answers, took_ms as "tookMs", since, problem, to_jsonb(doors) as doors
     from studio_runtime_agents where org_id = ${tx.orgId}`
 
 /**

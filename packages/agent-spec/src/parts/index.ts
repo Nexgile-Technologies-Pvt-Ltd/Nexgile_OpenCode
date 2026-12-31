@@ -9,6 +9,7 @@
 import { AREA_PARTS, type AreaPartName } from './area-parts.ts'
 
 export { AREA_PARTS, type AreaPartName } from './area-parts.ts'
+export { type Before, GROUP_FROM_START, groupsFromStart, ON_FROM_THE_START, PART_FROM_START, partsFromStart, START_STEPS, type StartStep } from './by-default.ts'
 export { STUDIO_GROUPS } from './studio-groups.ts'
 
 /** The Console speaks both. The guide and the messages of the Runtime are in English. */
@@ -111,8 +112,5 @@ export function howToTurnOn(names: readonly string[]): string {
   return `An administrator of the area opens the page "New parts" in the Console and presses "Turn on" beside ${listed(titles)}. Whoever runs the Runtime can do the same with "features: [${names.join(', ')}]" in its settings file.`
 }
 
-/** Where a guide is read: in the open repository, in English. `files#files-of-old-office-programs` is one chapter of it. */
-export function partGuide(guide: string): string {
-  const [page, chapter] = guide.split('#')
-  return `https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/${page}.md${chapter ? `#${chapter}` : ''}`
-}
+/** Where the guide of a part is read. */
+export { guideAddress as partGuide } from '../guides/index.ts'

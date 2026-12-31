@@ -8,7 +8,7 @@ export type ItemsPlace = ViewKind | 'epics'
 
 const TABS: Readonly<Record<ItemsPlace, string>> = { table: 'specs.views.kinds.table', board: 'specs.views.kinds.board', roadmap: 'specs.views.kinds.roadmap', epics: 'specs.views.kinds.epics' }
 
-export function KindsNav({ orgSlug, projectKey, current }: { orgSlug: string; projectKey: string; current: ItemsPlace }) {
+export function KindsNav({ orgSlug, projectKey, current }: { orgSlug: string; projectKey: string; current: ItemsPlace | null }) {
   const { t } = useTranslation()
   return (
     <nav aria-label={t('specs.views.kinds.label')}>

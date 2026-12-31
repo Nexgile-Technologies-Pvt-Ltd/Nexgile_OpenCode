@@ -3,8 +3,9 @@
  * here beside them are facts that only the gateway needs, and `StoredFacts` of `facts.ts` reads them from the database.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
+import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
 import type { RulesForFiles } from '../content-checks/index.ts'
+import type { Connectors } from '../connectors/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
@@ -13,6 +14,7 @@ import type { ReleaseIndex } from '../search/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
+import type { HeardCall } from './systems.ts'
 
 export interface RunFacts {
   workflowId: string
@@ -28,6 +30,8 @@ export interface RunFacts {
   isTry: boolean
   /** Somebody talks with an agent, in this run or in one above it, and waits for the answer. */
   isTalk: boolean
+  /** A schedule calls a web address by itself. */
+  isCall: boolean
   /** A check found something in this run that looks like a hidden order: what it changes waits for a person. */
   isMarked: boolean
   /** It has its end. What it asked for may still be on its way. */
@@ -104,6 +108,8 @@ export interface PackageSource extends ActivePackages {
 export interface ConnectorSource {
   /** The connector that is set up in the area for this connection. Null: there is none. */
   of(areaId: string, connection: string): Promise<ToolConnector | null>
+  /** `Connectors.ofCheck`. Without it, no ready connection is checked. */
+  ofCheck?: Connectors['ofCheck']
 }
 
 /**
@@ -267,6 +273,8 @@ export interface GatewayParts {
   repairs?: Repairs
   /** Without it, a file in an answer is left out, and a note says so. */
   cameAlong?: CameAlongFiles
+  /** What came back from the calls that schedules make by themselves. Without it, nobody writes it down. */
+  calls?: { write(scope: RunScope, heard: HeardCall): Promise<void> }
   /** Without it, no file leaves. */
   filesToSend?: FilesToSend
   /** Not there: no system gets a link. */
@@ -275,7 +283,7 @@ export interface GatewayParts {
   pages?: ApprovedPages
   /** The index over the documents of releases, for a search by meaning. Without it, their words are compared. */
   documents?: ReleaseIndex
-  /** The tables in the CSV and Excel files that people add to a conversation. Without it, no question goes over one of them. */
+  /** The tables in the CSV, Excel and JSON files that people add to a conversation. Without it, no question goes over one of them. */
   caseFiles?: ReadsGivenTables
   /** Without them, what cannot be told after a restore is refused. */
   operators?: Operators

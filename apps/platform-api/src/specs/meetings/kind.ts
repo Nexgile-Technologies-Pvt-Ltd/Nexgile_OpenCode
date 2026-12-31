@@ -23,6 +23,7 @@ import { refuseOtherFields, saveReport } from '../agent-jobs/kinds/report.ts'
 import { invalid, type AgentJobKind } from '../agent-jobs/service.ts'
 import type { AgentJobRow } from '../agent-jobs/store.ts'
 import { authorizeSpecs } from '../authz.ts'
+import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { keepsSpeakerNames } from '../speaker-names.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { listPhases } from '../work-items/views.ts'
@@ -30,7 +31,7 @@ import { standing } from './edits.ts'
 import type { MeetingsEnv } from './env.ts'
 import { meetingPassages, saidAt, secondOf, withName } from './passages.ts'
 import { pageText, placesFor, type Page, type PageText } from './places.ts'
-import { deletePoints, insertPoint, lockReading, MEETING_POINTS_KIND, pointsOf, readingById, updatePoint, updateReading, wordsHash, type NewPoint, type PointRow, type ReadingRow } from './store.ts'
+import { deletePoints, insertPoint, lockReading, MEETING_POINTS_KIND, moveAnswers, pointsOf, readingById, updatePoint, updateReading, wordsHash, type NewPoint, type PointRow, type ReadingRow } from './store.ts'
 
 /** What `onResult` needs from the time the prompt was made. */
 interface PartContext {
@@ -45,7 +46,7 @@ interface PartContext {
   before: string[]
 }
 
-const isClean = (text: string) => redactSecretsInText(text) === text
+export const isClean = (text: string) => redactSecretsInText(text) === text
 
 const readingIdOf = (job: Pick<AgentJobRow, 'result'>) => (typeof job.result?.readingId === 'string' ? job.result.readingId : null)
 
@@ -89,6 +90,7 @@ export function meetingPointsKind(envOf: () => MeetingsEnv): AgentJobKind {
       const titles = new Map([...places.pages, ...places.others].map((p) => [p.documentId, p.title]))
       const { language } = await projectWritingStandard(tx, projectId)
       const pages = [...places.pages, ...places.others]
+      const inDepth = envOf().switchOn(FULL_DEPTH_FLAG, { orgId: tx.orgId, userId: requestedBy })
       return {
         prompt: buildMeetingPointsPrompt({
           name: file.name,
@@ -102,9 +104,12 @@ export function meetingPointsKind(envOf: () => MeetingsEnv): AgentJobKind {
           // the pages' own language, whatever was spoken
           language: languageToWrite(places.pages.map((p) => p.markdown).join('\n').slice(0, 20_000), language),
           tools: ctx.specsTools ?? null,
+          inDepth,
         }),
         context: { readingId: reading.id, part: reading.partsRead, passages, next: secondOf(parts[reading.partsRead + 1]?.[0]), pages, phases: phases.map(({ id, name }) => ({ id, name })), before: before.map((p) => p.id) } satisfies PartContext,
         noFiles: true,
+        // in full depth it thinks in its answer (`talked`): a tenth of the time (bench/meetings)
+        ...(inDepth ? { thinking: 'off' as const } : {}),
         ...(ctx.specsTools ? { specsTools: true } : {}),
       }
     },
@@ -122,6 +127,12 @@ export function meetingPointsKind(envOf: () => MeetingsEnv): AgentJobKind {
         before: context.before.map(() => ({ what: 'discussed' as const, short: '', page: null })),
       })
       if (!answer) return { error: 'no_verdict', detail: 'no_points_block' }
+      // it noted the decisions and stopped: the part stays unread, so it is asked for once more (`goOnReading`). A second time it is no answer
+      if (answer.isUnfinished) {
+        if (await env.db.withOrg(orgId, (tx) => wasUnfinished(tx, job, context), { userId: requestedBy, name: 'specs.meetings.was_unfinished' })) return { error: 'no_verdict', detail: 'unfinished' }
+        await saveReport(jobs, job, (r) => ({ ...r, counts: { ...(r.counts as object), unfinished: 1 } }))
+        return { suggestionCount: 0, skippedCount: 0 }
+      }
       const kept = await env.db.withOrg(orgId, (tx) => keepPart(tx, env, job, context, answer.points, answer.back, answer.refused), { userId: requestedBy, name: 'specs.meetings.keep' })
       if (!kept) return { error: 'target_gone', detail: 'reading_gone' }
       await saveReport(jobs, job, (r) => ({ ...r, counts: { ...(r.counts as object), points: kept.points, left_out: kept.leftOut } }))
@@ -130,11 +141,19 @@ export function meetingPointsKind(envOf: () => MeetingsEnv): AgentJobKind {
   }
 }
 
-const pagesOfPrompt = (pages: readonly (Page | PageText)[]): MeetingPointsInput['pages'] => pages.map((p) => ({ title: p.title, folder: p.folder, statements: 'statements' in p ? p.statements : null }))
+/** Whether the answer before this one, about the same part of the same reading, stopped after its notes too. */
+async function wasUnfinished(tx: OrgTx, job: Pick<AgentJobRow, 'id' | 'projectId'>, { readingId, part }: Pick<PartContext, 'readingId' | 'part'>): Promise<boolean> {
+  const [last] = await tx.named('specs.meetings.unfinished')<{ part: number; unfinished: boolean }>`
+    select (result->'counts'->>'part')::int as part, result->'counts' ? 'unfinished' as unfinished from agent_jobs
+    where org_id = ${tx.orgId} and project_id = ${job.projectId} and kind = ${MEETING_POINTS_KIND} and id <> ${job.id} and result->>'readingId' = ${readingId} order by created_at desc, id desc limit 1`
+  return last !== undefined && last.unfinished && last.part === part + 1
+}
+
+export const pagesOfPrompt = (pages: readonly (Page | PageText)[]): MeetingPointsInput['pages'] => pages.map((p) => ({ title: p.title, folder: p.folder, statements: 'statements' in p ? p.statements : null }))
 
 /** The words of a point as the platform keeps them; null for one that it does not take. */
-async function keptWords(tx: OrgTx, p: MeetingPoint): Promise<Pick<MeetingPoint, 'text' | 'short' | 'title' | 'when' | 'who' | 'quote' | 'folder'> | null> {
-  if (![p.text, p.short, p.title ?? '', p.when ?? '', p.who ?? '', p.quote, ...p.folder].every(isClean)) return null
+async function keptWords(tx: OrgTx, p: MeetingPoint): Promise<Pick<MeetingPoint, 'text' | 'short' | 'title' | 'when' | 'who' | 'why' | 'quote' | 'folder'> | null> {
+  if (![p.text, p.short, p.title ?? '', p.when ?? '', p.who ?? '', p.why ?? '', p.quote, ...p.folder].every(isClean)) return null
   try {
     const take = (text: string, max: number) => enforceText(tx, text, max)
     const words = {
@@ -143,6 +162,7 @@ async function keptWords(tx: OrgTx, p: MeetingPoint): Promise<Pick<MeetingPoint,
       title: p.title === null ? null : await take(p.title, MEETING_LIMITS.titleChars),
       when: p.when === null ? null : await take(p.when, MEETING_LIMITS.nameChars),
       who: p.who === null ? null : await take(p.who, MEETING_LIMITS.nameChars),
+      why: p.why === null ? null : await take(p.why, MEETING_LIMITS.whyChars),
       // the words of the file stand as they are: its own readers read them there too
       quote: p.quote,
       folder: p.folder,
@@ -208,6 +228,7 @@ async function keepPart(tx: OrgTx, env: MeetingsEnv, job: AgentJobRow, context: 
       heading,
       second: said?.second ?? null,
       speaker: said?.speaker ?? null,
+      why: words.why,
     })
   }
   for (const n of back) {
@@ -220,13 +241,17 @@ async function keepPart(tx: OrgTx, env: MeetingsEnv, job: AgentJobRow, context: 
     const old = stands.find((p) => isSame(p, point))
     // it became something in these words, or somebody was asked about it
     if (old && old.state !== 'open' && ruleKey(old.text) === ruleKey(point.text)) continue
-    if (old?.state === 'open') await deletePoints(tx, [old.id])
-    if (there.length + made >= MEETING_LIMITS.points) {
+    // SOU-4: one whose cases were gone through already, and that somebody answered a question of
+    if (old?.state === 'open' && old.casesAt !== null && ruleKey(old.text) === ruleKey(point.text)) continue
+    if (old?.state !== 'open' && there.length + made >= MEETING_LIMITS.points) {
       leftOut++
       continue
     }
     await insertPoint(tx, { ...point, position: ++position })
-    made++
+    if (old?.state === 'open') {
+      await moveAnswers(tx, old.id, point.id)
+      await deletePoints(tx, [old.id])
+    } else made++
   }
   const partsRead = reading.partsRead + 1
   await updateReading(tx, { ...reading, partsRead, untilSecond: partsRead >= reading.parts ? reading.ofSecond : context.next, leftOut: reading.leftOut + leftOut, refusal: null }, at)
@@ -234,7 +259,7 @@ async function keepPart(tx: OrgTx, env: MeetingsEnv, job: AgentJobRow, context: 
 }
 
 /** The place of a point as the page stands now: the agent may have named a statement of a page that it read with its tools, or one that is gone. */
-async function placed(tx: OrgTx, projectId: string, pages: readonly (Page | PageText)[], p: MeetingPoint): Promise<Pick<NewPoint, 'kind' | 'documentId' | 'at' | 'was'> | null> {
+export async function placed(tx: OrgTx, projectId: string, pages: readonly (Page | PageText)[], p: Pick<MeetingPoint, 'what' | 'page' | 'at'>): Promise<Pick<NewPoint, 'kind' | 'documentId' | 'at' | 'was'> | null> {
   const none = { kind: p.what, documentId: null, at: null, was: null }
   if (p.page === null) return none
   const listed = pages[p.page]!

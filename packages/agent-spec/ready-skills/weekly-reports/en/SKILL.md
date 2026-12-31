@@ -49,3 +49,6 @@ tell them why it belongs in.
 - "Almost finished", "90 %" and "soon" mean nothing. What is still missing, and until when?
 
 For a **monthly report**: not four weeks one after the other, but what has changed since the beginning of the month, and whether the aims are still right.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

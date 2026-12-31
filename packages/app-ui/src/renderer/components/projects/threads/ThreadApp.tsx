@@ -16,13 +16,16 @@ import { useTranslation } from 'react-i18next'
 import { Play, Square } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { previewsOfHost } from '@/host'
 import { useFileThumbnail } from '@/lib/file-thumbnail'
 import { useMarkdownLinks, usePlatform } from '@nexgile/ui'
 import { wasStopped } from '@nexgile/shared/dev-servers/exit-code'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
+import { isPreviewUrl } from '@nexgile/shared/threads/previews'
 import { threadState } from '@nexgile/shared/threads/state'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { useThreadDesktopActions } from './desktop-only'
+import { useLooksOnly } from './use-looks-only'
 
 /** How often the apps are read again while one runs (its output, and whether it stopped). */
 const POLL_MS = 3_000
@@ -33,15 +36,25 @@ interface ThreadAppsValue {
   reload: () => void
   workspaceId: string
   projectSlug: string
+  /** MCH-2: opens an address of a thread's app. One on a machine of its own answers only in that thread's browser. */
+  openUrl?: (threadId: string, url: string, external?: boolean) => void
 }
 
-const ThreadAppsContext = createContext<ThreadAppsValue | null>(null)
+export const ThreadAppsContext = createContext<ThreadAppsValue | null>(null)
 
 /** The apps of a project's threads, for the cards under it. */
-export function ThreadAppsProvider({ workspaceId, projectSlug, available, children }: {
+/** Opens the address of a thread's app where that thread works. */
+export function useOpenThreadApp(threadId: string): (url: string, external?: boolean) => void {
+  const { onUrlClick } = useMarkdownLinks()
+  const openUrl = useContext(ThreadAppsContext)?.openUrl
+  return (url, external) => (openUrl ? openUrl(threadId, url, external) : onUrlClick?.(url, external))
+}
+
+export function ThreadAppsProvider({ workspaceId, projectSlug, available, openUrl, children }: {
   workspaceId: string
   projectSlug: string
   available: boolean
+  openUrl?: ThreadAppsValue['openUrl']
   children: React.ReactNode
 }) {
   const [apps, setApps] = useState<ReadonlyMap<string, ThreadAppStatus>>(new Map())
@@ -67,22 +80,24 @@ export function ThreadAppsProvider({ workspaceId, projectSlug, available, childr
     return () => clearInterval(timer)
   }, [running, reload])
 
-  const value = useMemo(() => ({ available, apps, reload, workspaceId, projectSlug }), [available, apps, reload, workspaceId, projectSlug])
+  const value = useMemo(() => ({ available, apps, reload, workspaceId, projectSlug, ...(openUrl && { openUrl }) }), [available, apps, reload, workspaceId, projectSlug, openUrl])
   return <ThreadAppsContext.Provider value={value}>{children}</ThreadAppsContext.Provider>
 }
 
 /** **Run app** / "App running on port N" with **Stop** and the app's output, on a thread's card. */
 export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
   const { t } = useTranslation()
-  const { onUrlClick } = useMarkdownLinks()
+  const openApp = useOpenThreadApp(thread.id)
   const context = useContext(ThreadAppsContext)
   const [busy, setBusy] = useState(false)
   const [showOutput, setShowOutput] = useState(false)
+  const Share = previewsOfHost()?.Share
+  const looksOnly = useLooksOnly(thread)
   if (!context?.available || thread.resolvedAt) return null
   const { apps, reload, workspaceId, projectSlug } = context
   const app = apps.get(thread.id)
   // Next to "Queued" a run button also reads as starting the thread, and it would run the project's own folder
-  if (!app && threadState(thread) === 'queued') return null
+  if (!app && (looksOnly || threadState(thread) === 'queued')) return null
 
   const act = async (what: 'run' | 'stop') => {
     setBusy(true)
@@ -102,24 +117,28 @@ export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
       <div className="flex flex-wrap items-center gap-2 text-label-sm">
         {app?.running ? (
           <>
-            <span className="text-secondary" data-testid="thread-app-running">{t('threads.app.running', { port: app.port })}</span>
-            {app.wantedPort && app.wantedPort !== app.port && (
+            <span className="text-secondary" data-testid="thread-app-running">{/* MCH-2: the line of its machine says its port */ thread.machine ? t('threads.app.runningHere') : t('threads.app.running', { port: app.port })}</span>
+            {!thread.machine && app.wantedPort && app.wantedPort !== app.port && (
               <span className="text-tertiary">{t('threads.app.moved', { port: app.wantedPort })}</span>
             )}
-            <Button size="sm" variant="ghost" onClick={event => onUrlClick?.(`http://localhost:${app.port}`, event.ctrlKey || event.metaKey)} data-testid="thread-app-open">
+            <Button size="sm" variant="ghost" onClick={event => openApp(`http://localhost:${app.port}`, event.ctrlKey || event.metaKey)} data-testid="thread-app-open">
               {t('threads.app.open')}
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('stop')} data-testid="thread-app-stop">
-              <Square className="size-3" aria-hidden="true" />
-              {t('threads.app.stop')}
-            </Button>
+            {!looksOnly && (
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('stop')} data-testid="thread-app-stop">
+                <Square className="size-3" aria-hidden="true" />
+                {t('threads.app.stop')}
+              </Button>
+            )}
           </>
         ) : (
           <>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('run')} data-testid="thread-app-run">
-              <Play className="size-3" aria-hidden="true" />
-              {t('threads.app.run')}
-            </Button>
+            {!looksOnly && (
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('run')} data-testid="thread-app-run">
+                <Play className="size-3" aria-hidden="true" />
+                {t('threads.app.run')}
+              </Button>
+            )}
             {app && (
               <span className="text-tertiary" data-testid="thread-app-stopped">
                 {app.exitCode !== null && !wasStopped(app.exitCode) ? t('threads.app.exited', { code: app.exitCode }) : t('threads.app.stopped')}
@@ -127,6 +146,8 @@ export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
             )}
           </>
         )}
+        {/* SHW-2: for others. An app that does not run is started again when somebody opens its address. */}
+        {Share && (app?.running || thread.preview) && <Share port={app?.running ? app.port : null} {...(thread.sessionId !== undefined && { sessionId: thread.sessionId })} isThread look="words" />}
         {app?.output && (
           <button type="button" className="text-tertiary hover:underline" onClick={() => setShowOutput(v => !v)} data-testid="thread-app-output-toggle">
             {showOutput ? t('threads.app.hideOutput') : t('threads.app.output')}
@@ -201,6 +222,21 @@ function RecordingThumbnail({ video, threadId, workspaceId, projectSlug }: { vid
         ? <img src={preview.url} alt={name} className="h-20 w-auto max-w-40 object-cover" />
         : <video src={preview.url} className="h-20 w-auto max-w-40 object-cover" autoPlay muted loop playsInline aria-hidden="true" />}
     </button>
+  )
+}
+
+/** SHW-2: the address at which others open the thread's app, with the commit that it shows, on the thread's newest report. */
+export function ReportPreviewLine({ thread }: { thread: ThreadRecord | undefined }) {
+  const { t, i18n } = useTranslation()
+  const preview = thread?.preview
+  if (!preview || !isPreviewUrl(preview.url) || !(new Date(preview.until).getTime() > Date.now())) return null
+  const until = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(preview.until))
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2 text-label-sm" data-testid="thread-report-preview">
+      <span className="font-medium text-secondary">{t('threads.report.preview')}</span>
+      <a href={preview.url} target="_blank" rel="noreferrer" className="min-w-0 break-all text-accent underline-offset-2 hover:underline">{preview.url}</a>
+      <span className="text-secondary">{preview.commit ? t('threads.report.previewShows', { commit: preview.commit.slice(0, 7), until }) : t('threads.report.previewUntil', { until })}</span>
+    </div>
   )
 }
 

@@ -23,6 +23,7 @@ import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN } from '@nexgile/shared/threads/types'
 import { doneWhenOverLimit, readDoneWhenLines, secondOpinionLine, threadLineMet, verificationLine } from '@nexgile/shared/threads/verify'
 import { TextWithCode } from './TextWithCode'
+import { useLooksOnly } from './use-looks-only'
 
 /**
  * Whether the thread's last report says the line at `index` is met (undefined: it has not said). A
@@ -71,6 +72,7 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = fa
   framed?: boolean
 }) {
   const { t } = useTranslation()
+  const looksOnly = useLooksOnly(thread)
   const [open, setOpen] = useState(!folded)
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
@@ -116,7 +118,7 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = fa
           {lines.length > 0 && <span className="font-normal tabular-nums text-tertiary" data-testid="done-when-count">{met}/{lines.length}</span>}
           <ChevronDown className={cn('size-3.5 shrink-0 text-tertiary transition-transform', !shown && '-rotate-90')} aria-hidden="true" />
         </button>
-        {!editing && shown && (
+        {!editing && shown && !looksOnly && (
           <Button
             size="sm"
             variant="ghost"

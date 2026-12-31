@@ -18,7 +18,7 @@ const PLATFORM = join(import.meta.dir, '../../../../platform-api/src')
  * Written to the audit log only: things of the organisation, security findings, and what is said of a file on its own page. A file that is moved is
  * told as two: `file_moved_out` in one project, `file_moved_in` in the other.
  */
-const AUDIT_ONLY = /^specs\.(?:(?:approval_template|finding|findings|org_template|org_term|repository_name_rule|repository_template)\.|knowledge\.(?:file_described|file_moved|personal_data_decided|recording_agreed|source_shared)$)/
+const AUDIT_ONLY = /^specs\.(?:(?:approval_template|finding|findings|org_requirement_cases|org_template|org_term|repository_name_rule|repository_template)\.|knowledge\.(?:file_described|file_moved|personal_data_decided|recording_agreed|source_shared)$)/
 /** Said by `programmeKey`, which reads the entry's data. */
 const BY_DATA = /^specs\.programme(?:_release)?\./
 

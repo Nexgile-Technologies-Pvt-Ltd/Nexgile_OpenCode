@@ -117,8 +117,8 @@ export const proposeWireframeTool = defineSpecsTool('propose_wireframe', async (
   })
   if (!where) throw new McpToolFailure('not_found', `The document ${input.document} was not found, or you cannot open it.`)
   await checkTurnWrite(deps, ctx, { orgId: org.id, projectId: doc.projectId })
-  // SSK-2.2: an embed is a suggestion on the document, after the writing rules of its kind were read
-  await checkTurnRules(deps, ctx, { orgId: org.id, projectId: doc.projectId, action: skillRuleActionOfKind(doc.kind) })
+  // SSK-2.2: an embed is a suggestion on the document, after the writing rules of its kind were read (on the page of a feature it is a picture, no requirement)
+  await checkTurnRules(deps, ctx, { orgId: org.id, projectId: doc.projectId, action: skillRuleActionOfKind(doc.kind, false) })
   if (where.wireframe && where.wireframe.latest >= WIREFRAME_LIMITS.versions) {
     throw new McpToolFailure('limit_reached', `This wireframe has ${WIREFRAME_LIMITS.versions} versions, the most it may have: propose a new wireframe (leave wireframe out) to go on.`, { limit: 'wireframe_versions', max: WIREFRAME_LIMITS.versions })
   }

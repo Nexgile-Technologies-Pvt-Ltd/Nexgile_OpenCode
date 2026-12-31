@@ -1,0 +1,373 @@
+# What Instagram gets and what it answers, in the form of its documents. Accounts, posts, people and numbers are made up.
+account:
+  request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+  answer: {"data":[{"user_id":"17841156870263375","username":"fabrikam_lamps","id":"27147515065589"}]}
+  name: fabrikam_lamps
+  id: "17841156870263375"
+
+actions:
+  read-account:
+    - input: {}
+      request: { method: GET, path: /me, query: { fields: "user_id,username,name,account_type,biography,website,followers_count,follows_count,media_count" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, name: Fabrikam, account_type: BUSINESS, biography: Lamps that are repaired and not thrown away 💡, website: https://fabrikam.test/, followers_count: 8412, follows_count: 120, media_count: 4, id: "27147515065589" } ] }
+      output: { account: "17841156870263375", handle: fabrikam_lamps, name: Fabrikam, about: Lamps that are repaired and not thrown away 💡, website: https://fabrikam.test/, kind: business, followers: 8412, follows: 120, posts: 4, postsLeft: 100, link: https://www.instagram.com/fabrikam_lamps/ }
+      then:
+        - request: { method: GET, path: /17841156870263375/content_publishing_limit, query: { fields: "quota_usage,config" } }
+          answer: { data: [ { quota_usage: 0, config: { quota_total: 100, quota_duration: 86400 } } ] }
+          takes: [ 400, 403 ]
+  list-posts:
+    - input: { since: 2027-03-01T00:00:00Z, until: 2027-03-30T00:00:00Z }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: [{"post":"17918100000079284","text":"Ten seconds, one new bulb.","kind":"video","writtenAt":"2027-03-28T11:00:01.000Z","likes":340,"comments":1,"takesComments":true,"link":"https://www.instagram.com/reel/V4VqMwUhkBR/"},{"post":"17918100000063444","text":"Sol, in four colours ☀️ with @northwind_lamps","kind":"pictures","writtenAt":"2027-03-27T11:00:01.000Z","likes":96,"comments":1,"takesComments":true,"link":"https://www.instagram.com/p/cYDDF8eTTks/"},{"post":"17918100000023812","text":"Our lamp Luna can be repaired at home. The way is behind the link in our profile.\n\n#lamps #repair","kind":"picture","writtenAt":"2027-03-25T11:00:01.000Z","likes":214,"comments":4,"takesComments":true,"link":"https://www.instagram.com/p/xaeOXsxOu1E/"}]
+      then:
+        - request: { method: GET, path: /17841156870263375/media, query: { fields: "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,is_comment_enabled", since: "1803859200", until: "1806364800", limit: "100" } }
+          answer: {"data":[{"id":"17918100000079284","caption":"Ten seconds, one new bulb.","media_type":"VIDEO","media_product_type":"REELS","permalink":"https://www.instagram.com/reel/V4VqMwUhkBR/","timestamp":"2027-03-28T11:00:01+0000","like_count":340,"comments_count":1,"is_comment_enabled":true},{"id":"17918100000063444","caption":"Sol, in four colours ☀️ with @northwind_lamps","media_type":"CAROUSEL_ALBUM","media_product_type":"FEED","permalink":"https://www.instagram.com/p/cYDDF8eTTks/","timestamp":"2027-03-27T11:00:01+0000","like_count":96,"comments_count":1,"is_comment_enabled":true},{"id":"17918100000023812","caption":"Our lamp Luna can be repaired at home. The way is behind the link in our profile.\n\n#lamps #repair","media_type":"IMAGE","media_product_type":"FEED","permalink":"https://www.instagram.com/p/xaeOXsxOu1E/","timestamp":"2027-03-25T11:00:01+0000","like_count":214,"comments_count":4,"is_comment_enabled":true}],"paging":{"cursors":{"before":"bWFkZS11cC0w","after":"bWFkZS11cC0z"}}}
+    - title: With words
+      input: { words: "#LAMPS" }
+      limit: 1
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: [{"post":"17918100000023812","text":"Our lamp Luna can be repaired at home. The way is behind the link in our profile.\n\n#lamps #repair","kind":"picture","writtenAt":"2027-03-25T11:00:01.000Z","likes":214,"comments":4,"takesComments":true,"link":"https://www.instagram.com/p/xaeOXsxOu1E/"}]
+      more: true
+      then:
+        - request: { method: GET, path: /17841156870263375/media, query: { fields: "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,is_comment_enabled", limit: "100" } }
+          answer: {"data":[{"id":"17918100000079284","caption":"Ten seconds, one new bulb.","media_type":"VIDEO","media_product_type":"REELS","permalink":"https://www.instagram.com/reel/V4VqMwUhkBR/","timestamp":"2027-03-28T11:00:01+0000","like_count":340,"comments_count":1,"is_comment_enabled":true},{"id":"17918100000063444","caption":"Sol, in four colours ☀️ with @northwind_lamps","media_type":"CAROUSEL_ALBUM","media_product_type":"FEED","permalink":"https://www.instagram.com/p/cYDDF8eTTks/","timestamp":"2027-03-27T11:00:01+0000","like_count":96,"comments_count":1,"is_comment_enabled":true},{"id":"17918100000023812","caption":"Our lamp Luna can be repaired at home. The way is behind the link in our profile.\n\n#lamps #repair","media_type":"IMAGE","media_product_type":"FEED","permalink":"https://www.instagram.com/p/xaeOXsxOu1E/","timestamp":"2027-03-25T11:00:01+0000","like_count":214,"comments_count":4,"is_comment_enabled":true},{"id":"17918100000000079","caption":"Old news of last summer #lamps","media_type":"IMAGE","media_product_type":"FEED","permalink":"https://www.instagram.com/p/sasDxqq27DU/","timestamp":"2027-01-29T11:00:01+0000","like_count":12,"comments_count":0,"is_comment_enabled":true}],"paging":{"cursors":{"before":"bWFkZS11cC0w","after":"bWFkZS11cC00"}}}
+    - title: There is none
+      input: { since: 2027-03-30T10:00:00Z }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: []
+      then:
+        - request: { method: GET, path: /17841156870263375/media, query: { fields: "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,is_comment_enabled", since: "1806400800", limit: "100" } }
+          answer: { data: [] }
+  read-post:
+    - input: { post: https://www.instagram.com/p/xaeOXsxOu1E/ }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: {"post":"17918100000023812","text":"Our lamp Luna can be repaired at home. The way is behind the link in our profile.\n\n#lamps #repair","kind":"picture","writtenAt":"2027-03-25T11:00:01.000Z","likes":214,"comments":4,"takesComments":true,"link":"https://www.instagram.com/p/xaeOXsxOu1E/","madeWithAi":false,"parts":[{"kind":"picture","shows":"A hand turns the bulb of a round lamp"}]}
+      then:
+        - request: { method: GET, path: /17841156870263375/media, query: { fields: "id,shortcode", limit: "100" } }
+          answer: { data: [ { id: "17918100000079284", shortcode: V4VqMwUhkBR }, { id: "17918100000063444", shortcode: cYDDF8eTTks }, { id: "17918100000023812", shortcode: xaeOXsxOu1E }, { id: "17918100000000079", shortcode: sasDxqq27DU } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC00 } } }
+        - request: { method: GET, path: /17918100000023812, query: { fields: "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,is_comment_enabled,alt_text,is_ai_generated,children{id,media_type,alt_text}" } }
+          answer: {"id":"17918100000023812","caption":"Our lamp Luna can be repaired at home. The way is behind the link in our profile.\n\n#lamps #repair","media_type":"IMAGE","media_product_type":"FEED","permalink":"https://www.instagram.com/p/xaeOXsxOu1E/","timestamp":"2027-03-25T11:00:01+0000","like_count":214,"comments_count":4,"is_comment_enabled":true,"alt_text":"A hand turns the bulb of a round lamp","is_ai_generated":false}
+    - title: "A row of pictures, and nobody has said what they show"
+      input: { post: "17918100000063444" }
+      request: { method: GET, path: /17918100000063444, query: { fields: "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,is_comment_enabled,alt_text,is_ai_generated,children{id,media_type,alt_text}" } }
+      answer: { id: "17918100000063444", caption: "Sol, in four colours ☀️ with @northwind_lamps", media_type: CAROUSEL_ALBUM, media_product_type: FEED, permalink: https://www.instagram.com/p/cYDDF8eTTks/, timestamp: 2027-03-27T11:00:01+0000, like_count: 96, comments_count: 1, is_comment_enabled: true, is_ai_generated: false, children: { data: [ { id: "17960100000039673", media_type: IMAGE }, { id: "17960100000047517", media_type: IMAGE }, { id: "17960100000055459", media_type: IMAGE } ] } }
+      output: { post: "17918100000063444", text: "Sol, in four colours ☀️ with @northwind_lamps", kind: pictures, writtenAt: 2027-03-27T11:00:01.000Z, likes: 96, comments: 1, takesComments: true, link: https://www.instagram.com/p/cYDDF8eTTks/, madeWithAi: false, parts: [ { kind: picture }, { kind: picture }, { kind: picture } ] }
+  write-post:
+    - input: { text: "A new ring for your Luna. #lamps", pictures: [ ring.jpg ], pictureTexts: [ A white ring lies beside a lamp ] }
+      files: { ring.jpg: { type: image/jpeg, text: base64:/9j/wAARCAVGBDgDASIAAhEBAxEB/9oAAAAAAP/Z } }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam_lamps" }, parts: [ { text: "A new ring for your Luna. #lamps", files: [ ring.jpg ], described: [ A white ring lies beside a lamp ], raw: { caption: "A new ring for your Luna. #lamps" } } ], facts: [ { kind: seen_by, value: Everybody } ] }
+      written: { parts: [], whole: "17889100000205950", at: 2027-03-30T11:00:01.000Z, post: "17918100000221774" }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: { post: "17918100000221774", link: https://www.instagram.com/p/jpOXlwuJh18/ }
+      then:
+        - request: { method: POST, path: /17841156870263375/media, body: { image_url: https://files.fabrikam.test/ring.jpg, alt_text: A white ring lies beside a lamp, caption: "A new ring for your Luna. #lamps" } }
+          prepares: true
+          repeats: true
+          answer: { id: "17889100000205950" }
+          takes: [ 400 ]
+        - request: { method: GET, path: /17889100000205950, query: { fields: "status_code,status" } }
+          answer: { status_code: FINISHED, status: "FINISHED: made-up", id: "17889100000205950" }
+        - request: { method: POST, path: /17841156870263375/media_publish, body: { creation_id: "17889100000205950" } }
+          answer: { id: "17918100000221774" }
+          takes: [ 400 ]
+        - request: { method: GET, path: /17918100000221774, query: { fields: permalink } }
+          answer: { permalink: https://www.instagram.com/p/jpOXlwuJh18/, id: "17918100000221774" }
+    - title: A second try finds that the first one was there
+      input: { text: "A new ring for your Luna. #lamps", pictures: [ ring.jpg ], pictureTexts: [ A white ring lies beside a lamp ] }
+      files: { ring.jpg: { type: image/jpeg, text: base64:/9j/wAARCAVGBDgDASIAAhEBAxEB/9oAAAAAAP/Z } }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam_lamps" }, parts: [ { text: "A new ring for your Luna. #lamps", files: [ ring.jpg ], described: [ A white ring lies beside a lamp ], raw: { caption: "A new ring for your Luna. #lamps" } } ], facts: [ { kind: seen_by, value: Everybody } ] }
+      known: { parts: [], whole: "17889100000205950", at: 2027-03-30T11:00:01.000Z }
+      written: { parts: [], whole: "17889100000205950", at: 2027-03-30T11:00:01.000Z, post: "17918100000221774" }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: { post: "17918100000221774", link: https://www.instagram.com/p/jpOXlwuJh18/ }
+      then:
+        - request: { method: GET, path: /17889100000205950, query: { fields: "status_code,status" } }
+          answer: { status_code: PUBLISHED, status: "PUBLISHED: made-up", id: "17889100000205950" }
+        - request: { method: GET, path: /17841156870263375/media, query: { fields: "id,caption,media_type,timestamp", since: "1806404341", limit: "50" } }
+          answer: { data: [ { id: "17918100000221774", caption: "A new ring for your Luna. #lamps", media_type: IMAGE, timestamp: 2027-03-30T11:00:01+0000 } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } }
+        - request: { method: GET, path: /17918100000221774, query: { fields: permalink } }
+          answer: { permalink: https://www.instagram.com/p/jpOXlwuJh18/, id: "17918100000221774" }
+    - title: A row of pictures
+      input: { text: Three steps, pictures: [ one.jpg, two.jpg ], pictureTexts: [ The plug lies on the table, A hand turns the bulb ], madeWithAi: true }
+      files: { one.jpg: { type: image/jpeg, text: base64:/9j/wAARCAVGBDgDASIAAhEBAxEB/9oAAAAAAP/Z }, two.jpg: { type: image/jpeg, text: base64:/9j/wAARCAVGBDgDASIAAhEBAxEB/9oAAAAAAP/Z } }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam_lamps" }, parts: [ { text: Three steps, files: [ one.jpg, two.jpg ], described: [ The plug lies on the table, A hand turns the bulb ], raw: { caption: Three steps } } ], facts: [ { kind: seen_by, value: Everybody } ] }
+      written: { parts: [ "17889100000237580", "17889100000253476" ], whole: "17889100000269310", at: 2027-03-30T11:00:01.000Z, post: "17918100000277216" }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: { post: "17918100000277216", link: https://www.instagram.com/p/8dkbY7xMPTi/ }
+      then:
+        - request: { method: POST, path: /17841156870263375/media, body: { image_url: https://files.fabrikam.test/one.jpg, alt_text: The plug lies on the table, is_carousel_item: true } }
+          prepares: true
+          repeats: true
+          answer: { id: "17889100000237580" }
+          takes: [ 400 ]
+        - request: { method: POST, path: /17841156870263375/media, body: { image_url: https://files.fabrikam.test/two.jpg, alt_text: A hand turns the bulb, is_carousel_item: true } }
+          prepares: true
+          repeats: true
+          answer: { id: "17889100000253476" }
+          takes: [ 400 ]
+        - request: { method: POST, path: /17841156870263375/media, body: { media_type: CAROUSEL, children: "17889100000237580,17889100000253476", caption: Three steps, is_ai_generated: true } }
+          prepares: true
+          repeats: true
+          answer: { id: "17889100000269310" }
+          takes: [ 400 ]
+        - request: { method: GET, path: /17889100000269310, query: { fields: "status_code,status" } }
+          answer: { status_code: FINISHED, status: "FINISHED: made-up", id: "17889100000269310" }
+        - request: { method: POST, path: /17841156870263375/media_publish, body: { creation_id: "17889100000269310" } }
+          answer: { id: "17918100000277216" }
+          takes: [ 400 ]
+        - request: { method: GET, path: /17918100000277216, query: { fields: permalink } }
+          answer: { permalink: https://www.instagram.com/p/8dkbY7xMPTi/, id: "17918100000277216" }
+    - title: A short video
+      input: { text: One new bulb, video: bulb.mp4, cover: bulb.jpg, onlyReels: true }
+      files: { bulb.mp4: { type: video/mp4, text: "\0\0\0\x18ftypmp42\0\0\0\0mp42isom" }, bulb.jpg: { type: image/jpeg, text: base64:/9j/wAARCAVGBDgDASIAAhEBAxEB/9oAAAAAAP/Z } }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam_lamps" }, parts: [ { text: One new bulb, files: [ bulb.mp4, bulb.jpg ], raw: { caption: One new bulb } } ], facts: [ { kind: stands_in, value: Reels }, { kind: seen_by, value: Everybody } ] }
+      written: { parts: [], whole: "17889100000293043", at: 2027-03-30T11:00:01.000Z, post: "17918100000308850" }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: { post: "17918100000308850", link: https://www.instagram.com/reel/fJfLl10V63s/ }
+      then:
+        - request: { method: POST, path: /17841156870263375/media, body: { media_type: REELS, video_url: https://files.fabrikam.test/bulb.mp4, cover_url: https://files.fabrikam.test/bulb.jpg, share_to_feed: false, caption: One new bulb } }
+          prepares: true
+          repeats: true
+          answer: { id: "17889100000293043" }
+          takes: [ 400 ]
+        - request: { method: GET, path: /17889100000293043, query: { fields: "status_code,status" } }
+          answer: { status_code: FINISHED, status: "FINISHED: made-up", id: "17889100000293043" }
+        - request: { method: POST, path: /17841156870263375/media_publish, body: { creation_id: "17889100000293043" } }
+          answer: { id: "17918100000308850" }
+          takes: [ 400 ]
+        - request: { method: GET, path: /17918100000308850, query: { fields: permalink } }
+          answer: { permalink: https://www.instagram.com/reel/fJfLl10V63s/, id: "17918100000308850" }
+  read-comments:
+    - input: { post: "17918100000023812" }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: [ { comment: "17870100000150560", post: "17918100000023812", text: You are all idiots, writtenAt: 2027-03-29T11:00:01.000Z, person: "6129385743376", handle: percy_100, isOurs: false, isHidden: false, answers: 0, likes: 0, link: https://www.instagram.com/p/xaeOXsxOu1E/ }, { comment: "17870100000142552", post: "17918100000023812", text: My lamp arrived broken & nobody answers 😡 <3 weeks, writtenAt: 2027-03-28T11:00:01.000Z, person: "6109804509546", handle: una_oneill, isOurs: false, isHidden: false, answers: 0, likes: 0, link: https://www.instagram.com/p/xaeOXsxOu1E/ }, { comment: "17870100000134657", post: "17918100000023812", text: "Yes, every Luna has the same ring.", writtenAt: 2027-03-26T12:00:01.000Z, person: "17841156870263375", handle: fabrikam_lamps, isOurs: true, isHidden: false, answerTo: "17870100000126738", likes: 0, link: https://www.instagram.com/p/xaeOXsxOu1E/ }, { comment: "17870100000126738", post: "17918100000023812", text: Does it also fit the old Luna from 2012?, writtenAt: 2027-03-26T11:00:01.000Z, person: "6142709139673", handle: kim_kunde, isOurs: false, isHidden: false, answers: 1, likes: 3, link: https://www.instagram.com/p/xaeOXsxOu1E/ } ]
+      then:
+        - request: { method: GET, path: /17918100000023812, query: { fields: permalink } }
+          answer: { permalink: https://www.instagram.com/p/xaeOXsxOu1E/, id: "17918100000023812" }
+        - request: { method: GET, path: /17918100000023812/comments, query: { fields: "id,text,timestamp,username,from,like_count,hidden,parent_id,replies.limit(50){id,text,timestamp,username,from,like_count,hidden,parent_id}", limit: "50" } }
+          answer: { data: [ { id: "17870100000150560", text: You are all idiots, timestamp: 2027-03-29T11:00:01+0000, username: percy_100, from: { id: "6129385743376", username: percy_100 }, like_count: 0, hidden: false }, { id: "17870100000142552", text: My lamp arrived broken & nobody answers 😡 <3 weeks, timestamp: 2027-03-28T11:00:01+0000, username: una_oneill, from: { id: "6109804509546", username: una_oneill }, like_count: 0, hidden: false }, { id: "17870100000126738", text: Does it also fit the old Luna from 2012?, timestamp: 2027-03-26T11:00:01+0000, username: kim_kunde, from: { id: "6142709139673", username: kim_kunde }, like_count: 3, hidden: false, replies: { data: [ { id: "17870100000134657", text: "Yes, every Luna has the same ring.", timestamp: 2027-03-26T12:00:01+0000, username: fabrikam_lamps, from: { id: "17841156870263375", username: fabrikam_lamps }, like_count: 0, hidden: false, parent_id: "17870100000126738" } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0z } } }
+    - title: "Below the newest posts, with words"
+      input: { words: bulb, since: 2027-03-29T00:00:00Z }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: [ { comment: "17870100000166343", post: "17918100000079284", text: "مرحبا, how much is the bulb?", writtenAt: 2027-03-30T06:00:01.000Z, person: "6142709139673", handle: kim_kunde, isOurs: false, isHidden: false, answers: 0, likes: 0, link: https://www.instagram.com/reel/V4VqMwUhkBR/ } ]
+      then:
+        - request: { method: GET, path: /17841156870263375/media, query: { fields: "id,permalink,comments.limit(50){id,text,timestamp,username,from,like_count,hidden,parent_id,replies.limit(50){id,text,timestamp,username,from,like_count,hidden,parent_id}}", limit: "50" } }
+          answer: { data: [ { id: "17918100000308850", permalink: https://www.instagram.com/reel/fJfLl10V63s/, comments: { data: [] } }, { id: "17918100000277216", permalink: https://www.instagram.com/p/8dkbY7xMPTi/, comments: { data: [] } }, { id: "17918100000221774", permalink: https://www.instagram.com/p/jpOXlwuJh18/, comments: { data: [] } }, { id: "17918100000079284", permalink: https://www.instagram.com/reel/V4VqMwUhkBR/, comments: { data: [ { id: "17870100000166343", text: "مرحبا, how much is the bulb?", timestamp: 2027-03-30T06:00:01+0000, username: kim_kunde, from: { id: "6142709139673", username: kim_kunde }, like_count: 0, hidden: false } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } }, { id: "17918100000063444", permalink: https://www.instagram.com/p/cYDDF8eTTks/, comments: { data: [ { id: "17870100000158446", text: We love it! 100%, timestamp: 2027-03-28T11:00:01+0000, username: northwind_lamps, from: { id: "6160395785508", username: northwind_lamps }, like_count: 0, hidden: false } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } }, { id: "17918100000023812", permalink: https://www.instagram.com/p/xaeOXsxOu1E/, comments: { data: [ { id: "17870100000150560", text: You are all idiots, timestamp: 2027-03-29T11:00:01+0000, username: percy_100, from: { id: "6129385743376", username: percy_100 }, like_count: 0, hidden: false }, { id: "17870100000142552", text: My lamp arrived broken & nobody answers 😡 <3 weeks, timestamp: 2027-03-28T11:00:01+0000, username: una_oneill, from: { id: "6109804509546", username: una_oneill }, like_count: 0, hidden: false }, { id: "17870100000126738", text: Does it also fit the old Luna from 2012?, timestamp: 2027-03-26T11:00:01+0000, username: kim_kunde, from: { id: "6142709139673", username: kim_kunde }, like_count: 3, hidden: false, replies: { data: [ { id: "17870100000134657", text: "Yes, every Luna has the same ring.", timestamp: 2027-03-26T12:00:01+0000, username: fabrikam_lamps, from: { id: "17841156870263375", username: fabrikam_lamps }, like_count: 0, hidden: false, parent_id: "17870100000126738" } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0z } } } }, { id: "17918100000000079", permalink: https://www.instagram.com/p/sasDxqq27DU/, comments: { data: [] } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC03 } } }
+    - title: Those that nobody has answered
+      input: { notAnswered: true }
+      limit: 2
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: [ { comment: "17870100000166343", post: "17918100000079284", text: "مرحبا, how much is the bulb?", writtenAt: 2027-03-30T06:00:01.000Z, person: "6142709139673", handle: kim_kunde, isOurs: false, isHidden: false, answers: 0, likes: 0, link: https://www.instagram.com/reel/V4VqMwUhkBR/ }, { comment: "17870100000150560", post: "17918100000023812", text: You are all idiots, writtenAt: 2027-03-29T11:00:01.000Z, person: "6129385743376", handle: percy_100, isOurs: false, isHidden: false, answers: 0, likes: 0, link: https://www.instagram.com/p/xaeOXsxOu1E/ } ]
+      more: true
+      then:
+        - request: { method: GET, path: /17841156870263375/media, query: { fields: "id,permalink,comments.limit(50){id,text,timestamp,username,from,like_count,hidden,parent_id,replies.limit(50){id,text,timestamp,username,from,like_count,hidden,parent_id}}", limit: "50" } }
+          answer: { data: [ { id: "17918100000308850", permalink: https://www.instagram.com/reel/fJfLl10V63s/, comments: { data: [] } }, { id: "17918100000277216", permalink: https://www.instagram.com/p/8dkbY7xMPTi/, comments: { data: [] } }, { id: "17918100000221774", permalink: https://www.instagram.com/p/jpOXlwuJh18/, comments: { data: [] } }, { id: "17918100000079284", permalink: https://www.instagram.com/reel/V4VqMwUhkBR/, comments: { data: [ { id: "17870100000166343", text: "مرحبا, how much is the bulb?", timestamp: 2027-03-30T06:00:01+0000, username: kim_kunde, from: { id: "6142709139673", username: kim_kunde }, like_count: 0, hidden: false } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } }, { id: "17918100000063444", permalink: https://www.instagram.com/p/cYDDF8eTTks/, comments: { data: [ { id: "17870100000158446", text: We love it! 100%, timestamp: 2027-03-28T11:00:01+0000, username: northwind_lamps, from: { id: "6160395785508", username: northwind_lamps }, like_count: 0, hidden: false } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } }, { id: "17918100000023812", permalink: https://www.instagram.com/p/xaeOXsxOu1E/, comments: { data: [ { id: "17870100000150560", text: You are all idiots, timestamp: 2027-03-29T11:00:01+0000, username: percy_100, from: { id: "6129385743376", username: percy_100 }, like_count: 0, hidden: false }, { id: "17870100000142552", text: My lamp arrived broken & nobody answers 😡 <3 weeks, timestamp: 2027-03-28T11:00:01+0000, username: una_oneill, from: { id: "6109804509546", username: una_oneill }, like_count: 0, hidden: false }, { id: "17870100000126738", text: Does it also fit the old Luna from 2012?, timestamp: 2027-03-26T11:00:01+0000, username: kim_kunde, from: { id: "6142709139673", username: kim_kunde }, like_count: 3, hidden: false, replies: { data: [ { id: "17870100000134657", text: "Yes, every Luna has the same ring.", timestamp: 2027-03-26T12:00:01+0000, username: fabrikam_lamps, from: { id: "17841156870263375", username: fabrikam_lamps }, like_count: 0, hidden: false, parent_id: "17870100000126738" } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0z } } } }, { id: "17918100000000079", permalink: https://www.instagram.com/p/sasDxqq27DU/, comments: { data: [] } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC03 } } }
+    - title: Nobody has said anything
+      input: { post: "17918100000000079" }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: []
+      then:
+        - request: { method: GET, path: /17918100000000079, query: { fields: permalink } }
+          answer: { permalink: https://www.instagram.com/p/sasDxqq27DU/, id: "17918100000000079" }
+        - request: { method: GET, path: /17918100000000079/comments, query: { fields: "id,text,timestamp,username,from,like_count,hidden,parent_id,replies.limit(50){id,text,timestamp,username,from,like_count,hidden,parent_id}", limit: "50" } }
+          answer: { data: [] }
+  answer-comment:
+    - input: { comment: "17870100000166343", text: The bulb costs 12 euros. }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam_lamps" }, parts: [ { to: "@kim_kunde", text: The bulb costs 12 euros., raw: { comment: "17870100000166343", link: https://www.instagram.com/reel/V4VqMwUhkBR/ } } ], facts: [ { kind: stands_in, value: https://www.instagram.com/reel/V4VqMwUhkBR/ }, { kind: seen_by, value: Everybody } ] }
+      written: { begunAt: 2027-03-30T11:00:01.000Z }
+      request: { method: POST, path: /17870100000166343/replies, query: { message: The bulb costs 12 euros. } }
+      answer: { id: "17870100000324705" }
+      output: { comment: "17870100000324705", link: https://www.instagram.com/reel/V4VqMwUhkBR/ }
+    - title: A second try finds that the first one was there
+      input: { comment: "17870100000166343", text: The bulb costs 12 euros. }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam_lamps" }, parts: [ { to: "@kim_kunde", text: The bulb costs 12 euros., raw: { comment: "17870100000166343", link: https://www.instagram.com/reel/V4VqMwUhkBR/ } } ], facts: [ { kind: stands_in, value: https://www.instagram.com/reel/V4VqMwUhkBR/ }, { kind: seen_by, value: Everybody } ] }
+      known: { begunAt: 2027-03-30T11:00:01.000Z }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: { comment: "17870100000324705", link: https://www.instagram.com/reel/V4VqMwUhkBR/ }
+      then:
+        - request: { method: GET, path: /17870100000166343/replies, query: { fields: "id,text,timestamp,from", limit: "50" } }
+          answer: { data: [ { id: "17870100000324705", text: The bulb costs 12 euros., timestamp: 2027-03-30T11:00:01+0000, from: { id: "17841156870263375", username: fabrikam_lamps } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } }
+  delete-comment:
+    - input: { comment: "17870100000324705" }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam_lamps" }, parts: [ { to: "@fabrikam_lamps", text: The bulb costs 12 euros., raw: { comment: "17870100000324705", link: https://www.instagram.com/reel/V4VqMwUhkBR/, parent: "17870100000166343" } } ], facts: [ { kind: stands_in, value: https://www.instagram.com/reel/V4VqMwUhkBR/ } ] }
+      written: { begun: true }
+      request: { method: DELETE, path: /17870100000324705 }
+      answer: { success: true }
+      output: { comment: "17870100000324705" }
+    - title: A second try finds that it is gone
+      input: { comment: "17870100000324705" }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam_lamps" }, parts: [ { to: "@fabrikam_lamps", text: The bulb costs 12 euros., raw: { comment: "17870100000324705", link: https://www.instagram.com/reel/V4VqMwUhkBR/, parent: "17870100000166343" } } ], facts: [ { kind: stands_in, value: https://www.instagram.com/reel/V4VqMwUhkBR/ } ] }
+      known: { begun: true }
+      request: { method: DELETE, path: /17870100000324705 }
+      status: 400
+      repeats: true
+      answer: { error: { message: "Unsupported delete request. Object with ID '17870100000324705' does not exist, cannot be loaded due to missing permissions, or does not support this operation. Please read the Graph API documentation at https://developers.facebook.com/docs/graph-api", type: GraphMethodException, code: 100, error_subcode: 33, is_transient: false, fbtrace_id: AmadeUpTrace } }
+      output: { comment: "17870100000324705" }
+  hide-comment:
+    - input: { comment: "17870100000150560" }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam_lamps" }, parts: [ { to: "@percy_100", raw: { comment: "17870100000150560", link: https://www.instagram.com/p/xaeOXsxOu1E/ } } ], facts: [ { kind: stands_in, value: https://www.instagram.com/p/xaeOXsxOu1E/ } ] }
+      request: { method: POST, path: /17870100000150560, query: { hide: "true" } }
+      repeats: true
+      answer: { success: true }
+      output: { comment: "17870100000150560", link: https://www.instagram.com/p/xaeOXsxOu1E/ }
+  show-comment:
+    - input: { comment: "17870100000150560" }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam_lamps" }, parts: [ { to: "@percy_100", raw: { comment: "17870100000150560", link: https://www.instagram.com/p/xaeOXsxOu1E/ } } ], facts: [ { kind: stands_in, value: https://www.instagram.com/p/xaeOXsxOu1E/ } ] }
+      request: { method: POST, path: /17870100000150560, query: { hide: "false" } }
+      repeats: true
+      answer: { success: true }
+      output: { comment: "17870100000150560", link: https://www.instagram.com/p/xaeOXsxOu1E/ }
+  read-numbers:
+    - input: { posts: [ "17918100000023812", https://www.instagram.com/reel/V4VqMwUhkBR/ ] }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: [{"post":"17918100000023812","text":"Our lamp Luna can be repaired at home. The way is behind the link in our profile.\n\n#lamps #repair","writtenAt":"2027-03-25T11:00:01.000Z","views":4830,"reached":3120,"likes":214,"comments":4,"saved":38,"shares":12,"engagements":268,"profileVisits":41,"newFollowers":9,"link":"https://www.instagram.com/p/xaeOXsxOu1E/"},{"post":"17918100000079284","text":"Ten seconds, one new bulb.","writtenAt":"2027-03-28T11:00:01.000Z","views":9400,"reached":7800,"likes":340,"comments":1,"saved":51,"shares":44,"engagements":436,"secondsWatched":"7.0","link":"https://www.instagram.com/reel/V4VqMwUhkBR/"}]
+      then:
+        - request: { method: GET, path: /17841156870263375/media, query: { fields: "id,shortcode", limit: "100" } }
+          answer: { data: [ { id: "17918100000308850", shortcode: fJfLl10V63s }, { id: "17918100000277216", shortcode: 8dkbY7xMPTi }, { id: "17918100000221774", shortcode: jpOXlwuJh18 }, { id: "17918100000079284", shortcode: V4VqMwUhkBR }, { id: "17918100000063444", shortcode: cYDDF8eTTks }, { id: "17918100000023812", shortcode: xaeOXsxOu1E }, { id: "17918100000000079", shortcode: sasDxqq27DU } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC03 } } }
+        - request: { method: GET, path: /17918100000023812, query: { fields: "id,caption,media_product_type,permalink,timestamp" } }
+          answer: {"id":"17918100000023812","caption":"Our lamp Luna can be repaired at home. The way is behind the link in our profile.\n\n#lamps #repair","media_product_type":"FEED","permalink":"https://www.instagram.com/p/xaeOXsxOu1E/","timestamp":"2027-03-25T11:00:01+0000"}
+        - request: { method: GET, path: /17918100000079284, query: { fields: "id,caption,media_product_type,permalink,timestamp" } }
+          answer: { id: "17918100000079284", caption: "Ten seconds, one new bulb.", media_product_type: REELS, permalink: https://www.instagram.com/reel/V4VqMwUhkBR/, timestamp: 2027-03-28T11:00:01+0000 }
+        - request: { method: GET, path: /17918100000023812/insights, query: { metric: "views,reach,likes,comments,saved,shares,total_interactions,profile_visits,follows" } }
+          answer: { data: [ { name: views, period: lifetime, values: [ { value: 4830 } ], title: Views, description: "", id: 17918100000023812/insights/views/lifetime }, { name: reach, period: lifetime, values: [ { value: 3120 } ], title: Accounts reached, description: "", id: 17918100000023812/insights/reach/lifetime }, { name: likes, period: lifetime, values: [ { value: 214 } ], title: Likes, description: "", id: 17918100000023812/insights/likes/lifetime }, { name: comments, period: lifetime, values: [ { value: 4 } ], title: Comments, description: "", id: 17918100000023812/insights/comments/lifetime }, { name: saved, period: lifetime, values: [ { value: 38 } ], title: Saved, description: "", id: 17918100000023812/insights/saved/lifetime }, { name: shares, period: lifetime, values: [ { value: 12 } ], title: Shares, description: "", id: 17918100000023812/insights/shares/lifetime }, { name: total_interactions, period: lifetime, values: [ { value: 268 } ], title: Interactions, description: "", id: 17918100000023812/insights/total_interactions/lifetime }, { name: profile_visits, period: lifetime, values: [ { value: 41 } ], title: Profile visits, description: "", id: 17918100000023812/insights/profile_visits/lifetime }, { name: follows, period: lifetime, values: [ { value: 9 } ], title: Follows, description: "", id: 17918100000023812/insights/follows/lifetime } ] }
+        - request: { method: GET, path: /17918100000079284/insights, query: { metric: "views,reach,likes,comments,saved,shares,total_interactions,ig_reels_avg_watch_time" } }
+          answer: { data: [ { name: views, period: lifetime, values: [ { value: 9400 } ], title: Views, description: "", id: 17918100000079284/insights/views/lifetime }, { name: reach, period: lifetime, values: [ { value: 7800 } ], title: Accounts reached, description: "", id: 17918100000079284/insights/reach/lifetime }, { name: likes, period: lifetime, values: [ { value: 340 } ], title: Likes, description: "", id: 17918100000079284/insights/likes/lifetime }, { name: comments, period: lifetime, values: [ { value: 1 } ], title: Comments, description: "", id: 17918100000079284/insights/comments/lifetime }, { name: saved, period: lifetime, values: [ { value: 51 } ], title: Saved, description: "", id: 17918100000079284/insights/saved/lifetime }, { name: shares, period: lifetime, values: [ { value: 44 } ], title: Shares, description: "", id: 17918100000079284/insights/shares/lifetime }, { name: total_interactions, period: lifetime, values: [ { value: 436 } ], title: Interactions, description: "", id: 17918100000079284/insights/total_interactions/lifetime }, { name: ig_reels_avg_watch_time, period: lifetime, values: [ { value: 7000 } ], title: Average watch time, description: "", id: 17918100000079284/insights/ig_reels_avg_watch_time/lifetime } ] }
+    - title: The newest posts
+      input: { last: 2 }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: [ { post: "17918100000308850", text: One new bulb, writtenAt: 2027-03-30T11:00:01.000Z, views: 0, reached: 0, likes: 0, comments: 0, saved: 0, shares: 0, engagements: 0, secondsWatched: "0.0", link: https://www.instagram.com/reel/fJfLl10V63s/ }, { post: "17918100000277216", text: Three steps, writtenAt: 2027-03-30T11:00:01.000Z, views: 0, reached: 0, likes: 0, comments: 0, saved: 0, shares: 0, engagements: 0, profileVisits: 0, newFollowers: 0, link: https://www.instagram.com/p/8dkbY7xMPTi/ } ]
+      then:
+        - request: { method: GET, path: /17841156870263375/media, query: { fields: id, limit: "2" } }
+          answer: { data: [ { id: "17918100000308850" }, { id: "17918100000277216" } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0y }, next: https://graph.instagram.com/v27.0/17841156870263375/media?fields=id&limit=2&after=bWFkZS11cC0y } }
+        - request: { method: GET, path: /17841156870263375/media, query: { fields: id, limit: "2", after: bWFkZS11cC0y } }
+          answer: { data: [ { id: "17918100000221774" }, { id: "17918100000079284" } ], paging: { cursors: { before: bWFkZS11cC0y, after: bWFkZS11cC00 }, next: https://graph.instagram.com/v27.0/17841156870263375/media?fields=id&limit=2&after=bWFkZS11cC00 } }
+        - request: { method: GET, path: /17918100000308850, query: { fields: "id,caption,media_product_type,permalink,timestamp" } }
+          answer: { id: "17918100000308850", caption: One new bulb, media_product_type: REELS, permalink: https://www.instagram.com/reel/fJfLl10V63s/, timestamp: 2027-03-30T11:00:01+0000 }
+        - request: { method: GET, path: /17918100000277216, query: { fields: "id,caption,media_product_type,permalink,timestamp" } }
+          answer: { id: "17918100000277216", caption: Three steps, media_product_type: FEED, permalink: https://www.instagram.com/p/8dkbY7xMPTi/, timestamp: 2027-03-30T11:00:01+0000 }
+        - request: { method: GET, path: /17918100000308850/insights, query: { metric: "views,reach,likes,comments,saved,shares,total_interactions,ig_reels_avg_watch_time" } }
+          answer: { data: [ { name: views, period: lifetime, values: [ { value: 0 } ], title: Views, description: "", id: 17918100000308850/insights/views/lifetime }, { name: reach, period: lifetime, values: [ { value: 0 } ], title: Accounts reached, description: "", id: 17918100000308850/insights/reach/lifetime }, { name: likes, period: lifetime, values: [ { value: 0 } ], title: Likes, description: "", id: 17918100000308850/insights/likes/lifetime }, { name: comments, period: lifetime, values: [ { value: 0 } ], title: Comments, description: "", id: 17918100000308850/insights/comments/lifetime }, { name: saved, period: lifetime, values: [ { value: 0 } ], title: Saved, description: "", id: 17918100000308850/insights/saved/lifetime }, { name: shares, period: lifetime, values: [ { value: 0 } ], title: Shares, description: "", id: 17918100000308850/insights/shares/lifetime }, { name: total_interactions, period: lifetime, values: [ { value: 0 } ], title: Interactions, description: "", id: 17918100000308850/insights/total_interactions/lifetime }, { name: ig_reels_avg_watch_time, period: lifetime, values: [ { value: 0 } ], title: Average watch time, description: "", id: 17918100000308850/insights/ig_reels_avg_watch_time/lifetime } ] }
+        - request: { method: GET, path: /17918100000277216/insights, query: { metric: "views,reach,likes,comments,saved,shares,total_interactions,profile_visits,follows" } }
+          answer: { data: [ { name: views, period: lifetime, values: [ { value: 0 } ], title: Views, description: "", id: 17918100000277216/insights/views/lifetime }, { name: reach, period: lifetime, values: [ { value: 0 } ], title: Accounts reached, description: "", id: 17918100000277216/insights/reach/lifetime }, { name: likes, period: lifetime, values: [ { value: 0 } ], title: Likes, description: "", id: 17918100000277216/insights/likes/lifetime }, { name: comments, period: lifetime, values: [ { value: 0 } ], title: Comments, description: "", id: 17918100000277216/insights/comments/lifetime }, { name: saved, period: lifetime, values: [ { value: 0 } ], title: Saved, description: "", id: 17918100000277216/insights/saved/lifetime }, { name: shares, period: lifetime, values: [ { value: 0 } ], title: Shares, description: "", id: 17918100000277216/insights/shares/lifetime }, { name: total_interactions, period: lifetime, values: [ { value: 0 } ], title: Interactions, description: "", id: 17918100000277216/insights/total_interactions/lifetime }, { name: profile_visits, period: lifetime, values: [ { value: 0 } ], title: Profile visits, description: "", id: 17918100000277216/insights/profile_visits/lifetime }, { name: follows, period: lifetime, values: [ { value: 0 } ], title: Follows, description: "", id: 17918100000277216/insights/follows/lifetime } ] }
+    - title: The whole account
+      input: { since: 2027-03-01T00:00:00Z, until: 2027-03-29T00:00:00Z }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: [ { since: 2027-03-01T00:00:00.000Z, until: 2027-03-29T00:00:00.000Z, views: 11536, reached: 6440, likes: 868, comments: 112, saved: 84, shares: 56, engagements: 1148, profileVisits: 532, websiteClicks: 140 } ]
+      then:
+        - request: { method: GET, path: /17841156870263375/insights, query: { metric: "views,reach,likes,comments,saves,shares,total_interactions,profile_views,website_clicks", period: day, metric_type: total_value, since: "1803859200", until: "1806278400" } }
+          answer: { data: [ { name: views, period: day, title: Views, description: "", total_value: { value: 11536 }, id: 17841156870263375/insights/views/day }, { name: reach, period: day, title: Reach, description: "", total_value: { value: 6440 }, id: 17841156870263375/insights/reach/day }, { name: likes, period: day, title: Likes, description: "", total_value: { value: 868 }, id: 17841156870263375/insights/likes/day }, { name: comments, period: day, title: Comments, description: "", total_value: { value: 112 }, id: 17841156870263375/insights/comments/day }, { name: saves, period: day, title: Saves, description: "", total_value: { value: 84 }, id: 17841156870263375/insights/saves/day }, { name: shares, period: day, title: Shares, description: "", total_value: { value: 56 }, id: 17841156870263375/insights/shares/day }, { name: total_interactions, period: day, title: Interactions, description: "", total_value: { value: 1148 }, id: 17841156870263375/insights/total_interactions/day }, { name: profile_views, period: day, title: Profile views, description: "", total_value: { value: 532 }, id: 17841156870263375/insights/profile_views/day }, { name: website_clicks, period: day, title: Website clicks, description: "", total_value: { value: 140 }, id: 17841156870263375/insights/website_clicks/day } ] }
+    - title: There is no post yet
+      input: { last: 5 }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841148464147151", username: fabrikam_service, id: "27169997628686" } ] }
+      output: []
+      then:
+        - request: { method: GET, path: /17841148464147151/media, query: { fields: id, limit: "5" } }
+          answer: { data: [] }
+  read-messages:
+    - input: {}
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: [ { talk: aWdfZAG06-2J9mxGRCfbNdzrkfEWEM1qJlvOtGf, person: "6142709139673", handle: kim_kunde, lastAt: 2027-03-29T14:00:01.000Z, isWaiting: true, answerUntil: 2027-03-30T14:00:01.000Z, messages: [ { message: aWdfZAG1faXRlbToxOk-zqIMSNdACyWQkIvp5NkhutnKLrsk6cTd12g2Zor, text: "Hello, where is my order 4711?", isOurs: false, writtenAt: 2027-03-29T14:00:01.000Z, hasFile: false } ] }, { talk: aWdfZAG06hEKorN_dfueQB3ZBWX-15HrPAemj-M, person: "6109804509546", handle: una_oneill, lastAt: 2027-03-28T10:00:01.000Z, isWaiting: false, messages: [ { message: aWdfZAG1faXRlbToxOkpwQL1giFnaUDZNJ8U4rtSmus5nDI0XzJeV_ecXyr, text: Do you repair lamps of others too?, isOurs: false, writtenAt: 2027-03-28T09:00:01.000Z, hasFile: false }, { message: aWdfZAG1faXRlbToxOkhgvSMOQk5QNlD2oKeT58V-QtusXv7Vu1q1u247bP, text: "Yes, send us a picture.", isOurs: true, writtenAt: 2027-03-28T10:00:01.000Z, hasFile: false } ] } ]
+      then:
+        - request: { method: GET, path: /17841156870263375/conversations, query: { platform: instagram, fields: "id,updated_time,participants,messages.limit(20){id,created_time,from,message,attachments}", limit: "25" } }
+          answer: { data: [ { id: aWdfZAG06-2J9mxGRCfbNdzrkfEWEM1qJlvOtGf, updated_time: 2027-03-29T14:00:01+0000, participants: { data: [ { username: fabrikam_lamps, id: "17841156870263375" }, { username: kim_kunde, id: "6142709139673" } ] }, messages: { data: [ { id: aWdfZAG1faXRlbToxOk-zqIMSNdACyWQkIvp5NkhutnKLrsk6cTd12g2Zor, created_time: 2027-03-29T14:00:01+0000, from: { username: kim_kunde, id: "6142709139673" }, message: "Hello, where is my order 4711?" } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } }, { id: aWdfZAG06hEKorN_dfueQB3ZBWX-15HrPAemj-M, updated_time: 2027-03-28T10:00:01+0000, participants: { data: [ { username: fabrikam_lamps, id: "17841156870263375" }, { username: una_oneill, id: "6109804509546" } ] }, messages: { data: [ { id: aWdfZAG1faXRlbToxOkhgvSMOQk5QNlD2oKeT58V-QtusXv7Vu1q1u247bP, created_time: 2027-03-28T10:00:01+0000, from: { username: fabrikam_lamps, id: "17841156870263375" }, message: "Yes, send us a picture." }, { id: aWdfZAG1faXRlbToxOkpwQL1giFnaUDZNJ8U4rtSmus5nDI0XzJeV_ecXyr, created_time: 2027-03-28T09:00:01+0000, from: { username: una_oneill, id: "6109804509546" }, message: Do you repair lamps of others too? } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0y } } } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0y } } }
+    - title: Those that wait and can still be answered
+      input: { waiting: true }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: [ { talk: aWdfZAG06-2J9mxGRCfbNdzrkfEWEM1qJlvOtGf, person: "6142709139673", handle: kim_kunde, lastAt: 2027-03-29T14:00:01.000Z, isWaiting: true, answerUntil: 2027-03-30T14:00:01.000Z, messages: [ { message: aWdfZAG1faXRlbToxOk-zqIMSNdACyWQkIvp5NkhutnKLrsk6cTd12g2Zor, text: "Hello, where is my order 4711?", isOurs: false, writtenAt: 2027-03-29T14:00:01.000Z, hasFile: false } ] } ]
+      then:
+        - request: { method: GET, path: /17841156870263375/conversations, query: { platform: instagram, fields: "id,updated_time,participants,messages.limit(20){id,created_time,from,message,attachments}", limit: "25" } }
+          answer: { data: [ { id: aWdfZAG06-2J9mxGRCfbNdzrkfEWEM1qJlvOtGf, updated_time: 2027-03-29T14:00:01+0000, participants: { data: [ { username: fabrikam_lamps, id: "17841156870263375" }, { username: kim_kunde, id: "6142709139673" } ] }, messages: { data: [ { id: aWdfZAG1faXRlbToxOk-zqIMSNdACyWQkIvp5NkhutnKLrsk6cTd12g2Zor, created_time: 2027-03-29T14:00:01+0000, from: { username: kim_kunde, id: "6142709139673" }, message: "Hello, where is my order 4711?" } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } }, { id: aWdfZAG06hEKorN_dfueQB3ZBWX-15HrPAemj-M, updated_time: 2027-03-28T10:00:01+0000, participants: { data: [ { username: fabrikam_lamps, id: "17841156870263375" }, { username: una_oneill, id: "6109804509546" } ] }, messages: { data: [ { id: aWdfZAG1faXRlbToxOkhgvSMOQk5QNlD2oKeT58V-QtusXv7Vu1q1u247bP, created_time: 2027-03-28T10:00:01+0000, from: { username: fabrikam_lamps, id: "17841156870263375" }, message: "Yes, send us a picture." }, { id: aWdfZAG1faXRlbToxOkpwQL1giFnaUDZNJ8U4rtSmus5nDI0XzJeV_ecXyr, created_time: 2027-03-28T09:00:01+0000, from: { username: una_oneill, id: "6109804509546" }, message: Do you repair lamps of others too? } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0y } } } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0y } } }
+    - title: Nothing new from this person
+      input: { person: "6142709139673", since: 2027-03-30T10:59:00Z }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: []
+      then:
+        - request: { method: GET, path: /17841156870263375/conversations, query: { platform: instagram, fields: "id,updated_time,participants,messages.limit(20){id,created_time,from,message,attachments}", limit: "25", user_id: "6142709139673" } }
+          answer: { data: [ { id: aWdfZAG06-2J9mxGRCfbNdzrkfEWEM1qJlvOtGf, updated_time: 2027-03-29T14:00:01+0000, participants: { data: [ { username: fabrikam_lamps, id: "17841156870263375" }, { username: kim_kunde, id: "6142709139673" } ] }, messages: { data: [ { id: aWdfZAG1faXRlbToxOk-zqIMSNdACyWQkIvp5NkhutnKLrsk6cTd12g2Zor, created_time: 2027-03-29T14:00:01+0000, from: { username: kim_kunde, id: "6142709139673" }, message: "Hello, where is my order 4711?" } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } }
+  answer-message:
+    - input: { person: "6142709139673", text: It left our house this morning. }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam_lamps" }, parts: [ { to: "@kim_kunde", text: It left our house this morning., raw: { person: "6142709139673" } } ], people: 1, facts: [ { kind: until, value: 2027-03-30T14:00:01.000Z } ] }
+      written: { begunAt: 2027-03-30T11:00:01.000Z }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: { message: aWdfZAG1faXRlbToxOk-owifqDyOSkhyBJc02LAp3rZPg-1aTsKJ9iQI4m7, person: "6142709139673" }
+      then:
+        - request: { method: POST, path: /17841156870263375/messages, body: { recipient: { id: "6142709139673" }, message: { text: It left our house this morning. } } }
+          answer: { recipient_id: "6142709139673", message_id: aWdfZAG1faXRlbToxOk-owifqDyOSkhyBJc02LAp3rZPg-1aTsKJ9iQI4m7 }
+    - title: A second try finds that the first one was there
+      input: { person: "6142709139673", text: It left our house this morning. }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam_lamps" }, parts: [ { to: "@kim_kunde", text: It left our house this morning., raw: { person: "6142709139673" } } ], people: 1, facts: [ { kind: until, value: 2027-03-30T14:00:01.000Z } ] }
+      known: { begunAt: 2027-03-30T11:00:01.000Z }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: { message: aWdfZAG1faXRlbToxOk-owifqDyOSkhyBJc02LAp3rZPg-1aTsKJ9iQI4m7, person: "6142709139673" }
+      then:
+        - request: { method: GET, path: /17841156870263375/conversations, query: { platform: instagram, fields: "id,updated_time,participants,messages.limit(20){id,created_time,from,message,attachments}", limit: "25", user_id: "6142709139673" } }
+          answer: { data: [ { id: aWdfZAG06-2J9mxGRCfbNdzrkfEWEM1qJlvOtGf, updated_time: 2027-03-30T11:00:01+0000, participants: { data: [ { username: fabrikam_lamps, id: "17841156870263375" }, { username: kim_kunde, id: "6142709139673" } ] }, messages: { data: [ { id: aWdfZAG1faXRlbToxOk-owifqDyOSkhyBJc02LAp3rZPg-1aTsKJ9iQI4m7, created_time: 2027-03-30T11:00:01+0000, from: { username: fabrikam_lamps, id: "17841156870263375" }, message: It left our house this morning. }, { id: aWdfZAG1faXRlbToxOk-zqIMSNdACyWQkIvp5NkhutnKLrsk6cTd12g2Zor, created_time: 2027-03-29T14:00:01+0000, from: { username: kim_kunde, id: "6142709139673" }, message: "Hello, where is my order 4711?" } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0y } } } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } }
+    - title: A picture
+      input: { person: "6142709139673", picture: parcel.jpg }
+      files: { parcel.jpg: { type: image/jpeg, text: base64:/9j/wAARCAVGBDgDASIAAhEBAxEB/9oAAAAAAP/Z } }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam_lamps" }, parts: [ { to: "@kim_kunde", files: [ parcel.jpg ], raw: { person: "6142709139673" } } ], people: 1, facts: [ { kind: until, value: 2027-03-30T14:00:01.000Z } ] }
+      written: { begunAt: 2027-03-30T11:00:01.000Z }
+      request: { method: GET, path: /me, query: { fields: "user_id,username" } }
+      answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] }
+      output: { message: aWdfZAG1faXRlbToxOkeMOSShB6Yjc8JaRxd7KK0hOQmSCcoAdJ-BR17D-W, person: "6142709139673" }
+      then:
+        - request: { method: POST, path: /17841156870263375/messages, body: { recipient: { id: "6142709139673" }, message: { attachments: { type: image, payload: { url: https://files.fabrikam.test/parcel.jpg } } } } }
+          answer: { recipient_id: "6142709139673", message_id: aWdfZAG1faXRlbToxOkeMOSShB6Yjc8JaRxd7KK0hOQmSCcoAdJ-BR17D-W }
+
+starts:
+  comment-came:
+    - input: { words: lamp }
+      ask: { before: [ { request: { method: GET, path: /me, query: { fields: "user_id,username" } }, answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] } } ], request: { method: GET, path: /17841156870263375/media, query: { fields: "id,permalink,comments.limit(50){id,text,timestamp,username,from,like_count,hidden,parent_id,replies.limit(50){id,text,timestamp,username,from,like_count,hidden,parent_id}}", limit: "50" } }, answer: { data: [ { id: "17918100000308850", permalink: https://www.instagram.com/reel/fJfLl10V63s/, comments: { data: [] } }, { id: "17918100000277216", permalink: https://www.instagram.com/p/8dkbY7xMPTi/, comments: { data: [] } }, { id: "17918100000221774", permalink: https://www.instagram.com/p/jpOXlwuJh18/, comments: { data: [] } }, { id: "17918100000079284", permalink: https://www.instagram.com/reel/V4VqMwUhkBR/, comments: { data: [ { id: "17870100000166343", text: "مرحبا, how much is the bulb?", timestamp: 2027-03-30T06:00:01+0000, username: kim_kunde, from: { id: "6142709139673", username: kim_kunde }, like_count: 0, hidden: false } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } }, { id: "17918100000063444", permalink: https://www.instagram.com/p/cYDDF8eTTks/, comments: { data: [ { id: "17870100000158446", text: We love it! 100%, timestamp: 2027-03-28T11:00:01+0000, username: northwind_lamps, from: { id: "6160395785508", username: northwind_lamps }, like_count: 0, hidden: false } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } }, { id: "17918100000023812", permalink: https://www.instagram.com/p/xaeOXsxOu1E/, comments: { data: [ { id: "17870100000356392", text: Nice!, timestamp: 2027-03-30T10:30:00+0000, username: kim_kunde, from: { id: "6142709139673", username: kim_kunde }, like_count: 0, hidden: false }, { id: "17870100000348527", text: Which lamp is this?, timestamp: 2027-03-30T10:30:00+0000, username: una_oneill, from: { id: "6109804509546", username: una_oneill }, like_count: 0, hidden: false }, { id: "17870100000150560", text: You are all idiots, timestamp: 2027-03-29T11:00:01+0000, username: percy_100, from: { id: "6129385743376", username: percy_100 }, like_count: 0, hidden: false }, { id: "17870100000142552", text: My lamp arrived broken & nobody answers 😡 <3 weeks, timestamp: 2027-03-28T11:00:01+0000, username: una_oneill, from: { id: "6109804509546", username: una_oneill }, like_count: 0, hidden: false }, { id: "17870100000126738", text: Does it also fit the old Luna from 2012?, timestamp: 2027-03-26T11:00:01+0000, username: kim_kunde, from: { id: "6142709139673", username: kim_kunde }, like_count: 3, hidden: false, replies: { data: [ { id: "17870100000134657", text: "Yes, every Luna has the same ring.", timestamp: 2027-03-26T12:00:01+0000, username: fabrikam_lamps, from: { id: "17841156870263375", username: fabrikam_lamps }, like_count: 0, hidden: false, parent_id: "17870100000126738" } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC01 } } } }, { id: "17918100000000079", permalink: https://www.instagram.com/p/sasDxqq27DU/, comments: { data: [] } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC03 } } }, nothing: { data: [ { id: "17918100000308850", permalink: https://www.instagram.com/reel/fJfLl10V63s/, comments: { data: [] } }, { id: "17918100000277216", permalink: https://www.instagram.com/p/8dkbY7xMPTi/, comments: { data: [] } }, { id: "17918100000221774", permalink: https://www.instagram.com/p/jpOXlwuJh18/, comments: { data: [] } }, { id: "17918100000079284", permalink: https://www.instagram.com/reel/V4VqMwUhkBR/, comments: { data: [ { id: "17870100000166343", text: "مرحبا, how much is the bulb?", timestamp: 2027-03-30T06:00:01+0000, username: kim_kunde, from: { id: "6142709139673", username: kim_kunde }, like_count: 0, hidden: false } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } }, { id: "17918100000063444", permalink: https://www.instagram.com/p/cYDDF8eTTks/, comments: { data: [ { id: "17870100000158446", text: We love it! 100%, timestamp: 2027-03-28T11:00:01+0000, username: northwind_lamps, from: { id: "6160395785508", username: northwind_lamps }, like_count: 0, hidden: false } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } }, { id: "17918100000023812", permalink: https://www.instagram.com/p/xaeOXsxOu1E/, comments: { data: [ { id: "17870100000150560", text: You are all idiots, timestamp: 2027-03-29T11:00:01+0000, username: percy_100, from: { id: "6129385743376", username: percy_100 }, like_count: 0, hidden: false }, { id: "17870100000142552", text: My lamp arrived broken & nobody answers 😡 <3 weeks, timestamp: 2027-03-28T11:00:01+0000, username: una_oneill, from: { id: "6109804509546", username: una_oneill }, like_count: 0, hidden: false }, { id: "17870100000126738", text: Does it also fit the old Luna from 2012?, timestamp: 2027-03-26T11:00:01+0000, username: kim_kunde, from: { id: "6142709139673", username: kim_kunde }, like_count: 3, hidden: false, replies: { data: [ { id: "17870100000134657", text: "Yes, every Luna has the same ring.", timestamp: 2027-03-26T12:00:01+0000, username: fabrikam_lamps, from: { id: "17841156870263375", username: fabrikam_lamps }, like_count: 0, hidden: false, parent_id: "17870100000126738" } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0x } } } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0z } } } }, { id: "17918100000000079", permalink: https://www.instagram.com/p/sasDxqq27DU/, comments: { data: [] } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC03 } } } }
+      output: { comment: "17870100000348527", post: "17918100000023812", text: Which lamp is this?, writtenAt: 2027-03-30T10:30:00.000Z, person: "6109804509546", handle: una_oneill, isOurs: false, isHidden: false, answers: 0, likes: 0, link: https://www.instagram.com/p/xaeOXsxOu1E/ }
+  message-came:
+    - input: { words: order }
+      ask: { before: [ { request: { method: GET, path: /me, query: { fields: "user_id,username" } }, answer: { data: [ { user_id: "17841156870263375", username: fabrikam_lamps, id: "27147515065589" } ] } } ], request: { method: GET, path: /17841156870263375/conversations, query: { platform: instagram, fields: "id,updated_time,participants,messages.limit(20){id,created_time,from,message,attachments}", limit: "25" } }, answer: { data: [ { id: aWdfZAG06-2J9mxGRCfbNdzrkfEWEM1qJlvOtGf, updated_time: 2027-03-30T11:00:01+0000, participants: { data: [ { username: fabrikam_lamps, id: "17841156870263375" }, { username: kim_kunde, id: "6142709139673" } ] }, messages: { data: [ { id: aWdfZAG1faXRlbToxOk-owifqDyOSkhyBJc02LAp3rZPg-1aTsKJ9iQI4m7, created_time: 2027-03-30T11:00:01+0000, from: { username: fabrikam_lamps, id: "17841156870263375" }, message: It left our house this morning. }, { id: aWdfZAG1faXRlbToxOkeMOSShB6Yjc8JaRxd7KK0hOQmSCcoAdJ-BR17D-W, created_time: 2027-03-30T11:00:01+0000, from: { username: fabrikam_lamps, id: "17841156870263375" }, message: "", attachments: { data: [ { image_data: { url: https://scontent.cdninstagram.com/v/aWdfZAG1faXRlbToxOkeMOSShB6Yjc8JaRxd7KK0hOQmSCcoAdJ-BR17D-W-0.jpg?oe=made-up } } ] } }, { id: aWdfZAG1faXRlbToxOk-zqIMSNdACyWQkIvp5NkhutnKLrsk6cTd12g2Zor, created_time: 2027-03-29T14:00:01+0000, from: { username: kim_kunde, id: "6142709139673" }, message: "Hello, where is my order 4711?" } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0z } } } }, { id: aWdfZAG06hEKorN_dfueQB3ZBWX-15HrPAemj-M, updated_time: 2027-03-30T10:30:00+0000, participants: { data: [ { username: fabrikam_lamps, id: "17841156870263375" }, { username: una_oneill, id: "6109804509546" } ] }, messages: { data: [ { id: aWdfZAG1faXRlbToxOkU38jVl43uSKbegQKL9OkNgJlTF-W3rPQJ1u0EHfV, created_time: 2027-03-30T10:30:00+0000, from: { username: una_oneill, id: "6109804509546" }, message: "My order has come, thank you" }, { id: aWdfZAG1faXRlbToxOkWR_LLHslB9f9qRkWwDipjJrkCCM9a9FzD_vBby7V, created_time: 2027-03-30T10:30:00+0000, from: { username: una_oneill, id: "6109804509546" }, message: Hello }, { id: aWdfZAG1faXRlbToxOkhgvSMOQk5QNlD2oKeT58V-QtusXv7Vu1q1u247bP, created_time: 2027-03-28T10:00:01+0000, from: { username: fabrikam_lamps, id: "17841156870263375" }, message: "Yes, send us a picture." }, { id: aWdfZAG1faXRlbToxOkpwQL1giFnaUDZNJ8U4rtSmus5nDI0XzJeV_ecXyr, created_time: 2027-03-28T09:00:01+0000, from: { username: una_oneill, id: "6109804509546" }, message: Do you repair lamps of others too? } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC00 } } } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0y } } }, nothing: { data: [ { id: aWdfZAG06-2J9mxGRCfbNdzrkfEWEM1qJlvOtGf, updated_time: 2027-03-30T11:00:01+0000, participants: { data: [ { username: fabrikam_lamps, id: "17841156870263375" }, { username: kim_kunde, id: "6142709139673" } ] }, messages: { data: [ { id: aWdfZAG1faXRlbToxOk-owifqDyOSkhyBJc02LAp3rZPg-1aTsKJ9iQI4m7, created_time: 2027-03-30T11:00:01+0000, from: { username: fabrikam_lamps, id: "17841156870263375" }, message: It left our house this morning. }, { id: aWdfZAG1faXRlbToxOkeMOSShB6Yjc8JaRxd7KK0hOQmSCcoAdJ-BR17D-W, created_time: 2027-03-30T11:00:01+0000, from: { username: fabrikam_lamps, id: "17841156870263375" }, message: "", attachments: { data: [ { image_data: { url: https://scontent.cdninstagram.com/v/aWdfZAG1faXRlbToxOkeMOSShB6Yjc8JaRxd7KK0hOQmSCcoAdJ-BR17D-W-0.jpg?oe=made-up } } ] } }, { id: aWdfZAG1faXRlbToxOk-zqIMSNdACyWQkIvp5NkhutnKLrsk6cTd12g2Zor, created_time: 2027-03-29T14:00:01+0000, from: { username: kim_kunde, id: "6142709139673" }, message: "Hello, where is my order 4711?" } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0z } } } }, { id: aWdfZAG06hEKorN_dfueQB3ZBWX-15HrPAemj-M, updated_time: 2027-03-28T10:00:01+0000, participants: { data: [ { username: fabrikam_lamps, id: "17841156870263375" }, { username: una_oneill, id: "6109804509546" } ] }, messages: { data: [ { id: aWdfZAG1faXRlbToxOkhgvSMOQk5QNlD2oKeT58V-QtusXv7Vu1q1u247bP, created_time: 2027-03-28T10:00:01+0000, from: { username: fabrikam_lamps, id: "17841156870263375" }, message: "Yes, send us a picture." }, { id: aWdfZAG1faXRlbToxOkpwQL1giFnaUDZNJ8U4rtSmus5nDI0XzJeV_ecXyr, created_time: 2027-03-28T09:00:01+0000, from: { username: una_oneill, id: "6109804509546" }, message: Do you repair lamps of others too? } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0y } } } } ], paging: { cursors: { before: bWFkZS11cC0w, after: bWFkZS11cC0y } } } }
+      output: { message: aWdfZAG1faXRlbToxOkU38jVl43uSKbegQKL9OkNgJlTF-W3rPQJ1u0EHfV, talk: aWdfZAG06hEKorN_dfueQB3ZBWX-15HrPAemj-M, person: "6109804509546", handle: una_oneill, text: "My order has come, thank you", writtenAt: 2027-03-30T10:30:00.000Z, answerUntil: 2027-03-31T10:30:00.000Z, hasFile: false }
+
+tasks:
+  - { language: en, text: how many people follow us on Instagram, finds: read-account }
+  - { language: de, text: wie viele Follower haben wir auf Instagram, finds: read-account }
+  - { language: en, text: what did we post on Instagram this month, finds: list-posts }
+  - { language: de, text: unsere letzten Beiträge auf Instagram auflisten, finds: list-posts }
+  - { language: en, text: read a post on Instagram, finds: read-post }
+  - { language: de, text: einen Beitrag auf Instagram lesen, finds: read-post }
+  - { language: en, text: publish a picture on Instagram, finds: write-post }
+  - { language: de, text: ein Reel auf Instagram veröffentlichen, finds: write-post }
+  - { language: en, text: what do people comment on Instagram, finds: read-comments }
+  - { language: de, text: neue Kommentare auf Instagram lesen, finds: read-comments }
+  - { language: en, text: reply to a comment on Instagram, finds: answer-comment }
+  - { language: de, text: auf einen Kommentar auf Instagram antworten, finds: answer-comment }
+  - { language: en, text: delete spam below a picture on Instagram, finds: delete-comment }
+  - { language: de, text: unseren Kommentar auf Instagram löschen, finds: delete-comment }
+  - { language: en, text: hide an insulting comment on Instagram, finds: hide-comment }
+  - { language: de, text: einen beleidigenden Kommentar auf Instagram verbergen, finds: hide-comment }
+  - { language: en, text: show a hidden comment on Instagram again, finds: show-comment }
+  - { language: de, text: einen verborgenen Kommentar auf Instagram wieder zeigen, finds: show-comment }
+  - { language: en, text: how did our posts do on Instagram, finds: read-numbers }
+  - { language: de, text: die Reichweite unserer Beiträge auf Instagram, finds: read-numbers }
+  - { language: en, text: who has written to us on Instagram, finds: read-messages }
+  - { language: de, text: Direktnachrichten auf Instagram lesen, finds: read-messages }
+  - { language: en, text: reply to a direct message on Instagram, finds: answer-message }
+  - { language: de, text: auf eine Direktnachricht auf Instagram antworten, finds: answer-message }

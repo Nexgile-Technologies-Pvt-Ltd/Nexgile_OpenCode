@@ -81,6 +81,9 @@ function interruptedByItself(error: unknown): boolean {
   return ours !== undefined && ours === other
 }
 
+/** The same while `page.reload()` waits: the load that Chromium began by itself ends ours. The page has its time to show, and then loads once more. */
+const endedByAnother = (error: unknown): boolean => error instanceof Error && error.message.includes('net::ERR_ABORTED')
+
 /** How long Safari's engine has until the server's answer for the page itself is there. */
 const UNANSWERED_MS = 30_000
 class Unanswered extends Error {}
@@ -216,8 +219,8 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
   const onFailed = (request: Request) => {
     if (wasCut(request)) cut.push({ url: request.url(), module: request.resourceType() === 'script', at: Date.now() })
   }
-  const run = (step: () => Promise<unknown>) => step().catch((error: unknown) => {
-    if (!loadCut(error)) throw error
+  const run = (step: () => Promise<unknown>, isAgain = false) => step().catch((error: unknown) => {
+    if (!loadCut(error) && !(isAgain && endedByAnother(error))) throw error
     cut.push({ url: page.url(), module: true, at: Date.now() })
   })
   page.on('requestfailed', onFailed)
@@ -239,7 +242,7 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
       log(`[web-e2e] ${page.url()}: ${cut.length} request(s) failed with ${NETWORK_CHANGED} (${cut[0]!.url}), so it loads again`)
       ;(options.guard ?? guards.get(page))?.allow(CUT_IMPORT)
       cut.length = 0
-      await run(() => page.reload())
+      await run(() => page.reload(), true)
     }
   } finally {
     page.off('requestfailed', onFailed)

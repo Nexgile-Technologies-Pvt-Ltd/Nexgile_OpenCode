@@ -17,8 +17,12 @@ export {
   type Computers, type ComputerSaid, type ComputerSight, type ComputerYes,
 } from './computers.ts'
 export {
-  BENCH_IMAGES, PACKAGE_KINDS, type BenchAnswer, type BenchAsk, type BenchCall, type BenchEntry, type Benches, type BenchImage, type BenchLimits, type BenchLook, type BenchNet, type BenchOpened, type BenchSaid, type PackageKind, type PackageSource,
+  BENCH_IMAGES, MOST_OF_GIT, PACKAGE_KINDS, type BenchAnswer, type BenchAsk, type BenchCall, type BenchEntry, type Benches, type BenchImage, type BenchLimits, type BenchLook, type BenchNet, type BenchOpened, type BenchSaid, type GivenRepository, type PackageKind, type PackageSource, type RepositorySource,
 } from './benches.ts'
+export {
+  CHECK_STATES, GIT_KINDS, PULL_REQUEST_STATES, type BranchesOfServer, type Changes, type CheckOfServer, type CommentOfServer, type GitKind, type GitObject, type GitPlace, type GitRefusal, type GitRepositories, type GitRules, type NotGivenByServer,
+  type PreparedChange, type PullRequest, type PullRequestNow, type SeenChange,
+} from './repositories.ts'
 export {
   PART_KINDS, READER, READER_LANES, type PageBegin, type PageReaders, type PageSeen, type PartGiven, type PartWanted, type ReaderAnswer, type ReaderAsk, type ReaderCall, type ReaderOpened, type ReaderSaid,
 } from './readers.ts'
@@ -27,17 +31,19 @@ export { approvalSignal, isUndoKey, questionSignal, REFUSALS, type ActionGateway
 export type { BelowLeast, CheckedSentences, HeldPassage, HeldSentence, HeldSentences, HeldSource, HeldSourceKind, SentenceIs, SentenceShare, SentencesRule } from './sentences.ts'
 export type { FitRules, TextFits } from './fit.ts'
 export { LEFT_OUT, type ApprovedVersion, type DocumentApproval, type DocumentPart, type FoundDocument, type LeftOut, type SeenPage, type SourceDocument } from './documents.ts'
-export { type AnsweredBack, ASK_REASONS, type AskedBack, type AskReason, ASKS_BACK, AT_WORK, busyPauseMs, type CallMemory, type Turn, type CameAlong, type DocumentCall, type DocumentOutcome, type Exchange, EXCHANGE_MARKS, type ExchangeMark, type FoundWrite, isBusy, isHeaderValue, type LeavesRecord, LEFT_OUT_BECAUSE, LONGEST_BUSY_MS, longestBusyMs, DAY_USED_UP, NOBODY_ANSWERED, placeOfFile, type PlacedFile, type ReadUse, SYSTEM_AWAY, TOO_MANY_CALLS, type SentFile, SHOWN_KINDS, type ShownBefore, type TakeFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS, type WorkerNeed } from './tools.ts'
+export { type AnsweredBack, ASK_REASONS, type AskedBack, type AskReason, ASKS_BACK, AT_WORK, busyPauseMs, type CallMemory, type Turn, type CameAlong, type DocumentCall, type DocumentOutcome, type Exchange, EXCHANGE_MARKS, type ExchangeMark, type FoundWrite, type Heard, isBusy, isHeaderValue, type LeavesRecord, LEFT_OUT_BECAUSE, LONGEST_BUSY_MS, LONGEST_AT_WORK_MS, longestBusyMs, DAY_USED_UP, NOBODY_ANSWERED, placeOfFile, type PlacedFile, type ReadUse, STILL_AT_WORK, SYSTEM_AWAY, TOO_MANY_CALLS, type SentFile, SHOWN_KINDS, type ShownBefore, type TakeFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS, type WorkerNeed } from './tools.ts'
 export type { AskedDatabase } from './questions.ts'
 export { ATTEMPT_STATES, CannotLookYet, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type Settlement } from './ledger.ts'
 export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
-export type { Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedMail, AskedOutside, AskedPeople, OutsidePerson, Question, QuestionFieldDetails, QuestionRequest, Questions } from './approvals.ts'
+export type { Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedMail, AskedOutside, AskedPeople, OutsidePerson, Question, QuestionFieldDetails, QuestionRequest, Questions, SaidOutside } from './approvals.ts'
 export { continueSignal, type Stop, type StopPlace, type StopQuestion, type Stops } from './stops.ts'
 export { type AskedObservation, MOST_OBSERVATIONS, type Change, type Comparison, type Counts, type Observation, type Observations } from './observations.ts'
 export {
   CONTENT_GAPS,
   CHECK_SAYS,
   type CheckFinding,
+  type JudgedFinding,
+  type Judging,
   type ContentAbout,
   CONTENT_HARMS,
   CONTENT_KINDS,
@@ -46,6 +52,8 @@ export {
   CONTENT_PLACES,
   CONTENT_RULES,
   CONTENT_SHAPES,
+  SHAPES_BY_CHOICE,
+  USUAL_SHAPES,
   HARM_LEVELS,
   HARM_RULES,
   ORDER_MARKS,

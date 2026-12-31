@@ -7,17 +7,19 @@
  */
 import type { ApprovalRequest } from '../../contracts/index.ts'
 import {
-  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, takeNotices,
+  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getCaseSet, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getRound, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeAbout, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
 import { needOf } from '../../knowledge/holds.ts'
 import { dayOf } from '../../ledger/index.ts'
+import type { DesignInUse } from '../../mail-designs/index.ts'
 import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from '../deps.ts'
 import { allowsInMail } from '../outside/invite.ts'
 import { mayDecide, namesOf } from '../who.ts'
+import { inDesign } from './in-design.ts'
 import { MailRefused, type Mailer } from './mailer.ts'
-import { mailText, MOST_LINES, type Line } from './texts.ts'
+import { mailText, MOST_LINES, type Line, wordsOfMail } from './texts.ts'
 
 const MINUTE = 60_000
 /** After an email, the next one to the same person waits as long. */
@@ -58,8 +60,13 @@ type LineOf = Line & { request?: Kept }
 /** Where the owner of a knowledge base looks at its new version. */
 export const baseLink = (address: string, areaId: string, base: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/knowledge-bases/${encodeURIComponent(base)}`
 
+/** The tests that were made of many real cases. */
+export const caseSetLink = (address: string, areaId: string, set: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/quality/test-sets/${encodeURIComponent(set)}`
+/** What came of a round of judging. */
+export const roundLink = (address: string, areaId: string, round: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/quality/rounds/${encodeURIComponent(round)}`
+
 /** What does not wait in the inbox. */
-const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink }
+const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink, round: roundLink, case_set: caseSetLink }
 
 type Taken = { person: PersonInArea; area: AreaRow; lines: LineOf[]; hasMore: boolean; notices: NoticeRow[] }
 /** `dropped`: nobody needed this email. */
@@ -114,9 +121,11 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
   if (typeof taken === 'string') return taken
 
   const ids = taken.notices.map(({ id }) => id)
-  const { subject, text } = mailText({ area: taken.area, lines: await withOwnWords(deps, areaId, taken.lines), hasMore: taken.hasMore, inbox: inboxLink(options.address, areaId) })
+  const { lines, design } = await withOwnWords(deps, areaId, taken.lines)
+  const inMail = { area: taken.area, lines, hasMore: taken.hasMore, inbox: inboxLink(options.address, areaId) }
+  const { subject, text } = mailText(inMail)
   try {
-    await options.mailer.send({ id: ids[0]!, to: taken.person.email!, subject, text })
+    await options.mailer.send({ id: ids[0]!, to: taken.person.email!, subject, text, ...inDesign(design, wordsOfMail(inMail), text, ids[0]!) })
   } catch (error) {
     const isRefused = error instanceof MailRefused
     const tries = Math.max(...taken.notices.map(notice => notice.tries))
@@ -140,18 +149,22 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
 
 const WAITS: ReadonlySet<NoticeKind> = new Set(['asked', 'remind', 'stand_in'])
 
-/** The words of a package stand in an email only when the area allows every kind of value that they hold (docs/agents/outside-answers.md). */
-async function withOwnWords(deps: PeopleDeps, areaId: string, lines: readonly LineOf[]): Promise<Line[]> {
-  if (!deps.outside?.isOn(areaId)) return [...lines]
+/**
+ * The words of a package stand in an email only when the area allows every kind of value that they hold (docs/agents/outside-answers.md). `design`: the one that
+ * the package of the only line names, or the one of the area.
+ */
+async function withOwnWords(deps: PeopleDeps, areaId: string, lines: readonly LineOf[]): Promise<{ lines: Line[]; design: DesignInUse | null }> {
+  const { outside } = deps
+  if (!outside?.isOn(areaId)) return { lines: [...lines], design: null }
   const mails = await Promise.all(lines.map(async ({ kind, request }) => (request && WAITS.has(kind) ? ((await deps.store.load(areaId, request)) as unknown as Pick<ApprovalRequest, 'mail'>).mail : undefined)))
-  if (mails.every((mail) => mail === undefined)) return [...lines]
+  if (!outside.designs && mails.every((mail) => mail === undefined)) return { lines: [...lines], design: null }
   return await deps.store.inArea(areaId, async (tx) => {
     const own: Line[] = []
     for (const [index, line] of lines.entries()) {
       const mail = mails[index]
       own.push(mail && (await allowsInMail(deps, tx, mail.kinds)) ? { ...line, own: { subject: mail.subject, text: mail.text } } : line)
     }
-    return own
+    return { lines: own, design: (await outside.designs?.in(tx, (lines.length === 1 ? mails[0]?.design : undefined) ?? null)) ?? null }
   }, 'notices.words')
 }
 
@@ -216,6 +229,14 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, n
     const owner = source && (await getBase(tx, source.base))?.owner
     return owner && source.pausedAt === null && namesOf(person).includes(owner) ? { until: null, base: 'away', baseId: source.base, below: '/sources' } : null
   }
+  if (notice.about === 'round') {
+    const round = await getRound(tx, notice.aboutId)
+    return round !== null && round.endedAt !== null && person.roles.length > 0 ? { until: null } : null
+  }
+  if (notice.about === 'case_set') {
+    const set = await getCaseSet(tx, notice.aboutId)
+    return set?.state === 'draft' && person.roles.includes(OPERATOR_ROLE) ? { until: null } : null
+  }
   if (notice.about === 'stop') {
     const stop = await getStop(tx, notice.aboutId)
     return stop?.endedAt === null && person.roles.includes(OPERATOR_ROLE) ? { until: null } : null
@@ -226,7 +247,7 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, n
     return approval !== null && approval.state !== 'used' && person.roles.length > 0 ? { until: null } : null
   }
   const row = notice.about === 'approval' ? await getApproval(tx, notice.aboutId) : await getQuestion(tx, { id: notice.aboutId })
-  if (row === null || row.state !== 'open') return null
+  if (row === null || row.state !== 'open' || ('goesAt' in row && row.goesAt !== null)) return null
   const isForOperators = notice.kind === 'nobody' || notice.kind === 'nobody_else'
   const may = isForOperators ? person.roles.includes(OPERATOR_ROLE) : notice.about === 'approval' ? await canStillDecide(tx, row as ApprovalRow, person) : canStillAnswer(row as QuestionRow, person)
   if (!may) return null

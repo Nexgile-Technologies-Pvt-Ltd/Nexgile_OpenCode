@@ -44,3 +44,6 @@ What a good table looks like, and how to turn a crowded one into a clean one, st
 - A formula shows its last result. When it depends on another file, the result can be old: say so.
 - Hidden rows and columns count in sums. When you know of some, name them.
 - Names, salaries and data about health stay in the file. In your answer, use them only when the question needs them.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

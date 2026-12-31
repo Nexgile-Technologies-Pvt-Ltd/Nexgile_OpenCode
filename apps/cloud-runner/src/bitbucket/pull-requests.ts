@@ -5,30 +5,41 @@
  * - read with the build statuses of the newest commit, Bitbucket's own merge checks and the comments, and shown as `map.ts`
  *   says. Bitbucket Cloud gives a token 1,000 calls an hour and the watcher reads every two minutes, so the comments are
  *   read again only when the pull request says that there is something new, and every 10 minutes;
+ * - PRQ-8: the steps of the pipelines of the newest commit, of which the card names the failed ones. That needs the permission
+ *   "Pipelines: Read". Data Center has no pipelines of its own: there the address of each build is all there is;
  * - merged in the way that the target branch offers first, and only while its newest commit is the one that was read: it is
  *   read again right before, because Bitbucket takes no commit with a merge. Merge checks are never bypassed.
  */
+import type { LogReader } from '@nexgile/shared/threads/check-logs'
+import type { FailedTest, HostJob, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
+import { jobsOfChecks, runOfAddress } from '@nexgile/shared/threads/host-jobs'
+import { checkFailed } from '@nexgile/shared/threads/pr-watch'
 import type { ThreadMergeMethod } from '@nexgile/shared/threads/types'
-import { Kept, type PullRequestHost } from '../host-pull-requests.ts'
-import { HostRequestError } from '../host-rest.ts'
+import { FAILED_FRESH_MS, Kept, type PullRequestHost } from '../host-pull-requests.ts'
+import { HostRequestError, type HostStreamed } from '../host-rest.ts'
 import { BitbucketApiError, type BitbucketClient, type BitbucketComment, type BitbucketPerson, type BitbucketPr, type BitbucketRepoRef } from './client.ts'
-import { inlineCommentsOf, methodOf, prViewOf, strategyOf, watchedOf, type BitbucketPrFacts } from './map.ts'
+import { checksOf, inlineCommentsOf, methodOf, prViewOf, strategyOf, watchedOf, type BitbucketPrFacts } from './map.ts'
 
 export const BITBUCKET_FRESH_MS = 10 * 60_000
 
 /** What the card says when the token may not open or merge pull requests. */
 export const BITBUCKET_WRITE_MISSING = 'The connection may not open or merge pull requests (its token needs the permission "Pull requests: Write").'
 
+/** The right that reading a pipeline needs, as Bitbucket names it. */
+export const BITBUCKET_PIPELINES_RIGHT = 'the permission "Pipelines: Read"'
+
 export class BitbucketPullRequests implements PullRequestHost<BitbucketRepoRef, BitbucketPrFacts> {
   readonly name = 'bitbucket'
   private readonly visibility: Kept<boolean>
   private readonly viewers: Kept<BitbucketPerson | null>
   private readonly comments: Kept<BitbucketComment[]>
+  private readonly failedJobs: Kept<RequestJobs>
 
   constructor(private readonly clients: Readonly<Record<BitbucketRepoRef['product'], BitbucketClient>>, now: () => number = Date.now) {
     this.visibility = new Kept(BITBUCKET_FRESH_MS, now)
     this.viewers = new Kept(BITBUCKET_FRESH_MS, now)
     this.comments = new Kept(BITBUCKET_FRESH_MS, now)
+    this.failedJobs = new Kept(FAILED_FRESH_MS, now)
   }
 
   private of(r: BitbucketRepoRef): BitbucketClient {
@@ -44,7 +55,37 @@ export class BitbucketPullRequests implements PullRequestHost<BitbucketRepoRef, 
       pr.state === 'open' ? client.mergeChecks(r, pr.number) : null,
       this.comments.get(`${name} ${pr.number} ${pr.commentsAt}`, () => client.comments(r, pr.number)),
     ])
-    return { pr, builds, checks, comments, private: isPrivate }
+    const facts: BitbucketPrFacts = { pr, builds, checks, comments, private: isPrivate }
+    const failing = checksOf(builds).filter(checkFailed).flatMap(c => runOfAddress(c.targetUrl) ?? [])
+    if (failing.length === 0 || !client.pipelines) return facts
+    return { ...facts, failed: await this.failedJobs.get(`${name} ${pr.headSha} ${JSON.stringify(builds)}`, () => this.jobs(r, facts)) }
+  }
+
+  async jobs(r: BitbucketRepoRef, { pr, builds }: BitbucketPrFacts): Promise<RequestJobs> {
+    const { pipelines } = this.of(r)
+    const checks = checksOf(builds)
+    if (!pipelines || !pr.headSha) return { jobs: jobsOfChecks(checks) }
+    try {
+      return { jobs: [...(await pipelines.jobs(r, pr.headSha)), ...jobsOfChecks(checks.filter(c => runOfAddress(c.detailsUrl ?? c.targetUrl) === null))] }
+    } catch (error) {
+      const lacks = this.lacks(error)
+      if (!lacks) throw error
+      return { jobs: jobsOfChecks(checks), lacks }
+    }
+  }
+
+  async log(r: BitbucketRepoRef, job: HostJob, open: () => LogReader): Promise<HostStreamed<LogReader>> {
+    const { pipelines } = this.of(r)
+    if (!pipelines) throw new BitbucketApiError('job_log', 404, 'There is no log.')
+    return pipelines.log(r, job, open)
+  }
+
+  async failedTests(r: BitbucketRepoRef, job: HostJob): Promise<FailedTest[]> {
+    return (job.at?.step && (await this.of(r).pipelines?.failedTests(r, job))) || []
+  }
+
+  lacks(error: unknown): string | null {
+    return error instanceof BitbucketApiError && (error.code === 'scope' || error.status === 403) ? BITBUCKET_PIPELINES_RIGHT : null
   }
 
   failed(error: unknown, what: string): HostRequestError {

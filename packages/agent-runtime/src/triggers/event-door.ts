@@ -31,7 +31,7 @@ export interface EventDoorOptions {
   clock: Pick<Clock, 'now'>
   starts: Pick<Starts, 'startByEvent' | 'refuseEvent'>
   /** The secrets that hold for the events of a trigger: one, or two while it is changed. Each rejects with `SecretUnreadable`. */
-  secretsOf(areaId: string, trigger: string): ReadonlyArray<() => Promise<string>>
+  secretsOf(areaId: string, trigger: string): ReadonlyArray<() => Promise<readonly string[]>>
 }
 
 const WORDS = {
@@ -104,7 +104,7 @@ export class EventDoor {
     const places = this.options.secretsOf(areaId, trigger)
     if (places.length === 0) return 'no_secret'
     const read = await Promise.allSettled(places.map((place) => place()))
-    const keys = read.flatMap((one) => (one.status === 'fulfilled' ? [keyOfSecret(one.value)] : []))
+    const keys = read.flatMap((one) => (one.status === 'fulfilled' ? one.value.map(keyOfSecret) : []))
     const long = keys.filter((key) => key !== null)
     const found = checkSignature(event, long, this.options.clock.now())
     if (found === 'right') return null

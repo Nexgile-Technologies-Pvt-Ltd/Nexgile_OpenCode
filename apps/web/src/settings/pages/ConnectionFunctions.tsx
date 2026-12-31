@@ -8,7 +8,7 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GitConnection, GitInstallation } from '@nexgile/platform-client'
 import { CircleAlert, CircleCheck } from 'lucide-react'
-import { azureFunctions, bitbucketFunctions, gitlabFunctions, type ConnectionFunction } from './git-model'
+import { azureFunctions, bitbucketFunctions, gitlabFunctions, reviewFunction, type ConnectionFunction } from './git-model'
 import { relayFunctions } from './relay-git-model'
 
 type Words = Record<ConnectionFunction['state'], string>
@@ -57,9 +57,11 @@ const hostWords = (provider: FunctionsProvider, connection: ConnectionFunctionsP
 export interface ConnectionFunctionsProps {
   provider: FunctionsProvider
   connection: Pick<GitConnection, 'host' | 'scopes' | 'canPush' | 'webhook' | 'credentialState' | 'relay'> & Partial<Pick<GitConnection, 'signIn'>>
+  /** The automatic review is switched on for the organisation (PRQ-3). */
+  hasReview?: boolean
 }
 
-export function ConnectionFunctions({ provider, connection }: ConnectionFunctionsProps) {
+export function ConnectionFunctions({ provider, connection, hasReview = false }: ConnectionFunctionsProps) {
   const { t } = useTranslation()
   const id = useId()
   const host = hostWords(provider, connection)
@@ -69,13 +71,13 @@ export function ConnectionFunctions({ provider, connection }: ConnectionFunction
     <section aria-labelledby={id} className="@container flex min-w-0 flex-col gap-2" data-connection-functions="">
       <h3 id={id} className="text-label font-medium">{t(title)}</h3>
       <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
-        {of(connection).map(f => {
+        {[...of(connection), ...(hasReview && provider !== 'generic' ? [reviewFunction(provider, connection)] : [])].map(f => {
           const works = f.state === 'works' || f.state === 'later'
           const Icon = works ? CircleCheck : CircleAlert
           return (
             <li key={f.key} className="flex min-w-0 flex-col gap-1 p-3 text-label-sm @lg:flex-row @lg:items-start @lg:justify-between @lg:gap-4" data-connection-function={f.key.slice(f.key.lastIndexOf('.') + 1)} data-state={f.state}>
               <span className="min-w-0">{t(f.key)}</span>
-              <span className={`inline-flex items-start gap-1.5 text-foreground/70 ${f.state === 'later' ? 'min-w-0 @lg:max-w-72' : 'shrink-0'}`}>
+              <span className={`inline-flex items-start gap-1.5 text-foreground/70 ${f.state === 'later' || f.needs ? 'min-w-0 @lg:max-w-72' : 'shrink-0'}`}>
                 <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${works ? 'text-success' : 'text-info'}`} />
                 {t(f.needs ?? words[f.state], { scope: f.scope })}
               </span>

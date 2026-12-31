@@ -30,6 +30,7 @@ import {
   getAttempt,
   holdWorkingTalk,
   listAttempts,
+  memoriesOfRun,
   lockAttempt,
   markAttemptAnswered,
   markAttemptLooked,
@@ -81,6 +82,8 @@ export interface SendOptions {
   lateMs?: number
   /** `sent` of the attempt that the caller saw: it rejects when another worker was faster. */
   seen?: number
+  /** A look has said that nothing is on its way and that this call does the rest (`Evidence`). So it may leave again, also when the system does not know its key. */
+  goesOn?: boolean
 }
 
 export const ANSWER_WITHIN_MS = 60_000
@@ -156,8 +159,8 @@ export class PostgresLedger implements Ledger {
       return null
     }
 
-    await endLooksAtFailures(tx, claim.actionId, digests.key)
-    const attempt = (await takeMemoryOver(tx, mine.id, later(at, -SETTLED_LOOKS_MS[0]))) ?? mine
+    const hasMemory = await endLooksAtFailures(tx, claim.actionId, digests.key)
+    const attempt = (hasMemory ? await takeMemoryOver(tx, mine.id, later(at, -SETTLED_LOOKS_MS[0])) : null) ?? mine
     await this.onChange(tx, { what: 'claimed', attempt })
     // the counters last (see the head of this file). Without its amounts nothing of this attempt stays
     for (const { use, counterId, window } of inOrder(claim.limits, at, caseId)) {
@@ -196,7 +199,7 @@ export class PostgresLedger implements Ledger {
   async send(areaId: string, attemptId: string, options: SendOptions = {}): Promise<LedgerAttempt> {
     return this.change(areaId, attemptId, 'ledger.send', async (tx, a, now) => {
       if (a.state !== 'claimed' && a.state !== 'sent') throw new LedgerRefused(attemptId, a.state, 'sent', 'it is over')
-      if (a.state === 'sent' && !a.keyIsSent) throw new LedgerRefused(attemptId, a.state, 'sent', 'the call may be on its way, and the system does not know its key')
+      if (a.state === 'sent' && !a.keyIsSent && !options.goesOn) throw new LedgerRefused(attemptId, a.state, 'sent', 'the call may be on its way, and the system does not know its key')
       if (options.seen !== undefined && options.seen !== a.sent) throw new LedgerRefused(attemptId, a.state, 'sent', 'another worker sent it')
       const attempt = (await markAttemptSent(tx, attemptId, { at: now, answerBy: later(now, options.answerWithinMs ?? ANSWER_WITHIN_MS), lateMs: options.lateMs ?? LATE_ANSWER_MS }))!
       await this.onChange(tx, { what: 'sent', attempt })
@@ -305,6 +308,12 @@ export class PostgresLedger implements Ledger {
   /** The turn of an attempt with a thing that takes no condition with a change. `of`: what says which one it is. Null: others had it all the time. */
   turn(areaId: string, attemptId: string, of: Json, waiting: Waiting): Promise<Turn | null> {
     return turnOf(this.store, areaId, { name: inputDigest(of), holder: inputDigest(attemptId) }, waiting)
+  }
+
+  /** What connectors have written down in this run for the other attempts with these actions, and the turn that holds these off. Null: others had it all the time. */
+  async inRun(areaId: string, attempt: { attemptId: string; runId: string }, of: { connection: string; actions: readonly string[] }, waiting: Waiting): Promise<{ turn: Turn; written: JsonObject[] } | null> {
+    const turn = await this.turn(areaId, attempt.attemptId, ['in_run', attempt.runId, of.connection], waiting)
+    return turn && { turn, written: await this.store.inArea(areaId, (tx) => memoriesOfRun(tx, attempt.runId, of.actions, attempt.attemptId), 'ledger.in_run') }
   }
 
   async get(areaId: string, attemptId: string): Promise<LedgerAttempt | null> {

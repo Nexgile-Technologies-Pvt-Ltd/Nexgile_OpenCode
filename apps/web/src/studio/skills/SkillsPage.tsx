@@ -40,7 +40,9 @@ const REFRESH_MS = 30_000
 const FEW = 8
 const WIDE = '(min-width: 64rem)'
 
-const stampOf = ({ version, waiting, projects, older, title, audience, owner, follows }: StudioSkillInfo): string => JSON.stringify([version, waiting, projects, older, title, audience, owner, follows?.newer?.commit, follows?.problem?.code, follows?.lookedAt])
+const stampOf = ({ version, waiting, projects, older, title, audience, owner, follows, ready }: StudioSkillInfo): string => JSON.stringify([version, waiting, projects, older, title, audience, owner, follows?.newer?.commit, follows?.problem?.code, follows?.lookedAt, ready?.newer])
+/** There is a newer version of it, at its source or among the ready skills. */
+const hasNewer = ({ follows, ready }: StudioSkillInfo): boolean => Boolean(follows?.newer ?? ready?.newer)
 const numberIn = (text: string | null): number | null => (text !== null && /^[1-9]\d{0,6}$/.test(text) ? Number(text) : null)
 
 /** One kind of skills that somebody has to look at: how many, and only those. */
@@ -52,14 +54,14 @@ interface Wanted {
   search: string
   /** Only those that wait for somebody to approve them. */
   waits: boolean
-  /** Only those with a newer version where they come from (BLD-7). */
+  /** Only those with a newer version where they come from (BLD-7, BLD-6). */
   newer: boolean
 }
 function Tools({ list, search, waits, newer, onChange }: Wanted & { list: StudioSkillList; onChange(next: Partial<Wanted>): void }) {
   const { t } = useTranslation()
   const [words, setWords] = useTypedSearch(search, (next) => onChange({ search: next }))
   const waiting = list.skills.filter((one) => one.waiting !== null).length
-  const newerOnes = list.skills.filter(({ follows }) => follows?.newer).length
+  const newerOnes = list.skills.filter(hasNewer).length
   return (
     <div role="search" aria-label={t('studio.skills.find')} className="flex min-w-0 flex-wrap items-center gap-2">
       {(list.skills.length > FEW || search !== '') && (
@@ -101,7 +103,7 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
   const isFull = list !== null && list.skills.length >= list.limit
   const placeOf = (of: Wanted) => ({ search: of.search || null, waits: of.waits ? '1' : null, newer: of.newer ? '1' : null })
   const place = placeOf({ search, waits, newer })
-  const found = list?.skills.filter((skill) => (!waits || skill.waiting !== null) && (!newer || skill.follows?.newer) && (search.trim() === '' || fits(search, skill))) ?? []
+  const found = list?.skills.filter((skill) => (!waits || skill.waiting !== null) && (!newer || hasNewer(skill)) && (search.trim() === '' || fits(search, skill))) ?? []
   const openId = textId ?? (isWide ? found[0]?.id ?? null : null)
   const info = list?.skills.find(({ id }) => id === openId)
   const onChange = (next: Partial<Wanted>) => {
@@ -132,7 +134,7 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
           {!isAlone && list && list.skills.length > 0 && actions}
         </div>
       </header>
-      {!isAlone && <SkillTabs open="library" count={list?.skills.length ?? null} />}
+      {!isAlone && <SkillTabs open="library" count={list?.skills.length ?? null} ready={list?.ready ?? null} />}
       {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!list && error === null && <LoadingRows label={t('studio.skills.loading')} />}
       {isFull && !isAlone && <p className="text-label-sm" data-skills-full="">{t('studio.skills.refused.tooMany', { max: formatNumber(list.limit) })}</p>}

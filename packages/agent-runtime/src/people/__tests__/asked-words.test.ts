@@ -82,3 +82,42 @@ test('the words of an approval: the page, the files and the kinds that the area 
   expect(filled.words.outside).toMatchObject({ kinds: ['amount'], files: ['file-1'], people: [{ email: 'audit@auditor.test', name: 'Audit Office', language: 'de', subject: 'Der Bericht für 2026-12 wartet bis Dienstag, 5. Januar 2027 auf Sie' }] })
   expect(filled.words.outside!.people[0]!.text).toContain('zusammen 18.200,00\u00a0€')
 })
+
+describe('the lines with values, and how many have to say yes', () => {
+  const asks: Asks = structuredClone(ask)
+  Object.assign(asks.mail!.texts.en!, { facts: [{ label: 'Order', value: 'a' }, { label: 'Total', value: 'b' }, { label: 'Pieces', value: 'c' }], button: 'Yes, it fits', no: 'No' })
+  Object.assign(asks.mail!, { design: 'customers', allow: ['amount'] })
+  Object.assign(asks.outside!, { enough: 'all', yes: { field: 'answer', is: 'yes' }, remind: '2d', end: '5d' })
+  Object.assign(asks.outside!.people[0]!, { group: 'Purchasing' })
+  /** The checked words of the example stand for the ones of the lines, so that they are checked as everywhere. */
+  const of = (change: Record<string, unknown>, value: (index: string) => string) => {
+    const filled = askedWords({
+      asks, at: (path) => { const line = /\.facts\.(\d)\.value$/.exec(path); return atQuestion(line ? value(line[1]!) : path) },
+      values: { input: { number: '4711' }, steps: { offer: { output: { ...offer, ...change } } } as never, run }, deadline: new Date('2026-12-30T16:00:00Z'), timeZone: 'Europe/Berlin', page: 'Is it all right?', from: 'Offers',
+    })
+    if (!filled.ok) throw new Error(`${filled.path}: ${filled.problem.message}`)
+    return filled.words
+  }
+
+  test('stand below the text for people here, and beside the words for those outside, as each of them reads values', () => {
+    const { mail, outside } = of({ language: 'en' }, () => 'outside.people.0.email')
+    expect(mail!.text).toEndWith('Is that all right for you?\n\nOrder: j.weber@partner.test\nTotal: j.weber@partner.test\nPieces: j.weber@partner.test')
+    expect(outside!.people[0]).toMatchObject({ facts: [{ label: 'Order', value: 'j.weber@partner.test' }, { label: 'Total' }, { label: 'Pieces' }], button: 'Yes, it fits', no: 'No', group: 'Purchasing' })
+    expect(outside!.people[0]!.text).not.toContain('Order:')
+    expect(outside).toMatchObject({ enough: 'all', yes: { field: 'answer', is: 'yes' }, remindMs: 2 * 86_400_000, endMs: 5 * 86_400_000, design: 'customers' })
+  })
+
+  test('a line without a value is left out, and one with a value of many lines is one line', () => {
+    const { outside } = of({ language: 'en', contact_name: undefined, contact: 'a@partner.test\r\nBcc: b@partner.test' }, (index) => (index === '1' ? 'outside.people.0.name' : 'outside.people.0.email'))
+    expect(outside!.people[0]!.facts).toEqual([{ label: 'Order', value: 'a@partner.test Bcc: b@partner.test' }, { label: 'Pieces', value: 'a@partner.test Bcc: b@partner.test' }])
+    expect(of({ language: 'en', contact: undefined }, () => 'outside.people.0.email').outside!.people[0]).not.toHaveProperty('facts')
+  })
+
+  test('are not there for a language whose words have none, and a package of before says nothing of it all', () => {
+    const { outside } = of({}, () => 'outside.people.0.email')
+    expect(outside!.people[0]).toMatchObject({ language: 'de' })
+    for (const name of ['facts', 'button', 'no']) expect(outside!.people[0]).not.toHaveProperty(name)
+    const before = words().outside!
+    for (const name of ['enough', 'yes', 'remindMs', 'endMs', 'design']) expect(before).not.toHaveProperty(name)
+  })
+})

@@ -11,6 +11,7 @@
  */
 import { STUDIO_HOSTED_KEY_PROVIDERS, STUDIO_HOSTED_LIMITS as L, STUDIO_HOSTED_STORES, type StudioHostedKeyProvider, type StudioHostedStore } from '@nexgile/platform-client'
 import type { NexgileEnv, RunnersConfig } from '../../../config.ts'
+import { isPlaceSetting, listIn, parseWatch, WATCH_SETTINGS, type WatchConfig } from '../watch/settings.ts'
 
 export const HOSTED_PROVIDERS = ['made-up', 'fly-machines', 'kubernetes'] as const
 export type HostedProvider = (typeof HOSTED_PROVIDERS)[number]
@@ -37,12 +38,16 @@ export interface HostedRegion {
   runners: RunnersConfig | null
   /** Null: the files lie on the volume of the machine. Only with `made-up`. */
   buckets: BucketsConfig | null
+  /** The second place of the region, where the copies of each Runtime lie (RDY-7). A folder of this computer, or null for no copies at all: only with `made-up`. */
+  copies: { buckets: BucketsConfig } | { folder: string } | null
   /** The addresses from which all machines of the region call out. Empty: they are not fixed. */
   goesOutFrom: readonly string[]
   /** Runtimes at once. */
   most: number
-  /** Only `made-up`: an administrator's login of a PostgreSQL of this computer. */
+  /** Only `made-up`: an administrator's login of a PostgreSQL of this computer, on which there are no copies. */
   database: string | null
+  /** Only `made-up`: the folder with the programs of PostgreSQL. Then each Runtime has one of its own, as everywhere else. */
+  postgres: string | null
   /** Only `made-up`: `host:port` of systems on this computer that a customer may allow. Everywhere else what lies inside is refused, whoever allows it. */
   reaches: readonly string[]
   /** The name that the place itself has for the region of each store. */
@@ -64,8 +69,12 @@ export interface OwnKeysConfig {
 export interface HostedConfig {
   /** `all`, or the short names of the organisations. */
   for: 'all' | readonly string[]
-  /** What a new Runtime runs, by digest. Empty with `made-up` alone. */
+  /** What a new Runtime runs, by digest, and what those that are there are brought to. Empty with `made-up` alone, or a version for the made-up machines, such as `made-up:1.8.3`. */
   image: string
+  /** The version of the Runtime in that image, as people read it. Empty: nobody said it. */
+  version: string
+  /** It closes a hole: those that are there get it sooner than their window. */
+  isSecurity: boolean
   regions: readonly HostedRegion[]
   /** The regions whose addresses this program answers. A program near its machines answers for one of them alone. */
   doors: readonly string[]
@@ -81,18 +90,21 @@ export interface HostedConfig {
   } | null
   /** Null: every key is ours. */
   ownKeys: OwnKeysConfig | null
+  watch: WatchConfig
 }
 
 const PREFIX = 'STUDIO_HOSTED_'
 /** `aws-kms`: `OWN_KEYS_AWS_KMS_LOGIN` */
 const loginSetting = (provider: StudioHostedKeyProvider): string => `OWN_KEYS_${provider.toUpperCase().replaceAll('-', '_')}_LOGIN`
-const KNOWN: readonly string[] = ['REAL', 'REGIONS', 'IMAGE', 'DOORS', 'CERTIFICATES', 'CERTIFICATES_CONTACT', 'CERTIFICATES_PORT', 'CERTIFICATES_HOST', 'CERTIFICATES_PROXY_PROTOCOL', 'CERTIFICATES_AUTHORITY_FILE', 'OWN_KEYS', 'OWN_KEYS_ADDRESS',
-  ...STUDIO_HOSTED_KEY_PROVIDERS.map((one) => loginSetting(one))]
+const KNOWN: readonly string[] = ['REAL', 'REGIONS', 'IMAGE', 'IMAGE_VERSION', 'IMAGE_SECURITY', 'DOORS', 'CERTIFICATES', 'CERTIFICATES_CONTACT', 'CERTIFICATES_PORT', 'CERTIFICATES_HOST', 'CERTIFICATES_PROXY_PROTOCOL', 'CERTIFICATES_AUTHORITY_FILE', 'OWN_KEYS', 'OWN_KEYS_ADDRESS',
+  ...STUDIO_HOSTED_KEY_PROVIDERS.map((one) => loginSetting(one)), ...WATCH_SETTINGS]
 const OF_REGION = [
   'NAME', 'ADDRESS', 'PROVIDER', 'WITHIN', 'MACHINES_REGION', 'LOGS_REGION', 'GOES_OUT_FROM', 'MOST', 'DATABASE', 'DATABASE_FILE', 'REACHES', 'BUCKETS_ADDRESS', 'BUCKETS_USERS_ADDRESS', 'BUCKETS_REGION', 'BUCKETS_KEY_ID',
-  'BUCKETS_KEY', 'BUCKETS_KEY_FILE',
+  'BUCKETS_KEY', 'BUCKETS_KEY_FILE', 'COPIES_ADDRESS', 'COPIES_USERS_ADDRESS', 'COPIES_REGION', 'COPIES_KEY_ID', 'COPIES_KEY', 'COPIES_KEY_FILE', 'COPIES_FOLDER', 'POSTGRES',
 ] as const
 const CODE = /^[a-z][a-z0-9]{1,15}$/
+/** `1.8.3`, `1.8.3-rc.1` */
+const VERSION = /^\d{1,5}(?:\.\d{1,5}){1,3}(?:[-+][\w.+-]{1,30})?$/
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/
 /** Let's Encrypt, whose directory is a part of its documentation. */
 export const USUAL_CERTIFICATES = 'https://acme-v02.api.letsencrypt.org/directory'
@@ -128,7 +140,7 @@ export function parseHosted({ env, nexgileEnv, publicOrigin, runnersOf, readFile
     const rest = name.slice(PREFIX.length)
     const code = codes.find((one) => rest.startsWith(`${one.toUpperCase()}_`))
     const own = code && rest.slice(code.length + 1)
-    if (!KNOWN.includes(rest) && !(own && ((OF_REGION as readonly string[]).includes(own) || own.startsWith('RUNNER_')))) problems.push(`${name} is not a setting of the hosted Runtimes (check the name, and that its region stands in ${PREFIX}REGIONS)`)
+    if (!KNOWN.includes(rest) && !isPlaceSetting(rest, listIn(value('PLACES'))) && !(own && ((OF_REGION as readonly string[]).includes(own) || own.startsWith('RUNNER_')))) problems.push(`${name} is not a setting of the hosted Runtimes (check the name, and that its region stands in ${PREFIX}REGIONS)`)
   }
   const real = value('REAL')
   const isOff = real === '' || real === 'off'
@@ -137,17 +149,22 @@ export function parseHosted({ env, nexgileEnv, publicOrigin, runnersOf, readFile
   const slugs = isOff ? [] : real === 'all' ? null : [...new Set(real.split(',').map((one) => one.trim()).filter((one) => one !== ''))]
   if (slugs?.some((one) => !SLUG.test(one))) say('REAL', 'must be off, all, or the short names of organisations, with a comma between them')
   if (codes.length === 0) say('REGIONS', 'is needed: the regions to choose from, such as eu,us')
-  for (const code of codes) if (!CODE.test(code) || KNOWN.some((one) => one.startsWith(`${code.toUpperCase()}_`) || one === code.toUpperCase())) say('REGIONS', `"${code.slice(0, 40)}" cannot be the name of a region: 2 to 16 small letters and digits, such as eu`)
+  for (const code of codes) if (!CODE.test(code) || code === 'place' || KNOWN.some((one) => one.startsWith(`${code.toUpperCase()}_`) || one === code.toUpperCase())) say('REGIONS', `"${code.slice(0, 40)}" cannot be the name of a region: 2 to 16 small letters and digits, such as eu`)
   const usable = codes.filter((code) => CODE.test(code))
   const image = value('IMAGE')
   const regions = usable.map((code) => parseRegion(code))
-  if (regions.some(({ provider }) => provider === 'fly-machines' || provider === 'kubernetes') && !/@sha256:[0-9a-f]{64}$/.test(image)) say('IMAGE', 'is needed: the image of infra/hosted, by its digest (…@sha256:<64 hex>)')
+  const isReal = regions.some(({ provider }) => provider === 'fly-machines' || provider === 'kubernetes')
+  if (isReal && !/@sha256:[0-9a-f]{64}$/.test(image)) say('IMAGE', 'is needed: the image of infra/hosted, by its digest (…@sha256:<64 hex>)')
+  const version = value('IMAGE_VERSION') || (/^made-up:(.+)$/.exec(image)?.[1] ?? '')
+  if (isReal ? !VERSION.test(version) : version !== '' && !VERSION.test(version)) say('IMAGE_VERSION', 'is needed: the version of the Runtime in that image, such as 1.8.3. People read it on the page and in the notice of an update')
+  const security = value('IMAGE_SECURITY')
+  if (!['', '0', '1'].includes(security)) say('IMAGE_SECURITY', 'must be 1 when the image closes a hole and is to come sooner than the window of each customer, or 0')
 
   function parseRegion(code: string): HostedRegion {
     const own = (name: (typeof OF_REGION)[number]): string => value(`${code.toUpperCase()}_${name}`)
     const wrong = (name: (typeof OF_REGION)[number], message: string) => say(`${code.toUpperCase()}_${name}`, message)
     /** A secret can lie in a file, as every other one of the platform. */
-    const secret = (name: 'BUCKETS_KEY' | 'DATABASE'): string => {
+    const secret = (name: 'BUCKETS_KEY' | 'COPIES_KEY' | 'DATABASE'): string => {
       const file = own(`${name}_FILE`)
       if (file === '') return own(name)
       if (own(name) !== '') wrong(name, `is given twice: here and in ${PREFIX}${code.toUpperCase()}_${name}_FILE`)
@@ -180,27 +197,39 @@ export function parseHosted({ env, nexgileEnv, publicOrigin, runnersOf, readFile
       }
     }
     const database = secret('DATABASE') || null
-    if (provider === 'made-up' && (database === null || !/^postgres(?:ql)?:\/\//.test(database))) wrong('DATABASE', "is needed with made-up: an administrator's address of a PostgreSQL on this computer")
+    const postgres = own('POSTGRES') || null
+    if (provider === 'made-up' && postgres === null && (database === null || !/^postgres(?:ql)?:\/\//.test(database))) wrong('DATABASE', "is needed with made-up: an administrator's address of a PostgreSQL on this computer")
     if (isKnown && provider !== 'made-up' && database !== null) wrong('DATABASE', 'is only for made-up: every other Runtime brings its own database')
+    if (isKnown && provider !== 'made-up' && postgres !== null) wrong('POSTGRES', 'is only for made-up: every other Runtime brings its own database')
+    if (postgres !== null && database !== null) wrong('POSTGRES', 'and DATABASE are two ways to a database. Name one of them')
 
     const reaches = own('REACHES').split(',').map((one) => one.trim()).filter((one) => one !== '')
     if (reaches.length > 0 && provider !== 'made-up') wrong('REACHES', 'is only for made-up: nothing that lies inside of the place is ever reached')
     for (const one of reaches) if (!/^[a-z0-9.-]+:\d{1,5}$/i.test(one)) wrong('REACHES', `"${one.slice(0, 60)}" is not host:port`)
 
-    let buckets: BucketsConfig | null = null
-    const [address, id, key] = [own('BUCKETS_ADDRESS'), own('BUCKETS_KEY_ID'), secret('BUCKETS_KEY')]
-    if (address === '') {
-      if (isKnown && provider !== 'made-up') wrong('BUCKETS_ADDRESS', 'is needed: the service in this region that speaks S3, in which each Runtime gets a bucket')
-    } else {
-      for (const name of ['BUCKETS_ADDRESS', 'BUCKETS_USERS_ADDRESS'] as const) {
+    /** Of the files, or of their copies: `BUCKETS_…` and `COPIES_…`. Null: nobody named one. */
+    const bucketsIn = (kind: 'BUCKETS' | 'COPIES'): BucketsConfig | null => {
+      const [address, id, key] = [own(`${kind}_ADDRESS`), own(`${kind}_KEY_ID`), secret(`${kind}_KEY`)]
+      if (address === '') return null
+      for (const name of [`${kind}_ADDRESS`, `${kind}_USERS_ADDRESS`] as const) {
         if (own(name) === '') continue
         const read = URL.parse(own(name))
         if (!read || read.username || read.password || read.search || read.hash || !(read.protocol === 'https:' || (isLocal && read.protocol === 'http:'))) wrong(name, 'must be an https address')
       }
-      if (id === '' || /\s/.test(id)) wrong('BUCKETS_KEY_ID', 'is needed: the name of a key that may make buckets, users and keys')
-      if (key === '' || /\s/.test(key)) wrong('BUCKETS_KEY', 'is needed: the key itself')
-      buckets = { address: address.replace(/\/+$/, ''), region: own('BUCKETS_REGION'), access: { accessKeyId: id, secretAccessKey: key }, usersAddress: (own('BUCKETS_USERS_ADDRESS') || address).replace(/\/+$/, '') }
+      if (id === '' || /\s/.test(id)) wrong(`${kind}_KEY_ID`, 'is needed: the name of a key that may make buckets, users and keys')
+      if (key === '' || /\s/.test(key)) wrong(`${kind}_KEY`, 'is needed: the key itself')
+      return { address: address.replace(/\/+$/, ''), region: own(`${kind}_REGION`), access: { accessKeyId: id, secretAccessKey: key }, usersAddress: (own(`${kind}_USERS_ADDRESS`) || address).replace(/\/+$/, '') }
     }
+    const buckets = bucketsIn('BUCKETS')
+    if (!buckets && isKnown && provider !== 'made-up') wrong('BUCKETS_ADDRESS', 'is needed: the service in this region that speaks S3, in which each Runtime gets a bucket')
+    const second = bucketsIn('COPIES')
+    const folder = own('COPIES_FOLDER')
+    if (!second && isKnown && provider !== 'made-up') wrong('COPIES_ADDRESS', 'is needed: a second place in this region that speaks S3, in which the copies of each Runtime lie')
+    // one place that breaks may not take both
+    if (second && buckets && second.address === buckets.address && second.region === buckets.region) wrong('COPIES_ADDRESS', 'is the place of the files. The copies need a second one, with another address or another region of the same service')
+    if (folder !== '' && (provider !== 'made-up' || second !== null)) wrong('COPIES_FOLDER', 'is only for made-up, and only without COPIES_ADDRESS')
+    if ((second !== null || folder !== '') && provider === 'made-up' && postgres === null) wrong('POSTGRES', 'is needed for copies: only a PostgreSQL of its own can be copied')
+    const copies: HostedRegion['copies'] = second ? { buckets: second } : folder !== '' ? { folder } : null
 
     const goesOutFrom = [...new Set(own('GOES_OUT_FROM').split(',').map((one) => one.trim()).filter((one) => one !== ''))]
     for (const one of goesOutFrom) if (!/^(?:\d{1,3}\.){3}\d{1,3}(?:\/\d{1,2})?$|^[\da-f:]+(?:\/\d{1,3})?$/i.test(one)) wrong('GOES_OUT_FROM', `"${one.slice(0, 60)}" is not an address such as 203.0.113.14`)
@@ -212,11 +241,11 @@ export function parseHosted({ env, nexgileEnv, publicOrigin, runnersOf, readFile
     const stores = {
       machine: machinesRegion, volume: machinesRegion, database: machinesRegion,
       files: buckets ? buckets.region : machinesRegion, exports: buckets ? buckets.region : machinesRegion,
-      logs: provider === 'made-up' ? code : own('LOGS_REGION'),
+      copies: second ? second.region : machinesRegion, logs: provider === 'made-up' ? code : own('LOGS_REGION'),
     } satisfies Record<StudioHostedStore, string>
     const within = new Set([code, ...own('WITHIN').split(',').map((one) => one.trim()).filter((one) => one !== '')])
     const machinesFrom = provider === 'fly-machines' ? 'RUNNER_FLY_REGION' : 'MACHINES_REGION'
-    const from: Record<StudioHostedStore, string> = { machine: machinesFrom, volume: machinesFrom, database: machinesFrom, files: 'BUCKETS_REGION', exports: 'BUCKETS_REGION', logs: 'LOGS_REGION' }
+    const from: Record<StudioHostedStore, string> = { machine: machinesFrom, volume: machinesFrom, database: machinesFrom, files: 'BUCKETS_REGION', exports: 'BUCKETS_REGION', copies: 'COPIES_REGION', logs: 'LOGS_REGION' }
     const said = new Set<string>()
     // of a provider that there is not, nothing else can be said
     for (const store of isKnown ? STUDIO_HOSTED_STORES : []) {
@@ -225,7 +254,7 @@ export function parseHosted({ env, nexgileEnv, publicOrigin, runnersOf, readFile
       said.add(at + from[store])
       say(`${code.toUpperCase()}_${from[store]}`, at === '' ? `is needed: the region in which the ${store} of a customer lies` : `"${at.slice(0, 60)}" is no region of ${code}. When it is, name it in ${PREFIX}${code.toUpperCase()}_WITHIN`)
     }
-    return { code, name: own('NAME'), address: { protocol: url?.protocol === 'http:' ? 'http:' : 'https:', host: url?.host ?? '' }, provider: provider as HostedProvider, runners, buckets, goesOutFrom, most, database, reaches, stores }
+    return { code, name: own('NAME'), address: { protocol: url?.protocol === 'http:' ? 'http:' : 'https:', host: url?.host ?? '' }, provider: provider as HostedProvider, runners, buckets, copies, goesOutFrom, most, database, postgres, reaches, stores }
   }
 
   // each of them removes the machines that it does not know
@@ -271,7 +300,7 @@ export function parseHosted({ env, nexgileEnv, publicOrigin, runnersOf, readFile
     }
     certificates = { directory: at?.href ?? '', contact, port, host: value('CERTIFICATES_HOST') || '0.0.0.0', isTold: told === '1', authority }
   }
-  return { for: slugs ?? 'all', image, regions, doors, certificates, ownKeys: parseOwnKeys() }
+  return { for: slugs ?? 'all', image, version, isSecurity: security === '1', regions, doors, certificates, ownKeys: parseOwnKeys(), watch: parseWatch({ value, say, readFile }) }
 
   function parseOwnKeys(): OwnKeysConfig | null {
     const providers = [...new Set(value('OWN_KEYS').split(',').map((one) => one.trim()).filter((one) => one !== '' && one !== 'none'))]
@@ -299,6 +328,8 @@ export const isHostedFor = ({ for: whom }: Pick<HostedConfig, 'for'>, slug: stri
 export const regionOf = ({ regions }: Pick<HostedConfig, 'regions'>, code: string): HostedRegion | null => regions.find((one) => one.code === code) ?? null
 
 /** The address of a Runtime below that of its region, without a slash at the end. */
+/** Below the address of a Runtime: where the customer's sign-in service sends people back. */
+export const SIGN_IN_BACK = '/sign-in/callback'
 export const addressIn = ({ address }: Pick<HostedRegion, 'address'>, label: string): string => `${address.protocol}//${label}.${address.host}`
 
 /** The label in a host of this region. Null: it is another host. An empty text: it is one of ours, and nobody can have it. */

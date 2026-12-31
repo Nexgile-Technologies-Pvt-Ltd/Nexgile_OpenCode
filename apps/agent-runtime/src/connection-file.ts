@@ -12,6 +12,7 @@ import { createHttpConnector, httpSettingsProblem } from '@nexgile/agent-runtime
 import { createMcpConnector, type McpConnection, mcpSettingsProblem } from '@nexgile/agent-runtime/connectors/mcp'
 import { createServiceNowConnector, serviceNowSettingsProblem } from '@nexgile/agent-runtime/connectors/servicenow'
 import { createSftpConnector, sftpSettingsProblem } from '@nexgile/agent-runtime/connectors/sftp'
+import { createGitConnector, gitSettingsProblem } from '@nexgile/agent-runtime/connectors/git'
 import { createSharePointConnector, sharePointSettingsProblem } from '@nexgile/agent-runtime/connectors/sharepoint'
 import { createSqlConnector, settingsProblem } from '@nexgile/agent-runtime/connectors/sql'
 import { createWebConnector, webSettingsProblem } from '@nexgile/agent-runtime/connectors/web'
@@ -22,10 +23,10 @@ const PlaceSchema = z.union([z.strictObject({ env: z.string().min(1) }), z.stric
 type Place = z.infer<typeof PlaceSchema>
 const SettingsSchema = z.record(z.string(), z.json())
 const DatabaseFile = z.strictObject({ kind: z.literal('sql').optional(), settings: SettingsSchema, password: PlaceSchema.optional() })
-const ServerFile = z.strictObject({ kind: z.enum(['a2a', 'app', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'web']), settings: SettingsSchema, secret: PlaceSchema.optional() })
+const ServerFile = z.strictObject({ kind: z.enum(['a2a', 'app', 'git', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'web']), settings: SettingsSchema, secret: PlaceSchema.optional() })
 
 /** What is wrong with the settings of a kind. */
-const PROBLEM_OF = { a2a: a2aSettingsProblem, app: (settings: unknown) => appSettingsProblem(settings), http: httpSettingsProblem, mcp: mcpSettingsProblem, servicenow: serviceNowSettingsProblem, sftp: sftpSettingsProblem, sharepoint: sharePointSettingsProblem, web: webSettingsProblem }
+const PROBLEM_OF = { a2a: a2aSettingsProblem, app: (settings: unknown) => appSettingsProblem(settings), git: gitSettingsProblem, http: httpSettingsProblem, mcp: mcpSettingsProblem, servicenow: serviceNowSettingsProblem, sftp: sftpSettingsProblem, sharepoint: sharePointSettingsProblem, web: webSettingsProblem }
 type ServerKind = keyof typeof PROBLEM_OF
 const isServerKind = (kind: unknown): kind is ServerKind => typeof kind === 'string' && Object.hasOwn(PROBLEM_OF, kind)
 
@@ -33,6 +34,7 @@ export type OpenedConnection = { path: string } & (
   | { kind: 'sql'; connector: ReturnType<typeof createSqlConnector> }
   | { kind: 'a2a'; connection: { settings: JsonObject; secret: string | null }; connector: ReturnType<typeof createA2aConnector> }
   | { kind: 'app'; settings: JsonObject; connector: ReturnType<typeof createAppConnector> }
+  | { kind: 'git'; connector: ReturnType<typeof createGitConnector> }
   | { kind: 'http'; connector: ReturnType<typeof createHttpConnector> }
   | { kind: 'mcp'; connection: McpConnection; connector: ReturnType<typeof createMcpConnector> }
   | { kind: 'servicenow'; connector: ReturnType<typeof createServiceNowConnector> }
@@ -67,6 +69,7 @@ export function openConnectionFile(path: string, env: Record<string, string | un
     // nobody can call a command, so it asks how a task stands
     case 'a2a': return { kind, path, connection, connector: createA2aConnector({ ...options, talks: new MemoryBook() }) }
     case 'app': return { kind, path, settings: connection.settings, connector: createAppConnector(options) }
+    case 'git': return { kind, path, connector: createGitConnector(options) }
     case 'http': return { kind, path, connector: createHttpConnector(options) }
     case 'mcp': return { kind, path, connection, connector: createMcpConnector(options) }
     case 'servicenow': return { kind, path, connector: createServiceNowConnector(options) }

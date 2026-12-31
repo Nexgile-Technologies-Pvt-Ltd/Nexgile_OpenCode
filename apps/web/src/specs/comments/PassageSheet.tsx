@@ -11,6 +11,7 @@ import { Plugin } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { FindingKind, SpecDocument } from '@nexgile/platform-client'
+import { isSafeHref } from '@nexgile/spec-editor/links'
 import { findQuoteInDoc, parseSpecMarkdown, specEditorExtensions, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
@@ -28,7 +29,7 @@ import { placesIn } from '../sources/useRequirementSources'
 import { langOf } from '../text-lang'
 import { showThreadText } from './attach'
 import { CommentMarkdown } from './markdown'
-import { anchorWords, otherHref, type ReadablePlace } from './other-place'
+import { anchorWords, codeWords, otherHref, placeWords, type ReadablePlace } from './other-place'
 import type { CommentStore } from './store'
 import { usePlaceAt } from './useFindings'
 
@@ -48,11 +49,12 @@ export function PassageSheet({ sheet, ctx, store }: { sheet: SheetRef; ctx: Spec
   const placeAt = usePlaceAt(ctx, thread !== null)
   if (!thread || !other) return <SideSheet sheet={sheet} title="" is={thread || store.loaded() ? 'missing' : 'loading'} />
   const here = placeAt(store.placed().get(thread.id)?.from)
-  const href = otherHref(other, window.location.pathname)
+  const href = otherHref(other, window.location.pathname, thread.id)
+  const outside = other.ticket ? { url: other.ticket.url, name: other.ticket.key } : other.code ? { url: other.code.url, name: codeWords(other.code, t) } : null
   return (
     <SideSheet
       sheet={sheet}
-      title={<span className="wrap-anywhere">{[other.name, other.anchor && anchorWords(other.anchor)].filter(Boolean).join(', ')}</span>}
+      title={<span className="wrap-anywhere">{[placeWords(other, t), other.anchor && anchorWords(other.anchor)].filter(Boolean).join(', ')}</span>}
       is={is}
       {...(href ? { openFull: other.type === 'document' && other.anchor ? placeHref(href, other.anchor) : href } : {})}
     >
@@ -63,7 +65,7 @@ export function PassageSheet({ sheet, ctx, store }: { sheet: SheetRef; ctx: Spec
           <Passage title={here ? t('specs.comments.kinds.thisPageAt', { place: anchorWords(here.id, here.text) }) : t('specs.comments.kinds.thisPage')}>
             {thread.anchor.type === 'range' ? shownText(thread.anchor.quote.exact, t) : t('specs.comments.thread.wholeDocument')}
           </Passage>
-          <Passage title={other.name}>{other.code ? linesOf(other.code, t) : other.quote ? shownText(other.quote, t) : t('specs.comments.thread.wholeDocument')}</Passage>
+          <Passage title={placeWords(other, t)}>{other.code ? codeWords(other.code, t) : other.quote ? shownText(other.quote, t) : t('specs.comments.thread.wholeDocument')}</Passage>
         </div>
         {document && <PassageText document={document} name={other.name} quote={other.quote} anchor={other.anchor} mark={thread.kind ?? 'differs'} orgId={ctx.orgId} />}
         {other.fileId && href && (
@@ -71,13 +73,15 @@ export function PassageSheet({ sheet, ctx, store }: { sheet: SheetRef; ctx: Spec
             {t('specs.comments.kinds.openFile', { name: other.name })}
           </ShellLink>
         )}
+        {outside?.url && isSafeHref(outside.url) && (
+          <a href={outside.url} target="_blank" rel="noopener noreferrer nofollow" className="w-fit rounded-sm text-label-sm text-accent underline underline-offset-2" data-passage-outside={other.type}>
+            {t('specs.comments.kinds.openFile', { name: outside.name })}
+          </a>
+        )}
       </div>
     </SideSheet>
   )
 }
-
-const linesOf = (code: NonNullable<ReadablePlace['code']>, t: (key: string, values?: Record<string, unknown>) => string): string =>
-  t(code.endLine > code.line ? 'specs.comments.kinds.codeLines' : 'specs.comments.kinds.codeLine', { path: code.repository ? `${code.repository}: ${code.path}` : code.path, line: code.line, end: code.endLine })
 
 const Passage = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="flex min-w-0 flex-col gap-0.5">

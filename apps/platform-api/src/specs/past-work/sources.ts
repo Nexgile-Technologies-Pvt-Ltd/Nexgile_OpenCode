@@ -6,7 +6,7 @@
  */
 import type { MergedWork } from '@nexgile/shared/protocol'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { ticketRefs, withoutNames } from '@nexgile/spec-model/change-reason'
+import { namesWithAddresses, ticketRefs, withoutNames } from '@nexgile/spec-model/change-reason'
 import { withoutContactData } from '@nexgile/spec-model/contact-data'
 import type { HostMergedRequest } from '../repo-sync/git-host.ts'
 
@@ -57,9 +57,9 @@ export class People {
 }
 
 /** A text of the code's history as it is kept: without people, contact data and secrets. */
-export function kept(text: string, people: readonly string[] | People): string {
+export function kept(text: string, people: readonly string[] | People, alsoNamed: readonly string[] = []): string {
   const clean = redactSecretsInText(text)
-  return withoutContactData(withoutNames(clean, people instanceof People ? people.in(clean) : people))
+  return withoutContactData(withoutNames(clean, [...(people instanceof People ? people.in(clean) : people), ...alsoNamed]))
 }
 
 /** The first line of a commit that a host wrote, not a person: what was done stands in the lines after it. */
@@ -107,6 +107,9 @@ export function saysNothing(title: string): boolean {
   return words.every((word) => /^\d+$/.test(word) || word.length < 2 || EMPTY_WORDS.has(word) || EMPTY_SIGNS.test(word) || PRESSED.test(word))
 }
 
+/** What was put right on the way says nothing of the whole: an agent that reads "typo" there would take all of it for one. */
+const SMALL_PARTS = /(?<!\p{L})(?:typos?|spelling|lint(?:er|ing)?|eslint|prettier|format(?:ting)?|whitespace|tippfehler|schreibfehler|formatierung)(?!\p{L})/giu
+
 /** The title of a piece of work and what else was written of it, from the commit's text and the first lines of the commits that it brought. */
 export function wordsOf(message: string, subjects: readonly string[], request: Pick<HostMergedRequest, 'title' | 'body'> | null): { title: string; rest: string[] } {
   const lines = message.split('\n').map(oneLine).filter((line) => line !== '' && !PROGRAMS.test(line))
@@ -117,7 +120,7 @@ export function wordsOf(message: string, subjects: readonly string[], request: P
   const own = subjects.map(oneLine).filter((s) => s !== '' && !HOSTS_OWN.some((pattern) => pattern.test(s)))
   const candidates = [request?.title ?? '', lines[0] ?? '', own.length === 1 ? own[0]! : '', branch ? branchWords(branch) : '', ...own].map(clean).filter(Boolean)
   const title = candidates.find((t) => !saysNothing(t)) ?? candidates[0] ?? ''
-  const rest = [request?.body ?? '', ...lines, ...own].map(oneLine).filter((line) => line !== '' && clean(line) !== title && !saysNothing(line))
+  const rest = [request?.body ?? '', ...lines, ...own].map(oneLine).filter((line) => line !== '' && clean(line) !== title && !saysNothing(line.replace(SMALL_PARTS, ' ')))
   return { title, rest: [...new Set(rest)] }
 }
 
@@ -141,9 +144,10 @@ export const branchOf = (message: string): string => HOSTS_OWN.map((pattern) => 
 /** What is kept of a piece of merged work's texts. */
 export function textOf(work: Pick<MergedWork, 'message' | 'subjects'>, request: Pick<HostMergedRequest, 'title' | 'body'> | null, people: readonly string[] | People): WorkText {
   const { title, rest } = wordsOf(work.message, work.subjects, request)
+  const named = namesWithAddresses(cut([title, ...rest].join('\n'), 4 * L.noteChars))
   return {
-    title: cut(kept(cut(title, 2 * L.titleChars), people), L.titleChars),
-    note: cut(oneLine(kept(cut(rest.join('; '), 3 * L.noteChars), people)), L.noteChars),
+    title: cut(kept(cut(title, 2 * L.titleChars), people, named), L.titleChars),
+    note: cut(oneLine(kept(cut(rest.join('; '), 3 * L.noteChars), people, named)), L.noteChars),
     tickets: ticketsOf(title, branchOf(work.message), request ? `${work.message}\n${request.body}` : work.message),
   }
 }

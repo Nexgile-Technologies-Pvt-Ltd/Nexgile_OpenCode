@@ -1,6 +1,6 @@
 /**
  * What the check knows of a script without running it: whether it can be read, what it takes from outside, whether the function "run" is
- * there, which fields of its input it uses, and the results that stand in it word for word.
+ * there (of a judge: "judge"), which fields of its input it uses, and the results that stand in it word for word.
  */
 
 /** A place in the text, counted in characters from 0. */
@@ -30,7 +30,20 @@ export interface RunFunction extends Placed {
   givesNothing: boolean
   /** It is written with `yield`, so it gives many values one after the other and no result. */
   isGenerator: boolean
+  /** The values that it takes by their names beside the first one. Null: nobody sees it here. */
+  named: NamedValues | null
 }
+
+/** `def judge(seen, tolerance="0.01")` and `function judge(seen, { tolerance = '0.01' })`. */
+export interface NamedValues {
+  values: ReadonlyArray<{ name: string; /** It works without this one. */ hasDefault: boolean } & Placed>
+  /** It takes any others too: `**values`, `...values`. */
+  isOpen: boolean
+}
+
+/** What a function is called that a step runs, and one that judges. */
+export const FUNCTIONS = ['run', 'judge'] as const
+export type FunctionName = (typeof FUNCTIONS)[number]
 
 /** A field of the input that the script uses: `["customer", "name"]`. */
 export interface UsedField extends Placed {
@@ -41,7 +54,7 @@ export interface ScriptReading {
   /** Why the text cannot be read as a program: the first place, because those behind it mostly follow from it. With it, the rest says nothing. */
   problem: ScriptProblem | null
   imports: ReadonlyArray<{ module: string } & Placed>
-  /** The function "run". Null: there is none. */
+  /** The function that was looked for, "run" of a step or "judge" of a judge. Null: there is none. */
   run: RunFunction | null
   uses: readonly UsedField[]
 }

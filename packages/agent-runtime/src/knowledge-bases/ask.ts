@@ -38,6 +38,8 @@ export interface BaseQuestion {
   drafted?: Draft | null
   /** So long an index of the company may take. */
   withinMs?: number
+  /** It is one of several bases that are searched as one: whoever joins their answers says how many parts there are and in which order (`group/ask.ts`). */
+  isOneOfMany?: boolean
   signal?: AbortSignal
 }
 
@@ -55,7 +57,7 @@ export interface BaseAnswer {
   draftMs: number
 }
 
-export async function askBase({ search, drafts }: AskParts, { areaId, base, version, settings, reader, question, day, isForDecision = false, isTry = false, drafted: before = null, where = [], forRelease, withinMs, signal, ...own }: BaseQuestion): Promise<BaseAnswer> {
+export async function askBase({ search, drafts }: AskParts, { areaId, base, version, settings, reader, question, day, isForDecision = false, isTry = false, drafted: before = null, where = [], forRelease, withinMs, isOneOfMany = false, signal, ...own }: BaseQuestion): Promise<BaseAnswer> {
   const { meaning, least, alike, sort, draft: wantsDraft, draftUsd, where: always } = settings ?? EARLIER_SETTINGS
   const by = own.by ?? (settings ?? EARLIER_SETTINGS).by
   const limit = own.limit ?? settings?.limit ?? USUAL_PARTS
@@ -65,7 +67,8 @@ export async function askBase({ search, drafts }: AskParts, { areaId, base, vers
     areaId, shelf: { kind: 'base', owner: base }, edition: version, reader, question, by, where: [...fixedConditions(always, day), ...where], isTry, ...(forRelease !== undefined && { forRelease }), ...(withinMs !== undefined && { withinMs }), ...(signal && { signal }),
     limit: isForDecision ? Math.max(limit, LOOKED_AT_FOR_A_DECISION) : limit,
     // for a decision nothing makes room for something else: two rules that sound the same can differ in the one number that counts
-    ...(settings && { how: { meaning, least, once: alike === 'once' && !isForDecision, sort } }),
+    ...((settings || isOneOfMany) && { how: { meaning, least, once: alike === 'once' && !isForDecision, sort } }),
+    ...(isOneOfMany && { isOneOfMany }),
     ...(drafted && 'text' in drafted && { draft: drafted.text }),
   })
   return { answer, by, limit, draft: drafted && 'text' in drafted ? drafted.text : null, notDrafted: drafted && 'why' in drafted ? drafted.why : null, draftMs: drafted && 'ms' in drafted ? drafted.ms : 0 }

@@ -6,7 +6,7 @@
 import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 import { walkTo } from './support/walk.ts'
@@ -57,11 +57,12 @@ interface Systems {
   todoist: { url: string; key: string }
   google: { url: string; key: string }
   messages: { url: string; discord: string; channel: string; calendly: string }
-  work: { url: string; atlassian: string; jiraHost: string; confluenceHost: string; asana: string; clickup: string; trello: string; keys: Record<string, string> }
+  work: { url: string; atlassian: string; jiraHost: string; confluenceHost: string; asana: string; clickup: string; trello: string; contentful: string; keys: Record<string, string>; apps: Record<string, [client: string, secret: string]> }
   microsoft: { url: string; client: string; key: string; tenant: string }
   docusign: { url: string; host: string; signIn: string; account: string; client: string; user: string }
   parts: { url: string; key: string; digest: string }
   web: { url: string; key: string }
+  git: { url: string; key: string }
   signIn: { authorize_url: string; token_url: string }
 }
 
@@ -77,7 +78,11 @@ async function open(bench: Bench, context: BrowserContext, area: string, path = 
     systems: (await bench.tell('systems')) as Systems,
     /** What an agent of the area gets over it. */
     reads: (connection: string, operation: object, input = {}): Promise<unknown> => bench.tell('reads', { area, connection, operation, input }),
-    get: async (path: string) => (await page.request.get(`${route}/${path}`)).json(),
+    get: async (path: string) => {
+      const answer = await page.request.get(`${route}/${path}`)
+      expect([answer.status(), answer.ok() ? '' : await answer.text()]).toEqual([200, ''])
+      return answer.json()
+    },
   }
 }
 
@@ -216,6 +221,26 @@ const KINDS: Record<string, Kind> = {
     answers: ['yes', 'not_tested', 'yes', 'yes', 'not_tested'],
     read: { operation: { search: '${input.words}', limit: 2 }, input: { words: 'customs opening hours Hamburg' }, found: expect.arrayContaining([expect.objectContaining({ address: expect.stringMatching(/^https:\/\/customs\.example\.test\//) })]) },
     secret: { part: 'Key', right: ({ web }) => web.key, hasTwo: true },
+    refused: { state: 'Sign-in refused', hears: 'refused sign_in_needed' },
+  },
+  'a Git server': {
+    name: 'code',
+    press: [['link', 'Git server']],
+    form: 'New connection: Git server',
+    async fill(page, { git }) {
+      await field(page, 'Which server').selectOption('GitHub')
+      await field(page, 'Repositories').fill('acme/shop')
+      await secret(page, 'Token').fill(git.key)
+      // nobody takes a server that was tried with a copy only for one that was tried with an account
+      await expect(main(page)).toContainText('This was tried with made-up servers that keep to the documents of the makers, and not yet with a real account.')
+      await main(page).getByText('More, which few need').click()
+      await field(page, 'Address').fill(git.url)
+    },
+    kind: 'Git server',
+    state: 'Answers',
+    answers: ['yes', 'not_tested', 'yes', 'yes', 'not_tested'],
+    read: { operation: { git: 'issue' }, input: { repository: 'acme/shop', issue: '214' }, found: expect.objectContaining({ number: '214', title: 'The price of a lamp is far too high' }) },
+    secret: { part: 'Token', right: ({ git }) => git.key, hasTwo: true },
     refused: { state: 'Sign-in refused', hears: 'refused sign_in_needed' },
   },
   'a program of the company': {
@@ -920,6 +945,47 @@ test('Microsoft 365 as a program: the form asks for the mailboxes, and agents re
   await remove(page, 'mails')
 })
 
+/** Those where the company registers an app of its own, and an administrator agrees over there in a browser: what an agent reads afterwards. */
+const AGREED: Record<string, [action: string, input: object]> = {
+  linkedin: ['find-pages-i-look-after', {}], x: ['read-mentions', {}], youtube: ['list-videos-of-channel', {}], instagram: ['list-posts', {}],
+}
+for (const [app, [action, input]] of Object.entries(AGREED)) {
+  test(`${app}: from the empty form to an account that somebody agreed with over there, a test and a first answer, in under three minutes`, async ({ context, bench }) => {
+    const { page, systems: { work }, reads, get } = await open(bench, context, 'tinworks', `connections/new-connection?kind=app&app=${app}`)
+    const began = Date.now()
+    const [form, name, [client, key]] = [main(page), `own-${app}`, work.apps[app]!]
+    await settled(page)
+    await field(page, 'Name of the connection').fill(name)
+    const ofArea = form.getByRole('radio', { name: 'One account for the area', exact: true })
+    if (await ofArea.count()) await ofArea.check()
+    // what has to be typed over there stands here to copy
+    await expect(form).toContainText(`${bench.address}/connect/callback`)
+    await field(page, 'Client ID, or application ID').fill(client)
+    await secret(page, 'Client secret').fill(key)
+    await form.getByText('More, which few need').click()
+    await field(page, 'Address of a made-up copy').fill(work.url)
+    await form.getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+    await expectAccessible(page)
+    for (const width of [390, 320, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      await nothingIsCut(page)
+    }
+    await confirm(page, 'Connect it')
+    await expect(main(page)).toContainText('No account is connected yet.')
+    await main(page).getByRole('link', { name: 'Connect an account' }).click()
+    await page.getByRole('button').click()
+    await page.getByRole(app === 'youtube' ? 'button' : 'link', { name: /Mia/ }).click()
+    await expect(main(page)).toContainText(/Adam Admin connected it on /)
+    await page.goto(`${bench.address}/areas/tinworks/connections/all/${name}`)
+    await testNow(page)
+    await expect(card(page, 'Test')).toContainText(`“${name}” works.`)
+    expect(((await reads(name, { app, action, version: '1', limit: 5 }, input)) as unknown[]).length).toBeGreaterThan(0)
+    expect(Date.now() - began).toBeLessThan(180_000)
+    expect(JSON.stringify(await get(`connections/${name}`)) + (await page.content())).not.toContain(key)
+    await remove(page, name)
+  })
+}
+
 test('messages and dates: Discord and Calendly with a key, only into the channels of the form, and Slack as the bot that people know already', async ({ context, bench }) => {
   const { page, systems: { messages }, reads, get } = await open(bench, context, 'tinworks', 'connections/new-connection?kind=app&app=discord')
   const form = async (app: string, name: string) => {
@@ -1023,8 +1089,8 @@ test('Docusign as a program: it makes the key itself, and the connection works a
   await remove(page, 'contracts')
 })
 
-/** The systems for issues, pages and tasks: what the form of each asks for beside its key, and what an agent reads there. */
-const WORK: Array<{ app: string; key: string; fields?(systems: Systems['work']): Record<string, string>; read: [action: string, input: object] }> = [
+/** The systems for issues, pages and tasks, and those for a visit: what the form of each asks for beside its key, and what an agent reads there. */
+const WORK: Array<{ app: string; key: string; /** What else the secret has, and how it is called in `keys`. */ also?: [label: string, name: string]; fields?(systems: Systems['work']): Record<string, string>; read: [action: string, input: object] }> = [
   { app: 'jira', key: 'API token of a service account', fields: ({ atlassian }) => ({ 'Cloud ID of your site': atlassian, 'Name in the address of your Jira': 'acme' }), read: ['find-issues', { project: ['PAY'] }] },
   { app: 'jira-data-center', key: 'Personal access token', fields: ({ jiraHost }) => ({ 'Address of your Jira': jiraHost }), read: ['find-issues', { project: ['PAY'] }] },
   { app: 'confluence', key: 'API token of a service account', fields: ({ atlassian }) => ({ 'Cloud ID of your site': atlassian, 'Name in the address of your Confluence': 'acme' }), read: ['find-pages', { space: 'OPS' }] },
@@ -1035,8 +1101,16 @@ const WORK: Array<{ app: string; key: string; fields?(systems: Systems['work']):
   { app: 'trello', key: 'Token of your Trello app', fields: ({ trello }) => ({ 'API key of your Trello app': trello }), read: ['find-cards', { board: 'Website' }] },
   { app: 'clickup', key: 'Personal API token', fields: ({ clickup }) => ({ 'Number of your workspace': clickup }), read: ['find-tasks', { list: 'Shop' }] },
   { app: 'notion', key: 'Token of a connection', read: ['find-pages', { words: 'Handbook' }] },
+  { app: 'google-maps', key: 'API key', fields: () => ({ 'Google Cloud project': 'acme-maps-2027' }), read: ['find-address', { address: 'Domkloster 4, 50667 Köln' }] },
+  { app: 'apollo', key: 'API key', read: ['find-saved-companies', { name: 'Northwind' }] },
+  { app: 'instantly', key: 'API key', read: ['find-campaigns', { name: 'Spring' }] },
+  {
+    app: 'contentful', key: 'Personal access token of a service account', fields: ({ contentful }) => ({ 'What stands behind "app."': 'contentful.com', 'Number of the space': contentful, 'The environments that it may use': 'master' }),
+    read: ['find-entries', { words: 'opening' }],
+  },
+  { app: 'n8n', key: 'API key', also: ['Passphrase that signs the start of a workflow', 'n8n-passphrase'], fields: () => ({ 'Address of your n8n': 'fabrikam.app.n8n.cloud' }), read: ['list-workflows', { words: 'order' }] },
 ]
-for (const { app, key, fields, read: [action, input] } of WORK) {
+for (const { app, key, also, fields, read: [action, input] } of WORK) {
   test(`${app}: the form asks for what the system needs, the test names the account, and an agent reads there`, async ({ context, bench }) => {
     const { page, systems: { work }, reads, get } = await open(bench, context, 'tinworks', `connections/new-connection?kind=app&app=${app}`)
     const form = main(page)
@@ -1050,6 +1124,7 @@ for (const { app, key, fields, read: [action, input] } of WORK) {
     await expect(form.locator('[aria-invalid="true"]').first()).toBeFocused()
     for (const [label, value] of Object.entries(fields?.(work) ?? {})) await form.getByLabel(new RegExp(`^${label}`)).fill(value)
     await form.getByLabel(new RegExp(`^${key}`)).first().fill(work.keys[app]!)
+    if (also) await form.getByLabel(new RegExp(`^${also[0]}`)).fill(work.keys[also[1]]!)
     await form.getByText('More, which few need').click()
     await field(page, 'Address of a made-up copy').fill(work.url)
     // nobody takes a copy for the real system
@@ -1080,7 +1155,8 @@ for (const { app, key, fields, read: [action, input] } of WORK) {
     await expect(card(page, 'Test')).toContainText(`“work-${app}” works.`)
     await expectAccessible(page)
     expect(((await reads(`work-${app}`, { app, action, version: '1', limit: 5 }, input)) as unknown[]).length).toBeGreaterThan(0)
-    expect(JSON.stringify(await get(`connections/work-${app}`)) + (await page.content())).not.toContain(work.keys[app]!)
+    const told = JSON.stringify(await get(`connections/work-${app}`)) + (await page.content())
+    for (const secret of [work.keys[app]!, ...(also ? [work.keys[also[1]]!] : [])]) expect(told).not.toContain(secret)
     await remove(page, `work-${app}`)
   })
 }
@@ -1195,7 +1271,7 @@ test('Microsoft 365 tells of a new mail by itself: the page makes the secret, th
   const app = async () => (await get('starts')).starts.find((one: { app: { connection: string } | null }) => one.app?.connection === 'mails')?.app
   await expect.poll(async () => (await app())?.askedAt ?? null, { timeout: 20_000 }).not.toBeNull()
   const starts = await context.newPage()
-  await starts.goto(`${bench.address}/areas/coppersmith/starts`)
+  await starts.goto(`${bench.address}/areas/coppersmith/starts${ALL_ON ? '/systems' : ''}`)
   const start = main(starts).getByRole('listitem').filter({ hasText: 'mails' })
   await expect(start).toContainText('Microsoft 365: A mail came. The connection is “mails”.')
   await expect(start).toContainText('The Runtime asks Microsoft 365 every minute what is new.')

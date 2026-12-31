@@ -3,10 +3,11 @@ type Values = Record<string, unknown>
 const isGroup = (value: unknown): value is Values => typeof value === 'object' && value !== null && !Array.isArray(value)
 const short = (value: unknown): string => (JSON.stringify(value) ?? 'nothing').slice(0, 600)
 
-/** Special wishes: `{ "$matches": "^R-" }`, `{ "$has": <one of the list> }`, `{ "$inOrder": [...] }`, `{ "$length": 3 }`, `{ "$least": 5 }`, `{ "$most": 5 }`, `{ "$not": … }`. */
+/** Special wishes: `{ "$matches": "^R-" }`, `{ "$has": <one of the list> }`, `{ "$each": <every one of the list> }`, `{ "$inOrder": [...] }`, `{ "$length": 3 }`, `{ "$least": 5 }`, `{ "$most": 5 }`, `{ "$not": … }`. */
 const WISHES: Record<string, (wish: any, came: any, at: string) => string | null> = {
   $matches: (wish, came, at) => (typeof came === 'string' && new RegExp(wish, 's').test(came) ? null : `${at}: ${short(came)} does not match ${wish}`),
   $has: (wish, came, at) => (Array.isArray(came) && came.some((one) => differs(wish, one) === null) ? null : `${at}: ${short(came)} has no ${short(wish)}`),
+  $each: (wish, came, at) => (Array.isArray(came) && came.length > 0 ? (came.map((one, index) => differs(wish, one, `${at}[${index}]`)).find((one) => one !== null) ?? null) : `${at}: ${short(came)} is no list with something in it`),
   $inOrder(wish: unknown[], came, at) {
     let next = 0
     for (const one of Array.isArray(came) ? came : []) if (next < wish.length && differs(wish[next], one) === null) next += 1

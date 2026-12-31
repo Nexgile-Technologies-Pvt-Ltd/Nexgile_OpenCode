@@ -21,6 +21,22 @@ describe('one person', () => {
     expect(numbers('Анна Иванова', 'Иванова')).toEqual(['1.1', '1.2'])
   })
 
+  test('with the ending that says whose something is, before and after the name alone', () => {
+    const numbers = (...names: string[]) => names.map((name) => personOf(one(name)).person)
+    let people = new People([], 0)
+    const one = (name: string) => people.numberFor(name).number
+    expect(numbers('Kim Schneider', 'Kim Schneiders', 'Schneiders', "Schneider's", 'Kim Schneider’s', 'Schneider')).toEqual([1, 1, 1, 1, 1, 1])
+    people = new People([], 0)
+    expect(numbers('Kim Schneiders', 'Kim Schneider', 'Schneider')).toEqual([1, 1, 1])
+    people = new People([], 0)
+    expect(numbers('Hans', "Hans'", 'Kim', 'Kims')).toEqual([1, 1, 2, 2])
+    people = new People([], 0)
+    // a first name with an `s` is another person's family name, and `Voss` is not the genitive of `Vos`
+    expect(numbers('Peter Klein', 'Peters', 'Anna Vos', 'Anna Voss')).toEqual([1, 2, 3, 4])
+    people = new People([], 0)
+    // two of that name: nobody can say whose it is
+    expect(numbers('Kim Schneider', 'Lea Schneider', 'Schneiders')).toEqual([1, 2, 3])
+  })
   test('mother and daughter are two, and `Klein` alone then is nobody known', () => {
     expect(numbers('Petra Klein', 'Hanna Klein', 'Klein', 'H. Klein')).toEqual(['1.1', '2.1', '3.1', '2.2'])
   })
@@ -37,17 +53,17 @@ describe('one person', () => {
 
 describe('what the case knows already', () => {
   test('goes on where it was, also when the names are gone', () => {
-    expect(new People([{ number: numberOfPerson(4, 2), name: 'Petra Klein' }], 4).numberFor('Klein')).toEqual({ number: numberOfPerson(4, 3), last: 4 })
+    expect(new People([{ number: numberOfPerson(4, 2), value: 'Petra Klein' }], 4).numberFor('Klein')).toEqual({ number: numberOfPerson(4, 3), last: 4 })
     expect(new People([], 7).numberFor('Klein')).toEqual({ number: numberOfPerson(8, 1), last: 8 })
   })
 
   test('nobody is taken for a person whose name cannot be read here', () => {
-    const people = new People([{ number: numberOfPerson(1, 1), name: null }, { number: numberOfPerson(1, 2), name: 'Petra Klein' }], 1)
+    const people = new People([{ number: numberOfPerson(1, 1), value: null }, { number: numberOfPerson(1, 2), value: 'Petra Klein' }], 1)
     expect(people.numberFor('Klein')).toEqual({ number: numberOfPerson(2, 1), last: 2 })
   })
 
   test('a person has at most a thousand spellings', () => {
-    const people = new People([{ number: numberOfPerson(1, 1000), name: 'Petra Klein' }], 1)
+    const people = new People([{ number: numberOfPerson(1, 1000), value: 'Petra Klein' }], 1)
     expect(people.numberFor('Klein')).toEqual({ number: numberOfPerson(2, 1), last: 2 })
     expect(personOf(numberOfPerson(1, 1000))).toEqual({ person: 1, spelling: 1000 })
   })

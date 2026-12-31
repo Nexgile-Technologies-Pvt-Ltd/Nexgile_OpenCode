@@ -497,7 +497,7 @@ describe('TRC-5: a question about a source', () => {
 })
 
 describe('a comment that marks a difference between code and documents (DFT-2)', () => {
-  const finding = { name: 'Differs, 1 of 1', onKind: noop, onNotAProblem: async () => null, offers: null }
+  const finding = { name: 'Differs, 1 of 1', hasSheet: true, onKind: noop, onNotAProblem: async () => null, offers: null }
   const mark = (state: 'open' | 'code_wrong') => thread({ kind: 'differs', difference: { projectKey: 'SC', number: 12, state } })
 
   test('says how the difference stands, with the buttons of a finding and without them', () => {
@@ -535,6 +535,7 @@ describe('a finding with an offered change (RVW-4)', () => {
     isOld: () => false,
     onTake: async () => [],
     onAccept: async () => [],
+    onDecide: async () => [],
     onTakeBack: noop,
     onUndo: noop,
     onPutAway: noop,
@@ -543,7 +544,7 @@ describe('a finding with an offered change (RVW-4)', () => {
     shownAt: () => null,
   }
   const view = (one: SpecCommentThread, extra: Partial<Offers> = {}, name: string | null = 'Missing, 1 of 1', placed = true) =>
-    render(createElement(ThreadView, props({ thread: one, placed, finding: { name, onKind: noop, onNotAProblem: async () => null, offers: { ...offers, ...extra } } })))
+    render(createElement(ThreadView, props({ thread: one, placed, finding: { name, hasSheet: true, onKind: noop, onNotAProblem: async () => null, offers: { ...offers, ...extra } } })))
   const missing = (extra: Partial<SpecCommentThread> = {}) => thread({ kind: 'missing', offer, ...extra })
 
   test('says what the change does and has its button above the reply; who may not suggest reads it', () => {
@@ -584,5 +585,30 @@ describe('a finding with an offered change (RVW-4)', () => {
     expect(id).toBeDefined()
     expect(html).toContain(`aria-describedby="${id}"`)
     expect(textOf(html)).toContain(t('specs.comments.offers.approved'))
+  })
+})
+
+describe('the other place of an open finding (WLK-2)', () => {
+  const at = { document: null, anchor: null, fileId: null, code: null, quote: null, offer: null }
+  const view = (other: SpecCommentThread['other'], hasSheet = true) => render(createElement(ThreadView, props({ thread: thread({ kind: 'differs', other }), finding: { name: 'Differs, 1 of 1', hasSheet, onKind: noop, onNotAProblem: async () => null, offers: null } })))
+
+  test('is quoted below the words of this page, and its name opens it', () => {
+    const html = view({ ...at, readable: true, type: 'file', name: 'Handbook 2025.md', fileId: DOCUMENT, quote: 'A customer can send <an order> back within 14 days.' })
+    expect(html).toContain('data-thread-other="file"')
+    expect(html).toMatch(/data-sheet-link[^>]*>Handbook 2025\.md</)
+    expect(textOf(html)).toContain('A customer can send <an order> back within 14 days.')
+    expect(html.indexOf('data-comment-quote')).toBeLessThan(html.indexOf('data-thread-other'))
+  })
+  test('lines of code are named with their line; without a sheet a place without a page is only named', () => {
+    const code = { ...at, readable: true as const, type: 'code' as const, name: 'refund.ts', code: { repository: null, path: 'src/refund.ts', line: 12, endLine: 14, url: null } }
+    expect(textOf(view(code))).toContain('src/refund.ts, lines 12 to 14')
+    const plain = view(code, false)
+    expect([plain.includes('data-sheet-link'), textOf(plain).includes('src/refund.ts, lines 12 to 14')]).toEqual([false, true])
+  })
+  test('one that the reader may not open says so and nothing more; one without another place has no such line', () => {
+    const hidden = view({ readable: false, type: 'file' })
+    expect(hidden).toContain('data-thread-other="unreadable"')
+    expect(textOf(hidden)).toContain('The other place is one that you may not open.')
+    expect(view(null)).not.toContain('data-thread-other')
   })
 })

@@ -5,7 +5,8 @@
  * - `<data>/.nexgile-volume.json` `{ formatVersion: 1, workspaceId, createdAt }` (mode 0600) names the
  *   cloud workspace the volume belongs to. Written on the first start, when `<data>/config` is empty.
  *   Another workspace's volume, or a volume with data and no identity file, is refused (exit 78) and
- *   nothing is written.
+ *   nothing is written. MCH-3: a new workspace's disk can begin as the copy of a build's; the platform names the
+ *   workspace that built it (`from`), and a disk of that one is taken over.
  * - `<data>/.lease` `{ runnerId, heartbeatAt }` (mode 0600) says which runner uses the volume. The first
  *   one is created exclusively (`wx`), so two runners starting on one empty volume cannot both take it;
  *   the holder rewrites it every 30 s. Another runner's lease younger than 90 s makes a new runner wait
@@ -16,15 +17,19 @@
  * - The identity is written atomically (`<name>.tmp-<pid>`, fsync, rename), followed by an fsync of the folder. A
  *   renewed lease is written in place: a rename would take away the mounts that hide it from commands (#1199).
  *
+ * - The volume of a thread's machine is a copy of its workspace's (MCH-1): with `copyOf`, a volume that names that workspace
+ *   is taken, cleaned and given this workspace's identity (`volume-copy.ts`), and an empty one is refused.
+ *
  * It runs in `platform` mode, and in `dev` mode only when `NEXGILE_RUNNER_DATA_DIR` is set. The times
  * assume the runners sharing a volume have clocks within a few seconds of each other.
  */
-import { closeSync, fsyncSync, ftruncateSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, ftruncateSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
-import { RUNNER_VOLUME_LEASE_EXPIRY_MS } from '@nexgile/platform-client/internal'
+import { RUNNER_VOLUME_LEASE_EXPIRY_MS, THREAD_COPY_ENVIRONMENT_FILE } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
 import { EXIT_CONFIG } from './config.ts'
 import { logEvent } from './log.ts'
+import { cleanCopy, COPY_MARKER_FILE } from './volume-copy.ts'
 
 /** Exit code when the volume or the platform is not available yet; the provider starts the runner again (sysexits EX_TEMPFAIL). */
 export const EXIT_TEMPFAIL = 75
@@ -52,7 +57,7 @@ export function scaledVolumeTimings(scale: number): VolumeTimings {
   return { refreshMs: t.refreshMs * scale, expiryMs: t.expiryMs * scale, waitMs: t.waitMs * scale, pollMs: t.pollMs * scale }
 }
 
-export type VolumeClaimResult = 'first_start' | 'ok' | 'other_workspace' | 'no_identity' | 'unreadable_identity' | 'in_use' | 'lease_failed'
+export type VolumeClaimResult = 'first_start' | 'ok' | 'no_copy' | 'other_workspace' | 'no_identity' | 'unreadable_identity' | 'in_use' | 'lease_failed'
 
 export class VolumeClaimError extends Error {
   constructor(
@@ -85,6 +90,14 @@ export interface ClaimVolumeOptions {
   runnerId: string
   /** Earlier runners of this workspace whose process is known to have ended: their lease does not hold. */
   endedRunnerIds?: readonly string[]
+  /** MCH-1: the volume is a copy of this workspace's, or was one before a runner of `workspaceId` made it its own (`volume-copy.ts`). */
+  copyOf?: string
+  /**
+   * MCH-3: the volume is new and began as the copy of another workspace's (the build of an environment). While its
+   * identity is still that one's, `takeOver` runs under the lease and the identity is written afterwards, so a start that
+   * is cut off does all of it again.
+   */
+  from?: { workspaceId: string; takeOver: () => void }
   timings?: VolumeTimings
   now?: () => number
   sleep?: (ms: number) => Promise<void>
@@ -113,6 +126,10 @@ export async function claimVolume(opts: ClaimVolumeOptions): Promise<VolumeClaim
 
   // Read-only checks first: a refused volume is left byte for byte as it was.
   checkIdentity(opts, identityFile)
+  // The lease on a fresh copy is that of the other workspace's runner, which writes another volume
+  const marker = join(opts.dataDir, COPY_MARKER_FILE)
+  const copied = opts.copyOf ?? opts.from?.workspaceId
+  if (copied && !existsSync(marker) && readIdentity(identityFile)?.workspaceId === copied) rmSync(leaseFile, { force: true })
 
   const started = now()
   let waitLogged = false
@@ -137,15 +154,29 @@ export async function claimVolume(opts: ClaimVolumeOptions): Promise<VolumeClaim
 
   // The lease is ours. The identity may have appeared between the check and the take.
   let firstStart = false
+  /** Makes the volume this workspace's. What is removed from a copy goes first and the identity comes last: until it is there, the next start does all of it again. */
+  const begin = (own?: () => void) => {
+    if (own) writeAtomic(marker, `${JSON.stringify({ workspaceId: opts.workspaceId, copyOf: opts.copyOf ?? opts.from?.workspaceId, startedAt: new Date(now()).toISOString() })}\n`)
+    own?.()
+    const record: VolumeIdentity = { formatVersion: VOLUME_FORMAT_VERSION, workspaceId: opts.workspaceId, createdAt: new Date(now()).toISOString() }
+    writeAtomic(identityFile, `${JSON.stringify(record, null, 2)}\n`)
+    if (own) rmSync(marker, { force: true })
+    firstStart = true
+  }
   try {
     const identity = readIdentity(identityFile)
     if (identity === null) {
       if (!folderEmpty(opts.configDir)) throw noIdentity()
-      const record: VolumeIdentity = { formatVersion: VOLUME_FORMAT_VERSION, workspaceId: opts.workspaceId, createdAt: new Date(now()).toISOString() }
-      writeAtomic(identityFile, `${JSON.stringify(record, null, 2)}\n`)
-      firstStart = true
+      begin(opts.from?.takeOver)
     } else if (identity.workspaceId !== opts.workspaceId) {
-      throw otherWorkspace(identity.workspaceId, opts.workspaceId)
+      if (identity.workspaceId === opts.copyOf) {
+        begin(() => {
+          const at = now()
+          const cleaned = cleanCopy(opts.dataDir, [VOLUME_IDENTITY_FILE, VOLUME_LEASE_FILE, COPY_MARKER_FILE, THREAD_COPY_ENVIRONMENT_FILE])
+          logEvent('volume.copy', { result: 'cleaned', removed: cleaned.removed.length, branches: cleaned.branches, settings: cleaned.settings, ms: now() - at })
+        })
+      } else if (identity.workspaceId === opts.from?.workspaceId) begin(opts.from.takeOver)
+      else throw otherWorkspace(identity.workspaceId, opts.workspaceId)
     }
   } catch (error) {
     releaseLease(leaseFile, opts.runnerId)
@@ -191,9 +222,14 @@ function checkIdentity(opts: ClaimVolumeOptions, identityFile: string): void {
   const identity = readIdentity(identityFile)
   if (identity === null) {
     if (!folderEmpty(opts.configDir)) throw noIdentity()
+    // A thread's machine never begins on an empty disk: it would work without the code, and nobody would see why
+    if (opts.copyOf) {
+      logEvent('volume.claim', { result: 'no_copy', copyOf: opts.copyOf }, 'error')
+      throw new VolumeClaimError('no_copy', EXIT_CONFIG, 'the volume of this thread is not a copy of its workspace\'s volume')
+    }
     return
   }
-  if (identity.workspaceId !== opts.workspaceId) throw otherWorkspace(identity.workspaceId, opts.workspaceId)
+  if (![opts.workspaceId, opts.copyOf, opts.from?.workspaceId].includes(identity.workspaceId)) throw otherWorkspace(identity.workspaceId, opts.workspaceId)
 }
 
 function noIdentity(): VolumeClaimError {

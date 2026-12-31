@@ -8,6 +8,7 @@
  * - `?folder=<id>`, `?source=<id>`, `?q=<words>`: a folder, a connected source, what a search found (`KnowledgeMiddle.tsx`);
  * - `?only-you=<id>`: a folder that only the person sees (KNW-3, `private/`);
  * - `?meetings=arriving`: which of the reader's meetings come here by themselves (KNW-6, `arrivals/`);
+ * - `?show=adding`: the files that the person is adding, how far each one is, and which need them (EAS-4, `adding/`);
  * - nothing: what needs somebody, and what is connected. `?source=new` connects a source.
  *
  * Everyone with a role on the project reads and searches the files; its Editors, Admins and Owners add and change them. What a person keeps
@@ -16,7 +17,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Cloud, Copy, FileLock2, FilePlus2, FileUp, FolderInput, FolderPlus, Lock, MousePointerClick, Pencil, RotateCw, Trash2 } from 'lucide-react'
+import { Cloud, Copy, FileLock2, FilePlus2, FileUp, FolderInput, FolderPlus, FolderUp, Lock, MousePointerClick, Pencil, RotateCw, Trash2 } from 'lucide-react'
 import type { KnowledgeDeletion, KnowledgeFile, KnowledgeFileNeed, KnowledgeFolder, KnowledgeSourceList, KnowledgeTreeItem, SpecProjectDetail } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
@@ -37,12 +38,15 @@ import { uncoverText } from '../editor/document-frame'
 import { useUnsentHold } from '../editor/unsent-hold'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, privateFolderPath, type KnowledgeAddress, type KnowledgePlace } from '../paths'
+import { addingFilesPath, asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, meetingQuestionOf, privateFolderPath, type KnowledgeAddress, type KnowledgePlace } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import { saveDownload } from '../restricted/DownloadLink'
 import type { SpecsProblem } from '../specs-errors'
 import { useAnnouncement } from './announcements'
-import { isWithoutText } from './AddedFiles'
+import { AddingList } from './adding/AddingList'
+import { AddingPage } from './adding/AddingPage'
+import { SHORT_LIST } from './adding/line'
+import { filesOfDrop } from './adding/pick'
 import { canConnectPlaces } from './choose-model'
 import { DeletedPages } from './DeletedPages'
 import { ancestorsOf, folderPath } from './folders-model'
@@ -52,7 +56,7 @@ import type { KnowledgePreviewClient } from './KnowledgePreview'
 import { KnowledgeStrip, type StripNews } from './KnowledgeStrip'
 import { isFiltering, KnowledgeTree } from './KnowledgeTree'
 import { KnowledgeWindows, type KnowledgeWindow } from './KnowledgeWindows'
-import { canManageKnowledge, knowledgeProblem, stillWorking } from './model'
+import { canManageKnowledge, knowledgeProblem } from './model'
 import { KNOWLEDGE_OWNERS_FLAG } from './owner-model'
 import { PagesBelow } from './PagesBelow'
 import { countOf, countsWords, downloadProblem, standsIn, takesPage, treeProblem, withoutItself, wouldOpen } from './pages-model'
@@ -61,13 +65,13 @@ import { canEraseKnowledge } from './removal-model'
 import { useCopies } from './SimilarFiles'
 import { canDecideKnowledge } from './sources-model'
 import { itemOf, keepsSomething, levelKey, ONLY_YOU, openAt, placeHere, placeInTree, refOf, rulesOf, type KnowledgeRow, type NewPlace } from './tree-model'
-import { useAddedFiles, useArrivals } from './use-added-files'
+import { useArrivals } from './use-arrivals'
 import { useCanAskForSources, useCanConnectPlaces } from './use-can-connect'
 import { useFileActions } from './useFileActions'
 import { useFoundFiles } from './use-found-files'
 import { useKnowledgeSearch } from './use-knowledge-search'
 import { useKnowledgeTree } from './use-knowledge-tree'
-import { useKnowledgeUpload } from './useKnowledgeUpload'
+import { useKnowledgeUpload, type Unsent } from './useKnowledgeUpload'
 import { useMiddleHeading } from './use-middle-heading'
 import { useOpenFile } from './use-open-file'
 import { usePeopleNames } from './usePeopleNames'
@@ -91,7 +95,6 @@ export default function KnowledgeScreen({ projectKey, fileId = null, drawingId, 
 const START: KnowledgeAddress = { is: 'start' }
 /** Whoever deletes what they found is back at what they found. Any other query of this page names a page of its own, such as another folder. */
 const isSearch = (before: string): boolean => knowledgeAddressOf(before.split('?')[1] ?? '').is === 'search'
-const NO_FILES: readonly KnowledgeFile[] = []
 const NO_FOLDERS: readonly KnowledgeFolder[] = []
 
 function ProjectFiles({ org, project, fileId, drawingId, client }: { org: CurrentOrg; project: SpecProjectDetail; fileId: string | null; drawingId: string | null | undefined; client: Client }) {
@@ -103,7 +106,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   // SGN-7: with a role on a part, its files are read; adding and changing them is for people of the whole project
   const isPart = seesLess(project)
   const canManage = canManageKnowledge({ projectRole: project.myRole }) && !isPart
-  const canErase = canEraseKnowledge(org.role)
+  const canErase = canEraseKnowledge(org)
   const canConnect = useCanConnectPlaces(org) && !isPart
   const canAsk = useCanAskForSources(org, project.myRole)
   // the agent compares them
@@ -115,7 +118,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const where: KnowledgeWhere = {
     client, orgId, orgSlug, projectId, projectKey, canManage, canConnect, canAsk, isGuest,
     canDecide: canDecideKnowledge({ projectRole: project.myRole }),
-    canApprove: canConnectPlaces(org.role),
+    canApprove: canConnectPlaces(org),
     headingRef,
   }
 
@@ -125,6 +128,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const address = useMemo(() => (fileId === null && !isDrawings ? knowledgeAddressOf(search) : START), [fileId, isDrawings, search])
   const place = useMemo(() => (fileId === null ? {} : knowledgePlaceOf(search)), [fileId, search])
   const isStart = fileId === null && !isDrawings && address.is === 'start'
+  const isListOpen = fileId === null && !isDrawings && address.is === 'adding'
   const start = knowledgePath(orgSlug, projectKey)
   const hrefOf = useCallback((id: string, at?: KnowledgePlace) => knowledgeFilePath(orgSlug, projectKey, id, at), [orgSlug, projectKey])
   const opened = isDrawings ? `drawings:${drawingId ?? ''}` : fileId ?? `${address.is}:${'id' in address ? address.id : 'text' in address ? address.text : ''}`
@@ -143,7 +147,6 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const partFiles = isPart && list.found.state === 'ready' && !isFiltering(treeSearch.filter) ? list.found.files.length : null
   const names = usePeopleNames(client, scope, isGuest)
   const copies = useCopies(client, orgId, projectId, !isPart)
-  const added = useAddedFiles(client, orgId)
   const drawings = useDrawings(client, orgId, scope)
   const { state: drawn, reload: reloadDrawings } = drawings
   const drawnHere = drawn.status === 'ready' && (drawn.value.items.length > 0 || (drawn.value.enabled && drawn.value.mayEdit)) ? drawn.value : null
@@ -188,8 +191,37 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   /** What is being done that takes a moment. */
   const [working, setWorking] = useState<{ words: string; id: string } | null>(null)
   const [open, setOpen] = useState<KnowledgeWindow | null>(null)
-  const followed = useMemo(() => (detail && !added.files.some((f) => f.id === detail.file.id) ? [...added.files, detail.file] : added.files), [added.files, detail])
+
+  // ── files that are being added ──────────────────────────────────────────────
+  const addingPath = addingFilesPath(orgSlug, projectKey)
+  const uploads = useKnowledgeUpload({
+    client,
+    scope,
+    folderId: here.folderId,
+    own: { isHere: here.isPrivate, scope: async () => ({ orgId, projectId: await store.openArea() }) },
+    onSay: setAnnouncement,
+    onProblem: setProblem,
+    onAdded: (_all, _fresh, isNews) => isNews && refresh(),
+    // many files are followed on a page of their own; whoever has a file open stays at it
+    listHref: addingPath,
+    onPicked: (count) => count > SHORT_LIST && fileId === null && !isDrawings && address.is !== 'adding' && navigateShell(addingPath),
+  })
+  const { line, now: adding, pick, choose, chooseFolder } = uploads
+  const added = useMemo(() => ({
+    files: adding.entries.flatMap(({ state, file: one }) => (state === 'sent' && one ? [one] : [])),
+    // what stood there already is no news for the page
+    news: adding.entries.flatMap(({ state, file: one, isEarlier }) => (state === 'sent' && one && !isEarlier ? [one] : [])),
+    updated: new Set(adding.entries.flatMap(({ isUpdate, file: one }) => (isUpdate && one ? [one.id] : []))),
+  }), [adding.entries])
+  const isManyAdded = adding.entries.length > SHORT_LIST
+  const followed = useMemo(() => {
+    // of many files each tenth is told, and not every one
+    const told = isManyAdded ? [] : added.files
+    return detail && !told.some((f) => f.id === detail.file.id) ? [...told, detail.file] : told
+  }, [added.files, isManyAdded, detail])
   useArrivals(followed, announceNews)
+  // whoever leaves Knowledge has seen what became of a few files
+  useEffect(() => () => line.forgetIfDone(true), [line])
 
   const { reload: reloadCopies } = copies
   /** Everything that shows is read again. */
@@ -199,7 +231,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     setRound((now) => now + 1)
   }, [store, reloadCopies])
   // REG-2: which files say nearly the same is told once they are read
-  const followedKey = followed.map((f) => `${f.id}:${f.status}:${f.currentVersion}:${f.replacedBy?.id ?? ''}`).join(' ')
+  const followedKey = [...(detail ? [detail.file] : []), ...added.news].map((f) => `${f.id}:${f.status}:${f.currentVersion}:${f.replacedBy?.id ?? ''}`).join(' ')
   const seen = useRef(followedKey)
   useEffect(() => {
     if (seen.current === followedKey) return
@@ -238,40 +270,40 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   /** What stands around the open file. */
   const around = (shown: KnowledgeFile): NewPlace => ({ isPrivate: isMine, folderId: standsIn(foldersOf(isMine), shown) })
   const dropFiles = (fileIds: readonly string[]) => {
-    added.drop(fileIds)
+    line.drop(fileIds)
     if (fileId !== null && fileIds.includes(fileId)) leave(detail ? around(detail.file) : { isPrivate: false, folderId: null })
     refresh()
   }
   const putFile = (now: KnowledgeFile) => {
     file.put(now)
-    added.put(now)
+    line.put(now)
     refresh()
   }
 
   // ── adding ──────────────────────────────────────────────────────────────────
-  const uploads = useKnowledgeUpload({
-    client,
-    scope,
-    folderId: here.folderId,
-    own: { isHere: here.isPrivate, scope: async () => ({ orgId, projectId: await store.openArea() }) },
-    inGroups: true,
-    locale,
-    onSay: setAnnouncement,
-    onProblem: setProblem,
-    onAdded: (files) => {
-      added.set(files)
-      refresh()
-    },
-  })
-  const { progress, leftOut, unsent, pick, choose } = uploads
+  const { progress, leftOut, unsent, unplaced } = uploads
   // on a phone the tree lies over the middle, where all of this is said
-  const isSaying = progress !== null || problem !== null || leftOut.problems.length > 0 || unsent !== null || news !== null || working !== null
+  const isSaying = progress !== null || problem !== null || leftOut.problems.length > 0 || unsent !== null || unplaced !== null || news !== null || working !== null
   useEffect(() => {
     // after this drawing: the frame folds the tree in one of its own
     if (isSaying) queueMicrotask(uncoverText)
   }, [isSaying])
+  /** The button that was pressed is gone afterwards. */
+  const thenHere = (files: Unsent | null): Unsent | null =>
+    files && {
+      ...files,
+      again: () => {
+        files.again()
+        focusHere()
+      },
+      drop: () => {
+        files.drop()
+        focusHere()
+      },
+    }
   const addsIn = (into: NewPlace): KnowledgeAdds => ({
     onAddFiles: () => choose(into),
+    onAddFolder: chooseFolder && (() => chooseFolder(into)),
     onNewPage: () => setOpen({ is: 'newPage', isPrivate: into.isPrivate, under: into.folderId === null ? null : { folderId: into.folderId }, path: folderPath(foldersOf(into.isPrivate), into.folderId) }),
     onNewFolder: () => setOpen({ is: 'newFolder', into }),
   })
@@ -290,7 +322,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     onChanged: readAgain,
     onShow: ({ id }) => navigateShell(hrefOf(id)),
     onGone: ({ id }, path) => {
-      added.drop([id])
+      line.drop([id])
       refresh()
       if (path === null) leave(here)
       else goAfterWindow(path, { isGone: isSearch })
@@ -322,7 +354,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     onSay: setAnnouncement,
     onProblem: setProblem,
     onShow: (other) => navigateShell(knowledgeFilePath(orgSlug, projectKey, other.id)),
-    onPickAgain: () => progress === null && choose(),
+    onPickAgain: () => choose(),
     onUnlocked: () => undefined,
     onGone: (gone, isErased) => isErased && setErased(gone.name),
     onDecided: readAgain,
@@ -416,7 +448,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
       words: countOf(below) === 0 ? t('specs.knowledge.pages.deletedAlone', { name: item.name }) : t('specs.knowledge.pages.deletedWith', { name: item.name, what: countsWords(t, below) }),
       action: { label: t('specs.knowledge.pages.restore'), run: () => void restore(deletion, from.isPrivate) },
     })
-    if (item.fileId) added.drop([item.fileId])
+    if (item.fileId) line.drop([item.fileId])
     if (isOpenIn(item)) {
       if (levelShown !== null) store.forget(levelShown)
       leave(from)
@@ -449,6 +481,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     const canHold = mayMake && (into !== null || item.kind === 'page') && takesPage(foldersOf(isPrivate), { own: into, folderId: from.folderId })
     return [
       ...(toAdd ? [{ id: 'add-files', label: t('specs.knowledge.tree.add.files'), icon: FileUp, run: toAdd.onAddFiles }] : []),
+      ...(toAdd?.onAddFolder ? [{ id: 'add-folder-files', label: t('specs.knowledge.adding.addFolder'), icon: FolderUp, run: toAdd.onAddFolder }] : []),
       ...(canHold ? [{ id: 'add-page', label: t('specs.knowledge.tree.add.page'), icon: FilePlus2, run: () => newBelow(item, from) }] : []),
       ...(toAdd && rules.refusesNewFolder(into) === null ? [{ id: 'add-folder', label: t('specs.knowledge.tree.add.folder'), icon: FolderPlus, run: toAdd.onNewFolder }] : []),
       ...(id !== null && item.needs === 'unread' ? [{ id: 'retry', label: t('specs.knowledge.page.retry'), icon: RotateCw, run: () => withFile(id, (whole) => actions.of(whole).onRetry()) }] : []),
@@ -463,6 +496,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     const toAdd = addsIn(into)
     return [
       { id: 'files', icon: FileUp, label: t('specs.knowledge.tree.add.files'), run: toAdd.onAddFiles },
+      ...(toAdd.onAddFolder ? [{ id: 'folder-files', icon: FolderUp, label: t('specs.knowledge.adding.addFolder'), run: toAdd.onAddFolder }] : []),
       { id: 'page', icon: FilePlus2, label: t('specs.knowledge.tree.add.page'), run: toAdd.onNewPage },
       { id: 'folder', icon: FolderPlus, label: t('specs.knowledge.tree.add.folder'), run: toAdd.onNewFolder },
     ]
@@ -495,21 +529,18 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     onDrop(event: DragEvent) {
       if (!takes(event)) return
       event.preventDefault()
-      pick([...event.dataTransfer.files])
+      pick(filesOfDrop(event.dataTransfer))
     },
   }
 
   // ── the middle ──────────────────────────────────────────────────────────────
-  const { set: setAdded } = added
-  const isDone = useRef(true)
-  isDone.current = !added.files.some((f) => stillWorking([f]) || isWithoutText(f))
   useEffect(() => {
     // another page begins at its top; a passage of a file goes to its place itself
     document.querySelector('[data-frame-scroll]')?.scrollTo({ top: 0 })
     setProblem(null)
     // nobody has to know more of files that were read
-    if (isDone.current) setAdded(NO_FILES)
-  }, [opened, setAdded])
+    line.forgetIfDone()
+  }, [opened, line])
   const drawingName = isDrawings ? ((drawingId !== null && drawnHere?.items.find((one) => one.id === drawingId)?.title) || t('specs.drawings.title')) : null
   const openFolder = folderId === null ? undefined : foldersOf(isMine).find((f) => f.id === folderId)
   const name = drawingName ?? detail?.file.name ?? itself?.item.name ?? openFolder?.name ?? null
@@ -555,6 +586,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
           place={place}
           isPart={isPart}
           isMeetingAsked={asksForMeeting(search)}
+          questionAsked={asksForMeeting(search) ? meetingQuestionOf(search) : null}
           mayAskAgent={projectAllows(project, 'document.suggest')}
           folders={foldersOf(isMine)}
           connections={connections}
@@ -618,6 +650,25 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
         return <KnowledgeArrivalsPage where={where} isPart={isPart} onFilesChanged={refresh} />
       case 'search':
         return <KnowledgeSearchPage where={where} text={address.text} search={passages.search} hrefOf={hrefOf} onAgain={passages.again} onClear={() => treeSearch.setOpen(false)} />
+      case 'adding':
+        return (
+          <AddingPage where={where} line={line} now={adding} isElsewhere={uploads.elsewhere.sending + uploads.elsewhere.lost > 0} adds={addsIn(forAll)} canAdd={canManage} locale={locale}>
+            <AddingList
+              line={line}
+              now={adding}
+              elsewhere={uploads.elsewhere}
+              onForgetLost={uploads.forgetLost}
+              orgId={orgId}
+              locale={locale}
+              hrefOf={({ id }) => hrefOf(id)}
+              folderOf={(one) => (one.folderId === null ? [] : folderPath(foldersOf(one.private !== undefined), one.folderId))}
+              actionsOf={actions.of}
+              onSay={setAnnouncement}
+              onDecided={refresh}
+              onFocusLost={focusHere}
+            />
+          </AddingPage>
+        )
       case 'deleted':
         return <DeletedPages where={where} areaId={data.area?.id ?? null} round={round} restoring={working?.id ?? null} onRestore={(deletion, isPrivate) => void restore(deletion, isPrivate)} onPurge={(deletion, isPrivate) => setOpen({ is: 'purge', deletion, isPrivate })} />
       default:
@@ -682,7 +733,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
       ]}
       canManage={canManage}
       actionsOf={rowActions}
-      onFiles={pick}
+      onFiles={(files, into) => pick(filesOfDrop(files), into)}
     />
   )
   const dropInto = foldersOf(here.isPrivate).find((f) => f.id === here.folderId)?.name
@@ -701,6 +752,8 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
             isTreeEmpty={isKnowledgeEmpty(data, isPart, partFiles) && !keepsSomething(data.levels)}
             tabsWithWords={fileId === null && !drawingId ? TABS_WITHOUT_DOCUMENT : undefined}
             isWithoutComments={fileId !== null}
+            // a table, with what needs somebody beside it
+            isWide={isListOpen}
           >
             {isDropping && <p className="knowledge-drop" data-knowledge-drop="">{dropWords}</p>}
             <p role="status" className="sr-only" data-knowledge-said="">{announcement}</p>
@@ -716,27 +769,21 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
             )}
             <KnowledgeStrip
               orgSlug={orgSlug}
-              progress={progress}
-              problem={problem}
-              leftOut={leftOut}
-              unsent={unsent && {
-                ...unsent,
-                again: () => {
-                  unsent.again()
-                  focusHere()
-                },
-                drop: () => {
-                  unsent.drop()
-                  focusHere()
-                },
+              uploads={{
+                ...uploads,
+                unsent: thenHere(unsent),
+                unplaced: thenHere(unplaced),
               }}
+              listHref={addingPath}
+              isListOpen={isListOpen}
+              problem={problem}
               added={added.files}
               updated={added.updated}
               erased={erased}
               hrefOf={({ id }) => knowledgeFilePath(orgSlug, projectKey, id)}
               onShow={({ id }) => navigateShell(knowledgeFilePath(orgSlug, projectKey, id))}
               onSeen={() => {
-                added.set(NO_FILES)
+                line.clear()
                 focusHere()
               }}
               working={working?.words ?? null}

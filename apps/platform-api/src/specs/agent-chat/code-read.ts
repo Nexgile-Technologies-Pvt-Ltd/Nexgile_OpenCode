@@ -95,8 +95,12 @@ export const noteWait = (tx: OrgTx, turn: { chatId: string; messageId: string },
 export const noteNotWhole = (tx: OrgTx, turn: { chatId: string; messageId: string }, main: number, notWhole: readonly AgentChatCodeNotWhole[]): Promise<boolean> =>
   noteCodeRead(tx, turn, ({ notWhole: _before, ...read }) => ({ ...read, main, ...(notWhole.length > 0 ? { notWhole: notWhole.slice(0, CODE_NOT_WHOLE_MAX) } : {}) }))
 
-/** `read` without its wait, which only a streaming answer tells of: null when it says nothing else. */
+/**
+ * `read` without its wait, which only a streaming answer tells of: null when it says nothing else. When an answer that waited in line began (TIM-4)
+ * stays, because its time counts from there.
+ */
 export function withoutWait({ wait, ...read }: AgentChatCodeRead): AgentChatCodeRead | null {
+  if (wait?.for === 'line' && wait.state === 'over') return { ...read, wait: { state: 'over', at: wait.at, for: 'line' } }
   return read.onDemand === 0 && read.opened.length === 0 && !read.search && !read.releases && !read.notWhole ? null : read
 }
 

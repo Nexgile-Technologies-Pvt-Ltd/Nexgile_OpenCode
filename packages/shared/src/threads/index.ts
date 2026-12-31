@@ -11,6 +11,7 @@
 export * from './settings.ts'
 export * from './project-settings.ts'
 export * from './types.ts'
+export * from './machines.ts'
 export * from './state.ts'
 export * from './overview.ts'
 export * from './verify.ts'

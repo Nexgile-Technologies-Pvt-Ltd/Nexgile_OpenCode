@@ -21,14 +21,14 @@ import {
   type AgentChatTurnMessage,
   type AgentChatWriteLimits,
 } from '@nexgile/shared/specs/agent-chat-prompt'
-import type { SkillRuleAction } from '@nexgile/spec-model/skills'
+import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 
 /** SSK-2.2: the kinds of writing the chat's tools write, in the order the instructions list their rules. */
 export const CHAT_RULE_ACTIONS: readonly SkillRuleAction[] = ['requirements.write', 'design.write', 'work_items.write', 'knowledge.write']
 
-/** SSK-2.2: the skills tied to each kind of writing the chat's tools write (kinds with none left out). */
-export function chatWritingRules(skills: ReadonlyArray<{ name: string; title: string; rules: readonly string[] }>): AgentChatPromptRule[] {
-  return CHAT_RULE_ACTIONS.map((action) => ({ action, skills: skills.filter((k) => k.rules.includes(action)).map((k) => ({ name: k.name, title: k.title })) })).filter((r) => r.skills.length > 0)
+/** SSK-2.2: the skills tied to each kind of writing the chat's tools write (kinds with none left out). DPH-4: in full depth those of requirements hold for the page of a feature too. */
+export function chatWritingRules(skills: ReadonlyArray<{ name: string; title: string; rules: readonly string[] }>, fullDepth: boolean): AgentChatPromptRule[] {
+  return CHAT_RULE_ACTIONS.map((action) => ({ action, ...(fullDepth && action === skillRuleActionOfKind('feature', true) ? { withFeatures: true } : {}), skills: skills.filter((k) => k.rules.includes(action)).map((k) => ({ name: k.name, title: k.title })) })).filter((r) => r.skills.length > 0)
 }
 
 export interface AgentChatTurnSkillInput {
@@ -50,7 +50,7 @@ export function agentChatTurnSkillLines(input: AgentChatTurnSkillInput, withTool
 }
 
 /** What the instructions are built from, but the switches the turn sets for its two sessions. */
-export type AgentChatTurnBase = Omit<AgentChatPromptInput, 'toolsAvailable' | 'writesAvailable' | 'writeLimits' | 'questionsAvailable' | 'testCasesAvailable' | 'itemChangesAvailable' | 'wireframesAvailable' | 'contractsAvailable' | 'termsAvailable' | 'qualityAvailable' | 'demandsAvailable' | 'topicsAvailable' | 'questionSetsAvailable' | 'openPointsAvailable' | 'changeRequestsAvailable' | 'impactAvailable' | 'ruleFilesAvailable'>
+export type AgentChatTurnBase = Omit<AgentChatPromptInput, 'toolsAvailable' | 'writesAvailable' | 'writeLimits' | 'questionsAvailable' | 'oneQuestion' | 'testCasesAvailable' | 'itemChangesAvailable' | 'wireframesAvailable' | 'contractsAvailable' | 'termsAvailable' | 'qualityAvailable' | 'demandsAvailable' | 'topicsAvailable' | 'casesAvailable' | 'questionSetsAvailable' | 'openPointsAvailable' | 'outsideActionsAvailable' | 'changeRequestsAvailable' | 'impactAvailable' | 'ruleFilesAvailable'>
 
 export interface AgentChatTurnPromptInput {
   base: AgentChatTurnBase
@@ -59,6 +59,8 @@ export interface AgentChatTurnPromptInput {
   writeLimits: AgentChatWriteLimits
   /** GRN-2: the turn may ask a Questions card. */
   questions: boolean
+  /** EAS-2: one at a time. */
+  oneQuestion?: boolean
   /** TST-2: the turn may propose test cases. */
   testCases: boolean
   /** WI-2: the turn may propose work item changes. */
@@ -75,10 +77,14 @@ export interface AgentChatTurnPromptInput {
   demands?: boolean
   /** SCP-12: `specs.missing_topics` is on: a turn that may write checks which topics no document speaks of. */
   topics?: boolean
+  /** DPH-6: `specs.full_depth` is on: a turn that may write records how requirements stand with the list of cases. */
+  cases?: boolean
   /** SCP-6: `specs.question_sets` is on: a turn that may write proposes questions for people who are not in the chat. */
   questionSets?: boolean
   /** REG-1: `specs.open_points` is on: the turn reads what is not settled, and proposes a contradiction when it may write. */
   openPoints?: boolean
+  /** NXT-1: `specs.outside_actions` is on: a turn that may write has a list made of what follows in other systems. */
+  outsideActions?: boolean
   /** SCP-3: `specs.change_requests` is on: the turn reads what a change request asks for. */
   changeRequests?: boolean
   /** IMP-1: `specs.impact` is on: the turn reads what a spec touches. */
@@ -99,6 +105,8 @@ export interface AgentChatTurnPromptInput {
   goesOn?: ((continued: boolean) => string[]) | null;
   /** What the person looks at now, for a session that holds the chat, when it changed; null when not. */
   contextNow: string[] | null
+  /** What the person wrote and a session that holds the chat may not have (`agentChatNotReadLines`); empty: nothing. */
+  notRead?: string[]
   /** The runner's limit of a prompt. */
   maxChars: number
 }
@@ -106,7 +114,7 @@ export interface AgentChatTurnPromptInput {
 /** The turn's three prompts, each within `maxChars`. */
 export function agentChatTurnPrompts(input: AgentChatTurnPromptInput): { prompt: string; promptWithoutTools: string; followUp: string } {
   const { base, messages, summary = null } = input
-  const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: input.writes, writeLimits: input.writeLimits, questionsAvailable: input.questions, testCasesAvailable: input.testCases, itemChangesAvailable: input.itemChanges, wireframesAvailable: input.wireframes === true, contractsAvailable: input.contracts === true, termsAvailable: input.terms === true, qualityAvailable: input.quality === true, demandsAvailable: input.demands === true, topicsAvailable: input.topics === true, questionSetsAvailable: input.questionSets === true, openPointsAvailable: input.openPoints === true, changeRequestsAvailable: input.changeRequests === true, impactAvailable: input.impact === true, ruleFilesAvailable: input.ruleFiles === true })
+  const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: input.writes, writeLimits: input.writeLimits, questionsAvailable: input.questions, ...(input.oneQuestion ? { oneQuestion: true } : {}), testCasesAvailable: input.testCases, itemChangesAvailable: input.itemChanges, wireframesAvailable: input.wireframes === true, contractsAvailable: input.contracts === true, termsAvailable: input.terms === true, qualityAvailable: input.quality === true, demandsAvailable: input.demands === true, topicsAvailable: input.topics === true, casesAvailable: input.cases === true, questionSetsAvailable: input.questionSets === true, openPointsAvailable: input.openPoints === true, outsideActionsAvailable: input.outsideActions === true, changeRequestsAvailable: input.changeRequests === true, impactAvailable: input.impact === true, ruleFilesAvailable: input.ruleFiles === true })
   const withoutTools = buildAgentChatInstructions({ ...base, toolsAvailable: false, knowledgeAvailable: false })
   const fit = (tools: boolean, render: (references: string[]) => string) => agentChatFitSources((budget) => render(input.references(tools, budget)), input.maxChars)
   return {
@@ -114,6 +122,6 @@ export function agentChatTurnPrompts(input: AgentChatTurnPromptInput): { prompt:
     promptWithoutTools: fit(false, (references) => renderAgentChatTurn({ instructions: withoutTools, messages, summary, continued: false, references, skill: input.skill(false), after: input.goesOn?.(false) })),
     followUp: fit(true, (references) => input.goesOn
       ? renderAgentChatTurn({ instructions: withTools, messages, continued: true, after: input.goesOn(true) })
-      : renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow: input.contextNow, references, skill: input.followUpSkill })),
+      : renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow: [...(input.notRead ?? []), ...(input.contextNow ?? [])], references, skill: input.followUpSkill })),
   }
 }

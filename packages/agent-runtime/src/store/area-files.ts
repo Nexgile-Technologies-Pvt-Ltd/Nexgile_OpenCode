@@ -9,6 +9,7 @@ import type { FileGiver, FileState } from './files.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { LegalHold } from './memory-seen.ts'
 import { OUTSIDE } from './outside.ts'
+import { forgetPiecesOfFiles } from './page-pieces.ts'
 import { keepsAllAfterRestore } from './recovery.ts'
 
 /** What somebody looks for. Everything that is not there counts for nothing. */
@@ -243,6 +244,7 @@ export async function dropFilesOfCase(tx: AreaTx, caseId: string, ids: readonly 
   const gone = [...files, ...answers].sort((a, b) => (a.runId === b.runId ? (a.id < b.id ? -1 : 1) : a.runId < b.runId ? -1 : 1))
   if (gone.length === 0) return []
   await sql`delete from read_pages where area_id = ${tx.area} and file_id = any(array(select jsonb_array_elements_text(${JSON.stringify(gone.map(({ id }) => id))}::text::jsonb)))`
+  await forgetPiecesOfFiles(tx, gone.map(({ id }) => id))
   await sql`delete from file_links where area_id = ${tx.area} and file_id = any(array(select jsonb_array_elements_text(${JSON.stringify(gone.map(({ id }) => id))}::text::jsonb)))`
   // what went to a worker and came back from it stays there for an hour
   await sql`delete from worker_calls where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId}))`
@@ -328,7 +330,7 @@ export interface ListedHold extends LegalHold {
 /** The holds that stand now, the newest first. */
 export async function listLegalHolds(tx: AreaTx, page: { limit?: number } = {}): Promise<ListedHold[]> {
   return all(await sqlOf(tx)<ListedHold>`
-    select h.id, h.kind, h.target, h.reason, h.person, h.at, case when c.data_key_destroyed_at is null then c.key end as about, c.run_id as "runId", coalesce(c.package, m.package) as package, (
+    select h.id, h.kind, h.target, h.reason, h.person, h.at, case when c.data_key_destroyed_at is null then c.key end as about, c.run_id as "runId", coalesce(c.package, nullif(m.package, '')) as package, (
         (select count(*) from files f where f.area_id = h.area_id and f.case_id = c.id and f.state <> 'gone')
         + (select count(*) from runs r join questions q on q.area_id = r.area_id and q.run_id = r.id join question_files f on f.area_id = q.area_id and f.question_id = q.id where r.area_id = h.area_id and r.case_id = c.id and f.state <> 'gone')
       )::int as files

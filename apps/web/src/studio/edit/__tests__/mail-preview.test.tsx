@@ -53,6 +53,16 @@ describe('the preview', () => {
     expect(text).not.toContain('English')
   })
 
+  test('with a rule has the lines with values, the own words of the button and of the no, and says how many more get one', () => {
+    const suppliers = example('price-check')
+    const FILE = 'workflows/price-check.yaml'
+    const text = previewOf(suppliers, FILE, [...ASK, 'mail'])
+    expect(text).toContain('To: offers@supplier-1.test, and 7 more people get their own Is this price right? Dear Supplier 1, Please check the new price, so that we can order. Price €1,234.50 Order [number] Yes, it is right No, something is wrong Only you can open')
+    expect(text).not.toContain('Open and answer')
+    const two = set(FILE, [...ASK, 'outside'], { people: [{ email: 'a@supplier-1.test' }, { email: 'b@supplier-1.test' }] }, suppliers)
+    expect(previewOf(two, FILE, [...ASK, 'mail'])).toContain('To: a@supplier-1.test, and one more person gets their own')
+  })
+
   test('for people of the area has no greeting and no button', () => {
     const text = previewOf(offer, 'workflows/month-report.yaml', [...ASK, 'mail'])
     expect(text).toContain('To: the people of the area who are asked, with a link to the Console Please compare the report of [month] until')

@@ -61,14 +61,14 @@ import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram, typ
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
-import { filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
+import { dataFile, dataTool, filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
 import type { AsksForPictures, PictureModel } from '../pictures/index.ts'
 import type { AskModel } from '../claims/index.ts'
 import type { TalkSheets } from '../sheets/types.ts'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import { READ_SHEET, READ_TOOL, readSheet, SHOW_SHEET, showSheet, showTool } from './sheet-step.ts'
-import { WorkbenchGone, workbenchTools } from '../workbenches/tools.ts'
-import { benchRules } from '../workbenches/words.ts'
+import { onRepositories, WorkbenchGone, workbenchTools } from '../workbenches/tools.ts'
+import { benchRules, type GitOfBench } from '../workbenches/words.ts'
 import { workOnBench } from '../workbenches/work.ts'
 import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, HeldInAnswer, OwnTool, StepEnds, StepTool } from './types.ts'
 
@@ -139,6 +139,8 @@ interface Offered {
   opensFiles?: true
   /** Its calls work in the folder of the programs, or write versions of a file, so they run one after the other. */
   inOrder?: true
+  /** It says by itself what of its input does not fit, and people can look at what came. */
+  looksItself?: true
   /** It puts something beside the chat, or gives what stands there. */
   beside?: 'shows' | 'reads'
   /** It is a tool of its memory. */
@@ -322,7 +324,7 @@ class AgentStep {
     const { calledBy, budgets = [], key, scope, chat } = request
     const { team, limits } = agent
     this.actor = { kind: 'agent', id: agent.id, ...(calledBy !== undefined && { calledBy }) }
-    this.written = new CallRecord({ ctx: services.ctx, record: services.record, scope, step: key, actor: this.actor, thoughts: { content: services.content, about: this.about, ...this.forModels } })
+    this.written = new CallRecord({ ctx: services.ctx, record: services.record, scope, step: key, actor: this.actor, thoughts: { content: services.content, about: this.about, ...this.forModels }, ...(services.callsAtWork && { atWork: services.callsAtWork }) })
     this.seen = new Set(request.observationIds)
     this.allowed = [...(request.allowed ?? [])]
     this.budgets = team ? [...budgets, { runId: scope.runId, key, owner: `The agent "${agent.id}" with its helpers`, costUsd: limits.costUsd, tokens: limits.tokens }] : budgets
@@ -336,7 +338,9 @@ class AgentStep {
       !chat && agent.output && agent.tools.some(({ documents }) => documents?.use === 'decide')
         ? new Decision({ ...services, answers: services.sources, request, output: agent.output, actor: this.actor, ask: (callKey, instructions, messages) => this.askAlone(callKey, instructions, messages) })
         : null
-    for (const tool of agent.tools) this.offer(this.gatewayTool(tool))
+    // what it does at the servers of the repositories on its workbench, the tools of that do
+    const onBench = agent.workbench && Array.isArray(agent.repositories) ? onRepositories(agent, agent.repositories) : null
+    for (const tool of (onBench?.agent ?? agent).tools) this.offer(this.gatewayTool(tool))
     for (const rule of agent.rules) this.offer(this.ruleTool(rule))
     const tables = tablesOf(agent.tools, request)
     const lookUp = tables.some(({ onlyNamed, isGiven }) => onlyNamed.length > 0 || isGiven) ? this.freeName('look-up-tables', '-by-name') : null
@@ -350,13 +354,13 @@ class AgentStep {
     const { workbench } = agent
     // a package can have a tool of the same name: then this one gets another, and its rules speak of the old one
     const renamed: WrittenName[] = []
-    for (const tool of [...(request.own ?? []), ...(workbench ? this.benchTools(workbench) : [])]) {
+    for (const tool of [...(request.own ?? []), ...(workbench ? this.benchTools(workbench, onBench?.git ?? null) : [])]) {
       const offered = this.ownTool(tool)
       if (offered.name !== tool.name) renamed.push({ written: tool.name, name: offered.name })
       this.offer(offered)
     }
     if (agent.opensFiles) this.offer(this.fileTool(this.freeName('open-file', '-of-case')))
-    const writing = agent.writes && (agent.writes.kinds.length > 0 || agent.writes.templates.length > 0) ? this.offerWriting(agent.writes) : undefined
+    const writing = agent.writes && (agent.writes.kinds.length > 0 || agent.writes.templates.length > 0 || (agent.writes.data ?? []).length > 0) ? this.offerWriting(agent.writes) : undefined
     const beside = agent.sheets && chat?.sheets ? this.offerSheets(chat.sheets, agent.sheets) : undefined
     const skillTool = this.freeName(SKILL_TOOLS.read, '-text')
     const programs = programInput(agent.skills)
@@ -365,7 +369,7 @@ class AgentStep {
     const opened = agent.skills.filter(({ isAlwaysRead, files }) => !isAlwaysRead || files.length > 0)
     if (opened.length > 0) this.offer(this.skillTool(skillTool, opened, programTool))
     if (programs && programTool) this.offer(this.programTool(programTool, programs))
-    this.parts = { ...agent, ...request, writtenNames: [...agent.writtenNames, ...renamed], ...(workbench && { bench: benchRules(workbench, null) }), skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(beside && { beside }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
+    this.parts = { ...agent, ...request, writtenNames: [...(onBench?.agent ?? agent).writtenNames, ...renamed], ...(workbench && { bench: benchRules(workbench, null, onBench?.git ?? null) }), skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(beside && { beside }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
   }
 
   /** The first messages, with the text of the files that the input names. */
@@ -907,6 +911,7 @@ class AgentStep {
       ...(ends && { watch: async () => ({ ...(await quietWatch(() => ends.look(), ends.signal)), during: (call) => ends.during(call) }) }),
       use: this.use,
       counted,
+      atWork: this.written,
       report: (callKey, answer, note, more) => {
         if (answer?.kind === 'answer') for (const name of [answer.model.model, answer.model.version]) if (name !== null) this.models.add(name)
         return this.written.call(callKey, request, answer, note, more)
@@ -1129,8 +1134,12 @@ class AgentStep {
 
   /** Before a model is asked: an agent that cannot do its work costs nothing. */
   private async hasNoBench(): Promise<boolean> {
-    const { agent: { workbench }, scope, key } = this.request
+    const { agent: { workbench, repositories }, scope, key } = this.request
     if (!workbench) return false
+    if (repositories && 'problem' in repositories) {
+      this.ending = { kind: 'failed', code: 'no_workbench', message: repositories.problem, attemptId: null }
+      return true
+    }
     const { ctx, workbenches } = this.services
     const why = (await ctx.step(`${key}@bench`, async () => (workbenches ? await workbenches.whyNot(scope, workbench) : 'This Runtime has no workbenches for agents.'), RECORD_OPTIONS)) as string | null
     if (why === null) return false
@@ -1139,14 +1148,14 @@ class AgentStep {
   }
 
   /** The box begins with the first call of one of them. */
-  private benchTools(bench: Workbench): OwnTool[] {
+  private benchTools(bench: Workbench, git: GitOfBench | null): OwnTool[] {
     const { ctx, workbenches } = this.services
     if (!workbenches) return []
     const { agent, files, forPerson, scope, stepTitle, until, workflowId } = this.request
-    const work = workOnBench({ stepId: this.benchKey.split('/')[0]!, workflowId, agentId: agent.id, bench, given: files.map(({ id }) => id) })
+    const work = workOnBench({ stepId: this.benchKey.split('/')[0]!, workflowId, agentId: agent.id, bench, given: files.map(({ id }) => id), ...(git && { repositories: git.repositories.map(({ folder: _folder, ...one }) => one), agent: agent.title ?? agent.id }) })
     const nothing = async (): Promise<void> => undefined
     const tools = workbenchTools({
-      ctx, desk: workbenches, scope, step: this.benchKey, actor: this.actor, of: bench, until: until ?? null, waits: nothing, works: nothing,
+      ctx, desk: workbenches, scope, step: this.benchKey, actor: this.actor, of: bench, git, until: until ?? null, waits: nothing, works: nothing,
       begins: { title: stepTitle ?? agent.title ?? agent.id, mostMs: agent.limits.activeMs, mostUsd: agent.limits.costUsd, work, forPerson },
     })
     return tools.map((tool) => ({
@@ -1165,8 +1174,13 @@ class AgentStep {
   private ownTool({ name, title, description, input, gives = 'read', call }: OwnTool): Omit<Offered, 'check'> {
     return {
       ref: null, name: this.freeName(name, '-on-computer'), title, description, input, inOrder: true, gives, ...(gives === 'calculation' && { calculates: true as const }),
-      call: async (key, given) => {
-        const outcome = await call(key, given)
+      call: async (key, given, observationIds) => {
+        let outcome = await call(key, given)
+        if (outcome.kind === 'acts') {
+          const { ref, title: of, input: ready, after } = outcome
+          const came = await this.told(key, ref, of, (onWait) => this.callGateway(ref, key, ready, observationIds, { keepsOutput: true, onWait }))
+          outcome = { ...(await after(came)), ms: outcome.ms + came.ms, ...(came.kind === 'told' && { acts: ready }) }
+        }
         if (outcome.kind === 'unknown') return outcome
         const { files, ...told } = outcome
         return this.nowInFolder(told, files)
@@ -1183,7 +1197,7 @@ class AgentStep {
     }
   }
 
-  private offerWriting({ kinds, templates }: StepWrites): WritingTools {
+  private offerWriting({ kinds, templates, data = [] }: StepWrites): WritingTools {
     const writes = kinds.length === 0 ? null : this.freeName('write-file', '-of-case')
     if (writes !== null) this.offer(this.writingTool(writes, writeTool(kinds), 'write-file', WRITES_FILE, (input) => ownFile(kinds, input)))
     const fills = templates.map((template) => {
@@ -1191,7 +1205,13 @@ class AgentStep {
       this.offer(this.writingTool(name, fillTool(template), template.id, template.id, (input) => filledFile(template, input)))
       return { name, template: template.id }
     })
-    return { writes, fills }
+    const gives = data.map((one) => {
+      const name = this.freeName(`write-${one.id}`, '-as-file')
+      const called = `${one.id}.${one.as}`
+      this.offer({ ...this.writingTool(name, dataTool(one), called, called, (input) => dataFile(one, input)), looksItself: true })
+      return { name, data: one.id }
+    })
+    return { writes, fills, gives }
   }
 
   private writingTool(name: string, tool: Pick<Offered, 'description' | 'input'>, id: string, title: string, wantedOf: (input: JsonObject) => Wanted): Omit<Offered, 'check'> {
@@ -1228,14 +1248,14 @@ class AgentStep {
   }
 
   private pictureTool(name: string, model: PictureModel, asks: AsksForPictures): Omit<Offered, 'check'> {
-    const { ctx, pictureModels, writtenFiles, content, record, stops, budgets, room } = this.services
+    const { ctx, pictureModels, writtenFiles, content, record, stops, budgets, room, callsAtWork } = this.services
     const { key: step, scope, workflowId, agent, calledBy, until = null, chat } = this.request
     return {
       ref: null, name, ...pictureTool(model), inOrder: true,
       call: (key, input) => this.told(key, { kind: 'write', id: 'make-picture' }, MAKES_PICTURE, async () => {
         if (this.noPictures) return notDrawn(NO_OTHER_WORDS).outcome
         const { outcome, files, isRefused } = await makePicture({
-          ctx, pictures: pictureModels!, writtenFiles, content, record, stops, limits: agent.limits, budgets, shared: this.budgets, ...(room && { room }), scope, actor: this.actor, workflowId, agentId: agent.id,
+          ctx, pictures: pictureModels!, writtenFiles, content, record, stops, limits: agent.limits, budgets, shared: this.budgets, ...(room && { room }), ...(callsAtWork && { callsAtWork }), scope, actor: this.actor, workflowId, agentId: agent.id,
           ...(calledBy !== undefined && { calledBy }), step, key, model, input, asks, allowed: this.allowed, forChecks: { about: this.about, ...this.forModels }, until, isWatched: chat !== undefined, use: this.use,
         })
         this.noPictures ||= isRefused
@@ -1259,7 +1279,7 @@ class AgentStep {
     const { key: step, scope, packageName, agent } = this.request
     const use = does === 'recall' ? recall : remember
     return {
-      ref: null, name, ...memoryTools(of)[does], remembers: does,
+      ref: null, name, ...memoryTools(of, memory.kindsFor({ scope, package: packageName, agent: agent.id }))[does], remembers: does,
       call: (key, input, observationIds) => this.told(key, { kind: 'memory', id: does }, name, () => use({ ctx, memory, record, scope, actor: this.actor, step, key, package: packageName, agent: agent.id, of, input, observationIds })),
     }
   }
@@ -1319,7 +1339,7 @@ class AgentStep {
     if (this.isOver()) return { block: true, reason: 'The step is over.' }
     const known = this.tools.get(call.name)
     if (!known) return { block: true, reason: this.missingTool(call.name) }
-    const errors = schemaErrors(known.check, call.arguments)
+    const errors = known.looksItself ? (isGroup(call.arguments) ? [] : ['It has to be an object with fields.']) : schemaErrors(known.check, call.arguments)
     if (known.helper && errors.length === 0) {
       const fit = fitData(known.helper.takes, call.arguments as JsonObject)
       if (!fit.ok) errors.push(...fit.problems.map(({ path, message }) => `${path.join('.')}: ${message}`))
@@ -1503,11 +1523,12 @@ class AgentStep {
     // without its sign, which is another one when the same answer comes again. Another program that prints the same is nothing new either
     const isKnown = this.lookForCircles(toolName, outcome?.onlyPrints ? null : asked, said)
     // an action that did nothing is like a read: the same refusal comes again, and a person is asked again
-    const didNothing = outcome !== undefined && (tool?.ref?.kind === 'read' || tool?.calculates || (tool?.ref?.kind === 'action' && outcome.isError))
+    const isAction = tool?.ref?.kind === 'action' || outcome?.acts !== undefined
+    const didNothing = outcome !== undefined && (isAction ? outcome.isError : tool?.ref?.kind === 'read' || tool?.calculates === true)
     if (didNothing) this.gaveSame.set(sameKey(toolName, asked), (isKnown ? (this.gaveSame.get(sameKey(toolName, asked)) ?? 0) : 0) + 1)
     let before = ''
     if (didNothing) before = isKnown ? SAID_BEFORE : ''
-    else if (tool?.ref?.kind === 'action' && outcome && this.countAct(toolName, asked) > 1) before = DONE_BEFORE
+    else if (isAction && outcome && this.countAct(toolName, outcome.acts ?? asked) > 1) before = DONE_BEFORE
     const text = outcome && !outcome.isError ? `${said}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}${before}` : `${said}${before}`
     this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text, isError: event.message.isError })
     if (outcome?.notForCase !== undefined) this.decision?.notForCase(outcome.notForCase)
@@ -1515,7 +1536,7 @@ class AgentStep {
     if (outcome) this.heard(toolName, outcome, this.asked.get(toolCallId))
     for (const id of outcome?.rests ?? []) this.seen.add(id)
     if (!outcome?.receipt) return
-    if (tool?.ref?.kind === 'read' || tool?.calculates) this.seen.add(outcome.receipt)
+    if (!isAction && (tool?.ref?.kind === 'read' || tool?.calculates)) this.seen.add(outcome.receipt)
     else this.receipts.push(outcome.receipt)
   }
 
@@ -1531,9 +1552,9 @@ class AgentStep {
   }
 
   /** In a conversation, the signs with which the answer can name what was read. */
-  private signsFor(name: string, { documents, receipt }: Extract<ToolOutcome, { kind: 'told' }>, input: unknown): string {
+  private signsFor(name: string, { documents, receipt, acts }: Extract<ToolOutcome, { kind: 'told' }>, input: unknown): string {
     const tool = this.tools.get(name)
-    if (!this.sources || !receipt) return ''
+    if (!this.sources || !receipt || acts) return ''
     if (tool?.calculates) return `\nWhat this program gave is ${signOf(this.sources.add({ title: CALCULATED, tool: `${CALCULATE.kind}:${name === this.calculateName ? CALCULATE.id : ON_WORKBENCH.id}`, receipt }))}.`
     if (tool?.ref?.kind !== 'read') return ''
     const read = { tool: `read:${tool.ref.id}`, receipt }
@@ -1549,11 +1570,11 @@ class AgentStep {
   }
 
   /** What an answer for a decision rests on: the documents of its searches, and what the other tools say about the case. */
-  private tellDecision(name: string, { text, documents, receipt }: Extract<ToolOutcome, { kind: 'told' }>): void {
+  private tellDecision(name: string, { text, documents, receipt, acts }: Extract<ToolOutcome, { kind: 'told' }>): void {
     const tool = this.tools.get(name)
     if (!this.decision || !tool) return
     // the answer is held to the sources, and a number of a program is a fact of the case at most
-    if (tool.calculates) return void this.decision.heard(`${CALCULATED}:\n${text}`)
+    if (tool.calculates && !acts) return void this.decision.heard(`${CALCULATED}:\n${text}`)
     if (tool.documents?.use === 'decide') this.decision.found(tool.documents.connection, receipt!, documents ?? [])
     // what was only read to explain something is no source of a decision, and know-how is a part of the instructions
     else if (!tool.documents && (tool.ref !== null || tool.helper || tool.opensFiles || this.request.agent.rules.some((rule) => rule.name === name))) this.decision.heard(text)
@@ -1870,6 +1891,7 @@ function chatAnswer({ sources: written }: ChatAnswer, text: string, { output, sh
 const WRITES_FILE = 'Write a file'
 const MAKES_PICTURE = 'Have a picture made'
 const NOTHING_TO_WRITE: WritingTools = { writes: null, fills: [] }
+const isGroup = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
 /** `claim` for `claim.docx`. */
 const stemOf = ({ id }: StepTemplate): string => id.slice(0, id.lastIndexOf('.'))
 const NO_BOX = 'No program was run: there is no sealed box on this server. Go on without it. Say which numbers you could not calculate, and do not guess them.'

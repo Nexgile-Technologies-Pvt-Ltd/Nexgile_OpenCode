@@ -1,0 +1,262 @@
+/**
+ * Budgets in money in a workspace (CTL-1, docs/cloud/budgets.md, "In a workspace"): the gate in front of the models (`gate.ts`) put together with who asks
+ * (the engine), what a model costs (`prices.ts`), what is reported (`telemetry/usage.ts`) and the platform.
+ */
+import { join } from 'node:path'
+import type { BudgetEndNotice } from '@nexgile/core/types'
+import type { BudgetEnd } from '@nexgile/platform-client'
+import { RunnerSpendResponse, type RunnerSpendState, type SpendPayer } from '@nexgile/platform-client/internal'
+import { temporaryConnection } from '@nexgile/shared/agent/key-broker'
+import type { VoiceMeter } from '@nexgile/server-core/services'
+import type { LlmConnection } from '@nexgile/shared/config'
+import { profileModelPrices } from '@nexgile/shared/config/profile-settings'
+import type { AskedRequest, SpendPass } from '../key-proxy/proxy.ts'
+import type { PlatformApi } from '../platform-api.ts'
+import type { MeteredSpending, SideUsageInput } from '../telemetry/usage.ts'
+import { sideSessionId } from '../telemetry/usage.ts'
+import { costOfUse, NO_TOKENS, SpendBook, type Who } from './book.ts'
+import { SpendGate } from './gate.ts'
+import { costOf, freeModelOf, priceOf, type KnownPrice } from './prices.ts'
+import { askedModel, isLater } from './request.ts'
+import { createVoiceMeter, speakerOf } from './voice.ts'
+
+export const SPENDING_FILE = 'cloud-spending.json'
+/** How often what is idle is given back and what no report took is looked for. */
+const LOOK_MS = 5_000
+/** How long the agent has to stop by itself at the end of a budget, before its request is answered. */
+const STOP_MS = 10_000
+
+/** What the engine says of its chats. */
+export interface SpendingEngine {
+  sessionIds: () => Iterable<string>
+  has: (sessionId: string) => boolean
+  connectionOf: (sessionId: string) => string | undefined
+  modelOf: (sessionId: string) => string | undefined
+  /** Whose budget a chat's work counts for, and as what. */
+  spendingOf: (sessionId: string) => { payer: string | null; work: Who['work'] }
+  isWorking: (sessionId: string) => boolean
+  /** A budget is at its end: the turn stops, and the chat says why. */
+  stopAtBudget: (sessionId: string, end: BudgetEndNotice) => void
+  /** Somebody changed a budget: what waits for money asks again. */
+  budgetsChanged: () => void
+  /** Every now and then: the wait of a chat may be over. */
+  look: () => void
+}
+
+export interface SpendingOptions {
+  configDir: string
+  api: Pick<PlatformApi, 'call'>
+  token: () => string
+  connection: (slug: string) => LlmConnection | null
+  /** All that this workspace has. */
+  connections: () => LlmConnection[]
+  hostedConnection: string
+  /** Reports what no engine reported (`UsageMeter.onSideUsage`). */
+  report: (used: SideUsageInput) => void
+  /** The events that wait to be sent, for the purses that they name. */
+  waiting: () => Iterable<{ type: string; data?: unknown }>
+  log?: (fields: Record<string, unknown>, level?: 'info' | 'warn') => void
+  stopMs?: number
+  lookMs?: number
+}
+
+export interface Spending {
+  /** Before a request to a model leaves (`key-proxy/proxy.ts`). */
+  pass: (request: AskedRequest, signal: AbortSignal) => Promise<SpendPass>
+  /** Whether uses of models are counted. */
+  isOn: () => boolean
+  /** For the reports of the use. */
+  metered: MeteredSpending
+  setEngine: (engine: SpendingEngine) => void
+  /** `spend` of a heartbeat answer. */
+  onHeartbeat: (spend: RunnerSpendState | undefined) => void
+  /** Before a turn: the budget that is at its end for whoever it works for. */
+  before: (sessionId: string) => Promise<BudgetEndNotice | null>
+  /** For recordings that the runner sends to a provider itself. */
+  voice: VoiceMeter
+  /** The turns that were over when the runner stopped are counted: what is left of it was in none of them. */
+  settled: () => void
+  stop: () => Promise<void>
+}
+
+const isPayer = (value: string | null): value is NonNullable<SpendPayer> => value !== null && /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|run:[0-9a-f-]{36}|automation:[A-Za-z0-9_-]{1,100})$/i.test(value)
+
+export function createSpending(o: SpendingOptions): Spending {
+  let engine: SpendingEngine | null = null
+  let isSettled = false
+  let isRecovered = false
+  let timer: ReturnType<typeof setInterval> | null = null
+
+  /** The chat that an agent belongs to: its own, or the one whose title it writes. */
+  const sessionOf = (agent: string): string | null => {
+    if (!engine) return null
+    return engine.has(agent) ? agent : (sideSessionId(agent, engine.sessionIds()) ?? null)
+  }
+  const whoOf = (agent: string): Who & { sessionId: string | null } => {
+    const speaker = speakerOf(agent)
+    if (speaker !== undefined) return { payer: isPayer(speaker) ? speaker : null, work: 'transcription', sessionId: null }
+    const sessionId = sessionOf(agent)
+    if (!engine || !sessionId) return { payer: null, work: 'chat', sessionId: null }
+    const { payer, work } = engine.spendingOf(sessionId)
+    return { payer: isPayer(payer) ? payer : null, work, sessionId }
+  }
+  const connectionOf = (slug: string | undefined): LlmConnection | null => (slug ? (o.connection(slug) ?? temporaryConnection(slug)) : null)
+  const kindOf = (slug: string | undefined) => (slug === o.hostedConnection ? ('platform' as const) : ('byok' as const))
+
+  const book = new SpendBook(join(o.configDir, SPENDING_FILE), (reason) =>
+    o.log?.({ result: 'unreadable', reason, effect: 'a new book is begun; the platform counts what the purses of the old one held' }, 'warn'),
+  )
+  const gate = new SpendGate({
+    book,
+    ask: (body) => o.api.call({ method: 'POST', route: 'spend', token: o.token(), body, schema: RunnerSpendResponse }),
+    whoOf,
+    isWorking: (sessionId) => engine?.isWorking(sessionId) ?? false,
+    isWaiting: (purse) => {
+      for (const { type, data } of o.waiting()) if (type === 'usage.ai_tokens' && (data as { purse?: unknown } | undefined)?.purse === purse) return true
+      return false
+    },
+    report: (left) =>
+      o.report({
+        ...(left.sessionId ? { sessionId: left.sessionId } : {}),
+        agent: left.agent,
+        model: left.model,
+        connectionKind: left.connectionKind,
+        // A dictation is measured in money alone (voice.ts)
+        ...(speakerOf(left.agent) === undefined
+          ? { tokens: { input: left.tokens.input, output: left.tokens.output, cacheRead: left.tokens.cacheRead, cacheWrite: left.tokens.cacheWrite } }
+          : { tokens: NO_TOKENS, isByTime: true, ...(left.payer ? { userId: left.payer } : {}) }),
+        costUsd: left.cost / 1e6,
+        left: { model: left.model, fields: { payer: left.payer, work: left.work, ...(left.purse ? { purse: left.purse } : {}), priced: left.priced } },
+      }),
+    ...(o.log ? { log: o.log } : {}),
+  })
+
+  /** What a killed runner left is looked at once: when the platform said that it counts, and when the saved turns are counted. */
+  const recover = () => {
+    if (isRecovered || !isSettled || !gate.isOn()) return
+    isRecovered = true
+    const { calls, uses } = gate.recover()
+    if (calls + uses > 0) o.log?.({ result: 'recovered', calls, uses })
+  }
+
+  /** What a chat says of the end of a budget: whose it is, and with which model it can go on now. */
+  const noticeOf = (sessionId: string, { limitKey: _, ...end }: BudgetEnd): BudgetEndNotice => {
+    const { payer } = whoOf(sessionId)
+    const freeModel = freeModelOf(o.connections(), engine?.connectionOf(sessionId))
+    return { ...end, ...(end.scope === 'person' && payer && !payer.includes(':') ? { person: payer } : {}), ...(freeModel ? { freeModel } : {}) }
+  }
+  let version: number | null = null
+
+  const metered: MeteredSpending = {
+    fieldsOf({ agent, isBeside, sessionId, connectionSlug, model, tokens, costUsd }) {
+      const whose = gate.ofReport(agent)
+      if (!whose) return null
+      const connection = connectionOf(connectionSlug ?? (sessionId ? engine?.connectionOf(sessionId) : undefined))
+      const price = priceOf(connection, model ?? null)
+      // A free request beside a turn that costs is not what the turn costs
+      const measured = isBeside ? undefined : book.use(agent)
+      const isMeasured = measured !== undefined && Object.keys(measured.models).length > 0
+      const isPriced = price !== null || (isMeasured && Object.values(measured.models).every((one) => one.priced)) || costUsd > 0
+      const counted = budgetUsdOf({ connection, price, tokens, costUsd, measuredUsd: isMeasured && Object.values(measured.models).every((one) => one.priced) ? costOfUse(measured) / 1e6 : null })
+      return { payer: whose.payer, work: whose.work, ...(whose.purse ? { purse: whose.purse } : {}), priced: isPriced, ...(counted === null ? {} : { budgetUsd: counted }) }
+    },
+    turnIsOver: (agent, note) => gate.turnIsOver(agent, note),
+    reportedEarly: (agent, cost, note) => gate.reportedEarly(agent, cost, note),
+    reported: (report, spent) => {
+      gate.reported(report, spent)
+      return true
+    },
+  }
+
+  return {
+    isOn: () => gate.isOn(),
+    metered,
+    voice: createVoiceMeter({
+      gate,
+      kindOf,
+      report: o.report,
+      // Another model of the chat's list does not listen
+      noticeOf: (agent, end) => {
+        const { freeModel: _, ...notice } = noticeOf(agent, end)
+        return notice
+      },
+    }),
+    setEngine: (next) => {
+      engine = next
+    },
+    onHeartbeat(spend) {
+      const isChanged = (version ?? book.state()?.version ?? null) !== (spend?.version ?? null)
+      gate.setState(spend)
+      version = spend?.version ?? null
+      if (isChanged) engine?.budgetsChanged()
+      if (!spend) {
+        if (timer) clearInterval(timer)
+        timer = null
+        return
+      }
+      recover()
+      timer ??= setInterval(() => (void gate.look(), engine?.look()), o.lookMs ?? LOOK_MS)
+    },
+    settled() {
+      isSettled = true
+      recover()
+    },
+    async before(sessionId) {
+      const end = await gate.before(sessionId, priceOf(connectionOf(engine?.connectionOf(sessionId)), engine?.modelOf(sessionId) ?? null))
+      return end && noticeOf(sessionId, end)
+    },
+    async pass({ sessionId: agent, connectionSlug, method, path, body, encoding }, signal) {
+      if (!gate.mayCount()) return null
+      if (gate.isOn() && isLater(method, path)) return { state: 'refused', status: 403, message: 'The organisation counts what models cost, and a batch of requests cannot be counted. Ask the model directly.' }
+      const asked = askedModel(method, path, body, encoding)
+      if (!asked) return null
+      const answer = await gate.enter(
+        {
+          agent,
+          model: (asked.model ?? 'unknown').slice(0, 200),
+          price: priceOf(connectionOf(connectionSlug), asked.model),
+          inputTokens: asked.inputTokens,
+          outputTokens: asked.outputTokens,
+          connectionKind: kindOf(connectionSlug),
+        },
+        signal,
+      )
+      if (answer.state === 'go') return { state: 'go', inputTokens: asked.inputTokens, done: (used) => answer.call.done(used) }
+      if (answer.state === 'unreachable') return { state: 'refused', status: 503, message: 'The budget of this work could not be asked for ten minutes, so the model was not asked. Try again.' }
+      const { end } = answer
+      if (engine?.has(agent) && engine.isWorking(agent)) {
+        // The engine ends the turn with a message of its own, and with it this request
+        engine.stopAtBudget(agent, noticeOf(agent, end))
+        await new Promise<void>((resolve) => {
+          const late = setTimeout(resolve, o.stopMs ?? STOP_MS)
+          signal.addEventListener('abort', () => (clearTimeout(late), resolve()), { once: true })
+          if (signal.aborted) resolve()
+        })
+      }
+      return { state: 'refused', status: 403, message: endedText(end) }
+    },
+    async stop() {
+      if (timer) clearInterval(timer)
+      timer = null
+      await gate.stop()
+    },
+  }
+}
+
+/** For the agent's own log and for work that no chat shows; the chat has its own words. */
+const endedText = (end: BudgetEnd): string =>
+  `${end.scope === 'organization' ? "The organisation's budget" : 'The budget of the person whom this work is for'} is used up. Nothing that costs starts before ${end.resetsAt}. Do not try again.`
+
+/**
+ * What a report counts in the budgets where the engine's own amount is not it, in dollars; null: the engine's amount counts.
+ * A person's prices for a connection of their own are for them to see; a budget goes by the list. An engine that knows no price says nought.
+ */
+function budgetUsdOf(r: { connection: LlmConnection | null; price: KnownPrice | null; tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }; costUsd: number; measuredUsd: number | null }): number | null {
+  const isEntered = profileModelPrices(r.connection?.modelSettings) !== undefined
+  // Requests that broke off are in no engine's sum, and were paid for
+  if (r.measuredUsd !== null && r.measuredUsd > r.costUsd * 1.05 + 0.001) return r.measuredUsd
+  if (r.price === null) return null
+  if (!isEntered && r.costUsd > 0) return null
+  const counted = r.measuredUsd ?? costOf(r.price, r.tokens) / 1e6
+  return Math.abs(counted - r.costUsd) < 1e-9 ? null : counted
+}

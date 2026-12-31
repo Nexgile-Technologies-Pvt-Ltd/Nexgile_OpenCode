@@ -40,13 +40,14 @@ describe('worker', () => {
   })
 
   /** A queue in memory with `waiting` jobs; each claim takes `claimMs`, as a database does. */
-  function memoryQueue(waiting: number, claimMs: number): { queue: JobQueue; done: () => number } {
+  function memoryQueue(waiting: number, claimMs: number): { queue: JobQueue; done: () => number; add: (jobs: number) => void } {
     let next = 0
     let done = 0
     const queue: JobQueue = {
       schedules: [],
       schedule: () => {},
       enqueue: async () => 'job',
+      putOff: async () => true,
       enqueueDue: async () => {},
       claim: async (_worker, kinds, limit) => {
         const jobs: ClaimedJob[] = []
@@ -60,10 +61,11 @@ describe('worker', () => {
         return true
       },
       fail: async () => null,
+      giveBack: async () => 0,
       deleteFinished: async () => 0,
       depth: async () => ({}),
     }
-    return { queue, done: () => done }
+    return { queue, done: () => done, add: (jobs) => void (waiting += jobs) }
   }
 
   test('jobs that are done before the poll is do not leave the others waiting for the next full pause', async () => {
@@ -81,6 +83,23 @@ describe('worker', () => {
     expect(done()).toBe(80)
     // ten rounds of eight: each used to wait two seconds
     expect(took).toBeLessThan(1_900)
+  })
+
+  test('a kind with places of its own that is first gets them while the others are full, unless its places are all there are', async () => {
+    const asked = async (most: number): Promise<string[]> => {
+      const registry = new JobRegistry()
+      registry.register('quick.job', { handler: async () => {}, samplePayload: {} })
+      registry.register('late.job', { handler: async () => {}, samplePayload: {}, places: { most: () => 1 } })
+      registry.register('first.job', { handler: async () => {}, samplePayload: {}, places: { most: () => most, isFirst: true } })
+      const claims: string[] = []
+      const queue: JobQueue = { ...memoryQueue(0, 1).queue, claim: async (_worker, kinds, limit) => (claims.push(`${kinds.join()} ${limit}`), []) }
+      const w = startWorker({ logger: createCapturingLogger().logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 5_000, concurrency: 4, lockSeconds: 5 }, registry })
+      for (let i = 0; i < 200 && claims.length < 3; i++) await Bun.sleep(5)
+      await w.stop()
+      return claims
+    }
+    expect(await asked(2)).toEqual(['first.job 2', 'quick.job 2', 'late.job 1'])
+    expect(await asked(4)).toEqual(['quick.job 2', 'late.job 1', 'first.job 2'])
   })
 
   test('a job that found no room on the disk waits for it, and its attempt does not count', async () => {
@@ -103,6 +122,35 @@ describe('worker', () => {
     }
   })
 
+  test('after a claim without an answer it puts back what it holds without knowing, and nothing that runs or ran here', async () => {
+    const registry = new JobRegistry()
+    const slow = Promise.withResolvers<void>()
+    registry.register('slow.job', { handler: () => slow.promise, samplePayload: {} })
+    registry.register('untold.job', { handler: async () => {}, samplePayload: {} })
+    const job = (id: string, kind: string) => ({ id, kind, orgId: null, payload: {}, attempt: 1, maxAttempts: 8 })
+    const asked: string[][] = []
+    let claims = 0
+    const away = () => Promise.reject(new DbUnavailableError('statement_timeout', 'The database did not answer'))
+    const queue: JobQueue = {
+      ...memoryQueue(0, 1).queue,
+      claim: async () => {
+        claims += 1
+        return claims === 1 ? [job('a', 'slow.job'), job('b', 'untold.job')] : claims === 2 ? away() : []
+      },
+      complete: away,
+      fail: away,
+      giveBack: async (_worker, known) => (asked.push([...known].sort()), 1),
+    }
+    const { logger, entries } = createCapturingLogger()
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 5, concurrency: 4, lockSeconds: 5 }, registry })
+    const end = Date.now() + 5_000
+    while (claims < 5 && Date.now() < end) await Bun.sleep(5)
+    slow.resolve()
+    await w.stop()
+    expect(asked).toEqual([['a', 'b']])
+    expect(entries().filter((e) => e.event === 'worker_jobs_given_back')).toHaveLength(1)
+  })
+
   test('with nothing left to do it waits its full pause again', async () => {
     const { logger } = createCapturingLogger()
     const registry = new JobRegistry()
@@ -115,5 +163,47 @@ describe('worker', () => {
     await w.stop()
     expect(done()).toBe(3)
     expect(claims).toBeLessThan(10)
+  })
+
+  test('a job that somebody waits for is claimed when the database says so, not at the next look', async () => {
+    const { logger, entries } = createCapturingLogger()
+    const registry = new JobRegistry()
+    registry.register('quick.job', { handler: async () => {}, samplePayload: {} })
+    const heard: Array<(payload: string) => void> = []
+    let unlistened = 0
+    const db = { ...fakeDb(), listen: async (channel: string, fn: (payload: string) => void) => (expect(channel).toBe('jobs_soon'), heard.push(fn), { unlisten: async () => void (unlistened += 1) }) }
+    const { queue, done, add } = memoryQueue(0, 20)
+    const until = async (n: number) => { for (let i = 0; i < 200 && done() < n; i++) await Bun.sleep(5) }
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db, queue, jobs: { pollMs: 60_000, concurrency: 4, lockSeconds: 5 }, registry })
+    await Bun.sleep(100)
+    add(1)
+    heard[0]!('quick.job')
+    await until(1)
+    expect(done()).toBe(1)
+    // told in the middle of a look that did not see it
+    await Bun.sleep(150)
+    heard[0]!('quick.job')
+    await Bun.sleep(25)
+    add(1)
+    heard[0]!('quick.job')
+    await until(2)
+    expect(done()).toBe(2)
+    await w.stop()
+    expect(heard).toHaveLength(1)
+    await Bun.sleep(1)
+    expect(unlistened).toBe(1)
+    expect(entries().filter((e) => e.event === 'worker_listen_failed')).toHaveLength(0)
+  })
+
+  test('a worker that cannot listen says so once and works on', async () => {
+    const { logger, entries } = createCapturingLogger()
+    const registry = new JobRegistry()
+    registry.register('quick.job', { handler: async () => {}, samplePayload: {} })
+    const { queue, done } = memoryQueue(3, 1)
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 20, concurrency: 2, lockSeconds: 5 }, registry })
+    for (let i = 0; i < 200 && done() < 3; i++) await Bun.sleep(5)
+    await w.stop()
+    expect(done()).toBe(3)
+    expect(entries().filter((e) => e.event === 'worker_listen_failed')).toHaveLength(1)
   })
 })

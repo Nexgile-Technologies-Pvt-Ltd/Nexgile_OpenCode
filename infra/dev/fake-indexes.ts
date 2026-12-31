@@ -18,7 +18,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { processEmbedder } from '../../packages/text-vectors/src/embedder.ts'
 import { EMBEDDING_MODEL } from '../../packages/text-vectors/src/model.ts'
 import { bringCompany, bringCorpora } from './fake-indexes/company-at-google.ts'
-import { bringToArango, bringToNeo4j, bringToSingleStore, DATABASE, type OwnParts } from './fake-indexes/company-databases.ts'
+import { bringPlantToNeo4j, bringToArango, bringToNeo4j, bringToSingleStore, DATABASE, type OwnParts } from './fake-indexes/company-databases.ts'
 import { type IndexFake, type GoogleFake, PROJECT, startArango, startAzure, startLucene, startNeo4j, startQdrant, startRagEngine, startSingleStore, startVertexAiSearch } from './fake-indexes/index.ts'
 import { FAULTS } from './fake-warehouses/core.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
@@ -144,6 +144,8 @@ const DATABASES: Record<Database, (port: number, own: OwnParts) => Promise<Start
   async neo4j(port, own) {
     const fake = await startNeo4j({ port, password: keyOf('neo4j') })
     await bringToNeo4j(fake.url, own)
+    // and a graph of machines and halls, for the facts of a knowledge base (docs/agents/knowledge-facts.md)
+    await bringPlantToNeo4j(fake.url)
     return onlyAway(fake)
   },
   async singlestore(port, own) {

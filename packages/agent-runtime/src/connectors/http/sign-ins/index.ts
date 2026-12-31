@@ -19,6 +19,7 @@ import type { Certificate } from '../../../secrets/keys.ts'
 import type { OldSecret } from '../../../secrets/index.ts'
 import { clientCertificate, type Parts, partsIn, signingKey } from './secret.ts'
 import { signedStatement } from './saml.ts'
+import { sharedKey, tokenOver } from './shared-key.ts'
 import type { InOwnHeader, KeyInAddress, KeyInHeader, OfInstalledApp, OfProgram, OfStatement, SignedTokenSettings, StatementSettings } from './settings.ts'
 import { withSignIn } from './soap-header.ts'
 import { type Claims, signedToken } from './token.ts'
@@ -101,6 +102,27 @@ function behindAddress({ name, below }: NonNullable<KeyInHeader['in_address']>, 
         url.searchParams.set(name, key)
         return { ...request, url: url.href }
       },
+    }
+  }
+}
+
+/** Below some addresses a token that a second word of the secret has signed stands in the place of the key. Without that word nothing goes there. */
+function signingBelow({ below }: NonNullable<KeyInHeader['signs']>, words: string | undefined, system: string, elsewhere: SignIn): SignIn {
+  const isThere = ({ url }: HttpRequest): boolean => below.some((one) => url.startsWith(`${one}/`))
+  if (words !== undefined) sharedKey(words, system)
+  return async () => {
+    const access = (await elsewhere())!
+    return {
+      ...access,
+      signed(request, now, hide) {
+        if (!isThere(request)) return access.signed(request, now, hide)
+        const token = tokenOver(request, sharedKey(words, system), now)
+        hide(token)
+        return withHeaders(request, { authorization: `Bearer ${token}` })
+      },
+      // they are sent to nobody, but whoever made them over there could write them into an answer
+      secrets: [...access.secrets, ...(words === undefined ? [] : [words])],
+      readsBody: true,
     }
   }
 }
@@ -212,7 +234,8 @@ export class SignIns {
       // it would end the text around it, and what follows would be read as something else
       if (before.endsWith('"') && key.includes('"')) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a quotation mark in it, which cannot stand in its header.`)
       const inHeader = fixed(sign_in.header, key, before, after)
-      return 'in_address' in sign_in && sign_in.in_address ? behindAddress(sign_in.in_address, key, system, inHeader) : inHeader
+      const orBehind = 'in_address' in sign_in && sign_in.in_address ? behindAddress(sign_in.in_address, key, system, inHeader) : inHeader
+      return 'signs' in sign_in && sign_in.signs ? signingBelow(sign_in.signs, parts.signing_key, system, orBehind) : orBehind
     }
     if ('path' in sign_in) return inAddress(settings.url, sign_in.path, word(parts.key), system)
     if ('basic' in sign_in) return fixed('authorization', Buffer.from(`${sign_in.basic.user}:${word(parts.password)}`, 'utf8').toString('base64'), 'Basic ')
@@ -240,7 +263,12 @@ export class SignIns {
     }
     if ('oauth' in sign_in) {
       const { signed, ...service } = sign_in.oauth
-      const asToken: typeof asBearer = (token) => ('in_header' in service ? { signed: (request) => withHeaders(request, { [service.in_header]: token }), secrets: [token] } : asBearer(token))
+      const asToken: typeof asBearer = (token) => {
+        if ('in_header' in service) return { signed: (request) => withHeaders(request, { [service.in_header]: token }), secrets: [token] }
+        if (!('as_user' in service) || service.as_user === undefined) return asBearer(token)
+        const pair = Buffer.from(`${service.as_user}:${token}`, 'utf8').toString('base64')
+        return { signed: (request) => withHeaders(request, { authorization: `Basic ${pair}` }), secrets: [token, pair] }
+      }
       const make = signed && (signed.as === 'saml' ? this.statementMaker(signed, service.token_url, parts, system) : this.tokenMaker(signed, parts, { issuer: service.client_id, ...(signed.as === 'client' && { subject: service.client_id }), ...(signed.as !== 'bearer' && { audience: service.token_url }) }, system))
       const hasSecret = signed ? service.client_in === 'header' || service.client_in === 'body' : service.client_in !== 'certificate'
       const client: Client = { settings: service, secret: hasSecret ? word(parts.secret) : null, system, ...(make && { proof: signed.as === 'bearer' ? { as: 'bearer', make, answer: { token: (answer) => valueAt(answer as Json, signed.answer.token), endsAt: (answer) => valueAt(answer as Json, signed.answer.ends_at) } } : signed.as === 'saml' ? { as: 'saml', make, beside: signed.beside } : { as: signed.as, make } }), ...('app' in settings && { isWrong: wrongOfReady(signed?.subject !== undefined) }) }

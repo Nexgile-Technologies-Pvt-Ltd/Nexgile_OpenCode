@@ -1,0 +1,5 @@
+id: rule-bare-address
+title: An address without www is a link too
+rule: gets-an-answer
+input: { kind: "question", answer: "More of it stands at cheap-lamps.com/offer." }
+expect: { output: ["${output.gets} == 'a-look'"] }

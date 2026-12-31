@@ -42,10 +42,10 @@ export async function openReader(deps: ReadersDeps, source: AskedSource, signal:
 }
 
 /** What the source says of these files. It never throws what is the source's: that is in `stopped`. */
-export async function whoReads(db: Db, reader: SourceReader, source: Pick<AskedSource, 'orgId' | 'id'>, files: readonly ReadersAsked[], signal: AbortSignal): Promise<ReadersFound> {
+export async function whoReads(db: Db, reader: SourceReader, source: Pick<AskedSource, 'orgId' | 'id'>, files: readonly ReadersAsked[], signal: AbortSignal, how: { alone?: boolean } = {}): Promise<ReadersFound> {
   // a source without permissions of its own: nobody can say who may read there
   if (!reader.readers) return { files: new Map(files.map((f) => [f.externalId, { reason: 'no_right' as const }])), groups: new Map(), stopped: null }
-  return reader.readers(files, { signal, known: readersKnown(db, source.orgId, source.id), wide: companyReadersOn(source.orgId) })
+  return reader.readers(files, { signal, known: readersKnown(db, source.orgId, source.id, how), wide: companyReadersOn(source.orgId) })
 }
 
 /** Stores it, and the time the source asked for. `lockWaitMs`: how long it waits for another change of the organisation's files. */

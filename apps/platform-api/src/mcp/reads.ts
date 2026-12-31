@@ -14,10 +14,12 @@
  * first, with their linked pull requests (`doneItemsOf`, `pullRequestsOf`).
  */
 import type { OrgTx, SpecDocumentKindName, SpecRow } from '@nexgile/db'
-import type { OrgRole, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
+import type { WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
+import type { Who } from '../authz/own-roles.ts'
 import { decodeCursor, encodeCursor } from '../modules/orgs/store.ts'
 import { viewableProjectCondition } from '../specs/authz.ts'
 import { inTreeOrder, type TreeFeatureRow } from '../specs/feature-tree.ts'
+import { ofToday } from '../specs/past-work/today.ts'
 
 export interface McpItemRow {
   id: string
@@ -47,6 +49,8 @@ export interface McpItemRow {
   /** #1118: the roadmap's dates of the item, as `YYYY-MM-DD` (null: not set). */
   startDate: string | null
   dueDate: string | null
+  /** PAS-2: finished before the project was planned here, and read from the history of the code. */
+  fromPast: boolean
 }
 
 export interface McpItemFilter {
@@ -66,7 +70,7 @@ export interface McpItemFilter {
 const textArray = (values: readonly string[]) => `{${values.join(',')}}`
 
 /** One organisation's page of `list_work_items` (`limit + 1` rows tell whether more follow). */
-export async function listItemsForPerson(tx: OrgTx, userId: string, orgRole: OrgRole, f: McpItemFilter): Promise<McpItemRow[]> {
+export async function listItemsForPerson(tx: OrgTx, userId: string, who: Who, f: McpItemFilter): Promise<McpItemRow[]> {
   const after = decodeCursor(f.cursor)
   const assignee = f.assignee && f.assignee !== 'none' ? f.assignee : null
   const before = (state: 'waits' | 'finished') => tx.fragment`array(
@@ -77,7 +81,7 @@ export async function listItemsForPerson(tx: OrgTx, userId: string, orgRole: Org
            w.assignee_user_id as "assigneeId", ua.display_name as "assigneeName",
            w.spec_id as "specId", s.slug as "specSlug", s.title as "specTitle", w.updated_at as "updatedAt",
            (extract(epoch from w.updated_at) * 1000000)::bigint::text as us,
-           ph.id as "phaseId", ph.name as "phaseName", w.start_date::text as "startDate", w.due_date::text as "dueDate",
+           ph.id as "phaseId", ph.name as "phaseName", w.start_date::text as "startDate", w.due_date::text as "dueDate", w.from_past as "fromPast",
            ${before('waits')} as "waitsFor", ${before('finished')} as "doneBefore"
     from work_items w
     join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
@@ -86,7 +90,7 @@ export async function listItemsForPerson(tx: OrgTx, userId: string, orgRole: Org
     left join specs s on s.id = w.spec_id and s.org_id = w.org_id
     left join spec_work_item_statuses st on st.id = w.status_id and st.org_id = w.org_id
     left join spec_project_phases ph on ph.id = w.phase_id and ph.org_id = w.org_id
-    where w.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, orgRole)}
+    where w.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, who)}
       and s.deleted_at is null
       and (${f.projectId ?? null}::uuid is null or w.project_id = ${f.projectId ?? null}::uuid)
       and w.status = any(${textArray(f.statuses)}::text[])
@@ -249,6 +253,7 @@ export interface McpDoneItemFilter {
  * change. An item reopened since is not Done, so it is not listed; an item of a deleted spec is not either, as
  * `list_work_items` has it. Every change of an item moves `updated_at`, which is never before the moment: the filter
  * on it keeps the history's look-ups to the items changed since `from`.
+ * PAS-2: work from before the project was planned here is left out: the day it was taken over is not the day it was done.
  */
 export async function doneItemsOf(tx: OrgTx, f: McpDoneItemFilter): Promise<McpDoneItemRow[]> {
   const after = decodeCursor(f.cursor)
@@ -266,7 +271,7 @@ export async function doneItemsOf(tx: OrgTx, f: McpDoneItemFilter): Promise<McpD
       left join users ua on ua.id = w.assignee_user_id
       left join specs s on s.id = w.spec_id and s.org_id = w.org_id
       left join spec_work_item_statuses st on st.id = w.status_id and st.org_id = w.org_id
-      where w.org_id = ${tx.orgId} and w.project_id = ${f.projectId} and w.status = 'done' and w.updated_at >= ${f.from}
+      where w.org_id = ${tx.orgId} and w.project_id = ${f.projectId} and w.status = 'done' and ${ofToday(tx)} and w.updated_at >= ${f.from}
         and s.deleted_at is null
         and (${f.spec ?? null}::text is null or s.slug = ${f.spec ?? null} or s.id::text = ${f.spec ?? null})
     ) d

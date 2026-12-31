@@ -10,6 +10,7 @@ import {
   addRecoveryQuestion, addTrouble, areasToTellOfRecovery, countWaitingActions, listRecoveries, listTroubles, listWaitingActions, type LookedFor, markRecoveryTold, noteTrouble, openAfterRestore, type RecoveryReason, type RecoveryRow,
   type Store, type WaitingAction,
 } from '../store/index.ts'
+import { endDoneSince } from './done-since.ts'
 import type { Installation, OtherRuns } from './installation.ts'
 
 /** An action that was asked for before the area was opened can come long after it, because somebody had to approve it first. */
@@ -57,6 +58,8 @@ export async function openArea({ store, installation, clock }: { store: Store; i
   if (!recovery || recovery.openedAt !== null) return { kind: 'not_waiting' }
   const other = await installation.takeOver()
   if (other !== 'no') return { kind: other === 'yes' ? 'other_runs' : 'not_known_yet' }
+  // from here on actions leave, and what the database of before said does not know them
+  await endDoneSince(store.objects, clock.now())
   const isOpened = await store.inArea(areaId, async (tx) => {
     const at = clock.now()
     const who = by.kind === 'person' ? by.id : `server:${by.name}`

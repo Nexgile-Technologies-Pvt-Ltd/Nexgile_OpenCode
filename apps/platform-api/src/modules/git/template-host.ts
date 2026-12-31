@@ -3,7 +3,7 @@
  * repository there, is it a template, was it made from one, is its default branch protected. Only reads, with what the
  * connections have already: the GitHub App's installation token (`repository_sync`, metadata read, and
  * `repository_read` for a branch) or the token of a GitLab connection. Nothing here creates a repository or changes
- * one: the App is not registered with the right to (`github/permission-sets.ts`), and none is asked for.
+ * one, and no right to do so is asked for (Studio makes repositories: `new-repository.ts`).
  *
  * A host that does not answer throws {@link TemplateHostError} with a reason the caller tells the person. A repository
  * the connection cannot see answers null, and so does one that moved: a name that only redirects is free.

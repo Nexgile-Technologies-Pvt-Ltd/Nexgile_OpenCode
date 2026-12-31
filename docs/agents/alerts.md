@@ -37,16 +37,20 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `budget` | A budget, or any of them, is used up to `percent` | [`budgets`](budgets.md) |
 | `score` | The score of an agent is under `under`, on average of the last days with enough judged runs | [`quality`](quality.md) |
 | `finding` | A [judge](judges.md#how-bad-a-finding-is) finds something in the real work of an agent that is at least as bad as `from`: `critical`, `high`, `medium` or `low`, which is what counts without it. [More below](#a-judge-finds-something-bad) | [`quality`](quality.md) |
+| `rule_found` | A [rule for texts](checks-by-a-model.md#what-the-rules-have-found) finds something that is at least as bad as `from`: `critical`, `high` (which counts without it), `medium` or `low`. With `rule` one rule alone. [More below](#a-rule-finds-something-in-a-text) | [`organization_rules`](content-rules.md) |
 | `connection_away` | A [connection](connections.md) does not answer, or does not take our sign-in | [`connections`](connections.md) |
 | `model_away` | A model that somebody has asked [does not answer](models.md#when-a-model-does-not-answer), is too slow, takes no more requests, does not take our key, or is not there any more. Runs do not fail then, they [wait](agent-step.md#a-model-that-is-away): without this alert nobody hears of it | |
 | `approval_waits` | An [approval](approvals.md) waits for a person | |
 | `schedule_late` | A schedule should have started a run | |
 | `tries_over` | A run that [is tried again](tries.md) went well at no try, or a person has to go on with it. It is told once. An area that has no alert of this kind sends its operators an email | [`schedules`](schedules.md) |
+| `calls_wrong` | A schedule that [calls a web address](schedules.md#call-a-web-address) went wrong as often in a row as it says itself, or a call took longer than it says. It is told once until a call goes well again. An area that has no alert of this kind sends its operators an email | [`schedules`](schedules.md) |
 | `queue_long` | More than `runs` runs wait for their turn | |
-| `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14 | |
+| `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14. Of a [secret with a name of its own](named-secrets.md#before-the-day) you hear 30, 7 and 1 days before, whatever `days` says | |
 | `action_unknown` | Nobody can say whether an action happened in a business system | |
 
-`runs_failed`, `run_slow`, `cost`, `score` and `finding` can ask about one package (`package`), or about one of its agents (`package` and `agent`). Test runs never count.
+`runs_failed`, `run_slow`, `cost`, `score`, `finding` and `rule_found` can ask about one package (`package`), or about one of its agents (`package` and `agent`). Test runs never count.
+
+`score` and `finding` can ask about one kind of [real work](quality.md#whole-conversations-single-answers-and-calls-of-tools) with `work`: `run`, `answer`, `talk` for whole conversations, or `call` for calls of tools. Without it `score` asks about runs and answers, as it always did, and `finding` about every kind. Of calls, each tool has its own average, and the alert names the tool.
 
 `forMinutes` says how long the cause has to last. For `connection_away`, `model_away`, `approval_waits`, `schedule_late` and `action_unknown` it is the question itself: "waits for longer than a day".
 
@@ -63,13 +67,21 @@ With `from: critical` there is no daily message, and with `from: high` it has on
 
 A message names the agent, the judge and the numbers, and never what the judge has written. Whoever may read that finds it behind the link. `forMinutes` has no meaning here and is refused.
 
+This alert is of the Runtime, about what one judge said of one run. When [the look at the real work](improve.md#it-begins-by-itself) puts the same mistake of many runs together, it is a finding in Studio, and Studio tells [whoever looks after the agent](improve.md#messages), by email, as a notice or in a chat. You can have both: they go to other people.
+
+### A rule finds something in a text
+
+`rule_found` counts the runs and the texts that were not let in, in which a rule for texts has found something within `withinMinutes` (60 without it), and tells it when there are at least `atLeast` (1 without it). Each rule is an alert of its own. It is told once
+within that time, and not again while the same rule goes on finding: the page [What the rules have found](checks-by-a-model.md#what-the-rules-have-found) has the number. The message names the rule, how bad it is and what followed. It never
+has a word of the text. `forMinutes` has no meaning here and is refused.
+
 ## Who is told, and how
 
 `tell` has up to five ways. All of them are told at once. A way with `onlyIfFailed: true` is only taken when the one before it does not work.
 
 | Way | Whom it reaches |
 | --- | --- |
-| `{ by: email, roles: [operator] }` | Everybody with this role in the area, each in an email of their own. Also `people` with addresses (that of somebody who has [left](runtime.md#when-somebody-leaves) is left out), `owner: true` for whoever answers for the agent it is about, and `group: true` for those who may decide about the approval that waits |
+| `{ by: email, roles: [operator] }` | Everybody with this role in the area, each in an email of their own. Also `people` with addresses (that of somebody who has [left](runtime.md#when-somebody-leaves) is left out), `owner: true` for whoever answers for the agent it is about, or for the role that looks after the secret it is about, and `group: true` for those who may decide about the approval that waits |
 | `{ by: teams, name: Finance agents }` | A channel or a chat in Microsoft Teams. [How to get its address](#a-chat-in-teams-or-slack) |
 | `{ by: slack, name: "#agents" }` | A channel in Slack |
 | `{ by: webhook, address: https://on-call.example.com/agents }` | A program, with a [signed call](#for-the-program-that-is-called) |

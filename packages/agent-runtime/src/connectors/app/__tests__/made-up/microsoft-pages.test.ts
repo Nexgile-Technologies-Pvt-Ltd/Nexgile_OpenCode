@@ -16,7 +16,7 @@ const notesOf = (outcome: any): string => (outcome.notes ?? []).join(' ')
 
 describe('a new page', () => {
   test('from every kind of block, and it reads as it was written', async () => {
-    const blocks = [
+    const blocks: JsonObject[] = [
       { kind: 'heading', text: 'Travel limits 2027' }, { kind: 'text', text: 'New from <January> & later.\nAsk "Finance".' }, { kind: 'list', items: ['Hotel', 'Train <b>'] },
       { kind: 'table', columns: ['Country', 'Hotel'], rows: [['Germany', '120 EUR'], ['France', '150 EUR & more']] }, { kind: 'picture', picture: w.file('map.png', PNG, 'image/png'), alt: 'Where the limits hold' }, { kind: 'link', text: 'The form', address: 'https://forms.fabrikam.test/travel?a=1&b=2' },
     ]

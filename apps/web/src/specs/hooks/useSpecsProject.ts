@@ -20,7 +20,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { PlatformClient, Spec, SpecArchivedProjectItem, SpecProjectDetail, SpecProjectListItem } from '@nexgile/platform-client'
-import { noteOwnRole, subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
+import { noteOwnRole, notePageIsAbout, subscribeProjectEvents, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { platform } from '../../shell/platform'
 import { aheadOr, lookAhead } from '../../shell/read-ahead'
@@ -206,9 +206,10 @@ export type SubscribeEvents = typeof subscribeProjectEvents
  * Calls `onChange` after events of the project (at most every 250 ms, and less often in a long row of them: `LooksInARow`) and after the
  * stream came back from a drop.
  * Does nothing where the browser has no `EventSource`. `isReadBefore`: what the page shows was read before it listened
- * (`read-ahead.ts`), so the first opening is one after a drop too.
+ * (`read-ahead.ts`), so the first opening is one after a drop too. `isAbout`: which changes it follows soonest where many people have the
+ * project open (`crowd.ts`); without it the ones that the page is about (`usePageIsAbout`).
  */
-export function useProjectEvents(orgId: string, projectId: string | null, onChange: () => void, subscribe: SubscribeEvents = subscribeProjectEvents, isReadBefore = false): void {
+export function useProjectEvents(orgId: string, projectId: string | null, onChange: () => void, subscribe: SubscribeEvents = subscribeProjectEvents, isReadBefore = false, isAbout?: (e: ProjectEvent) => boolean): void {
   const latest = useRef(onChange)
   latest.current = onChange
   const wasReadBefore = useRef(isReadBefore)
@@ -218,6 +219,7 @@ export function useProjectEvents(orgId: string, projectId: string | null, onChan
     wasReadBefore.current = false
     const { soon, stop } = lookSoon(() => latest.current())
     const stream = subscribe(orgId, projectId, soon, {
+      ...(isAbout ? { isAbout } : {}),
       onStatus: (status) => {
         if (status === 'reconnecting') dropped = true
         if (status === 'open' && dropped) {
@@ -230,7 +232,16 @@ export function useProjectEvents(orgId: string, projectId: string | null, onChan
       stop()
       stream.close()
     }
-  }, [orgId, projectId, subscribe])
+  }, [orgId, projectId, subscribe, isAbout])
+}
+
+/** For `isAbout`: sums over the whole project, such as the numbers in the menu. Each change may move them, and no single one is what the person waits for. */
+export const isOnlySums = (): boolean => false
+
+/** The page shows this one thing: where many people have the project open, it follows its changes sooner than all others. Ids that are not known yet are left out. */
+export function usePageIsAbout(projectId: string, ids: ReadonlyArray<string | null | undefined>): void {
+  const known = ids.filter((id) => id).join(' ')
+  useEffect(() => (known ? notePageIsAbout(projectId, known.split(' ')) : undefined), [projectId, known])
 }
 
 /** Runs `check` each time the server refused the project's event stream; `projectId` null watches nothing. */

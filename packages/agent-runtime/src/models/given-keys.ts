@@ -39,13 +39,14 @@ export function givenKeys(connection: ConnectionSettings, given: Readonly<Record
     parts[part] = usable.value
   }
   for (const part of needed) {
-    const message = problemOf(connection, part, parts, now)
+    const message = problemOfKey(connection, part, parts, now)
     if (message !== null) return { ok: false, part, message }
   }
   return { ok: true, parts }
 }
 
-function problemOf(connection: ConnectionSettings, part: string, parts: Readonly<Record<string, string>>, now: Date): string | null {
+/** What is wrong with one of them, by its form. Null: nothing. */
+export function problemOfKey(connection: ConnectionSettings, part: string, parts: Readonly<Record<string, string>>, now: Date): string | null {
   const value = parts[part]!
   if (part === 'serviceAccount') return ofGoogle(value)
   if (part === 'certificate') return ofCertificate(value, parts.password, now)

@@ -401,6 +401,12 @@ test('a long discussion opens with its first and its newest answers; a notice le
   await expect.poll(async () => (await threads(team, documentId))[0]!.unread, soon()).toBe(false)
   await answer(editor, 'New one')
   await answer(asker, 'New two')
+  // both are here before the thread opens; one that comes to an open thread stands there beside the others
+  await expect(line).toContainText('14')
+  // notices lie on each other, and one of another test can be in front: with the mouse on them each has a place of its own
+  await expect(toasts).not.toHaveCount(0)
+  await page.locator('[data-sonner-toast][data-front="true"]').hover()
+  await expect(toasts.first()).toHaveAttribute('data-expanded', 'true')
   await toasts.getByRole('button', { name: en('web.notifications.toast.view') }).first().click()
   await expect(news).toHaveText(en('specs.comments.thread.newSince'))
   await expect(comments.filter({ has: page.locator('[data-comment-new-from]') })).toContainText('New one')

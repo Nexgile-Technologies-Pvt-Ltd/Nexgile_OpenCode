@@ -8,6 +8,7 @@ import { A2aSettingsSchema } from './a2a/settings.ts'
 import { appSettingsSchema } from './app/settings.ts'
 import { documentSystemForms } from './document-systems/forms.ts'
 import { type Described, describe, formField, type FormField, formFields } from './form-fields.ts'
+import { GitSettingsSchema } from './git/settings.ts'
 import { HttpSettingsSchema } from './http/settings.ts'
 import { McpSettingsSchema } from './mcp/settings.ts'
 import { ServiceNowSettingsSchema } from './servicenow/settings.ts'
@@ -29,7 +30,7 @@ export interface WayToSignIn {
 }
 
 export interface ConnectionForm {
-  kind: 'a2a' | 'app' | 'document_system' | 'http' | 'mcp' | 'servicenow' | 'sftp' | 'sharepoint' | 'sql' | 'web' | 'worker'
+  kind: 'a2a' | 'app' | 'document_system' | 'git' | 'http' | 'mcp' | 'servicenow' | 'sftp' | 'sharepoint' | 'sql' | 'web' | 'worker'
   /** Of a database or a document system: which one it is, with the port when nobody writes one. Null: it has none, or no usual one. */
   system: { id: string; title: string; port: number | null } | null
   /** Where it is and how it is asked. */
@@ -57,6 +58,9 @@ const OF_CARD = ['skills', 'hide']
 /** Of the web: what it is not told has a card of its own on the page. */
 const OF_WEB = ['hide']
 
+/** Of a Git server: what is found in a push, too. */
+const OF_GIT = ['hide']
+
 let made: ConnectionForms | null = null
 /** The schemas are the same as long as the program runs. */
 export const connectionForms = (): ConnectionForms => (made ??= { forms: [...services(), ...databases(), ...forDocuments(), forFiles(), worker()], entra: ENTRA })
@@ -78,15 +82,15 @@ let ofAgents: ConnectionForms | null = null
 export const agentForms = (): ConnectionForms => (ofAgents ??= { forms: [service('a2a', A2aSettingsSchema, OF_CARD)], entra: ENTRA })
 
 function services(): ConnectionForm[] {
-  const all = { http: HttpSettingsSchema, servicenow: ServiceNowSettingsSchema, sharepoint: SharePointSettingsSchema, mcp: McpSettingsSchema, app: appSettingsSchema(), web: WebSettingsSchema } as const
-  return Object.entries(all).map(([kind, schema]) => service(kind as keyof typeof all, schema, kind === 'app' ? OF_DESCRIPTION : kind === 'web' ? OF_WEB : []))
+  const all = { http: HttpSettingsSchema, servicenow: ServiceNowSettingsSchema, sharepoint: SharePointSettingsSchema, mcp: McpSettingsSchema, app: appSettingsSchema(), git: GitSettingsSchema, web: WebSettingsSchema } as const
+  return Object.entries(all).map(([kind, schema]) => service(kind as keyof typeof all, schema, kind === 'app' ? OF_DESCRIPTION : kind === 'web' ? OF_WEB : kind === 'git' ? OF_GIT : []))
 }
 
 function service(kind: ConnectionForm['kind'], schema: z.ZodType, elsewhere: readonly string[]): ConnectionForm {
   const described = describe(schema)
   const { sign_in: signIn } = described.properties!
   // the web knows by its search how the key is sent
-  return { kind, system: null, fields: formFields(described, ['sign_in', ...elsewhere]), account: [], signIn: signIn ? (signIn.anyOf ?? [signIn]).flatMap(waysIn) : [] }
+  return { kind, system: null, fields: formFields(described, ['sign_in', ...elsewhere]), account: [], signIn: signIn ? (signIn.anyOf ?? [signIn]).flatMap(waysIn).map((one) => (one.way === signIn.usual ? { ...one, isUsual: true } : one)) : [] }
 }
 
 function waysIn({ enum: several, const: only, properties = {} }: Described): WayToSignIn[] {

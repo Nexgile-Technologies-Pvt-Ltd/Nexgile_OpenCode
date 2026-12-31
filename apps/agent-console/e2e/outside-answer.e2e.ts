@@ -223,7 +223,7 @@ test('ten wrong codes close the link, and the people of the area see it and send
   await section.getByRole('button', { name: 'Take it back', exact: true }).click()
   await expect(section).toContainText(/Mia Member/)
   // whoever took it back by mistake sends a new link
-  await expect(section.getByRole('button')).toHaveText(['Send a new link'])
+  await expect(section.getByRole('button')).toHaveText(['Send a new link', 'Another address', '+ Person'])
   await page.goto('about:blank')
   await page.goto(second.match(/https?:\/\/\S+\/answer\/envoy#[\w.-]+/)![0])
   await expect(heading(page, 'No answer is needed any more')).toBeVisible()
@@ -341,6 +341,7 @@ test('the rules of an area: nobody at first, a domain for some packages, changed
 })
 
 test('an operator sees the rules and changes nothing, an auditor of an area without the part has no such page', async ({ page, context, bench }) => {
+  await bench.asWritten('finance')
   await bench.signInAs(context, 'Otto Operator', { envoy: ['operator'], finance: ['administrator'] })
   await ask(bench, address())
   await page.goto(`${bench.address}/areas/envoy/outside`)

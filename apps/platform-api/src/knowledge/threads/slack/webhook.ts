@@ -32,8 +32,8 @@ export interface SlackMessage extends ChatMessage {
 }
 
 export async function receiveSlack(deps: ThreadWebhookDeps, message: SlackMessage): Promise<{ refused: boolean; answer: SlackAnswer }> {
-  const done = (result: ThreadResult, more: { at?: Connected | undefined; reason?: string; answer?: SlackAnswer } = {}) => {
-    noteResult(deps, message.log, SLACK, result, more)
+  const done = async (result: ThreadResult, more: { at?: Connected | undefined; reason?: string; answer?: SlackAnswer } = {}) => {
+    await noteResult(deps, message.log, SLACK, result, more)
     return { refused: result === 'refused', answer: more.answer ?? {} }
   }
   const wrong = headerProblem(message.time, message.signature, deps.now())
@@ -100,7 +100,7 @@ async function askForProject(deps: ThreadWebhookDeps, signed: readonly Connected
     return { result, at: first }
   }
   if (running.length === 0) return no('connection_paused')
-  const on = running.filter((c) => deps.enabled(c.orgId))
+  const on = running.filter((c) => deps.enabled(c.orgId, SLACK))
   if (on.length === 0) return no('switched_off')
   const [channel, message] = [recordOf(payload.channel), recordOf(payload.message)]
   const id = threadIdOf(channel.id, textOf(message.thread_ts) ?? message.ts)
@@ -148,7 +148,7 @@ async function save(deps: ThreadWebhookDeps, signed: readonly Connected[], paylo
   const no = (result: DialogProblem) => ({ result, at: at ?? signed[0]!, dialog: problemDialog(result) })
   if (!at || !picked) return no('connection_gone')
   if (at.paused) return no('connection_paused')
-  if (!deps.enabled(at.orgId)) return no('switched_off')
+  if (!deps.enabled(at.orgId, SLACK)) return no('switched_off')
   const id = threadIdOf(picked.carried.channel, picked.carried.ts)
   if (!id) return no('thread_gone')
   const user = await slackUser(askThrough(await openConnection(deps.connections, at.orgId, at.id, signal), signal), workspaceId, textOf(recordOf(payload.user).id) ?? '')

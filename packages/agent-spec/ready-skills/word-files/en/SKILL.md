@@ -40,3 +40,6 @@ company, so say nothing about them. Without such a tool, give the text in the sa
 - Is there a statement without a source or a number that you made up? Take it out, or mark it as an assumption.
 
 Your answer beside the file: what it is, how long it is, what is still open. Do not repeat the document in the chat.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

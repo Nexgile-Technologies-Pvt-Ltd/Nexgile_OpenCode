@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { type BenchImage, BenchKeeper, type BoxEnd, BoxKeeper, type BoxLanguage, type BoxLimit, type BoxMaker, type BoxState, BROWSER, type BoxUse, COMPUTER, ComputerKeeper, DockerBoxes, KubernetesBoxes, READER, READER_SECONDS, ReaderKeeper, type PackageFetch, RemoteBoxes, serveBoxes, WORKBENCH } from '@nexgile/agent-runtime/box'
+import { type BenchImage, BenchKeeper, type BoxEnd, BoxKeeper, type BoxLanguage, type BoxLimit, type BoxMaker, type BoxState, BROWSER, type BoxUse, COMPUTER, ComputerKeeper, DockerBoxes, KubernetesBoxes, NotGiven, READER, READER_SECONDS, ReaderKeeper, type SourceFetch, RemoteBoxes, serveBoxes, WORKBENCH } from '@nexgile/agent-runtime/box'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { byWay, type OpenNetwork, wayTo } from '@nexgile/agent-runtime/http'
 import { type BoxesSettings, BOXES_SETTINGS, readBoxesSettings } from './boxes-settings.ts'
@@ -69,11 +69,17 @@ function makerOf({ maker, name }: BoxesSettings, { image, images = {}, limits, p
 
 type Its = Pick<BoxesSettings, 'image' | 'limits' | 'processors'> & { images?: Partial<Record<BenchImage, string>> }
 
-/** The service itself asks a mirror for packages, by the one rule for addresses. */
-const packagesOver = (network: Partial<Pick<OpenNetwork, 'fetch' | 'isOverProxy'>>, insideHosts: readonly string[]): PackageFetch => async (address, init) => {
+/** The service itself asks a mirror for packages and the server of a repository, by the one rule for addresses. */
+export const sourcesOver = (network: Partial<Pick<OpenNetwork, 'fetch' | 'isOverProxy'>>, insideHosts: readonly string[]): SourceFetch => async (address, { ca, ...init }) => {
   const way = await wayTo(new URL(address), { insideHosts, ...(network.isOverProxy && { isOverProxy: network.isOverProxy }) })
-  if (way.kind !== 'open') throw new Error('This address may not be called.')
-  return (network.fetch ?? fetch)(way.url, byWay(way, { ...init, redirect: 'manual' }))
+  if (way.kind !== 'open') {
+    const { hostname } = new URL(address)
+    throw new NotGiven(502, {
+      inside: `The service of the boxes may not call "${hostname}", because it is inside the network of the company. An operator writes it into "sitesInside" of the settings of that service.`,
+      never: `Nobody may call "${hostname}" from here.`, unknown: `The service of the boxes finds no address for "${hostname}".`,
+    }[way.why])
+  }
+  return (network.fetch ?? fetch)(way.url, byWay(way, { ...init, redirect: 'manual', ...(ca !== undefined && { tls: { ca } }) } as RequestInit & { headers: Record<string, string> }))
 }
 
 /** Opens the port of the service and begins to try the boxes out. For tests and for `boxes serve`. */
@@ -92,7 +98,7 @@ export function startBoxes(settings: BoxesSettings, env: Record<string, string |
   const readers = pages && { boxes: pages, keeper: new ReaderKeeper({ boxes: pages, limits: reading.limits, log }) }
   const { workbenches } = settings
   const shells = workbenches && keeperOf({ ...workbenches, image: Object.values(workbenches.images)[0]!, warm: 0 }, WORKBENCH)
-  const benches = shells && { boxes: shells, keeper: new BenchKeeper({ boxes: shells, images: workbenches.images, limits: workbenches.limits, processors: workbenches.processors, fetch: packagesOver(network ?? {}, sitesInside), log }) }
+  const benches = shells && { boxes: shells, keeper: new BenchKeeper({ boxes: shells, images: workbenches.images, limits: workbenches.limits, processors: workbenches.processors, fetch: sourcesOver(network ?? {}, sitesInside), log }) }
   let service: ReturnType<typeof serveBoxes>
   try {
     service = serveBoxes({ keeper, ...(browser && { browser }), ...(computers && { computers }), ...(benches && { benches }), ...(readers && { readers }), key, listen, onError: (error) => log.error('request_failed', errorWords(error)) })
@@ -109,7 +115,7 @@ export function startBoxes(settings: BoxesSettings, env: Record<string, string |
 }
 
 const LIMITS: Record<BoxLimit, string> = { time: 'took too long', memory: 'needed too much memory', processes: 'started too many processes', disk: 'wrote too much', output: 'printed too much', files: 'wrote too many files' }
-const WAYS = { gvisor: 'gVisor, a kernel of its own', container: 'a container without rights. Code that an agent has written does not run in it' }
+const WAYS = { gvisor: 'gVisor, a kernel of its own', container: 'a container without rights. Code that an agent has written does not run in it', e2b: 'a machine of its own at E2B' }
 
 function sayState({ way, why, atWork, most, waiting, startMs, trials, triedAt }: BoxState): string[] {
   const open = trials.filter(({ refused }) => !refused)

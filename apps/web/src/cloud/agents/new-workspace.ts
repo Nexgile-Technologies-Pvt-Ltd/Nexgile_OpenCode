@@ -219,6 +219,8 @@ export interface CreateValues {
   repositories: readonly WorkspaceRepository[]
   timeZone: string
   size: ResourceClassName
+  /** MCH-9: only where there is a choice; without it the platform decides. */
+  place?: { runsOn: 'cloud' | 'own_machines' } | { poolId: string }
 }
 
 export interface NewWorkspaceFormDeps {
@@ -269,6 +271,7 @@ export class NewWorkspaceForm {
         repositoryIds: values.repositories.slice(0, WORKSPACE_REPOSITORIES_MAX).map(r => r.id),
         timeZone: isTimeZone(values.timeZone) ? values.timeZone : 'UTC',
         resourceClass: values.size,
+        ...values.place,
       }
       const { workspace } = await this.deps.client.call('workspaces.create', { params: { orgId: this.deps.orgId }, body }, { idempotencyKey: this.key })
       this.key = this.newKey()

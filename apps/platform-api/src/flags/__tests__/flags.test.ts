@@ -277,8 +277,8 @@ describe('FlagService', () => {
     expect(flags.flagsFor({ orgId: GLOBEX })['cloud.terminal']).toBe(true)
     // each group of "Studio without gaps" is off too
     const andGaps = (keys: FlagKey[]) => [...keys, ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}` as const)].sort()
-    expect(flags.disabledKeys(ACME)).toEqual(andGaps(['cloud.beta_allowlist', 'cloud.git_relay', 'cloud.terminal', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'studio.enabled', 'studio.given_projects']))
-    expect(flags.disabledKeys(GLOBEX)).toEqual(andGaps(['cloud.beta_allowlist', 'cloud.git_relay', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'studio.enabled', 'studio.given_projects']))
+    expect(flags.disabledKeys(ACME)).toEqual(andGaps(['cloud.auto_approve', 'cloud.auto_review', 'cloud.beta_allowlist', 'cloud.chat_programs', 'cloud.containers', 'cloud.data_agent', 'cloud.desktop_screen', 'cloud.dictation_languages', 'cloud.environments', 'cloud.findings', 'cloud.git_relay', 'cloud.gpu_size', 'cloud.handoff', 'cloud.ip_list', 'cloud.own_machines', 'cloud.own_roles', 'cloud.person_budgets', 'cloud.person_commits', 'cloud.personal_sign_ins', 'cloud.previews', 'cloud.private_network', 'cloud.prompt_hints', 'cloud.pull_request_page', 'cloud.push', 'cloud.repository_wiki', 'cloud.rule_sets', 'cloud.start_outside', 'cloud.task_starts', 'cloud.terminal', 'cloud.thread_machines', 'cloud.ticket_agents', 'cloud.weakness_search', 'cloud.web_editor', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'specs.outside_actions', 'specs.several_answers', 'studio.enabled', 'studio.given_projects']))
+    expect(flags.disabledKeys(GLOBEX)).toEqual(andGaps(['cloud.auto_approve', 'cloud.auto_review', 'cloud.beta_allowlist', 'cloud.chat_programs', 'cloud.containers', 'cloud.data_agent', 'cloud.desktop_screen', 'cloud.dictation_languages', 'cloud.environments', 'cloud.findings', 'cloud.git_relay', 'cloud.gpu_size', 'cloud.handoff', 'cloud.ip_list', 'cloud.own_machines', 'cloud.own_roles', 'cloud.person_budgets', 'cloud.person_commits', 'cloud.personal_sign_ins', 'cloud.previews', 'cloud.private_network', 'cloud.prompt_hints', 'cloud.pull_request_page', 'cloud.push', 'cloud.repository_wiki', 'cloud.rule_sets', 'cloud.start_outside', 'cloud.task_starts', 'cloud.thread_machines', 'cloud.ticket_agents', 'cloud.weakness_search', 'cloud.web_editor', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'specs.mcp', 'specs.outside_actions', 'specs.several_answers', 'studio.enabled', 'studio.given_projects']))
     expect(flags.firstDisabled(['cloud.signup', 'specs.mcp', 'cloud.terminal'], { orgId: ACME })).toBe('specs.mcp')
     expect(flags.firstDisabled(['cloud.signup'], { orgId: ACME })).toBeNull()
   })
@@ -325,5 +325,65 @@ describe('FlagService', () => {
 
   test('the registry’s definitions are the default; flagDefinition finds each', () => {
     for (const f of FLAGS) expect(flagDefinition(f.key)).toBe(f as FlagDefinition)
+  })
+})
+
+describe('the places of a connection (SWI-2)', () => {
+  const MEETINGS = { key: 'specs.arriving_meetings', defaultOn: false } as const
+  const SINCE = '2026-12-30T12:00:00.000Z'
+  const started = async (rules: FlagRules | null) => {
+    const flags = new FlagService({ env: 'production', source: staticFlagSource(new Map(rules ? [[MEETINGS.key as FlagKey, rules]] : [])), logger: createCapturingLogger().logger })
+    await flags.start()
+    flags.stop()
+    return (org: string | null) => ['teams_meetings', 'zoom_meetings', 'google_meet'].filter((place) => flags.isPlaceOn(MEETINGS.key as FlagKey, place, { orgId: org })).map((place) => place.split('_')[0]).join(' ')
+  }
+
+  test('one place is open for one organisation, another for everybody, the third for nobody', async () => {
+    const on = await started({ enabled: true, places: { zoom_meetings: { orgs: { [ACME]: { since: SINCE } } }, teams_meetings: { everybody: SINCE } } })
+    expect([on(ACME), on(GLOBEX), on(null)]).toEqual(['teams zoom', 'teams', 'teams'])
+  })
+  test('a try opens it as well, for the one that tries it', async () => {
+    const on = await started({ enabled: true, places: { google_meet: { orgs: { [ACME]: { since: SINCE, isTry: true } } } } })
+    expect([on(ACME), on(GLOBEX)]).toEqual(['google', ''])
+  })
+  test('rules without places, or that let somebody in themselves, open all of them', async () => {
+    expect((await started({ enabled: true, percent: 100 }))(GLOBEX)).toBe('teams zoom google')
+    const on = await started({ enabled: true, allowOrgs: [GLOBEX], places: { zoom_meetings: { orgs: { [ACME]: { since: SINCE } } } } })
+    expect([on(ACME), on(GLOBEX)]).toEqual(['zoom', 'teams zoom google'])
+  })
+  test('off by hand, another environment and an organisation that is left out win over every place', async () => {
+    const places = { zoom_meetings: { everybody: SINCE, orgs: { [ACME]: { since: SINCE } } } }
+    for (const rules of [{ enabled: false, places }, { enabled: true, environments: ['staging'], places }, { enabled: true, denyOrgs: [ACME], places }] satisfies FlagRules[]) expect((await started(rules))(ACME)).toBe('')
+    expect((await started(null))(ACME)).toBe('')
+    expect((await started({ enabled: true, places: {} }))(ACME)).toBe('')
+  })
+  test('what is no place, no organisation or no time is not stored', () => {
+    for (const places of [{ 'Zoom!': {} }, { zoom_meetings: { orgs: { acme: { since: SINCE } } } }, { zoom_meetings: { everybody: 'yes' } }, { zoom_meetings: { orgs: { [ACME]: { since: SINCE, isTry: false } } } }]) {
+      expect(FlagRulesSchema.safeParse({ enabled: true, places }).success).toBe(false)
+    }
+  })
+})
+
+describe('isOpenForAnybody: what the service names to everybody before it knows who asks (DOR-3)', () => {
+  const KEY = 'cloud.start_outside' as FlagKey
+  const open = async (rules: FlagRules | null, o: Parameters<typeof service>[1] = {}, more: Partial<FlagRulesSource> = {}) => {
+    const { flags } = service({ ...staticFlagSource(new Map(rules ? [[KEY, rules]] : [])), ...more }, o)
+    await flags.refresh()
+    return flags.isOpenForAnybody(KEY)
+  }
+
+  test('yes as soon as one organisation, one person, a share or everybody has it, whoever that is', async () => {
+    for (const rules of [{ enabled: true, allowOrgs: [ACME] }, { enabled: true, allowUsers: [ANA] }, { enabled: true, percent: 1 }, { enabled: true, percent: 100 }] satisfies FlagRules[]) expect([rules, await open(rules)]).toEqual([rules, true])
+  })
+
+  test('no without rules, switched off, in another environment, and when nobody was let in', async () => {
+    for (const rules of [null, { enabled: true }, { enabled: true, percent: 0, allowOrgs: [] }, { enabled: false, percent: 100, allowOrgs: [ACME] }, { enabled: true, environments: ['staging'], percent: 100 }] satisfies Array<FlagRules | null>) expect([rules, await open(rules)]).toEqual([rules, false])
+  })
+
+  test('a switch that is on by default is there until somebody turns it off, and an unknown one is a mistake', async () => {
+    const definitions: FlagDefinition[] = [{ ...flagDefinition(KEY)!, defaultOn: true }]
+    expect([await open(null, { definitions }), await open({ enabled: false }, { definitions })]).toEqual([true, false])
+    const { flags } = service(staticFlagSource())
+    expect(() => flags.isOpenForAnybody('no.such_switch' as FlagKey)).toThrow('Unknown feature flag')
   })
 })

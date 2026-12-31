@@ -87,6 +87,7 @@ function setup(options: { approved?: boolean; store?: SignInStore } = {}) {
   let approved = options.approved ?? true
   let tryOut = false
   let passwordField: boolean | null = false
+  let refusal: string | undefined
   const contexts = new Map<string, BrowserContext>()
   const steps: string[] = []
   const changed: string[] = []
@@ -104,6 +105,7 @@ function setup(options: { approved?: boolean; store?: SignInStore } = {}) {
     noteStep: (_browser, text) => steps.push(text),
     showsPasswordField: async () => passwordField,
     context: browser => contexts.get(browser.id) ?? null,
+    refusal: () => refusal,
   })
   const browser = (id: string, url: string, browserSession = 'main'): SignInBrowser => ({ id, browserSession, url })
   return {
@@ -117,6 +119,7 @@ function setup(options: { approved?: boolean; store?: SignInStore } = {}) {
     tick: (ms: number) => { clock += ms },
     now: () => clock,
     setApproved: (value: boolean) => { approved = value },
+    setRefusal: (value: string | undefined) => { refusal = value },
     setTryOut: (value: boolean) => { tryOut = value },
     setPasswordField: (value: boolean | null) => { passwordField = value },
   }
@@ -294,6 +297,23 @@ describe('a new browser session opens with the saved sign-in', () => {
     // The second navigation adds nothing again
     expect(await t.signIns.prepareNavigation(b2, `${STAGING}/other`)).toEqual([])
     expect(fresh.added).toHaveLength(1)
+  })
+
+  it('whoever the browser works for has no right to saved sign-ins: said, nothing handed over, and asked again at the next page (CTL-3)', async () => {
+    const t = setup()
+    await saveOne(t)
+    const fresh = fakeContext()
+    t.contexts.set('b2', fresh.context)
+    const b2 = t.browser('b2', 'about:blank')
+    t.setRefusal('You may not use them.')
+    const notes = await t.signIns.prepareNavigation(b2, `${STAGING}/home`)
+    expect(notes.at(-1)).toBe('There is a sign-in saved for the staging environment, and this browser opened without it. You may not use them.')
+    expect([fresh.added, fresh.scripts]).toEqual([[], []])
+    expect(t.steps.at(-1)).toBe('Saved the sign-in for staging')
+    // somebody with the right writes next
+    t.setRefusal(undefined)
+    await t.signIns.prepareNavigation(b2, `${STAGING}/home`)
+    expect(fresh.added).toEqual([cookie('sid', 'staging.example.com')])
   })
 
   it('a sign-in saved for another browser session, production and an unapproved file are never handed over', async () => {

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -52,6 +52,10 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const some of [{ differences: 1, pages: 0 }, { differences: 0, pages: 1 }]) one('specs.drift.person_left', { ...SAMPLE_PAYLOADS['specs.drift.person_left'], personName: null, ...some }, ctx)
   // QAL-2: both reasons, of one and of many, for who may give the access again and for who asks
   for (const some of [{ why: 'suspended', repositories: 3, mayRepair: false }, { why: 'removed', repositories: 2, elsewhere: 1 }, { why: 'suspended', elsewhere: 4 }] as const) one('specs.repositories.unread', { ...SAMPLE_PAYLOADS['specs.repositories.unread'], ...some }, ctx)
+  // MCH-10: one machine and several
+  for (const type of ['machine.away', 'machine.disk_full', 'machine.outdated'] as const) for (const more of [undefined, 1, 3]) one(type, { ...SAMPLE_PAYLOADS[type], more }, ctx)
+  one('environment.proposal_ended', { ...SAMPLE_PAYLOADS['environment.proposal_ended'], pullRequest: null }, ctx)
+  one('environment.builds_failing', { ...SAMPLE_PAYLOADS['environment.builds_failing'], used: null }, ctx)
   for (const type of TYPES.filter((x) => x.startsWith('thread.'))) one(type, { ...SAMPLE_PAYLOADS['thread.needs_you'], title: null }, ctx)
   one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], inviterName: null }, ctx)
   // docs/cloud/setup.md: each step that can be handed over, with and without the name of whoever did
@@ -83,6 +87,14 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
       one('quota.warning', { ...SAMPLE_PAYLOADS['quota.warning'], threshold, limitKey, stopsAt: threshold === 'grace' ? '2026-11-30T12:10:00.000Z' : null }, ctx)
     }
   }
+  // CTL-1: a budget of each period, its warning and its end, for the organisation and for a person
+  for (const type of ['budget.organization', 'budget.person'] as const) {
+    for (const period of ['day', 'week', 'month'] as const) for (const mark of ['warning', 'end'] as const) one(type, { ...SAMPLE_PAYLOADS[type], period, mark }, ctx)
+  }
+  // AUT-5: each limit of a task, one start and many, with minimal email detail (no name of the task), and both reasons why it switched itself off
+  for (const by of TASK_FULL_BY) for (const count of [1, 47]) one('workspace.task_full', { ...SAMPLE_PAYLOADS['workspace.task_full'], by, count, ...(['hour', 'day', 'month'].includes(by) ? {} : { until: null }) }, ctx)
+  for (const why of ['skipped', 'failed'] as const) for (const count of [1, 20]) one('workspace.task_off', { ...SAMPLE_PAYLOADS['workspace.task_off'], why, count, title: count === 1 ? null : 'Sort new alarms' }, ctx)
+  for (const type of ['workspace.task_full', 'workspace.task_off'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, detail: 'minimal' })
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service' }, ctx)
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service', directory: true }, ctx)
   one('billing.payment_failed', { ...SAMPLE_PAYLOADS['billing.payment_failed'], reminder: true }, ctx)
@@ -129,6 +141,9 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], done: 2, failed: 0, documents: 0 }, ctx)
   // OLD-3: a run that wrote rules and checked them, and one that only checks them
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], rules: { agree: 40, person: 3 } }, ctx)
+  // WHL-5: the report of a run, with one page, without a price, with nothing to decide, and of a run that was stopped
+  const report = { pages: 42, requirements: 161, criteria: 1284, minutes: 52, costUsd: 7.8, differs: 9, nobody: 5 }
+  for (const [state, more] of [['done', {}], ['stopped', {}], ['stopped', { differs: 0, nobody: 0 }], ['done', { differs: 1, nobody: 0, pages: 1, costUsd: null }], ['done', { differs: 0, nobody: 0, minutes: null }], ['done', { newProduct: true }], ['done', { newProduct: true, differs: 0, nobody: 0 }]] as const) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], state, failed: 0, report: { ...report, ...more } }, ctx)
   one('specs.recovery_run.budget_low', { ...SAMPLE_PAYLOADS['specs.recovery_run.budget_low'], kind: 'check' }, ctx)
   one('specs.recovery_run.paused', { ...SAMPLE_PAYLOADS['specs.recovery_run.paused'], kind: 'check' }, ctx)
   for (const state of ['done', 'stopped'] as const) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], kind: 'check', state, done: 0, failed: 0, documents: 0, rules: { agree: 1, person: 1 } }, ctx)
@@ -148,6 +163,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const outcome of ['decided', 'confirmed', 'wrong', 'dismissed'] as const) one('specs.open_point.decided', { ...SAMPLE_PAYLOADS['specs.open_point.decided'], actorName: null, outcome }, ctx)
   // RUL-3: one rule to check, from somebody whose account is gone
   one('specs.controls.went_back', { ...SAMPLE_PAYLOADS['specs.controls.went_back'], count: 1 }, ctx)
+  // BIG-3: one page, from somebody whose account is gone
+  one('specs.pages.sent', { ...SAMPLE_PAYLOADS['specs.pages.sent'], count: 1, actorName: null }, ctx)
   one('specs.rule_checks.sent', { ...SAMPLE_PAYLOADS['specs.rule_checks.sent'], count: 1, actorName: null }, ctx)
   // LRN-5: whoever sent the proposal has no name any more
   one('specs.skill_proposal.for_you', { ...SAMPLE_PAYLOADS['specs.skill_proposal.for_you'], actorName: null }, ctx)
@@ -201,7 +218,14 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // a Jira that a relay signs in to, and RPO-9: such a Git server: the new token goes into the relay's file
   one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system: 'jira_datacenter', kind: 'ended', relay: true, closesOn: null }, ctx)
   one('git.token_invalid', { ...SAMPLE_PAYLOADS['git.token_invalid'], relay: true }, ctx)
+  // PRQ-6: each reason why somebody links their account
+  for (const o of [{ why: 'asked', several: true }, { why: 'ended' }, { why: 'sso' }] as const) one('git.account_needed', { ...SAMPLE_PAYLOADS['git.account_needed'], ...o }, ctx)
   // QAL: each reason why an AI connection stopped
+  // SCN-1: both reasons, of one and of many, with and without the repository (minimal email detail)
+  for (const detail of ['full', 'minimal'] as const) {
+    for (const why of ['taken', 'accepted_over'] as const) for (const count of [1, 3]) one('security.findings.new', { ...SAMPLE_PAYLOADS['security.findings.new'], why, count }, { ...ctx, detail })
+    one('security.finding.assigned', SAMPLE_PAYLOADS['security.finding.assigned'], { ...ctx, detail })
+  }
   for (const stop of AI_CONNECTION_STOP_REASONS) one('ai.connection_failing', { ...SAMPLE_PAYLOADS['ai.connection_failing'], stop }, ctx)
   // SGN-2: an invitation and a new document for each role, with and without the name of who shares; and everything a guest
   // is sent, whose links and reason are a guest's (a personal space has none)
@@ -242,8 +266,18 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     one('studio.agents.nobody', SAMPLE_PAYLOADS['studio.agents.nobody'], { ...ctx, detail })
     one('studio.trial.ends', SAMPLE_PAYLOADS['studio.trial.ends'], { ...ctx, detail })
     // RDY-6: each reason for which a hosted Runtime needs somebody
-    for (const why of ['key_away', 'shut', 'settings', 'sign_in', 'certificate', 'export', 'bucket', 'no_room', 'away', 'broken', 'slow'] as const) one('studio.hosted.needs_you', { ...SAMPLE_PAYLOADS['studio.hosted.needs_you'], why }, { ...ctx, detail })
+    for (const why of ['key_away', 'shut', 'settings', 'sign_in', 'certificate', 'export', 'bucket', 'no_room', 'away', 'broken', 'slow', 'lost'] as const) one('studio.hosted.needs_you', { ...SAMPLE_PAYLOADS['studio.hosted.needs_you'], why }, { ...ctx, detail })
     one('studio.hosted.export_ready', SAMPLE_PAYLOADS['studio.hosted.export_ready'], { ...ctx, detail })
+    // RDY-8: a break with none, one and more minutes that count, what the customer's own address reads, each limit, and what became of a key for the support
+    const broken = SAMPLE_PAYLOADS['studio.hosted.break']
+    for (const minutes of [0, 1, 14]) one('studio.hosted.break', { ...broken, until: '2026-12-12T10:28:00.000Z', minutes }, { ...ctx, detail })
+    for (const what of ['began', 'ended', 'planned', 'test'] as const) one('studio.hosted.elsewhere', { ...SAMPLE_PAYLOADS['studio.hosted.elsewhere'], what, until: what === 'ended' || what === 'planned' ? '2026-12-12T10:28:00.000Z' : null, minutes: 14 }, { ...ctx, detail })
+    for (const what of ['runs', 'storage', 'people', 'calls'] as const) for (const level of [80, 100] as const) one('studio.hosted.limit', { ...SAMPLE_PAYLOADS['studio.hosted.limit'], what, level }, { ...ctx, detail })
+    for (const what of ['open', 'refused', 'unanswered', 'ended'] as const) one('studio.hosted.help', { ...SAMPLE_PAYLOADS['studio.hosted.help'], what, until: what === 'open' ? '2027-01-12T17:00:00.000Z' : null }, { ...ctx, detail })
+    for (const what of ['planned', 'security', 'done', 'kept'] as const) one('studio.hosted.update', { ...SAMPLE_PAYLOADS['studio.hosted.update'], what }, { ...ctx, detail })
+    for (const what of ['asked', 'ready', 'used', 'failed', 'unanswered', 'came_back'] as const) for (const moment of [SAMPLE_PAYLOADS['studio.hosted.restore'].moment, null]) if (moment !== null || what === 'came_back' || what === 'failed') one('studio.hosted.restore', { ...SAMPLE_PAYLOADS['studio.hosted.restore'], what, moment }, { ...ctx, detail })
+    one('studio.hosted.takeaway', SAMPLE_PAYLOADS['studio.hosted.takeaway'], { ...ctx, detail })
+    for (const what of ['not_copied', 'no_whole_copy', 'not_whole', 'not_restored', 'lost', 'lost_for_good', 'falls_over', 'not_updated', 'work_lost'] as const) for (const problem of ['check', null]) one('studio.hosted.operators', { ...SAMPLE_PAYLOADS['studio.hosted.operators'], what, problem }, { ...ctx, detail })
     // LIB-4: a project that goes to other organisations
     for (const what of ['approved', 'refused', 'taken_down'] as const) one('studio.given.decided', { ...SAMPLE_PAYLOADS['studio.given.decided'], what }, { ...ctx, detail })
     for (const what of ['sent', 'reported'] as const) one('studio.given.waits', { ...SAMPLE_PAYLOADS['studio.given.waits'], what }, { ...ctx, detail })
@@ -256,7 +290,17 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     for (const part of ['project', 'folder', 'file'] as const) {
       for (const type of ['studio.lock.asked', 'studio.lock.ended'] as const) one(type, { ...SAMPLE_PAYLOADS[type], part, actorName: part === 'folder' ? null : 'Ada Admin' }, { ...ctx, detail })
     }
+    // EVA-8: a critical finding that is new or came back, one that is given to somebody with and without a day, and the summary of a day and a week
+    for (const isBack of [false, true]) one('studio.finding.critical', { ...SAMPLE_PAYLOADS['studio.finding.critical'], isBack, agent: isBack ? null : 'Refund clerk', runs: isBack ? null : 400, more: isBack ? 0 : 2 }, { ...ctx, detail, fixed: isBack })
+    one('studio.finding.back', SAMPLE_PAYLOADS['studio.finding.back'], { ...ctx, detail })
+    for (const until of ['2027-01-29', null]) one('studio.finding.given', { ...SAMPLE_PAYLOADS['studio.finding.given'], until, actorName: until === null ? null : 'Ada Admin' }, { ...ctx, detail })
+    for (const every of ['day', 'week'] as const) one('studio.findings.digest', { ...SAMPLE_PAYLOADS['studio.findings.digest'], every, ofAll: every === 'week' }, { ...ctx, detail })
     for (const may of ['look', 'change', 'release', 'manage'] as const) one('studio.access.let_in', { ...SAMPLE_PAYLOADS['studio.access.let_in'], may, actorName: may === 'look' ? null : 'Ada Admin' }, { ...ctx, detail })
+  }
+  // SCN-1: a security finding, with and without the repository (minimal email detail), and one whose time of being accepted is over
+  for (const detail of ['full', 'minimal'] as const) {
+    one('security.finding.assigned', SAMPLE_PAYLOADS['security.finding.assigned'], { ...ctx, detail })
+    for (const why of ['taken', 'accepted_over'] as const) for (const count of [1, 2]) one('security.findings.new', { ...SAMPLE_PAYLOADS['security.findings.new'], why, count, findingId: count === 1 ? SAMPLE_PAYLOADS['security.finding.assigned'].findingId : null }, { ...ctx, detail })
   }
   for (const standsInFor of ['Kim Example', null]) {
     one('specs.review.requested', { ...SAMPLE_PAYLOADS['specs.review.requested'], standsInFor }, ctx)
@@ -688,6 +732,12 @@ describe('organisation detail', () => {
     expect(renderEmail('specs.feedback.live', told, ctxRecording({ detail: 'minimal' }).ctx).html).not.toContain(told.subject)
   })
 
+  test('NXT-1: a message that was answered: which one, and a link to it, never a word of the answer', () => {
+    const mail = renderEmail('specs.feedback.answered', SAMPLE_PAYLOADS['specs.feedback.answered'], ctxRecording().ctx)
+    expect(mail.subject).toBe('Your message FB-7 was answered')
+    expect(mail.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/feedback/FB-7`)
+  })
+
   test('SPC-12: a change that was taken back: which pull request did it with full detail, and whether the item still says Done', () => {
     const sample = SAMPLE_PAYLOADS['specs.work_item.taken_back']
     const said = (payload: Partial<typeof sample> & { more?: number }, detail: 'full' | 'minimal' = 'full') => renderEmail('specs.work_item.taken_back', { ...sample, ...payload }, ctxRecording({ detail }).ctx)
@@ -834,8 +884,8 @@ test('one day, one file, one of anything is not written as several', () => {
   // a sentence counts one thing with `count`; any other number in it can be 1 too
   const ones = (value: unknown): unknown =>
     typeof value === 'number' ? 1 : Array.isArray(value) ? value.map(ones) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, part]) => [key, ones(part)])) : value
-  // these two are sent 30 and 7 days before a certificate ends, and 60 and 83 days after a workspace was opened
-  const never1 = ['sso.certificate_expiring', 'workspace.retention_warning']
+  // these are sent 30 and 7 days before a certificate ends, 60 and 83 days after a workspace was opened, and at 80 and 100 percent of a limit
+  const never1 = ['sso.certificate_expiring', 'workspace.retention_warning', 'studio.hosted.limit']
   const wrong = TYPES.filter((type) => !never1.includes(type)).flatMap((type) => {
     const { subject, text } = renderEmail(type, ones(SAMPLE_PAYLOADS[type]), ctxRecording().ctx)
     return [subject, ...text.split('\n')].filter((line) => /(?<![\w.,:-])1 (?:days|hours|minutes|months|weeks|files|folders|people|documents|items|cases|rules|requirements|sources|places|versions|members|questions|workspaces|errors|findings|changes)\b/.test(line)).map((line) => `${type}: ${line}`)
@@ -847,7 +897,7 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
   /** Emails that say what an agent did or asks, or what its connection or budget does: none of it happens there, so none of them is written. */
   const OF_AGENTS = (type: string) =>
     ['thread.', 'studio.', 'automations.', 'specs.recovery_run.', 'specs.agent_work.'].some((group) => type.startsWith(group)) ||
-    ['ai.connection_failing', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
+    ['ai.connection_failing', 'environment.proposal_ended', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
   /** What the others may say, and why. */
   const STAYS: Readonly<Record<string, RegExp>> = {
     'privacy.breach_notice': /files or chats\.$/, // chats of before are kept, so they can be affected
@@ -855,6 +905,7 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
     'specs.suggestion.proposed': /spec agent/, // it made them before AI was turned off
     'setup.step_received': /which AI models/, // that step is not handed over there (setup-steps.ts of the web app)
     'setup.handover_finished': /what agents may use/, // the same step
+    'specs.pages.sent': /of the agent|The agent wrote/, // it wrote them before AI was turned off, and they wait
     'knowledge.connection_ending': /the agent/, // a system that only an agent asks: nobody is told while none may (connections/care.ts)
   }
   const VARIANT = /_noAi(_(?:one|other))?$/

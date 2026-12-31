@@ -20,6 +20,7 @@ import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
 import { DESIGN_BLOCK_LIMITS, PART_KINDS, designBlockKindOf, designBlockNameKey, integrationMissing, parseDesignBlock, type DesignBlockError, type DesignBlockKind, type DesignBlockParse, type IntegrationQuestion } from '@nexgile/spec-model/design-blocks'
 import { formatNumber } from '../../format'
 import { credentialsInSheet } from '@nexgile/shared/artifacts/secret-patterns'
+import { blockSuggestionOf } from '@nexgile/spec-editor'
 import { INTEGRATION_QUESTION_KEYS, integrationRows } from './integration-model'
 import { BLOCK_ERROR_KEYS, BLOCK_KIND_KEYS, componentPlaceRows } from './links-model'
 
@@ -76,10 +77,10 @@ export class BlockNames {
     return false
   }
 
-  /** How many blocks define the name: here and in the project's other documents. */
+  /** How many blocks define the name: here and in the project's other documents. One that a suggestion takes out is none of them. */
   count(key: string): number {
     let here = 0
-    for (const v of this.views) if (v.key === key) here++
+    for (const v of this.views) if (v.key === key && !v.isTakenOut) here++
     return here + (this.remote.get(key) ?? 0)
   }
 
@@ -134,6 +135,9 @@ export function blockErrorText(error: DesignBlockError & { kind?: DesignBlockKin
   return error.line ? t('specs.designDocs.blocks.atLine', { line: error.line, text }) : text
 }
 
+/** Whether a suggestion takes the block out: the one that it puts in its place stands beside it, often with the same name. */
+export const isTakenOut = (node: ProseMirrorNode): boolean => blockSuggestionOf(node)?.kind === 'delete'
+
 let made = 0
 
 export class DesignBlockView implements NodeView {
@@ -144,6 +148,8 @@ export class DesignBlockView implements NodeView {
   contentDOM: HTMLElement
   /** The parsed name's key, or null (none, or not readable). */
   key: string | null = null
+  /** A suggestion takes this block out (`isTakenOut`). */
+  isTakenOut: boolean
   private name: string | null = null
   private readonly kind: DesignBlockKind
   private readonly card: HTMLElement
@@ -201,6 +207,7 @@ export class DesignBlockView implements NodeView {
     this.contentDOM = document.createElement('code')
     pre.append(this.contentDOM)
     this.dom.append(this.card, pre)
+    this.isTakenOut = isTakenOut(node)
     names.views.add(this)
     this.read()
   }
@@ -209,6 +216,9 @@ export class DesignBlockView implements NodeView {
     if (node.type !== this.node.type || designBlockKindOf(String(node.attrs.info ?? '')) !== this.kind) return false
     const changed = node.textContent !== this.node.textContent
     this.node = node
+    const wasTakenOut = this.isTakenOut
+    this.isTakenOut = isTakenOut(node)
+    if (this.isTakenOut !== wasTakenOut) this.names.refresh()
     if (changed) {
       if (this.timer) clearTimeout(this.timer)
       this.timer = setTimeout(() => {
@@ -268,7 +278,7 @@ export class DesignBlockView implements NodeView {
     this.usedBy.replaceChildren(
       ...(users.length === 0 ? [] : [document.createTextNode(`${this.t('specs.designDocs.blocks.usedBy')}: `), ...users.flatMap((name, i) => [...(i > 0 ? [document.createTextNode(', ')] : []), this.nameLink(name, 'data-design-block-user')])]),
     )
-    const duplicate = this.key !== null && this.names.count(this.key) > 1
+    const duplicate = this.key !== null && !this.isTakenOut && this.names.count(this.key) > 1
     this.warning.hidden = !duplicate
     this.warning.textContent = duplicate ? this.t('specs.designDocs.blocks.duplicate', { name: this.name ?? '' }) : ''
     if (duplicate) this.dom.setAttribute('data-design-block-duplicate', '')

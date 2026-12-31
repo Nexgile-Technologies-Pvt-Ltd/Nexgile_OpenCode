@@ -1,0 +1,21 @@
+id: x-gives-no-answer
+title: X lets nobody in, and the others are answered all the same
+workflow: round
+input: { round: "2030-04-04", days: 1 }
+recorded:
+  - { read: mentions, refused: { code: not_allowed, message: "X has not let this app in." } }
+  - { read: our-answers-on-x, gave: [] }
+  - read: comments-under-videos
+    gave:
+      - { comment: "c-2", text: "Wie lange gibt es Ersatzteile für eure Lampen?", isOurs: false, link: "https://youtube.test/watch?v=v1&lc=c-2" }
+  - { read: comments-under-pictures, gave: [] }
+  - { read: messages-that-wait, gave: [] }
+  - { read: campaigns, gave: [] }
+  - { action: answer-on-youtube, with: { comment: "c-2" }, gave: { comment: "c-2.902", link: "https://youtube.test/watch?v=v1&lc=c-2.902" } }
+  - { read: answers-under-videos, gave: [{ comment: "c-2.902", isOurs: true, answerTo: "c-2", link: "https://youtube.test/watch?v=v1&lc=c-2.902" }] }
+answers:
+  - { step: youtube-answer, by: role:service-team, answer: yes }
+expect:
+  result: ready
+  output: ["not is_missing(${output.page})"]
+  actions: [{ action: answer-on-x, times: 0 }, { action: answer-on-youtube, times: 1 }, { action: answer-on-instagram, times: 0 }]

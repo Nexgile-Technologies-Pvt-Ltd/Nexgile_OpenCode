@@ -6,15 +6,13 @@ import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { sumUsage, USAGE_BY, type UsageBy, type UsageLine, usageMonths } from '@nexgile/agent-runtime/store'
 import { CSV_LANGUAGES, CSV_SEPARATORS, MONTH, monthOf, monthsAfter, usageColumns, usageCsv, type UsageTitles } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
-import { agentsInUse } from '../agents/in-use.ts'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { route } from '../http/routes.ts'
-import type { Runtime } from '../runtime.ts'
-import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
+import { titlesOfUse } from '../use/titles.ts'
 
 /** Those who see the cost page, and the key of a program that can do nothing else. */
-const READS = { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true } as const
+export const READS_USE = { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true } as const
 /** What one person has used is not for everybody who builds agents. */
 const SEES_PEOPLE = ['auditor', 'administrator', 'costs']
 const NAMES_PEOPLE: readonly UsageBy[] = ['person', 'all']
@@ -87,16 +85,8 @@ const Report = z.object({
   lines: z.array(Line),
 })
 
-const maySeePeople = (caller: Caller, area: string): boolean =>
+export const maySeePeople = (caller: Caller, area: string): boolean =>
   caller.kind === 'access_key' ? SEES_PEOPLE.includes(caller.role) : caller.kind === 'person' && SEES_PEOPLE.some((role) => caller.areas.get(area)?.has(role))
-
-/** How the packages in use and the settings name something now. */
-async function titlesOf(runtime: Runtime, area: string): Promise<UsageTitles> {
-  const [agents, packages] = await Promise.all([agentsInUse(runtime, area), packagesForTitles(runtime, area)])
-  const known = new Map(agents.flatMap(({ release, agent, pkg }) => [[`agent ${release.package}/${agent.id}`, agent.title] as const, ...Object.values(pkg.workflows).map(({ id, title }) => [`workflow ${release.package}/${id}`, title] as const)]))
-  const centres = new Map(runtime.areaSettings.of(area, 'usage').costCentres.map(({ id, title }) => [id, title ?? null]))
-  return { package: titlesIn(packages).package, agent: (name, id) => known.get(`agent ${name}/${id}`) ?? null, workflow: (name, id) => known.get(`workflow ${name}/${id}`) ?? null, centre: (id) => centres.get(id) ?? null }
-}
 
 const shown = ({ payer, package: name, workflow, release, agent, connection, model, day, centres, before, across, ...sums }: UsageLine, titles: UsageTitles, knowsBefore: boolean): z.input<typeof Line> => ({
   ...sums, payer, package: name, release, day,
@@ -130,7 +120,7 @@ export const usageRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/usage',
     feature: 'usage',
-    who: READS,
+    who: READS_USE,
     summary: 'What the agents of the area cost in a month, by package, agent, workflow, release, model, person or program, cost centre or day, with the month before; or by all of these at once. As JSON or as a file with commas (CSV). By person only for administrators, auditors and the access key of the role costs.',
     query: z.object({
       /** `2026-12`, in the time zone of the area. Without it, the one that runs. */
@@ -166,7 +156,7 @@ export const usageRoutes = [
       const countedFrom = known.leftBefore && monthOf(dayOf(known.leftBefore, known.timeZone))
       const isComplete = countedFrom === null || month > countedFrom
       if (query.format === 'csv' && !isComplete) throw new HttpError('conflict', 'The record from before the area had these reports is still being counted, and a file with half of a month would look like all of it. Ask again in some minutes.', { reason: 'still_counting', headers: { 'retry-after': '60' } })
-      const [report, titles] = await Promise.all([store.inArea(area, (tx) => sumUsage(tx, { month, by: query.by }), 'usage.get'), titlesOf(runtime, area)])
+      const [report, titles] = await Promise.all([store.inArea(area, (tx) => sumUsage(tx, { month, by: query.by }), 'usage.get'), titlesOfUse(runtime, area)])
       if (query.format === 'csv') {
         const file = `usage-${area}-${month}-by-${query.by.replace('_', '-')}.csv`
         return new Response(inPieces(usageCsv({ month, by: query.by, lines: report.lines }, titles, query.language ?? null, query.separator)), { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="${file}"` } })
@@ -184,7 +174,7 @@ export const usageRoutes = [
 ]
 
 /** Many short lines in one piece, so that a large file does not go out in a hundred thousand of them. */
-function inPieces(lines: Iterator<string>, size = 64 * 1024): ReadableStream<Uint8Array> {
+export function inPieces(lines: Iterator<string>, size = 64 * 1024): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder()
   return new ReadableStream({
     pull(stream) {

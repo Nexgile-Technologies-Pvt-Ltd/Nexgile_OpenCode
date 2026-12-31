@@ -57,6 +57,8 @@ export interface Phrase extends NameKeys {
   /** The first word and the one behind the last, counted from 0. */
   from: number
   to: number
+  /** As it stands in the question. */
+  text: string
 }
 const MOST_WORDS = 10
 const MOST_PHRASES = 1_500
@@ -69,12 +71,19 @@ export function phrasesIn(question: string): Phrase[] {
       const text = said.slice(from, from + length).join(' ')
       const key = keyOf(text)
       if (!/[\p{L}\p{N}]/u.test(key)) continue
-      const phrase = { from, to: from + length }
+      const phrase = { from, to: from + length, text }
       phrases.push({ ...phrase, key, loose: looseOf(text) })
       // "the orders of Nordwerk's", "die Aufträge des Nordwerks"
       const whose = /^(.{4,}?)(?:['’]s|s['’]?)$/u.exec(key)?.[1]
-      if (whose !== undefined) phrases.push({ ...phrase, key: whose, loose: looseOf(whose) })
+      if (whose !== undefined) phrases.push({ ...phrase, text: text.slice(0, whose.length + Math.max(0, text.toLowerCase().indexOf(whose))), key: whose, loose: looseOf(whose) })
     }
   }
   return phrases
+}
+
+/** How another system can have written this name: a graph finds only what is the same letter by letter. A name of nothing but digits can be a number there. */
+export function writtenLike(name: string): Array<string | number> {
+  const bare = name.normalize('NFKC').trim().replace(/^[\s"'„“”«»‚‘’([{]+|[\s"'„“”«»‚‘’)\]},;:!?.]+$/gu, '')
+  const forms = [name, bare, bare.toUpperCase(), bare.toLowerCase(), bare.toLowerCase().replace(/(?<!\p{L})\p{L}/gu, (sign) => sign.toUpperCase())].filter((one) => one !== '')
+  return [...new Set<string | number>([...forms, ...(/^[1-9]\d{0,14}$/.test(bare) ? [Number(bare)] : [])])]
 }

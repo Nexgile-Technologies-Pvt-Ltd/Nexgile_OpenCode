@@ -2,8 +2,8 @@
  * SOU-1 (#2251): a long recovery run that reads what people wrote beside the code, in the browser on the local stack, with a scripted agent
  * that uses the real tools (needs runner containers).
  *
- * - With `specs.full_depth` on for the organisation: the plan says what will be read; the agent reads the handbook, names a criterion with its
- *   lines of code and its sentence, and notes a promise that no code does. The page shows "What I read" and "Only on paper", also to who comes
+ * - With `specs.full_depth` on for the organisation: the run says what it will read, and makes the tree that a person approves; the agent reads the
+ *   handbook, names a criterion with its lines of code and its sentence, and notes a promise that no code does. The page shows "What I read" and "Only on paper", also to who comes
  *   later; a promise opens the handbook at its words; a file that the person may not open is a number, and who may open it is told why the
  *   run did not read it. By keyboard, at 320 px, with axe.
  * - With it off: no card, and the agent gets no tool for what people wrote.
@@ -12,6 +12,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
+import { PRODUCT_PART_LANGUAGE, PRODUCT_TREE_DIFFERS_LANGUAGE, PRODUCT_TREE_LANGUAGE } from '@nexgile/spec-model/product-reading'
 import { offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -19,7 +20,9 @@ import type { FakeGithubHelpers, StartScriptedModel } from '../support/fixtures.
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
+import { designsTurn } from './support/design-page-agent.ts'
 import { uploadFile } from './support/meeting.ts'
+import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const OLIVIA = 'owner@acme.test'
@@ -29,6 +32,8 @@ const KEY = 'REF'
 const HANDBOOK = 'Handbook 2025.md'
 const TEXT = `# Refunds\n\nA customer gets the money back within 14 days.\n\n# Gift cards\n\nGift cards never expire, and we send them by post.\n`
 const LINE = 'export const REFUND_DAYS = 14'
+/** Not the name of the folder: that one is given back to whoever makes the tree. */
+const FEATURE = 'Getting the money back'
 
 /** A shop whose code pays refunds, and its handbook, which also promises gift cards. */
 async function aShop(team: SpecsTeam, fakeGithub: FakeGithubHelpers) {
@@ -59,14 +64,35 @@ async function onlyFor(team: SpecsTeam, projectId: string, fileId: string, email
   ])
 }
 
-/** The agent: it reads the rules and the handbook, writes one feature, and notes what is only on paper. */
+/** What a run asks before it writes: what people do with each part of the code and of the documents, one tree of that, and what differs (WHL-1). */
+function reading(text: string): string | null {
+  const fenced = (language: string, value: unknown) => `\`\`\`${language}\n${JSON.stringify(value)}\n\`\`\``
+  const named = (marks: RegExp) => [...new Set([...text.matchAll(marks)].map((m) => m[1]!))]
+  const refunds = { name: FEATURE, does: 'A customer gets the money back', under: null }
+  if (text.includes('what do people do with this part of a product?')) return fenced(PRODUCT_PART_LANGUAGE, { features: [{ ...refunds, from: named(/key=\\?"(F\d+)/g), alsoReads: [], says: ['A refund takes 14 days.'] }], shared: [], leftOut: [] })
+  if (text.includes('what do these documents say that people do')) {
+    const pieces = named(/key=\\?"(D\d+)/g)
+    return fenced(PRODUCT_PART_LANGUAGE, { pieces: pieces.map((piece) => ({ piece, is: 'one' })), features: [{ ...refunds, from: pieces, says: ['The money comes back within 14 days.'] }], shared: [], leftOut: [] })
+  }
+  if (text.includes('one tree of all features of a product')) return fenced(PRODUCT_TREE_LANGUAGE, { features: [{ ...refunds, code: 'REF', from: named(/- ([a-z]+\d+) \[/g) }], shared: [], leftOut: [] })
+  return text.includes(PRODUCT_TREE_DIFFERS_LANGUAGE) ? fenced(PRODUCT_TREE_DIFFERS_LANGUAGE, { compared: [] }) : null
+}
+
+/** The agent: it reads the product and makes its tree when it is asked for that, reads the rules and the handbook, writes one feature, and notes what is only on paper. */
 async function anAgent(scriptedModel: StartScriptedModel, asked: { offered: boolean[]; answers: string[] }) {
   return scriptedModel((body) => {
     const messages = (body?.messages ?? []) as Array<{ role?: string; tool_calls?: unknown[]; content?: unknown }>
     const text = JSON.stringify(messages)
     if (text.includes('This answer looks for features to put together')) return { content: 'None.\n\n```json\n{ "merges": [] }\n```' }
-    if (text.includes('reads what no area read')) return { content: 'Nothing more was found.' }
-    if (!text.includes('This answer works on one area of a long run')) return undefined
+    if (text.includes('reads what no area read') || text.includes('compares what people wrote with what the run wrote')) return { content: 'Nothing more was found.' }
+    // OLD-3: each rule is read beside its code before the run is over
+    const rules = ruleAnswer(promptOf(body), () => ({ verdict: 'agrees' }), (words) => words)
+    if (rules) return rules
+    const product = reading(text)
+    if (product !== null) return { content: product }
+    const design = designsTurn(body ?? {}, KEY)
+    if (design) return design
+    if (!text.includes('This answer works on one area of a long run') && !text.includes('This answer writes one branch of the tree of a long run')) return undefined
     const tool = (name: string) => offeredToolName(body, new RegExp(`${name}$`))
     const step = messages.filter((m) => m.role === 'assistant' && (m.tool_calls?.length ?? 0) > 0).length
     const [skill, propose, read, note] = [tool('read_skill'), tool('propose_document'), tool('read_knowledge_file'), tool('note_only_on_paper')]
@@ -80,7 +106,10 @@ async function anAgent(scriptedModel: StartScriptedModel, asked: { offered: bool
       const evidence = [{ rule: 'REQ-REF-001', path: 'src/refunds/deadline.ts', lineFrom: 2, quote: LINE }]
       const sources = file ? [{ anchor: 'REQ-REF-001', fileId: file, section: 'Refunds', quote: 'A customer gets the money back within 14 days.' }] : undefined
       const markdown = '## Overview\n\nA customer sends something back and gets the money.\n\n## Requirements\n\n- REQ-REF-001: A customer gets the money back within 14 days.\n'
-      return { toolCalls: [{ name: propose, arguments: { type: 'feature', title: 'Refunds', summary: 'How a customer gets the money back', markdown, evidence, ...(sources ? { sources } : {}) } }] }
+      const design = { type: 'system_design', scope: 'service', title: `${FEATURE} design`, summary: 'How the refunds are built', markdown: '## Overview\n\nThe refunds are one module of the shop.\n' }
+      // a branch of the tree is written when its feature has both of its pages
+      const pages = [{ type: 'feature', title: FEATURE, summary: 'How a customer gets the money back', markdown, evidence, ...(sources ? { sources } : {}) }, ...(text.includes('This answer writes one branch') ? [design] : [])]
+      return { toolCalls: pages.map((page) => ({ name: propose, arguments: page })) }
     }
     if (step === 2 && note && file) return { toolCalls: [{ name: note, arguments: { promises: [{ says: 'A gift card is sent by post.', fileId: file, section: 'Gift cards', quote: 'we send them by post' }] } }] }
     asked.answers.push(text.slice(text.lastIndexOf('"role":"tool"'), text.lastIndexOf('"role":"tool"') + 600))
@@ -118,14 +147,15 @@ test.describe('A run that reads what people wrote, with runner containers', () =
 
     // before the start: what will be read
     await client.call('specs.recovery.create', { params, body: { filesPerArea: 30, budgetUsd: 20 } })
-    await openShown(eva, team, home, run(eva, 'planned'))
+    await openShown(eva, team, home, run(eva, 'reading').or(run(eva, 'planned')))
     await expect(card(eva)).toContainText(en('specs.recovery.sources.titlePlanned'))
     await expect(card(eva).locator(`[data-source-file="${handbook}"]`)).toContainText(HANDBOOK)
     await expect(card(eva).locator('[data-sources-closed="0/1"]')).toBeVisible()
     await expect(card(eva)).not.toContainText('Wages')
     await expect(paper(eva)).toHaveCount(0)
-    await eva.locator('[data-recovery-press="start"]').click()
-    await eva.locator('[data-recovery-save]').click()
+    // it reads the product, and a person approves the tree of what it found
+    await expect(eva.locator('[data-tree-feature]')).toHaveCount(1, { timeout: 180_000 })
+    await eva.locator('[data-tree-approve]').click()
 
     // the agent has the tools for it, and what it read and noted stands on the page of somebody who only looks
     await openShown(vic, team, home, vic.locator('[data-recovery-run]'))
@@ -159,6 +189,7 @@ test.describe('A run that reads what people wrote, with runner containers', () =
     test.setTimeout(600_000)
     consoleGuard.allow(/ERR_NETWORK_CHANGED/)
     const team = await specsTeam(browser, [{ email: EVA, orgRole: 'editor' }, { email: VIC, orgRole: 'viewer' }])
+    await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
     const asked = { offered: [] as boolean[], answers: [] as string[] }
     const model = await anAgent(scriptedModel, asked)
     const { client, params, home } = await aShop(team, fakeGithub)

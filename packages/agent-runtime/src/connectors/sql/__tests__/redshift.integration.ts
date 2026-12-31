@@ -1,5 +1,9 @@
 /** What the connector for databases does on a made-up Redshift, which refuses what the real one refuses (infra/dev/fake-warehouses/redshift.ts). */
+import { expect, test } from 'bun:test'
 import type { FakeRedshift } from '../../../../../../infra/dev/fake-warehouses/redshift.ts'
+import { SqlSettingsSchema } from '../index.ts'
+import { secretOf } from '../secret.ts'
+import { expectOwnLine } from './own-line-tests.ts'
 import { systemTests } from './system-tests.ts'
 import { TEXTS } from './told-before.ts'
 import { warehouseTests, type AnyWarehouse } from './warehouse-tests.ts'
@@ -93,3 +97,17 @@ systemTests(
     )
   },
 )
+
+test('a line that somebody else opens is used, and what they say when there is none is said', async () => {
+  const own = await startWarehouse.redshift()
+  const shop = await openRedshiftShop(own)
+  try {
+    const { settings, password } = shop.connections.warehouse!
+    const parsed = SqlSettingsSchema.parse(settings)
+    await expectOwnLine(parsed, secretOf(parsed, password), { host: own.host, port: own.port })
+    expect(own.questions().length).toBeGreaterThan(0)
+  } finally {
+    await shop.close()
+    await own.close()
+  }
+})

@@ -9,8 +9,8 @@ import type { AuditSink } from '../../src/audit/sink.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../../src/modules/git/connections.ts'
 import type { Logger } from '../../src/observability/logger.ts'
 import { MetricsRegistry } from '../../src/observability/metrics.ts'
-import { API_HOST, createFakeBitbucketCloud, WEB_HOST, type FakeBitbucketCloud, type FakeBitbucketRepository, type FakeBitbucketWorkspace } from '../fakes/fake-bitbucket-cloud.ts'
-import { createFakeBitbucketServer, type FakeBitbucketServer, type FakeServerRepository, type FakeServerToken } from '../fakes/fake-bitbucket-server.ts'
+import { API_HOST, createFakeBitbucketCloud, WEB_HOST, type FakeAccount, type FakeBitbucketCloud, type FakeBitbucketRepository, type FakeBitbucketWorkspace } from '../fakes/fake-bitbucket-cloud.ts'
+import { createFakeBitbucketServer, type FakeBitbucketServer, type FakeServerRepository, type FakeServerToken, type FakeServerUser } from '../fakes/fake-bitbucket-server.ts'
 import type { FileContent } from '../fakes/git-repository.ts'
 import { createFakeNetwork, type FakeNetwork } from '../fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../fakes/source-server.ts'
@@ -26,6 +26,8 @@ export interface ConnectedBitbucketRepository {
   repository: FakeBitbucketRepository
   /** The connection's access token, of the workspace. */
   token: string
+  /** Who acts with it. */
+  account: FakeAccount
   installationId: string
   gitRepositoryId: string
   /** `contoso-3/web-shop` */
@@ -35,7 +37,7 @@ export interface ConnectedBitbucketRepository {
 }
 
 /** A repository of the Data Center server. */
-export type ConnectedServerRepository = Omit<ConnectedBitbucketRepository, 'workspace' | 'repository'> & { repository: FakeServerRepository }
+export type ConnectedServerRepository = Omit<ConnectedBitbucketRepository, 'workspace' | 'repository' | 'account'> & { repository: FakeServerRepository; account: FakeServerUser }
 
 export interface BitbucketWorld {
   fake: FakeBitbucketCloud
@@ -95,11 +97,11 @@ export async function bitbucketWorld(w: OrgsWorld, o: { auditSink: AuditSink; lo
       repository.write('main', files)
       const token = `ATCTT3xFfGN0${randomBytes(18).toString('base64url')}`
       secrets.push(token)
-      fake.token(token, { kind: 'workspace', target: name, scopes })
+      const account = fake.token(token, { kind: 'workspace', target: name, scopes })
       const created = await app.call(who, 'POST', `/api/v1/orgs/${orgId}/git/connections`, { provider: 'bitbucket', baseUrl: `https://bitbucket.org/${name}`, label: `Bitbucket ${made}`, token }, { 'Idempotency-Key': randomUUID() })
       if (created.status !== 201) throw new Error(`the connection answered ${created.status} ${created.text}`)
       const [listed] = created.body.repositories as Array<{ id: string; fullName: string; htmlUrl: string }>
-      return { workspace, repository, token, installationId: created.body.installation.id, gitRepositoryId: listed!.id, fullName: listed!.fullName, url: listed!.htmlUrl }
+      return { workspace, repository, token, account, installationId: created.body.installation.id, gitRepositoryId: listed!.id, fullName: listed!.fullName, url: listed!.htmlUrl }
     },
     async connectServer(app, who, orgId, { public: open = false, files = { 'README.md': '# A fake repository\n' }, permission = 'write', person } = {}) {
       const project = `P${++made}`
@@ -107,11 +109,11 @@ export async function bitbucketWorld(w: OrgsWorld, o: { auditSink: AuditSink; lo
       repository.write('main', files)
       const token = randomBytes(33).toString('base64')
       secrets.push(token)
-      dataCenter.token(token, { kind: person ? 'person' : 'project', target: project, permission, ...(person ? { user: dataCenter.user(person.toLowerCase().replaceAll(' ', '.'), person) } : {}) })
+      const account = dataCenter.token(token, { kind: person ? 'person' : 'project', target: project, permission, ...(person ? { user: dataCenter.user(person.toLowerCase().replaceAll(' ', '.'), person) } : {}) })
       const created = await app.call(who, 'POST', `/api/v1/orgs/${orgId}/git/connections`, { provider: 'bitbucket', baseUrl: `${dataCenter.baseUrl}/projects/${project}`, label: `Bitbucket ${made}`, token }, { 'Idempotency-Key': randomUUID() })
       if (created.status !== 201) throw new Error(`the connection answered ${created.status} ${created.text}`)
       const [listed] = created.body.repositories as Array<{ id: string; fullName: string; htmlUrl: string }>
-      return { repository, token, installationId: created.body.installation.id, gitRepositoryId: listed!.id, fullName: listed!.fullName, url: listed!.htmlUrl }
+      return { repository, token, account, installationId: created.body.installation.id, gitRepositoryId: listed!.id, fullName: listed!.fullName, url: listed!.htmlUrl }
     },
     async hook(app, who, orgId, installationId) {
       const made = await app.call(who, 'POST', `/api/v1/orgs/${orgId}/git/connections/${installationId}/webhook`, {})

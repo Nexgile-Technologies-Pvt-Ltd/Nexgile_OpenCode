@@ -6,7 +6,7 @@ Nobody outside is asked until an administrator allows it. The area has the part 
 
 ## For whoever gets the email
 
-1. **Read the email.** It says who asks, what about, and until when. It asks for no password and has no button that decides.
+1. **Read the email.** It says who asks, what about, and until when. It asks for no password. When it has a button for yes and a link for no, each opens the page with that answer chosen. Nothing counts before you send it there.
 2. **Open the page** behind the link. It shows the first letter of the address that was asked, and nothing about the case.
 3. **Send me the code.** Six digits come to that same address. They are good for 15 minutes, and only the newest ones count.
 4. **Type the code.** The page opens in this browser for an hour. It shows the question, the files that belong to it, and the form.
@@ -18,7 +18,7 @@ An email that was passed on to a colleague does not help the colleague: the code
 | --- | --- |
 | The link is not complete | A mail program has cut it off. Copy it whole |
 | There is a newer link | Somebody has sent you another one. Take the newest email |
-| It is not needed any more | Somebody else has answered, or the case has ended |
+| It is not needed any more | Somebody else has answered, enough have said yes, or the case has ended |
 | The time is over | The people who asked go on without the answer. Write to them if you still have something to say |
 | The link is closed | Ten wrong codes were typed. The people who asked can send you a new one |
 
@@ -64,8 +64,45 @@ The whole example is the package [`offer`](../../packages/agent-spec/fixtures/v1
 - **`fields`** has the words of the form in this language: the label, the help and the choices.
 - **Without `outside`**, the words are for the people of the area. The link in their email leads to the inbox as before and asks for the sign-in.
 - **As plain text too.** Each email has the same words twice, once with a button and once without HTML. It loads nothing from anywhere and does not notice that somebody reads it.
+- **In the design of your organisation:** a logo, colours, a header and a footer, or its own HTML, for the email and for the page. The area chooses one, and `design` beside `texts` names another one for this question ([mail-designs.md](mail-designs.md)).
 
 **The preview** stands in Studio below the words, with values of the first test. It is there when the part [Forms, flows and emails](new-parts.md) is on for your organisation. It shows the languages one by one, and names the values that an area has to allow.
+
+- **Lines below the text:** `facts` has up to 10, each with a label and a value: `{ label: Price, value: "${steps.offer.output.total}" }`. They stand in the email and on the page. For their values the same holds as for the text. A line without a value is left out.
+- **Your words on the button:** `button` for yes and `no` for the link below it. Both open the page with that answer chosen. Without `button` it says "Open and answer".
+
+### How many have to say yes
+
+Without a rule, the first answer from outside counts, a no too. Eight suppliers of whom three have to say yes need one line more:
+
+```yaml
+outside:
+  people:
+    - { email: offers@supplier-1.test, name: Supplier 1 }
+    - { email: offers@supplier-2.test, name: Supplier 2 }
+    # and so on, up to 20
+  enough: 3
+  yes: { field: answer, is: "yes" }
+  remind: 2d
+  end: 5d
+```
+
+| `enough` | It is settled when |
+| --- | --- |
+| `one` | One has said yes. A no does not end it, as it does without the rule |
+| a number | So many have said yes, whoever they are |
+| `all` | All of them have said yes. One no ends it |
+| `each_group` | One of each group has said yes. Each person has a `group`, such as `Purchasing` |
+
+- **It ends by itself,** with the last yes that it needs, or as soon as too many have said no. Whoever has not answered gets an email that it is settled, and their link opens no question any more.
+- **Which answer is a yes** says `yes`, for a question: a field of the form with choices, and one of them. Without it, every answer is one, and the page has "I do not answer this" with a reason, which counts as a no. For an approval, yes is yes.
+- **What the next steps get:** the fields of the last answer, `reached` (true or false) and `answers` with what everybody has said: `name`, `group`, `yes`, `at`, and `answer` or `reason`.
+- **All of them together are one voice.** For an action that cannot be taken back, somebody of the area says yes too, however many outside have.
+- **One address counts once.** When the same address stands there twice, that person gets one email and answers once, for each group in which they stand.
+- **`remind` and `end`** count from the email. Without them, the reminder comes after half of the time and the link is good until the deadline.
+- **People of the area** are asked when those who can still answer are too few, not at the reminder. One of them who answers decides alone.
+
+The whole example is the package [`price-check`](../../packages/agent-spec/fixtures/v1/price-check).
 
 ### What an email may say
 
@@ -81,7 +118,7 @@ Days, whole numbers, choices and the number of a thing are of no kind, and may s
 
 ### Who is asked
 
-- **Up to 5 people, and the answer of one is enough.** The others hear that it is not needed any more.
+- **Up to 20 people.** The answer of one is enough, or [as many as you say](#how-many-have-to-say-yes). The others hear that it is not needed any more.
 - **Their address** comes from the case or stands in the package. An address that is none asks nobody ([OUTSIDE_ADDRESS](checks.md#outside_address)).
 - **Who has a role in the area** is not asked from outside. They answer in the inbox, with their role.
 - **Up to 20 files** of the case, which they may open on the page. They see no others, and nothing else of the case.
@@ -101,6 +138,7 @@ The page **People outside** (`areas/<area>/outside`) is for administrators. Oper
 
 - **Allow a domain:** `weber.test`, for the questions of every package or of some. A domain below it, `mail.weber.test`, is another one. Everything that a package asks at another domain is asked people of the area.
 - **What an email may say:** the three kinds above, none at first.
+- **Design of emails:** how the emails and the page behind them look, and whether a page of your organisation stands in front of ours ([mail-designs.md](mail-designs.md#use-it-in-an-area)).
 - **Allow no more:** whoever was asked at this domain and has not answered cannot answer from that moment on, and people of the area are asked in their place.
 
 Each change has a reason and stands in the record of the area. When somebody else has changed the same line meanwhile, the page says so and writes nothing over it.
@@ -113,12 +151,18 @@ There is no switch that opens the page without a code. A link alone is read by p
 
 The page of the question or of the approval in the inbox shows **Asked outside the company**: who, until when, whether the page was opened with a code, what became of each email, and what was written to them.
 
-- **Half of the time later** they get a reminder with the same link, and the people of the area are asked too. Whoever answers first counts.
+With a rule it is called **Who has to say yes**, and shows the rule, how it stands, and of each person the group, what they said and why.
+
+- **Half of the time later** they get a reminder with the same link, and the people of the area are asked too. Whoever answers first counts. With a rule, people of the area are asked only when those outside are too few.
 - **When nobody answers,** it goes on as with everybody else: the stand-in, and then the end ([Time](approvals.md#time)). The link is good until the deadline.
 - **Send a new link** when an email was lost or the link was closed. The one before opens nothing any more.
-- **Take back** what they do not need to answer any more. They hear it by email, when the first one went out. People of the area are asked in their place.
+- **Take back** what they do not need to answer any more. They hear it by email, when the first one went out. People of the area are asked in their place, with a rule only when too few others are left.
 
-Who may decide the question or the approval, and operators, can do both.
+- **Remind now** sends the reminder at once to everybody who has not answered. It is the only one that they get.
+- **+ Person** asks one more, up to 20. They read the words of the package in their language. The rules of the area hold for them too, and an address that was asked already is not asked again.
+- **Another address** asks somebody else in the place of one who was not reached or does not answer. The link of the one before opens nothing any more.
+
+Who may decide the question or the approval, and operators, can send a new link, take back and remind. Only who may decide can add a person or another address. For an approval they cannot decide it themselves any more, because nobody chooses who agrees and then agrees too. Who has said yes already adds nobody.
 
 | What happens | What the Runtime does |
 | --- | --- |
@@ -145,12 +189,12 @@ Each step is an event of the run, with its time:
 
 | Event | Has |
 | --- | --- |
-| `outside.asked` | Who was asked: address, name, language, until when. Or why not |
-| `outside.sent` | An email, with its subject and its text word for word. The link and the code are not in it |
+| `outside.asked` | Who was asked: address, name, language, until when. Or why not. With a rule also the group, and for a person who was added later who has added them and in whose place |
+| `outside.sent` | An email, with its subject and its text word for word, and with the [design](mail-designs.md) that it had. The link and the code are not in it |
 | `outside.opened` | The page was opened with a code, and when that code was sent |
-| `outside.answered` | At which address, when the page was opened, and what stood on it, word for word |
+| `outside.answered` | At which address, when the page was opened, and what stood on it, word for word. With a rule also yes or no, the group, and the answer or the reason |
 | `outside.ended` | They can answer no more and have not: taken back and by whom, over, closed, not needed, or the email did not arrive |
-| `approval.said`, `question.answered` | The answer, as for everybody. The person is `outside:` with the number of the invitation |
+| `approval.said`, `question.answered` | The answer, as for everybody. The person is `outside:` with the number of the invitation. With a rule it is written once, with the answer that settled it |
 
 Addresses, names and words are encrypted with the key of the case, as everything that a person wrote ([record.md](record.md)). They go with the [personal data of the case](record.md#delete-the-personal-data-of-one-case). Links and codes are nowhere in the clear: a code is kept as a digest and the secret of a link encrypted, because the reminder needs it. Neither stands in a log.
 
@@ -163,12 +207,12 @@ Everything is in `packages/agent-runtime/src/people/outside`:
 | `invite.ts` | Who is asked, and when nobody of them can answer any more. Works in the transaction of the question or the approval |
 | `steps.ts` | What comes by itself: the reminder, the end, and that people of the area are asked in their place |
 | `outbox.ts` | Sends the emails. A row of `outside_mails` stands in the same transaction as what it tells |
-| `desk.ts` | `runtime.outside.desk`: the link, the code, the page, the answer, the files, a new link, taking back |
+| `desk.ts` | `runtime.outside.desk`: the link, the code, the page, the answer, the files, a new link, taking back, one more person, the reminder at once |
 | `rules.ts` | `runtime.outside.rules`: which domains and which kinds |
 | `words.ts` | What stands around the words of the package. Studio shows the same (`@nexgile/agent-spec/mails`) |
 
 - **Routes for a stranger:** `POST /api/v1/outside/{area}/{invitation}/look`, `…/code`, `…/open`, `…/answer`, `…/files`, and `GET …` with the cookie that the right code gives. The secret of the link stands behind the `#` of the address, which no browser sends to a server. It travels in the body of a request. A link that nobody has made, one of another area and one with a wrong secret get the same answer.
-- **Routes for people of the area:** `GET /api/v1/areas/{area}/outside`, `PUT …/domains/{domain}`, `POST …/domains/{domain}/forbid`, `PUT …/kinds`, and `POST …/people/{invitation}/renew` and `…/take-back`.
+- **Routes for people of the area:** `GET /api/v1/areas/{area}/outside`, `PUT …/domains/{domain}`, `POST …/domains/{domain}/forbid`, `PUT …/kinds`, `POST …/people/{invitation}/renew` and `…/take-back`, and `POST …/asked/{approval or question}/{id}/people` and `…/remind`.
 - **Locks:** always the question or the approval first, then the invitation.
 - `sampleMail` of `@nexgile/agent-spec/mails` makes a preview out of a package and a test, without a server.
 

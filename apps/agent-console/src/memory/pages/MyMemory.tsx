@@ -5,6 +5,7 @@
 import { type ReactNode, useRef, useState } from 'react'
 import { addressOf, type Answer } from '../../api/client.ts'
 import { type AreaOfMe, seesAllRuns } from '../../pages/index.ts'
+import type { Texts } from '../../i18n/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
@@ -15,7 +16,8 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { aboutText, begunText, foundByText } from '../words.ts'
+import { momentIn } from '../../ui/time.ts'
+import { aboutText, begunText, foundByText, whoseText } from '../words.ts'
 import { EntryCard, NotDone } from './entry.tsx'
 import { ProposalList } from './Proposals.tsx'
 
@@ -69,7 +71,8 @@ export function MyMemory({ area: { id: area, roles }, me, path, children }: MyMe
           <p className="max-w-prose text-secondary">{t('memories.mine.explained')}</p>
           <FoundBy mine={data} />
           {data.count > 0 && data.alsoAt !== null && <p className="max-w-prose text-label wrap-anywhere">{t('memories.mine.alsoAt', { service: visible(data.alsoAt) })}</p>}
-          {data.count > 0 && <p className="text-label font-medium break-words">{`${t('memories.mine.count', { count: data.count, name: visible(me.name) })} ${t('memories.mine.agents', { count: data.agents })}`}</p>}
+          {data.count > 0 && <p className="text-label font-medium break-words">{countText(texts, data, me.name)}</p>}
+          <Objection area={area} mine={data} at={known.at} refresh={refresh} />
           {data.count + data.proposals.length === 0 && data.isSetUp && <Notice>{t('memories.mine.none')}</Notice>}
           {data.count > 0 && data.entries.length === 0 && <Notice>{t('shell.list.emptyPage')}</Notice>}
           <ul className="space-y-4">
@@ -77,7 +80,7 @@ export function MyMemory({ area: { id: area, roles }, me, path, children }: MyMe
               const params = { area, memory: entry.memory, number: String(entry.number) }
               return (
                 <EntryCard
-                  key={`${entry.memory} ${entry.number}`} area={area} timeZone={data.timeZone} number={entry.number} until={entry.until} isHeld={entry.isHeld} at={known.at} refresh={refresh} onDeleted={refresh}
+                  key={`${entry.memory} ${entry.number}`} area={area} timeZone={data.timeZone} number={entry.number} until={entry.until} isHeld={entry.isHeld} weight={entry.weight} at={known.at} refresh={refresh} onDeleted={refresh}
                   versions={[{ ...entry, run: mayLook ? entry.run : null }, ...entry.older.map((older) => ({ ...older, run: null }))]}
                   change={{
                     reasonLabel: null,
@@ -86,7 +89,7 @@ export function MyMemory({ area: { id: area, roles }, me, path, children }: MyMe
                   }}
                 >
                   <p className="mb-2 text-label break-words text-secondary">
-                    {t('memory.of', { agent: entry.agent, package: entry.package })} · <bdi>{aboutText(texts, entry.about)}</bdi>
+                    {whoseText(texts, entry)} · <bdi>{aboutText(texts, entry.about, entry.agent === '')}</bdi>
                   </p>
                 </EntryCard>
               )
@@ -135,6 +138,59 @@ function FoundBy({ mine: { foundBy, isSetUp } }: { mine: Mine }) {
   )
 }
 
+/** How many entries there are, and of how many agents. Programs are none of these. */
+export const countText = ({ t }: Pick<Texts, 't'>, { count, agents }: Pick<Mine, 'count' | 'agents'>, name: string): string =>
+  [t('memories.mine.count', { count, name: visible(name) }), ...(agents > 0 ? [t('memories.mine.agents', { count: agents })] : [])].join(' ')
+
+/** Whoever does not want that anything is remembered about them says so here, and takes it back here. */
+function Objection({ area, mine: { objectedAt, foundBy, timeZone }, at, refresh }: { area: string; mine: Mine; at: number | null; refresh(): void }) {
+  const { t, language } = useTexts()
+  const { client } = useConsole()
+  const params = { area }
+  const failed = (failure: Failure): ReactNode => <NotDone failure={failure} />
+  // nobody could keep to it where the area does not know who they are
+  if (objectedAt === null && foundBy.length === 0) return null
+  return objectedAt === null ? (
+    <ReasonDialog
+      key="object"
+      label={t('memories.object')}
+      title={t('memories.object.title')}
+      confirm={t('memories.object.now')}
+      reasonLabel={null}
+      send={() => client('my_memory.object', { params })}
+      failed={failed}
+      refresh={refresh}
+      at={at}
+      said={() => t('memories.object.done')}
+      onDone={refresh}
+      goesAway
+    >
+      <p className="text-label">{t('memories.object.more')}</p>
+      <p className="text-label">{t('memories.object.stays')}</p>
+    </ReasonDialog>
+  ) : (
+    <Notice title={t('memories.objected', { at: momentIn(language, Date.parse(objectedAt), timeZone) })}>
+      <p className="mb-2">{t('memories.objected.more')}</p>
+      <ReasonDialog
+        key="end"
+        label={t('memories.objected.end')}
+        title={t('memories.objected.end.title')}
+        confirm={t('memories.objected.end.now')}
+        reasonLabel={null}
+        send={() => client('my_memory.end_objection', { params })}
+        failed={failed}
+        refresh={refresh}
+        at={at}
+        said={() => t('memories.objected.end.done')}
+        onDone={refresh}
+        goesAway
+      >
+        <p className="text-label">{t('memories.objected.end.more')}</p>
+      </ReasonDialog>
+    </Notice>
+  )
+}
+
 /** Other areas in which something is kept about them, also those in which they have no role. */
 function Elsewhere({ area }: { area: string }) {
   const { t } = useTexts()
@@ -157,7 +213,7 @@ function Elsewhere({ area }: { area: string }) {
                 {visible(name)}
               </Link>
             )}{' '}
-            · {t('memory.count', { count: entries })}
+            {entries + proposals > 0 && <>· {t('memory.count', { count: entries })}</>}
             {proposals > 0 && ` · ${t('memories.waits.some', { count: proposals })}`}
           </li>
         ))}
@@ -174,7 +230,7 @@ export function SaveMine({ area }: { area: string }) {
   return <FileMenu label={t('memories.mine.save')} files={[{ href: href('markdown'), name: t('memories.mine.save.text') }, { href: href('json'), name: t('memories.mine.save.json') }]} />
 }
 
-export function DeleteMine({ area, mine, at, refresh, goesAway }: { area: string; mine: Pick<Mine, 'count' | 'held'>; at: number | null; refresh(): void; goesAway: true | (() => HTMLElement | null) }) {
+export function DeleteMine({ area, mine, at, refresh, goesAway }: { area: string; mine: Pick<Mine, 'count' | 'held' | 'objectedAt'>; at: number | null; refresh(): void; goesAway: true | (() => HTMLElement | null) }) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
@@ -194,7 +250,7 @@ export function DeleteMine({ area, mine, at, refresh, goesAway }: { area: string
       onDone={refresh}
       goesAway={goesAway}
     >
-      <p className="text-label">{t('memories.mine.delete.more', { count: mine.count - mine.held })}</p>
+      <p className="text-label">{t(mine.objectedAt === null ? 'memories.mine.delete.more' : 'memories.mine.delete.objected', { count: mine.count - mine.held })}</p>
       {mine.held > 0 && <p className="text-label">{t('memories.held.stays')}</p>}
     </ReasonDialog>
   )

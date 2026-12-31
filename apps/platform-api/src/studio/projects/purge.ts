@@ -61,6 +61,20 @@ export const PARTS: readonly Part[] = [
         where c.org_id = ${tx.orgId} and c.project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    // TOL-3: up to 1,000 of each round
+    table: 'studio_tool_text_proposals', rows: 200,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_tool_text_proposals')`
+      delete from studio_tool_text_proposals where org_id = ${tx.orgId} and ctid = any(array(
+        select p.ctid from studio_tool_text_rounds r join studio_tool_text_proposals p on p.org_id = r.org_id and p.round_id = r.id
+        where r.org_id = ${tx.orgId} and r.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_tool_text_rounds', rows: 50,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_tool_text_rounds')`
+      delete from studio_tool_text_rounds where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_tool_text_rounds where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_chats', rows: 500,
     go: (tx, id, rows) => tx.named('studio.projects.purge_chats')`
       delete from studio_chats where org_id = ${tx.orgId} and ctid = any(array(
@@ -99,6 +113,12 @@ export const PARTS: readonly Part[] = [
         select ctid from studio_tries where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_try_days', rows: 1_000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_try_days')`
+      delete from studio_try_days where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_try_days where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_round_talks', rows: 20,
     go: (tx, id, rows) => tx.named('studio.projects.purge_round_talks')`
       delete from studio_round_talks where org_id = ${tx.orgId} and ctid = any(array(
@@ -128,6 +148,67 @@ export const PARTS: readonly Part[] = [
     go: (tx, id, rows) => tx.named('studio.projects.purge_improve_decisions')`
       delete from studio_improve_decisions where org_id = ${tx.orgId} and ctid = any(array(
         select ctid from studio_improve_decisions where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_model_tries', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_model_tries')`
+      delete from studio_model_tries where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_model_tries where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    // each up to a few megabytes, encrypted
+    table: 'studio_judge_tries', rows: 5,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_judge_tries')`
+      delete from studio_judge_tries where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_judge_tries where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_finding_events', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_finding_events')`
+      delete from studio_finding_events where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_finding_events where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_finding_days', rows: 1000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_finding_days')`
+      delete from studio_finding_days where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_finding_days where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_findings', rows: 200,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_findings')`
+      delete from studio_findings where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_findings where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_finding_runs', rows: 1000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_finding_runs')`
+      delete from studio_finding_runs where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_finding_runs where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_watch_months', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_watch_months')`
+      delete from studio_watch_months where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_watch_months where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_look_costs', rows: 1000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_look_costs')`
+      delete from studio_look_costs where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_look_costs where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_finding_sends', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_finding_sends')`
+      delete from studio_finding_sends where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_finding_sends where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_agent_watches', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_agent_watches')`
+      delete from studio_agent_watches where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_agent_watches where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
     table: 'studio_runtime_orders', rows: 20,
@@ -206,6 +287,19 @@ export const PARTS: readonly Part[] = [
     go: (tx, id, rows) => tx.named('studio.projects.purge_files')`
       delete from studio_files where org_id = ${tx.orgId} and ctid = any(array(
         select ctid from studio_files where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_registry_value_history', rows: 1_000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_values_history')`
+      delete from studio_registry_value_history where org_id = ${tx.orgId} and ctid = any(array(
+        select h.ctid from studio_registry_values v join studio_registry_value_history h on h.org_id = v.org_id and h.value_id = v.id
+        where v.org_id = ${tx.orgId} and v.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_registry_values', rows: 1_000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_values')`
+      delete from studio_registry_values where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_registry_values where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
     table: 'studio_registry_notes', rows: 1_000,
@@ -311,7 +405,14 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
       delete from studio_decision_table_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_decision_table_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
-    table: 'studio_judge_versions', rows: 500,
+    // each up to one megabyte, with its signed file
+    table: 'studio_mail_design_versions', rows: 50,
+    go: (tx, rows) => tx.named('studio.org.purge_mail_designs')`
+      delete from studio_mail_design_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_mail_design_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    // each with a program of up to 256 KB
+    table: 'studio_judge_versions', rows: 100,
     go: (tx, rows) => tx.named('studio.org.purge_judges')`
       delete from studio_judge_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_judge_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
@@ -319,6 +420,11 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
     table: 'studio_runtime_numbers', rows: 2_000,
     go: (tx, rows) => tx.named('studio.org.purge_runtime_numbers')`
       delete from studio_runtime_numbers where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_numbers where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_runtime_use', rows: 2_000,
+    go: (tx, rows) => tx.named('studio.org.purge_runtime_use')`
+      delete from studio_runtime_use where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_use where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
     table: 'studio_runtime_areas', rows: 2_000,
@@ -339,6 +445,17 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
     table: 'studio_runtime_agents', rows: 2_000,
     go: (tx, rows) => tx.named('studio.org.purge_runtime_agents')`
       delete from studio_runtime_agents where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_agents where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  // what is left of them after the projects: the notes about agents of other platforms
+  {
+    table: 'studio_registry_value_history', rows: 1_000,
+    go: (tx, rows) => tx.named('studio.org.purge_values_history')`
+      delete from studio_registry_value_history where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_registry_value_history where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_registry_values', rows: 1_000,
+    go: (tx, rows) => tx.named('studio.org.purge_values')`
+      delete from studio_registry_values where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_registry_values where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
     table: 'studio_registry_outside', rows: 200,

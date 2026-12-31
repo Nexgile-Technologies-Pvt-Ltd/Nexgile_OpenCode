@@ -15,7 +15,7 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
-import { aboutText, begunText } from '../words.ts'
+import { aboutText, begunText, whoseText } from '../words.ts'
 import { EntryCard, isGone, NotDone } from './entry.tsx'
 
 type OneMemory = Answer<'memory.get'>
@@ -40,7 +40,7 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
   const allHeld = data !== undefined && data.entries.every(({ isHeld }) => isHeld)
   return (
     <Page
-      title={data ? aboutText(texts, data.about) : t('memory.title')}
+      title={data ? aboutText(texts, data.about, data.agent === '') : t('memory.title')}
       known={known}
       actions={
         data && mayChange ? (
@@ -62,7 +62,7 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
                 onDone={toList}
                 goesAway
               >
-                <p className="text-label">{t('memory.deleteAll.more', { agent: data.agent })}</p>
+                <p className="text-label">{data.agent === '' ? t('memories.programs.deleteAll') : t('memory.deleteAll.more', { agent: data.agent })}</p>
                 {data.entries.some(({ isHeld }) => isHeld) && <p className="text-label">{t('memories.held.stays')}</p>}
               </ReasonDialog>
             )}
@@ -72,14 +72,19 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
     >
       {data && (
         <div className="max-w-3xl">
-          <p className="mb-4 max-w-prose break-words text-secondary">{t('memory.of', { agent: data.agent, package: data.package })}</p>
+          <p className="mb-4 max-w-prose break-words text-secondary">{whoseText(texts, data)}</p>
+          {data.without > 0 && (
+            <div className="mb-4">
+              <Notice>{t('memories.kinds.without', { count: data.without })}</Notice>
+            </div>
+          )}
           {data.hold && <Held area={area} id={id} hold={data.hold} timeZone={data.timeZone} mayEnd={hasMore} at={known.at} refresh={refresh} />}
           <ul className="space-y-4">
-            {data.entries.map(({ number, versions, isHeld }) => {
+            {data.entries.map(({ number, versions, isHeld, weight }) => {
               const params = { area, memory: id, number: String(number) }
               return (
                 <EntryCard
-                  key={number} area={area} timeZone={data.timeZone} number={number} versions={versions} until={versions[0]!.until} isHeld={isHeld} at={known.at} refresh={refresh} onLost={onLost}
+                  key={number} area={area} timeZone={data.timeZone} number={number} versions={versions} until={versions[0]!.until} isHeld={isHeld} weight={weight} at={known.at} refresh={refresh} onLost={onLost}
                   onDeleted={data.entries.length === 1 ? toList : refresh}
                   change={
                     mayChange
@@ -87,6 +92,7 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
                           reasonLabel: t('memory.reason'),
                           correct: (body, reason) => client('memory.correct', { params, body: { ...body, reason } }),
                           delete: (body, reason) => client('memory.delete_entry', { params, body: { ...body, reason } }),
+                          set: weight && { kinds: data.kinds, send: (body) => client('memory.set_entry', { params, body }) },
                         }
                       : null
                   }
@@ -103,7 +109,7 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
                 {data.others.map((other) => (
                   <li key={other.id} className="px-4 py-3 text-label">
                     <Link to={areaPath(area, 'memory', other.id)} className="font-medium break-words underline underline-offset-2">
-                      {t('memory.of', { agent: other.agent, package: other.package })}
+                      {whoseText(texts, other)}
                     </Link>{' '}
                     · {t('memory.count', { count: other.entries })}
                   </li>
@@ -138,7 +144,7 @@ function DeleteSubject({ area, id, memory, at, refresh, onLost, onDone }: DeedPr
   const { t } = texts
   const { client } = useConsole()
   const begun = useRef<Answer<'memory.delete_subject'> | null>(null)
-  const about = aboutText(texts, memory.about)
+  const about = aboutText(texts, memory.about, memory.agent === '')
   return (
     <ReasonDialog
       label={t('memories.subject.delete')}

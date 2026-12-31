@@ -17,6 +17,8 @@ import { MIGRATIONS_DIR, readMigrationFiles, runMigrations } from './migrate.ts'
 import { readVectorSupport } from './vector.ts'
 import { isPostgresUrl, withCredentials } from './url.ts'
 
+export { asPatientAsAsked } from './outage.ts'
+
 export const TEMPLATE_LOCK_ID = 727002
 export const NOT_REACHABLE_MESSAGE = 'TEST_DATABASE_URL is not set or not reachable; start PostgreSQL (docs/cloud/database.md)'
 

@@ -146,7 +146,7 @@ async function* linesOf(runtime: Runtime, area: string, filter: AreaFilesFilter,
   }
 }
 
-function asBody(lines: AsyncGenerator<string>): ReadableStream<Uint8Array> {
+export function asBody(lines: AsyncGenerator<string>): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder()
   return new ReadableStream({
     async pull(stream) {

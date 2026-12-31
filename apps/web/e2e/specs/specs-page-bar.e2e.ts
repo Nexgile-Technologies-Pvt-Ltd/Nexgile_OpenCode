@@ -143,8 +143,8 @@ test.describe('the page bar on the settings of a project', () => {
     await button.click()
     await expect(drawer(page)).toBeVisible()
     await expect(button).toHaveAttribute('aria-expanded', 'true')
-    // 1290 pixels for the page and the drawer, and 170 for the side menu of the project
-    await page.setViewportSize({ width: 1460, height: 900 })
+    // 1290 pixels for the page and the drawer, and 240 for the side menu of the project
+    await page.setViewportSize({ width: 1530, height: 900 })
     await drawer(page).locator('[data-agent-drawer-resize]').focus()
     const gone: string[] = []
     for (let press = 0; press < 40; press += 1) {

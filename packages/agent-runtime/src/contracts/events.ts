@@ -1,7 +1,8 @@
 import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
-import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
+import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding, Judging } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
+import type { WayStep } from './questions.ts'
 import type { TextFits } from './fit.ts'
 import type { BenchImage, PackageKind } from './benches.ts'
 import type { ComputerReason } from './computers.ts'
@@ -29,11 +30,15 @@ export type RunEvent =
   | FileDeleted
   | FileMade
   | FileWritten
+  | FileNotWritten
   | SheetMade
   | FileRead
   | FileReadWhole
   | FileRows
   | FileCorrected
+  | FilePageRead
+  | FilePieceCorrected
+  | FileReadingAsked
   | FileShown
   | StepStarted
   | StepFinished
@@ -45,6 +50,7 @@ export type RunEvent =
   | HelperAsked
   | RuleDecided1
   | RuleDecided2
+  | RuleDecided3
   | AnswerScored
   | PlanMade
   | JobAsked
@@ -311,6 +317,19 @@ interface FileWritten2 extends Omit<FileWritten1, 'v'> {
 
 type FileWritten = FileWritten1 | FileWritten2
 
+/** A file of JSON was not written, because what it was to hold does not fit the shape that the package says (BLD-5). What came is kept for people to look at, and nothing gets it. */
+interface FileNotWritten {
+  type: 'file.not_written'
+  v: 1
+  step: string
+  /** What came, with all that does not fit. The next one of this step with the same name takes its place. */
+  file: string
+  /** With the signs of what the area hides, as everywhere in the record. */
+  name: string
+  /** So many values do not fit, up to 50. */
+  misfits: number
+}
+
 /** An agent has put something beside a chat, or made its next version (TLK-1). What stands in it lies with the conversation, and the record names it alone. */
 interface SheetMade {
   type: 'sheet.made'
@@ -383,6 +402,52 @@ interface FileCorrected {
   word: number
   was: string
   now: string
+}
+
+/** A person has looked at a thing that was found on a page (BLD-4): agents read it as it is `now`. Null: nothing stands there. */
+interface FilePieceCorrected {
+  type: 'file.piece_corrected'
+  v: 1
+  file: string
+  page: number
+  /** Its place in the list of the page. The first one is 1. */
+  piece: number
+  /** `handwriting`, `table`, `formula`, `chart`, `stamp`, `signature`, `picture`, `tick` or `print`. */
+  kind: string
+  was: JsonObject
+  now: JsonObject | null
+}
+
+/** A person has said for a file how much is read on its pages that are pictures (BLD-4), or wants one page read with everything on it. So many pages are read next. */
+interface FileReadingAsked {
+  type: 'file.reading_asked'
+  v: 1
+  file: string
+  /** `text`, `everything` or `itself`, for the whole file from now on. Null: only for `page`. */
+  level: string | null
+  page: number | null
+  pages: number
+}
+
+/**
+ * Everything on a page that is a picture was looked for (BLD-4): what is written by hand, charts, stamps and more. `reader`: `here` for the small models of
+ * this machine, so nothing left it. Else the role of the model in the settings of the area, and the picture of the page went to `model`.
+ */
+interface FilePageRead {
+  type: 'file.page_read'
+  v: 1
+  file: string
+  page: number
+  reader: string
+  /** The connection and the name of the model or of the service. Null: `here`. */
+  model: string | null
+  /** So many things were found, and so many of them a person should look at. */
+  pieces: number
+  unsure: number
+  /** `too_much`, `broken`, `not_allowed` or `away`. Null: it was read. */
+  why: string | null
+  /** With what was paid for an answer that nobody could use. */
+  costUsd: Decimal
 }
 
 /** The model of an agent has got pages of a file as pictures (FIL-2). Once for each file and step, and once more when something about it has changed. */
@@ -535,6 +600,15 @@ interface RuleDecided2 extends Omit<RuleDecided1, 'v' | 'by' | 'person'> {
   gives: JsonObject[] | null
 }
 
+/** Newer: a table with variants. */
+interface RuleDecided3 extends Omit<RuleDecided2, 'v' | 'rows'> {
+  v: 3
+  /** The variant that decided. Null: the basis did, because no variant has the value of this case. */
+  variant: string | null
+  /** As above. Null for a table in which one row decides. */
+  rows: string[] | null
+}
+
 /** What one judge said about an answer, on its own scale. */
 export interface JudgeSaid {
   judge: string
@@ -662,8 +736,10 @@ interface MemoryUsed {
   does: 'recall' | 'remember'
   /** The number of the memory. Null when it is empty, or nothing was kept. */
   memory: string | null
-  /** The entries that the model got or wrote: `3.1` is the first version of the third one. */
+  /** The entries that the model got or wrote: `3.1` is the first version of the third one. `customer-3.1` is one that a program has written about the customer. */
   entries: string[]
+  /** The memories of programs that such entries are in, by what stands before the number, such as `customer`. */
+  programs?: Record<string, string>
   /** The agent asked with words, in an area that finds entries by their meaning: how many of `entries`, the best ones first, were found and by what. The others are what comes next. */
   found?: { words: number; meaning: number; both: number }
   /** Why only words were compared, such as `no_model` or `away`. Without it, the meaning was compared, too. */
@@ -671,7 +747,7 @@ interface MemoryUsed {
   /** Whose vectors were compared, or would have been. */
   model?: string
   /** Why nothing was kept, or null. `known`: the same text stood there already. */
-  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'changed' | null
+  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'changed' | 'objected' | null
   input: JsonObject
   /** `texts`: what the model got. */
   output: JsonObject
@@ -936,7 +1012,7 @@ interface WorkbenchOpened {
   ms: number
 }
 
-export const WORKBENCH_DOES = ['run', 'start', 'look_at', 'stop', 'read', 'write', 'change', 'list', 'find', 'bring_in', 'hand_out', 'ask_for_package'] as const
+export const WORKBENCH_DOES = ['run', 'start', 'look_at', 'stop', 'read', 'write', 'change', 'list', 'find', 'bring_in', 'hand_out', 'ask_for_package', 'fetch_repository', 'prepare_push', 'read_checks'] as const
 export type WorkbenchDoes = (typeof WORKBENCH_DOES)[number]
 /**
  * `failed`: a command that ended with another code than 0 or was ended by a limit, or something that could not be done. `runs`: it goes on in the background. `stopped`: somebody ended it.
@@ -1277,7 +1353,13 @@ interface ApprovalAsked3 extends Omit<ApprovalAsked2, 'v'> {
   peopleNeeded: number
 }
 
-type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2 | ApprovalAsked3
+/** So many people outside the company have to say yes before all of them together count as one (STP-3). Each of them has an `outside.answered`. */
+interface ApprovalAsked4 extends Omit<ApprovalAsked3, 'v'> {
+  v: 4
+  outsideNeeded: number
+}
+
+type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2 | ApprovalAsked3 | ApprovalAsked4
 
 /**
  * One person said yes or no, written at that moment. Of two people the first one ends nothing, so without this event nothing but a row of
@@ -1305,7 +1387,13 @@ interface ApprovalSaid2 extends Omit<ApprovalSaid1, 'v'> {
   channel: string | null
 }
 
-type ApprovalSaid = ApprovalSaid1 | ApprovalSaid2
+/** `goesAt`: with a yes, when it is to go out; null: at once, or with a no. With several people it goes out when the last of their times has come. Until then the same person can say another time, or no. */
+interface ApprovalSaid3 extends Omit<ApprovalSaid2, 'v'> {
+  v: 3
+  goesAt: Time | null
+}
+
+type ApprovalSaid = ApprovalSaid1 | ApprovalSaid2 | ApprovalSaid3
 
 interface ApprovalDecided1 {
   type: 'approval.decided'
@@ -1363,7 +1451,7 @@ export const NOT_ASKED = ['address', 'twice', 'domain', 'account', 'no_mail', 'c
 export type NotAsked = (typeof NOT_ASKED)[number]
 
 /** Somebody outside the company is asked (FLW-9), or gets a new link. `question.answered` and `approval.said` name them as `outside:<outsideId>`. */
-interface OutsideAsked {
+interface OutsideAsked1 {
   type: 'outside.asked'
   v: 1
   outsideId: string
@@ -1382,11 +1470,21 @@ interface OutsideAsked {
   refused: NotAsked | null
 }
 
+/** Of several, of whom so many have to say yes, or of somebody whom a person of the area has added (STP-3): `by` with the first link says who it was. */
+interface OutsideAsked2 extends Omit<OutsideAsked1, 'v'> {
+  v: 2
+  group: string | null
+  /** The one whose place they take. */
+  insteadOf: string | null
+}
+
+type OutsideAsked = OutsideAsked1 | OutsideAsked2
+
 /**
  * An email to them went out. The text is word for word what they got, without the link. `unsure`: a program ended while it sent it, and then
  * nobody needed it any more, so nobody knows whether it arrived.
  */
-interface OutsideSent {
+interface OutsideSent1 {
   type: 'outside.sent'
   v: 1
   outsideId: string
@@ -1398,6 +1496,15 @@ interface OutsideSent {
   unsure?: true
 }
 
+/** `design`: of the organization, in which it was sent (STP-3). `settled`: so many have answered that nobody waits for this one. */
+interface OutsideSent2 extends Omit<OutsideSent1, 'v' | 'kind'> {
+  v: 2
+  kind: OutsideSent1['kind'] | 'settled'
+  design: { name: string; number: number } | null
+}
+
+type OutsideSent = OutsideSent1 | OutsideSent2
+
 /** The code from the email was right, and the page opened. */
 interface OutsideOpened {
   type: 'outside.opened'
@@ -1407,7 +1514,7 @@ interface OutsideOpened {
 }
 
 /** They answered. What they said is in `question.answered` or in `approval.said`. */
-interface OutsideAnswered {
+interface OutsideAnswered1 {
   type: 'outside.answered'
   v: 1
   outsideId: string
@@ -1417,6 +1524,22 @@ interface OutsideAnswered {
   /** What stood on the page, word for word. */
   saw: string
 }
+
+/**
+ * One of several has said this, or somebody does not answer the question (STP-3). `question.answered` and `approval.said` have only the word that
+ * settled it.
+ */
+interface OutsideAnswered2 extends Omit<OutsideAnswered1, 'v'> {
+  v: 2
+  about: 'approval' | 'question'
+  askedId: string
+  said: 'yes' | 'no'
+  /** The form. Null: there was none, or they said no without it. */
+  answer: Json
+  reason: string | null
+}
+
+type OutsideAnswered = OutsideAnswered1 | OutsideAnswered2
 
 /** They can answer no more, and have not. */
 interface OutsideEnded {
@@ -1458,6 +1581,9 @@ interface DatabaseAsked {
   example?: string
   /** Those of `tables` of which the person may see only some rows. Not there: every row of each of them, or it was written before #1965. */
   partly?: string[]
+  /** Of documents (KNW-6): the steps of the query in one short line, and what each of them did. Not there: it is SQL, or it was written before #2160. */
+  brief?: string
+  way?: WayStep[]
 }
 
 /** A text of ours has gone to an agent of another platform (OPN-3), one event for each. With signs in place of what the area hides, and of what the other agent is not told. */
@@ -1514,8 +1640,10 @@ interface ContentChecked {
   found: ContentFinding[]
   /** What can hurt people, by subject, with its worst level. Never a word of it. */
   harms?: HarmFinding[]
-  /** What servers of the company said, with their reasons. */
+  /** What servers of the company said, with their reasons, and what a model found against rules in words. */
   checks?: CheckFinding[]
+  /** Of the model that judges rules in words: its cost is a part of the cost of the run. */
+  judging?: Judging
   marks: ContentMark[]
   gaps: ContentGap[]
   /** From here on, an action of the run that changes something waits for a person. */
@@ -1627,10 +1755,14 @@ export const RUN_EVENTS = {
   'file.deleted': [1],
   'file.made': [1],
   'file.written': [1, 2],
+  'file.not_written': [1],
   'sheet.made': [1],
   'file.read': [1, 2],
   'file.rows': [1],
   'file.corrected': [1],
+  'file.page_read': [1],
+  'file.piece_corrected': [1],
+  'file.reading_asked': [1],
   'file.shown': [1],
   'step.started': [1],
   'step.finished': [1, 2],
@@ -1640,7 +1772,7 @@ export const RUN_EVENTS = {
   'steps.taken': [1],
   'answers.pinned': [1],
   'helper.asked': [1],
-  'rule.decided': [1, 2],
+  'rule.decided': [1, 2, 3],
   'answer.scored': [1],
   'plan.made': [1],
   'job.asked': [1],
@@ -1679,15 +1811,15 @@ export const RUN_EVENTS = {
   'action.failed': [1, 2],
   'action.unknown': [1, 2],
   'action.looked_for': [1],
-  'approval.asked': [1, 2, 3],
-  'approval.said': [1, 2],
+  'approval.asked': [1, 2, 3, 4],
+  'approval.said': [1, 2, 3],
   'approval.decided': [1, 2],
   'question.asked': [1],
   'question.answered': [1, 2],
-  'outside.asked': [1],
-  'outside.sent': [1],
+  'outside.asked': [1, 2],
+  'outside.sent': [1, 2],
   'outside.opened': [1],
-  'outside.answered': [1],
+  'outside.answered': [1, 2],
   'outside.ended': [1],
   'content.checked': [1],
   'database.asked': [1],

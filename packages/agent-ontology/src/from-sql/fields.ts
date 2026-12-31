@@ -52,6 +52,12 @@ export function shapeOf(column: ColumnDescription): DataSchema | null {
   }
 }
 
+/**
+ * A field of documents as nearly all of them have it. A question reads each value so, whatever it is there, and says "nothing" where it cannot be read so. A database of
+ * documents does not hold them to one kind, so without this a single odd one would make a text of an amount.
+ */
+export const asUsual = (table: TableDescription): TableDescription => (table.columns.some(({ seen }) => seen?.mostly) ? { ...table, columns: table.columns.map((column) => (column.seen?.mostly ? { ...column, kind: column.seen.mostly } : column)) } : table)
+
 /** A name that a field may have: the name of the column when that is one, or the nearest to it. `Größe (cm)` becomes `Groesse_cm`. */
 export function fieldNameOf(column: string, taken: ReadonlySet<string>): string {
   let name = column
@@ -87,6 +93,14 @@ export function descriptionFrom(comment: string | undefined): { description?: st
   return { description: letters.length <= PACKAGE_LIMITS.description ? text : `${letters.slice(0, PACKAGE_LIMITS.description - 1).join('')}…` }
 }
 
+/** In a list inside of documents, a field of its items is called as it is there: `lines[].sku` is `sku`, unless the document has a `sku` too. */
+function ownNamesIn({ list, columns }: Pick<TableDescription, 'list' | 'columns'>): (column: string) => string {
+  if (!list) return (column) => column
+  const ends = new Map(columns.map(({ name }): [string, string] => [name, name.split('[].').at(-1)!.replace(/\[\]$/, '')]))
+  const often = Map.groupBy(ends.values(), (name) => name)
+  return (column) => (often.get(ends.get(column)!)?.length === 1 ? ends.get(column)! : column.replaceAll('[]', ''))
+}
+
 /** Columns that a program writes about the row, and that decide nothing. */
 const CHANGES_ALL_THE_TIME = /^(?:(?:last_?)?(?:updated|modified|changed|synced|seen|refreshed)(?:_?(?:at|on|date|time|ts|when))?|row_?version|xmin|etl_.*|sync_.*|update_?(?:time|date|stamp)|(?:aenderungs|änderungs)_?(?:datum|zeit))$/i
 
@@ -108,11 +122,13 @@ export function fieldsOf(table: TableDescription, first: ReadonlySet<string>, li
   const kept = new Set(chosen.map(({ column }) => column.name))
   const fields: Record<string, FieldDraft> = {}
   const names = new Map<string, string>()
+  const ownName = ownNamesIn(table)
   // A column with a good name keeps it, whatever another one would become: `a_b` before `a b`
-  const taken = new Set(possible.filter(({ column }) => fieldNameProblem(column.name) === null && kept.has(column.name)).map(({ column }) => column.name))
+  const taken = new Set(possible.filter(({ column }) => fieldNameProblem(ownName(column.name)) === null && kept.has(column.name)).map(({ column }) => ownName(column.name)))
   for (const { column, shape } of possible) {
     if (!kept.has(column.name)) { leftOut.push({ column: column.name, why: 'too_many' }); continue }
-    const name = fieldNameProblem(column.name) === null ? column.name : fieldNameOf(column.name, taken)
+    const own = ownName(column.name)
+    const name = fieldNameProblem(own) === null ? own : fieldNameOf(own, taken)
     taken.add(name)
     names.set(column.name, name)
     fields[name] = {

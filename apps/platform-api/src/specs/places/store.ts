@@ -104,13 +104,14 @@ export async function statesInPlace(tx: OrgTx, placeId: string, documentIds: rea
   return new Map(rows.map(({ id, ...cell }) => [id, cell]))
 }
 
-const intArray = (list: readonly number[]) => `{${list.join(',')}}`
-
-/** Gives each of the cells (indexes into `docs` and `places`) the state. */
+/**
+ * Gives each of the cells (indexes into `docs` and `places`) the state. Each cell brings its two ids: were they looked up in the lists by the
+ * statement, a plan that is kept would read the lists again for every cell, which took 11 seconds for 50,000.
+ */
 export async function writeCells(tx: OrgTx, projectId: string, { docs, places }: Pick<ChangedCells, 'docs' | 'places'>, d: readonly number[], p: readonly number[], to: PlaceCell, at: Date): Promise<void> {
   if (d.length === 0) return
   const cells = tx.fragment`
-    select (${uuidArray(docs)}::uuid[])[c.d + 1] as document_id, (${uuidArray(places)}::uuid[])[c.p + 1] as place_id from unnest(${intArray(d)}::int[], ${intArray(p)}::int[]) as c(d, p)`
+    select document_id, place_id from unnest(${uuidArray(d.map((n) => docs[n]!))}::uuid[], ${uuidArray(p.map((n) => places[n]!))}::uuid[]) as c(document_id, place_id)`
   if (to.state === 'not_yet') {
     await tx.named('specs.places.cells_delete')`delete from feature_place_states s using (${cells}) c where s.org_id = ${tx.orgId} and s.document_id = c.document_id and s.place_id = c.place_id`
     return

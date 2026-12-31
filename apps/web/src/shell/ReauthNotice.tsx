@@ -30,8 +30,9 @@ export function ReauthNotice() {
   useEffect(() => onDoneAfterReauth(() => setBackOn(null)), [])
   if (!reauth && backOn === path)
     return (
-      <div className="fixed inset-x-0 top-14 z-50 flex justify-center px-4" data-reauth-back="">
-        <div role="status" className="flex max-w-md flex-col items-center gap-2 rounded-lg border border-border bg-background px-4 py-3 text-center shadow-elev-2">
+      // it asks for the same press again, so only the notice itself takes presses: the button may stand beside it
+      <div className="pointer-events-none fixed inset-x-0 top-14 z-50 flex justify-center px-4" data-reauth-back="">
+        <div role="status" className="pointer-events-auto flex max-w-md flex-col items-center gap-2 rounded-lg border border-border bg-background px-4 py-3 text-center shadow-elev-2">
           <p className="text-label text-foreground">{t('web.signIn.reauthBack')}</p>
           <button type="button" onClick={() => setBackOn(null)} className="rounded-md border border-border px-3 py-1 text-label font-medium text-foreground">
             {t('common.close')}

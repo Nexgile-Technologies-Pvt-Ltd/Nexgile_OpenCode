@@ -14,10 +14,10 @@
  */
 import { neverEvent, type RunEvent, type SeenThrough } from '@nexgile/agent-runtime/contracts'
 import { changedData, mayQuoteSystem } from '@nexgile/agent-runtime/gateway'
-import { type AreaTx, askedAfter, failedRequests, type FailedRequest, findConversationOfRun, getRunFacts, madeFor, readForOthers, readRequests, restingOn, rulesWithout, talkersOfRuns } from '@nexgile/agent-runtime/store'
+import { type AreaTx, askedAfter, failedRequests, type FailedRequest, findConversationOfRun, getRunFacts, madeFor, readForOthers, readRequests, restingOn, rulesWithout, startOfRun, talkersOfRuns } from '@nexgile/agent-runtime/store'
 import { checkTemplate, type ExprReference } from '@nexgile/agent-spec/expr'
 import { walkSteps, type AgentPackage } from '@nexgile/agent-spec/schema'
-import type { Caller } from '../http/caller.ts'
+import { type Caller, isProgramKey } from '../http/caller.ts'
 import type { Runtime } from '../runtime.ts'
 import { maySeeValues, readerOf } from './may-see.ts'
 import { packageOf } from './packages.ts'
@@ -71,6 +71,15 @@ export async function wordsFor(runtime: Runtime, area: string, runId: string, ca
   return (await othersDataOf(runtime, area, runId, readerOf(caller, area))).isThere ? 'others_data' : 'shown'
 }
 
+/** The same for many runs, with one look at all of them. */
+export async function wordsForAll(runtime: Runtime, area: string, runIds: readonly string[], caller: Caller): Promise<Map<string, (typeof WORDS)[number]>> {
+  const ids = [...new Set(runIds)]
+  if (ids.length === 0 || !maySeeValues(caller, area)) return new Map(ids.map((id) => [id, 'hidden']))
+  const reader = readerOf(caller, area)
+  const lookAt = await runtime.store.inArea(area, (tx) => firstLooks(tx, ids, reader), 'runs.others_data')
+  return new Map(await Promise.all(ids.map(async (id) => [id, (await othersDataOf(runtime, area, id, reader, lookAt(id))).isThere ? 'others_data' : 'shown'] as const)))
+}
+
 /** The conversation to whose message the run answers, or in which it was started, and whose it is. Null: it belongs to none. */
 export async function talkOf({ store }: Pick<Runtime, 'store'>, area: string, runId: string): Promise<{ id: string; personId: string } | null> {
   return store.inArea(area, (tx) => findConversationOfRun(tx, runId), 'runs.talk')
@@ -110,11 +119,13 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'file.deleted':
     case 'results.left':
     case 'file.corrected':
+    case 'file.piece_corrected':
     case 'helper.asked':
     case 'code.asked':
     case 'code.ended':
     case 'file.made':
     case 'file.written':
+    case 'file.not_written':
     case 'step.finished':
     case 'rule.decided':
     case 'answer.scored':
@@ -169,6 +180,9 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'run.tried_again':
     case 'case.kept_back':
     case 'job.stopped':
+    // how much was found on a page, and none of it
+    case 'file.page_read':
+    case 'file.reading_asked':
     case 'computer.opened':
     case 'computer.taken':
     case 'computer.given_back':
@@ -254,6 +268,7 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         case 'code.ended':
         case 'file.made':
         case 'file.written':
+        case 'file.not_written':
         // and what a step has put into a knowledge base has a title and a key
         case 'knowledge.kept':
         // what an agent has read goes into the forms of a site, and stands on its pages then
@@ -283,6 +298,7 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         case 'file.deleted':
         case 'results.left':
         case 'file.corrected':
+        case 'file.piece_corrected':
           return isShared
         default:
           return false
@@ -294,9 +310,17 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
 /** Whether a caller may see the values of one event of a run. `number`: its place in the run. */
 export async function maySeeValuesOf(runtime: Runtime, area: string, runId: string, { event, number }: { event: RunEvent; number: number }, caller: Caller, look?: FirstLook): Promise<boolean> {
   const reader = readerOf(caller, area)
-  if (maySeeValues(caller, area)) return !(await othersDataOf(runtime, area, runId, reader, look)).isIn(event, number)
+  if (isProgramKey(caller) && (!isOfProgram(event) || (await runtime.store.inArea(area, (tx) => startOfRun(tx, runId), 'runs.of_key'))?.accessKey !== caller.id)) return false
+  if (maySeeValues(caller, area) || isProgramKey(caller)) return !(await othersDataOf(runtime, area, runId, reader, look)).isIn(event, number)
   return (await ownDataOf(runtime, area, runId, reader.person))?.isIn(event, number) ?? false
 }
+
+/**
+ * What a key that was made for one example (TLK-3) reads of a run that it has begun, as a caller over A2A does: what the run was started with, the files
+ * that came out of it, and its result. What the run has read, thought and asked in between is not for it, and of a failure it reads the code alone.
+ */
+export const isOfProgram = (event: RunEvent): boolean =>
+  event.type === 'run.started' || (event.type === 'run.finished' && event.problem === null) || event.type === 'file.given' || event.type === 'file.made' || event.type === 'file.written'
 
 export interface OwnData {
   /** `number`: the place of the event in the run. */
@@ -332,13 +356,13 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
   const isBefore = (number: number) => !run.isInner && number < Math.min(before ?? Infinity, heard ?? Infinity)
   return {
     isIn(event, number) {
-      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.fetched' || event.type === 'file.placed' || event.type === 'file.taken_away' || event.type === 'file.deleted' || event.type === 'results.left' || event.type === 'file.corrected') return !run.isInner
+      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.fetched' || event.type === 'file.placed' || event.type === 'file.taken_away' || event.type === 'file.deleted' || event.type === 'results.left' || event.type === 'file.corrected' || event.type === 'file.piece_corrected') return !run.isInner
       if (event.type === 'action.done') return receipts.has(event.receipt)
       // the query can repeat what was read before with an account of the application
       if (event.type === 'database.asked') return event.person === person && isBefore(number)
       if (event.type === 'question.answered' || event.type === 'plan.told') return event.person === person
       if (event.type === 'step.finished') return event.problem === null && ((isBefore(number) && steps.has(event.step)) || sentences.has(event.step.split('/')[0]!))
-      if (event.type === 'rule.decided' || event.type === 'answer.scored' || event.type === 'sentences.checked' || event.type === 'sources.compared' || event.type === 'file.written' || event.type === 'knowledge.kept') return isBefore(number) && steps.has(event.step)
+      if (event.type === 'rule.decided' || event.type === 'answer.scored' || event.type === 'sentences.checked' || event.type === 'sources.compared' || event.type === 'file.written' || event.type === 'file.not_written' || event.type === 'knowledge.kept') return isBefore(number) && steps.has(event.step)
       // a program names nothing on which it rests: it is theirs as long as nothing else has come into the run
       // and a plan neither
       if (event.type === 'plan.made' || event.type === 'job.asked' || event.type === 'plan.ended' || event.type === 'code.asked' || event.type === 'code.ended' || event.type === 'code.kept' || event.type === 'file.made' || event.type === 'computer.acted') return isBefore(number) && number < (foreign ?? Infinity)

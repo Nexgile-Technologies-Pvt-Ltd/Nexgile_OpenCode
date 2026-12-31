@@ -103,6 +103,9 @@ export function checkApps(known: Known, add: Add): PackageExprProblem[] {
       say(file, at(path), code, needed === undefined ? message : `"${call.action}" of ${app.name} needs "${needed}", and nothing gives it. Add a field "${needed}" to "input", or write it into "values" of "call".`)
     }
     for (const { path, code, message } of warnings) say(file, at(path), code, message, 'warning')
+    for (const [picture, words] of Object.entries(facts.toldOf ?? {})) {
+      if (Object.hasOwn(values, picture) && !Object.hasOwn(values, words)) say(file, at([picture]), 'missing', `Nobody says what "${picture}" shows, so people who cannot see it hear nothing of it. Give "${words}" too, with a sentence for each picture.`, 'warning')
+    }
   }
 
   /** What comes back. What the package does not name is left out. */

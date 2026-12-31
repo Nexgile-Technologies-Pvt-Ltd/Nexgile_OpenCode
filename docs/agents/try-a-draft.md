@@ -108,6 +108,8 @@ same Runtime and up to four models. Nothing is sent before you write something. 
 which it was released last. When there is none, the page says that you cannot open the chat. A role that was just added to the area comes
 with the next message of the Runtime, within a minute, and until then the page says which one is missing.
 
+**One that nobody has to choose.** [Studio proposes a model](models.md#studio-proposes-one) for an agent, with the reason, and runs the tests of the project with three of them beside each other.
+
 "All conversations" shows those of the last 30 days, the newest first, with a search for the first message. Everybody who sees the project can read them. Whoever may change the package writes.
 
 For whoever runs the Runtime: the area needs `features: [chat]` beside `forTests: true`. Without it, the page says so, with the name of the area. The conversation is one of the

@@ -19,6 +19,20 @@ internal static class Api
         connections.test POST /api/v1/areas/{area}/connections/{connection}/test
         connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
         connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+        secrets.list GET /api/v1/areas/{area}/secrets
+        secrets.make POST /api/v1/areas/{area}/secrets
+        secrets.choices GET /api/v1/areas/{area}/secret-choices
+        secrets.get GET /api/v1/areas/{area}/secrets/{secret}
+        secrets.change PUT /api/v1/areas/{area}/secrets/{secret}
+        secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
+        secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
+        secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+        secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
+        secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
+        secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
+        secrets.end_old POST /api/v1/areas/{area}/secrets/{secret}/end-old
+        connections.questions GET /api/v1/areas/{area}/connections/{connection}/questions
+        connections.questions.table GET /api/v1/areas/{area}/connections/{connection}/questions/table
         mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
         other_agents.list GET /api/v1/areas/{area}/other-agents
         other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}
@@ -41,13 +55,36 @@ internal static class Api
         alerts.told GET /api/v1/areas/{area}/told-alerts
         alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
         usage.get GET /api/v1/areas/{area}/usage
+        usage.report GET /api/v1/areas/{area}/usage/report
+        usage.planned GET /api/v1/areas/{area}/usage/planned
+        guard.ask POST /api/v1/areas/{area}/guard
+        guard.restore POST /api/v1/areas/{area}/guard/restore
+        guard.policies GET /api/v1/areas/{area}/guard/policies
+        guard.policy GET /api/v1/areas/{area}/guard/policies/{policy}
+        guard.use GET /api/v1/areas/{area}/guard/use
+        guard.calls GET /api/v1/areas/{area}/guard/calls
         quality.list GET /api/v1/areas/{area}/quality
         quality.days GET /api/v1/areas/{area}/quality/days
         quality.runs GET /api/v1/areas/{area}/quality/runs
         quality.choices GET /api/v1/areas/{area}/quality/choices
         quality.run GET /api/v1/areas/{area}/runs/{run}/quality
+        quality.talk GET /api/v1/areas/{area}/conversations/{conversation}/quality
+        quality_rounds.look POST /api/v1/areas/{area}/quality/rounds/look
+        quality_rounds.start POST /api/v1/areas/{area}/quality/rounds
+        quality_rounds.list GET /api/v1/areas/{area}/quality/rounds
+        quality_rounds.get GET /api/v1/areas/{area}/quality/rounds/{round}
+        quality_rounds.change PATCH /api/v1/areas/{area}/quality/rounds/{round}
+        quality_rounds.delete DELETE /api/v1/areas/{area}/quality/rounds/{round}
+        quality_rounds.runs GET /api/v1/areas/{area}/quality/rounds/{round}/runs
+        quality_rounds.reasons GET /api/v1/areas/{area}/quality/rounds/{round}/reasons
+        quality_rounds.stop POST /api/v1/areas/{area}/quality/rounds/{round}/stop
+        quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
         case_tests.list GET /api/v1/areas/{area}/case-tests
         case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+        case_sets.list GET /api/v1/areas/{area}/case-sets
+        case_sets.get GET /api/v1/areas/{area}/case-sets/{set}
+        case_sets.runs GET /api/v1/areas/{area}/case-sets/{set}/runs
+        case_sets.open POST /api/v1/areas/{area}/case-sets/{set}/tests/{test}/open
         releases.list GET /api/v1/areas/{area}/releases
         releases.install POST /api/v1/areas/{area}/releases
         releases.get GET /api/v1/areas/{area}/releases/{release}
@@ -56,6 +93,9 @@ internal static class Api
         releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
         releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
         releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
+        rule_finds.list GET /api/v1/areas/{area}/rule-finds
+        rule_measures.list GET /api/v1/areas/{area}/rule-measures
+        rule_measures.go POST /api/v1/areas/{area}/rule-measures
         runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
         runs.failed GET /api/v1/areas/{area}/runs/failed
         runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
@@ -77,6 +117,10 @@ internal static class Api
         evidence.exceptions GET /api/v1/areas/{area}/evidence/exceptions
         evidence.changes GET /api/v1/areas/{area}/evidence/changes
         evidence.files GET /api/v1/areas/{area}/evidence/files
+        person_requests.list GET /api/v1/areas/{area}/person-requests
+        person_requests.days GET /api/v1/areas/{area}/person-request-days
+        person_requests.get GET /api/v1/areas/{area}/person-requests/{request}
+        person_requests.finds GET /api/v1/areas/{area}/person-requests/{request}/finds
         studio.page GET /api/v1/areas/{area}/studio
         studio.releases GET /api/v1/areas/{area}/studio/releases
         studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
@@ -112,6 +156,17 @@ internal static class Api
         knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+        knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
+        knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
+        knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
+        knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
+        knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
+        knowledge_groups.choosing GET /api/v1/areas/{area}/knowledge-groups/choosing
+        knowledge_groups.set_choosing PUT /api/v1/areas/{area}/knowledge-groups/choosing
+        knowledge_groups.measured GET /api/v1/areas/{area}/knowledge-groups/measured
+        knowledge_groups.measure POST /api/v1/areas/{area}/knowledge-groups/measurements
+        knowledge_groups.measurement GET /api/v1/areas/{area}/knowledge-groups/measurements/{id}
+        knowledge_groups.stop_measuring POST /api/v1/areas/{area}/knowledge-groups/measurements/{id}/stop
         knowledge_bases.questions GET /api/v1/areas/{area}/knowledge-bases/{base}/questions
         knowledge_bases.add_question POST /api/v1/areas/{area}/knowledge-bases/{base}/questions
         knowledge_bases.mark_part PUT /api/v1/areas/{area}/knowledge-bases/{base}/questions/mark
@@ -141,6 +196,12 @@ internal static class Api
         knowledge_facts.around GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/things/{thing}
         knowledge_facts.pairs GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/pairs
         knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
+        knowledge_facts.whole GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole
+        knowledge_facts.whole_things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/things
+        knowledge_facts.whole_facts GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/facts
+        knowledge_facts.whole_looks GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/looks
+        knowledge_facts.whole_way GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/way
+        knowledge_facts.whole_file GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/file
         knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
         knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
         knowledge_bases.try_page POST /api/v1/areas/{area}/knowledge-bases/{base}/try-page
@@ -153,11 +214,28 @@ internal static class Api
         knowledge_bases.source_pages GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pages
         knowledge_bases.take_page_again POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/take-again
         knowledge_bases.source_readings GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings
+        knowledge_bases.source_news GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/news
+        knowledge_bases.ask_for_notices POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/notices
         memory.list GET /api/v1/areas/{area}/memory
+        memory.entries GET /api/v1/areas/{area}/memory-list
+        memory.kinds GET /api/v1/areas/{area}/memory-kinds
         memory.find GET /api/v1/areas/{area}/memory-found
         memory.get GET /api/v1/areas/{area}/memory/{memory}
         memory.growth GET /api/v1/areas/{area}/memory-growth
         memory.unused GET /api/v1/areas/{area}/memory-unused
+        memory.activity GET /api/v1/areas/{area}/memory-activity
+        memory.calls GET /api/v1/areas/{area}/memory-calls
+        memory.agents GET /api/v1/areas/{area}/memory-try
+        memory.try POST /api/v1/areas/{area}/memory-try
+        memory.health GET /api/v1/areas/{area}/memory-health
+        memory.findings GET /api/v1/areas/{area}/memory-findings
+        memory.old_kinds GET /api/v1/areas/{area}/memory-old-kinds
+        memory_entries.put POST /api/v1/areas/{area}/memory-entries
+        memory_entries.list GET /api/v1/areas/{area}/memory-entries
+        memory_entries.find GET /api/v1/areas/{area}/memory-entries-found
+        memory_entries.get GET /api/v1/areas/{area}/memory-entries/{entry}
+        memory_entries.change PUT /api/v1/areas/{area}/memory-entries/{entry}
+        memory_entries.delete DELETE /api/v1/areas/{area}/memory-entries/{entry}
         memory.proposals GET /api/v1/areas/{area}/memory-proposals
         memory.service GET /api/v1/areas/{area}/memory-service
         memory.service_differences GET /api/v1/areas/{area}/memory-service-differences
@@ -169,6 +247,10 @@ internal static class Api
         settings.changes GET /api/v1/areas/{area}/settings/changes
         settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
         settings.proposals GET /api/v1/areas/{area}/settings/proposals
+        changes.overview GET /api/v1/areas/{area}/changes/overview
+        changes.not_done GET /api/v1/areas/{area}/changes/not-done
+        changes.looks GET /api/v1/areas/{area}/changes/looks
+        changes.seal GET /api/v1/areas/{area}/changes/seal
         new_parts.list GET /api/v1/areas/{area}/new-parts
         new_parts.changes GET /api/v1/areas/{area}/new-parts/changes
         new_parts.stops GET /api/v1/areas/{area}/new-parts/{part}/stops
@@ -196,6 +278,9 @@ internal static class Api
         schedules.pause POST /api/v1/areas/{area}/schedules/{schedule}/pause
         schedules.go_on POST /api/v1/areas/{area}/schedules/{schedule}/go-on
         schedules.start POST /api/v1/areas/{area}/schedules/{schedule}/start
+        schedules.keep_call PUT /api/v1/areas/{area}/schedules/calls/{name}
+        schedules.remove_call POST /api/v1/areas/{area}/schedules/calls/{name}/remove
+        schedules.try_call POST /api/v1/areas/{area}/schedules/calls/{name}/try
         files.list GET /api/v1/areas/{area}/files
         files.begin POST /api/v1/areas/{area}/files
         files.space GET /api/v1/areas/{area}/files-space
@@ -217,8 +302,12 @@ internal static class Api
         files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
         files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
         files.table GET /api/v1/areas/{area}/files/{file}/table
+        outside_places.get GET /api/v1/areas/{area}/outside-places
+        page_reading.get GET /api/v1/areas/{area}/page-reading
         files.versions GET /api/v1/areas/{area}/files/{file}/versions
         files.lines GET /api/v1/areas/{area}/files/{file}/lines
+        files.text GET /api/v1/areas/{area}/files/{file}/text
+        files.shown GET /api/v1/areas/{area}/files/{file}/shown
         files.compare GET /api/v1/areas/{area}/files/{file}/compare
         conversations.all GET /api/v1/areas/{area}/all-conversations
         runs.list GET /api/v1/areas/{area}/runs
@@ -243,9 +332,12 @@ internal static class Api
         runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
         runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
         outside_rules.get GET /api/v1/areas/{area}/outside
+        mail_designs.get GET /api/v1/areas/{area}/mail-designs
+        mail_designs.shown GET /api/v1/areas/{area}/mail-designs/{design}/shown
         webhooks.list GET /api/v1/areas/{area}/webhooks
         webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
         libraries.get GET /api/v1/areas/{area}/libraries
+        grpc.look GET /api/v1/areas/{area}/grpc
         telemetry.content GET /api/v1/areas/{area}/telemetry/content
         worker.next POST /api/v1/worker/next
         worker.alive POST /api/v1/worker/calls/{ticket}/alive
@@ -254,6 +346,9 @@ internal static class Api
         worker.hand_over POST /api/v1/worker/calls/{ticket}/files
         workers.list GET /api/v1/areas/{area}/workers
         door.mcp POST /api/v1/door/mcp
+        ready_code.get GET /api/v1/areas/{area}/ready-code
+        ready_tool.workflow POST /api/v1/areas/{area}/workflows/{package}/{name}/mcp
+        ready_tool.agent POST /api/v1/areas/{area}/agents/{package}/{name}/mcp
         """;
 }
 
@@ -265,6 +360,7 @@ public sealed record MeAreasSees
     [JsonPropertyName("bases")] public bool? Bases { get; init; }
     [JsonPropertyName("alerts")] public bool? Alerts { get; init; }
     [JsonPropertyName("studio")] public bool? Studio { get; init; }
+    [JsonPropertyName("help")] public bool? Help { get; init; }
 }
 
 /// <summary>Of <c>me.get</c>.</summary>
@@ -274,7 +370,7 @@ public sealed record MeAreas
     [JsonPropertyName("name")] public string Name { get; init; } = null!;
     [JsonPropertyName("roles")] public IReadOnlyList<string> Roles { get; init; } = null!;
     [JsonPropertyName("sees")] public MeAreasSees Sees { get; init; } = null!;
-    /// <summary>a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench</summary>
+    /// <summary>a2a, alerts, answer_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench</summary>
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
     [JsonPropertyName("isCheck")] public JsonElement? IsCheck { get; init; }
 }
@@ -290,6 +386,261 @@ public sealed record Me
     [JsonPropertyName("areas")] public IReadOnlyList<MeAreas> Areas { get; init; } = null!;
     [JsonPropertyName("version")] public string Version { get; init; } = null!;
     [JsonPropertyName("development")] public bool Development { get; init; }
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardRequestMessages
+{
+    /// <summary>user, assistant, system, tool</summary>
+    [JsonPropertyName("role")] public string Role { get; init; } = null!;
+    [JsonPropertyName("text")] public string Text { get; init; } = null!;
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardRequestTool
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("values")] public IReadOnlyDictionary<string, JsonElement>? Values { get; init; }
+    [JsonPropertyName("answer")] public JsonElement? Answer { get; init; }
+    [JsonPropertyName("onlyReads")] public bool? OnlyReads { get; init; }
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardRequestYes
+{
+    [JsonPropertyName("ticket")] public string Ticket { get; init; } = null!;
+    [JsonPropertyName("by")] public string By { get; init; } = null!;
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardRequest
+{
+    /// <summary>prompt, tool_call, tool_answer, reply</summary>
+    [JsonPropertyName("kind")] public string Kind { get; init; } = null!;
+    [JsonPropertyName("policies")] public IReadOnlyList<string> Policies { get; init; } = null!;
+    [JsonPropertyName("text")] public string? Text { get; init; }
+    [JsonPropertyName("messages")] public IReadOnlyList<GuardRequestMessages>? Messages { get; init; }
+    [JsonPropertyName("tool")] public GuardRequestTool? Tool { get; init; }
+    [JsonPropertyName("map")] public string? Map { get; init; }
+    [JsonPropertyName("talk")] public string? Talk { get; init; }
+    [JsonPropertyName("isBeginning")] public bool? IsBeginning { get; init; }
+    [JsonPropertyName("restore")] public bool? Restore { get; init; }
+    /// <summary>en, de</summary>
+    [JsonPropertyName("language")] public string? Language { get; init; }
+    [JsonPropertyName("yes")] public GuardRequestYes? Yes { get; init; }
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardAnswerMessages
+{
+    /// <summary>user, assistant, system, tool</summary>
+    [JsonPropertyName("role")] public string Role { get; init; } = null!;
+    [JsonPropertyName("text")] public string Text { get; init; } = null!;
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardAnswerTool
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("values")] public IReadOnlyDictionary<string, JsonElement>? Values { get; init; }
+    [JsonPropertyName("answer")] public JsonElement? Answer { get; init; }
+    [JsonPropertyName("onlyReads")] public bool? OnlyReads { get; init; }
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardFind
+{
+    /// <summary>value, order, topic, harm, rule, server, off_topic, no_sense, tool, sign, depth, stop</summary>
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("kind")] public string Kind { get; init; } = null!;
+    [JsonPropertyName("name")] public string? Name { get; init; }
+    /// <summary>note, hide, ask, refuse</summary>
+    [JsonPropertyName("rule")] public string Rule { get; init; } = null!;
+    /// <summary>low, medium, high, critical</summary>
+    [JsonPropertyName("severity")] public string Severity { get; init; } = null!;
+    [JsonPropertyName("count")] public long Count { get; init; }
+    [JsonPropertyName("at")] public IReadOnlyList<string> At { get; init; } = null!;
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardAsk
+{
+    [JsonPropertyName("question")] public string Question { get; init; } = null!;
+    [JsonPropertyName("ticket")] public string Ticket { get; init; } = null!;
+    [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardAnswerOnly
+{
+    [JsonPropertyName("topics")] public IReadOnlyList<string> Topics { get; init; } = null!;
+    [JsonPropertyName("says")] public string Says { get; init; } = null!;
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardAnswer
+{
+    /// <summary>go_on, changed, ask_a_person, blocked</summary>
+    [JsonPropertyName("result")] public string Result { get; init; } = null!;
+    [JsonPropertyName("text")] public string? Text { get; init; }
+    [JsonPropertyName("messages")] public IReadOnlyList<GuardAnswerMessages>? Messages { get; init; }
+    [JsonPropertyName("tool")] public GuardAnswerTool? Tool { get; init; }
+    [JsonPropertyName("found")] public IReadOnlyList<GuardFind> Found { get; init; } = null!;
+    [JsonPropertyName("gaps")] public IReadOnlyList<string> Gaps { get; init; } = null!;
+    [JsonPropertyName("says")] public string? Says { get; init; }
+    [JsonPropertyName("ask")] public GuardAsk? Ask { get; init; }
+    [JsonPropertyName("only")] public GuardAnswerOnly? Only { get; init; }
+    [JsonPropertyName("notPutBack")] public IReadOnlyList<string> NotPutBack { get; init; } = null!;
+    [JsonPropertyName("settled")] public long? Settled { get; init; }
+    [JsonPropertyName("map")] public string? Map { get; init; }
+    [JsonPropertyName("mapUntil")] public DateTimeOffset? MapUntil { get; init; }
+    [JsonPropertyName("policies")] public IReadOnlyList<string> Policies { get; init; } = null!;
+    [JsonPropertyName("call")] public string Call { get; init; } = null!;
+}
+
+/// <summary>Of <c>guard.restore</c>.</summary>
+public sealed record GuardRestored
+{
+    [JsonPropertyName("text")] public string? Text { get; init; }
+    [JsonPropertyName("value")] public JsonElement? Value { get; init; }
+    [JsonPropertyName("notPutBack")] public IReadOnlyList<string> NotPutBack { get; init; } = null!;
+    [JsonPropertyName("call")] public string Call { get; init; } = null!;
+}
+
+/// <summary>Of <c>guard.policies</c>.</summary>
+public sealed record GuardPolicy
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("title")] public string? Title { get; init; }
+    [JsonPropertyName("policy")] public JsonElement Policy { get; init; }
+}
+
+/// <summary>Of <c>guard.policies</c>.</summary>
+public sealed record GuardPolicies
+{
+    [JsonPropertyName("policies")] public IReadOnlyList<GuardPolicy> Policies { get; init; } = null!;
+}
+
+/// <summary>Of <c>memory_entries.put</c>.</summary>
+public sealed record MemoryPlace
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("version")] public long Version { get; init; }
+}
+
+/// <summary>Of <c>memory_entries.put</c>.</summary>
+public sealed record MemoryResult
+{
+    /// <summary>kept, changed, known, waits, refused</summary>
+    [JsonPropertyName("is")] public string Is { get; init; } = null!;
+    [JsonPropertyName("key")] public string? Key { get; init; }
+    [JsonPropertyName("entry")] public MemoryPlace? Entry { get; init; }
+    [JsonPropertyName("hidden")] public IReadOnlyList<string> Hidden { get; init; } = null!;
+    /// <summary>invalid, hidden, harmful, marked, rules, too_long, kind, owner, no_right, future, over, twice, other_owner, deleted, said_no, objected, full</summary>
+    [JsonPropertyName("why")] public string? Why { get; init; }
+    [JsonPropertyName("message")] public string? Message { get; init; }
+}
+
+/// <summary>Of <c>memory_entries.put</c>.</summary>
+public sealed record MemoryResults
+{
+    [JsonPropertyName("entries")] public IReadOnlyList<MemoryResult> Entries { get; init; } = null!;
+}
+
+/// <summary>Of <c>memory_entries.list</c>.</summary>
+public sealed record MemoryAgent
+{
+    [JsonPropertyName("package")] public string Package { get; init; } = null!;
+    [JsonPropertyName("agent")] public string Agent { get; init; } = null!;
+}
+
+/// <summary>Of <c>memory_entries.list</c>.</summary>
+public sealed record MemoryEntry
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("owner")] public IReadOnlyDictionary<string, JsonElement> Owner { get; init; } = null!;
+    [JsonPropertyName("text")] public string Text { get; init; } = null!;
+    [JsonPropertyName("kind")] public string? Kind { get; init; }
+    [JsonPropertyName("source")] public string? Source { get; init; }
+    [JsonPropertyName("key")] public string? Key { get; init; }
+    [JsonPropertyName("at")] public DateTimeOffset At { get; init; }
+    [JsonPropertyName("writtenAt")] public DateTimeOffset WrittenAt { get; init; }
+    [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
+    /// <summary>program, agent, person</summary>
+    [JsonPropertyName("by")] public string By { get; init; } = null!;
+    [JsonPropertyName("agent")] public MemoryAgent? Agent { get; init; }
+}
+
+/// <summary>Of <c>memory_entries.list</c>.</summary>
+public sealed record MemoryPage
+{
+    [JsonPropertyName("entries")] public IReadOnlyList<MemoryEntry> Entries { get; init; } = null!;
+    [JsonPropertyName("next")] public string? Next { get; init; }
+}
+
+/// <summary>Of <c>memory_entries.find</c>.</summary>
+public sealed record MemoryHit
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("owner")] public IReadOnlyDictionary<string, JsonElement> Owner { get; init; } = null!;
+    [JsonPropertyName("text")] public string Text { get; init; } = null!;
+    [JsonPropertyName("kind")] public string? Kind { get; init; }
+    [JsonPropertyName("source")] public string? Source { get; init; }
+    [JsonPropertyName("key")] public string? Key { get; init; }
+    [JsonPropertyName("at")] public DateTimeOffset At { get; init; }
+    [JsonPropertyName("writtenAt")] public DateTimeOffset WrittenAt { get; init; }
+    [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
+    /// <summary>program, agent, person</summary>
+    [JsonPropertyName("by")] public string By { get; init; } = null!;
+    [JsonPropertyName("agent")] public MemoryAgent? Agent { get; init; }
+    /// <summary>words, meaning, both</summary>
+    [JsonPropertyName("found")] public string Found { get; init; } = null!;
+    [JsonPropertyName("likeness")] public decimal? Likeness { get; init; }
+}
+
+/// <summary>Of <c>memory_entries.find</c>.</summary>
+public sealed record MemoryFound
+{
+    [JsonPropertyName("entries")] public IReadOnlyList<MemoryHit> Entries { get; init; } = null!;
+    [JsonPropertyName("more")] public bool More { get; init; }
+    /// <summary>no_model, not_ready, away, late, kept, no_vector, only_codes, too_many, service_away</summary>
+    [JsonPropertyName("without")] public string? Without { get; init; }
+}
+
+/// <summary>Of <c>memory_entries.get</c>.</summary>
+public sealed record MemoryVersion
+{
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("text")] public string Text { get; init; } = null!;
+    [JsonPropertyName("kind")] public string? Kind { get; init; }
+    [JsonPropertyName("source")] public string? Source { get; init; }
+    [JsonPropertyName("at")] public DateTimeOffset At { get; init; }
+    [JsonPropertyName("writtenAt")] public DateTimeOffset WrittenAt { get; init; }
+    /// <summary>program, agent, person</summary>
+    [JsonPropertyName("by")] public string By { get; init; } = null!;
+    [JsonPropertyName("program")] public string? Program { get; init; }
+}
+
+/// <summary>Of <c>memory_entries.get</c>.</summary>
+public sealed record MemoryHistory
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("owner")] public IReadOnlyDictionary<string, JsonElement> Owner { get; init; } = null!;
+    [JsonPropertyName("text")] public string Text { get; init; } = null!;
+    [JsonPropertyName("kind")] public string? Kind { get; init; }
+    [JsonPropertyName("source")] public string? Source { get; init; }
+    [JsonPropertyName("key")] public string? Key { get; init; }
+    [JsonPropertyName("at")] public DateTimeOffset At { get; init; }
+    [JsonPropertyName("writtenAt")] public DateTimeOffset WrittenAt { get; init; }
+    [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
+    /// <summary>program, agent, person</summary>
+    [JsonPropertyName("by")] public string By { get; init; } = null!;
+    [JsonPropertyName("agent")] public MemoryAgent? Agent { get; init; }
+    [JsonPropertyName("versions")] public IReadOnlyList<MemoryVersion> Versions { get; init; } = null!;
 }
 
 /// <summary>Of <c>starts.list</c>.</summary>
@@ -580,7 +931,7 @@ public sealed record FileInfoProblem
 /// <summary>Of <c>files.get</c>.</summary>
 public sealed record FileInfoWrittenHolds
 {
-    /// <summary>pages, sheets, rows, slides</summary>
+    /// <summary>pages, sheets, rows, slides, script_out, frame_out, form_out, style_out, picture_out, address_out, link_out, other_out</summary>
     [JsonPropertyName("what")] public string What { get; init; } = null!;
     [JsonPropertyName("count")] public long Count { get; init; }
 }
@@ -627,6 +978,23 @@ public sealed record FileInfoRecognised
 }
 
 /// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoBaseDocument
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("isNow")] public bool IsNow { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoBase
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+    [JsonPropertyName("document")] public FileInfoBaseDocument Document { get; init; } = null!;
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
 public sealed record FileInfo
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -650,6 +1018,7 @@ public sealed record FileInfo
     [JsonPropertyName("read")] public FileInfoRead? Read { get; init; }
     [JsonPropertyName("recognised")] public FileInfoRecognised? Recognised { get; init; }
     [JsonPropertyName("hasPictures")] public bool HasPictures { get; init; }
+    [JsonPropertyName("base")] public FileInfoBase? Base { get; init; }
 }
 
 /// <summary>Of <c>runs.files</c>.</summary>
@@ -679,7 +1048,7 @@ public sealed record RunFileProblem
 /// <summary>Of <c>runs.files</c>.</summary>
 public sealed record RunFileWrittenHolds
 {
-    /// <summary>pages, sheets, rows, slides</summary>
+    /// <summary>pages, sheets, rows, slides, script_out, frame_out, form_out, style_out, picture_out, address_out, link_out, other_out</summary>
     [JsonPropertyName("what")] public string What { get; init; } = null!;
     [JsonPropertyName("count")] public long Count { get; init; }
 }
@@ -954,6 +1323,13 @@ public sealed record RunInfoRepeatedBy
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoThroughKey
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("name")] public string? Name { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoNamesStepsPlanMoney
 {
     [JsonPropertyName("amount")] public string Amount { get; init; } = null!;
@@ -984,10 +1360,33 @@ public sealed record RunInfoNamesSteps
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesRulesVariantsBy
+{
+    [JsonPropertyName("field")] public string Field { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesRulesVariantsOf
+{
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+    [JsonPropertyName("note")] public string? Note { get; init; }
+    [JsonPropertyName("notes")] public IReadOnlyDictionary<string, string> Notes { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesRulesVariants
+{
+    [JsonPropertyName("by")] public RunInfoNamesRulesVariantsBy By { get; init; } = null!;
+    [JsonPropertyName("of")] public IReadOnlyDictionary<string, RunInfoNamesRulesVariantsOf> Of { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoNamesRules
 {
     [JsonPropertyName("title")] public string Title { get; init; } = null!;
     [JsonPropertyName("notes")] public IReadOnlyDictionary<string, string> Notes { get; init; } = null!;
+    [JsonPropertyName("variants")] public RunInfoNamesRulesVariants? Variants { get; init; }
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
@@ -1115,6 +1514,7 @@ public sealed record RunInfo
     [JsonPropertyName("repeats")] public RunInfoRepeats? Repeats { get; init; }
     [JsonPropertyName("repeatedBy")] public IReadOnlyList<RunInfoRepeatedBy> RepeatedBy { get; init; } = null!;
     [JsonPropertyName("hasTries")] public bool? HasTries { get; init; }
+    [JsonPropertyName("throughKey")] public RunInfoThroughKey? ThroughKey { get; init; }
     [JsonPropertyName("isSettled")] public bool IsSettled { get; init; }
     [JsonPropertyName("events")] public long Events { get; init; }
     [JsonPropertyName("lastEventAt")] public DateTimeOffset? LastEventAt { get; init; }

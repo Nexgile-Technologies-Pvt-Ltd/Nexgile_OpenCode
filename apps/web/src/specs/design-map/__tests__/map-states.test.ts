@@ -4,7 +4,7 @@ import i18n, { type TFunction } from 'i18next'
 import type { DesignMap, DesignMapBox, DesignMapShow, DesignMapWork } from '@nexgile/platform-client'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
 import { firstOf, lineId, linesOf } from '../map-first'
-import { inOrder, shownMap } from '../map-model'
+import { inOrder, itemOf, shownMap } from '../map-model'
 import { sceneOfMap } from '../map-scene'
 import { legendOf, workBeside } from '../map-states'
 import { boxWords, spokenWords } from '../map-words'
@@ -18,7 +18,7 @@ const LOOKED = '2026-12-20T10:00:00.000Z'
 const code = [{ repository: null, path: 'src/a.ts' }]
 const work = (n: number, more: Partial<DesignMapWork> = {}): DesignMapWork => ({ id: `0193c0de-0000-7000-8000-00000000000${n}`, key: `SHOP-${n}`, title: `Item ${n}`, status: 'in_progress', run: null, ...more })
 const says = (one: Partial<DesignMapBox>, show: DesignMapShow = 'state', failed: DesignMap['failed'] = []) => {
-  const { state } = boxWords(t, { is: 'box', id: 'name:a', box: box('A', one), place: box('A').place, inside: null, marks: 0 }, { show, failed })
+  const { state } = boxWords(t, itemOf(box('A', one)), { show, failed })
   return state && [state.is, state.words]
 }
 
@@ -32,6 +32,18 @@ describe('a box says of its state', () => {
     expect(says({ state: 'not_written' })).toEqual(['not_written', 'Not written yet'])
     expect(says({})).toEqual(['not_checked', 'Not checked'])
     expect(says({ checkedAt: LOOKED, code })).toEqual(['not_checked', 'Not checked lately'])
+  })
+  test('that an agent concluded it, until somebody confirms it: also of a system of others; a difference comes first (DGN-1)', () => {
+    const concludedFrom = [{ repository: null, path: 'src/a.ts', line: 12, url: null }]
+    for (const kind of ['service', 'job', 'store', 'outside'] as const) expect(says({ kind, concludedFrom })).toEqual(['concluded', 'Concluded'])
+    expect(says({ state: 'matches', concludedFrom })).toEqual(['concluded', 'Concluded'])
+    expect(says({ state: 'differs', differences: 1, concludedFrom })).toEqual(['differs', '1 difference'])
+    expect(says({ concludedFrom }, 'work')).toBeNull()
+    const shown = shownMap(system([box('Mail', { kind: 'outside', concludedFrom }), box('Shop', { state: 'matches', at: [1, 'middle'] })]), null, { part: null, groups: [] })
+    expect(legendOf(t, shown, null)).toEqual([
+      { is: 'concluded', words: 'Concluded', means: 'an agent concluded it from the code, and nobody confirmed it yet' },
+      { is: 'matches', words: 'Matches the code', means: 'compared, and nothing differs' },
+    ])
   })
   test('nothing of a person, a store, a system of others and a piece that names no code; but a difference there is said', () => {
     for (const kind of ['person', 'store', 'outside'] as const) {

@@ -2,7 +2,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
-import { calledIn, drawnOf, type Drawn, type DrawnThing, type Fact, kindName, type Kinds } from '../facts.ts'
+import { calledIn, drawnOf, type Drawn, type DrawnThing, isTheirs, kindName, type Kinds, type Linked } from '../facts.ts'
 
 /** So many stand below each other where a level is a column. Where it is a row, its width says how many. */
 const IN_COLUMN = 10
@@ -14,8 +14,8 @@ const [ROW, LEVEL] = [60, 96]
 interface PictureProps {
   map: Kinds
   centre: { id: string; kind: string; name: string }
-  around: readonly Fact[]
-  way: readonly Fact[]
+  around: readonly Linked[]
+  way: readonly Linked[]
   /** So many facts about it are not in `around`, because there are very many. */
   more: number
   onPress(thing: string): void
@@ -79,9 +79,10 @@ export function FactsPicture({ map, centre, around, way, more, onPress }: Pictur
                 title={calledIn(map, thing)}
                 data-on-way={thing.isOnWay ? '' : undefined}
                 data-in-middle={thing.id === centre.id ? '' : undefined}
+                disabled={isTheirs(thing.id)}
                 onClick={() => onPress(thing.id)}
                 style={{ left: `${x}%`, top: y, width }}
-                className="absolute min-h-9 -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-control bg-paper px-2.5 py-1 text-center text-label leading-tight hover:border-accent data-in-middle:font-semibold data-on-way:border-2 data-on-way:border-accent data-on-way:[background-image:linear-gradient(var(--accent-tint),var(--accent-tint))]"
+                className="absolute min-h-9 -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-control bg-paper px-2.5 py-1 text-center text-label leading-tight enabled:hover:border-accent disabled:border-dashed data-in-middle:font-semibold data-on-way:border-2 data-on-way:border-accent data-on-way:[background-image:linear-gradient(var(--accent-tint),var(--accent-tint))]"
               >
                 <span className="block truncate font-normal text-secondary">{kindName(map, thing.kind)}</span>
                 <bdi className="block truncate">{visible(thing.name)}</bdi>

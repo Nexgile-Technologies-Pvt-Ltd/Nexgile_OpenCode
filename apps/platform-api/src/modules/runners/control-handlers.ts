@@ -13,6 +13,13 @@
  * GET  /internal/v1/runner/library-skills    runner.librarySkills.list    session token  30 per hour per instance (SAG-03, skills-library/runner-routes.ts)
  * GET  /internal/v1/runner/library-skills/:name/versions/:version/bundle  runner.librarySkills.bundle  session token  200 per hour per instance (SAG-03)
  * POST /internal/v1/runner/specs-access     runner.specsAccess     session token  600 per hour per instance (CWK-1, cowork/routes.ts)
+ * POST /internal/v1/runner/person-git[/push|/pull]  runner.personGit*  session token  600 (pull: 120) per hour per instance (PRQ-6, git/person/runner-routes.ts)
+ * POST /internal/v1/runner/spend            runner.spend           session token  600 per minute per instance (CTL-1, usage/budget-handlers.ts)
+ * POST /internal/v1/runner/tasks            runner.tasks           session token  1,200 per hour per instance (AUT-1, cowork/task-starts/runner.ts)
+ * POST /internal/v1/runner/repository-wiki  runner.repositoryWiki  session token  1200 per hour per instance (WIS-3, wiki/runner-routes.ts)
+ * POST /internal/v1/runner/data              runner.data            session token  1200 per hour per instance (WIS-4, data-connections/runner-routes.ts)
+ * POST /internal/v1/runner/data/ask          runner.dataAsk         session token   600 per hour per instance (the same)
+ * POST /internal/v1/runner/data/note         runner.dataNote        session token   120 per hour per instance (WIS-5, the same)
  *
  * The binder authenticates with `deps.runnerControl.authenticator` (bind-routes.ts) and counts the limits per runner
  * instance (`key: 'runner'`). A route another issue adds under `/internal/v1/runner/` (WEB-14, WEB-16, WEB-17, SAG-03) uses

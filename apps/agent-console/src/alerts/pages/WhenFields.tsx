@@ -1,15 +1,18 @@
 /** What an alert asks: the question, whose runs or which thing it is about, and its numbers. */
 import type { ReactNode } from 'react'
 import { SEVERITIES, type Severity } from '@nexgile/agent-spec/severity'
+import { WORK_KINDS } from '@nexgile/agent-spec/work-kinds'
 import { useAgentChoices } from '../../agents/use-agent-choices.ts'
 import { amountIn, nameOf } from '../../budgets/words.ts'
 import type { TextKey } from '../../i18n/index.ts'
+import { nameOfRule } from '../../rules/names.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { type AlertDraft, NUMBERS, type Span, type Unit, withKind } from '../form.ts'
-import { type AlertsOfArea, type Kind, roleTitle, RUNTIME_ROLES, TIMED, UNTIMED } from '../words.ts'
+import { type AlertsOfArea, type Kind, TIMED, UNTIMED } from '../words.ts'
+import { roleTitle, RUNTIME_ROLES } from '../shared.ts'
 import type { Wrong } from './Ways.tsx'
 
 export interface WhenProps {
@@ -21,7 +24,7 @@ export interface WhenProps {
 }
 
 /** The questions about runs of a package or of an agent. */
-const OF_AGENTS: ReadonlySet<Kind> = new Set(['runs_failed', 'run_slow', 'cost', 'score', 'finding'])
+const OF_AGENTS: ReadonlySet<Kind> = new Set(['runs_failed', 'run_slow', 'cost', 'score', 'finding', 'rule_found'])
 
 export function WhenFields(props: WhenProps) {
   const { t } = useTexts()
@@ -60,13 +63,28 @@ export function WhenFields(props: WhenProps) {
           {(shared) => <RoleChoice shared={shared} roles={all.roles.map(({ role }) => role)} role={draft.role} set={(role) => change('role', { role })} />}
         </Field>
       )}
-      {kind === 'finding' && (
+      {(kind === 'score' || kind === 'finding') && (
+        <Field field="work" label={t('alerts.form.work')} hint={kind === 'score' ? t('alerts.form.work.hint') : undefined} error={wrong.get('work') ?? null}>
+          {(shared) => (
+            <select {...shared} value={draft.work} onChange={(event) => change('work', { work: event.target.value as AlertDraft['work'] })}>
+              <option value="">{t(kind === 'score' ? 'alerts.form.work.together' : 'alerts.form.work.every')}</option>
+              {WORK_KINDS.map((one) => (
+                <option key={one} value={one}>
+                  {t(`alerts.work.${one}`)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
+      {kind === 'rule_found' && <OfRule area={area.id} rule={draft.rule} error={wrong.get('rule') ?? null} set={(rule) => change('rule', { rule })} />}
+      {(kind === 'finding' || kind === 'rule_found') && (
         <Field field="from" label={t('alerts.form.from')} error={wrong.get('from') ?? null}>
           {(shared) => (
             <select {...shared} value={draft.from} onChange={(event) => change('from', { from: event.target.value as Severity })}>
               {SEVERITIES.map((one) => (
                 <option key={one} value={one}>
-                  {t(`alerts.form.from.${one}`)}
+                  {t(kind === 'finding' ? `alerts.form.from.${one}` : `alerts.form.from.rule.${one}`)}
                 </option>
               ))}
             </select>
@@ -79,6 +97,12 @@ export function WhenFields(props: WhenProps) {
             {number('percent', 'alerts.form.percent', '%')}
             <SpanField field="within" label={t('alerts.form.within')} span={draft.within} error={wrong.get('within') ?? null} set={(within) => change('within', { within })} />
             {number('atLeast', 'alerts.form.atLeast')}
+          </>
+        )}
+        {kind === 'rule_found' && (
+          <>
+            {number('atLeast', 'alerts.form.atLeast.rule')}
+            <SpanField field="within" label={t('alerts.form.within.rule')} span={draft.within} error={wrong.get('within') ?? null} set={(within) => change('within', { within })} />
           </>
         )}
         {kind === 'run_slow' && <SpanField field="slow" label={t('alerts.form.slow')} span={draft.slow} hasSeconds error={wrong.get('slow') ?? null} set={(slow) => change('slow', { slow })} />}
@@ -99,7 +123,7 @@ export function WhenFields(props: WhenProps) {
         {kind === 'score' && number('under', 'alerts.form.under', undefined, t('alerts.form.under.hint'))}
         {kind === 'queue_long' && number('runs', 'alerts.form.runs')}
         {kind === 'ends_soon' && number('days', 'alerts.form.days', undefined, t('alerts.form.days.hint', { count: NUMBERS.endsInDays }))}
-        {!UNTIMED.has(kind) && kind !== 'tries_over' && (
+        {!UNTIMED.has(kind) && kind !== 'tries_over' && kind !== 'calls_wrong' && (
           <SpanField
             field="lasts"
             label={t(kind === 'approval_waits' ? 'alerts.form.lasts.approval_waits' : kind === 'schedule_late' ? 'alerts.form.lasts.schedule_late' : 'alerts.form.lasts')}
@@ -218,6 +242,33 @@ function OfConnection({ area, connection, error, set }: ChoiceProps & { connecti
           {[...new Set([...(connection === '' ? [] : [connection]), ...names])].toSorted().map((name) => (
             <option key={name} value={name}>
               {visible(name)}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
+  )
+}
+
+/** Those that hold here, and those that have found something. */
+function OfRule({ area, rule, error, set }: ChoiceProps & { rule: string; set(rule: string): void }) {
+  const texts = useTexts()
+  const { t } = texts
+  const content = useAnswer('area.get', { params: { area } }).data?.content
+  const found = useAnswer('rule_finds.list', { params: { area }, query: { days: 90 } }).data?.finds ?? []
+  const names = new Map<string, string>([
+    ...(content?.judged?.questions ?? []).map(({ id }) => [id, nameOfRule(texts, { what: 'rule', rule: id })] as const), ...[...(content?.judged?.own ?? []), ...(content?.own ?? []), ...(content?.topics ?? [])].map(({ name }) => [name, visible(name)] as const),
+    ...found.map((one) => [one.rule, nameOfRule(texts, one)] as const),
+  ])
+  if (rule !== '' && !names.has(rule)) names.set(rule, visible(rule))
+  return (
+    <Field field="rule" label={t('alerts.form.rule')} error={error}>
+      {(shared) => (
+        <select {...shared} value={rule} onChange={(event) => set(event.target.value)}>
+          <option value="">{t('alerts.form.rule.any')}</option>
+          {[...names].toSorted(([, a], [, b]) => a.localeCompare(b)).map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
             </option>
           ))}
         </select>

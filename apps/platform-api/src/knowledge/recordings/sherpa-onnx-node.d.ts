@@ -1,4 +1,4 @@
-/** `sherpa-onnx-node` has no types of its own: what `engine.ts` uses of it. The package is CommonJS. */
+/** `sherpa-onnx-node` has no types of its own: what `engine.ts` uses of it, and `bench/recordings/speak.ts`. The package is CommonJS. */
 declare module 'sherpa-onnx-node' {
   interface Waveform {
     samples: Float32Array
@@ -35,5 +35,11 @@ declare module 'sherpa-onnx-node' {
     createStream(): Stream
     decode(stream: Stream): void
     getResult(stream: Stream): { text: string }
+  }
+  /** Speaks. The product never does: the recordings on which the others are measured are made with it. */
+  export class OfflineTts {
+    constructor(config: { model: { vits: { model: string; lexicon: string; tokens: string }; numThreads: number; provider: string }; maxNumSentences: number })
+    readonly sampleRate: number
+    generate(request: { text: string; sid: number; speed: number; enableExternalBuffer: boolean }): Waveform
   }
 }

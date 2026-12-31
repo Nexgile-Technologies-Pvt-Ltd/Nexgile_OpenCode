@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto'
 import { createJobQueue, isDbUnavailable, type Db, type OrgTx } from '@nexgile/db'
 import { ATTACHMENT_LIMITS, type ProgramSessionError } from '@nexgile/platform-client'
 import { isHostAllowed } from '@nexgile/shared/sandbox/settings'
+import { SPEC_AGENT_BUDGET_ENDED } from '@nexgile/shared/specs/agent-chat-runner'
 import { buildLostProgramPrompt } from '@nexgile/shared/specs/lost-program-prompt'
 import {
   SPEC_PROGRAM_LIMITS,
@@ -84,6 +85,7 @@ import { refused, requireProgram, record } from './common.ts'
 import { endLive, onProduction, productionOf, recordEnd, requireTestSystem } from './service.ts'
 import * as store from './store.ts'
 import type { SessionRow } from './store.ts'
+import { requireBudget } from '../../modules/usage/budget-gate.ts'
 
 export const SESSION_JOB = 'specs.lost_programs.session'
 export const SESSION_WATCHDOG_JOB = 'specs.lost_programs.watchdog'
@@ -129,6 +131,7 @@ export async function startSession(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   await refuseWhenNotReady(tx, projectId)
   // with less than one test case may cost it would not get far; else it takes what is left of the day
   const most = sessionMaxCost(deps.config)
+  await requireBudget(tx, { userId: actor.userId, work: 'specs' })
   const roomUsd = await needRoomToday(tx, deps.orgDailyCostUsd, Math.min(most, deps.config.executionMaxCostUsd), ctx.now())
   const maxCostUsd = Math.min(most, Math.floor(roomUsd * 100) / 100)
   const id = await store.insertSession(tx, program, maxCostUsd, actor.userId, new Date(ctx.now()))
@@ -502,7 +505,7 @@ function endOf(result: SpecTestExecutionResult, on: boolean): End {
     case 'browser_unavailable':
       return { status: 'failed', error: 'runner_unavailable' }
     default:
-      return { status: 'failed', error: 'turn_failed' }
+      return { status: 'failed', error: result.detail === SPEC_AGENT_BUDGET_ENDED ? SPEC_AGENT_BUDGET_ENDED : 'turn_failed' }
   }
 }
 

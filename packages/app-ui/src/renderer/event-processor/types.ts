@@ -225,7 +225,7 @@ export interface SessionStatusChangedEvent {
 export interface SessionMetadataChangedEvent {
   type: 'session_metadata_changed'
   sessionId: string
-  changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'additionalDirectories' | 'modeLocked'>>
+  changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'moves' | 'additionalDirectories' | 'modeLocked'>>
 }
 
 /**
@@ -275,6 +275,20 @@ export interface HookConfirmEvent {
 /** A skill suggested from the session's work (SKL-08): added, then replaced as it is answered */
 export interface SkillProposalEvent {
   type: 'skill_proposal'
+  sessionId: string
+  message: Message
+}
+
+/** An account at a Git server that something waits for (PRQ-6): added, then replaced once it is there */
+export interface GitAccountEvent {
+  type: 'git_account'
+  sessionId: string
+  message: Message
+}
+
+/** A sign-in at a source that the chat waits for (CTL-7): added, then replaced once it is there or not needed */
+export interface SourceSignInEvent {
+  type: 'source_sign_in'
   sessionId: string
   message: Message
 }
@@ -330,6 +344,8 @@ export interface InfoEvent {
   level?: 'info' | 'warning' | 'error' | 'success'
   /** Timestamp from main process for consistent ordering */
   timestamp?: number
+  /** A budget in money was used up (CTL-1). */
+  budgetEnd?: Message['budgetEnd']
 }
 
 /**
@@ -663,6 +679,8 @@ export type AgentEvent =
   | PlanSubmittedEvent
   | HookConfirmEvent
   | SkillProposalEvent
+  | GitAccountEvent
+  | SourceSignInEvent
   | SkillCommandsRanEvent
   | StatusEvent
   | InfoEvent

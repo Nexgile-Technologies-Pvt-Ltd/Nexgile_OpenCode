@@ -14,7 +14,7 @@
  * A running sandbox answers `GET /health` on its own 127.0.0.1 port, which `healthAddress` names; with `program`, something else runs in it.
  * Volumes hold files (`writeFile`, `readFile`), so the provider and snapshot contract suites check real bytes.
  */
-import type { HostCall, HostSandbox, HostSandboxRequest, HostSecretFiles, HostSnapshot, HostVolume, RunnerHost } from './runner-host.ts'
+import type { HostCall, HostCopy, HostSandbox, HostSandboxRequest, HostSecretFiles, HostSnapshot, HostVolume, RunnerHost } from './runner-host.ts'
 import { RunnerHostError, type RunnerHostErrorCode } from './runner-host.ts'
 
 export type MockHostOp =
@@ -35,6 +35,11 @@ export type MockHostOp =
   | 'deleteSnapshot'
   | 'restoreSnapshot'
   | 'copySnapshot'
+  | 'createCopy'
+  | 'getCopy'
+  | 'listCopies'
+  | 'deleteCopy'
+  | 'createVolumeFromCopy'
 
 interface MockVolume extends HostVolume {
   files: Map<string, Uint8Array>
@@ -54,6 +59,13 @@ interface MockSnapshot extends HostSnapshot {
   files: Map<string, Uint8Array>
 }
 
+interface MockCopy extends HostCopy {
+  sizeGiB: number
+  files: Map<string, Uint8Array>
+  volumeName: string
+  reads: number
+}
+
 /** What runs in a sandbox. Its port is that of `healthAddress`. */
 export interface MockProgram {
   port?: number
@@ -61,6 +73,7 @@ export interface MockProgram {
 }
 
 export interface MockRunnerHostOptions {
+  card?: RunnerHost['card']
   region?: string
   /** Milliseconds from `startSandbox` to `running` (default 20). */
   startDelayMs?: number
@@ -75,11 +88,16 @@ export interface MockRunnerHostOptions {
 export class MockRunnerHost implements RunnerHost {
   readonly name = 'mock'
   readonly region: string
+  readonly card: RunnerHost['card']
   readonly requests: Array<{ op: MockHostOp; payload: unknown }> = []
   readonly volumes = new Map<string, MockVolume>()
   readonly secrets = new Map<string, HostSecretFiles>()
   readonly sandboxes = new Map<string, MockSandbox>()
   readonly snapshots = new Map<string, MockSnapshot>()
+  readonly copies = new Map<string, MockCopy>()
+  readonly copyHoldMaxMs = 1_000
+  /** Reads until a new copy is cut, and until it can be used after that: what the workspace writes before the cut is in it. */
+  copyReads = { untilCut: 0, untilReady: 0 }
 
   private readonly failures = new Map<MockHostOp, Array<RunnerHostErrorCode>>()
   private readonly hanging = new Set<MockHostOp>()
@@ -88,6 +106,7 @@ export class MockRunnerHost implements RunnerHost {
 
   constructor(private readonly o: MockRunnerHostOptions = {}) {
     this.region = o.region ?? 'mock-region-1'
+    this.card = o.card
     this.startDelayMs = o.startDelayMs ?? 20
   }
 
@@ -277,7 +296,57 @@ export class MockRunnerHost implements RunnerHost {
     return snapshotOut(out)
   }
 
+  async createCopy(copy: { name: string; volumeName: string }, c: HostCall): Promise<HostCopy> {
+    await this.enter('createCopy', copy, c)
+    const v = this.volumes.get(copy.volumeName)
+    if (!v) throw new RunnerHostError('not_found', 'no such volume')
+    if (this.copies.has(copy.name)) throw new RunnerHostError('conflict', 'copy exists')
+    if (this.o.maxVolumes !== undefined && this.volumes.size + this.copies.size >= this.o.maxVolumes) throw new RunnerHostError('quota', 'volume quota reached')
+    const made: MockCopy = { name: copy.name, createdAt: new Date().toISOString(), isCut: false, isReady: false, sizeGiB: v.sizeGiB, files: new Map(), volumeName: copy.volumeName, reads: 0 }
+    this.copies.set(made.name, made)
+    return this.copyOut(made)
+  }
+
+  async getCopy(name: string, c: HostCall): Promise<HostCopy | null> {
+    await this.enter('getCopy', { name }, c)
+    const copy = this.copies.get(name)
+    return copy ? this.copyOut(copy) : null
+  }
+
+  async listCopies(c: HostCall): Promise<HostCopy[]> {
+    await this.enter('listCopies', null, c)
+    return [...this.copies.values()].map((copy) => this.copyOut(copy))
+  }
+
+  async deleteCopy(name: string, c: HostCall): Promise<void> {
+    await this.enter('deleteCopy', { name }, c)
+    if (!this.copies.delete(name)) throw new RunnerHostError('not_found', 'no such copy')
+  }
+
+  async createVolumeFromCopy(from: { copyName: string; volume: HostVolume }, c: HostCall): Promise<HostVolume> {
+    await this.enter('createVolumeFromCopy', from, c)
+    const copy = this.copies.get(from.copyName)
+    if (!copy) throw new RunnerHostError('not_found', 'no such copy')
+    if (!copy.isReady) throw new RunnerHostError('unavailable', 'the copy is not ready')
+    if (this.volumes.has(from.volume.name)) throw new RunnerHostError('conflict', 'volume exists')
+    if (this.o.maxVolumes !== undefined && this.volumes.size + this.copies.size >= this.o.maxVolumes) throw new RunnerHostError('quota', 'volume quota reached')
+    const v: MockVolume = { ...structuredClone(from.volume), sizeGiB: Math.max(from.volume.sizeGiB, copy.sizeGiB), files: copyFiles(copy.files) }
+    this.volumes.set(v.name, v)
+    return volumeOut(v)
+  }
+
   // ---------------------------------------------------------------------------------------------------------------
+
+  /** A read of a copy moves it on: cut first, with the files of that moment, then ready. */
+  private copyOut(copy: MockCopy): HostCopy {
+    copy.reads++
+    if (!copy.isCut && !copy.failed && copy.reads > this.copyReads.untilCut) {
+      copy.isCut = true
+      copy.files = copyFiles(this.volumes.get(copy.volumeName)?.files ?? new Map())
+    }
+    if (copy.isCut && copy.reads > this.copyReads.untilCut + this.copyReads.untilReady) copy.isReady = true
+    return { name: copy.name, createdAt: copy.createdAt, isCut: copy.isCut, isReady: copy.isReady, ...(copy.failed ? { failed: copy.failed } : {}) }
+  }
 
   /** Records the call, then fails, hangs or lets it through. */
   private async enter(op: MockHostOp, payload: unknown, c: HostCall): Promise<void> {

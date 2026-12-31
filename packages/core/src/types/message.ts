@@ -153,7 +153,8 @@ export type AnnotationBlockType =
   | 'html-preview'
   | 'slides'
   | 'design'
-  | 'dashboard';
+  | 'dashboard'
+  | 'data-answer';
 
 /**
  * Selector union used to anchor an annotation target.
@@ -301,6 +302,42 @@ export interface HookConfirmState {
 }
 
 /**
+ * Commits and pull requests stand in the name of the person who works (PRQ-6), and that person has no account that works at a
+ * Git server: an `info` message with `gitAccount`, shown as a card that leads there. The chat goes on by itself then.
+ */
+export interface GitAccountCard {
+  provider: 'github' | 'gitlab' | 'azure_devops' | 'bitbucket';
+  /** The server's name: `github.com`, `dev.azure.com/contoso`. */
+  server: string;
+  needs: 'not_linked' | 'ended' | 'sso';
+  /** Who has to link it; the name is empty when nobody said it. */
+  person: MessageAuthor;
+  /** Where they do. */
+  url: string;
+  status: 'waiting' | 'linked';
+}
+
+/**
+ * People sign in to a source with their own account (CTL-7), and the person whom the work is for has not, or has to again: an `info` message with
+ * `sourceSignIn`, shown as a card. The chat goes on by itself once they did, or when they say that it goes on without.
+ */
+export interface SourceSignInCard {
+  source: { id: string; slug: string; name: string };
+  /** They signed in once, and the source does not take it any more. */
+  isAgain: boolean;
+  /** They type a key; else a page of the source opens. */
+  isKey: boolean;
+  /** Who has to; the name is empty when nobody said it. */
+  person: MessageAuthor;
+  /** Where they do, too. */
+  url: string;
+  /** Work that nobody waited for asked for it: a schedule, a run in the cloud. */
+  isUnattended?: boolean;
+  /** `over`: nobody signs in to this source themselves any more. */
+  status: 'waiting' | 'signed_in' | 'without' | 'over';
+}
+
+/**
  * A skill suggested from the session's work (SKL-08): after a task, a new skill or a
  * change to one the task loaded, as a draft SKILL.md. Shown as a card (an `info`
  * message with `skillProposal`); nothing is written before the person's Save.
@@ -326,6 +363,78 @@ export interface SkillProposalCard {
   savedPath?: string;
   /** Why the last Save did not work, in the person's words. */
   error?: string;
+}
+
+/** A budget in money that is at its end (CTL-1, docs/cloud/budgets.md): what a chat says about it. */
+export interface BudgetEndNotice {
+  scope: 'organization' | 'person';
+  /** The kind of work that the budget is for, or `all`. */
+  work: string;
+  period: 'day' | 'week' | 'month';
+  /** Null of a budget of the organisation: what it spends is for those who may see it. */
+  amountUsd: number | null;
+  /** When the next period begins. */
+  resetsAt: string;
+  /** The organisation's time zone (IANA). */
+  timeZone: string;
+  /** Whose budget it is; absent when nobody known asked. */
+  person?: string;
+  /** The turn was under way: its last step was finished. */
+  isCut?: boolean;
+  /** A model that costs nothing and that this workspace has: with it the work goes on now. */
+  freeModel?: { connection: string; model: string; name: string };
+}
+
+/** A chat waits because a budget in money is used up. */
+export interface BudgetWait {
+  /** When the next day, week or month of the budget begins. */
+  until: string;
+  /** A turn was under way and stopped. */
+  isCut?: boolean;
+  /** The messages that no turn has read, in their order. */
+  messages?: string[];
+  /** The person said that it does not go on by itself. */
+  isLeft?: boolean;
+  /** Its project goes on with it, as with all its threads. */
+  isOfThread?: boolean;
+  /** What the app adds to one of the messages for the agent (`turnNote`). */
+  notes?: Record<string, string>;
+}
+
+/**
+ * CLI-5: a chat went from one computer to another one and goes on there. Both sides keep a mark: the one that it left (`out`)
+ * and the one that it came to (`in`). Up to `lastMessageId` both have the same messages, with the same ids.
+ */
+export interface ChatMoveMark {
+  /** The number of the move, the same on both sides. */
+  id: string;
+  way: 'out' | 'in';
+  at: number;
+  /** The other side. */
+  other: {
+    side: 'computer' | 'cloud';
+    chatId?: string;
+    /** The workspace and its organisation, as a person reads them. */
+    name?: string;
+    organization?: string;
+    /** Where a browser opens the chat there. */
+    address?: string;
+    workspaceId?: string;
+    orgSlug?: string;
+  };
+  /** The last message that both sides have; null for a chat without one. */
+  lastMessageId: string | null;
+  /** The folder it goes on in, and its branch. */
+  folder?: string;
+  branch?: string;
+  /** CLI-6: it goes on in the folder that the person had already, and not in a copy of its own beside it. */
+  inPlace?: true;
+  /** CLI-6: this chat came back as one of its own, because the one here (its number) had gone on as well. Both stay. */
+  beside?: string;
+  /** The same, on the chat that had gone on here: what came is the chat with this number. This one did not move. */
+  cameAs?: string;
+  /** What the agent is told once, before its next answer. */
+  note?: string;
 }
 
 /**
@@ -457,6 +566,10 @@ export interface Message {
   replyTo?: MessageReplyRef;
   /** A user message in a workspace that several people share: who wrote it (absent on the desktop). */
   author?: MessageAuthor;
+  /** It came from outside the app. */
+  outside?: MessageOutside;
+  /** Its name where it was sent. The same one again is not taken again, so that who does not know whether it arrived can send it twice. */
+  sentAs?: string;
   /**
    * Smart intent detection: set on a user message the app read as a question, which was then
    * answered without changes (any change in that turn asked first). Unset for everything else.
@@ -493,8 +606,13 @@ export interface Message {
   hookConfirm?: HookConfirmState;
   /** A skill suggested from the session's work (role 'info'; SKL-08). */
   skillProposal?: SkillProposalCard;
+  /** An account at a Git server that something waits for (role 'info'; PRQ-6). */
+  gitAccount?: GitAccountCard;
+  sourceSignIn?: SourceSignInCard;
   /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
   skillCommandsRan?: SkillCommandsRan;
+  /** A budget in money was used up, and the turn stopped or did not begin (role 'info'; CTL-1). */
+  budgetEnd?: BudgetEndNotice;
   // Auth-request-specific fields (for role='auth-request')
   authRequestId?: string;         // Unique ID for the auth request
   authRequestType?: AuthRequestType;
@@ -527,6 +645,20 @@ export interface MessageAuthor {
   id: string;
   /** The name other members see. */
   name: string;
+}
+
+/**
+ * DOR-1: a message of a person that did not come from the app: through which door (`api`, `slack`, `comment`, …) and from
+ * where there (the token, the channel). The words say what to do. They are no approval: where the app looks for a person's
+ * own yes, such a message is not one.
+ */
+export interface MessageOutside {
+  door: string;
+  from?: string;
+  /** The message's id at the platform; the brief of a thread has none. */
+  id?: string;
+  /** An integration sent it for the person, with a token of the organisation. */
+  service?: true;
 }
 
 /**
@@ -593,6 +725,10 @@ export interface StoredMessage {
   replyTo?: MessageReplyRef;
   /** Persisted copy of `Message.author` */
   author?: MessageAuthor;
+  /** Persisted copy of `Message.outside` */
+  outside?: MessageOutside;
+  /** Persisted copy of `Message.sentAs` */
+  sentAs?: string;
   // Turn grouping - critical for TurnCard rendering after reload
   isIntermediate?: boolean;
   turnId?: string;
@@ -621,8 +757,13 @@ export interface StoredMessage {
   hookConfirm?: HookConfirmState;
   /** A skill suggested from the session's work (role 'info'; SKL-08). */
   skillProposal?: SkillProposalCard;
+  /** An account at a Git server that something waits for (role 'info'; PRQ-6). */
+  gitAccount?: GitAccountCard;
+  sourceSignIn?: SourceSignInCard;
   /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
   skillCommandsRan?: SkillCommandsRan;
+  /** A budget in money was used up, and the turn stopped or did not begin (role 'info'; CTL-1). */
+  budgetEnd?: BudgetEndNotice;
   // Auth-request-specific fields (for role='auth-request')
   authRequestId?: string;
   authRequestType?: AuthRequestType;
@@ -802,7 +943,7 @@ export interface PermissionRequest {
    * (`deletion`) or writes to a protected path such as `.git` or agent/hook configuration
    * (`protected_path`). These ask in every permission mode and are never remembered.
    */
-  alwaysAsk?: 'deletion' | 'protected_path';
+  alwaysAsk?: 'deletion' | 'protected_path' | 'rules';
   /**
    * The permission rule "Always Deny" saves to the workspace permissions.json (issue #13),
    * e.g. `{ capability: 'shell', match: 'git push *', effect: 'deny' }`. Absent: no "Always Deny".
@@ -875,6 +1016,11 @@ export interface AgentEventUsage {
    * custom prices (PRV-04) are applied to. `inputTokens` above is the last request's context.
    */
   billedTokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  /**
+   * Of a turn that goes on: counted from its requests at list prices, by a backend that reports `runningTotals` at the end of a
+   * turn. The next totals correct it.
+   */
+  isEstimate?: boolean;
 }
 
 /**
@@ -935,8 +1081,11 @@ export type AgentEvent =
   | { type: 'workflow_agent_completed'; workflowId: string; agentId: string; turnId?: string }
   | { type: 'shell_killed'; shellId: string; turnId?: string }
   | { type: 'source_activated'; sourceSlug: string; originalMessage: string }
-  /** `turn`: what the turn's requests that ended used so far, for a turn that is ended before it can say so (`complete`). */
-  | { type: 'usage_update'; usage: Pick<AgentEventUsage, 'inputTokens' | 'contextWindow'>; turn?: AgentEventUsage }
+  /**
+   * `turn`: what the turn's requests that ended used so far, for a turn that is ended before it can say so (`complete`). `requestId`: the
+   * request that it was counted for, where one is told more than once; `parentToolUseId`: it was a sub-agent's.
+   */
+  | { type: 'usage_update'; usage: Pick<AgentEventUsage, 'inputTokens' | 'contextWindow'>; turn?: AgentEventUsage; requestId?: string; parentToolUseId?: string }
   | { type: 'context_usage'; contextUsage: ContextUsageSnapshot }
   | { type: 'compaction_failed' }
   | { type: 'steer_undelivered'; message: string; messageId?: string }

@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { AGENT_WORK_KINDS, AGENT_WORK_STATES, type AgentsAtWork, type AgentWork, type AgentWorkKind, type ProjectBegin, type ProjectOpened, type ProjectOpenedDocument, type ProjectOpenedWorkItem } from '@nexgile/platform-client'
 import { AgentsAtWorkView, type AgentsAtWorkProps } from '../home/AgentsAtWork'
-import { belowWords, idleWords, knownWork, nextTimeWords, partsText, recordingTime, retryHref, sideWords, waitWords, workHref, workParts, WORK_KIND_KEYS } from '../home/agents-at-work'
+import { belowWords, idleWords, knownWork, nextTimeWords, partsText, recordingTime, retryHref, sideWords, waitWords, workHref, workParts, writtenShare, WORK_KIND_KEYS } from '../home/agents-at-work'
 import { beginEntries, type BeginOf } from '../home/begin'
 import { GoOnView, type GoOnViewProps } from '../home/GoOn'
 import { GO_ON_SHOWN, goOnEntries } from '../home/opened'
@@ -72,6 +72,20 @@ describe('the words of a line', () => {
     expect(steps(WORK.recovery_run, ['planning', 'working'])).toEqual(['planning', '18 min'])
   })
 
+  test('WHL-4: a run that writes, in features and helpers; its bar only while it goes on and the end is known', () => {
+    const run = (writing: { written: number; all: number | null; helpers: number }, over: Partial<Of<'recovery_run'>> = {}) => ({ ...WORK.recovery_run, writing, ...over })
+    const now = run({ written: 14, all: 23, helpers: 6 })
+    expect([said(now), side(now), below(now), writtenShare(now)]).toEqual(['Writing the specification of the product', '14 of 23 features, 18 min', '6 helpers are at work. What is written can be read already.', 61])
+    const first = run({ written: 0, all: 1, helpers: 1 })
+    expect([side(first), below(first), writtenShare(first)]).toEqual(['0 of 1 feature, 18 min', '1 helper is at work.', 0])
+    const open = run({ written: 1204, all: null, helpers: 0 })
+    expect([side(open), below(open), writtenShare(open)]).toEqual(['1,204 features, 18 min', null, null])
+    const stands = run({ written: 14, all: 23, helpers: 0 }, { state: 'needs_you', waitsFor: 'person' })
+    expect([below(stands), writtenShare(stands)]).toEqual([null, 61])
+    const failed = run({ written: 14, all: 23, helpers: 0 }, { state: 'failed', errorCode: 'internal' })
+    expect([side(failed), writtenShare(failed), writtenShare(WORK.recovery_run), writtenShare(WORK.chat_answer)]).toEqual(['failed 18 minutes ago', null, null, null])
+  })
+
   test('what a cloud run waits for', () => {
     const waits = (over: Partial<Of<'cloud_run'>>) => waitWords({ ...WORK.cloud_run, state: 'waits', step: null, ...over }, en, 'en')
     expect(waits({ waitsFor: 'place' })).toBe('waits for a place')
@@ -95,6 +109,9 @@ describe('the words of a line', () => {
     expect(new Set(stands).size).toBe(6)
     expect(said({ ...WORK.recovery_run, state: 'needs_you', waitsFor: 'start' })).toBe('The plan to write the specs from the code')
     expect(said({ ...WORK.recovery_run, of: 'check', state: 'needs_you', waitsFor: 'start' })).toBe('The plan to check the specs against the code')
+    // WLK-1: a whole product from one tree may have no code at all, so nothing says "from the code"
+    const whole = { ...WORK.recovery_run, isWhole: true as const }
+    expect([said({ ...whole, state: 'needs_you', waitsFor: 'start' }), said(whole), said({ ...whole, writing: { written: 1, all: 8, helpers: 1 } }), said({ ...whole, state: 'done', step: null })]).toEqual(['The tree of the whole product', 'Making the tree of the whole product', 'Writing the specification of the product', 'Wrote the specification of the product'])
   })
 
   test('the agent asks its person: one question, three, and about what', () => {

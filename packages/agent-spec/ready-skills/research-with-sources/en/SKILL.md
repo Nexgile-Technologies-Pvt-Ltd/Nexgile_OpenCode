@@ -46,3 +46,6 @@ Use words that show how sure you are: "is" for what a good source says, "accordi
 
 **Without anything to look things up in** and without sources from the person: say so at the beginning, and offer what you can do: a plan of what to look for and where, or an answer from your own knowledge
 that is marked as such.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

@@ -6,6 +6,7 @@
 import { expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { APPS } from '@nexgile/agent-connectors/all'
 import { z } from 'zod'
 
 const ROOT = join(import.meta.dir, '../..')
@@ -21,13 +22,13 @@ const all = new Set(['packages/shared/src/i18n/locales/en.json', 'apps/agent-con
 const isInTheProduct = (name: string) => all.has(form(name)) || all.has(`${form(name)} (…)`)
 
 /** What the bot says in Slack, Teams and Telegram, with its cards and its page. */
-const ofTheBot = new Set(['packages/agent-runtime/src/channels/words.ts', 'apps/agent-runtime/src/inbox/cards/words.ts', 'apps/agent-runtime/src/sign-in/channel-pages.ts']
+const ofTheBot = new Set(['packages/agent-runtime/src/channels/words.ts', 'packages/agent-runtime/src/chat/words.ts', 'apps/agent-runtime/src/inbox/cards/words.ts', 'apps/agent-runtime/src/sign-in/channel-pages.ts']
   .flatMap((path) => [...readFileSync(join(ROOT, path), 'utf8').matchAll(/'([^'\n]+)'/g)].map(([, text]) => text!)))
 /** Names with a value, such as "Make the app in {{channel}}". Without enough words of its own, one would fit everything. */
 const withValues = [...all].filter((text) => text.includes('…') && text.replaceAll(/[^a-z]/g, '').length >= 8)
   .map((text) => new RegExp(`^${text.split('…').map((part) => part.replaceAll(/[\\^$.*+?()[\]{}|]/g, String.raw`\$&`)).join('.+')}$`))
 /** The first words of a long one: "Start with the example “{{title}}”". */
-const begins = (name: string) => name.split(' ').length > 2 && [...all].some((text) => text.startsWith(form(name)) && /^(?: ?[“"…(]|[.,:] )/.test(text.slice(form(name).length)))
+const begins = (name: string) => name.split(' ').length > 2 && [...all].some((text) => text.startsWith(form(name)) && /^(?: ?[“"…(]|[.,:](?: |$))/.test(text.slice(form(name).length)))
 /** "Settings → Data" is two names. */
 const isThere = (name: string) => name.split(' → ').every((one) => isInTheProduct(one) || ofTheBot.has(one) || begins(one) || withValues.some((text) => text.test(form(one))))
 
@@ -36,9 +37,9 @@ const OF_OTHERS = new Set([
   'Accounts in this organizational directory only', 'Add New Webhook', 'Admin SDK API', 'API permissions', 'App Manifest', 'App registrations', 'App Tenant ID', 'Apps', 'Artifacts',
   'Authorized client applications', 'Bot', 'Built for your org', 'C#', 'Certificates & secrets', 'Change a delivery day', 'Copy Channel ID', 'Create a resource',
   'Create New App', 'Domain-wide delegation', 'Expose an API', 'External', 'Find a shipment', 'From a manifest', 'From Text/CSV', 'Google Drive API', 'Grant admin consent',
-  'Include HMAC Signature', 'Incoming Webhooks', 'Indexed columns', 'Install App', 'List settings', 'Manage apps', 'Manifest', 'OAuth & Permissions', 'OAuth 2.0',
+  'Include HMAC Signature', 'Incoming Webhooks', 'Indexed columns', 'Install App', 'Instagram app secret', 'JWT Auth', 'List settings', 'Manage apps', 'Manifest', 'OAuth & Permissions', 'OAuth 2.0',
   'Orders', 'Re-run failed jobs', 'Read Message History', 'Scoped access', 'Send on behalf', 'Sharing and permissions', 'Single Tenant', 'Teams apps', 'Turnover', 'Upload file',
-  'Upload new app',
+  'Upload new app', 'YouTube Analytics API', 'YouTube Data API v3',
 ])
 
 /** As GitHub makes the address of a heading. */
@@ -147,6 +148,17 @@ function wrongIn(call: string): string[] {
   }
   return wrong
 }
+
+/** A system whose guide says what cannot be taken back, and why. */
+const NO_WAY_BACK = '### What has no way back, and why'
+const parted = pagesIn(DOCS).flatMap(({ name, text }) => text.split(/^## /m).filter((part) => part.includes(NO_WAY_BACK)).map((part) => ({ name, system: part.split('\n')[0]!, table: part.split(NO_WAY_BACK)[1]!.split(/^#/m)[0]! })))
+test('the systems with many ways to change something say which of them cannot be taken back', () => expect(parted.map(({ system }) => system)).toEqual(expect.arrayContaining(['Asana', 'Jira', 'Trello'])))
+test.each(parted)('$name: $system names each action that cannot be taken back, and no other one', ({ system, table }) => {
+  const app = Object.values(APPS).find((one) => one.name === system)!
+  const titles = Object.values(app.actions).filter(({ changes, undo }) => changes && undo === null).map(({ title }) => title.en)
+  const named = [...table.matchAll(/^\| ([^|]+) \|/gm)].slice(1).map(([, cell]) => cell!).filter((cell) => !cell.startsWith('---')).flatMap((cell) => cell.split(/, (?=\p{Lu})/u))
+  expect(named.toSorted()).toEqual(titles.toSorted())
+})
 
 test('what is wrong with a call is found', () => {
   const mark = 'https://agents.example.com/api/v1/areas/finance/runs/$RUN/mark'

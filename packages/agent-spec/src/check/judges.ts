@@ -1,8 +1,9 @@
 /** Judges (docs/agents/judges.md): what would leave a test without a result, or let a model judge its own work, said before the tests run. */
 import { closest } from '../expr/problem.ts'
-import { JUDGE_ROLE, type JudgeNeeds, judgeNeedsKnown, judgeOf, missingFor, patternProblem, READY, severityScale, uselessIn } from '../judges/index.ts'
+import { ableKinds, JUDGE_ROLE, type JudgeNeeds, judgeNeedsKnown, judgeOf, missingFor, patternProblem, READY, severityScale, uselessIn } from '../judges/index.ts'
 import { checkPlace, judgedPlace } from '../places/index.ts'
-import { filePath, type JudgeCheck, type PackageJudge, type ProblemPath, READY_JUDGES, saidInTest, testedBy } from '../schema/index.ts'
+import { filePath, type JudgeCheck, type PackageJudge, type ProblemPath, READY_JUDGES, saidInTest, SCRIPT_LANGUAGES, testedBy } from '../schema/index.ts'
+import type { WorkKind } from '../work-kinds/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -15,6 +16,9 @@ const NOT_THERE: Readonly<Record<JudgeNeeds, string>> = {
   talk: 'looks at what the agent still knows from earlier, and in this test there is nothing earlier: it has one message',
   person: 'looks at when a person was called, and no agent of this test can call one',
 }
+
+/** The kinds of real work, in words. */
+const LOOKS: Readonly<Record<WorkKind, string>> = { run: 'a run', answer: 'one answer', talk: 'a whole conversation', call: 'one call of a tool' }
 
 export function checkJudges(known: Known, add: Add): void {
   const { pkg } = known
@@ -62,6 +66,15 @@ export function checkJudges(known: Known, add: Add): void {
 function checkJudge(known: Known, judge: PackageJudge, isNamed: boolean, add: Add): void {
   const file = filePath('judges', judge.id)
   if (judge.check) checkProgram(known, file, ['check'], judge.check, add)
+  if (judge.code && known.is(judge.code.language, judge.code.script) === 'absent') {
+    const { language, script } = judge.code
+    const near = closest(script, known.ids(language))
+    const other = SCRIPT_LANGUAGES.find((one) => one !== language && known.is(one, script) === 'there')
+    add({
+      code: 'UNKNOWN_NAME', file, path: ['code', 'script'], message: `There is no file ${filePath(language, script)} in this package.${other ? ` There is ${filePath(other, script)}.` : near === null ? '' : ` Did you mean "${near}"?`}`,
+      fix: other ? `Write "language: ${other}" ${HERE}.` : near === null ? `Add the file ${filePath(language, script)} with a function "judge", or write the name of one that is there ${HERE}.` : `Write "${near}" ${HERE}.`,
+    })
+  }
   const resolved = judgeOf(judge)
   if (!resolved) {
     add({ code: 'UNKNOWN_NAME', file, path: ['version'], message: `This program does not know version ${judge.version} of the ready judge "${judge.ready}".`, fix: `Write "version: ${READY.find(({ id }) => id === judge.ready)!.version}" ${HERE}, or use a newer version of the program. The ready judges are ${listed([...READY_JUDGES])}.` })
@@ -78,7 +91,17 @@ function checkJudge(known: Known, judge: PackageJudge, isNamed: boolean, add: Ad
       })
     }
   }
-  if (!isNamed && (judge.for !== 'every_test' || judgeNeedsKnown(judge))) {
+  const able = resolved ? ableKinds(judge) : null
+  const cannot = judge.real_work?.findIndex((kind) => able !== null && !able.includes(kind)) ?? -1
+  if (cannot >= 0) {
+    const kind = judge.real_work![cannot]!
+    add({
+      code: 'JUDGE_REAL_WORK', file, path: ['real_work', cannot], message: `This judge cannot look at ${LOOKS[kind]}.`,
+      fix: able!.length === 0 ? 'Take "real_work" out: it compares with an answer that is known to be right, and of real work nobody knows one.' : `Take "${kind}" out ${HERE}. It can look at ${listed(able!)}.`,
+    })
+  }
+  // one that says which real work it judges is there for that: the settings of an area name it
+  if (!isNamed && (judgeNeedsKnown(judge) || (judge.for !== 'every_test' && !judge.real_work))) {
     add({
       code: 'JUDGE_NOT_USED', file, path: [], message: `No test and no step names the judge "${judge.id}", so it judges nothing.`,
       fix: judgeNeedsKnown(judge) ? `Name it in "expect.judges" of a test, with the answer that is "known" to be right.` : `Write "for: every_test" into ${file}, or name it in "expect.judges" of a test.`,

@@ -3,7 +3,7 @@
  * those of the settings file. A saved one says what the file would say, with `stored` in the place of each secret: the value itself lies encrypted beside
  * the other secrets of the area (`model-keys.ts`). Whoever writes the file runs the machine, and an administrator of an area does not. So on a page:
  *
- * - No place of a secret on the machine, and no address in the network of the Runtime, unless the file names the host (`connectionHosts`).
+ * - No place of a secret on the machine, but one of the area's own by its name (`secret-uses.ts`), and no address in the network of the Runtime, unless the file names the host (`connectionHosts`).
  * - The Runtime signs in as its own machine only where the file has allowed it: at a host of `connectionHosts`, or where a connection of the file does it.
  *   What this identity may do in the cloud is a right of the whole installation.
  * - A label that the file asks of every model of the area (`modelLabels`) is said in the file alone: it is a promise about where the data goes.
@@ -15,9 +15,10 @@ import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-r
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { plainHost } from '@nexgile/agent-runtime/http'
 import { addressOf, areaConnection, choiceProblems, connectionsIn, type ConnectionSettings, everyModel, isOfMachine, keysIn, labelProblems, type ModelChoice, ofArea, type WritingConnection, writtenOf } from '@nexgile/agent-runtime/models'
-import { removeModelKeys } from '@nexgile/agent-runtime/secrets'
+import { type KeptPlace, type KeyPlace, type NamedPlace, removeModelKeys, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { type AreaSettings, readValue, type Settings } from '../settings.ts'
 import type { ServerRules } from './connections.ts'
+import { placeNotAllowed, type PlaceRules } from './not-allowed.ts'
 
 /** Of one area, without those of the file. */
 export const MOST_MODEL_CONNECTIONS = 100
@@ -44,6 +45,29 @@ const signInOf = (connection: ConnectionSettings): unknown => {
   return [key, access, signInAddress]
 }
 const isSame = (from: unknown, to: unknown): boolean => Bun.deepEquals(from, to)
+/** Where it leads and how it signs in there, whatever secret that is. */
+const systemOf = (connection: ConnectionSettings): unknown => {
+  const all = structuredClone(connection) as unknown as Record<string, unknown>
+  for (const { path } of keysIn(connection)) (path.slice(0, -1).reduce<unknown>((inner, name) => (inner as Record<string, unknown>)[name], all) as Record<string, unknown>)[path.at(-1)!] = null
+  return [placeOf(all as unknown as ConnectionSettings), all.access, all.signInAddress]
+}
+
+/**
+ * Where the key of a connection lies at this moment. A call has read the connection a moment ago, and another copy of the program may have given it another
+ * secret since then: without this look the call would ask for one that is gone.
+ */
+export const keyPlaceNow = (areaSettings: { of(areaId: string, name: 'modelConnections'): Readonly<Record<string, ConnectionSettings>>; look(): Promise<void> }) => async (place: KeptPlace | NamedPlace): Promise<KeyPlace> => {
+  const [area, name] = [place.area, 'named' in place ? place.by : place.kept]
+  const read = (): ConnectionSettings | undefined => areaSettings.of(area, 'modelConnections')[name]
+  const before = read()
+  // while the database is away nothing has changed, and whoever reads the key says so
+  await areaSettings.look().catch(() => {})
+  const after = read()
+  if (!before || !after || before === after) return place
+  if (!isSame(systemOf(before), systemOf(after))) throw new SecretUnreadable('away', 'Somebody has changed the connection at this moment.')
+  const path = keysIn(before).find((one) => isSame(one.place, place))?.path
+  return keysIn(after).find((one) => path && isSame(one.path, path))?.place ?? place
+}
 
 /** Every address in it that somebody has typed. */
 const addressesOf = (connection: ConnectionSettings): Array<[path: string[], address: string]> =>
@@ -55,7 +79,7 @@ const addressesOf = (connection: ConnectionSettings): Array<[path: string[], add
 /** Fields with the name of a secret whose value is the word `stored`. */
 const KEYS = new Set(['key', 'secret', 'certificate', 'password', 'accessKeyId', 'secretAccessKey', 'sessionToken', 'serviceAccount'])
 
-export function modelConnectionsKind({ areas, models, development }: Pick<Settings, 'areas' | 'models' | 'development'>, clock: Pick<Clock, 'now'>, rules: ServerRules): KeyedKind<ConnectionSettings> {
+export function modelConnectionsKind({ areas, models, development }: Pick<Settings, 'areas' | 'models' | 'development'>, clock: Pick<Clock, 'now'>, rules: ServerRules, placeRules?: PlaceRules): KeyedKind<ConnectionSettings> {
   const byId = new Map(areas.map((area) => [area.id, area]))
   const areaOf = (id: string): OfArea => byId.get(id) ?? NO_AREA
   // the same object each time: whoever keeps something about them compares it
@@ -72,8 +96,8 @@ export function modelConnectionsKind({ areas, models, development }: Pick<Settin
     if (connection.kind === 'on-this-machine') return [{ path: ['kind'], message: 'stands in the settings file alone, because its files lie on the machine' }]
     const access = 'access' in connection && typeof connection.access === 'object' ? connection.access : null
     if (access && 'tokenFile' in access) return [{ path: ['access', 'tokenFile'], message: 'is a file of the machine, which only the settings file can name' }]
-    const places = keysIn(connection).filter(({ place }) => !('kept' in place))
-    if (places.length > 0) return places.map(({ path }) => ({ path, message: 'is "stored": an administrator gives it on the page "Models". Only the settings file can name another place' }))
+    const places = keysIn(connection).filter(({ place }) => !('kept' in place || 'named' in place))
+    if (places.length > 0) return places.map(({ path }) => ({ path, message: 'is "stored": an administrator gives it on the page "Models". Or it is a secret of the area, { named: NAME }. Only the settings file can name another place' }))
     const { modelLabels } = areaOf(id)
     const promised = connection.labels.filter((label) => modelLabels.includes(label))
     return [
@@ -122,7 +146,10 @@ export function modelConnectionsKind({ areas, models, development }: Pick<Settin
       const own = Object.keys(would).filter((name) => !Object.hasOwn(ofFile.get(id) ?? {}, name))
       const roles = Object.entries(now('models') as Readonly<Record<string, ModelChoice>>).filter(([, choice]) => everyModel(choice).some(({ connection }) => connection === key))
       if (!Object.hasOwn(would, key)) return roles.length === 0 ? [] : [{ path: [], message: `has the models of ${roles.length === 1 ? 'the role' : 'the roles'} ${roles.map(([role]) => `"${role}"`).join(', ')}. Give ${roles.length === 1 ? 'it' : 'them'} other models first` }]
+      const before = (now('modelConnections') as Readonly<Record<string, ConnectionSettings>>)[key]
+      const isAtNewPlace = before === undefined || !isSame(placeOf(before), placeOf(would[key]!))
       return [
+        ...(placeRules && isAtNewPlace ? placeNotAllowed(id, key, would[key]!, placeRules) : []),
         ...(own.length > MOST_MODEL_CONNECTIONS ? [{ path: [], message: `would be connection ${MOST_MODEL_CONNECTIONS + 1} of this area, and a page can save ${MOST_MODEL_CONNECTIONS}` }] : []),
         ...roles.flatMap(([role, choice]) => problemsWith(would, role, choice, areaOf(id).modelLabels).slice(0, 1).map(({ path, message }) => ({ path: [], message: `does not fit the role "${role}", which has a model of it: ${path.join('.')} ${message}` }))),
       ]

@@ -14,7 +14,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { REQUIREMENT_CASE_LIMITS, type CasedRequirementStates, type DocumentCaseStates, type PutCaseStateBody, type RequirementCaseState } from '@nexgile/platform-client'
-import { casedRequirementsOf, hasCases, type CasedRequirement } from '@nexgile/spec-model/cased-requirements'
+import { casedRequirementsOf, hasCases, type CasedCriterion, type CasedRequirement } from '@nexgile/spec-model/cased-requirements'
 import { caseApplies } from '@nexgile/spec-model/requirement-cases'
 import { sameAnchorWords } from '@nexgile/spec-model/source-anchors'
 import { parseStableRequirementId } from '@nexgile/spec-model'
@@ -23,7 +23,7 @@ import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { casesOfRow, type CasesForProject } from './list.ts'
-import { requirementSha, type AnsweringCriterion } from './rows.ts'
+import { readSha, requirementSha, type AnsweringCriterion } from './rows.ts'
 
 const L = REQUIREMENT_CASE_LIMITS
 
@@ -61,9 +61,12 @@ export const keyOf = (anchor: string, caseId: string) => `${anchor} ${caseId}`
 export async function readCasedPage(tx: OrgTx, documentId: string): Promise<CasedPage> {
   const [row] = await tx.named('specs.case_states.page')<{ projectId: string; specId: string | null; kind: string; markdown: string | null; revision: number; settings: unknown; own: unknown; organisation: unknown; states: StateRow[] }>`
     select d.project_id as "projectId", d.spec_id as "specId", d.kind, d.markdown, d.revision::float8 as revision, p.settings, own.entries as own, org.entries as organisation,
-      coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'anchor', s.anchor, 'caseId', s.case_id, 'state', s.state, 'criteria', s.criteria, 'reason', s.reason, 'threadId', s.thread_id, 'source', s.source,
+      coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'anchor', s.anchor, 'caseId', s.case_id, 'state', s.state, 'criteria', s.criteria, 'reason', case when s.thread_id is null or t.id is not null then s.reason else '' end, 'threadId', t.id, 'source', s.source,
           'textSha', s.text_sha, 'byName', case s.source when 'person' then (select left(u.display_name, 200) from users u where u.id = s.decided_by) end, 'at', to_char(s.decided_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) order by s.decided_at desc, s.id desc)
-        from requirement_case_states s where s.org_id = d.org_id and s.document_id = d.id and s.anchor_gone_at is null), '[]'::jsonb) as states
+        from requirement_case_states s
+        -- the words of a question are the comment's: whoever may not read that comment (one for members only) does not read them here
+        left join spec_comment_threads t on t.org_id = s.org_id and t.id = s.thread_id
+        where s.org_id = d.org_id and s.document_id = d.id and s.anchor_gone_at is null), '[]'::jsonb) as states
     from spec_documents d
     left join spec_projects p on p.org_id = d.org_id and p.id = d.project_id
     left join requirement_case_lists own on own.org_id = d.org_id and own.project_id = d.project_id
@@ -71,6 +74,12 @@ export async function readCasedPage(tx: OrgTx, documentId: string): Promise<Case
     where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null`
   if (!row) throw new ApiError('not_found')
   const { projectId, specId, kind, revision } = row
+  // a guest's own transaction opens neither the project, nor its list, nor what was said: the function answers for their document, without who and why
+  if (tx.guestUserId) {
+    const [open] = await tx.named('specs.case_states.guest')<Pick<typeof row, 'settings' | 'own' | 'organisation' | 'states'>>`select settings, own, organisation, states from guest_requirement_cases(${documentId}::uuid)`
+    if (!open) throw new ApiError('not_found')
+    Object.assign(row, open)
+  }
   return { projectId, specId, kind, revision, ...casesOfRow(row), requirements: hasCases(kind) ? casedRequirementsOf(row.markdown ?? '', kind) : [], rows: Map.groupBy(row.states, (s) => keyOf(s.anchor, s.caseId)) }
 }
 
@@ -95,6 +104,8 @@ const NOTHING = { state: 'unchecked', criteria: [], reason: null, source: null, 
 /** How one requirement stands with the cases that are on. */
 export function statesOf(page: Pick<CasedPage, 'cases' | 'rows'>, requirement: CasedRequirement): RequirementCaseState[] {
   let sha: string | null = null
+  const own = new Set(requirement.criteria.map((c) => c.anchor))
+  const shaOf = (row: StateRow) => (row.state === 'answered' && row.criteria.some((c) => !c.gone && !own.has(c.anchor)) ? readSha(requirement, row.criteria) : (sha ??= requirementSha(requirement)))
   const words = { title: requirement.title, story: requirement.story, criteria: requirement.criteria.map((c) => c.text) }
   return page.cases.map((one): RequirementCaseState => {
     const applies = caseApplies(one.id, words)
@@ -110,7 +121,7 @@ export function statesOf(page: Pick<CasedPage, 'cases' | 'rows'>, requirement: C
       byName: row.byName,
       at: row.at,
       threadId: row.state === 'question' ? row.threadId : null,
-      isOutdated: row.source === 'agent' && row.textSha !== null && row.textSha !== (sha ??= requirementSha(requirement)),
+      isOutdated: row.source === 'agent' && row.textSha !== null && row.textSha !== shaOf(row),
     }
   })
 }
@@ -202,16 +213,21 @@ async function requireThread(tx: OrgTx, documentId: string, threadId: string): P
 
 // ── what an agent found ─────────────────────────────────────────────────────
 
+/** What recording needs of the service: where an event goes, and the time. */
+export type CasesContext = Pick<SpecsContext, 'audit' | 'onActivityJob' | 'now'>
+
 /** What an agent found for one case of one requirement, read with these words (`requirementSha`). */
 export interface FoundCase {
   anchor: string
   caseId: string
   state: 'answered' | 'question' | 'not_needed' | 'missing'
-  /** The criteria that answer it, by their numbers in the text that was read. */
+  /** The criteria that answer it, by their numbers in the text that was read: its own, or ones of another requirement of the page that hold for it too. */
   criteria?: readonly string[]
   /** Why it is not needed, or what is asked. */
   reason?: string
   threadId?: string | null
+  /** What only suggestions have yet: criteria that answer the case once they are accepted, or the whole requirement. */
+  suggested?: { requirement: CasedRequirement; criteria: readonly CasedCriterion[]; isWhole: boolean }
 }
 
 export interface RecordedCases {
@@ -221,35 +237,67 @@ export interface RecordedCases {
   skipped: number
 }
 
+interface FoundRow {
+  anchor: string
+  text: string
+  caseId: string
+  state: string
+  threadId: string | null
+  isWhole: boolean
+  [more: string]: unknown
+}
+
+/** Who finds that a case is asked about already does not say in which comment: the one that was named before stays, as long as it is open. */
+async function keepThreads(tx: OrgTx, documentId: string, rows: readonly FoundRow[]): Promise<void> {
+  const asked = rows.filter((r) => r.state === 'question' && r.threadId === null)
+  if (asked.length === 0) return
+  const before = await tx.named('specs.case_states.asked_in')<{ anchor: string; text: string; caseId: string; threadId: string }>`
+    select s.anchor, s.anchor_text as text, s.case_id as "caseId", s.thread_id as "threadId" from requirement_case_states s
+      join spec_comment_threads t on t.org_id = s.org_id and t.id = s.thread_id and t.status = 'open'
+    where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.source = 'agent' and s.state = 'question' and s.case_id = any(${`{${[...new Set(asked.map((r) => r.caseId))].join(',')}}`}::text[])
+    order by s.decided_at desc, s.id desc`
+  for (const r of asked) r.threadId = before.find((b) => b.caseId === r.caseId && b.text === r.text && (r.isWhole || b.anchor === r.anchor))?.threadId ?? null
+}
+
 /**
- * Keeps what an agent found about the requirements of a page. An answer counts only with a criterion that is in the text;
- * one without is `missing`, and so is "not needed" without a reason. A requirement whose words are other ones than those
- * that were read (`read`, by anchor) is left out. What a person said stays as it is.
+ * Keeps what an agent found about the requirements of a page. An answer counts only with a criterion that is in the text,
+ * also under another requirement of the page (a rule for all of them stands once); one without is `missing`, and so is
+ * "not needed" without a reason. A requirement whose words are other ones than those that were read (`read`, by anchor)
+ * is left out. What a person said stays as it is. What is only suggested yet (`suggested`) is kept with it, and counts
+ * once the suggestion is accepted.
  */
-export async function recordFoundCases(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string, found: readonly FoundCase[], read?: ReadonlyMap<string, string>): Promise<RecordedCases> {
+export async function recordFoundCases(tx: OrgTx, ctx: CasesContext, actor: SpecsChangeActor, documentId: string, found: readonly FoundCase[], read?: ReadonlyMap<string, string>): Promise<RecordedCases> {
   const page = await lockPage(tx, documentId)
   const byAnchor = new Map(page.requirements.map((r) => [r.anchor, { requirement: r, sha: requirementSha(r) }]))
   const known = new Set(page.cases.map((c) => c.id))
-  const rows = new Map<string, Record<string, unknown>>()
+  const written = page.requirements.flatMap((r) => r.criteria)
+  const rows = new Map<string, FoundRow>()
   for (const f of found) {
-    const at = byAnchor.get(f.anchor)
-    if (!at || !known.has(f.caseId) || (read && read.get(f.anchor) !== at.sha)) continue
-    const criteria = f.state === 'answered' ? at.requirement.criteria.filter((c) => f.criteria?.includes(c.anchor)).slice(0, L.criteria) : []
+    const isWhole = f.suggested?.isWhole === true
+    const at = isWhole ? { requirement: f.suggested!.requirement, sha: requirementSha(f.suggested!.requirement) } : byAnchor.get(f.anchor)
+    if (!at || !known.has(f.caseId) || (read && !isWhole && read.get(f.anchor) !== at.sha)) continue
+    const inText = f.state === 'answered' && !isWhole ? written.filter((c) => f.criteria?.includes(c.anchor)) : []
+    // as if they had been taken out of the text: they answer the case from the moment on in which a suggestion brings their words (`followRememberedAnchors`)
+    const later = f.state === 'answered' ? (f.suggested?.criteria ?? []).map(({ anchor, text }) => ({ anchor, text, gone: true as const })) : []
+    const criteria = [...inText, ...later].slice(0, L.criteria)
     const reason = f.state === 'answered' || f.state === 'missing' ? '' : await enforceText(tx, Array.from((f.reason ?? '').replace(/\s+/g, ' ').trim()).slice(0, L.reasonChars).join(''), L.reasonChars)
     const state = (f.state === 'answered' && criteria.length === 0) || (f.state === 'not_needed' && reason === '') ? 'missing' : f.state
-    rows.set(keyOf(f.anchor, f.caseId), { id: Bun.randomUUIDv7(), anchor: f.anchor, text: at.requirement.title, caseId: f.caseId, state, criteria, reason, threadId: f.threadId ?? null, sha: at.sha })
+    const sha = later.length > 0 && inText.length === 0 ? requirementSha(f.suggested!.requirement) : isWhole ? at.sha : readSha(at.requirement, inText)
+    rows.set(`${isWhole} ${keyOf(f.anchor, f.caseId)}`, { id: Bun.randomUUIDv7(), anchor: f.anchor, text: at.requirement.title, caseId: f.caseId, state, criteria, reason, threadId: f.threadId ?? null, sha, isWhole })
   }
   if (rows.size === 0) return { recorded: 0, skipped: found.length }
   const at = new Date(ctx.now())
+  await keepThreads(tx, documentId, [...rows.values()])
   const v = { v: [...rows.values()] }
   await tx.named('specs.case_states.found_before')`
-    delete from requirement_case_states s using jsonb_to_recordset((${v}::jsonb) -> 'v') as c(anchor text, "caseId" text)
-    where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.source = 'agent' and s.anchor_gone_at is null and s.anchor = c.anchor and s.case_id = c."caseId"`
+    delete from requirement_case_states s using jsonb_to_recordset((${v}::jsonb) -> 'v') as c(anchor text, text text, "caseId" text, "isWhole" boolean)
+    where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.source = 'agent' and s.case_id = c."caseId"
+      and case when c."isWhole" then s.anchor_gone_at is not null and s.gone_sha is null and s.anchor_text = c.text else s.anchor_gone_at is null and s.anchor = c.anchor end`
   await tx.named('specs.case_states.found')`
-    insert into requirement_case_states (id, org_id, project_id, document_id, anchor, anchor_text, case_id, state, criteria, reason, thread_id, source, text_sha, decided_by, decided_at, created_at)
-    select c.id, ${tx.orgId}, ${page.projectId}, ${documentId}, c.anchor, c.text, c."caseId", c.state, c.criteria, c.reason,
+    insert into requirement_case_states (id, org_id, project_id, document_id, anchor, anchor_text, anchor_gone_at, case_id, state, criteria, reason, thread_id, source, text_sha, decided_by, decided_at, created_at)
+    select c.id, ${tx.orgId}, ${page.projectId}, ${documentId}, c.anchor, c.text, case when c."isWhole" then ${at}::timestamptz end, c."caseId", c.state, c.criteria, c.reason,
       (select t.id from spec_comment_threads t where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.id = c."threadId"), 'agent', c.sha, ${actor.userId}, ${at}, ${at}
-    from jsonb_to_recordset((${v}::jsonb) -> 'v') as c(id uuid, anchor text, text text, "caseId" text, state text, criteria jsonb, reason text, "threadId" uuid, sha text)`
+    from jsonb_to_recordset((${v}::jsonb) -> 'v') as c(id uuid, anchor text, text text, "caseId" text, state text, criteria jsonb, reason text, "threadId" uuid, sha text, "isWhole" boolean)`
   await countAgain(tx, documentId)
   const count = (state: string) => [...rows.values()].filter((r) => r.state === state).length
   await recordSpecsEvent(tx, ctx, {

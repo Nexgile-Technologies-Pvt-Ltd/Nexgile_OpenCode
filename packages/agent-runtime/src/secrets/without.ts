@@ -175,3 +175,18 @@ export function withoutMasked(text: string, secrets: readonly string[]): string 
     return secrets.some((secret) => (tail.length > 1 && secret.endsWith(tail)) || (head.length > 1 && secret.startsWith(head))) ? INSTEAD : masked
   })
 }
+
+/** What a system says to one secret, without any of it: neither all of it or one of its parts, such as the password beside a name, nor the signs that are left of a masked one. */
+export function withoutSecret(text: string, secret: string): string {
+  const all = [secret, ...partsOf(secret)]
+  return withoutMasked(withoutSecrets(text, all), all)
+}
+/** A secret with several parts is an object as JSON. A short one is a name rather than a password, and may well be a word of the message. */
+function partsOf(secret: string): string[] {
+  if (!secret.trimStart().startsWith('{')) return []
+  try {
+    return Object.values(JSON.parse(secret) as Record<string, unknown>).filter((part): part is string => typeof part === 'string' && part.length >= SHORTEST_PIECE)
+  } catch {
+    return []
+  }
+}

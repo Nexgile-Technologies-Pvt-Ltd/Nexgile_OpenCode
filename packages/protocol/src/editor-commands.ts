@@ -93,6 +93,9 @@ export type EditorCommandRequest =
   /** The prompts of the session's connected MCP sources, for the `/` menu (MSH-10) */
   | { kind: 'mcpPrompts' }
 
+/** Those that only show something: they need no right beyond seeing the chat, and wake nothing. */
+export const EDITOR_COMMANDS_THAT_SHOW: ReadonlySet<unknown> = new Set<EditorCommandRequest['kind']>(['contextUsage', 'sessionUsage', 'btwHistory', 'goalGet', 'mcpPrompts'])
+
 export interface EditorCommandResultMap {
   contextUsage: ContextUsageReport
   btwAsk: BtwExchange

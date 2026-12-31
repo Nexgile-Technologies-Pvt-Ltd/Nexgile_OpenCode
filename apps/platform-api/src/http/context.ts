@@ -61,6 +61,8 @@ export interface ApiTokenPrincipal {
   userId: string
   scopes: readonly string[]
   serviceRole: 'admin' | 'editor' | 'viewer' | null
+  /** The rights of the organisation's own roles that a service token has (CTL-3). */
+  serviceRights?: readonly string[]
 }
 
 export interface RunnerPrincipal {
@@ -68,9 +70,16 @@ export interface RunnerPrincipal {
   runnerInstanceId: string
   orgId: string
   workspaceId: string
+  /**
+   * The workspace whose repositories, secrets, AI settings, Skills and events are this runner's: `workspaceId` itself, or for the machine
+   * of a thread (MCH-1) the workspace that the thread belongs to.
+   */
+  homeWorkspaceId: string
   /** The `runner_credentials` row (never the token). */
   credentialId: string
   credential: 'bootstrap' | 'session'
+  /** MCH-9: the machine of the organisation on which the workspace lies. Absent: our cloud. */
+  ownMachineId?: string | null
 }
 
 export type PrincipalKind = Principal['kind']

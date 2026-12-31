@@ -3,15 +3,22 @@
  * seven (a Bloom filter): a word of the list is always found, and about one in a hundred others is taken for one.
  */
 
-/** FNV-1a with a last mix, the same in the program and in the training. */
-export function hashOf(text: string, seed = 0x811c9dc5): number {
-  let hash = seed
+const FIRST = 0x811c9dc5
+/** FNV-1a: goes on with `hash` through another text, so `through(through(FIRST, 'a'), 'b')` is the one of `ab`, and nobody has to write `ab`. */
+export function through(hash: number, text: string): number {
   for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)
+  return hash
+}
+/** The last mix, so that similar texts lie far apart. */
+export function mixed(hash: number): number {
   hash ^= hash >>> 15
   hash = Math.imul(hash, 0x2c1b3c6d)
   hash ^= hash >>> 12
   return hash >>> 0
 }
+/** The same in the program and in the training. */
+export const hashOf = (text: string, seed = FIRST): number => mixed(through(seed, text))
+export const beginOf = (text: string): number => through(FIRST, text)
 
 const BITS_FOR_ONE = 10
 const TIMES = 7

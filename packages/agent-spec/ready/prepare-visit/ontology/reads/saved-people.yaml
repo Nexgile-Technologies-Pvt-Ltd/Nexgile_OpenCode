@@ -1,0 +1,32 @@
+id: saved-people
+title: Find the saved people of a company
+object: person
+connection: apollo
+call: { action: find-saved-people, version: "1", limit: 50 }
+input:
+  type: object
+  properties:
+    words: { type: string, title: "Words of the name, the job, the company or the mail address, all of them", maxLength: 500 }
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      name: { type: string, title: Name }
+      title: { type: string, title: Job title, nullable: true }
+      account: { type: string, title: Number of the saved company, nullable: true }
+      phones:
+        type: array
+        title: Phones
+        items:
+          type: object
+          properties:
+            kind: { type: string, title: "What it is, such as mobile or work_direct", nullable: true }
+            number: { type: string, title: Number }
+          required: [number]
+    required: [name, phones]
+  maxItems: 50
+state: approved
+source: { kind: service, ref: apollo, place: find-saved-people }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

@@ -2,15 +2,19 @@
  * What an alert asks about, looked at now (OBS-4). Each question has an answer from the tables that the pages of the Console show too, so an alert never
  * says something that nobody finds there. docs/agents/alerts.md has a table of them.
  */
+import { fromSeverity } from '@nexgile/agent-spec/content-rules'
 import { rankOf } from '@nexgile/agent-spec/judges'
 import { SEVERITIES } from '@nexgile/agent-spec/schema'
 import type { BudgetToSee } from '../budgets/index.ts'
 import type { ConnectionTest, JsonObject } from '../contracts/index.ts'
 import { dayAfter, dayOf, hourOfDay } from '../ledger/index.ts'
 import { ASKED_WITHIN_MS } from '../models/states.ts'
-import { finishedDays, isUnder } from '../quality/numbers.ts'
+import { nameOfFind } from '../people/rules.ts'
+import { type DayOfAgent, finishedDays, isUnder } from '../quality/numbers.ts'
+import { CALL_PACKAGE, USUAL_FAILED } from '../schedules/index.ts'
+import { RENEW_TROUBLE } from '../secrets/index.ts'
 import {
-  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, lastDayTold, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
+  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
   type TriesToTell,
 } from '../store/index.ts'
 import type { AlertWhen } from './rule.ts'
@@ -100,6 +104,13 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
       const found = { percent: round1(percent), failed, ended, ...(most && { most: `${most.package}.${most.workflow}` }) }
       return known([{ about: named(when), found, since: null, ...(percent <= when.percent && { isNear: true as const }) }])
     }
+    case 'rule_found': {
+      const found = await listFoundByRules(tx, { from: ago(when.withinMinutes * MINUTE), to: now, severities: fromSeverity(when.from), package: when.package, agent: when.agent })
+      return known(found.filter((one) => (when.rule === undefined || nameOfFind(one) === when.rule || one.rule === when.rule) && one.runs + one.notLetIn >= when.atLeast).map((one): Cause => ({
+        about: { ...named(when), what: one.what, rule: one.rule }, since: one.firstAt,
+        found: { name: nameOfFind(one), severity: one.severity, follows: one.follows, runs: one.runs, notLetIn: one.notLetIn, last: one.lastAt.toISOString(), ...(one.lastRun !== null && { run: one.lastRun }) },
+      })))
+    }
     case 'run_slow': {
       const slow = await listSlowRuns(tx, when, { from: ago(SLOW_WITHIN_MS), now, limitMs: when.seconds * 1000 })
       return known(slow.map(({ package: name, workflow, runs, slowestMs }) => ({ about: { package: name, workflow, ...(when.agent !== undefined && { agent: when.agent }) }, found: { runs, slowestSeconds: Math.round(slowestMs / 1000) }, since: null })))
@@ -124,19 +135,22 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
     case 'score': {
       const yesterday = dayAfter(dayOf(now, timeZone), -1)
       const of = when.package !== undefined && when.agent !== undefined ? { package: when.package, agent: when.agent } : undefined
-      const rows = await listQualityDays(tx, { from: dayAfter(yesterday, -SCORE_DAYS), to: yesterday, ...(of && { of }) })
-      const agents = Map.groupBy(rows.filter((row) => when.package === undefined || row.package === when.package), (row) => JSON.stringify([row.package, row.agent]))
+      const span = { from: dayAfter(yesterday, -SCORE_DAYS), to: yesterday, ...(of && { of }) }
+      const { work } = when
+      const rows: Array<DayOfAgent & Pick<KindDayRow, 'package' | 'agent'> & { tool?: string }> = work === undefined ? await listQualityDays(tx, span) : await listKindDays(tx, { ...span, kind: work })
+      // a tool that is used rarely would be lost among the calls of the others
+      const agents = Map.groupBy(rows.filter((row) => when.package === undefined || row.package === when.package), (row) => JSON.stringify([row.package, row.agent, work === 'call' ? row.tool : '']))
       return known([...agents].flatMap(([key, days]) => {
         const low = isUnder(finishedDays(days), when.under)
-        const [name, agent] = JSON.parse(key) as [string, string]
-        return low === null ? [] : [{ about: { package: name, agent }, found: { score: round1(low.average), judged: low.judged }, since: null }]
+        const [name, agent, tool] = JSON.parse(key) as [string, string, string]
+        return low === null ? [] : [{ about: { package: name, agent, ...(work !== undefined && { work }), ...(tool !== '' && { tool }) }, found: { score: round1(low.average), judged: low.judged }, since: null }]
       }))
     }
     case 'finding': {
-      const critical = Map.groupBy((await listFoundByJudges(tx, { ...when, from: ago(FOUND_WITHIN_MS), to: now })).filter(({ severity }) => severity === 'critical'), (one) => JSON.stringify([one.package, one.agent, one.judge]))
+      const critical = Map.groupBy((await listFoundByJudges(tx, { package: when.package, agent: when.agent, kind: when.work, from: ago(FOUND_WITHIN_MS), to: now })).filter(({ severity }) => severity === 'critical'), (one) => JSON.stringify([one.package, one.agent, one.judge]))
       const each = [...critical.values()].map(([one]): Cause => {
         const { package: name, agent, judge, title, findings, first, last } = one!
-        return { about: { package: name, agent, judge }, found: { title, findings, last: last.toISOString() }, since: first }
+        return { about: { package: name, agent, judge, ...(when.work !== undefined && { work: when.work }) }, found: { title, findings, last: last.toISOString() }, since: first }
       })
       const day = when.from === 'critical' ? null : await ofTheDay(tx, when, now, { alert, timeZone })
       return known([...each, ...(day ? [day] : [])])
@@ -165,13 +179,20 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
     }
     case 'ends_soon':
       return known((await listEndingThings(tx, new Date(now.getTime() + when.days * DAY))).flatMap(({ code, about, until }) => (
-        until !== null && until.getTime() - now.getTime() >= when.days * DAY ? [] : [{ about: { what: WHAT_ENDS[code] ?? code, ...about }, found: { until: until?.toISOString() ?? null }, since: null }])))
+        // of a named secret somebody hears 30, 7 and 1 days before, whatever the alert says of the others (TOL-1)
+        code !== RENEW_TROUBLE && until !== null && until.getTime() - now.getTime() >= when.days * DAY ? [] : [{ about: { what: WHAT_ENDS[code] ?? code, ...about }, found: { until: until?.toISOString() ?? null }, since: null }])))
     case 'action_unknown': {
       const unknown = await getUnknownActions(tx)
       return known(unknown ? [{ about: {}, found: { actions: unknown.open, oldest: unknown.since.toISOString() }, since: unknown.since }] : [])
     }
     case 'tries_over':
       return known((await listTriesToTell(tx, ago(TRIES_WITHIN_MS))).map((one) => ({ about: { run: one.run, ...(one.of !== null && { try: String(one.of) }) }, found: foundOfTries(one), since: one.at })))
+    case 'calls_wrong':
+      return known((await listCallsWrong(tx, { usual: USUAL_FAILED, package: CALL_PACKAGE })).map(({ triggerId, what, title, times, problem, status, tookMs, since }) => ({
+        about: { schedule: triggerId, what },
+        found: { title, ...(what === 'failed' && { times }), ...(what === 'failed' && problem !== null && { problem }), ...(status !== null && { status }), ...(tookMs !== null && { tookMs }) },
+        since,
+      })))
   }
 }
 
@@ -181,7 +202,7 @@ const foundOfTries = ({ title, plannedAt, why, state, isSchedule, tries, nextAt 
   tries: tries.map(({ number, at, failedAs, step, system }) => ({ number, at: at.toISOString(), as: failedAs ?? 'other', ...(step !== null && { step }), ...(system !== null && { system }) })),
 })
 
-const WHAT_ENDS: Record<string, string> = { 'connection.secret_ends': 'secret', 'connection.certificate_ends': 'certificate', 'key.ends_soon': 'access_key', 'release.key_ends_soon': 'release_key', 'model.ends_soon': 'model', 'identity.ends_soon': 'agent' }
+const WHAT_ENDS: Record<string, string> = { [RENEW_TROUBLE]: 'named_secret', 'connection.secret_ends': 'secret', 'connection.certificate_ends': 'certificate', 'key.ends_soon': 'access_key', 'release.key_ends_soon': 'release_key', 'model.ends_soon': 'model', 'identity.ends_soon': 'agent' }
 
 /** What judges found since the last message of a day, without what is critical: that was told at once. Null: nothing, or it is too early. The cause is there until the end of the day, so that a program that starts late tells it too. */
 async function ofTheDay(tx: AreaTx, when: Extract<AlertWhen, { kind: 'finding' }>, now: Date, { alert, timeZone }: Pick<AroundCauses, 'alert' | 'timeZone'>): Promise<Cause | null> {
@@ -191,7 +212,7 @@ async function ofTheDay(tx: AreaTx, when: Extract<AlertWhen, { kind: 'finding' }
   const told = await lastDayTold(tx, alert, today)
   const earliest = dayAfter(today, -MOST_DAYS_TOLD)
   const from = hourOfDay(told === null ? dayAfter(today, -1) : told < earliest ? earliest : told, TOLD_AT_HOUR, timeZone)
-  const found = (await listFoundByJudges(tx, { ...when, from, to: until })).filter(({ severity }) => severity !== 'critical' && rankOf(severity) <= rankOf(when.from))
+  const found = (await listFoundByJudges(tx, { package: when.package, agent: when.agent, kind: when.work, from, to: until })).filter(({ severity }) => severity !== 'critical' && rankOf(severity) <= rankOf(when.from))
   if (found.length === 0) return null
   const count = (rows: readonly FoundByJudge[]): number => rows.reduce((sum, { findings }) => sum + findings, 0)
   const counts = Object.fromEntries(SEVERITIES.flatMap((word) => {
@@ -199,7 +220,7 @@ async function ofTheDay(tx: AreaTx, when: Extract<AlertWhen, { kind: 'finding' }
     return its.length === 0 ? [] : [[word, count(its)]]
   }))
   const worst = found.slice(0, MOST_NAMED).map(({ package: name, agent, judge, title, severity, findings }) => ({ package: name, agent, judge, title, severity, findings }))
-  return { about: { ...named(when), day: today }, found: { findings: count(found), ...counts, from: from.toISOString(), until: until.toISOString(), worst, more: found.length - worst.length }, since: until, isApart: true }
+  return { about: { ...named(when), ...(when.work !== undefined && { work: when.work }), day: today }, found: { findings: count(found), ...counts, from: from.toISOString(), until: until.toISOString(), worst, more: found.length - worst.length }, since: until, isApart: true }
 }
 
 /** One message of a day about what judges found: nobody hears of it again, and nobody hears that it is over. */

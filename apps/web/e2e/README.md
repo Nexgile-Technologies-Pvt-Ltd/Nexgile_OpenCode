@@ -64,7 +64,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 | `signInNew(page, email)` | Signs in someone who is not seeded (`new-<hex>@example.test`) by typing the email on the provider page. |
 | `org` | A fresh organisation for this test (`E2E <worker> <hex>`), owned by `owner@acme.test` (`test.use({ orgOwner: … })` for another owner), deleted when the test ends. Never write to the seeded Acme Dev. |
 | `addMember(org, email, role)` | Invites the person as `role` and accepts in their own browser context; returns their `userId`. |
-| `fakeGithub` | The stack's fake GitHub: `branches(repo)`, `pullRequests(repo)`, `openPullRequestsFrom(repo, branch)` and `pullRequestFiles(repo, number)` (GitHub's own `?head=<owner>:<branch>&state=open` and `/files` reads), `sendWebhook(event, payload, { repo })`, `mergePullRequest(repo, number)` (SPC-12's route). A test that uses it skips in the nightly run, where the stack talks to real GitHub. |
+| `fakeGithub` | The stack's fake GitHub: `branches(repo)`, `pullRequests(repo)`, `openPullRequestsFrom(repo, branch)`, `reviewComments(repo, number)` (the comments beside its lines) and `pullRequestFiles(repo, number)` (GitHub's own `?head=<owner>:<branch>&state=open` and `/files` reads), `sendWebhook(event, payload, { repo })`, `mergePullRequest(repo, number)` (SPC-12's route). A test that uses it skips in the nightly run, where the stack talks to real GitHub. |
 | `fakeModel` | The stack's fake model (`fake-model`, a fixed reply): `baseUrl`, `model`, `requests()` (this test's requests, from its `/_dev/requests` log, keys redacted). |
 | `scriptedModel(respond)` | A model this test scripts with a function (`startFakeLlmServer`'s `respond`), reached through the stack's fake model as `model: 'scripted-<hex>'` at `baseUrl` (`stack.fakeLlmForRunner`, the address a runner reaches): an ordinary "OpenAI compatible" connection. `requests` and `close()`; removed when the test ends. |
 | `consoleGuard` (automatic) | Fails the test on any `console.error`, uncaught exception or unhandled rejection of its page. `consoleGuard.allow(textOrRegExp)` for one the test expects. |
@@ -109,6 +109,13 @@ development script (`apps/platform-api/scripts/dev-notify.ts`, PLT-12's `notify(
 `freshOwner(label)` for `test.use({ orgOwner: freshOwner('…') })` (a new person each test, for journeys that change a
 person's own settings), and Mailpit's messages by address (`mailTo`, `waitForMail`, `unsubscribeLinks`) at
 `stack.mail`; neither the script nor Mailpit is on staging (`NEEDS_LOCAL_STACK`).
+`support/budgets.ts` (CTL-1) has `budgetsOn(org)` and `seedSpend(org, uses)`: what people spent on models, made up through
+`apps/platform-api/scripts/seed-spend.ts`, without a workspace. `seedPeople(org, 1_000)` makes made-up members
+(`seed-people.ts`), for the pages of a large organisation.
+`apps/platform-api/scripts/seed-reviews.ts` (PRQ-2) makes up what the automatic review did: reviews, findings, answers and cost of each
+month, and what a limit left out, or `--repositories 1000` of them, without a model and a runner (`automatic-review.e2e.ts`).
+`apps/platform-api/scripts/seed-approvals.ts` (PRQ-9) makes up rules that approve small pull requests, with up to 1,000 entries of what they did
+(`approval-rules.e2e.ts`). Its test marked `@slow` asks no made-up rows: agents in real workspaces review, a rule approves at the made-up GitHub.
 `support/error-tracker-web.ts` (OPS-07) is `startErrorTrackerWeb()`: a fake error tracker that logs every request,
 and a Vite dev server of the web app on `localhost:<free port>` whose build names it in
 `NEXGILE_WEB_PUBLIC_SENTRY_DSN` (the stack's build has none, so its reporter never loads), with a cache folder of its
@@ -252,6 +259,14 @@ NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_PROVIDER=deepseek NEXGILE_E2E_MOD
 ```
 
 Without the key they skip. Each run makes its own organisation and repository on the fake and deletes them.
+
+`cowork-databases-real.nightly.e2e.ts` runs the same way (two minutes and about 5 cents with DeepSeek): the model asks a made-up shop's
+database, where one row tries to give it orders. `screen-real.nightly.e2e.ts` runs the same way (a minute and about 2 cents with DeepSeek): the model looks at a desktop program on
+the workspace's screen, repairs the wrong label it finds there and shows a film of it.
+
+`docker-real.nightly.e2e.ts` also runs the same way (about two minutes and two cents with DeepSeek): the model repairs a function
+whose test needs PostgreSQL, which it starts with `docker` in the workspace. The test then runs the repaired function with other
+values. The workspace needs an image of PostgreSQL that it can pull.
 
 ## The idea-to-code eval
 

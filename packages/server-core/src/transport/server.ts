@@ -155,6 +155,12 @@ export interface WsRpcServerOptions {
    * fetch metadata, for a server a browser tab connects to). False refuses the upgrade (HTTP 403).
    */
   verifyUpgrade?: (req: import('node:http').IncomingMessage) => boolean
+  /**
+   * Takes an upgrade request that is not for this server's own WebSockets, before `verifyUpgrade` (SHW-1: a visitor's
+   * WebSocket to an app of the workspace, whose bytes the cloud runner passes on). True: the callee has the socket and
+   * answers or closes it. Unset or false: the request is one of this server's. Needs `httpHandler` or `tls`.
+   */
+  takeUpgrade?: (req: import('node:http').IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => boolean
 }
 
 /** Sees every event the server pushes (`WsRpcServer.onPush`). */
@@ -202,6 +208,7 @@ export class WsRpcServer implements RpcServer {
   private readonly onClientDisconnected: WsRpcServerOptions['onClientDisconnected']
   private readonly httpHandler: WsRpcServerOptions['httpHandler']
   private readonly verifyUpgrade: WsRpcServerOptions['verifyUpgrade']
+  private readonly takeUpgrade: WsRpcServerOptions['takeUpgrade']
   private readonly pushListeners = new Set<PushListener>()
 
   constructor(opts?: WsRpcServerOptions) {
@@ -222,6 +229,7 @@ export class WsRpcServer implements RpcServer {
     this.onClientDisconnected = opts?.onClientDisconnected
     this.httpHandler = opts?.httpHandler
     this.verifyUpgrade = opts?.verifyUpgrade
+    this.takeUpgrade = opts?.takeUpgrade
   }
 
   /** Connected clients (handshake done, not counting those kept for a reconnect). */
@@ -370,7 +378,7 @@ export class WsRpcServer implements RpcServer {
           this.httpHandler,
         )
 
-        this.wss = new WebSocketServer({ server: this.httpsServer, maxPayload: this.maxMessageBytes, ...this.upgradeCheck() })
+        this.wss = this.webSocketsOf(this.httpsServer)
 
         this.httpsServer.on('error', (err) => reject(err))
 
@@ -386,7 +394,7 @@ export class WsRpcServer implements RpcServer {
         // Plain WS + HTTP handler: create an HTTP server for both.
         this._protocol = 'ws'
         this.httpServer = createHttpServer(this.httpHandler)
-        this.wss = new WebSocketServer({ server: this.httpServer, maxPayload: this.maxMessageBytes, ...this.upgradeCheck() })
+        this.wss = this.webSocketsOf(this.httpServer)
 
         this.httpServer.on('error', (err) => reject(err))
 
@@ -427,6 +435,26 @@ export class WsRpcServer implements RpcServer {
         this.onConnection(ws, req.headers.cookie ?? null, traceparent ? `00-${traceparent.traceId}-${traceparent.parentSpanId}-${traceparent.flags}` : undefined)
       })
     })
+  }
+
+  /** The WebSocketServer beside an HTTP(S) server; with `takeUpgrade`, each upgrade is offered to it first. */
+  private webSocketsOf(server: HttpServer | HttpsServer): WebSocketServer {
+    const take = this.takeUpgrade
+    const options = { maxPayload: this.maxMessageBytes, ...this.upgradeCheck() }
+    if (!take) return new WebSocketServer({ server, ...options })
+    const wss = new WebSocketServer({ noServer: true, ...options })
+    server.on('upgrade', (req: import('node:http').IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => {
+      let taken = false
+      try {
+        taken = take(req, socket, head)
+      } catch (error) {
+        transportLog.warn('An upgrade failed', { error: error instanceof Error ? error.message : String(error) })
+        socket.destroy()
+        return
+      }
+      if (!taken) wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req))
+    })
+    return wss
   }
 
   /**

@@ -20,6 +20,7 @@
  * them stay open with a request every few seconds, and each one learns every query: PostgreSQL keeps the queries of a
  * connection ready, with their plans, up to 270 MB for each connection of platform-api. So this pool is made of pools with one
  * connection, and the first one that is free works. The ones that nobody needs end after `idleTimeout` and give their memory back.
+ * Each one lives for another time (`lifetimeOf`), so that not all of them have to learn every query again at the same moment.
  */
 import { SQL } from 'bun'
 import { DbUnavailableError, takesNoChanges } from './errors.ts'
@@ -37,6 +38,12 @@ export type PoolOptions = { max: number; idleTimeout: number; connectionTimeout:
 
 /** `silent`: no answer came. `no_changes`: the server refuses every change. */
 export type WhyReplaced = 'silent' | 'no_changes'
+
+/**
+ * How long a connection may live, in seconds: between half of `most` and all of it. In a crowd all of them open within seconds. If they also
+ * ended together, an instance would be slow for two minutes after each half hour, while twenty new ones learn some 900 queries each (WLK-4).
+ */
+export const lifetimeOf = (most: number, random: () => number = Math.random): number => Math.ceil(most * (0.5 + random() / 2))
 
 /** One connection, and how many work with it: more than one only where more work than the pool has connections. */
 interface Lane {
@@ -62,7 +69,8 @@ export class ReplaceablePool {
     if (this.isClosed) throw new DbUnavailableError('connection', 'The connections to the database are closed')
     let lane = this.lanes.find((one) => one.users === 0)
     if (!lane && this.lanes.length < this.options.max) {
-      lane = { sql: new SQL(this.url, { ...this.options, max: 1 }), users: 0 }
+      const { maxLifetime } = this.options
+      lane = { sql: new SQL(this.url, { ...this.options, max: 1, ...(maxLifetime === undefined ? {} : { maxLifetime: lifetimeOf(maxLifetime) }) }), users: 0 }
       this.lanes.push(lane)
     }
     const taken = lane ?? this.lanes.reduce((least, one) => (one.users < least.users ? one : least))

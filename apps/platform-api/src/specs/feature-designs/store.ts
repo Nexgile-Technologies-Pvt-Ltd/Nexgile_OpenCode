@@ -112,36 +112,45 @@ interface FinishedSpecRead extends FinishedSpecRow {
  * that somebody wrote are left out.
  */
 export async function finishedSpecs(tx: OrgTx, of: { projectId: string; featureId?: string | undefined } | { designIds: readonly string[] }): Promise<FinishedSpecRow[]> {
-  const isDesign = 'designIds' in of
-  const pairs = isDesign
-    ? tx.fragment`
-        select d.id as design_id, d.design_feature_id as feature_id, p.spec_id from spec_documents d
-        join lateral (
-          select l.spec_id from spec_feature_links l where l.org_id = d.org_id and l.document_id = d.design_feature_id
-          union select q.spec_id from spec_design_updates q where q.org_id = d.org_id and q.document_id = d.id) p on true
-        where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(of.designIds)}::uuid[])`
-    : tx.fragment`
-        select d.id as design_id, l.document_id as feature_id, l.spec_id from spec_feature_links l
-        left join spec_documents d on d.org_id = l.org_id and d.design_feature_id = l.document_id and d.deleted_at is null
-        where l.org_id = ${tx.orgId} and l.project_id = ${of.projectId} and (${of.featureId ?? null}::uuid is null or l.document_id = ${of.featureId ?? null}::uuid)`
+  // Each table of the project is read once: joined directly, PostgreSQL went through all of its designs again for each spec and each feature it
+  // changes (12 s with 1,000 designs) while its statistics did not know rows that were just written (BIG-1).
+  const pairs =
+    'designIds' in of
+      ? tx.fragment`
+          pairs as materialized (
+            select d.id as design_id, d.design_feature_id as feature_id, p.spec_id from spec_documents d
+            join lateral (
+              select l.spec_id from spec_feature_links l where l.org_id = d.org_id and l.document_id = d.design_feature_id
+              union select q.spec_id from spec_design_updates q where q.org_id = d.org_id and q.document_id = d.id) p on true
+            where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(of.designIds)}::uuid[]))`
+      : tx.fragment`
+          changed as materialized (
+            select l.document_id, l.spec_id from spec_feature_links l
+            where l.org_id = ${tx.orgId} and l.project_id = ${of.projectId} and (${of.featureId ?? null}::uuid is null or l.document_id = ${of.featureId ?? null}::uuid)),
+          designs as materialized (
+            select d.id, d.design_feature_id from spec_documents d
+            where d.org_id = ${tx.orgId} and d.design_feature_id = any(array(select document_id from changed)) and d.deleted_at is null),
+          pairs as materialized (select d.id as design_id, l.document_id as feature_id, l.spec_id from changed l left join designs d on d.design_feature_id = l.document_id)`
   const rows = await tx.named('specs.feature_designs.finished_specs')<FinishedSpecRead>`
-    with pairs as (${pairs})
-    select p.design_id as "designId", p.feature_id as "featureId", s.id as "specId", s.slug, s.title, s.project_id as "projectId", s.type, s.finished_at as "finishedAt", s.finish_count as finish,
+    with ${pairs},
+    finished as materialized (
+      select p.design_id, p.feature_id, s.id, s.org_id, s.slug, s.title, s.project_id, s.type, s.finished_at, s.finish_count
+      from pairs p join specs s on s.org_id = ${tx.orgId} and s.id = p.spec_id and s.deleted_at is null and s.finished_at is not null)
+    select s.design_id as "designId", s.feature_id as "featureId", s.id as "specId", s.slug, s.title, s.project_id as "projectId", s.type, s.finished_at as "finishedAt", s.finish_count as finish,
            t.title as "documentTitle", case when t.size_bytes < ${STARTER_BYTES} then t.markdown end as "shortText",
            u.state as "updateState", u.reason as "updateReason", u.job_id as "updateJobId", u.at as "updateAt",
            j.status as "jobStatus", j.error_code as "jobError", j.suggestion_count as "jobSuggestions", j.finished_at as "jobFinishedAt",
            coalesce(w.waiting, 0)::int as waiting,
            coalesce(d.updated_at > s.finished_at and d.markdown_sha256 is distinct from (
              select v.markdown_sha256 from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and v.created_at <= s.finished_at order by v.created_at desc, v.id desc limit 1), false) as "isChangedSince"
-    from pairs p
-    join specs s on s.org_id = ${tx.orgId} and s.id = p.spec_id and s.deleted_at is null and s.finished_at is not null
+    from finished s
     join spec_documents t on t.org_id = s.org_id and t.spec_id = s.id and t.kind = 'design' and t.deleted_at is null
-    left join spec_documents d on d.org_id = s.org_id and d.id = p.design_id
-    left join spec_design_updates u on u.org_id = s.org_id and u.spec_id = s.id and u.document_id = p.design_id and u.finish = s.finish_count
+    left join spec_documents d on d.org_id = s.org_id and d.id = s.design_id
+    left join spec_design_updates u on u.org_id = s.org_id and u.spec_id = s.id and u.document_id = s.design_id and u.finish = s.finish_count
     left join agent_jobs j on j.org_id = u.org_id and j.id = u.job_id
     left join lateral (
       select count(*) as waiting from spec_suggestions g where g.org_id = u.org_id and g.document_id = u.document_id and g.status = 'pending' and g.source = 'agent' and g.source_ref->>'agentRunId' = u.job_id::text) w on true
-    where p.feature_id is null or not ${IS_ITS_RETIREMENT(tx, tx.fragment`p.feature_id`, tx.fragment`s.id`)}
+    where s.feature_id is null or not ${IS_ITS_RETIREMENT(tx, tx.fragment`s.feature_id`, tx.fragment`s.id`)}
     order by s.finished_at desc, s.id desc
     limit ${SPECS_MAX}`
   const out: FinishedSpecRow[] = []
@@ -203,7 +212,8 @@ export async function featureDesigns(tx: OrgTx, projectId: string, featureId?: s
            (select count(*)::int from spec_suggestions g where g.org_id = d.org_id and g.document_id = d.id and g.status = 'pending' and g.source = 'agent') as suggestions,
            exists (select 1 from agent_jobs j where j.org_id = d.org_id and j.document_id = d.id and j.kind = ${DESIGN_UPDATE_KIND} and j.status not in ('succeeded', 'failed', 'canceled', 'refused')) as "hasJob"
     from spec_documents f
-    left join spec_documents d on d.org_id = f.org_id and d.design_feature_id = f.id and d.deleted_at is null
+    -- the one of each feature by its index: right after an import, before PostgreSQL counted the rows, it read every document for each feature
+    left join lateral (select i.id, i.org_id, i.name, i.title, i.updated_at, i.size_bytes, i.markdown from spec_documents i where i.org_id = f.org_id and i.design_feature_id = f.id and i.deleted_at is null offset 0) d on true
     where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.kind = 'feature' and f.deleted_at is null and f.retired_at is null
       and (${featureId ?? null}::uuid is null or f.id = ${featureId ?? null}::uuid)
     order by lower(f.title), f.id`

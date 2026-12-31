@@ -1,0 +1,22 @@
+id: messages-that-wait
+title: Look how many messages wait
+description: Talks in which the person has the last word. Instagram takes an answer for 24 hours only. What they say is not read here.
+object: comment-under-picture
+connection: instagram
+call: { action: read-messages, version: "1", limit: 50, values: { waiting: true } }
+input:
+  type: object
+  properties: {}
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      talk: { type: string, title: Number of the talk }
+      answerUntil: { type: string, title: Until then Instagram takes an answer, format: date-time }
+    required: [talk]
+  maxItems: 50
+state: approved
+source: { kind: service, ref: instagram, place: read-messages }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

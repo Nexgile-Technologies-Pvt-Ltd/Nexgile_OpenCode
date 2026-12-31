@@ -212,6 +212,16 @@ describe('changing', () => {
     expect(w.asked.filter((one) => !one.startsWith('GET'))).toEqual([])
     expect(await w.out('change-list-item', { list: APPROVALS, item, more: { Title: 'two' } })).toMatchObject({ title: 'two' })
   })
+  test('done while the system says that something broke there: nobody hears of another version, and the next try says that it is done', async () => {
+    const [item] = await lines({ Title: 'one', Status: 'Open' }) as [string]
+    const input = { list: APPROVALS, item, more: { Status: 'Approved' } }
+    w.onTheWay(async ([method], send) => { const answer = await send(); return method === 'PATCH' ? new Response('{}', { status: 500 }) : answer })
+    const { call, written } = w.callOf('change-list-item', input)
+    expect(await w.connector.write(call)).toMatchObject({ kind: 'not_known', code: 'server_error' })
+    w.onTheWay((_, send) => send())
+    expect(await w.done('change-list-item', input, { known: written() })).toMatchObject({ kind: 'done' })
+    expect(items()).toMatchObject([{ Status: 'Approved' }])
+  })
   test('only while the entry is as it was read', async () => {
     const [item] = await lines({ Title: 'one', Status: 'Open' }) as [string]
     const expectVersion = await versionOf(item)

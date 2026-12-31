@@ -10,6 +10,20 @@ connections.get GET /api/v1/areas/{area}/connections/{connection}
 connections.test POST /api/v1/areas/{area}/connections/{connection}/test
 connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
 connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+secrets.list GET /api/v1/areas/{area}/secrets
+secrets.make POST /api/v1/areas/{area}/secrets
+secrets.choices GET /api/v1/areas/{area}/secret-choices
+secrets.get GET /api/v1/areas/{area}/secrets/{secret}
+secrets.change PUT /api/v1/areas/{area}/secrets/{secret}
+secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
+secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
+secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
+secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
+secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
+secrets.end_old POST /api/v1/areas/{area}/secrets/{secret}/end-old
+connections.questions GET /api/v1/areas/{area}/connections/{connection}/questions
+connections.questions.table GET /api/v1/areas/{area}/connections/{connection}/questions/table
 mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
 other_agents.list GET /api/v1/areas/{area}/other-agents
 other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}
@@ -32,13 +46,36 @@ alerts.list GET /api/v1/areas/{area}/alerts
 alerts.told GET /api/v1/areas/{area}/told-alerts
 alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
 usage.get GET /api/v1/areas/{area}/usage
+usage.report GET /api/v1/areas/{area}/usage/report
+usage.planned GET /api/v1/areas/{area}/usage/planned
+guard.ask POST /api/v1/areas/{area}/guard
+guard.restore POST /api/v1/areas/{area}/guard/restore
+guard.policies GET /api/v1/areas/{area}/guard/policies
+guard.policy GET /api/v1/areas/{area}/guard/policies/{policy}
+guard.use GET /api/v1/areas/{area}/guard/use
+guard.calls GET /api/v1/areas/{area}/guard/calls
 quality.list GET /api/v1/areas/{area}/quality
 quality.days GET /api/v1/areas/{area}/quality/days
 quality.runs GET /api/v1/areas/{area}/quality/runs
 quality.choices GET /api/v1/areas/{area}/quality/choices
 quality.run GET /api/v1/areas/{area}/runs/{run}/quality
+quality.talk GET /api/v1/areas/{area}/conversations/{conversation}/quality
+quality_rounds.look POST /api/v1/areas/{area}/quality/rounds/look
+quality_rounds.start POST /api/v1/areas/{area}/quality/rounds
+quality_rounds.list GET /api/v1/areas/{area}/quality/rounds
+quality_rounds.get GET /api/v1/areas/{area}/quality/rounds/{round}
+quality_rounds.change PATCH /api/v1/areas/{area}/quality/rounds/{round}
+quality_rounds.delete DELETE /api/v1/areas/{area}/quality/rounds/{round}
+quality_rounds.runs GET /api/v1/areas/{area}/quality/rounds/{round}/runs
+quality_rounds.reasons GET /api/v1/areas/{area}/quality/rounds/{round}/reasons
+quality_rounds.stop POST /api/v1/areas/{area}/quality/rounds/{round}/stop
+quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
 case_tests.list GET /api/v1/areas/{area}/case-tests
 case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+case_sets.list GET /api/v1/areas/{area}/case-sets
+case_sets.get GET /api/v1/areas/{area}/case-sets/{set}
+case_sets.runs GET /api/v1/areas/{area}/case-sets/{set}/runs
+case_sets.open POST /api/v1/areas/{area}/case-sets/{set}/tests/{test}/open
 releases.list GET /api/v1/areas/{area}/releases
 releases.install POST /api/v1/areas/{area}/releases
 releases.get GET /api/v1/areas/{area}/releases/{release}
@@ -47,6 +84,9 @@ releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
 releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
 releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
 releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
+rule_finds.list GET /api/v1/areas/{area}/rule-finds
+rule_measures.list GET /api/v1/areas/{area}/rule-measures
+rule_measures.go POST /api/v1/areas/{area}/rule-measures
 runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
 runs.failed GET /api/v1/areas/{area}/runs/failed
 runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
@@ -68,6 +108,10 @@ evidence.get GET /api/v1/areas/{area}/evidence
 evidence.exceptions GET /api/v1/areas/{area}/evidence/exceptions
 evidence.changes GET /api/v1/areas/{area}/evidence/changes
 evidence.files GET /api/v1/areas/{area}/evidence/files
+person_requests.list GET /api/v1/areas/{area}/person-requests
+person_requests.days GET /api/v1/areas/{area}/person-request-days
+person_requests.get GET /api/v1/areas/{area}/person-requests/{request}
+person_requests.finds GET /api/v1/areas/{area}/person-requests/{request}/finds
 studio.page GET /api/v1/areas/{area}/studio
 studio.releases GET /api/v1/areas/{area}/studio/releases
 studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
@@ -103,6 +147,17 @@ knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/s
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
+knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
+knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
+knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
+knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
+knowledge_groups.choosing GET /api/v1/areas/{area}/knowledge-groups/choosing
+knowledge_groups.set_choosing PUT /api/v1/areas/{area}/knowledge-groups/choosing
+knowledge_groups.measured GET /api/v1/areas/{area}/knowledge-groups/measured
+knowledge_groups.measure POST /api/v1/areas/{area}/knowledge-groups/measurements
+knowledge_groups.measurement GET /api/v1/areas/{area}/knowledge-groups/measurements/{id}
+knowledge_groups.stop_measuring POST /api/v1/areas/{area}/knowledge-groups/measurements/{id}/stop
 knowledge_bases.questions GET /api/v1/areas/{area}/knowledge-bases/{base}/questions
 knowledge_bases.add_question POST /api/v1/areas/{area}/knowledge-bases/{base}/questions
 knowledge_bases.mark_part PUT /api/v1/areas/{area}/knowledge-bases/{base}/questions/mark
@@ -132,6 +187,12 @@ knowledge_facts.things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/thi
 knowledge_facts.around GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/things/{thing}
 knowledge_facts.pairs GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/pairs
 knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
+knowledge_facts.whole GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole
+knowledge_facts.whole_things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/things
+knowledge_facts.whole_facts GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/facts
+knowledge_facts.whole_looks GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/looks
+knowledge_facts.whole_way GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/way
+knowledge_facts.whole_file GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/file
 knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
 knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
 knowledge_bases.try_page POST /api/v1/areas/{area}/knowledge-bases/{base}/try-page
@@ -144,11 +205,28 @@ knowledge_bases.resume_source POST /api/v1/areas/{area}/knowledge-bases/{base}/s
 knowledge_bases.source_pages GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pages
 knowledge_bases.take_page_again POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/take-again
 knowledge_bases.source_readings GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings
+knowledge_bases.source_news GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/news
+knowledge_bases.ask_for_notices POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/notices
 memory.list GET /api/v1/areas/{area}/memory
+memory.entries GET /api/v1/areas/{area}/memory-list
+memory.kinds GET /api/v1/areas/{area}/memory-kinds
 memory.find GET /api/v1/areas/{area}/memory-found
 memory.get GET /api/v1/areas/{area}/memory/{memory}
 memory.growth GET /api/v1/areas/{area}/memory-growth
 memory.unused GET /api/v1/areas/{area}/memory-unused
+memory.activity GET /api/v1/areas/{area}/memory-activity
+memory.calls GET /api/v1/areas/{area}/memory-calls
+memory.agents GET /api/v1/areas/{area}/memory-try
+memory.try POST /api/v1/areas/{area}/memory-try
+memory.health GET /api/v1/areas/{area}/memory-health
+memory.findings GET /api/v1/areas/{area}/memory-findings
+memory.old_kinds GET /api/v1/areas/{area}/memory-old-kinds
+memory_entries.put POST /api/v1/areas/{area}/memory-entries
+memory_entries.list GET /api/v1/areas/{area}/memory-entries
+memory_entries.find GET /api/v1/areas/{area}/memory-entries-found
+memory_entries.get GET /api/v1/areas/{area}/memory-entries/{entry}
+memory_entries.change PUT /api/v1/areas/{area}/memory-entries/{entry}
+memory_entries.delete DELETE /api/v1/areas/{area}/memory-entries/{entry}
 memory.proposals GET /api/v1/areas/{area}/memory-proposals
 memory.service GET /api/v1/areas/{area}/memory-service
 memory.service_differences GET /api/v1/areas/{area}/memory-service-differences
@@ -160,6 +238,10 @@ settings.list GET /api/v1/areas/{area}/settings
 settings.changes GET /api/v1/areas/{area}/settings/changes
 settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
 settings.proposals GET /api/v1/areas/{area}/settings/proposals
+changes.overview GET /api/v1/areas/{area}/changes/overview
+changes.not_done GET /api/v1/areas/{area}/changes/not-done
+changes.looks GET /api/v1/areas/{area}/changes/looks
+changes.seal GET /api/v1/areas/{area}/changes/seal
 new_parts.list GET /api/v1/areas/{area}/new-parts
 new_parts.changes GET /api/v1/areas/{area}/new-parts/changes
 new_parts.stops GET /api/v1/areas/{area}/new-parts/{part}/stops
@@ -187,6 +269,9 @@ schedules.history GET /api/v1/areas/{area}/schedules/{schedule}/starts
 schedules.pause POST /api/v1/areas/{area}/schedules/{schedule}/pause
 schedules.go_on POST /api/v1/areas/{area}/schedules/{schedule}/go-on
 schedules.start POST /api/v1/areas/{area}/schedules/{schedule}/start
+schedules.keep_call PUT /api/v1/areas/{area}/schedules/calls/{name}
+schedules.remove_call POST /api/v1/areas/{area}/schedules/calls/{name}/remove
+schedules.try_call POST /api/v1/areas/{area}/schedules/calls/{name}/try
 files.list GET /api/v1/areas/{area}/files
 files.begin POST /api/v1/areas/{area}/files
 files.space GET /api/v1/areas/{area}/files-space
@@ -208,8 +293,12 @@ files.pages GET /api/v1/areas/{area}/files/{file}/pages
 files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
 files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
 files.table GET /api/v1/areas/{area}/files/{file}/table
+outside_places.get GET /api/v1/areas/{area}/outside-places
+page_reading.get GET /api/v1/areas/{area}/page-reading
 files.versions GET /api/v1/areas/{area}/files/{file}/versions
 files.lines GET /api/v1/areas/{area}/files/{file}/lines
+files.text GET /api/v1/areas/{area}/files/{file}/text
+files.shown GET /api/v1/areas/{area}/files/{file}/shown
 files.compare GET /api/v1/areas/{area}/files/{file}/compare
 conversations.all GET /api/v1/areas/{area}/all-conversations
 runs.list GET /api/v1/areas/{area}/runs
@@ -234,9 +323,12 @@ models.times GET /api/v1/areas/{area}/models/times
 runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
 runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
 outside_rules.get GET /api/v1/areas/{area}/outside
+mail_designs.get GET /api/v1/areas/{area}/mail-designs
+mail_designs.shown GET /api/v1/areas/{area}/mail-designs/{design}/shown
 webhooks.list GET /api/v1/areas/{area}/webhooks
 webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
 libraries.get GET /api/v1/areas/{area}/libraries
+grpc.look GET /api/v1/areas/{area}/grpc
 telemetry.content GET /api/v1/areas/{area}/telemetry/content
 worker.next POST /api/v1/worker/next
 worker.alive POST /api/v1/worker/calls/{ticket}/alive
@@ -245,6 +337,9 @@ worker.file GET /api/v1/worker/calls/{ticket}/files/{file}
 worker.hand_over POST /api/v1/worker/calls/{ticket}/files
 workers.list GET /api/v1/areas/{area}/workers
 door.mcp POST /api/v1/door/mcp
+ready_code.get GET /api/v1/areas/{area}/ready-code
+ready_tool.workflow POST /api/v1/areas/{area}/workflows/{package}/{name}/mcp
+ready_tool.agent POST /api/v1/areas/{area}/agents/{package}/{name}/mcp
 `
 
 /** Of `me.get`. */
@@ -254,6 +349,7 @@ export interface MeAreasSees {
   bases?: boolean
   alerts?: boolean
   studio?: boolean
+  help?: boolean
 }
 
 /** Of `me.get`. */
@@ -262,7 +358,7 @@ export interface MeAreas {
   name: string
   roles: Array<string>
   sees: MeAreasSees
-  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
+  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
   isCheck?: unknown
 }
 
@@ -275,6 +371,222 @@ export interface Me {
   areas: Array<MeAreas>
   version: string
   development: boolean
+}
+
+/** Of `guard.ask`. */
+export interface GuardRequestMessages {
+  role: 'user' | 'assistant' | 'system' | 'tool' | (string & {})
+  text: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardRequestTool {
+  name: string
+  values?: Record<string, unknown>
+  answer?: unknown
+  onlyReads?: boolean
+}
+
+/** Of `guard.ask`. */
+export interface GuardRequestYes {
+  ticket: string
+  by: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardRequest {
+  kind: 'prompt' | 'tool_call' | 'tool_answer' | 'reply' | (string & {})
+  policies: Array<string>
+  text?: string
+  messages?: Array<GuardRequestMessages>
+  tool?: GuardRequestTool
+  map?: string
+  talk?: string
+  isBeginning?: boolean
+  restore?: boolean
+  language?: 'en' | 'de' | (string & {})
+  yes?: GuardRequestYes
+}
+
+/** Of `guard.ask`. */
+export interface GuardAnswerMessages {
+  role: 'user' | 'assistant' | 'system' | 'tool' | (string & {})
+  text: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardAnswerTool {
+  name: string
+  values?: Record<string, unknown>
+  answer?: unknown
+  onlyReads?: boolean
+}
+
+/** Of `guard.ask`. */
+export interface GuardFind {
+  what: 'value' | 'order' | 'topic' | 'harm' | 'rule' | 'server' | 'off_topic' | 'no_sense' | 'tool' | 'sign' | 'depth' | 'stop' | (string & {})
+  kind: string
+  name: string | null
+  rule: 'note' | 'hide' | 'ask' | 'refuse' | (string & {})
+  severity: 'low' | 'medium' | 'high' | 'critical' | (string & {})
+  count: number
+  at: Array<string>
+}
+
+/** Of `guard.ask`. */
+export interface GuardAsk {
+  question: string
+  ticket: string
+  until: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardAnswerOnly {
+  topics: Array<string>
+  says: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardAnswer {
+  result: 'go_on' | 'changed' | 'ask_a_person' | 'blocked' | (string & {})
+  text?: string
+  messages?: Array<GuardAnswerMessages>
+  tool?: GuardAnswerTool
+  found: Array<GuardFind>
+  gaps: Array<string>
+  says: string | null
+  ask: GuardAsk | null
+  only: GuardAnswerOnly | null
+  notPutBack: Array<string>
+  settled: number | null
+  map: string | null
+  mapUntil: string | null
+  policies: Array<string>
+  call: string
+}
+
+/** Of `guard.restore`. */
+export interface GuardRestored {
+  text?: string
+  value?: unknown
+  notPutBack: Array<string>
+  call: string
+}
+
+/** Of `guard.policies`. */
+export interface GuardPolicy {
+  name: string
+  version: number
+  title: string | null
+  policy: unknown
+}
+
+/** Of `guard.policies`. */
+export interface GuardPolicies {
+  policies: Array<GuardPolicy>
+}
+
+/** Of `memory_entries.put`. */
+export interface MemoryPlace {
+  id: string
+  version: number
+}
+
+/** Of `memory_entries.put`. */
+export interface MemoryResult {
+  is: 'kept' | 'changed' | 'known' | 'waits' | 'refused' | (string & {})
+  key: string | null
+  entry: MemoryPlace | null
+  hidden: Array<string>
+  why: 'invalid' | 'hidden' | 'harmful' | 'marked' | 'rules' | 'too_long' | 'kind' | 'owner' | 'no_right' | 'future' | 'over' | 'twice' | 'other_owner' | 'deleted' | 'said_no' | 'objected' | 'full' | (string & {}) | null
+  message: string | null
+}
+
+/** Of `memory_entries.put`. */
+export interface MemoryResults {
+  entries: Array<MemoryResult>
+}
+
+/** Of `memory_entries.list`. */
+export interface MemoryAgent {
+  package: string
+  agent: string
+}
+
+/** Of `memory_entries.list`. */
+export interface MemoryEntry {
+  id: string
+  version: number
+  owner: Record<string, unknown>
+  text: string
+  kind: string | null
+  source: string | null
+  key: string | null
+  at: string
+  writtenAt: string
+  until: string
+  by: 'program' | 'agent' | 'person' | (string & {})
+  agent: MemoryAgent | null
+}
+
+/** Of `memory_entries.list`. */
+export interface MemoryPage {
+  entries: Array<MemoryEntry>
+  next: string | null
+}
+
+/** Of `memory_entries.find`. */
+export interface MemoryHit {
+  id: string
+  version: number
+  owner: Record<string, unknown>
+  text: string
+  kind: string | null
+  source: string | null
+  key: string | null
+  at: string
+  writtenAt: string
+  until: string
+  by: 'program' | 'agent' | 'person' | (string & {})
+  agent: MemoryAgent | null
+  found: 'words' | 'meaning' | 'both' | (string & {})
+  likeness: number | null
+}
+
+/** Of `memory_entries.find`. */
+export interface MemoryFound {
+  entries: Array<MemoryHit>
+  more: boolean
+  without: 'no_model' | 'not_ready' | 'away' | 'late' | 'kept' | 'no_vector' | 'only_codes' | 'too_many' | 'service_away' | (string & {}) | null
+}
+
+/** Of `memory_entries.get`. */
+export interface MemoryVersion {
+  version: number
+  text: string
+  kind: string | null
+  source: string | null
+  at: string
+  writtenAt: string
+  by: 'program' | 'agent' | 'person' | (string & {})
+  program: string | null
+}
+
+/** Of `memory_entries.get`. */
+export interface MemoryHistory {
+  id: string
+  version: number
+  owner: Record<string, unknown>
+  text: string
+  kind: string | null
+  source: string | null
+  key: string | null
+  at: string
+  writtenAt: string
+  until: string
+  by: 'program' | 'agent' | 'person' | (string & {})
+  agent: MemoryAgent | null
+  versions: Array<MemoryVersion>
 }
 
 /** Of `starts.list`. */
@@ -524,7 +836,7 @@ export interface FileInfoProblem {
 
 /** Of `files.get`. */
 export interface FileInfoWrittenHolds {
-  what: 'pages' | 'sheets' | 'rows' | 'slides' | (string & {})
+  what: 'pages' | 'sheets' | 'rows' | 'slides' | 'script_out' | 'frame_out' | 'form_out' | 'style_out' | 'picture_out' | 'address_out' | 'link_out' | 'other_out' | (string & {})
   count: number
 }
 
@@ -565,6 +877,21 @@ export interface FileInfoRecognised {
 }
 
 /** Of `files.get`. */
+export interface FileInfoBaseDocument {
+  name: string
+  title: string
+  version: number
+  isNow: boolean
+}
+
+/** Of `files.get`. */
+export interface FileInfoBase {
+  id: string
+  title: string
+  document: FileInfoBaseDocument
+}
+
+/** Of `files.get`. */
 export interface FileInfo {
   id: string
   name: string
@@ -586,6 +913,7 @@ export interface FileInfo {
   read: FileInfoRead | null
   recognised: FileInfoRecognised | null
   hasPictures: boolean
+  base: FileInfoBase | null
 }
 
 /** Of `runs.files`. */
@@ -611,7 +939,7 @@ export interface RunFileProblem {
 
 /** Of `runs.files`. */
 export interface RunFileWrittenHolds {
-  what: 'pages' | 'sheets' | 'rows' | 'slides' | (string & {})
+  what: 'pages' | 'sheets' | 'rows' | 'slides' | 'script_out' | 'frame_out' | 'form_out' | 'style_out' | 'picture_out' | 'address_out' | 'link_out' | 'other_out' | (string & {})
   count: number
 }
 
@@ -848,6 +1176,12 @@ export interface RunInfoRepeatedBy {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoThroughKey {
+  id: string
+  name: string | null
+}
+
+/** Of `runs.get`. */
 export interface RunInfoNamesStepsPlanMoney {
   amount: string
   currency: string
@@ -875,9 +1209,29 @@ export interface RunInfoNamesSteps {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoNamesRulesVariantsBy {
+  field: string
+  title: string
+}
+
+/** Of `runs.get`. */
+export interface RunInfoNamesRulesVariantsOf {
+  title: string
+  note?: string
+  notes: Record<string, string>
+}
+
+/** Of `runs.get`. */
+export interface RunInfoNamesRulesVariants {
+  by: RunInfoNamesRulesVariantsBy
+  of: Record<string, RunInfoNamesRulesVariantsOf>
+}
+
+/** Of `runs.get`. */
 export interface RunInfoNamesRules {
   title: string
   notes: Record<string, string>
+  variants?: RunInfoNamesRulesVariants
 }
 
 /** Of `runs.get`. */
@@ -989,6 +1343,7 @@ export interface RunInfo {
   repeats: RunInfoRepeats | null
   repeatedBy: Array<RunInfoRepeatedBy>
   hasTries?: boolean
+  throughKey?: RunInfoThroughKey
   isSettled: boolean
   events: number
   lastEventAt: string | null

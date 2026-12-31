@@ -1,6 +1,6 @@
 /** How the functions of the office suites ask, and what they read of an input. */
 import { BadInput } from '../calls/fill.ts'
-import type { Json, JsonObject } from '../json.ts'
+import { isObject, type Json, type JsonObject } from '../json.ts'
 import type { AppRequest } from '../schema/index.ts'
 import { isText } from './common.ts'
 import type { AskedAnswer, AskHow, FunctionParts } from './index.ts'
@@ -9,9 +9,9 @@ export type Asks = Pick<FunctionParts, 'ask'>
 export type Query = Record<string, string | number | boolean | readonly string[] | null | undefined>
 
 /** One question. What stands in `query` and in `at` are values, whatever signs they have in them. */
-export async function got(parts: Asks, path: string, { at, values = {}, query = {} }: { at?: string; values?: JsonObject; query?: Query } = {}): Promise<Json> {
+export async function got(parts: Asks, path: string, { at, values = {}, query = {}, how }: { at?: string; values?: JsonObject; query?: Query; how?: AskHow } = {}): Promise<Json> {
   const asked = valuesFor(query)
-  const { value } = await parts.ask({ method: 'GET', ...(at !== undefined && { at }), path, query: asked.places }, { ...values, ...asked.values })
+  const { value } = await parts.ask({ method: 'GET', ...(at !== undefined && { at }), path, query: asked.places }, { ...values, ...asked.values }, how)
   return value!
 }
 
@@ -44,6 +44,11 @@ export function jsonIn({ file }: Pick<AskedAnswer, 'file'>): JsonObject {
     throw new TypeError('This is no JSON.')
   }
 }
+
+/** Whatever the order of the fields is. */
+export const isSameJson = (one: Json | undefined, other: Json | undefined): boolean => JSON.stringify(inOrder(one ?? null)) === JSON.stringify(inOrder(other ?? null))
+const inOrder = (value: Json): Json =>
+  isObject(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, inside]) => [name, inOrder(inside!)])) : value
 
 export const textsIn = (value: Json | undefined): string[] => (Array.isArray(value) ? value.filter(isText) : [])
 

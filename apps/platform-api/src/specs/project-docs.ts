@@ -70,8 +70,10 @@ import { categoryForDocument } from './design-docs/categories.ts'
 import { documentAtPath, documentLeft, rebuildDocumentLinks } from './design-docs/store.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specsContext, traceProject, WRITES } from './http.ts'
 import { freeRulePrefix } from './rule-prefixes.ts'
-import { DEFAULT_STEERING_ROOT, DOCUMENT_COLUMNS, getProject, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
-import { fullDepthOn } from './full-depth.ts'
+import { DEFAULT_STEERING_ROOT, DOCUMENT_COLUMNS, getProject, insertFirstVersion, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext, type WrittenText } from './store.ts'
+import { freeDesignNames, isNamedAfter } from './feature-designs/names.ts'
+import { fullDepthOf, fullDepthOn } from './full-depth.ts'
+import { readOnce } from './kept-readings.ts'
 import { featureTemplateOf, projectTemplateText, projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { refuseProtectedSkill } from './writing-rules.ts'
 
@@ -119,27 +121,21 @@ const INCLUSION_LINE = /^inclusion:[ \t]*["']?(always|fileMatch|manual|auto)["']
 /** Characters of a title as PostgreSQL's `length()` counts them. */
 const chars = (text: string) => [...text].length
 
-/** What the list answers for a document: its fields as the desktop reads them, never its text. */
-export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
-  const raw = frontMatterOfMarkdown(d.markdown)
+/** What a summary says of the text itself. */
+const summaryOfText = readOnce((markdown): Pick<ProjectDocumentSummary, 'frontMatter' | 'promptChars'> => {
+  const raw = frontMatterOfMarkdown(markdown)
   const problem = frontMatterProblem(raw)
-  let frontMatter: { inclusion: 'always' | 'fileMatch' | 'manual' | 'auto'; fileMatchPattern: string[] | null; description: string | null; name: string | null; complex: boolean }
-  let body: string
   if (problem === 'too_large') {
     // Not parsed here: a summary must stay cheap whatever the text holds
-    frontMatter = { inclusion: (raw!.match(INCLUSION_LINE)?.[1] as 'always') ?? 'always', fileMatchPattern: null, description: null, name: null, complex: true }
-    body = bodyOfMarkdown(d.markdown)
-  } else {
-    const parsed = parseSteeringContent(d.markdown)
-    frontMatter = {
-      inclusion: parsed.inclusion,
-      fileMatchPattern: parsed.fileMatchPattern ?? null,
-      description: parsed.description ?? null,
-      name: parsed.name ?? null,
-      complex: problem === 'too_complex',
-    }
-    body = parsed.body
+    const inclusion = (raw!.match(INCLUSION_LINE)?.[1] as 'always') ?? 'always'
+    return { frontMatter: { inclusion, fileMatchPattern: null, description: null, name: null, complex: true }, promptChars: steeringPromptChars(bodyOfMarkdown(markdown)) }
   }
+  const { inclusion, fileMatchPattern = null, description = null, name = null, body } = parseSteeringContent(markdown)
+  return { frontMatter: { inclusion, fileMatchPattern, description, name, complex: problem === 'too_complex' }, promptChars: steeringPromptChars(body) }
+})
+
+/** What the list answers for a document: its fields as the desktop reads them, never its text. */
+export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
   return {
     id: d.id,
     projectId: d.projectId,
@@ -148,8 +144,7 @@ export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
     title: d.title,
     revision: d.revision,
     sizeBytes: d.sizeBytes,
-    promptChars: steeringPromptChars(body),
-    frontMatter,
+    ...summaryOfText(d.markdown),
     lock: d.lock,
     design:
       d.kind === 'system_design'
@@ -176,7 +171,8 @@ export async function listProjectDocs(tx: OrgTx, projectId: string, kind?: Proje
 
 /**
  * A live product, steering or system design document; 404 when it does not exist, 409 for a spec's document. With
- * `lock`, the project's row is locked first (as every create of the project locks it), then the document's.
+ * `lock`, the project's row is locked first (as every create of the project locks it), then the document's. Its key is not
+ * locked: who stores the text of a sub-feature looks whether its parent is there, while a delete of the parent waits for that sub-feature.
  */
 export async function requireProjectDoc(tx: OrgTx, documentId: string, opts: { lock?: boolean } = {}): Promise<ProjectDocRow> {
   const read = () => tx.named('specs.project_docs.get')<ProjectDocRow>`
@@ -185,7 +181,7 @@ export async function requireProjectDoc(tx: OrgTx, documentId: string, opts: { l
   if (doc && opts.lock) {
     await lockProject(tx, doc.projectId)
     ;[doc] = await tx.named('specs.project_docs.lock')<ProjectDocRow>`
-      select ${PROJECT_DOC_COLUMNS(tx)} from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null for update`
+      select ${PROJECT_DOC_COLUMNS(tx)} from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null for no key update`
   }
   if (!doc) throw new ApiError('not_found')
   if (doc.specId !== null || !isProjectLevelKind(doc.kind)) {
@@ -238,7 +234,7 @@ interface DocumentCounts {
 export async function documentCounts(tx: OrgTx, projectId: string): Promise<DocumentCounts> {
   const [counts] = await tx.named('specs.project_docs.counts')<DocumentCounts>`
     select (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind in ('product', 'steering') and deleted_at is null) as "projectDocs",
-           (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'system_design' and deleted_at is null) as "designDocs",
+           (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'system_design' and deleted_at is null and retired_at is null) as "designDocs",
            (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'skill' and deleted_at is null) as skills,
            (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null) as features,
            (${liveDocumentCount(tx, projectId)}) as documents`
@@ -323,6 +319,15 @@ export interface CreateFeatureDocInput {
 
 export type CreateProjectDocInput = CreateSteeringDocInput | CreateDesignDocInput | CreateSkillDocInput | CreateFeatureDocInput
 
+/** The template a new document starts with: the project's own, the page of a feature, or none; and the language of a built-in one. */
+interface StartFrom {
+  projectTemplate?: string | undefined
+  category?: DesignCategoryRef | undefined
+  language?: SpecLanguage | undefined
+  feature?: FeatureOfDesign | undefined
+  page?: FeaturePage | undefined
+}
+
 const skillFrontMatterInvalid = (problem: string) =>
   new ApiError('skill_front_matter_invalid', 'The front matter of the file is not YAML, or too large or complex to read; the skill was not made.', { details: { problem } })
 
@@ -339,7 +344,8 @@ export function skillMarkdownOf(input: CreateSkillDocInput): string {
 }
 
 /** A new document's text: a skill's (SSK-1), else the project's own template of its type (DOC-5) or the built-in one. */
-function markdownOf(input: CreateProjectDocInput, at: Date, projectTemplate?: string, category?: DesignCategoryRef, language?: SpecLanguage, feature?: FeatureOfDesign): string {
+function markdownOf(input: CreateProjectDocInput, at: Date, { projectTemplate, category, language, feature, page }: StartFrom): string {
+  if (page) return page.markdown
   // DOC-3: a decision's day, and a category's starting text
   if (input.kind === 'system_design') {
     const start = newDesignDocMarkdown(input.scope, input.title, { today: at.toISOString().slice(0, 10), ...(category ? { category } : {}), ...(feature ? { feature: feature.name } : {}), ...(projectTemplate !== undefined ? { projectTemplate } : {}), ...(language ? { language } : {}) })
@@ -383,16 +389,14 @@ function templateTypeOf(input: CreateProjectDocInput): TemplateType | null {
  * the project's own template of the document's type (DOC-5), else the built-in text; `category`: a category document's
  * category (DOC-3), whose starting text it starts with; `page`: the page of a feature made from its template (DPH-2).
  */
-async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput, at: Date, place?: DesignPlace, from: { projectTemplate?: string | undefined; category?: DesignCategoryRef | undefined; language?: SpecLanguage | undefined; feature?: FeatureOfDesign | undefined; page?: FeaturePage | undefined } = {}): Promise<ProjectDocRow | null> {
+async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput, at: Date, place?: DesignPlace, from: StartFrom = {}, written?: WrittenText): Promise<ProjectDocRow | null> {
   const design = input.kind === 'system_design' ? input : null
-  const { projectTemplate, category, language, feature, page } = from
-  // refused before the text is built (DOC-5): a template of many placeholders and a long title would make megabytes
-  if (projectTemplate !== undefined && renderedTemplateBytes(projectTemplate, { title: input.title }) > MAX_PROJECT_DOC_BYTES) {
-    throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
-  }
+  const { category, feature, page } = from
+  refuseLongTemplate(ctx, input.title, from.projectTemplate)
   // an upload's size is checked before its front matter is read
   if (input.kind === 'skill' && input.markdown !== undefined && utf8Bytes(input.markdown) > MAX_SKILL_BYTES) throw limitReached(ctx, 'document_bytes', MAX_SKILL_BYTES)
-  const markdown = page?.markdown ?? markdownOf(input, at, projectTemplate, category, language, feature)
+  const start = markdownOf(input, at, from)
+  const markdown = written ? written.compose(start, input.kind) : start
   const size = utf8Bytes(markdown)
   if (size > MAX_PROJECT_DOC_BYTES) throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
   const sha = sha256Hex(markdown)
@@ -404,9 +408,8 @@ async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
     on conflict do nothing
     returning ${PROJECT_DOC_COLUMNS(tx)}`
   if (!doc) return null
-  await tx.named('specs.version.insert')`
-    insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, created_at)
-    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${id}, ${projectId}, 'auto', ${markdown}, ${sha}, ${actor.userId}, ${at})`
+  await insertFirstVersion(tx, { documentId: id, projectId, markdown, sha, userId: actor.userId, at, written })
+  const byAgent = written ? { by_agent: true as const } : {}
   await recordSpecsEvent(tx, ctx, {
     projectId,
     verb: design ? 'specs.design_document.created' : 'specs.project_document.created',
@@ -415,12 +418,12 @@ async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
     documentId: id,
     ...eventActor(actor),
     data: design
-      ? { project_id: projectId, scope: design.scope, repository_id: place?.roots.repositoryId ?? null, default_export_path: design.exportPath === undefined, size_bytes: size }
+      ? { project_id: projectId, scope: design.scope, repository_id: place?.roots.repositoryId ?? null, default_export_path: design.exportPath === undefined, size_bytes: size, ...byAgent }
       : input.kind === 'skill'
         ? { project_id: projectId, kind: 'skill', from_template: false, size_bytes: size, uploaded: input.markdown !== undefined }
         : input.kind === 'feature'
-          ? { project_id: projectId, kind: 'feature', from_template: page?.fromTemplate ?? false, size_bytes: size }
-          : { project_id: projectId, kind: (input as CreateSteeringDocInput).kind, from_template: (input as CreateSteeringDocInput).template !== undefined && starterProjectDoc((input as CreateSteeringDocInput).template!) !== undefined, size_bytes: size },
+          ? { project_id: projectId, kind: 'feature', from_template: page?.fromTemplate ?? false, size_bytes: size, ...byAgent }
+          : { project_id: projectId, kind: (input as CreateSteeringDocInput).kind, from_template: (input as CreateSteeringDocInput).template !== undefined && starterProjectDoc((input as CreateSteeringDocInput).template!) !== undefined, size_bytes: size, ...byAgent },
     meta: actor.meta,
   })
   return doc
@@ -455,8 +458,39 @@ async function featurePageOf(tx: OrgTx, ctx: SpecsContext, projectId: string, ti
   return { markdown: renderFeatureTemplate(template.markdown, values), fromTemplate: template.of !== 'built_in' }
 }
 
-/** Create a project document. 409 `name_taken`, `export_path_taken`; 422 `limit_reached`, `path_not_allowed`; 404 for a project that is gone. */
-export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput): Promise<ProjectDocRow> {
+/** Refused before the text is built (DOC-5): a template of many placeholders and a long title would make megabytes. */
+function refuseLongTemplate(ctx: SpecsContext, title: string, projectTemplate: string | undefined): void {
+  if (projectTemplate !== undefined && renderedTemplateBytes(projectTemplate, { title }) > MAX_PROJECT_DOC_BYTES) {
+    throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
+  }
+}
+
+/** The template of a new document, and the language that the project writes in (LNG-3: of a system design document and a feature that start without a template). */
+async function startFrom(tx: OrgTx, ctx: SpecsContext, projectId: string, input: CreateProjectDocInput): Promise<StartFrom> {
+  const page = input.kind === 'feature' && input.fullDepth && !input.titleOnly && input.markdown === undefined ? await featurePageOf(tx, ctx, projectId, input.title) : undefined
+  const templateType = templateTypeOf(input)
+  const projectTemplate = templateType ? await projectTemplateText(tx, projectId, templateType) : undefined
+  const isTextGiven = projectTemplate !== undefined || page !== undefined || (input.kind === 'feature' && input.markdown !== undefined)
+  const language = (input.kind === 'system_design' || input.kind === 'feature') && !isTextGiven ? (await projectWritingStandard(tx, projectId)).language : undefined
+  return { page, projectTemplate, language }
+}
+
+/**
+ * BIG-2: the text that `createProjectDoc` would start the document with, for a page that is read before somebody makes it. Nothing is
+ * locked, and what the document may not be (a name in use, a limit) is said when it is made.
+ */
+export async function startOfProjectDoc(tx: OrgTx, ctx: SpecsContext, projectId: string, input: CreateProjectDocInput): Promise<string> {
+  const feature = input.kind === 'system_design' && input.featureId !== undefined ? await featureForDesign(tx, projectId, input.featureId, null) : undefined
+  const from = { ...(await startFrom(tx, ctx, projectId, input)), feature }
+  refuseLongTemplate(ctx, input.title, from.projectTemplate)
+  return markdownOf(input, new Date(ctx.now()), from)
+}
+
+/**
+ * Create a project document. 409 `name_taken`, `export_path_taken`; 422 `limit_reached`, `path_not_allowed`; 404 for a project that is
+ * gone. BIG-2: with `written`, it holds that text at once, and says that an agent wrote it.
+ */
+export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput, written?: WrittenText): Promise<ProjectDocRow> {
   if (chars(input.title) > ctx.limits.maxTitleChars) throw limitReached(ctx, 'title_chars', ctx.limits.maxTitleChars)
   await lockProject(tx, projectId)
   let place: DesignPlace | undefined
@@ -480,15 +514,10 @@ export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
     checkRoom(ctx, await documentCounts(tx, projectId), 1)
   }
   const at = new Date(ctx.now())
-  const page = input.kind === 'feature' && input.fullDepth && !input.titleOnly && input.markdown === undefined ? await featurePageOf(tx, ctx, projectId, input.title) : undefined
-  const templateType = templateTypeOf(input)
-  const projectTemplate = templateType ? await projectTemplateText(tx, projectId, templateType) : undefined
-  // LNG-3: a system design document and a feature start in the language of the project's documents
-  const isTextGiven = projectTemplate !== undefined || page !== undefined || (input.kind === 'feature' && input.markdown !== undefined)
-  const language = (input.kind === 'system_design' || input.kind === 'feature') && !isTextGiven ? (await projectWritingStandard(tx, projectId)).language : undefined
+  const from = { ...(await startFrom(tx, ctx, projectId, input)), category, feature }
   let doc: ProjectDocRow | null
   try {
-    doc = await insertProjectDoc(tx, ctx, actor, projectId, input, at, place, { projectTemplate, category, language, feature, page })
+    doc = await insertProjectDoc(tx, ctx, actor, projectId, input, at, place, from, written)
   } catch (err) {
     // 23505 from 0067's index: two documents of one repository and path (checked above under the project lock)
     if (place && sqlState(err) === '23505') throw exportPathTakenError(place.exportPath)
@@ -549,6 +578,7 @@ export interface UpdateProjectDocInput {
   featureId?: string
   exportPath?: string
   repositoryId?: string
+  from?: { title?: string | undefined; name?: string | undefined } | undefined
 }
 
 const notSystemDesign = () => new ApiError('conflict', 'Only a system design document has a scope, an export path and a repository.', { details: { reason: 'not_system_design' } })
@@ -577,6 +607,11 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const doc = await requireProjectDoc(tx, documentId, { lock: true })
   const design = doc.kind === 'system_design'
   if (!design && (input.scope !== undefined || input.categoryId !== undefined || input.featureId !== undefined || input.exportPath !== undefined || input.repositoryId !== undefined)) throw notSystemDesign()
+  for (const field of ['title', 'name'] as const) {
+    const was = input.from?.[field]
+    if (input[field] === undefined || input[field] === doc[field] || was === undefined || was === (doc[field] ?? '')) continue
+    throw new ApiError('stale_revision', 'Somebody else named it since.', { details: { title: doc.title, name: doc.name } })
+  }
   const exported = () => documentWasExported(tx, documentId)
   const fields: Array<'name' | 'title' | 'scope' | 'category' | 'feature' | 'export_path' | 'repository'> = []
   if (input.name !== undefined && input.name !== doc.name) {
@@ -666,13 +701,33 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
     await documentAtPath(tx, doc.projectId, place.exportPath, documentId)
     await rebuildDocumentLinks(tx, documentId, { force: true })
   }
+  if (doc.kind === 'feature' && fullDepthOf(tx.orgId)) await renameItsDesign(tx, ctx, actor, doc, next)
   await touchProject(tx, doc.projectId, at)
   return rows[0] as ProjectDocRow
+}
+
+/** The live design of a feature. */
+async function designOf(tx: OrgTx, featureId: string): Promise<Pick<ProjectDocRow, 'id' | 'name' | 'title'> | null> {
+  const [design] = await tx.named('specs.project_docs.design_of')<Pick<ProjectDocRow, 'id' | 'name' | 'title'>>`
+    select id, name, title from spec_documents where org_id = ${tx.orgId} and design_feature_id = ${featureId} and deleted_at is null`
+  return design ?? null
+}
+
+/** DGN-5: the design of a feature is called as the feature is, until somebody gives it a name of its own. The name of a file that was exported stays. */
+async function renameItsDesign(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, was: ProjectDocRow, now: Pick<ProjectDocRow, 'name' | 'title'>): Promise<void> {
+  const design = await designOf(tx, was.id)
+  if (!design) return
+  const isNamed = now.name !== was.name && isNamedAfter(design.name, was.name) && !(await documentWasExported(tx, design.id))
+  const name = isNamed ? (await freeDesignNames(tx, was.projectId, now.name!, design.id))[0] : undefined
+  const title = now.title !== was.title && design.title === was.title ? now.title : undefined
+  if (name === undefined && title === undefined) return
+  await updateProjectDoc(tx, ctx, actor, design.id, { ...(name === undefined ? {} : { name }), ...(title === undefined ? {} : { title }) })
 }
 
 /**
  * Soft-delete a document: it answers 404 from then on, its name stays taken, and `specs.purge` removes it after 30 days. Until then
  * `deleted-documents.ts` lists it and brings it back.
+ * DGN-5: the design of a feature goes with it, at the same moment, by which `restoreDocument` knows it again.
  * `skillOf` (SSK-1's delete route): only a skill of that project is deleted; any other document answers 404. A
  * project's writing-rules skill (SSK-2) is never deleted: 409 `skill_protected`.
  */
@@ -686,6 +741,8 @@ export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   if (doc.kind === 'feature') await liftChildren(tx, documentId, { remember: true })
   // SCP-1: the demands its rules answer are open again
   if (doc.kind === 'feature') await followDeletedDocuments(tx, ctx, eventActor(actor), { documentId }, true)
+  const itsDesign = doc.kind === 'feature' && fullDepthOf(tx.orgId) ? await designOf(tx, documentId) : null
+  if (itsDesign) await deleteProjectDoc(tx, { ...ctx, now: () => at.getTime() }, actor, itsDesign.id)
   const design = doc.kind === 'system_design'
   await recordSpecsEvent(tx, ctx, {
     projectId: doc.projectId,

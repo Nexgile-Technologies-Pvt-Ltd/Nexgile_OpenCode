@@ -1,0 +1,212 @@
+# Budgets in money
+
+An organisation says in US dollars what it and each of its people may spend on AI models in a day, a week or a month,
+**whoever pays the model**: with the organisation's own key, with a key of a workspace, or with Nexgile's models. At a
+warning somebody is told; at the end nothing new that costs money starts, and what goes on is finished cleanly.
+
+Behind the switch [`cloud.person_budgets`](../runbooks/kill-switches.md#cloudperson_budgets) (off by default, CTL-1).
+The other limits stay as they are beside it: the month of the plan, which counts only models that Nexgile pays
+([usage and quotas](usage-and-quotas.md)), and the day limits of agents
+([what agents may spend](organisation-ai.md#what-agents-may-spend)). The first limit that ends stops the work.
+
+The code is in `apps/platform-api/src/modules/usage/` (`budgets.ts`, `budget-rules.ts`, `spend.ts`, `ai-use.ts`), the
+routes in `packages/platform-client/src/schemas/budgets.ts`.
+
+## What a budget is
+
+| Part | Choice |
+| --- | --- |
+| Whose | the organisation; each person (one amount for everybody); one person in place of that (an exception, also "no limit") |
+| Which work | everything, or one kind: chats, threads, automations, cloud runs, reviews, scans, Specs, Studio, transcriptions |
+| How long | a day, a week (from Monday), a month: from midnight to midnight in the organisation's time zone, also when the clocks change |
+| How much | whole cents; 0 stops everything that costs |
+| Warning | at 80 % unless somebody says otherwise |
+
+- Each combination of whose, which work and how long is there once: two people who add the same budget at the same
+  moment get one budget, and the second one reads 409 `budget_exists`.
+- **An exception stands in place of what each person has for the same kind of work, whatever its period.** "Mia has 300 a
+  month" means 300 a month and not also 25 a day. It ends when the person leaves the organisation.
+- Several budgets can hold for one piece of work: a chat counts in "everything" and in "chats", of the person and of the
+  organisation. The first that is used up stops it, and only what belongs to that budget.
+- Without any budget nothing changes: nobody waits for anything, only the sums are kept.
+
+Owners and Admins set budgets (`budget.manage`). Each change is in the audit log (`budgets.created`, `.updated`,
+`.deleted`) with the amounts before and after, works at once, and is refused with 409 `version_conflict` when somebody
+else changed the budget since it was read.
+
+## What counts
+
+Every use of a model goes through **one function**, `createAiUseRecorder().record` in `ai-use.ts`. It writes the meters
+of the page of the use and, while the switch is on, one row in `spend_entries`: what it cost, for whom, which kind of
+work, where. The same report twice counts once (its key is unique). `__tests__/ai-use-guard.test.ts` lists every place
+that asks a model or writes such a meter, and fails when there is a new one that goes past it.
+
+**Whose work it is.** The person who asked. An automation or schedule counts for the person it runs as. Work in an
+interactive workspace that names nobody, or somebody who has nothing to do with the workspace, counts for its owner, so
+that leaving the name out is no way around a budget. The work of somebody who left counts for the organisation alone.
+
+**What it costs.** The price list of the product (the catalogue of models), or the price that the organisation enters for
+its contract at the connection (Settings, AI: input, output, reading from and writing to the cache, each per million
+tokens). The cost is worked out when the model is used, with the price of that moment: a price that changes at noon
+changes nothing before noon. **A model without a known price** counts as 0 dollars and is named on the page, with the way
+to enter its price. At the end of a budget a model whose price is known to be 0 goes on; one without a price does not.
+
+**What was used before the switch was on** is copied once, two months back, from the page of the use. It is known for the
+organisation and the person, not for each kind of work: it counts as `other`.
+
+Sums are kept in steps of 15 minutes (`spend_buckets`), the largest step that begins at midnight in every time zone, so
+that a change of the organisation's time zone needs no new sums.
+
+## The end of a budget
+
+1. **Before work starts**, the platform asks `requireRoom`: a chat with Specs' agent, an agent's job, a run in the
+   cloud, a test run, Studio's assistant, Cowork's chat. The answer is 402 `quota_exceeded` with
+   `details: { limitKey: 'budget', scope, work, period, amountUsd, resetsAt, timeZone }`, from which each screen says whose
+   budget it is, when it goes on, and what else can be done.
+2. **Every call to a runner that begins work** asks once more (`runner-spending.ts`, a table that names each channel).
+   It is what holds for a workspace whose image is older than budgets.
+3. **Reading, writing by hand, the terminal and Git go on**, and so does the work of everybody else.
+
+When a budget is raised or removed, work goes on at once. When it is lowered under what is used, it is at its end at once.
+
+## A small amount in advance
+
+Twenty threads that ask at the same moment could each be told "there is one dollar left". So whoever is about to ask a
+model holds the most that the call can cost, in a **purse** (`spend_purses`), and gives back what it did not need.
+Decisions about one organisation come one after the other.
+
+- A call starts when what is left holds everything that goes on now and this call at its most. Else it waits a moment:
+  calls mostly cost less than they can.
+- **Alone, a call always starts while anything is left**, also one that can cost more than the whole budget: a small budget
+  would allow nothing at all otherwise.
+- Together, calls may go over a budget by 1 %, or by up to half a dollar of a small one (never more than a tenth).
+
+What a purse was used for and what is recorded as use must agree. What was used by the word or the measure of a
+workspace and never came as a report (a workspace that was killed in the middle of a call, or a report that somebody
+changed) counts as spent when the purse is settled, 10 minutes after it was closed or 30 minutes after its last word.
+More than one cent of that is in the audit log as `budgets.use_not_reported`, and on the page.
+
+## In a workspace
+
+A person's own key, a subscription and a model of a company's own server are used by the workspace itself, and the platform
+is not on the way. So the runner asks **before each request that costs** (`apps/cloud-runner/src/spending/`): all agents of
+a workspace reach their model through the runner's own key proxy, which works out the most that a request can cost, takes
+it from a purse, passes the request on, measures the answer as it comes, and gives back the rest.
+
+- **The runner holds one purse for each payer and kind of work.** It asks the platform for the next amount before the
+  last one is used up, and closes the purse when nothing used it for a minute. While the platform cannot be reached it uses
+  up what it holds and then waits; it does not guess.
+- **What counts in the end is the report** that the agent's engine writes about its use, as before. Where a report never
+  comes (the runner was killed, or the engine reported much less than was measured), the measure counts, once: the book of
+  open requests is on the workspace's disk and is worked off at the next start.
+- **Dictation** counts for the person who speaks, by the length of the recording. At their end, a speech model that costs
+  nothing or the one on the runner itself takes over; a dictation is never lost. **Web searches of a provider** are
+  counted with the request they belong to. Requests whose answers come later (batches of a provider) are refused while money
+  is counted, because nobody could stop them.
+- **Prices** are the ones above: the catalogue's, or what was entered at the connection. The use of a subscription counts
+  at the prices of the list, because nobody else says what it is worth.
+
+**What a person sees.** The answer that began is finished. The next message stays in the chat unread, with a notice above
+the box: whose budget ended, that nothing is lost, and when it goes on. The chat goes on by itself at that time or as soon as
+the budget is raised, with the message that waited, once. The notice offers two other ways: a model that costs nothing,
+where the workspace has one (the chat then keeps it until another is chosen), and not to go on by itself. Threads, runs
+of tasks and agents of a batch wait in the same way and go on by themselves; a coordinator waits only for what belongs to the
+person whose budget ended. A run of a task that did not begin yet is left out, with the reason in its history.
+
+**Who learns the amount.** The notice names an amount only to the person whose budget it is; everybody else in a shared
+chat reads "the budget of the person whom this work is for". The amount is in the data of the chat, which everybody has who
+may open the workspace; it is never written into files of a project or a repository.
+
+**An older image of the runner** knows nothing of this. Its use is counted from its reports, and at the end the platform
+refuses the calls of its own that would begin new work there (a run in the cloud, a job, a scheduled task). Chats that
+people write in go on, and are counted, until the workspace starts with the new image: on the page of the budgets such a
+person can stand over the end. A new image with an older platform counts nothing and stops nothing.
+
+## The pages
+
+- **Settings, Usage and plan** (`apps/web/src/budgets/`): the organisation's month with its forecast, the budgets with what is
+  used of each, who comes near, what a person reads at the end. Whoever may see the use reads it; Owners and Admins
+  change it there. It is read again every half a minute.
+- **Account, Usage** (`apps/web/src/account/UsageTab.tsx`): one's own use, one space at a time: what is left and when it
+  begins anew, and [where it went](#what-a-person-used).
+- **The sign at the box where one writes** (`apps/web/src/budgets/OwnUse.tsx`): [below](#the-small-sign).
+- **Settings, AI**: the prices of the contract at each model of a connection, while the switch is on. With the switch off
+  the fields are not there, and prices that were entered stay as they are.
+
+## What a person used
+
+Under **Account, Usage** each person sees what they used of their budgets, in money and in time (CTL-12): a day, a week or
+a month, back to 400 days ago, by day, by kind of work, by model, by workspace, and each chat and thread with its name. A name
+opens the chat. The same numbers come from the API with the person's own token (`budgets.use`, `budgets.places`).
+
+- **The rows are those that budgets count** (`spend_entries`), so every sum is that of the budgets, and the sum of a person's
+  month is the one that an administrator reads for them. What a workspace is using now and did not report yet is a part of the
+  sum, named as "being used right now": it gets its own line when the step ends.
+- **The time** is how long agents worked: the length of the turns that ended, as the workspace reports them (a row with
+  `work_ms` and no costs). It is counted from the version of the runner that sends it, and for whoever paid for the turn.
+- **Names of chats and threads** come with the end of a turn from their workspace, which takes secrets out of them
+  (`spend_places`). Only the person reads them: a name stays when the workspace is deleted, so that a line does not lose its
+  meaning, and goes with the person's account, or after 400 days.
+- **What has no chat of its own** is one line for each kind of work: quick chats without a workspace, dictation, the agents of
+  Specs and Studio, scans.
+- **Whoever sees the use of the organisation** reads one sum for each person and month ("What each person used this month"),
+  and never the names of their chats or how long they worked. There is no route that answers this about somebody else, and a
+  token of the organisation, which belongs to nobody, is refused (403 `person_needed`). An organisation that
+  [shows nobody what single people do](../agents/members.md#show-what-single-people-do) lists nobody there (`shown: false`).
+- The page of the use of the organisation ([usage and quotas](usage-and-quotas.md)) counts days of UTC and whoever asked;
+  budgets count days in the organisation's time zone and whoever pays. In an organisation in UTC in which nobody works in the
+  workspace of somebody else both say the same.
+- When the numbers cannot be read again, the old ones stay with "as of 9:40".
+
+**The cost of a chat, a thread and a project** in a workspace says beside it which part counts for the budget of whoever
+looks: in a shared chat each person pays for what they asked (`budgets.chat`). A workspace names the thread and the project
+with each cost (`usage.ai_tokens`), so all chats that a thread had count together. While the platform knows nothing of it
+(`isKnown: false`, as with a workspace of an older version), the line is not there: it would deny the cost beside it.
+
+### The small sign
+
+From the warning of a budget on, a small sign stands at the box where one writes: "5.60 left". A press opens the page above.
+It looks at the budgets that hold for what the box starts (a chat, the work of a project, Specs, Studio) and names the one
+that is nearest to its end. A person can switch it off on that page: then it comes only from 95 % on
+(`USE_SIGN_LATE_PERCENT`). The choice is the person's, on every device (`quietUseSign` of `PATCH /api/v1/me`). A guest has no
+sign, and the desktop app has none.
+
+## Who is told
+
+| Notice | To | When | Email |
+| --- | --- | --- | --- |
+| `budget.person` | the person | at the warning, at the end | off, can be switched on |
+| `budget.organization` | Owners and Admins | at the warning, at the end | on, can be switched off |
+
+Each once for a budget and a period; the end says it all, so no warning comes after it. A budget that is changed tells
+anew.
+
+## Routes
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /api/v1/orgs/:orgId/budgets` | `usage.read` (token: `usage:read`) | the budgets with used, forecast and state, the month by kind of work, who comes near, models without a price |
+| `GET …/budgets/people?q=&cursor=` | the same | the exceptions, 50 a page, searched by name or address |
+| `GET …/budgets/mine` | everybody in the organisation | one's own budgets, today and this month. Of a budget of the organisation only whether it is at its end |
+| `GET …/budgets/mine/use?period=day\|week\|month&at=2026-12-31` | everybody, about themself | the day, the week or the month that `at` is in (today when left out): sum, time, by day, kind of work, model and workspace |
+| `GET …/budgets/mine/places?period=&at=&q=&cursor=` | the same | the chats and threads of that time, the most expensive first, 50 a page, searched by the name of the chat or its workspace |
+| `GET …/budgets/mine/chat?workspaceId=&sessionId=\|threadId=\|runnerProjectId=` | the same | what one chat, thread or project used of their budget: altogether, today, this month |
+| `GET …/budgets/each?period=&at=&q=&cursor=` | `usage.read` (token: `usage:read`) | the sum of each person, the largest first, 50 a page |
+| `POST …/budgets`, `PATCH …/budgets/:id`, `DELETE …/budgets/:id?expectedVersion=` | `budget.manage`, in a browser session | add, change, take away |
+
+**The forecast** is what the period will have cost when it goes on like this: what was used, divided by the part of the
+period that is over. It is left out while less than a twentieth of the period is over (an hour of a day), or nothing was used.
+
+## Kept how long
+
+One row for each use and the names of chats 400 days, as the events of the page of the use; the sums 25 months; notices 13 months; settled
+purses 31 days (`usage.retention`). When a person's account is deleted, their name goes from the rows, and their own
+sums, exceptions and names of chats are deleted; what the organisation spent stays. The export of an organisation holds
+`spend_budgets`, `spend_entries` and `spend_buckets`.
+
+## Looking after it
+
+- `usage_budget_asks_total{state}`: what runners were answered (`granted`, `wait`, `ended`).
+- `usage_budget_gaps_total`: purses that were settled with use that never came as a report.
+- `usage.spend_purses` settles every 5 minutes.
+- Two copies of platform-api decide together: the order is kept in the database, not in the process.

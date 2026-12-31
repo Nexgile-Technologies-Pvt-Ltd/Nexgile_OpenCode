@@ -21,10 +21,10 @@ export function SystemSources({ area, base, sources }: Pick<OfBase, 'area' | 'ba
       look="many"
       columns={[
         { id: 'source', name: t('bases.sources.column.source'), className: '@4xl:w-[19%]' },
-        { id: 'what', name: t('bases.sources.column.place'), className: '@4xl:w-[27%]' },
-        { id: 'who', name: t('bases.sources.column.who') },
+        { id: 'what', name: t('bases.sources.column.place'), className: '@4xl:w-[24%]' },
+        { id: 'who', name: t('bases.sources.column.who'), className: '@4xl:w-[14%]' },
         { id: 'repeats', name: t('bases.sources.repeats') },
-        { id: 'state', name: t('bases.sources.column.state'), className: '@4xl:w-[17%]' },
+        { id: 'state', name: t('bases.sources.column.state'), className: '@4xl:w-[15%]' },
         { id: 'go', name: t('bases.sources.settings'), isUnseen: true, className: '@4xl:w-40' },
       ]}
     >

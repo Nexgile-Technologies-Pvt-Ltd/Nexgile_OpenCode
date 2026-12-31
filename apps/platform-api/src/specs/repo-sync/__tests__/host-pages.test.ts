@@ -1,6 +1,6 @@
 /** RPO-3.2 and RPO-4: the addresses of commits, lines and pull requests on each host (`../host-pages.ts`). */
 import { describe, expect, test } from 'bun:test'
-import { authorsPage, commitPage, filePage, folderPage, pullRequestAddressOf, pullRequestName, pullRequestPage } from '../host-pages.ts'
+import { authorsPage, commitPage, comparePage, filePage, folderPage, pullRequestAddressOf, pullRequestName, pullRequestPage } from '../host-pages.ts'
 
 const SHA = 'a'.repeat(40)
 const github = { provider: 'github', htmlUrl: 'https://github.com/acme/shop' }
@@ -28,6 +28,18 @@ describe('the page of a commit, a file and a pull request', () => {
     ])
     expect(pullRequestName({ provider: 'bitbucket', fullName: 'contoso/web-shop' }, 12)).toBe('contoso/web-shop#12')
     expect([pullRequestName({ provider: 'github', fullName: 'acme/shop' }, 12), pullRequestName({ provider: 'gitlab', fullName: 'acme/web/shop' }, 12), pullRequestName({ provider: 'azure_devops', fullName: 'contoso/Fabrikam Fiber/Web Shop' }, 12)]).toEqual(['acme/shop#12', 'acme/web/shop!12', 'contoso/Fabrikam Fiber/Web Shop!12'])
+  })
+
+  test('what changed between two commits: the older one first, however the host writes it', () => {
+    const [from, to] = [SHA, 'b'.repeat(40)]
+    expect([github, gitlab, azure, bitbucket, server].map((r) => comparePage(r, from, to))).toEqual([
+      `https://github.com/acme/shop/compare/${from}...${to}`,
+      `https://git.example.test/tools/gitlab/acme/web/shop/-/compare/${from}...${to}`,
+      `${azure.htmlUrl}/branchCompare?baseVersion=GC${from}&targetVersion=GC${to}&_a=files`,
+      `${bitbucket.htmlUrl}/branches/compare/${to}..${from}`,
+      `${server.htmlUrl}/compare/commits?sourceBranch=${to}&targetBranch=${from}`,
+    ])
+    for (const r of [{ provider: 'import', htmlUrl: 'https://app.test/x' }, { provider: null, htmlUrl: 'https://git.test/x' }, { provider: 'github', htmlUrl: 'javascript:alert(1)' }]) expect(comparePage(r, from, to)).toBeNull()
   })
 
   test('lines, one line, and no line', () => {

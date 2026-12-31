@@ -122,7 +122,7 @@ export function mayDo({ change, decision, isOutdated }: StudioImproveChangeLook,
 
 // ── what a person writes instead ─────────────────────────────────────────────
 
-/** The words that a person can change: of a sentence and of an example. A limit is a number, and what the agent is told about stays. */
+/** The words that a person can change: of a sentence, of an example and of what a tool says about itself. A limit is a number, and what the agent is told about stays. */
 export type Draft = { edit: ProposedEdit; isIn: boolean }
 export const draftsOf = (edits: readonly ProposedEdit[]): Draft[] => edits.map((edit) => ({ edit, isIn: true }))
 /** Whether what the tab has kept is what somebody typed over these edits. */
@@ -130,11 +130,11 @@ export const isDraftOf = (edits: readonly ProposedEdit[]) => (kept: unknown): ke
   Array.isArray(kept) && kept.length === edits.length && kept.every((one: unknown, at) => {
     if (!isGroup(one) || typeof one.isIn !== 'boolean' || !isGroup(one.edit)) return false
     const typed = one.edit
-    return Object.entries(edits[at]!).every(([field, value]) => (field === 'text' || field === 'asked' || field === 'answer' || field === 'to' ? typeof typed[field] === typeof value : typed[field] === value))
+    return Object.entries(edits[at]!).every(([field, value]) => (field === 'text' || field === 'asked' || field === 'answer' || field === 'to' || (field === 'limit' && typeof value === 'number') ? typeof typed[field] === typeof value : typed[field] === value))
   })
 /** Null: something is empty, or nothing is left. */
 export function ownOf(drafts: readonly Draft[]): ProposedEdit[] | null {
-  const edits = drafts.filter(({ isIn }) => isIn).map(({ edit }): ProposedEdit => (edit.do === 'say' ? { ...edit, text: edit.text.trim() } : edit.do === 'example' ? { ...edit, asked: edit.asked.trim(), answer: edit.answer.trim() } : edit))
-  const isEmpty = edits.some((edit) => (edit.do === 'say' ? edit.text === '' : edit.do === 'example' && (edit.asked === '' || edit.answer === '')))
+  const edits = drafts.filter(({ isIn }) => isIn).map(({ edit }): ProposedEdit => (edit.do === 'say' || edit.do === 'describe' ? { ...edit, text: edit.text.trim() } : edit.do === 'example' ? { ...edit, asked: edit.asked.trim(), answer: edit.answer.trim() } : edit))
+  const isEmpty = edits.some((edit) => (edit.do === 'say' || edit.do === 'describe' ? edit.text === '' : edit.do === 'example' && (edit.asked === '' || edit.answer === '')))
   return edits.length === 0 || isEmpty ? null : edits
 }

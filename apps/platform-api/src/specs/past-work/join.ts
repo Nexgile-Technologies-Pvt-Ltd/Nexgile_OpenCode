@@ -48,6 +48,7 @@ export const JOIN_LIMITS = {
 const L = JOIN_LIMITS
 
 const REVERTS = [/^(?:\w+(?:\([^)]*\))?!?:\s*)?revert(?:s|ed)?:?\s+["“”'„«](?<title>.+)["“”'»]\s*(?:\(#?[^)]*\))?\s*$/i, /^(?:reverts?|reverted|rückgängig|annulation)\b:?\s*(?<title>.*)$/i]
+export const takesBack = (title: string): boolean => REVERTS.some((pattern) => pattern.test(title))
 const REAPPLIES = /^(?:reapply|re-apply|redo|reland|re-land|bring back|restore)\s+["“”'„«]?(?<title>.+?)["“”'»]?\s*$/i
 const TAKES_BACK_COMMIT = /\breverts?\s+(?:the\s+)?(?:commits?\s+)?([0-9a-f]{7,40})\b/i
 const TAKES_BACK_REQUEST = /\breverts?\s+(?:merge request\s+|pull request\s+|PR\s+)?(?:[\w./-]+)?[#!](\d{1,9})\b/i
@@ -283,10 +284,12 @@ function joinTickets(works: readonly JoinableWork[], groups: Groups, leftOut: Ma
       if (takenBack.has(key)) leftOut.set(ticket.id, 'taken_back')
       continue
     }
-    // the ticket goes with the last work that was done for it
-    const last = joined.at(-1)
+    // the ticket goes with the last work that was done for it until it was closed: work that names it a year later is other work, and
+    // together with the ticket it would seem to be as old as that
+    const inTime = (run: readonly JoinableWork[]) => run[0]!.at <= ticket.at + L.ticketPauseDays * DAY
+    const last = joined.filter(inTime).at(-1)
     if (last) groups.join(last[0]!.id, ticket.id)
-    else leftOut.set(ticket.id, 'joins')
+    else if (runs.some(inTime)) leftOut.set(ticket.id, 'joins')
   }
 }
 

@@ -172,6 +172,8 @@ export function generateSessionId(workspaceRootPath: string): string {
 export async function createSession(
   workspaceRootPath: string,
   options?: {
+    /** Its number, when the caller has chosen one that is free (`generateSessionId`) and has written it down. */
+    id?: string;
     name?: string;
     workingDirectory?: string;
     permissionMode?: SessionConfig['permissionMode'];
@@ -193,12 +195,13 @@ export async function createSession(
     memoryReadOnly?: boolean;
     costLimitUsd?: number;
     startedBy?: string;
+    triggeredBy?: SessionConfig['triggeredBy'];
   }
 ): Promise<SessionConfig> {
   ensureSessionsDir(workspaceRootPath);
 
   const now = Date.now();
-  const sessionId = generateSessionId(workspaceRootPath);
+  const sessionId = options?.id ?? generateSessionId(workspaceRootPath);
 
   // Create session directory with all subdirectories (plans, attachments)
   ensureSessionDir(workspaceRootPath, sessionId);
@@ -236,6 +239,7 @@ export async function createSession(
     ...(options?.memoryReadOnly ? { memoryReadOnly: true } : {}),
     ...(options?.costLimitUsd ? { costLimitUsd: options.costLimitUsd } : {}),
     ...(options?.startedBy ? { startedBy: options.startedBy } : {}),
+    ...(options?.triggeredBy ? { triggeredBy: options.triggeredBy } : {}),
   };
 
   // Save empty session

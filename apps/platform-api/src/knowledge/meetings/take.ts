@@ -112,7 +112,7 @@ export async function takeForOneself(env: PrivateTake, orgId: string, actor: Kno
       async (tx, object) => {
         await lockKnowledge(tx)
         const row = await lockArrival(tx, actor.userId, meeting.id)
-        if (row?.state !== 'waiting' || !row.isPrivate) throw new NotTaken(null)
+        if (row?.state !== meeting.state || !row.isPrivate) throw new NotTaken(null)
         const [connection] = await tx.named('knowledge.meetings.system')<{ system: string | null }>`
           select coalesce(config ->> 'tenant', config ->> 'address') as system from knowledge_connections where id = ${place.connectionId} and org_id = ${tx.orgId}`
         if (await deletedForGood(tx, place.kind, connection?.system ?? null, row.externalId)) throw new NotTaken('deleted_for_good')

@@ -5,6 +5,10 @@
  * `askGit` is what everybody calls who changed something: it counts `asked` up and queues a job, in the transaction of the change. A job
  * takes the project for a while (`takeLease`), works until `done` has caught up with `asked`, and lets go. A second job that finds it taken
  * ends at once, because the first one sees the higher number.
+ *
+ * Each branch of a project has a row of its own (BLD-8, migration 0578): the same repository and folder as the main one, and the branch of
+ * its name. `start` is what the job does first: make the first commit of an empty repository, make that branch, take in one that somebody
+ * made there, or delete it.
  */
 import { forNobody, type JobQueue, type OrgTx } from '@nexgile/db'
 import type { StudioGitDecide, StudioGitMode, StudioGitProblem, StudioGitProblemCode } from '@nexgile/platform-client'
@@ -36,8 +40,12 @@ export type Problem = Omit<StudioGitProblem, 'url'>
 /** `code`: the problem that it answers. */
 export type Decision = z.output<typeof StudioGitDecide> & { code: StudioGitProblemCode }
 
+export type LinkStart = 'begin' | 'make' | 'take' | 'delete'
+
 export interface LinkRow {
   projectId: string
+  /** The project of the main branch: itself for that one. */
+  mainId: string
   repositoryId: string
   folder: string
   branch: string
@@ -51,6 +59,10 @@ export interface LinkRow {
   problem: Problem | null
   decision: Decision | null
   decidedBy: string | null
+  start: LinkStart | null
+  startCommit: string | null
+  /** When the repository's other branches were looked through last; of the main one alone. */
+  outsideAt: Date | null
   pushedCommit: string | null
   pushedBy: string | null
   asked: number
@@ -67,11 +79,11 @@ export interface LinkRow {
 }
 
 const COLUMNS = (tx: OrgTx) => tx.fragment`
-  l.project_id as "projectId", l.repository_id as "repositoryId", l.folder, l.branch, l.mode, l.connected_by as "connectedBy", u.display_name as "connectedByName", l.connected_at as "connectedAt",
-  l.place, l.request, l.others, l.problem, l.decision, l.decided_by as "decidedBy", l.pushed_commit as "pushedCommit", l.pushed_by as "pushedBy", l.asked, l.done, l.lease_until as "leaseUntil",
+  l.project_id as "projectId", coalesce(p.branch_of, p.id) as "mainId", l.repository_id as "repositoryId", l.folder, l.branch, l.mode, l.connected_by as "connectedBy", u.display_name as "connectedByName", l.connected_at as "connectedAt",
+  l.place, l.request, l.others, l.problem, l.decision, l.decided_by as "decidedBy", l.start, l.start_commit as "startCommit", (l.outside->>'at')::timestamptz as "outsideAt", l.pushed_commit as "pushedCommit", l.pushed_by as "pushedBy", l.asked, l.done, l.lease_until as "leaseUntil",
   l.looked_at as "lookedAt", r.installation_id as "installationId", r.provider, r.full_name as "fullName", r.default_branch as "defaultBranch", r.html_url as "htmlUrl", (r.removed_at is not null) as removed,
   r.push_reported_at as "pushReportedAt"
-  from studio_git_links l join repositories r on r.org_id = l.org_id and r.id = l.repository_id left join users u on u.id = l.connected_by`
+  from studio_git_links l join studio_projects p on p.org_id = l.org_id and p.id = l.project_id join repositories r on r.org_id = l.org_id and r.id = l.repository_id left join users u on u.id = l.connected_by`
 
 export async function findLink(tx: OrgTx, projectId: string): Promise<LinkRow | null> {
   const [row] = await tx.named('studio.git.link')<LinkRow>`select ${COLUMNS(tx)} where l.org_id = ${tx.orgId} and l.project_id = ${projectId}`
@@ -84,19 +96,21 @@ export interface NewLink {
   branch: string
   mode: StudioGitMode
   place: Place
-  userId: string
+  userId: string | null
   at: Date
+  start?: LinkStart | null
+  startCommit?: string | null
 }
 
 /** Connects the project, or connects it with another place, where everything begins again. */
 export async function putLink(tx: OrgTx, projectId: string, l: NewLink): Promise<void> {
   await tx.named('studio.git.forget_commits')`delete from studio_git_commits where org_id = ${tx.orgId} and project_id = ${projectId}`
   await tx.named('studio.git.connect')`
-    insert into studio_git_links (org_id, project_id, repository_id, folder, branch, mode, connected_by, connected_at, place)
-    values (${tx.orgId}, ${projectId}, ${l.repositoryId}, ${l.folder}, ${l.branch}, ${l.mode}, ${l.userId}, ${l.at}, ${l.place}::jsonb)
+    insert into studio_git_links (org_id, project_id, repository_id, folder, branch, mode, connected_by, connected_at, place, start, start_commit)
+    values (${tx.orgId}, ${projectId}, ${l.repositoryId}, ${l.folder}, ${l.branch}, ${l.mode}, ${l.userId}, ${l.at}, ${l.place}::jsonb, ${l.start ?? null}, ${l.startCommit ?? null})
     on conflict (org_id, project_id) do update set repository_id = excluded.repository_id, folder = excluded.folder, branch = excluded.branch, mode = excluded.mode, connected_by = excluded.connected_by,
       connected_at = excluded.connected_at, place = excluded.place, request = null, others = default, problem = null, decision = null, decided_by = null, pushed_commit = null, pushed_by = null, lease_id = null,
-      lease_until = null, looked_at = null, asked = studio_git_links.asked + 1`
+      lease_until = null, looked_at = null, start = excluded.start, start_commit = excluded.start_commit, outside = null, asked = studio_git_links.asked + 1`
 }
 
 /**
@@ -105,6 +119,18 @@ export async function putLink(tx: OrgTx, projectId: string, l: NewLink): Promise
  */
 export async function changeMode(tx: OrgTx, projectId: string, mode: StudioGitMode): Promise<void> {
   await tx.named('studio.git.mode')`update studio_git_links set mode = ${mode}, request = null, lease_id = null, lease_until = null where org_id = ${tx.orgId} and project_id = ${projectId} and mode <> ${mode}`
+}
+
+/** Disconnects all branches of a project, also those that somebody deleted. */
+export async function deleteLinksOf(tx: OrgTx, mainId: string): Promise<void> {
+  const rows = await tx.named('studio.git.linked_branches')<{ id: string }>`
+    select l.project_id as id from studio_git_links l join studio_projects p on p.org_id = l.org_id and p.id = l.project_id where l.org_id = ${tx.orgId} and p.branch_of = ${mainId}`
+  for (const { id } of rows) await deleteLink(tx, id)
+}
+
+/** What the job does first with the branch of the repository, from now on. */
+export async function putStart(tx: OrgTx, projectId: string, start: LinkStart | null, commit: string | null = null): Promise<void> {
+  await tx.named('studio.git.start')`update studio_git_links set start = ${start}, start_commit = ${commit}, decision = null, decided_by = null where org_id = ${tx.orgId} and project_id = ${projectId}`
 }
 
 export async function deleteLink(tx: OrgTx, projectId: string): Promise<boolean> {
@@ -165,9 +191,10 @@ export async function takeLease(tx: OrgTx, projectId: string, leaseId: string, n
 }
 
 /** What a step of a job reached. False when the job does not hold the project any more: somebody connected it with another place. */
-export async function keepStep(tx: OrgTx, projectId: string, leaseId: string, now: Date, to: { place: Place; request: RequestPlace | null; others?: LinkRow['others'] }): Promise<boolean> {
+export async function keepStep(tx: OrgTx, projectId: string, leaseId: string, now: Date, to: { place: Place; request: RequestPlace | null; others?: LinkRow['others']; started?: boolean }): Promise<boolean> {
   const rows = await tx.named('studio.git.step')`
-    update studio_git_links set place = ${to.place}::jsonb, request = ${to.request}::jsonb, others = coalesce(${to.others ?? null}::jsonb, others), lease_until = ${new Date(now.getTime() + LEASE_SECONDS * 1000)}
+    update studio_git_links set place = ${to.place}::jsonb, request = ${to.request}::jsonb, others = coalesce(${to.others ?? null}::jsonb, others),
+      start = case when ${to.started ?? false} then null else start end, start_commit = case when ${to.started ?? false} then null else start_commit end, lease_until = ${new Date(now.getTime() + LEASE_SECONDS * 1000)}
     where org_id = ${tx.orgId} and project_id = ${projectId} and lease_id = ${leaseId} returning 1`
   return rows.length > 0
 }
@@ -190,6 +217,113 @@ export async function dropLease(tx: OrgTx, projectId: string, leaseId: string, p
 export async function putDecision(tx: OrgTx, projectId: string, decision: Decision, userId: string): Promise<void> {
   await tx.named('studio.git.decide')`
     update studio_git_links set decision = ${decision}::jsonb, decided_by = ${userId} where org_id = ${tx.orgId} and project_id = ${projectId}`
+}
+
+// ── the branches of the repository that are not the project's ────────────────
+
+/** What a look at a branch of the repository saw. */
+export interface OutsideBranch {
+  commit: string
+  /** The commit that it has in common with the main branch, and the version that this one had there. */
+  base: string | null
+  version: number | null
+  /** `none`: no folder of the project; `same`: as the main branch had it; `change`: somebody changed it. */
+  has: 'none' | 'same' | 'change'
+  /** Somebody deleted this branch here. It does not come back by itself. */
+  left?: true
+  /** Why one that somebody changed did not come in by itself. */
+  why?: 'same' | 'name' | 'name_taken' | 'full'
+}
+export interface Outside {
+  at: string
+  /** The repository has more branches than are looked through, or the look goes on. */
+  more: boolean
+  seen: Record<string, OutsideBranch>
+}
+
+export async function outsideOf(tx: OrgTx, mainId: string): Promise<Outside | null> {
+  const [row] = await tx.named('studio.git.outside')<{ outside: Outside | null }>`select outside from studio_git_links where org_id = ${tx.orgId} and project_id = ${mainId}`
+  return row?.outside ?? null
+}
+
+/**
+ * What a look saw, unless the project is connected to another place by now. A branch that somebody deleted here meanwhile stays marked: one
+ * that `before`, when the look began, did not have yet.
+ */
+export async function keepOutside(tx: OrgTx, mainId: string, link: Pick<LinkRow, 'connectedAt'>, next: Outside, before: Outside | null): Promise<void> {
+  const [now] = await tx.named('studio.git.outside_now')<{ outside: Outside | null }>`
+    select outside from studio_git_links where org_id = ${tx.orgId} and project_id = ${mainId} and connected_at = ${link.connectedAt} for update`
+  if (!now) return
+  const own = await linkedNames(tx, mainId)
+  const isGone = (name: string): boolean => !next.more && !next.seen[name] && before?.seen[name]?.left === true
+  const left = Object.entries(now.outside?.seen ?? {}).flatMap(([name, one]) => (one.left && !isGone(name) ? [[name, { ...(next.seen[name] ?? one), left: true as const }] as const] : []))
+  const seen = Object.fromEntries([...Object.entries(next.seen).filter(([name]) => !own.has(name)), ...left])
+  await tx.named('studio.git.keep_outside')`update studio_git_links set outside = ${{ ...next, seen }}::jsonb where org_id = ${tx.orgId} and project_id = ${mainId}`
+}
+
+/** One branch of the repository: `null` forgets what was seen of it, because it is one of the project's now. */
+export async function noteOutside(tx: OrgTx, mainId: string, name: string, seen: OutsideBranch | null): Promise<void> {
+  const now = await outsideOf(tx, mainId)
+  if (seen === null && !now?.seen[name]) return
+  const { [name]: _, ...others } = now?.seen ?? {}
+  const next: Outside = { at: now?.at ?? new Date(0).toISOString(), more: now?.more ?? false, seen: { ...others, ...(seen && { [name]: seen }) } }
+  await tx.named('studio.git.note_outside')`update studio_git_links set outside = ${next}::jsonb where org_id = ${tx.orgId} and project_id = ${mainId}`
+}
+
+/** The branches of the repository that belong to branches of the project, also to those that were deleted here, and those of their pull requests. */
+export async function linkedNames(tx: OrgTx, mainId: string): Promise<Set<string>> {
+  const rows = await tx.named('studio.git.linked_names')<{ branch: string; request: string | null }>`
+    select l.branch, l.request->>'branch' as request from studio_git_links l join studio_projects p on p.org_id = l.org_id and p.id = l.project_id where l.org_id = ${tx.orgId} and (p.id = ${mainId} or p.branch_of = ${mainId})`
+  return new Set(rows.flatMap(({ branch, request }) => (request === null ? [branch] : [branch, request])))
+}
+
+/** Who pushed the newest commit, when the host proved it and they are a member. */
+export async function keepPusher(tx: OrgTx, projectId: string, commit: string | null, userId: string | null): Promise<void> {
+  await tx.named('studio.git.pushed')`
+    update studio_git_links set pushed_commit = ${commit}, pushed_by = (select user_id from memberships where org_id = ${tx.orgId} and user_id = ${userId}) where org_id = ${tx.orgId} and project_id = ${projectId}`
+}
+
+// ── where a branch begins in the repository ───────────────────────────────────
+
+/** What is known of the branch from which one was made: where a new branch of the repository begins. */
+export interface Beginning {
+  /** Up to which commit it was taken over; null before the first look. */
+  commit: string | null
+  /** Its job has something to do, and nothing holds it up. */
+  isAtWork: boolean
+  /** The commit of the version from which the branch was made, or of the last one before it that has one; and of the first one after it. */
+  at: { version: number; commit: string } | null
+  after: string | null
+  version: number
+}
+
+/**
+ * Of the branch from which this one was made, or of the main one when that is gone or has no place in the repository. Null for the main one.
+ */
+export async function beginningOf(tx: OrgTx, projectId: string): Promise<Beginning | null> {
+  const [row] = await tx.named('studio.git.beginning')<Beginning>`
+    with source as (
+      select l.project_id, l.place->>'commit' as commit, l.asked <> l.done and coalesce(l.problem->>'code' in ('main_first', 'not_answering', 'rate_limited'), true) as "isAtWork", case when l.project_id = b.made_from then b.made_from_version else b.main_version end as version
+      from studio_branches b join studio_projects p on p.org_id = b.org_id and p.id = b.project_id
+        join studio_git_links mine on mine.org_id = b.org_id and mine.project_id = b.project_id
+        join studio_git_links l on l.org_id = b.org_id and l.repository_id = mine.repository_id and l.folder = mine.folder and l.project_id in (b.made_from, p.branch_of)
+      where b.org_id = ${tx.orgId} and b.project_id = ${projectId} and p.branch_of is not null
+      order by l.project_id is distinct from b.made_from limit 1
+    )
+    select s.commit, s."isAtWork", s.version,
+      (select jsonb_build_object('version', c.version, 'commit', coalesce(c.written_commit, c.read_commit)) from studio_git_commits c
+        where c.org_id = ${tx.orgId} and c.project_id = s.project_id and c.version <= s.version and coalesce(c.written_commit, c.read_commit) is not null order by c.version desc limit 1) as at,
+      (select c.written_commit from studio_git_commits c where c.org_id = ${tx.orgId} and c.project_id = s.project_id and c.version > s.version and c.written_commit is not null order by c.version limit 1) as after
+    from source s`
+  return row ?? null
+}
+
+/** Asks for the branches that waited for this one: its commits are there now. */
+export async function askWaiting(queue: JobQueue, tx: OrgTx, projectId: string): Promise<void> {
+  const waiting = await tx.named('studio.git.waiting')<{ id: string }>`
+    select l.project_id as id from studio_git_links l join studio_projects p on p.org_id = l.org_id and p.id = l.project_id left join studio_branches b on b.org_id = l.org_id and b.project_id = l.project_id
+    where l.org_id = ${tx.orgId} and (p.branch_of = ${projectId} or b.made_from = ${projectId}) and p.deleted_at is null and l.start = 'make' and l.problem->>'code' = 'main_first'`
+  for (const { id } of waiting) await askGit(queue, tx, id)
 }
 
 // ── the commits of the versions ──────────────────────────────────────────────

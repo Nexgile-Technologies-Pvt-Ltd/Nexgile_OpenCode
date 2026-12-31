@@ -78,6 +78,9 @@ The LOCAL_ONLY groups that stay on this computer in a cloud workspace, and why (
 | `marketplaces`, `catalog`, `plugins`, `skills`, `specs` (their LOCAL_ONLY channels) | Folders and registries of this computer's config (cloned marketplaces, revealing a folder in the OS). The workspace's own skills, plugins and specs are REMOTE_ELIGIBLE and go to the runner. |
 | `account`, `auth`, `audit`, `feedback` | This device's Nexgile account, its native auth dialogs, session exports through a save dialog and in-app feedback. |
 | `cloudSpecs`, `cloudAccount`, `workItems` | Nexgile Cloud's sign-in on this computer (its browser, loopback callback and credential store), the gateway tokens it gives, and work items run in this computer's projects (HND-03). |
+| `screen`, `containers` | A cloud workspace's own screen for programs that are no web page (MCH-7), and its Docker and system packages (MCH-5). Only the runner answers them; the desktop never sends them. |
+| `chatToCloud` | Sending a chat of this computer to a cloud workspace (CLI-5): it reads the chat, its changes and the sign-in that are here. |
+| `chatToComputer` | Bringing a chat of a cloud workspace to this computer (CLI-6), also from a window of that workspace: it makes the folder and the chat here, with the sign-in that is here. |
 | `terminal`, `trust` | Not kept local: they follow the workspace (rule 1). |
 
 **Client capabilities.** The desktop offers the cloud workspace's runner only `client:openExternal` and `client:confirmDialog` (`CLOUD_WORKSPACE_CAPABILITIES` in the preload): a file the runner names is on the runner, so opening it or showing it in a folder of this computer means nothing, and a file pick would have to be uploaded into the workspace as the web app does (WEB-02 step 4), which the desktop does not do. The gateway's handshake rewrite keeps only capabilities `CLOUD_CLIENT_CAPABILITIES` marks `providedBy: 'web'`, so this needs no change to PLT-08 or to that table.

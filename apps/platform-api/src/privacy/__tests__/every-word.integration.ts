@@ -13,6 +13,7 @@ import { platformTestDb, type PlatformTestDb } from '../../../test/helpers/platf
 import { auditMetricsFor, createAuditSink } from '../../audit/sink.ts'
 import { registerAutomationExportParts } from '../../automations/privacy.ts'
 import { testConfig } from '../../config.ts'
+import { registerEnvironmentsPrivacy } from '../../environments/privacy.ts'
 import { registerFeedbackExportParts } from '../../feedback/privacy.ts'
 import { AEAD_IV_BYTES, AEAD_TAG_BYTES } from '../../modules/keys/aead.ts'
 import { packEncrypted } from '../../notifications/email-data.ts'
@@ -22,6 +23,15 @@ import { createSpecsFixture, type SpecsFixture } from '../../specs/__tests__/fix
 import { registerSpecsOrgExportPart } from '../../specs/org-export.ts'
 import { registerDifferencesExportPart } from '../../drift/differences/index.ts'
 import { registerRunChangesExportPart } from '../../handoff/privacy.ts'
+import { registerCoworkThreadsExportPart } from '../../cowork/threads/privacy.ts'
+import { registerChatAccountsExportPart } from '../../cowork/chat/privacy.ts'
+import { registerTaskAddressesExportPart } from '../../cowork/task-starts/privacy.ts'
+import { registerSourceSignInsExportPart } from '../../modules/person-sources/privacy.ts'
+import { registerAddressListsExportPart } from '../../modules/address-lists/privacy.ts'
+import { registerWorkspaceLineExportPart } from '../../modules/runners/line/privacy.ts'
+import { registerInnerSystemsExportPart } from '../../relay/systems/privacy.ts'
+import { registerThreadMachinesExportPart } from '../../modules/runners/threads/privacy.ts'
+import { registerOwnUseExportPart } from '../../modules/usage/privacy.ts'
 import { registerArrivingMeetingsExportPart } from '../../knowledge/meetings/export.ts'
 import { registerKnowledgeWordsExportPart } from '../../knowledge/own-words-export.ts'
 import { registerPrivateAreaExportPart } from '../../knowledge/private/export.ts'
@@ -34,10 +44,15 @@ import { registerReplacementWordsExportPart } from '../../specs/parity/own-words
 import { registerPlanWordsExportPart } from '../../specs/plan-words-export.ts'
 import { registerProjectWordsExportPart } from '../../specs/project-words-export.ts'
 import { registerQuestionAnswersExportPart } from '../../specs/question-sets/export.ts'
+import { registerSecurityExportParts } from '../../security/findings/privacy.ts'
+import { registerSearchExportParts } from '../../security/search/privacy.ts'
 import { registerSkillProposalsExportPart } from '../../specs/skill-learning/privacy.ts'
 import { registerSavedViewsExportPart } from '../../specs/work-items/views-export.ts'
 import { registerStudioExportPart } from '../../studio/privacy.ts'
 import { registerTestsExportPart } from '../../testing/privacy.ts'
+import { registerDataExportParts } from '../../data-connections/privacy.ts'
+import { registerPullRequestExportPart } from '../../pull-requests/privacy.ts'
+import { registerWikiExportParts } from '../../wiki/privacy.ts'
 import { runExport, type ExportDeps } from '../export-job.ts'
 import { INVENTORY, inExport } from '../../../../../scripts/data-inventory.ts'
 import { TABLE_FILES, type TableFile } from '../export-tables.ts'
@@ -77,7 +92,22 @@ beforeAll(async () => {
   registerReplacementWordsExportPart()
   registerCodeWordsExportPart()
   registerProjectWordsExportPart()
+  registerSecurityExportParts(null)
+  registerSearchExportParts(null)
+  registerEnvironmentsPrivacy(null, () => ({ machines: null }))
+  registerPullRequestExportPart()
+  registerWikiExportParts(null)
+  registerDataExportParts()
   registerRunChangesExportPart()
+  registerCoworkThreadsExportPart()
+  registerWorkspaceLineExportPart()
+  registerTaskAddressesExportPart()
+  registerChatAccountsExportPart()
+  registerSourceSignInsExportPart()
+  registerAddressListsExportPart()
+  registerInnerSystemsExportPart()
+  registerThreadMachinesExportPart()
+  registerOwnUseExportPart()
   registerTestsExportPart()
   registerQuestionAnswersExportPart()
   registerPlanWordsExportPart()
@@ -169,12 +199,13 @@ const NOT_ITS_WORDS = new Set([
   // of documents that are never a page of Knowledge
   ...['config_tables', 'cutover_runs', 'expert_questions', 'expert_statements', 'feature_recheck_items', 'feature_retirements', 'feature_rules', 'fork_comparison_items', 'lost_programs', 'lost_program_tries', 'past_work_items'],
   ...['old_spec_decisions', 'old_spec_findings', 'parity_items', 'parity_plans', 'parity_targets', 'rule_checks', 'rule_sample_layers', 'rule_sample_rules', 'rule_verdicts', 'source_questions', 'spec_api_change_plans', 'word_change_texts'],
+  ...['recovery_documents', 'recovery_features', 'value_changes', 'value_change_places'],
   ...['spec_phase_approvals', 'approval_signatures', 'spec_phase_reopens', 'spec_release_documents', 'document_summaries', 'drift_differences', 'drift_difference_places', 'feedback_themes', 'skill_proposals', 'spec_drawings'],
-  ...['demand_requirements', 'project_goals', 'product_merge_rows', 'published_pages', 'question_set_questions', 'question_outcomes', 'requirement_case_lists', 'requirement_case_states', 'requirement_goals', 'requirement_scope', 'shared_requirements', 'spec_feature_links', 'spec_folder_items'],
+  ...['demand_requirements', 'feature_joins', 'feature_map_places', 'project_goals', 'product_merge_rows', 'published_pages', 'question_set_questions', 'question_outcomes', 'requirement_case_lists', 'requirement_case_states', 'requirement_goals', 'requirement_scope', 'shared_requirements', 'spec_feature_links', 'spec_folder_items'],
 ])
 
 /** What is in an encrypted value once it is opened: an object of some kind, with its word where the export reads it. */
-const opened = (label: string, word: string) => JSON.stringify(label.endsWith('-about') ? { name: word } : { text: word, reason: word })
+const opened = (label: string, word: string) => JSON.stringify(label.endsWith('-about') ? { name: word } : { text: word, reason: word, why: word })
 
 /** Encrypted values of Studio that this test does not follow: their exports are tested in studio/judges and studio/classes. */
 const OF_OTHER_TESTS = [
@@ -195,6 +226,8 @@ const SHAPES: Record<string, (word: string, row: Row) => unknown> = {
   // "Many alarms at once": the title, the state and how often
   'feedback_alarms.others': (word) => ({ alarms: [{ t: word, s: 'open', n: 1 }] }),
   'studio_drafts.files': (word) => [['project.yaml', word]],
+  // the pages that an answer writes: what is no page is left out
+  'spec_agent_chat_messages.written_pages': (word) => [{ key: `card:${word}`, title: word, documentId: null, proposalId: null, unit: 'requirements', planned: [word], written: [] }],
   // a message that a member sent
   'feedback_items.submitter': (word) => ({ kind: 'member', userId: f.people.commenter.userId, name: word }),
   'spec_impact_reports.starts': (word) => [{ name: word, gitRepositoryId: null, things: [] }],
@@ -278,6 +311,8 @@ const OPEN: Partial<FillOptions> = {
     if (table === 'knowledge_meetings' || table === 'knowledge_threads') return there
     // what the whole organisation shares, not one unit of it
     if (table === 'studio_store_entries' || table === 'studio_texts') return { unit_id: null }
+    // repositories are not only for those who may open them at their Git host
+    if (table === 'org_git_settings') return { agent_reads_person_access: false }
     return table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? { ...FILE, ...there } : table === 'demand_lists' ? { is_limited: false } : null
   },
 }
@@ -410,7 +445,8 @@ describe('an organisation with something in every table', () => {
     'a project of Studio that only some people open': {
       on: 'studio_projects',
       closedFiles: [],
-      options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? FILE : table === 'studio_projects' ? { id: LOCK, access: 'people', unit_id: null } : null) }),
+      // what a note about an agent was before names the project as its note does, and the database has no key for that
+      options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? FILE : table === 'studio_projects' ? { id: LOCK, access: 'people', unit_id: null } : table === 'studio_registry_value_history' ? { project_id: LOCK } : null) }),
     },
     'a list for named people': {
       on: 'demand_lists',

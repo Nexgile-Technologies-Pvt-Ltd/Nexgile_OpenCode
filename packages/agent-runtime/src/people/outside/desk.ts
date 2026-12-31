@@ -5,24 +5,30 @@
  * the right code opens the page in one browser. So an email that was passed on, or that a program opened, does nothing.
  */
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import type { MailLanguage } from '@nexgile/agent-spec/mails'
+import { readColour, textsOf, wordsOn, writeColour } from '@nexgile/agent-spec/mail-designs'
+import { isStillNeeded, type MailLanguage } from '@nexgile/agent-spec/mails'
+import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { pause } from '../../clock/index.ts'
 import type { AskedOutside, Clock, Json, JsonObject, NotAsked, Question } from '../../contracts/index.ts'
+import type { DesignInUse } from '../../mail-designs/index.ts'
 import { openSecret } from '../../secrets/stored.ts'
 import {
-  countOutsideTry, dropOutsideCode, getArea, getFile, getOutside, getQuestionFile, listDecisions, listOutside, listQuestionFiles, noteOutsideCode, openOutside, outsideMailArrived, outsidePerson, packageBehind, renewOutside, sha256, addOutsideMail,
-  type AreaTx, type FileRow, type InboxKind, type OutsideRow, type QuestionFile,
+  countOutsideTry, dropOutsideCode, getArea, getFile, getOutside, getQuestionFile, listDecisions, listOutside, listOutsideWords, listQuestionFiles, noteOutsideCode, openOutside, outsideMailArrived, outsidePerson, packageBehind, renewOutside, sha256, addOutside, addOutsideMail, excludeFromApproval,
+  type AreaTx, type FileRow, type GivenOutside, type InboxKind, type OutsideRow, type QuestionFile,
 } from '../../store/index.ts'
 import type { PostgresApprovals } from '../approvals.ts'
 import { type OutsideParts, type PeopleDeps, scopeOf } from '../deps.ts'
 import type { Mailer } from '../mail/mailer.ts'
 import { codeOf } from '../mail/outbox.ts'
 import type { PostgresQuestions } from '../questions.ts'
-import type { Refused } from '../refusals.ts'
+import { contentRefused, MAY_NOT, refused, type Refused, sentenceProblem } from '../refusals.ts'
 import { askedIn } from '../signals.ts'
-import { masked } from './address.ts'
-import { addressesOf, endOne, kindOf, middle, newLink, outsideOf, type Known, type Waiting, whyNotAsked } from './invite.ts'
-import { askInstead, endUnlessAllowed, failOutside, type Held, hold, waitingFor } from './steps.ts'
+import { mayDecideNow } from '../sight.ts'
+import { personIn } from '../testers.ts'
+import { withFacts } from '../asked-words.ts'
+import { addressOf, masked } from './address.ts'
+import { addressesOf, endOne, kindOf, newLink, lookWhetherEnough, noteAsked, outsideOf, personAt, standsOf, timesFor, type Known, type Waiting, whyNotAsked } from './invite.ts'
+import { askInstead, endUnlessAllowed, failOutside, type Held, hold, stepOutside, waitingFor } from './steps.ts'
 import { codeMail } from './words.ts'
 
 const MINUTE = 60_000
@@ -45,6 +51,16 @@ const MOST_SENDING_MS = 20_000
  */
 export type Standing = 'open' | 'answered' | 'not_needed' | 'taken_back' | 'over' | 'replaced' | 'closed'
 
+/** What of the design of the email stands on the page too (STP-3): the colours, the logo, and what stands above and below. */
+export interface PageDesign {
+  /** `words`: what can be read best on it. */
+  colours: { header: string; headerWords: string; button: string; buttonWords: string }
+  /** Inside the page, as in the email: `data:image/png;base64,…`. */
+  logo: { address: string; alt: string; width: number } | null
+  header: string
+  footer: string
+}
+
 /** What the link shows without a code: nothing of the case, and of the address only enough to look into the right mailbox. */
 export interface Door {
   standing: Standing
@@ -52,6 +68,8 @@ export interface Door {
   area: { name: string; timeZone: string }
   address: string | null
   until: Date | null
+  /** Null: the page looks as it always did. */
+  design: PageDesign | null
 }
 
 export interface Page extends Omit<Door, 'address'> {
@@ -60,6 +78,14 @@ export interface Page extends Omit<Door, 'address'> {
   /** The title of the package. */
   from: string
   text: string
+  /** What it is about, one line for each. */
+  facts: Array<{ label: string; value: string }>
+  /** Which answer of the form is a yes, for the two links of the email. Null: nobody has named one, or it is no question. */
+  yes: { field: string; is: string } | null
+  /** They can say that they do not answer the question, without the form. */
+  mayDecline: boolean
+  /** What stands on the button of the email, and on the link for whoever says no, for the page behind it. */
+  words: { yes: string | null; no: string | null }
   /** Of a question. */
   form: { form: JsonObject; details: NonNullable<Question['request']['details']>; words: NonNullable<AskedOutside['people'][number]['fields']> } | null
   /** What they may open. */
@@ -83,12 +109,41 @@ export type Opened = { kind: 'opened'; session: string; until: Date } | { kind: 
 export type OutsideAnswer = { kind: 'taken' } | { kind: 'late' } | Refused | { kind: 'signed_out' }
 export type Renewed = { kind: 'done' } | { kind: 'late' } | { kind: 'not_asked'; why: NotAsked } | { kind: 'unknown' }
 
+/** Somebody whom a person of the area asks too, or in the place of one who was not reached. `language`: of one of the emails that were written. */
+export interface NewPerson {
+  email: string
+  name: string | null
+  language: MailLanguage
+  group: string | null
+  insteadOf: string | null
+}
+/** `many`: no more can be asked about one thing. */
+export type Added = { kind: 'done'; id: string } | { kind: 'late' } | { kind: 'many' } | { kind: 'not_asked'; why: NotAsked } | { kind: 'unknown' } | Refused
+
 const isSame = (one: string, other: string): boolean => timingSafeEqual(Buffer.from(sha256(one)), Buffer.from(sha256(other)))
 
 /** What a stranger hears about an invitation. Why it was closed is a matter of the area. */
 export function standingOf({ state, endsAt }: Pick<OutsideRow, 'state' | 'endsAt'>, now: Date): Standing {
   if (state === 'asked') return endsAt <= now ? 'over' : 'open'
   return state === 'not_delivered' || state === 'not_allowed' ? 'closed' : state
+}
+
+function pageDesign(used: DesignInUse | null, language: MailLanguage): PageDesign | null {
+  if (used === null) return null
+  const { design } = used
+  const { logo, colours: { header, button } } = design
+  const wordsFor = (colour: string): string => writeColour(wordsOn(readColour(colour)!))
+  return { colours: { header, headerWords: wordsFor(header), button, buttonWords: wordsFor(button) }, logo: logo ? { address: `data:${logo.type};base64,${logo.data}`, alt: logo.alt, width: logo.width } : null, ...textsOf(design, language) }
+}
+
+/** A question whose form has no answer that is a no: whoever cannot answer it says so, and the others are asked still. */
+const mayDecline = ({ enough, yes, design }: AskedOutside, { no }: AskedOutside['people'][number]): boolean => yes === undefined && (enough !== undefined || design !== undefined || no !== undefined)
+
+/** Whether a new link would change anything. Where the first answer from outside counts, one is enough, also when people here have to say yes after it. */
+export function mayRenew(row: Pick<Waiting, 'state' | 'endsAt'> & { goesAt?: Date | null }, one: OutsideRow, all: readonly OutsideRow[], now: Date): boolean {
+  if (row.state !== 'open' || row.goesAt || row.endsAt <= now || one.state === 'not_needed' || one.state === 'answered' || all.some(({ insteadOf }) => insteadOf === one.id)) return false
+  const stands = standsOf(all)
+  return stands === null ? !all.some(({ state, said }) => state === 'answered' && said !== 'no') : isStillNeeded(stands.enough, one.group, stands.all)
 }
 
 export interface DeskParts {
@@ -108,9 +163,10 @@ export class OutsideDesk {
     if (found && isRight === false) await this.change(link, async (tx, held, now) => (standingOf(held.one, now) === 'open' ? await this.wrong(tx, held, now) : { kind: 'ended' }))
     if (!found || isRight === false) return null
     const { one, person, known, area } = found
-    if (isRight === 'older') return { standing: 'replaced', language: person.language, area, address: null, until: null }
+    const design = pageDesign(await this.designFor(link.areaId, found.asked), person.language)
+    if (isRight === 'older') return { standing: 'replaced', language: person.language, area, address: null, until: null, design }
     const standing = standingOf(one, this.deps.clock.now())
-    return { standing, language: person.language, area, address: known.to && standing === 'open' ? masked(known.to.address) : null, until: one.endsAt }
+    return { standing, language: person.language, area, address: known.to && standing === 'open' ? masked(known.to.address) : null, until: one.endsAt, design }
   }
 
   /** Sends a code to the address that was asked, and to no other. */
@@ -118,7 +174,7 @@ export class OutsideDesk {
     const { deps, parts: { mailer } } = this
     const found = await this.behind(link.areaId, link.id)
     if (!found || this.isLink(found.one, link) !== true) return { kind: 'unknown' }
-    const { known, person, area } = found
+    const { known, person, area, asked } = found
     const code = String(randomInt(1_000_000)).padStart(6, '0')
     const hash = sha256(`${link.secret}:${code}`)
     const ready = await this.change(link, async (tx, held, now): Promise<CodeSent> => {
@@ -137,7 +193,8 @@ export class OutsideDesk {
     })
     if (ready.kind !== 'sent') return ready
     const over = new AbortController()
-    const sending = this.send(mailer, { id: Bun.randomUUIDv7(), to: known.to!.address, ...codeMail({ language: person.language, code, minutes: CODE_MS / MINUTE, area: area.name }) }, link, hash).finally(() => over.abort())
+    const [mailId, used] = [Bun.randomUUIDv7(), await this.designFor(link.areaId, asked)]
+    const sending = this.send(mailer, { id: mailId, to: known.to!.address, ...codeMail({ language: person.language, code, minutes: CODE_MS / MINUTE, area: area.name }, used && { used, id: mailId }) }, link, hash).finally(() => over.abort())
     const went = await Promise.race([sending, pause(deps.clock, MOST_SENDING_MS, over.signal).then(() => true, () => sending)])
     return went ? ready : { kind: 'not_sent' }
   }
@@ -173,16 +230,20 @@ export class OutsideDesk {
     const standing = standingOf(one, clock.now())
     const who = outsidePerson(id)
     const isOpen = standing === 'open'
-    const [given, files, decision] = await store.inArea(areaId, async (tx) => [
+    const [given, files, decision, word] = await store.inArea(areaId, async (tx) => [
       one.about === 'question' && isOpen ? (await listQuestionFiles(tx, one.aboutId)).filter(({ personId }) => personId === who) : [],
       isOpen ? await this.filesOf(tx, row, asked) : [],
       one.about === 'approval' && standing === 'answered' ? (await listDecisions(tx, one.aboutId)).find((one) => one.person === who) : undefined,
+      one.said === null ? undefined : (await listOutsideWords(tx, one.about, one.aboutId, row.runId)).find((word) => word.id === id),
     ] as const, 'outside.page')
+    // one of several, or somebody who does not answer the question: what they said stands in their own row
+    const own = word && ((await store.load(areaId, word.answer)) as { reason: string | null })
     const question = isOpen && one.about === 'question' ? await askedIn(this.deps, areaId, row) : null
     return {
-      standing, language: person.language, area, until: one.endsAt, about: one.about, name: known.name, from: asked.from, text: isOpen ? person.page : '',
+      standing, language: person.language, area, until: one.endsAt, design: pageDesign(await this.designFor(areaId, asked), person.language), about: one.about, name: known.name, from: asked.from, text: isOpen ? person.page : '', facts: isOpen ? (person.facts ?? []) : [],
+      yes: (isOpen && question && asked.yes) || null, mayDecline: isOpen && question !== null && mayDecline(asked, person), words: { yes: person.button ?? null, no: person.no ?? null },
       form: question && { form: question.form, details: question.details ?? {}, words: person.fields ?? {} }, files, given, openUntil: one.sessionUntil!,
-      answered: standing === 'answered' ? { at: one.endedAt!, answer: (decision?.answer as 'yes' | 'no' | undefined) ?? null, reason: decision?.reason ?? null } : null,
+      answered: standing === 'answered' ? { at: one.endedAt!, answer: (one.about === 'approval' ? (one.said ?? (decision?.answer as 'yes' | 'no' | undefined)) : own?.reason != null ? 'no' : null) ?? null, reason: own?.reason ?? decision?.reason ?? null } : null,
     }
   }
 
@@ -200,7 +261,7 @@ export class OutsideDesk {
     return await this.parts.questions.addFile({ areaId: session.areaId, questionId: one.aboutId, outsideId: one.id, ...file })
   }
 
-  /** The form of a question, or a yes or no. */
+  /** The form of a question, or a yes or no. A no to a question says that they do not answer it. */
   async answer(session: Session, given: { form: JsonObject } | { answer: 'yes' | 'no'; reason: string | null }): Promise<OutsideAnswer> {
     const page = await this.page(session)
     const one = await this.mayAnswer(session)
@@ -208,7 +269,8 @@ export class OutsideDesk {
     if (page === null) return { kind: 'signed_out' }
     const base = { areaId: session.areaId, outsideId: one.id, saw: sawOf(page) }
     if ('form' in given) return one.about === 'question' ? (await this.parts.questions.answerOutside({ ...base, questionId: one.aboutId, answer: given.form as Json })) : { kind: 'late' }
-    return one.about === 'approval' ? await this.parts.approvals.decideOutside({ ...base, approvalId: one.aboutId, ...given }) : { kind: 'late' }
+    if (one.about === 'approval') return await this.parts.approvals.decideOutside({ ...base, approvalId: one.aboutId, ...given })
+    return given.answer === 'no' && page.mayDecline ? await this.parts.questions.answerOutside({ ...base, questionId: one.aboutId, declines: given.reason ?? '' }) : { kind: 'late' }
   }
 
   // --- What people of the area do ----------------------------------------------------------------------------------------------------
@@ -218,23 +280,95 @@ export class OutsideDesk {
     const { deps } = this
     const found = await this.behind(areaId, id)
     if (!found) return { kind: 'unknown' }
-    const { known, person } = found
+    const { known, person, asked } = found
     return await this.change({ areaId, id }, async (tx, { row, one }, now): Promise<Renewed> => {
-      // one answer from outside is enough, also when people here have to say yes after it
-      const isAnswered = (await listOutside(tx, kindOf(row), row.id)).some(({ state }) => state === 'answered')
-      const isEnded = row.state !== 'open' || row.endsAt <= now || isAnswered || one.state === 'not_needed'
-      if (isEnded || one.linkNumber !== number) return { kind: 'late' }
+      if (!mayRenew(row, one, await listOutside(tx, kindOf(row), row.id), now) || one.linkNumber !== number) return { kind: 'late' }
       const why = await whyNotAsked(deps, tx, known, row, await packageBehind(tx, row.runId))
       if (why !== null) return { kind: 'not_asked', why }
-      const endsAt = one.endsAt > now ? one.endsAt : row.endsAt
-      await renewOutside(tx, id, { link: newLink(deps.outside.keys, areaId, id), at: now, remindAt: middle(now, endsAt), endsAt })
-      await deps.record.appendIn(tx, {
-        scope: scopeOf(tx, row), eventKey: `outside.asked:${id}:${number + 1}`, actor: { kind: 'person', id: by },
-        event: { type: 'outside.asked', v: 1, outsideId: id, about: kindOf(row), askedId: row.id, address: person.email, name: person.name, language: person.language, until: endsAt.toISOString(), link: number + 1, by, refused: null },
-      })
+      const { endsAt, remindAt } = one.endsAt > now ? timesFor({}, now, one.endsAt) : timesFor(asked, now, row.endsAt)
+      await renewOutside(tx, id, { link: newLink(deps.outside.keys, areaId, id), at: now, remindAt, endsAt })
+      await noteAsked(deps, tx, row, { id, person, until: endsAt, link: number + 1, by, refused: null, ...(one.enough !== null && { group: one.group }) })
       await addOutsideMail(tx, { outsideId: id, kind: 'again', linkNumber: number + 1 }, now)
+      await lookWhetherEnough(tx, row)
       return { kind: 'done' }
     })
+  }
+
+  /**
+   * One more person is asked, or another address for one who was not reached: they read the words that the package has in their language. The rules of
+   * the area hold for them as for those whom the package names.
+   *
+   * Whoever does it for an approval cannot decide it any more: the word of somebody whom they have chosen, and their own, would be two of one person.
+   */
+  async add({ areaId, about, id, person: by, asks }: { areaId: string; about: InboxKind; id: string; person: string; asks: NewPerson }): Promise<Added> {
+    const { deps } = this
+    if (!deps.outside.isOn(areaId)) return { kind: 'unknown' }
+    const row = await deps.store.inArea(areaId, (tx) => waitingFor(tx, { about, aboutId: id }), 'outside.get')
+    if (row === null) return { kind: 'unknown' }
+    const asked = await outsideOf(deps, areaId, row)
+    // a question that asks nobody outside has no words for them
+    const like = asked?.people.findIndex(({ language }) => language === asks.language) ?? -1
+    if (like < 0) return { kind: 'unknown' }
+    const [email, name, group] = [asks.email.trim(), asks.name?.trim() || null, asks.group?.trim() || null]
+    const bad = [email, name].flatMap((text) => (text === null ? [] : (sentenceProblem(text) ?? [])))[0]
+    if (bad) return bad
+    if (addressOf(email) === null) return { kind: 'not_asked', why: 'address' }
+    // what the area hides stands as a sign in the row and in the record, as the addresses of the package do
+    const { value, ...note } = await deps.content.check({ areaId, caseId: row.caseId, place: 'input', value: { email, name }, about: { run: row.runId } })
+    if (note.verdict === 'refuse') return contentRefused(note, null)
+    const given: GivenOutside = { ...(value as { email: string; name: string | null }), language: asks.language, ...(group !== null && { group }), like }
+    const known: Known = { to: addressOf(email), name }
+    const others = await deps.store.inArea(areaId, (tx) => listOutside(tx, about, id), 'outside.others')
+    const addresses = await addressesOf(deps, { areaId, caseId: row.caseId }, others.map((one) => personAt(asked, one)))
+
+    return await deps.store.inArea(areaId, async (tx): Promise<Added> => {
+      const now = deps.clock.now()
+      const held = await waitingFor(tx, { about, aboutId: id }, 'wait')
+      if (held === null) return { kind: 'unknown' }
+      if ('peopleNeeded' in held) {
+        const person = await personIn(tx, by)
+        const may = person === null ? ({ may: false, why: 'not_here' } as const) : mayDecideNow(held, person)
+        if (!may.may) return refused(may.why, MAY_NOT[may.why])
+        if ((await listDecisions(tx, id)).some((said) => said.person === by && said.answer === 'yes')) return refused('said_before', 'You said yes already, so another person has to ask somebody more.')
+      }
+      const rows = await listOutside(tx, about, id, { hold: true })
+      const stands = standsOf(rows)
+      const groups = new Set(rows.flatMap((one) => one.group ?? []))
+      if (group === null ? stands?.enough === 'each_group' : !groups.has(group)) return refused('unknown_group', 'Choose the group to which this person belongs.')
+      const before = asks.insteadOf === null ? null : (rows.find((one) => one.id === asks.insteadOf) ?? null)
+      const isOver = held.state !== 'open' || ('goesAt' in held && held.goesAt !== null) || held.endsAt <= now || rows.length !== others.length || (stands === null ? rows.some(({ state, said }) => state === 'answered' && said !== 'no') : !isStillNeeded(stands.enough, group, [...stands.all, { group, is: 'open' }]))
+      if (isOver || (asks.insteadOf !== null && (before === null || before.state === 'answered' || before.state === 'not_needed' || rows.some(({ insteadOf }) => insteadOf === before.id)))) return { kind: 'late' }
+      if (before === null && rows.length - rows.filter(({ insteadOf }) => insteadOf !== null).length >= PACKAGE_LIMITS.outsidePeople) return { kind: 'many' }
+      const isKnown = rows.some(({ state, id: other }, index) => addresses[index]!.to?.address.toLowerCase() === known.to!.address.toLowerCase() && (state === 'asked' || state === 'answered') && other !== before?.id)
+      const why = isKnown ? 'twice' : await whyNotAsked(deps, tx, known, held, await packageBehind(tx, held.runId))
+      if (why !== null) return { kind: 'not_asked', why }
+      const newId = Bun.randomUUIDv7()
+      const { endsAt, remindAt } = timesFor(asked, now, held.endsAt)
+      if (before?.state === 'asked') await endOne(deps, tx, held, before, { state: 'taken_back', by }, now)
+      await addOutside(tx, {
+        id: newId, about, aboutId: id, place: Math.max(...rows.map(({ place }) => place)) + 1, at: now, endsAt, is: { link: newLink(deps.outside.keys, areaId, newId), remindAt },
+        ...(stands && { enough: stands.enough, ...(group !== null && { group }) }), added: { given, by, insteadOf: before?.id ?? null },
+      })
+      await noteAsked(deps, tx, held, { id: newId, person: personAt(asked, { place: 0, given }), until: endsAt, link: 1, by, refused: null, group, insteadOf: before?.id ?? null })
+      await addOutsideMail(tx, { outsideId: newId, kind: 'asked', linkNumber: 1 }, now)
+      if (about === 'approval') await excludeFromApproval(tx, id, by)
+      await askInstead(tx, held, now)
+      return { kind: 'done', id: newId }
+    }, 'outside.add')
+  }
+
+  /** The one reminder of everybody who has had none goes out now. */
+  async remindNow({ areaId, about, id }: { areaId: string; about: InboxKind; id: string }): Promise<{ kind: 'done'; people: number } | { kind: 'late' } | { kind: 'unknown' }> {
+    if (!this.deps.outside.isOn(areaId)) return { kind: 'unknown' }
+    return await this.deps.store.inArea(areaId, async (tx) => {
+      const row = await waitingFor(tx, { about, aboutId: id }, 'wait')
+      if (row === null) return { kind: 'unknown' }
+      const now = this.deps.clock.now()
+      const all = row.state === 'open' ? await listOutside(tx, about, id, { hold: true }) : []
+      const waiting = all.filter(({ state, remindedAt, endsAt }) => state === 'asked' && remindedAt === null && endsAt > now)
+      for (const one of waiting) await stepOutside(this.deps, tx, { row, one }, now)
+      return waiting.length === 0 ? { kind: 'late' } : { kind: 'done', people: waiting.length }
+    }, 'outside.remind')
   }
 
   /** Nobody outside answers this any more with this link. Whoever got the email hears that they need not. */
@@ -259,8 +393,14 @@ export class OutsideDesk {
     if (found === null) return null
     const { one, row, area: { name, timeZone } } = found
     const asked = await outsideOf(this.deps, areaId, row)
-    const person = asked.people[one.place]!
+    const person = personAt(asked, one)
     return { row, one, asked, person, known: (await addressesOf(this.deps, { areaId, caseId: row.caseId }, [person]))[0]!, area: { name, timeZone } }
+  }
+
+  /** The design of the organisation in which this person got the email. */
+  private async designFor(areaId: string, { design }: AskedOutside): Promise<DesignInUse | null> {
+    const { store, outside: { designs } } = this.deps
+    return designs ? await store.inArea(areaId, (tx) => designs.in(tx, design ?? null), 'outside.design') : null
   }
 
   private async change<R extends { kind: string }>({ areaId, id }: Pick<Link, 'areaId' | 'id'>, work: (tx: AreaTx, held: Held, now: Date) => Promise<R>): Promise<R | { kind: 'unknown' }> {
@@ -332,7 +472,7 @@ async function fileOfPage(tx: AreaTx, id: string): Promise<FileOfPage | null> {
 }
 
 /** What stood on the page, for the record: the words, the names of the files, and the fields as they were called there. */
-function sawOf({ text, files, form }: Page): string {
+function sawOf({ text, facts, files, form }: Page): string {
   const fields = form === null ? [] : Object.entries((form.form.properties ?? {}) as Record<string, { title?: string }>).map(([name, { title }]) => `- ${form.words[name]?.label ?? title ?? name}`)
-  return [text, ...(files.length > 0 ? [files.map(({ name }) => `[${name}]`).join('\n')] : []), ...(fields.length > 0 ? [fields.join('\n')] : [])].join('\n\n')
+  return [withFacts(text, facts), ...(files.length > 0 ? [files.map(({ name }) => `[${name}]`).join('\n')] : []), ...(fields.length > 0 ? [fields.join('\n')] : [])].join('\n\n')
 }

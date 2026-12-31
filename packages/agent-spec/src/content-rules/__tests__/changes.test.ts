@@ -74,6 +74,11 @@ describe('what is different between two versions', () => {
     ])
   })
 
+  test('makers and places that get nothing', () => {
+    expect(changesOfRules({ models: { notFrom: ['groq'] } }, { models: { notFrom: ['groq', 'deepseek'], notIn: ['china'] } })).toEqual([{ part: 'maker_not', what: 'deepseek', before: null, after: 'yes' }, { part: 'place_not', what: 'china', before: null, after: 'yes' }])
+    expect(changesOfRules({ models: { notIn: ['china'] } }, {})).toEqual([{ part: 'place_not', what: 'china', before: 'yes', after: null }])
+  })
+
   test('where what agents remember may be kept: left to the areas, nowhere outside, or some services', () => {
     expect(changesOfRules({}, { memory: { services: [] } })).toEqual([{ part: 'memory', before: null, after: 'nowhere' }])
     expect(changesOfRules({ memory: { services: [] } }, { memory: { services: ['mem0', 'agentcore'] } })).toEqual([
@@ -84,6 +89,8 @@ describe('what is different between two versions', () => {
     expect(changesOfRules({ memory: { services: ['mem0', 'agentcore'] } }, { memory: { services: ['agentcore'] } })).toEqual([{ part: 'memory_service', what: 'mem0', before: 'yes', after: null }])
     expect(changesOfRules({ memory: { services: ['mem0'] } }, {})).toEqual([{ part: 'memory', before: 'some', after: null }, { part: 'memory_service', what: 'mem0', before: 'yes', after: null }])
     expect(changesOfRules({ memory: { services: [] } }, { memory: { services: [] } })).toEqual([])
+    expect(changesOfRules({ outside: { places: [] } }, { outside: { places: ['e2b'] } })).toEqual([{ part: 'outside_places', before: 'nowhere', after: 'some' }, { part: 'outside_place', what: 'e2b', before: null, after: 'yes' }])
+    expect(changesOfRules({ outside: { places: ['e2b'] } }, { memory: { services: [] } })).toEqual([{ part: 'memory', before: null, after: 'nowhere' }, { part: 'outside_places', before: 'some', after: null }, { part: 'outside_place', what: 'e2b', before: 'yes', after: null }])
   })
 
   test('one single difference is told, whatever it is', () => {

@@ -10,6 +10,8 @@
 #
 # The programs come from Debian with its security updates, so a new build of the image has the newest ones.
 FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS from-node
+# our own texts, which the last stage takes over as every image does (infra/image-notices.ts)
+COPY LICENSE NOTICE TRADEMARK.md /licenses/
 
 FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS from-python
 
@@ -19,10 +21,12 @@ RUN set -eu; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      python3 ca-certificates bash curl git jq file less patch make tree ripgrep procps \
+      python3 ca-certificates bash curl git git-lfs jq file less patch make tree ripgrep procps \
       tar gzip bzip2 xz-utils zip unzip zstd sqlite3 libxml2-utils; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb /var/log/apt /var/log/dpkg.log; \
-    ln -s /usr/bin/python3 /usr/local/bin/python3
+    ln -s /usr/bin/python3 /usr/local/bin/python3; \
+    # large files come only when somebody asks for one, so a copy of a repository stays small
+    git lfs install --system --skip-smudge --skip-repo
 
 ARG TOOLS=general
 RUN --mount=type=bind,from=from-node,source=/usr/local,target=/from/node --mount=type=bind,from=from-python,source=/usr/local,target=/from/python \
@@ -53,9 +57,12 @@ RUN --mount=type=bind,from=from-node,source=/usr/local,target=/from/node --mount
     esac
 
 COPY infra/agent-runtime/box/inside.py infra/agent-runtime/workbench/bench.py infra/agent-runtime/workbench/maven.xml /box/
-COPY LICENSE NOTICE TRADEMARK.md /usr/share/doc/nexgile/
+COPY --from=from-node /licenses/ /usr/share/doc/nexgile/
 RUN --mount=type=bind,source=infra/notices/debian-packages.sh,target=/tmp/debian-packages.sh \
     set -eu; \
+    # a name for the number below: without one some programs do not start, such as a PostgreSQL that the tests of a repository bring with them
+    echo 'agent:x:65531:' >> /etc/group; \
+    echo 'agent:x:65531:65531:Agent:/work/.home:/bin/bash' >> /etc/passwd; \
     # no program that takes the rights of another user
     find / -xdev -perm /6000 -type f -exec chmod a-s {} +; \
     { \

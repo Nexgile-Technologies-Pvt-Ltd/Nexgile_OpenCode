@@ -9,15 +9,19 @@
  *   changed: it is sent for a new commit, a vote, a reviewer and a new state alike, so every subscriber compares what it
  *   knows with what is there now.
  *
+ * - `ms.vss-code.git-pullrequest-comment-event` (PRQ-3): `resource.comment` and `resource.pullRequest`. Only a comment that asks something of us
+ *   (`/nexgile fix`) is of interest. Its thread is in the address `_links.threads.href` alone.
+ *
  * `azureEventOf` keeps the fields named here and nothing else: no message of a commit, no person, no title. Pure.
  */
 import type { GitEvent } from '../event-bus.ts'
-import { branchOfRef, commitIdOf, objectOf, refUpdates, textOf, type HostEvent, type Obj } from '../ref-updates.ts'
+import { askedOf, branchOfRef, commitIdOf, objectOf, refUpdates, textOf, type HostEvent, type Obj } from '../ref-updates.ts'
 
 export const AZURE_PUSH_EVENT = 'git.push'
 export const AZURE_PULL_REQUEST_EVENTS = ['git.pullrequest.created', 'git.pullrequest.updated'] as const
+export const AZURE_COMMENT_EVENT = 'ms.vss-code.git-pullrequest-comment-event'
 /** The events the platform asks for. */
-export const AZURE_EVENTS = [AZURE_PUSH_EVENT, ...AZURE_PULL_REQUEST_EVENTS] as const
+export const AZURE_EVENTS = [AZURE_PUSH_EVENT, ...AZURE_PULL_REQUEST_EVENTS, AZURE_COMMENT_EVENT] as const
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -31,6 +35,10 @@ export interface AzurePullRequestEvent {
   headSha: string | null
   /** The commit that the target branch holds it as, once it is completed. */
   mergeCommitSha: string | null
+  /** The branch that it goes to, without `refs/heads/`. Not in an event that was kept before SCN-1. */
+  target?: string | null
+  /** Its source branch is one of another repository, a fork: a branch of that name here is another one. */
+  isFromFork?: boolean
 }
 
 /** What is kept of an event until its job ran. */
@@ -50,13 +58,15 @@ function pullRequestOf(resource: Obj): AzurePullRequestEvent | null {
     branch,
     headSha: commitIdOf(objectOf(resource.lastMergeSourceCommit)?.commitId),
     mergeCommitSha: state === 'completed' ? commitIdOf(objectOf(resource.lastMergeCommit)?.commitId) : null,
+    target: branchOfRef(resource.targetRefName),
+    ...(objectOf(resource.forkSource) ? { isFromFork: true } : {}),
   }
 }
 
 /** The fields the platform reads of an event's body; null for another event, or one without them (the web page's "Test" has a made-up repository). */
 export function azureEventOf(eventType: string, body: Obj): AzureEvent | null {
   const resource = objectOf(body.resource)
-  const repository = objectOf(resource?.repository)
+  const repository = objectOf((eventType === AZURE_COMMENT_EVENT ? objectOf(resource?.pullRequest) : resource)?.repository)
   const repositoryId = textOf(repository?.id, 64)?.toLowerCase()
   if (!resource || !repositoryId || !UUID.test(repositoryId)) return null
   const defaultBranch = branchOfRef(repository?.defaultBranch)
@@ -64,6 +74,14 @@ export function azureEventOf(eventType: string, body: Obj): AzureEvent | null {
     const updates = Array.isArray(resource.refUpdates) ? resource.refUpdates : []
     const refs = refUpdates(updates.map((u) => ({ name: objectOf(u)?.name, before: objectOf(u)?.oldObjectId, after: objectOf(u)?.newObjectId })), defaultBranch)
     return refs.length > 0 ? { repositoryId, defaultBranch, refs } : null
+  }
+  if (eventType === AZURE_COMMENT_EVENT) {
+    const [comment, pullRequest] = [objectOf(resource.comment), pullRequestOf(objectOf(resource.pullRequest) ?? {})]
+    const thread = Number(/\/threads\/(\d{1,12})(?:[/?]|$)/.exec(textOf(objectOf(objectOf(comment?._links)?.threads)?.href) ?? '')?.[1])
+    const asks = askedOf(comment?.content)
+    return pullRequest && asks && thread > 0 && typeof comment?.id === 'number' && Number.isSafeInteger(comment.id) && comment.id > 0
+      ? { repositoryId, defaultBranch, pullRequest, comment: { id: comment.id, thread, asks } }
+      : null
   }
   if (!(AZURE_PULL_REQUEST_EVENTS as readonly string[]).includes(eventType)) return null
   const pullRequest = pullRequestOf(resource)

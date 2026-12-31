@@ -6,14 +6,15 @@
 
 import type { MessageAuthor } from '@nexgile/core'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
+import { hasCloudRight, isTheirWorkspace } from '@nexgile/shared/protocol/cloud-rights'
 import type { Principal } from '../transport/types'
 
-/** The role each person had at their latest call. In memory only: after a restart it is known again with their next one. */
-const roles = new Map<string, Principal['role']>()
+/** What each person was in the workspace at their latest call. In memory only: after a restart it is known again with their next one. */
+const known = new Map<string, Pick<Principal, 'role' | 'rights'>>()
 
 export function authorOf(principal: Principal | undefined): MessageAuthor | undefined {
   if (principal?.kind !== 'person') return undefined
-  roles.set(principal.sub, principal.role)
+  known.set(principal.sub, { role: principal.role, ...(principal.rights ? { rights: principal.rights } : {}) })
   return { id: principal.sub, name: principal.name.trim() || principal.sub }
 }
 
@@ -21,15 +22,16 @@ export function authorOf(principal: Principal | undefined): MessageAuthor | unde
 export function withAuthor(options: SendMessageOptions | undefined, principal: Principal | undefined): SendMessageOptions | undefined {
   const author = authorOf(principal)
   const actsFor = principal?.kind === 'platform' && principal.actingFor ? [principal.actingFor.sub] : undefined
-  if (!author && !actsFor && !options?.author && !options?.actsFor) return options
-  const { author: _claimed, actsFor: _named, ...rest } = options ?? {}
+  if (!author && !actsFor && !options?.author && !options?.actsFor && !options?.outside) return options
+  const { author: _claimed, actsFor: _named, outside: _said, ...rest } = options ?? {}
   return { ...rest, ...(author ? { author } : actsFor ? { actsFor } : {}) }
 }
 
 /** Whom what this connection asks for is done for: the person, or the one a service of the platform calls for. */
 export const personBehind = (principal: Principal | undefined): string | undefined => (principal?.kind === 'person' ? principal.sub : principal?.actingFor?.sub)
 
-/** Whether a person is the owner of this workspace, by their latest call. False for somebody who made none. */
-export function isWorkspaceOwner(personId: string): boolean {
-  return roles.get(personId) === 'owner'
+/** Whether a person may change what only the workspace's owner changes, by their latest call. False for somebody who made none. */
+export function mayChangeWorkspace(personId: string): boolean {
+  const who = known.get(personId)
+  return !!who && isTheirWorkspace(who) && hasCloudRight(who, 'cowork.settings')
 }

@@ -19,7 +19,7 @@
  * The names of the variables that are secret travel in `SECRET_ENV_NAMES_ENV` with the variables themselves.
  */
 import { SECRET_ENV_NAMES_ENV } from '../sandbox/command-env.ts'
-import { getExtraCommandEnv } from './extra-env.ts'
+import { getSecretCommandEnv } from './extra-env.ts'
 
 export { SECRET_ENV_NAMES_ENV }
 
@@ -56,18 +56,29 @@ function formsOf(value: string): string[] {
   return [value, text, JSON.stringify(text).slice(1, -1), encodeURIComponent(text.replace(/\p{Surrogate}/gu, '\uFFFD')), ...base64FormsOf(text), ...lines]
 }
 
-/** Replaces the values of `secrets` (name to value) in a text; null when there is nothing to replace. */
-export function createSecretMask(secrets: Readonly<Record<string, string>>): SecretMask | null {
+export interface SecretForm {
+  /** One way in which the value is printed. */
+  text: string
+  /** What stands there instead. */
+  mark: string
+}
+
+/** The ways in which the values of `secrets` (name to value) are printed. The longest first: a value that holds another one is replaced as a whole. */
+export function secretForms(secrets: Readonly<Record<string, string>>): SecretForm[] {
   const names = new Map<string, string>()
   for (const [name, value] of Object.entries(secrets)) {
     for (const form of formsOf(value)) if (!names.has(form)) names.set(form, name)
   }
-  if (names.size === 0) return null
-  // The longest first: a value that holds another one is replaced as a whole
-  const forms = [...names].sort(([a], [b]) => b.length - a.length)
+  return [...names].sort(([a], [b]) => b.length - a.length).map(([text, name]) => ({ text, mark: `[secret ${name}]` }))
+}
+
+/** Replaces the values of `secrets` (name to value) in a text; null when there is nothing to replace. */
+export function createSecretMask(secrets: Readonly<Record<string, string>>): SecretMask | null {
+  const forms = secretForms(secrets)
+  if (forms.length === 0) return null
   return (text) => {
     let masked = text
-    for (const [form, name] of forms) if (masked.includes(form)) masked = masked.replaceAll(form, () => `[secret ${name}]`)
+    for (const { text: form, mark } of forms) if (masked.includes(form)) masked = masked.replaceAll(form, () => mark)
     return masked
   }
 }
@@ -84,7 +95,7 @@ export function namedSecrets(env: Readonly<Record<string, string | undefined>> |
 
 /** The mask of a session: the workspace's secrets (the cloud's; none on the desktop) and the project's, from its `envOverrides`. */
 export function sessionSecretMask(envOverrides: Readonly<Record<string, string | undefined>> | undefined): SecretMask | null {
-  return createSecretMask({ ...getExtraCommandEnv(), ...namedSecrets(envOverrides) })
+  return createSecretMask({ ...getSecretCommandEnv(), ...namedSecrets(envOverrides) })
 }
 
 /** The environment a command gets, without the list of its secrets, and the mask of what it prints. */

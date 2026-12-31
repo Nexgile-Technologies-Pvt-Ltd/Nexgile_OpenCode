@@ -8,7 +8,7 @@ import { clockIn } from '../../ui/time.ts'
 import type { Test } from '../draft.ts'
 import { secondsIn } from '../words.ts'
 
-type Line = Test['lines'][number]
+type Line = Omit<Test['lines'][number], 'at'> & { at?: string }
 const WORDS: Readonly<Record<Line['question'], { yes: TextKey; no: TextKey; not_tested: TextKey }>> = {
   answers: { yes: 'models.can.answers', no: 'models.can.answers.no', not_tested: 'models.can.answers.open' },
   tool: { yes: 'models.can.tool', no: 'models.can.tool.no', not_tested: 'models.can.tool.open' },
@@ -24,35 +24,43 @@ const NEEDED: readonly Line['question'][] = ['answers', 'tool', 'vectors', 'sort
 const toneOf = ({ question, state }: Line): Tone => (state === 'yes' ? 'good' : state === 'not_tested' ? 'plain' : NEEDED.includes(question) ? 'bad' : 'waiting')
 
 export function TestLines({ test, timeZone }: { test: Test; timeZone: string }) {
-  const { t, language } = useTexts()
+  const { t } = useTexts()
   const good = test.lines.filter(({ state }) => state === 'yes').length
   return (
     <details className="text-label">
       <summary className="cursor-pointer font-medium pointer-coarse:py-2">{t('models.can', { good, count: test.lines.length })}</summary>
-      <ul className="mt-1 space-y-1">
-        {test.lines.map((line) => {
-          const { question, state, message, ms, at } = line
-          return (
-            <li key={question} className="flex items-baseline gap-2">
-              <Dot tone={toneOf(line)} />
-              <span className="min-w-0 wrap-anywhere">
-                {t(WORDS[question][state])}
-                {state === 'yes' && ms !== null && <span className="text-secondary">, {secondsIn(language, ms)}</span>}
-                {/* what this test could not find out is from the one before */}
-                {at !== test.at && <span className="text-secondary"> ({clockIn(language, Date.parse(at), timeZone)})</span>}
-                {message !== null && (
-                  <>
-                    {'. '}
-                    <span lang="en" className="text-secondary">
-                      {visible(message)}
-                    </span>
-                  </>
-                )}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
+      <EachLine lines={test.lines} at={test.at} timeZone={timeZone} />
     </details>
+  )
+}
+
+/** `at`: when the test was. Left out: its lines are all from now. */
+export function EachLine({ lines, at: now, timeZone }: { lines: readonly Line[]; at?: string; timeZone?: string }) {
+  const { t, language } = useTexts()
+  return (
+    <ul className="mt-1 space-y-1">
+      {lines.map((line) => {
+        const { question, state, message, ms, at } = line
+        return (
+          <li key={question} className="flex items-baseline gap-2">
+            <Dot tone={toneOf(line)} />
+            <span className="min-w-0 wrap-anywhere">
+              {t(WORDS[question][state])}
+              {state === 'yes' && ms !== null && <span className="text-secondary">, {secondsIn(language, ms)}</span>}
+              {/* what this test could not find out is from the one before */}
+              {at !== undefined && now !== undefined && at !== now && <span className="text-secondary"> ({clockIn(language, Date.parse(at), timeZone)})</span>}
+              {message !== null && (
+                <>
+                  {'. '}
+                  <span lang="en" className="text-secondary">
+                    {visible(message)}
+                  </span>
+                </>
+              )}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
   )
 }

@@ -5,22 +5,27 @@ import { CircleDollarSign, Clock, Gauge, LockKeyhole, type LucideIcon } from 'lu
 import { RESOURCE_CLASS_NAMES, type Workspace } from '@nexgile/platform-client'
 import { zoneName } from '../../format'
 import { hostNameKey } from '../../shell/git-host-name'
+import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { newWorkspacePath } from './agents-model'
 import type { ChatSettings } from './chat-start'
 import { LIMIT_CHOICES, limitText, townOf } from './chat-settings'
 import { timeZoneChoices } from './new-workspace'
 import type { ChatRepository } from './repository-search'
+import { cardsAt, placeOf, useWorkspacePlaces } from './workspace-places'
 import { SIZE_NAME_KEYS, sizeOptions } from './workspace-settings'
+import type { AgentsClient } from './workspaces-store'
 import './chat-parts.css'
 
-export function ChatSetForYou({ orgSlug, repository, existing, settings, onChange }: {
+export function ChatSetForYou({ orgId, orgSlug, repository, existing, settings, onChange, client = platform }: {
+  orgId: string
   orgSlug: string
   repository: ChatRepository | null
   /** The workspace the chat goes on in; null when one is made. Its size and time zone are its own. */
   existing: Pick<Workspace, 'name' | 'resourceClass' | 'timeZone'> | null
   settings: ChatSettings
   onChange(settings: ChatSettings): void
+  client?: AgentsClient
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -29,6 +34,7 @@ export function ChatSetForYou({ orgSlug, repository, existing, settings, onChang
   // The personal workspace is made with the size and the time zone the platform knows, so there is nothing to choose
   const fixed = existing !== null || repository === null
   const size = existing?.resourceClass ?? settings.size
+  const places = useWorkspacePlaces(client, orgId, open && !fixed, { repositoryIds: repository ? [repository.id] : [] }, settings.size)
   const zone = existing?.timeZone ?? settings.timeZone
   const limit = settings.limitUsd === null ? t('cloud.start.set.noLimit') : limitText(settings.limitUsd)
   const line = (key: string, Icon: LucideIcon, name: string, value: string, field?: { control(id: string): ReactNode }) => (
@@ -45,7 +51,7 @@ export function ChatSetForYou({ orgSlug, repository, existing, settings, onChang
         {line('size', Gauge, t('cloud.workspace.size.label'), t(SIZE_NAME_KEYS[size]), fixed ? undefined : {
           control: field => (
             <select id={field} value={settings.size} onChange={event => onChange({ ...settings, size: RESOURCE_CLASS_NAMES.find(one => one === event.target.value) ?? settings.size })}>
-              {sizeOptions(t, { disk: false }).map(one => <option key={one.value} value={one.value}>{one.label}</option>)}
+              {sizeOptions(t, { disk: false, cards: cardsAt(places, placeOf(places.items, null)), has: settings.size }).map(one => <option key={one.value} value={one.value}>{one.label}</option>)}
             </select>
           ),
         })}

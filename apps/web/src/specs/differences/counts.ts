@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { DifferenceCounts } from '@nexgile/platform-client'
 import { useKnownSession } from '../../shell/session'
-import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { isOnlySums, type SpecsClient, useProjectEvents } from '../hooks/useSpecsProject'
 
 export type Counts = Pick<DifferenceCounts, 'mine' | 'waiting' | 'decided' | 'gone'>
 
@@ -67,7 +67,7 @@ export function useDifferenceCounts(client: SpecsClient, orgId: string, projectI
     )
   }, [client, key, orgId, projectId])
   useEffect(read, [read])
-  useProjectEvents(orgId, projectId, read)
+  useProjectEvents(orgId, projectId, read, undefined, false, isOnlySums)
   const subscribe = useCallback(
     (listener: () => void) => {
       if (key === null) return () => {}

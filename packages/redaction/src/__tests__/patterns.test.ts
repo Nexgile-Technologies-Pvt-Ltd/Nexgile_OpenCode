@@ -31,12 +31,13 @@ describe('utils/redaction', () => {
   it('leaves a sentence that goes on after the colon as it is (#1918)', () => {
     for (const said of [
       'Signed in with a wrong password: the lamp is still in the basket.', 'With the old password: it says "They do not fit together".', 'An empty password: nothing happens.', 'Without a token: The page asks for one.',
+      'We do not want accounts with a password: everybody gets a link by email.', 'No password: each of them gets a code.', 'Kein Passwort: jeder bekommt einen Link.', 'Sans mot de passe : chacun reçoit un lien.', 'Sin contraseña: cada persona recibe un enlace.',
       'Falsches Passwort: die Lampe ist noch im Korb.', 'Mauvais mot de passe : le panier reste.', 'Contraseña: la cesta sigue.',
     ]) expect(redactSecretsInText(said)).toBe(said);
     // a value that begins like one, stands alone, in quotes or behind another sign
     for (const [text, hidden] of [
       ['password: theBasket9 is it', 'password: * is it'], ['password: it', 'password: *'], ['password: the', 'password: *'], ['password: the.', 'password: *'], ['password=the lamp', 'password=* lamp'], ['password: "the lamp"', 'password: "* lamp"'],
-      ['password:the lamp', 'password:* lamp'], ['the password: a9', 'the password: *'], ['password: a 9', 'password: * 9'], ['password: hunter2 the lamp', 'password: * the lamp'], ['{"password": "it was"}', '{"password": "* was"}'],
+      ['password:the lamp', 'password:* lamp'], ['the password: a9', 'the password: *'], ['password: a 9', 'password: * 9'], ['password: everybody', 'password: *'], ['password: Everybody9 gets it', 'password: * gets it'], ['password=everybody gets', 'password=* gets'], ['password: "each of"', 'password: "* of"'], ['password: hunter2 the lamp', 'password: * the lamp'], ['{"password": "it was"}', '{"password": "* was"}'],
     ] as const) expect(redactSecretsInText(text)).toBe(hidden.replace('*', REDACTED_VALUE));
   });
 
@@ -52,8 +53,26 @@ describe('utils/redaction', () => {
     ] as const) expect(redactSecretsInText(text)).toBe(hidden.replace('*', REDACTED_VALUE));
   });
 
+  it('leaves the shortest length of a password in code, and what a page puts into a field when it is shown (#2284)', () => {
+    for (const said of [
+      'export const SHORTEST_PASSWORD = 10', 'const minPassword = 8;', '{"minPassword": 12, "lang": "en"}', 'MIN_PASSWORD := 8', 'if (password.length < SHORTEST_PASSWORD) refuse()', 'MAX_TOKEN = 256', 'min-password: 8', 'check({ maximumPassword: 64 })',
+      'export async function signIn(email: string, password: string): Promise<Account> {', 'interface Card { token: string; lastFour: string }', 'def sign_in(name: str, password: str | None = None) -> str:',
+      '<add key="MinPassword" value="8"/>', '<input type="hidden" name="token" value="${url.searchParams.get(\'token\') ?? \'\'}">', '<input type="hidden" name="csrf_token" value="{{ csrf_token }}">',
+      '<input name="token" type="hidden" value="<%= link.token %>">', '<input type="hidden" name="token" value="<?= $_GET[\'token\'] ?>">',
+    ]) expect(redactSecretsInText(said)).toBe(said);
+    // a number that is no length, a name that only looks alike, and a value that stands in the page itself
+    for (const [text, hidden] of [
+      ['SHORTEST_PASSWORD = 1234', 'SHORTEST_PASSWORD = *'], ['SHORTEST_PASSWORD = "10"', 'SHORTEST_PASSWORD = "*"'], ['SHORTEST_PASSWORD = 10ab', 'SHORTEST_PASSWORD = *'], ['MIN_PASSWORD = 8-4', 'MIN_PASSWORD = *'],
+      ['password: string9', 'password: *'], ['password=string', 'password=*'], ['password: string.x', 'password: *'],
+      ['PASSWORD = 10', 'PASSWORD = *'], ['adminPassword = 123', 'adminPassword = *'], ['admin_password = 123', 'admin_password = *'], ['gemini_api_key: 123', 'gemini_api_key: *'], ['MAX_USER_PASSWORD = 123', 'MAX_USER_PASSWORD = *'],
+      ['<add key="MinPassword" value="Summer8"/>', '<add key="MinPassword" value="*"/>'], ['<add key="AdminPassword" value="123"/>', '<add key="AdminPassword" value="*"/>'],
+      ['<input name="token" value="a81f">', '<input name="token" value="*">'], ['<input name="password" value="${typed ?? \'Summer8\'}">', '<input name="password" value="*">'], ['<input name="token" value="${a} b81f">', '<input name="token" value="*">'],
+      ['<input name="token" value="${pick(\'x9 z\')}">', '<input name="token" value="*">'],
+    ] as const) expect(redactSecretsInText(text)).toBe(hidden.replace('*', REDACTED_VALUE));
+  });
+
   it('takes time with the length of a text only: what somebody sends must not hold up a server (#1619)', () => {
-    const pieces = ['a-', 'a.', '+a', '-DE', '-eyJ1', 'eyJ--', 'eyJabcdefgh.', '-eyJabcdefgh', 'https://', '://a:', 'a://', 'password=', 'password ', 'password: the ', 'password: at least ', 'secret: write ', '="', '<add ', '<', '&quot;', 'N\'', 'bearer ', 'sig=', '=', ' ', '\n'];
+    const pieces = ['a-', 'a.', '+a', '-DE', '-eyJ1', 'eyJ--', 'eyJabcdefgh.', '-eyJabcdefgh', 'https://', '://a:', 'a://', 'password=', 'password ', 'password: the ', 'password: everybody ', 'password: at least ', 'secret: write ', '="', '<add ', '<', '&quot;', 'N\'', 'bearer ', 'sig=', '=', ' ', '\n'];
     for (const piece of pieces) {
       const text = piece.repeat(200_000 / piece.length);
       const begun = performance.now();

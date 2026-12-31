@@ -5,11 +5,11 @@
  */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Download, Search, Server } from 'lucide-react'
-import { roleAllows, STUDIO_ALL_RUNTIMES_DAYS, STUDIO_ALL_RUNTIMES_LIMITS as L, type PlatformClient, type StudioAllRuntimes } from '@nexgile/platform-client'
+import { ArrowLeft, ChartColumn, Download, Search, Server } from 'lucide-react'
+import { memberAllows, type PlatformClient, STUDIO_ALL_RUNTIMES_DAYS, STUDIO_ALL_RUNTIMES_LIMITS as L, type StudioAllRuntimes } from '@nexgile/platform-client'
 import { formatDay, formatNumber } from '../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
-import { SecondaryButton } from '../../pages/page-parts'
+import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { saveBlobAs } from '../../settings/audit-export'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -28,7 +28,7 @@ import { MoreButton, Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { STUDIO_PAGE } from '../layout'
-import { studioAllRuntimesPath, studioPath, studioRuntimesPath } from '../paths'
+import { studioAllRuntimesPath, studioBuildersPath, studioPath, studioRuntimesPath, studioUsePath } from '../paths'
 import { FIELD, LABEL, Refused, useStep } from '../release/parts'
 import { useHasUnits } from '../units/parts'
 import { useWhileOn } from '../while-on'
@@ -112,9 +112,11 @@ export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAske
                 {STUDIO_ALL_RUNTIMES_DAYS.map((days) => <option key={days} value={days}>{t('studio.allRuntimes.lastDays', { count: days })}</option>)}
               </select>
               <SecondaryButton onClick={save} disabled={csv.busy !== null} aria-busy={csv.busy !== null} className={HEADER_ACTION} data-all-runtimes-csv=""><Download aria-hidden="true" className="size-4 shrink-0" />{t(csv.busy ? 'studio.registry.csv.busy' : 'studio.registry.csv.save')}</SecondaryButton>
+              <ShellLink href={studioUsePath(orgSlug)} className={`${SECONDARY_BUTTON_CLASS} ${HEADER_ACTION}`} data-all-runtimes-use=""><ChartColumn aria-hidden="true" className="size-4 shrink-0" />{t('studio.use.open')}</ShellLink>
               <MondayEmail email={email} />
             </div>
           )}
+          {isNone && <ShellLink href={studioBuildersPath(orgSlug)} className={`${SECONDARY_BUTTON_CLASS} ${HEADER_ACTION}`} data-all-runtimes-builders=""><ChartColumn aria-hidden="true" className="size-4 shrink-0" />{t('studio.builders.title')}</ShellLink>}
         </div>
       </header>
       <Refused error={csv.error} />
@@ -171,7 +173,8 @@ export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAske
 }
 
 function OpenAllRuntimes({ client }: { client: AllRuntimesClient }) {
-  const { orgId, slug, role } = useCurrentOrg()
+  const org = useCurrentOrg()
+  const { orgId, slug } = org
   const query = useShellSearch()
   const asked = useMemo(() => askedOf(query), [query])
   const { days } = asked
@@ -189,7 +192,7 @@ function OpenAllRuntimes({ client }: { client: AllRuntimesClient }) {
   if (off) return off
   return (
     <AllRuntimesView
-      client={client} orgId={orgId} orgSlug={slug} seesAll={roleAllows(role, 'studio.runtime.manage')} asked={asked} onAsked={(next) => navigateShell(askedPath(slug, next), { replace: true })} page={kept.page} isOther={kept.days !== days}
+      client={client} orgId={orgId} orgSlug={slug} seesAll={memberAllows(org, 'studio.runtime.manage')} asked={asked} onAsked={(next) => navigateShell(askedPath(slug, next), { replace: true })} page={kept.page} isOther={kept.days !== days}
       error={kept.tried === days ? kept.error : null} reading={reading} now={kept.at} onRetry={again}
     />
   )

@@ -17,6 +17,8 @@ import { Spinner } from '@nexgile/ui'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { Message } from '../../../../shared/types'
+import { useRightsAllow } from '@/host'
+import { WaitsForOthers } from '@/components/WaitsForOthers'
 
 export interface HookConfirmCardProps {
   message: Message
@@ -26,6 +28,7 @@ export interface HookConfirmCardProps {
 export function HookConfirmCard({ message, sessionId }: HookConfirmCardProps) {
   const { t } = useTranslation()
   const [sending, setSending] = useState<string | null>(null)
+  const mayAnswer = useRightsAllow('sessions:command', [sessionId, { type: 'respondHookConfirm' }])
   const card = message.hookConfirm
   if (!card) return null
 
@@ -57,7 +60,7 @@ export function HookConfirmCard({ message, sessionId }: HookConfirmCardProps) {
       </div>
       <p className="mt-1 text-copy text-foreground whitespace-pre-wrap break-words">{card.message}</p>
 
-      {pending ? (
+      {pending && !mayAnswer ? <WaitsForOthers className="mt-2.5" /> : pending ? (
         <div className="mt-2.5 flex flex-wrap gap-2">
           {card.options.map((option, index) => (
             <Button

@@ -43,6 +43,7 @@ export function LawsPage({ rules, edit, page, slug, sets, set }: LawsProps) {
         <div className="flex min-w-0 flex-col gap-4">
           <Together rules={rules} />
           <ReadBy id={open} rules={rules} slug={slug} />
+          {open !== 'fedramp' && <NotApproved />}
         </div>
       </div>
     </div>
@@ -231,7 +232,10 @@ function Together({ rules }: { rules: LawsProps['rules'] }) {
             <li key={`${fact} ${'least' in holds}`} className="wrap-anywhere" data-laws-same={fact}>
               {t('studio.contentRules.sets.laws.same.line', {
                 about: t(wordsOfFact(fact).key),
-                asks: formatList(asks.map(({ set, bound, isOwn }) => t(isOwn ? 'studio.contentRules.sets.laws.same.askOwn' : 'studio.contentRules.sets.laws.same.ask', { what: factWords(t, wordsOfBound(fact, bound)), name: setTitle(t, set) }))),
+                // those that ask for the same number stand together
+                asks: formatList([...Map.groupBy(asks, ({ bound, isOwn }) => `${factWords(t, wordsOfBound(fact, bound))} ${isOwn}`).values()].map((some) => t(some[0]!.isOwn ? 'studio.contentRules.sets.laws.same.askOwn' : 'studio.contentRules.sets.laws.same.ask', {
+                  what: factWords(t, wordsOfBound(fact, some[0]!.bound)), name: formatList(some.map(({ set }) => setTitle(t, set))),
+                }))),
               })}{' '}
               <strong className="font-semibold">{t('studio.contentRules.sets.laws.same.holds', { what: factWords(t, wordsOfBound(fact, holds)) })}</strong>
             </li>
@@ -247,6 +251,17 @@ export const readWords = (t: ReturnType<typeof useTranslation>['t'], id: LawSetI
   t('studio.contentRules.sets.lawyer.asOf', { date: formatDate(`${findLawSet(id).asOf}T12:00:00`), name: t('studio.contentRules.sets.readBy') }),
   lawyer ? t('studio.contentRules.sets.lawyer.yes', { name: lawyer.name, date: formatDate(`${lawyer.on}T12:00:00`) }) : t('studio.contentRules.sets.lawyer.no'),
 ]
+/** Whoever sees FedRAMP in the list must not take it for an approval of the product. */
+function NotApproved() {
+  const { t } = useTranslation()
+  const heading = useId()
+  return (
+    <section aria-labelledby={heading} className={CARD} data-laws-note="fedramp">
+      <h2 id={heading} className={SECTION_TITLE}>{setTitle(t, 'fedramp')}</h2>
+      <p className="text-label-sm wrap-anywhere">{t('studio.contentRules.sets.of.fedramp.note')}</p>
+    </section>
+  )
+}
 function ReadBy({ id, rules }: { id: LawSetId; rules: LawsProps['rules']; slug: string }) {
   const { t } = useTranslation()
   const heading = useId()
@@ -256,6 +271,7 @@ function ReadBy({ id, rules }: { id: LawSetId; rules: LawsProps['rules']; slug: 
       <h2 id={heading} className={SECTION_TITLE}>{setTitle(t, id)}</h2>
       <p className="text-label-sm wrap-anywhere">{t(`studio.contentRules.sets.of.${id}.law`)}.</p>
       <p className="text-label-sm text-secondary wrap-anywhere">{t(`studio.contentRules.sets.of.${id}.about`)}</p>
+      {findLawSet(id).hasNote && <p className="text-label-sm wrap-anywhere" data-laws-note={id}>{t(`studio.contentRules.sets.of.${id}.note`)}</p>}
       <p dir="auto" className="text-label-sm wrap-anywhere" data-laws-read="">{read} {checked}</p>
     </section>
   )

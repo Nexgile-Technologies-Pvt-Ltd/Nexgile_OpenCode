@@ -17,7 +17,6 @@ import { silenceBehind } from '@nexgile/ui/silence-behind'
 import { installUsualDigits } from '@nexgile/ui/usual-digits'
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
-import { crashBeforeSend } from '@/host/crash-filter'
 import { appStringsOptions } from './app-strings'
 import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
 import { formatNumber } from './format'
@@ -32,12 +31,14 @@ import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installViewportRoot } from './viewport'
 import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
 import { installFinger } from './finger'
+import { holdInstallPrompt } from './push/install'
 import { installPressAfterDrag } from './press-after-drag'
 import { installPressFocus } from './press-focus'
 import { installRoomWhileTyping } from './room-while-typing'
 import { installSteadyPlaces } from './steady-place'
 import { installStrayFiles } from './stray-files'
 import { installWholeNames } from './printing'
+import { installPaperStyles } from './paper-styles'
 import { serverNow } from './server-clock'
 import { installDialogDismissal } from './dialog-dismissal'
 // WEB-10: Inter and JetBrains Mono from the app's own origin (no font request to a third party)
@@ -52,10 +53,12 @@ installHtmlLang(i18n)
 const missing = missingFeatures().required
 
 try {
-  webCrashReporter.init({ beforeSend: crashBeforeSend })
+  webCrashReporter.init()
 } catch (error) {
   webLogger.error('[crash] The crash reporter did not start; the page runs without crash reports.', error)
 }
+// EVR-1: the browser says once, and early, that it can install the app
+holdInstallPrompt()
 // WEB-10: a policy that blocks something the page needs shows up as one csp_violation event
 installCspReporter({ crash: webCrashReporter })
 
@@ -82,6 +85,7 @@ const cleanupTranslated = installTranslatedPage()
 const cleanupInputMethod = installInputMethodKeys()
 const cleanupUsualDigits = installUsualDigits()
 const cleanupWholeNames = installWholeNames()
+const cleanupPaperStyles = installPaperStyles()
 if (import.meta.hot) import.meta.hot.dispose(cleanupViewport)
 if (import.meta.hot) import.meta.hot.dispose(cleanupDialogs)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocus)
@@ -98,6 +102,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupInputMethod)
 if (import.meta.hot) import.meta.hot.dispose(cleanupUsualDigits)
 if (import.meta.hot) import.meta.hot.dispose(cleanupWholeNames)
+if (import.meta.hot) import.meta.hot.dispose(cleanupPaperStyles)
 
 if (showsUnsupportedPage(missing, continuedAnyway())) webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_unsupported', missing, navigator.userAgent))
 const continueAnyway = () => webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_continue_anyway', missing, navigator.userAgent))

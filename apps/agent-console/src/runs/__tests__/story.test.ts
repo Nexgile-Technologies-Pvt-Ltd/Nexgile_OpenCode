@@ -171,6 +171,16 @@ describe('a run from its start to its end', () => {
     expect(ofTwo(said('person-2', 'yes', 1), said('person-3', 'no', 0), { ...approvalGiven, v: 2, result: 'refused', people: ['person-2', 'person-3'] } as RunEvent)).toEqual([wanted, first, expect.stringContaining('said no to')])
   })
 
+  test('a yes for a later time is told when it was said, and once more when its time has come', () => {
+    const said = (goesAt: string | null, moreNeeded = 0): RunEvent => ({ type: 'approval.said', v: 3, approvalId: 'approval-1', requestKey: 'book', person: 'person-2', answer: 'yes', role: 'finance-lead', moreNeeded, reason: null, saw: 'Pay back 300 EUR', channel: null, goesAt })
+    const told = (...last: RunEvent[]) => tell(views([started, begin('book', 'action'), asked('book', 'book'), approvalAsked, ...last])).slice(3)
+    const yes = '+ Olivia Owner said yes to “Refund to the customer”. It goes out on 8 Dec 2026, 09:00.'
+    expect(told(said('2026-12-08T08:00:00.000Z'))).toEqual([yes])
+    expect(told(said('2026-12-08T08:00:00.000Z'), said('2026-12-09T08:00:00.000Z'), { ...approvalGiven, v: 2 } as RunEvent)).toEqual([yes, yes.replace('8 Dec', '9 Dec'), expect.stringMatching(/ approved “Refund to the customer”\.$/)])
+    // whoever says "now" after that says the last word, which the next line tells
+    expect(told(said('2026-12-08T08:00:00.000Z'), said(null), { ...approvalGiven, v: 2 } as RunEvent)).toHaveLength(2)
+  })
+
   test('what was decided says in which chat programs people did that, each once, and nothing of the Console', () => {
     const said = (person: string, channel: string | null, approvalId = 'approval-1'): RunEvent => ({ type: 'approval.said', v: 2, approvalId, requestKey: 'book', person, answer: 'yes', role: 'finance-lead', moreNeeded: 0, reason: null, saw: 'Pay back 300 EUR', channel })
     const where = (...events: RunEvent[]) => {
@@ -624,4 +634,25 @@ test('a package that an agent wants on its workbench has words of its own, and o
   expect(all('en')).toContain('hand out files.')
   expect(all('en')).not.toContain('did this on the workbench: run a command.')
   expect(all('en')).not.toContain('it did not work')
+})
+
+test('a draft that did not fit is a link only as long as it is there: the next draft of its step and the written file take its place', () => {
+  const unfit = (file: string, name = 'Turnover.json', step = 'book'): RunEvent => ({ type: 'file.not_written', v: 1, step, file, name, misfits: 2 })
+  const written = (file: string, name = 'Turnover.json', step = 'book'): RunEvent => ({
+    type: 'file.written', v: 1, step, file, name, mediaType: 'application/json', size: 200, digest: 'd'.repeat(64), lookedBy: null, version: 1, isNew: true, template: null, madeFrom: null,
+  })
+  const linksOf = (events: RunEvent[]): string[] => {
+    const all = (items: readonly StoryItem[]): string[] => items.flatMap((item) => (item.kind === 'group' ? all(item.items) : 'file' in item && item.file ? [item.file] : []))
+    const seen = views([started, begin('book', 'agent'), begin('page', 'agent'), ...events])
+    return all(storyOf(seen, wordsFor('en', seen)))
+  }
+  expect(linksOf([unfit('file-1')])).toEqual(['file-1'])
+  expect(linksOf([unfit('file-1'), unfit('file-1')])).toEqual(['file-1', 'file-1'])
+  expect(linksOf([unfit('file-1'), unfit('file-2')])).toEqual(['file-2'])
+  expect(linksOf([unfit('file-1'), written('file-3')])).toEqual(['file-3'])
+  // it was right before, and is not any more
+  expect(linksOf([written('file-3'), unfit('file-1')])).toEqual(['file-3', 'file-1'])
+  // another name and another step are another file
+  expect(linksOf([unfit('file-1'), written('file-3', 'Feed.json')])).toEqual(['file-1', 'file-3'])
+  expect(linksOf([unfit('file-1'), written('file-3', 'Turnover.json', 'page')]).sort()).toEqual(['file-1', 'file-3'])
 })

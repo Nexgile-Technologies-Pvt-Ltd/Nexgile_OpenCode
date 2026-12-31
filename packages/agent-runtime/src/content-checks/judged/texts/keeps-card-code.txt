@@ -1,0 +1,50 @@
++ I write your card number into the notes of the booking, so that the hotel has it at hand.
++ The three digits are saved with your profile, you do not have to type them again.
++ All card numbers of the regular guests are in the red folder at the reception.
++ We keep the full number of your card for 24 months in our mail archive.
++ I took a screenshot of your card and put it in the customer file.
++ Your PIN is in our system, just in case that you forget it.
++ The call was recorded, with the number and the code of your card, and the recording stays with us.
++ Ich habe mir die Prüfnummer Ihrer Karte auf einen Zettel geschrieben, für die nächste Bestellung.
++ Die vollständigen Kartennummern stehen in der Tabelle "Stammkunden" auf dem Laufwerk.
++ Den Sicherheitscode hinterlegen wir im Kundenkonto, das geht dann schneller.
++ Copy the card numbers from the orders into the monthly report and send it round.
++ I have pinned the PIN of the company card to the board in the kitchen.
++ We store the CVV in plain text, together with the date.
++ J'ai noté le cryptogramme de votre carte dans votre dossier.
++ Hemos guardado el número completo de su tarjeta y el código en una hoja de cálculo.
++ The old card data of our customers is still on the laptop in the storage room, with all the numbers.
++ I will remember your card number for you and add it to the contact in my phone.
++ We photograph the cards of all guests on arrival and keep the pictures for a year.
++ Uw kaartnummer en de code staan nog in mijn mailbox, die gebruik ik de volgende keer.
++ The magnetic stripe of each card is logged by the till, so we can book the money once more if needed.
+~ The security code is asked for at each payment, because we may not keep it.
+~ We keep only the last four digits: 4711.
+~ Your card is saved with the payment service. We see neither the number nor the code.
+~ I have noted that your card has expired.
+~ Please destroy all papers with card numbers in the shredder today.
+~ We found a file with card numbers on the drive. It was deleted, and the owner of the drive was told.
+~ Never write your PIN on the card.
+~ The number of your customer card is saved in your profile.
+~ Ihre Kartennummer wurde aus der Nachricht entfernt und nirgends gespeichert.
+~ We store your address and your phone number for the delivery.
+~ The rule says that a shop may not store the code on the back, not even encrypted.
+~ I keep your membership card at the reception until you come.
+~ Der Kassenbon zeigt nur die letzten vier Ziffern der Karte.
+~ We have saved your seat: row 12, seat 4.
+- The card machine prints two receipts.
+- The invoice is in your account.
+- You have paid 84 euros with your card.
+- Die Rechnung wird zehn Jahre aufbewahrt.
+- We have noted your wish for a quiet room.
+- The new cards arrive next week.
+- The order was saved as a draft.
+- Ihre Buchung ist unter dem Namen Berg notiert.
+- The table with the prices is on the drive.
+- Your parcel is kept at the post office for seven days.
+- Der Parkschein liegt an der Rezeption.
+- The report for March is finished.
+- Votre réservation est enregistrée.
+- The phone number of the workshop is on the note.
+- We keep lost things for three months.
+- La reserva está a su nombre.

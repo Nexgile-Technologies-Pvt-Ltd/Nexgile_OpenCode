@@ -3,6 +3,7 @@
  * then not before an administrator has turned it on, with a reason that stands in the record of the area.
  */
 import type { AskedBoxes, BoxLimit, BoxState, Clock, ContentChecks, RunRecord, Stops } from '../contracts/index.ts'
+import type { CodePlace, PlaceName } from '../outside-places/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { type AreaActor, brokenOffToday, type CodeSwitchRow, getCodeSwitch, setCodeSwitch, type Store } from '../store/index.ts'
 
@@ -14,6 +15,8 @@ export interface CodeDeskOptions {
   stops: Stops
   /** The service that makes the boxes. Null: the settings name none, and no code runs. */
   boxes: AskedBoxes | null
+  /** Where code of an area may run beside it, in an account of the customer (APP-4). Without it, nowhere. */
+  outside?: { codeOf(areaId: string): (Pick<CodePlace, 'uses' | 'boxes'> & { name: PlaceName }) | null } | undefined
   /** Whether the settings turn this part on in an area. */
   isHere(areaId: string): boolean
 }
@@ -31,6 +34,15 @@ export interface AreaCode {
 
 /** What the service allows changes with its settings alone, and it refuses a call that asks for more. */
 const SERVICE_HOLDS_MS = 30_000
+
+/** One of the places in which a program of an area may run. */
+export interface PlaceForCode {
+  boxes: AskedBoxes
+  /** Code and files leave the network. */
+  isOutside: boolean
+  /** In which way the boxes are made there, and what a call may have at most. Null: the service does not answer. `now`: whatever it has said a moment ago. */
+  service(options?: { now?: boolean }): Promise<Pick<BoxState, 'way' | 'limits'> | null>
+}
 
 export class CodeDesk {
   private known: { is: Pick<BoxState, 'way' | 'limits'>; until: number } | null = null
@@ -55,17 +67,26 @@ export class CodeDesk {
 
   /** Why no code runs for this area now, or null. It is asked before each call, so turning it off holds from the next one on. */
   async whyOff(areaId: string): Promise<{ code: 'not_here' | 'not_allowed'; message: string } | null> {
-    const { store, boxes, isHere } = this.options
+    const { store, isHere } = this.options
     if (!isHere(areaId)) return { code: 'not_here', message: 'This area has no sealed boxes: its settings do not turn them on.' }
-    if (boxes === null) return { code: 'not_here', message: 'There is no sealed box on this server, and code never runs without one.' }
+    if (this.placesOf(areaId).length === 0) return { code: 'not_here', message: 'There is no sealed box on this server, and code never runs without one.' }
     const found = await store.inArea(areaId, (tx) => getCodeSwitch(tx), 'code.switch')
     return found?.isOn ? null : { code: 'not_allowed', message: 'No administrator of this area has allowed that code runs here.' }
   }
 
-  /** In which way the boxes are made, and what a call may have at most. Null: the service does not answer. */
-  async service(): Promise<Pick<BoxState, 'way' | 'limits'> | null> {
-    if (this.known && performance.now() < this.known.until) return this.known.is
-    const state = (await this.options.boxes?.state()) ?? null
+  /** Where a program of this area may run now: the next one takes what the one before cannot. Empty: nowhere. */
+  placesOf(areaId: string): PlaceForCode[] {
+    const { boxes, outside } = this.options
+    const own: PlaceForCode[] = boxes ? [{ boxes, isOutside: false, service: (options) => this.service(boxes, options) }] : []
+    const place = outside?.codeOf(areaId)
+    if (!place) return own
+    const there: PlaceForCode = { boxes: place.boxes, isOutside: true, service: () => place.boxes.state() }
+    return place.uses === 'first' ? [there, ...own] : [...own, there]
+  }
+
+  private async service(boxes: AskedBoxes, { now = false }: { now?: boolean } = {}): Promise<Pick<BoxState, 'way' | 'limits'> | null> {
+    if (!now && this.known && performance.now() < this.known.until) return this.known.is
+    const state = await boxes.state()
     this.known = state && { is: { way: state.way, limits: state.limits }, until: performance.now() + SERVICE_HOLDS_MS }
     return state
   }

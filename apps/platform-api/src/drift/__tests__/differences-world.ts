@@ -17,6 +17,7 @@ import { githubConfigOf } from '../../../test/helpers/github.ts'
 import { testFixtures } from '../../../test/helpers/github-world.ts'
 import { writeMarkdown } from '../../../test/helpers/feature-rules.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import type { FlagKey } from '../../flags/registry.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
@@ -119,7 +120,8 @@ export async function messages<T>(type: string): Promise<Array<{ who: string; pa
 export const remind = () => remindOfDifferences({ ...env, now: () => w.clock.now })
 
 /** The fakes, the world of two organisations and what runs in the process. `name`: the start of the organisations' addresses. */
-export async function startWorld(name: string): Promise<void> {
+/** `closed` are switches that are off, as the default of each may change. */
+export async function startWorld(name: string, { closed = [] }: { closed?: readonly FlagKey[] } = {}): Promise<void> {
   const fixtures = testFixtures()
   fixtures.repositories = [{ fullName: GITHUB, id: 52_180, private: true, defaultBranch: 'main' }]
   fixtures.installations = [{ id: 42, account: 'octo-org', repositorySelection: 'selected', repositories: [GITHUB], users: ['octo-owner'] }]
@@ -133,7 +135,7 @@ export async function startWorld(name: string): Promise<void> {
   repo.gitlab = new FakeGitRepository(gitlab.repositoryPath(GITLAB_PROJECT))
   const net = createFakeNetwork()
   net.route('gitlab.test', { addresses: ['93.184.215.14'], port: gitlab.port })
-  w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
+  w = await orgsWorld({ config: { github: githubConfigOf(gh) }, closed })
   const c = await twoOrgs(w, name)
   A = c.orgA.id
   P.owner = c.members.A.owner

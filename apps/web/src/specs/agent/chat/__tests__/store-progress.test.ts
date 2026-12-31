@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { AgentChat, AgentChatHelper, AgentChatMessage, AgentChatStep } from '@nexgile/platform-client'
-import { BREAK_SAID_AFTER_MS, chatStoreFor, createChatStore, isAgentAnswering, isDraftedInChat, isProposalWaiting, resetChatStores, STREAM_SILENCE_MS, subscribeToChatStores, type ChatClient } from '../store'
+import { BREAK_SAID_AFTER_MS, chatStoreFor, createChatStore, isAgentAnswering, isDraftedInChat, isProposalWaiting, pageOfAgent, resetChatStores, STREAM_SILENCE_MS, subscribeToChatStores, type ChatClient } from '../store'
 import { answer, ANSWER, at, helper, step, todo } from './progress-fixtures'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
@@ -535,5 +535,55 @@ describe('HLP-2: whether the first draft of a page comes from the chat that made
     expect(await state(about(page), answer({ status: 'done', finishedAt: at(5) }))).toBe(false)
     expect(await state(about(page), about('another'), answer())).toBe(false)
     expect(await state(about(page), about(null), answer())).toBe(false)
+  })
+})
+
+describe('TIM-1: a request to write that goes on', () => {
+  const DOC = '01a2273d-97a2-7000-9e62-0000000000d1'
+  const page = (written: number) => ({ title: 'Failed payment retry', documentId: DOC, proposalId: null, unit: 'requirements' as const, written, planned: 14, left: [] })
+  const work = (written: number, over = {}) => ({ part: 1, startedAt: at(0), until: at(3600), costUsd: 0.2, maxCostUsd: 10, pages: [page(written)], ...over })
+
+  test('what it is at and what it proposed so far come with the text; an event without them changes neither', async () => {
+    const p = platform()
+    await p.opened()
+    const s = p.streams[0]!
+    const card = { id: 'p1', kind: 'document', summary: 'New', documentType: 'spec', title: 'New', markdown: '# New', applied: null }
+    s.send('delta', { seq: 1, offset: 0, text: 'I write.', work: work(9), proposals: [card] })
+    await settle()
+    expect(p.message().work?.pages[0]?.written).toBe(9)
+    expect(p.message().proposals.map((x) => x.id)).toEqual(['p1'])
+    s.send('delta', { seq: 2, offset: 8, text: ' More.' })
+    await settle()
+    expect(p.message().text).toBe('I write. More.')
+    expect(p.message().work?.pages[0]?.written).toBe(9)
+    expect(p.message().proposals).toHaveLength(1)
+    // a value of another shape is no work
+    s.send('delta', { seq: 3, offset: 14, text: '', work: 'soon', proposals: {} })
+    await settle()
+    expect(p.message().work?.part).toBe(1)
+    expect(p.message().proposals).toHaveLength(1)
+  })
+
+  test('the page that it writes in is known to the document that is open, until the answer ends', async () => {
+    const p = platform(answer({ work: work(3) }))
+    const store = chatStoreFor(p.client, { orgId: ORG, projectId: PROJECT })
+    try {
+      await store.open(CHAT)
+      await settle()
+      const now = pageOfAgent(ORG, PROJECT, DOC)
+      expect(now?.written).toBe(3)
+      // the same object while nothing of it changed: who watches it is not drawn again
+      expect(pageOfAgent(ORG, PROJECT, DOC)).toBe(now)
+      expect(pageOfAgent(ORG, PROJECT, PROJECT)).toBeNull()
+      const s = p.streams.at(-1)!
+      s.send('delta', { seq: 1, offset: 0, text: '', work: work(4) })
+      await settle()
+      expect(pageOfAgent(ORG, PROJECT, DOC)?.written).toBe(4)
+      s.send('done', { message: answer({ status: 'done', finishedAt: at(60), work: work(14, { endedWhy: 'done' }) }) })
+      await settle()
+      expect(pageOfAgent(ORG, PROJECT, DOC)).toBeNull()
+    } finally {
+      resetChatStores()
+    }
   })
 })

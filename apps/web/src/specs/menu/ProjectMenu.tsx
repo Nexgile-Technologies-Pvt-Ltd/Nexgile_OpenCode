@@ -14,8 +14,9 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleCheck, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, X, type LucideIcon } from 'lucide-react'
+import { CircleCheck, LoaderCircle, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, X, type LucideIcon } from 'lucide-react'
 import type { ProjectMenuCounts, SpecProjectDetail } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { showDialog } from '../../settings/components/show-dialog'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -31,6 +32,7 @@ import { useMedia } from '../hooks/use-media'
 import { doneOf } from '../first-steps/first-steps'
 import { FIRST_STEPS_ID, type FirstSteps } from '../first-steps/use-first-steps'
 import { seesLess } from '../permissions'
+import { useSearchName } from '../search/search-name'
 import { useLetterKeys } from './letter-keys'
 import { useLastTool, useLetterKeysOn, useMenuFolded, usePins } from './menu-choices'
 import { ProjectSwitcher } from './ProjectSwitcher'
@@ -69,6 +71,7 @@ export function ProjectMenu(props: ProjectMenuProps) {
   const isPhone = useIsPhone()
   const { places } = useProjectPlaces(project)
   const counts = useMenuCounts(org.orgId, project.id, page)
+  const searchName = useSearchName(org.orgId)
   const [isKeysOpen, setKeysOpen] = useState(false)
   const [lettersOn, setLettersOn] = useLetterKeysOn(userId)
   useLetterKeys(lettersOn, letter => {
@@ -82,7 +85,7 @@ export function ProjectMenu(props: ProjectMenuProps) {
   return (
     <>
       {isPhone ? <PhoneMenu {...parts} page={page} /> : <SideMenu {...parts} />}
-      {isKeysOpen && <ShortcutsDialog places={places} lettersOn={lettersOn} onLetters={setLettersOn} withAgent={!project.guest || places.some(p => p.id === 'ask')} onClose={() => setKeysOpen(false)} label={t('specs.menu.keys.title')} />}
+      {isKeysOpen && <ShortcutsDialog searchName={searchName} places={places} lettersOn={lettersOn} onLetters={setLettersOn} withAgent={!project.guest || places.some(p => p.id === 'ask')} onClose={() => setKeysOpen(false)} label={t('specs.menu.keys.title')} />}
     </>
   )
 }
@@ -154,6 +157,7 @@ function MenuBody({ org, project, current, places, counts, userId, firstSteps, o
   const row = (place: Place | undefined, count?: ReactNode) => place && (
     <li key={place.id}>
       <Row href={place.path(org.slug, project)} icon={place.icon} name={t(place.name)} isCurrent={place.id === current} id={place.id} onFollow={onFollow}>
+        {place.id === 'specs' && counts?.writing && <Writes writing={counts.writing} />}
         {count ?? (place.counter && <Counter of={place.counter} counts={counts} />)}
       </Row>
     </li>
@@ -215,17 +219,48 @@ function GetStarted({ steps, onFollow }: { steps: FirstSteps; onFollow?: (() => 
   )
 }
 
-/** In a low window the places scroll: the one that is open is in sight. Only the list moves, not the page. */
+/**
+ * In a low window the places scroll: the one that is open is in sight. Only the list moves, not the page. It stays in sight when the list
+ * gets lower by itself, as when the number beside Get started comes and its name takes a second line, until the person moves the list.
+ */
 function useShown(list: RefObject<HTMLElement | null>, current: PlaceId | null): void {
   useEffect(() => {
     const places = list.current
     const row = places?.querySelector('[aria-current]')
     if (!places || !row) return
-    const box = places.getBoundingClientRect()
-    const { top, bottom } = row.getBoundingClientRect()
-    if (top < box.top) places.scrollTop -= box.top - top
-    else if (bottom > box.bottom) places.scrollTop += bottom - box.bottom
+    let height = -1
+    const show = () => {
+      if (places.clientHeight === height) return
+      height = places.clientHeight
+      const box = places.getBoundingClientRect()
+      const { top, bottom } = row.getBoundingClientRect()
+      if (top < box.top) places.scrollTop -= box.top - top
+      else if (bottom > box.bottom) places.scrollTop += bottom - box.bottom
+    }
+    show()
+    const heights = new ResizeObserver(show)
+    heights.observe(places)
+    const leave = () => heights.disconnect()
+    for (const hand of HANDS) places.addEventListener(hand, leave, { passive: true })
+    return () => {
+      leave()
+      for (const hand of HANDS) places.removeEventListener(hand, leave)
+    }
   }, [list, current])
+}
+/** How a person moves the list: the wheel, a finger, the bar beside it, the keyboard. */
+const HANDS = ['wheel', 'touchmove', 'pointerdown', 'focusin'] as const
+
+/** WHL-4: agents write the specification now. The mark turns, or stands still for whoever wants less movement. */
+function Writes({ writing: { written, all } }: { writing: NonNullable<ProjectMenuCounts['writing']> }) {
+  const { t } = useTranslation()
+  const words = all === null ? t('specs.menu.writes') : t('specs.menu.writesOf', { count: all, done: formatNumber(written), all: formatNumber(all) })
+  return (
+    <span className="project-menu-writes" title={words} data-menu-writes={all === null ? written : `${written}/${all}`}>
+      <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+      <span className="sr-only">{words}</span>
+    </span>
+  )
 }
 
 function Counter({ of, counts }: { of: PlaceCounter; counts: ProjectMenuCounts | null }) {

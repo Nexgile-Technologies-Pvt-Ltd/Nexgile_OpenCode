@@ -24,6 +24,8 @@ export { getHealthCheck } from './server'
 import { registerSettingsHandlers } from './settings'
 import { registerProjectsHandlers } from './projects'
 import { registerThreadsHandlers, releaseThreadsClient } from './threads'
+import { registerThreadsWaitHandlers } from './threads-waits'
+import { registerThreadsOutsideHandlers } from './threads-outside'
 import { registerThreadsWorkItemHandlers } from './threads-work-items'
 import { registerPagesHandlers } from './pages'
 import { registerArtifactsHandlers } from './artifacts'
@@ -33,6 +35,7 @@ import { registerCatalogHandlers } from './catalog'
 import { registerMcpConfigHandlers } from './mcp-config'
 import { registerMcpServersHandlers } from './mcp-servers'
 import { registerSpecsHandlers } from './specs'
+import { registerRepositorySurveyHandlers } from './repository-survey'
 import { registerSpecAgentJobHandlers } from './spec-agent-jobs'
 import { registerSpecAgentChatHandlers } from './spec-agent-chat'
 import { registerSpecTestExecutionHandlers } from './spec-test-execution'
@@ -84,6 +87,8 @@ export function registerCoreRpcHandlers(
   registerProjectsHandlers(server, deps)
   registerThreadsHandlers(server, deps)
   registerThreadsWorkItemHandlers(server, deps)
+  registerThreadsWaitHandlers(server, deps)
+  registerThreadsOutsideHandlers(server, deps)
   registerPagesHandlers(server, deps)
   registerArtifactsHandlers(server, deps)
   registerPrWatchHandlers(server, deps)
@@ -96,6 +101,7 @@ export function registerCoreRpcHandlers(
   registerMcpServersHandlers(server, deps)
   registerSpecsHandlers(server, deps)
   registerSpecAgentJobHandlers(server, deps)
+  registerRepositorySurveyHandlers(server, deps)
   registerSpecAgentChatHandlers(server, deps)
   registerSpecTestExecutionHandlers(server, deps)
   registerSteeringHandlers(server, deps)

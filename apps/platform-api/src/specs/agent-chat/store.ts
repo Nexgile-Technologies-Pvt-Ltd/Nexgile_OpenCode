@@ -21,11 +21,17 @@ import type {
   AgentChatDelivery,
   AgentChatQuestions,
   AgentChatTurnChange,
+  ModelWord,
 } from '@nexgile/platform-client'
-import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, type AgentChatTask, type KnowledgeRead } from '@nexgile/platform-client'
+import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, type AgentChatTask, type DepthCheck, type KnowledgeRead, type SeveralAnswersLine } from '@nexgile/platform-client'
+import type { SeveralResult } from '@nexgile/spec-model/several-answers'
 import { ApiError } from '../../http/errors.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
+import { answerModelJson } from '../agent-jobs/answer-model.ts'
+import type { KeptSource } from '../several-answers/store.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
+import { countFlags, isOpenFlag, type WithFlags } from '../flags/stored.ts'
+import { shownLists, type StoredList } from '../taken/lists.ts'
 import type { DraftedFrom } from './drafted-from.ts'
 import type { WithUndo } from './take-back.ts'
 import { helperJson, helpersColumn, type HelperRow } from './helpers.ts'
@@ -62,6 +68,8 @@ export interface AgentChatRow {
   /** AGT-7: the chat's model (migration 0131): a shared connection's slug and one of its models; both null: the default. */
   modelConnection: string | null
   modelId: string | null
+  /** TIM-2: Recommended, Strong or Quick; null: nobody chose. A named model beside it counts. */
+  modelWord: ModelWord | null
   /** LIV-6: the chat this one goes on from, and when its person answered the offer to go on in a new one (summary.ts). */
   continuedFrom: string | null
   goOnAnsweredAt: Date | null
@@ -88,6 +96,8 @@ export interface AgentChatMessageRow {
   model: string | null
   /** AGT-7: the chat's model was no longer offered when the turn started; the default answered. */
   modelFallback: boolean
+  /** TIM-2: how the answer came to its model (models.ts `StoredAnswerModel`). */
+  answerModel: unknown
   /** BRN-4: the project's repositories the answer did not read for the person (empty: it read every one). */
   repositoriesNotRead: RepositoryNotRead[]
   /** RPO-5.1: what the answer read of the code (null: the project opens no repository on demand; code-read.ts). */
@@ -107,6 +117,8 @@ export interface AgentChatMessageRow {
   references: StoredReference[]
   /** GRN-2: an answer's Questions card (null: it asked nothing). */
   questions: AgentChatQuestions | null
+  /** DPH-8: what the answer took from pictures and notes, before it writes (null: it showed no lists). */
+  taken: StoredList[] | null
   /** GRN-2: on a person's message that answered or skipped a card, the answers as given (null on any other). */
   answers: AgentChatAnswers | null
   /** AGT-4.2: the files a question carries, as its chips show them (attachments.ts); empty for answers and questions without any. */
@@ -142,6 +154,11 @@ export interface AgentChatMessageRow {
   helpersSeq: number | null
   /** TIM-1: how the work of an answer stands that goes on over several parts (work.ts; null: it has one turn), and the pages that it writes (written-pages.ts). */
   work: StoredWork | null
+  /** DPH-5: how the check of the requirements that it wrote stands (specs/depth/check-store.ts); null: none began. */
+  depth: DepthCheck | null
+  /** NXT-2: how the question stands that several models answer (specs/several-answers/store.ts), and what came of it beside its recommendation, for the next question; null: one agent answers. */
+  several: SeveralAnswersLine | null
+  severalResult: { said: SeveralResult; sources: KeptSource[] } | null
   pages: StoredPage[]
   /** The long tool that a question's button asked for (workflow-caps.ts); null for an answer. */
   task: AgentChatTask | null
@@ -153,7 +170,7 @@ export interface AgentChatMessageRow {
 }
 
 type RawChat = Omit<AgentChatRow, 'context'> & { context: unknown }
-type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments' | 'skills' | 'repositoriesNotRead' | 'codeRead' | 'knowledgeRead' | 'todo' | 'helpers' | 'work' | 'pages'> & {
+type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'taken' | 'answers' | 'attachments' | 'skills' | 'repositoriesNotRead' | 'codeRead' | 'knowledgeRead' | 'todo' | 'helpers' | 'work' | 'pages'> & {
   work: unknown
   pages: unknown
   todo: unknown
@@ -165,6 +182,7 @@ type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citation
   context: unknown
   refs: unknown
   questions: unknown
+  taken: unknown
   answers: unknown
   attachments: unknown
   maxCostUsd: string | null
@@ -193,6 +211,7 @@ const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, knowledge
   context: r.role === 'person' ? messageContextOf(r.context) : undefined,
   references: r.role === 'person' ? storedReferencesOf(refs) : [],
   questions: Array.isArray(r.questions) && r.questions.length > 0 ? (r.questions as AgentChatQuestions) : null,
+  taken: Array.isArray(r.taken) && r.taken.length > 0 ? (r.taken as StoredList[]) : null,
   answers: r.answers !== null && typeof r.answers === 'object' && !Array.isArray(r.answers) ? (r.answers as AgentChatAnswers) : null,
   attachments: r.role === 'person' ? storedMessageAttachments(attachments) : [],
   skillIds: Array.isArray(r.skillIds) ? r.skillIds : [],
@@ -212,8 +231,8 @@ export const taskColumn = (tx: OrgTx) =>
  */
 const messageColumns = (tx: OrgTx) =>
   tx.fragment`id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
-    tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, model_fallback as "modelFallback", context, refs,
-    questions, answers, attachments, skill_ids as "skillIds", repositories_not_read as "repositoriesNotRead", code_read as "codeRead", knowledge_read as "knowledgeRead",
+    tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, model_fallback as "modelFallback", answer_model as "answerModel", context, refs,
+    questions, taken, answers, attachments, skill_ids as "skillIds", repositories_not_read as "repositoriesNotRead", code_read as "codeRead", knowledge_read as "knowledgeRead",
     kept_files as "keptFiles", given_files as "givenFiles", agent_model as "agentModel",
     case when cardinality(given_files) > 0 then coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'documentId', f.document_id)) from knowledge_files f
         join spec_projects a on a.org_id = f.org_id and a.id = f.project_id and a.kind = 'private'
@@ -223,7 +242,9 @@ const messageColumns = (tx: OrgTx) =>
               from spec_documents d
               where d.org_id = spec_agent_chat_messages.org_id and d.kind = 'skill' and d.id = any(spec_agent_chat_messages.skill_ids)), '[]'::jsonb) as skills,
     delivery, steered_into as "steeredInto", queued_at as "queuedAt", plan_only as "planOnly", ${taskColumn(tx)},
-    work, written_pages as "pages", todo, todo_seq as "todoSeq", step_count as "stepCount", steps_seq as "stepsSeq",
+    work, depth_check as "depth", several_answers as "several",
+    case when several_answers is not null then (select jsonb_build_object('said', a.course #> '{result,said}', 'sources', coalesce(a.sources -> 'list', '[]'::jsonb)) from several_answers a
+      where a.org_id = spec_agent_chat_messages.org_id and a.message_id = spec_agent_chat_messages.id and jsonb_typeof(a.course #> '{result,said}') = 'object') end as "severalResult", written_pages as "pages", todo, todo_seq as "todoSeq", step_count as "stepCount", steps_seq as "stepsSeq",
     case when step_count > 0 then (select count(*)::int from spec_agent_chat_steps s
       where s.org_id = spec_agent_chat_messages.org_id and s.message_id = spec_agent_chat_messages.id and s.state = 'failed') else 0 end as "failedSteps",
     case when work is not null and step_count > 0 then (select count(*)::int from spec_agent_chat_steps s
@@ -252,11 +273,11 @@ const chatColumns = (tx: OrgTx) =>
     exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.status = 'streaming') as streaming,
     c.automation_id as "automationId", c.automation_run_id as "automationRunId", c.automation_message_id as "automationMessageId",
     (select a.name from automations a where a.org_id = c.org_id and a.id = c.automation_id) as "automationName",
-    coalesce((select m.role = 'agent' and m.status = 'done' and m.questions is not null from spec_agent_chat_messages m
+    coalesce((select m.role = 'agent' and m.status = 'done' and (m.questions is not null or m.taken is not null) from spec_agent_chat_messages m
               where m.org_id = c.org_id and m.chat_id = c.id and m.status not in ('queued', 'steering')
               order by m.created_at desc, m.id desc limit 1), false) as "needsInput",
     c.pinned_at as "pinnedAt", c.archived_at as "archivedAt", c.last_read_at as "lastReadAt",
-    c.model_connection as "modelConnection", c.model_id as "modelId", c.continued_from as "continuedFrom", c.continue_offered_at as "goOnAnsweredAt",
+    c.model_connection as "modelConnection", c.model_id as "modelId", c.model_word as "modelWord", c.continued_from as "continuedFrom", c.continue_offered_at as "goOnAnsweredAt",
     exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.role = 'agent'
               and m.status in ('done', 'failed') and m.finished_at > c.last_read_at) as unread`
 
@@ -478,6 +499,7 @@ export function chatJson(c: AgentChatRow): AgentChat {
     pinnedAt: c.pinnedAt ? iso(c.pinnedAt) : null,
     archivedAt: c.archivedAt ? iso(c.archivedAt) : null,
     model: c.modelConnection !== null && c.modelId !== null ? { connection: c.modelConnection, model: c.modelId } : null,
+    ...(c.modelWord !== null ? { modelWord: c.modelWord } : {}),
     createdAt: iso(c.createdAt),
     updatedAt: iso(c.updatedAt),
   }
@@ -495,7 +517,10 @@ export function shownProposals(proposals: readonly AgentChatProposal[]): AgentCh
       return shown
     }
     if (p.kind !== 'document') return p
-    const { sources: _sources, ...shown } = p as typeof p & { sources?: unknown }
+    // SOU-2: what a flag says of another place is for who may open that place (`specs.flags.proposed`): here is how many there are
+    const { sources: _sources, flags, ...rest } = p as typeof p & { sources?: unknown } & WithFlags
+    const open = (flags ?? []).filter(isOpenFlag)
+    const shown = open.length > 0 ? { ...rest, flagCounts: countFlags(open) } : rest
     // PGE-7: what a summary was made from is kept for Create
     return shown.onePage ? { ...shown, onePage: { of: shown.onePage.of, words: shown.onePage.words, sources: shown.onePage.sources } } : shown
   })
@@ -510,6 +535,7 @@ function withPrivate(citations: AgentChatCitation[], files: AgentChatMessageRow[
 
 /** A message for the API; `changes` is what an answer changed (AGT-2.4, `turnChanges`), left out when it is empty. */
 export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChatTurnChange[]): AgentChatMessage {
+  const answerModel = m.role === 'agent' ? answerModelJson(m.answerModel) : null
   return {
     id: m.id,
     chatId: m.chatId,
@@ -525,6 +551,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.context !== undefined ? { context: m.context } : {}),
     ...(m.references.length > 0 ? { references: m.references.map(referenceJson) } : {}),
     ...(m.questions ? { questions: m.questions } : {}),
+    ...(m.taken ? { taken: shownLists(m.taken) } : {}),
     ...(m.answers ? { answers: m.answers } : {}),
     ...(m.attachments.length > 0 ? { attachments: m.attachments } : {}),
     ...(m.skills.length > 0 ? { skills: m.skills } : {}),
@@ -532,6 +559,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     costUsd: m.costUsd,
     model: m.model,
     ...(m.role === 'agent' && m.modelFallback ? { modelFallback: true as const } : {}),
+    ...(answerModel ? { answerModel } : {}),
     ...(m.role === 'agent' && m.repositoriesNotRead.length > 0 ? { repositoriesNotRead: m.repositoriesNotRead } : {}),
     ...(m.role === 'agent' && m.codeRead ? { codeRead: m.codeRead } : {}),
     ...(m.role === 'agent' && m.knowledgeRead.length > 0 ? { knowledgeRead: m.knowledgeRead } : {}),
@@ -544,6 +572,8 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.role === 'agent' && m.lastWritesFailed > 0 ? { lastWritesFailed: m.lastWritesFailed } : {}),
     ...(m.role === 'agent' && m.helpers.length > 0 ? { helpers: m.helpers.map(helperJson) } : {}),
     ...(m.role === 'agent' && m.work ? { work: workJson(m.work, m) } : {}),
+    ...(m.role === 'agent' && m.depth ? { depth: m.depth } : {}),
+    ...(m.role === 'agent' && m.several ? { several: m.several } : {}),
     ...(m.role === 'person' && m.delivery ? { delivery: m.delivery } : {}),
     ...(m.role === 'person' && m.task ? { task: m.task } : {}),
     ...(m.role === 'person' && m.steeredInto ? { steeredInto: m.steeredInto } : {}),

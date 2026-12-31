@@ -12,6 +12,8 @@ type PriceNow = NonNullable<ModelOfCatalogue['price']>
 
 export const CAN = ['tools', 'pictures', 'streams'] as const
 export type Can = (typeof CAN)[number]
+/** What stands beside a model. Nobody asks for the last one: an answer in a shape is asked for again until it fits. */
+export const SHOWN = [...CAN, 'shape'] as const
 export const SORTS = ['usual', 'price', 'reads', 'tests'] as const
 export type SortBy = (typeof SORTS)[number]
 export const MOST_COMPARED = 4

@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_COMPANY_RIGHTS, isMeetingKind, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionTool } from '@nexgile/platform-client'
 import { CONNECTION_GUIDES } from '../../guides/guides'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
-import { emptyForm, type ConnectionForm } from '../pages/connection-model'
+import { emptyForm, problemKey, signInWords, type ConnectionForm } from '../pages/connection-model'
 import { AddressFields, ConnectionCard, CopiesQuestion, CredentialFields, excessOf, ExcessQuestion, KindChoice, MeetingsRedirect, NameField, PlacesField, RightsExplained, SlackAppText, TeamsAppParts, type ConnectionCardProps, type FormFieldsProps } from '../pages/ConnectionParts'
 import { switched, toolsOn } from '../pages/ConnectionToolsDialog'
 import { PairingCode } from '../pages/ConnectionPairDialog'
@@ -89,6 +89,30 @@ describe('a connection', () => {
     expect(buttons(of({ tools: [read], signIn: { mine: 'done', people: 1 } }, { enabled: false }))).toContainEqual(['signOut', true, 'Sign out'])
     // the window opens now, so the button waits
     expect(buttons(of({ tools: [], signIn: { mine: 'needed', people: 0 } }, { signing: { at: 'opening' } }))).toContainEqual(['signIn', false, 'Sign in'])
+  })
+
+  test('to a place for meetings: the reader signs in for their own meetings, and nothing speaks of an agent', () => {
+    const zoom = (mine: 'needed' | 'ended' | 'done') =>
+      textOf(card({ kind: 'zoom_meetings', tenant: null, address: null, credential: 'people', places: [], signIn: { mine, people: 1 } }, { states: false, days: false, owner: false }))
+    expect(zoom('needed')).toContain('You are not signed in there, so none of your meetings comes by itself.')
+    expect(zoom('ended')).toContain('Your sign-in there has ended, so none of your meetings comes by itself any more.')
+    for (const mine of ['needed', 'ended', 'done'] as const) expect(zoom(mine)).not.toMatch(/agent/i)
+    // the question after it was connected (the dialog itself needs a page)
+    const asked = (kind: KnowledgeConnection['kind']) => Object.values(signInWords(kind)).map((key) => en(key, { name: 'Zoom of the shop' })).join(' ')
+    for (const kind of MEETING_CONNECTION_KINDS) {
+      expect(asked(kind)).toContain('Zoom of the shop is connected. Sign in with your own account')
+      expect(asked(kind)).toContain('choose which of your meetings come to a Specs project')
+      expect(asked(kind)).not.toMatch(/agent|\{\{|web\.settings/i)
+    }
+    expect(asked('mcp')).toContain('what an agent can do there')
+  })
+
+  test('a rule of the company that keeps Nexgile out is said of the company\'s own system: Google is named at Google alone', () => {
+    for (const kind of KNOWLEDGE_CONNECTION_KINDS) {
+      const text = en(problemKey('policy_blocked', kind))
+      expect([kind, /Google/.test(text)]).toEqual([kind, kind === 'google_drive' || kind === 'google_meet'])
+      expect([kind, /rule of your|organisation/i.test(text)]).toEqual([kind, true])
+    }
   })
 
   test('to an MCP server: what the agent may do there, in words, how many projects ask it, and no files', () => {
@@ -464,11 +488,30 @@ describe('the form', () => {
     expect(textOf(google)).toContain('Choose the file')
     // SRC-10: a relay asks for its name alone, and is offered only while relays are turned on
     expect(fields(all(props({ kind: 'relay' })))).toEqual(['name'])
-    expect(render(<KindChoice kind="sharepoint" chats systems meetings busy={false} relays onPick={nothing} />)).toContain('data-choice="kind:relay"')
-    expect(render(<KindChoice kind="sharepoint" chats systems meetings busy={false} relays={false} onPick={nothing} />)).not.toContain('data-choice="kind:relay"')
+    expect(render(<KindChoice kind="sharepoint" arrives={() => true} systems linear busy={false} relays onPick={nothing} />)).toContain('data-choice="kind:relay"')
+    expect(render(<KindChoice kind="sharepoint" arrives={() => true} systems linear busy={false} relays={false} onPick={nothing} />)).not.toContain('data-choice="kind:relay"')
     const picked = (html: string) => [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].filter(([input]) => input.includes('checked=""')).map(([input]) => /data-choice="([^"]+)"/.exec(input)![1])
-    expect(picked(render(<KindChoice kind="confluence_cloud" chats systems meetings busy={false} relays onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
+    expect(picked(render(<KindChoice kind="confluence_cloud" arrives={() => true} systems linear busy={false} relays onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
     expect(picked(all(props({ proof: 'certificate' })))).toEqual(['proof:certificate'])
+  })
+
+  test('DOR-8: Linear asks for an app with its two values, or for the key of a person; it has no address, and is offered only while agents work in tickets', () => {
+    const app = all(props({ kind: 'linear' }))
+    expect(fields(app)).toEqual(['name', 'clientId', 'secret', 'ends', 'places'])
+    for (const part of ['What does Nexgile sign in with?', 'An app of your workspace', 'Client ID', 'Client secret', 'Settings, Administration, API', 'Teams', 'such as ENG']) expect(textOf(app)).toContain(part)
+    const key = all(props({ kind: 'linear', proof: 'token' }))
+    expect(fields(key)).toEqual(['name', 'token', 'ends', 'places'])
+    for (const part of ['A person’s API key', 'A personal API key with the permission Read, and no others.']) expect(textOf(key)).toContain(part)
+    for (const html of [app, key]) expect(textOf(html)).not.toMatch(/Microsoft|Tenant|Application ID|24 months|\{\{/)
+    // an app stays an app and a key a key when it is replaced, so there is nothing to choose
+    expect(fields(render(<CredentialFields {...props({ kind: 'linear' })} keeps="secret" />))).toEqual(['clientId', 'secret', 'ends'])
+    expect(render(<CredentialFields {...props({ kind: 'linear', proof: 'token' })} keeps="token" />)).not.toContain('data-choice="proof:')
+    const offered = (linear: boolean) => [...render(<KindChoice kind="sharepoint" arrives={() => true} systems linear={linear} busy={false} relays onPick={nothing} />).matchAll(/data-choice="kind:(\w+)"/g)].map(([, kind]) => kind)
+    expect(offered(true)).toEqual([...KNOWLEDGE_CONNECTION_KINDS])
+    expect(offered(false)).toEqual(KNOWLEDGE_CONNECTION_KINDS.filter((kind) => kind !== 'linear'))
+    const rights = render(<RightsExplained kind="linear" origin="https://app.example.test" />)
+    expect([...rights.matchAll(/data-right="([^"]+)"/g)].map(([, right]) => right)).toEqual(['read', 'Team access'])
+    expect(rights).toContain('href="/guides/connect-linear"')
   })
 
   test('SRC-13: Slack asks for the token and the secret of its app, and is offered with Teams only while threads can be saved', () => {
@@ -477,7 +520,7 @@ describe('the form', () => {
     for (const part of ['The “Bot User OAuth Token” of the app, which starts with xoxb-.', 'Your IT finds it in the settings of the app in Slack, under “Basic Information”.']) expect(textOf(slack)).toContain(part)
     // its credential is replaced as a whole
     expect(fields(render(<CredentialFields {...props({ kind: 'slack' })} keeps="token" />))).toEqual(['token', 'signingSecret', 'ends'])
-    const offered = (chats: boolean) => [...render(<KindChoice kind="sharepoint" chats={chats} systems meetings busy={false} relays onPick={nothing} />).matchAll(/data-choice="kind:(\w+)"/g)].map(([, kind]) => kind)
+    const offered = (chats: boolean) => [...render(<KindChoice kind="sharepoint" arrives={(kind) => chats || !['slack', 'teams'].includes(kind)} systems linear busy={false} relays onPick={nothing} />).matchAll(/data-choice="kind:(\w+)"/g)].map(([, kind]) => kind)
     expect(offered(true)).toEqual([...KNOWLEDGE_CONNECTION_KINDS])
     expect(offered(false)).toEqual(KNOWLEDGE_CONNECTION_KINDS.filter((kind) => kind !== 'slack' && kind !== 'teams'))
   })
@@ -492,7 +535,7 @@ describe('the form', () => {
     }
     // the address stands above the form, for IT needs it before there is anything to enter
     expect(textOf(render(<MeetingsRedirect origin="https://app.example.test" />))).toContain('https://app.example.test/api/v1/oauth/system-callback')
-    const offered = (meetings: boolean) => [...render(<KindChoice kind="sharepoint" chats systems meetings={meetings} busy={false} relays onPick={nothing} />).matchAll(/data-choice="kind:(\w+)"/g)].map(([, kind]) => kind)
+    const offered = (meetings: boolean) => [...render(<KindChoice kind="sharepoint" arrives={(kind) => meetings || !['teams_meetings', 'zoom_meetings', 'google_meet'].includes(kind)} systems linear busy={false} relays onPick={nothing} />).matchAll(/data-choice="kind:(\w+)"/g)].map(([, kind]) => kind)
     expect(offered(true).slice(-3)).toEqual([...MEETING_CONNECTION_KINDS])
     expect(offered(false)).toEqual(KNOWLEDGE_CONNECTION_KINDS.filter((kind) => !isMeetingKind(kind)))
   })
@@ -516,7 +559,7 @@ describe('the form', () => {
     // its sign-in is replaced by either, whatever it was
     expect(fields(render(<CredentialFields {...props({ kind: 'mcp', proof: 'open' })} keeps="open" />))).toEqual([])
     expect(render(<CredentialFields {...props({ kind: 'mcp', proof: 'open' })} keeps="open" />)).toContain('data-choice="proof:token"')
-    const offered = (systems: boolean) => render(<KindChoice kind="sharepoint" chats systems={systems} meetings busy={false} relays onPick={nothing} />).includes('data-choice="kind:mcp"')
+    const offered = (systems: boolean) => render(<KindChoice kind="sharepoint" arrives={() => true} systems={systems} linear busy={false} relays onPick={nothing} />).includes('data-choice="kind:mcp"')
     expect([offered(true), offered(false)]).toEqual([true, false])
     const about = render(<RightsExplained kind="mcp" origin="https://app.example.test" />)
     expect(about.match(/<li>/g)).toHaveLength(4)

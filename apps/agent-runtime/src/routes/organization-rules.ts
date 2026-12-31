@@ -4,8 +4,10 @@
  * docs/agents/content-rules.md is the page.
  */
 import { RULES_FILE_MOST_BYTES, RULES_REFUSALS, RULES_TYPE } from '@nexgile/agent-spec/content-rules'
+import { DATA_PLACES, MAKERS_OF_RULES } from '@nexgile/agent-spec/model-makers'
 import type { RulesNow } from '@nexgile/agent-runtime/organization-rules'
 import { memoryServiceKind } from '@nexgile/agent-runtime/agent-memory'
+import { isPlaceName, OUTSIDE_PLACES } from '@nexgile/agent-runtime/outside-places'
 import { getStudioLink, ROLES } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
@@ -32,10 +34,12 @@ const Rules = z.object({
     digest: z.string(),
     takenAt: Time,
     through: Through,
-    /** The models that the organisation allows, by their names (`*` stands for any characters), and the labels that a connection needs. Null: it says nothing about models. */
-    models: z.object({ names: z.array(z.string()).nullable(), labels: z.array(z.string()) }).nullable(),
+    /** The models that the organisation allows, by their names (`*` stands for any characters), the labels that a connection needs, and the makers and places to which no text goes. Null: it says nothing about models. */
+    models: z.object({ names: z.array(z.string()).nullable(), labels: z.array(z.string()), notFrom: z.array(z.enum(MAKERS_OF_RULES)), notIn: z.array(z.enum(DATA_PLACES)) }).nullable(),
     /** The memory services that it allows, by their ids. An empty list: what agents remember stays in the network. Null: it says nothing about them. */
     memory: z.object({ services: z.array(z.object({ id: z.string(), title: z.string() })) }).nullable(),
+    /** The places outside in which code and browsers of agents may run, by their ids. An empty list: they run in the own boxes alone. Null: it says nothing about them. */
+    outside: z.object({ places: z.array(z.object({ id: z.string(), title: z.string() })) }).nullable(),
   }).nullable(),
   /** What of the version does not hold: everywhere, or in this area. `not_known`: this program is too old for it. `no_server`, `no_places`: the server that has to check is not set up. `no_judge`: no model of the area looks for topics. */
   notHeld: z.array(z.object({ what: z.string(), why: z.enum(['not_known', 'no_server', 'no_places', 'no_judge', 'no_part']) })),
@@ -72,8 +76,9 @@ async function rulesIn(runtime: Runtime, area: string, caller: Caller): Promise<
   return {
     version: held && taken && {
       number: held.version.number, organization: held.version.organization.name, approvedAt: new Date(held.version.time), reason: held.version.reason, writtenBy: held.version.written_by, approvedBy: held.version.approved_by,
-      digest: held.version.digest, takenAt: taken.at, through: throughOf(taken.by, names), models: held.models ? { names: held.models.names ?? null, labels: held.models.labels ?? [] } : null,
+      digest: held.version.digest, takenAt: taken.at, through: throughOf(taken.by, names), models: held.models ? { names: held.models.names ?? null, labels: held.models.labels ?? [], notFrom: held.models.notFrom ?? [], notIn: held.models.notIn ?? [] } : null,
       memory: held.memory ? { services: held.memory.services.map((id) => ({ id, title: memoryServiceKind(id)?.title ?? id })) } : null,
+      outside: held.outside ? { places: held.outside.places.map((id) => ({ id, title: isPlaceName(id) ? OUTSIDE_PLACES[id].title : id })) } : null,
     },
     notHeld: organizationRules.notHeldIn(area).map(({ what, why }) => ({ what, why })),
     takes: now.takes, isLocked: now.isLocked, choice: choice && { by: throughOf(choice.by, names), at: choice.at, reason: choice.reason },

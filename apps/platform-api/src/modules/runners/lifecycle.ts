@@ -10,20 +10,24 @@
  *      └──▶ stopped                 │
  *   (any but deleted) ──▶ deleting ──▶ deleted        failed ──▶ starting (Start pressed) | stopped
  *
+ * The machine of a thread (MCH-1) has no disk before it is started for the first time: it goes stopped or failed ──▶ pending
+ * ──▶ provisioning, where it waits for the copy of its workspace's disk, and from there to stopped when it is not wanted any more.
+ * One that is killed before it is ready goes from starting to starting (crash_restart).
+ *
  * The API sets `desired_state` and queues a never-provisioned Cowork reservation as pending on first start.
  * A workspace that ends `failed` gets `desired_state = stopped`, so it stays failed
  * until the owner presses Start (which resets `restart_count`); a connection does not wake it.
  */
-import { isAgentWorkspace, type WorkspaceDesiredState, type WorkspaceKind, type WorkspaceState } from '@nexgile/platform-client'
+import { isAgentWorkspace, type MachineKind, type WorkspaceDesiredState, type WorkspaceState } from '@nexgile/platform-client'
 
 export const TRANSITIONS: Readonly<Record<WorkspaceState, readonly WorkspaceState[]>> = Object.freeze({
   pending: ['provisioning', 'stopped', 'failed', 'deleting'],
-  provisioning: ['starting', 'failed', 'deleting'],
-  starting: ['running', 'stopping', 'failed', 'deleting'],
+  provisioning: ['starting', 'stopped', 'failed', 'deleting'],
+  starting: ['starting', 'running', 'stopping', 'failed', 'deleting'],
   running: ['stopping', 'starting', 'failed', 'deleting'],
   stopping: ['stopped', 'deleting'],
   stopped: ['pending', 'starting', 'deleting'],
-  failed: ['starting', 'stopped', 'deleting'],
+  failed: ['pending', 'starting', 'stopped', 'deleting'],
   deleting: ['deleted'],
   deleted: [],
 })
@@ -63,13 +67,15 @@ export type NextStep =
   /** Drive the current state on: provisioning, starting, stopping, deleting, or check a running runner. */
   | { kind: 'drive' }
 
-export function nextStep(state: WorkspaceState, desired: WorkspaceDesiredState): NextStep {
+/** `needsDisk`: the machine of a thread whose disk is not made yet. */
+export function nextStep(state: WorkspaceState, desired: WorkspaceDesiredState, needsDisk = false): NextStep {
   if (state === 'deleted') return { kind: 'none' }
   if (desired === 'deleted' && state !== 'deleting') return { kind: 'transition', to: 'deleting' }
   switch (state) {
     case 'pending':
       return { kind: 'transition', to: desired === 'running' ? 'provisioning' : 'stopped' }
     case 'provisioning':
+      return needsDisk && desired === 'stopped' ? { kind: 'transition', to: 'stopped' } : { kind: 'drive' }
     case 'deleting':
       return { kind: 'drive' }
     case 'starting':
@@ -80,7 +86,7 @@ export function nextStep(state: WorkspaceState, desired: WorkspaceDesiredState):
       return { kind: 'drive' }
     case 'stopped':
     case 'failed':
-      return desired === 'running' ? { kind: 'transition', to: 'starting' } : { kind: 'none' }
+      return desired === 'running' ? { kind: 'transition', to: needsDisk ? 'pending' : 'starting' } : { kind: 'none' }
   }
 }
 
@@ -101,11 +107,12 @@ export const AGENT_REST_AFTER_FAILURE_MS = 60_000
 /**
  * Whether a workspace that gave up (`failed`) may be started again for this reason. A person's workspace waits for its
  * owner's Start (`api_start`). An agent's workspace is on nobody's screen, so nobody could press Start and one
- * bad start would end the agent for good: the next platform call after the rest starts it again.
+ * bad start would end the agent for good: the next platform call after the rest starts it again. The machine of a thread
+ * is started by the agent that began the thread, in the same way.
  */
-export function mayStartAfterFailure(ws: { kind: WorkspaceKind; stateChangedAt: Date }, reason: string, now: number): boolean {
+export function mayStartAfterFailure(ws: { kind: MachineKind; stateChangedAt: Date }, reason: string, now: number): boolean {
   if (reason === 'api_start') return true
-  return isAgentWorkspace(ws.kind) && reason === 'platform_call' && now - ws.stateChangedAt.getTime() >= AGENT_REST_AFTER_FAILURE_MS
+  return (isAgentWorkspace(ws.kind) || ws.kind === 'thread') && reason === 'platform_call' && now - ws.stateChangedAt.getTime() >= AGENT_REST_AFTER_FAILURE_MS
 }
 
 /** Seconds before the reconciler calls the provider again after `errors` failed calls in a row: 15, 30, 60, then 300. */

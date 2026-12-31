@@ -10,7 +10,7 @@ import { eventOfFile, fileIdsIn } from '../files/index.ts'
 import type { InnerRuns, Journal, RunEnding, RunResult, RunStart, StepEnding, StepName, TakenStep } from '../interpreter/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import {
-  addRunReleases, addTakenSteps, type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, getStep, type HeldRun, holdRun, holdTurnOfRun, type Kept, listFilesOfRuns, listOpenSteps, listRunReleases, madeSaveable, moveRun, moveStep, restsOfRun, type RunError, type OtherUse, type RunState, settleRunState, startStep, turnIsOver,
+  addRunReleases, addTakenSteps, type AreaTx, countCallsAtWork, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, getStep, type HeldRun, holdRun, holdTurnOfRun, type Kept, listFilesOfRuns, listOpenSteps, listRunReleases, madeSaveable, moveRun, moveStep, restsOfRun, type RunError, type OtherUse, type RunState, settleRunState, startStep, takeCallsAtWork, turnIsOver,
   type Store,
 } from '../store/index.ts'
 
@@ -18,6 +18,8 @@ export interface JournalOptions {
   store: Store
   record: StoredRunRecord
   clock: Pick<Clock, 'now'>
+  /** Calls of models that the end of a run has written into the record. Whoever waits for their place in a budget hears of it. */
+  onCallsTold?(areaId: string, runId: string, callKeys: readonly string[]): void
 }
 
 /** The run has ended, for example because a person canceled it: nothing begins any more. */
@@ -28,10 +30,17 @@ export class RunIsOver extends Error {
 const OPEN = ['queued', 'running', 'waiting', 'paused'] as const satisfies readonly RunState[]
 const isOver = (state: RunState): state is RunResult['result'] => (FINAL_RUN_STATES as readonly RunState[]).includes(state)
 const SYSTEM: Actor = { kind: 'system' }
+/** So long the end of a run waits for a program to say what a call has used that was broken off. It says so in some milliseconds. */
+const LONGEST_TELL_MS = 2_000
+/** A program that has let one run wait in vain is not waited for again for so long. By then it is known whether it is gone. */
+const SILENT_MS = 10_000
 /** The attempt of a step in its row: 1, and one more for each time that a person let the run go on. */
 const attemptOf = (retries: number): number => retries + 1
 
 export class StoredJournal implements Journal {
+  /** The programs that said nothing, and since when. */
+  private readonly silent = new Map<string, number>()
+
   constructor(private readonly options: JournalOptions) {}
 
   async runBegins({ scope, workflow, startedBy, input, passOn, uses, parentRunId }: RunStart): Promise<RunStart['uses']> {
@@ -65,26 +74,47 @@ export class StoredJournal implements Journal {
 
   async runEnds(scope: RunScope, { result, output, problem, observationIds, retries }: RunEnding): Promise<RunResult> {
     const kept = await this.keep(scope, output)
+    let told: string[] = []
     const isFirst = await this.inArea(scope.areaId, 'end', async tx => {
       // a conversation before its runs, as everywhere
       const turn = await holdTurnOfRun(tx, scope.runId)
       const run = await this.hold(tx, scope.runId)
       if (isOver(run.state)) return false
+      told = await this.tellCalls(tx, scope)
       await moveRun(tx, scope.runId, { from: OPEN, to: result, at: this.now(), observationIds, ...(result === 'done' && { output: kept }), ...(problem && { error: errorOf(problem) }) })
       await this.waitsNoMore(tx, scope.runId)
       if (turn) await turnIsOver(tx, turn, result, this.now())
       await this.tell(tx, scope, `run.finished:${retries}`, workflowOf(run), { type: 'run.finished', v: 2, result, output, problem: recordedProblem(problem), costUsd: await this.costOf(tx, scope.runId) })
       return true
     })
+    if (told.length > 0) this.options.onCallsTold?.(scope.areaId, scope.runId, told)
     return isFirst ? { result, output, problem } : (await this.resultOf(scope.areaId, scope.runId))!
   }
 
-  async runIsCanceled(areaId: string, runId: string, reason: string): Promise<boolean> {
-    return this.inArea(areaId, 'cancel', async tx => {
+  async runIsCanceled(areaId: string, runId: string, reason: string, atWork?: () => Promise<string | null>): Promise<boolean> {
+    const began = performance.now()
+    let isLast = !atWork
+    for (let pauseMs = 10; ; pauseMs = Math.min(2 * pauseMs, 250)) {
+      const ended = await this.endCanceled(areaId, runId, reason, isLast)
+      if (ended !== 'waits') return ended
+      const program = await atWork!()
+      const isLate = performance.now() - began >= LONGEST_TELL_MS
+      if (program !== null && isLate) this.silent.set(program, performance.now())
+      isLast = program === null || isLate || performance.now() - (this.silent.get(program) ?? -Infinity) < SILENT_MS
+      if (!isLast) await Bun.sleep(pauseMs)
+    }
+  }
+
+  /** `waits`: a call of a model was broken off, and nobody has said yet what it used. With `isLast`, it counts with the most. */
+  private async endCanceled(areaId: string, runId: string, reason: string, isLast: boolean): Promise<boolean | 'waits'> {
+    let told: string[] = []
+    const ended = await this.inArea(areaId, 'cancel', async tx => {
       const turn = await holdTurnOfRun(tx, runId)
       const run = await this.hold(tx, runId)
       if (isOver(run.state)) return false
+      if (!isLast && (await countCallsAtWork(tx, runId)).unsaid > 0) return 'waits'
       const scope: RunScope = { areaId, runId, caseId: run.caseId, releaseDigest: run.releaseDigest }
+      told = await this.tellCalls(tx, scope)
       const problem: Problem = { code: 'canceled', message: reason }
       const at = this.now()
       for (const { key, attempt } of await listOpenSteps(tx, runId)) {
@@ -97,6 +127,15 @@ export class StoredJournal implements Journal {
       await this.tell(tx, scope, 'run.finished:canceled', SYSTEM, { type: 'run.finished', v: 2, result: 'canceled', output: null, problem: recordedProblem(problem), costUsd: await this.costOf(tx, runId) })
       return true
     })
+    if (told.length > 0) this.options.onCallsTold?.(areaId, runId, told)
+    return ended
+  }
+
+  /** The calls of models that are in no record, because the step that tells them never came. Gives their keys. */
+  private async tellCalls(tx: AreaTx, scope: RunScope): Promise<string[]> {
+    const calls = await takeCallsAtWork(tx, scope.runId)
+    for (const { actor, eventKey, most, said } of calls) for (const { key, event } of said ?? [{ key: eventKey, event: most }]) await this.tell(tx, scope, key, actor, event as unknown as RunEvent)
+    return calls.map(({ key }) => key)
   }
 
   /** How a run ended, or null while it is open and when there is none. */

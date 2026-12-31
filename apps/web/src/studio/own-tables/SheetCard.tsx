@@ -12,6 +12,10 @@ import { columnsWords, KIND_KEYS, noteWords, problemWords, readWith, rowsWords, 
 
 export interface SheetCardProps {
   sheet: SeenSheet
+  /** What it is called, when that is not the name of the sheet. */
+  name?: string
+  /** For a list inside of the rows of another table: which one that is, whether it is added too, and by which column a row names its own. */
+  belongs?: { to: string; by: string; isTaken: boolean } | null
   /** Of a text there is one table, and nothing to choose from. */
   isOnly: boolean
   isTaken: boolean
@@ -34,10 +38,10 @@ export interface SheetCardProps {
 const LETTERS = 60
 const short = (text: string): string => ([...text].length > LETTERS ? `${[...text].slice(0, LETTERS - 1).join('')}…` : text)
 
-export function SheetCard({ sheet, isOnly, isTaken, before, asNew, fields, blocked, how, chosenUse, disabled, onTake, onAsNew, onHow, onUse }: SheetCardProps) {
+export function SheetCard({ sheet, name: own, belongs = null, isOnly, isTaken, before, asNew, fields, blocked, how, chosenUse, disabled, onTake, onAsNew, onHow, onUse }: SheetCardProps) {
   const { t } = useTranslation()
   const id = useId()
-  const name = sheet.sheet ?? t('studio.ownTables.sheet.whole')
+  const name = own ?? sheet.sheet ?? t('studio.ownTables.sheet.whole')
   const table = sheet.ok ? sheet.table : null
   const isOdd = !sheet.ok && sheet.problem.code === 'odd'
   const kept = before && !asNew ? before : null
@@ -76,6 +80,7 @@ export function SheetCard({ sheet, isOnly, isTaken, before, asNew, fields, block
             </div>
           )}
           {blocked && <Notice><span dir="auto" className="wrap-anywhere" data-sheet-blocked="">{blocked}</span></Notice>}
+          {belongs && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-sheet-belongs={belongs.isTaken}>{t(belongs.isTaken ? 'studio.ownTables.sheet.belongs' : 'studio.ownTables.sheet.belongsLeft', { title: belongs.to, column: short(belongs.by) })}</p>}
           <Notes notes={table.notes} how={how} disabled={disabled} onHow={onHow} />
           <details className="min-w-0" open={isOnly || undefined}>
             <summary className={SUMMARY} data-show-columns="">{t('studio.ownTables.columns.show')}</summary>

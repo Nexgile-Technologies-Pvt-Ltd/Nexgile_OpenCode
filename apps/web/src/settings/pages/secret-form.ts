@@ -35,6 +35,8 @@ export interface SecretFormState {
   multiline: boolean
   /** Organisation scope: given to every workspace's runner too. */
   share: boolean
+  /** MCH-3: a build of an environment may use it. Shown only where `cloud.environments` is on. */
+  forBuilds: boolean
   /** `YYYY-MM-DD`, or empty for no expiry. */
   expires: string
   /** Fields the person has left once: "required" messages show from then on (every field after Save). */
@@ -50,6 +52,7 @@ export type SecretFormAction =
   | { type: 'value'; value: string }
   | { type: 'multiline'; on: boolean }
   | { type: 'share'; on: boolean }
+  | { type: 'forBuilds'; on: boolean }
   | { type: 'expires'; date: string }
   | { type: 'touch'; field: SecretField | 'all' }
   | { type: 'confirm' }
@@ -60,13 +63,14 @@ export type SecretFormAction =
 
 const UNTOUCHED: Record<SecretField, boolean> = { name: false, value: false, expires: false }
 
-/** A new dialog: empty for Add; for Replace, the row's name, sharing and expiry day. */
-export function initialSecretForm(replacing?: Pick<SecretMeta, 'name' | 'shareWithWorkspaces' | 'expiresAt'> | null): SecretFormState {
+/** A new dialog: empty for Add; for Replace, the row's name, what it is given to and its expiry day. */
+export function initialSecretForm(replacing?: Pick<SecretMeta, 'name' | 'shareWithWorkspaces' | 'forBuilds' | 'expiresAt'> | null): SecretFormState {
   return {
     name: replacing?.name ?? '',
     value: '',
     multiline: false,
     share: replacing?.shareWithWorkspaces ?? false,
+    forBuilds: replacing?.forBuilds ?? false,
     expires: replacing?.expiresAt ? localDay(replacing.expiresAt) : '',
     touched: UNTOUCHED,
     step: 'edit',
@@ -102,6 +106,8 @@ export function secretFormReducer(state: SecretFormState, action: SecretFormActi
       return { ...state, multiline: action.on }
     case 'share':
       return { ...state, share: action.on, step: 'edit' }
+    case 'forBuilds':
+      return { ...state, forBuilds: action.on, step: 'edit' }
     case 'expires':
       return { ...state, expires: action.date, problem: withoutFieldProblem(state.problem, 'expires'), step: 'edit' }
     case 'touch':
@@ -178,6 +184,8 @@ export interface SaveSecretInput {
   kind: SecretKind
   value: string
   share: boolean
+  /** Undefined where it is not asked: the platform then keeps what the secret has. */
+  forBuilds?: boolean
   expires: string
 }
 
@@ -196,6 +204,7 @@ export async function saveSecret(deps: SecretCallDeps, input: SaveSecretInput): 
     value: input.value,
     kind: input.kind,
     ...(input.scope.kind === 'org' ? { shareWithWorkspaces: input.share } : {}),
+    ...(input.scope.kind === 'org' && input.forBuilds !== undefined ? { forBuilds: input.forBuilds } : {}),
     // Add sends an expiry only when one is chosen; Replace always says, so clearing the field removes it
     ...(input.mode === 'replace' || input.expires !== '' ? { expiresAt: expiresAtOf(input.expires) } : {}),
   }

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { CONNECTION_KINDS, CONNECTION_MEANINGS, CONNECTION_PARTS, type ConnectionKind, type Connections, type OpenConnectionNode } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
-import { dayWords, factWords, GAP_KEYS, GAPS, gapId, gapsOf, GROUP_FROM, groupId, groupWords, hrefOfNode, isUnproved, KIND_KEYS, KINDS_KEYS, lineWords, MEANING_KEYS, pageTitle, PART_KEYS, relationsOf, shownConnections, titleOf, twinsTold, wholeTitle, withMore, type WordsAt } from '../connections-model'
+import { dayWords, factWords, GAP_KEYS, GAPS, gapId, gapsOf, GROUP_FROM, groupId, groupWords, hrefOfNode, isUnproved, KIND_KEYS, KINDS_KEYS, lineWords, MEANING_KEYS, pageTitle, PART_KEYS, placeNumberOf, relationsOf, shownConnections, spokenTitle, titleOf, twinsTold, wholeTitle, withMore, type WordsAt } from '../connections-model'
 
 const words = en as Record<string, string>
 /** The strings file, as i18next reads it. */
@@ -33,6 +33,7 @@ describe('the words of a box', () => {
     expect(say('work_item', { state: 'in_progress' })).toBe('Work, in progress')
     expect(say('work_item', { state: 'in_review', fact: { code: 'status', name: 'Waiting for QA' } })).toBe('Work, Waiting for QA')
     expect(say('theme', { state: 'open', fact: { code: 'people', count: 2 } })).toBe('Theme, 2 people')
+    expect(say('work_item', { state: 'done', fact: { code: 'from_past' } })).toBe('Work, From the past')
     expect(say('theme', { state: 'planned' })).toBe('Theme, planned')
     expect(say('feedback', { state: 'triaged' })).toBe('Feedback, triaged')
     expect(say('pull_request', { state: 'merged' })).toBe('Pull request, merged')
@@ -59,6 +60,9 @@ describe('the words of a box', () => {
     expect(say('design', { state: 'empty' })).toBe('Design, nothing written yet')
     expect(say('source', { source: 'comment', fact: { code: 'said', name: 'Mia', at: '2026-12-12T08:00:00Z' } })).toBe('A comment, Mia, today')
     expect(say('source', { source: 'web' })).toBe('A web page')
+    // SOU-5: compared with a rule, and nobody said yet that it is the reason
+    expect(say('source', { source: 'ticket', fact: { code: 'fits', fit: 94 } })).toContain('94 of 100')
+    expect(say('knowledge', { state: 'here', fact: { code: 'fits', fit: 88 } })).toContain('88 of 100')
     // the address of a phase or of an open point, whose name the platform found
     expect(say('source', { source: 'web', title: 'Payments', place: { url: PHASE } })).toBe('Phase')
     expect(say('source', { source: 'web', title: 'OP-3 Which bank?', place: { url: 'https://app.nexgile.test/o/acme/specs/SHOP/open-points/OP-3' } })).toBe('An open point')
@@ -98,6 +102,9 @@ describe('the words of a box', () => {
     // the number is what tells two boxes apart: it is not cut away behind the letters that all of the page have
     const stable = node('criterion', { key: 'AC-SAV-001.3', title: 'If it is in both', place: { page: 'Saved basket' } })
     expect([titleOf(stable), wholeTitle(stable)]).toEqual(['Saved basket 001.3', 'Saved basket AC-SAV-001.3 If it is in both'])
+    // a box shows the short name, so its spoken name has these words in it
+    expect([placeNumberOf(stable), spokenTitle(stable)]).toEqual(['001.3', 'Saved basket 001.3 If it is in both'])
+    expect([placeNumberOf(criterion), spokenTitle(criterion)]).toEqual(['1.3', wholeTitle(criterion)])
     expect(titleOf(node('requirement', { key: 'REQ-AUTH-PR-012~2', place: { page: 'Sign-in' } }))).toBe('Sign-in 012')
     expect(titleOf(node('requirement', { key: '#payment', title: 'Payment', place: { page: 'Saved basket' } }))).toBe('Payment')
     expect(titleOf(node('work_item', { key: 'SHOP-2', title: 'Merge baskets' }))).toBe('SHOP-2 Merge baskets')

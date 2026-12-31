@@ -1,0 +1,7 @@
+# Two services on the internet, each for what it can do: one answers a question and names its sources, the other one finds news, pictures and videos.
+format: nexgile.agents/v1
+name: customs-news
+version: "1.0.0"
+title: News about customs
+description: Says what is new about a customs office, from an answer with its sources and from the news, with the address of everything that it says.
+owner: role:logistics-lead

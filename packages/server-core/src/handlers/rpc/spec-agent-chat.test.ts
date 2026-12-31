@@ -132,12 +132,12 @@ describe('specs:agentChatSend', () => {
     // its tools stay declared: the skills and the prompt name them
     expect(readMcpServerSettings(root, slug)).toEqual({ alwaysLoad: true })
     expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toEqual([...SPEC_AGENT_CHAT_TOOL_PATTERNS])
-    // the six read patterns (UX-3's read_wireframe is one of read_*; whoami by its name), forty-six write tools by name (PGE-7: propose_summary; KNW-5: propose_drawing; LRN-4: note_learning_patterns, propose_improvement; LRN-3: note_for_next_run; SOU-1: note_only_on_paper; DFT-2: report_difference; DOC-7: propose_structure; GRN-1.1:
+    // the six read patterns (UX-3's read_wireframe is one of read_*; whoami by its name), forty-eight write tools by name (NXT-1: look_what_follows; PGE-7: propose_summary; KNW-5: propose_drawing; LRN-4: note_learning_patterns, propose_improvement; LRN-3: note_for_next_run; SOU-1: note_only_on_paper; DFT-2: report_difference; DOC-7: propose_structure; GRN-1.1:
     // set_workflow_state; TST-2: propose_test_cases; TST-5: file_bug; WI-2: propose_work_item_changes; UX-1:
-    // propose_wireframe; DSI-1: propose_contract; REG-1: propose_open_point; DSI-4: propose_terms; SCP-5: suggest_quality_targets; SCP-12: record_topics; SCP-1: propose_demands, propose_demand_links; RPL-1: propose_parity; RPL-6: propose_difference_reasons; RPL-9: propose_closing; IMP-9: check_platform_upgrade; RPL-8: propose_merge; SCP-6: propose_question_sets; SCP-14: propose_goal_links; RPL-5: propose_cutover; SGN-4: write_programme_week; SCP-10: suggest_from_copy; JSY-3: read_ticket_file; DBR-7: propose_test_links; OLD-8: propose_test_data; FB-3: triage_feedback, update_feedback_theme, merge_feedback_themes), the Questions card and
+    // propose_wireframe; DSI-1: propose_contract; REG-1: propose_open_point; DSI-4: propose_terms; SCP-5: suggest_quality_targets; SCP-12: record_topics; DPH-6: record_requirement_cases; SCP-1: propose_demands, propose_demand_links; RPL-1: propose_parity; RPL-6: propose_difference_reasons; RPL-9: propose_closing; IMP-9: check_platform_upgrade; RPL-8: propose_merge; SCP-6: propose_question_sets; SCP-14: propose_goal_links; RPL-5: propose_cutover; SGN-4: write_programme_week; SCP-10: suggest_from_copy; JSY-3: read_ticket_file; DBR-7: propose_test_links; OLD-8: propose_test_data; FB-3: triage_feedback, update_feedback_theme, merge_feedback_themes), the Questions card and
     // IMP-10's report_security_finding, RPO-5.1's open_repository and RPO-10's open_code_release and compare_code_releases,
     // and the two of Studio's assistant: STU-3's propose_package_change and CNX-12's propose_systems
-    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(58)
+    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(60)
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)report_difference$')
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_work_item_changes$')
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_wireframe$')
@@ -878,6 +878,36 @@ describe('specs:agentChatSend', () => {
     await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
     expect(await h.ended(id.messageId)).toMatchObject({ kind: 'error', error: 'context_full' })
     expect(h.deleted).toEqual(['s1'])
+  })
+
+  it('TIM-3: says when an answer ended because its model did not answer, and not when it answered after all or nobody paid the bill', async () => {
+    const endOf = async (...events: Record<string, unknown>[]) => {
+      const id = ids()
+      const h = harness((t) => { setTimeout(() => { for (const e of events) t.activity(e); t.fail() }, 5) })
+      await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+      const { error, detail } = await h.ended(id.messageId)
+      return `${error} ${detail}`
+    }
+    const said = (code: string) => ({ type: 'typed_error', error: { code } })
+    for (const code of ['rate_limited', 'service_error', 'network_error', 'provider_error']) expect(await endOf(said(code))).toBe('turn_failed model_away')
+    expect(await endOf(said('billing_error'))).toBe('turn_failed turn_error')
+    expect(await endOf(said('service_error'), { type: 'text_delta', text: 'Here it is' })).toBe('turn_failed turn_error')
+  })
+
+  it('CTL-1: says when a budget in money ended the answer, before it began or in the middle', async () => {
+    for (const refused of [true, false]) {
+      const id = ids()
+      const h = harness((t) => { setTimeout(() => t.endAtBudget(refused), 5) })
+      await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+      expect(await h.ended(id.messageId)).toMatchObject({ kind: 'error', error: 'turn_failed', detail: 'budget_ended' })
+    }
+  })
+
+  it('#2417: says when the agent was stopped because its calls failed again and again', async () => {
+    const id = ids()
+    const h = harness((t) => { setTimeout(() => t.endAtMistakes(), 5) })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'error', error: 'turn_failed', detail: 'mistakes' })
   })
 
   it('RPO-5.1: reports the commit of each repository the chat opened on demand, and lets go of them when its session ends, not before', async () => {

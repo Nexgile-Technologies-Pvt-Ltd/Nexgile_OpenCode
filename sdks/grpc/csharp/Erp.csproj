@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Where the .proto files are: the folder that has "nexgile" in it -->
+    <NexgileProto Condition="'$(NexgileProto)' == ''">../../proto</NexgileProto>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.37.1" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="all" />
+    <Protobuf Include="$(NexgileProto)/nexgile/runtime/v1/runtime.proto" ProtoRoot="$(NexgileProto)" GrpcServices="Client" />
+  </ItemGroup>
+</Project>

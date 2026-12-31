@@ -525,10 +525,17 @@ test('300 files at once, dropped on a folder: how far it is, the tree stays quic
   const row = await rowOf(page, 'Everything').elementHandle()
   await row!.evaluate((element) => element.setAttribute('data-e2e-over', ''))
   await drop('[data-e2e-over]', Array.from({ length: 300 }, (_, i) => ({ name: `Note ${String(i).padStart(3, '0')}.md`, text: `# Note ${i}\n\nCustomer ${i} said something.\n` })))
-  await expect(page.locator('[data-knowledge-progress] progress')).toBeVisible()
-  await expect(page.locator('[data-knowledge-added]')).toHaveAttribute('data-knowledge-added', '300', { timeout: 240_000 })
-  const { folders } = await clientOf(team).call('specs.knowledge.project.folders.list', { params: shop.params })
-  expect(folders.find((folder) => folder.name === 'Everything')!.fileCount).toBe(300)
+  // a hundred at once, and the others after them
+  await expect(dialogOf(page, 'knowledge-add-question')).toContainText('You chose 300 files')
+  await page.locator('[data-knowledge-add-first]').click()
+  const all = page.locator('[data-knowledge-adding-list]')
+  for (const count of ['200', '300']) {
+    await page.locator('[data-knowledge-adding-next]').click()
+    await expect(all).toHaveAttribute('data-knowledge-adding-list', count, { timeout: 60_000 })
+  }
+  await expect(page.locator('[data-knowledge-adding-next]')).toHaveCount(0)
+  const countIn = async () => (await clientOf(team).call('specs.knowledge.project.folders.list', { params: shop.params })).folders.find((folder) => folder.name === 'Everything')!.fileCount
+  await expect.poll(countIn, { timeout: 240_000 }).toBe(300)
   await expect(rowOf(page, 'Note 000.md')).toBeVisible({ timeout: 30_000 })
   // the tree reads them page by page; only the rows in sight are drawn
   const rows = async () => Number(await page.locator('.document-tree').getAttribute('data-tree-rows'))

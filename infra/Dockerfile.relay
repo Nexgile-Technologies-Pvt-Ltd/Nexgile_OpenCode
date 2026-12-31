@@ -31,6 +31,7 @@ COPY apps/agent-runtime/package.json apps/agent-runtime/
 COPY apps/cli/package.json apps/cli/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
+COPY apps/own-machine/package.json apps/own-machine/
 COPY apps/platform-api/package.json apps/platform-api/
 COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
@@ -53,6 +54,7 @@ COPY packages/document-systems/package.json packages/document-systems/
 COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/protect/package.json packages/protect/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/redaction/package.json packages/redaction/
 COPY packages/server/package.json packages/server/
@@ -65,6 +67,7 @@ COPY packages/spec-editor/package.json packages/spec-editor/
 COPY packages/spec-model/package.json packages/spec-model/
 COPY packages/text-recognition/package.json packages/text-recognition/
 COPY packages/text-vectors/package.json packages/text-vectors/
+COPY packages/tunnel/package.json packages/tunnel/
 COPY packages/ui/package.json packages/ui/
 
 # Production dependencies of the relay only: no devDependencies, no optional native packages, no lifecycle scripts.
@@ -84,11 +87,14 @@ RUN bun /app/scripts/licenses/collect.ts --entry apps/relay --check --out /licen
 FROM deps AS build
 COPY apps/relay/src apps/relay/src
 COPY packages/platform-client/src packages/platform-client/src
+COPY packages/tunnel/src packages/tunnel/src
 # The code that reads documents is shared with platform-api, and the one for requests to Git servers is platform-api's own; apps/relay/test/bundle.test.ts names each file that goes in
 COPY packages/document-systems/src packages/document-systems/src
 COPY apps/platform-api/src/knowledge apps/platform-api/src/knowledge
 COPY apps/platform-api/src/modules/git apps/platform-api/src/modules/git
 COPY apps/platform-api/src/relay apps/platform-api/src/relay
+COPY apps/platform-api/src/trackers/linear apps/platform-api/src/trackers/linear
+COPY apps/platform-api/src/modules/runners/providers apps/platform-api/src/modules/runners/providers
 WORKDIR /
 RUN bun build /app/apps/relay/src/main.ts --target=bun --outfile=/out/relay.js
 

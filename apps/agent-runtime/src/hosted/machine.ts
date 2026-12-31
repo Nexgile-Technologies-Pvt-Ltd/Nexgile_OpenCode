@@ -8,27 +8,39 @@
  * - Other settings start the Runtime once more. Whoever comes meanwhile waits (gate.ts). When it does not start with them, it goes on with those of before, and says so.
  * - What is wrong in the customer's part is said before anything changes.
  */
-import { createHmac } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { systemClock } from '@nexgile/agent-runtime/clock'
+import type { DoneSince } from '@nexgile/agent-runtime/recovery'
+import type { ObjectStore } from '@nexgile/agent-runtime/store'
 import { SQL } from 'bun'
 import { z } from 'zod'
+import { HelpDoors, ToldDoors } from '../help-doors.ts'
 import { askThisMachineDirectly } from '../inside.ts'
 import { errorWords, type Log } from '../log.ts'
-import { startProgram, type Program, type ProgramOptions } from '../program.ts'
+import { objectsForCommand } from '../objects-part.ts'
+import { partsOf, startProgram, type Program, type ProgramOptions } from '../program.ts'
 import { SettingsError, type Settings } from '../settings.ts'
 import { studioCommand } from '../studio-command.ts'
-import { type Passwords, prepareDatabase, type Server, startServer } from '../trial/database.ts'
 import { VERSION } from '../version.ts'
 import type { WholeLimits, WholeOptions, WholeUse } from '../whole-part.ts'
 import { Bucket } from './bucket.ts'
+import { bringFilesBack, LOOK_PARTS, markRestored, nothingTried, type Tried, TRY_PARTS, tryOut } from './copies/beside.ts'
+import { BesideObjects, CopiedFiles } from './copies/files.ts'
+import { type CopiesState, Keeper, type KeeperOf } from './copies/keeper.ts'
+import { placeOf } from './copies/place.ts'
+import { readSince, writeSince } from './copies/since.ts'
+import { type Brought, type DatabaseAt, freePort, MachineDatabase, Stuck } from './database.ts'
 import { exportOf, inBucket, inFolder } from './export.ts'
-import { createGate, HOLD_MS } from './gate.ts'
 import { HostedCheck } from './check.ts'
-import { administratorsOf, CHECK_AREA, hostedSettings, OBJECTS_PREFIX, Spec } from './settings.ts'
-import { databaseMeter, measureOf } from './storage.ts'
+import { createGate, HOLD_MS } from './gate.ts'
+import { helpLooks } from './help.ts'
+import { lookForLeft, noteLeft, type TakenOver } from './left.ts'
+import { type HostedLog } from './logs.ts'
+import { administratorsOf, CHECK_AREA, hostedSettings, OBJECTS_PREFIX, settingsToTake, Spec } from './settings.ts'
+import { measureOf } from './storage.ts'
 
 const Given = z.strictObject({ door: z.string().min(32) })
 
@@ -41,9 +53,10 @@ export interface MachineOf {
   healthPort: number | null
   /** That the customer has ordered. */
   size: Size
-  /** Null: the PostgreSQL of the machine. */
-  database: { bin: string; adminUrl: string | null; name: string }
+  database: DatabaseAt
   program?: ProgramOptions
+  /** For tests. */
+  copies?: Pick<KeeperOf, 'times' | 'place'>
 }
 
 const GB = 1_000_000_000
@@ -62,12 +75,17 @@ const Env = z.object({
   /** For development and tests: an administrator's address of a server, and the name of the database there. */
   NEXGILE_HOSTED_DATABASE_URL: z.string().optional(),
   NEXGILE_HOSTED_DATABASE_NAME: z.string().optional(),
+  /** Of the PostgreSQL of the machine. 0: any free one, where several machines share a computer. */
+  NEXGILE_HOSTED_DATABASE_PORT: z.coerce.number().int().min(0).max(65_535).optional(),
   NEXGILE_RPC_HOST: z.string().min(1).default('0.0.0.0'),
   NEXGILE_RPC_PORT: z.coerce.number().int().min(0).max(65_535).default(9100),
   NEXGILE_HEALTH_PORT: z.coerce.number().int().min(0).max(65_535).optional(),
   NEXGILE_RPC_TLS_CERT: z.string().optional(),
   NEXGILE_RPC_TLS_KEY: z.string().optional(),
 })
+
+/** Where everything of the machine lies: on its volume. It is known before anything else is read, for the log. */
+export const hostedFolder = (env: Record<string, string | undefined>): string => Env.shape.NEXGILE_HOSTED_FOLDER.parse(env.NEXGILE_HOSTED_FOLDER)
 
 /** What the platform has set for this machine. Whatever has a certificate listens to the platform; without one, this computer alone reaches it. */
 export async function readMachine(env: Record<string, string | undefined>): Promise<MachineOf> {
@@ -79,7 +97,7 @@ export async function readMachine(env: Record<string, string | undefined>): Prom
     listen: cert && key ? { host: read.NEXGILE_RPC_HOST, port: read.NEXGILE_RPC_PORT, tls: { cert: await readFile(cert, 'utf8'), key: await readFile(key, 'utf8') } } : { host: '127.0.0.1', port: read.NEXGILE_RPC_PORT },
     healthPort: read.NEXGILE_HEALTH_PORT ?? null,
     size: read.NEXGILE_HOSTED_SIZE,
-    database: { bin, adminUrl: adminUrl ?? null, name: name ?? 'hosted' },
+    database: { bin, adminUrl: adminUrl ?? null, name: name ?? 'hosted', port: read.NEXGILE_HOSTED_DATABASE_PORT ?? null },
   }
 }
 
@@ -111,6 +129,16 @@ export interface State {
   exported: { id: string; state: 'making' | 'made' | 'failed'; bytes: number; files: number; sha256: string | null } | null
   /** What it takes, beside the limits of its size. Null: it does not run now. */
   used: WholeUse | null
+  /** Nothing can begin with what lies on the volume: its database is not there, or PostgreSQL does not begin with it. */
+  lost: 'gone' | 'broken' | null
+  /** Of a machine that began with a copy. */
+  brought: Brought | null
+  /** What came of trying a copy. Null: the machine is not there for that. */
+  tried: Tried | null
+  /** How the copies of this Runtime stand. Null: it has none. */
+  copies: CopiesState | null
+  /** Whether the work that was open went over from the program of before. Null: that one did not say what there was. */
+  takenOver: TakenOver | null
 }
 
 export interface Machine {
@@ -131,21 +159,6 @@ const SIGN_IN_MS = 10_000
 const ASK_AGAIN_MS = 30_000
 /** The longest time between two tries to begin while a service of ours does not answer. */
 const WAIT_MS = 15_000
-const ADMIN = 'hosted_admin'
-
-const passwordsOf = (seed: string): Passwords => {
-  const of = (what: string): string => createHmac('sha256', seed).update(`nexgile hosted ${what}`).digest('hex')
-  return { admin: of('admin'), owner: of('owner'), program: of('program') }
-}
-
-/** A free port of this machine: only this program looks for one here. */
-function freePort(): number {
-  const probe = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
-  const { port } = probe
-  probe.stop(true)
-  return port
-}
-
 const problemsOf = (err: unknown): Problem[] =>
   err instanceof SettingsError ? err.problems.slice(0, 50).map(({ field, message }) => ({ field: field.slice(0, 300), message: message.slice(0, 1_000) })) : [{ field: '', message: 'The Runtime did not start with these settings. Its log says why.' }]
 
@@ -157,58 +170,111 @@ const fieldsOf = (err: unknown): string => (err instanceof SettingsError ? err.p
 /** The database and the bucket are ours, not what somebody wrote in the settings: when one does not answer, no change is refused for it, and it is tried again. */
 const isAway = (err: unknown): boolean => err instanceof SettingsError && err.problems.length > 0 && err.problems.every(({ field }) => /^(?:database|objects)(?:\.|$)/.test(field))
 
-/** Whether two specs make the same Runtime: a new code for Studio alone starts nothing. */
-const runtimeOf = ({ generation: _, studio: { code: __, ...studio }, ...rest }: Spec): string => JSON.stringify({ ...rest, studio })
+/** Whether two specs make the same Runtime: a new code for Studio alone starts nothing, nor how the database began. */
+const runtimeOf = ({ generation: _, begin: __, studio: { code: ___, ...studio }, ...rest }: Spec): string => JSON.stringify({ ...rest, studio })
 
-export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
+/** `log`: its whole log is also what an open door of the support reads. */
+export async function startMachine(of: MachineOf, log: Log | HostedLog): Promise<Machine> {
   const { folder, listen, healthPort } = of
   const objectsFolder = join(folder, 'objects')
   const exportsFolder = join(folder, 'exports')
   const ending = new AbortController()
   const broken = Promise.withResolvers<string>()
   let now: { spec: Spec; settings: Settings; env: Record<string, string>; program: Program | null } | null = null
-  let server: Server | null = null
-  let logins: { url: string; ownerUrl: string } | null = null
-  let measure: (() => Promise<number>) | null = null
+  const database = new MachineDatabase({ folder, at: of.database, tuning: SIZES[of.size].tuning, log, signal: ending.signal, onEnd: broken.resolve })
+  let keeper: { of: string; at: Keeper } | null = null
+  let tried: { tried: Tried; over: Promise<void> } | null = null
   let refused: Told | null = null
   let connected = false
   let signIn: { issuer: string; ok: boolean; at: number } | null = null
   let administratorAt: string | null = null
   let exported: State['exported'] = null
+  let takenOver: TakenOver | null = null
   /** Of the spec that is on its way: nobody waits for one of before. */
   let latest = 0
   let changing: Promise<void> | null = null
 
   const read = (spec: Spec) => {
-    const { url, ownerUrl } = logins ?? { url: 'postgres://nobody:nothing@127.0.0.1:5432/hosted', ownerUrl: 'postgres://nobody:nothing@127.0.0.1:5432/hosted' }
+    const { url, ownerUrl } = database.logins ?? { url: 'postgres://nobody:nothing@127.0.0.1:5432/hosted', ownerUrl: 'postgres://nobody:nothing@127.0.0.1:5432/hosted' }
     return hostedSettings(spec, { folder, port: freePort(), databaseUrl: url, ownerUrl, objectsFolder })
   }
 
-  const begin = async (seed: string): Promise<void> => {
-    if (logins) return
-    await mkdir(folder, { recursive: true, mode: 0o700 })
-    const passwords = passwordsOf(seed)
-    const { adminUrl: given, name, bin } = of.database
-    if (given === null) {
-      server = await startServer({ folder, bin, password: passwords.admin, admin: ADMIN, tuning: SIZES[of.size].tuning })
-      void server.exited.then((code) => broken.resolve(`the database ended with ${code}`))
-    }
-    const adminUrl = given ?? server!.adminUrl
-    measure = databaseMeter(adminUrl, name, (err) => log.warn('hosted_room_not_measured', errorWords(err)))
-    logins = await prepareDatabase(adminUrl, name, passwords)
-    log.info('hosted_database')
+  const check = new HostedCheck(log)
+  const doors = new HelpDoors({ file: join(folder, 'help.json'), clock: of.program?.clock ?? systemClock, store: () => now?.program?.runtime.store ?? null, without: [CHECK_AREA] })
+  const filesOf = (bucket: Bucket | null) => (bucket ? inBucket(bucket, OBJECTS_PREFIX) : inFolder(objectsFolder))
+  const whole = ({ bucket, use }: Spec): WholeOptions => ({ limits: SIZES[of.size].limits, without: [CHECK_AREA], measure: measureOf(database.measure!, filesOf(use === 'work' && bucket ? new Bucket(bucket) : null)) })
+
+  /** The copies are kept from before the Runtime writes until after it has stopped. */
+  const keep = async (spec: Spec): Promise<void> => {
+    const { copies, seed, bucket, use } = spec
+    const wanted = copies && database.isOwn && use === 'work' ? JSON.stringify([copies, bucket]) : null
+    if (keeper?.of === (wanted ?? undefined)) return
+    await keeper?.at.stop()
+    keeper = wanted === null ? null : { of: wanted, at: await Keeper.begin({ folder, bin: of.database.bin, adminUrl: database.adminUrl!, copies: copies!, seed, files: filesOf(bucket && new Bucket(bucket)), log, ...of.copies }) }
   }
 
-  const check = new HostedCheck(log)
-  const filesOf = (bucket: Bucket | null) => (bucket ? inBucket(bucket, OBJECTS_PREFIX) : inFolder(objectsFolder))
-  const whole = ({ bucket }: Spec): WholeOptions => ({ limits: SIZES[of.size].limits, without: [CHECK_AREA], measure: measureOf(measure!, filesOf(bucket && new Bucket(bucket))) })
+  /** The files of the Runtime at the moment of this copy. What it writes stays on this volume, and nothing of the Runtime changes. */
+  const beside = ({ bucket, copies, seed }: Spec, at: Date) => (own: ObjectStore): ObjectStore => {
+    const main = bucket && new Bucket(bucket)
+    return new BesideObjects(own, [
+      ...(main ? [{ get: (path: string) => main.get(`${OBJECTS_PREFIX}${path}`) }] : []),
+      ...(copies ? [new CopiedFiles({ place: placeOf(copies.place), keys: copies.keys, seed, at })] : []),
+    ])
+  }
+
+  /** A database that came back is told so before anything begins with it: from then on every action waits (copies/beside.ts). */
+  const takeUp = async (spec: Spec): Promise<void> => {
+    const copy = database.isCopy
+    const wanted = spec.use === 'work' ? 'ours' : 'beside'
+    if (!copy || copy.marked === 'ours' || (copy.marked === wanted && copy.files !== null)) return
+    const { settings, env } = read(spec)
+    const at = new Date(copy.at)
+    const { values } = await objectsForCommand(settings, { ...process.env, ...env })
+    if (copy.marked !== wanted) await markRestored({ settings, objects: wanted === 'ours' ? values : beside(spec, at)(values), at })
+    if (wanted === 'beside') return database.note({ marked: wanted, files: 0 })
+    const { bucket, copies, seed } = spec
+    const files = copies ? await bringFilesBack({ copied: new CopiedFiles({ place: placeOf(copies.place), keys: copies.keys, seed, at }), files: filesOf(bucket && new Bucket(bucket)), own: bucket && inFolder(objectsFolder), objects: values }) : 0
+    await database.note({ marked: 'ours', files })
+    log.info('hosted_copy_taken_up', { files })
+  }
 
   /** The Runtime with this spec. */
   const run = async (spec: Spec): Promise<typeof now> => {
     const { settings, env } = read(spec)
-    if (!runs(spec)) return { spec, settings, env, program: null }
-    const all = { ...process.env, ...env }
-    return { spec, settings, env, program: await startProgram(settings, { log, env: all, signal: ending.signal, stopMs: STOP_MS, whole: whole(spec), ...of.program }) }
+    if (!runs(spec) || spec.use === 'try') return { spec, settings, env, program: null }
+    return { spec, settings, env, program: await begun(spec, settings, env) }
+  }
+  const begun = (spec: Spec, settings: Settings, env: Record<string, string>): Promise<Program> => {
+    const at = new Date(database.isCopy?.at ?? 0)
+    const ofUse: Record<Spec['use'], () => ProgramOptions> = {
+      work: () => ({ help: doors, doneSince: doneSince(spec), ...(keeper && { aroundObjects: keeper.at.around }) }),
+      // people sign in there as in the Runtime. It calls nobody else: its settings name no host (settings.ts)
+      look: () => ({ aroundObjects: beside(spec, at), parts: LOOK_PARTS, fetch, isLook: true }),
+      try: () => ({ aroundObjects: beside(spec, at), parts: (base) => partsOf(base).filter(({ name }) => TRY_PARTS.has(name)) }),
+    }
+    return startProgram(settings, {
+      log, env: { ...process.env, ...env }, signal: ending.signal, stopMs: STOP_MS, ...(spec.signInBack !== null && { signInBack: spec.signInBack }),
+      whole: whole(spec), ...ofUse[spec.use](),
+      ...of.program,
+    })
+  }
+
+  /** Once in the life of the machine. The platform reads how it goes, and takes the machine away. */
+  const tryCopy = (spec: Spec): void => {
+    if (tried || !database.isCopy) return
+    const mine = nothingTried()
+    const { settings, env } = read(spec)
+    const at = new Date(database.isCopy.at)
+    const work = async (): Promise<void> => {
+      const { values } = await objectsForCommand(settings, { ...process.env, ...env })
+      await tryOut({
+        settings, adminUrl: database.adminUrl!, objects: beside(spec, at)(values), at, log, counts: database.counts, checkArea: CHECK_AREA, begin: () => begun(spec, settings, env), check: (program) => check.ask(program),
+      }, mine)
+    }
+    tried = { tried: mine, over: work().catch((err: unknown) => {
+      log.error('hosted_copy_not_tried', errorWords(err))
+      Object.assign(mine, { state: 'done', failed: mine.step })
+    }) }
   }
 
   /** Until our own services answer, or somebody wants something else. */
@@ -232,12 +298,24 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     if (!connected) log.warn('hosted_not_connected')
   }
 
-  const change = async (spec: Spec): Promise<void> => {
-    await begin(spec.seed).catch((err: unknown) => {
+  /** The database, and everything that is done with it before the Runtime begins. False: nothing can begin here, and the platform reads why. */
+  const prepared = async (spec: Spec): Promise<boolean> => {
+    try {
+      await database.begin(spec)
+      await keep(spec)
+      if (spec.use === 'try') tryCopy(spec)
+      else await takeUp(spec)
+      return true
+    } catch (err) {
       log.error('hosted_no_database', errorWords(err))
+      if (err instanceof Stuck) return false
       broken.resolve('the database did not begin')
       throw err
-    })
+    }
+  }
+
+  const change = async (spec: Spec): Promise<void> => {
+    if (!now && !(await prepared(spec))) return
     const before = now
     if (before && runtimeOf(before.spec) === runtimeOf(spec) && (before.program !== null) === runs(spec)) now = { ...before, spec }
     else {
@@ -248,6 +326,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
       const isSamePlace = !before || JSON.stringify(before.spec.bucket) === JSON.stringify(spec.bucket)
       await check.settled()
       await before?.program?.stop()
+      if (before) await prepared(spec)
       try {
         now = await started(spec, () => isSamePlace && isWanted())
       } catch (err) {
@@ -267,6 +346,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
       log.info('hosted_changed', { generation: spec.generation, runs: now!.program !== null })
     }
     if (refused && refused.generation <= spec.generation) refused = null
+    if (now!.program && spec.use === 'work') takenOver ??= await lookForLeft(folder, database.adminUrl!).catch((err: unknown) => (log.warn('hosted_work_not_counted', errorWords(err)), null))
     if (now!.program) await connect(now!)
   }
 
@@ -314,9 +394,9 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
 
   /** The Runtime keeps who signed in and with which groups. The program's own login does not read across areas, and this is no question of an area. */
   const askAdministrator = async (): Promise<string | null> => {
-    if (administratorAt || !now?.program || !logins) return administratorAt
+    if (administratorAt || !now?.program || !database.logins) return administratorAt
     const { groups, people } = administratorsOf(now.settings)
-    const sql = new SQL(logins.ownerUrl, { max: 1, connectionTimeout: 5 })
+    const sql = new SQL(database.logins.ownerUrl, { max: 1, connectionTimeout: 5 })
     try {
       const [row] = await sql<Array<{ at: Date | null }>>`
         select min(s.started_at) as at from sign_ins s join people p on p.id = s.person_id
@@ -336,23 +416,25 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
   }
 
   const state = async (): Promise<State> => ({
-    version: VERSION, generation: now?.spec.generation ?? 0, database: logins !== null, answers: (now?.program ?? null) !== null && changing === null, signIn: await askSignIn(), connected, administratorAt: await askAdministrator(), refused, exported,
-    used: await askUse(),
+    version: VERSION, generation: now?.spec.generation ?? 0, database: database.logins !== null, answers: (now?.program ?? null) !== null && changing === null, signIn: await askSignIn(), connected, administratorAt: await askAdministrator(), refused, exported,
+    used: await askUse(), lost: database.lost, brought: database.brought, tried: tried?.tried ?? null, copies: keeper?.at.state() ?? null, takenOver,
   })
 
   /** Begins once for each id. It lies in the customer's bucket, or in a folder of the volume. */
   const makeExport = (id: string): boolean => {
     if (exported?.id === id && exported.state !== 'failed') return true
-    if (!now || !logins || exported?.state === 'making') return false
+    if (!now || !database.logins || exported?.state === 'making') return false
     const { spec } = now
     const bucket = spec.bucket && new Bucket(spec.bucket)
     const mine: NonNullable<State['exported']> = { id, state: 'making', bytes: 0, files: 0, sha256: null }
+    const { text, secrets } = settingsToTake(spec)
     exported = mine
     const bytes = exportOf(
-      { bin: of.database.bin, ownerUrl: logins.ownerUrl, files: filesOf(bucket), settings: spec.settings, secrets: Object.keys(spec.secrets).sort(), version: VERSION, at: new Date() },
+      { bin: of.database.bin, ownerUrl: database.logins.ownerUrl, files: filesOf(bucket), settings: text, secrets, version: VERSION, at: new Date() },
       (sum) => Object.assign(mine, sum),
     )
-    line = line.then(() => (bucket ? bucket.write(exportKey(id), bytes) : writeFileOf(exportsFolder, `${id}.tar`, bytes))).then(
+    // beside everything else: that of a large Runtime takes a while, and meanwhile it works on and hears of changes
+    void (bucket ? bucket.write(exportKey(id), bytes) : writeFileOf(exportsFolder, `${id}.tar`, bytes)).then(
       () => void (mine.state = 'made'),
       (err: unknown) => {
         log.error('hosted_not_exported', errorWords(err))
@@ -362,6 +444,25 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     return true
   }
 
+  /** What was done outside after this moment, for whoever compares when the copy of `id` has taken the place of this Runtime. Null: not while it works, or there are no copies. */
+  const writeDone = async (id: string, after: Date): Promise<number | null> => {
+    if (!now || now.program || changing || !database.adminUrl || !now.spec.copies) return null
+    const { place, keys } = now.spec.copies
+    return writeSince({ adminUrl: database.adminUrl, place: placeOf(place), key: keys[0]!, id, after })
+  }
+  /** Of the copy with which this machine began. It is asked for with each look at the page. */
+  let done: Promise<DoneSince | null> | null = null
+  const doneSince = ({ copies }: Spec) => async (area: string) => {
+    const copy = database.isCopy
+    if (!copy || !copies) return null
+    const all = await (done ??= readSince(placeOf(copies.place), copies.keys, copy.id).catch((err: unknown) => {
+      log.warn('hosted_since_not_read', errorWords(err))
+      done = null
+      return null
+    }))
+    return all && (all.areas[area] ?? { count: 0, actions: [] })
+  }
+
   /** Waits while the Runtime starts once more. */
   const runtime = async (signal: AbortSignal): Promise<string | null> => {
     const until = performance.now() + HOLD_MS
@@ -369,9 +470,14 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     return changing || signal.aborted ? null : (now?.program?.url ?? null)
   }
 
+  const hearHelp = async (list: unknown) => {
+    const told = ToldDoors.safeParse(list)
+    return told.success ? await doors.hear(told.data.doors) : null
+  }
+
   const gate = Bun.serve({
     hostname: listen.host, port: listen.port, idleTimeout: 0, ...(listen.tls && { tls: listen.tls }),
-    fetch: createGate({ doorKey: of.door, state, tell, makeExport, readExport: (id) => fileOf(exportsFolder, id), check: () => (now?.program ? check.ask(now.program) : null), runtime }),
+    fetch: createGate({ doorKey: of.door, state, tell, makeExport, makeCopy: (id) => keeper?.at.makeBase(id) ?? false, writeDone, isLook: () => now?.spec.use === 'look', readExport: (id) => fileOf(exportsFolder, id), check: () => (now?.program ? check.ask(now.program) : null), hearHelp, help: helpLooks({ doors, log: 'read' in log ? log : null, state, program: () => now?.program ?? null }), runtime, onProblem: (err) => log.error('hosted_not_answered', errorWords(err)) }),
   })
   const health = healthPort === null ? null : Bun.serve({ hostname: listen.host, port: healthPort, fetch: ({ url }) => (new URL(url).pathname === '/health' ? new Response('ok') : new Response(null, { status: 404 })) })
   return {
@@ -382,7 +488,11 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
       await line
       await check.settled()
       await now?.program?.stop()
-      await server?.stop()
+      if (now?.program && now.spec.use === 'work' && database.adminUrl) await noteLeft(folder, database.adminUrl, VERSION).catch((err: unknown) => log.warn('hosted_work_not_counted', errorWords(err)))
+      if (tried) await Promise.race([tried.over, Bun.sleep(STOP_MS)])
+      // what the Runtime did last is copied too
+      await keeper?.at.stop()
+      await database.stop()
       await Promise.all([gate.stop(true), health?.stop(true)])
     },
   }

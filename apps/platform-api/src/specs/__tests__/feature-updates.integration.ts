@@ -19,6 +19,7 @@ import { FEATURE_UPDATE_INSTRUCTION } from '@nexgile/spec-model/features'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
+import { setFullDepth } from '../../../test/helpers/full-depth.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../config.ts'
@@ -90,9 +91,10 @@ beforeAll(async () => {
   })
   runner.onCall('specs:cancelAgentJob', () => ({ stopped: true }))
   runners = createRunnerServices({ config: w.config, db: w.t.db, logger: w.deps.logger, metrics: w.deps.metrics, auditSink: createAuditSink({ db: w.t.db, env: 'test' }), keys: w.deps.keys, now: () => w.clock.now, provider: new FakeRunnerProvider(), inProcess: false })
-  jobsEnv = { ...agentJobsEnvOf(w.deps), config: cfg, flagEnabled: (key) => (key === 'specs.agent_drafting' ? flags.drafting : key !== 'specs.agent_job_tools'), runnerCalls: runner.deps, runners, waitPollMs: 25, flagPollMs: 100 }
+  // specs.full_depth is off, as it is unless somebody turns it on: with it a finished spec is finished-requirements.integration.ts'
+  jobsEnv = { ...agentJobsEnvOf(w.deps), config: cfg, flagEnabled: (key) => (key === 'specs.agent_drafting' ? flags.drafting : key !== 'specs.agent_job_tools' && key !== 'specs.full_depth'), runnerCalls: runner.deps, runners, waitPollMs: 25, flagPollMs: 100 }
   configureAgentJobs(jobsEnv)
-  fenv = { db: w.t.db, logger: w.deps.logger, flagEnabled: (key) => (key === 'specs.feature_updates' ? flags.updates : flags.drafting), jobs: () => jobsEnv, now: () => w.clock.now }
+  fenv = { db: w.t.db, logger: w.deps.logger, flagEnabled: (key) => (key === 'specs.feature_updates' ? flags.updates : key !== 'specs.full_depth' && flags.drafting), jobs: () => jobsEnv, now: () => w.clock.now }
   stopUpdates = startFeatureUpdates(fenv)
   registerSpecsActivityJobs(registry)
   registerFeatureUpdateJobs(registry, () => fenv)
@@ -321,9 +323,12 @@ describe('DOC-1.2: a finished spec updates its features', () => {
     const english = await aFeature(projectId, 'checkout', 'Checkout')
     expect(await update(english, 'Saved cards')).not.toContain('Write all of it in')
     expect((await w.call(P.owner, 'PUT', `${org()}/spec-projects/${projectId}/writing-standard`, { requirementIds: 'numbered', terminology: false, behaviourRules: false, language: 'de' })).status).toBe(200)
-    const prompt = await update(await aFeature(projectId, 'kasse', 'Kasse'), 'Saved cards again')
-    expect(prompt).toContain("Keep the document's sections (Überblick, Begriffe, Anforderungen, Verhalten und Regeln, Nicht im Umfang)")
-    expect(prompt).toContain('Write all of it in German (Deutsch)')
+    for (const [on, sections] of [[false, 'Überblick, Begriffe, Anforderungen, Verhalten und Regeln, Nicht im Umfang'], [true, 'Überblick, Begriffe, Anforderungen, Regeln, Gehört nicht dazu']] as const) {
+      await setFullDepth(w, on, A)
+      const prompt = await update(await aFeature(projectId, on ? 'kasse' : 'ladentisch', on ? 'Kasse' : 'Ladentisch'), `Saved cards again, ${on}`)
+      expect(prompt).toContain(`Keep the document's sections (${sections})`)
+      expect(prompt).toContain('Write all of it in German (Deutsch)')
+    }
     // the feature written in English stays in English, whatever the project writes now
     await w.t.admin`update spec_documents set markdown = '# Checkout\n\n## Overview\n\nThe page where the buyer pays with a card that is saved for the next time.\n\n## Requirements\n\n- The buyer pays by card.\n' where id = ${english.id}`
     const kept = await update(english, 'Karten sichern')

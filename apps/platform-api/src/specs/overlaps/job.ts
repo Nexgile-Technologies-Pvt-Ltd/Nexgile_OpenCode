@@ -29,6 +29,7 @@ export const OVERLAP_VERBS: readonly string[] = [
   'specs.spec.features_changed',
   'specs.spec.created',
   'specs.spec.restored',
+  'specs.feature.join_taken_back',
   'specs.document.changed',
   'specs.phase.reopened',
   'specs.phase.approval_withdrawn',

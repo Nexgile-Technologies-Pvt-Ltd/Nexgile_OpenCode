@@ -31,6 +31,8 @@ export interface ShareSource {
   orgId: string
   /** The person's role on the project may comment (`document.comment`): a Viewer shares nothing. */
   canShare: boolean
+  /** EAS-2: they may write in the project, so they may hand a question to somebody else. */
+  canAsk?: boolean
   /** The work item the page shows (the drawer's chip): the dialog offers it first. */
   itemKey?: string | null
 }

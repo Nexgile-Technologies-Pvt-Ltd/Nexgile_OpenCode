@@ -1,5 +1,5 @@
 /** What the forms about a hosted Runtime share (RDY-6): what was typed stays after a new sign-in, and what the service finds stands under its field. */
-import { useId, useState } from 'react'
+import { useCallback, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioHosted, StudioHostedLook } from '@nexgile/platform-client'
 import { RequestError } from '../../../notifications/RequestError'
@@ -9,9 +9,11 @@ import type { FieldProblems } from '../../../settings/components/use-checked-for
 import type { StudioClient } from '../../home-store'
 import type { ProblemOf } from '../../meanwhile'
 import { useStep } from '../../release/parts'
+import type { StudioProblem } from '../../studio-errors'
 import { useUnsentFields } from '../../unsent'
 import { foundIn, hostedProblem, isChanged } from './words'
 
+type Problems = (error: unknown) => StudioProblem
 const problemOf: ProblemOf = (_, error) => hostedProblem(error)
 
 export interface HostedDialogProps {
@@ -23,13 +25,13 @@ export interface HostedDialogProps {
   onClose(): void
 }
 
-/** Why the last press did nothing. `under`: what already stands under its field. */
-export function Refused({ error, under = [] }: { error: unknown; under?: readonly string[] }) {
+/** Why the last press did nothing. `under`: what already stands under its field. `words`: for a part with refusals of its own. */
+export function Refused({ error, under = [], words = hostedProblem }: { error: unknown; under?: readonly string[]; words?: Problems }) {
   const { t } = useTranslation()
   if (error === null) return null
   const found = foundIn(error)
   if (found.length === 0) {
-    const problem = hostedProblem(error)
+    const problem = words(error)
     return problem.silent ? null : <RequestError problem={problem} />
   }
   const others = found.filter(({ path }) => !under.includes(path))
@@ -74,13 +76,14 @@ export interface HostedFormOptions<K extends string> {
   /** The field of each place that the service names. */
   of: Readonly<Record<string, K>>
   send(fields: Readonly<Record<K, string>>): Promise<void>
+  words?: Problems
 }
 
-export function useHostedForm<K extends string>({ place, was, check, of, send }: HostedFormOptions<K>) {
+export function useHostedForm<K extends string>({ place, was, check, of, send, words = hostedProblem }: HostedFormOptions<K>) {
   const id = useId()
   const { fields, type, forget } = useUnsentFields<K>(place, was)
   const [problems, setProblems] = useState<FieldProblems<K>>({})
-  const { busy, error, run } = useStep(undefined, problemOf)
+  const { busy, error, run } = useStep(undefined, useCallback<ProblemOf>((_, caught) => words(caught), [words]))
   const show = (found: FieldProblems<K>): boolean => {
     setProblems(found)
     const first = (Object.keys(was) as K[]).find((field) => found[field])

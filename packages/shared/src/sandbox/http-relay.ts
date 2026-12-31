@@ -16,7 +16,12 @@
  * - A stream that ends or fails before the answer's head gives `502` with `failedText`; one that ends inside the
  *   body ends the client's connection, so the page sees a cut answer, not a short one. A head over 64 KiB is a 502.
  *
+ * - Neither side is read faster than the other takes it: a large upload or download waits in the sender, not here.
+ *
  * Upgrades are not relayed: a browser sends WebSockets through a proxy as `CONNECT`, which is piped as it is.
+ *
+ * SHW-1's preview door (the cloud runner's `previews.ts`) relays with headers of its own (`headers`, `mapHead`) and
+ * says in its own words that there was no answer (`failed`).
  */
 import type http from 'http';
 import type { Duplex } from 'stream';
@@ -37,6 +42,12 @@ export interface RelayOptions {
   onActivity?(): void;
   /** The text of the 502 when the stream gives no answer. */
   failedText?: string;
+  /** The request's headers instead of the client's own; hop-by-hop ones are left out of them too. */
+  headers?: ReadonlyArray<readonly [string, string]>;
+  /** The headers that the client gets instead of the answer's (names in lower case, without hop-by-hop ones). */
+  mapHead?(status: number, headers: Record<string, string | string[]>): Record<string, string | string[]>;
+  /** Answers the client when the stream gives no answer (default: a 502 with `failedText`). */
+  failed?(res: http.ServerResponse): void;
 }
 
 export interface RelayResult {
@@ -60,18 +71,23 @@ function connectionTokens(values: Array<string | undefined>): Set<string> {
   return tokens;
 }
 
-/** The request's headers to send: raw pairs as the client wrote them, less hop-by-hop ones. */
-function requestHead(req: http.IncomingMessage, path: string, chunked: boolean): string {
+function rawPairs(req: http.IncomingMessage): Array<[string, string]> {
   const raw = req.rawHeaders;
+  const pairs: Array<[string, string]> = [];
+  for (let i = 0; i + 1 < raw.length; i += 2) pairs.push([raw[i]!, raw[i + 1]!]);
+  return pairs;
+}
+
+/** The request's headers to send: as the client wrote them (or `headers`), less hop-by-hop ones. */
+function requestHead(req: http.IncomingMessage, path: string, chunked: boolean, headers?: RelayOptions['headers']): string {
   const listed = connectionTokens([req.headers.connection, req.headers['proxy-connection'] as string | undefined]);
   const lines = [`${req.method ?? 'GET'} ${path} HTTP/1.1`];
-  for (let i = 0; i + 1 < raw.length; i += 2) {
-    const name = raw[i]!;
+  for (const [name, value] of headers ?? rawPairs(req)) {
     const lower = name.toLowerCase();
     if (HOP_BY_HOP.has(lower) || listed.has(lower)) continue;
     // A chunked body is framed again below; a length would contradict it
     if (chunked && lower === 'content-length') continue;
-    lines.push(`${name}: ${raw[i + 1]!.replace(/[\r\n]/g, ' ')}`);
+    lines.push(`${name}: ${value.replace(/[\r\n]/g, ' ')}`);
   }
   if (chunked) lines.push('Transfer-Encoding: chunked');
   lines.push('Connection: close');
@@ -146,7 +162,9 @@ export function relayHttpOverStream(req: http.IncomingMessage, res: http.ServerR
       result.complete = complete;
       stream.removeListener('data', onData);
       stream.destroy();
-      if (!res.headersSent) {
+      if (!res.headersSent && options.failed) {
+        options.failed(res);
+      } else if (!res.headersSent) {
         res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8', Connection: 'close' });
         res.end(`${options.failedText ?? 'The server closed the connection without answering.'}\n`);
       } else if (complete) {
@@ -229,7 +247,8 @@ export function relayHttpOverStream(req: http.IncomingMessage, res: http.ServerR
       else if (/(?:^|,)\s*chunked\s*$/.test(transfer)) body = { kind: 'chunked', state: 'size', left: 0, line: '' };
       else if (length !== null && /^\d+$/.test(length.trim())) body = { kind: 'length', left: Number(length.trim()) };
       else body = { kind: 'close' };
-      const headers = answerHeaders(parsed);
+      const own = answerHeaders(parsed);
+      const headers = options.mapHead ? options.mapHead(parsed.status, own) : own;
       // A chunked answer is framed by the client's own connection; a length stays as it was
       if (body.kind === 'chunked') delete headers['content-length'];
       if (parsed.reason) res.writeHead(parsed.status, parsed.reason, headers);
@@ -290,14 +309,19 @@ export function relayHttpOverStream(req: http.IncomingMessage, res: http.ServerR
 
     // The request
     const chunked = /(?:^|,)\s*chunked\s*$/i.test(String(req.headers['transfer-encoding'] ?? ''));
-    stream.write(requestHead(req, options.path, chunked));
+    stream.write(requestHead(req, options.path, chunked, options.headers));
+    // The dev server takes the body slower than the client sends it: the client waits
+    stream.on('drain', () => {
+      if (!done) req.resume();
+    });
     req.on('data', (chunk: Buffer) => {
       if (done || stream.destroyed) return;
       touch();
       result.bytesUp += chunk.length;
       if (chunked) stream.write(`${chunk.length.toString(16)}\r\n`);
-      stream.write(chunk);
-      if (chunked) stream.write('\r\n');
+      let taken = stream.write(chunk);
+      if (chunked) taken = stream.write('\r\n');
+      if (!taken) req.pause();
     });
     req.on('end', () => {
       if (chunked && !done && !stream.destroyed) stream.write('0\r\n\r\n');

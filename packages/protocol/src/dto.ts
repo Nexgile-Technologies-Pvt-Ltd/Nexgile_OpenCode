@@ -7,6 +7,9 @@
  */
 
 import type {
+  BudgetEndNotice,
+  BudgetWait,
+  ChatMoveMark,
   Message,
   TypedError,
   ContentBadge,
@@ -98,6 +101,10 @@ export interface Session {
   supervised?: boolean
   /** What this chat may cost, in US dollars: the agent stops there. Absent, or null after it was taken away = no limit of its own. */
   costLimitUsd?: number | null
+  /** It waits because a budget in money is used up (CTL-1). Absent, or null after the wait = it does not. */
+  budgetWait?: BudgetWait | null
+  /** CLI-5: its moves to another computer and from there, the oldest first. */
+  moves?: ChatMoveMark[]
   /** Sub-agent: reads the parent's memory, read-only */
   memoryReadOnly?: boolean
   /** Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent). Undefined = default. */
@@ -642,7 +649,7 @@ export type SessionEvent =
   | { type: 'interrupted'; sessionId: string; message?: Message; queuedMessages?: string[]; /** Who wrote each of `queuedMessages`, where several people share the workspace (`Message.author.id`): it goes back into that person's box only */ queuedMessageAuthors?: Array<string | null>; /** Bubbles the Stop took back (stored and optimistic ids) */ queuedMessageIds?: string[] }
   | { type: 'status'; sessionId: string; message: string; statusType?: 'compacting' | 'waiting_for_tools' | 'model_at_work' }
   /** `goalEvent`: a `/goal` line; the session's goal may have changed */
-  | { type: 'info'; sessionId: string; message: string; statusType?: 'compaction_complete'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number; goalEvent?: boolean }
+  | { type: 'info'; sessionId: string; message: string; statusType?: 'compaction_complete'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number; goalEvent?: boolean; budgetEnd?: BudgetEndNotice }
   | { type: 'title_generated'; sessionId: string; title: string }
   /** A guess at the person's next message, shown grey in the empty message box while `messageId` (the reply it follows) is still the chat's last reply */
   | { type: 'prompt_suggestion'; sessionId: string; suggestion: string; messageId: string }
@@ -667,6 +674,10 @@ export type SessionEvent =
   | { type: 'hook_confirm'; sessionId: string; message: Message }
   /** A skill suggested from the session's work (SKL-08): added after the task, and sent again each time it is answered. */
   | { type: 'skill_proposal'; sessionId: string; message: Message }
+  /** An account at a Git server that something waits for (PRQ-6), or that is there now */
+  | { type: 'git_account'; sessionId: string; message: Message }
+  /** A sign-in of a person at a source that something waits for (CTL-7), or that is there now */
+  | { type: 'source_sign_in'; sessionId: string; message: Message }
   | { type: 'skill_commands_ran'; sessionId: string; message: Message }
   | { type: 'sources_changed'; sessionId: string; enabledSourceSlugs: string[] }
   | { type: 'coding_mode_changed'; sessionId: string; codingMode: boolean }
@@ -692,7 +703,7 @@ export type SessionEvent =
   /** Its effort changed (the app's model choice, picked in any chip) */
   | { type: 'session_thinking_level_changed'; sessionId: string; thinkingLevel: ThinkingLevel }
   | { type: 'session_status_changed'; sessionId: string; sessionStatus: SessionStatus }
-  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'additionalDirectories' | 'modeLocked'>> }
+  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'budgetWait' | 'moves' | 'additionalDirectories' | 'modeLocked'>> }
   | { type: 'session_deleted'; sessionId: string }
   | { type: 'session_created'; sessionId: string }
   | { type: 'session_shared'; sessionId: string; sharedUrl: string }
@@ -729,6 +740,8 @@ export interface SendMessageOptions {
    * the chat does not show at all.
    */
   sender?: 'github' | 'coordinator' | 'thread' | 'app'
+  /** Its name where it was sent (`Message.sentAs`): a second one of the same name is dropped. */
+  sentAs?: string
   /**
    * With `hidden`: what the chat shows in the message's place, as the person's bubble (stored as
    * `Message.shownAs`). A project's first thread shows the person's message it was started for.
@@ -794,6 +807,11 @@ export interface SendMessageOptions {
    */
   author?: import('@nexgile/core').MessageAuthor
   /**
+   * The message came from outside the app (DOR-1): stored as `Message.outside`, and the model is told so with it. Only the
+   * platform's own calls set it; one that a client sends is dropped.
+   */
+  outside?: import('@nexgile/core').MessageOutside
+  /**
    * For whom a message without an `author` is sent (user ids): another session's agent writes it, or the app does. What
    * the turn reads in somebody's name is read in theirs (server-core `turn-persons.ts`). One that a client sends is dropped.
    */
@@ -836,6 +854,13 @@ export type SessionCommand =
   | { type: 'setSupervised'; enabled: boolean }
   /** What the chat may cost, in US dollars; null takes the limit away. */
   | { type: 'setCostLimit'; usd: number | null }
+  /**
+   * A chat that waits because a budget in money is used up (CTL-1). `now`: it goes on now if it can, with this model of this connection when one is given
+   * (one that costs nothing); answers `{ state }` of `WentOn`. `never`: it does not go on by itself.
+   */
+  | { type: 'goOnAfterBudget'; when: 'now' | 'never'; connection?: string; model?: string }
+  /** The card of a sign-in at a source (CTL-7), by whom it is for. `signed_in`: they came back from the page, so it is looked at once. `without`: the chat goes on without it. */
+  | { type: 'answerSourceSignIn'; messageId: string; answer: 'signed_in' | 'without' }
   /** Answer an Agent Stop hook's confirm card (E7-5): the chosen option's value, or null to skip. */
   | { type: 'respondHookConfirm'; messageId: string; value: string | null }
   /** A skill suggestion's buttons (SKL-08): Review returns the draft; Save writes it (scope: where); Dismiss; Don't suggest skills. */
@@ -1749,6 +1774,8 @@ export interface BrowserPaneCreateOptions {
   id?: string
   show?: boolean
   bindToSessionId?: string
+  /** The chat in whose panel the browser opens, without being that chat's own: it runs on the machine that the chat works on (MCH-2). */
+  forSessionId?: string
 }
 
 /** Empty-state launch request from the browser empty-state renderer (`browser-empty-state:launch`). */

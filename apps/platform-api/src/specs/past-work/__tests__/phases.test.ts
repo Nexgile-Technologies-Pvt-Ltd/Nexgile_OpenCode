@@ -53,9 +53,21 @@ describe('sections of the time line', () => {
     expect(phases.reduce((n, p) => n + p.items.length, 0)).toBe(20_000)
   })
 
+  test('an agent can begin a phase nearly anywhere in a short history, and in no part of a long one is there a gap', () => {
+    const short = line({ n: 40, every: 9, feature: 'Basket' })
+    expect(sectionsOf(short, []).map((s) => s.items.length)).toEqual(short.map(() => 1))
+    const long = line({ n: 4_000, every: 1, feature: 'Basket' })
+    const sections = sectionsOf(long, [])
+    whole(long, sections)
+    expect(sections).toHaveLength(40)
+    expect(Math.max(...sections.map((s) => s.items.length))).toBeLessThan(400)
+    // nothing new began there: without an agent it is one phase
+    expect(plainPhases(sections, 10, [])).toHaveLength(1)
+  })
+
   test('all on one day: one section', () => {
     const items = Array.from({ length: 30 }, (_, i) => ({ id: String(i), at: START, title: `T${i}`, feature: null }))
-    expect(sectionsOf(items, [{ name: 'v1.0', at: START }]).reduce((n, s) => n + s.items.length, 0)).toBe(30)
+    expect(sectionsOf(items, [{ name: 'v1.0', at: START }]).map((s) => s.items.length)).toEqual([30])
     expect(plainPhases(sectionsOf(items, []), 10, [])).toHaveLength(1)
   })
 })
@@ -65,7 +77,7 @@ test('how large a release is', () => {
 })
 
 test('what an agent reads of a section: its days, its features and titles from all of it', () => {
-  const [told] = toldSections(sectionsOf(line({ n: 40, every: 1, feature: 'Basket' }), []).slice(0, 1))
+  const [told] = toldSections(sectionsOf(line({ n: 400, every: 1, feature: 'Basket' }), []).slice(0, 1))
   expect(told).toMatchObject({ key: 'S1', from: '2022-01-11', features: [{ name: 'Basket' }] })
   expect(told!.titles).toHaveLength(8)
   expect(told!.titles[0]).toBe('Basket 0')

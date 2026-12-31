@@ -11,6 +11,14 @@ const OFFER_WRITER = 'agents/offer-writer.yaml'
 const CHECK_DELIVERY = 'workflows/check-delivery.yaml'
 const DATA_CLERK = 'agents/data-clerk.yaml'
 const COUNTER = 'agents/counter.yaml'
+const [REPAIR_ISSUE, REPAIRER] = ['workflows/repair-issue.yaml', 'agents/repairer.yaml']
+/** What lies on the workbench of the ready project that repairs, and how long it waits for the checks. */
+const REPOSITORIES = `      # only by the gateway of the Runtime: the key of the server never comes onto the workbench
+      repositories:
+        - { connection: code, repository: "\${input.repository}", branch: "agent/issue-\${steps.issue.output.number}" }
+      # the workbench is closed while the server tests
+      checks: { within: 2h, tries: 3 }
+`
 const WITH_COUNTER = 'team: { helpers: [{ agent: counter }] }\n'
 const WITH_CLERK = 'team: { helpers: [{ agent: clerk }] }\n'
 const LETTERS_OF_A_DAY = 'workflows/letters-of-a-day.yaml'
@@ -21,6 +29,22 @@ const TIDY_UP = 'workflows/tidy-up.yaml'
 const CLAIMS_OF_A_WEEK = 'workflows/claims-of-the-week.yaml'
 
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
+/** The rule with a variant for Austria: its own border, and what the basis said there before. */
+const byCountry = (small: string, large: string, before: string): Example['changes'] => [
+  swap(REFUND_RULE, '    status: { type: string, enum: [open, paid, refunded] }', '    status: { type: string, enum: [open, paid, refunded] }\n    country: { type: string }'),
+  swap(REFUND_RULE, 'state: approved\nsource: { kind: document, ref: refund-policy.pdf, place: page 2', `  variants:
+    by: country
+    of:
+      - id: austria
+        title: Austria
+        values: [AT]
+        cells:
+          paid: { when: { amount: { ${small} } }, basis: { when: { amount: { at_most: "${before}" } } } }
+          too-much: { when: { amount: { ${large} } } }
+        state: approved
+state: approved
+source: { kind: document, ref: refund-policy.pdf, place: page 2`),
+]
 const LEAD = 'agents/lead.yaml'
 const CLERK = 'agents/clerk.yaml'
 const WRITE_NOTE = 'ontology/actions/write-note.yaml'
@@ -86,6 +110,11 @@ const WRITES_AGAIN = `    kind: improve
     max: 6
     budget: { money: { amount: "1.00", currency: EUR } }
 `
+const POLITE_READY = `id: polite
+title: The letter is polite
+ready: tone
+version: 1
+`
 const POLITE_POINTS = POLITE.replace('scale: yes_no', 'scale: { points: [It greets, It thanks, It explains, It offers help, It says goodbye] }').replace('for: every_test\n', '')
 const ONLY_READS = [swap(CLERK, 'mode: act\ntools: [read:get-invoice, action:unmark-invoice]', 'mode: read\ntools: [read:get-invoice]'), swap(CLERK, '  When an invoice was marked by mistake, take the mark away with the tool action:unmark-invoice.\n', '')] as const
 const BEST_IN_QUESTION = swap(COMPLAINT, '      ${steps.write.output.answer}\n', '      ${steps.write.output.best.answer}\n')
@@ -95,6 +124,24 @@ const NUMBER = `id: number
 title: It names the invoice
 check: { kind: pattern, pattern: "INV-[0-9]{1,6}" }
 for: every_test
+`
+/** A judge that is a program of the package (EVA-5). */
+const SUMS = 'scripts/sums.py'
+const SUMS_JUDGE = `id: sums
+title: Sums are right
+code: { language: python, script: sums, values: { tolerance: "0.01" } }
+for: every_test
+`
+const SUMS_PROGRAM = `from decimal import Decimal
+
+
+def judge(seen, tolerance="0.01"):
+    lines = seen["output"]["lines"]
+    total = Decimal(seen["output"]["total"])
+    summed = sum(Decimal(line["amount"]) for line in lines)
+    if abs(summed - total) > Decimal(tolerance):
+        return {"mark": "wrong", "reason": f"{total} is not {summed}", "places": ["total"]}
+    return {"mark": "right", "reason": f"{len(lines)} lines make {summed}"}
 `
 /** The invoice as the shop gave it when the case happened. */
 const REAL_CASE = `id: real-case
@@ -524,6 +571,16 @@ deadline`)),
     changes: [write('judges/polite.yaml', `${POLITE}severity: { critical: 1 }\n`)],
     repair: [write('judges/polite.yaml', `${POLITE}severity: { critical: 0 }\n`)],
   },
+  {
+    code: 'JUDGE_VALUES', name: 'the-program-calls-it-otherwise', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE.replace('tolerance:', 'tolerence:')), write(SUMS, SUMS_PROGRAM)],
+    repair: [write('judges/sums.yaml', SUMS_JUDGE)],
+  },
+  {
+    code: 'JUDGE_REAL_WORK', name: 'the-tone-of-a-call', base: 'complaints', at: { file: 'judges/polite.yaml', path: 'real_work[1]' },
+    changes: [write('judges/polite.yaml', `${POLITE_READY}real_work: [answer, call]\n`)],
+    repair: [write('judges/polite.yaml', `${POLITE_READY}real_work: [answer, talk]\n`)],
+  },
   // --- tests that compare groups of people ---
   {
     code: 'ALIKE_PERSON', name: 'the-name-is-written-another-way-in-the-case', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike.cases[1].person' },
@@ -612,6 +669,16 @@ deadline`)),
     repair: [swap(REFUND_RULE, `    - id: paid
       when: { status: paid }`, `    - id: paid
       when: { status: paid, amount: { at_most: "5000.00" } }`)],
+  },
+  {
+    code: 'TABLE_ROWS_OVERLAP', name: 'only-in-one-variant', base: 'refund', at: { file: REFUND_RULE, path: 'table.variants.of[0].cells.too-much' },
+    changes: byCountry('at_most: "300.00"', 'more: "200.00"', '5000.00'),
+    repair: [swap(REFUND_RULE, 'more: "200.00"', 'more: "300.00"')],
+  },
+  {
+    code: 'VARIANT_HOLDS_AGAINST_CHANGE', name: 'the-basis-has-another-border-now', base: 'refund', at: { file: REFUND_RULE, path: 'table.variants.of[0].cells.paid.when.amount' },
+    changes: byCountry('at_most: "300.00"', 'more: "300.00"', '4000.00'),
+    repair: [swap(REFUND_RULE, 'basis: { when: { amount: { at_most: "4000.00" } } }', 'basis: { when: { amount: { at_most: "5000.00" } } }')],
   },
   // --- rights ---
   {
@@ -988,6 +1055,21 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     changes: [swap(DAYS_LATE, 'return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}', 'print(days, claim.quantize(Decimal("0.01"), ROUND_HALF_UP))')],
   },
   {
+    code: 'SCRIPT_WITHOUT_RUN', name: 'a-judge-calls-another-function', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE), write(SUMS, SUMS_PROGRAM.replace('def judge(', 'def run('))],
+    repair: [write(SUMS, SUMS_PROGRAM)],
+  },
+  {
+    code: 'SCRIPT_WRONG_RESULT', name: 'a-judge-gives-seven', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE), write(SUMS, SUMS_PROGRAM.replace('"mark": "right"', '"mark": 7'))],
+    repair: [write(SUMS, SUMS_PROGRAM)],
+  },
+  {
+    code: 'SCRIPT_UNKNOWN_FIELD', name: 'a-judge-sees-no-calls', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE), write(SUMS, SUMS_PROGRAM.replace('seen["output"]', 'seen["calls"]'))],
+    repair: [write(SUMS, SUMS_PROGRAM)],
+  },
+  {
     code: 'SCRIPT_WRONG_RESULT', name: 'a-field-is-forgotten', base: 'deliveries', at: { file: DAYS_LATE },
     changes: [swap(DAYS_LATE, 'return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}', 'return {"days": days}')],
   },
@@ -1098,6 +1180,16 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     changes: [swap(CHECK_DELIVERY, 'kind: agent\n    agent: counter\n', 'kind: plan\n    agent: counter\n    goal: Count the files.\n    at_once: 2\n    max: 4\n    budget: { money: { amount: "0.50", currency: USD } }\n'), swap(CHECK_DELIVERY, '${steps.count.output.files} !=', '${steps.count.output.result.files} !='), swap(CHECK_DELIVERY, 'other one ${steps.count.output.files}', 'other one ${steps.count.output.result.files}')],
   },
   {
+    code: 'PUSH_WITHOUT_REPOSITORY', name: 'a-pull-request-of-nothing', base: 'small-repair', at: { file: REPAIR_ISSUE, path: 'steps[1].agent' },
+    changes: [swap(REPAIR_ISSUE, REPOSITORIES, ''), swap(REPAIR_ISSUE, '  repositories: ${steps.repair.output.repositories}', ''), swap('tests/one-line.yaml', '    - len(${output.repositories}) == 1', ''), swap(REPAIRER, ', action:push-repair, action:answer-review', '')],
+    repair: [swap(REPAIR_ISSUE, '      image: node\n', `      image: node\n${REPOSITORIES}`)],
+  },
+  {
+    code: 'PUSH_WITHOUT_REQUEST', name: 'more-for-what-nobody-opens', base: 'small-repair', at: { file: REPAIRER, path: 'tools[0]' },
+    changes: [swap(REPAIRER, 'action:open-pull-request, ', '')],
+    repair: [swap(REPAIRER, 'tools: [action:push-repair', 'tools: [action:open-pull-request, action:push-repair')],
+  },
+  {
     code: 'IMPROVES_WITH_FILES', name: 'six-letters-in-word', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].agent' },
     changes: [...again(), write('judges/polite.yaml', POLITE_POINTS), ...ONLY_READS, swap(CLERK, 'mode: read\n', 'mode: read\nwrite_files: { kinds: [docx] }\n')],
     repair: [swap(CLERK, 'write_files: { kinds: [docx] }\n', '')],
@@ -1185,6 +1277,14 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'WRONG_COLUMNS', name: 'a-list-of-numbers', base: 'supplier-claims', at: { file: CLAIMS_OF_A_WEEK, path: 'steps[2].rows' },
     changes: [swap(CLAIMS_OF_A_WEEK, 'rows: ${input.claims}\n', 'rows: pick(${input.claims}, "value")\n')],
+  },
+  {
+    code: 'TAKEN_OUT_OF_PAGE', name: 'the-page-counts-its-visitors', base: 'product-pages', at: { file: 'templates/product.html' },
+    changes: [swap('templates/product.html', '</head>', '<script>count("{{sku}}")</script>\n</head>')],
+  },
+  {
+    code: 'PICTURE_WITHOUT_WORDS', name: 'nobody-hears-of-the-sole', base: 'product-pages', at: { file: 'templates/product.html' },
+    changes: [swap('templates/product.html', ' alt="The sole of {{name}}"', '')],
   },
   {
     code: 'TEMPLATE_UNUSED', name: 'the-slides-are-a-text-now', base: 'supplier-claims', at: { file: 'templates/week.pptx' },

@@ -79,6 +79,9 @@ export function rightsFor({ right, right_with: more = {} }: Needing, input: Read
   return others.length === 0 ? rightsOf({ right }) : [...new Set(others.flatMap(([, one]) => rightsOf({ right: one })))]
 }
 
+/** Those of these rights that an account with `all` has: itself, or in a larger one. */
+export const rightsThereOf = (app: Rights, some: readonly string[], all: readonly string[]): string[] => some.filter((one) => all.some((other) => withSmaller(app, other).has(one)))
+
 /**
  * The rights with which one action asks, out of those that a connection asks for as a whole: each one itself, or the larger one that stands for it. A
  * service that compares the words knows only those.

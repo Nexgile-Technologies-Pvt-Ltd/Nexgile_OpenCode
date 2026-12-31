@@ -11,6 +11,7 @@ import { CHANGE_REQUEST_KEY_PATTERN, OPEN_POINT_KEY_PATTERN, type SpecActivityEn
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { History } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { apart, shortName } from '../../shell/display'
@@ -115,9 +116,13 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.code_sort.changed': 'specs.project.activity.codeSortChanged',
   // PAS-1: the history of the code is read into phases and finished items
   'specs.past_work.changed': 'specs.project.activity.pastWorkChanged',
+  'specs.rule_reasons.changed': 'specs.project.activity.ruleReasonsChanged',
   'specs.old_system.changed': 'specs.project.activity.oldSystemChanged',
   'specs.rule_sample.changed': 'specs.project.activity.ruleSampleChanged',
   'specs.word_change.changed': 'specs.project.activity.wordChangeChanged',
+  'specs.value_change.changed': 'specs.project.activity.valueChangeChanged',
+  // NXT-1: what to do in other systems (the entry holds kinds and counts, never a title or a sentence)
+  'specs.outside_actions.changed': 'specs.project.activity.outsideChanged',
   'specs.old_system.published': 'specs.project.activity.oldSystemPublished',
   // RPO-15: the forks of the product were named, compared or read
   'specs.product_fork.changed': 'specs.project.activity.productForkChanged',
@@ -197,6 +202,11 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.project_document.restored': 'specs.project.activity.projectDocRestored',
   // DOC-2.1: a feature moved in the feature tree
   'specs.project_document.moved': 'specs.project.activity.projectDocMoved',
+  // DPH-7: a feature and its second page
+  'specs.feature.joined': 'specs.project.activity.featureJoined',
+  'specs.feature.join_taken_back': 'specs.project.activity.featureJoinTakenBack',
+  // DGN-4: where a feature lives on the map
+  'specs.feature.placed': 'specs.project.activity.featurePlaced',
   'specs.steering.front_matter_changed': 'specs.project.activity.frontMatterChanged',
   // SPC-07: approvals (named by the phase's file)
   // SGN-4.2: what a programme alone has
@@ -534,6 +544,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.tracker.removed': 'specs.project.activity.trackerRemoved',
   'specs.tracker.mapped': 'specs.project.activity.trackerMapped',
   'specs.tracker.sync_changed': 'specs.project.activity.trackerSync',
+  'specs.tracker.agent_starts_changed': 'specs.project.activity.trackerAgentStarts',
   'specs.tracker.sending_started': 'specs.project.activity.trackerSending',
   'specs.tracker.sending_stopped': 'specs.project.activity.trackerSendingStopped',
   'specs.tracker.ticket_made': 'specs.project.activity.trackerTicketMade',
@@ -738,6 +749,48 @@ function programmeKey(entry: SpecActivityEntry): string | undefined {
   }
 }
 
+/** BIG-2: a person took a page over that the agent wrote, with its text. */
+const TAKEN_KEYS: Partial<Record<string, string>> = {
+  'specs.design_document.created': 'specs.project.activity.designDocTaken',
+  'specs.project_document.created': 'specs.project.activity.projectDocTaken',
+  'specs.spec.created': 'specs.project.activity.specTaken',
+}
+
+/** NXT-1: what was done with the list of what to do in other systems, and what was done there. */
+const OUTSIDE_KEYS: Readonly<Record<string, string>> = {
+  looked: 'specs.project.activity.outsideLooked',
+  found: 'specs.project.activity.outsideFound',
+  changed: 'specs.project.activity.outsideEntry',
+  approved: 'specs.project.activity.outsideApproved',
+  left_out: 'specs.project.activity.outsideLeftOut',
+  not_done: 'specs.project.activity.outsideNotDone',
+  back: 'specs.project.activity.outsideBack',
+}
+const OUTSIDE_DONE_KEYS: Readonly<Record<string, string>> = {
+  ticket_create: 'specs.project.activity.outsideTicketMade',
+  ticket_change: 'specs.project.activity.outsideTicketChanged',
+  ticket_comment: 'specs.project.activity.outsideTicketCommented',
+  page_change: 'specs.project.activity.outsidePageChanged',
+  feedback_answer: 'specs.project.activity.outsideAnswered',
+}
+
+/** PAS-2: what a person did with the work that is already done. */
+const PAST_WORK_KEYS: Readonly<Record<string, string>> = {
+  corrected: 'specs.project.activity.pastWorkCorrected',
+  taken_over: 'specs.project.activity.pastWorkTakenOver',
+  taken_back: 'specs.project.activity.pastWorkTakenBack',
+}
+
+/** SOU-5: what somebody did with the reasons of the requirements; without a person it is the service. */
+const RULE_REASONS_KEYS: Readonly<Record<string, string>> = {
+  started: 'specs.project.activity.ruleReasonsStarted',
+  stopped: 'specs.project.activity.ruleReasonsStopped',
+  done: 'specs.project.activity.ruleReasonsDone',
+  kept: 'specs.project.activity.ruleReasonsKept',
+  refused: 'specs.project.activity.ruleReasonsRefused',
+  taken_back: 'specs.project.activity.ruleReasonsTakenBack',
+}
+
 /** The sentence of one entry: an i18n key and its values (names cut to 80 characters, or as `cutName` gives them). */
 export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string, cutName: (name: string) => string = shortName): ActivityWords {
   const cut = (name: string) => apart(cutName(name))
@@ -808,11 +861,33 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const inSpec = IN_SPEC_KEYS[entry.verb]
   if (inSpec && entry.specId) return { key: inSpec, values: { ...values, spec: cut(lookup.spec(entry.specId) || t('specs.project.activity.aSpec')) } }
   if (entry.verb === 'specs.knowledge.withdrawal_set' && entry.data.withdrawn === false) return { key: 'specs.project.activity.knowledgeFileWithdrawalBack', values }
+  // #2408: what became of a copy that had stopped in the middle
+  if (entry.verb === 'specs.project.copied' && entry.data.status === 'kept') return { key: 'specs.project.activity.projectCopyKept', values }
+  if (entry.verb === 'specs.project.copied' && entry.data.rest === true) return { key: entry.data.status === 'failed' ? 'specs.project.activity.projectCopyRestStopped' : 'specs.project.activity.projectCopyRest', values }
   if (entry.verb === 'specs.project.builtin_skills_updated') {
     const [updated, added] = [Number(entry.data.updated) || 0, Number(entry.data.added) || 0]
     const counted = { ...values, updated: String(updated), added: String(added) }
     if (added === 0) return { key: 'specs.project.activity.builtinSkillsUpdated', values: counted }
     return { key: updated === 0 ? 'specs.project.activity.builtinSkillsAdded' : key, values: counted }
+  }
+  // BIG-2: a page that arrived with the agent's text
+  const taken = entry.data.by_agent === true ? TAKEN_KEYS[entry.verb] : undefined
+  if (taken) return { key: taken, values }
+  // PAS-2: what a person did with the work that is already done, and how much of it
+  if (entry.verb === 'specs.past_work.changed') {
+    const said = typeof entry.data.change === 'string' && Object.hasOwn(PAST_WORK_KEYS, entry.data.change) ? PAST_WORK_KEYS[entry.data.change] : undefined
+    return said ? { key: said, values: { ...values, items: formatNumber(Number(entry.data.items) || 0) } } : { key, values }
+  }
+  if (entry.verb === 'specs.outside_actions.changed') {
+    const { change, kind, reason } = entry.data
+    const keys = change === 'done' ? OUTSIDE_DONE_KEYS : OUTSIDE_KEYS
+    const said = change === 'done' ? kind : change
+    const its = typeof said === 'string' && Object.hasOwn(keys, said) ? keys[said] : undefined
+    return { key: change === 'found' && reason !== undefined ? 'specs.project.activity.outsideNotFound' : (its ?? key), values: { ...values, count: formatNumber(Number(entry.data.count) || 0) } }
+  }
+  if (entry.verb === 'specs.rule_reasons.changed') {
+    const said = typeof entry.data.change === 'string' && Object.hasOwn(RULE_REASONS_KEYS, entry.data.change) ? RULE_REASONS_KEYS[entry.data.change] : undefined
+    return { key: said ?? key, values: { ...values, rules: formatNumber(Number(entry.data.rules) || 0) } }
   }
   if (entry.verb === 'specs.systems.changed' && entry.data.on === true) return { key: 'specs.project.activity.systemOn', values }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }

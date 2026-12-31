@@ -31,6 +31,7 @@ from nexgile_adk import (
     all_rows,
     approval,
     ask_tables,
+    blocks,
     build,
     business_object,
     calculate,
@@ -40,6 +41,7 @@ from nexgile_adk import (
     computing,
     connection,
     data,
+    decide,
     expr,
     form,
     helper,
@@ -1143,15 +1145,21 @@ def test_a_file_that_cannot_be_written_is_said_with_how_it_is_right() -> None:
 
         return says(lambda: steps_of(describe))
 
-    assert wrong() == 'The step "letter" writes a file in one way: `template`, `content` or `rows`. None is there.'
+    assert wrong() == 'The step "letter" writes a file in one way: `template`, `content`, `blocks`, `rows` or `value`. None is there.'
     assert wrong(content="a", rows="${input.id}") == (
-        'The step "letter" writes a file in one way: `template`, `content` or `rows`. Here are `content` and `rows`.'
+        'The step "letter" writes a file in one way: `template`, `content`, `blocks`, `rows` or `value`. Here are `content` and `rows`.'
     )
+    assert wrong(value="${input.id}").startswith(
+        'The step "letter" writes a value for another program, so `shape` says what that one expects'
+    )
+    assert wrong(blocks=[{"heading": "Order"}]).startswith('The blocks of the step "letter" come from the module `blocks`')
+    assert "The figures of a block stand by their names" in says(partial(blocks.figures, cast(dict[str, str], ["Price"])))
+    assert says(partial(blocks.table, "lines", "part")).startswith('`columns` of the table "lines" are the fields in their order')
     assert wrong(rows="${input.id}", columns="part").startswith(
         '`columns` of the step "letter" are the fields in their order: {"part": "Part number"}'
     )
     for name in ("claim.doc", "claim", "claim.DOCX", 5):
-        assert 'Its name ends with ".docx", ".xlsx" or ".pptx"' in says(partial(template, cast(str, name), b"PK"))
+        assert 'Its name ends with ".docx", ".xlsx", ".pptx", ".html" or ".xml"' in says(partial(template, cast(str, name), b"PK"))
     assert "cannot be the id of a template" in says(partial(template, "../claim.docx", b"PK"))
     assert 'The template "claim.docx" is a file: Path("claim.docx")' in says(partial(template, "claim.docx", cast(bytes, "claim.docx")))
 
@@ -1321,3 +1329,42 @@ def test_a_step_at_a_workbench() -> None:
     assert says(lambda: computing.workbench("python", keep="1d", packages={"npm": ["prettier"]})).startswith(
         "`network` of a workbench is missing:"
     )
+
+
+def test_a_variant_says_only_what_is_different() -> None:
+    assert decide.variant("austria", values=["AT"]).value == {"id": "austria", "title": "Austria", "values": ["AT"], "state": "draft"}
+    # nothing about "otherwise" is something else than having none
+    assert decide.variant("austria", values=["AT"], otherwise=None).value["otherwise"] is None
+    different = decide.changed(
+        when={"amount": None, "reason": "broken"},
+        then={"who": None, "days": 2},
+        basis=decide.was(when={"amount": decide.range_of(at_most="500.00"), "reason": None}, then={"days": 5}),
+    )
+    one = decide.variant(
+        "gold", title="Gold", values=["gold", 7, True], cells={"small": different}, without=["large"], otherwise=decide.changed(then={"days": 1}),
+        rows=[decide.row("own", when={}, then={"days": 3}, before="small")], owner=role("head"),
+    )  # fmt: skip
+    assert decide.variants("customer.plan", [one], when_none="refuse").value == {
+        "by": "customer.plan",
+        "when_none": "refuse",
+        "of": [
+            {
+                "id": "gold", "title": "Gold", "values": ["gold", 7, True],
+                "cells": {
+                    "small": {
+                        "when": {"amount": None, "reason": "broken"}, "then": {"who": None, "days": 2},
+                        "basis": {"when": {"amount": {"at_most": "500.00"}, "reason": None}, "then": {"days": 5}},
+                    }
+                },
+                "rows": [{"id": "own", "when": {}, "then": {"days": 3}, "before": "small"}],
+                "without": ["large"], "otherwise": {"then": {"days": 1}}, "owner": "role:head", "state": "draft",
+            }
+        ],
+    }  # fmt: skip
+
+
+def test_only_the_test_of_a_rule_runs_over_variants() -> None:
+    made = testing.in_variants(["basis", "gold"], but={"gold": testing.in_variant(state="failed")})
+    assert made.value == {"in": ["basis", "gold"], "but": {"gold": {"state": "failed"}}}
+    with pytest.raises(WrongPackage, match='Take "variants" out of the test "one"'):
+        testing.package_test("one", a_desk(), input={}, expect=testing.expect(state="done"), variants=made)

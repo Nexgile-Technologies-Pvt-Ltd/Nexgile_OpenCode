@@ -15,10 +15,12 @@ There are two kinds:
 | Area | Project | What it does | It needs |
 | --- | --- | --- | --- |
 | Customer service | Answers from your help texts | Answers a question out of your texts and names the source. A person answers what the texts do not say | Your texts |
+| Customer service | Answer mentions and comments | Reads who names you on X and what people write under your videos and pictures, sorts it and drafts the answers. A person sees each answer as it will look, and says when it goes out | [X, YouTube, Instagram and Instantly](social-systems.md#one-round-of-mentions-and-comments), or some of them |
 | Customer service | Goodwill after a complaint | One agent leads, helpers look things up, code calculates and books | A finance system |
 | Customer service | From the front desk to finance | One agent answers, and hands over to another one with other rights when it is about money | A finance system |
 | Sales | Sort new enquiries | Reads what somebody wants, a table says what happens next, and a second agent drafts the answer | |
 | Sales | Offer from a request | Finds the goods, looks up prices, adds up and takes off the discount. A person agrees to large offers | |
+| Sales | Prepare a visit | Puts one page together before somebody drives to a customer: who the company is, who works there, how to get there and when to leave. What costs money at Apollo is asked only after a yes | [Google Maps and Apollo, and LinkedIn if you like](visit-systems.md#one-page-before-a-visit) |
 | People | Leave request | Says yes at once where the rules are clear, and asks the manager in every other case. It never says no by itself | |
 | Finance | Refund from a letter | Reads a letter, looks at the invoice, decides by a rule and books | A finance system |
 | Finance | The claims of a day | Many claims, five at a time, each result checked by code | A finance system |
@@ -26,12 +28,17 @@ There are two kinds:
 | Finance | Check an expense report | Reads each receipt, and code holds it against your limits. A person in finance looks only at what does not fit | |
 | IT | Help desk to talk with | People ask in a chat, on their page or in Teams. An agent answers from your guides and names them, opens a ticket after the yes of the person, and orders a device after the yes of the IT lead | A [knowledge base](knowledge-bases.md) and a service desk |
 | IT | Sort the tickets of the IT desk | Reads a ticket, a table says how urgent it is, and the person on call hears of it when everybody is stopped | A service desk |
+| IT | Repair a small mistake | Begins with an issue of your Git server, repairs what is small on a branch of its own, and opens a pull request after a yes. Everything else goes to the team | [A Git server](repositories.md#from-an-issue-to-a-pull-request) |
+| IT | Plan a sprint | Fills a sprint in Jira from the backlog up to the points of the team. Rules say which issues may go in, an agent chooses those that the goal needs, and the product owner starts it. A second flow ends it after a yes, says where the open issues go, and writes a page about it | [Jira](work-systems.md#one-sprint-from-beginning-to-end), in the cloud or your own |
 | Operations | A delivery comes late | Finds over several documents which orders wait for a part. A table says how bad it is, and the planner decides | Your lists |
+| Operations | Set up a project | Makes the project of an order in Asana from your template, or a board with lists, labels and cards in Trello. Code counts the days around weekends and public holidays, an agent adds only what this order needs, and a person decides who gets in. Puts it away when it is over | [Asana and Trello](work-systems.md#one-project-for-each-order), or one of them |
 | Law | Check a contract against your rules | Quotes what a contract says about five points and holds each against your rules. A lawyer reads only what does not fit | |
 | Law | Somebody asks for their data | Finds out what a person wants, checks the address they write from, and lists what has to be done until when | |
 
 Five of them are also the [templates](templates.md), which show how agents can work together. The help desk stands behind the [switches](new-parts.md) `studio.gaps.cht` and
-`studio.gaps.kbs`, because it begins with a conversation and a knowledge base.
+`studio.gaps.kbs`, because it begins with a conversation and a knowledge base. Prepare a visit, Answer mentions and comments, Set up a project and Plan a sprint stand behind
+`studio.gaps.cnx`, `studio.gaps.fil`, `studio.gaps.flw` and `studio.gaps.qua`, because they need ready connections, write a file, have steps that go on beside each other
+and bring tests with recorded answers. The second and the third one also stand behind `studio.gaps.lib`, because their agents always read a skill.
 
 ### For one industry
 

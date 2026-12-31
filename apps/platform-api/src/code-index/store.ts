@@ -233,7 +233,7 @@ export interface RepositoryWorkspace {
 export async function workspacesOfRepository(tx: OrgTx, repositoryId: string): Promise<RepositoryWorkspace[]> {
   const rows = await tx.named('code_index.workspaces_of_repository')<{ id: string; state: string; desired_state: string }>`
     select w.id, w.state, w.desired_state from workspace_repositories wr join workspaces w on w.id = wr.workspace_id
-    where wr.org_id = ${tx.orgId} and wr.repository_id = ${repositoryId} and not wr.reading and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted'
+    where wr.org_id = ${tx.orgId} and wr.repository_id = ${repositoryId} and not wr.reading and w.kind <> 'environment_build' and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted'
     order by w.id`
   return rows.map((r) => ({ workspaceId: r.id, state: r.state, desiredState: r.desired_state }))
 }

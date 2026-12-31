@@ -28,7 +28,7 @@ export type SentExample = z.infer<typeof SentSchema>
 
 const GoodSchema = z.int().min(200).max(299)
 /** 404 for what a function has to know is not there. */
-const AskedSchema = z.strictObject({ request: SentSchema, status: z.union([GoodSchema, z.literal(404)]).optional(), answer: wire.optional() })
+const AskedSchema = z.strictObject({ request: SentSchema, status: z.union([GoodSchema, z.literal(404)]).optional(), headers: z.record(z.string(), z.string()).optional(), answer: wire.optional() })
 
 /** A file whose bytes are this text. */
 const FileSchema = z.strictObject({ type: line, text: z.string().max(20_000) })
@@ -44,8 +44,10 @@ const EXCHANGE = {
   prepares: z.literal(true).optional(),
   /** It goes again by itself when no answer comes (`mayRepeat`). */
   repeats: z.literal(true).optional(),
-  /** Refusals that are an answer to it (`takes`). */
-  takes: z.array(z.int().min(300).max(499)).min(1).optional(),
+  /** A GET for whose answer the system takes money, so it goes once (`costs`). */
+  costs: z.literal(true).optional(),
+  /** Refusals that are an answer to it (`takes`). 500: SharePoint says it also to an order that it understands and refuses, and the function reads which one that was. */
+  takes: z.array(z.int().min(300).max(500)).min(1).optional(),
   /** It only tidies up after the work, such as the end of a session: whatever comes of it, the action is done. */
   tidies: z.literal(true).optional(),
 }
@@ -77,7 +79,7 @@ const ActionExampleSchema = z.strictObject({
   limit: z.int().min(1).optional(),
   more: z.literal(true).optional(),
   /** For `repeat: look`: what the system answers when it is asked for our mark. A function in `code` can ask more than once: `then`. */
-  look: z.strictObject({ request: SentSchema, /** 404 for what a deletion took away. */ status: z.union([z.literal(200), z.literal(404)]).optional(), answer: wire.optional(), then: z.array(ExchangeSchema).min(1).optional(), output: JsonSchema }).optional(),
+  look: z.strictObject({ request: SentSchema, /** 404 for what a deletion took away. */ status: z.union([z.literal(200), z.literal(404)]).optional(), answer: wire.optional(), then: z.array(ExchangeSchema).min(1).optional(), /** What the change had written down before its answer was lost, where that is not "known". */ known: values.optional(), output: JsonSchema }).optional(),
 })
 export type ActionExample = z.infer<typeof ActionExampleSchema>
 
@@ -86,12 +88,14 @@ const StartExampleSchema = z.strictObject({
   event: z.strictObject({ headers: z.record(z.string(), z.string()).optional(), body: wire }).optional(),
   /**
    * `before`, `then` and `nothing` are for a function: what it has to know before it can ask what is new, what it sends after that first request, and
-   * what that one gives while nothing is new.
+   * what that one gives while nothing is new. `first`: what the very first look asks instead, which only takes the mark from which on things are new.
    */
-  ask: z.strictObject({ before: z.array(AskedSchema).min(1).optional(), request: SentSchema, answer: wire, then: z.array(ExchangeSchema).min(1).optional(), nothing: wire.optional() }),
+  ask: z.strictObject({ before: z.array(AskedSchema).min(1).optional(), request: SentSchema, answer: wire, then: z.array(ExchangeSchema).min(1).optional(), nothing: wire.optional(), first: AskedSchema.optional() }),
   /** For a function that keeps something from look to look (`ask.remembers`): what it had kept before this question, and what it keeps after it. */
   remembered: values.optional(),
   remember: values.optional(),
+  /** What it keeps when nothing was new (`ask.nothing`), where that is not `remembered` itself, such as the time of the look. */
+  still: values.optional(),
   /** What is sent so that the system tells what is new (`event.renew`). For a function: its first request, and what it sends after that. */
   renew: z.strictObject({ ...EXCHANGE, then: z.array(ExchangeSchema).min(1).optional() }).optional(),
   /** What the function in `prepare` has made, when a place in `fields` names it. */
@@ -122,7 +126,8 @@ export const ExamplesSchema = z.strictObject({
       z.array(z.strictObject({ within: z.record(line, line).optional(), asks: z.array(AskedSchema).min(1), gives: z.array(z.strictObject({ value: line, title: line, about: line.optional() })) })).min(1),
     )
     .optional(),
-  account: z.strictObject({ request: SentSchema, answer: wire, name: line, id: line }),
+  /** `name` and `id` are not there where nobody signs in. */
+  account: z.strictObject({ request: SentSchema, answer: wire, name: line.optional(), id: line.optional() }),
   actions: z.record(z.string(), z.array(ActionExampleSchema).min(1)),
   starts: z.record(z.string(), z.array(StartExampleSchema).min(1)).optional(),
   /** Tasks as a person would write them, and the action that does each. The test of the search asks them all. */

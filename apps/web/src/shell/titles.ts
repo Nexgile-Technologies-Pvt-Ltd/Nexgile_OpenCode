@@ -26,8 +26,10 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   orgNew: 'web.titles.newOrg',
   oauthDone: 'web.titles.oauthDone',
   invite: 'web.titles.invite',
+  wayBack: 'web.titles.wayBack',
   guestInvite: 'web.titles.guestInvite',
   setupStep: 'web.titles.setupStep',
+  preview: 'web.titles.preview',
   guestHome: 'web.titles.shared',
   // The document's own title, once it is read: GuestDocumentPage
   guestDocument: 'web.titles.sharedDocument',
@@ -38,16 +40,29 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   answerQuestions: 'web.titles.answerQuestions',
   // Only sends the tab on, or says that it cannot: RunLinkPage
   runLink: null,
-  // The same: TryLinkPage
+  // The list, or the connection that is open: TriesPage
+  connectionTries: null,
+  connectionTry: null,
+  // The same: TryLinkPage, ImproveLinkPage
   tryLink: null,
+  improveLink: null,
+  // The same: ReadyProjectRedirect
+  readyProject: null,
   // The list or the project that is open: GivenProjectsPage
   givenProjects: null,
+  // HostedRuntimesPage
+  hostedRuntimes: null,
   // The tab's name: AccountLayout
   account: null,
   accountTab: null,
   inbox: 'web.titles.inbox',
   unsubscribe: 'web.titles.unsubscribe',
   agents: 'web.titles.agents',
+  security: 'web.titles.security',
+  searches: 'web.titles.searches',
+  wiki: 'web.titles.wiki',
+  pullRequests: 'web.titles.pullRequests',
+  connectChat: 'web.titles.connectChat',
   home: 'web.titles.home',
   cowork: 'web.titles.cowork',
   agentsNew: 'web.titles.newWorkspace',

@@ -8,6 +8,7 @@ import type { MergedRelease } from '@nexgile/shared/protocol'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { CAREFUL_JOBS, type EndedRead } from './estimate.ts'
 
 export interface PastWorkRow {
   id: string
@@ -185,12 +186,22 @@ export async function readRepository(tx: OrgTx, id: string): Promise<RepositoryR
   return row ?? null
 }
 
-/** Adds the project's connections with a history that are not among them yet: an imported database or uploaded code has none. */
+/** The project's connections with a history: an imported database or uploaded code has none. */
+const WITH_HISTORY = (tx: OrgTx, projectId: string) => tx.fragment`
+  from spec_project_repositories c join repositories g on g.org_id = c.org_id and g.id = c.git_repository_id
+  where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and g.provider <> 'import' and g.removed_at is null`
+
+/** What a first reading would read. */
+export async function repositoriesToRead(tx: OrgTx, projectId: string): Promise<Pick<RepositoryRow, 'repositoryId' | 'gitRepositoryId' | 'fullName'>[]> {
+  return tx.named('specs.past_work.repositories_to_read')<Pick<RepositoryRow, 'repositoryId' | 'gitRepositoryId' | 'fullName'>>`
+    select x.* from (select c.id as "repositoryId", c.git_repository_id as "gitRepositoryId", g.full_name as "fullName" ${WITH_HISTORY(tx, projectId)} order by c.created_at, c.id limit 200) x order by lower(x."fullName"), x."repositoryId"`
+}
+
+/** Adds those that are not among them yet. */
 export async function addRepositories(tx: OrgTx, p: Pick<PastWorkRow, 'id' | 'projectId'>, at: Date): Promise<void> {
   await tx.named('specs.past_work.repositories_add')`
     insert into past_work_repositories (id, org_id, project_id, past_work_id, repository_id, created_at)
-    select gen_random_uuid(), c.org_id, c.project_id, ${p.id}, c.id, ${at} from spec_project_repositories c join repositories g on g.org_id = c.org_id and g.id = c.git_repository_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${p.projectId} and g.provider <> 'import' and g.removed_at is null
+    select gen_random_uuid(), c.org_id, c.project_id, ${p.id}, c.id, ${at} ${WITH_HISTORY(tx, p.projectId)}
     order by c.created_at, c.id limit 200 on conflict (org_id, repository_id) do nothing`
 }
 
@@ -305,12 +316,15 @@ export async function writeJoined(tx: OrgTx, sources: readonly JoinedSource[]): 
   }
 }
 
-/** The items that a ticket of one of these keys was done for, with the last day of the item. `#12` is a ticket of one repository only. */
+/**
+ * The items that a ticket of one of these keys was done for, with the last day of the item. `#12` is a ticket of one repository only. One that
+ * a person corrected, took out or took over (PAS-2) is as they want it: what comes later is an item of its own.
+ */
 export async function itemsOfTickets(tx: OrgTx, pastWorkId: string, keys: readonly string[]): Promise<Array<{ ticket: string; repositoryRow: string | null; itemId: string; to: Date }>> {
   if (keys.length === 0) return []
   return tx.named('specs.past_work.items_of_tickets')<{ ticket: string; repositoryRow: string | null; itemId: string; to: Date }>`
     select distinct k.ticket, s.past_work_repository_id as "repositoryRow", i.id as "itemId", i.to_at as "to"
-    from past_work_sources s cross join lateral unnest(s.tickets) as k(ticket) join past_work_items i on i.org_id = s.org_id and i.id = s.item_id
+    from past_work_sources s cross join lateral unnest(s.tickets) as k(ticket) join past_work_items i on i.org_id = s.org_id and i.id = s.item_id and i.corrected_at is null and i.taken_out_at is null and i.taken_over_at is null
     where s.org_id = ${tx.orgId} and s.past_work_id = ${pastWorkId} and k.ticket = any(${textArray(keys)}::text[])`
 }
 
@@ -382,10 +396,10 @@ export async function dropBefore(tx: OrgTx, pastWorkId: string, day: string): Pr
 
 // ---- items and phases ----
 
-/** Items whose sources went away with their repository say nothing that anybody can check. */
+/** Items whose sources went away with their repository say nothing that anybody can check; one that is a work item keeps the way back. */
 export async function dropEmptyItems(tx: OrgTx, pastWorkId: string): Promise<void> {
   await tx.named('specs.past_work.items_empty')`
-    delete from past_work_items i where i.org_id = ${tx.orgId} and i.past_work_id = ${pastWorkId} and not exists (select 1 from past_work_sources s where s.org_id = i.org_id and s.item_id = i.id)`
+    delete from past_work_items i where i.org_id = ${tx.orgId} and i.past_work_id = ${pastWorkId} and i.work_item_id is null and not exists (select 1 from past_work_sources s where s.org_id = i.org_id and s.item_id = i.id)`
 }
 
 const ITEM = (tx: OrgTx) => tx.fragment`i.id, i.phase_id as "phaseId", i.title, i.feature_id as "featureId", i.feature_name as "featureName", i.from_at as "from", i.to_at as "to", i.gathered`
@@ -463,12 +477,12 @@ export async function newFeatureNames(tx: OrgTx, pastWorkId: string, limit: numb
   return rows.map((r) => r.name)
 }
 
-/** Items under a name of a feature get another name, or a feature of the project. */
+/** Items under a name of a feature get another name, or a feature of the project; not those whose feature a person said. */
 export async function renameFeatures(tx: OrgTx, pastWorkId: string, rows: ReadonlyArray<{ from: string; to: string; featureId: string | null }>): Promise<void> {
   if (rows.length === 0) return
   await tx.named('specs.past_work.features_rename')`
     update past_work_items i set feature_name = w."to", feature_id = w."featureId" from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as w("from" text, "to" text, "featureId" uuid)
-    where i.org_id = ${tx.orgId} and i.past_work_id = ${pastWorkId} and i.feature_id is null and i.feature_name = w."from"`
+    where i.org_id = ${tx.orgId} and i.past_work_id = ${pastWorkId} and i.feature_id is null and i.corrected_at is null and i.feature_name = w."from"`
 }
 
 /** The files and folders that a project's feature documents name as their code, with the connection that these are in, where they say it. */
@@ -479,6 +493,14 @@ export async function featureCode(tx: OrgTx, projectId: string): Promise<Array<{
     union select l.document_id, l.link_repository_id, l.target_path from spec_document_links l join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
     where l.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.deleted_at is null and l.target_path is not null
     limit 100000`
+}
+
+/** The newest run of the project with features that somebody agreed to. */
+export async function latestTreeOf(tx: OrgTx, projectId: string): Promise<string | null> {
+  const [run] = await tx.named('specs.past_work.latest_tree')<{ id: string }>`
+    select r.id from recovery_runs r where r.org_id = ${tx.orgId} and r.project_id = ${projectId}
+      and exists (select 1 from recovery_features f where f.org_id = r.org_id and f.run_id = r.id and f.state = 'in' and f.approved_at is not null) order by r.created_at desc, r.id desc limit 1`
+  return run?.id ?? null
 }
 
 // ---- jobs ----
@@ -502,6 +524,13 @@ export async function jobOf(tx: OrgTx, agentJobId: string): Promise<JobRow | nul
   return row ?? null
 }
 
+/** How many jobs that read work the reading made since somebody started it the last time; `before`: up to this one. */
+export async function readJobs(tx: OrgTx, p: Pick<PastWorkRow, 'id' | 'startedAt'>, before: string | null = null): Promise<number> {
+  const [row] = await tx.named('specs.past_work.read_jobs')<{ n: number }>`
+    select count(*)::int as n from past_work_jobs where org_id = ${tx.orgId} and past_work_id = ${p.id} and step = 'read' and created_at >= ${p.startedAt} and (${before}::uuid is null or id < ${before}::uuid)`
+  return row!.n
+}
+
 export async function setAnswered(tx: OrgTx, id: string, answered: number): Promise<void> {
   await tx.named('specs.past_work.job_answered')`update past_work_jobs set answered = ${answered} where org_id = ${tx.orgId} and id = ${id}`
 }
@@ -511,8 +540,9 @@ export async function endJob(tx: OrgTx, id: string, end: { costUsd: number; erro
 }
 
 /** What the last jobs that read pieces of work cost, and how many each read. */
-export async function jobCosts(tx: OrgTx, pastWorkId: string): Promise<Array<{ works: number; costUsd: number }>> {
-  return tx.named('specs.past_work.job_costs')<{ works: number; costUsd: number }>`
-    select cardinality(subject_ids)::int as works, cost_usd::float8 as "costUsd" from past_work_jobs where org_id = ${tx.orgId} and past_work_id = ${pastWorkId} and step = 'read' and answered > 0 and cost_usd is not null
-    order by ended_at desc limit 50`
+export async function jobCosts(tx: OrgTx, p: Pick<PastWorkRow, 'id' | 'startedAt'>): Promise<EndedRead[]> {
+  return tx.named('specs.past_work.job_costs')<EndedRead>`
+    select cardinality(subject_ids)::int as works, cost_usd::float8 as "costUsd", nth <= ${CAREFUL_JOBS} as careful
+    from (select *, row_number() over (partition by created_at >= ${p.startedAt} order by id) as nth from past_work_jobs where org_id = ${tx.orgId} and past_work_id = ${p.id} and step = 'read') j
+    where answered > 0 and cost_usd is not null order by ended_at desc limit 50`
 }

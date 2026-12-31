@@ -9,10 +9,11 @@ import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import type { ColumnType } from '../schema/workflows.ts'
 import { withoutStrange } from '../signs/index.ts'
 import { dayIn, writtenDay, writtenMoment, type DayOrder, type WrittenDay } from './days.ts'
+import type { JsonProblem } from './json.ts'
 import { fieldNames } from './names.ts'
 import { asExcelKeeps, exactWith, isCode, numberIn, type Point, type WrittenNumber } from './numbers.ts'
 
-/** The longest text in one cell. A longer one is mostly a quotation mark that nobody has closed. */
+/** The longest text in one cell. A longer one in a text with commas is mostly a quotation mark that nobody has closed. */
 export const LONGEST_TEXT = 4_000
 
 export interface TableReading {
@@ -25,6 +26,8 @@ export interface TableReading {
   order?: DayOrder
   /** The sign between the cells of a text. With semicolons, the comma is mostly the point of a number. */
   separator?: string | null
+  /** What stands above each column, where the file says it with each value (JSON). Then every row is one of the table, and a column has no letter there. */
+  headings?: readonly string[]
   /** A value that does not fit the others: `refuse` the file, or take its column as `text`. */
   whenOdd: 'refuse' | 'text'
 }
@@ -32,7 +35,8 @@ export interface TableReading {
 /** One value that does not fit, with the line as the program counts it in which a person opens the file. */
 export interface OddCell {
   line: number
-  letter: string
+  /** Null: the file has no letters for its columns. */
+  letter: string | null
   heading: string | null
   /** What stands there, at most 40 characters of it. */
   shown: string
@@ -66,6 +70,8 @@ export type TableNote =
   | { code: 'no_headings' }
   | { code: 'total_left_out'; line: number; text: string }
   | { code: 'words_left_out'; from: number; to: number }
+  /** Texts longer than a cell can hold: a letter, a page, a picture in letters. */
+  | { code: 'long_left_out'; headings: string[]; most: number }
 
 export interface FoundTable {
   columns: FoundColumn[]
@@ -85,6 +91,7 @@ export type TableProblem =
   | { code: 'long_text'; line: number; letter: string; most: number }
   | { code: 'not_calculated'; line: number; letter: string }
   | { code: 'odd'; cells: OddCell[]; count: number }
+  | JsonProblem
 
 export type TableRead = { ok: true; table: FoundTable } | { ok: false; problem: TableProblem }
 
@@ -294,17 +301,25 @@ function headingUnder(head: FileRow, next: FileRow | undefined): FileRow | null 
   return { number: next.number, cells: new Map([...all].toSorted((a, b) => a - b).map((index) => [index, { kind: 'text', text: [...new Set([words(above(index)), words(next.cells.get(index))])].filter((word) => word !== '').join(' ') }])) }
 }
 
+const headOf = (headings: readonly string[]): FileRow => ({ number: 0, cells: new Map(headings.map((text, index) => [index, { kind: 'text', text }])) })
+/** The headings, and the rows below them. */
+function partedAt(all: FileRow[], notes: TableNote[]): { head: FileRow | null; below: FileRow[] } {
+  const at = headingAt(all)
+  if (at === null) {
+    notes.push({ code: 'no_headings' })
+    return { head: null, below: all.slice(Math.max(0, all.findIndex((row) => filledIn(row).length > 1))) }
+  }
+  const under = headingUnder(all[at]!, all[at + 1])
+  return { head: under ?? all[at]!, below: all.slice(at + (under ? 2 : 1)) }
+}
+
 function made(all: FileRow[], reading: TableReading): FoundTable {
   if (all.length === 0) throw new Refused({ code: 'empty' })
   const notes: TableNote[] = []
-  const at = headingAt(all)
-  if (at === null) notes.push({ code: 'no_headings' })
-  const under = at === null ? null : headingUnder(all[at]!, all[at + 1])
-  const head = at === null ? null : (under ?? all[at]!)
-  let rows = all.slice(at === null ? Math.max(0, all.findIndex((row) => filledIn(row).length > 1)) : at + (under ? 2 : 1))
-  const width = widthOf(head, rows)
+  const { head, below } = reading.headings ? { head: headOf(reading.headings), below: all } : partedAt(all, notes)
+  const width = widthOf(head, below)
   if (width > PACKAGE_LIMITS.fields) throw new Refused({ code: 'too_many_columns', most: PACKAGE_LIMITS.fields })
-  rows = withoutEnd(rows, width, notes)
+  const rows = reading.headings ? below : withoutEnd(below, width, notes)
   if (rows.length === 0) throw new Refused({ code: 'empty' })
   if (rows.length > MOST_FILE_ROWS) throw new Refused({ code: 'too_many_rows', most: MOST_FILE_ROWS })
 
@@ -344,7 +359,7 @@ function made(all: FileRow[], reading: TableReading): FoundTable {
     const type = said ?? (most === 'number' ? 'decimal' : most === 'date' ? (column.timed > 0 ? 'time' : 'date') : most)
     const read = type === 'text' ? null : cellsOf(column, rows, type, way, reading, said !== undefined)
     if (read && read.count > 0) {
-      const odd: Extract<TableNote, { code: 'odd' }> = { code: 'odd', cells: read.odd.map((one) => ({ ...one, letter, heading: column.heading, others: read.type })), count: read.count }
+      const odd: Extract<TableNote, { code: 'odd' }> = { code: 'odd', cells: read.odd.map((one) => ({ ...one, letter: reading.headings ? null : letter, heading: column.heading, others: read.type })), count: read.count }
       if (reading.whenOdd === 'refuse' || said !== undefined) throw new Refused(odd)
       told.push(odd)
     }

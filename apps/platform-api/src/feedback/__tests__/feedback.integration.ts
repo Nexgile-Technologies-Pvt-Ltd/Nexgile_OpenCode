@@ -690,6 +690,60 @@ describe('triage (A4, A11, C5)', () => {
     expect(page2.items[0].number).toBe(page1.items[1].number - 1)
     expect((await call(P.viewer, 'GET', `${org()}/spec-projects/${p.id}/feedback?cursor=bm90IGEgY3Vyc29y`)).status).toBe(400)
   })
+
+  test('EAS-3: what stands around an item is what the list says, with each filter; an item that left the list keeps its place, and one that came counts', async () => {
+    const own = await project()
+    const theme = (await call(P.editor, 'POST', `${org()}/spec-projects/${own.id}/themes`, { title: 'Basket' })).body.theme
+    const items: { id: string; key: string; updatedAt: string }[] = []
+    for (let n = 1; n <= 13; n++) items.push((await submit(n % 4 === 0 ? P.admin : P.editor, own, { ...item(n), ...(n % 3 === 0 ? { body: 'The basket was empty.' } : {}) })).body.item)
+    const change = async (n: number, body: object) => {
+      const answer = await patch(P.editor, items[n - 1]!.id, { ...body, updatedAt: (await getItem(P.editor, items[n - 1]!.id)).body.item.updatedAt })
+      expect(answer.status).toBe(200)
+    }
+    for (const n of [2, 5, 6, 9]) await change(n, { themeId: theme.id })
+    for (const n of [3, 6]) await change(n, { status: 'declined' })
+    const read = async (path: string, who = P.viewer) => call(who, 'GET', `${org()}/spec-projects/${own.id}/${path}`)
+    const keysOf = (list: { key: string }[]) => list.map(({ key }) => key)
+    for (const filter of ['', 'status=new', 'status=declined', 'theme=none', `theme=${theme.id}`, 'query=basket', 'status=new&theme=none&query=basket', 'days=3', 'source=member', 'source=api']) {
+      const list = keysOf((await read(`feedback?limit=100&${filter}`)).body.items)
+      if (filter !== 'source=api') expect([filter, list.length > 0]).toEqual([filter, true])
+      for (let n = 1; n <= 13; n++) {
+        const around = (await read(`feedback-around?at=FB-${n}&each=3&${filter}`)).body
+        const newer = list.filter((key) => Number(key.slice(3)) > n)
+        const older = list.filter((key) => Number(key.slice(3)) < n)
+        expect([filter, n, around.total, around.ahead, around.isIn, keysOf(around.previous), keysOf(around.next)]).toEqual([filter, n, list.length, newer.length, list.includes(`FB-${n}`), newer.slice(-3).reverse(), older.slice(0, 3)])
+      }
+    }
+    // read as the fourth of the new ones, then closed: the next one takes its place, and one less is left
+    const before = (await read('feedback-around?at=FB-10&status=new')).body
+    expect(before).toMatchObject({ isIn: true, next: [{ id: items[7]!.id, key: 'FB-8', title: 'Feedback 8' }, { key: 'FB-7' }, { key: 'FB-4' }, { key: 'FB-1' }] })
+    await change(10, { status: 'done' })
+    const after = (await read('feedback-around?at=FB-10&status=new')).body
+    expect(after).toEqual({ ...before, isIn: false, total: before.total - 1 })
+    await submit(P.editor, own, item(14))
+    expect((await read('feedback-around?at=FB-8&status=new')).body).toMatchObject({ isIn: true, total: before.total, ahead: before.ahead + 1 })
+
+    // what people said in a theme has an order of its own, the quoted ones first
+    const themeId = theme.id
+    for (const n of [9, 1]) expect((await call(P.editor, 'POST', `${org()}/themes/${themeId}/quotes`, { itemId: items[n - 1]!.id, text: n === 9 ? 'The' : 'Bod', start: 0, end: 3 })).status).toBe(201)
+    const said = keysOf((await call(P.viewer, 'GET', `${org()}/themes/${themeId}/reports?limit=50`)).body.items)
+    expect(said).toEqual(['FB-9', 'FB-1', 'FB-5', 'FB-2'])
+    for (let n = 1; n <= 14; n++) {
+      const [key, around] = [`FB-${n}`, (await read(`feedback-around?at=FB-${n}&each=2&saidIn=${themeId}`)).body]
+      const place = said.indexOf(key)
+      // FB-6 is declined, and the others stand elsewhere: their place is among the ones without a quote
+      const ahead = place >= 0 ? place : 2 + [5, 2].filter((other) => other > n).length
+      const rest = place >= 0 ? said.toSpliced(place, 1) : said
+      expect([key, around]).toMatchObject([key, { total: 4, ahead, isIn: place >= 0, previous: rest.slice(Math.max(0, ahead - 2), ahead).reverse().map((one) => ({ key: one })), next: rest.slice(ahead, ahead + 2).map((one) => ({ key: one })) }])
+    }
+    expect((await read(`feedback-around?at=FB-9&saidIn=${crypto.randomUUID()}`)).body).toEqual({ total: 0, ahead: 0, isIn: false, previous: [], next: [] })
+    expect((await read(`feedback-around?at=FB-9&saidIn=${themeId}&status=new`)).status).toBe(400)
+
+    // a place that no item has (any more) is still a place, and nobody else learns that there is one
+    expect((await read('feedback-around?at=FB-999999&each=1')).body).toMatchObject({ isIn: false, ahead: 0, total: 14, previous: [], next: [{ key: 'FB-14' }] })
+    for (const wrong of ['', 'at=FB-0', 'at=fb-1', 'at=SHOP-1', 'at=FB-1&each=0', 'at=FB-1&each=21', 'at=FB-1&limit=5', 'at=FB-1&status=open']) expect([wrong, (await read(`feedback-around?${wrong}`)).status]).toEqual([wrong, 400])
+    for (const who of [P.stranger, P.outsider]) expect((await read('feedback-around?at=FB-1', who)).status).toBe(404)
+  })
 })
 
 // ---- themes, work items, specs, links ----

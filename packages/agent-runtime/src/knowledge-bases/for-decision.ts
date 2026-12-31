@@ -2,10 +2,10 @@
 import type { FoundPart, SearchAnswer } from '../search/index.ts'
 import type { FoundDocumentRow } from '../store/index.ts'
 
-export const documentsIn = (answer: SearchAnswer | null): FoundDocumentRow[] => [...new Map((answer?.parts ?? []).flatMap(({ of, alsoIn }) => [of, ...alsoIn]).map((one) => [one.id, one])).values()]
+export const documentsIn = (answer: Pick<SearchAnswer, 'parts'> | null): FoundDocumentRow[] => [...new Map((answer?.parts ?? []).flatMap(({ of, alsoIn }) => [of, ...alsoIn]).map((one) => [one.id, one])).values()]
 
 /** For a decision, each document gives its best part before one gives a second one, so none hides another that says something else. `left`: those that have no part in the answer. */
-export function choose(answer: SearchAnswer | null, limit: number, isForDecision: boolean): { chosen: FoundPart[]; left: FoundDocumentRow[] } {
+export function choose(answer: Pick<SearchAnswer, 'parts'> | null, limit: number, isForDecision: boolean): { chosen: FoundPart[]; left: FoundDocumentRow[] } {
   if (!answer) return { chosen: [], left: [] }
   const { parts } = answer
   if (!isForDecision) return { chosen: parts, left: [] }

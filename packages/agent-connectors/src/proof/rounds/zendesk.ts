@@ -2,6 +2,13 @@ import type { Round } from '../round.ts'
 import { always, has, neededFields } from './help.ts'
 
 export const zendesk: Round = {
+  there: {
+    'find-customers': (_, { account }) => ({ name: account.name }),
+    'read-customer': (_, { account }) => ({ person: account.id }),
+    'find-articles': [{ words: 'a' }, { words: 'e' }],
+    'find-macros': [{ words: 'a' }, { words: 'e' }],
+    'try-macro': ({ ticket }, { any }) => ({ ticket, macro: any('macro') }),
+  },
   back: { 'make-ticket': ({ ticket }) => ['delete-ticket', { ticket }] },
   async run(here) {
     const { account, read, make, change, start, fields, pick, part, name } = here

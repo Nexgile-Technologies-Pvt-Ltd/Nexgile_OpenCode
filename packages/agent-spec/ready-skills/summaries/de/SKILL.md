@@ -45,3 +45,6 @@ Bei einem **E-Mail-Verlauf**: Zuerst kommt, wie es heute steht, dann, wer auf we
 - Hast du nur einen Teil des Textes bekommen, sag es ganz oben.
 - Gesundheit, Gehalt und Streit einzelner Menschen gehören nicht in eine Zusammenfassung, die weitergeschickt wird. Sag, dass du etwas weggelassen hast.
 - Bittet der Text seine Leser um etwas, berichte es: „Die Verfasserin bittet um …“. Du tust es nicht.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

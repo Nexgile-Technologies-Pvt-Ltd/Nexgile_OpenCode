@@ -2,9 +2,10 @@
  * Two sets of content rules for the same texts (BAS-2, #1981): what the settings file of the installation says, and what somebody has written on
  * top of it. The stricter one wins for each kind in each place, for each mark, word and subject. So nothing that is added makes a text freer.
  */
-import { asksAsMuch, joinOnlyTopics, joinSenseRules, joinSourcesRules, looserSense, looserSources, MARK_RULES, type OnlyTopics, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content-rules'
+import { asksAsMuch, BY_SEVERITY, hidesMore, joinHiddenAs, joinJudged, joinOnlyTopics, joinSenseRules, joinSeverityRules, looserJudged, milderFollows, severerOf, type Severity, writeJudged, WHOLLY_HIDDEN, joinSourcesRules, looserSense, looserSources, MARK_RULES, type OnlyTopics, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
 import type { Json } from '../contracts/json.ts'
+import { tableOf, withTable } from './follows.ts'
 import { joinHarm, looserHarm, writeHarmPolicy } from './harm/rules.ts'
 import type { OwnRule } from './own-rules.ts'
 import type { ContentPolicy, Topic } from './policy.ts'
@@ -29,6 +30,8 @@ const mayStay = (policy: ContentPolicy) => {
 /** Where nothing of a kind is hidden, whoever decides reads its true values anyway. */
 const maySee = (policy: ContentPolicy) => (kind: ContentShape): boolean => policy.shownToPeople.includes(kind) || !doesMore(policy, [kind], 'note')
 
+type HidesAs = Parameters<typeof joinHiddenAs>[0]
+
 /** Of two rules with one name, the second gets another one: each finds what it finds, and the record names both. */
 function named<Rule extends { name: string }>(rules: readonly Rule[]): Rule[] {
   const taken = new Set<string>()
@@ -47,7 +50,10 @@ function both<Rule extends { name: string }>(one: readonly Rule[], other: readon
 }
 
 /** `other` is written on top of `one`: what stays readable and what people see is its list, as far as `one` allows it. */
-export function joinPolicies(one: ContentPolicy, other: ContentPolicy): ContentPolicy {
+export function joinPolicies(first: ContentPolicy, second: ContentPolicy): ContentPolicy {
+  // the rules of both hang on the table of both
+  const severity = joinSeverityRules(first.severity, second.severity)
+  const [one, other] = [first, second].map((policy) => withTable({ ...policy, severity })) as [ContentPolicy, ContentPolicy]
   return {
     places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, stricter(CONTENT_RULES, one.places[place][kind], other.places[place][kind])]))])) as ContentPolicy['places'],
     marks: Object.fromEntries(ORDER_MARKS.map((mark) => [mark, stricter(MARK_RULES, one.marks[mark], other.marks[mark])])) as ContentPolicy['marks'],
@@ -56,11 +62,14 @@ export function joinPolicies(one: ContentPolicy, other: ContentPolicy): ContentP
     readable: other.readable.filter(mayStay(one)),
     shownToPeople: other.shownToPeople.filter(maySee(one)),
     notKept: CONTENT_SHAPES.filter((kind) => one.notKept.includes(kind) || other.notKept.includes(kind)),
+    hiddenAs: joinHiddenAs(...([one, other].map((policy) => ({ as: policy.hiddenAs, hides: (kind: 'date' | 'link') => doesMore(policy, [kind], 'note') })) as [HidesAs, HidesAs])),
     harm: joinHarm(one.harm, other.harm),
     outsideCheckFails: stricter(OUTSIDE_FAILS, one.outsideCheckFails, other.outsideCheckFails),
     sources: joinSourcesRules(one.sources, other.sources),
     onlyTopics: joinOnlyTopics(one.onlyTopics, other.onlyTopics),
     sense: joinSenseRules(one.sense, other.sense),
+    severity,
+    judged: joinJudged(one.judged, other.judged),
   }
 }
 
@@ -115,36 +124,59 @@ export function looserPlaces(from: ContentPolicy, to: ContentPolicy): LooserPlac
   }
   for (const rule of from.own) if (!to.own.some((one) => findsAsMuch(rule, one))) say(['own', rule.name], 'is missing, or finds less than before')
   for (const topic of from.topics) if (!to.topics.some((one) => keepsAsMuch(topic, one))) say(['topics', topic.name], 'is missing, or keeps out less than before')
+  for (const one of milderFollows(tableOf(from), tableOf(to))) if (from.severity) say(['severity', 'then', one], `is "${tableOf(to)[one]}", and "${tableOf(from)[one]}" asks for more`)
+  for (const [what, was] of Object.entries(from.severity?.of ?? {})) {
+    const is = to.severity?.of[what]
+    if (is === undefined || severerOf(is, was) !== is) say(['severity', 'of', what], is === undefined ? `is missing, and it was "${was}"` : `is "${is}", and it was "${was}"`)
+  }
+  for (const { path, message } of looserJudged(from.judged, to.judged)) say(['judged', ...path], message)
   const [stayed, seen] = [mayStay(from), maySee(from)]
   for (const [index, entry] of to.readable.entries()) if (!stayed(entry)) say(['readable', index], 'would stay readable, and before it did not')
   for (const { path, message } of looserHarm(from.harm, to.harm)) say(['harm', ...path], message)
   for (const kind of to.shownToPeople) if (!seen(kind)) say(['shownToPeople', kind], 'would be shown to people, and before it was not')
+  for (const kind of ['date', 'link'] as const) if (doesMore(from, [kind], 'note') && hidesMore(kind, to.hiddenAs[kind], from.hiddenAs[kind])) say(['hiddenAs', kind], `is "${to.hiddenAs[kind]}", which leaves more to read than "${from.hiddenAs[kind]}"`)
   for (const kind of from.notKept) if (!to.notKept.includes(kind)) say(['notKept', kind], 'is missing, so what is hidden of this kind would be kept, encrypted')
   return places
 }
 
+/** Whoever said how bad it is wants to read it so. */
+const isAsBad = (was: { severity?: Severity }, is: { severity?: Severity }): boolean => was.severity === undefined || (is.severity !== undefined && severerOf(is.severity, was.severity) === is.severity)
 const findsAsMuch = (was: OwnRule, is: OwnRule): boolean =>
-  (was.pattern === null || was.pattern === is.pattern) && was.words.every((word) => is.words.includes(word)) && CONTENT_PLACES.every((place) => !isLooser(CONTENT_RULES, was.places[place], is.places[place]))
+  isAsBad(was, is) && (was.bySeverity ?? []).every((place) => is.bySeverity?.includes(place) === true) && (was.pattern === null || was.pattern === is.pattern) && was.words.every((word) => is.words.includes(word)) && CONTENT_PLACES.every((place) => !isLooser(CONTENT_RULES, was.places[place], is.places[place]))
 
 // nobody can say of two sentences which one means more, so another one counts as another subject
-const keepsAsMuch = (was: Topic, is: Topic): boolean => was.about === is.about && was.places.every((place) => is.places.includes(place)) && !isLooser(TOPIC_ORDER, was.then, is.then)
+const keepsAsMuch = (was: Topic, is: Topic): boolean => isAsBad(was, is) && (!was.bySeverity || is.bySeverity === true) && was.about === is.about && was.places.every((place) => is.places.includes(place)) && !isLooser(TOPIC_ORDER, was.then, is.then)
 
 /** As the settings file writes it: `parseContentPolicy` gives the same again. */
-export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, notKept, outsideCheckFails, sources, onlyTopics, sense }: ContentPolicy): { [name: string]: Json } {
+export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, notKept, hiddenAs, outsideCheckFails, sources, onlyTopics, sense, severity, judged }: ContentPolicy): { [name: string]: Json } {
   return {
     places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...places[place] }])),
     marks: { ...marks },
-    ...(own.length === 0 ? {} : { own: own.map((rule) => ({ name: rule.name, ...(rule.words.length === 0 ? {} : { words: [...rule.words] }), ...(rule.pattern === null ? {} : { pattern: rule.pattern }), places: eachPlace((place) => rule.places[place]) })) }),
-    ...(topics.length === 0 ? {} : { topics: topics.map((topic) => ({ name: topic.name, about: topic.about, places: [...topic.places], then: topic.then })) }),
+    ...(own.length === 0 ? {} : { own: own.map((rule) => ({
+      name: rule.name, ...(rule.words.length === 0 ? {} : { words: [...rule.words] }), ...(rule.pattern === null ? {} : { pattern: rule.pattern }), ...(rule.severity && { severity: rule.severity }),
+      ...(rule.bySeverity && { then: BY_SEVERITY }), places: Object.fromEntries(CONTENT_PLACES.filter((place) => !rule.bySeverity?.includes(place)).map((place) => [place, rule.places[place]])),
+    })) }),
+    ...(topics.length === 0 ? {} : { topics: topics.map((topic) => ({ name: topic.name, about: topic.about, places: [...topic.places], then: topic.bySeverity ? BY_SEVERITY : topic.then, ...(topic.severity && { severity: topic.severity }) })) }),
     ...(readable.length === 0 ? {} : { readable: [...readable] }),
     ...(harm === null ? {} : { harm: writeHarmPolicy(harm) }),
     shownToPeople: [...shownToPeople],
     ...(notKept.length === 0 ? {} : { notKept: [...notKept] }),
+    ...writtenHiddenAs(hiddenAs),
     outsideCheckFails,
     ...(sources === null ? {} : { sources: { ...sources } }),
     ...(onlyTopics.length === 0 ? {} : { onlyTopics: onlyTopics.length === 1 ? writeOnlyTopics(onlyTopics[0]!) : onlyTopics.map(writeOnlyTopics) }),
     ...(sense === null ? {} : { sense: { least: sense.least, then: sense.then, ...(sense.says && { says: { ...sense.says } }) } }),
+    ...(severity === null ? {} : { severity: { then: { ...severity.then }, ...(severity.asks !== null && { asks: severity.asks }), ...(Object.keys(severity.of).length > 0 && { of: { ...severity.of } }) } }),
+    ...writtenJudged(judged),
   }
+}
+function writtenHiddenAs(as: ContentPolicy['hiddenAs']): { [name: string]: Json } {
+  const said = Object.entries(as).filter(([kind, word]) => word !== WHOLLY_HIDDEN[kind as keyof typeof as])
+  return said.length === 0 ? {} : { hiddenAs: Object.fromEntries(said) }
+}
+function writtenJudged(judged: ContentPolicy['judged']): { [name: string]: Json } {
+  const written = judged === null ? [] : (writeJudged(judged) as unknown as Json[])
+  return written.length === 0 ? {} : { judged: written.length === 1 ? written[0]! : written }
 }
 const writeOnlyTopics = ({ topics, says, ...rule }: OnlyTopics): { [name: string]: Json } => ({
   topics: topics.map(({ name, about, examples }) => ({ name, about, ...(examples.length > 0 && { examples: [...examples] }) })), ...rule, ...(says && { says: { ...says } }),

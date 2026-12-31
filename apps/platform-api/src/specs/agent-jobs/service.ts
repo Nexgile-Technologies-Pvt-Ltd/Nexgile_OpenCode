@@ -21,9 +21,9 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
-import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobSource, type AgentJobStatus, type AgentJobTarget, type ModelWord, type ModelWork } from '@nexgile/platform-client'
+import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobSource, type AgentJobStatus, type AgentJobTarget, type ModelBehindWord, type ModelWord, type ModelWork } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobPromptInput, SpecAgentJobResult, SpecAgentJobStop, SpecAgentJobTools, SpecAgentSource } from '@nexgile/spec-model'
+import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobPromptInput, SpecAgentJobResult, SpecAgentJobStop, SpecAgentJobTools, SpecAgentSource, SpecAgentThinking } from '@nexgile/spec-model'
 import type { Term } from '@nexgile/spec-model/terms'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -45,7 +45,7 @@ import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../activity.ts'
-import { effectiveRole, findLiveDocumentProject, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
+import { effectiveRole, findLiveDocumentProject, findLiveProject, runsProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
 import type { StoredReference } from '../agent-chat/references.ts'
 import type { CommentsEnv } from '../comments.ts'
@@ -55,6 +55,8 @@ import type { SkillTryInput } from '../skill-learning/tries.ts'
 import { refuseWhenNotReady } from './readiness.ts'
 import { checkedJobSources } from './sources.ts'
 import { activeJobOfDocument, readJob, type AgentJobBaseVersion, type AgentJobRow } from './store.ts'
+import type { JobTurns } from './turns.ts'
+import { requireBudget } from '../../modules/usage/budget-gate.ts'
 
 export const DISPATCH_JOB = 'specs.agent_job.dispatch'
 export const WATCHDOG_JOB = 'specs.agent_job.watchdog'
@@ -91,7 +93,7 @@ export interface AgentJobsEnv {
    * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.full_depth' | 'specs.model_words' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
+    key: 'specs.agent_drafting' | 'specs.full_depth' | 'specs.model_words' | 'specs.agent_chat_models' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -137,6 +139,8 @@ export interface AgentJobsEnv {
   /** The dispatcher's wait: how often it reads the job's status (default 2 s) and the kill switch (default 10 s). */
   waitPollMs?: number
   flagPollMs?: number
+  /** How long a job that asks several times may give no sign of life (default 2 minutes, `STILL_THERE_MS` in turns.ts). */
+  stillThereMs?: number
 }
 
 let active: AgentJobsEnv | null = null
@@ -186,14 +190,30 @@ export interface CreateAgentJobInput {
   codeSort?: { sortId: string; look: 1 | 2 | 3; pieces: number }
   /** PAS-1's `read_past_work`: a step of the reading of a project's history, about so many pieces of work, or items (never taken from a request body). */
   pastWork?: { pastWorkId: string; step: 'read' | 'gather' | 'phases'; works: number }
+  /** SOU-5's `match_tickets`: how many rules of a comparison (never taken from a request body). */
+  ruleReasons?: { checkId: string; rules: number }
   /** OLD-3's `check_rules` and `rewrite_rules`: how many rules of a recovery run (never taken from a request body). */
   ruleCheck?: { runId: string; rules: number }
   /** WHL-2's `change_feature_tree`: the recovery run whose tree the agent changes, and how many features it has (never taken from a request body). */
   treeAsk?: { runId: string; features: number }
+  /** WHL-1's `read_product` and `product_tree`: how much of the reading of a recovery run, and what the job may cost at most (never taken from a request body). */
+  productReading?: { runId: string; items: number; mostUsd: number }
+  /** WHL-5's `weigh_report`: the recovery run whose report the agent puts in order, and how many lines (never taken from a request body). */
+  reportOrder?: { runId: string; lines: number }
+  /** WHL-5's `report_change`: the page on which the agent writes what was decided of these lines of a report (never taken from a request body). */
+  reportChange?: { runId: string; documentId: string | null; pageId: string | null; same: readonly string[] }
   /** OLD-6's `check_sentences`, `reword_rules` and `check_new_words`: how many rules of a change of words (never taken from a request body). */
   wordChange?: { changeId: string; texts: number }
+  /** SOU-3: the changed value whose places a `same_value` job looks at, and how many they are. */
+  valueChange?: { changeId: string; places: number }
+  /** NXT-1's `outside_actions`: the list that the agent fills (never taken from a request body). */
+  outsideListId?: string
   /** RPO-15's `fork_difference`: the feature or the folder of a fork that the agent reads (never taken from a request body). */
   forkCellId?: string
+  /** DPH-5's `check_depth`: the check it is the work of, its document when it is not about an answer, and how many requirements (never taken from a request body). */
+  depthCheck?: { checkId: string; documentId: string | null; requirements: number; mostUsd: number }
+  /** NXT-2's `several_answers`: the question that several models answer, and how many of them (never taken from a request body). */
+  several?: { severalId: string; models: number }
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
   openPoint?: number
   /** DFT-4's `difference_changes`: the differences whose answers say that a text is wrong (never taken from a request body). */
@@ -208,10 +228,12 @@ export interface CreateAgentJobInput {
   reviewFindings?: readonly string[]
   /** KNW-4's `meeting_points`: the reading of a meeting that goes on (never taken from a request body). */
   meetingReadingId?: string
+  /** SOU-4's `meeting_cases`: the decisions of that reading whose cases the agent goes through (never taken from a request body). */
+  meetingDecisionIds?: readonly string[]
   /** RVW-6's `comment_checks`: the comments on the document that the agent looks at (never taken from a request body). */
   commentChecks?: readonly string[]
   /** MAP-4's `design_update`: the finished specs that a design takes in (never taken from a request body). */
-  designUpdate?: { specIds: readonly string[]; isFirst: boolean }
+  designUpdate?: { specIds: readonly string[]; isFirst: boolean; isPlanned?: boolean }
   /** RPO-16's `compare_features`: the comparison whose rules the agent compares (never taken from a request body). */
   comparisonId?: string
   /** RUL-5's `expert_questions` and `expert_answers`: the interview they write questions or read answers for (never taken from a request body). */
@@ -224,7 +246,9 @@ export interface CreateAgentJobInput {
   sources?: readonly AgentJobSource[]
   /** TRC-9: the same work again without some files: the sources as the first job had them, and the files that its person left out (held-reply.ts). */
   again?: { sources: readonly StoredReference[]; leftOutFiles: readonly string[] }
-  /** CWK-7: how hard the person who made the automation said it is; absent: nobody was asked, and the job runs on the default model. */
+  /** WHL-6: files of Knowledge that a job of a long run does not get, because whoever started the run left them out (never taken from a request body). */
+  leftOutFiles?: readonly string[]
+  /** CWK-7: how hard the person who made the automation, or who asks (TIM-2), said it is; absent: nobody was asked, and the job runs on the default model. */
   model?: ModelWord
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
   maxCostUsd?: number
@@ -284,12 +308,20 @@ export interface AgentJobRequestPlan {
    */
   collect?: (runner: RunnerQuestions) => Promise<string | AgentJobOutcome>
   /**
+   * DPH-5: the job asks its agent several times, each question from the answers before (turns.ts), instead of one turn: `prompt` is not sent and
+   * the kind's `onResult` not called. It begins anew on another instance when this one stops, so it stores what it has as it goes. Its
+   * questions have no tools and no folder. What it answers ends the job; a `TurnNotAnswered` that it lets through ends it with its problem.
+   */
+  converse?: (turns: JobTurns) => Promise<AgentJobOutcome>
+  /**
    * SAG-05: the turn reads nothing but its prompt (Suggest themes), so no working folder is sent even when the project
    * has repositories: the runner runs it in its temporary folder.
    */
   noFiles?: boolean
   /** FDB-1: the model of the project's own connection that the turn runs on instead of its default one (`quickModelOf`); not on Nexgile's own model. */
   model?: { llmConnection: string; model: string }
+  /** PAS-1: how long the model thinks first; absent: as always. For many small decisions it costs more than the answer. */
+  thinking?: SpecAgentThinking
   /**
    * KB-1.2: the turn gets the Specs read tools (`AgentJobBuildContext.specsTools` was given and the kind's prompt names
    * them): the dispatcher issues a `specs:read` token of the person who asked for the job's time and sends it as the
@@ -376,6 +408,11 @@ export interface AgentJobKind {
   automatable?: boolean
   /** CWK-7: what its work is, for the model of an automation's job (absent: `other`). */
   work?: ModelWork
+  /**
+   * TIM-3: the kind is a step of long work, which has a model of its own (`long-work.ts`): this one, `null` for the default, or `gone` when the
+   * one that was given to it is not offered any more: then the job ends, and nothing is asked. Asked only while the words for the models are on.
+   */
+  modelOf?(tx: OrgTx, job: AgentJobRow): Promise<ModelBehindWord | 'gone' | null>
   /** GRN-6.1: the kind takes the person's `sources` (draft and refine); another kind answers 400 for them. */
   takesSources?: boolean
   /** TRC-9: the texts that `onResult` would show to the project; with it, an answer that rests on a restricted file waits for its person first. */
@@ -489,7 +526,8 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   }
   if (input.instruction !== undefined && input.instruction.length > 4000) throw invalid('body.instruction', 'must be at most 4000 characters')
   const cap = input.maxCostUsd ?? env.config.jobMaxCostUsd
-  if (!(cap > 0) || cap > env.config.jobMaxCostUsd) throw invalid('maxCostUsd', `must be above 0 and at most ${env.config.jobMaxCostUsd}`)
+  const mostUsd = Math.max(env.config.jobMaxCostUsd, input.productReading?.mostUsd ?? 0, input.depthCheck?.mostUsd ?? 0)
+  if (!(cap > 0) || cap > mostUsd) throw invalid('maxCostUsd', `must be above 0 and at most ${mostUsd}`)
   if (!(await (kind.knowledgeProject ? findLiveDocumentProject : findLiveProject)(tx, input.projectId))) throw new ApiError('not_found')
 
   if (input.sources !== undefined) {
@@ -500,7 +538,7 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   const actor: SpecsActor = { userId: input.requestedBy, source: input.source === 'automation' ? 'automation' : 'person' }
   const target = await kind.authorize(tx, actor, input, env)
   // GRN-6.1: each source checked with the person's rights before anything is queued or counted
-  const leftOut = input.again?.leftOutFiles ?? []
+  const leftOut = input.again?.leftOutFiles ?? input.leftOutFiles ?? []
   const same = (input.again?.sources ?? []).filter((s) => s.kind !== 'knowledgeFile' || !leftOut.includes(s.id))
   let sources: Awaited<ReturnType<typeof checkedJobSources>> | null = same.length > 0 ? [...same] : null
   if (input.sources?.length) {
@@ -529,12 +567,13 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
       throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(rate.retryAfterSeconds) }, details: { retryAfterSeconds: rate.retryAfterSeconds } })
     }
   }
+  await requireBudget(tx, { userId: input.requestedBy, work: 'specs' })
   // ACC-5: on Nexgile's own model the day's limit is its own, lower cap
   const day = await agentDayLimit(tx, env, ready.hostedModel)
   const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel })
   const spend = dailyCostDecision(today.spentUsd, cap, day.limitUsd, nowMs, today.heldUsd)
-  // OLD-3: a long recovery run has a limit of the day of its own, which its work keeps to
-  if (!spend.allowed && !input.ruleCheck) {
+  // OLD-3, WHL-1: a long recovery run has a limit of the day of its own, which its work keeps to
+  if (!spend.allowed && !input.ruleCheck && !input.productReading) {
     refused(env, tx.orgId, 'daily_cost')
     throw dayCostRefusal("The organisation's agent jobs reached today's cost limit.", spend, day.raisable)
   }
@@ -711,7 +750,7 @@ export async function cancelAgentJobWith(env: AgentJobsEnv, tx: OrgTx, jobId: st
       const project = await findLiveProject(tx, job.projectId)
       const role = project ? await effectiveRole(tx, { userId: by.userId }, project) : null
       if (!role) throw new ApiError('not_found')
-      if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'Only the person who started the job or an Admin can cancel it.')
+      if (!runsProject(role)) throw new ApiError('forbidden', 'Only the person who started the job or an Admin can cancel it.')
     }
   }
   if (job.finishedAt) return { job, stopped: false }

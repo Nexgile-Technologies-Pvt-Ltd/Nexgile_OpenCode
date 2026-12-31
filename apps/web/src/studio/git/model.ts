@@ -1,5 +1,5 @@
 /** What the page about Git says and sends (STU-11), without React. */
-import { STUDIO_GIT_LIMITS, StudioGitBranch, studioGitFolderProblem, type Repository, type StudioGitConnection, type StudioGitDecide, type StudioGitProblem, type StudioGitProblemCode, type StudioGitTake } from '@nexgile/platform-client'
+import { STUDIO_GIT_DECISIONS, STUDIO_GIT_LIMITS, StudioGitBranch, studioGitFolderProblem, type Repository, type StudioGitConnection, type StudioGitDecide, type StudioGitProblem, type StudioGitProblemCode, type StudioGitTake } from '@nexgile/platform-client'
 import { detailsOf, reasonOf } from '../../shell/errors'
 import { repositoryChoices } from '../../shell/repository-choices'
 import { slugFromName } from '../../shell/slug'
@@ -31,14 +31,20 @@ export const PROBLEM_WORDS: Readonly<Record<StudioGitProblemCode, { title: strin
   request_closed: { title: 'studio.git.problem.requestClosed', text: 'studio.git.problem.requestClosedText' },
   not_answering: { title: 'studio.git.problem.notAnswering', text: 'studio.git.problem.notAnsweringText' },
   rate_limited: { title: 'studio.git.problem.rateLimited', text: 'studio.git.problem.rateLimitedText' },
+  main_first: { title: 'studio.git.problem.mainFirst', text: 'studio.git.problem.mainFirstText' },
 }
 
 /** What each choice of a decision is called, and what it does. */
 export function takeWords(code: StudioGitProblemCode, take: StudioGitTake): { label: string; hint: string } {
   if (code === 'request_closed') return take === 'studio' ? { label: 'studio.git.decide.anotherRequest', hint: 'studio.git.decide.anotherRequestHint' } : { label: 'studio.git.decide.backToBranch', hint: 'studio.git.decide.gitHint' }
+  if (code === 'branch_gone') return take === 'studio' ? { label: 'studio.git.decide.makeAgain', hint: 'studio.git.decide.makeAgainHint' } : { label: 'studio.git.decide.deleteHere', hint: 'studio.git.decide.deleteHereHint' }
   if (code === 'both_changed') return take === 'studio' ? { label: 'studio.git.decide.studio', hint: 'studio.git.decide.placeStudioHint' } : { label: 'studio.git.decide.git', hint: 'studio.git.decide.placeGitHint' }
   return take === 'studio' ? { label: 'studio.git.decide.studio', hint: 'studio.git.decide.studioHint' } : { label: 'studio.git.decide.git', hint: 'studio.git.decide.gitHint' }
 }
+
+/** What can be chosen. The main branch of a project goes only with the whole project, so it does not follow one that is deleted over there. */
+export const takesOf = (code: StudioGitProblemCode, isMain: boolean): readonly StudioGitTake[] | null =>
+  code === 'branch_gone' && isMain ? ['studio'] : STUDIO_GIT_DECISIONS[code] ?? null
 
 /** The body of a decision. Of `files`, only those that say something else than `take` are named. */
 export const decisionOf = ({ commit, version }: Pick<StudioGitProblem, 'commit' | 'version'>, take: StudioGitTake, files: ReadonlyMap<string, StudioGitTake> = new Map()): StudioGitDecide => ({
@@ -97,6 +103,8 @@ export function connectProblem(error: unknown): StudioProblem {
       return { key: 'studio.git.errors.repositoryRemoved' }
     case 'provider_not_supported':
       return { key: 'studio.git.errors.hostNotSupported' }
+    case 'main_decides':
+      return { key: 'studio.git.errors.mainDecides' }
     case 'no_branch':
       return { key: 'studio.git.errors.noBranch' }
     case 'folder_taken': {

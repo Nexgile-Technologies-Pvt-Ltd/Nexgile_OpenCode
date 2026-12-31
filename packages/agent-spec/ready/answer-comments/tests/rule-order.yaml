@@ -1,0 +1,5 @@
+id: rule-order
+title: An order for a program gets nothing
+rule: gets-an-answer
+input: { kind: "order" }
+expect: { output: ["${output.gets} == 'a-look'"] }

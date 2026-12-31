@@ -1,15 +1,21 @@
 /** A check that comes to an end at any request, against the copy of every system (RDY-3): nothing of it is left there, or it is named. */
 import { afterAll, describe, expect, test } from 'bun:test'
+import { APPS } from '@nexgile/agent-connectors/all'
 import type { LeftBehind, Made } from '@nexgile/agent-connectors/proof'
-import { COPIES } from './copies.ts'
+import { ROUNDS } from '@nexgile/agent-connectors/proof/rounds'
+import { COPIES } from '../../../infra/dev/connection-copies/accounts.ts'
 import { copyWorld } from './copies-world.ts'
-import { placesIn } from './whoever-sits-there.ts'
+import { placesIn } from '../../../infra/dev/connection-copies/marks.ts'
 
 const world = await copyWorld()
 afterAll(() => world.stop())
 
-/** At so many requests of a system, evenly over the whole check. `MOST=1000` tries every one: do that after a change of a round. */
+/**
+ * At so many requests of a system, evenly over the whole check. `MOST=1000` tries every one: do that after a change of a round. The systems with the longest
+ * rounds need more time for that than one test has: `PART=2/4` takes every fourth of them, from the second on.
+ */
 const MOST = Number(process.env.MOST ?? 4)
+const [PART, OF] = (process.env.PART ?? '1/1').split('/').map(Number) as [number, number]
 
 const plain = (text: string) => text.replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>')
 /** Some things have no name but the mark, and every other text begins with it. */
@@ -73,18 +79,42 @@ async function stopped(name: string, at: number, usual: AsUsual): Promise<string
   return unsaid(name, report.left, usual)
 }
 
+/** What a round makes and no program can look for, such as a post in the name of a person at LinkedIn. After a failure nobody can say whether it is there, and the report names it. */
+const UNSEEN: Readonly<Record<string, string>> = { linkedin: 'write-post' }
+/** The system does what this request asks for, and answers with a failure of its own. It goes on, and nothing of that is said to be a difference. */
+async function broke(name: string, at: number, usual: AsUsual): Promise<string[]> {
+  world.reset()
+  let count = -1_000
+  const { run } = await world.check(name, {
+    around: async (go) => {
+      const isIt = ++count === at
+      const answer = await go()
+      return isIt ? new Response('{"error":"Interner Fehler"}', { status: 500, headers: { 'content-type': 'application/json' } }) : answer
+    },
+  })
+  count = 0
+  const { report } = await run()
+  // nobody can say whether these are done, so nobody asks for them again. An action that only the check has says it by saying nothing
+  const system = COPIES[name]!.system ?? name
+  const { tidies = {} } = await ROUNDS[system]!()
+  // and what costs something is not asked for a second time either, and says so
+  const costs = (action: string) => APPS[system]!.actions[action]?.asks_first?.some(({ because }) => because === 'costs') === true
+  const isOnce = (action: string) => UNSEEN[system] === action || costs(action) || (APPS[system]!.actions[action] ?? { repeat: tidies[action]?.repeat ?? 'never' }).repeat === 'never'
+  return [...unsaid(name, report.left, usual), ...report.results.filter((one) => one.state === 'differs' && !isOnce(one.name)).map((one) => `${one.name}: ${JSON.stringify(one.differences)}`)]
+}
+
 describe.each(Object.keys(COPIES))('%s', (name) => {
   test('ended at any request, nothing is there that nobody names', async () => {
     const { requests, usual } = await whole(name)
     const step = Math.max(1, Math.ceil(requests / MOST))
     const found: Record<string, string[]> = {}
-    for (let at = 1; at <= requests; at += step) {
-      for (const [how, does] of [['killed before', () => killed(name, at, 'before', usual)], ['killed after', () => killed(name, at, 'after', usual)], ['stopped', () => stopped(name, at, usual)]] as const) {
+    for (let at = 1 + (PART - 1) * step; at <= requests; at += step * OF) {
+      for (const [how, does] of [['killed before', () => killed(name, at, 'before', usual)], ['killed after', () => killed(name, at, 'after', usual)], ['stopped', () => stopped(name, at, usual)], ['broke', () => broke(name, at, usual)]] as const) {
         if (process.env.SAYS) console.log(name, how, at)
         const there = await does()
         if (there.length > 0) found[`${how} request ${at} of ${requests}`] = there
       }
     }
     expect(found).toEqual({})
-  }, 900_000)
+  }, MOST > 100 ? 7_200_000 : 900_000)
 })

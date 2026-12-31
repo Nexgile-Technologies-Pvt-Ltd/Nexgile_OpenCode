@@ -307,7 +307,7 @@ describe('the person agrees', () => {
 // ── the prompt ──────────────────────────────────────────────────────────────
 
 describe('what the agent is told', () => {
-  const lines = (over: { agreed?: boolean; canAsk?: boolean } = {}) => inA(P.editor, (tx) => newChangeLines(tx, shop.id, { agreed: false, canAsk: true, ...over })).then((told) => told.lines.join('\n'))
+  const lines = (over: { agreed?: boolean; canAsk?: boolean; onePage?: boolean } = {}) => inA(P.editor, (tx) => newChangeLines(tx, shop.id, { agreed: false, canAsk: true, onePage: false, ...over })).then((told) => told.lines.join('\n'))
 
   test("the section of the project's own copy of Get started; the shipped one while the copy has none or is gone", async () => {
     const shipped = await lines()
@@ -335,6 +335,17 @@ describe('what the agent is told', () => {
     expect(agreed).toContain('one card of at most three questions')
     expect(agreed).toContain('Propose no card again')
     expect(await lines({ agreed: true, canAsk: false })).toContain('you cannot ask with a card in this chat, so write the first draft now')
+  })
+
+  test('DPH-7: with one page for each feature it is told which card it is before the steps, and what goes into the page after it', async () => {
+    const shipped = await lines()
+    for (const text of ['The card is one of these:', '**A new feature:**']) expect(shipped).not.toContain(text)
+    const card = await lines({ onePage: true })
+    expect(card.indexOf('The card is one of these:')).toBeLessThan(card.indexOf('**1. Is there a page about it already?**'))
+    expect(card).toContain('**The page of a feature of which nothing is built.**')
+    const draft = await lines({ onePage: true, agreed: true })
+    expect(draft).toContain('write into it what the feature does')
+    expect(draft).not.toContain('The card is one of these:')
   })
 
   test('which questions are about it: one that was sent as such, and the answers to the questions that followed it', () => {

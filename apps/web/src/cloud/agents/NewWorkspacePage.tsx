@@ -10,8 +10,8 @@
  *    checkboxes (the first chosen is the main repository). "Add or change repositories on GitHub" (`git.install`; for an
  *    account of another host the link to Settings, Git) and "Refresh list" (`repositories.sync`). A suspended installation says so, with the way to fix it. Uploaded code the
  *    person may take (RPO-17) is chosen beside them, also without an installation (`UploadedCodeChoice.tsx`).
- * 2. Name (defaults to the first repository's name), time zone (preset to the browser's) and size, then Create: one
- *    `workspaces.create` per click with the page's `Idempotency-Key`, then the workspace's page.
+ * 2. Name (defaults to the first repository's name), time zone (preset to the browser's), size, and for an organisation
+ *    with machines of its own where it runs (MCH-9), then Create: one `workspaces.create` per click with the page's `Idempotency-Key`, then the workspace's page.
  *
  * Opened with `?repository=owner/name&returnTo=<path>` (HND-02's Run in cloud dialog), the repository is chosen when
  * the organisation has it, and Create and Cancel go back to that page (Create adds `workspace=<id>`).
@@ -28,7 +28,7 @@ import { browserPage } from '../../host/page'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton, TextField } from '../../pages/page-parts'
 import { suspendedFixUrl } from '../../settings/pages/git-model'
-import { nameProps } from '../../shell/display'
+import { apart, nameProps } from '../../shell/display'
 import { hostNameKey } from '../../shell/git-host-name'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -41,7 +41,7 @@ import { agentsPath, canCreateWorkspace, canInstallApp, gitSettingsPath, workspa
 import { ProblemNotice } from './ProblemNotice'
 import { CopyLinkButton } from './CopyLinkButton'
 import { RequestError } from '../../notifications/RequestError'
-import { zoneName } from '../../format'
+import { formatList, zoneName } from '../../format'
 import { InstallButton, isAppNotConfigured } from './InstallButton'
 import { UploadedCodeChoice, uploadAsRepository, useWorkspaceUploads } from './UploadedCodeChoice'
 import {
@@ -68,6 +68,7 @@ import {
 } from './new-workspace'
 import { markAnswered } from './timezone-notice'
 import { sizeOptions } from './workspace-settings'
+import { askedPlace, cardsAt, isChoice, placeName, placeOf, placeSays, placeValue, useWorkspacePlaces } from './workspace-places'
 import { Choice } from './WorkspaceSettingsDialog'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
 
@@ -262,8 +263,8 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const org = useCurrentOrg()
   const client = props.client ?? platform
   const id = useId()
-  const mayCreate = canCreateWorkspace(org.role)
-  const mayInstall = canInstallApp(org.role)
+  const mayCreate = canCreateWorkspace(org)
+  const mayInstall = canInstallApp(org)
 
   const [installations, setInstallations] = useState<GitInstallation[] | null>(null)
   const [loadProblem, setLoadProblem] = useState<AgentsProblem | null>(null)
@@ -278,6 +279,13 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const zones = useMemo(() => timeZoneChoices(preset), [preset])
   const [timeZone, setTimeZone] = useState(preset)
   const [size, setSize] = useState<ResourceClassName>('small')
+  const places = useWorkspacePlaces(client, org.orgId, mayCreate, useMemo(() => ({ repositoryIds: selection.items.map(r => r.id) }), [selection]), size)
+  const [pickedPlace, setPickedPlace] = useState<string | null>(null)
+  const place = isChoice(places) ? placeOf(places.items, pickedPlace) : null
+  const placeSaid = place && placeSays(place, places.rule)
+  const cards = cardsAt(places, place)
+  // the last card went while the form was open: what was chosen stays in the list, and the page says that it cannot be had
+  const isCardGone = size === 'gpu' && cards.length === 0 && !placeSaid?.error && !places.conflict
   const [form] = useState(() => new NewWorkspaceForm({ client, orgId: org.orgId, newKey: createIdempotencyKey, clock: { preset, onChosen: workspaceId => markAnswered(browserPage(), workspaceId) } }))
   const [creating, setCreating] = useState(false)
   const [problem, setProblem] = useState<CreateProblem | null>(null)
@@ -359,14 +367,15 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
     const next = selection.toggle(repo)
     setSelection(next)
     setName(nameAfterSelection(name, next))
-    if (problem?.field === 'repositories') setProblem(null)
+    // a rule about these repositories, or about no field at all, was said of the ones before
+    if (problem && (!problem.field || problem.field === 'repositories')) setProblem(null)
   }
 
   const nameFault = checkWorkspaceName(name.value)
   const nameRef = useRef<HTMLInputElement>(null)
   const timeZoneRef = useRef<HTMLSelectElement>(null)
   const held = form.heldSeconds() > 0
-  const ready = selection.size > 0 && !nameFault && !creating && !held
+  const ready = selection.size > 0 && !nameFault && !creating && !held && !placeSaid?.error && !places.conflict && !isCardGone
 
   async function create() {
     if (!ready) {
@@ -380,7 +389,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
     }
     setCreating(true)
     setProblem(null)
-    const outcome = await form.submit({ name: name.value, repositories: selection.items, timeZone, size })
+    const outcome = await form.submit({ name: name.value, repositories: selection.items, timeZone, size, ...(place ? { place: askedPlace(place) } : {}) })
     // A second click while the first create is in flight: the first one's answer settles the page
     if (outcome.kind === 'busy') return
     if (outcome.kind === 'created') {
@@ -560,13 +569,33 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                     hint={t('cloud.newWorkspace.sizeHint')}
                     className={FIELD_SIZE}
                     value={size}
-                    options={sizeOptions(t, { disk: true })}
+                    error={isCardGone ? t('cloud.workspace.size.noCard') : null}
+                    options={sizeOptions(t, { disk: true, cards, has: size })}
                     onChange={(next) => {
                       setSize(next)
                       if (problem?.key === QUOTA_SIZE_KEY) setProblem(null)
                     }}
                   />
+                  {place && placeSaid && (
+                    <Choice<string>
+                      id={`${id}-place`}
+                      label={t('cloud.newWorkspace.place.label')}
+                      hint={placeSaid.hints.map(({ key }) => t(key)).join(' ')}
+                      error={placeSaid.error && t(placeSaid.error.key)}
+                      className={FIELD_SIZE}
+                      value={placeValue(place)}
+                      options={places.items.map((one) => {
+                        const { key, values } = placeName(one)
+                        return { value: placeValue(one), label: t(key, values) }
+                      })}
+                      onChange={(next) => {
+                        setPickedPlace(next)
+                        if (problem && !problem.field) setProblem(null)
+                      }}
+                    />
+                  )}
                 </div>
+                {places.conflict && <div data-place-conflict=""><Notice>{t('cloud.workspace.rule.conflict', { pools: formatList(places.conflict.map(apart)) })}</Notice></div>}
                 {problem && !problem.field && <ProblemNotice problem={problem} orgSlug={org.slug} />}
               </section>
               <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border px-4 py-3 sm:px-6">

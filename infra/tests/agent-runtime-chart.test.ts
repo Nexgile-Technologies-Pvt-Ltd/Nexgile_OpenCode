@@ -247,6 +247,47 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     expect(find(resources, 'Ingress').metadata.annotations).toEqual({ 'nginx.ingress.kubernetes.io/proxy-body-size': `${FORM_LIMITS.fileBytes / 1024 / 1024}m`, 'nginx.ingress.kubernetes.io/proxy-read-timeout': '100' })
   }, 30_000)
 
+  /** The settings with the part `grpc` behind them. */
+  const withGrpc = (part: string): string[] => {
+    const path = join(folder, `grpc-${crypto.randomUUID()}.yaml`)
+    writeFileSync(path, `${readFileSync(SETTINGS, 'utf8')}grpc: ${part}\n`)
+    return ['--set-file', `settings=${path}`]
+  }
+  const portsOf = (resources: Resource[]) => find(resources, 'Deployment').spec.template.spec.containers[0].ports as Array<{ name: string; containerPort: number }>
+  const GRPC = '{ listen: "0.0.0.0:5443", tls: { certificate: /run/secrets/agents/grpc.crt, key: /run/secrets/agents/grpc.key } }'
+
+  test('the gRPC interface is off, and then no port of it is there', () => {
+    const { resources } = render(LEAST)
+    expect(portsOf(resources)).toEqual([{ name: 'http', containerPort: 4150 }])
+    expect(resources.filter(({ kind }) => kind === 'Service').map(({ metadata }) => metadata.name)).toEqual(['agents'])
+    expect(JSON.stringify(resources)).not.toContain('grpc')
+  })
+
+  test('with "grpc" in the settings: the port that stands there, a Service of its own, and only who is named may call it', () => {
+    const erp = { namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': 'erp' } } }
+    const front = { namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': 'ingress-nginx' } } }
+    const from = (resources: Resource[]) => find(resources, 'NetworkPolicy').spec.ingress as Array<{ ports: Array<{ port: string }>; from?: unknown[] }>
+    const { resources, problem } = render({ ...LEAST, network: { ...LEAST.network, from: [front] }, grpc: { from: [erp] } }, withGrpc(GRPC))
+    expect(problem).toBe('')
+    expect(portsOf(resources)).toEqual([{ name: 'http', containerPort: 4150 }, { name: 'grpc', containerPort: 5443 }])
+    expect(find(resources, 'Service', 'agents-grpc').spec).toEqual({ type: 'ClusterIP', selector: find(resources, 'Service').spec.selector, ports: [{ name: 'grpc', port: 4443, targetPort: 'grpc' }] })
+    expect(from(resources).map((rule) => [rule.ports[0]!.port, rule.from?.[0]])).toEqual([['http', front], ['grpc', erp]])
+    // whoever names nobody of its own has the rule of the Console
+    expect(from(render({ ...LEAST, network: { ...LEAST.network, from: [front] } }, withGrpc(GRPC)).resources)[1]!.from).toEqual([front])
+    expect(from(render(LEAST, withGrpc(GRPC)).resources)[1]).toEqual({ ports: [{ protocol: 'TCP', port: 'grpc' }] } as never)
+    // nothing of the rest is another one
+    const others = (all: Resource[]) => all.filter(({ kind, metadata }) => !['ConfigMap', 'Deployment', 'NetworkPolicy'].includes(kind) && metadata.name !== 'agents-grpc').map(({ kind, metadata }) => `${kind} ${metadata.name}`)
+    expect(others(resources)).toEqual(others(render(LEAST).resources))
+  })
+
+  test('the gRPC interface behind a mesh, for clients that spread their calls, and what would not work', () => {
+    const service = (more: object, part: string) => find(render({ ...LEAST, grpc: { service: more } }, withGrpc(part)).resources, 'Service', 'agents-grpc').spec
+    expect(service({ headless: true }, '{ listen: "[::]:4443", tls: in_front }')).toMatchObject({ clusterIP: 'None', type: 'ClusterIP', ports: [{ port: 4443, appProtocol: 'kubernetes.io/h2c' }] })
+    expect(service({ type: 'LoadBalancer', port: 443 }, GRPC)).toMatchObject({ type: 'LoadBalancer', ports: [{ port: 443 }] })
+    expect(render({ ...LEAST, grpc: { service: { type: 'LoadBalancer', headless: true } } }, withGrpc(GRPC)).problem).toContain('goes with the type ClusterIP alone')
+    for (const listen of ['', 'listen: "127.0.0.1:4443", ', 'listen: "localhost:4443", ', 'listen: "[::1]:4443", ']) expect(render(LEAST, withGrpc(`{ ${listen}tls: in_front }`)).problem).toContain('nobody outside of the pod could reach it. Write \"listen: 0.0.0.0:4443\"')
+  })
+
   test('sealed boxes are off, and then nothing of them is there', () => {
     expect(render(LEAST).resources.map((one) => JSON.stringify(one)).filter((text) => /box/.test(text))).toEqual([])
     // the settings may name a service that somebody else looks after

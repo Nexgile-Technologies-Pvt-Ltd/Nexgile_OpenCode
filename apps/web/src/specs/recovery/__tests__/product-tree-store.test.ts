@@ -1,6 +1,6 @@
 /** WHL-2: changes of the tree on their way to the service: they show at once, arrive one after another and once, and none is lost or made over somebody else's. */
 import { describe, expect, test } from 'bun:test'
-import type { RecoveryTreeChange } from '@nexgile/platform-client'
+import type { RecoveryTreeFeatureChange } from '@nexgile/platform-client'
 import { isUnsent } from '../product-tree'
 import { ProductTreeStore } from '../product-tree-store'
 import { refusedWith, tree, TreeService } from './tree-fixtures'
@@ -13,11 +13,12 @@ async function open(service = new TreeService()) {
     change: (changes, key) => call('specs.recovery.tree.change', { changes }, key),
     undo: (version) => call('specs.recovery.tree.undo', { version }),
     ask: (text, key) => call('specs.recovery.tree.ask', { text }, key),
+    answer: (answer) => call('specs.recovery.tree.answer', answer),
   })
   await store.read()
   const id = (code: string) => store.get().features.find((f) => f.code === code)!.id
   const nameOf = (code: string) => store.get().features.find((f) => f.code === code)?.name
-  const rename = (code: string, name: string): RecoveryTreeChange => ({ do: 'rename', id: id(code), version: store.get().features.find((f) => f.code === code)!.version, name })
+  const rename = (code: string, name: string): RecoveryTreeFeatureChange => ({ do: 'rename', id: id(code), version: store.get().features.find((f) => f.code === code)!.version, name })
   const sent = () => service.calls.filter((c) => c.name === 'specs.recovery.tree.change').length
   return { service, store, id, nameOf, rename, sent }
 }
@@ -61,6 +62,12 @@ describe('a change', () => {
     store.change(rename('CAT', 'Other'))
     await store.settled()
     expect(store.get().features.filter((f) => before.get(f.id) !== f).map((f) => f.id)).toEqual([id('CAT')])
+    // and with every answer after it
+    for (let i = 0; i < 3; i++) {
+      const shown = new Set(store.get().features)
+      await store.read()
+      expect(store.get().features.filter((f) => !shown.has(f))).toEqual([])
+    }
   })
 })
 

@@ -90,16 +90,17 @@ const sayTool = ({ name, title, kind, about }: SeenTool): string => {
   return `- ${name}${title === undefined || title === name ? '' : ` ("${title}")`}${what === '' ? '' : `, ${what}`}${about ? `: ${cut(about.replaceAll(/\s+/gu, ' ').trim(), LONGEST_ABOUT)}` : ''}`
 }
 
+/** One call with its number, its values and what came of it. */
+export function sayCall({ tool, title, input, output, state }: SeenCall, number: number, { room = RESULTS.most, who = '' }: { room?: number; who?: string } = {}): string {
+  const gave = said(output)
+  return `Call ${number}: ${tool}${title === undefined || title === tool ? '' : ` ("${title}")`}${who === '' ? '' : `, ${who}`}\n  With: ${cut(said(input), room)}\n  ${CAME[state]}${gave === 'null' || gave === '' ? (state === 'done' ? ': nothing' : '.') : `: ${cut(gave, room)}`}`
+}
+
 /** The tools that were there, and every call in its order. */
 export function sayCalls({ tools = [], calls = [], talk }: SeenWork): string {
   const room = roomFor(calls.length, RESULTS)
   const agents = new Set(calls.flatMap(({ agent }) => agent ?? []))
-  const lines = calls.map((call, index) => {
-    const { tool, title, agent, input, output, state, message } = call
-    const who = [agents.size > 1 && agent !== undefined ? `by "${agent}"` : '', talk && message !== undefined ? `for the answer to message ${message}` : ''].filter((one) => one !== '').join(', ')
-    const gave = said(output)
-    return `Call ${index + 1}: ${tool}${title === undefined || title === tool ? '' : ` ("${title}")`}${who === '' ? '' : `, ${who}`}\n  With: ${cut(said(input), room)}\n  ${CAME[state]}${gave === 'null' || gave === '' ? (state === 'done' ? ': nothing' : '.') : `: ${cut(gave, room)}`}`
-  })
+  const lines = calls.map((call, index) => sayCall(call, index + 1, { room, who: [agents.size > 1 && call.agent !== undefined ? `by "${call.agent}"` : '', talk && call.message !== undefined ? `for the answer to message ${call.message}` : ''].filter((one) => one !== '').join(', ') }))
   return [
     tools.length === 0 ? 'The program had no tools.' : `The tools that it had:\n${tools.slice(0, MOST_TOOLS).map(sayTool).join('\n')}${tools.length > MOST_TOOLS ? `\n(and ${tools.length - MOST_TOOLS} more)` : ''}`,
     calls.length === 0 ? 'It called no tool.' : `Its calls, the first one first:\n${lines.join('\n')}`,
@@ -154,4 +155,17 @@ export interface JudgePoint {
   call?: number
   message?: number
   sentence?: number
+  /** Fields of the answer, as a program of the package has named them (EVA-5): `total`, `lines[2].amount`. */
+  fields?: readonly string[]
+}
+
+/** What is known of a case: the fields with which it began, and what each call has given. The numbers are those of the calls. */
+export function factsOf(input: Json, calls: readonly SeenCall[]): SeenFact[] {
+  const text = (value: Json): string => (typeof value === 'string' ? value : JSON.stringify(value))
+  const isEmpty = (value: Json): boolean => value === null || value === ''
+  const given = input !== null && typeof input === 'object' && !Array.isArray(input) ? Object.entries(input) : isEmpty(input) ? [] : [['the case', input] as const]
+  return [
+    ...given.flatMap(([name, value]) => (isEmpty(value as Json) ? [] : [{ name, text: text(value as Json) }])),
+    ...calls.flatMap(({ tool, title, output, state }, index) => (state === 'done' && !isEmpty(output) ? [{ name: `What call ${index + 1} gave (${title ?? tool})`, text: text(output) }] : [])),
+  ]
 }

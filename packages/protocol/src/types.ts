@@ -3,6 +3,7 @@
  *
  * Shared between server (main process / headless) and client (renderer / Node).
  */
+import type { CloudRight } from './cloud-rights'
 
 // ---------------------------------------------------------------------------
 // Message envelope
@@ -73,6 +74,8 @@ export interface MessageEnvelope {
 export interface ConnectionMember {
   id: string
   role: 'owner' | 'editor' | 'viewer'
+  /** CTL-3: what they may do there, by their roles in the organisation; absent from a gateway before there were own roles: everything that the role allows. */
+  rights?: readonly CloudRight[]
 }
 
 export interface WireError {
@@ -114,6 +117,8 @@ export type ErrorCode =
   | 'TRUST_STALE_HEAD'
   /** The checkout links files from outside it into what trust loads, so it cannot be trusted (RUN-05). */
   | 'TRUST_OUTSIDE_LINKS'
+  /** Somebody else changed the limits of a task since the caller read them (AUT-5). */
+  | 'TASK_LIMITS_CHANGED'
   /** The cloud gateway's message rate was exceeded; `data.retryAfterSeconds` says when to reconnect (PLT-08, close 4105). */
   | 'RATE_LIMITED'
   /** A feature flag or kill switch is off for this workspace's organisation (OPS-16); `data.flag` names it. */
@@ -143,6 +148,7 @@ const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'DISK_FULL',
   'TRUST_STALE_HEAD',
   'TRUST_OUTSIDE_LINKS',
+  'TASK_LIMITS_CHANGED',
   'RATE_LIMITED',
   'FEATURE_DISABLED',
 ])

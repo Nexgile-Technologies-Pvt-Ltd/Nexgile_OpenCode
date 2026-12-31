@@ -53,6 +53,7 @@ export function progress(terminal: Terminal): { tell(said: Said): void } {
       if (said.kind === 'takes_away') return terminal.now(`  … taking away: ${said.name}`)
       if (said.kind === 'waits') return terminal.now(`  … ${{ busy: 'the system takes no more calls for now', away: 'the system does not answer', late: 'the system does not show it yet' }[said.why]}. Again in ${sayLength(said.ms)}`)
       if (said.kind === 'no') return void words.set(said.name, said.words)
+      if (said.kind === 'looked_for') return terminal.say(said.isThere ? '  It is there.' : '  It did not come.')
       const { kind, name, state, ms, differences } = said.result
       const key = `${kind} ${name}`
       // it is tried several times, and said again only when it stands otherwise
@@ -96,7 +97,7 @@ export function writeDown({ report, name, way, left, terminal, folder, tests }: 
 }
 
 /** Nothing of an earlier check of this day is written over. */
-function freeName(folder: string, name: string, ending: string): string {
+export function freeName(folder: string, name: string, ending: string): string {
   for (let time = 1; ; time++) {
     const path = join(folder, `${name}${time === 1 ? '' : `-${time}`}${ending}`)
     if (!existsSync(path)) return path

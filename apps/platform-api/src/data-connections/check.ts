@@ -1,0 +1,93 @@
+/**
+ * WIS-4 (#2366): the check of a connection. It goes there as a question does, looks whether the account can only read by trying to make a table, and reads what
+ * is in the database. Only after a check that has shown it, somebody can ask. It is done when a connection is made or gets another place, when somebody presses
+ * **Check**, and once a day.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { DataProof } from '@nexgile/platform-client'
+import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
+import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
+import { keepContents, readContents } from './catalogue.ts'
+import { type DataEnv, openPlace } from './env.ts'
+import { type ConnectionRow, checkEnds, checkGoesOn, connectionById, lockConnection, orderCheck } from './store.ts'
+
+export const CHECK_JOB = 'data.check'
+/** A check that nobody works on for so long is ordered again (jobs.ts). A warehouse can take a minute to wake, and one with many tables some more to say them. */
+export const CHECK_WITHIN_MS = 5 * 60_000
+const AGAIN_MS = 24 * 3600_000
+/** After a check that did not get there. */
+const AGAIN_SOON_MS = 3600_000
+
+/** In the transaction that made the connection, or changed its place. Another check that runs counts no more. */
+export async function beginCheck(env: Pick<DataEnv, 'queue' | 'now'>, tx: OrgTx, connectionId: string): Promise<void> {
+  const checkId = Bun.randomUUIDv7()
+  const at = new Date(env.now())
+  await orderCheck(tx, connectionId, checkId, new Date(at.getTime() + CHECK_WITHIN_MS))
+  await env.queue.enqueue({ kind: CHECK_JOB, orgId: tx.orgId, payload: { connectionId, checkId }, runAt: at, dedupeKey: `data-check:${checkId}`, maxAttempts: 3 }, tx)
+}
+
+/** What the account was asked, in the words of the check. */
+const proofOf = (found: Awaited<ReturnType<DataEnv['sessions']['test']>>, at: Date): DataProof => ({
+  at: at.toISOString(), onlyReads: found.steps.some(({ question, state }) => question === 'no_write' && state === 'yes'), version: found.version?.slice(0, 200) ?? null,
+  steps: found.steps.map(({ question, state, code, message }) => ({ name: question, state, code: code?.slice(0, 60) ?? null, message: message.slice(0, 2_000) })), warnings: found.warnings.slice(0, 20).map((line) => line.slice(0, 1_000)),
+})
+/** The tables could not be read, although the account may: said at the step that says how many there are. */
+const withoutTables = (proof: DataProof, message: string): DataProof => ({ ...proof, steps: proof.steps.map((step) => (step.name === 'can_read' ? { ...step, state: 'no', code: 'no_list', message: message.slice(0, 2_000) } : step)) })
+
+/** Whether the account can only read, by the check. Null: nobody can say it, because it got no answer. */
+function isProven({ steps, onlyReads }: DataProof): boolean | null {
+  if (onlyReads) return true
+  const stopped = steps.find(({ state }) => state === 'no')
+  // the database refuses the account, or lets it do too much. The rest is the way there, which can be better in a minute
+  return stopped?.name === 'no_write' || stopped?.name === 'sign_in' || stopped?.code === 'no_access' ? false : null
+}
+
+/** Does the check that was ordered. True: it has ended, whatever it found. False: another one took its place. */
+export async function check(env: DataEnv, orgId: string, connectionId: string, checkId: string, signal: AbortSignal): Promise<boolean> {
+  const row = await env.db.withOrg(orgId, (tx) => checkGoesOn(tx, connectionId, checkId, new Date(env.now() + CHECK_WITHIN_MS)), { name: 'data.check' })
+  if (!row) return false
+  const open = openPlace(env, orgId, row)
+  // a session of before could go on with rights that the account has no more
+  env.sessions.forget(orgId, connectionId)
+  let proof = await tested(env, open)
+  let contents: Awaited<ReturnType<typeof readContents>> | null = null
+  if (proof.onlyReads) {
+    try {
+      contents = await readContents(env.sessions, open, AbortSignal.any([signal, AbortSignal.timeout(CHECK_WITHIN_MS - 60_000)]))
+    } catch (error) {
+      signal.throwIfAborted()
+      proof = withoutTables(proof, messageOf(error))
+    }
+  }
+  const at = new Date(env.now())
+  const isRight = proof.steps.every(({ state }) => state !== 'no')
+  return env.db.withOrg(orgId, async (tx) => {
+    await lockConnection(tx, connectionId)
+    const now = await connectionById(tx, connectionId)
+    if (!now || !(await checkEnds(tx, connectionId, checkId, { proof, isProven: isProven(proof), at, next: new Date(at.getTime() + (isRight ? AGAIN_MS : AGAIN_SOON_MS)) }))) return false
+    // what somebody chose meanwhile counts
+    if (contents) await keepContents(tx, connectionId, contents, now, at)
+    if (said(now) !== said({ proof })) await env.audit.record({ action: 'data.connection_checked', orgId, actor: { type: 'system', id: null }, target: { type: 'data_connection', id: connectionId }, outcome: isRight ? 'success' : 'failure', details: { connection: now.name, only_reads: proof.onlyReads, problem: proof.steps.find(({ state }) => state === 'no')?.code ?? null } }, tx)
+    return true
+  }, { name: 'data.checked' })
+}
+/** What of a check is news: not the time, and not how many milliseconds the server took. */
+const said = ({ proof }: Pick<ConnectionRow, 'proof'>): string => (proof ? JSON.stringify([proof.onlyReads, proof.steps.map(({ state, code }) => [state, code])]) : '')
+
+async function tested(env: DataEnv, open: ReturnType<typeof openPlace>): Promise<DataProof> {
+  const at = new Date(env.now())
+  try {
+    return proofOf(await env.sessions.test(open), at)
+  } catch (error) {
+    // the secret cannot be used as it is
+    if (!(error instanceof SqlFailure)) throw error
+    return { at: at.toISOString(), onlyReads: false, version: null, warnings: [], steps: [{ name: 'sign_in', state: 'no', code: error.code, message: error.message.slice(0, 2_000) }] }
+  }
+}
+
+const messageOf = (error: unknown): string => {
+  if (error instanceof SqlFailure || error instanceof ConnectionLost) return error.message
+  if (error instanceof SqlFailed) return `The database could not say what is in it (code ${error.code}).`
+  if (error instanceof Error && error.name === 'TimeoutError') return 'The database did not say in time what is in it.'
+  throw error
+}

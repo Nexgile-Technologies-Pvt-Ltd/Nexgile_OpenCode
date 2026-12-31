@@ -10,17 +10,7 @@
  *   deprecated skill, a loosening that needs an Owner, the library turned off), else the Specs area's sentences.
  * - where a version came from and its scan report's findings, in words (sizes: SAG-02's `sizeWords`).
  */
-import {
-  roleAllows,
-  type LibrarySkillTarget,
-  type LibraryPublishedFrom,
-  type LibraryReviewState,
-  type LibraryScanFinding,
-  type LibraryScanLevel,
-  type LibrarySkill,
-  type OrgRole,
-  type Workspace,
-} from '@nexgile/platform-client'
+import { isOwner, memberAllows, worksThere, type LibraryPublishedFrom, type LibraryReviewState, type LibraryScanFinding, type LibraryScanLevel, type LibrarySkill, type LibrarySkillTarget, type MemberStanding, type Workspace } from '@nexgile/platform-client'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -78,27 +68,26 @@ export const SOURCE_KEYS: Record<LibraryPublishedFrom['source'], string> = {
 }
 
 /** Approve, Reject, Deprecate, For everyone and the settings (PLT-04's `skills.review`). */
-export function mayReview(role: OrgRole): boolean {
-  return roleAllows(role, 'skills.review')
+export function mayReview(who: MemberStanding): boolean {
+  return memberAllows(who, 'skills.review')
 }
 
 /** Turning review off or letting high findings through: Owners only (with a recent sign-in, which the server asks for). */
-export function mayLoosen(role: OrgRole): boolean {
-  return role === 'owner'
+export function mayLoosen(who: MemberStanding): boolean {
+  return isOwner(who)
 }
 
 /** Publishing (`skills.publish`): every role but the view-only one. */
-export function mayPublish(role: OrgRole): boolean {
-  return roleAllows(role, 'skills.publish')
+export function mayPublish(who: MemberStanding): boolean {
+  return memberAllows(who, 'skills.publish')
 }
 
 /**
  * Whether the person may install a skill in this cloud workspace or take it out: more than a Viewer's access to it,
  * or an organisation Owner or Admin with any access (PLT-07's `operate`).
  */
-export function mayInstallIn(workspace: Pick<Workspace, 'myAccess'>, role: OrgRole): boolean {
-  if (role === 'owner' || role === 'admin') return true
-  return workspace.myAccess === 'owner' || workspace.myAccess === 'editor' || workspace.myAccess === 'manage'
+export function mayInstallIn(workspace: Pick<Workspace, 'myAccess'>, who: MemberStanding): boolean {
+  return memberAllows(who, 'workspace.manage') || worksThere({ role: workspace.myAccess })
 }
 
 /** The skill can be installed and changed: it is not deprecated. */

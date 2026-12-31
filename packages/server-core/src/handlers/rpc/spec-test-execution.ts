@@ -82,9 +82,11 @@ import type { IBrowserPaneManager } from '../browser-pane-manager-interface'
 import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
 import { ProgramPages, type ProgramBrowser } from './program-pages'
+import { SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_MISTAKES } from '@nexgile/shared/specs/agent-chat-runner'
+import { personBehind } from '../message-author'
 import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, saveSpecsMcpToken, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
-import { waitForTurnReply } from './tasks'
+import { TurnEndedAtBudget, TurnEndedAtMistakes, waitForTurnReply } from './tasks'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.specs.RUN_TEST_EXECUTION,
@@ -105,7 +107,7 @@ const WAIT_GRACE_MS = 10_000
 const SOURCE_PREFIX = 'specs-testrun-'
 const TAG = 'SPECS_TEST_EXECUTION'
 
-type RunSessions = Pick<ISessionManager, 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessions' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
+type RunSessions = Pick<ISessionManager, 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessions' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity' | 'setWork'>
 /** What the runner asks of the browser host (`@nexgile/browser-host`'s manager on the cloud runner). */
 export type TestExecutionBrowser = Pick<IBrowserPaneManager, 'createForSessionAsync' | 'navigate' | 'screenshot' | 'browserRecordingAsync' | 'destroyForSession'> & Partial<ProgramBrowser>
 
@@ -161,6 +163,8 @@ export function specTestExecutionSessions(): { kept: number; running: number; ev
 
 /** A short code for a failed turn, never the error's text (which may quote the model, a page or a provider). */
 function failureDetail(err: unknown): string {
+  if (err instanceof TurnEndedAtBudget) return SPEC_AGENT_BUDGET_ENDED
+  if (err instanceof TurnEndedAtMistakes) return SPEC_AGENT_MISTAKES
   const message = err instanceof Error ? err.message : ''
   if (/stalled/i.test(message)) return 'turn_stalled'
   if (/timed out/i.test(message)) return 'turn_timeout'
@@ -327,7 +331,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
       throw new Error('The run\'s working directory does not exist on this runner.')
     }
     canceledWhileStarting.delete(req.runId)
-    const promise = startTurn(ctx.clientId, workspace.id, workspace.rootPath, workspaceId, req, browser)
+    const promise = startTurn(ctx.clientId, workspace.id, workspace.rootPath, workspaceId, req, browser, personBehind(ctx.principal))
     starting.set(req.runId, { executionId: req.executionId, promise })
     try {
       return await promise
@@ -347,7 +351,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
 
   const noUsage = (): SpecTestExecutionUsage => ({ inputTokens: 0, outputTokens: 0, costUsd: 0, toolCalls: 0 })
 
-  async function startTurn(clientId: string, engineWorkspaceId: string, root: string, workspaceId: string, req: SpecTestExecutionRequest, browserHost: TestExecutionBrowser): Promise<SpecTestExecutionStart> {
+  async function startTurn(clientId: string, engineWorkspaceId: string, root: string, workspaceId: string, req: SpecTestExecutionRequest, browserHost: TestExecutionBrowser, askedBy: string | undefined): Promise<SpecTestExecutionStart> {
     await sweep(root, engineWorkspaceId)
     const reachable = await probe(req.mcp, SPECS_MCP_PROBE_MS)
     const canceled = () => new Error('The test execution was canceled before it started.')
@@ -413,6 +417,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
     }
     // #793: this turn's approval and values (a project admin may have approved, changed or removed them since the last)
     setProjectTestAccounts(kept.sessionId, req.testAccounts)
+    sessions.setWork?.(kept.sessionId, { kind: 'specs', goesOnBy: 'sender', ...(askedBy ? { askedBy } : {}) })
     return runTurn(clientId, engineWorkspaceId, workspaceId, kept, req, continued, browserHost)
   }
 

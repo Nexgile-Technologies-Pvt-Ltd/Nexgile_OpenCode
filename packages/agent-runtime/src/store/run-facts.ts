@@ -376,6 +376,8 @@ export interface RunChoices {
   /** Of the messages that these runs answer. */
   channels: string[]
   languages: string[]
+  /** The rules for texts that found something in them, as `<what>/<rule>`. */
+  rules: string[]
   /** Of the whole area, whatever the time is. */
   tags: string[]
 }
@@ -384,7 +386,7 @@ export async function listRunChoices(tx: AreaTx, seen: Pick<RunFinder, 'from' | 
   const sql = sqlOf(tx)
   const where = mayBeSeen(tx, seen)
   // ids of runs that runs have started say nothing, and there are as many of them as runs
-  const [names, uses, people, tags, versions, turns] = await Promise.all([
+  const [names, uses, people, tags, versions, turns, rules] = await Promise.all([
     sql<{ package: string; workflow: string; releaseId: string; kind: StarterKind; id: string | null; error: string | null; centre: string | null }>`
       select distinct f.package, f.workflow, f.release_id as "releaseId", f.started_by_kind as kind, case when f.started_by_kind <> 'workflow' then f.started_by end as id, f.error, f.cost_centre as centre from run_facts f where ${where}`,
     sql<{ package: string; use: string }>`select distinct f.package, use from run_facts f cross join unnest(f.uses) use where ${where}`,
@@ -392,6 +394,7 @@ export async function listRunChoices(tx: AreaTx, seen: Pick<RunFinder, 'from' | 
     sql<{ tag: string }>`select distinct tag from run_tags where area_id = ${tx.area}`,
     sql<{ id: string; version: string }>`select id, version from releases where area_id = ${tx.area}`,
     sql<{ channel: string | null; language: string | null }>`select distinct t.channel, t.language from conversation_turns t join run_facts f on f.area_id = t.area_id and f.run_id = t.run_id where t.area_id = ${tx.area} and (t.channel is not null or t.language is not null) and ${where}`,
+    sql<{ rule: string }>`select distinct r.what || '/' || r.rule as rule from rule_finds r join run_facts f on f.area_id = r.area_id and f.run_id = r.run_id where r.area_id = ${tx.area} and ${where}`,
   ])
   const each = <T>(values: T[]): T[] => [...new Map(values.map((value) => [JSON.stringify(value), value])).values()]
   const ofUse = (kind: string) => uses.flatMap(({ package: name, use }) => (use.startsWith(kind) ? [{ package: name, name: use.slice(kind.length) }] : []))
@@ -404,7 +407,7 @@ export async function listRunChoices(tx: AreaTx, seen: Pick<RunFinder, 'from' | 
     errors: each(names.flatMap(({ error }) => (error === null ? [] : [error]))),
     agents: ofUse('agent:'), tools: ofUse('tool:'), models: each(ofUse('model:').map(({ name }) => name)), costCentres: each(names.map(({ centre }) => centre)),
     channels: each(turns.flatMap(({ channel }) => channel ?? [])).sort(), languages: each(turns.flatMap(({ language }) => language ?? [])).sort(),
-    tags: tags.map(({ tag }) => tag).sort(),
+    rules: rules.map(({ rule }) => rule).sort(), tags: tags.map(({ tag }) => tag).sort(),
   }
 }
 
@@ -467,6 +470,25 @@ export const sumOldRuns = (tx: AreaTx, runIds: readonly string[], options: { wai
 export async function noteSummed(tx: AreaTx, last: string | null): Promise<void> {
   if (last === null) await sqlOf(tx)`delete from run_sums_left where area_id = ${tx.area}`
   else await sqlOf(tx)`update run_sums_left l set before_at = f.at, before_id = f.run_id from run_facts f where l.area_id = ${tx.area} and f.area_id = l.area_id and f.run_id = ${last} and (f.at, f.run_id) < (l.before_at, l.before_id)`
+}
+
+/** The next runs that do not say yet for whom they were (migration 0202), the newest first. */
+export async function listRunsToPay(tx: AreaTx, most: number): Promise<string[]> {
+  const left = partOf(tx)`from run_payers_left where area_id = ${tx.area}`
+  const rows = await sqlOf(tx)<{ id: string }>`
+    select run_id as id from run_facts where area_id = ${tx.area} and (at, run_id) < ((select before_at ${left}), (select before_id ${left}))
+    order by at desc, run_id desc limit ${most}`
+  return rows.map(({ id }) => id)
+}
+
+/** Looks up for whom these runs were, as `countOldRuns` counts them. Doing it again changes nothing. */
+export const payOldRuns = (tx: AreaTx, runIds: readonly string[], options: { wait?: boolean } = {}): Promise<string[]> =>
+  withHeldRuns(tx, runIds, options, (held) => sqlOf(tx)`select count_payer(${tx.area}, id) from jsonb_array_elements_text(${JSON.stringify(held)}::text::jsonb) id`)
+
+/** Every run until this one says for whom it was. Null: there are no older ones. */
+export async function notePaid(tx: AreaTx, last: string | null): Promise<void> {
+  if (last === null) await sqlOf(tx)`delete from run_payers_left where area_id = ${tx.area}`
+  else await sqlOf(tx)`update run_payers_left l set before_at = f.at, before_id = f.run_id from run_facts f where l.area_id = ${tx.area} and f.area_id = l.area_id and f.run_id = ${last} and (f.at, f.run_id) < (l.before_at, l.before_id)`
 }
 
 /** Every run until this one is counted. Null: there are no older ones. */

@@ -63,18 +63,23 @@ export class Approver {
   readonly tally = new Tally()
   private readonly stopped = new AbortController()
   private readonly loop: Promise<void>
+  /** All that is older has its answer, or waits for ever: thousands of those are not looked at twice a second. */
+  private from = new Date(0)
 
   constructor(
     private readonly installation: Installation,
     private readonly afterMs: number,
+    /** The cases of this workflow go on waiting. */
+    private readonly notOf = '',
   ) {
     this.loop = this.run()
   }
 
   private async run(): Promise<void> {
     while (!this.stopped.signal.aborted) {
-      const open = await this.installation.owner<Array<{ id: string }>>`
-        select id from approvals where state = 'open' and created_at <= ${new Date(Date.now() - this.afterMs)} order by created_at limit 50`.catch(() => [])
+      const from = performance.now()
+      const open = await this.waiting()
+      const tookMs = performance.now() - from
       for (let at = 0; at < open.length; at += 5) {
         await Promise.all(
           open.slice(at, at + 5).map(async ({ id }) => {
@@ -83,7 +88,23 @@ export class Approver {
           }),
         )
       }
-      if (open.length < 50) await Bun.sleep(500)
+      // with thousands that wait, a look takes some time of the database: at most a fiftieth of it is for this
+      if (open.length < 50) await Bun.sleep(Math.min(5_000, Math.max(500, 50 * tookMs)))
+    }
+  }
+
+  /** Nobody while the database is away. A login that was closed throws at once, and gives no promise that fails. */
+  private async waiting(): Promise<Array<{ id: string }>> {
+    const until = new Date(Date.now() - this.afterMs)
+    try {
+      const rows = await this.installation.owner<Array<{ id: string; since: Date }>>`
+        select id, created_at as since from approvals a where state = 'open' and created_at between ${this.from} and ${until}
+          and not exists (select 1 from runs r where r.area_id = a.area_id and r.id = a.run_id and r.workflow = ${this.notOf}) order by created_at limit 50`
+      // one of the breaks is a program whose clock is five minutes behind: what it writes looks older than it is
+      this.from = new Date((rows[0]?.since ?? until).getTime() - 6 * 60_000)
+      return rows
+    } catch {
+      return []
     }
   }
 

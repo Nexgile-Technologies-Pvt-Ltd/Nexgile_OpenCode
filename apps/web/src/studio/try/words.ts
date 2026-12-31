@@ -30,7 +30,7 @@ export const ASK_STATES: Readonly<Record<TryAsk['state'], string>> = {
 /** Why an agent could not keep something. A Runtime that is newer than Studio may say something else. */
 const MEMORY_WHY: Readonly<Record<string, string>> = {
   not_there: 'studio.try.step.memory.why.not_there', full: 'studio.try.step.memory.why.full', hidden: 'studio.try.step.memory.why.hidden', marked: 'studio.try.step.memory.why.marked',
-  of_a_person: 'studio.try.step.memory.why.of_a_person', changed: 'studio.try.step.memory.why.changed',
+  of_a_person: 'studio.try.step.memory.why.of_a_person', changed: 'studio.try.step.memory.why.changed', objected: 'studio.try.step.memory.why.objected',
 }
 export const memoryWhy = (t: TFunction, code: string): string => (Object.hasOwn(MEMORY_WHY, code) ? t(MEMORY_WHY[code]!) : t('studio.try.step.memory.why.other', { code }))
 /** Why a fact that a model has found in the case would not wait for a person, or why it was not asked for any. */

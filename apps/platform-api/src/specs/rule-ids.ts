@@ -23,6 +23,7 @@ import type { SPECS_RULE_ID_ROUTES } from '@nexgile/platform-client'
 import { proposeInsertions, SpecSerializeError, suggestionMark, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { highestNumbers, ruleIdsOf, ruleIdText, rulePrefixFor, settleRuleIds, writeRuleIds } from '@nexgile/spec-model/feature-rule-ids'
 import { parseFeatureRules, ruleLead } from '@nexgile/spec-model/feature-rules'
+import { countedCriteria } from '@nexgile/spec-model/requirement-form'
 import { criterionIdFor, formatStableRequirementId, isStableRequirementId, parseStableCriterionId } from '@nexgile/spec-model/requirement-ids'
 import * as Y from 'yjs'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -33,12 +34,23 @@ import { actorOf, documentResource, OWN_AUDIT, traceProject, WRITES } from './ht
 import { prefixesOfOthers, type NumberedDocument } from './rule-prefixes.ts'
 import { createWrittenSuggestion, suggestionJson, suggestionsEnv, type SuggestionActor, type SuggestionRow, type SuggestionsEnv } from './suggestions.ts'
 
-/** The highest number of a prefix that a document of the project or a rule that was there once has. */
-async function highestWritten(tx: OrgTx, projectId: string, prefix: string): Promise<number> {
+/** The heading that a template shows as an example, `### REQ-BIL-001: <requirement title>`: no rule has its number yet. */
+const EXAMPLE_HEADING = '(?:^|\n)#{1,6}[ \t]+REQ-[A-Z0-9-]+[ \t]*:[ \t]*\\\\?<[^<>\n]{1,100}>[ \t]*(?=\n|$)'
+
+/** The numbers of the examples in a document's own template: still to give, to a rule of this document. */
+export const exampleIdsOf = (markdown: string): string[] => (markdown.toUpperCase().match(new RegExp(EXAMPLE_HEADING, 'g')) ?? []).map((heading) => /REQ-[A-Z0-9-]+/.exec(heading)![0])
+
+/**
+ * The highest number of a prefix that a document of the project or a rule that was there once has. `documentId`: the number of the example in this
+ * document's own template is still to give, to a rule of this document. In another one it waits for a rule of that one.
+ */
+async function highestWritten(tx: OrgTx, projectId: string, prefix: string, documentId: string | null = null): Promise<number> {
   const start = `REQ-${prefix}-`
   const rows = await tx.named('specs.rule_ids.highest')<{ number: number }>`
     select greatest(
-      coalesce((select max(m[1]::int) from spec_documents d cross join lateral regexp_matches(upper(d.markdown), ${`(?:^|[^A-Z0-9-])${start}([0-9]{1,6})(?![A-Z0-9-])`}::text, 'g') as m
+      coalesce((select max(m[1]::int) from spec_documents d
+                cross join lateral (select case when d.id = ${documentId}::uuid then regexp_replace(upper(d.markdown), ${EXAMPLE_HEADING}::text, '', 'g') else upper(d.markdown) end as text) t
+                cross join lateral regexp_matches(t.text, ${`(?:^|[^A-Z0-9-])${start}([0-9]{1,6})(?![A-Z0-9-])`}::text, 'g') as m
                 where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind in ('feature', 'requirements', 'bugfix') and strpos(upper(d.markdown), ${start}::text) > 0), 0),
       coalesce((select max(substring(r.ref from '([0-9]{1,6})$')::int) from feature_rules r
                 where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and upper(r.ref) ~ ${`^${start}[0-9]{1,6}$`}::text), 0)) as number`
@@ -75,17 +87,26 @@ async function lastNumbers(tx: OrgTx, projectId: string, prefixes: readonly stri
 }
 
 /** Raises the counters to ids that somebody wrote, so that their numbers are not given again. */
-export async function noteRuleIds(tx: OrgTx, doc: Pick<NumberedDocument, 'projectId' | 'documentId'>, ids: readonly string[]): Promise<void> {
-  const highest = highestNumbers(ids)
-  if (highest.size === 0) return
-  const last = await lastNumbers(tx, doc.projectId, [...highest.keys()])
-  // in one order, so that two documents that note the same prefixes never wait for each other
-  for (const [prefix, number] of [...highest].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if ((last.get(prefix) ?? -1) >= number) continue
-    await tx.named('specs.rule_ids.note')`
-      insert into feature_rule_prefixes as p (org_id, project_id, prefix, last_number, document_id) values (${tx.orgId}, ${doc.projectId}, ${prefix}, ${number}, ${doc.documentId})
-      on conflict (org_id, project_id, prefix) do update set last_number = greatest(p.last_number, excluded.last_number), document_id = coalesce(p.document_id, excluded.document_id), updated_at = now()`
+export async function noteRuleIds(tx: OrgTx, projectId: string, documents: ReadonlyArray<{ documentId: string; ids: readonly string[] }>): Promise<void> {
+  // a prefix belongs to the first document that has it
+  const highest = new Map<string, { number: number; document_id: string }>()
+  for (const { documentId, ids } of documents) {
+    for (const [prefix, number] of highestNumbers(ids)) {
+      const before = highest.get(prefix)
+      highest.set(prefix, { number: Math.max(number, before?.number ?? number), document_id: before?.document_id ?? documentId })
+    }
   }
+  if (highest.size === 0) return
+  const last = await lastNumbers(tx, projectId, [...highest.keys()])
+  // in one order, so that two documents that note the same prefixes never wait for each other
+  const rows = [...highest].filter(([prefix, { number }]) => (last.get(prefix) ?? -1) < number).sort(([a], [b]) => (a < b ? -1 : 1)).map(([prefix, of]) => ({ prefix, ...of }))
+  if (rows.length === 0) return
+  await tx.named('specs.rule_ids.note')`
+    insert into feature_rule_prefixes as p (org_id, project_id, prefix, last_number, document_id)
+    select ${tx.orgId}, ${projectId}, r.prefix, r.number, r.document_id
+    from jsonb_array_elements((${{ v: rows }}::jsonb) -> 'v') with ordinality as x(row, nth) cross join lateral jsonb_to_record(x.row) as r(prefix text, number bigint, document_id uuid)
+    order by x.nth
+    on conflict (org_id, project_id, prefix) do update set last_number = greatest(p.last_number, excluded.last_number), document_id = coalesce(p.document_id, excluded.document_id), updated_at = now()`
 }
 
 /** What `claimRuleIds` found and changed. */
@@ -128,7 +149,7 @@ async function lockPrefix(tx: OrgTx, doc: Pick<NumberedDocument, 'projectId' | '
   const rows = await tx.named('specs.rule_ids.lock')<{ last: number }>`
     insert into feature_rule_prefixes as p (org_id, project_id, prefix, last_number, document_id) values (${tx.orgId}, ${doc.projectId}, ${prefix}, 0, ${doc.documentId})
     on conflict (org_id, project_id, prefix) do update set updated_at = p.updated_at returning last_number as last`
-  return Math.max(rows[0]!.last, await highestWritten(tx, doc.projectId, prefix))
+  return Math.max(rows[0]!.last, await highestWritten(tx, doc.projectId, prefix, doc.documentId))
 }
 
 /** Ids that were claimed for a text nobody ever saw (its suggestion was refused) are free again, unless later ones were given since. */
@@ -296,7 +317,7 @@ function sameLines(plain: readonly string[], marked: readonly string[]): Array<s
 export function unnumberedRules(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind): UnnumberedRules {
   const { markdown, blocks, of } = textBlocks(live, adapter, kind)
   const doc = adapter.read(live, kind)
-  const lines = markdown.split(/\r?\n/)
+  const lines = countedCriteria(markdown).split(/\r?\n/)
   const out: UnnumberedRules = { at: [], criteria: [], waiting: 0, ids: ruleIdsOf(markdown) }
   for (const b of blocks) if (b.waiting && isStableRequirementId(b.waiting)) out.ids.push(b.waiting)
   const rules = parseFeatureRules(markdown)

@@ -112,6 +112,30 @@ test('the key of a build server: what is missing is said at its field, the key i
   expect((await asked(page, bench, key, 'areas/marketing/releases')).status).toBe(401)
 })
 
+test('the key of a CRM says about whom it writes and reads what agents remember, and can do nothing else', async ({ context, bench }) => {
+  const page = await open(bench, context, 'annals')
+  await keys(page).getByRole('button', { name: 'Make an access key' }).click()
+  const name = `CRM ${crypto.randomUUID().slice(0, 8)}`
+  await form(page).getByLabel('What is the program called?').fill(name)
+  await form(page).getByRole('radio', { name: 'Memory' }).check()
+  await settled(page)
+  const whom = form(page).getByRole('group', { name: 'About whom?' })
+  for (const box of await whom.getByRole('checkbox').all()) await box.uncheck()
+  await form(page).getByRole('button', { name: 'Make the key' }).click()
+  await expect(whom.getByRole('checkbox').first()).toBeFocused()
+  await expect(whom).toContainText('These are people who sign in here.')
+  await expectAccessible(page)
+  await whom.getByRole('checkbox', { name: 'Customers: May write' }).check()
+  await whom.getByRole('checkbox', { name: 'Customers: May read' }).check()
+  await expectAccessible(page)
+  await form(page).getByRole('button', { name: 'Make the key' }).click()
+  const { key } = await shownKey(page, name)
+  expect(key).toMatch(/^nxm_/)
+  await expect(row(page, name)).toContainText(/writes: customers\s*reads: customers\s*people: no/)
+  expect((await asked(page, bench, key, 'areas/annals/memory-entries')).status).toBe(200)
+  for (const [path, status] of [['areas/annals/runs', 403], ['areas/annals/memory', 403], ['areas/folklore/memory-entries', 404]] as const) expect([path, (await asked(page, bench, key, path)).status]).toEqual([path, status])
+})
+
 test('the key of an action worker names its connection and its functions, those of the packages and others', async ({ context, bench }) => {
   await bench.tell('workerConnection', { area: 'pier' })
   const page = await open(bench, context, 'pier')

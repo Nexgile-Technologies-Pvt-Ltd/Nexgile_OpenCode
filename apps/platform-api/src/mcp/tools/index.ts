@@ -23,6 +23,7 @@
  * CAG-1 added five write tools for coding agents (`create_work_item`, `update_work_item`, `create_knowledge_note`,
  * `suggest_knowledge_change`, `create_feedback_theme`), for every client but the Ask the agent chat's, behind the kill
  * switch `specs.coding_agent_writes` (coding-agent-writes.ts).
+ * WIS-3 added the read tool `read_repository_wiki` (the wiki of a repository), for every client but the product's own two chats.
  * CWK-8 added `get_next_work_item` (which item to build next, and why) and the write tool `start_next_work_item` (takes it).
  * KB-4 added the read tool `list_done_work_items` (the items done in a range of dates, with their pull requests), for
  * every client, not listed while `specs.done_work_items` is off.
@@ -55,6 +56,7 @@
  * RPL-7 added the read tool `list_live_features` (what is live in one country, at one customer or site), for every client.
  * SGN-4.2 adds `read_programme_state` and `write_programme_week` (agent-only), not listed while `specs.programmes` is off.
  * SOU-1 adds `note_only_on_paper` (agent-only), listed only for an answer of a long recovery run that reads what people wrote.
+ * WHL-3 adds `read_run_page` (agent-only), listed only for an answer of a long recovery run that writes a branch of its tree.
  * LRN-3 adds `note_for_next_run` (agent-only), listed only for a run of an automation that keeps notes and for its chat.
  * LRN-4 adds `read_learning_places`, `note_learning_patterns` and `propose_improvement` (agent-only), listed only for a run of **Improve our skills**.
  * JSY-1 added the read tool `list_tracker_items` (the tickets copied from a tracker, for an import), for every client, not
@@ -66,6 +68,7 @@
  * SCP-1 added the turn's `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links` (chat-only);
  * none is listed while `specs.demands` is off.
  * SCP-12 added the turn's `list_topics` and `record_topics` (chat-only); neither is listed while `specs.missing_topics` is off.
+ * DPH-6 added the turn's `record_requirement_cases` (chat-only), not listed while `specs.full_depth` is off.
  * LNK-1 added the read tool `get_connections` (everything connected to one thing), for every client.
  * IMP-1 added the read tool `get_spec_impact` (what a spec touches), for every client, not listed while `specs.impact` is
  * off.
@@ -87,13 +90,21 @@
  * KNW-5 added the turn's `propose_drawing` and `read_drawing` (chat-only), not listed while `specs.drawings` is off.
  * PGE-7 added the turn's `propose_summary` (chat-only), not listed while `specs.one_page_summaries` is off.
  * DFT-2 added `report_difference` (agent-only), not listed while `specs.drift_differences` is off.
+ * NXT-1 added the write tool `look_what_follows` (starts the list of what to do in other systems; no tool approves an entry), for every
+ * client, not listed while `specs.outside_actions` is off.
+ *
+ * DOR-3: the tools for threads of Cowork (mcp/cowork/tools.ts) are no Specs tools: they have a registry, scopes and a switch of their own, and
+ * come after these for a caller whose sign-in has a scope of Cowork.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { COWORK_MCP_TOOL_NAMES, isCoworkMcpToolName } from '@nexgile/platform-client/cowork-mcp-tools'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { opensOnDemand, searchesAllCode } from '../../specs/agent-jobs/project-repositories.ts'
 import { CODE_RELEASES_FLAG } from '../../specs/releases/code.ts'
-import { turnHidesTool } from '../agent-turn.ts'
+import { turnHidesArgument, turnHidesTool } from '../agent-turn.ts'
 import { allowedToolsOf, clientMayCall, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, keptForAgent, OPENED_FOR_A_TURN, REPORT_DIFFERENCE, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_PROGRAM_TOOLS, SPECS_STUDIO_TOOLS, SPECS_TEST_AGENT_TOOLS, SYSTEM_TOOL } from '../client-tools.ts'
+import { THREADS_OFF } from '../cowork/scopes.ts'
+import { registerCoworkMcpTools } from '../cowork/tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
@@ -112,6 +123,7 @@ import { getDocumentChangesTool } from './get-document-changes.ts'
 import { getPushChangesTool } from './get-push-changes.ts'
 import { getTestCaseTool } from './get-test-case.ts'
 import { getWorkItemTool } from './get-work-item.ts'
+import { lookWhatFollowsTool, OUTSIDE_ACTIONS_OFF, outsideActionsToolOn } from './look-what-follows.ts'
 import { linkPullRequestTool } from './link-pull-request.ts'
 import { listDocumentCommentsTool } from './list-document-comments.ts'
 import { listFeedbackThemesTool } from './list-feedback-themes.ts'
@@ -125,6 +137,7 @@ import { listParityTool } from './list-parity.ts'
 import { isProgrammeTool, programmeToolsOn, PROGRAMMES_OFF, readProgrammeStateTool, writeProgrammeWeekTool } from './programme-week.ts'
 import { noteForNextRunTool } from './note-for-next-run.ts'
 import { noteOnlyOnPaperTool } from './note-only-on-paper.ts'
+import { readRunPageTool } from './read-run-page.ts'
 import { noteLearningPatternsTool, proposeImprovementTool, readLearningPlacesTool } from './skill-learning.ts'
 import { noteProgramTool, readProgramTool, recordScreenTool, recordTryTool } from './program.ts'
 import { proposePackageChangeTool, proposeSystemsTool, READY_CONNECTIONS_OFF, readBusinessMapTool, readDocumentsTool, readPackageFormatTool, readPackageTool, readReadyConnectionsTool, readTestReportTool } from './studio.ts'
@@ -134,6 +147,7 @@ import { MERGE_OFF, mergeToolOn, proposeMergeTool } from './propose-merge.ts'
 import { CUTOVER_OFF, cutoverToolOn, proposeCutoverTool } from './propose-cutover.ts'
 import { PARITY_RUNS_OFF, parityRunsToolOn, proposeDifferenceReasonsTool } from './propose-difference-reasons.ts'
 import { PARITY_OFF, parityToolsOn, proposeParityTool, readParityFolderTool } from './propose-parity.ts'
+import { READ_REPOSITORY_WIKI, readRepositoryWikiTool, WIKIS_OFF } from './read-repository-wiki.ts'
 import { listRepositoryTemplatesTool, REPOSITORY_TEMPLATES_OFF, repositoryTemplatesOn } from './list-repository-templates.ts'
 import { getSpecImpactTool, IMPACT_OFF, impactToolOn } from './get-spec-impact.ts'
 import { knowledgeOutlineOn, knowledgeOutlineTool, OUTLINE_OFF } from './knowledge-outline.ts'
@@ -146,6 +160,7 @@ import { proposeSummaryTool, SUMMARIES_OFF, summariesToolOn } from './propose-su
 import { proposeTestLinksTool, TEST_LINKS_OFF, testLinksToolOn } from './propose-test-links.ts'
 import { listTrackerItemsTool, TRACKER_ITEMS_OFF, trackerItemsOn } from './list-tracker-items.ts'
 import { readTicketFileTool } from './read-ticket-file.ts'
+import { CASES_OFF, casesToolOn, recordRequirementCasesTool } from './requirement-cases.ts'
 import { readTrackerItemTool, TICKET_COMMENTS_OFF, ticketToolsOn } from './read-tracker-item.ts'
 import { listMeasurementsTool, MEASUREMENTS_OFF, measurementToolsOn } from './list-measurements.ts'
 import { listQualityQuestionsTool } from './list-quality-questions.ts'
@@ -271,7 +286,9 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   getDocumentChangesTool,
   listBacklinksTool,
   getConnectionsTool,
+  readRepositoryWikiTool,
   startNextWorkItemTool,
+  lookWhatFollowsTool,
   updateWorkItemStatusTool,
   linkPullRequestTool,
   addCommentTool,
@@ -301,6 +318,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   suggestFromCopyTool,
   suggestMeasuredTargetsTool,
   recordTopicsTool,
+  recordRequirementCasesTool,
   proposeDemandsTool,
   proposeDemandLinksTool,
   proposeTestLinksTool,
@@ -337,6 +355,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   writeProgrammeWeekTool,
   noteForNextRunTool,
   noteOnlyOnPaperTool,
+  readRunPageTool,
   readLearningPlacesTool,
   noteLearningPatternsTool,
   proposeImprovementTool,
@@ -412,6 +431,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const measurementsOff = (name: string) => (name === 'list_measurements' || name === 'suggest_measured_targets') && !measurementToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-9: the repository templates only while their kill switch is on
   const templatesOff = (name: string) => name === 'list_repository_templates' && !repositoryTemplatesOn(deps, ctx, ctx.agentTurn?.orgId)
+  // WIS-3: the wikis of repositories only for somebody with an organisation for which their switch is on (route.ts asks)
+  const wikisOff = (name: string) => name === READ_REPOSITORY_WIKI && ctx.hasWikis !== true
   // JSY-1: the tickets copied from a tracker only while their kill switch is on
   const trackerItemsOff = (name: string) => name === 'list_tracker_items' && !trackerItemsOn(deps, ctx, ctx.agentTurn?.orgId)
   // JSY-3: a ticket with its comments and its files only while their kill switch is on too
@@ -426,6 +447,10 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const demandsOff = (name: string) => isDemandTool(name) && !demandToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-12: the topics to check only while their kill switch is on
   const topicsOff = (name: string) => isTopicTool(name) && !topicToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // DPH-6: how requirements stand with the list of cases only while the switch of that list is on
+  const casesOff = (name: string) => name === 'record_requirement_cases' && !casesToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // NXT-1: the list of what to do in other systems only while its switch is on
+  const actionsOff = (name: string) => name === 'look_what_follows' && !outsideActionsToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // DOC-7: the folders of the specification only while their kill switch is on
   const foldersOff = (name: string) => isFolderTool(name) && !folderToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // IMP-1: what a spec touches only while its kill switch is on
@@ -461,12 +486,17 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   // CNX-12: what the catalogue of ready connections has, only while its part of Studio is on
   const readyConnectionsOff = (name: string) =>
     (name === 'read_ready_connections' || name === 'propose_systems') && ctx.studioTurn != null && !deps.app.flags.isEnabled('studio.gaps.cnx', { orgId: ctx.studioTurn.orgId, userId: ctx.principal.userId })
-  const listed = (name: string) => listedWhenOn(name) && !readyConnectionsOff(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !drawingsOff(name) && !summariesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !termsOff(name) && !testLinksOff(name) && !testDataOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !readyConnectionsOff(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !drawingsOff(name) && !summariesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !termsOff(name) && !testLinksOff(name) && !testDataOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !wikisOff(name) && !demandsOff(name) && !topicsOff(name) && !casesOff(name) && !actionsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
+  // DOR-3: the tools for threads of Cowork come last, so that the list of a caller without them stays as it is
+  registerCoworkMcpTools(server, deps, ctx)
+  const coworkOff = (name: string) => ctx.codeThreads !== undefined && isCoworkMcpToolName(name)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
   const switchedOff = (name: string) =>
-    !listedWhenOn(name)
+    coworkOff(name)
+      ? THREADS_OFF
+      : !listedWhenOn(name)
       ? null
       : workflowsOff(name)
         ? WORKFLOWS_OFF
@@ -506,10 +536,16 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                               ? MEASUREMENTS_OFF
                             : templatesOff(name)
                               ? REPOSITORY_TEMPLATES_OFF
+                            : wikisOff(name)
+                              ? WIKIS_OFF
                             : demandsOff(name)
                               ? DEMANDS_OFF
                               : topicsOff(name)
                                 ? TOPICS_OFF
+                              : casesOff(name)
+                                ? CASES_OFF
+                              : actionsOff(name)
+                                ? OUTSIDE_ACTIONS_OFF
                               : questionSetsOff(name)
                                 ? QUESTION_SETS_OFF
                               : goalsOff(name)
@@ -567,12 +603,12 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
       : null
   installToolCalls(
     server,
-    modules.map((m) => m.name),
+    [...modules.map((m) => m.name), ...(ctx.codeThreads ? COWORK_MCP_TOOL_NAMES : [])],
     ctx,
     switchedOff,
     readsOnly,
   )
-  installToolList(server, ctx.agentTurn != null || ctx.cowork != null)
+  installToolList(server, ctx.agentTurn != null || ctx.cowork != null, (tool, argument) => turnHidesArgument(ctx.agentTurn ?? null, tool, argument))
 }
 
 /** GRN-7: what a write tool called in a Plan first turn answers (`insufficient_scope`). */

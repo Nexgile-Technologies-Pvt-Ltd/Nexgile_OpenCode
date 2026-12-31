@@ -25,6 +25,7 @@ import { ITEM_KEY_PATTERN, workItemPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { projectKeyOf } from '../views/cells'
 import type { Stray } from '../views/model/sections'
+import { handOn } from '../components/walk/sources'
 import { workItemProblem } from './errors'
 import { STATE_TONES } from './item-fields'
 import { useMemoriesNow, type ItemMemories, type LeftBehind } from './item-memory'
@@ -47,6 +48,8 @@ export interface ItemSheetProps {
   row: WorkItemListItem | null
   before: SheetRef | null
   after: SheetRef | null
+  /** The items of the list in their order: the page of the item goes on through them (EAS-3). */
+  inOrder?: readonly Pick<WorkItemListItem, 'key' | 'title'>[]
   stray?: Stray | null
   /** The item was read or changed here: its row shows it. */
   onRead?(item: WorkItemDetail): void
@@ -91,6 +94,7 @@ export function ItemSheet(props: ItemSheetProps) {
   if (itemKey === null) return behind || null
 
   const known = report?.item ?? row
+  const handed = props.inOrder && handOn(props.inOrder.map(({ key, title }) => ({ id: key, key, title: title ?? '' })), itemKey)
   const itemsProject = projectKeyOf(itemKey)
   const content: Omit<ContentProps, 'project' | 'lookups'> = {
     org, itemKey, client, row, memories, onReport, chipPlace, menuPlace,
@@ -127,6 +131,7 @@ export function ItemSheet(props: ItemSheetProps) {
       before={props.before}
       after={props.after}
       openFull={workItemPath(org.slug, itemsProject, itemKey)}
+      {...(handed ? { openFullState: handed } : {})}
       isUnsaved={isBegun}
       keepsText
       {...(deleted?.key === itemKey ? { focusNext: deleted.next } : {})}

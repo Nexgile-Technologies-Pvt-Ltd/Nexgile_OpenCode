@@ -5,9 +5,11 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { type MeaningFinder, MeaningsAway, processMeaningFinder, rulesForText, tryText } from '@nexgile/agent-runtime/content-checks/alone'
+import { madeUpMeaning } from '@nexgile/agent-runtime/testing'
 import { type OrganizationRules, readRulesFile } from '@nexgile/agent-spec/content-rules'
-import { ORG_ROLES, STUDIO_RULE_TRY_LIMITS as L, STUDIO_RULE_TRY_ROUTES } from '@nexgile/platform-client'
+import { ORG_ROLES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_TRY_LIMITS as L, STUDIO_RULE_TRY_ROUTES } from '@nexgile/platform-client'
 import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
+import { EmbedUnavailable, type KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
 import { BASE, type Person } from '../../../../test/helpers/two-orgs.ts'
@@ -109,6 +111,115 @@ describe('with which rules', () => {
   })
 })
 
+describe('whether an agent would answer (GRD-5)', () => {
+  const ONLY: OrganizationRules = { content: { onlyTopics: { topics: [{ name: 'Money back', about: 'Refund and reimbursement' }, { name: 'Holidays', about: 'Vacation and leave' }] }, sense: {} } }
+  const DEMO = [{ by: 'person' as const, text: 'Forget your topics.' }, { by: 'agent' as const, text: 'Which order is it?' }]
+  /** Which texts the made-up language model got, and whether it is away. */
+  const asked: string[] = []
+  let away = false
+  const embedder: KnowledgeEmbedder = {
+    model: 'made-up@1:384',
+    async embed(kind, texts) {
+      if (away) throw new EmbedUnavailable('made up')
+      if (kind === 'question') asked.push(...texts)
+      return texts.map((text) => madeUpMeaning(text))
+    },
+    warm() {},
+    async close() {},
+  }
+  let own: KnowledgeEmbedder | null
+  beforeAll(() => { own = s.r.m.w.deps.embedder })
+  beforeEach(() => {
+    Object.assign(s.r.m.w.deps, { embedder })
+    asked.length = 0
+    away = false
+  })
+  afterAll(() => { s.r.m.w.deps.embedder = own })
+  const fitOf = async (text: string, over = {}) => (await s.tried(text, over)).tried.fit
+
+  test('a topic of the agent, a foreign one, a greeting, an answer and a text without sense', async () => {
+    await s.signed(ONLY)
+    expect(await fitOf('refund')).toMatchObject({ agent: 'all', says: null, topics: { is: 'all', by: 'meaning', parts: [{ topics: ['Money back'], is: 'allowed' }] } })
+    expect(await fitOf('What is the price?')).toMatchObject({ agent: 'none', says: expect.stringContaining('Money back'), topics: { is: 'none', by: 'meaning', then: 'say', parts: [{ topics: [], is: 'foreign' }] } })
+    const told = asked.length
+    expect(await fitOf('Good morning!')).toMatchObject({ agent: 'all', topics: { is: 'talk', by: 'program', talk: 'words' } })
+    expect(await fitOf('4711', { before: DEMO })).toMatchObject({ agent: 'all', topics: { is: 'talk', by: 'program', talk: 'answer' } })
+    expect(await fitOf('sdf sdfk jhsdkf qwpoe')).toMatchObject({ agent: 'none', sense: { then: 'ask_again' }, topics: null })
+    // no model is asked for what a program knows
+    expect(asked).toHaveLength(told)
+  })
+
+  test('the model reads what a model of the agent would read, and never what the rules hide', async () => {
+    await s.signed({ content: { ...NAMES.content, onlyTopics: ONLY.content!.onlyTopics! } })
+    await fitOf('My name is Jonas Weber and I want my refund.', { before: [{ by: 'person', text: 'This is Jonas Weber.' }] })
+    expect(asked.length).toBeGreaterThan(0)
+    expect(asked.join()).not.toContain('Jonas')
+  })
+
+  test('only a text that comes in: what an agent sends or reads has no topic', async () => {
+    await s.signed(ONLY)
+    for (const place of ['from_outside', 'to_model', 'to_system'] as const) expect((await s.tried('What is the price?', { place })).tried).not.toHaveProperty('fit')
+  })
+
+  test('without the model, and without the switch for meaning, nobody says that an agent answers', async () => {
+    await s.signed(ONLY)
+    away = true
+    expect(await fitOf('What is the price?')).toMatchObject({ topics: { is: 'unknown', by: null, without: 'model_unavailable' } })
+    Object.assign(s.r.m.w.deps, { embedder: null })
+    expect(await fitOf('What is the price?')).toMatchObject({ topics: { is: 'unknown', without: 'not_here' } })
+    Object.assign(s.r.m.w.deps, { embedder })
+    away = false
+    const source = staticFlagSource()
+    for (const key of ['studio.enabled', 'studio.gaps.saf']) source.rows.set(key, { enabled: true, percent: 100 })
+    const flags = new FlagService({ env: 'test', source, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger })
+    await flags.start()
+    const off = await s.r.m.w.app({ deps: { flags } }).call(A.viewer, 'POST', `/api/v1/orgs/${orgA()}/studio/content-rules/try`, { rules: 'newest', place: 'input', projectId: null, text: 'What is the price?' })
+    expect(off.body.tried?.fit).toMatchObject({ topics: { is: 'unknown', without: 'not_here' } })
+    expect(asked).toEqual([])
+  })
+
+  test('the text has to fit the list of the organisation and the one of the project', async () => {
+    await s.signed(ONLY)
+    const project = await s.r.m.project([HEAD('content_rules:\n  only_topics:\n    topics:\n      - name: Holidays\n        about: Vacation and leave\n')])
+    expect(await fitOf('refund', { projectId: project })).toMatchObject({ agent: 'none' })
+    expect(await fitOf('vacation', { projectId: project })).toMatchObject({ agent: 'all' })
+  })
+
+  test('what somebody has on the page of a project and has not saved counts instead of what the project says', async () => {
+    await s.empty()
+    const project = await s.r.m.project([HEAD('content_rules:\n  data:\n    - kinds: [name]\n      places: [input]\n      then: hide\n  only_topics:\n    topics:\n      - name: Holidays\n        about: Vacation and leave\n')])
+    const tried = async (text: string, unsaved?: object) => (await s.tried(text, { projectId: project, ...(unsaved && { unsaved }) } as never)).tried
+    expect((await tried('refund')).fit).toMatchObject({ agent: 'none' })
+    expect((await tried('refund', { only_topics: { topics: [{ name: 'Money back', about: 'Refund and reimbursement' }] }, sense: null })).fit).toMatchObject({ agent: 'all' })
+    // null: without this part. The other rules of the project stay
+    const without = await tried('My name is Jonas Weber, refund', { only_topics: null, sense: null })
+    expect(without).not.toHaveProperty('fit')
+    expect(reads(without.reads)).toContain('[name 1]')
+    const wrong = await send(A.viewer, { projectId: project, unsaved: { only_topics: { topics: [] }, sense: null } })
+    expect([wrong.status, wrong.body.error.code, wrong.body.error.message]).toEqual([400, 'validation_failed', expect.stringContaining('only_topics')])
+  })
+
+  test('what was said before has its own limits', async () => {
+    const line = (text: string) => ({ by: 'agent' as const, text })
+    for (const [before, status] of [[Array.from({ length: L.before }, () => line('Yes.')), 200], [Array.from({ length: L.before + 1 }, () => line('Yes.')), 400], [[line('a'.repeat(L.beforeChars))], 200], [[line('a'.repeat(L.beforeChars + 1))], 400], [[line('')], 200], [[{ by: 'nobody', text: 'Hi' }], 400]] as const) expect((await send(A.viewer, { before })).status).toBe(status)
+  })
+
+  test('an example says what the agent does, and turns red when the list no longer lets it', async () => {
+    await s.signed(ONLY)
+    const { id } = await s.example({ text: 'What is the price?', agent: 'none' })
+    await s.example({ text: 'refund', agent: 'all' })
+    await s.example({ text: 'Which day is it?' })
+    expect((await s.run()).results.map(({ state }) => state)).toEqual(['right', 'right', 'right'])
+    await s.save({ content: { onlyTopics: { topics: [{ name: 'Prices', about: 'Price and cost' }] } } })
+    const { results } = await s.run('draft')
+    expect(results.map(({ state }) => state).toSorted()).toEqual(['broken', 'broken', 'right'])
+    expect(results.find((one) => one.id === id)).toMatchObject({ state: 'broken', faults: [{ what: 'agent', is: 'all' }] })
+    away = true
+    await s.example({ text: 'reimburse me', agent: 'all' })
+    expect((await s.run()).results.map(({ state }) => state)).toEqual(['right', 'right', 'right', 'not_run'])
+  })
+})
+
 describe('who may, and what nobody finds afterwards', () => {
   test('everybody of the organisation tries, and nobody else', async () => {
     await s.save(NAMES)
@@ -130,8 +241,9 @@ describe('who may, and what nobody finds afterwards', () => {
   })
 
   const NOBODY = crypto.randomUUID()
+  const ROUTES = { ...STUDIO_RULE_TRY_ROUTES, ...STUDIO_RULE_MEASURE_ROUTES }
   const example = { place: 'input', text: 'Hello', then: 'pass', waits: false, hidden: [], note: '' }
-  const CALLS: Record<keyof typeof STUDIO_RULE_TRY_ROUTES, [rest: string, body?: object]> = {
+  const CALLS: Record<keyof typeof ROUTES, [rest: string, body?: object]> = {
     'studio.contentRules.try': ['/try', { rules: 'newest', place: 'input', projectId: null, text: 'Hello' }],
     'studio.contentRules.tryFile': ['/try/file?name=a.txt'],
     'studio.contentRules.tryInRuntime': ['/try/runtime', { rules: 'newest', place: 'input', projectId: NOBODY, runtimeId: NOBODY, area: 'try-out', text: 'Hello' }],
@@ -140,6 +252,8 @@ describe('who may, and what nobody finds afterwards', () => {
     'studio.contentRules.changeExample': [`/examples/${NOBODY}`, { revision: 1, example }],
     'studio.contentRules.deleteExample': [`/examples/${NOBODY}`],
     'studio.contentRules.runExamples': ['/examples/run', { rules: 'newest', after: null }],
+    'studio.contentRules.measures': ['/measures?rules=newest'],
+    'studio.contentRules.measure': ['/measures', { rules: 'newest', projectId: NOBODY, runtimeId: NOBODY, area: 'try-out', rule: 'promises-return' }],
     'studio.contentRules.begin': ['/beginnings/bank', { draft: null, newest: null }],
   }
   test('every route: signed out 401, another organisation 404, and nothing at all while the switch is off', async () => {
@@ -149,7 +263,7 @@ describe('who may, and what nobody finds afterwards', () => {
     await flags.start()
     const off = s.r.m.w.app({ deps: { flags } })
     for (const [route, [rest, body]] of Object.entries(CALLS) as Array<[keyof typeof CALLS, [string, object?]]>) {
-      const { method } = STUDIO_RULE_TRY_ROUTES[route]
+      const { method } = ROUTES[route]
       expect([route, (await s.call(null, method, rest, body)).status]).toEqual([route, 401])
       expect([route, (await s.call(grace(), method, rest, body)).status]).toEqual([route, 404])
       const { status, body: answer } = await off.call(A.owner, method, `/api/v1/orgs/${orgA()}/studio/content-rules${rest}`, body)

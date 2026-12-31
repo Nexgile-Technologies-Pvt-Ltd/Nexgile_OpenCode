@@ -36,7 +36,7 @@ const NONE: ReadonlySet<string> = new Set()
 export function useReads(state: CodeRepositoriesState, source: CodeRepositoriesSource | null, place: Pick<CodeReadsPlace, 'orgSlug' | 'projectKey'> | null): CodeReads | null {
   const org = useOptionalCurrentOrg()
   const mayRead = state.code?.mayRead ?? false
-  const mayConnect = org !== null && canInstallApp(org.role)
+  const mayConnect = org !== null && canInstallApp(org)
   const orgSlug = place?.orgSlug
   const projectKey = place?.projectKey
   const asked = state.asked ?? NONE

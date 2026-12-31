@@ -86,10 +86,8 @@ const deleteMail: AppFunction = async (parts) => {
   const { input, known } = parts
   if (known === null) {
     const box = boxOf(input)
-    const [{ parentFolderId }, { id }] = (await Promise.all([
-      got(parts, `${box.path}/messages/{mail}`, { values: { ...box.values, mail: input.mail! }, query: { $select: 'id,parentFolderId' } }),
-      got(parts, `${box.path}/mailFolders/{bin}`, { values: { ...box.values, bin: BIN }, query: { $select: 'id' } }),
-    ])) as unknown as [Mail, Folder]
+    const { parentFolderId } = (await got(parts, `${box.path}/messages/{mail}`, { values: { ...box.values, mail: input.mail! }, query: { $select: 'id,parentFolderId' } })) as unknown as Mail
+    const { id } = (await got(parts, `${box.path}/mailFolders/{bin}`, { values: { ...box.values, bin: BIN }, query: { $select: 'id' } })) as unknown as Folder
     if (parentFolderId === id) throw new BadInput('This mail lies among the deleted ones already.')
   }
   return moveMail({ ...parts, input: { ...input, folder: BIN } })
@@ -141,8 +139,8 @@ const makeFolder: AppFunction = async (parts) => {
     return shownFolder(there)
   }
   if (known === null) await writeDown({ parent })
-  // a name is there only once in a folder, so nothing makes it twice
-  const { value } = await sent(parts, 'POST', `${box.path}/mailFolders/{parent}/childFolders`, { values: { ...box.values, parent }, body: { displayName: name }, how: { mayRepeat: true } })
+  // A name is there only once in a folder, so nothing makes it twice. In one try it is asked for once: the second one would hear that the name is taken
+  const { value } = await sent(parts, 'POST', `${box.path}/mailFolders/{parent}/childFolders`, { values: { ...box.values, parent }, body: { displayName: name } })
   return shownFolder(value as unknown as Folder)
 }
 /** Taking it back is the same with the name of before. */
@@ -168,7 +166,7 @@ async function movedFolder(parts: FunctionParts, box: Box, folder: Folder, to: s
   if (folder.parentFolderId !== to) {
     if ((await within(parts, box, to)).some((one) => sameName(one.displayName, folder.displayName))) throw new BadInput(`There is a folder "${folder.displayName}" where it would go. Rename this one first.`)
     if (known === null) await writeDown({ folder: folder.id, from })
-    await sent(parts, 'POST', `${box.path}/mailFolders/{folder}/move`, { values: { ...box.values, folder: folder.id }, body: { destinationId: to }, how: { mayRepeat: true } })
+    await sent(parts, 'POST', `${box.path}/mailFolders/{folder}/move`, { values: { ...box.values, folder: folder.id }, body: { destinationId: to } })
   }
   return { ...shownFolder(folder), from }
 }

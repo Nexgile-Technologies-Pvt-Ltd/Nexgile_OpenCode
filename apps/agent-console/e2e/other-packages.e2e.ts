@@ -124,7 +124,7 @@ test('the cost page adds up by package: a call stands at the one that was called
   const page = await open(bench, context, area, '', ['operator', 'administrator'])
   await offer(bench, page, area, { enquiry: 'E-1' })
   await page.goto(`${bench.address}/areas/${area}/cost`)
-  await main(page).getByRole('radio', { name: 'Package', exact: true }).check()
+  await main(page).getByRole('combobox', { name: 'by', exact: true }).selectOption({ label: 'Package' })
   const row = (name: string) => main(page).getByRole('row').filter({ has: page.getByRole('rowheader').getByText(name, { exact: true }) })
   await expect(row('Credit check')).toContainText('Of this, for An offer for an enquiry (USD 0.03)')
   await expect(row('An offer for an enquiry')).toContainText('Beside this, in Credit check (USD 0.03)')
@@ -136,6 +136,7 @@ test('the cost page adds up by package: a call stands at the one that was called
 })
 
 test('in German and on a phone nothing is cut off, and nothing says itself in English', async ({ browser, bench }) => {
+  await bench.asWritten('almonry')
   const area = 'almonry'
   const ids = await offices(bench, area)
   const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 390, height: 844 } })
@@ -143,7 +144,7 @@ test('in German and on a phone nothing is cut off, and nothing says itself in En
   const { id, children } = await offer(bench, page, area, { enquiry: 'E-1' })
   for (const [path, words] of [[`/runs/${id}`, 'Andere Pakete'], [`/runs/${children[0].id}`, 'von An offer for an enquiry 1.0.0'], [`/releases/${ids['credit-check']}`, 'Wird benutzt von'], ['/cost?by=package', 'Paket']] as const) {
     await page.goto(`${bench.address}/areas/${area}${path}`)
-    await expect(main(page).getByText(words, { exact: false }).first()).toBeVisible()
+    await expect(main(page).getByText(words, { exact: false }).filter({ visible: true }).first()).toBeVisible()
     await fits(page)
     await expectAccessible(page)
   }

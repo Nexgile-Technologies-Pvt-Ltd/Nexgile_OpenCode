@@ -6,8 +6,8 @@ export interface TextPiece {
   text: string
 }
 
-/** Words, spaces and signs. Scripts that write without spaces go by their signs. */
-const TOKENS = /\s+|[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}]|(?:(?![\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}])[\p{L}\p{N}\p{M}_])+|[^\s]/gu
+/** Words, spaces and signs. A number with its points and commas is one word: "89.90" became "79.90", not "8979.90". Scripts that write without spaces go by their signs. */
+const TOKENS = /\s+|(?<![\p{L}\p{N}_])\p{Nd}+(?:[.,:]\p{Nd}+)+(?![\p{L}\p{N}_])|[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}]|(?:(?![\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}])[\p{L}\p{N}\p{M}_])+|[^\s]/gu
 
 /**
  * The two texts as one row of pieces: `same` and `removed` make the older one, `same` and `added` the newer one. Two texts with little in

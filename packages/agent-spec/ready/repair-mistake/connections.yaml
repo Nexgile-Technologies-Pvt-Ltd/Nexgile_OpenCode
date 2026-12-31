@@ -1,0 +1,4 @@
+# Names only. The settings of the area say which Git server it is, in which repositories agents may work, how their branches begin, and which files stay as they are.
+connections:
+  code: { kind: git, title: Your Git server, access: itself }
+  computers: { kind: web, title: Where packages for the tests come from, access: itself }

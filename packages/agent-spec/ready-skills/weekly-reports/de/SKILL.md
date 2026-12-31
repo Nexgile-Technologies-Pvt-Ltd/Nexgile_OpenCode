@@ -49,3 +49,6 @@ erklär, warum er hineingehört.
 - „Fast fertig“, „90 %“ und „bald“ sagen nichts. Was fehlt noch, und bis wann?
 
 Für einen **Monatsbericht**: nicht vier Wochen hintereinander, sondern was sich seit Anfang des Monats geändert hat und ob die Ziele noch stimmen.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

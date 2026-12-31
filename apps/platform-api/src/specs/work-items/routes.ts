@@ -37,8 +37,11 @@ import { registerRewordedBriefSection } from './reworded-brief.ts'
 import { FEATURE_RULES_FLAG } from '../feature-rules.ts'
 import { registerRulesBriefSection } from '../feature-rules-agent.ts'
 import { registerHoldsBriefSection } from '../holds/agent.ts'
+import { registerPastWorkBriefSection } from '../past-work/agent.ts'
 import { HOLD_FLAG } from '../holds/service.ts'
+import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
+import { registerRuleReasonsBriefSection } from '../rule-reasons/agent.ts'
 import { addContext, contextLinkJson, contextReader, contextTargets, readContext, registerContextBriefSection, removeContext } from './context.ts'
 import { generateWorkItems } from './generate.ts'
 import { workItemsEnv } from './live.ts'
@@ -159,10 +162,14 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
   registerOdditiesBriefSection(oddOn)
   // WI-3: the brief lists the item's Context ("Context")
   registerContextBriefSection()
+  // PAS-2: and what was done on its features before the project was planned here ("Earlier work on this feature")
+  registerPastWorkBriefSection()
   // IMP-3: and the rules its spec changes ("Rules this spec changes")
   registerRulesBriefSection({ enabled: (orgId) => deps.flags.isEnabled(FEATURE_RULES_FLAG, { orgId }), certainty: (orgId) => deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId }), now: deps.now })
   // IMP-2: and which tests of today's behaviour it changes ("Tests of today's behaviour")
   registerHoldsBriefSection((orgId) => deps.flags.isEnabled(HOLD_FLAG, { orgId }))
+  // SOU-5: and who asked for the rules that it changes ("Why these rules are as they are")
+  registerRuleReasonsBriefSection((orgId) => deps.flags.isEnabled(FULL_DEPTH_FLAG, { orgId }))
   // REG-4: and the assumptions its requirements rest on ("Assumptions")
   registerAssumptionsBriefSection((orgId) => deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId }))
   const assumed = (ctx: RequestContext, orgId: string) => {

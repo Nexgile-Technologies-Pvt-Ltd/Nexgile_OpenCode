@@ -58,6 +58,7 @@ import { RequirementSourceMeasurement } from './specs-measurements.ts'
 import { RequirementSourceShared } from './specs-shared-requirements.ts'
 import { OPEN_POINT_KINDS, OPEN_POINT_STATES } from './specs-open-point-kinds.ts'
 import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
+import { PicturePart } from './specs-taken.ts'
 
 /**
  * What a person or an agent can name as a source: a knowledge file, a web page, a file attached to a chat, a work item, a
@@ -205,6 +206,13 @@ export const REQUIREMENT_SOURCE_PROBLEMS = [
   'config_column_not_found',
   /** The cell has another value than the one named. */
   'config_value_differs',
+  // DPH-8, lines that the agent took from a picture or notes
+  /** The chat has no line of this id. */
+  'line_not_found',
+  /** The person struck it. */
+  'line_struck',
+  /** The person did not answer its lists yet, or left them. */
+  'line_not_agreed',
 ] as const
 export type RequirementSourceProblem = (typeof REQUIREMENT_SOURCE_PROBLEMS)[number]
 
@@ -486,6 +494,8 @@ export const RequirementSource = z.strictObject({
   spoken: z.object({ second: z.number().int().min(0), speaker: z.string().max(200).nullable() }).optional(),
   /** The words it rests on; what a person said; the comment as it is now (its start); why a rule was concluded. */
   quote: z.string().max(L.quoteChars).nullable(),
+  /** DPH-8: of a picture (a file, a page of one, or a frame): the part it rests on, and where that is. Absent for everything else. */
+  part: PicturePart.optional(),
   origin: z.enum(REQUIREMENT_SOURCE_ORIGINS).nullable(),
   /** The suggestion's words were changed after the source was named and before it was accepted. */
   changedAfterNamed: z.boolean().nullable(),
@@ -543,6 +553,8 @@ export const RequirementSource = z.strictObject({
   comment: RequirementSourceComment.optional(),
   /** TRC-5: of a statement taken from a reply to a question (`refId`, the comment): who wrote it, and when. Absent for any other. */
   said: z.strictObject({ byName: z.string().max(200).nullable(), at: Timestamp }).optional(),
+  /** SOU-4: of a statement that is the answer to a question which a meeting left open: asked, not said. The file and the second of its decision for whoever may open it. */
+  asked: z.strictObject({ fileId: Id.nullable(), second: z.number().int().min(0).nullable() }).optional(),
   createdBy: Id.nullable(),
   createdByName: z.string().max(200).nullable(),
   source: z.enum(SUGGESTION_SOURCES).nullable(),

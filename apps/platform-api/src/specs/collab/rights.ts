@@ -14,7 +14,7 @@
  * given: `CollabService.open` reads their rights itself, and again when a notification arrives meanwhile.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { registerOnMemberRemoved, registerOnMemberRoleChanged } from '../../modules/orgs/hooks.ts'
+import { registerOnMemberRemoved, registerOnMemberRoleChanged, registerOnRightsLost } from '../../modules/orgs/hooks.ts'
 import { documentAccess } from '../authz.ts'
 import type { RoomRights } from './room.ts'
 
@@ -45,12 +45,13 @@ export function parseRightsPayload(payload: string): RightsScope | null {
 
 let isRegistered = false
 
-/** PLT-04's hooks: the open connections of a member who was removed or has another role are checked once that commits (idempotent). */
+/** PLT-04's hooks: the open connections of a member who was removed or has another role or fewer rights are checked once that commits (idempotent). */
 export function registerCollabRightsHooks(): void {
   if (isRegistered) return
   isRegistered = true
   registerOnMemberRemoved('specs.collab.rights', (tx) => notifyOrgRightsChanged(tx))
   registerOnMemberRoleChanged('specs.collab.rights', (tx) => notifyOrgRightsChanged(tx))
+  registerOnRightsLost('specs.collab.rights', (tx) => notifyOrgRightsChanged(tx))
 }
 
 /** The rights of a room's connected people now: one transaction of the document's organisation. */

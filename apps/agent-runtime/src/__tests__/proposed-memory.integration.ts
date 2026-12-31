@@ -79,7 +79,7 @@ describe('from a letter to the next case', () => {
     const [found, ...more] = await waiting(of, aldo)
     expect([found, more]).toEqual([{
       id: expect.any(String), memory: expect.any(String), package: 'letters', agent: 'writer', about: { field: 'customer', is: 'plain', value: of }, run, case: 'My order came late. Please only write emails to me. Thank you!',
-      kind: 'How they want to be reached', text: 'Only wants emails.', sentence: 'Please only write emails to me.', place: 'letter', overAt: null, against: null, at: expect.any(String), expiresAt: expect.any(String),
+      kind: 'How they want to be reached', entryKind: null, text: 'Only wants emails.', sentence: 'Please only write emails to me.', place: 'letter', program: null, overAt: null, against: null, at: expect.any(String), expiresAt: expect.any(String),
     }, []])
     // the next case before the answer: the agent knows nothing
     await letter(of, 'Where is my order number seven?')
@@ -184,7 +184,7 @@ test('whoever it is about sees it without a role, says no, and has it in their f
   finds.set('wheelchair', [{ kind: 1, text: 'Travels with a wheelchair.', quote: 'I travel with a wheelchair' }])
   await letter('mia.reads@acme.test', 'I travel with a wheelchair. Is there a lift?')
   const mine = `${FINANCE}/my-memory`
-  expect((await call(program, me, 'GET', '/api/v1/my-memory')).body.areas).toEqual([{ id: 'finance', name: 'Finance', entries: 0, proposals: 1 }])
+  expect((await call(program, me, 'GET', '/api/v1/my-memory')).body.areas).toEqual([{ id: 'finance', name: 'Finance', entries: 0, proposals: 1, objectedAt: null }])
   const { proposals: [found], entries, count } = (await call(program, me, 'GET', mine)).body
   expect([found, entries, count]).toMatchObject([{ text: 'Travels with a wheelchair.', sentence: 'I travel with a wheelchair.' }, [], 0])
   const text = await (await fetch(`${program.url}${mine}/export?format=markdown&language=en`, { headers: me.headers })).text()

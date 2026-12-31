@@ -154,22 +154,33 @@ export function limitIn(c: ReadCriterion): string | null {
 /** `(Source: Handbook, page 9)`, `(Quelle: …)`, a reference to lines of code, or a link to a file. */
 const CITED = /\((?:source|knowledge|quelle|wissen|connaissances)\s*:\s*[^()\n]+\)|\[[^\]\n]+\]\([^()\s]+#L\d+(?:-L\d+)?\)/iu
 
-/** The kind of a source that is none: an open point of the project stands there, so the page says itself that this is not decided. */
+/** The kinds of a source that is none: an open point of the project stands there, so the page says itself that this is not decided; or the agent says that it concluded the sentence. */
 const GUESS = 'open_point'
+const CONCLUDED = 'conclusion'
+const NO_SOURCE: ReadonlySet<string> = new Set([GUESS, CONCLUDED])
 const isAt = (place: string, c: Pick<ReadCriterion, 'id' | 'text'>): boolean => (c.id !== null && place.replace(/~1$/, '').toUpperCase() === c.id.toUpperCase()) || ruleKey(place) === ruleKey(c.text)
+
+/** Whether a statement of the page has a mark of this kind beside it. */
+function markedWith(page: RunPage, kind: string): (s: Pick<Statement, 'line' | 'text'>) => boolean {
+  const marks = page.sources.filter((s) => s.kind === kind)
+  if (marks.length === 0) return () => false
+  const lines = new Set(requirementsOf(page).flatMap((r) => r.criteria.filter((c) => marks.some((m) => isAt(m.place, c))).map((c) => c.line)))
+  return (s) => lines.has(s.line) || marks.some((m) => ruleKey(m.place) === ruleKey(s.text))
+}
 
 /** The statements of a page that a source has to support: not those that the page marks as open, in the text or with an open point beside them. */
 export function claimsOf(page: RunPage): Statement[] {
-  const guesses = page.sources.filter((s) => s.kind === GUESS)
-  if (guesses.length === 0) return statementsOf(page.markdown)
-  const marked = new Set(requirementsOf(page).flatMap((r) => r.criteria.filter((c) => guesses.some((g) => isAt(g.place, c))).map((c) => c.line)))
-  return statementsOf(page.markdown).filter((s) => !marked.has(s.line) && !guesses.some((g) => ruleKey(g.place) === ruleKey(s.text)))
+  const isOpen = markedWith(page, GUESS)
+  return statementsOf(page.markdown).filter((s) => !isOpen(s))
 }
+
+/** Whether the page says beside a statement that the agent concluded it. */
+export const concludedOn = (page: RunPage): ((s: Pick<Statement, 'line' | 'text'>) => boolean) => markedWith(page, CONCLUDED)
 
 /** Where a criterion says that it comes from: the sources of its place on the page, or a citation in its own words. */
 export function sourceOf(c: ReadCriterion, page: RunPage): { where: string; words: string } | null {
   const line = visibleLines(page.markdown)[c.line - 1] ?? ''
-  const source = page.sources.find((s) => s.kind !== GUESS && isAt(s.place, c))
+  const source = page.sources.find((s) => !NO_SOURCE.has(s.kind) && isAt(s.place, c))
   if (source) return { where: [source.kind, source.name].filter(Boolean).join(': ') || 'a source of the page', words: source.words }
   const cited = CITED.exec(line)?.[0] ?? line.match(CODE_REFERENCE_PATTERN)?.[0]
   return cited ? { where: 'in the sentence itself', words: cited } : null
@@ -347,8 +358,12 @@ const merged = (all: ReadonlyArray<Record<string, number>>) => {
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => plain(a, b)))
 }
 
+/** A run without the pages that nobody wrote in: guidance that every new project begins with is no work of the agent. */
+export const withoutStarters = (run: RunExport): RunExport => (run.pages.some((p) => p.starter) ? { ...run, pages: run.pages.filter((p) => !p.starter) } : run)
+
 /** Everything that rules can count, over one run or several of the same night. */
-export function countByRules(runs: readonly RunExport[], targets: readonly Target[] = TARGETS): { runs: CountedRun[]; numbers: Record<RuleNumberId, DepthNumber>; orders: Evidence[] } {
+export function countByRules(all: readonly RunExport[], targets: readonly Target[] = TARGETS): { runs: CountedRun[]; numbers: Record<RuleNumberId, DepthNumber>; orders: Evidence[] } {
+  const runs = all.map(withoutStarters)
   const keys = runKeys(runs)
   const each = runs.map((run, i) => countOne(run, keys[i]!))
   const ids = (Object.keys(NUMBERS) as NumberId[]).filter((id): id is RuleNumberId => NUMBERS[id].by === 'rules')

@@ -49,8 +49,8 @@ const PartNow = z.object({
   name: Part,
   /** `waits`: it is turned on, and goes on by itself when the parts under it do. */
   state: z.enum(['on', 'off', 'waits']),
-  /** Who says so. `file`: the settings file names it. `nobody`: it is off, as every part is at first. */
-  from: z.enum(['file', 'page', 'nobody']),
+  /** Who says so. `file`: the settings file names it. `start`: the area began with it when it was made. `nobody`: it is off, as a part is that nobody turned on. */
+  from: z.enum(['file', 'page', 'start', 'nobody']),
   /** Null: an administrator can turn it. `in_file`: the settings file names it, and only there it can go. `locked`: the settings file lets no page turn it. */
   fixed: z.enum(['in_file', 'locked']).nullable(),
   /** The parts under it that are off. They go on together with it. */
@@ -82,13 +82,13 @@ async function partsIn(runtime: Runtime, area: string): Promise<Array<z.input<ty
   const needs = await newParts.needs(area, AREA_FEATURES)
   const now = AREA_FEATURES.map((name) => ({ name, setting: settingsDesk.one(area, `${PREFIX}${name}`) }))
   const names = await namesIn(runtime, area, peopleIn(now.flatMap(({ setting: { change } }) => (change ? [change.row] : []))))
-  const inFile = newParts.inFile(area)
+  const [inFile, fromStart] = [newParts.inFile(area), newParts.fromStart(area)]
   return now.map(({ name, setting: { value, change, isLocked } }) => {
     const [isOn, isInFile] = [hasFeature(settings, area, name), inFile.includes(name)]
     return {
       name,
       state: isOn ? 'on' : value === true ? 'waits' : 'off',
-      from: isInFile ? 'file' : change && change.row.value !== null && change.not === null ? 'page' : 'nobody',
+      from: isInFile ? 'file' : change && change.row.value !== null && change.not === null ? 'page' : fromStart.includes(name) ? 'start' : 'nobody',
       fixed: isInFile ? 'in_file' : isLocked ? 'locked' : null,
       lacks: partsUnder(name).filter((under) => !hasFeature(settings, area, under)),
       needs: (needs.get(name) ?? []).map((need) => ({ ...need, roles: [...need.roles] })),
@@ -141,6 +141,10 @@ export const newPartRoutes = [
     answer: z.object({
       timeZone: z.string(),
       parts: z.array(PartNow),
+      /** The parts that the area began with when it was made and that the settings file does not name. Empty: it was there before parts were on from the start, or it began without one. */
+      began: z.array(Part),
+      /** Nobody does real work here: the settings file says so, or the whole Runtime is one for development. So somebody can turn on all parts at once. */
+      isForTests: z.boolean(),
       /** What waits for another administrator, the oldest first. */
       waiting: z.array(Waiting),
     }),
@@ -148,7 +152,7 @@ export const newPartRoutes = [
       const [zone, all] = await runtime.store.inArea(area, async (tx) => [(await getArea(tx))!.timeZone, await listSettingProposals(tx)] as const, 'new_parts.list')
       // another copy of the Runtime may have made a change a moment ago
       await runtime.areaSettings.look()
-      return { timeZone: zone, parts: await partsIn(runtime, area), waiting: await waitingIn(runtime, area, all) }
+      return { timeZone: zone, parts: await partsIn(runtime, area), began: [...runtime.newParts.fromStart(area)], isForTests: runtime.settings.development !== null || runtime.settings.areas.some(({ id, forTests }) => id === area && forTests), waiting: await waitingIn(runtime, area, all) }
     },
   }),
   route({

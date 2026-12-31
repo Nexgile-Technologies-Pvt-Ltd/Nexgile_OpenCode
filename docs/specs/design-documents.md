@@ -35,6 +35,10 @@ A category's document also has `category: "<its name>"` in its front matter, so 
 category of that name, which it makes when the project has none (at 50 categories it becomes an Overview). The design of a feature has `feature: <its name>` in the
 same way: an import makes it the design of the feature of that name, when that feature has none yet, and else an Overview.
 
+A long run in full depth writes the Overview, a Service for each part that runs and a Module for each shared piece by itself, each as a
+proposal: [the pages of the design](recovery-runs.md#the-pages-of-the-design). They have more sections than the templates above (their rules are in the
+[writing rules](skills.md#the-writing-rules) of the design), and a template of the project for a scope is kept.
+
 `inclusion: manual` keeps the exported file out of every chat: a chat reads it when it names it with `#name`, or by
 `auto` once a description is set in the document's section **Front matter**. `kind` and `scope` tell an import that the file
 is a system design document. The templates are `DESIGN_TEMPLATES` in `packages/spec-model/src/project-docs.ts`, so
@@ -126,6 +130,7 @@ somebody asks for it, so a name that is changed in a document is the name on the
 | a `component` block with a `kind` | a part of that kind; with `part_of` too, or as `kind: piece`, a piece |
 | a `component` block without one | a piece of the document's part; in an overview, a service |
 | an `integration` sheet | a system of others |
+| a document of the scope Service that has one `integration` sheet, nothing else, and a title such as "Cardway integration" | that system of others, called Cardway: such a page is about nothing that we run |
 | a row of the Services table of an overview | a part |
 | a name in `depends_on` that nobody describes | a box that says "not written yet" |
 
@@ -199,7 +204,7 @@ places, and another name does not move a box.
 
 **Who sees it:** everybody who can read the project's documents. A project's designs are open to all its members, so there
 is no box that one of them may see and another may not. A guest of the project sees it too; somebody who was let in to
-single documents only does not.
+single documents only does not. Somebody with a role on a part of the project sees [the parts that their features live on](#the-features-on-the-map).
 
 ### Update from the code
 
@@ -253,11 +258,74 @@ With the switch `specs.full_depth` (DGN-1, off by default) the same press finds 
 - **One block of settings that every service has** makes no arrow by itself. Where several parts have the same address, the one whose code names the setting has
   the arrow, also through what a file that they share makes of it (`queue: connect(setting('QUEUE_URL'))`). A part whose code names none of its settings
   keeps all arrows, since a framework may read them.
+- **A setting whose address no file has,** because it is entered where the system runs, says by its name whom the code asks: a part that names `STOCK_URL` or
+  `STOCK_SERVICE_HOST` has an arrow to the one service that is called "stock". When a file has the address, that counts, and when two are called so, there is no arrow.
 - **What a container starts counts,** when all are made from one image: the folder of the program in its command is the part, pages in it make it an
   application, and a line for that folder in the README at the root is its line. A Redis that is called a queue is one.
+- **Code that parts share without a build file of its own is a piece** (DGN-2, `design-map/from-code/shared.ts`): a folder outside every part that two or more parts that run import by
+  its path (`../../../packages/common/src/clock.ts`). Its name is that of the outermost folder that holds no part: `packages/common`, not `packages` and not `packages/common/src`.
+  JavaScript, TypeScript, Python, Ruby and PHP are read for it. An import counts when it leads to a file that is there. Tests, tools, scripts and migrations are none, and of one
+  repository at most ten count, those that most parts use. One that is called like a part is "Shared orders".
 - **A program that only plays a system of others** while one develops (`tools/fake-bank.ts`) is that system, when a part reaches it, and else nothing.
 - **What may be missing is said:** `hidden` counts the connected repositories that the person may not open at the Git host (while
   "Agents read only repositories the person can open" is on), without their names; `broken` names build and start files that do not read as what they are.
+- **A long run draws the same map by itself** before it writes, and its agent adds what no build file shows: [the map of the system](recovery-runs.md#the-map-of-the-system). The
+  answer of the map has `run` then: which one drew it last, and what may be missing.
+- **What an agent concluded says so.** The block of such a part has `concluded_from` with the files and lines, and its box `concludedFrom`. Once you know that there is such a part,
+  confirm it on the map; the line leaves the block.
+
+### The features on the map
+
+With the switch `specs.full_depth` (DGN-4) the map knows on which boxes each feature of the product lives, and nobody has to say it.
+`GET …/design-map/features` answers every feature that is not retired with its boxes; `design-map/feature-places.ts` works them out each time from
+what is there now, so nothing of it is kept that could become old. A feature stands on every box that one of these names, and the answer says which it was (`by`):
+
+1. **`person`**: somebody put it there (below). That goes before the rest.
+2. **`code`**: the lines that its requirements name, where they are after the last push, and the code that its page and its designs link. A file belongs to the box whose own code it is
+   (below), of several to the one that names it most closely; what is no box's own belongs to the box that is the whole repository, if there is only one. A line that turned out wrong
+   or is gone counts no more. While a page names no line of its own, the folders that [a long run](recovery-runs.md) read for it count.
+3. **`design`**: the boxes that its own design and the designs of its changes describe, name or link, and the designs and components that its page links.
+
+**Which code is a box's own.** Whoever describes one part also links the code around it: what it calls, what calls it, and what all parts share. So not every file that the page of a part links is the part's:
+
+- The places in `code` of its `component` block are its own, and then no others. Give every part one: `code: [services/basket]`.
+- A box of which no block says a place has what its page links, without the files that lie in the places which the block of another box says. Where its page links folders, it has these, and no file in the folder that another such page links.
+- A piece keeps what lies in its part; one that is in no part keeps everything that its page links.
+
+A file that is nobody's own and that some pages only cite (`packages/common/src/money.ts`) puts a feature on their boxes only while no other code of the feature has a box. The marks and the differences of the map follow the same rule.
+
+**What only designs name.** The requirements of a feature and its lasting design both say how it is now. So where its requirements or its page name code, the code that its lasting design links puts it on no further box: such a design
+also says what the feature does not touch. The code that the design of a change links counts beside them, for it says what will be; but a box of which it names code less than a tenth as often as the most named box is named in passing.
+
+![The map of a made-up shop with its features: "Cancelling or changing an order" is pressed, so Shop, Orders and the arrow between them stay strong and the other parts step back; the panel below says that it lives on Orders with 13 files of its code and on Shop with 2, and has the buttons Flags, Work, Tests, Design and Code](assets/features-on-the-map.webp)
+
+So a feature moves with its code: after a push that takes a file to another part it stands there. One without boxes stands nowhere yet; a feature whose
+sub-features stand somewhere needs no place of its own.
+
+**Its flags, its work and its tests** are the numbers of its page and of the list of the features, from the same count (`featureNumbers`).
+
+**A person's word** (`PUT …/documents/:id/map-places`, whoever may edit the page): the boxes to add and to take away. It is kept in `feature_map_places` and stays when the code moves and when
+a run writes the map again: a box is known again by its document, by the name of its block, by its name, and last by its code. Taking away a box that the code or a design
+names is a word too ("it does not live here"), and adding it again takes that back. A box that the map has no more is named in `lost`, and counts again when it is back. The request names
+the `version` that the person saw; when somebody else said something since, it is refused (409 `changed_meanwhile`) and nothing is written. A copy of the project keeps the words when it takes the designs along.
+
+**What stands behind a box or a feature** (`GET …/design-map/about?box=` or `?feature=`): the open flags with their first words, the work that is not done, the test cases with their last
+result, the lines of code with an address that opens them, and the designs. A box has what is in its pieces too, and a feature what is below it.
+
+**The way of a request** through the parts is read from the design of a feature, never guessed: the first numbered list of which two steps or more name a part (by its name, or as a link), or else a
+`sequenceDiagram`. A step that names no part keeps its number and its words. At most 40 steps.
+
+```markdown
+## How a request goes
+
+1. The Web shop sends the wish to cancel to Orders.
+2. Orders asks Warehouse whether the parcel has left.
+3. Orders tells Payment to give the money back.
+```
+
+**Somebody with a role on a part of the project** ([areas](areas.md)) cannot open the designs. They get their features, and in `part` the map as far as they may know it: the parts that their features live on by
+name, and a box without a word for each other part, so that they see where theirs stand in the whole. What goes over an arrow is said only between two parts of theirs. Such a box has a number for an id; lines of
+code, designs, the way of a request and who said where a feature lives are not answered. That a feature is built is.
 
 ### What is written on the map
 
@@ -272,6 +340,7 @@ map stays what the documents say:
 | another name of another box | the `title` of its block |
 | another line | the `responsibility` of its block, else the first sentence of its document |
 | a new arrow | an entry of `depends_on` in the block of the box it starts at |
+| there is such a part (`confirm`) | its block without `concluded_from`: an agent concluded it, and now a person says it |
 
 - **An edit or a suggestion.** Whoever may edit the document changes it at once (`result: changed`). Of somebody who may only
   suggest, and in an approved document, it waits as a suggestion (`suggested`) and is not on the map before somebody accepts it.
@@ -419,6 +488,11 @@ what each document points at:
   The desktop app shows such a reference in a steering file as text ("file in the repository acme/api: …"), never as a
   missing file, unless the file is there: the project folder is a checkout of that repository (one of its Git remotes),
   or holds a checkout of it under its full name.
+  **How a reference reads.** On the page and in the cards beside it a reference is its file and its lines,
+  `cancel-order.ts:7-14`, a folder with a slash behind it. Two files of one name say as much of their folders as tells
+  them apart (`desk/src/main.ts`, `shop-web/src/main.ts`), one path in two repositories the repository too. The title has
+  the whole path. The document itself is not changed: copying, exporting and searching use the reference as it is
+  written, and while you edit, a caret inside it shows it so.
 - **Outside links**: an address with a scheme (`https://…`, `mailto:`) or starting `//`. They are listed but never
   opened by the service.
 - A path that climbs above the repository root is `outside_repo`, and so is a reference that starts with `/`
@@ -702,6 +776,18 @@ several parts use, the designs of the features, the decisions, and what must not
   boxes show, one at a time, and under it what each word on the map means. Each state has a border of its own too, so that they are told
   apart without colour. It is in the address (`?show=work`), and on paper the meanings stand under the map. In a narrow window the list
   begins at the top: the switch stays at the lower end of the window, and the meanings stand after the list.
+- **Features** (DGN-4, behind `specs.full_depth`) stands first in this switch and is what the map shows first where a feature is written. Each box has the
+  [features that live on it](#the-features-on-the-map) as small marks, in at most three rows, those with something open first: orange with a dot for a flag or for work that is
+  planned or being done, teal for one with nothing open. What has no room is one mark with a number ("6 more"), and a press on it lists all of them. A closed part has those of its
+  pieces too, a group those of all that it joins. The boxes say then only that their text and the code differ. The bar says how many features are placed.
+  - **A press on a mark** looks at the feature: its parts and the arrows between them stay strong, the others step back, and numbers at the boxes show the way of a request
+    where its design says one. Under the picture a card says where it lives and what says so, with its flags, work, tests, design and lines of code, each one press away, and
+    the way to its page. None of its parts is joined with others while one looks. A second press, the cross or Escape shows all again.
+  - **A press on a part** marks it, or opens it when it has pieces, and the card has its text, features, flags, work, tests and code with their numbers.
+  - **Say where it lives**, for whoever may edit the page: carry the mark with the mouse to another part, or from the line under the picture that has the features that are not on the map yet; or tick
+    the parts in a list, which is also the way with the keys and with a finger (a finger moves the map). A note says what changed, with **Undo**.
+  - The list has the features under each row, the text a section "What lives where", and the picture that is saved or printed the same marks.
+  - When the features cannot be read, the parts are there with a note and Retry; when they take longer than a moment, the parts are drawn before them.
 - **On a phone** the bar has the name of the page and one menu, with Map, List and Text, what can be taken away, and **Update from the code**.
 - **A sign on the corner of a box** says that somebody works on it: a press opens the item, or, of several, the page of the box with
   all of them. In the list the items stand under their row.
@@ -716,7 +802,7 @@ several parts use, the designs of the features, the decisions, and what must not
   shows all of it. Tab and the arrow keys go from box to box as the map is read, Enter opens. A box says its name, its line, what is
   known of it, its kind and its arrows to a screen reader.
 - **The place is the address:** `?part=<box>&more=<groups>&at=<x>,<y>,<zoom>&show=work|tests|changes&view=map|list|text&sheet=box:<what>:<box>`. A link, a reload and
-  a second tab show the same.
+  a second tab show the same. With the features also `feature=<id>`, `on=<box>` for the card of a part, `show=state`, and `sheet=lives:<what>:<feature>`.
 - **Changes** of somebody else, such as another name of a part, come by themselves; what is open stays open.
 - **Forms:** whoever may suggest gets **+** (new part, piece, arrow) and **Change its words** on the page of a box. What they write is an
   edit or a suggestion, as [above](#what-is-written-on-the-map). A Viewer has none of them.

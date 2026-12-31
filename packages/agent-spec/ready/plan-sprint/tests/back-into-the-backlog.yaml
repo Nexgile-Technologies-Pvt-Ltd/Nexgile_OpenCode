@@ -1,0 +1,16 @@
+id: back-into-the-backlog
+title: Nobody has named a next sprint, so the open work goes back into the backlog
+workflow: end-sprint
+input: { board: Shop team }
+recorded:
+  - { read: boards-in-jira, gave: [{ board: "7", name: Shop team, kind: scrum }, { board: "8", name: Shop team two, kind: scrum }] }
+  - { read: sprints-in-jira, gave: [{ sprint: "20", name: Sprint 7, state: running }, { sprint: "21", name: Sprint 8, state: planned }] }
+  - { read: sprint-in-jira, gave: { sprint: "20", name: Sprint 7, goal: Shops can pay with an invoice, counts: { all: 3, done: 2, open: 1, points: "10", pointsDone: "8" }, issues: [{ issue: SHOP-1, title: Pay with an invoice, kind: Story, isDone: true }, { issue: SHOP-2, title: An invoice as a PDF, kind: Story, isDone: true }, { issue: SHOP-3, title: New colors, kind: Story, isDone: false }] } }
+  - { action: end-sprint-in-jira, with: { sprint: "20", openTo: backlog }, gave: { done: 2, moved: 0, toBacklog: 1, issues: [{ issue: SHOP-1, title: Pay with an invoice, state: Done, became: done }, { issue: SHOP-2, title: An invoice as a PDF, state: Done, became: done }, { issue: SHOP-3, title: "New colors", state: In Progress, became: backlog }] } }
+  - { read: sprints-in-jira, gave: [{ sprint: "21", name: Sprint 8, state: planned }] }
+answers:
+  - { step: end, by: role:product-owner, answer: yes }
+expect:
+  result: ended
+  output: ["not is_missing(${output.page})", "not is_missing(${output.open}) and len(${output.open}) == 1", "not is_missing(${output.done}) and ${output.done} == 2"]
+  actions: [{ action: end-sprint-in-jira, times: 1 }]

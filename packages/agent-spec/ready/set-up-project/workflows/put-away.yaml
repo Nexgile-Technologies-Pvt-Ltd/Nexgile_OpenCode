@@ -1,0 +1,112 @@
+id: put-away
+title: Put a finished project away
+time_zone: Europe/Berlin
+case:
+  key: ${input.name}
+  keep: 90d
+triggers:
+  # A project that was opened again can be put away again
+  - { id: by-hand, kind: manual, case_key: "${run.id}" }
+input:
+  type: object
+  properties:
+    name: { type: string, minLength: 2, maxLength: 150, title: "Name of the project, such as Shop opening Vienna" }
+    where: { type: string, enum: [asana, trello], title: Where it is }
+  required: [name, where]
+steps:
+  - id: which
+    title: Which one is it?
+    kind: choose
+    branches:
+      - id: in-asana
+        title: In Asana
+        when: ${input.where} == 'asana'
+        steps:
+          - { id: projects, title: Find it in Asana, kind: read, read: projects-in-asana, with: { words: "${input.name}" }, retry: { attempts: 3, wait: 10s } }
+          - id: project
+            title: The one with exactly this name
+            kind: data
+            results:
+              marked: { each: "${steps.projects.output}", fields: { isIt: "not ${item.isArchived} and lower(${item.name}) == lower(trim(${input.name}))" } }
+              found: 'where(${steps.project.output.marked}, "isIt", "==", true)'
+              number: 'join(pick(${steps.project.output.found}, "project"), " ")'
+              count: len(${steps.project.output.found})
+          - id: is-one
+            title: Is it there?
+            kind: choose
+            branches:
+              - id: not-one
+                title: There is none, or there are several
+                when: ${steps.project.output.count} != 1
+                steps:
+                  - { id: no-project, title: Not clear, kind: end, result: open, message: "Asana has ${steps.project.output.count} open projects with the name ${input.name}. Nothing was put away." }
+            otherwise: { steps: [] }
+          - { id: open-work, title: What is still open?, kind: read, read: work-in-asana, with: { project: "${steps.project.output.number}", isDone: false }, retry: { attempts: 3, wait: 10s } }
+          - id: open
+            title: How much is that?
+            kind: data
+            results:
+              count: len(${steps.open-work.output})
+              titles: 'join(pick(first(${steps.open-work.output}, 5), "title"), "; ")'
+          - id: all-the-same
+            title: Put it away all the same?
+            when: ${steps.open.output.count} > 0
+            kind: ask
+            to: role:project-lead
+            question: "In the project ${input.name} is still work that is not done: ${steps.open.output.count}. It begins with: ${steps.open.output.titles}. Put it away all the same?"
+            form:
+              - id: decision
+                label: Put it away?
+                kind: choice
+                required: true
+                options:
+                  - { value: "yes", label: Put it away }
+                  - { value: "no", label: Leave it }
+            deadline: 2d
+            stand_in: role:project-office
+            give_up: 7d
+            on_failure:
+              steps:
+                - { id: nobody-said, title: Nobody has decided, kind: end, result: open, message: "Nobody has decided about the project ${input.name}. It stays where it is." }
+              then: stop
+          - id: said
+            title: What was said
+            kind: choose
+            branches:
+              - id: said-no
+                title: It stays
+                when: not is_missing(${steps.all-the-same.output}) and ${steps.all-the-same.output.decision} == 'no'
+                steps:
+                  - { id: stays, title: It stays, kind: end, result: stays, message: "The project ${input.name} stays, because work in it is still open." }
+            otherwise: { steps: [] }
+          - { id: away-in-asana, title: Put it away, kind: action, action: put-away-in-asana, with: { project: "${steps.project.output.number}" }, on_failure: stop }
+    otherwise:
+      title: In Trello
+      steps:
+        - { id: boards, title: Find it in Trello, kind: read, read: boards-in-trello, with: { words: "${input.name}" }, retry: { attempts: 3, wait: 10s } }
+        - id: board
+          title: The one with exactly this name
+          kind: data
+          results:
+            marked: { each: "${steps.boards.output}", fields: { isIt: "not ${item.isArchived} and lower(${item.name}) == lower(trim(${input.name}))" } }
+            found: 'where(${steps.board.output.marked}, "isIt", "==", true)'
+            number: 'join(pick(${steps.board.output.found}, "board"), " ")'
+            count: len(${steps.board.output.found})
+        - id: is-one-board
+          title: Is it there?
+          kind: choose
+          branches:
+            - id: not-one-board
+              title: There is none, or there are several
+              when: ${steps.board.output.count} != 1
+              steps:
+                - { id: no-board, title: Not clear, kind: end, result: open, message: "Trello has ${steps.board.output.count} open boards with the name ${input.name}. Nothing was put away." }
+          otherwise: { steps: [] }
+        # The project lead sees the lists and how many cards are on them, and says yes or no
+        - { id: away-in-trello, title: Close it, kind: action, action: put-away-in-trello, with: { board: "${steps.board.output.number}" }, on_failure: stop }
+  - { id: away, title: It is put away, kind: end, result: away, message: "The project ${input.name} is put away. It can be opened again." }
+output:
+  project: ${steps.project.output.number}
+  board: ${steps.board.output.number}
+deadline: 14d
+budget: { money: { amount: "0.05", currency: EUR } }

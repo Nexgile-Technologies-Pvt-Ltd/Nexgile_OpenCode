@@ -151,6 +151,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       case 'file.came':
       case 'file.made':
       case 'file.written':
+      case 'file.not_written':
         // without the right to it, the name is empty
         if (event.name !== '') files.set(event.file, event.name)
         break
@@ -222,7 +223,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
         questions.set(event.questionId, { step: event.step, title: event.title })
         break
       case 'approval.said':
-        if (event.v === 2 && event.channel !== null) channels.set(event.approvalId, new Set(channels.get(event.approvalId)).add(event.channel))
+        if (event.v !== 1 && event.channel !== null) channels.set(event.approvalId, new Set(channels.get(event.approvalId)).add(event.channel))
         break
       case 'approval.asked':
         approvals.set(event.approvalId, event.requestKey)

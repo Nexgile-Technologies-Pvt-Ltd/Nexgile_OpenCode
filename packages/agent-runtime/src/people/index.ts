@@ -12,6 +12,7 @@ export { type FilesToSendOptions, MOST_TO_LOOK_THROUGH, StoredFilesToSend } from
 export { peopleNamed } from './change.ts'
 export { missedBy, missedOf, type Missed } from './missed.ts'
 export { HARM_TROUBLE, tellOfRefused, tellsOfHarm } from './harm.ts'
+export { nameOfFind, RULE_TROUBLE, tellOfNotLetIn, tellsOfRules } from './rules.ts'
 export { InboxClockwork, type ClockworkOptions, type Round } from './clockwork.ts'
 export { OPERATOR_ROLE, type OutsideParts, type PeopleDeps, type PeopleLog, type RecordInTx } from './deps.ts'
 export { type AskedWords, askedWords } from './asked-words.ts'
@@ -20,14 +21,15 @@ export { checkAnswer, FORM_LIMITS, formProblem, type AnswerProblem, type AnswerP
 export { fileMailer, MailDelayed, MailRefused, smtpMailer, type Mail, type Mailer, type SmtpOptions } from './mail/mailer.ts'
 export { COLLECT_HARM_MS, COLLECT_MS, inboxLink, MOST_TRIES, type OutboxOptions } from './mail/outbox.ts'
 export {
-  CODE_MS, CODES_PER_HOUR, FREE_TRIES, MOST_CODE_TRIES, OPEN_MS, OutsideDesk, standingOf,
-  type CodeSent, type Door, type Opened, type OutsideAnswer, type Page, type Renewed, type Standing,
+  CODE_MS, CODES_PER_HOUR, FREE_TRIES, mayRenew, MOST_CODE_TRIES, OPEN_MS, OutsideDesk, standingOf,
+  type Added, type CodeSent, type Door, type Opened, type OutsideAnswer, type Page, type PageDesign, type Renewed, type Standing,
 } from './outside/desk.ts'
 export { domainOf, masked } from './outside/address.ts'
-export { addressesOf, outsideOf } from './outside/invite.ts'
+export { addressesOf, kindOf, outsideOf, personAt, standsOf, type Waiting } from './outside/invite.ts'
 export { outsideLink } from './outside/outbox.ts'
 export { OutsideRules, type OutsideAllowed, type RuleResult } from './outside/rules.ts'
 export { PostgresQuestions } from './questions.ts'
+export { asPutOff, latestOf } from './later.ts'
 export { INBOX_REFUSALS, LONGEST_REASON, type InboxRefusal, type Refused, whyNotTaken } from './refusals.ts'
 export { EFFECT_WORDS, filesShown, shownText, type AskedBack } from './shown.ts'
 export { type MayAnswer, mayAnswerNow, mayDecideNow, type Seen, SEES_VALUES, seesAll, sightOfApproval, sightOfQuestion } from './sight.ts'

@@ -4,16 +4,20 @@
  * (shared `agent/core/owner-settings-guard.ts`) whether the owner alone wrote the current request.
  */
 
+import type { Message } from '@nexgile/core/types'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { setTurnFromOwner } from '@nexgile/shared/agent/owner-settings-guard'
-import { isWorkspaceOwner } from '../../handlers/message-author.ts'
+import { mayChangeWorkspace } from '../../handlers/message-author.ts'
 import type { ManagedSession } from './managed-session.ts'
 import { noteSteerPerson, noteTurnPersons } from './turn-persons.ts'
 
 function tellTheCheck(managed: ManagedSession): void {
   const authors = [...managed.turnAuthors ?? []]
-  setTurnFromOwner(managed.id, authors.length > 0 && authors.every(author => author !== null && isWorkspaceOwner(author)))
+  setTurnFromOwner(managed.id, authors.length > 0 && authors.every(author => author !== null && mayChangeWorkspace(author)))
 }
+
+/** Who wrote it in the app: words of somebody else, and words from outside (DOR-1), change no setting that is the owner's alone. */
+const ownerWords = (words: Pick<Message, 'sender' | 'outside' | 'author'>): string | null => (words.sender || words.outside ? null : words.author?.id ?? null)
 
 /**
  * A turn begins with these messages of the chat (several when queued ones are sent together). A message the app adds
@@ -24,10 +28,10 @@ export function noteTurnAuthors(managed: ManagedSession, messageIds: readonly st
   const sent = managed.messages.filter(message => messageIds.includes(message.id))
   noteTurnPersons(managed, sent)
   if (!options?.hidden || options.author) {
-    managed.turnAuthors = new Set(sent.map(message => message.sender ? null : message.author?.id ?? null))
+    managed.turnAuthors = new Set(sent.map(ownerWords))
   } else if (!managed.turnAuthors) {
     const last = managed.messages.findLast(message => message.role === 'user' && !message.hidden && !message.isQueued)
-    managed.turnAuthors = new Set([last && !last.sender ? last.author?.id ?? null : null])
+    managed.turnAuthors = new Set([last ? ownerWords(last) : null])
   }
   tellTheCheck(managed)
 }
@@ -36,6 +40,6 @@ export function noteTurnAuthors(managed: ManagedSession, messageIds: readonly st
 export function noteSteerAuthor(managed: ManagedSession, options?: SendMessageOptions): void {
   noteSteerPerson(managed, options)
   if (options?.hidden && !options.author) return
-  ;(managed.turnAuthors ??= new Set()).add(options?.sender ? null : options?.author?.id ?? null)
+  ;(managed.turnAuthors ??= new Set()).add(ownerWords(options ?? {}))
   tellTheCheck(managed)
 }

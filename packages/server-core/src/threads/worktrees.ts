@@ -13,7 +13,8 @@
  *   (written as `.gitignore` is) lists them.
  * - `worktree add` runs with the repository's hooks off, and the worktree is locked with the
  *   thread's name, so no `git worktree prune` removes it. A folder or branch that already exists
- *   is never reused.
+ *   is never reused. While one is made, a note beside it says so, until the thread's record knows it
+ *   (`isKnown`): what an end of the app in between left goes away when the thread starts again.
  * - Every commit the thread makes ends with `Nexgile-Thread: <project8>/<thread8>`: its commands
  *   run with `core.hooksPath` set (through `GIT_CONFIG_COUNT`, which no file holds) to a folder
  *   of the thread's whose hooks run the repository's own hook first, then add the trailer.
@@ -30,11 +31,13 @@
  */
 
 import { execFile, spawn } from 'node:child_process'
-import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { CO_AUTHOR_TRAILER, getCoAuthorPreference } from '@nexgile/shared/config'
 import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
+import { CO_AUTHOR_SETTING, NO_COMMIT_SETTING } from '@nexgile/shared/git/person-git'
 import { commandSecrets } from '@nexgile/shared/agent/secret-output'
 import { childStartFailure } from '@nexgile/shared/utils/child-command-wrapper'
 import type { ThreadRecord, ThreadSetup, ThreadWorktreeKept } from '@nexgile/shared/threads/types'
@@ -144,10 +147,18 @@ export function git(dir: string, args: string[], options: { timeoutMs?: number; 
  * without a limit. Not git's own `--output`: in the cloud each call runs in a sandbox where that path is read-only.
  */
 export function gitToFile(dir: string, args: string[], file: string, options: { timeoutMs?: number } = {}): Promise<Omit<GitRun, 'stdout'>> {
+  return gitWithFile(dir, args, openSync(file, 'w', 0o600), 'out', options)
+}
+
+/** Runs git with `file` as what it reads from its standard input, for the same reason: in its sandbox there is no such path. */
+export function gitFromFile(dir: string, args: string[], file: string, options: { timeoutMs?: number } = {}): Promise<Omit<GitRun, 'stdout'>> {
+  return gitWithFile(dir, args, openSync(file, 'r'), 'in', options)
+}
+
+function gitWithFile(dir: string, args: string[], fd: number, way: 'in' | 'out', options: { timeoutMs?: number }): Promise<Omit<GitRun, 'stdout'>> {
   return new Promise((done) => {
-    const out = openSync(file, 'w', 0o600)
     const child = spawn('git', ['-C', dir, ...args], {
-      stdio: ['ignore', out, 'pipe'],
+      stdio: way === 'in' ? [fd, 'ignore', 'pipe'] : ['ignore', fd, 'pipe'],
       timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
       windowsHide: true,
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
@@ -157,7 +168,7 @@ export function gitToFile(dir: string, args: string[], file: string, options: { 
     const finish = (code: number | null, problem = '') => {
       if (ended) return
       ended = true
-      closeSync(out)
+      closeSync(fd)
       done({ ok: code === 0, code, stderr: stderr.trim() || problem })
     }
     child.stderr?.on('data', (chunk: Buffer) => { if (stderr.length < 64 * 1024) stderr += chunk })
@@ -212,6 +223,11 @@ export interface ThreadWorktreesOptions {
   hooksBase?: string
   /** Max Worktrees per repository (20). */
   maxPerRepo?: number
+  /**
+   * MCH-2: the end of each branch name that is made here, for a machine that only one thread has: it cannot see which names the threads
+   * on other machines took.
+   */
+  branchEnd?: string
   log?: (line: string) => void
 }
 
@@ -220,6 +236,57 @@ export function isHostedRemote(url: string): boolean {
   if (!url) return false
   if (/^(https?|ssh|git):\/\//i.test(url)) return true
   return /^[^/\\\s]+@[^/\s:]+:/.test(url) || (/^[^/\\\s:]{2,}:[^/]/.test(url) && !/^[a-z]+:\/\//i.test(url))
+}
+
+/**
+ * A folder of git hooks: each runs the repository's own hook of its name first, found as git finds it with the first `settings`
+ * of the environment's (`GIT_CONFIG_COUNT`) alone, and those that see the message then do what `after` says.
+ */
+function writeHooks(dir: string, whose: string, settings: number, after: (name: string) => string[]): void {
+  mkdirSync(dir, { recursive: true })
+  for (const name of THREAD_HOOK_NAMES) {
+    const own = [`if [ -n "$hooks_dir" ] && [ -x "$hooks_dir/${name}" ]; then`]
+    const file = join(dir, name)
+    writeFileSync(file, [
+      '#!/bin/sh',
+      `# ${whose}: runs the repository's own ${name} hook${TRAILER_HOOKS.has(name) ? ', then adds the trailers' : ''}.`,
+      `hooks_dir=$(GIT_CONFIG_COUNT=${settings} git rev-parse --git-path hooks 2>/dev/null)`,
+      ...(TRAILER_HOOKS.has(name) ? [...own, `  "$hooks_dir/${name}" "$@" || exit $?`, 'fi', ...after(name)] : [...own, `  exec "$hooks_dir/${name}" "$@"`, 'fi']),
+      'exit 0',
+      '',
+    ].join('\n'))
+    chmodSync(file, 0o755)
+  }
+}
+
+let isPersonInHooks = false
+/** From now on the hooks read the settings of `personGitHookLines`. The cloud runner says so before the first thread. */
+export function setPersonInHooks(isOn: boolean): void {
+  isPersonInHooks = isOn
+}
+
+/**
+ * PRQ-6, in the cloud: no commit in our bot's name where only the person's counts and their account is missing (the runner is told
+ * so, and asks them), and the line that names them beside our bot. The settings are the runner's (`person-git/config.ts` there).
+ */
+const personGitHookLines = (): string[] => !isPersonInHooks ? [] : [
+  `why=$(git config --get ${NO_COMMIT_SETTING})`,
+  'if [ -n "$why" ]; then printf \'%s\\n\' "$why" >&2; git-credential-nexgile commit >/dev/null 2>&1; exit 1; fi',
+  `beside=$(git config --get ${CO_AUTHOR_SETTING})`,
+  'if [ -n "$beside" ]; then git interpret-trailers --in-place --if-exists addIfDifferent --trailer "Co-authored-by: $beside" "$1" || exit $?; fi',
+]
+
+/** The hooks with which a chat that is no thread does the same. Returns their folder. */
+export function chatHooks(hooksBase = join(CONFIG_DIR, 'thread-hooks')): string {
+  const dir = join(hooksBase, 'chat')
+  writeHooks(dir, 'Nexgile chat', 0, name => (name === 'prepare-commit-msg' ? personGitHookLines() : []))
+  return dir
+}
+
+/** What stands beside a worktree that is being made: its new branch, and the commit that this began at. */
+interface MakingNote {
+  branch: string
+  commit: string
 }
 
 export class ThreadWorktrees {
@@ -296,7 +363,7 @@ export class ThreadWorktrees {
   /** The thread's branch: `nexgile/thread-<project8>/<slug>`, `-2`… when that name is taken. */
   private async freeBranch(repoRoot: string, projectId: string, title: string): Promise<string> {
     for (let n = 1; n <= MAX_BRANCH_ORDINAL; n++) {
-      const branch = threadBranch(projectId, title, n)
+      const branch = threadBranch(projectId, title, n) + (this.options.branchEnd ? `-${this.options.branchEnd}` : '')
       const exists = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
       if (!exists.ok) return branch
     }
@@ -314,6 +381,7 @@ export class ThreadWorktrees {
     const repoRoot = await this.repoRootOf(request.folder)
     if (!repoRoot) return { kind: 'folder', folder: request.folder }
     const worktree = join(this.base, threadWorktreeName(basename(repoRoot), request.threadId))
+    await this.clearCutOff(repoRoot, worktree)
     if (existsSync(worktree)) throw new Error(`${worktree} already exists`)
     // THR-11: a chat moved to a thread starts from exactly the branch the person is on (`base`).
     const base = request.base ?? (request.baseBranch ? await this.namedBase(repoRoot, request.baseBranch, request.baseOfRun) : await resolveBase(repoRoot))
@@ -327,6 +395,20 @@ export class ThreadWorktrees {
     mkdirSync(this.base, { recursive: true })
     // One thread it waited for: its branch is the start point. Several: the base, each merged in.
     const startPoint = after.length === 1 ? `refs/heads/${after[0]}` : base
+    if (!request.changesFollow) {
+      const commit = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${startPoint}^{commit}`])
+      writeFileSync(this.noteOf(worktree), JSON.stringify({ branch, commit: commit.stdout.trim() } satisfies MakingNote))
+    }
+    try {
+      return await this.make({ repoRoot, worktree, branch, base, after, startPoint }, request)
+    } catch (error) {
+      // What it began it took away again. A folder that stays keeps its note, for the next start of the thread.
+      if (!existsSync(worktree)) this.isKnown(worktree)
+      throw error
+    }
+  }
+
+  private async make({ repoRoot, worktree, branch, base, after, startPoint }: { repoRoot: string; worktree: string; branch: string; base: string; after: string[]; startPoint: string }, request: { projectId: string; threadId: string; folder: string; changesFollow?: boolean }): Promise<ThreadWorkplace> {
     // --no-track: the thread's branch never pushes to its base by accident.
     const added = await git(repoRoot, [...this.noHooks(), 'worktree', 'add', '--no-track', '-b', branch, worktree, startPoint], { timeoutMs: ADD_TIMEOUT_MS })
     if (!added.ok) throw new Error(gitReason(added.stderr) || 'git worktree add failed')
@@ -360,6 +442,39 @@ export class ThreadWorktrees {
       mkdirSync(workDir, { recursive: true })
     }
     return { kind: 'worktree', repoRoot, worktree, workDir, branch, base, ...(after.length ? { startedFrom: after } : {}) }
+  }
+
+  private noteOf(worktree: string): string {
+    return join(this.base, `.making-${basename(worktree)}.json`)
+  }
+
+  /** The thread's record has this worktree now: from here on nothing takes it away but the thread's own end. */
+  isKnown(worktree: string): void {
+    rmSync(this.noteOf(worktree), { force: true })
+  }
+
+  /**
+   * A start of this thread that ended with the app between `git worktree add` and the thread's record: nobody has worked in that
+   * folder, half of its files may be missing, and no record says that it is there. It goes, with its branch when that still stands
+   * where it was made. Without a note nothing goes.
+   */
+  private async clearCutOff(repoRoot: string, worktree: string): Promise<void> {
+    let note: MakingNote
+    try {
+      note = JSON.parse(readFileSync(this.noteOf(worktree), 'utf-8')) as MakingNote
+    } catch {
+      return
+    }
+    if (existsSync(worktree)) this.log(`${worktree} was not finished when the app stopped: it is made again`)
+    const remove = () => git(repoRoot, ['worktree', 'remove', '--force', '--force', worktree], { timeoutMs: ADD_TIMEOUT_MS })
+    // Git refuses a folder that it had only begun; without the folder it takes its own entry away
+    if (!(await remove()).ok) {
+      rmSync(worktree, { recursive: true, force: true })
+      await remove()
+    }
+    const tip = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${note.branch}`])
+    if (tip.ok && note.commit && tip.stdout.trim() === note.commit) await git(repoRoot, ['branch', '-D', note.branch])
+    this.isKnown(worktree)
   }
 
   /** Whether `folder` of the repository holds a file git has or could take (ignored ones do not count). */
@@ -551,38 +666,14 @@ export class ThreadWorktrees {
    */
   commandEnv(projectId: string, threadId: string, env: NodeJS.ProcessEnv = process.env, secretNames: readonly string[] = []): Record<string, string> {
     const dir = this.hooksDir(threadId)
-    mkdirSync(dir, { recursive: true })
     const existing = Number.parseInt(env.GIT_CONFIG_COUNT ?? '', 10)
     const index = Number.isFinite(existing) && existing > 0 ? existing : 0
     // The co-author line too: an agent that forgot it would amend its commit, which waits on the person
     const trailers = [...(getCoAuthorPreference() ? [CO_AUTHOR_TRAILER] : []), threadTrailer(projectId, threadId)]
-    for (const name of THREAD_HOOK_NAMES) {
-      const lines = [
-        '#!/bin/sh',
-        `# Nexgile thread ${threadId}: runs the repository's own ${name} hook${TRAILER_HOOKS.has(name) ? ', then adds the trailers' : ''}.`,
-        `hooks_dir=$(GIT_CONFIG_COUNT=${index} git rev-parse --git-path hooks 2>/dev/null)`,
-      ]
-      if (TRAILER_HOOKS.has(name)) {
-        lines.push(
-          `if [ -n "$hooks_dir" ] && [ -x "$hooks_dir/${name}" ]; then`,
-          `  "$hooks_dir/${name}" "$@" || exit $?`,
-          'fi',
-          ...(name === 'prepare-commit-msg' ? secretCheckLines(secretNames) : []),
-          `git interpret-trailers --in-place --if-exists addIfDifferent ${trailers.map(trailer => `--trailer '${trailer}'`).join(' ')} "$1" || exit $?`,
-          'exit 0',
-        )
-      } else {
-        lines.push(
-          `if [ -n "$hooks_dir" ] && [ -x "$hooks_dir/${name}" ]; then`,
-          `  exec "$hooks_dir/${name}" "$@"`,
-          'fi',
-          'exit 0',
-        )
-      }
-      const file = join(dir, name)
-      writeFileSync(file, lines.join('\n') + '\n')
-      chmodSync(file, 0o755)
-    }
+    writeHooks(dir, `Nexgile thread ${threadId}`, index, name => [
+      ...(name === 'prepare-commit-msg' ? [...secretCheckLines(secretNames), ...personGitHookLines()] : []),
+      `git interpret-trailers --in-place --if-exists addIfDifferent ${trailers.map(trailer => `--trailer '${trailer}'`).join(' ')} "$1" || exit $?`,
+    ])
     return {
       GIT_CONFIG_COUNT: String(index + 1),
       [`GIT_CONFIG_KEY_${index}`]: 'core.hooksPath',
@@ -626,7 +717,7 @@ export class ThreadWorktrees {
    */
   async snapshot(worktree: string, threadId: string): Promise<string | undefined> {
     mkdirSync(this.base, { recursive: true })
-    const indexFile = join(this.base, `.snapshot-${threadIdKey(threadId)}.index`)
+    const indexFile = join(this.base, `.snapshot-${threadIdKey(threadId)}-${randomUUID()}.index`)
     const env = { GIT_INDEX_FILE: indexFile }
     try {
       await gitText(worktree, ['read-tree', 'HEAD'], { env })

@@ -73,8 +73,15 @@ function missingYes(words: readonly ApprovalWord[]): string | null {
   const said = new Set(words.filter(({ type, answer, number }) => type === 'approval.said' && answer === 'yes' && number < decided.number).map(({ person }) => person))
   const forged = decided.people.find((person) => !said.has(person))
   if (forged !== undefined) return `the person ${forged} said yes, whom it names`
+  const early = decided.people.map((person) => words.findLast((word) => word.type === 'approval.said' && word.person === person && word.number < decided.number)).find((word) => word?.goesAt && new Date(word.goesAt) > decided.at)
+  if (early) return `the time had come for which the person ${early.person} said yes, ${early.goesAt}`
   const needed = asked?.peopleNeeded ?? 1
   if (said.size < needed) return `${needed} people said yes, as many as it needs`
+  // all those outside are one of them, and only when so many of them have said yes
+  if (asked?.outsideNeeded && decided.people.some((person) => outsideIdOf(person) !== null)) {
+    const outside = new Set(words.filter(({ type, answer, number }) => type === 'outside.answered' && answer === 'yes' && number < decided.number).map(({ person }) => person))
+    if (outside.size < asked.outsideNeeded) return `${asked.outsideNeeded} people outside the company said yes, as many as it needs`
+  }
   // where two people are needed, one of them is of the area
   return needed > 1 && [...said].every((person) => person !== null && outsideIdOf(person) !== null) ? 'somebody of the area said yes, as it needs' : null
 }

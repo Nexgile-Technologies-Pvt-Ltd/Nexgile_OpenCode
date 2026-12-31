@@ -35,6 +35,18 @@ export function requestText(title: string, versions: readonly VersionRow[], addr
   }
 }
 
+export const README = 'README.md'
+
+/** The first commit of a repository that was empty: what is in it, and where people change it. A title is shown as it was typed. */
+export function readmeOf(repository: string, title: string, folder: string, address: string): { text: string; message: string } {
+  const typed = title.replace(/\s+/g, ' ').replace(/[\\`*_{}[\]<>()#+!|~&-]/g, '\\$&')
+  const where = folder === '' ? 'This repository' : `The folder \`${folder}\``
+  return {
+    text: `# ${repository}\n\n${where} holds the files of the project "${typed}" of Nexgile Studio: ${address}\n\nEach version that somebody saves there is a commit here, and a push to the folder is a new version there.\n`,
+    message: `Begin ${repository}`,
+  }
+}
+
 export function branchName(title: string, projectId: string, version: number): string {
   const name = title.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '')
   return `nexgile/studio/${name || 'project'}-${projectId.replaceAll('-', '').slice(-8)}-v${version}`

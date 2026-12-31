@@ -28,8 +28,9 @@ async function open(page: Page, bench: Bench, context: BrowserContext, action: s
 async function press(page: Page, fields: Record<string, string | string[]>): Promise<Locator> {
   await expect(form(page)).toBeVisible()
   await settled(page)
-  const more = form(page).getByRole('button', { name: /more fields? that/ })
-  if (await more.isVisible() && (await more.getAttribute('aria-expanded')) !== 'true') await more.click()
+  // the fields that nobody needs, of the form and of each row in a list
+  const shut = form(page).locator('button[aria-expanded="false"]', { hasText: /more fields? that/ })
+  while ((await shut.count()) > 0) await shut.first().click()
   for (const [name, value] of Object.entries(fields)) for (const [nth, one] of [value].flat().entries()) {
     const box = form(page).getByLabel(new RegExp(`^${name}`)).nth(nth)
     if ((await box.evaluate(({ tagName }) => tagName, undefined, { timeout: 10_000 })) === 'SELECT') await box.selectOption(one)

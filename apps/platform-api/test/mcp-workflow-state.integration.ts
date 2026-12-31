@@ -11,7 +11,7 @@
  * project; the areas of a product partly built, partly new, with where each one's folder is (RPL-4); a deleted person (their name leaves the run); the run deleted with its project; row-level security.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
@@ -239,6 +239,80 @@ describe('a run saved in one chat and resumed in a later one', () => {
     expect(stored[0]).toMatchObject({ startedBy: f.people.editor.userId, updatedBy: f.people.commenter.userId, state: { step: 'requirements', note: 'Refunds next.\nThen exports.' } })
     // another project of the organisation has its own (none yet)
     expect(await rows(otherProjectId)).toHaveLength(0)
+  })
+})
+
+describe('the whole product in one go (WHL-7)', () => {
+  const wrote = async (state: string): Promise<string> => {
+    const id = Bun.randomUUIDv7()
+    await w.t.admin`insert into recovery_runs (id, org_id, project_id, way, state, files_per_area, created_by, created_at) values (${id}, ${A}, ${f.project.id}, 'tree', ${state}, 60, ${f.people.editor.userId}, now())`
+    return id
+  }
+  const clean = () => w.t.admin`delete from recovery_runs where project_id = ${f.project.id}`
+  afterEach(async () => {
+    await setFlag('specs.full_depth', null)
+    await clean()
+  })
+
+  test('both tools name the page of a new product, and where its run stands; the agent is told that a person starts it', async () => {
+    const turn = await turnOf(f.people.editor)
+    await withToken(turn.token, async (c) => {
+      const whole = async () => {
+        const read = await call(c, GET, at())
+        expect(codeOf(read)).toBeNull()
+        return { at: read.structuredContent.wholeProduct as { url: string; state: string | null } | undefined, text: textOf(read) }
+      }
+      const saved = (state: object) => call(c, SET, { ...at(), state })
+      expect((await saved({ step: 'features', product: 'new' })).structuredContent.wholeProduct).toBeUndefined()
+      expect((await whole()).at).toBeUndefined()
+      await setFlag('specs.full_depth', { enabled: true, allowOrgs: [A] })
+
+      const none = await saved({ step: 'features', product: 'new' })
+      const page = (none.structuredContent.wholeProduct as { url: string }).url
+      expect(none.structuredContent.wholeProduct).toEqual({ url: expect.stringMatching(new RegExp(`/specs/${f.project.key}/recovery\\?plan=new$`)), state: null })
+      expect(textOf(none)).toContain('You cannot start it: the person does, on this page')
+
+      const id = await wrote('planned')
+      const planned = await whole()
+      expect(planned.at).toEqual({ url: page.replace('?plan=new', `?run=${id}`), state: 'planned' })
+      expect(planned.text).toContain('Write no page of a feature meanwhile')
+      await w.t.admin`update recovery_runs set state = 'done', ended_at = now() where id = ${id}`
+      const done = await whole()
+      expect(done.at?.state).toBe('done')
+      expect(done.text).toContain('its features have their pages')
+      await w.t.admin`update recovery_runs set state = 'stopped' where id = ${id}`
+      expect((await whole()).at).toEqual({ url: page, state: 'stopped' })
+
+      // one that is partly built is asked about area by area
+      expect((await saved({ step: 'features', product: 'mixed', areas: [{ name: 'Billing', answer: 'stays' }] })).structuredContent.wholeProduct).toBeUndefined()
+      // WHL-6: one that exists is read from its code
+      const existing = await saved({ step: 'knowledge', product: 'existing' })
+      expect(existing.structuredContent.wholeProduct).toEqual({ url: page, state: 'stopped' })
+      expect(textOf(existing)).toContain('from the code and the documents')
+      await saved({ step: 'features', product: 'new' })
+      await setFlag('specs.recovery_runs', { enabled: true, denyOrgs: [A] })
+      try {
+        expect((await whole()).at).toBeUndefined()
+      } finally {
+        await setFlag('specs.recovery_runs', null)
+      }
+    })
+    // WHL-6: Reverse engineering writes a part, and says where the whole is written while it is at none
+    const other = await turnOf(f.people.editor)
+    await withToken(other.token, async (c) => {
+      const of = { ...at(), workflow: 'reverse_engineering' }
+      const whole = async () => (await call(c, GET, of)).structuredContent.wholeProduct as { url: string; state: string | null } | undefined
+      expect(await whole()).toMatchObject({ state: 'stopped' })
+      expect(textOf(await call(c, GET, of))).toContain('from the code and the documents')
+      expect(codeOf(await call(c, SET, { ...of, state: { step: 'scope', mode: 'cooperative' } }))).toBeNull()
+      expect(await whole()).toBeUndefined()
+      // two that write the same pages at once would only be in each other's way
+      await w.t.admin`update recovery_runs set state = 'running', ended_at = null where project_id = ${f.project.id}`
+      expect(await whole()).toMatchObject({ state: 'running' })
+    })
+    // who may suggest and not write is not sent to a page on which they can press nothing
+    const commenter = await turnOf(f.people.commenter)
+    await withToken(commenter.token, async (c) => expect((await call(c, GET, at())).structuredContent.wholeProduct).toBeUndefined())
   })
 })
 

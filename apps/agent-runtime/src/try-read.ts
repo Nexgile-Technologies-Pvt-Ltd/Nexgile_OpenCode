@@ -15,7 +15,7 @@ import { personSignInOf, rightsLacking } from '@nexgile/agent-runtime/connectors
 import { type A2aSettings, notAllowed, skillsSeen, type SignatureState, USUAL_SECONDS } from '@nexgile/agent-runtime/connectors/a2a'
 import { type ConnectionTest, type JsonObject, type ToolConnector, WAKE_WITHIN_MS } from '@nexgile/agent-runtime/contracts'
 import { skillKey } from '@nexgile/agent-spec/a2a'
-import { ReadSchema, fitData, pathText, type Read } from '@nexgile/agent-spec/schema'
+import { isGitCall, ReadSchema, fitData, pathText, type Read } from '@nexgile/agent-spec/schema'
 import { checkPlace, placesOfRead } from '@nexgile/agent-spec/places'
 import { written } from '@nexgile/agent-spec/signs'
 import { openConnectionFile, yamlIn, type OpenedConnection } from './connection-file.ts'
@@ -115,7 +115,7 @@ async function run(args: string[], output: Output, env: Record<string, string | 
     output.out(JSON.stringify(answer.output, null, 2))
     const rows = Array.isArray(answer.output) ? answer.output.length : answer.output === null ? 0 : 1
     output.err(`${count(rows, 'row')}, read at ${answer.at}.${answer.more ? ' There are more.' : ''}`)
-    if (answer.used) output.err(`Said before: ${bytes(answer.used.statedBytes)}. Read: ${bytes(answer.used.readBytes)}. Time: ${(answer.used.ms / 1000).toFixed(1)} s.`)
+    if (answer.used) output.err(`Said before: ${bytes(answer.used.statedBytes)}. Read: ${bytes(answer.used.readBytes)}.${answer.used.documents === undefined ? '' : ` Documents looked at: ${answer.used.documents}.`} Time: ${(answer.used.ms / 1000).toFixed(1)} s.`)
     for (const note of answer.notes) output.err(`Note: ${note}`)
     return 0
   } finally {
@@ -128,7 +128,7 @@ const bytes = (of: number | null): string => (of === null ? 'unknown' : of === 1
 /** The file, when it is of this kind. */
 type Opened<Kind extends OpenedConnection['kind']> = Extract<OpenedConnection, { kind: Kind }>
 
-const NAMES: Record<OpenedConnection['kind'], string> = { a2a: 'an agent of another platform', sql: 'a database', app: 'a ready connection', http: 'an HTTP service', mcp: 'an MCP server', servicenow: 'ServiceNow', sftp: 'a server for files', sharepoint: 'SharePoint', web: 'the web' }
+const NAMES: Record<OpenedConnection['kind'], string> = { a2a: 'an agent of another platform', sql: 'a database', app: 'a ready connection', git: 'a server of Git repositories', http: 'an HTTP service', mcp: 'an MCP server', servicenow: 'ServiceNow', sftp: 'a server for files', sharepoint: 'SharePoint', web: 'the web' }
 
 function triedIn(options: Options, output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Tried {
   const opened = openConnectionFile(options.connection, env)
@@ -140,6 +140,7 @@ function triedIn(options: Options, output: Output, env: Record<string, string | 
     case 'a2a': return otherAgentIn(opened, options, output, signal)
     case 'sql': return databaseIn(opened, options, output)
     case 'app': return appIn(opened, options, output, signal)
+    case 'git': return repositoriesIn(opened, options, output, signal)
     case 'http': return serviceIn(opened, options, output, signal)
     case 'sftp': return filesIn(opened, options, output, signal)
     case 'sharepoint': return documentsIn(opened, options, output, signal)
@@ -258,10 +259,24 @@ function documentsIn({ kind, connector }: Opened<'sharepoint'>, options: Options
   }
 }
 
+function repositoriesIn({ kind, connector }: Opened<'git'>, options: Options, output: Output, signal?: AbortSignal): Tried {
+  return {
+    what: NAMES[kind],
+    reads: ({ call }) => isGitCall(call),
+    connector,
+    async look() {
+      if (options.read !== undefined) return true
+      const isGood = sayTest(await connector.test({ ...ONE, signal }), output)
+      if (isGood) output.err('Name a read with --read to see what it gives.')
+      return isGood
+    },
+  }
+}
+
 function pagesIn({ kind, connector }: Opened<'web'>, options: Options, output: Output, signal?: AbortSignal): Tried {
   return {
     what: NAMES[kind],
-    reads: ({ call }) => 'search' in call || 'page' in call || 'browse' in call,
+    reads: ({ call }) => 'search' in call || 'ask_web' in call || 'page' in call || 'browse' in call,
     timeoutMs: PAGE_MS,
     connector,
     async look() {

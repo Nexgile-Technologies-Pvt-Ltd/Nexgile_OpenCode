@@ -8,6 +8,7 @@ import type { AnyRouteDef } from '@nexgile/platform-client'
 import type { MiddlewareHandler } from 'hono'
 import type { AppEnv, Principal } from '../context.ts'
 import { ApiError } from '../errors.ts'
+import { INTERNAL_AGENT_CLIENT_ID } from '../../modules/oauth/internal-agent-client.ts'
 import type { Counter } from '../../observability/metrics.ts'
 
 export type RateLimitKey = 'ip' | 'user' | 'org' | 'token' | 'runner' | 'global'
@@ -19,8 +20,11 @@ export interface RateLimitRule {
   key: RateLimitKey
   limit: number
   windowSeconds: number
-  /** Counts only these callers' requests (`session`: a person in the app); every caller's when absent. */
-  callers?: 'session'
+  /**
+   * Counts only these callers' requests; every caller's when absent. `session`: a person in the app. `agents`: the product's own agents, which
+   * work for a person with the token of one answer. `apps`: everybody else.
+   */
+  callers?: 'session' | 'agents' | 'apps'
 }
 
 export interface RateLimitResult {
@@ -217,6 +221,12 @@ export function rateLimitSubject(rule: RateLimitRule, principal: Principal, clie
   }
 }
 
+function isCaller(callers: NonNullable<RateLimitRule['callers']>, principal: Principal): boolean {
+  if (callers === 'session') return principal.kind === 'user'
+  const own = principal.kind === 'oauth' && principal.clientId === INTERNAL_AGENT_CLIENT_ID
+  return callers === 'agents' ? own : !own
+}
+
 export function rateLimitMiddleware(
   route: AnyRouteDef,
   rules: readonly RateLimitRule[],
@@ -230,7 +240,7 @@ export function rateLimitMiddleware(
     let tightest: { rule: RateLimitRule; result: RateLimitResult } | null = null
     let refused: { rule: RateLimitRule; result: RateLimitResult } | null = null
     for (const rule of rules) {
-      if (rule.callers === 'session' && principal.kind !== 'user') continue
+      if (rule.callers && !isCaller(rule.callers, principal)) continue
       // a rule for some callers counts apart from one for every caller with the same key and window
       const key = `rl|${route.id}|${rule.key}${rule.callers ? `.${rule.callers}` : ''}|${rule.windowSeconds}|${rateLimitSubject(rule, principal, clientIp)}`
       const result = await store.hit(key, rule.limit, rule.windowSeconds)

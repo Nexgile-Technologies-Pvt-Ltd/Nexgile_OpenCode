@@ -167,6 +167,8 @@ export function factWords(node: OpenConnectionNode, at: WordsAt): string | null 
       return t('specs.connections.fact.places', { count: fact.count })
     case 'heading':
       return fact.text
+    case 'fits':
+      return t('specs.connections.fact.fits', { fit: fact.fit })
     case 'minute':
       return t('specs.connections.fact.minute', { time: clockOf(fact.second) })
     case 'lines':
@@ -175,6 +177,8 @@ export function factWords(node: OpenConnectionNode, at: WordsAt): string | null 
       return fact.name === null ? dayWords(fact.at, at) : t('specs.connections.fact.said', { name: fact.name, day: dayWords(fact.at, at) })
     case 'status':
       return fact.name
+    case 'from_past':
+      return t('specs.pastWork.mark')
     default:
       return stateWords(node, at)
   }
@@ -238,6 +242,13 @@ export function wholeTitle(node: OpenConnectionNode): string {
   // two files of the same name lie in two folders
   return kind === 'code' && place.path !== undefined && place.path !== short ? `${short} (${place.path})` : short
 }
+
+/** The number of a place in few letters, `001.3`; null for everything else. In a narrow box the name of its page is cut, and never the number. */
+export const placeNumberOf = ({ kind, key, place }: OpenConnectionNode): string | null =>
+  (kind === 'requirement' || kind === 'criterion') && key !== null && place.page && !key.startsWith('#') ? placeKey(key) : null
+
+/** What a screen reader says of a box: the words that it shows, and behind them those of the requirement. */
+export const spokenTitle = (node: OpenConnectionNode): string => (placeNumberOf(node) === null ? wholeTitle(node) : `${titleOf(node)} ${node.title}`.trim())
 
 /** What the heading of the sheet names: the page for a place of it. */
 export const pageTitle = (node: OpenConnectionNode): string => ((node.kind === 'requirement' || node.kind === 'criterion') && node.place.page ? nameAndTell(node.place.page, tellOf(node)) : titleOf(node))

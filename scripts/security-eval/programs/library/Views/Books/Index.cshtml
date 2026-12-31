@@ -1,0 +1,9 @@
+@model List<Library.Models.Book>
+<h1>Catalogue</h1>
+<form><input name="words" value="@Context.Request.Query["words"]"><button>Search</button></form>
+<ul>
+    @foreach (var book in Model)
+    {
+        <li><a href="/books/@book.Id">@book.Title</a>, @book.Author</li>
+    }
+</ul>

@@ -18,6 +18,7 @@ import { CannotRun, type ChatTurn, inputOfTurn } from '../interpreter/index.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import { tellOfRefused } from '../people/harm.ts'
+import { tellOfNotLetIn } from '../people/rules.ts'
 import { newCaseKey, wrapCaseKey } from '../record/case-keys.ts'
 import { addAreaEvent, CaseIsHeld, CaseIsOpen, cleanUp, deletePersonalData, readCaseKey } from '../record/index.ts'
 import { sizeOfPrivate } from '../record/private-part.ts'
@@ -41,6 +42,7 @@ import { heldPart } from './held.ts'
 import { problemOfAnswer, STOPPED } from './sentences.ts'
 import { Sheets } from './sheets.ts'
 import { shownOf } from './shown.ts'
+import { signOf } from './signs.ts'
 import { mayTryAgain, stateOf } from './states.ts'
 import { NO_STEPS, toolParts } from './steps.ts'
 import { type SaidBefore, type SaidFile, type SaidText, TalkTexts } from './texts.ts'
@@ -178,12 +180,12 @@ export class Conversations {
       if (release.kind === 'none' || release.release.id !== answering.releaseId || release.kind === 'revoked') throw new Again()
       await takeCase(tx, { package: name, workflow, key: conversation, caseId, runId, until: at, at })
       await setCaseKey(tx, caseId, wrapCaseKey(keys, { areaId, caseId }, caseKey))
-      await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: kept, passOn, note: checked.note, at, isInLine: false })
+      await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, accessKey: request.throughKey, input: kept, passOn, note: checked.note, at, isInLine: false })
       if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
       if (!(await addConversation(tx, { id: conversation, personId: person.id, package: name, agent, caseId, firstRunId: runId, releaseId: answering.releaseId, title, beginKey: names[0]!, keepMs: answering.keepMs, at }))) throw new Again()
       await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer: false, channel: request.channel, language: languageOf(text) })
       await request.alsoWrite?.(tx, { conversation, turn: 1, runId })
-      return this.mayBegin(tx, { runId, answering, workflow, person: person.id, at }, false)
+      return this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, false)
     }, 'conversations.begin').catch(async (error: unknown) => {
       await forget(said, title)
       if (error instanceof OverBudget) return error
@@ -202,10 +204,10 @@ export class Conversations {
     const found = await store.inArea(areaId, async (tx) => {
       const row = await getConversation(tx, conversation)
       if (!row || !isOf(row, person.id)) return null
-      return { row, same: await getTurn(tx, conversation, { keys: names }), active: (await listChatAgents(tx, { package: row.package, agent: row.agent }))[0], caseKey: await readCaseKey(keys, tx, { areaId, caseId: row.caseId }) }
+      return { row, same: await getTurn(tx, conversation, { keys: names }), active: (await listChatAgents(tx, { package: row.package, agent: row.agent }))[0], caseKey: await readCaseKey(keys, tx, { areaId, caseId: row.caseId }), last: await getTurn(tx, conversation, { number: row.turns }) }
     }, 'conversations.look')
     if (!found) return NO_SUCH_CONVERSATION
-    const { row, same, active, caseKey } = found
+    const { row, same, active, caseKey, last } = found
     if (same) return this.sameAgain(conversation, same, text, handed)
     if (row.state === 'ended') return ENDED
     if (!active || !isOpenTo(active, person)) return NO_MORE_TALKS
@@ -232,6 +234,7 @@ export class Conversations {
     const sheet = request.sheet && (await this.sheets.looks(areaId, row, request.sheet, (one) => eyes.read(one)))
     const checked = await this.check(areaId, caseId, text, { release: answering.digest, files: saidFiles(handed), before, sheet, by: { person: person.id, agent: row.agent }, passOn })
     if ('refusal' in checked) return checked.refusal
+    const sign = this.options.looksAtWork?.(areaId) ? signOf(text, await this.answeredBefore(areaId, caseKey, last)) : null
     const runId = Bun.randomUUIDv7()
     const said = await this.texts.closeSaid({ areaId, runId }, caseKey, saidOf(checked))
     const workflow = chatWorkflowId(row.agent)
@@ -247,12 +250,12 @@ export class Conversations {
       const turn = held.turns + 1
       const input = inputOfTurn({ conversation, turn, first: row.firstRunId, said: sha256(said), ...filesOf(handed) })
       const isInLine = await isAnswering(tx, conversation)
-      await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: await store.keep(areaId, `runs/${runId}`, input), passOn, note: checked.note, at, isInLine })
+      await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, accessKey: request.throughKey, input: await store.keep(areaId, `runs/${runId}`, input), passOn, note: checked.note, at, isInLine })
       if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
-      await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer, channel: request.channel, language: languageOf(text) }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
+      await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer, channel: request.channel, language: languageOf(text), sign }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
       if (!(await takeHeard(tx, conversation, heard.ids, turn))) throw new Again()
       await request.alsoWrite?.(tx, { conversation, turn, runId })
-      return { turn, input, begins: await this.mayBegin(tx, { runId, answering, workflow, person: person.id, at }, isInLine) }
+      return { turn, input, begins: await this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, isInLine) }
     }, 'conversations.send').catch(async (error: unknown) => {
       if (isElsewhere(said)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
       if (error instanceof OverBudget) return error
@@ -266,6 +269,14 @@ export class Conversations {
     return { kind: 'taken', conversation, turn, runId, isNew: true }
   }
 
+  /** The last message and its answer. Null: there is no answer yet, or nobody can read them any more. */
+  private async answeredBefore(areaId: string, key: Uint8Array, last: TurnRow | null): Promise<{ said: string; answer: string } | null> {
+    if (!last?.answered) return null
+    const place = { areaId, runId: last.runId }
+    const [said, answer] = [await this.texts.openSaid(place, key, last.said), await this.texts.openAnswer(place, key, last.answered)]
+    return said && answer && { said: said.text, answer: answer.text }
+  }
+
   /** What came to it elsewhere, and no message has taken along. */
   private async heardIn(areaId: string, { id, firstRunId }: Pick<ConversationRow, 'id' | 'firstRunId'>, key: Uint8Array | null): Promise<Heard[]> {
     if (!this.options.outside) return []
@@ -274,16 +285,16 @@ export class Conversations {
   }
 
   private async addRunOf(
-    tx: AreaTx, { runId, caseId, answering: { releaseId, pkg, deadlineMs }, workflow, person, forPerson, input, passOn, note, at, isInLine }:
-    { runId: string; caseId: string; answering: Answering; workflow: string; person: string; forPerson: string | null; input: Parameters<typeof addRun>[1]['input']; passOn?: PassedOn; note: ContentNote | null; at: Date; isInLine: boolean },
+    tx: AreaTx, { runId, caseId, answering: { releaseId, pkg, deadlineMs }, workflow, person, forPerson, accessKey, input, passOn, note, at, isInLine }:
+    { runId: string; caseId: string; answering: Answering; workflow: string; person: string; forPerson: string | null; accessKey?: string; input: Parameters<typeof addRun>[1]['input']; passOn?: PassedOn; note: ContentNote | null; at: Date; isInLine: boolean },
   ): Promise<void> {
     await addRun(tx, { id: runId, caseId, releaseId, package: pkg.manifest.name, workflow, state: 'queued', startedBy: { kind: 'person', id: person }, isTest: this.options.isTest ?? false, input, passOn, at, deadlineAt: new Date(at.getTime() + deadlineMs) })
-    await addStart(tx, { runId, triggerId: null, forPerson, accessKey: null, content: note as unknown as Json, at, waits: isInLine || (this.options.budgets?.stops(tx.area) ?? false) })
+    await addStart(tx, { runId, triggerId: null, forPerson, accessKey: accessKey ?? null, content: note as unknown as Json, at, waits: isInLine || (this.options.budgets?.stops(tx.area) ?? false) })
   }
 
   /** The last thing in the transaction, after everything else is written: the budgets of the area let it begin, or it waits. */
-  private async mayBegin(tx: AreaTx, { runId, answering: { pkg, deadlineMs }, workflow, person, at }: { runId: string; answering: Answering; workflow: string; person: string; at: Date }, isInLine: boolean): Promise<boolean> {
-    const may = await this.options.budgets?.enter(tx, { runId, pkg, workflow, personId: person, accessKey: null, at, until: new Date(at.getTime() + deadlineMs) }, { isInLine })
+  private async mayBegin(tx: AreaTx, { runId, answering: { pkg, deadlineMs }, workflow, person, accessKey, at }: { runId: string; answering: Answering; workflow: string; person: string; accessKey?: string; at: Date }, isInLine: boolean): Promise<boolean> {
+    const may = await this.options.budgets?.enter(tx, { runId, pkg, workflow, personId: person, accessKey: accessKey ?? null, at, until: new Date(at.getTime() + deadlineMs) }, { isInLine })
     if (may?.kind === 'refused') throw new OverBudget(may.stop)
     return may ? may.kind === 'begins' : !isInLine
   }
@@ -313,12 +324,13 @@ export class Conversations {
     const { store, clock, content, harm = harmDesk() } = this.options
     const checked = await checkMessage({ content, harm }, { areaId, caseId, release, text: said, ...(files && { files }), ...(before && { before }), ...(sheet && { sheet }), ...(by && { agent: by.agent }) })
     if ('refusal' in checked) {
-      const { harms } = checked
+      const { harms, note } = checked
+      if (by && note) await store.inArea(areaId, (tx) => tellOfNotLetIn(tx, { agent: by.agent, package: null }, note, clock.now()), 'conversations.rules')
       if (by && harms.length > 0) await store.inArea(areaId, (tx) => tellOfRefused(tx, { from: { agent: by.agent }, by: by.person, harms, tells: harm.tells(areaId), at: clock.now() }), 'conversations.harm')
       return checked
     }
     const hidden = await hiddenHeader(content, { areaId, caseId, release }, passOn)
-    return hidden ? { hides: true, harms: [], refusal: refused('header_wrong', hidden.message) } : checked
+    return hidden ? { hides: true, harms: [], note: null, refusal: refused('header_wrong', hidden.message) } : checked
   }
 
   /** The names under which this message can stand in the database, that of the current key first. Without a name, it is another message each time. */

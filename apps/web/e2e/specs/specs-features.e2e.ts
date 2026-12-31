@@ -40,7 +40,7 @@ import { en } from '../support/session-checks.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { dragOnto } from './support/drag.ts'
 import { expectFile } from './support/facts.ts'
-import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, testBefore as test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel, showTab, SIDE_PANEL } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'

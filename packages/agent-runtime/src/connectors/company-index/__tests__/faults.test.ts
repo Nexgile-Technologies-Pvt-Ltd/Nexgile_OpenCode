@@ -170,6 +170,26 @@ describe('mongodb-atlas: faults', async () => {
     expect(await away({ timeoutMs: 300 })).toEqual(['timeout', true])
     expect(await near(lines, 'mongodb-atlas', place)).toHaveLength(3)
   })
+  test('an index of ours that is still being made finds nothing yet, and what is wrong with a question is said', async () => {
+    fake.makingMs = 400
+    const own = linesTo({ ...settings, use: 'write' }, () => given)
+    try {
+      const vector = Float32Array.from({ length: SIZE }, (_, at) => (at === 0 ? 1 : 0))
+      const asks = (index: string, one = vector) => own.with('mongodb-atlas', around({ mayWrite: true }), (store, line, signal) => store.own!.near(line, index, { vector: one, most: 5, version: 1, readers: null, documents: null, signal }))
+      await own.with('mongodb-atlas', around({ mayWrite: true }), async (store, line, signal) => {
+        await store.own!.make(line, 'nexgile_new', SIZE, signal)
+        await store.own!.put(line, 'nexgile_new', [{ id: '00000000-0000-5000-8000-000000000001', document: 'one', number: 0, since: 1, until: 9, readers: [], vector }], signal)
+      })
+      expect(await asks('nexgile_new')).toEqual([])
+      await Bun.sleep(450)
+      expect(await asks('nexgile_new')).toEqual([expect.objectContaining({ document: 'one' })])
+      expect(await caught(asks('nexgile_new', new Float32Array(SIZE + 1)))).toMatchObject({ code: 'strange' })
+      expect(await caught(asks('nexgile_nobody'))).toMatchObject({ code: 'no_index' })
+    } finally {
+      fake.makingMs = 0
+      own.close()
+    }
+  })
   test('another password', async () => {
     given = 'not-the-password'
     expect(await away()).toEqual(['sign_in_needed', false])

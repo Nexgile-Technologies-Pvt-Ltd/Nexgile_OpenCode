@@ -8,6 +8,7 @@ import { RESTRICTED_SOURCES_REASON, type AgentChatProposal, type RestrictedQuest
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { SpecsRequestMeta } from '../activity.ts'
+import { allFlagsOf } from '../flags/stored.ts'
 import { fileIdsIn, peopleOf, restrictedAmong, type RestrictedFile } from './files.ts'
 import { leaveOut, leftOutOf, recordTextChoice } from './held.ts'
 import { markOfFiles } from './marks.ts'
@@ -32,7 +33,7 @@ export async function askAboutCard(tx: OrgTx, env: { audit: AuditSink; now(): nu
   const out = await leftOutOf(tx, card.chatId)
   const leftOut = new Set(out.at !== null && out.at < card.message.createdAt ? out.files : [])
   const people = await peopleOf(tx, card.projectId)
-  const files = await restrictedAmong(tx, card.projectId, people, [...given.map((g) => g.id), ...fileIdsIn(card.proposal)].filter((id) => !leftOut.has(id)))
+  const files = await restrictedAmong(tx, card.projectId, people, [...given.map((g) => g.id), ...allFlagsOf(card.proposal).flatMap((f) => f.rests ?? []), ...fileIdsIn(card.proposal)].filter((id) => !leftOut.has(id)))
   if (files.length === 0) return { files, leftOut: false }
   const mark = await markOfFiles(tx, people, files)
   if (!answer.leaveOut && answer.accept !== mark.mark) throw new ApiError('confirmation_required', 'This text rests on restricted sources: the person is asked first.', { details: { reason: RESTRICTED_SOURCES_REASON, way: 'text', sources: mark } satisfies RestrictedQuestion })

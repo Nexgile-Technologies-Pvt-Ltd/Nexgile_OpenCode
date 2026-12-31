@@ -1,6 +1,7 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
+import { judgeInBox, type JudgedByProgram, type ProgramToJudge } from '@nexgile/agent-runtime/code'
 import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { answerIn, type AskedForm, type Evidence, evidenceOf, eventsOf, filesOpened, type GivenFiles, lineOfStep, type Look, numberOfMessage, type OpenAsk, type OpenWait, type OtherAnswers, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, seenTalk, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { type AskedForm, type Evidence, evidenceOf, eventsOf, filesOpened, type GivenFiles, lineOfStep, type Look, numberOfMessage, type OpenAsk, type OpenWait, type OtherAnswers, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, seenTalk, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
 import { type KeptAnswer, type MessageView, TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
 import { sum } from '@nexgile/agent-runtime/models'
@@ -10,9 +11,10 @@ import { type InboxClockwork, personIn, StoredCaseFiles } from '@nexgile/agent-r
 import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
 import { eventSignal, lookAtEvent } from '@nexgile/agent-runtime/interpreter'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { type ApprovalRow, type AreaTx, countLevels, doWaitForBases, type EventWaitRow, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, giveFilesToRun, type Kept, listAskedRuns, listAttempts, listEventWaitsOf, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
+import { type ApprovalRow, type AreaTx, countLevels, doWaitForBases, type EventWaitRow, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, giveFilesToRun, type Kept, listAskedRuns, listAttempts, listEventWaitsOf, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, releaseOfRun, type RunSummary } from '@nexgile/agent-runtime/store'
 import { CHAT_STEP, chatAgentOf } from '@nexgile/agent-spec/chats'
 import { withoutSigns } from '@nexgile/agent-runtime/agent-step'
+import { answerIn } from '@nexgile/agent-spec/judges'
 import { type AgentPackage, agentOfStep, CASE_OF_TEST, mediaTypeOf, type ObjectData, readPart, type TestFile, TestFileSchema, walkSteps, withFilesAs } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import type { SharedTime } from './clock.ts'
@@ -236,6 +238,8 @@ export class ProgramRoom implements Room {
       return all
     }, 'tests.asks')
     const open = found.filter(({ row }) => row.state === 'open')
+    // those who can still answer are enough to settle it, so the test may have one more answer
+    const several = new Set(await store.inArea(areaId, async (tx) => (await Promise.all(open.map(async ({ kind, row: { id } }) => ((await listOutside(tx, kind, id)).some(({ enough }) => enough !== null) ? [id] : [])))).flat(), 'tests.several'))
     // whoever decides alone about their own request is asked by their name, and a test knows them by the role that the package names
     const roles = new Map<string, string>()
     for (const one of open) {
@@ -247,7 +251,7 @@ export class ProgramRoom implements Room {
     return open.map(({ kind, row, isOfSystem }) => ({
       id: row.id, kind, isOfSystem, title: row.title, step: this.callers.get(row.runId) ?? row.requestKey, place: `${this.before.get(row.runId) ?? ''}${row.requestKey}`, askedAt: row.askedAt, standInAskedAt: row.standInAskedAt,
       role: roles.get(row.id) ?? (row.role === null ? 'the person who was asked' : `role:${row.role}`), standInRole: row.standIn && `role:${row.standIn}`,
-      peopleNeeded: kind === 'approval' ? row.peopleNeeded : 1,
+      peopleNeeded: kind === 'approval' ? row.peopleNeeded : 1, ...(several.has(row.id) && { isOfSeveral: true }),
     }))
   }
 
@@ -340,6 +344,7 @@ export class ProgramRoom implements Room {
     const base = { areaId, outsideId: one.id, saw: `What a test showed for "${row.title}".` }
     const given = async () => {
       if (kind === 'approval') return approvals.decideOutside({ ...base, approvalId: row.id, answer: answer === 'yes' ? 'yes' : 'no', reason: reason ?? (answer === 'yes' ? null : 'The test says no.') })
+      if (answer === 'no') return questions.answerOutside({ ...base, questionId: row.id, declines: reason ?? 'The test says no.' })
       const filled = await this.withFiles(row.id, { outsideId: one.id }, value)
       return filled.kind === 'taken' ? questions.answerOutside({ ...base, questionId: row.id, answer: filled.value }) : filled
     }
@@ -431,6 +436,12 @@ export class ProgramRoom implements Room {
     const { runtime, areaId } = this.parts
     const run = asked.some(({ key }) => key === CASE_OF_TEST) ? await runtime.store.inArea(areaId, (tx) => getRun(tx, runId), 'test.case') : null
     return keptAtTheEnd({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, run ? asked.map((one) => (one.key === CASE_OF_TEST ? { ...one, key: run.caseId } : one)) : asked)
+  }
+
+  async judgeByProgram(runId: string, asked: ProgramToJudge, signal: AbortSignal): Promise<JudgedByProgram> {
+    const { runtime: { store, code }, areaId } = this.parts
+    const { run, digest } = await store.inArea(areaId, async (tx) => ({ run: (await getRun(tx, runId))!, digest: (await releaseOfRun(tx, runId))! }), 'test.judge')
+    return judgeInBox(code, asked, { scope: { areaId, runId, caseId: run.caseId, releaseDigest: digest }, workflowId: run.workflow, key: `judge:${asked.how.id}` }, signal)
   }
 
   async evidence(runId: string): Promise<Evidence> {

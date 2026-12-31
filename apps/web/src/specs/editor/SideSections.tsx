@@ -12,13 +12,16 @@ import { PageAlerts } from '../alerts/PageAlerts'
 import { platform } from '../../shell/platform'
 import { checksGroups } from '../checks/ChecksPanel'
 import { useSpecChecksView } from '../checks/store'
+import { DEPTH_PANEL_ID } from '../depth/depth-view'
 import { lineOf } from '../comments/BesideTheLine'
 import { commentStoreFor } from '../comments/store'
 import type { RevealedBy } from './document-frame'
 import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
-import { useSpecSidePanelRequest, useSpecSidePanels, type SpecDocumentContext, type SpecSidePanel } from './registries'
-import { PanelBoundary, shownPanels } from './SidePanel'
+import { useSpecSidePanelRequest, type SpecDocumentContext, type SpecSidePanel } from './registries'
+import { ValueChangesHere } from '../value-changes/ValueChangesHere'
+import { PanelBoundary, useShownPanels } from './SidePanel'
 import { SideCounters } from './SideCounters'
+import { useSideTabThere } from './SideTabMarks'
 import { panelsOfTab, placeOfPanel } from './side-panel-places'
 
 /** What stands above a section is still being read when a link opens a page. */
@@ -60,7 +63,8 @@ interface Asked {
 export function SideSections({ ctx }: { ctx: SpecDocumentContext }) {
   const reveal = useDocumentFrame()?.reveal
   const { isDrawn, hasMargin } = useFrameTabs()
-  const panels = shownPanels(useSpecSidePanels(), ctx)
+  const panels = useShownPanels(ctx)
+  useSideTabThere('depth', panels.some(({ id }) => id === DEPTH_PANEL_ID))
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
   const [asked, setAsked] = useState<Asked | null>(null)
   const fold = (id: string, isOpen: boolean) => setUnfolded((was) => new Set(isOpen ? [...was, id] : [...was].filter((one) => one !== id)))
@@ -81,14 +85,16 @@ export function SideSections({ ctx }: { ctx: SpecDocumentContext }) {
     go(request.id, request.isByLink ? 'link' : request.isQuiet || request.isBeside ? 'mark' : 'person', request.isQuiet)
   }, [request, go, hasMargin, ctx])
   const search = useShellSearch()
-  const searched = useRef<string | null>(null)
+  const searched = useRef<{ search: string; isFirst: boolean; isAnswered: boolean } | null>(null)
   const ofAddress = panels.find((panel) => panel.openOnLoad?.(search))
   // LIV-5: from the agent's box, which stays in sight; the bar below the text leads through the changes
   const addressed = ofAddress && !ofAddress.openBehind?.(search) ? ofAddress.id : null
   useEffect(() => {
-    if (search === searched.current) return
-    const isFirst = searched.current === null
-    searched.current = search
+    // a panel that is there only once something was read (Depth) answers the same address a moment later
+    const before = searched.current
+    if (before?.search === search && (before.isAnswered || !addressed)) return
+    const isFirst = before === null || (before.isFirst && before.search === search)
+    searched.current = { search, isFirst, isAnswered: addressed !== null }
     if (addressed) go(addressed, isFirst ? 'address' : 'person')
   }, [search, addressed, go])
 
@@ -132,7 +138,9 @@ export function SideSections({ ctx }: { ctx: SpecDocumentContext }) {
   return (
     <>
       <PageAlerts ctx={ctx} />
+      <ValueChangesHere ctx={ctx} />
       <SideCounters ctx={ctx} hasHistory={panels.some(({ id }) => id === 'history')} />
+      <InFrame part="depth" isLazy>{panelsOfTab(panels, 'depth').map(section)}</InFrame>
       <InFrame part="agent">{agent}</InFrame>
       {/* the comments are read from the start: the text shows where they are, and the tab how many are open */}
       <InFrame part="comments">{panelsOfTab(panels, 'comments').filter(({ id }) => id === 'comments' || isDrawn('comments')).map(section)}</InFrame>

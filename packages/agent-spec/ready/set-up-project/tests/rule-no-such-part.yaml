@@ -1,0 +1,5 @@
+id: rule-no-such-part
+title: A part that the project does not have
+rule: goes-in
+input: { isThere: false, hasPart: false, title: Order the lamps }
+expect: { output: ["not ${output.goes}"] }

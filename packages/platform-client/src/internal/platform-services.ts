@@ -44,7 +44,8 @@ export const PLATFORM_SERVICES = {
    * `specs:agentChatHelperStop` (one helper of a turn ends). RPO-5.1 opens the
    * project's repositories that are read on demand (`codeReading:*`), RPO-10 the code of its releases (`codeRelease:*`).
    * DBR-3.2 asks which commits changed the lines a rule rests on (`codeHistory:lines`). PAS-1 asks what was merged into the
-   * default branch of a repository (`codeHistory:merged`).
+   * default branch of a repository (`codeHistory:merged`). SCN-2 asks what a repository holds before agents search it
+   * for weaknesses, and for the files that they name (`security:surveyRepository`, `security:readCode`).
    */
   'specs-agent': {
     channels: [
@@ -73,6 +74,8 @@ export const PLATFORM_SERVICES = {
       'codeRelease:compare',
       'codeHistory:lines',
       'codeHistory:merged',
+      'security:surveyRepository',
+      'security:readCode',
     ],
     pushes: ['specs:agentJobFinished', 'specs:agentChatEvent', 'specs:testExecutionFinished'],
   },
@@ -95,11 +98,68 @@ export const PLATFORM_SERVICES = {
    */
   handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject', 'threads:sendToThread'], pushes: [] },
   /**
+   * Work that starts outside the app (DOR-1): the API, other AI tools, chat programs, comments and the terminal. platform-api
+   * reads the runner's one local workspace id (`workspaces:get`), starts a thread for a person, gives it their later messages, stops
+   * it, and reads its project again when an event was lost. Nothing here answers an approval, raises a budget or merges
+   * (`threads:cardAction`, `threads:answerBudget` and `threads:prAction` are not in it): that stays with a person in the app. The
+   * thread's changes come back as the runner event `outside_thread.changed`.
+   */
+  'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:readOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
+  /**
+   * What a person presses in a chat program (DOR-4): the yes or no to something that a thread from outside asks to approve. platform-api has
+   * checked that this person may approve in this workspace. The runner takes only what the chat showed whole, and never a merge. This service
+   * starts nothing and reads no thread: `cowork-doors` does.
+   */
+  'cowork-chat': { channels: ['workspaces:get', 'threads:answerOutsideAsk'], pushes: [] },
+  /**
    * The Skills Library (SAG-03): platform-api reads the runner's one local workspace id (`workspaces:get`), exports a
    * global, workspace or project skill as the library's tar for a person publishing it (`skills:exportBundle`), and has the
    * runner load the library again after a change (`skills:syncLibrary`). Nothing is pushed back.
    */
   skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
+  /**
+   * Machines of threads (MCH-1): the workspace stands still for the moment in which its volume is copied (`machine:hold`)
+   * and goes on (`machine:release`). The card of a thread asks what of its machine is in use (`machine:load`). MCH-2 hands on
+   * what a workspace and the machines of its threads say to each other (`machine:thread`, `machine:home`). Nothing is pushed back.
+   */
+  'thread-machines': { channels: ['machine:hold', 'machine:release', 'machine:load', 'machine:thread', 'machine:home'], pushes: [] },
+  /**
+   * Environments (MCH-3): platform-api starts the build of an environment on the machine that it made for it, asks how far
+   * it is and ends it. The runner answers these for that kind of workspace only. Nothing is pushed back.
+   */
+  environments: { channels: ['workspaces:get', 'environmentBuild:start', 'environmentBuild:status', 'environmentBuild:stop'], pushes: [] },
+  /**
+   * Preview addresses (SHW-1, SHW-2): platform-api asks which apps answer, and whose they are, before it makes an address
+   * for one. When a visitor comes to an app that does not run, it asks the runner to start it as it was started before:
+   * the runner keeps the command, nobody else says it. It hands over a visitor's comment for the app's chat, as a message
+   * from outside, and the address for the text of a thread's pull request. What a visitor asks of the app itself goes over
+   * HTTP with a token of its own (preview-calls.ts).
+   */
+  previews: { channels: ['previews:describe', 'previews:apps', 'previews:start', 'previews:comment', 'previews:link'], pushes: [] },
+  /**
+   * The editor in the browser (SHW-6): platform-api starts, asks about and ends the editor of the one person who asked it, after it checked that they
+   * may write in the workspace, and hands over what it keeps of their settings. The page itself goes over HTTP like an app's (preview-calls.ts).
+   */
+  'web-editor': { channels: ['webEditor:open', 'webEditor:state', 'webEditor:close'], pushes: [] },
+  /**
+   * Chats that move here from a person's computer (CLI-5): platform-api asks which commits the workspace has, has the runner
+   * make the chat from the file that the person sent, and take away what a move that did not end has made. Nothing here
+   * reads a chat. The runner makes a chat once for each move, for the person who sent it.
+   */
+  'chat-moves': { channels: ['chatMoves:prepare', 'chatMoves:take', 'chatMoves:drop', 'chatMoves:look', 'chatMoves:give', 'chatMoves:gone'], pushes: [] },
+  /**
+   * Starts of tasks from outside (AUT-1): platform-api reads the runner's one local workspace id (`workspaces:get`) and hands over what
+   * came in for its tasks, such as a message to a task's address, acting for the owner of the workspace who allowed it. Each start has an
+   * id, and the runner runs it once. It can start nothing but a task that the workspace has, with the permission mode that the task
+   * has. How a run stands comes back as the runner event `task_start.changed`, not as a push.
+   */
+  'task-starts': { channels: ['workspaces:get', 'automations:startTasks'], pushes: [] },
+  /**
+   * Messages on phones and computers (EVR-1): platform-api asks what a thread waits for when it sends the message about it, and
+   * hands on which of the two suggested answers the person pressed there. Neither channel allows a command, a file or a secret:
+   * those are approved in the app.
+   */
+  push: { channels: ['workspaces:get', 'threads:getWait', 'threads:answerWait'], pushes: [] },
 } as const satisfies Record<string, PlatformServiceEntry>
 
 export type PlatformService = keyof typeof PLATFORM_SERVICES

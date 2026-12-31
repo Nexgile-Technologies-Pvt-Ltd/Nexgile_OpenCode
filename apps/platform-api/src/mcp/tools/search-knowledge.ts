@@ -53,6 +53,12 @@ function retrieverOf(deps: McpToolDeps): KnowledgeRetriever {
 /** One line of text for the summary. */
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
 
+type HitSaid = Omit<KnowledgeHit, 'readingReport' | 'score'> & { readingNotes?: string[] }
+
+/** A hit as an agent reads it: what counts for how sure it is, where it is, its words, and what is known of the file. */
+export const knowledgeHitLine = (h: HitSaid): string =>
+  `- ${h.trust ? `${knowledgeTrustLabel(h.trust)} ` : ''}**${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}${h.private ? ', only the person who asks sees it' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${originOfHit(h) ? ` ${knowledgeOriginLine(originOfHit(h))}` : ''}${h.replacedBy || !knowledgeStateLine(h.documentState) ? '' : ` ${knowledgeStateLine(h.documentState)}`}${h.replacedBy ? ` _(An older copy: ${flat(h.replacedBy.name)}, file ${h.replacedBy.id}, counts instead.)_` : ''}`
+
 /** "10 more passages of Manual.pdf match, in 10 more sections: …", with the id of each section to read it by. */
 function moreText(name: string, { count, sections, sectionsLeftOut = 0 }: MoreHits): string {
   const all = sections.length + sectionsLeftOut
@@ -109,7 +115,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
     kept.length === 0
       ? `No knowledge file ${projectId ? '' : 'of the organisation itself '}matches. Try other words, or fewer of them${projectId ? '' : ', or name a project to search its files too'}.`
       : kept
-          .map((h) => `- ${h.trust ? `${knowledgeTrustLabel(h.trust)} ` : ''}**${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}${h.private ? ', only the person who asks sees it' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${originOfHit(h) ? ` ${knowledgeOriginLine(originOfHit(h))}` : ''}${h.replacedBy || !knowledgeStateLine(h.documentState) ? '' : ` ${knowledgeStateLine(h.documentState)}`}${h.replacedBy ? ` _(An older copy: ${flat(h.replacedBy.name)}, file ${h.replacedBy.id}, counts instead.)_` : ''}`)
+          .map(knowledgeHitLine)
           .join('\n') + (kept.some((h) => h.match === 'meaning') ? '\n\nA passage found by meaning may hold none of the words of the query and be about something else: read it with read_knowledge_file before you quote it.' : '')
   const { replaced, withdrawn } = leftOut
   const notChecked = [...late].slice(0, KNOWLEDGE_SEARCH_MAX_HITS)

@@ -1,4 +1,7 @@
-/** On the page of a run: what the judges say about the work in it, what people think of it, and the thumb of whoever reads it, with one line why. */
+/**
+ * On the page of a run: what the judges say about the work in it, and about the whole conversation that it belongs to, what people think of it, and the thumb of whoever reads it, with one
+ * line why. What they say about a call stands at the call (`AtItsPlace.tsx`).
+ */
 import { type FormEvent, useEffect, useId, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { MakeTestButton, useMakeTest } from '../../case-tests/use-make-test.tsx'
@@ -17,6 +20,7 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import { type Wrong, WrongChoice } from '../../ui/WrongChoice.tsx'
 import { hiddenText, isLowResult, type JudgedRun, problemText, resultText, scoreIn, worstFirst } from '../words.ts'
+import { WholeTalk } from './AtItsPlace.tsx'
 import { ToPlace } from './ToPlace.tsx'
 
 const LONGEST_WHY = 2_000
@@ -44,7 +48,7 @@ export function RunQuality({ area, run, name, isOver, isDeleted, times }: RunQua
     if (isOver && data?.mayMark === false) void refresh()
   }, [isOver])
   const hasTest = data !== undefined && (data.caseTest !== null || data.mayMakeTest)
-  if (data && data.judged.length === 0 && data.marks.length === 0 && !data.mayMark && !hasTest) return null
+  if (data && data.judged.length + data.calls.length + data.talk.length === 0 && data.marks.length === 0 && !data.mayMark && !hasTest) return null
   const others = data?.marks.filter(({ isMine }) => !isMine) ?? []
   return (
     <section aria-labelledby={id} className="mt-8 max-w-3xl print:hidden">
@@ -57,6 +61,8 @@ export function RunQuality({ area, run, name, isOver, isDeleted, times }: RunQua
             {data.judged.map((one) => (
               <Judged key={`${one.package}/${one.agent}`} area={area.id} one={one} isAlone={data.judged.length === 1} />
             ))}
+            {data.calls.length > 0 && <p className="text-label text-secondary">{t('quality.run.calls', { count: data.calls.length })}</p>}
+            {data.talk.length > 0 && <WholeTalk area={area.id} talk={data.talk} />}
             {others.length > 0 && (
               <ul className="divide-y divide-subtle rounded-lg border bg-paper text-label">
                 {others.map(({ by, good, wrong, why, at }) => (

@@ -158,7 +158,7 @@ describe('the list', () => {
 })
 
 test('without its switch there is no page, no space and no hold', async () => {
-  const t = await createInstallation(withFeatures('settings'))
+  const t = await createInstallation(withFeatures('settings'), undefined, { off: ['files'] })
   const program = await t.start({ parts: () => [] })
   const olga = await addPerson(program, 'Olga', { finance: ['operator'] })
   for (const [method, path, body] of [['GET', '/files'], ['GET', '/files-space'], ['GET', '/holds'], ['POST', '/holds', { case: 'x', reason: 'y' }], ['POST', '/holds/x/end', { reason: 'y' }], ['POST', '/files/deletions', { files: ['x'], reason: 'y' }]] as const)

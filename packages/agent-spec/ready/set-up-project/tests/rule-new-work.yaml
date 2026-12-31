@@ -1,0 +1,5 @@
+id: rule-new-work
+title: New work goes in
+rule: goes-in
+input: { isThere: false, hasPart: true, title: Put up the shelves, text: "Two of them, by Friday." }
+expect: { output: ["${output.goes}"] }

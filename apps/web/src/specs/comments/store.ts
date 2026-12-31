@@ -43,6 +43,11 @@ export interface CommentStore {
   refresh(): Promise<void>
   /** Puts a thread as the server answered it (after a change of this person's). */
   upsert(thread: SpecCommentThread): void
+  /**
+   * The person opened the thread, and `told` tells the server: its dot goes, and stays gone when an answer comes that
+   * the server gave before it knew of it. When it could not be told, the next read says how it is.
+   */
+  opened(id: string, told: Promise<unknown>): void
   /** RVW-4: puts threads as a change of this person's left them, and reads again: an answer that was under way before it is dropped. */
   change(threads: readonly SpecCommentThread[]): void
   list(): readonly SpecCommentThread[]
@@ -130,6 +135,10 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
   let round = 0
   let running: Promise<void> | null = null
   let again = false
+  /** The newest comment of each thread that the person opened, when they did. */
+  const openedAt = new Map<string, string | undefined>()
+  const asOpened = (thread: SpecCommentThread): SpecCommentThread =>
+    thread.unread && openedAt.has(thread.id) && openedAt.get(thread.id) === thread.comments.at(-1)?.id ? { ...thread, unread: false, newFrom: undefined } : thread
   const emit = () => {
     v++
     hasMoved = false
@@ -144,7 +153,7 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
     try {
       do {
         const page = await client.call('specs.comments.listThreads', { params: { orgId, documentId }, query: { status: 'all', limit: PAGE, ...(cursor ? { cursor } : {}) } })
-        for (const t of page.items) next.set(t.id, t)
+        for (const t of page.items) next.set(t.id, asOpened(t))
         lastReview = page.reviewedAt ?? null
         cursor = page.nextCursor ?? undefined
       } while (cursor)
@@ -194,7 +203,8 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
     if (type === 'agent_job.changed') return changed === documentId
     if (type === 'drift_difference.changed') return [...threads.values()].some(({ status, difference }) => status === 'open' && !!difference)
     if (type !== 'suggestion.changed') return false
-    return [...threads.values()].some(({ status, offer, other }) => status === 'open' && ((offer !== null && changed === documentId) || (other?.readable === true && other.offer !== null && other.document?.id === changed)))
+    // SOU-2: an answer of a flag changes the text here or at the other place too, and no comment is written with it
+    return [...threads.values()].some(({ status, offer, other, flag }) => status === 'open' && (((offer !== null || !!flag) && changed === documentId) || (other?.readable === true && (other.offer !== null || !!flag) && other.document?.id === changed)))
   }
 
   let watchers = 0
@@ -207,6 +217,15 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
     refresh,
     upsert(thread) {
       threads = new Map(threads).set(thread.id, thread)
+      rev++
+      emit()
+    },
+    opened(id, told) {
+      told.catch(() => openedAt.delete(id))
+      const thread = threads.get(id)
+      if (!thread) return
+      openedAt.set(id, thread.comments.at(-1)?.id)
+      threads = new Map(threads).set(id, asOpened(thread))
       rev++
       emit()
     },

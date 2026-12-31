@@ -12,13 +12,15 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ScanSearch } from 'lucide-react'
-import type { ProjectDocumentSummary, SecondLook, SecondLookResult, SpecProjectDetail, TakeSecondLookBody } from '@nexgile/platform-client'
+import type { ModelWord, ProjectDocumentSummary, SecondLook, SecondLookResult, SpecProjectDetail, TakeSecondLookBody } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useJobInLine } from '../../cloud/line/JobInLine'
 import { useLoaded } from '../../settings/components/use-loaded'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { JobTrouble } from '../agent/JobTrouble'
@@ -29,9 +31,12 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { shortSha } from '../design-docs/links-model'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { mayChooseModel } from '../model-words/model-words'
+import { useModelWords } from '../model-words/use-model-words'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath } from '../paths'
 import { docCalled } from '../product-docs/project-doc'
+import { WorkWord } from '../recovery/WorkModel'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { alsoOf, failedKey, foundAgain, GROUP_WORDS, groupsOf, lookProblem, takesTogether } from './model'
 import { PairRow, type LookPlace, type PairActions } from './PairRow'
@@ -43,18 +48,22 @@ export interface SecondLookViewProps extends PairActions {
   place: LookPlace
   onStart(): void
   onStop(): void
+  /** TIM-3: how strong the model is, beside the button that starts. */
+  choice?: ReactNode
 }
 
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
-export function SecondLookView({ look, place, busy, onTake, onStart, onStop }: SecondLookViewProps) {
+export function SecondLookView({ look, place, busy, onTake, onStart, onStop, choice = null }: SecondLookViewProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { state, result, mayStart, mayStop } = look
+  const waits = useJobInLine({ projectId: place.projectId, jobId: state === 'reading' ? look.jobId : null })
   if (state === 'none' && !result) {
     return (
       <ProjectEmpty icon={ScanSearch} data-look-none="">
         <h2 className="text-label-lg font-semibold">{t('specs.secondLook.none')}</h2>
         <p className="max-w-xl text-label-sm text-foreground/70">{t(mayStart ? 'specs.secondLook.noneHow' : 'specs.secondLook.noneReader')}</p>
+        {mayStart && choice}
         {mayStart && <PrimaryButton disabled={busy} onClick={onStart} data-look-start="">{t('specs.secondLook.start')}</PrimaryButton>}
       </ProjectEmpty>
     )
@@ -62,9 +71,11 @@ export function SecondLookView({ look, place, busy, onTake, onStart, onStop }: S
   return (
     <div className="flex min-w-0 flex-col gap-6" data-look={state}>
       <section className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`} aria-label={t('specs.secondLook.result')}>
-        {state !== 'done' && (
+        {waits.card}
+        {waits.live}
+        {state !== 'done' && (!waits.card || result) && (
           <div className="flex min-w-0 flex-col gap-1.5" role="status">
-            <p className="min-w-0 text-label wrap-anywhere">{state === 'reading' ? t('specs.secondLook.run.reading') : <>{t('specs.secondLook.run.failed')} {t(failedKey(look.errorCode))}</>}</p>
+            {!waits.card && <p className="min-w-0 text-label wrap-anywhere">{state === 'reading' ? t('specs.secondLook.run.reading') : <>{t('specs.secondLook.run.failed')} {t(failedKey(look.errorCode))}</>}</p>}
             {result && <p className="text-label-sm text-foreground/70">{t('specs.secondLook.run.before')}</p>}
           </div>
         )}
@@ -72,9 +83,10 @@ export function SecondLookView({ look, place, busy, onTake, onStart, onStop }: S
         {result && <Found result={result} by={state === 'done' ? look.startedBy : null} locale={locale} />}
         {look.costUsd > 0 && <p className="text-label-sm text-foreground/70" data-look-cost={look.costUsd}>{t('specs.secondLook.cost', { cost: costWords(look.costUsd, locale) })}</p>}
         {look.approved && result && <p className="text-label-sm" data-look-approved="">{t('specs.secondLook.approved')}</p>}
-        {(mayStart || mayStop) && (
-          <div className="flex min-w-0 flex-wrap gap-2">
-            {mayStop && <SecondaryButton disabled={busy} onClick={onStop} data-look-stop="">{t('specs.secondLook.stop')}</SecondaryButton>}
+        {(mayStart || (mayStop && !waits.card)) && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {mayStart && choice}
+            {mayStop && !waits.card && <SecondaryButton disabled={busy} onClick={onStop} data-look-stop="">{t('specs.secondLook.stop')}</SecondaryButton>}
             {mayStart && <SecondaryButton disabled={busy} onClick={onStart} data-look-start="">{t('specs.secondLook.again')}</SecondaryButton>}
           </div>
         )}
@@ -113,6 +125,7 @@ function Found({ result, by, locale }: { result: SecondLookResult; by: string | 
       </p>
       <p className="min-w-0 text-label-sm text-foreground/70 wrap-anywhere">
         {by ? t('specs.secondLook.readBy', { date, name: by }) : t('specs.secondLook.readOn', { date })} {t('specs.secondLook.at', { repository: result.repository, commit: shortSha(result.commit) })}
+        {result.model && <span data-look-model={result.model}> {t('specs.secondLook.byModel', { model: result.model })}</span>}
       </p>
       {result.otherRepositories.length > 0 && <p className="min-w-0 text-label-sm wrap-anywhere" data-look-others={result.otherRepositories.length}>{t('specs.secondLook.others', { names: formatList(result.otherRepositories, { locale }) })}</p>}
       {result.left > 0 && <p className="text-label-sm" data-look-left={result.left}>{t('specs.secondLook.left', { count: result.left, number: formatNumber(result.left, { locale }) })}</p>}
@@ -141,6 +154,9 @@ function SecondLookOf({ org, project, feature, client }: { org: CurrentOrg; proj
   const [refused, setRefused] = useState<SpecsProblem | null>(null)
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
+  // TIM-3: how strong the model is that reads
+  const words = useModelWords(client, org.orgId, useSetFlag('specs.full_depth', org.orgId) ? project.id : null, 'agent')
+  const [model, setModel] = useState<ModelWord>('recommended')
   const round = useRef(0)
   const box = useRef<HTMLDivElement>(null)
   /** The rule whose button was pressed: the button goes away with the answer, and the focus stays at the rule. */
@@ -224,8 +240,9 @@ function SecondLookOf({ org, project, feature, client }: { org: CurrentOrg; proj
           look={look}
           place={{ orgSlug: org.slug, projectId: project.id, projectKey: project.key, href: featurePath(org.slug, project.key, feature.name) }}
           busy={busy}
+          choice={mayChooseModel(words) && <WorkWord words={words} value={model} busy={busy} onChange={setModel} />}
           onTake={take}
-          onStart={() => void press(() => client.call('specs.secondLook.start', { params }))}
+          onStart={() => void press(() => client.call('specs.secondLook.start', { params, ...(mayChooseModel(words) ? { body: { model } } : {}) }))}
           onStop={() =>
             void press(async () => {
               if (look.jobId) await client.call('specs.agentJobs.cancel', { params: { orgId: org.orgId, jobId: look.jobId } })

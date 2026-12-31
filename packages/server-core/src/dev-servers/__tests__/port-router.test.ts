@@ -24,6 +24,8 @@ afterAll(() => rmSync(work, { recursive: true, force: true }))
 type Behaviour =
   /** Answers OK for these ports (then echoes `<name>:<data>`), ERR for the rest. */
   | { kind: 'serve'; ports: number[]; greeting?: string }
+  /** Answers `LIST` with this, and `PORT` as a bridge without that port. */
+  | { kind: 'says'; answer: string }
   /** Reads the line and never answers. */
   | { kind: 'silent' }
   /** Closes every connection at once (a bridge at its 64 connections). */
@@ -69,6 +71,10 @@ async function fakeBridge(name: string, behaviour: Behaviour): Promise<FakeBridg
       if (end === -1) return
       asked.push(line.slice(0, end))
       if (behaviour.kind === 'silent') return
+      if (behaviour.kind === 'says') {
+        socket.end(line === 'LIST\n' ? behaviour.answer : 'ERR\n')
+        return
+      }
       const port = Number(line.slice(5, end))
       const rest = line.slice(end + 1)
       if (!behaviour.ports.includes(port)) {
@@ -114,6 +120,42 @@ function read(stream: Duplex, until: string, ms = 2000): Promise<string> {
 // The router runs only on the cloud runner (Linux), and since RUN-22 it connects only to a path that lstat() reports
 // as a socket. On Windows the fake bridges' Unix sockets are not reported as one, so every socket reads as gone
 const posixSockets = process.platform !== 'win32'
+
+describe.skipIf(!posixSockets)('ports', () => {
+  it('names what every sandbox listens on with who started it, and the newest command where one owner has two', async () => {
+    const entries: InboundSocket[] = []
+    for (const [owner, terminalId, startedAt, answer] of [
+      ['session-a', 'a:1', 100, 'PORTS 3000 5432\n'],
+      ['session-a', 'a:2', 300, 'PORTS 3000\n'],
+      ['thread-app-thr_1', 't:1', 200, 'PORTS 3000 80 70000\n'],
+      ['session-b', 'b:1', 400, 'PORTS\n'],
+      // A command can put any program in the place of its bridge
+      ['session-c', 'c:1', 500, 'PORTS 1234 x\n'],
+      ['session-d', 'd:1', 600, `PORTS ${'9'.repeat(5000)}`],
+      // One from before this question closes without a word
+      ['session-e', 'e:1', 700, ''],
+    ] as const) entries.push({ owner, terminalId, startedAt, socket: (await fakeBridge(owner, { kind: 'says', answer })).path })
+    const found = await createPortRouter(source(entries)).ports()
+    expect(found.sort((a, b) => a.owner.localeCompare(b.owner) || a.port - b.port)).toEqual([
+      { owner: 'session-a', terminalId: 'a:2', port: 3000 },
+      { owner: 'session-a', terminalId: 'a:1', port: 5432 },
+      { owner: 'thread-app-thr_1', terminalId: 't:1', port: 3000 },
+    ])
+  })
+
+  it('waits a moment for a bridge that says nothing, and leaves it out with those that are gone', async () => {
+    const silent = await fakeBridge('silent', { kind: 'silent' })
+    const good = await fakeBridge('good', { kind: 'says', answer: 'PORTS 5173\n' })
+    const router = createPortRouter(source([
+      { owner: 'silent', terminalId: 's:1', socket: silent.path, startedAt: 1 },
+      { owner: 'gone', terminalId: 'g:1', socket: join(work, 'no-such.sock'), startedAt: 2 },
+      { owner: 'good', terminalId: 'x:1', socket: good.path, startedAt: 3 },
+    ]), { attemptMs: 150 })
+    const started = Date.now()
+    expect(await router.ports()).toEqual([{ owner: 'good', terminalId: 'x:1', port: 5173 }])
+    expect(Date.now() - started).toBeLessThan(1_000)
+  })
+})
 
 describe.skipIf(!posixSockets)('createPortRouter', () => {
   it('tries the preferred owner\'s sockets first, then the others from newest to oldest', async () => {
@@ -330,6 +372,33 @@ describe.skipIf(!posixSockets)('createPortRouter', () => {
     expect(await broken.answers(3000)).toBe(false)
     expect(await createPortRouter(source([])).listening(3000)).toBe(false)
   })
+
+  it('SHW-1: attempt says whose dev server answered, and why there is no stream; connect stays as it was', async () => {
+    const mine = await fakeBridge('mine', { kind: 'serve', ports: [3000] })
+    const other = await fakeBridge('other', { kind: 'serve', ports: [3000, 4000] })
+    const full = await fakeBridge('full-2', { kind: 'close' })
+    const silent = await fakeBridge('silent-2', { kind: 'silent' })
+    const entry = (owner: string, socket: string, startedAt: number): InboundSocket => ({ owner, terminalId: `${owner}:task:1`, socket, startedAt })
+    const router = createPortRouter(source([entry('chat-a', mine.path, 1), entry('chat-b', other.path, 2)]), { attemptMs: 200 })
+
+    const found = await router.attempt(3000, { onlyOwner: 'chat-a' })
+    expect([found.result, found.owner]).toEqual(['ok', 'chat-a'])
+    found.stream!.write('hi')
+    expect(await read(found.stream!, 'hi')).toBe('mine:hi')
+    found.stream!.destroy()
+
+    // Another chat's app on the same port never answers for it, and the port of nobody is nobody's
+    expect(await router.attempt(4000, { onlyOwner: 'chat-a' })).toEqual({ result: 'no_listener' })
+    for (const port of [0, 65536, 1.5, Number.NaN]) expect(await router.attempt(port)).toEqual({ result: 'no_listener' })
+    expect(await createPortRouter(source([entry('s', full.path, 1)])).attempt(3000)).toEqual({ result: 'limit' })
+    expect(await createPortRouter(source([entry('s', silent.path, 1)]), { attemptMs: 200 }).attempt(3000)).toEqual({ result: 'timeout' })
+    expect(await router.connect(4000, { onlyOwner: 'chat-a' })).toBeNull()
+
+    // Whoever asks may give the app more time than the router itself does
+    const started = performance.now()
+    expect(await createPortRouter(source([entry('s', silent.path, 1)]), { attemptMs: 50 }).attempt(3000, { onlyOwner: 's', attemptMs: 400 })).toEqual({ result: 'timeout' })
+    expect(performance.now() - started).toBeGreaterThanOrEqual(390)
+  })
 })
 
 describe.skipIf(!posixSockets)('connectThroughInbound (RUN-13: the debugger reaches one program\'s inspector)', () => {
@@ -358,6 +427,21 @@ describe.skipIf(!posixSockets)('connectThroughInbound (RUN-13: the debugger reac
 
 // The bridge runs only inside bubblewrap's sandbox (a limited network on Linux), with a POSIX shell for its command
 // (/bin/sh here): Windows never starts it
+describe('ports that are not for the workspace', () => {
+  it('are neither listed nor reached, also when somebody names their owner (SHW-6)', async () => {
+    const own = await fakeBridge('editor', { kind: 'serve', ports: [8765, 3000] })
+    const listed = await fakeBridge('listed', { kind: 'says', answer: 'PORTS 3000 8765\n' })
+    const entry = (path: string): InboundSocket => ({ owner: 'editor:1', terminalId: 't', socket: path, startedAt: 1, except: [8765] })
+    const router = createPortRouter(source([entry(own.path)]))
+    expect((await router.attempt(8765, { onlyOwner: 'editor:1' })).result).toBe('no_listener')
+    expect(own.asked).toEqual([])
+    const { stream } = await router.attempt(3000)
+    expect(stream).toBeDefined()
+    stream!.destroy()
+    expect((await createPortRouter(source([entry(listed.path)])).ports()).map(({ port }) => port)).toEqual([3000])
+  })
+})
+
 describe.skipIf(process.platform === 'win32')('createPortRouter with the real bridge script (Bun)', () => {
   const children: ChildProcess[] = []
   afterAll(() => {

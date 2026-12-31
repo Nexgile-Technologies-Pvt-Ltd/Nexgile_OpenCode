@@ -252,7 +252,7 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
                   />
                 ) : (
                   <div className="space-y-4">
-                    <AddressFacts area={area.id} one={data} isAdministrator={area.roles.includes('administrator')} at={known.at} refresh={refreshList} />
+                    <AddressFacts area={area} one={data} isAdministrator={area.roles.includes('administrator')} at={known.at} refresh={refreshList} />
                     {data.mayAct && data.example && (
                       <div className="flex flex-wrap items-center gap-2">
                         <SendExample area={area.id} one={data} example={data.example} isChanged={false} refresh={refreshList} onSent={onSent} />

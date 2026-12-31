@@ -2,8 +2,8 @@
  * OPN-1 on PostgreSQL through platform-api, with a made-up Runtime: a build server waits for the report of its tests, asks for the release and
  * follows it until a Runtime works with it, and never does what only people may do. Run by `bun run test:platform studio/programs/__tests__/follow`.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { STUDIO_RUNTIME_LIMITS, StudioProject, StudioRelease, StudioTestReport, type StudioSentTests } from '@nexgile/platform-client'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { STUDIO_RUNTIME_LIMITS, StudioPlacesForPrograms, StudioProject, StudioRelease, StudioTestReport, type StudioSentTests } from '@nexgile/platform-client'
 import type { Answer } from '../../../../test/helpers/two-orgs.ts'
 import { REFUND } from '../../ontology/__tests__/map-world.ts'
 import { ENTRIES, HEAD } from '../../releases/__tests__/releases-world.ts'
@@ -266,6 +266,67 @@ describe('who sees it', () => {
     expect((await p.call(p.build, 'GET', `/projects/${id}/releases/${release.id}/progress?wait=40`)).status).toBe(404)
     expect((await p.call(p.build, 'GET', `/projects/${id}/test-runs/${crypto.randomUUID()}`)).status).toBe(404)
     await p.taken(runtime)
+  })
+})
+
+describe('where the package works, for a program that calls it (TLK-3)', () => {
+  const CONSOLE = 'https://agents.acme.example/console'
+  const places = async (id: string, token = p.build) => {
+    const answer = await p.call(token, 'GET', `/projects/${id}/places`)
+    expect([answer.status, answer.text.slice(0, 400)]).toEqual([200, expect.any(String)])
+    return StudioPlacesForPrograms.parse(answer.body).places
+  }
+  const says = async (areas: object[], console: string | null) => expect((await runtime.send('POST', '/now', JSON.stringify({ keepsBack: [], areas: areas.map((area) => ({ waiting: null, budget: null, ...area })), ...(console && { console }) }))).status).toBe(200)
+  /** A project with a published release. */
+  const released = async () => {
+    const id = await empty()
+    const { version, files } = another()
+    await p.send(id, files)
+    await p.answer(runtime, await p.taken(runtime), id)
+    await approveMap(id)
+    await p.r.haveKey()
+    if ((await p.r.missing(id)).includes('tests')) await p.r.addReport(id)
+    const asked = StudioRelease.parse((await p.call(p.build, 'POST', `/projects/${id}/releases`, { version: await p.version(id), words: 'For the shop' })).body)
+    await p.r.approve(id, asked.id)
+    await p.r.sign(id, asked.id)
+    return { id, version, release: (await p.r.get(id, asked.id)).release }
+  }
+  afterEach(() => { runtime.areas = [REAL_AREA, TEST_AREA] })
+
+  test('names each area with its release, the files of that release, the address and what is open there, and nothing of another package', async () => {
+    const { id, version, release } = await released()
+    expect(await places(id)).toEqual([])
+    const active = { package: release.package, version, digest: release.digest }
+    runtime.areas = [{ ...TEST_AREA, active: [active] }, { ...REAL_AREA, active: [active, { package: 'other', version: '1.0.0', digest: 'b'.repeat(64) }] }]
+    await runtime.news()
+    const of = { runtime: { id: runtime.id, name: 'Test machine' }, isThere: true, package: release.package, version, files: { projectId: id, version: release.projectVersion }, address: null, programs: null }
+    // the area with real work comes first, and a Runtime that says no address has none
+    expect(await places(id)).toEqual([{ ...of, area: REAL_AREA.id, isTest: false }, { ...of, area: TEST_AREA.id, isTest: true }])
+
+    const open = [{ kind: 'workflow', package: release.package, name: 'refund', address: 'refund' }, { kind: 'agent', package: 'other', name: 'secret-one', address: 'secret-one' }]
+    await says([{ id: REAL_AREA.id, programs: { has: ['files', 'a2a', 'a-part-of-tomorrow'], open } }, { id: TEST_AREA.id }], CONSOLE)
+    expect(await places(id)).toEqual([
+      { ...of, address: CONSOLE, area: REAL_AREA.id, isTest: false, programs: { has: ['files', 'a2a'], open: [{ kind: 'workflow', name: 'refund', address: 'refund' }] } },
+      { ...of, address: CONSOLE, area: TEST_AREA.id, isTest: true },
+    ])
+    // somebody changes the project: the area works with the files of its release all the same
+    const head = (await p.files(id))[HEAD]!
+    await p.r.m.save(id, [{ path: HEAD, content: `${head}\n# tomorrow\n` }])
+    expect((await places(id))[0]!.files.version).toBe(release.projectVersion)
+
+    // the Runtime does not say its address any more: what could be used there is forgotten at once
+    await says([{ id: REAL_AREA.id, programs: { has: ['files'], open: [] } }, { id: TEST_AREA.id }], null)
+    expect((await places(id)).map(({ address, programs }) => [address, programs])).toEqual([[null, null], [null, null]])
+    // and one that says nothing for a while is named as one that is away
+    p.r.m.w.clock.now += (STUDIO_RUNTIME_LIMITS.silentMinutes + 1) * 60_000
+    expect((await places(id)).map(({ isThere }) => isThere)).toEqual([false, false])
+  })
+
+  test('is for everybody who may see the project, with the right to read, and for nobody else', async () => {
+    const { id } = await released()
+    expect(await places(id, await p.token(p.A.viewer, ['studio:read']))).toEqual([])
+    expect(errorOf(await p.call(await p.token(p.A.viewer, ['studio:release']), 'GET', `/projects/${id}/places`))).toEqual([403, 'forbidden'])
+    expect(errorOf(await p.call(p.build, 'GET', `/projects/${crypto.randomUUID()}/places`))).toEqual([404, 'not_found'])
   })
 })
 

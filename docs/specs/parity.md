@@ -151,6 +151,6 @@ is refused to its maker once they lose the old project, and any file once the pl
 
 ## Limits
 
-20 plans a project, 20,000 features and rules a plan (the rest is left out, and the plan says so), 20 pairs an entry, 100
+20 plans a project, 60,000 features and rules a plan (the rest is left out, and the plan says so), 20 pairs an entry, 100
 entries in one decision, 2,000 characters a reason. The kill switch is
 [`specs.parity`](../runbooks/kill-switches.md#specsparity).

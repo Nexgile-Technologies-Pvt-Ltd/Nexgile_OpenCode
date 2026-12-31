@@ -850,7 +850,7 @@ describe('checkSpecAgentJobRequest', () => {
 
   it('takes a valid request and drops nothing it knows', () => {
     expect(checkSpecAgentJobRequest(ok)).toEqual(ok);
-    const full = { ...ok, workingDirectory: '/data/workspace/acme/app', llmConnection: 'deepseek', model: 'deepseek-chat' };
+    const full = { ...ok, workingDirectory: '/data/workspace/acme/app', llmConnection: 'deepseek', model: 'deepseek-chat', thinking: 'off' as const };
     expect(checkSpecAgentJobRequest(full)).toEqual(full);
   });
 
@@ -863,6 +863,7 @@ describe('checkSpecAgentJobRequest', () => {
     ['a relative working directory', { ...ok, workingDirectory: 'repo' }, 'workingDirectory'],
     ['a NUL in the working directory', { ...ok, workingDirectory: '/a\0b' }, 'workingDirectory'],
     ['an empty model', { ...ok, model: '' }, 'model'],
+    ['a way to think that there is not', { ...ok, thinking: 'max' }, 'thinking must be off or low'],
     ['a zero cost cap', { ...ok, maxCostUsd: 0 }, 'maxCostUsd'],
     ['a negative cost cap', { ...ok, maxCostUsd: -1 }, 'maxCostUsd'],
     ['a NaN cost cap', { ...ok, maxCostUsd: Number.NaN }, 'maxCostUsd'],

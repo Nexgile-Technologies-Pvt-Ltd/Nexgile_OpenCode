@@ -44,7 +44,7 @@ import { alarmHandlers } from './alarms/receive.ts'
 import { alarmsOfThemes } from './alarms/view.ts'
 import { answeredOf, THEME_WORK_ITEM_KEYS, themeNext, whoMayStart } from './answers.ts'
 import { caseIntroduction, caseOfTheme, caseStatement, caseStates, THEME_CASES_FLAG } from './cases.ts'
-import { coverageOf, coverWord, peopleBehind } from './evidence.ts'
+import { coverageOf, coverWord, peopleBehind, reportsAround } from './evidence.ts'
 import { FEEDBACK_READS, MEMBER_POSTS, TOKEN_POSTS, TRIAGE_WRITES } from './limits.ts'
 import { feedbackAttachmentHandlers } from './attachments.ts'
 import { FEEDBACK_OWN_AUDIT, hitLimit, publicFormHandlers } from './public-form.ts'
@@ -77,6 +77,7 @@ import {
   insertExternalLink,
   insertLink,
   itemJson,
+  itemsAround,
   linkView,
   linksOf,
   listItems,
@@ -312,6 +313,17 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
         return listItems(tx, params.projectId, query, deps.now())
+      },
+    },
+
+    'specs.feedback.around': {
+      authz: { action: 'feedback.read', orgFrom: 'params.orgId', resource: feedbackProjectResource },
+      rateLimit: FEEDBACK_READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        return query.saidIn ? reportsAround(tx, params.projectId, query.saidIn, query) : itemsAround(tx, params.projectId, query, deps.now())
       },
     },
 

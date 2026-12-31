@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PAST_WORK_LIMITS } from '@nexgile/platform-client'
 import type { HostMergedRequest } from '../../repo-sync/git-host.ts'
-import { estimateOf } from '../estimate.ts'
+import { CAREFUL_JOBS, estimateOf } from '../estimate.ts'
 import { phaseTask, placed } from '../phasing.ts'
 import { Features, worksToRead } from '../reading.ts'
 import { requestsFound, type RequestSource } from '../requests.ts'
@@ -23,17 +23,27 @@ describe('which phase an item goes to', () => {
 
   test('what lies in a phase, or in the pause after it, goes there; what is newer may go on with the last one', () => {
     const phases = [phase('1', 10, 20), phase('2', 40, 50)]
-    const task = phaseTask([item('in', 10), item('pause', 30), item('end', 50), item('new', 51)], phases, [])
+    const news = Array.from({ length: 11 }, (_, i) => item(`new ${i + 10}`, 51 + i))
+    const task = phaseTask([item('in', 10), item('pause', 30), item('end', 50), ...news], phases, [])
     expect(task.direct).toEqual([{ itemId: 'in', phaseId: '1' }, { itemId: 'pause', phaseId: '1' }, { itemId: 'end', phaseId: '2' }])
-    expect(idsOf(task)).toEqual(['new'])
+    expect(idsOf(task)).toEqual(news.map((i) => i.id))
     expect(task.before).toEqual(phases[1]!)
-    expect(task.most).toBe(8)
+    // no more phases than the items can fill
+    expect(task.most).toBe(3)
+  })
+
+  test('a few newer or older items are no phase: they go on with the one next to them, and nobody is asked', () => {
+    const phases = [phase('1', 10, 20), phase('2', 40, 50)]
+    const task = phaseTask([item('old', 1), ...[51, 52, 60, 90].map((at) => item(`new ${at}`, at))], phases, [])
+    expect(task).toMatchObject({ sections: [], most: 0 })
+    expect(task.direct).toEqual([{ itemId: 'old', phaseId: '1' }, ...[51, 52, 60, 90].map((at) => ({ itemId: `new ${at}`, phaseId: '2' }))])
   })
 
   test('what is older than the first phase comes first, and does not go on with one', () => {
-    const task = phaseTask([item('old', 1), item('new', 60)], [phase('1', 10, 20)], [])
-    expect(idsOf(task)).toEqual(['old'])
-    expect(task.before).toBeNull()
+    const olds = [1, 2, 3, 4, 5].map((at) => item(`old ${at}`, at))
+    const task = phaseTask([...olds, item('new', 60)], [phase('1', 10, 20)], [])
+    expect(idsOf(task)).toEqual(olds.map((i) => i.id))
+    expect(task).toMatchObject({ before: null, most: 1 })
   })
 
   test('with ten phases nobody is asked: older items go to the first one and newer ones to the last', () => {
@@ -114,6 +124,19 @@ describe('what an agent is shown', () => {
     expect([...bundles]).toEqual([['W1', 'a'], ['W2', 'z'], ['W3', 'b']])
   })
 
+  test('what was taken back and made again is told as what is there today, and not by the "wip" beside it', () => {
+    const parts = [
+      source('a', { title: 'Pay the deposit by card' }),
+      source('b', { bundle: 'a', at: day(2), title: 'Revert "Pay the deposit by card (#10)"', note: 'This reverts commit 1f2e3d4.' }),
+      source('c', { bundle: 'a', at: day(3), title: 'wip' }),
+      source('d', { bundle: 'a', at: day(5), title: 'Pay the deposit by card', note: 'With the new provider' }),
+    ]
+    expect(worksToRead(parts, features).works).toMatchObject([{ titles: ['Pay the deposit by card'], note: 'With the new provider' }])
+    // where nothing else is known, that is what happened
+    expect(worksToRead([source('b', { title: 'Revert "Points for guests"' })], features).works[0]!.titles).toEqual(['Revert "Points for guests"'])
+    expect(worksToRead([source('b', { title: 'wip' })], features).works[0]!.titles).toEqual(['wip'])
+  })
+
   test('many files are told as their folders', () => {
     const files = Array.from({ length: 40 }, (_, i) => `src/${i % 2 === 0 ? 'orders' : 'mail'}/${i}.ts`)
     expect([...worksToRead([source('a', { files })], features).works[0]!.places].sort()).toEqual(['src/mail', 'src/orders'])
@@ -121,11 +144,12 @@ describe('what an agent is shown', () => {
 })
 
 describe('what the rest will cost', () => {
+  const guess = (works: number, carefulJobs = CAREFUL_JOBS) => estimateOf(works, [], carefulJobs, null)!
   test('nothing for nothing, more for more, and never upside down', () => {
-    expect(estimateOf(0, [], 1e-6)).toBeNull()
+    expect(estimateOf(0, [], CAREFUL_JOBS, 1e-6)).toBeNull()
     let before = 0
     for (const works of [1, 50, 5_000, 20_000]) {
-      const { lowUsd, highUsd } = estimateOf(works, [], null)!
+      const { lowUsd, highUsd } = guess(works)
       expect(lowUsd).toBeGreaterThan(0)
       expect(highUsd).toBeGreaterThanOrEqual(lowUsd)
       expect(highUsd).toBeGreaterThanOrEqual(before)
@@ -133,9 +157,20 @@ describe('what the rest will cost', () => {
     }
   })
 
+  const job = { works: 100, costUsd: 0.1, careful: true }
   test('three jobs that ended say it, two do not', () => {
-    const job = { works: 100, costUsd: 0.1 }
-    expect(estimateOf(1_000, [job, job, job], 1e-6)).toEqual({ lowUsd: 0.77, highUsd: 1.43 })
-    expect(estimateOf(1_000, [job, job], 1e-6)).toEqual(estimateOf(1_000, [], 1e-6))
+    expect(estimateOf(1_000, [job, job, job], CAREFUL_JOBS, 1e-6)).toEqual({ lowUsd: 0.77, highUsd: 1.43 })
+    expect(estimateOf(1_000, [job, job], CAREFUL_JOBS, 1e-6)).toEqual(estimateOf(1_000, [], CAREFUL_JOBS, 1e-6))
+  })
+
+  test('what is settled at once costs less, also before the first of these ended', () => {
+    const [careful, quick] = [guess(5_000, 100), guess(5_000, 0)]
+    expect(quick.highUsd).toBeLessThan(careful.highUsd / 3)
+    expect(guess(5_000, 20).highUsd).toBeWithin(quick.highUsd, careful.highUsd)
+    // 1,200 of them may still be thought about, and the other 8,800 not
+    const [some, none] = [estimateOf(10_000, [job, job, job], 10, null)!, estimateOf(10_000, [job, job, job], 0, null)!]
+    expect(some.lowUsd - none.lowUsd).toBeCloseTo(1_200 * 0.001 * 0.7 * 0.95 * 1.1, 1)
+    const fast = { works: 100, costUsd: 0.004, careful: false }
+    expect(estimateOf(10_000, [job, job, job, fast, fast, fast], 0, null)).toEqual({ lowUsd: 0.31, highUsd: 0.58 })
   })
 })

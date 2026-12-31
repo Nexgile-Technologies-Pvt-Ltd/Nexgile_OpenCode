@@ -56,6 +56,12 @@ volumes:
   # The suite's 1 GiB test volume (check 15), nosuid and nodev as profile.json's volume says.
   data:
     driver_opts: { type: tmpfs, device: tmpfs, o: "size=1g,uid=10001,gid=10001,mode=0700,nosuid,nodev" }
+  # MCH-5: the disk of Docker (check 43) and what the first `sudo` copies out of the image (700 MB, check 44) need more
+  # than check 15's volume has
+  containers:
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=3g,uid=10001,gid=10001,mode=0700,nosuid,nodev" }
+  system:
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=2g,uid=10001,gid=10001,mode=0700,nosuid,nodev" }
   data2:
     driver_opts: { type: tmpfs, device: tmpfs, o: "size=256m,uid=10001,gid=10001,mode=0700,nosuid,nodev" }
 
@@ -85,6 +91,8 @@ services:
     # The volume and the read-only bootstrap mount PLT-07's provider adds
     volumes:
       - data:/data
+      - containers:/data/containers
+      - system:/data/system
       - ${BREAKOUT_TOKEN_DIR:?run.sh sets BREAKOUT_TOKEN_DIR}/runner:/run/nexgile-bootstrap:ro
     environment:
       <<: *runner-env
@@ -207,7 +215,7 @@ services:
   # RUN-01's fake platform with RUN-03's GitHub answers; its folder holds the ids run.sh chose and the runner's credential
   fake-platform:
     <<: *suite
-    command: ["apps/cloud-runner/scripts/dev-platform.ts", "serve", "--dir", "/fake-platform", "--host", "0.0.0.0", "--public-url", "http://fake-platform:4190", "--port", "4190", "--github", "http://fake-github:4110", "--github-key", "/fake-github/fake-github/app-key.pem", "--mount-root", "/data/workspace"]
+    command: ["apps/cloud-runner/scripts/dev-platform.ts", "serve", "--dir", "/fake-platform", "--host", "0.0.0.0", "--public-url", "http://fake-platform:4190", "--port", "4190", "--github", "http://fake-github:4110", "--github-key", "/fake-github/fake-github/app-key.pem", "--mount-root", "/data/workspace", "--features", "cloud.desktop_screen,cloud.containers"]
     networks:
       runners: {}
     volumes:

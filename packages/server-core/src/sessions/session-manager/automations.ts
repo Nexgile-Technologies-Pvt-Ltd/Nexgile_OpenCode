@@ -5,8 +5,9 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
+import { join } from 'node:path'
 import type { Message } from '@nexgile/core/types'
-import type { ExecutePromptAutomationInput } from '@nexgile/server-core/handlers'
+import type { ExecutePromptAutomationInput, RunScheduledTaskInput, RunScheduledTaskResult } from '@nexgile/server-core/handlers'
 import { resolveSessionConnection } from '@nexgile/shared/agent/backend'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
@@ -14,11 +15,17 @@ import { loadAllSkills } from '@nexgile/shared/skills'
 import { checkAutomationCondition } from '../../decisions/automation-condition'
 import { startOfTitle } from '../../domain'
 import { ensureLabelsExist } from '@nexgile/shared/labels/crud'
+import { AUTOMATIONS_HISTORY_FILE } from '@nexgile/shared/automations/constants'
 import { createPromptHistoryEntry, appendAutomationHistoryEntry, summarizeSchedules, type PendingPrompt, type ScheduleSummary } from '@nexgile/shared/automations'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
-import { runEventOf, type GitHubEvent } from '@nexgile/shared/threads/github-events'
+import { runEventOf } from '@nexgile/shared/threads/github-events'
+import { scheduledChatTask } from '@nexgile/shared/threads/scheduled-tasks'
+import { taskStartMark, type TaskStartRefusal } from '@nexgile/shared/threads/task-starts'
+import { chosenTaskLimitsSchema } from '@nexgile/shared/automations/task-limits'
+import type { Admission } from '@nexgile/shared/automations/task-ledger'
 import { MAX_AUTOMATION_CHAIN_DEPTH } from './constants'
 import { costLimitRefusal } from './project-usage'
+import { admitRun, limitsOfWorkspace, threadGoingOn } from './task-limits'
 import type { SessionManager } from '../SessionManager'
 
 /**
@@ -92,7 +99,7 @@ async function archivedProjectSkipReason(workspaceRootPath: string, projectId: s
 }
 
 /** What the last turn of a chat ended with when that was an error, or null when it ended with an answer. */
-function turnError(messages: readonly Message[] | undefined): string | null {
+export function turnError(messages: readonly Message[] | undefined): string | null {
   const last = messages?.findLast(message => message.role === 'user' || message.role === 'assistant' || message.role === 'error')
   return last?.role === 'error' ? last.content : null
 }
@@ -101,7 +108,8 @@ function turnError(messages: readonly Message[] | undefined): string | null {
  * Run the prompt actions an automation event produced. Each prompt starts as soon as its own
  * `semanticCondition` (decision model) is judged, so prompts without one never wait on another
  * matcher's check. A matcher is judged once per batch, so its prompt actions all run or are all
- * skipped. Every outcome is written to the automation history.
+ * skipped. The limits of the automation (AUT-5) come first, so one that is full asks no model either.
+ * Every outcome is written to the automation history; what a limit skips once for each hour.
  */
 export async function runReadyPrompts(this: SessionManager, workspaceId: string, workspaceRootPath: string, readyPrompts: PendingPrompt[]): Promise<void> {
   const conditionChecks = new Map<string, Promise<{ run: boolean; reason?: string }>>()
@@ -135,8 +143,17 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
       if (pending.matcherId) void writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: overLimit })
       return
     }
+    const isTimed = pending.event === 'SchedulerTick'
+    const joins = isTimed && pending.runMode === 'inside_thread' && !!pending.projectId && !!pending.matcherId && !!threadGoingOn(workspaceRootPath, pending.projectId, pending.matcherId)
+    const admission = await admitRun.call(this, { id: workspaceId, rootPath: workspaceRootPath }, pending.matcherId, { trigger: isTimed ? 'schedule' : 'prompt', joins })
+    if (admission && !admission.ok) {
+      sessionLog.info(`[Automations] ${pending.automationName ?? 'Automation'} ${admission.waits ? 'waits' : 'skipped'}: ${admission.words}`)
+      if (pending.matcherId && admission.isFirst) void writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: admission.words })
+      return
+    }
     const verdict = await checkCondition(pending)
     if (!verdict.run) {
+      admission?.release()
       sessionLog.info(`[Automations] ${pending.automationName ?? 'Automation'} skipped: ${verdict.reason}`)
       if (pending.matcherId) void writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: verdict.reason })
       return
@@ -153,18 +170,22 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
           name: pending.automationName ?? 'Scheduled task',
           prompt: pending.prompt,
           ...(pending.runMode ? { runMode: pending.runMode } : {}),
+          ...(admission ? { runUsd: admission.runUsd } : {}),
         })
         if (started && 'skipped' in started) {
+          admission?.release()
           void writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: started.skipped })
           sessionLog.info(`[Automations] Scheduled task ${pending.matcherId} skipped: ${started.skipped}`)
           return
         }
         if (started) {
+          admission?.began({ projectId: pending.projectId, threadId: started.threadId, continued: started.continued === true })
           void writeHistory({ matcherId: pending.matcherId, ok: true, threadId: started.threadId, before: started.before, prompt: pending.prompt })
           sessionLog.info(`[Automations] Started thread ${started.threadId} from scheduled task ${pending.matcherId}`)
           return
         }
       } catch (error) {
+        admission?.release(true)
         void writeHistory({ matcherId: pending.matcherId, ok: false, prompt: pending.prompt, error: error instanceof Error ? error.message : String(error) })
         sessionLog.error(`[Automations] Scheduled task ${pending.matcherId} could not start its thread:`, error)
         return
@@ -176,7 +197,8 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
       const { sessionId } = await this.executePromptAutomation({
         workspaceId,
         workspaceRootPath,
-        prompt: pending.prompt,
+        // A scheduled task's prompt may ask for a field of what came in from outside: by its time there is none
+        prompt: pending.event === 'SchedulerTick' ? scheduledChatTask({ name: pending.automationName ?? 'Scheduled task', instructions: pending.prompt }) : pending.prompt,
         labels: pending.labels,
         projectId: pending.projectId,
         permissionMode: pending.permissionMode,
@@ -188,6 +210,8 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
         automationId: pending.matcherId,
         triggerEvent: pending.event,
         chainDepth: guard.depth,
+        ...costOf(admission),
+        onCreated: created => admission?.began({ sessionId: created }),
       })
       // The turn has ended: one that ended in an error (a key that was revoked, a service that does not answer) is a
       // failed run in the history, since nobody was there to read it in the chat
@@ -196,10 +220,22 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
       if (error === null) sessionLog.info(`[Automations] Created session ${sessionId} from prompt action`)
       else sessionLog.warn(`[Automations] Session ${sessionId} from prompt action ended in an error: ${error}`)
     } catch (error) {
+      admission?.release(true)
       if (pending.matcherId) void writeHistory({ matcherId: pending.matcherId, ok: false, prompt: pending.prompt, error: String(error) })
       sessionLog.error(`[Automations] Failed to execute prompt action ${idx + 1}:`, error)
     }
   }))
+}
+
+/** What a run that is a chat may cost. */
+const costOf = (admission: Extract<Admission, { ok: true }> | null): { costLimitUsd?: number } => (admission?.runUsd != null ? { costLimitUsd: admission.runUsd } : {})
+
+/** Why a task cannot be run at all, for a caller that tells it on in its own words (AUT-1). */
+export class ScheduledTaskRefusal extends Error {
+  constructor(readonly code: TaskStartRefusal, message: string) {
+    super(message)
+    this.name = 'ScheduledTaskRefusal'
+  }
 }
 
 /**
@@ -207,12 +243,14 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
  * asks. Its next scheduled time stays where it was (nothing in automations.json changes). While
  * Threads is on, a project's task starts a thread; otherwise a session, as before. A task switched
  * Off starts nothing from its wake link (Run now is the person's own click and still runs it).
+ * AUT-1: `start` is something that came in from outside; the same one twice has one run (`repeated`).
+ * AUT-5: a run begins within the task's limits; one that does not says which (`limit`).
  * The run goes in the task's history, with what started it.
  */
 export async function runScheduledTask(
   this: SessionManager,
-  input: { workspaceId: string; taskId: string; trigger: 'run_now' | 'wake_link' | 'github'; text?: string; event?: GitHubEvent },
-): Promise<{ threadId?: string; sessionId?: string; skipped?: string }> {
+  input: RunScheduledTaskInput,
+): Promise<RunScheduledTaskResult> {
   const workspace = getWorkspaceByNameOrId(input.workspaceId)
   if (!workspace) throw new Error('Workspace not found')
   const { readFile } = await import('node:fs/promises')
@@ -220,28 +258,60 @@ export async function runScheduledTask(
   let config: { automations?: Record<string, unknown> }
   try {
     config = JSON.parse(await readFile(resolveAutomationsConfigPath(workspace.rootPath), 'utf-8'))
-  } catch {
-    throw new Error('Scheduled task not found')
+  } catch (error) {
+    // No file is no task; a file that cannot be read says nothing about the task
+    const gone = (error as NodeJS.ErrnoException)?.code === 'ENOENT'
+    throw new ScheduledTaskRefusal(gone ? 'task_gone' : 'failed', input.trigger === 'start' && !gone ? 'The automations of the workspace cannot be read' : 'Scheduled task not found')
   }
   const scheduled = config.automations?.SchedulerTick
   const task = Array.isArray(scheduled)
     ? (scheduled as Array<Record<string, unknown>>).find(m => m && m.id === input.taskId)
     : undefined
-  if (!task) throw new Error('Scheduled task not found')
-  if ((input.trigger === 'wake_link' || input.trigger === 'github') && task.enabled === false) throw new Error('The scheduled task is switched off')
+  if (!task) throw new ScheduledTaskRefusal('task_gone', 'Scheduled task not found')
+  if (input.trigger !== 'run_now' && task.enabled === false) throw new ScheduledTaskRefusal('task_off', 'The scheduled task is switched off')
   const action = (Array.isArray(task.actions) ? task.actions as Array<Record<string, unknown>> : []).find(a => a?.type === 'prompt')
   const prompt = typeof action?.prompt === 'string' ? action.prompt : ''
-  if (!prompt.trim()) throw new Error('The scheduled task has no prompt to run')
+  if (!prompt.trim()) throw new ScheduledTaskRefusal('failed', 'The scheduled task has no prompt to run')
+  // limits that cannot be read are no reason to run without any
+  if (task.limits !== undefined && !chosenTaskLimitsSchema.safeParse(task.limits).success) throw new ScheduledTaskRefusal('failed', 'The limits of the task in automations.json cannot be read')
   const name = typeof task.name === 'string' && task.name.trim() ? task.name.trim() : 'Scheduled task'
   const projectId = typeof task.projectId === 'string' && task.projectId ? task.projectId : undefined
   const scriptText = input.trigger === 'wake_link' && input.text?.trim() ? input.text : undefined
   const runEvent = input.trigger === 'github' && input.event ? runEventOf(input.event) : undefined
-  const writeHistory = (entry: Parameters<typeof createPromptHistoryEntry>[0]) =>
-    appendAutomationHistoryEntry(workspace.rootPath, createPromptHistoryEntry({ ...entry, trigger: input.trigger, ...(runEvent ? { event: runEvent } : {}) }))
-      .catch(e => sessionLog.warn('[Automations] Failed to write history:', e))
+  const start = input.trigger === 'start' ? input.start : undefined
+  const mark = start ? taskStartMark(start) : undefined
+  const writeHistory = async (entry: Parameters<typeof createPromptHistoryEntry>[0]) => {
+    try {
+      // The same start again: its run may stand in the history already
+      if (mark && await historyHasStart(workspace.rootPath, mark.id)) return
+      await appendAutomationHistoryEntry(workspace.rootPath, createPromptHistoryEntry({ ...entry, ...(input.trigger === 'schedule' ? {} : { trigger: input.trigger }), ...(runEvent ? { event: runEvent } : {}), ...(mark ? { start: mark } : {}) }))
+    } catch (e) {
+      sessionLog.warn('[Automations] Failed to write history:', e)
+    }
+  }
   const runMode = task.runMode === 'inside_thread' ? 'inside_thread' as const : undefined
+  let admission: Admission | null = null
 
   try {
+    // AUT-1, AUT-5: the same start again has its run already, whatever holds a new one back now
+    const begun = start ?? (input.waited ? { waited: input.waited } : undefined)
+    if (begun && projectId) {
+      const had = await sessionRuntimeHooks.threadOfStart?.({ workspaceId: workspace.id, projectId, taskId: input.taskId, start: begun })
+      if (had) {
+        await foundRun.call(this, workspace, input.taskId, { projectId, threadId: had.threadId })
+        await writeHistory({ matcherId: input.taskId, ok: true, threadId: had.threadId, before: had.before, prompt })
+        return { threadId: had.threadId, projectId, ...(had.continued ? { continued: true } : {}), repeated: true }
+      }
+    }
+    const instructions = scheduledChatTask({ name, instructions: prompt, ...(start ? { start } : {}) })
+    const words = scriptText ? `${instructions}\n\n${scriptedText(scriptText)}` : instructions
+    const chat = begun ? await sessionOfStart.call(this, workspace.id, start?.id, input.waited) : undefined
+    if (chat) {
+      await foundRun.call(this, workspace, input.taskId, { sessionId: chat.sessionId })
+      if (!chat.told) await tellSession.call(this, chat.sessionId, words)
+      await writeHistory({ matcherId: input.taskId, ok: true, sessionId: chat.sessionId, prompt })
+      return { sessionId: chat.sessionId, repeated: true }
+    }
     if (projectId) {
       // An archived project or one over its cost limit: the run is skipped and says why.
       const archived = await archivedProjectSkipReason(workspace.rootPath, projectId)
@@ -251,6 +321,20 @@ export async function runScheduledTask(
         await writeHistory({ matcherId: input.taskId, ok: true, prompt, skipped: refused })
         return { skipped: refused }
       }
+    }
+    admission = await admitRun.call(this, workspace, input.taskId, {
+      trigger: input.trigger,
+      joins: runMode === 'inside_thread' && !!projectId && !!threadGoingOn(workspace.rootPath, projectId, input.taskId),
+      ...(input.trigger === 'wake_link' && scriptText ? { data: { text: scriptText } } : input.event ? { data: { event: input.event } } : {}),
+      ...(input.waited ? { waited: input.waited } : {}),
+    })
+    if (admission && !admission.ok) {
+      const { by, until, waits, words: skipped, isFirst } = admission
+      if (by === 'off') throw new ScheduledTaskRefusal('task_off', 'The scheduled task switched itself off')
+      if (isFirst) await writeHistory({ matcherId: input.taskId, ok: true, prompt, skipped })
+      return { skipped, limit: { by, until: until === null ? null : new Date(until).toISOString(), waits } }
+    }
+    if (projectId) {
       const started = await sessionRuntimeHooks.startScheduledThread?.({
         workspaceId: workspace.id,
         workspaceRootPath: workspace.rootPath,
@@ -261,27 +345,35 @@ export async function runScheduledTask(
         trigger: input.trigger,
         ...(scriptText ? { scriptText } : {}),
         ...(input.event ? { event: input.event } : {}),
+        ...(start ? { start } : {}),
         ...(runMode ? { runMode } : {}),
+        ...(admission ? { runUsd: admission.runUsd } : {}),
+        ...(input.waited ? { waited: input.waited } : {}),
       })
       if (started && 'skipped' in started) {
+        admission?.release()
         await writeHistory({ matcherId: input.taskId, ok: true, prompt, skipped: started.skipped })
         return { skipped: started.skipped }
       }
       if (started) {
+        admission?.began({ projectId, threadId: started.threadId, continued: started.continued === true })
         await writeHistory({ matcherId: input.taskId, ok: true, threadId: started.threadId, before: started.before, prompt })
-        return { threadId: started.threadId }
+        return { threadId: started.threadId, ...(begun ? { projectId, ...(started.continued ? { continued: true as const } : {}) } : {}) }
       }
     }
     // A GitHub event runs a project's task only while it runs threads.
     if (input.trigger === 'github') {
       const skipped = 'Threads is off for the project'
+      admission?.release()
       await writeHistory({ matcherId: input.taskId, ok: true, prompt, skipped })
       return { skipped }
     }
     const { sessionId } = await this.executePromptAutomation({
       workspaceId: workspace.id,
       workspaceRootPath: workspace.rootPath,
-      prompt: scriptText ? `${prompt}\n\n${scriptedText(scriptText)}` : prompt,
+      prompt: words,
+      ...(start ? { startId: start.id } : {}),
+      ...(input.waited ? { waited: input.waited } : {}),
       labels: Array.isArray(task.labels) ? task.labels as string[] : undefined,
       projectId,
       permissionMode: task.permissionMode as ExecutePromptAutomationInput['permissionMode'],
@@ -292,13 +384,50 @@ export async function runScheduledTask(
       automationId: input.taskId,
       triggerEvent: 'SchedulerTick',
       waitForCompletion: false,
+      ...costOf(admission),
+      onCreated: created => { if (admission?.ok) admission.began({ sessionId: created }) },
     })
     await writeHistory({ matcherId: input.taskId, ok: true, sessionId, prompt })
     return { sessionId }
   } catch (error) {
+    if (admission?.ok) admission.release(true)
     await writeHistory({ matcherId: input.taskId, ok: false, prompt, error: error instanceof Error ? error.message : String(error) })
     throw error
   }
+}
+
+/** The same start again found its run: after a kill the task's limits may not know of it. */
+async function foundRun(this: SessionManager, workspace: { id: string; rootPath: string }, taskId: string, place: { projectId?: string; threadId?: string; sessionId?: string }): Promise<void> {
+  const { ledger } = await limitsOfWorkspace.call(this, workspace)
+  ledger.found(taskId, place)
+}
+
+/** Whether a run that this start began stands in the automation history. */
+async function historyHasStart(workspaceRootPath: string, startId: string): Promise<boolean> {
+  const { readFile } = await import('node:fs/promises')
+  const history = await readFile(join(workspaceRootPath, AUTOMATIONS_HISTORY_FILE), 'utf-8').catch(() => '')
+  return history.includes(`"start":{"id":${JSON.stringify(startId)}`)
+}
+
+/** AUT-1: the chat that this start began, and whether it was told what to do: a runner can be killed between the two. */
+async function sessionOfStart(this: SessionManager, workspaceId: string, startId: string | undefined, waited: string | undefined): Promise<{ sessionId: string; told: boolean } | undefined> {
+  await this.waitForSessionsLoaded()
+  const managed = [...this.sessions.values()].find(session => session.workspace.id === workspaceId && (startId !== undefined ? session.triggeredBy?.startId === startId : session.triggeredBy?.waited === waited))
+  if (!managed) return undefined
+  await this.ensureMessagesLoaded(managed)
+  return { sessionId: managed.id, told: managed.messages.some(message => message.role === 'user') }
+}
+
+/** Gives a chat its task and returns once that is on the disk; how the turn ends shows in the chat. */
+function tellSession(this: SessionManager, sessionId: string, prompt: string, skillSlugs?: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    this.sendMessage(sessionId, prompt, undefined, undefined, { skillSlugs }, undefined, undefined, () => resolve())
+      .then(() => resolve(), (error: unknown) => {
+        sessionLog.error('[Automations] a task that something from outside started failed', { sessionId, error: error instanceof Error ? error.message : String(error) })
+        reject(error instanceof Error ? error : new Error(String(error)))
+      })
+      .finally(() => { this.tellChatRun(sessionId) })
+  })
 }
 
 /** A wake link's text, for a task that runs as a session: data from a script, not the person's words. */
@@ -369,6 +498,10 @@ export async function executePromptAutomation(
     chainDepth,
     waitForCompletion,
     workingDirectory,
+    startId,
+    waited,
+    costLimitUsd,
+    onCreated,
   } = input
 
   // Warn if llmConnection was specified but doesn't resolve
@@ -410,6 +543,7 @@ export async function executePromptAutomation(
     if (overLimit) throw new Error(overLimit)
   }
 
+  const triggeredBy = { automationName, automationId, event: triggerEvent, depth: chainDepth ?? 1, timestamp: Date.now(), ...(startId ? { startId } : {}), ...(waited ? { waited } : {}) }
   const session = await this.createSession(workspaceId, {
     name: sessionName,
     labels: resolvedLabels,
@@ -420,18 +554,22 @@ export async function executePromptAutomation(
     model,
     thinkingLevel,
     ...(workingDirectory ? { workingDirectory } : {}),
-  })
+    ...(costLimitUsd !== undefined ? { costLimitUsd } : {}),
+  }, { triggeredBy })
+  onCreated?.(session.id)
 
-  // Populate triggeredBy metadata so title generation is explicitly skipped
-  // and the session is identifiable as automation-initiated after reload
+  // triggeredBy stands in the session from its first write: title generation is skipped, the renderer
+  // sees it when it hydrates, and the session is identifiable as automation-initiated after reload.
   const managed = this.sessions.get(session.id)
-  if (managed) {
-    managed.triggeredBy = { automationName, automationId, event: triggerEvent, depth: chainDepth ?? 1, timestamp: Date.now() }
+  if (managed && !managed.triggeredBy) {
+    managed.triggeredBy = triggeredBy
     this.persistSession(managed)
   }
 
-  // (session_created is emitted by createSession above; triggeredBy is set synchronously
-  // before the renderer's hydrate round-trip resolves, so it is observed.)
+  if (startId || waited) {
+    await tellSession.call(this, session.id, prompt, resolved?.skillSlugs)
+    return { sessionId: session.id }
+  }
 
   // Send the prompt.
   // Test runs pass `waitForCompletion: false` so we return as soon as the

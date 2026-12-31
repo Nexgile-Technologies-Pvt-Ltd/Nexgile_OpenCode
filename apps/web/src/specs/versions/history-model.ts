@@ -4,7 +4,7 @@
  * zone, the "Named only" filter, the pair Compare starts with, the kind and source badges, what a person may do, and
  * the notice editors see after a restore.
  */
-import { dateTimeFormat } from '../../format'
+import { dateTimeFormat, formatList } from '../../format'
 import type { DocumentVersionKind, DocumentVersionSummary, SuggestionSource } from '@nexgile/platform-client'
 import { SOURCE_BADGE_KEYS } from '../suggestions/panel-model'
 import { wordsForInitials } from '../../initials'
@@ -120,6 +120,25 @@ export function historyRights(allowed: readonly string[], locked: boolean): { na
 /** The people of a version, as names (a person whose account is gone is "Someone"). */
 export function authorNames(version: Pick<DocumentVersionSummary, 'authors'>, t: Translate): string[] {
   return version.authors.map((a) => a.name ?? t('specs.versions.someone'))
+}
+
+/**
+ * BIG-2: who took a page over that the agent wrote; null for every other version. Only the version that a page began with has no revision,
+ * and only a page that arrived with the agent's text names the agent in it.
+ */
+export function takenOverBy(version: Pick<DocumentVersionSummary, 'revision' | 'createdBy' | 'createdByName' | 'sources'>, t: Translate): string | null {
+  if (version.revision !== null || version.createdBy === null || !version.sources.includes('agent')) return null
+  return version.createdByName ?? t('specs.versions.someone')
+}
+
+/** The sentence of such a version, with the pages that the same press took over (BIG-3); null for every other. */
+export function takenOverWords(version: Pick<DocumentVersionSummary, 'revision' | 'createdBy' | 'createdByName' | 'sources' | 'takenWith'>, t: Translate, locale: string): string | null {
+  const name = takenOverBy(version, t)
+  const others = version.takenWith
+  if (name === null || !others) return name === null ? null : t('specs.versions.takenOver', { name })
+  const more = others.others - others.names.length
+  if (more > 0) return t('specs.versions.takenOverWithMore', { name, names: others.names.join(', '), count: more })
+  return t('specs.versions.takenOverWith', { name, names: formatList(others.names, { locale }) })
 }
 
 /** Two letters for an avatar ("Ana Lima" → "AL"). */

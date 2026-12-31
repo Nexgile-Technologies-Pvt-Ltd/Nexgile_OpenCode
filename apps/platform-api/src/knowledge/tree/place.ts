@@ -18,7 +18,7 @@ import { ApiError } from '../../http/errors.ts'
 import { nameTaken, nameTakenError, recordFolder } from '../folders.ts'
 import { recordFiled, requireFile, updateFile, type FileRow, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { hiddenFolders } from '../readers/folders.ts'
-import { unchecked } from '../readers/fresh.ts'
+import { stillReads } from '../readers/fresh.ts'
 import { API_SOURCE } from '../source-kind.ts'
 import { pagesAbove, wouldOpen } from './limited.ts'
 import { folderOfPage, freeFolderName, renameFolderOf } from './page-folder.ts'
@@ -47,7 +47,7 @@ export async function find(tx: OrgTx, projectId: string | null, tree: Tree, ref:
   const file = await requireFile(tx, ref.fileId, { lock })
   if (file.projectId !== projectId) throw new ApiError('not_found')
   // as for every answer about one file: whether the reader may still open it is asked for again first (readers/fresh.ts)
-  if ((await unchecked(tx, tx.fileReader, [file.id], 'refuse')).size > 0) throw new ApiError('not_found')
+  if (!(await stillReads(tx, tx.fileReader, file.id, 'refuse'))) throw new ApiError('not_found')
   const own = await folderOfPage(tx, file.id)
   return own ? folderOf(own.id) : { kind: 'file', file }
 }

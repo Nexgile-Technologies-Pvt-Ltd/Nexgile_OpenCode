@@ -110,7 +110,7 @@ describe('the way of an answer', () => {
     expect(mails[0]!.text).toStartWith('Dear Jonas Weber,\n\nWe hope that it fits.\n\nOpen this page and answer:\nhttps://agents.example.com/answer/finance#')
     expect(mails[0]!.text).toContain('Offers · ')
     const link = linkTo('jonas@weber.test')
-    expect(await desk.look(link)).toEqual({ standing: 'open', language: 'en', area: { name: expect.any(String), timeZone: expect.any(String) }, address: 'j…@weber.test', until: expect.any(Date) })
+    expect(await desk.look(link)).toEqual({ standing: 'open', language: 'en', area: { name: expect.any(String), timeZone: expect.any(String) }, address: 'j…@weber.test', until: expect.any(Date), design: null })
     const session = await enter()
     const page = (await desk.page(session))!
     expect(page).toMatchObject({ standing: 'open', about: 'question', name: 'Jonas Weber', from: 'Offers', text: 'Is our offer 4711 right for you?', answered: null })

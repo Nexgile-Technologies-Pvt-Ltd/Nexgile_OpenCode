@@ -5,7 +5,7 @@
 import type { Clock } from '../contracts/index.ts'
 import { Ear } from '../store/ear.ts'
 import type { EngineTables, WaitDecision } from './tables.ts'
-import { SIGNAL_CHANNEL } from './tables.ts'
+import { CANCELED_SIGN, SIGNAL_CHANNEL } from './tables.ts'
 
 interface Waiter {
   runId: string
@@ -42,12 +42,15 @@ export class Waits {
     databaseUrl: string,
     private readonly lookEveryMs: number,
     private readonly workerId: string,
+    /** Another program has canceled a run. */
+    onCanceled: (runId: string) => void,
   ) {
     this.ear = new Ear({
       databaseUrl,
       name: 'agent-engine-signals',
       channel: SIGNAL_CHANNEL,
       heard: (runId) => {
+        if (runId?.startsWith(CANCELED_SIGN)) return onCanceled(runId.slice(CANCELED_SIGN.length))
         for (const waiter of this.waiters.get(runId ?? '') ?? []) this.wake(waiter)
       },
     })

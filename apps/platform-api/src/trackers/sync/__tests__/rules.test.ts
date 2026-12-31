@@ -14,7 +14,7 @@ const TICKET: TicketFacts = { key: 'SHOP-1', title: 'Refund', status: 'ready', s
 const ITEM: ItemFacts = { title: 'Refund', status: 'ready', priority: 'medium', assigneeId: null, startDate: null, dueDate: null, labels: [], purpose: 'Pay back.', phaseId: null, hasTaskLine: false }
 const MEAN: Meanings = {
   priority: priorityProposal,
-  person: (id) => (id === 'mia' ? { userId: 'u-mia' } : id === 'eve' ? 'no_access' : null),
+  person: (id) => (id === 'mia' ? { userId: 'u-mia' } : id === 'eve' ? 'no_access' : id === 'nexgile' ? 'agent' : null),
   phase: (name) => (name.toLowerCase() === 'sprint 7' ? 'p-7' : null),
   onlyOpen: false,
   onlyClosed: false,
@@ -55,6 +55,8 @@ describe('each field', () => {
   test('a person: the member a person named; nobody, and why, for one that nobody named or who may not edit items', () => {
     expect(look({ assignee: { accountId: 'mia', name: 'Mia' } }).change).toEqual({ assigneeId: 'u-mia' })
     expect(look({ assignee: { accountId: 'bob', name: 'Bob' } }, { assigneeId: 'u-mia' })).toMatchObject({ change: { assigneeId: null }, problems: [{ field: 'assignee', code: 'person_unknown', value: 'Bob' }] })
+    // the account of an agent (DOR-7) is nobody here, and nothing to be mended
+    expect(look({ assignee: { accountId: 'nexgile', name: 'Nexgile' } }, { assigneeId: 'u-mia' })).toMatchObject({ change: { assigneeId: null }, problems: [] })
     expect(look({ assignee: { accountId: null, name: 'Bob' } })).toMatchObject({ change: {}, problems: [{ field: 'assignee', code: 'person_unknown', value: 'Bob' }] })
     expect(look({ assignee: { accountId: 'eve', name: 'Eve' } })).toMatchObject({ change: {}, problems: [{ field: 'assignee', code: 'person_no_access', value: 'Eve' }] })
     expect(look({ assignee: null }, { assigneeId: 'u-mia' }).change).toEqual({ assigneeId: null })
@@ -141,7 +143,7 @@ function wanted(t: TicketFacts, item: ItemFacts): Partial<Record<keyof ItemFacts
   const priority: WorkItemPriority | null = t.priority === null ? 'none' : priorityProposal(t.priority)
   return {
     status: t.status,
-    assigneeId: person && person !== 'no_access' ? person.userId : null,
+    assigneeId: person && typeof person === 'object' ? person.userId : null,
     title: item.hasTaskLine || (t.leftOut && t.title === t.key) ? undefined : titleHere(t.title),
     purpose: t.leftOut ? undefined : textHere(t.body),
     priority: priority ?? undefined,

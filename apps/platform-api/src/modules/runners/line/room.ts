@@ -2,7 +2,7 @@
  * Room for those who wait (TIM-4). An agent's workspace keeps its machine for half an hour after its last use, so that the next question finds it. While
  * somebody waits in line it goes to sleep as soon as its work is over, and its next use starts it again: nothing is lost, its files stay.
  *
- * Only the workspaces of agents (`specs_agent`, `studio_agent`): a person's workspace is never stopped for another one. And only one that rests:
+ * Only the workspaces of agents (`isAgentWorkspace`): a person's workspace is never stopped for another one. And only one that rests:
  * nobody is connected to its runner, no work of the line is open in it, and the runner said that it is not busy (an open terminal, a session, a
  * command that runs are all "busy", apps/cloud-runner/src/activity.ts) when the last piece of work was over. The runner says so a moment before the
  * platform has written down that the work ended, or a moment after it. Without such a word it has to be quiet for `QUIET_MINUTES`.

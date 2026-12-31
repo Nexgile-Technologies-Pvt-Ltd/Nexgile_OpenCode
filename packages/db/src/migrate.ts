@@ -508,6 +508,11 @@ export const PLATFORM_ROW_TABLES = ['audit_events', 'jobs', 'objects', 'notifica
  * signature).
  */
 export const INSERT_ONLY_TABLES = ['audit_events', 'spec_activity', 'email_outbox', 'usage_events', 'approval_signatures']
+/**
+ * Tables that the app only reads (SEE-6): what is counted from the audit log, and what a check of its seal found. A task of the platform writes them, so nobody who
+ * is served by the app can make a broken log look whole. Of `audit_proofs` the app may insert the columns that ask for a check, and not the ones that say how it ended.
+ */
+export const READ_ONLY_TABLES = ['audit_counted', 'audit_day_actors', 'audit_day_counts', 'audit_month_actors', 'audit_person_countries', 'audit_person_quarters', 'audit_proofs']
 const APP_ROLE = 'nexgile_app'
 const PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as const
 /**
@@ -635,10 +640,10 @@ export async function lintSchema(sql: SQL, globalTables: Set<string>): Promise<s
     if (roleExists) {
       for (const privilege of PRIVILEGES) {
         const [row] = await sql`select has_table_privilege(${APP_ROLE}, ${`public.${t.name}`}, ${privilege}) as ok`
-        const insertOnly = INSERT_ONLY_TABLES.includes(t.name)
-        const shouldHave = !insertOnly || privilege === 'SELECT' || privilege === 'INSERT'
+        const only = READ_ONLY_TABLES.includes(t.name) ? { may: ['SELECT'], words: 'read-only' } : INSERT_ONLY_TABLES.includes(t.name) ? { may: ['SELECT', 'INSERT'], words: 'insert-only' } : null
+        const shouldHave = only === null || only.may.includes(privilege)
         if (shouldHave && !row?.ok) problems.push(`${t.name}: ${APP_ROLE} lacks ${privilege}`)
-        if (!shouldHave && row?.ok) problems.push(`${t.name}: ${APP_ROLE} must not have ${privilege} (insert-only table)`)
+        if (!shouldHave && row?.ok) problems.push(`${t.name}: ${APP_ROLE} must not have ${privilege} (${only.words} table)`)
       }
     }
   }

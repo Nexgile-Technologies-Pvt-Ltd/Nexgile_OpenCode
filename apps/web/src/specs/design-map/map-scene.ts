@@ -4,6 +4,8 @@
  *
  * What a box shows says its kind, not only its colour: somebody who uses the system is a pill, a store has a round foot, a system of
  * others a dashed border, a group a second border behind it. An open part holds its pieces, laid out like the map itself.
+ *
+ * DGN-4: the features on a box stand under its words as chips, in at most `CHIP_ROWS` rows; what has no room is one chip with a number.
  */
 import { IN_PART, layoutMap, type LayoutArrow, type LayoutItem, type Point, type Rect } from './map-layout'
 import type { ShownArrow, ShownItem, ShownMap } from './map-model'
@@ -12,11 +14,14 @@ import { isRightToLeft, linesOf, type Font, type Measure } from './map-text'
 
 export const NAME: Font = { size: 14, weight: 600 }
 export const LINE: Font = { size: 13, weight: 400 }
+/** What the code calls it, below its name. */
+export const CALLED: Font = { size: 11.5, weight: 400 }
 export const STATE: Font = { size: 12.5, weight: 500 }
 export const WORD: Font = { size: 12, weight: 400 }
-export const LINE_HEIGHT = { name: 19, line: 18, state: 18, word: 15 } as const
+export const CHIP: Font = { size: 11.5, weight: 500 }
+export const LINE_HEIGHT = { name: 19, called: 15, line: 18, state: 18, word: 15 } as const
 /** A box is as wide as its words need, between these; all of a column are as wide as the widest, so that they stand in line. */
-const WIDTH = { part: [132, 188], piece: [180, 252] } as const
+const WIDTH = { part: [132, 188], features: [160, 228], piece: [180, 252] } as const
 type Widths = readonly [least: number, most: number]
 const WORD_WIDTH = 128
 export const PAD = 14
@@ -24,16 +29,35 @@ export const PAD = 14
 export const MARK = { size: 13, gap: 5 } as const
 /** A pill has less room at its corners. */
 const PAD_PILL = 24
+/** A chip, the room at its two ends and between two, and the dot of one with something open, with the room after it. */
+export const CHIPS = { height: 20, pad: 8, gap: 5, row: 24, above: 5, dot: 5, afterDot: 4 } as const
+const CHIP_ROWS = 3
 const NAME_LINES = 4
 const WORD_LINES = 2
 
 /** The words of a box, as the page says them. */
 export interface BoxWords {
   name: string
+  /** What the code calls it, when that is another name. */
+  called: string | null
   line: string | null
   state: BoxSign | null
   /** That things in its code must not be touched (MAP-5). */
   mark: string | null
+  /** Its features (DGN-4), and what a chip says that stands for the ones without room. */
+  chips?: ChipWords | undefined
+}
+export interface ChipWords {
+  items: ReadonlyArray<{ id: string; words: string; isOpen: boolean }>
+  /** Is among those that are shown, whatever is folded. */
+  first: string | null
+  more(count: number): string
+}
+export interface SceneChip extends Rect {
+  /** The feature; null for the ones without room. */
+  id: string | null
+  words: string
+  isOpen: boolean
 }
 
 export type BoxShape = 'person' | 'part' | 'store' | 'outside' | 'group' | 'open'
@@ -45,9 +69,12 @@ export interface SceneBox extends Rect {
   /** Inside the open part. */
   isInside: boolean
   name: string[]
+  called: string[]
   line: string[]
   state: (BoxWords['state'] & { width: number }) | null
   mark: { words: string; width: number } | null
+  /** From the corner of the box. */
+  chips: SceneChip[]
   isRightToLeft: boolean
 }
 export interface SceneArrow {
@@ -77,18 +104,57 @@ interface Sized {
   shape: BoxShape
   words: BoxWords
   name: string[]
+  called: string[]
   line: string[]
+  chips: SceneChip[]
   width: number
   height: number
   inside: { boxes: SceneBox[]; arrows: SceneArrow[]; top: number } | null
 }
 
+/**
+ * The chips in a room, row under row. One that is wider than the room ends in "…". Of more than fit, the last place is for the number of the others.
+ */
+export function chipsIn({ items, first, more }: ChipWords, room: number, measure: Measure): SceneChip[] {
+  const widthOfChip = (words: string, isOpen: boolean) => Math.min(room, Math.ceil(measure(words, CHIP)) + 2 * CHIPS.pad + (isOpen ? CHIPS.dot + CHIPS.afterDot : 0))
+  const chipOf = ({ id, words, isOpen }: { id: string | null; words: string; isOpen: boolean }): SceneChip => {
+    const [own = ''] = linesOf(words, room - 2 * CHIPS.pad - (isOpen ? CHIPS.dot + CHIPS.afterDot : 0), CHIP, measure, 1)
+    return { id, words: own, isOpen, x: 0, y: 0, width: widthOfChip(own, isOpen), height: CHIPS.height }
+  }
+  /** Where they stand; null when they need more rows than there are. */
+  const placed = (chips: readonly SceneChip[]): SceneChip[] | null => {
+    let [x, row] = [0, 0]
+    const out: SceneChip[] = []
+    for (const chip of chips) {
+      if (x > 0 && x + chip.width > room) [x, row] = [0, row + 1]
+      if (row >= CHIP_ROWS) return null
+      out.push({ ...chip, x, y: row * CHIPS.row })
+      x += chip.width + CHIPS.gap
+    }
+    return out
+  }
+  // no more than this has room, however short they are
+  const most = CHIP_ROWS * Math.max(1, Math.floor(room / (2 * CHIPS.pad)))
+  const all = items.length <= most ? placed(items.map(chipOf)) : null
+  if (all) return all
+  const at = first === null ? -1 : items.findIndex((i) => i.id === first)
+  for (let count = Math.min(most, items.length - 1); count > 0; count--) {
+    const shown = at < count ? items.slice(0, count) : [items[at]!, ...items.slice(0, count - 1)]
+    const own = placed([...shown.map(chipOf), chipOf({ id: null, words: more(items.length - count), isOpen: items.some((i) => i.isOpen && !shown.includes(i)) })])
+    if (own) return own
+  }
+  return placed([chipOf({ id: null, words: more(items.length), isOpen: items.some((i) => i.isOpen) })]) ?? []
+}
+const heightOfChips = (chips: readonly SceneChip[]): number => (chips.length === 0 ? 0 : CHIPS.above + Math.max(...chips.map((c) => c.y)) + CHIPS.height)
+
 /** How wide a box would be with each of its texts on one line. */
 function widthOf(item: ShownItem, [least, most]: Widths, wordsOf: (item: ShownItem) => BoxWords, measure: Measure): number {
   const shape = shapeOf(item)
   if (shape === 'open') return least
-  const { name, line, state, mark } = wordsOf(item)
-  const words = Math.max(measure(name, NAME), line === null ? 0 : measure(line, LINE), state ? measure(state.words, STATE) : 0, mark === null ? 0 : measure(mark, STATE) + MARK.size + MARK.gap)
+  const { name, called, line, state, mark, chips } = wordsOf(item)
+  // chips stand beside each other
+  if (chips && chips.items.length > 0) return most
+  const words = Math.max(measure(name, NAME), called === null ? 0 : measure(called, CALLED), line === null ? 0 : measure(line, LINE), state ? measure(state.words, STATE) : 0, mark === null ? 0 : measure(mark, STATE) + MARK.size + MARK.gap)
   return Math.min(most, Math.max(least, Math.ceil(words) + 2 * padOf(shape) + 2))
 }
 
@@ -96,13 +162,15 @@ function sizeOf(item: ShownItem, width: number, wordsOf: (item: ShownItem) => Bo
   const [shape, words] = [shapeOf(item), wordsOf(item)]
   const written = (room: number, beside = 0) => ({
     name: linesOf(words.name, room - beside, NAME, measure, NAME_LINES),
+    called: words.called === null ? [] : linesOf(words.called, room, CALLED, measure),
     // a line is at most as long as the platform gives it: all of it is shown
     line: words.line === null ? [] : linesOf(words.line, room, LINE, measure),
   })
-  const heightOf = (text: { name: string[]; line: string[] }) => text.name.length * LINE_HEIGHT.name + text.line.length * LINE_HEIGHT.line + (words.mark === null ? 0 : LINE_HEIGHT.state)
+  const heightOf = (text: { name: string[]; called: string[]; line: string[] }) => text.name.length * LINE_HEIGHT.name + text.called.length * LINE_HEIGHT.called + text.line.length * LINE_HEIGHT.line + (words.mark === null ? 0 : LINE_HEIGHT.state)
   if (shape !== 'open') {
     const text = written(width - 2 * padOf(shape))
-    return { item, shape, words, ...text, width, height: heightOf(text) + (words.state ? LINE_HEIGHT.state : 0) + 2 * (PAD - 1) + (shape === 'store' ? 6 : 0), inside: null }
+    const chips = words.chips ? chipsIn(words.chips, width - 2 * padOf(shape), measure) : []
+    return { item, shape, words, ...text, chips, width, height: heightOf(text) + (words.state ? LINE_HEIGHT.state : 0) + heightOfChips(chips) + 2 * (PAD - 1) + (shape === 'store' ? 6 : 0), inside: null }
   }
   const pieces = item.is === 'box' ? item.inside! : []
   const ids = new Set(pieces.map((p) => p.id))
@@ -111,8 +179,9 @@ function sizeOf(item: ShownItem, width: number, wordsOf: (item: ShownItem) => Bo
   // its state stands beside its name
   const chip = words.state ? measure(words.state.words, STATE) + 2 * 8 + 10 : 0
   const text = written(wide - 2 * PAD, chip)
-  const top = PAD + heightOf(text) + 12
-  return { item, shape, words, ...text, width: wide, height: top + inner.height + PAD, inside: { boxes: inner.boxes, arrows: inner.arrows, top } }
+  const chips = words.chips ? chipsIn(words.chips, wide - 2 * PAD, measure) : []
+  const top = PAD + heightOf(text) + heightOfChips(chips) + 12
+  return { item, shape, words, ...text, chips, width: wide, height: top + inner.height + PAD, inside: { boxes: inner.boxes, arrows: inner.arrows, top } }
 }
 
 function sceneOf(items: readonly ShownItem[], arrows: readonly ShownArrow[], widths: Widths, wordsOf: (item: ShownItem) => BoxWords, measure: Measure, isInside: boolean): Scene {
@@ -128,8 +197,8 @@ function sceneOf(items: readonly ShownItem[], arrows: readonly ShownArrow[], wid
   })
   const layout = isInside ? layoutMap(layoutItems, layoutArrows, IN_PART) : layoutMap(layoutItems, layoutArrows)
   const boxes = layout.boxes.flatMap((at): SceneBox[] => {
-    const { item, shape, words, name, line, inside } = sized.get(at.id)!
-    const box: SceneBox = { id: at.id, x: at.x, y: at.y, width: at.width, height: at.height, item, shape, isInside, name, line, state: words.state && { ...words.state, width: Math.ceil(measure(words.state.words, STATE)) }, mark: words.mark === null ? null : { words: words.mark, width: Math.ceil(measure(words.mark, STATE)) }, isRightToLeft: isRightToLeft(words.name) }
+    const { item, shape, words, name, called, line, chips, inside } = sized.get(at.id)!
+    const box: SceneBox = { id: at.id, x: at.x, y: at.y, width: at.width, height: at.height, item, shape, isInside, name, called, line, state: words.state && { ...words.state, width: Math.ceil(measure(words.state.words, STATE)) }, mark: words.mark === null ? null : { words: words.mark, width: Math.ceil(measure(words.mark, STATE)) }, chips: chipsAt(chips, at.width, shape, isRightToLeft(words.name), chipsTop({ shape, name, called, line, state: words.state, mark: words.mark })), isRightToLeft: isRightToLeft(words.name) }
     return [box, ...(inside?.boxes ?? []).map((p) => ({ ...p, x: p.x + at.x + PAD, y: p.y + at.y + inside!.top }))]
   })
   const innerArrows = layout.boxes.flatMap((at) => {
@@ -150,8 +219,22 @@ function sceneOf(items: readonly ShownItem[], arrows: readonly ShownArrow[], wid
   }
 }
 
-/** The map as it is drawn. */
-export const sceneOfMap = (map: ShownMap, wordsOf: (item: ShownItem) => BoxWords, measure: Measure): Scene => sceneOf(map.items, map.arrows, WIDTH.part, wordsOf, measure, false)
+/** Where the chips begin: under everything that a box says in words. */
+function chipsTop({ shape, name, called, line, state, mark }: { shape: BoxShape; name: string[]; called: string[]; line: string[]; state: BoxWords['state']; mark: string | null }): number {
+  const words = name.length * LINE_HEIGHT.name + called.length * LINE_HEIGHT.called + line.length * LINE_HEIGHT.line + (mark === null ? 0 : LINE_HEIGHT.state)
+  // the state of an open part stands beside its name
+  return (shape === 'open' ? PAD : PAD - 1 + (state ? LINE_HEIGHT.state : 0)) + words + CHIPS.above
+}
+/** The rows of the chips in a box: in a pill in the middle, else on the side where its words begin. */
+function chipsAt(chips: readonly SceneChip[], width: number, shape: BoxShape, isRtl: boolean, top: number): SceneChip[] {
+  const pad = padOf(shape)
+  const ends = new Map<number, number>()
+  for (const c of chips) ends.set(c.y, Math.max(ends.get(c.y) ?? 0, c.x + c.width))
+  return chips.map((c) => ({ ...c, x: shape === 'person' ? (width - ends.get(c.y)!) / 2 + c.x : isRtl ? width - pad - c.x - c.width : pad + c.x, y: top + c.y }))
+}
+
+/** The map as it is drawn. With features, all parts are as wide as the chips want them. */
+export const sceneOfMap = (map: ShownMap, wordsOf: (item: ShownItem) => BoxWords, measure: Measure): Scene => sceneOf(map.items, map.arrows, map.about.show === 'features' ? WIDTH.features : WIDTH.part, wordsOf, measure, false)
 
 /** The outline of a box: its own corners say what it is. */
 export function outlineOf({ width, height, shape }: Pick<SceneBox, 'width' | 'height' | 'shape'>): string {

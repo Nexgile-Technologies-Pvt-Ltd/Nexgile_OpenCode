@@ -31,6 +31,29 @@ const said = (stages: ProjectStages) =>
 const hrefs = (stages: ProjectStages, pages: Parameters<typeof stageCells>[2] = null) => Object.fromEntries(stageCells(stages, PLACE, pages).map((c) => [c.stage, c.href]))
 const row = (stages: ProjectStages | null, props: Partial<Parameters<typeof StagesRow>[0]> = {}) => render(<StagesRow stages={stages} place={PLACE} retrying={false} onRetry={noop} {...props} />)
 
+describe('DPH-6: how complete the features are, below the numbers', () => {
+  const depth = (over: Partial<NonNullable<Parameters<typeof StagesRow>[0]['depth']>>) => ({ features: 9, requirements: 163, criteria: 1_204, open: 0, unchecked: 0, ...over })
+  const line = (of: Parameters<typeof StagesRow>[0]['depth']) => {
+    const html = row(TARGET, { depth: of })
+    const link = /<a [^>]*data-depth-link[^>]*>.*?<\/a>/.exec(html)?.[0] ?? null
+    return link && [textOf(link).replace(' :', ':').trim(), /href="([^"]+)"/.exec(link)?.[1]]
+  }
+  test('the numbers of the Features page in one line, which leads there', () => {
+    expect(line(depth({ open: 42, unchecked: 7 }))).toEqual(['How complete the features are: 163 requirements, 1,204 criteria, 42 cases without an answer', '/o/acme/specs/SHOP/features?only=open'])
+    expect(line(depth({ requirements: 1, criteria: 1, open: 1 }))![0]).toBe('How complete the features are: 1 requirement, 1 criterion, 1 case without an answer')
+    expect(line(depth({ unchecked: 9 }))).toEqual(['How complete the features are: 163 requirements, 1,204 criteria, cases not checked yet', '/o/acme/specs/SHOP/features'])
+    expect(line(depth({}))![0]).toBe('How complete the features are: 163 requirements, 1,204 criteria, every case has an answer')
+    expect(line(depth({ requirements: 0, criteria: 0 }))![0]).toBe('How complete the features are: no requirement is written yet')
+    // beside "1 of 1 page written": the requirements of a change are there, and only no feature is
+    expect(line(depth({ features: 0, requirements: 0, criteria: 0 }))![0]).toBe('How complete the features are: no feature is described yet')
+  })
+  test('its place is kept while it is counted; it is not there with the switch off, or for who cannot open the features', () => {
+    expect(line(null)![0]).toBe('How complete the features are:')
+    expect(line(undefined)).toBeNull()
+    expect(render(<OpenPagesContext.Provider value={PART_PAGES}><StagesRow stages={TARGET} place={PLACE} retrying={false} onRetry={noop} depth={depth({ open: 2 })} /></OpenPagesContext.Provider>).includes('data-depth-link')).toBe(PART_PAGES.has('features'))
+  })
+})
+
 describe('the words of the five numbers', () => {
   test('as the target picture has them', () => {
     expect(said(TARGET)).toEqual({

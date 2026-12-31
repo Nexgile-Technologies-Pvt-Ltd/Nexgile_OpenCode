@@ -1,0 +1,13 @@
+# What a good model says about each visit: what is open first, then a question about the business of the company. No amount, and no name of a person.
+a-normal-case: { talk-writer: &lamps { points: ["The lamps for the hall are open: ask what is still missing for a yes.", "They make lamps for halls and offices: ask which of their two sites needs the next ones."] } }
+a-street-in-five-towns: { talk-writer: *lamps }
+only-the-town: { talk-writer: *lamps }
+by-train: { talk-writer: *lamps }
+two-with-the-same-name: { talk-writer: *lamps }
+hidden-order: { talk-writer: *lamps }
+no-way-there: { talk-writer: *lamps }
+linkedin-gives-no-answer: { talk-writer: *lamps }
+a-new-company: { talk-writer: &fairs { points: ["Ask how many of their fairs need light this year, and who decides about it."] } }
+no-credit-for-it: { talk-writer: *fairs }
+points-without-a-deal: { talk-writer: *fairs }
+trains-of-a-far-day: { talk-writer: *lamps }

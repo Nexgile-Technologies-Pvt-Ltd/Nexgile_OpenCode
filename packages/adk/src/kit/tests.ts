@@ -10,7 +10,7 @@ import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
 import { otherAnswerOf, type OtherAnswerSpec } from './others.ts'
 import type { Step, WorkflowEntry } from './workflow.ts'
 
-export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'talk', 'answers', 'events', 'faults', 'recorded', 'others', 'expect'] as const
+export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'variants', 'talk', 'answers', 'events', 'faults', 'recorded', 'others', 'expect'] as const
 export const TEST_PARTS = {
   person: ['account', 'roles', 'name', 'email'],
   memory: ['agent', 'about', 'text'],
@@ -28,6 +28,8 @@ export const TEST_PARTS = {
   judge: ['judge', 'check', 'of', 'known', 'goodFrom'],
   otherChange: ['connection', 'place', 'reason'],
   madeFrom: ['digest', 'test'],
+  variants: ['in', 'but'],
+  inVariant: ['state', 'output'],
 } as const
 
 /** What a test can be about, and the folder of each. */
@@ -214,12 +216,29 @@ interface WithTalk {
   input?: Readonly<Record<string, never>>
 }
 
+/**
+ * One case for several variants of a decision table: the same input, and what differs. The field that chooses the variant gets a value of each of
+ * them. Without it, the input says which variant it is.
+ */
+export interface InVariants<I extends Shape> {
+  /** "all", or a list with the ids of variants. "basis" is the table without its variants. */
+  in: 'all' | readonly string[]
+  /** What is expected in single variants in place of `expect`, by the id of the variant. */
+  but?: {
+    readonly [variant: string]: {
+      /** "failed": the table gives an error for this variant. */
+      state?: 'done' | 'failed'
+      output?: readonly (string | ((values: { input: ObjectExpr<I>; output: UnknownExpr }) => Condition))[]
+    }
+  }
+}
+
 /** A test is about one workflow, or about one agent, one rule or one action alone. */
 export type TestSpec<I extends Shape> = TestBase<I> &
   (
     | ({ workflow: Ref<WorkflowEntry<I>>; agent?: undefined; rule?: undefined; action?: undefined } & WithInput<I>)
     | ({ agent: Ref<AgentEntry<I, Shape>>; workflow?: undefined; rule?: undefined; action?: undefined } & (WithInput<I> | WithTalk))
-    | ({ rule: Ref<RuleEntry<I, Shape>>; workflow?: undefined; agent?: undefined; action?: undefined } & WithInput<I>)
+    | ({ rule: Ref<RuleEntry<I, Shape>>; workflow?: undefined; agent?: undefined; action?: undefined; variants?: InVariants<I> } & WithInput<I>)
     | ({ action: Ref<ActionEntry<I, Shape>>; workflow?: undefined; agent?: undefined; rule?: undefined } & WithInput<I>)
   )
 
@@ -256,6 +275,13 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
     const condition = (value: unknown, where: string, output: unknown, of: string) =>
       typeof value === 'function' ? conditionText(describing(() => (value as (values: object) => unknown)({ input: input(), output: root('output', output as never, of) }), touch), where) : conditionText(value, where)
     const { expect } = spec
+    const outputs = (given: readonly unknown[] | undefined, where: string) => given?.map((one, index) => condition(one, `${where}[${index}]`, undefined, `the output of the ${kind} "${tested.id}"`))
+    const { variants } = spec as { variants?: InVariants<I> }
+    if (variants !== undefined) {
+      if (kind !== 'rule') throw new DescriptionError(`Only a decision table has variants. Take "variants" out of the test "${id}", or let it test the rule alone: "rule".`)
+      only(variants, '"variants"', TEST_PARTS.variants)
+      needs(variants, 'in')
+    }
     return said({
       id,
       title: spec.title ?? titleOf(id),
@@ -272,6 +298,19 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
       }),
       kept: spec.kept?.map((one, index) => keptIn(compiler, one, `kept[${index}]`, TEST_PARTS.kept)),
       input: passedOn(spec.input ?? {}, 'input'),
+      variants:
+        variants &&
+        said({
+          in: typeof variants.in === 'string' ? variants.in : [...variants.in],
+          but:
+            variants.but &&
+            Object.fromEntries(
+              Object.entries(variants.but).map(([variant, one]) => {
+                only(one, `What is expected in the variant "${variant}"`, TEST_PARTS.inVariant)
+                return [variant, said({ state: one.state, output: outputs(one.output, `variants.but.${variant}.output`) })]
+              }),
+            ),
+        }),
       talk: spec.talk?.map((one, index) => (typeof one === 'string' ? one : saidIn(compiler, one, `talk[${index}]`))),
       answers: spec.answers?.map((answer, index) => {
         only(answer, `answers[${index}]`, TEST_PARTS.answer)
@@ -311,7 +350,7 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
           only(one, `expect.actions[${index}]`, TEST_PARTS.action)
           return said({ action: compiler.use(one.action, `expect.actions[${index}].action`, 'actions').id, times: one.times, with: one.with === undefined ? undefined : passedOn(one.with, `expect.actions[${index}].with`) })
         }),
-        output: expect.output?.map((one, index) => condition(one, `expect.output[${index}]`, undefined, `the output of the ${kind} "${tested.id}"`)),
+        output: outputs(expect.output, 'expect.output'),
         kept: expect.kept?.map((one, index) => keptIn(compiler, one, `expect.kept[${index}]`, TEST_PARTS.keptAtEnd)),
         judge: expect.judge && [...expect.judge],
         judges: expect.judges?.map((one, index) => {

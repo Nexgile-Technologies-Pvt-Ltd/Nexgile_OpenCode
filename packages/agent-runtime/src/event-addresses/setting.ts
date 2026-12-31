@@ -6,8 +6,9 @@
 import { FieldNameSchema, JsonSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Json } from '../contracts/json.ts'
+import { namedPlace } from '../secrets/places.ts'
 import { certificateOf } from './certificate.ts'
-import { signedPieces } from './forms.ts'
+import { secretOfForm, signedPieces } from './forms.ts'
 import { LONGEST_PLACE, readPlace } from './place.ts'
 
 /** In one area. The page finds one of them by its words. */
@@ -79,9 +80,13 @@ const Given = z
   }) as unknown as z.ZodType<{ from: string; or?: Json } | { value: Json }>
 export type GivenValue = z.output<typeof Given>
 
+/** The secret of before holds for so long after a new one is there, so that the other system can change without a hurry. */
+export const OLD_SECRET_MS = 24 * 3_600_000
+
 export const addressSchema = z.strictObject({
   title: z.string().trim().min(1).max(200).describe('What people call it.').optional(),
   sign: Signs.describe('How the other system shows that an event is from it.'),
+  secret: namedPlace.describe('A secret of the area with which the other system signs, by its name: { named: "shop-key" }. Without it, the address has one of its own.').optional(),
   event: OwnPlace.describe('Where the name of what happened stands, for a system that is not known here.').optional(),
   id: OwnPlace.describe('Where the id of the event stands. The same id twice makes one run.').optional(),
   take: z.array(z.string().trim().min(1).max(200)).min(1).max(100).refine((all) => new Set(all).size === all.length, 'names an event twice')
@@ -94,6 +99,7 @@ export const addressSchema = z.strictObject({
   keepDays: z.int().min(0).max(MOST_KEEP_DAYS).describe(`So many days the messages are kept. Without it, ${MOST_KEEP_DAYS}. 0 keeps none.`).optional(),
   case: z.enum(['workflow', 'each_event']).describe('For an address of the area: which events belong to one case. As the workflow says, or each event is a case of its own.').optional(),
 }).superRefine((all, ctx) => {
+  if (all.secret !== undefined && secretOfForm(all.sign as Sign) === 'none') ctx.addIssue({ code: 'custom', path: ['secret'], message: 'is not needed: the other system shows its certificate' })
   if (all.take !== undefined && ['hmac', 'header', 'basic', 'certificate'].includes(all.sign.form) && all.event === undefined) ctx.addIssue({ code: 'custom', path: ['event'], message: 'is missing: to take only some events, it has to be known where their name stands' })
 })
 export type EventAddress = z.output<typeof addressSchema>

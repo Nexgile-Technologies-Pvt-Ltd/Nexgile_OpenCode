@@ -180,5 +180,14 @@ export function azureService(settings: AzureSettings, parts: AzureParts): KeySer
       if (typeof value !== 'string') throw new SecretUnreadable('not_usable', `"${name}" in ${SERVICE} has no value.`)
       return value
     },
+    // https://learn.microsoft.com/rest/api/keyvault/secrets/set-secret/set-secret: it makes a new version, and a new secret where there is none
+    async write(name, value, signal) {
+      const put = (token: string) => ask(fetch, SERVICE, `${address}/secrets/${encodeURIComponent(name)}?api-version=${API_VERSION}`, { method: 'PUT', headers: { accept: 'application/json', 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ value }) }, signal)
+      const first = await login.token()
+      let { status } = await put(first)
+      if (status === 401) ({ status } = await put(await login.token(first)))
+      if (status === 401 || status === 403) throw new SecretUnreadable('not_allowed', `${SERVICE} does not let the Runtime write "${name}". It needs the role "Key Vault Secrets Officer" there.`)
+      if (status !== 200) throw new SecretUnreadable('not_allowed', `${SERVICE} took no new value for "${name}" (HTTP ${status}).`)
+    },
   }
 }

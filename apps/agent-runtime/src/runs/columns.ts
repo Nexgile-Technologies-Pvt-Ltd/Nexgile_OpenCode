@@ -26,7 +26,7 @@ export const COLUMNS = {
   name: {}, state: {}, begun: {}, last: { only: ['conversation', 'case'] }, ended: {}, runs: { only: ['conversation', 'case'] }, errors: { only: ['conversation', 'case'] },
   agent: {}, package: {}, version: {}, agents: {}, models: {}, tools: {}, tool_calls: {},
   worked: {}, waited: {}, first_word: {}, cost: { isHidden: true }, saved: { isHidden: true }, tokens: {}, tokens_in: {}, tokens_cached: {}, tokens_out: {}, tokens_thinking: {},
-  score: { isHidden: true }, mark: { isHidden: true }, error: {}, started_by: { isHidden: true }, person: { isHidden: true }, tags: { isHidden: true }, cost_centre: { isHidden: true },
+  score: { isHidden: true }, mark: { isHidden: true }, severity: { isHidden: true }, error: {}, started_by: { isHidden: true }, person: { isHidden: true }, tags: { isHidden: true }, cost_centre: { isHidden: true },
   channel: {}, language: {}, files: {}, case: {}, conversation: {},
 } as const satisfies Record<string, { only?: readonly RowsBy[]; /** Whoever has only a role that a package names does not see it. */ isHidden?: true }>
 export type Column = keyof typeof COLUMNS
@@ -61,7 +61,7 @@ const isHiddenFor = (caller: Caller, area: string, sort: RowSort): boolean => so
 /** Of a number that is not shown to somebody, the order of the rows would tell it. */
 export function checkSort(caller: Caller, area: string, sort: RowSort): void {
   if (!isHiddenFor(caller, area, sort)) return
-  throw new HttpError('forbidden', 'A role that only a package names does not show the cost, the savings or the score of a run, so the rows cannot go by them.', { reason: 'not_shown', fields: [{ field: 'sort', message: 'is a number that is not shown to you' }] })
+  throw new HttpError('forbidden', 'A role that only a package names does not show the cost, the savings, the score or the severity of a run, so the rows cannot go by them.', { reason: 'not_shown', fields: [{ field: 'sort', message: 'is a number that is not shown to you' }] })
 }
 
 const isColumn = (id: string): id is Column => Object.hasOwn(COLUMNS, id)

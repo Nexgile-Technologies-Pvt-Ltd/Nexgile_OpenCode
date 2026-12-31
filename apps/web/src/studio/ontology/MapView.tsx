@@ -8,6 +8,7 @@ import { EmptyState } from '../EmptyState'
 import { Map as MapIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
+import { partOfId } from '@nexgile/agent-spec/tables'
 import type { StudioMapDecide, StudioMapEntry, StudioMapItem, StudioMapKey } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
@@ -48,6 +49,10 @@ import { TogetherPage } from './TogetherPage'
 /** Read when somebody opens it: most people never take in a service. */
 const ServicePage = lazy(() => import('./service/ServicePage').then(({ ServicePage: page }) => ({ default: page })))
 
+const TextsPage = lazy(() => import('./texts/TextsPage').then(({ TextsPage: page }) => ({ default: page })))
+
+const ContentPage = lazy(() => import('./content/ContentPage').then(({ ContentPage: page }) => ({ default: page })))
+
 const DatabasePage = lazy(() => import('./questions/DatabasePage').then(({ DatabasePage: page }) => ({ default: page })))
 
 /** After these the person is done with the entry. After the others they look at the same one again. */
@@ -57,6 +62,8 @@ const BUTTON_LINK = 'inline-flex min-h-8 items-center rounded-lg border border-b
 
 /** How the list names a source that is a service. */
 const SERVICE = 'service '
+/** The sources that have calls: a service, and an MCP server. */
+const HAS_CALLS = /^(?:service|tool) /
 
 export default function MapView({ project, version, files, read, mayEdit, onReload, client = platform }: ProjectViewProps & { client?: StudioClient }) {
   const { t } = useTranslation()
@@ -68,6 +75,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const mayDecide = mayInProject(org, project, 'studio.entry.approve')
   const takesInServices = useGap('cnx', org.orgId)
   const hasQuestions = useGap('dat', org.orgId)
+  const hasContent = useGap('saf', org.orgId)
 
   const list = useMemo(() => new MapStore(client, params.orgId, params.projectId, keptCount('map')), [client, params])
   const one = useMemo(() => new EntryStore(client, params.orgId, params.projectId), [client, params])
@@ -84,7 +92,15 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const path = useCallback((to: Partial<MapPlace>) => studioProjectPath(org.slug, project.id, 'map', queryOf({ ...place, entry: null, page: null, work: null, ...to })), [org.slug, project.id, place])
   const hrefOf = useCallback(({ kind, id }: StudioMapKey) => path({ entry: { kind, id } }), [path])
   const { rules } = read.package.model
-  const tableHrefOf = ({ kind, id }: StudioMapKey) => (kind === 'rule' && Object.hasOwn(rules, id) && rules[id]!.table ? studioProjectPath(org.slug, project.id, 'tables', { rule: id }) : undefined)
+  const tableHrefOf = ({ kind, id: name }: StudioMapKey) => {
+    const { rule: id, variant = null } = (kind === 'variant' ? partOfId(name) : null) ?? { rule: name }
+    return (kind === 'rule' || kind === 'variant') && Object.hasOwn(rules, id) && rules[id]!.table ? studioProjectPath(org.slug, project.id, 'tables', { rule: id, variant }) : undefined
+  }
+  /** Of a call that came from a service or an MCP server. */
+  const textsHrefOf = ({ kind, id, origins }: StudioMapEntry) => {
+    const from = kind === 'read' || kind === 'action' ? origins.find((origin) => origin.kind === 'service' || origin.kind === 'tool') : undefined
+    return takesInServices && from ? path({ page: 'texts', texts: { source: { kind: from.kind as 'service' | 'tool', ref: from.ref }, show: null, call: keyText({ kind, id }) } }) : undefined
+  }
   const onFilters = useCallback((next: MapFilters) => navigateShell(path({ filters: next, entry: openKey, page, work }), { replace: true }), [path, openKey, page, work])
 
   // The files of the project can change the map, so a new version is a reason to read again. The version of the person's own decision is not:
@@ -95,7 +111,9 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   useEffect(() => { if (hasQuestions) void tables.read() }, [hasQuestions, tables])
   // A project that is about questions and nothing else opens with its tables. Until that is known, no list is shown that goes away again
   const holdsQuestions = asked !== null && asked.tables.length + asked.numbers.length > 0
-  const view = !hasQuestions ? 'all' : place.view ?? (asked === null && askedError === null ? null : holdsQuestions && asked.others === 0 ? 'questions' : 'all')
+  const listView = place.view === 'content' ? null : place.view
+  const isContent = place.view === 'content' && hasContent && openKey === null && page === null
+  const view = isContent ? 'content' : !hasQuestions ? 'all' : listView ?? (asked === null && askedError === null ? null : holdsQuestions && asked.others === 0 ? 'questions' : 'all')
   const seenVersion = useRef(version)
   useEffect(() => {
     if (seenVersion.current === version) return
@@ -125,6 +143,8 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
     moving.current = null
   }, [])
   const isShown = shown.entry !== null && openKey !== null && shown.entry.kind === openKey.kind && shown.entry.id === openKey.id
+  /** Whoever answers for one variant of a table decides about it, and about nothing else in the map (STP-2). */
+  const decidesHere = shown.entry === null ? mayDecide : shown.entry.decides !== 'nothing'
   useNameInTitle(isShown ? entryName(shown.entry!) : openKey === null || shown.error !== null ? null : undefined)
   useEffect(() => {
     if (isShown) arrive(heading.current)
@@ -204,6 +224,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
 
   const roles = useMemo(() => (listed.about?.facets.owners ?? []).flatMap(({ value }) => (value?.startsWith('role:') ? [value] : [])), [listed.about])
   const services = useMemo(() => (listed.about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith(SERVICE) ? [value.slice(SERVICE.length)] : [])), [listed.about])
+  const hasCalls = takesInServices && (listed.about?.facets.sources ?? []).some(({ value }) => HAS_CALLS.test(value))
   const isAboutQuestions = view === 'questions' && asked !== null
   const waiting = isAboutQuestions ? waitingIn(asked).length : listed.about ? listed.about.states.draft + listed.about.states.tested + listed.about.states.outdated : 0
   /** Of these, the person has approved so many already: somebody else has to decide about them (#2087). */
@@ -222,7 +243,17 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
         <ServicePage
           client={client} params={params} mayEdit={mayEdit} files={files} read={read} version={version} roles={roles} services={services} backHref={path({})} hrefOf={hrefOf}
           readyHref={(name) => studioProjectPath(org.slug, project.id, 'picture', { ready: name })} thingHref={(name) => studioProjectPath(org.slug, project.id, 'picture', { thing: name })}
-          listHref={(ref) => path({ filters: { ...NO_FILTERS, source: `${SERVICE}${ref}` } })} onReload={onReload} onDone={() => void list.read(filters)}
+          listHref={(ref) => path({ filters: { ...NO_FILTERS, source: `${SERVICE}${ref}` } })} textsHref={(ref) => path({ page: 'texts', texts: { source: { kind: 'service', ref }, show: null, call: null } })} onReload={onReload} onDone={() => void list.read(filters)}
+        />
+      </Suspense>
+    )
+  }
+  if (page === 'texts' && place.texts) {
+    return (
+      <Suspense fallback={<LoadingRows label={t('studio.map.loading')} className="p-4" />}>
+        <TextsPage
+          client={client} params={params} mayEdit={mayEdit} place={place.texts} backHref={path({})} onPlace={(texts) => navigateShell(path({ page: 'texts', texts }), { replace: true })}
+          onChanged={(made) => { if (made !== null) { own.current.add(made); void onReload() } void list.read(filters) }}
         />
       </Suspense>
     )
@@ -237,21 +268,30 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
       </Suspense>
     )
   }
+  const showsQuestions = hasQuestions && (holdsQuestions || mayEdit)
+  const views = view !== null && (showsQuestions || hasContent) && (
+    <nav aria-label={t('studio.map.questions.views.label')} className="flex min-w-0 flex-wrap gap-x-1 border-b border-border bg-sunken px-3 pt-2 sm:px-4">
+      {MAP_VIEWS.filter((one) => one === 'all' || (one === 'questions' ? showsQuestions : hasContent)).map((one) => (
+        <ShellLink
+          key={one} href={path({ view: one })} aria-current={view === one ? 'true' : undefined} onClick={() => setDone(null)} data-open-view={one}
+          className="-mb-px rounded-t-md border-b-2 border-transparent px-2 py-1.5 text-label-sm font-medium text-secondary hover:text-foreground aria-[current=true]:border-accent aria-[current=true]:text-foreground"
+        >
+          {t(`studio.map.questions.views.${one}`)}
+        </ShellLink>
+      ))}
+    </nav>
+  )
+  if (isContent) {
+    return (
+      <Suspense fallback={<LoadingRows label={t('studio.map.loading')} className="p-4" />}>
+        <ContentPage client={client} org={org} project={project} version={version} files={files} read={read} mayEdit={mayEdit} onReload={onReload}>{views}</ContentPage>
+      </Suspense>
+    )
+  }
   return (
     <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row" data-studio-map={project.id} data-map-view={view ?? 'wait'} data-ready={listed.about ? '' : undefined}>
       <div className={`min-w-0 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:w-[24rem] min-[50rem]:flex-none min-[50rem]:border-e min-[50rem]:border-border ${isBeside ? 'hidden' : 'flex flex-1'}`} data-map-list="">
-        {hasQuestions && view !== null && (holdsQuestions || mayEdit) && (
-          <nav aria-label={t('studio.map.questions.views.label')} className="flex min-w-0 gap-1 border-b border-border bg-sunken px-3 pt-2 sm:px-4">
-            {MAP_VIEWS.map((one) => (
-              <ShellLink
-                key={one} href={path({ view: one })} aria-current={view === one ? 'true' : undefined} onClick={() => setDone(null)} data-open-view={one}
-                className="-mb-px rounded-t-md border-b-2 border-transparent px-2 py-1.5 text-label-sm font-medium text-secondary hover:text-foreground aria-[current=true]:border-accent aria-[current=true]:text-foreground"
-              >
-                {t(`studio.map.questions.views.${one}`)}
-              </ShellLink>
-            ))}
-          </nav>
-        )}
+        {views}
         {view === null && <LoadingRows label={t('studio.map.loading')} className="p-4" />}
         {view === 'questions' && (
           <AskedList snapshot={askedNow} open={openKey} hrefOf={hrefOf} onOpen={() => { move(); setDone(null) }} onRetry={() => void tables.read()}>
@@ -273,6 +313,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
         <p className="flex flex-wrap gap-2 border-t border-border px-3 py-3 sm:px-4 [&>a]:rounded-lg [&>a]:border [&>a]:border-border [&>a]:px-3 [&>a]:py-1.5 [&>a:hover]:bg-accent-tint">
           {mayEdit && <ShellLink href={path({ page: 'drafts' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="drafts">{t('studio.map.file.title')}</ShellLink>}
           {mayEdit && takesInServices && <ShellLink href={path({ page: 'service' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="service">{t('studio.map.service.title')}</ShellLink>}
+          {hasCalls && <ShellLink href={path({ page: 'texts' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="texts">{t('studio.map.texts.open')}</ShellLink>}
           <ShellLink href={path({ page: 'people' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="people">{t('studio.map.people.title')}</ShellLink>
         </p></>}
       </div>
@@ -296,14 +337,14 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
             )}
             {isShown && (
               <EntryView
-                ref={heading} client={client} params={params} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={mayDecide} model={read.package.model} hrefOf={hrefOf}
-                tableHref={tableHrefOf(shown.entry!)} {...(hasQuestions && { asked })}
+                ref={heading} client={client} params={params} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={decidesHere} model={read.package.model} hrefOf={hrefOf}
+                tableHref={tableHrefOf(shown.entry!)} textsHref={textsHrefOf(shown.entry!)} {...(hasQuestions && { asked })}
                 {...(hasQuestions && isAsked(shown.entry!) && { notRight: <AnswersNotRight key={`not right ${openText}`} client={client} params={params} entry={shown.entry!} chatHref={(chat) => studioProjectPath(org.slug, project.id, 'try', triedAt({ chat }))} /> })}
                 {...(mayEdit && hasQuestions && isAsked(shown.entry!) && { checkNow: <CheckNow key={`check ${openText}`} client={client} params={params} entry={shown.entry!} asked={asked} databaseHref={path({ page: 'database' })} onChecked={() => { void one.read(); void list.read(filters); void tables.read() }} /> })}
                 onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
-                {...(mayDecide && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
+                {...(decidesHere && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
               >
-                {mayDecide && <Decisions ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} projectId={params.projectId} roles={roles} {...(hasQuestions && { asked, hasApprove: isAsked(shown.entry!) })} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
+                {decidesHere && <Decisions ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} projectId={params.projectId} roles={roles} {...(hasQuestions && { asked, hasApprove: isAsked(shown.entry!) })} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
               </EntryView>
             )}
           </>

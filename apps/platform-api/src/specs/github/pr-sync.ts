@@ -58,6 +58,7 @@ import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import { hostOn, pullRequestsHost, type PullRequestsHost } from '../repo-sync/hosts.ts'
 import type { WorkItemsContext } from '../work-items/service.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { ofToday } from '../past-work/today.ts'
 import { applyPullRequest, connectedProjects, isOpen, mentionedItems, quotedTextArray, type ApplyResult, type ConnectedProject, type SyncRepository } from './apply.ts'
 import { commentBody, COMMENT_SILENCE_MS, MARKER, writeMarkerComment, type CommentItem } from './comment.ts'
 import { mentionedKeys, requestsTakenBack } from './mentions.ts'
@@ -580,6 +581,8 @@ export async function refreshComment(env: PrSyncEnv, orgId: string, input: { rep
         where l.org_id = ${tx.orgId} and l.kind = 'pull_request' and l.unlinked_at is null
           and lower(l.ref->>'repo') = lower(${repo.fullName}) and coalesce(l.ref->>'provider', 'github') = ${repo.provider} and l.ref->>'number' = ${String(input.number)}
           and l.project_id = any(${uuidArray(projects.map((p) => p.projectId))}::uuid[])
+          -- PAS-2: what was merged before the project was planned here gets no comment now
+          and ${ofToday(tx)}
         order by p.key, w.number`
       return { repo, items }
     },

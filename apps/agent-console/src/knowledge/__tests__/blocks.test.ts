@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { shownIn } from '../blocks.ts'
 
-const table = (head: string[], ...rows: string[][]) => ({ kind: 'table', head, rows }) as const
+const table = (head: string[] | null, ...rows: string[][]) => ({ kind: 'table', head, rows }) as const
 const text = (words: string) => ({ kind: 'text', text: words }) as const
 
 describe('the text of a document', () => {
@@ -12,6 +12,13 @@ describe('the text of a document', () => {
     expect(shownIn('| Goods | Days |\n| Tools | 30 |')).toEqual([table(['Goods', 'Days'], ['Tools', '30'])])
     expect(shownIn('Country | Limit | Who\nAustria | 500 EUR per case | - clerk - lead\nGermany | | lead of the team\n| 700 |')).toEqual([table(['Country', 'Limit', 'Who'], ['Austria', '500 EUR per case', '- clerk - lead'], ['Germany', '', 'lead of the team'], ['', '700', ''])])
     expect(shownIn('| EUR | CHF\nA | 1 | 2')).toEqual([table(['', 'EUR', 'CHF'], ['A', '1', '2'])])
+  })
+
+  test('has the values of a chart as a table without a head', () => {
+    const chart = '[chart, read from a picture: its values are not exact] Pieces by week'
+    expect(shownIn(`${chart}\nW1 | about 40 [read from a picture]\nW2 | not readable [read from a picture]\nEnd`)).toEqual([
+      text(chart), table(null, ['W1', 'about 40 [read from a picture]'], ['W2', 'not readable [read from a picture]']), text('End'),
+    ])
   })
 
   test('stays as it is where no table is', () => {

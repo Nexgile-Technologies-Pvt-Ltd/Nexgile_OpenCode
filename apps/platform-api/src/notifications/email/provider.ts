@@ -24,6 +24,8 @@ export interface EmailMessage {
   subject: string
   text: string
   html: string
+  /** Pictures inside the email, which its HTML shows with `cid:` (STP-3): in Base64. */
+  pictures?: ReadonlyArray<{ cid: string; type: string; data: string }>
   /** List-Unsubscribe, List-Unsubscribe-Post, X-Nexgile-Notification; values are free of CR and LF. */
   headers: Record<string, string>
   /** The outbox id: a second send with the same key is the same message (a worker that died after sending). */

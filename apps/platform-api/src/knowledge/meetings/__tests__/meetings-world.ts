@@ -9,6 +9,7 @@ import { createFakeMeetings, type FakeLine, type FakeMeeting, type FakeMeetingPe
 import { createFakeNetwork, type FakeNetwork } from '../../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../../test/fakes/source-server.ts'
 import { addMember, type Answer, BASE, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import type { PlatformConfig } from '../../../config.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { MemoryRateLimitStore } from '../../../http/middleware/rate-limit.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../../specs/store.ts'
@@ -62,16 +63,25 @@ async function flagsWith(on: boolean): Promise<FlagService> {
   return flags
 }
 
-export async function openMeetingsWorld(slug: string): Promise<void> {
+/** `flags`: the switches of the database in place of one that is on for all; `config`: other settings, once the people are there. */
+export interface MeetingsWorldOptions {
+  flags?(): FlagService
+  config?(): Partial<PlatformConfig>
+}
+
+export async function openMeetingsWorld(slug: string, options: MeetingsWorldOptions = {}): Promise<void> {
   await openSyncWorld(slug)
   fakes = createFakeMeetings({ now: () => w.clock.now })
   server = await serveSources([{ answersFor: (h, p) => fakes.answersFor(h, p), handle: (r) => fakes.handle(r), failure: (s, r) => fakes.failure(s, r) }], { now: () => w.clock.now })
   net = createFakeNetwork()
   for (const host of MEETING_HOSTS) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
-  const [on, without] = [await flagsWith(true), await flagsWith(false)]
-  const of = (flags: FlagService): ConnectionDeps => ({ ...w.deps.knowledgeConnections, logger: log.logger, fetchRules: { resolve: net.resolve, fetch: net.fetch, timeoutMs: 2000 }, meetings: (orgId) => flags.isEnabled('specs.arriving_meetings', { orgId }) })
+  const own = options.flags?.()
+  await own?.start()
+  if (own) services.push(own)
+  const [on, without] = [own ?? (await flagsWith(true)), await flagsWith(false)]
+  const of = (flags: FlagService): ConnectionDeps => ({ ...w.deps.knowledgeConnections, logger: log.logger, fetchRules: { resolve: net.resolve, fetch: net.fetch, timeoutMs: 2000 }, meetings: (orgId, kind) => (kind ? flags.isPlaceOn('specs.arriving_meetings', kind, { orgId }) : flags.isEnabled('specs.arriving_meetings', { orgId })) })
   connections = of(on)
-  const appOf = (flags: FlagService) => w.app({ deps: { flags, knowledgeConnections: of(flags), logger: log.logger, rateLimitStore: new MemoryRateLimitStore({ now: () => w.clock.now, cleanupIntervalMs: 0 }) } })
+  const appOf = (flags: FlagService) => w.app({ config: options.config?.(), deps: { flags, knowledgeConnections: of(flags), logger: log.logger, rateLimitStore: new MemoryRateLimitStore({ now: () => w.clock.now, cleanupIntervalMs: 0 }) } })
   app = appOf(on)
   off = appOf(without)
   mia = await w.signIn(`${slug}-mia-${crypto.randomUUID().slice(0, 8)}@a.test`)
@@ -104,7 +114,7 @@ export async function closeMeetingsWorld(): Promise<void> {
 }
 
 /** People stay signed in here, however long the time that a test lets go by. */
-const stayHere = () => w.t.admin`update user_sessions set idle_expires_at = ${new Date(w.clock.now + 30 * DAY)}, absolute_expires_at = ${new Date(w.clock.now + 60 * DAY)}, last_seen_at = ${now()}`
+export const stayHere = () => w.t.admin`update user_sessions set idle_expires_at = ${new Date(w.clock.now + 30 * DAY)}, absolute_expires_at = ${new Date(w.clock.now + 60 * DAY)}, last_seen_at = ${now()}`
 
 /** Nothing is connected and nothing is there; the clock goes on by a day, so that the limits of an hour and a day begin again. */
 export async function nothingThere(): Promise<void> {
@@ -172,8 +182,11 @@ const syncDeps = () => {
 }
 
 const JOBS = { looks: [MEETINGS_LOOK_JOB], files: [SYNC_LIST_JOB, SYNC_COPY_JOB, REMOVE_GONE_JOB] }
-/** Runs the queued jobs of meetings and their files that are due, and what they queue; `only` one of the two, the others wait. The looks, as they ended. */
-export async function runDue(only?: keyof typeof JOBS): Promise<Looked[]> {
+/**
+ * Runs the queued jobs of meetings and their files that are due, and what they queue; `only` one of the two, the others wait. The looks, as they
+ * ended. `isAgain`: a job that fails runs once more a while later, as the queue does it; without it the test ends there.
+ */
+export async function runDue(only?: keyof typeof JOBS, { isAgain = false }: { isAgain?: boolean } = {}): Promise<Looked[]> {
   const looks: Looked[] = []
   const kinds = only ? JOBS[only] : [...JOBS.looks, ...JOBS.files]
   for (let i = 0; i < 400; i++) {
@@ -192,18 +205,21 @@ export async function runDue(only?: keyof typeof JOBS): Promise<Looked[]> {
       await w.t.admin`update jobs set status = 'done' where id = ${job.id}`
     } else {
       const out = await runJob(job, { deps: syncDeps() })
-      if (out instanceof Error) throw out
+      if (out instanceof Error && !isAgain) throw out
+      if (out instanceof Error) await w.t.admin`update jobs set run_at = ${new Date(w.clock.now + Math.min(2 ** (job.attempts + 1) * 10_000, HOUR))} where id = ${job.id}`
     }
   }
   throw new Error('the jobs do not end')
 }
+/** Queues the reading of each source whose time it is. */
+export const syncDue = () => startDueSyncs(syncDeps(), { db: w.t.db, now, log: log.logger })
 /** Time goes on, one minute after the other, with what happens in each. */
 export async function pass(minutes: number, only?: keyof typeof JOBS): Promise<Looked[]> {
   const looks: Looked[] = []
   for (let i = 0; i < minutes; i++) {
     w.clock.now += MINUTE
     if (only !== 'files') await lookForDue(look)
-    if (only !== 'looks') await startDueSyncs(syncDeps(), { db: w.t.db, now, log: log.logger })
+    if (only !== 'looks') await syncDue()
     looks.push(...(await runDue(only)))
   }
   return looks

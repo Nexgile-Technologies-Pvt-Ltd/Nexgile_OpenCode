@@ -247,7 +247,7 @@ type Coming = z.output<typeof StudioProjectCreate>['texts']
 type NewProject = Parameters<typeof createProject>
 
 /** An agent has room for so many texts that it always reads. One more would be a file that nobody can read. */
-function refuseFull(answers: ReadonlyArray<{ full: readonly string[] }>): void {
+export function refuseFull(answers: ReadonlyArray<{ full: readonly string[] }>): void {
   const file = answers.flatMap(({ full }) => full)[0]
   if (file !== undefined) throw new ApiError('limit_reached', `An agent always reads at most ${PACKAGE_LIMITS.alwaysRead} texts, and ${file} has so many already.`, { details: { limit: 'studio_always_read', max: PACKAGE_LIMITS.alwaysRead, file } })
 }

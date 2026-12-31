@@ -15,7 +15,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ReadOnlyLinks } from '../design-docs/ReadOnlyLinks'
 import { createSourceBlockView } from '../editor/nodes/SourceBlockView'
 import { DownloadLink } from '../restricted/DownloadLink'
-import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle } from './parts'
+import { KindBadge, useVersionTimes, useVersionTitle, VersionBy } from './parts'
 import { setVersionView, versionDownloadPath, versionProblem, type VersionsClient } from './store'
 import { useVersionSources, VersionSourceMarks } from '../sources/useVersionSources'
 import { langOf } from '../text-lang'
@@ -71,8 +71,7 @@ export function VersionPreview({ client, orgId, documentId, kind, versionId, can
           <KindBadge kind={version.kind} />
           <h2 className="min-w-0 break-words text-label font-medium" data-version-title="">{title}</h2>
           <span className="text-label-sm text-foreground/70">{dateTime(version.createdAt)}</span>
-          <Authors version={version} />
-          <SourceBadges sources={version.sources} />
+          <VersionBy version={version} />
         </div>
         <p className="text-label-sm text-foreground/70">{t('specs.versions.preview.readOnly')}</p>
         <div className="flex flex-wrap gap-2">

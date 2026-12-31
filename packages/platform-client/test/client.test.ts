@@ -592,6 +592,7 @@ describe('If-None-Match (PLT-09 secrets)', () => {
       name: 'DEPLOY_TOKEN',
       kind: 'env',
       shareWithWorkspaces: false,
+      forBuilds: false,
       valueHint: null,
       createdAt: '2026-11-29T10:00:00.000Z',
       updatedAt: '2026-11-29T10:00:00.000Z',
@@ -600,6 +601,13 @@ describe('If-None-Match (PLT-09 secrets)', () => {
     },
   }
   const put = { params: { orgId: ORG, name: 'DEPLOY_TOKEN' }, body: { value: 'value-1', kind: 'env' as const } }
+
+  test('an answer of the platform before, which does not say "for builds": the secret is not for builds', async () => {
+    const { forBuilds: _, ...before } = SECRET.secret
+    const m = mockFetch(() => json({ secret: before }))
+    const answer = await createPlatformClient({ baseUrl: BASE, auth: { type: 'cookie' }, fetch: m.fetch }).call('secrets.org.put', put)
+    expect(answer.secret).toMatchObject({ name: 'DEPLOY_TOKEN', shareWithWorkspaces: false, forBuilds: false })
+  })
 
   test("ifNoneMatch '*' sends If-None-Match: * on a PUT; without it no such header is sent", async () => {
     const m = mockFetch(() => json(SECRET, 201))

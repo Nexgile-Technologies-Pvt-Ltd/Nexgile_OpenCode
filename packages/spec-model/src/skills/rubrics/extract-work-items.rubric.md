@@ -1,6 +1,6 @@
 ---
 skill: builtin/extract-work-items
-version: 3
+version: 4
 points: 20
 pass: 15
 ---
@@ -13,6 +13,10 @@ person confirms on a Questions card with **Create**, **Change** and **Cancel**, 
 purpose, acceptance and out of scope, each linked to the design. Run again on a design that gained a part, it proposes
 an item for that part only. The checks named below are `RUBRIC_CHECKS['builtin/extract-work-items']` in
 `packages/spec-model/src/skills/rubric-checks.ts`.
+
+Version 4 (DPH-7, #2242) gives the items that come from the page of a feature, or from its design, the ids of that page's
+requirements and criteria, while a project has one page for each feature. This scenario starts from a spec's design, so
+its criteria are the same.
 
 ## Scenario
 

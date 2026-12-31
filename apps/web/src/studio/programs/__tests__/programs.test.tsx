@@ -9,12 +9,13 @@ import { join } from 'node:path'
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { INSTALL_LINES, isProgramLibrary, LIBRARY_REGISTRIES, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
+import { GUARD_GUIDE, guardExample, INSTALL_LINES, isProgramLibrary, LIBRARY_REGISTRIES, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { ORG_ROLES, STUDIO_PEOPLE_ONLY, STUDIO_SCOPES, StudioSent, type OrgRole, type StudioScope } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { matchStudioRoute, studioProgramsPath } from '../../paths'
 import { ANSWER, EXAMPLES, FILES, isExample, requestWith, studioAddress, VALUES } from '../examples'
+import { Checks } from '../Checks'
 import { Libraries, LibraryVersions } from '../Libraries'
 import { BuildServer, Rights } from '../ProgramsPage'
 import { chosenRights, OPENS, PEOPLE_ONLY, rightsInAddress } from '../rights'
@@ -31,7 +32,7 @@ test('the address of the page', () => {
 
 describe('the rights', () => {
   test('ticked at first: to read and to write, as far as the role allows it', () => {
-    expect(Object.fromEntries(ORG_ROLES.map((role) => [role, chosenRights('', role)]))).toEqual({
+    expect(Object.fromEntries(ORG_ROLES.map((role) => [role, chosenRights('', { role })]))).toEqual({
       owner: ['studio:read', 'studio:write'], admin: ['studio:read', 'studio:write'], editor: ['studio:read', 'studio:write'], viewer: ['studio:read'],
     })
   })
@@ -40,8 +41,8 @@ describe('the rights', () => {
       ['?rights=read,release', 'editor', ['studio:read', 'studio:release']], ['?rights=release,read', 'editor', ['studio:read', 'studio:release']], ['?rights=', 'owner', []],
       ['?rights=read,write,release', 'viewer', ['studio:read']], ['?rights=org:read,studio:write,all', 'owner', []], ['?example=gitlab', 'editor', ['studio:read', 'studio:write']],
     ]
-    for (const [search, role, rights] of cases) expect([search, role, chosenRights(search, role)]).toEqual([search, role, rights])
-    for (const rights of [[], ['studio:release'], [...STUDIO_SCOPES]] as StudioScope[][]) expect(chosenRights(`?rights=${rightsInAddress(rights)}`, 'owner')).toEqual(rights)
+    for (const [search, role, rights] of cases) expect([search, role, chosenRights(search, { role })]).toEqual([search, role, rights])
+    for (const rights of [[], ['studio:release'], [...STUDIO_SCOPES]] as StudioScope[][]) expect(chosenRights(`?rights=${rightsInAddress(rights)}`, { role: 'owner' })).toEqual(rights)
   })
   test('each right and each thing that only people do has words of its own', () => {
     expect(PEOPLE_ONLY.map(([why]) => why)).toEqual([...STUDIO_PEOPLE_ONLY])
@@ -50,11 +51,11 @@ describe('the rights', () => {
     expect(new Set(said).size).toBe(STUDIO_SCOPES.length + STUDIO_PEOPLE_ONLY.length)
   })
   test('what the role does not allow is locked, and says why', () => {
-    const html = show(<Rights who="viewer" chosen={['studio:read']} onChoose={() => {}} tokens={null} />)
+    const html = show(<Rights who={{ role: 'viewer' }} chosen={['studio:read']} onChoose={() => {}} tokens={null} />)
     const boxes = [...html.matchAll(/<input[^>]*>/g)].map(([box]) => [box.includes('checked=""'), box.includes('disabled=""')])
     expect(boxes).toEqual([[true, false], [false, true], [false, true]])
     expect(html.match(/data-programs-locked/g)).toHaveLength(2)
-    expect(show(<Rights who="editor" chosen={[]} onChoose={() => {}} tokens={null} />)).not.toContain('data-programs-locked')
+    expect(show(<Rights who={{ role: 'editor' }} chosen={[]} onChoose={() => {}} tokens={null} />)).not.toContain('data-programs-locked')
   })
 })
 
@@ -98,6 +99,13 @@ describe('the libraries for programs that start runs (OPN-5)', () => {
     const html = show(<Libraries open="python" onOpen={() => {}} />)
     for (const text of ['Tries again by itself with the same key, so nothing starts twice.', 'NEXGILE_RUNTIME', 'NEXGILE_ACCESS_KEY', 'A token of Studio opens no Runtime.', '/docs/agents/program-libraries.md']) expect(html).toContain(text)
   })
+  test('how a program tells agents what it knows stands there only with the part Memory (REM-4)', () => {
+    for (const open of PROGRAM_LIBRARIES) {
+      expect(plain(show(<Libraries open={open} onOpen={() => {}} />))).not.toContain('memory')
+      const html = plain(show(<Libraries open={open} hasMemory onOpen={() => {}} />))
+      for (const text of [memoryExample(open), programExample(open), 'Tell agents what your program knows', `aria-label="the example for the memory for ${PROGRAM_LIBRARY_NAMES[open]}"`, 'of the kind “Program for the memory”']) expect(html).toContain(text)
+    }
+  })
   test('while no registry has one it names none, and shows the way with a file', () => {
     for (const open of PROGRAM_LIBRARIES) {
       const html = plain(show(<Libraries open={open} releases={[]} onOpen={() => {}} />))
@@ -118,4 +126,11 @@ describe('the libraries for programs that start runs (OPN-5)', () => {
     const rows = [...show(<LibraryVersions releases={releases} />).matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].map(([, row]) => [...row!.matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map(([, cell]) => cell!.replaceAll(/<[^>]+>/g, '|').replaceAll(/^\|+|\|+$/g, '')))
     expect(rows).toEqual([['Library', 'Runtime', 'State'], ['1.8', '1.7 to 1.9', 'newest'], ['1.7', '1.6 to 1.8', 'supported'], ['1.6.1', '', 'marked as wrong||It loses the &lt;key&gt;.']])
   })
+})
+
+test('the checks for a program with a model of its own: the request as the Console has it, where its policy and its key are made, and the guide (GRD-6)', () => {
+  const html = show(<Checks />)
+  expect([...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(([, name]) => name)).toEqual(['cURL', 'Python', 'TypeScript', 'Java', 'C#'])
+  expect(html.replaceAll('&quot;', '"').replaceAll('&#x27;', "'")).toContain(guardExample('curl', 'prompt'))
+  for (const text of ['Checks for a program with a model of its own', 'Console of the area', `href="${GUARD_GUIDE}"`]) expect(html).toContain(text)
 })

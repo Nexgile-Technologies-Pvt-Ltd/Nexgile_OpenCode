@@ -42,6 +42,30 @@ describe('a page that holds words', () => {
     letGo()
   })
 
+  test('what is open can stand in the query: the page that says so is asked before another one opens', () => {
+    const list = '/o/acme/settings/databases'
+    const [sales, stock] = [`${list}?connection=sales`, `${list}?connection=stock`]
+    const at = () => window.location.pathname + window.location.search
+    navigateShell(sales)
+    const text = holdPage()
+    navigateShell(stock, { byLink: true })
+    expect(at()).toBe(stock)
+    navigateShell(sales)
+    const choice = holdPage('web.data.seen.leaving', ['connection'])
+    for (const to of [stock, list]) {
+      navigateShell(to, { byLink: true })
+      expect(at()).toBe(sales)
+      answerLeaving(false)
+    }
+    // another part of the query is no other page, and what the app does by itself goes on
+    navigateShell(`${sales}&page=2`, { byLink: true })
+    expect(at()).toBe(`${sales}&page=2`)
+    navigateShell(list)
+    expect(at()).toBe(list)
+    choice()
+    text()
+  })
+
   test('a sign-out asks too, and a page that holds two things asks until both are let go', () => {
     const [first, second] = [holdPage(), holdPage('specs.uploads.leaving')]
     let isOut = false

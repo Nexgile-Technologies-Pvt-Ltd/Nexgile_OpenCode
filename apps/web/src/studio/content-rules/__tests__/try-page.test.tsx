@@ -73,7 +73,7 @@ describe('what somebody chooses', () => {
 
 const tried = (more: Partial<StudioTriedText> = {}): StudioTriedText => ({ verdict: 'pass', raises: false, reads: ['Hello'], found: [], more: 0, gaps: [], tookMs: 61.2, ...more })
 const answered = (more: Partial<StudioTriedText> = {}, place: Answered['asked']['place'] = 'input', rest: Partial<Answered> = {}): Answered => ({
-  asked: { rules: 'draft', place, projectId: null, text: 'Hello', revision: '1', read: '' }, answer: { rules: { number: 9, state: 'draft' }, tried: tried(more) }, in: null, ...rest,
+  asked: { rules: 'draft', place, projectId: null, text: 'Hello', revision: '1', read: '', before: [] }, answer: { rules: { number: 9, state: 'draft' }, tried: tried(more) }, in: null, ...rest,
 })
 const reads = (of: Answered | null, isOld = false) => whole(<ReadsCard of={of} place="input" isOld={isOld} />)
 const found = (of: Answered | null) => whole(<FoundCard of={of} place="input" />)
@@ -229,7 +229,7 @@ describe('the examples', () => {
     has(shown, ['1 of 2', 'Whoever writes or approves the rules sees which.', 'Run all'], ['4 May', 'See all', 'Keep this text'])
   })
   test('the small models are away: nobody says that it is right', () => {
-    has(card([kept(1), kept(2)], runs(['not_run', 'right'])), ['1 of 2', '1 example could not run, because a small model cannot work at the moment.'], ['All of them are right'])
+    has(card([kept(1), kept(2)], runs(['not_run', 'right'])), ['1 of 2', '1 example could not run, because a model cannot work at the moment.'], ['All of them are right'])
   })
   test('running, and a run that failed', () => {
     const shown = card([kept(1)], runs(['right'], { isRunning: true }))

@@ -23,10 +23,12 @@ import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-mode
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { HAIKU, offerModels } from '../../../../test/helpers/offered-models.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { useFullDepthSwitch } from '../../full-depth.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import type { AppDeps } from '../../../http/deps.ts'
@@ -70,6 +72,7 @@ let queue: JobQueue
 let runner: FakeRunnerCalls
 let runners: RunnerServices
 let stops: Array<() => void> = []
+let aiSlug = ''
 let A = ''
 let B = ''
 const on: Record<string, boolean> = {}
@@ -248,7 +251,7 @@ beforeAll(async () => {
   await killed.start()
   off = w.app({ deps: { flags: killed } })
   queue = createJobQueue(w.t.db)
-  await shareAiConnection(app, P.owner, A)
+  aiSlug = (await shareAiConnection(app, P.owner, A)).slug
 
   const now = new Date()
   const installation = Bun.randomUUIDv7()
@@ -478,6 +481,30 @@ describe('an insurer in COBOL and Java', () => {
     expect(Object.fromEntries(Map.groupBy(kept.filter((f) => f.unit !== null), (f) => `${f.language} ${f.unit}`).entries().map(([k, v]) => [k, v.length]))).toEqual({ 'COBOL program': 10, 'Assembler program': 2, 'JCL job': 2 })
     expect(kept.filter((f) => f.path.endsWith('.cpy')).every((f) => f.language === 'COBOL' && f.unit === null)).toBe(true)
     expect(kept.filter((f) => f.reason === null).reduce((k, f) => k + f.codeLines!, 0)).toBe(lines(all))
+  })
+
+  test('TIM-3: the quick model sorts, and the estimate has its price', async () => {
+    const s = await scene(POLICY)
+    await only(POLICY, demo())
+    await offerModels(w.t.admin, A, aiSlug, ['deepseek-v4-pro', 'deepseek-flash'], { strong: 'deepseek-v4-pro', recommended: 'deepseek-v4-pro', quick: 'deepseek-flash' })
+    try {
+      useFullDepthSwitch(() => false)
+      const made = await create(s)
+      await settle()
+      const before = (await get(s, made.id)).estimate!
+      useFullDepthSwitch(() => true)
+      const after = (await get(s, made.id)).estimate!
+      expect(after.highUsd).toBeLessThan(before.highUsd)
+      await offerModels(w.t.admin, A, aiSlug)
+      const asked = requests.length
+      await started(s, made.id)
+      await settle()
+      expect((await get(s, made.id)).state).toBe('done')
+      expect([requests.length > asked, ...new Set(requests.slice(asked).map((r) => r.model))]).toEqual([true, HAIKU])
+    } finally {
+      useFullDepthSwitch((orgId) => w.deps.flags.isEnabled('specs.full_depth', { orgId }))
+      await offerModels(w.t.admin, A, aiSlug, ['deepseek-chat'], null)
+    }
   })
 
   test('a file that was read before its language was written down is read once more, and nothing of it is sorted again', async () => {

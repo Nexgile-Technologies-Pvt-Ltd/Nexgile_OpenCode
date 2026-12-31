@@ -3,6 +3,7 @@
  *
  * GET /api/v1/orgs/:orgId/usage/summary?period=current|previous   usage.summary  usage.read (owner, admin); token scope usage:read
  * GET /api/v1/orgs/:orgId/usage/daily?meter&from&to&groupBy       usage.daily    usage.read; at most 400 days
+ * GET /api/v1/orgs/:orgId/usage/threads?period=current|previous   usage.threads  usage.read; the machines of threads (MCH-1)
  * GET /api/v1/orgs/:orgId/usage/export?from&to                    usage.export   usage.read; CSV (day,meter,dimension,quantity)
  * GET /api/v1/orgs/:orgId/plan                                    plan.get       org.read (every member)
  *
@@ -10,7 +11,8 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { ForSpreadsheet, Id } from './common.ts'
+import { ForSpreadsheet, Id, Timestamp } from './common.ts'
+import { PLAIN_RESOURCE_CLASS_NAMES } from './workspaces.ts'
 
 export const USAGE_METERS = [
   'runner.seconds',
@@ -82,10 +84,39 @@ export const UsageDaily = z.strictObject({
   ),
 })
 
+/** The most machines of threads that an answer names; `more` says how many there are beside them. */
+export const USAGE_THREADS_MAX = 100
+
+/** What the machines of threads did in the period (MCH-1), the one that ran longest first. What a thread is about is not in it: that is told in its workspace. */
+export const UsageThreads = z.strictObject({
+  period: z.strictObject({ start: Day, end: Day }),
+  items: z
+    .array(
+      z.strictObject({
+        machineId: Id,
+        workspaceId: Id,
+        workspaceName: z.string().max(200),
+        startedBy: z.strictObject({ userId: Id, displayName: z.string().max(200).nullable() }).nullable(),
+        createdAt: Timestamp,
+        resourceClass: z.enum(PLAIN_RESOURCE_CLASS_NAMES),
+        seconds: z.number().int().min(0),
+        /** In millionths of a US dollar; null where the operator gave no price for machines. */
+        costMicroUsd: z.number().int().min(0).nullable(),
+        /** Its machine and its disk are deleted. */
+        isGone: z.boolean(),
+      }),
+    )
+    .max(USAGE_THREADS_MAX),
+  more: z.number().int().min(0),
+  /** Of all, those that are not named too. */
+  total: z.strictObject({ threads: z.number().int().min(0), seconds: z.number().int().min(0), costMicroUsd: z.number().int().min(0).nullable() }),
+})
+export type UsageThreads = z.infer<typeof UsageThreads>
+
 export const PlanView = z.strictObject({
   plan: z.strictObject({ id: z.string().max(40), name: z.string().max(200) }),
   /** The effective limits (plan, then the organisation's overrides); null: no limit. */
-  limits: z.record(z.string().max(100), z.union([z.number().int().min(0), z.array(z.string().max(20)).max(3), z.null()])),
+  limits: z.record(z.string().max(100), z.union([z.number().int().min(0), z.array(z.string().max(20)).max(10), z.null()])),
   /** When the monthly limits reset. */
   periodEnd: z.iso.datetime({ offset: false }),
 })
@@ -109,6 +140,17 @@ export const USAGE_ROUTES = {
     params: OrgParams,
     query: dayRange({ meter: UsageMeter, groupBy: z.enum(USAGE_GROUP_BY).optional() }),
     response: UsageDaily,
+    auth: 'session_or_token',
+    scope: 'org',
+    scopes: ['usage:read'],
+  }),
+  'usage.threads': defineRoute({
+    id: 'usage.threads',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/usage/threads',
+    params: OrgParams,
+    query: z.strictObject({ period: z.enum(['current', 'previous']).optional() }),
+    response: UsageThreads,
     auth: 'session_or_token',
     scope: 'org',
     scopes: ['usage:read'],

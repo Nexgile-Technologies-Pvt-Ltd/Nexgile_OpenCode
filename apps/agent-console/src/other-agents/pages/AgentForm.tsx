@@ -8,7 +8,7 @@ import { Fields, OneField } from '../../http-services/pages/Fields.tsx'
 import { nameOfWay, WayFields } from '../../http-services/pages/SignIn.tsx'
 import { type EditProps, useEdit } from '../../http-services/pages/use-edit.tsx'
 import { withLateTexts } from '../../i18n/index.ts'
-import { PERSONAL } from '../../pages/kinds.ts'
+import { hideable } from '../../pages/kinds.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -33,9 +33,8 @@ const LIMITS = ['seconds', 'a_minute']
 /** The address and the signature have places of their own, and where the agent works is asked where the card says it. */
 const ELSEWHERE = ['url', 'agent_at', 'signed']
 const TOLD = ['same', 'names', 'chosen'] as const satisfies readonly Told[]
-const HIDEABLE = [...PERSONAL, 'secret'] as const
 /** Loaded when somebody asks for the file: few people do. */
-export const FOR_PACKAGE = { path: 'a2a/for-package', load: async () => (await withLateTexts(import('./ForPackage.tsx'), 'a2a', 'keys', 'mcp')).ForPackage }
+export const FOR_PACKAGE = { path: 'a2a/for-package', load: async () => (await withLateTexts(import('./ForPackage.tsx'), 'a2a', 'mcp')).ForPackage }
 
 export function AgentForm({ hosts, children, ...props }: AgentFormProps) {
   const { t } = useTexts()
@@ -222,7 +221,7 @@ export function AgentForm({ hosts, children, ...props }: AgentFormProps) {
           {told === 'chosen' && (
             <Choices field="hide" label={t('a2a.told.which')} hint={t('a2a.told.more')} error={null}>
               <ul className="grid gap-x-4 sm:grid-cols-2">
-                {HIDEABLE.map((one) => (
+                {hideable(area).map((one) => (
                   <li key={one}>
                     <label className="flex min-h-8 items-start gap-2 text-label pointer-coarse:min-h-11 pointer-coarse:items-center">
                       <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={hidden.includes(one)} onChange={(event) => (setChoosing(true), hide(event.target.checked ? [...hidden, one] : hidden.filter((other) => other !== one)))} />

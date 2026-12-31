@@ -20,6 +20,10 @@ export const STUDIO_SKILL_SOURCE_LIMITS = {
 } as const
 const L = STUDIO_SKILL_SOURCE_LIMITS
 
+/** The languages of the ready skills (BLD-6). The agent answers in the language in which somebody writes to it. */
+export const STUDIO_READY_LANGUAGES = ['en', 'de'] as const
+export type StudioReadyLanguage = (typeof STUDIO_READY_LANGUAGES)[number]
+
 const Count = z.number().int().min(0)
 const line = (max: number) => z.string().trim().min(1).max(max).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).refine((text) => !/\p{Cc}/u.test(text), 'must not contain control characters')
 

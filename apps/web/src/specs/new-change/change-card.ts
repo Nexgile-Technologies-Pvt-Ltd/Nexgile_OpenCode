@@ -12,6 +12,11 @@ export type AgreedChange = NonNullable<ApplyAgentChatProposalBody['change']>
 
 export const isChange = (proposal: AgentChatProposal): proposal is ChangeProposal => proposal.kind === 'document' && proposal.change !== undefined
 
+/** The page that the agent would change, a spec's or a feature's; else it would make one. */
+export const isThere = ({ change }: ChangeProposal): boolean => change.existing !== null || change.page !== undefined
+/** DPH-7: the page of a feature: it says what the feature does, so it has a name and nothing else to choose. */
+export const isFeaturePage = (card: ChangeProposal): boolean => card.documentType === 'feature'
+
 /** The kind as people know it; design first is a feature for them. */
 export const kindOfCard = ({ specType, flow }: Pick<ChangeProposal, 'specType' | 'flow'>): ChangeKind => (specType === 'bugfix' ? 'bug' : flow === 'quick' ? 'small' : 'feature')
 
@@ -29,7 +34,10 @@ export interface CardValues {
   template: SpecStarterTemplate | null
 }
 
-export const valuesOf = (card: ChangeProposal, folder: readonly string[] | null = null): CardValues => ({ title: card.title, kind: kindOfCard(card), folder: folder ?? card.folder ?? [], template: card.change.template })
+/** DPH-7: a change of a feature stands under that feature, and a feature in the tree of features: neither goes into a folder. */
+export const standsUnderFeature = (card: ChangeProposal): boolean => isFeaturePage(card) || card.feature !== undefined
+
+export const valuesOf = (card: ChangeProposal, folder: readonly string[] | null = null): CardValues => ({ title: card.title, kind: kindOfCard(card), folder: standsUnderFeature(card) ? [] : (folder ?? card.folder ?? []), template: card.change.template })
 
 /** Literal, so that the check of the strings sees them. */
 const SENTENCE: Record<ChangeKind, { own: string; inFolder: string }> = {
@@ -40,7 +48,9 @@ const SENTENCE: Record<ChangeKind, { own: string; inFolder: string }> = {
 
 /** What the agent would do, in one sentence, with what the person changed. */
 export function cardSentence(card: ChangeProposal, t: (key: string, values?: Record<string, unknown>) => string, { title, kind, folder }: CardValues = valuesOf(card)): string {
+  if (card.change.page) return t('specs.newChange.card.featureThere', { name: card.title })
   if (card.change.existing) return t('specs.newChange.card.there', { name: card.title })
+  if (isFeaturePage(card)) return t('specs.newChange.card.newFeature', { name: title.trim() || card.title })
   return t(folder.length > 0 ? SENTENCE[kind].inFolder : SENTENCE[kind].own, { name: title.trim() || card.title, folder: folder.join(' / ') })
 }
 
@@ -50,6 +60,7 @@ export function agreedOf(card: ChangeProposal, values: CardValues): AgreedChange
   const title = values.title.trim()
   const template = values.kind === 'bug' ? null : values.template
   if (title === before.title && values.kind === before.kind && template === before.template && samePath(values.folder, before.folder)) return undefined
+  if (isFeaturePage(card)) return { title, specType: 'feature', flow: null, folder: null, template: null }
   const { type, flow } = values.kind === before.kind ? { type: card.specType ?? 'feature', flow: card.flow } : typeOfKind(values.kind)
   return { title, specType: type, flow, folder: values.folder.length > 0 ? [...values.folder] : null, template }
 }

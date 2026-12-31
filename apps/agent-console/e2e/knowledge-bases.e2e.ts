@@ -101,6 +101,7 @@ test('what waits for its owner says so, and what is not there says nothing else 
 })
 
 test('where the part is off, there is no such page', async ({ page, context, bench }) => {
+  await bench.asWritten('meadow')
   await bench.signInAs(context, 'Ada Admin', { meadow: ['administrator'] })
   await page.goto(`${bench.address}/areas/meadow/knowledge-bases/rules/document?name=x`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('There is no such page')

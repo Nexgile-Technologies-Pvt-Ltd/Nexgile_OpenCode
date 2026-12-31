@@ -58,8 +58,8 @@ function cached<T>(cache: Map<string, T>, locale: string, options: object, make:
 }
 
 /** Puts a long list in the order of a language: `localeCompare` with a language looks its rules up again for each pair. */
-export function collator(locale: string): Intl.Collator {
-  return cached(caches.order, locale, {}, l => new Intl.Collator(l))
+export function collator(locale: string, options: Intl.CollatorOptions = {}): Intl.Collator {
+  return cached(caches.order, locale, options, l => new Intl.Collator(l, options))
 }
 
 export function dateTimeFormat(locale: string, options: Intl.DateTimeFormatOptions = {}): Intl.DateTimeFormat {
@@ -259,8 +259,12 @@ export function formatList(items: readonly string[], options: Pick<FormatOptions
 }
 
 /** The name of the language `code` in the person's language ("German" for `de`); the code where `Intl` has no name. */
-export function formatLanguageName(code: string, options: Pick<FormatOptions, 'locale'> = {}): string {
-  const type = { type: 'language' } as const
+export const formatLanguageName = (code: string, options: Pick<FormatOptions, 'locale'> = {}): string => nameOfCode(code, { type: 'language' }, options)
+
+/** The name of the country `code` in the person's language ("Portugal" for `PT`); the code where `Intl` has no name. */
+export const formatCountryName = (code: string, options: Pick<FormatOptions, 'locale'> = {}): string => nameOfCode(code, { type: 'region' }, options)
+
+function nameOfCode(code: string, type: Intl.DisplayNamesOptions, options: Pick<FormatOptions, 'locale'>): string {
   try {
     return cached(caches.names, options.locale ?? activeLanguage(), type, l => new Intl.DisplayNames(l, type)).of(code) ?? code
   } catch {

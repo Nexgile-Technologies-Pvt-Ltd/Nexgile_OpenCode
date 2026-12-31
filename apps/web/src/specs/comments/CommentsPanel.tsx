@@ -30,6 +30,7 @@ import { KindChip, KIND_LOOK } from '../components/KindChip'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
+import { codeOf } from '../../shell/errors'
 import { useNow } from '../../shell/use-now'
 import { DotsMenu } from '../feedback/desk/parts'
 import { ReturnedFileDialog } from '../doc-files/ReturnedFileDialog'
@@ -54,10 +55,11 @@ import { COMMENT_BUTTON } from './buttons'
 import { settledPlaces, startsOf, type Placement } from './CommentHighlights'
 import { FindingCards, type FindingCardsProps } from './FindingCards'
 import { showKind } from './FindingsBar'
+import { askWords, isFlagged, type Flagged } from './flags'
 import { isOpenFinding, numberKinds } from './kinds'
-import { parseCommentInline } from './read-markdown'
+import { plainSnippet } from './read-markdown'
 import { OffersSaid } from './OffersSaid'
-import { audienceKey, COMMENT_FILTERS, commentAuthor, commentErrorKey, commentProblem, existingThreadOf, FILTER_KEYS, inDocumentOrder, inFilter, kindKey, membersOf, sessionDrafts, threadLink, withAuthors, type CommentFilter, type DraftStore } from './model'
+import { audienceKey, COMMENT_FILTERS, commentAuthor, commentErrorKey, commentProblem, existingThreadOf, FILTER_KEYS, inDocumentOrder, inFilter, kindKey, membersOf, sessionDrafts, threadLink, withAuthors, type CommentFilter, type DraftStore, type MentionCandidate } from './model'
 import { NewCommentPopover } from './NewCommentPopover'
 import { useCommentPeople } from './people'
 import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
@@ -70,17 +72,6 @@ import { isUnderWay, leftToAsk } from './walk/model'
 import { useWalk } from './walk/useWalk'
 import { WalkPanel } from './walk/WalkPanel'
 import { WalkStart, type WalkStartProps } from './walk/WalkStart'
-import { shortText } from '../../short-text'
-
-/** A body as one line of plain text (mentions as names, no Markdown), for the list. */
-export function plainSnippet(body: string, max = 140): string {
-  const text = parseCommentInline(body)
-    .map((p) => (p.type === 'mention' ? `@${p.name}` : p.type === 'break' ? ' ' : p.type === 'image' ? p.alt : p.text))
-    .join('')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return shortText(text, max)
-}
 
 export interface CommentsPanelViewProps {
   status: 'loading' | 'ready' | 'error'
@@ -338,8 +329,9 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   // opening a thread clears its dot, on the server too
   useEffect(() => {
     if (!selected?.unread) return
-    store.upsert({ ...selected, unread: false, newFrom: undefined })
-    void client.call('specs.comments.markRead', { params: { ...params, threadId: selected.id } }).then(() => commentRead(selected.id), () => undefined)
+    const told = client.call('specs.comments.markRead', { params: { ...params, threadId: selected.id } })
+    store.opened(selected.id, told)
+    void told.then(() => commentRead(selected.id), () => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per thread opened unread
   }, [selected?.id, selected?.unread])
 
@@ -416,6 +408,19 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
       return null
     } catch (err) {
       return commentErrorKey(err)
+    }
+  }
+  /** SOU-2: asks somebody who can read the page about a flag, in a comment under it. */
+  const askAbout = async (flag: Flagged, person: MentionCandidate, note: string): Promise<string | null> => {
+    const body = askWords(flag, person, note)
+    try {
+      setSaid(null)
+      store.upsert(await client.call('specs.comments.reply', { params: { ...params, threadId: flag.id }, body: { body } }, postKey(flag.id, body)))
+      lastPost.current = null
+      setSaid('replied')
+      return null
+    } catch (err) {
+      return codeOf(err) === 'mention_not_member' ? 'specs.comments.walk.ask.cannotRead' : commentErrorKey(err)
     }
   }
   const numberOf = (thread: SpecCommentThread): string | null => {
@@ -518,9 +523,11 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         ...(ask ? { ask } : {}),
         finding: {
           name: numberOf(selected),
+          hasSheet: !ctx.shared && !ctx.guest,
           onKind: (kind: FindingKind | null) => void write(async () => store.upsert(await client.call('specs.comments.setKind', { params: { ...params, threadId: selected.id }, body: { kind } }))),
           onNotAProblem: (reason: string) => dismiss(selected.id, reason),
           offers,
+          ...(isFlagged(selected) && readers.mention.length > 0 && !ctx.guest ? { onAskSomebody: (person: MentionCandidate, note: string) => askAbout(selected, person, note) } : {}),
         },
       }
     : null

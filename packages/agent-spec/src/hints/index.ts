@@ -10,6 +10,8 @@
  */
 import type { KnownSystems } from '../apps/index.ts'
 import { partOfPath, PACKAGE_PARTS, type ProblemPath, type StepKind } from '../schema/index.ts'
+import { isQuestionId, nameOfQuestion } from '../content-rules/judged/names.ts'
+import { questionsAt } from '../content-rules/judged/questions.ts'
 import { splitMarkdown, type PackageFiles } from '../files/read.ts'
 import { isKeptWord } from '../expr/index.ts'
 import { waysOf, type Way } from '../forms/ways.ts'
@@ -118,12 +120,13 @@ function fieldHints(here: Here, schemas: readonly JsonSchema[], path: ProblemPat
   const there = at(here.file, path)
   const has = (name: string) => isFields(there) && Object.hasOwn(there, name)
   // The text of a skill stands below its head
-  const names = [...new Set(schemas.flatMap(({ properties = {} }) => Object.keys(properties)))].filter((name) => !has(name) && !(here.part === 'skills' && name === 'body'))
+  // a record whose names are fixed too: the laws under `sets`
+  const names = [...new Set(schemas.flatMap(({ properties = {}, propertyNames }) => [...Object.keys(properties), ...(propertyNames?.enum ?? []).map(String)]))].filter((name) => !has(name) && !(here.part === 'skills' && name === 'body'))
   const own = names.map((name): Hint => {
     const inner = schemasAt(here.part, here.file, [...path, name])
     // The format lets `with` away, and what the step uses does not
     const isRequired = schemas.every(({ required = [] }) => required.includes(name)) || (fieldNamesAt(here, [...path, name]) ?? []).some((one) => one.isRequired)
-    return { label: name, kind: 'field', insert: writer.field(name, inner), about: inner.find(({ description }) => description)?.description, type: typeOf(inner), ...(isRequired && { isRequired }), goesOn: true }
+    return { label: name, kind: 'field', insert: writer.field(name, inner), ...(isQuestionId(name) && { title: nameOfQuestion(name, 'en') }), about: inner.find(({ description }) => description)?.description, type: typeOf(inner), ...(isRequired && { isRequired }), goesOn: true }
   })
   const others = (fieldNamesAt(here, path) ?? []).filter(({ name }) => !has(name) && !names.includes(name)).map(({ name, title, about, isRequired }): Hint => (
     { label: name, kind: 'field', insert: writer.field(name, []), title, about, ...(isRequired && { isRequired }), goesOn: true }))
@@ -141,9 +144,11 @@ function valueHints(here: Here, schemas: readonly JsonSchema[], path: ProblemPat
   // Without a schema the kind of the step is missing or wrong: the name of the field says enough
   const fitsPattern = (name: string) => schemas.length === 0 || schemas.some(({ type, pattern }) => type === 'string' && (pattern === undefined || new RegExp(pattern, 'u').test(name)))
   hints.push(...(namesAt(here, path) ?? []).filter(({ name }) => fitsPattern(name)).map(nameHint(writer)))
+  // a law has some of the ready questions, and `namesAt` has said which
+  const isAsked = (value: unknown) => !isQuestionId(String(value)) || questionsAt(path) === null
   for (const { type, enum: values, const: only, description } of schemas) {
     const all = only === undefined ? (values ?? (type === 'boolean' ? [true, false] : type === 'null' ? [null] : [])) : [only]
-    for (const value of all) if (!hints.some(({ label }) => label === String(value))) hints.push({ label: String(value), kind: 'value', insert: writer.value(value), ...(only === undefined && description !== undefined && { about: description }) })
+    for (const value of all) if (isAsked(value) && !hints.some(({ label }) => label === String(value))) hints.push({ label: String(value), kind: 'value', insert: writer.value(value), ...(only === undefined && description !== undefined && { about: description }) })
   }
   // The other kinds of steps, while the fields of the old kind are still there
   const isKnown = new Set(hints.map(({ label }) => label))

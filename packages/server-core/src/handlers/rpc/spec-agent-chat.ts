@@ -96,6 +96,10 @@ import {
   type SpecAgentChatSteered,
   type SpecAgentChatStopped,
   type SpecAgentChatUsage,
+  saysModelAway,
+  SPEC_AGENT_BUDGET_ENDED,
+  SPEC_AGENT_MISTAKES,
+  SPEC_AGENT_MODEL_AWAY,
 } from '@nexgile/shared/specs/agent-chat-runner'
 import { checkSpecAgentChatHelperStop, specAgentHelpersSourceSlug, type SpecAgentChatHelperStopped } from '@nexgile/shared/specs/agent-helpers'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
@@ -104,9 +108,10 @@ import type { ISessionManager, MessageAdmission } from '../session-manager-inter
 import { AgentHelpers, type AgentHelpersOptions } from './agent-helpers'
 import { AgentSteps, type AgentToolEvent } from './agent-steps'
 import { quotedCodeDifferences } from './quoted-code'
+import { personBehind } from '../message-author'
 import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, saveSpecsMcpToken, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
-import { waitForTurnReply } from './tasks'
+import { TurnEndedAtBudget, TurnEndedAtMistakes, waitForTurnReply } from './tasks'
 
 export { probeSpecsMcp, type McpProbe }
 
@@ -133,7 +138,7 @@ const WAIT_GRACE_MS = 10_000
 const SOURCE_PREFIX = 'specs-chat-'
 const HELPERS_SOURCE_PREFIX = 'specs-help-'
 
-type ChatSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessions' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
+type ChatSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessions' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity' | 'setWork'>
 
 /** `HEAD` of a checkout, or null when it cannot be read. */
 export type CommitReader = (folder: string) => Promise<string | null>
@@ -208,6 +213,8 @@ export const readGitCommit: CommitReader = (folder) =>
 
 /** A short code for a failed turn, never the error's text (which may quote the model or a provider). */
 function failureDetail(err: unknown): string {
+  if (err instanceof TurnEndedAtBudget) return SPEC_AGENT_BUDGET_ENDED
+  if (err instanceof TurnEndedAtMistakes) return SPEC_AGENT_MISTAKES
   const message = err instanceof Error ? err.message : ''
   if (/stalled/i.test(message)) return 'turn_stalled'
   if (/timed out/i.test(message)) return 'turn_timeout'
@@ -329,7 +336,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       throw new Error('The chat\'s working directory does not exist on this runner.')
     }
     canceledWhileStarting.delete(req.chatId)
-    const promise = startTurn(ctx.clientId, workspace.id, workspace.rootPath, workspaceId, req)
+    const promise = startTurn(ctx.clientId, workspace.id, workspace.rootPath, workspaceId, req, personBehind(ctx.principal))
     starting.set(req.chatId, { messageId: req.messageId, part: req.part, promise })
     try {
       return await promise
@@ -361,7 +368,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     return isFolder(folder) ? null : SPEC_AGENT_CHAT_CODE_MISSING
   }
 
-  async function startTurn(clientId: string, engineWorkspaceId: string, root: string, workspaceId: string, req: SpecAgentChatRequest): Promise<SpecAgentChatStart> {
+  async function startTurn(clientId: string, engineWorkspaceId: string, root: string, workspaceId: string, req: SpecAgentChatRequest, askedBy: string | undefined): Promise<SpecAgentChatStart> {
     await sweep(root, engineWorkspaceId)
     const missing = await codeNotHere(req)
     if (missing) throw new Error(missing)
@@ -422,10 +429,11 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       keepIdle(kept, req.idleMs ?? SPEC_AGENT_CHAT_IDLE_MS)
       throw canceled()
     }
-    return runTurn(clientId, workspaceId, engineWorkspaceId, kept, req, { continued, reachable })
+    sessions.setWork?.(kept.sessionId, { kind: 'specs', goesOnBy: 'sender', ...(askedBy ? { askedBy } : {}) })
+    return runTurn(clientId, workspaceId, engineWorkspaceId, kept, req, { continued, reachable, ...(askedBy ? { askedBy } : {}) })
   }
 
-  function runTurn(clientId: string, workspaceId: string, engineWorkspaceId: string, kept: KeptChat, req: SpecAgentChatRequest, how: { continued: boolean; reachable: boolean }): SpecAgentChatStart {
+  function runTurn(clientId: string, workspaceId: string, engineWorkspaceId: string, kept: KeptChat, req: SpecAgentChatRequest, how: { continued: boolean; reachable: boolean; askedBy?: string }): SpecAgentChatStart {
     const { sessionId } = kept
     // before the first message: the session's first tool call is judged by it
     setSessionReadScope(sessionId, req.reads ? readScopeOf(req, kept) : null)
@@ -480,6 +488,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     let ended = false
     /** #1350: what the session read fills the model's context window: the same question would end so again. */
     let contextFull = false
+    /** TIM-3: the last request to the model was not answered. */
+    let modelAway = false
     const flush = () => {
       if (!pending) return
       const text = pending
@@ -506,6 +516,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
             chatId: req.chatId,
             helpers: req.helpers,
             url: req.mcp.url,
+            ...(how.askedBy ? { askedBy: how.askedBy } : {}),
             ...(req.workingDirectory ? { workingDirectory: req.workingDirectory } : {}),
             ...(req.llmConnection ? { llmConnection: req.llmConnection } : {}),
             ...(req.model ? { model: req.model } : {}),
@@ -550,6 +561,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         push({ kind: 'rewind', text: written })
       } else if (e.type === 'text_delta' && typeof e.text === 'string' && e.text) {
         begun ??= { written, paragraph, wrote }
+        modelAway = false
         const text = `${paragraph && wrote ? '\n\n' : ''}${e.text}`
         paragraph = false
         pending += text
@@ -557,6 +569,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         wrote = true
       } else if (e.type === 'tool_start') {
         begun = null
+        modelAway = false
         paragraph = true
         writesLast = false
         if (timeIsShort && part === undefined) void askForLastWords()
@@ -567,6 +580,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         void endPart()
       } else if (e.type === 'typed_error' && e.error?.code === 'context_full') {
         contextFull = true
+      } else if (e.type === 'typed_error') {
+        modelAway = saysModelAway(e.error?.code)
       } else if (e.type === 'text_complete' && typeof e.text === 'string' && (event as { isIntermediate?: unknown }).isIntermediate !== true && e.text.trim()) {
         begun = null
         finals.push(e.text)
@@ -740,7 +755,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       if (stopReason) push({ kind: 'error', error: stopReason, usage, toolsUnreachable })
       else if (answer === undefined || (!asked && !partOver && failure !== undefined)) {
         failed = true
-        push({ kind: 'error', error: contextFull ? 'context_full' : 'turn_failed', detail: failureDetail(failure), usage, toolsUnreachable })
+        push({ kind: 'error', error: contextFull ? 'context_full' : 'turn_failed', detail: modelAway ? SPEC_AGENT_MODEL_AWAY : failureDetail(failure), usage, toolsUnreachable })
       } else if (answer.length > SPEC_AGENT_CHAT_REPLY_MAX_CHARS) {
         failed = true
         push({ kind: 'error', error: 'turn_failed', detail: 'reply_too_large', usage, toolsUnreachable })

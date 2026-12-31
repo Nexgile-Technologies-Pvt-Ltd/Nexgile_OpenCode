@@ -15,10 +15,11 @@
  * The secret is in the 201 answer only (`Cache-Control: no-store`); `Idempotency-Key` is refused on both create
  * routes. Every create and revoke is audited (`api_token.created`, `api_token.revoked`) in the change's transaction.
  */
-import { API_TOKEN_EXPIRY_DAYS, ORG_ROLES, PERSONAL_TOKENS_MAX, STUDIO_SCOPES, type ApiTokenScope, type OrgRole, type ROUTES } from '@nexgile/platform-client'
+import { API_TOKEN_EXPIRY_DAYS, mayGiveRole, PERSONAL_TOKENS_MAX, STUDIO_SCOPES, type ApiTokenScope, type ROUTES } from '@nexgile/platform-client'
 import type { OrgTx, Tx } from '@nexgile/db'
 import { auditActor } from '../../audit/route-hook.ts'
 import { orgScope } from '../../authz/authorize.ts'
+import { type Who } from '../../authz/own-roles.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -46,12 +47,8 @@ registerQuotaCounter('api_tokens.service.max', async (tx, { now }) => {
   return rows[0]?.n ?? 0
 })
 
-const RANK: Record<OrgRole, number> = Object.fromEntries(ORG_ROLES.map((r, i) => [r, ORG_ROLES.length - i])) as Record<OrgRole, number>
-
 /** Whether a service token of `requested` would have more rights than its creator (an admin may make an admin token). */
-export function roleAboveCreator(creator: OrgRole, requested: ServiceRole): boolean {
-  return RANK[requested] > RANK[creator]
-}
+export const roleAboveCreator = (creator: Who, requested: ServiceRole): boolean => !mayGiveRole(creator, requested)
 
 interface ListedRow {
   id: string
@@ -305,8 +302,8 @@ export function apiTokenHandlers(deps: AppDeps): {
       async handle(ctx, { body }) {
         requireRecentAuth(ctx, RECENT_AUTH_SECONDS)
         const userId = signedInUserId(ctx)
-        const { tx, role } = orgScope(ctx)
-        if (roleAboveCreator(role, body.role)) {
+        const { tx } = orgScope(ctx)
+        if (roleAboveCreator(orgScope(ctx).standing, body.role)) {
           throw new ApiError('forbidden', 'A service token cannot have a higher role than yours.', { details: { reason: 'role_above_creator' } })
         }
         await lockFor(tx, 'service')

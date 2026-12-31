@@ -13,9 +13,10 @@ gmail.settings.basic gmail.settings.filters gmail.settings.filters.readonly gmai
 calendar calendar.acls calendar.acls.readonly calendar.app.created calendar.calendarlist calendar.calendarlist.readonly calendar.calendars calendar.calendars.readonly calendar.events calendar.events.freebusy calendar.events.owned
 calendar.events.owned.readonly calendar.events.public.readonly calendar.events.readonly calendar.freebusy calendar.readonly calendar.settings calendar.settings.readonly
 drive drive.appdata drive.apps.readonly drive.file drive.meet.readonly drive.metadata drive.metadata.readonly drive.photos.readonly drive.readonly drive.scripts
-spreadsheets spreadsheets.readonly documents documents.readonly presentations presentations.readonly
+spreadsheets spreadsheets.readonly documents documents.readonly presentations presentations.readonly tasks tasks.readonly
 contacts contacts.other.readonly contacts.readonly directory.readonly user.addresses.read user.birthday.read user.emails.read user.gender.read user.organization.read user.phonenumbers.read userinfo.email userinfo.profile
-pubsub cloud-platform`.trim().split(/\s+/)
+pubsub cloud-platform
+youtube youtube.channel-memberships.creator youtube.force-ssl youtube.readonly youtube.upload youtubepartner youtubepartner-channel-audit yt-analytics.readonly yt-analytics-monetary.readonly`.trim().split(/\s+/)
 
 /** `gmail.send` or the whole address of the scope: the whole address, or null when Google does not know it. */
 export function scopeNamed(text: string): string | null {
@@ -32,3 +33,5 @@ export const scope = (name: string): string => {
   return found
 }
 export const scopesOf = (...names: string[]): readonly string[] => names.map(scope)
+/** Everything that a person of a company can agree to. The keys of a whole company are not theirs to give. */
+export const ALL_SCOPES: readonly string[] = ['openid', ALL_MAIL, ...NAMES.filter((name) => !['pubsub', 'cloud-platform'].includes(name)).map((name) => PREFIX + name)]

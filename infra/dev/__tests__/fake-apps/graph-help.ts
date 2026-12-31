@@ -1,11 +1,11 @@
 /** Calls of the made-up Microsoft Graph for the tests (BAS-3, #1982): in the name of a person or of the app, with exactly the rights that a test names. */
-import { DEV_ENTRA, type FakeApps } from '../../fake-apps.ts'
+import { DEV_ENTRA, type Apps } from '../../fake-apps.ts'
 import { ask, bearer, form, pkce, sentTo, type Got } from './help.ts'
 
 const { connections, tenantId } = DEV_ENTRA
 const BACK = 'http://127.0.0.1:9999/back'
 
-export function graphOf(apps: () => FakeApps) {
+export function graphOf(apps: () => Apps) {
   const login = () => `${apps().at('login.microsoftonline.com')}/${tenantId}/oauth2/v2.0`
   const answered = async (fields: Record<string, string>) => {
     const got = await ask(`${login()}/token`, 'POST', form({ client_id: connections.clientId, client_secret: connections.clientSecret, ...fields }))

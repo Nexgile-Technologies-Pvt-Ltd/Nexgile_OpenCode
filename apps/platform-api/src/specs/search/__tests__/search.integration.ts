@@ -67,7 +67,8 @@ const secret = (word: string) => {
 const config = (): SpecsCollabConfig => ({ ...app.config.specsCollab, allowedOrigins: [ORIGIN], groupCommitMs: 20, roomUnloadMs: 200 })
 
 beforeAll(async () => {
-  w = await orgsWorld()
+  // the tool answers as the route of this file with the switch off; with it on it finds what the page of all kinds finds (everywhere/__tests__/agent.integration.ts)
+  w = await orgsWorld({ closed: ['specs.full_depth'] })
   c = await twoOrgs(w, 'srq')
   A = c.orgA.id
   B = c.orgB.id
@@ -387,6 +388,30 @@ describe('words and filters (AC2, AC3)', () => {
     // Every project has the built-in skills: their names are no reason to come first
     await writeDoc(A, design.id, '# Vanadium limits design\n\n## Old specs\n\nCompare old specs with this page.\n', 'Compare old specs')
     expect((await names('old specs'))[0]).toBe(design.id)
+  })
+
+  test('the number of a criterion, which no text says, opens the criterion in a feature and in a change (DPH-1)', async () => {
+    const m = await aProject()
+    const deep = (id: string, criteria: readonly string[]) => `### ${id}: Match an invoice\n\n**User Story:** As a clerk, I want to see at once what does not match.\n\n#### Acceptance Criteria\n\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n`
+    const feature = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, { userId: owner.userId, source: 'person' }, m.projectId, { kind: 'feature', name: 'matching', title: 'Matching' }), { userId: owner.userId })
+    const [amount, order] = [secret('Zirconamount'), secret('Zirconorder')]
+    await writeDoc(A, feature.id, `# Matching\n\n## Requirements\n\n${deep('REQ-ZIR-001', ['WHEN an invoice comes, THE SYSTEM SHALL look for its order.', `IF the ${amount} differs, THE SYSTEM SHALL hold the invoice.`])}\n${deep('REQ-ZIR-002', ['THE SYSTEM SHALL say who matched it.'])}`, amount)
+    await writeDoc(A, m.docs.requirements!, `# Requirements: Sign in\n\n${deep('REQ-ZIR-007', [`THE SYSTEM SHALL name the ${order}.`])}`, order)
+    const places = async (q: string, who: Who = owner) => (await found(who, q, { projectId: m.projectId })).items.map((r) => [r.documentKind, r.url.split('?')[1], r.headingPath, r.snippet.text])
+    const second = ['feature', 'place=AC-ZIR-001.2', 'REQ-ZIR-001: Match an invoice', `AC-ZIR-001.2 IF the ${amount} differs, THE SYSTEM SHALL hold the invoice.`]
+    for (const typed of ['AC-ZIR-001.2', 'ac-zir-001.2', ' ZIR-001.2 ']) expect((await places(typed))[0]).toEqual(second)
+    expect((await places('AC-ZIR-007.1'))[0]).toEqual(['requirements', 'place=AC-ZIR-007.1', 'REQ-ZIR-007: Match an invoice', `AC-ZIR-007.1 THE SYSTEM SHALL name the ${order}.`])
+    // the requirement has its passage, and one criterion that is not there leads nowhere
+    expect((await places('REQ-ZIR-001'))[0]![2]).toContain('REQ-ZIR-001')
+    expect((await places('AC-ZIR-001.9')).filter(([, at]) => at?.startsWith('place='))).toEqual([])
+    // one result a page still finds it, and a filter that leaves out its document does not
+    expect((await found(owner, 'AC-ZIR-001.2', { projectId: m.projectId, limit: '1' })).items.map((r) => r.url.split('?')[1])).toEqual(['place=AC-ZIR-001.2'])
+    expect((await places('AC-ZIR-001.2 kind:design')).filter(([, at]) => at?.startsWith('place='))).toEqual([])
+    expect((await found(c.members.B.owner, 'AC-ZIR-001.2', {}, { orgId: B })).items).toEqual([])
+    // another member without a role on the project
+    const stranger = await w.signIn(`srq-stranger-${n}@a.test`)
+    await addMember(w, A, stranger, 'editor')
+    expect((await found(stranger, 'AC-ZIR-001.2')).items).toEqual([])
   })
 
   test('the skills that every project is given come after what people wrote, however often they say the words; a skill of their own does not (#1180)', async () => {

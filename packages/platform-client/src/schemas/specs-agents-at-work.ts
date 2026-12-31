@@ -21,6 +21,7 @@ import { Id, Timestamp } from './common.ts'
 import { AGENT_CHAT_STEP_KINDS } from './specs-agent-chat-steps.ts'
 import { AGENT_JOB_KINDS } from './specs-agent-jobs.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
+import { RecoveryWriting } from './specs-recovery-work.ts'
 
 export const AGENT_WORK_LIMITS = {
   /** The entries on the home, and those of a list that somebody opened. */
@@ -80,7 +81,7 @@ export type AgentWorkDocument = z.infer<typeof WorkDocument>
 /** What a cloud run waits for: an answer in its thread; or other work, a place among the runs of the organisation, its budget of the day, its turn in the workspace, its AI model, which it asks again by itself. */
 export const CLOUD_RUN_WAITS = ['answer', 'work', 'place', 'budget', 'turn', 'ai'] as const
 /** What a recovery run waits for: that somebody starts it, has it go on or approves the rest of its tree (`part`), or the next day. */
-export const RECOVERY_RUN_WAITS = ['start', 'person', 'budget', 'failures', 'agent_unavailable', 'part', 'next_day'] as const
+export const RECOVERY_RUN_WAITS = ['start', 'person', 'budget', 'failures', 'agent_unavailable', 'part', 'model_away', 'next_day'] as const
 
 export const AgentWork = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -140,10 +141,15 @@ export const AgentWork = z.discriminatedUnion('kind', [
     runId: Id,
     /** `check`: it checks rules that are there, and writes nothing. */
     of: z.enum(['write', 'check']),
-    step: z.enum(['planning', 'working']).nullable(),
+    /** It writes a whole product from one tree of its features, whether there is code of it or not. */
+    isWhole: z.literal(true).optional(),
+    /** `reading`: helpers read the code and the documents for one tree of features (WHL-1). */
+    step: z.enum(['planning', 'reading', 'working']).nullable(),
     waitsFor: z.enum(RECOVERY_RUN_WAITS).nullable(),
-    /** The areas of the code that are done, of those that are not left out. */
+    /** The areas of the code that are done, of those that are not left out; while it reads, the parts that are read. */
     progress: Progress.nullable(),
+    /** WHL-4: while it writes, with `specs.full_depth`: the pages of features and who works on them. */
+    writing: RecoveryWriting.optional(),
   }),
   z.strictObject({
     ...WorkFields,

@@ -5,6 +5,7 @@ import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
 import type { WhyOf } from './form.ts'
+import { nounsOf, type WorkKind } from './kinds.ts'
 import { shortDayIn, weekdayIn } from '../ui/time.ts'
 
 export type AgentScore = Answer<'quality.list'>['agents'][number]
@@ -14,11 +15,20 @@ export type Warning = AgentScore['warnings'][number]
 export type ScoreDays = Answer<'quality.days'>
 export type ScoreDay = ScoreDays['days'][number]
 export type JudgedRun = Answer<'quality.runs'>['runs'][number]
+export type ReasonOfDays = ScoreDays['reasons'][number]
+export type ToolOfDays = ScoreDays['tools'][number]
 export type Judgement = JudgedRun['judges'][number]
 export type JudgeOfEntry = NonNullable<AgentScore['setting']>['judges'][number]
 /** Up to which result a finding is how bad, as the settings and a package say it. */
 export type UpTo = NonNullable<JudgeOfEntry['severity']>
 export type ScaleOfJudge = NonNullable<JudgeOfEntry['scale']>
+/** Of a judge that is a program, with their names (EVA-5). */
+export type OwnValues = NonNullable<JudgeOfEntry['values']>
+const MOST_WORDS = 5
+/** `0.01`, `yes`, `poison, toxic and 3 more` */
+export const sayValue = ({ t }: Pick<Texts, 't'>, value: OwnValues[string]): string =>
+  typeof value === 'boolean' ? t(value ? 'quality.values.yes' : 'quality.values.no') : !Array.isArray(value) ? String(value)
+    : value.length <= MOST_WORDS ? value.join(', ') : t('quality.values.more', { some: value.slice(0, MOST_WORDS).join(', '), count: value.length - MOST_WORDS })
 
 /** All judges are brought to this scale. */
 export const [LOWEST, HIGHEST] = [1, 5]
@@ -72,7 +82,8 @@ export function warningText({ t, language }: Texts, warning: Warning, days: read
   const what = warning.why === 'under'
     ? t('quality.warned.under', { count: warning.days, limit: scoreIn(language, warning.limit) })
     : t('quality.warned.fell', { by: scoreIn(language, warning.average - warning.before, { isChange: true }), version: visible(warning.version) })
-  return marked === undefined ? t('quality.warned.now', { what }) : t('quality.warned.on', { day: shortDayIn(language, daysLater(marked, 1)), what })
+  const told = warning.toolTitle === null ? what : t('quality.warned.ofTool', { tool: visible(warning.toolTitle), what })
+  return marked === undefined ? t('quality.warned.now', { what: told }) : t('quality.warned.on', { day: shortDayIn(language, daysLater(marked, 1)), what: told })
 }
 
 /** Why there is no result, or not yet. */
@@ -93,6 +104,11 @@ const PROBLEMS: Readonly<Record<string, TextKey>> = {
   judge_too_long: 'quality.problem.judge_too_long',
   judge_unclear: 'quality.problem.judge_unclear',
   broken: 'quality.problem.broken',
+  no_box: 'quality.problem.no_box',
+  box_away: 'quality.problem.box_away',
+  code_refused: 'quality.problem.code_refused',
+  code_failed: 'quality.problem.code_failed',
+  code_mark: 'quality.problem.code_mark',
 }
 export const problemText = ({ t }: Pick<Texts, 't'>, code: string | null): string => {
   if (code === null) return t('quality.problem.none')
@@ -144,6 +160,9 @@ export function whyText(texts: Texts, { why, what, count }: WhyOf): string {
 
 /** What a judge found comes with the worst first, and of the same kind in the order of the settings. */
 export const worstFirst = <T extends Pick<Judgement, 'severity'>>(judges: readonly T[]): T[] => judges.toSorted((a, b) => rankOf(a.severity) - rankOf(b.severity))
+
+/** `Refunds · 12 calls judged`: so many of this kind, for whoever needs the number in a sentence. */
+export const countOf = (texts: Texts, key: 'quality.card.judged' | 'quality.day.judged', kind: WorkKind, { judged, runs }: { judged: number; runs: number }): string => texts.t(key, { count: judged, runs, ofWorks: nounsOf(texts, kind, runs).ofWorks })
 
 /** What the newest release did that the one before it did not. Null: nothing critical is new, or there is none before it. */
 export function newlyCritical({ versions }: Pick<ScoreDays, 'versions'>): { version: string; before: string; found: ScoreDays['versions'][number]['found'] } | null {

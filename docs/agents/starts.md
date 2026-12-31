@@ -281,7 +281,7 @@ triggers:
 
 Several programs on one database start each time once.
 
-With the part `schedules`, an administrator changes the times, the days that are left out and the input [on a page](schedules.md), without a new release, and operators pause a schedule and start it now. What the page says holds in place of `cron`, `time_zone`, `when_missed` and the fields of `input` that it names. Without the part, the package alone counts.
+With the part `schedules`, an administrator changes the times, the days that are left out and the input [on a page](schedules.md), without a new release, and operators pause a schedule and start it now. What the page says holds in place of `cron`, `time_zone`, `when_missed` and the fields of `input` that it names. Without the part, the package alone counts. A schedule that only has to [call a web address](schedules.md#call-a-web-address) needs no package at all.
 
 ## Limits and the line
 

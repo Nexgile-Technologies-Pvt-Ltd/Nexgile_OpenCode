@@ -1,0 +1,344 @@
+# What X gets and what it answers, in the form of its documents. Accounts, posts and numbers are made up.
+account:
+  request: { method: GET, path: /users/me }
+  answer: {"data":{"id":"1733575844","name":"Fabrikam","username":"fabrikam"}}
+  name: fabrikam
+  id: "1733575844"
+
+actions:
+  find-posts:
+    - input: { words: "#lamps", from: "@fabrikam", language: en, since: 2027-03-24T00:00:00Z, until: 2027-03-29T00:00:00Z }
+      request: { method: GET, path: /tweets/search/recent, query: { query: "#lamps from:fabrikam lang:en -is:retweet", sort_order: recency, post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: author_id, user.fields: "name,username", start_time: 2027-03-24T00:00:00Z, end_time: 2027-03-29T00:00:00Z, max_results: "100" } }
+      answer: { data: [ { id: "2169031575860150273", text: "Our lamp Luna can be repaired at home: https://t.co/LBWfL90mqK #lamps", edit_history_post_ids: [ "2169031575860150273" ], author_id: "1733575844", conversation_id: "2169031575860150273", created_at: 2027-03-25T11:00:01.000Z, lang: en, entities: { urls: [ { url: https://t.co/LBWfL90mqK, expanded_url: https://fabrikam.test/luna/repair?from=x&lang=en, display_url: fabrikam.test/luna/repair? } ], mentions: [] }, public_metrics: { repost_count: 0, reply_count: 1, like_count: 41, quote_count: 0, bookmark_count: 6, impression_count: 1830 } } ], includes: { users: [ { id: "1733575844", name: Fabrikam, username: fabrikam } ] }, meta: { newest_id: "2169031575860150273", oldest_id: "2169031575860150273", result_count: 1 } }
+      output: [ { post: "2169031575860150273", text: "Our lamp Luna can be repaired at home: https://fabrikam.test/luna/repair?from=x&lang=en #lamps", writtenAt: 2027-03-25T11:00:01.000Z, person: "1733575844", name: Fabrikam, handle: fabrikam, talk: "2169031575860150273", language: en, hasPicture: false, likes: 41, answers: 1, reposts: 0, views: 1830, link: https://x.com/fabrikam/status/2169031575860150273 } ]
+    - title: "The most relevant ones first, also what was passed on"
+      input: { words: lamps, order: most_relevant, withReposts: true }
+      limit: 2
+      request: { method: GET, path: /tweets/search/recent, query: { query: lamps, sort_order: relevancy, post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: author_id, user.fields: "name,username", max_results: "10" } }
+      answer: { data: [ { id: "2169031575860150273", text: "Our lamp Luna can be repaired at home: https://t.co/LBWfL90mqK #lamps", edit_history_post_ids: [ "2169031575860150273" ], author_id: "1733575844", conversation_id: "2169031575860150273", created_at: 2027-03-25T11:00:01.000Z, lang: en, entities: { urls: [ { url: https://t.co/LBWfL90mqK, expanded_url: https://fabrikam.test/luna/repair?from=x&lang=en, display_url: fabrikam.test/luna/repair? } ], mentions: [] }, public_metrics: { repost_count: 0, reply_count: 1, like_count: 41, quote_count: 0, bookmark_count: 6, impression_count: 1830 } }, { id: "2169771451085750277", text: "RT @northwind_lamps: Lamps for every room #lamps", edit_history_post_ids: [ "2169771451085750277" ], author_id: "1376936245", conversation_id: "2169771451085750277", created_at: 2027-03-27T12:00:01.000Z, lang: en, entities: { mentions: [ { username: northwind_lamps } ] }, referenced_posts: [ { type: retweeted, id: "2169756351591350276" } ], public_metrics: { repost_count: 0, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } }, { id: "2169756351591350276", text: "Lamps for every room #lamps", edit_history_post_ids: [ "2169756351591350276" ], author_id: "1209090203", conversation_id: "2169756351591350276", created_at: 2027-03-27T11:00:01.000Z, lang: en, entities: { mentions: [] }, public_metrics: { repost_count: 1, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } } ], includes: { users: [ { id: "1733575844", name: Fabrikam, username: fabrikam }, { id: "1376936245", name: Kim Kunde, username: kim_kunde }, { id: "1209090203", name: Northwind Lamps, username: northwind_lamps } ] }, meta: { newest_id: "2169031575860150273", oldest_id: "2169756351591350276", result_count: 3 } }
+      output: [ { post: "2169031575860150273", text: "Our lamp Luna can be repaired at home: https://fabrikam.test/luna/repair?from=x&lang=en #lamps", writtenAt: 2027-03-25T11:00:01.000Z, person: "1733575844", name: Fabrikam, handle: fabrikam, talk: "2169031575860150273", language: en, hasPicture: false, likes: 41, answers: 1, reposts: 0, views: 1830, link: https://x.com/fabrikam/status/2169031575860150273 }, { post: "2169771451085750277", text: "RT @northwind_lamps: Lamps for every room #lamps", writtenAt: 2027-03-27T12:00:01.000Z, person: "1376936245", name: Kim Kunde, handle: kim_kunde, talk: "2169771451085750277", language: en, hasPicture: false, likes: 0, answers: 0, reposts: 0, views: 0, link: https://x.com/kim_kunde/status/2169771451085750277 } ]
+      more: true
+    - title: There is none
+      input: { words: '"nobody writes this"' }
+      request: { method: GET, path: /tweets/search/recent, query: { query: '"nobody writes this" -is:retweet', sort_order: recency, post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: author_id, user.fields: "name,username", max_results: "100" } }
+      answer: { meta: { result_count: 0 } }
+      output: []
+  read-post:
+    - input: { post: https://x.com/fabrikam/status/2169031575860150273?s=20 }
+      request: { method: GET, path: /tweets/2169031575860150273, query: { post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: "author_id,attachments.media_keys", user.fields: "name,username", media.fields: "type,alt_text,url,preview_image_url" } }
+      answer: { data: { id: "2169031575860150273", text: "Our lamp Luna can be repaired at home: https://t.co/LBWfL90mqK #lamps", edit_history_post_ids: [ "2169031575860150273" ], author_id: "1733575844", conversation_id: "2169031575860150273", created_at: 2027-03-25T11:00:01.000Z, lang: en, entities: { urls: [ { url: https://t.co/LBWfL90mqK, expanded_url: https://fabrikam.test/luna/repair?from=x&lang=en, display_url: fabrikam.test/luna/repair? } ], mentions: [] }, public_metrics: { repost_count: 0, reply_count: 1, like_count: 41, quote_count: 0, bookmark_count: 6, impression_count: 1830 } }, includes: { users: [ { id: "1733575844", name: Fabrikam, username: fabrikam } ] } }
+      output: { post: "2169031575860150273", text: "Our lamp Luna can be repaired at home: https://fabrikam.test/luna/repair?from=x&lang=en #lamps", writtenAt: 2027-03-25T11:00:01.000Z, person: "1733575844", name: Fabrikam, handle: fabrikam, talk: "2169031575860150273", language: en, hasPicture: false, likes: 41, answers: 1, reposts: 0, views: 1830, link: https://x.com/fabrikam/status/2169031575860150273 }
+  read-posts-of:
+    - input: {}
+      request: { method: GET, path: /users/me }
+      answer: { data: { id: "1733575844", name: Fabrikam, username: fabrikam } }
+      output: [ { post: "2169031575860150273", text: "Our lamp Luna can be repaired at home: https://fabrikam.test/luna/repair?from=x&lang=en #lamps", writtenAt: 2027-03-25T11:00:01.000Z, person: "1733575844", name: Fabrikam, handle: fabrikam, talk: "2169031575860150273", language: en, hasPicture: false, likes: 41, answers: 1, reposts: 0, views: 1830, link: https://x.com/fabrikam/status/2169031575860150273 }, { post: "2149100243252150272", text: "Old news of last summer #lamps", writtenAt: 2027-01-29T11:00:01.000Z, person: "1733575844", name: Fabrikam, handle: fabrikam, talk: "2149100243252150272", language: en, hasPicture: false, likes: 12, answers: 0, reposts: 0, views: 900, link: https://x.com/fabrikam/status/2149100243252150272 } ]
+      then:
+        - request: { method: GET, path: /users/1733575844/tweets, query: { post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: author_id, user.fields: "name,username", exclude: "replies,retweets", max_results: "100" } }
+          answer: { data: [ { id: "2169031575860150273", text: "Our lamp Luna can be repaired at home: https://t.co/LBWfL90mqK #lamps", edit_history_post_ids: [ "2169031575860150273" ], author_id: "1733575844", conversation_id: "2169031575860150273", created_at: 2027-03-25T11:00:01.000Z, lang: en, entities: { urls: [ { url: https://t.co/LBWfL90mqK, expanded_url: https://fabrikam.test/luna/repair?from=x&lang=en, display_url: fabrikam.test/luna/repair? } ], mentions: [] }, public_metrics: { repost_count: 0, reply_count: 1, like_count: 41, quote_count: 0, bookmark_count: 6, impression_count: 1830 } }, { id: "2149100243252150272", text: "Old news of last summer #lamps", edit_history_post_ids: [ "2149100243252150272" ], author_id: "1733575844", conversation_id: "2149100243252150272", created_at: 2027-01-29T11:00:01.000Z, lang: en, entities: { mentions: [] }, public_metrics: { repost_count: 0, reply_count: 0, like_count: 12, quote_count: 0, bookmark_count: 1, impression_count: 900 } } ], includes: { users: [ { id: "1733575844", name: Fabrikam, username: fabrikam } ] }, meta: { newest_id: "2169031575860150273", oldest_id: "2149100243252150272", result_count: 2 } }
+    - title: "Of another account, with everything"
+      input: { account: northwind_lamps, since: 2027-03-01T00:00:00Z, until: 2027-03-30T00:00:00Z, withAnswers: true, withReposts: true }
+      request: { method: GET, path: /users/by/username/northwind_lamps, query: { user.fields: "id,name,username,description,location,url,entities,protected,created_at,verified_type,public_metrics" } }
+      answer: { data: { id: "1209090203", name: Northwind Lamps, username: northwind_lamps, created_at: 2012-05-04T08:00:00.000Z, description: Lamps &amp; more &lt;3, protected: false, verified_type: business, location: Hamburg, url: https://t.co/xM2rw7Zu4U, entities: { url: { urls: [ { start: 0, end: 23, url: https://t.co/xM2rw7Zu4U, expanded_url: https://northwind.test/, display_url: northwind.test/ } ] } }, public_metrics: { followers_count: 18400, following_count: 1, post_count: 1, listed_count: 1 } } }
+      output: [ { post: "2169756351591350276", text: "Lamps for every room #lamps", writtenAt: 2027-03-27T11:00:01.000Z, person: "1209090203", name: Northwind Lamps, handle: northwind_lamps, talk: "2169756351591350276", language: en, hasPicture: false, likes: 0, answers: 0, reposts: 1, views: 0, link: https://x.com/northwind_lamps/status/2169756351591350276 } ]
+      then:
+        - request: { method: GET, path: /users/1209090203/tweets, query: { post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: author_id, user.fields: "name,username", start_time: 2027-03-01T00:00:00Z, end_time: 2027-03-30T00:00:00Z, max_results: "100" } }
+          answer: { data: [ { id: "2169756351591350276", text: "Lamps for every room #lamps", edit_history_post_ids: [ "2169756351591350276" ], author_id: "1209090203", conversation_id: "2169756351591350276", created_at: 2027-03-27T11:00:01.000Z, lang: en, entities: { mentions: [] }, public_metrics: { repost_count: 1, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } } ], includes: { users: [ { id: "1209090203", name: Northwind Lamps, username: northwind_lamps } ] }, meta: { newest_id: "2169756351591350276", oldest_id: "2169756351591350276", result_count: 1 } }
+    - title: It has written nothing
+      input: { account: kimkunde2 }
+      request: { method: GET, path: /users/by/username/kimkunde2, query: { user.fields: "id,name,username,description,location,url,entities,protected,created_at,verified_type,public_metrics" } }
+      answer: { data: { id: "1196108141", name: Kim Kunde, username: kimkunde2, created_at: 2022-02-03T10:00:00.000Z, description: "Northwind, buying.", protected: false, verified_type: none, url: "", public_metrics: { followers_count: 7, following_count: 1, post_count: 0, listed_count: 0 } } }
+      output: []
+      then:
+        - request: { method: GET, path: /users/1196108141/tweets, query: { post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: author_id, user.fields: "name,username", exclude: "replies,retweets", max_results: "100" } }
+          answer: { meta: { result_count: 0 } }
+  write-post:
+    - input: { text: "Our reading lamp is back. 30 days to try it at home: https://fabrikam.test/luna" }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam" }, parts: [ { text: "Our reading lamp is back. 30 days to try it at home: https://fabrikam.test/luna", raw: { text: "Our reading lamp is back. 30 days to try it at home: https://fabrikam.test/luna" } } ], facts: [ { kind: seen_by, value: Everybody } ] }
+      written: { pictures: {}, posts: [ "2170843515188150287" ] }
+      request: { method: POST, path: /tweets, headers: { Idempotency-Key: "${run.key}-0" }, body: { text: "Our reading lamp is back. 30 days to try it at home: https://fabrikam.test/luna" } }
+      status: 201
+      answer: { data: { id: "2170843515188150287", text: "Our reading lamp is back. 30 days to try it at home: https://t.co/Qh8hEl0SMA", edit_history_post_ids: [ "2170843515188150287" ] } }
+      output: { post: "2170843515188150287", link: https://x.com/i/status/2170843515188150287 }
+    - title: A row of posts with a picture
+      input: { text: How to change the bulb, row: [ 1. Take the plug out., 2. Turn the bulb to the left. ], pictures: [ lamp.png ], pictureTexts: [ A hand turns a bulb ], whoAnswers: people_i_follow, madeWithAi: true, isPaid: true }
+      files: { lamp.png: { type: image/png, text: base64:iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg== } }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam" }, parts: [ { title: 1 of 3, text: How to change the bulb, files: [ lamp.png ], described: [ A hand turns a bulb ], raw: { text: How to change the bulb, reply_settings: following, made_with_ai: true, paid_partnership: true } }, { title: 2 of 3, text: 1. Take the plug out., raw: { text: 1. Take the plug out. } }, { title: 3 of 3, text: 2. Turn the bulb to the left., raw: { text: 2. Turn the bulb to the left. } } ], facts: [ { kind: seen_by, value: Everybody } ] }
+      written: { pictures: { lamp.png: "2170843515188150288" }, posts: [ "2170843515188150289", "2170843515188150290", "2170843515188150291" ] }
+      request: { method: POST, path: /media/upload, body: { media: iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==, media_category: tweet_image } }
+      prepares: true
+      repeats: true
+      answer: { data: { id: "2170843515188150288", media_key: 3_2170843515188150288, size: 70, expires_after_secs: 86400 } }
+      output: { post: "2170843515188150289", link: https://x.com/i/status/2170843515188150289, row: [ "2170843515188150289", "2170843515188150290", "2170843515188150291" ] }
+      then:
+        - request: { method: POST, path: /media/metadata, body: { id: "2170843515188150288", metadata: { alt_text: { text: A hand turns a bulb } } } }
+          prepares: true
+          repeats: true
+          answer: { data: { id: "2170843515188150288", associated_metadata: { alt_text: { text: A hand turns a bulb } } } }
+        - request: { method: POST, path: /tweets, headers: { Idempotency-Key: "${run.key}-0" }, body: { text: How to change the bulb, reply_settings: following, made_with_ai: true, paid_partnership: true, media: { media_ids: [ "2170843515188150288" ] } } }
+          status: 201
+          answer: { data: { id: "2170843515188150289", text: How to change the bulb https://t.co/Ehaixou521, edit_history_post_ids: [ "2170843515188150289" ] } }
+        - request: { method: POST, path: /tweets, headers: { Idempotency-Key: "${run.key}-1" }, body: { text: 1. Take the plug out., reply: { in_reply_to_tweet_id: "2170843515188150289" } } }
+          status: 201
+          answer: { data: { id: "2170843515188150290", text: 1. Take the plug out., edit_history_post_ids: [ "2170843515188150290" ] } }
+        - request: { method: POST, path: /tweets, headers: { Idempotency-Key: "${run.key}-2" }, body: { text: 2. Turn the bulb to the left., reply: { in_reply_to_tweet_id: "2170843515188150290" } } }
+          status: 201
+          answer: { data: { id: "2170843515188150291", text: 2. Turn the bulb to the left., edit_history_post_ids: [ "2170843515188150291" ] } }
+    - title: With a video
+      input: { text: See it work, video: lamp.mp4, whoAnswers: named_people }
+      files: { lamp.mp4: { type: video/mp4, text: "\0\0\0\x18ftypmp42\0\0\0\0mp42isom" } }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam" }, parts: [ { text: See it work, files: [ lamp.mp4 ], raw: { text: See it work, reply_settings: mentionedUsers } } ], facts: [ { kind: seen_by, value: Everybody } ] }
+      written: { pictures: {}, posts: [ "2170843515188150293" ], video: { id: "2170843515188150292", sent: 1, isWhole: true } }
+      request: { method: POST, path: /media/upload/initialize, body: { media_type: video/mp4, total_bytes: 24, media_category: tweet_video } }
+      prepares: true
+      repeats: true
+      answer: { data: { id: "2170843515188150292", media_key: 7_2170843515188150292, expires_after_secs: 86400 } }
+      output: { post: "2170843515188150293", link: https://x.com/i/status/2170843515188150293 }
+      then:
+        - request: { method: POST, path: /media/upload/2170843515188150292/append, body: { media: AAAAGGZ0eXBtcDQyAAAAAG1wNDJpc29t, segment_index: 0 } }
+          prepares: true
+          repeats: true
+          answer: { data: { expires_at: 1806490801 } }
+        - request: { method: POST, path: /media/upload/2170843515188150292/finalize }
+          prepares: true
+          repeats: true
+          answer: { data: { id: "2170843515188150292", media_key: 7_2170843515188150292, size: 24, expires_after_secs: 86400, processing_info: { state: succeeded, progress_percent: 100 } } }
+        - request: { method: POST, path: /tweets, headers: { Idempotency-Key: "${run.key}-0" }, body: { text: See it work, reply_settings: mentionedUsers, media: { media_ids: [ "2170843515188150292" ] } } }
+          status: 201
+          answer: { data: { id: "2170843515188150293", text: See it work https://t.co/uMQ5RkizX3, edit_history_post_ids: [ "2170843515188150293" ] } }
+    - title: As an answer
+      input: { text: We are sorry. Please write us your number., answerTo: "2170118739456950275" }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam" }, parts: [ { text: We are sorry. Please write us your number., raw: { text: We are sorry. Please write us your number., answers: "2170118739456950275" } } ], facts: [ { kind: stands_in, value: https://x.com/una_oneill/status/2170118739456950275 }, { kind: seen_by, value: Everybody } ] }
+      written: { pictures: {}, posts: [ "2170843515188150294" ] }
+      request: { method: POST, path: /tweets, headers: { Idempotency-Key: "${run.key}-0" }, body: { text: We are sorry. Please write us your number., reply: { in_reply_to_tweet_id: "2170118739456950275" } } }
+      status: 201
+      answer: { data: { id: "2170843515188150294", text: We are sorry. Please write us your number., edit_history_post_ids: [ "2170843515188150294" ] } }
+      output: { post: "2170843515188150294", link: https://x.com/i/status/2170843515188150294 }
+    - title: With another post below it
+      input: { text: Some news about it, quotes: "2169031575860150273", whoAnswers: checked_accounts }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam" }, parts: [ { text: Some news about it, raw: { text: Some news about it, reply_settings: verified, quote_tweet_id: "2169031575860150273" } }, { title: This post stands below it, text: "@fabrikam: Our lamp Luna can be repaired at home: https://fabrikam.test/luna/repair?from=x&lang=en #lamps" } ], facts: [ { kind: seen_by, value: Everybody } ] }
+      written: { pictures: {}, posts: [ "2170843515188150295" ] }
+      request: { method: POST, path: /tweets, headers: { Idempotency-Key: "${run.key}-0" }, body: { text: Some news about it, reply_settings: verified, quote_tweet_id: "2169031575860150273" } }
+      status: 201
+      answer: { data: { id: "2170843515188150295", text: Some news about it, edit_history_post_ids: [ "2170843515188150295" ] } }
+      output: { post: "2170843515188150295", link: https://x.com/i/status/2170843515188150295 }
+    - title: A second try finds that the first one was there
+      input: { text: Some news about it, quotes: "2169031575860150273", whoAnswers: checked_accounts }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam" }, parts: [ { text: Some news about it, raw: { text: Some news about it, reply_settings: verified, quote_tweet_id: "2169031575860150273" } }, { title: This post stands below it, text: "@fabrikam: Our lamp Luna can be repaired at home: https://fabrikam.test/luna/repair?from=x&lang=en #lamps" } ], facts: [ { kind: seen_by, value: Everybody } ] }
+      known: { pictures: {}, posts: [], begun: { index: 0, at: 2027-03-30T11:00:01.000Z } }
+      written: { pictures: {}, posts: [ "2170843515188150295" ] }
+      request: { method: GET, path: /users/me }
+      answer: { data: { id: "1733575844", name: Fabrikam, username: fabrikam } }
+      output: { post: "2170843515188150295", link: https://x.com/i/status/2170843515188150295 }
+      then:
+        - request: { method: GET, path: /users/1733575844/tweets, query: { post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: author_id, user.fields: "name,username", start_time: 2027-03-30T10:59:01Z, max_results: "100" } }
+          answer: { data: [ { id: "2170843515188150295", text: Some news about it, edit_history_post_ids: [ "2170843515188150295" ], author_id: "1733575844", conversation_id: "2170843515188150295", created_at: 2027-03-30T11:00:01.000Z, lang: en, entities: { mentions: [] }, referenced_posts: [ { type: quoted, id: "2169031575860150273" } ], public_metrics: { repost_count: 0, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } }, { id: "2170843515188150294", text: We are sorry. Please write us your number., edit_history_post_ids: [ "2170843515188150294" ], author_id: "1733575844", conversation_id: "2170118739456950275", created_at: 2027-03-30T11:00:01.000Z, lang: en, entities: { mentions: [] }, referenced_posts: [ { type: replied_to, id: "2170118739456950275" } ], public_metrics: { repost_count: 0, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } }, { id: "2170843515188150293", text: See it work https://t.co/uMQ5RkizX3, edit_history_post_ids: [ "2170843515188150293" ], author_id: "1733575844", conversation_id: "2170843515188150293", created_at: 2027-03-30T11:00:01.000Z, lang: en, entities: { urls: [ { url: https://t.co/uMQ5RkizX3, expanded_url: https://x.com/fabrikam/status/2170843515188150293/video/1, display_url: pic.x.com, media_key: 7_2170843515188150292 } ], mentions: [] }, attachments: { media_keys: [ 7_2170843515188150292 ] }, public_metrics: { repost_count: 0, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } }, { id: "2170843515188150291", text: 2. Turn the bulb to the left., edit_history_post_ids: [ "2170843515188150291" ], author_id: "1733575844", conversation_id: "2170843515188150289", created_at: 2027-03-30T11:00:01.000Z, lang: en, entities: { mentions: [] }, referenced_posts: [ { type: replied_to, id: "2170843515188150290" } ], public_metrics: { repost_count: 0, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } }, { id: "2170843515188150290", text: 1. Take the plug out., edit_history_post_ids: [ "2170843515188150290" ], author_id: "1733575844", conversation_id: "2170843515188150289", created_at: 2027-03-30T11:00:01.000Z, lang: en, entities: { mentions: [] }, referenced_posts: [ { type: replied_to, id: "2170843515188150289" } ], public_metrics: { repost_count: 0, reply_count: 1, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } }, { id: "2170843515188150289", text: How to change the bulb https://t.co/Ehaixou521, edit_history_post_ids: [ "2170843515188150289" ], author_id: "1733575844", conversation_id: "2170843515188150289", created_at: 2027-03-30T11:00:01.000Z, lang: en, entities: { urls: [ { url: https://t.co/Ehaixou521, expanded_url: https://x.com/fabrikam/status/2170843515188150289/photo/1, display_url: pic.x.com, media_key: 3_2170843515188150288 } ], mentions: [] }, attachments: { media_keys: [ 3_2170843515188150288 ] }, public_metrics: { repost_count: 0, reply_count: 1, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } }, { id: "2170843515188150287", text: "Our reading lamp is back. 30 days to try it at home: https://t.co/Qh8hEl0SMA", edit_history_post_ids: [ "2170843515188150287" ], author_id: "1733575844", conversation_id: "2170843515188150287", created_at: 2027-03-30T11:00:01.000Z, lang: en, entities: { urls: [ { url: https://t.co/Qh8hEl0SMA, expanded_url: https://fabrikam.test/luna, display_url: fabrikam.test/luna } ], mentions: [] }, public_metrics: { repost_count: 0, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } } ], includes: { users: [ { id: "1733575844", name: Fabrikam, username: fabrikam } ] }, meta: { newest_id: "2170843515188150295", oldest_id: "2170843515188150287", result_count: 7 } }
+  delete-post:
+    - input: { post: "2170843515188150295" }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam" }, parts: [ { text: Some news about it, raw: { post: "2170843515188150295" } } ], facts: [ { kind: stands_in, value: https://x.com/i/status/2170843515188150295 } ] }
+      written: { begun: true }
+      request: { method: GET, path: /tweets, query: { ids: "2170843515188150295", post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: author_id, user.fields: "name,username" } }
+      answer: { data: [ { id: "2170843515188150295", text: Some news about it, edit_history_post_ids: [ "2170843515188150295" ], author_id: "1733575844", conversation_id: "2170843515188150295", created_at: 2027-03-30T11:00:01.000Z, lang: en, entities: { mentions: [] }, referenced_posts: [ { type: quoted, id: "2169031575860150273" } ], public_metrics: { repost_count: 0, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } } ], includes: { users: [ { id: "1733575844", name: Fabrikam, username: fabrikam } ] } }
+      output: { post: "2170843515188150295" }
+      then:
+        - request: { method: DELETE, path: /tweets/2170843515188150295 }
+          repeats: true
+          answer: { data: { deleted: true } }
+    - title: A second try finds that it is gone
+      input: { post: "2170843515188150295" }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam" }, parts: [ { text: Some news about it, raw: { post: "2170843515188150295" } } ], facts: [ { kind: stands_in, value: https://x.com/i/status/2170843515188150295 } ] }
+      known: { begun: true }
+      request: { method: DELETE, path: /tweets/2170843515188150295 }
+      status: 404
+      repeats: true
+      answer: { title: Not Found Error, detail: "Could not find post with id: [2170843515188150295].", type: https://api.x.com/2/problems/resource-not-found, status: 404, resource_type: post, resource_id: "2170843515188150295" }
+      output: { post: "2170843515188150295" }
+    - title: "A whole row, the last one first"
+      input: { post: "2170843515188150289", row: [ "2170843515188150290", "2170843515188150291" ] }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam" }, parts: [ { title: 1 of 3, text: How to change the bulb, raw: { post: "2170843515188150289" } }, { title: 2 of 3, text: 1. Take the plug out., raw: { post: "2170843515188150290" } }, { title: 3 of 3, text: 2. Turn the bulb to the left., raw: { post: "2170843515188150291" } } ], facts: [ { kind: stands_in, value: https://x.com/i/status/2170843515188150289 } ] }
+      written: { begun: true }
+      request: { method: GET, path: /tweets, query: { ids: "2170843515188150289,2170843515188150290,2170843515188150291", post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: author_id, user.fields: "name,username" } }
+      answer: { data: [ { id: "2170843515188150289", text: How to change the bulb https://t.co/Ehaixou521, edit_history_post_ids: [ "2170843515188150289" ], author_id: "1733575844", conversation_id: "2170843515188150289", created_at: 2027-03-30T11:00:01.000Z, lang: en, entities: { urls: [ { url: https://t.co/Ehaixou521, expanded_url: https://x.com/fabrikam/status/2170843515188150289/photo/1, display_url: pic.x.com, media_key: 3_2170843515188150288 } ], mentions: [] }, attachments: { media_keys: [ 3_2170843515188150288 ] }, public_metrics: { repost_count: 0, reply_count: 1, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } }, { id: "2170843515188150290", text: 1. Take the plug out., edit_history_post_ids: [ "2170843515188150290" ], author_id: "1733575844", conversation_id: "2170843515188150289", created_at: 2027-03-30T11:00:01.000Z, lang: en, entities: { mentions: [] }, referenced_posts: [ { type: replied_to, id: "2170843515188150289" } ], public_metrics: { repost_count: 0, reply_count: 1, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } }, { id: "2170843515188150291", text: 2. Turn the bulb to the left., edit_history_post_ids: [ "2170843515188150291" ], author_id: "1733575844", conversation_id: "2170843515188150289", created_at: 2027-03-30T11:00:01.000Z, lang: en, entities: { mentions: [] }, referenced_posts: [ { type: replied_to, id: "2170843515188150290" } ], public_metrics: { repost_count: 0, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } } ], includes: { users: [ { id: "1733575844", name: Fabrikam, username: fabrikam } ] } }
+      output: { post: "2170843515188150289", row: [ "2170843515188150289", "2170843515188150290", "2170843515188150291" ] }
+      then:
+        - request: { method: DELETE, path: /tweets/2170843515188150291 }
+          repeats: true
+          answer: { data: { deleted: true } }
+        - request: { method: DELETE, path: /tweets/2170843515188150290 }
+          repeats: true
+          answer: { data: { deleted: true } }
+        - request: { method: DELETE, path: /tweets/2170843515188150289 }
+          repeats: true
+          answer: { data: { deleted: true } }
+  read-numbers-of-post:
+    - input: { posts: [ "2169031575860150273", "2170118739456950275", "1" ] }
+      request: { method: GET, path: /users/me }
+      answer: { data: { id: "1733575844", name: Fabrikam, username: fabrikam } }
+      output: [ { post: "2169031575860150273", isThere: true, text: "Our lamp Luna can be repaired at home: https://fabrikam.test/luna/repair?from=x&lang=en #lamps", writtenAt: 2027-03-25T11:00:01.000Z, views: 1830, likes: 41, answers: 1, reposts: 0, quotes: 0, saved: 6, linkClicks: 77, profileClicks: 19, engagements: 143, link: https://x.com/i/status/2169031575860150273 }, { post: "2170118739456950275", isThere: true, text: "@fabrikam My lamp arrived broken & nobody answers 😡 <3 weeks", writtenAt: 2027-03-28T11:00:01.000Z, views: 210, likes: 3, answers: 1, reposts: 0, quotes: 0, saved: 0, link: https://x.com/i/status/2170118739456950275 }, { post: "1", isThere: false, link: https://x.com/i/status/1 } ]
+      then:
+        - request: { method: GET, path: /tweets, query: { ids: "2169031575860150273,2170118739456950275,1", post.fields: "author_id,created_at,public_metrics,entities,note_post" } }
+          answer: { data: [ { id: "2169031575860150273", text: "Our lamp Luna can be repaired at home: https://t.co/LBWfL90mqK #lamps", edit_history_post_ids: [ "2169031575860150273" ], author_id: "1733575844", created_at: 2027-03-25T11:00:01.000Z, entities: { urls: [ { url: https://t.co/LBWfL90mqK, expanded_url: https://fabrikam.test/luna/repair?from=x&lang=en, display_url: fabrikam.test/luna/repair? } ], mentions: [] }, public_metrics: { repost_count: 0, reply_count: 1, like_count: 41, quote_count: 0, bookmark_count: 6, impression_count: 1830 } }, { id: "2170118739456950275", text: "@fabrikam My lamp arrived broken &amp; nobody answers 😡 &lt;3 weeks", edit_history_post_ids: [ "2170118739456950275" ], author_id: "1520182113", created_at: 2027-03-28T11:00:01.000Z, entities: { mentions: [ { username: fabrikam } ] }, public_metrics: { repost_count: 0, reply_count: 1, like_count: 3, quote_count: 0, bookmark_count: 0, impression_count: 210 } } ], errors: [ { value: "1", detail: "Could not find post with id: [1].", title: Not Found Error, resource_type: post, parameter: id, resource_id: "1", type: https://api.x.com/2/problems/resource-not-found } ] }
+        - request: { method: GET, path: /tweets, query: { ids: "2169031575860150273", post.fields: non_public_metrics } }
+          answer: { data: [ { id: "2169031575860150273", text: "Our lamp Luna can be repaired at home: https://t.co/LBWfL90mqK #lamps", edit_history_post_ids: [ "2169031575860150273" ], non_public_metrics: { impression_count: 1830, url_link_clicks: 77, user_profile_clicks: 19, engagements: 143 } } ] }
+    - title: The last two of the account
+      input: { last: 2 }
+      request: { method: GET, path: /users/me }
+      answer: { data: { id: "1733575844", name: Fabrikam, username: fabrikam } }
+      output: [ { post: "2170843515188150293", isThere: true, text: See it work, writtenAt: 2027-03-30T11:00:01.000Z, views: 0, likes: 0, answers: 0, reposts: 0, quotes: 0, saved: 0, linkClicks: 0, profileClicks: 0, engagements: 0, link: https://x.com/i/status/2170843515188150293 }, { post: "2170843515188150287", isThere: true, text: "Our reading lamp is back. 30 days to try it at home: https://fabrikam.test/luna", writtenAt: 2027-03-30T11:00:01.000Z, views: 0, likes: 0, answers: 0, reposts: 0, quotes: 0, saved: 0, linkClicks: 0, profileClicks: 0, engagements: 0, link: https://x.com/i/status/2170843515188150287 } ]
+      then:
+        - request: { method: GET, path: /users/1733575844/tweets, query: { post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: author_id, user.fields: "name,username", exclude: "replies,retweets", max_results: "5" } }
+          answer: { data: [ { id: "2170843515188150293", text: See it work https://t.co/uMQ5RkizX3, edit_history_post_ids: [ "2170843515188150293" ], author_id: "1733575844", conversation_id: "2170843515188150293", created_at: 2027-03-30T11:00:01.000Z, lang: en, entities: { urls: [ { url: https://t.co/uMQ5RkizX3, expanded_url: https://x.com/fabrikam/status/2170843515188150293/video/1, display_url: pic.x.com, media_key: 7_2170843515188150292 } ], mentions: [] }, attachments: { media_keys: [ 7_2170843515188150292 ] }, public_metrics: { repost_count: 0, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } }, { id: "2170843515188150287", text: "Our reading lamp is back. 30 days to try it at home: https://t.co/Qh8hEl0SMA", edit_history_post_ids: [ "2170843515188150287" ], author_id: "1733575844", conversation_id: "2170843515188150287", created_at: 2027-03-30T11:00:01.000Z, lang: en, entities: { urls: [ { url: https://t.co/Qh8hEl0SMA, expanded_url: https://fabrikam.test/luna, display_url: fabrikam.test/luna } ], mentions: [] }, public_metrics: { repost_count: 0, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } }, { id: "2169031575860150273", text: "Our lamp Luna can be repaired at home: https://t.co/LBWfL90mqK #lamps", edit_history_post_ids: [ "2169031575860150273" ], author_id: "1733575844", conversation_id: "2169031575860150273", created_at: 2027-03-25T11:00:01.000Z, lang: en, entities: { urls: [ { url: https://t.co/LBWfL90mqK, expanded_url: https://fabrikam.test/luna/repair?from=x&lang=en, display_url: fabrikam.test/luna/repair? } ], mentions: [] }, public_metrics: { repost_count: 0, reply_count: 1, like_count: 41, quote_count: 0, bookmark_count: 6, impression_count: 1830 } }, { id: "2149100243252150272", text: "Old news of last summer #lamps", edit_history_post_ids: [ "2149100243252150272" ], author_id: "1733575844", conversation_id: "2149100243252150272", created_at: 2027-01-29T11:00:01.000Z, lang: en, entities: { mentions: [] }, public_metrics: { repost_count: 0, reply_count: 0, like_count: 12, quote_count: 0, bookmark_count: 1, impression_count: 900 } } ], includes: { users: [ { id: "1733575844", name: Fabrikam, username: fabrikam } ] }, meta: { newest_id: "2170843515188150293", oldest_id: "2149100243252150272", result_count: 4 } }
+        - request: { method: GET, path: /tweets, query: { ids: "2170843515188150293,2170843515188150287", post.fields: non_public_metrics } }
+          answer: { data: [ { id: "2170843515188150293", text: See it work https://t.co/uMQ5RkizX3, edit_history_post_ids: [ "2170843515188150293" ], non_public_metrics: { impression_count: 0, url_link_clicks: 0, user_profile_clicks: 0, engagements: 0 } }, { id: "2170843515188150287", text: "Our reading lamp is back. 30 days to try it at home: https://t.co/Qh8hEl0SMA", edit_history_post_ids: [ "2170843515188150287" ], non_public_metrics: { impression_count: 0, url_link_clicks: 0, user_profile_clicks: 0, engagements: 0 } } ] }
+    - title: The account has written nothing
+      input: {}
+      request: { method: GET, path: /users/me }
+      answer: { data: { id: "1881244928", name: Eddie Editor, username: eddie_edits } }
+      output: []
+      then:
+        - request: { method: GET, path: /users/1881244928/tweets, query: { post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: author_id, user.fields: "name,username", exclude: "replies,retweets", max_results: "11" } }
+          answer: { meta: { result_count: 0 } }
+  read-lists:
+    - title: The account has no list
+      input: {}
+      request: { method: GET, path: /users/me }
+      answer: { data: { id: "1881244928", name: Eddie Editor, username: eddie_edits } }
+      output: []
+      then:
+        - request: { method: GET, path: /users/1881244928/owned_lists, query: { list.fields: "id,name,private,member_count,follower_count,owner_id", max_results: "100" } }
+          answer: { meta: { result_count: 0 } }
+    - input: {}
+      request: { method: GET, path: /users/me }
+      answer: { data: { id: "1733575844", name: Fabrikam, username: fabrikam } }
+      output: [ { list: "2138228607284150283", listName: Press, isPrivate: false, members: 1, followers: 4, link: https://x.com/i/lists/2138228607284150283 }, { list: "2141852485940150284", listName: Customers to look after, isPrivate: true, members: 2, followers: 0, link: https://x.com/i/lists/2141852485940150284 } ]
+      then:
+        - request: { method: GET, path: /users/1733575844/owned_lists, query: { list.fields: "id,name,private,member_count,follower_count,owner_id", max_results: "100" } }
+          answer: { data: [ { id: "2138228607284150283", name: Press, private: false, member_count: 1, follower_count: 4, owner_id: "1733575844" }, { id: "2141852485940150284", name: Customers to look after, private: true, member_count: 2, follower_count: 0, owner_id: "1733575844" } ], meta: { result_count: 2 } }
+    - title: Who is on it
+      input: { list: "2138228607284150283" }
+      request: { method: GET, path: /lists/2138228607284150283, query: { list.fields: "id,name,private,member_count,follower_count,owner_id" } }
+      answer: { data: { id: "2138228607284150283", name: Press, private: false, member_count: 1, follower_count: 4, owner_id: "1733575844" } }
+      output: [ { list: "2138228607284150283", listName: Press, isPrivate: false, person: "1209090203", name: Northwind Lamps, handle: northwind_lamps, link: https://x.com/northwind_lamps } ]
+      then:
+        - request: { method: GET, path: /lists/2138228607284150283/members, query: { user.fields: "id,name,username", max_results: "100" } }
+          answer: { data: [ { id: "1209090203", name: Northwind Lamps, username: northwind_lamps } ], meta: { result_count: 1 } }
+  read-mentions:
+    - input: { since: 2027-03-01T00:00:00Z, until: 2027-03-30T00:00:00Z }
+      request: { method: GET, path: /users/me }
+      answer: { data: { id: "1733575844", name: Fabrikam, username: fabrikam } }
+      output: [ { post: "2170118739456950275", text: "@fabrikam My lamp arrived broken & nobody answers 😡 <3 weeks", writtenAt: 2027-03-28T11:00:01.000Z, person: "1520182113", name: Una O'Neill, handle: una_oneill, talk: "2170118739456950275", language: en, hasPicture: false, likes: 3, answers: 1, reposts: 0, views: 210, link: https://x.com/una_oneill/status/2170118739456950275 }, { post: "2169061774848950274", text: "@fabrikam does it also fit the old Luna?", writtenAt: 2027-03-25T13:00:01.000Z, person: "1376936245", name: Kim Kunde, handle: kim_kunde, answerTo: "2169031575860150273", talk: "2169031575860150273", language: en, hasPicture: false, likes: 0, answers: 0, reposts: 0, views: 0, link: https://x.com/kim_kunde/status/2169061774848950274 } ]
+      then:
+        - request: { method: GET, path: /users/1733575844/mentions, query: { post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: author_id, user.fields: "name,username", start_time: 2027-03-01T00:00:00Z, end_time: 2027-03-30T00:00:00Z, max_results: "100" } }
+          answer: { data: [ { id: "2170118739456950275", text: "@fabrikam My lamp arrived broken &amp; nobody answers 😡 &lt;3 weeks", edit_history_post_ids: [ "2170118739456950275" ], author_id: "1520182113", conversation_id: "2170118739456950275", created_at: 2027-03-28T11:00:01.000Z, lang: en, entities: { mentions: [ { username: fabrikam } ] }, public_metrics: { repost_count: 0, reply_count: 1, like_count: 3, quote_count: 0, bookmark_count: 0, impression_count: 210 } }, { id: "2169061774848950274", text: "@fabrikam does it also fit the old Luna?", edit_history_post_ids: [ "2169061774848950274" ], author_id: "1376936245", conversation_id: "2169031575860150273", created_at: 2027-03-25T13:00:01.000Z, lang: en, entities: { mentions: [ { username: fabrikam } ] }, referenced_posts: [ { type: replied_to, id: "2169031575860150273" } ], public_metrics: { repost_count: 0, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } } ], includes: { users: [ { id: "1520182113", name: Una O'Neill, username: una_oneill }, { id: "1376936245", name: Kim Kunde, username: kim_kunde } ] }, meta: { newest_id: "2170118739456950275", oldest_id: "2169061774848950274", result_count: 2 } }
+    - title: Nobody has named it
+      input: { since: 2027-03-30T10:59:00Z }
+      request: { method: GET, path: /users/me }
+      answer: { data: { id: "1733575844", name: Fabrikam, username: fabrikam } }
+      output: []
+      then:
+        - request: { method: GET, path: /users/1733575844/mentions, query: { post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: author_id, user.fields: "name,username", start_time: 2027-03-30T10:59:00Z, max_results: "100" } }
+          answer: { meta: { result_count: 0 } }
+  read-messages:
+    - input: { since: 2027-03-29T00:00:00Z }
+      request: { method: GET, path: /users/me }
+      answer: { data: { id: "1733575844", name: Fabrikam, username: fabrikam } }
+      output: [ { message: "2170813316199350281", talk: 1376936245-1733575844, text: "Hello, where is my order?", person: "1376936245", name: Kim Kunde, handle: kim_kunde, isOurs: false, writtenAt: 2027-03-30T09:00:01.000Z } ]
+      then:
+        - request: { method: GET, path: /dm_events, query: { dm_event.fields: "id,text,event_type,created_at,sender_id,dm_conversation_id", event_types: MessageCreate, expansions: sender_id, user.fields: "name,username", max_results: "100" } }
+          answer: { data: [ { id: "2170813316199350281", event_type: MessageCreate, text: "Hello, where is my order?", created_at: 2027-03-30T09:00:01.000Z, dm_conversation_id: 1376936245-1733575844, sender_id: "1376936245" } ], includes: { users: [ { id: "1376936245", name: Kim Kunde, username: kim_kunde } ] }, meta: { result_count: 1 } }
+    - title: With somebody who has written nothing
+      input: { with: "@northwind_lamps" }
+      request: { method: GET, path: /users/me }
+      answer: { data: { id: "1733575844", name: Fabrikam, username: fabrikam } }
+      output: []
+      then:
+        - request: { method: GET, path: /users/by/username/northwind_lamps, query: { user.fields: "id,name,username,description,location,url,entities,protected,created_at,verified_type,public_metrics" } }
+          answer: { data: { id: "1209090203", name: Northwind Lamps, username: northwind_lamps, created_at: 2012-05-04T08:00:00.000Z, description: Lamps &amp; more &lt;3, protected: false, verified_type: business, location: Hamburg, url: https://t.co/xM2rw7Zu4U, entities: { url: { urls: [ { start: 0, end: 23, url: https://t.co/xM2rw7Zu4U, expanded_url: https://northwind.test/, display_url: northwind.test/ } ] } }, public_metrics: { followers_count: 18400, following_count: 1, post_count: 1, listed_count: 1 } } }
+        - request: { method: GET, path: /dm_conversations/with/1209090203/dm_events, query: { dm_event.fields: "id,text,event_type,created_at,sender_id,dm_conversation_id", event_types: MessageCreate, expansions: sender_id, user.fields: "name,username", max_results: "100" } }
+          answer: { meta: { result_count: 0 } }
+  write-message:
+    - input: { to: "@kim_kunde", text: Your order left us today. }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam" }, parts: [ { to: "Kim Kunde, @kim_kunde", text: Your order left us today., raw: { person: "1376936245" } } ], people: 1 }
+      request: { method: POST, path: /dm_conversations/with/1376936245/messages, body: { text: Your order left us today. } }
+      status: 201
+      answer: { data: { dm_event_id: "2170843766846390296", dm_conversation_id: 1376936245-1733575844 } }
+      output: { message: "2170843766846390296", talk: 1376936245-1733575844 }
+      look: { request: { method: GET, path: /users/me }, answer: { data: { id: "1733575844", name: Fabrikam, username: fabrikam } }, then: [ { request: { method: GET, path: /users/by/username/kim_kunde, query: { user.fields: "id,name,username,description,location,url,entities,protected,created_at,verified_type,public_metrics" } }, answer: { data: { id: "1376936245", name: Kim Kunde, username: kim_kunde, created_at: 2018-02-03T10:00:00.000Z, description: Reads at night., protected: false, verified_type: none, url: "", public_metrics: { followers_count: 48, following_count: 1, post_count: 2, listed_count: 1 } } } }, { request: { method: GET, path: /dm_conversations/with/1376936245/dm_events, query: { dm_event.fields: "id,text,event_type,created_at,sender_id,dm_conversation_id", event_types: MessageCreate, max_results: "100" } }, answer: { data: [ { id: "2170843766846390296", event_type: MessageCreate, text: Your order left us today., created_at: 2027-03-30T11:01:01.000Z, dm_conversation_id: 1376936245-1733575844, sender_id: "1733575844" }, { id: "2170813316199350281", event_type: MessageCreate, text: "Hello, where is my order?", created_at: 2027-03-30T09:00:01.000Z, dm_conversation_id: 1376936245-1733575844, sender_id: "1376936245" } ], meta: { result_count: 2 } } } ], output: { message: "2170843766846390296", talk: 1376936245-1733575844 } }
+    - title: With a picture
+      input: { to: "@kim_kunde", text: This is the paper that we need., picture: paper.png }
+      files: { paper.png: { type: image/png, text: base64:iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg== } }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam" }, parts: [ { to: "Kim Kunde, @kim_kunde", text: This is the paper that we need., files: [ paper.png ], raw: { person: "1376936245" } } ], people: 1 }
+      request: { method: POST, path: /media/upload, body: { media: iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==, media_category: dm_image } }
+      prepares: true
+      repeats: true
+      answer: { data: { id: "2170843766846390297", media_key: 3_2170843766846390297, size: 70, expires_after_secs: 86400 } }
+      output: { message: "2170843766846390298", talk: 1376936245-1733575844 }
+      then:
+        - request: { method: POST, path: /dm_conversations/with/1376936245/messages, body: { text: This is the paper that we need., attachments: [ { media_id: "2170843766846390297" } ] } }
+          status: 201
+          answer: { data: { dm_event_id: "2170843766846390298", dm_conversation_id: 1376936245-1733575844 } }
+  find-person:
+    - input: { person: "@northwind_lamps" }
+      request: { method: GET, path: /users/by/username/northwind_lamps, query: { user.fields: "id,name,username,description,location,url,entities,protected,created_at,verified_type,public_metrics" } }
+      answer: { data: { id: "1209090203", name: Northwind Lamps, username: northwind_lamps, created_at: 2012-05-04T08:00:00.000Z, description: Lamps &amp; more &lt;3, protected: false, verified_type: business, location: Hamburg, url: https://t.co/xM2rw7Zu4U, entities: { url: { urls: [ { start: 0, end: 23, url: https://t.co/xM2rw7Zu4U, expanded_url: https://northwind.test/, display_url: northwind.test/ } ] } }, public_metrics: { followers_count: 18400, following_count: 1, post_count: 1, listed_count: 1 } } }
+      output: [ { person: "1209090203", name: Northwind Lamps, handle: northwind_lamps, about: Lamps & more <3, place: Hamburg, website: https://northwind.test/, followers: 18400, posts: 1, isPrivate: false, checked: company, since: 2012-05-04T08:00:00.000Z, link: https://x.com/northwind_lamps } ]
+    - title: "By words: two have the same name"
+      input: { person: Kim Kunde }
+      request: { method: GET, path: /users/search, query: { query: Kim Kunde, user.fields: "id,name,username,description,location,url,entities,protected,created_at,verified_type,public_metrics", max_results: "100" } }
+      answer: { data: [ { id: "1376936245", name: Kim Kunde, username: kim_kunde, created_at: 2018-02-03T10:00:00.000Z, description: Reads at night., protected: false, verified_type: none, url: "", public_metrics: { followers_count: 48, following_count: 1, post_count: 2, listed_count: 1 } }, { id: "1196108141", name: Kim Kunde, username: kimkunde2, created_at: 2022-02-03T10:00:00.000Z, description: "Northwind, buying.", protected: false, verified_type: none, url: "", public_metrics: { followers_count: 7, following_count: 1, post_count: 0, listed_count: 0 } } ], meta: { result_count: 2 } }
+      output: [ { person: "1376936245", name: Kim Kunde, handle: kim_kunde, about: Reads at night., followers: 48, posts: 2, isPrivate: false, since: 2018-02-03T10:00:00.000Z, link: https://x.com/kim_kunde }, { person: "1196108141", name: Kim Kunde, handle: kimkunde2, about: "Northwind, buying.", followers: 7, posts: 0, isPrivate: false, since: 2022-02-03T10:00:00.000Z, link: https://x.com/kimkunde2 } ]
+    - title: There is none
+      input: { person: nobody at all }
+      request: { method: GET, path: /users/search, query: { query: nobody at all, user.fields: "id,name,username,description,location,url,entities,protected,created_at,verified_type,public_metrics", max_results: "100" } }
+      answer: { meta: { result_count: 0 } }
+      output: []
+  add-to-list:
+    - input: { list: "2138228607284150283", person: "@kim_kunde" }
+      agreed: { as: { name: Fabrikam, handle: "@fabrikam" }, parts: [ { to: "Kim Kunde, @kim_kunde", title: Press, raw: { list: "2138228607284150283", person: "1376936245" } } ], facts: [ { kind: stands_in, value: https://x.com/i/lists/2138228607284150283 }, { kind: seen_by, value: Everybody } ] }
+      request: { method: POST, path: /lists/2138228607284150283/members, body: { user_id: "1376936245" } }
+      repeats: true
+      answer: { data: { is_member: true } }
+      output: { list: "2138228607284150283", person: "1376936245" }
+  remove-from-list:
+    - input: { list: "2138228607284150283", person: "@kim_kunde" }
+      request: { method: GET, path: /users/by/username/kim_kunde, query: { user.fields: "id,name,username,description,location,url,entities,protected,created_at,verified_type,public_metrics" } }
+      answer: { data: { id: "1376936245", name: Kim Kunde, username: kim_kunde, created_at: 2018-02-03T10:00:00.000Z, description: Reads at night., protected: false, verified_type: none, url: "", public_metrics: { followers_count: 48, following_count: 1, post_count: 2, listed_count: 2 } } }
+      output: { list: "2138228607284150283", person: "1376936245" }
+      then:
+        - request: { method: DELETE, path: /lists/2138228607284150283/members/1376936245 }
+          repeats: true
+          answer: { data: { is_member: false } }
+
+starts:
+  mention-came:
+    - input: { words: lamp }
+      ask: { before: [ { request: { method: GET, path: /users/me }, answer: { data: { id: "1733575844", name: Fabrikam, username: fabrikam } } } ], request: { method: GET, path: /users/1733575844/mentions, query: { post.fields: "author_id,conversation_id,created_at,referenced_posts,public_metrics,attachments,lang,entities,note_post", expansions: author_id, user.fields: "name,username", start_time: 2027-03-30T10:00:00Z, end_time: 2027-03-30T11:00:00Z, max_results: "100" } }, answer: { data: [ { id: "2170835961246646300", text: "@fabrikam Hello", edit_history_post_ids: [ "2170835961246646300" ], author_id: "1520182113", conversation_id: "2170835961246646300", created_at: 2027-03-30T10:30:00.000Z, lang: en, entities: { mentions: [ { username: fabrikam } ] }, public_metrics: { repost_count: 0, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } }, { id: "2170835961246646299", text: "@fabrikam The lamp is great, thank you!", edit_history_post_ids: [ "2170835961246646299" ], author_id: "1376936245", conversation_id: "2170835961246646299", created_at: 2027-03-30T10:30:00.000Z, lang: en, entities: { mentions: [ { username: fabrikam } ] }, public_metrics: { repost_count: 0, reply_count: 0, like_count: 0, quote_count: 0, bookmark_count: 0, impression_count: 0 } } ], includes: { users: [ { id: "1520182113", name: Una O'Neill, username: una_oneill }, { id: "1376936245", name: Kim Kunde, username: kim_kunde } ] }, meta: { newest_id: "2170835961246646300", oldest_id: "2170835961246646299", result_count: 2 } }, nothing: { meta: { result_count: 0 } } }
+      output: { post: "2170835961246646299", text: "@fabrikam The lamp is great, thank you!", writtenAt: 2027-03-30T10:30:00.000Z, person: "1376936245", name: Kim Kunde, handle: kim_kunde, talk: "2170835961246646299", language: en, hasPicture: false, likes: 0, answers: 0, reposts: 0, views: 0, link: https://x.com/kim_kunde/status/2170835961246646299 }
+
+tasks:
+  - { language: en, text: what do people write about our lamps on X, finds: find-posts }
+  - { language: de, text: wer schreibt auf X über unsere Lampen, finds: find-posts }
+  - { language: en, text: show me this tweet, finds: read-post }
+  - { language: de, text: diesen Beitrag auf X zeigen, finds: read-post }
+  - { language: en, text: the latest tweets of a company, finds: read-posts-of }
+  - { language: de, text: die letzten Beiträge eines Kontos auf X, finds: read-posts-of }
+  - { language: en, text: publish a thread on X, finds: write-post }
+  - { language: de, text: einen Tweet mit Bild veröffentlichen, finds: write-post }
+  - { language: en, text: take a tweet down, finds: delete-post }
+  - { language: de, text: einen Tweet löschen, finds: delete-post }
+  - { language: en, text: how many people saw our tweet, finds: read-numbers-of-post }
+  - { language: de, text: wie oft wurde der Tweet gesehen, finds: read-numbers-of-post }
+  - { language: en, text: who mentioned us on X today, finds: read-mentions }
+  - { language: de, text: wer hat uns auf X erwähnt, finds: read-mentions }
+  - { language: en, text: read our direct messages on X, finds: read-messages }
+  - { language: de, text: Direktnachrichten auf X lesen, finds: read-messages }
+  - { language: en, text: send somebody a direct message on X, finds: write-message }
+  - { language: de, text: jemandem auf X eine Direktnachricht schreiben, finds: write-message }
+  - { language: en, text: look up an account on X, finds: find-person }
+  - { language: de, text: ein Konto auf X nachschlagen, finds: find-person }
+  - { language: en, text: which lists do we have on X, finds: read-lists }
+  - { language: de, text: unsere Listen auf X zeigen, finds: read-lists }
+  - { language: en, text: put a journalist on our press list on X, finds: add-to-list }
+  - { language: de, text: eine Journalistin auf X in die Presseliste aufnehmen, finds: add-to-list }
+  - { language: en, text: take somebody off a list on X, finds: remove-from-list }
+  - { language: de, text: jemanden auf X von einer Liste nehmen, finds: remove-from-list }

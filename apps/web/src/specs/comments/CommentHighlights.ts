@@ -26,9 +26,11 @@ import { SPEC_COLLAB_FIELD, yjsAdapter, type CollabDoc, type SpecAnchor, type Sp
 import { editMapping } from '../editor/edit-mapping'
 import { previewDecorations } from './answer-preview'
 import { findingDecorations, type PlacedFinding } from './finding-marks'
+import { countFlags, hasRows } from './flags'
 import { viewFor, type FindingsView } from './findings-view'
 import { countKinds, isOpenFinding, numberKinds } from './kinds'
 import { commentAuthor, type Translate } from './model'
+import { questionHostsOf, type QuestionHosts } from './question-hosts'
 import type { AnswerPreview, CommentStore, NewThreadDraft, ThreadPlace } from './store'
 
 export type RangeAnchor = Extract<CommentAnchor, { type: 'range' }>
@@ -75,10 +77,10 @@ export function markerLabel(thread: SpecCommentThread | undefined, t: Translate)
 export const startsOf = (placed: Placement): Map<string, number> => new Map([...placed].map(([id, range]) => [id, range.from]))
 
 /** RVW-2: the marks of a document whose findings are told apart by their kind, as the person looks at them. */
-export function kindDecorations(doc: ProseMirrorNode, placed: Placement, threads: ReadonlyMap<string, SpecCommentThread>, view: FindingsView, active: string | null, t: Translate, onOpen: (id: string) => void): DecorationSet {
+export function kindDecorations(doc: ProseMirrorNode, placed: Placement, threads: ReadonlyMap<string, SpecCommentThread>, view: FindingsView, active: string | null, t: Translate, onOpen: (id: string) => void, mayDecide = false, questions?: Pick<QuestionHosts, 'show' | 'hide'>): DecorationSet {
   const all = [...threads.values()]
   const numbers = numberKinds(all, startsOf(placed))
-  const { kind, hidden } = viewFor(view, countKinds(all))
+  const { kind, hidden, isUnfolded } = viewFor(view, countKinds(all))
   const findings: PlacedFinding[] = []
   const others = new Map<string, { from: number; to: number }>()
   for (const [id, range] of placed) {
@@ -87,7 +89,7 @@ export function kindDecorations(doc: ProseMirrorNode, placed: Placement, threads
     if (isOpenFinding(thread)) findings.push({ finding: thread, ...range, ...numbers.get(id)! })
     else others.set(id, range)
   }
-  return commentDecorations(doc, others, threads, active, t, onOpen).add(doc, findingDecorations(doc, findings, active, t, onOpen))
+  return commentDecorations(doc, others, threads, active, t, onOpen).add(doc, findingDecorations(doc, findings, active, t, onOpen, { hasRows: hasRows(countFlags(all), isUnfolded), mayDecide, questions }))
 }
 
 /** The highlight and marker of each placed thread; `active` is the open one. */
@@ -179,7 +181,7 @@ function sharedDoc(state: EditorState): CollabDoc | null {
 interface HighlightState {
   decorations: DecorationSet
   placed: Placement
-  /** RVW-4: the findings whose words are not those any more that their change was offered for. */
+  /** RVW-4: the findings whose words are not those any more that their change, or the answers of their flag, were offered for. */
   outdated: ReadonlySet<string>
   /** RVW-5: the words that the previewed answers were written for are others now. */
   isPreviewOld: boolean
@@ -205,6 +207,10 @@ export interface CommentHighlightOptions {
   onOpen(id: string): void
   /** Starts a new comment on the selection (Ctrl/Cmd+Alt+M); absent for people who may not comment. */
   onNewComment?: (draft: NewThreadDraft | 'tooLong') => void
+  /** SOU-2: the button of a flag says **Decide**; without it **Show**. */
+  mayDecide?: boolean
+  /** DPH-5: whether the page draws the open questions into the text (`OpenQuestions.tsx`). */
+  hasQuestions?: boolean
   mac?: boolean
   /** Where the shortcut is listened for (the window; tests pass their own). */
   keys?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null
@@ -213,6 +219,7 @@ export interface CommentHighlightOptions {
 /** Draws the comment highlights of `editor`'s document (every mode); the function returned removes them. */
 export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' | 'registerPlugin' | 'unregisterPlugin' | 'isDestroyed'>, options: CommentHighlightOptions): () => void {
   const { store, kind, t, onOpen } = options
+  const questions = options.hasQuestions ? questionHostsOf(store) : undefined
   /** Words that somebody moved are found by what they say. From then on they are followed at their new place, where they may change too. */
   const followed = new Map<string, { of: string; anchor: SpecAnchor }>()
   const resolveIn = (state: EditorState) => (threads: OnRange[]): Array<ThreadPlace | null> => {
@@ -244,7 +251,7 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
     return anchors.map((_, i) => isThere[i] === true && places[i] === null)
   }
   const outdatedIn = (state: EditorState, threads: readonly SpecCommentThread[]): ReadonlySet<string> => {
-    const offering = threads.filter((x): x is SpecCommentThread & { anchor: RangeAnchor } => x.status === 'open' && x.offer !== null && x.anchor.type === 'range')
+    const offering = threads.filter((x): x is SpecCommentThread & { anchor: RangeAnchor } => x.status === 'open' && (x.offer !== null || !!x.flag?.question) && x.anchor.type === 'range')
     const isChanged = changedIn(state, offering.map((x) => x.anchor))
     return new Set(offering.filter((_, i) => isChanged[i]).map((x) => x.id))
   }
@@ -267,7 +274,7 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
     const threads = store.list()
     const placed = placeThreads(threads, state.doc, resolveIn(state), settledOne())
     const byId = new Map(threads.map((x) => [x.id, x]))
-    const decorations = kindDecorations(state.doc, placed, byId, store.view(), store.selected(), t, onOpen)
+    const decorations = kindDecorations(state.doc, placed, byId, store.view(), store.selected(), t, onOpen, options.mayDecide, questions)
     const preview = store.preview()
     const isPreviewOld = preview?.anchor?.type === 'range' && changedIn(state, [preview.anchor])[0] === true
     const at = preview?.change && (preview.isOwn || !isPreviewOld) ? previewPlace(state, preview, byId.get(preview.threadId)) ?? placed.get(preview.threadId) : undefined

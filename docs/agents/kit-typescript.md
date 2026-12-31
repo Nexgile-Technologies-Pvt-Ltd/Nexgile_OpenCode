@@ -316,6 +316,10 @@ conditions ([the person in an action](package-format.md#the-person-in-an-action)
 
 [Questions about data](questions.md) says what this is for. In TypeScript, `object('order', { … })` gets `columns`, `personal` and `questions`, with the words that people use, what an agent may do with each column (`agentsMay: ['show', 'group']`), and the rows of each role: `{ who: role('sales-de'), where: ({ row }) => row.region.is('DE') }`. `number('turnover', { object: order, formula: ({ row, sum }) => sum(row.net_amount), … })` is a number that means one thing for everybody. A column that the object does not have, or a sum of texts, does not compile. A whole package with three tables, two links and three numbers is `packages/adk/src/kit/__tests__/packages/sales.ts`.
 
+## Decision tables, and what is different for a country or a plan
+
+`rule('refund-by-country', { input, output, table: { rows } })` is a [decision table](decision-tables.md). `variants` says what is different in it for a region, a customer or a plan: `{ by: 'customer.region', whenNone: 'refuse', of: [{ id: 'austria', values: ['AT'], cells: { small: { when: { amount: { atMost: '300.00' } } } }, owner: role('austria-head') }] }`. The rows are the basis, and [everything that a variant does not say](decision-tables.md#variants-for-a-region-a-customer-or-a-plan) comes from it. The names of the rows in `cells` and `without` are those of `rows`, and the check names one that is not there. A test runs for all of them with `variants: { in: 'all', but: { austria: { output: [ … ] } } }`. In Python they are `decide.variants`, `decide.variant` and `decide.changed`, and `testing.in_variants` for a test.
+
 ## Skills with files
 
 `skill('refund-letters', { description, body })` is a text that an agent reads when it needs it. `files` puts more beside it: `{ 'references/tone.md': '…', 'assets/paper.png': bytes }`. When the skill is a folder already, write `skillFolder(new URL('./skills/claim-letters/', import.meta.url))`, with `import { skillFolder } from '@nexgile/adk/folders'`: its `SKILL.md` and all its files are in the package byte for byte, and what a system keeps there for itself (`.DS_Store`, `__pycache__`) is left out. The [guide to skills](skills.md) says what makes a good one.
@@ -326,7 +330,7 @@ conditions ([the person in an action](package-format.md#the-person-in-an-action)
 
 ## Rules for texts
 
-`contentRules` in `agentPackage({ … })` is what the content checks do more for the runs of this package: `{ data: [{ kinds: ['name'], places: ['to_model'], then: 'hide' }], ordersWait: true }`. [Content rules](content-rules.md#what-a-package-adds) says what each part does. The rules of the area hold beside them, and the stricter one wins.
+`contentRules` in `agentPackage({ … })` is what the content checks do more for the runs of this package: `{ data: [{ kinds: ['name'], places: ['to_model'], then: 'hide' }], ordersWait: true }`. [Content rules](content-rules.md#what-a-package-adds) says what each part does. `onlyTopics` names what the agents of the package speak about, and `sense: {}` stops texts without sense, both before a model is asked ([Only these topics](only-these-topics.md)). `judged` has rules in words that a model reads each text for, `severity` says what follows from a low, medium, high or critical find, and `then: 'by_severity'` lets an own word or a topic go by that table ([Checks by a model](checks-by-a-model.md)). The rules of the area hold beside them, and the stricter one wins.
 
 ## How long files are kept
 
@@ -395,6 +399,12 @@ const repaired = w.workbench('repaired', clerk, { delivery: w.input.file }, {
   budget: { money: money('2.00', 'EUR') }, timeout: '30m',
 })
 w.end('nothing-to-repair', { when: repaired.output.files.length().is(0) })
+// with Git repositories in its folder. What the agent makes goes out by actions that people approve
+w.workbench('repair', repairer, {}, {
+  goal: 'Repair the mistake and open a pull request.',
+  workbench: { image: 'node', repositories: [{ connection: 'code', repository: w.input.repository }], checks: { within: '2h', tries: 3 }, keep: '14d' },
+  budget: { money: money('3.00', 'EUR') }, timeout: '3d',
+})
 ```
 
 `repaired.output.result` is what the agent answers, and `repaired.output.files` are the files that it handed out. An agent that needs a shell in many steps gets the same `workbench` in its own description. A test gives an archive with what lies in it: `{ name: 'delivery.zip', files: [{ name: 'north.csv', text: 'a;b' }] }`.

@@ -1,6 +1,6 @@
 import { kindOf } from './chat-files'
 import type { ChatRepository } from './repository-search'
-import { chatStartProblem } from './chat-start'
+import { chatStartProblem, type ChatInLine } from './chat-start'
 import type { AgentsProblem } from './agents-errors'
 import { keepDraft, readDraft } from './kept-draft'
 
@@ -18,7 +18,9 @@ export type Turn = {
 }
 export type Thread = { id: string; updated: number; turns: Turn[] }
 export type Draft = { text: string; files: readonly File[]; repository?: ChatRepository | null; pickRepository?: boolean }
-type Pending = { text: string; answer: string; model?: string; execution?: boolean; session?: string }
+type Pending = { text: string; answer: string; model?: string; execution?: boolean; session?: string
+  /** All workspaces are busy, and the task waits for its turn (TIM-4). */
+  line?: ChatInLine | null }
 interface Snapshot {
   selection: number
   modelId?: string
@@ -299,14 +301,17 @@ export class ChatBook {
   }
 
   /** Only a user's explicit execution action calls this. A model can offer it, never start it. */
-  async run(task: Draft, execute: (signal: AbortSignal) => Promise<{ session: string; reply?: Promise<{ answer: string; needsApproval?: boolean }> }>, offer?: Turn) {
+  async run(task: Draft, execute: (signal: AbortSignal, onLine: (line: ChatInLine | null) => void) => Promise<{ session: string; reply?: Promise<{ answer: string; needsApproval?: boolean }> }>, offer?: Turn) {
     if (this.controller || !task.text.trim()) return
     const ctrl = this.controller = new AbortController()
     this.set({ pending: { text: task.text, answer: '', execution: true }, error: null })
     try {
       await this.ready
       ctrl.signal.throwIfAborted()
-      const { session, reply } = await execute(ctrl.signal)
+      const { session, reply } = await execute(ctrl.signal, line => {
+        const { pending } = this.state
+        if (this.controller === ctrl && pending && (line || pending.line)) this.set({ pending: { ...pending, line } })
+      })
       if (ctrl.signal.aborted) return
       // Persist the session as soon as the runner accepts it. Reloading or
       // leaving while a command is running must never send the command again.

@@ -1,5 +1,6 @@
 /** The connection with Studio as the program holds it (STU-12), with a database and a made-up Studio, on a clock that only the test moves. */
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { SQL } from 'bun'
 import { STUDIO_LINK_LIMITS, STUDIO_LINK_VERSION, type StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
 import { systemClock } from '../../clock/index.ts'
 import { addAgentCounts, addStudioCounts, addTrouble, deleteOldAgentDays, deleteOldStudioDays, getStudioLink, getStudioReleases, getStudioRules, holdDueSign, listTroubles, putAgentSign, sha256, type Store } from '../../store/index.ts'
@@ -882,7 +883,7 @@ test('what each agent did and whether it answers is told when it changes, and al
   const one = program({ agentsOf: async (area) => (area === 'finance' ? active : []) })
   await pass(MINUTE)
   expect(agentRequests()).toHaveLength(2)
-  expect([...studio.agentDays.values()]).toEqual([{ day: '2027-01-04', area: 'finance', package: 'refunds', agent: 'reader', runs: 0, failed: 0, costUsd: '0.25' }])
+  expect([...studio.agentDays.values()]).toEqual([{ day: '2027-01-04', area: 'finance', package: 'refunds', agent: 'reader', runs: 0, failed: 0, costUsd: '0.25', quality: { judged: 0, sum: '0' } }])
   const reader = { package: 'refunds', agent: 'reader', lastUsedAt: '2027-01-04T07:30:00.000Z', asked: null, problem: null }
   const writer = { package: 'refunds', agent: 'writer', lastUsedAt: null, asked: null, problem: null }
   expect([...studio.agents]).toEqual([['finance', [reader, writer]], ['sales', []]])
@@ -909,6 +910,57 @@ test('what each agent did and whether it answers is told when it changes, and al
   await pass(7 * HOUR)
   expect([...studio.agents.keys()].sort()).toEqual(['finance', 'sales'])
   expect(one.errors).toEqual([])
+}, 60_000)
+
+test('how people reach an agent is told as the program knows it, again when it changes, and left out by one that does not know it', async () => {
+  await pair()
+  const told = () => studio.agents.get('finance') as Array<{ agent: string; doors?: string[] }>
+  let doors: Array<'channel' | 'public'> = ['channel']
+  const agentsOf = async (area: string) => (area === 'finance' ? [{ package: 'refunds', agent: 'reader', doors }, { package: 'refunds', agent: 'writer' }] : [])
+  const one = program({ agentsOf })
+  await pass(MINUTE)
+  expect(told().map(({ agent, ...more }) => [agent, more.doors, 'doors' in more])).toEqual([['reader', ['channel'], true], ['writer', undefined, false]])
+  doors = []
+  await pass(5 * MINUTE)
+  expect(told()[0]!.doors).toEqual([])
+  expect(one.errors).toEqual([])
+}, 60_000)
+
+test('how many low marks wait for a look is told of an area whose work Studio may look at, and only of runs that a look would read', async () => {
+  await pair()
+  const owner = new SQL(t.ownerUrl, { max: 1 })
+  const low = async ({ agent = 'reader', isTest = false } = {}) => {
+    const run = await addTestRun(t.store, 'finance', { releaseId: 'finance-refunds-1.0.0', at: clock.now() })
+    await owner.begin(async (sql) => {
+      await sql`set local session_replication_role = replica`
+      await sql`update runs set state = 'done', ended_at = started_at, is_test = ${isTest} where id = ${run}`
+      await sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, is_low, chosen_at, ended_at)
+        values ('finance', ${run}, ${agent}, 'refunds', ${clock.now()}::timestamptz::date, '1.0.0', 'sample', ${run}, 'judged', 1, true, ${clock.now()}, ${clock.now()})`
+    })
+  }
+  await low()
+  await low({ isTest: true })
+  await low({ agent: 'writer' })
+  const told = () => (studio.agents.get('finance') as Array<{ agent: string; lowWaiting?: number }>).map(({ agent, lowWaiting }) => [agent, lowWaiting])
+  const agentsOf = async (area: string) => (area === 'finance' ? [{ package: 'refunds', agent: 'reader' }, { package: 'refunds', agent: 'writer' }, { package: 'refunds', agent: 'third' }] : [])
+  const looksInto = [{ id: 'finance', forTests: false }, { id: 'sales', forTests: false }, { id: 'try', forTests: true, improves: ['finance'] }]
+  const one = program({ agentsOf, areas: looksInto })
+  await pass(MINUTE)
+  expect(told()).toEqual([['reader', 1], ['writer', 1], ['third', 0]])
+  await low()
+  await pass(5 * MINUTE)
+  expect(told()).toEqual([['reader', 2], ['writer', 1], ['third', 0]])
+  expect(one.errors).toEqual([])
+  await one.link.stop(clock.now())
+  // nobody has allowed it, or an administrator keeps the marks back: nothing of them goes out
+  for (const more of [{ agentsOf }, { agentsOf, areas: looksInto, keepsBack: ['quality'] as const }]) {
+    studio.agents.clear()
+    const other = program(more)
+    await pass(MINUTE)
+    expect(told()).toEqual([['reader', undefined], ['writer', undefined], ['third', undefined]])
+    await other.link.stop(clock.now())
+  }
+  await owner.close()
 }, 60_000)
 
 test('a Studio that is older than the message about agents hears nothing of them, is asked again after an hour, and gets the numbers of all days then', async () => {

@@ -1,12 +1,13 @@
 /**
- * Test sets of Studio's projects in the database (EVL-4; migration 0362_studio_tests.sql says what each column is for). The rules are in
- * service.ts. Every function runs in the caller's organisation transaction.
+ * Test sets of Studio's projects in the database (EVL-4; the migrations 0362_studio_tests.sql and 0652_studio_sets_of_runs.sql say what each
+ * column is for). The rules are in service.ts, and what only sets out of real runs need is in runs/store.ts. Every function runs in the caller's
+ * organisation transaction.
  *
  * A function that reads cases for a person takes `withLocked`, and no function gives a locked case to somebody without asking for it.
  * The answers go in and out as text: their columns are `json`, so the fields stay in the order of the file.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { StudioCaseState, StudioPerson, StudioSaid, StudioTestCase, StudioTested } from '@nexgile/platform-client'
+import type { StudioCaseRun, StudioCaseState, StudioPerson, StudioSaid, StudioSetOfRuns, StudioSetTests, StudioSetWithRelease, StudioTestCase } from '@nexgile/platform-client'
 import { textList, uuidList } from '../lists.ts'
 import { approvesIn } from '../rights.ts'
 import { person } from '../projects/store.ts'
@@ -20,51 +21,87 @@ const parsed = (text: string | null): Fields | null => (text === null ? null : (
 export interface SetRow {
   id: string
   title: string
-  tests: StudioTested
+  tests: StudioSetTests
   /** Null when nobody answers for the set, also while the person that it names has left or may not decide. */
   owner: StudioPerson | null
   secret: string
   reading: Fields | null
+  /** Its open cases run with the tests of a release too. */
+  allWithRelease: boolean
   createdAt: Date
   updatedAt: Date
+  /** Of a set out of real runs: where it comes from, and what somebody proposed to do with it. */
+  from: StudioSetOfRuns['from']
+  asked: StudioSetOfRuns['asked']
+  answered: StudioSetOfRuns['answered']
 }
 
-interface RawSet extends Omit<SetRow, 'tests' | 'owner' | 'reading'> {
-  kind: StudioTested['kind']
+interface RawSet extends Omit<SetRow, 'tests' | 'owner' | 'reading' | 'from' | 'asked' | 'answered'> {
+  kind: StudioSetTests['kind']
   tested: string
   ownerId: string | null
   ownerName: string | null
   reading: string | null
+  sent: string | null
+  askedFor: NonNullable<SetRow['asked']>['for'] | null
+  askedBy: string | null
+  askedByName: string | null
+  askedAt: Date | null
+  answer: NonNullable<SetRow['answered']>['how'] | null
+  answeredBy: string | null
+  answeredByName: string | null
+  answeredAt: Date | null
+  answeredCases: number | null
+  answeredVersion: number | null
+}
+/** What stands in `sent`. */
+export interface SentSet extends NonNullable<StudioSetOfRuns['from']> {
+  runtimeId: string
 }
 
-const setOf = ({ kind, tested, ownerId, ownerName, reading, ...row }: RawSet): SetRow => ({ ...row, tests: { kind, id: tested }, owner: person(ownerId, ownerName), reading: parsed(reading) })
+const setOf = ({ kind, tested, ownerId, ownerName, reading, sent, askedFor, askedBy, askedByName, askedAt, answer, answeredBy, answeredByName, answeredAt, answeredCases, answeredVersion, ...row }: RawSet): SetRow => {
+  const { runtimeId: _, ...from } = (parsed(sent) ?? {}) as unknown as SentSet
+  return {
+    ...row, tests: { kind, id: tested }, owner: person(ownerId, ownerName), reading: parsed(reading), from: sent === null ? null : from,
+    asked: askedFor && { for: askedFor, by: person(askedBy, askedByName), at: askedAt!.toISOString() },
+    answered: answer && { how: answer, by: person(answeredBy, answeredByName), at: answeredAt!.toISOString(), cases: answeredCases ?? 0, version: answeredVersion },
+  }
+}
 
+/** One that still comes from a Runtime, part by part, is none of them. */
 const setsWith = (tx: OrgTx, projectId: string) => tx.fragment`
-  s.id, s.title, s.tests_kind as kind, s.tests_id as tested, m.user_id as "ownerId", u.display_name as "ownerName", s.secret, s.reading::text as reading, s.created_at as "createdAt", s.updated_at as "updatedAt"
+  s.id, s.title, s.tests_kind as kind, s.tests_id as tested, m.user_id as "ownerId", u.display_name as "ownerName", s.secret, s.reading::text as reading, s.all_with_release as "allWithRelease", s.created_at as "createdAt", s.updated_at as "updatedAt",
+  s.sent::text as sent, s.asked_for as "askedFor", s.asked_by as "askedBy", asker.display_name as "askedByName", s.asked_at as "askedAt",
+  s.answered as answer, s.answered_by as "answeredBy", answerer.display_name as "answeredByName", s.answered_at as "answeredAt", s.answered_cases as "answeredCases", s.answered_version as "answeredVersion"
   from studio_test_sets s
   left join memberships m on m.org_id = s.org_id and m.user_id = s.owner_id and ${approvesIn(tx, projectId, 'studio.entry.approve')}
-  left join users u on u.id = m.user_id`
+  left join users u on u.id = m.user_id left join users asker on asker.id = s.asked_by left join users answerer on answerer.id = s.answered_by`
 
 export async function listSets(tx: OrgTx, projectId: string): Promise<SetRow[]> {
-  const rows = await tx.named('studio.tests.sets')<RawSet>`select ${setsWith(tx, projectId)} where s.org_id = ${tx.orgId} and s.project_id = ${projectId} order by s.created_at, s.id`
+  const rows = await tx.named('studio.tests.sets')<RawSet>`select ${setsWith(tx, projectId)} where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.is_whole order by s.created_at, s.id`
   return rows.map(setOf)
 }
 
 export async function findSet(tx: OrgTx, projectId: string, id: string): Promise<SetRow | null> {
-  const [row] = await tx.named('studio.tests.set')<RawSet>`select ${setsWith(tx, projectId)} where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.id = ${id}`
+  const [row] = await tx.named('studio.tests.set')<RawSet>`select ${setsWith(tx, projectId)} where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.id = ${id} and s.is_whole`
   return row ? setOf(row) : null
 }
 
-export async function insertSet(tx: OrgTx, projectId: string, set: { id: string; title: string; tests: StudioTested; ownerId: string; secret: string; userId: string; at: Date }): Promise<void> {
+export async function insertSet(tx: OrgTx, projectId: string, set: { id: string; title: string; tests: StudioSetTests; ownerId: string; secret: string; userId: string; at: Date }): Promise<void> {
   await tx.named('studio.tests.insert_set')`
     insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret, created_by, created_at, updated_at)
     values (${set.id}, ${tx.orgId}, ${projectId}, ${set.title}, ${set.tests.kind}, ${set.tests.id}, ${set.ownerId}, ${set.secret}, ${set.userId}, ${set.at}, ${set.at})`
 }
 
-export async function changeSet(tx: OrgTx, id: string, to: { title?: string; ownerId?: string; reading?: Fields }, at: Date): Promise<void> {
+export async function changeSet(tx: OrgTx, id: string, to: { title?: string; ownerId?: string; reading?: Fields; allWithRelease?: boolean }, at: Date): Promise<void> {
   await tx.named('studio.tests.change_set')`
-    update studio_test_sets set title = coalesce(${to.title ?? null}::text, title), owner_id = coalesce(${to.ownerId ?? null}::uuid, owner_id), reading = coalesce(${to.reading ? JSON.stringify(to.reading) : null}::text::json, reading), updated_at = ${at}
+    update studio_test_sets set title = coalesce(${to.title ?? null}::text, title), owner_id = coalesce(${to.ownerId ?? null}::uuid, owner_id), reading = coalesce(${to.reading ? JSON.stringify(to.reading) : null}::text::json, reading),
+      all_with_release = coalesce(${to.allWithRelease ?? null}::boolean, all_with_release), updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${id}`
+}
+
+export async function touchSet(tx: OrgTx, id: string, at: Date): Promise<void> {
+  await tx.named('studio.tests.touch_set')`update studio_test_sets set updated_at = ${at} where org_id = ${tx.orgId} and id = ${id}`
 }
 
 export async function deleteSet(tx: OrgTx, projectId: string, id: string): Promise<boolean> {
@@ -86,18 +123,27 @@ export async function isDecider(tx: OrgTx, projectId: string, userId: string): P
   return rows.length > 0
 }
 
-/** A new branch gets the test sets of the one that it is made from (BLD-8), with their cases and what people decided about each. */
+/** Sets of a project, also those that still come: each takes one of the places. */
+export async function countSets(tx: OrgTx, projectId: string): Promise<number> {
+  const [row] = await tx.named('studio.tests.count_sets')<{ n: number }>`select count(*)::int as n from studio_test_sets where org_id = ${tx.orgId} and project_id = ${projectId}`
+  return row!.n
+}
+
+/**
+ * A new branch gets the test sets of the one that it is made from (BLD-8), with their cases and what people decided about each. What somebody
+ * proposed there is a matter of that branch, and a set of which parts still come goes to the one that has its first parts.
+ */
 export async function copySets(tx: OrgTx, from: string, to: string): Promise<void> {
-  const sets = await tx.named('studio.tests.sets_to_copy')<{ id: string }>`select id from studio_test_sets where org_id = ${tx.orgId} and project_id = ${from} order by created_at, id`
+  const sets = await tx.named('studio.tests.sets_to_copy')<{ id: string }>`select id from studio_test_sets where org_id = ${tx.orgId} and project_id = ${from} and is_whole order by created_at, id`
   if (sets.length === 0) return
   const pairs = sets.map(({ id }) => ({ old: id, id: Bun.randomUUIDv7() }))
   await tx.named('studio.tests.copy_sets')`
-    insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret, reading, created_by, created_at, updated_at)
-    select r.id, s.org_id, ${to}, s.title, s.tests_kind, s.tests_id, s.owner_id, s.secret, s.reading, s.created_by, s.created_at, s.updated_at
+    insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret, reading, sent, all_with_release, created_by, created_at, updated_at)
+    select r.id, s.org_id, ${to}, s.title, s.tests_kind, s.tests_id, s.owner_id, s.secret, s.reading, s.sent, s.all_with_release, s.created_by, s.created_at, s.updated_at
     from jsonb_to_recordset((${{ pairs }}::jsonb)->'pairs') as r(old uuid, id uuid) join studio_test_sets s on s.org_id = ${tx.orgId} and s.id = r.old`
   await tx.named('studio.tests.copy_cases')`
-    insert into studio_test_cases (org_id, project_id, set_id, case_id, state, because, locked, revision, input, start, day, said, right_answer, who_was_right, decided_by, decided_at, note, added_by, added_at)
-    select c.org_id, ${to}, r.id, c.case_id, c.state, c.because, c.locked, c.revision, c.input, c.start, c.day, c.said, c.right_answer, c.who_was_right, c.decided_by, c.decided_at, c.note, c.added_by, c.added_at
+    insert into studio_test_cases (org_id, project_id, set_id, case_id, state, because, locked, revision, input, start, day, said, right_answer, who_was_right, decided_by, decided_at, note, added_by, added_at, run, waits, path)
+    select c.org_id, ${to}, r.id, c.case_id, c.state, c.because, c.locked, c.revision, c.input, c.start, c.day, c.said, c.right_answer, c.who_was_right, c.decided_by, c.decided_at, c.note, c.added_by, c.added_at, c.run, c.waits, c.path
     from jsonb_to_recordset((${{ pairs }}::jsonb)->'pairs') as r(old uuid, id uuid) join studio_test_cases c on c.org_id = ${tx.orgId} and c.set_id = r.old`
 }
 
@@ -124,35 +170,41 @@ export interface ReadyRow {
   start: Fields | null
   day: string | null
   right: Fields
+  /** Of a real run. */
+  test?: Fields
 }
 
 /** Bytes of all cases of a project, as JSON. */
 export async function storedBytes(tx: OrgTx, projectId: string): Promise<number> {
   const [row] = await tx.named('studio.tests.bytes')<{ bytes: number }>`
-    select coalesce(sum(octet_length(input::text) + coalesce(octet_length(start::text), 0) + octet_length(said::text) + coalesce(octet_length(right_answer::text), 0)), 0)::float8 as bytes
+    select coalesce(sum(octet_length(input::text) + coalesce(octet_length(start::text), 0) + octet_length(said::text) + coalesce(octet_length(right_answer::text), 0) + coalesce(octet_length(run::text), 0)), 0)::float8 as bytes
     from studio_test_cases where org_id = ${tx.orgId} and project_id = ${projectId}`
   return row!.bytes
 }
 
-/** Every case of these sets that is ready. For the server's own use: `locked` says which ones must not reach a person without the right. */
+/**
+ * Every case of these sets that is a test of the project: it is ready, and one of a real run is taken over and no file of the package. For the
+ * server's own use: `locked` says which ones must not reach a person without the right.
+ */
 export async function readyCases(tx: OrgTx, sets: readonly string[]): Promise<ReadyRow[]> {
   if (sets.length === 0) return []
-  const rows = await tx.named('studio.tests.ready')<Omit<ReadyRow, 'input' | 'start' | 'right'> & { input: string; start: string | null; right: string }>`
-    select set_id as "setId", case_id as id, locked, input::text as input, start::text as start, to_char(day, 'YYYY-MM-DD') as day, right_answer::text as right
-    from studio_test_cases where org_id = ${tx.orgId} and set_id = any(${uuidList(tx, sets)}) and state = 'ready' order by set_id, case_id`
-  return rows.map(({ input, start, right, ...row }) => ({ ...row, input: parsed(input)!, start: parsed(start), right: parsed(right)! }))
+  const rows = await tx.named('studio.tests.ready')<Omit<ReadyRow, 'input' | 'start' | 'right' | 'test'> & { input: string; start: string | null; right: string; test: string | null }>`
+    select set_id as "setId", case_id as id, locked, input::text as input, start::text as start, to_char(day, 'YYYY-MM-DD') as day, right_answer::text as right, (run->'test')::text as test
+    from studio_test_cases where org_id = ${tx.orgId} and set_id = any(${uuidList(tx, sets)}) and state = 'ready' and not waits and path is null order by set_id, case_id`
+  return rows.map(({ input, start, right, test, ...row }) => ({ ...row, input: parsed(input)!, start: parsed(start), right: parsed(right)!, ...(test !== null && { test: { input: parsed(input)!, ...parsed(test) } }) }))
 }
 
-/** What the ready cases of a set expect, each answer once: enough to say what they touch. */
-export async function differentAnswers(tx: OrgTx, setId: string): Promise<Array<{ locked: boolean; right: Fields }>> {
-  const rows = await tx.named('studio.tests.answers')<{ locked: boolean; right: string }>`
-    select distinct locked, right_answer::text as right from studio_test_cases where org_id = ${tx.orgId} and set_id = ${setId} and state = 'ready' limit 2000`
-  return rows.map(({ locked, right }) => ({ locked, right: parsed(right)! }))
+/** What the tests of a set expect, each answer once: enough to say what they touch. `workflow`: of real runs, which one they went through. */
+export async function differentAnswers(tx: OrgTx, setId: string): Promise<Array<{ locked: boolean; right: Fields; workflow: string | null }>> {
+  const rows = await tx.named('studio.tests.answers')<{ locked: boolean; right: string; workflow: string | null }>`
+    select distinct locked, right_answer::text as right, run#>>'{test,workflow}' as workflow
+    from studio_test_cases where org_id = ${tx.orgId} and set_id = ${setId} and state = 'ready' and not waits and path is null limit 2000`
+  return rows.map(({ right, ...row }) => ({ ...row, right: parsed(right)! }))
 }
 
 export type CaseRow = Omit<StudioTestCase, 'now'>
 
-interface RawCase extends Omit<CaseRow, 'input' | 'start' | 'said' | 'right' | 'decidedBy' | 'decidedAt' | 'addedAt'> {
+interface RawCase extends Omit<CaseRow, 'lastTests' | 'input' | 'start' | 'said' | 'right' | 'decidedBy' | 'decidedAt' | 'addedAt' | 'run'> {
   input: string
   start: string | null
   said: string
@@ -161,9 +213,13 @@ interface RawCase extends Omit<CaseRow, 'input' | 'start' | 'said' | 'right' | '
   deciderName: string | null
   decidedAt: Date | null
   addedAt: Date
+  run: string | null
+  waits: boolean
+  path: string | null
+  lastTests: string | null
 }
 
-const caseOf = ({ deciderId, deciderName, input, start, said, right, decidedAt, addedAt, ...row }: RawCase): CaseRow => ({
+const caseOf = ({ lastTests, deciderId, deciderName, input, start, said, right, decidedAt, addedAt, run, waits, path, ...row }: RawCase): CaseRow => ({
   ...row,
   input: parsed(input)!,
   start: parsed(start),
@@ -172,11 +228,15 @@ const caseOf = ({ deciderId, deciderName, input, start, said, right, decidedAt, 
   decidedBy: person(deciderId, deciderName),
   decidedAt: decidedAt?.toISOString() ?? null,
   addedAt: addedAt.toISOString(),
+  run: run === null ? null : { ...(JSON.parse(run) as Omit<StudioCaseRun, 'waits' | 'path' | 'problem'>), waits, path, problem: null },
+  ...(lastTests !== null && { lastTests: JSON.parse(lastTests) as NonNullable<StudioTestCase['lastTests']> }),
 })
 
 const casesWith = (tx: OrgTx) => tx.fragment`
   c.case_id as id, c.state, c.because, c.locked, c.revision, c.input::text as input, c.start::text as start, to_char(c.day, 'YYYY-MM-DD') as day, c.said::text as said, c.right_answer::text as right,
-  c.who_was_right as "whoWasRight", c.decided_by as "deciderId", u.display_name as "deciderName", c.decided_at as "decidedAt", c.note, c.added_at as "addedAt"
+  c.who_was_right as "whoWasRight", c.decided_by as "deciderId", u.display_name as "deciderName", c.decided_at as "decidedAt", c.note, c.added_at as "addedAt", c.waits, c.path, c.last_tests::text as "lastTests",
+  case when c.run is not null then json_build_object(
+    'title', c.run#>'{test,title}', 'workflow', c.run#>'{test,workflow}', 'says', c.run->'says', 'release', c.run->'version', 'note', c.run->'note', 'made', c.run->'made', 'isCut', (c.run#>'{test,input}') is not null)::text end as run
   from studio_test_cases c left join users u on u.id = c.decided_by`
 
 export interface CaseFilter {
@@ -190,18 +250,46 @@ export interface CaseFilter {
 }
 
 /**
- * Only cases in which every one of these words stands, in one of its forms. The names of the fields are no words of a case. The cases are read
+ * Only cases in which every one of these words stands, in one of its forms. The names of the fields are no words of a case, and its id is one, for the way from a test report to a run. The cases are read
  * as text, because `jsonb` refuses some texts that `json` keeps. `offset 0`: the text of a case is made once, and not for each word again.
  */
 const casesWithWords = (tx: OrgTx, words: CaseFilter['words']) => (words.length === 0 ? tx.fragment`` : tx.fragment`
   and exists (
     select 1 from (
       select lower(regexp_replace(normalize(translate(regexp_replace(
-        concat_ws(chr(10), c.input::text, c.start::text, regexp_replace(c.said::text, '"times":[0-9]+', '', 'g'), c.right_answer::text, to_char(c.day, 'YYYY-MM-DD'), to_json(c.note)::text),
+        concat_ws(chr(10), c.case_id, c.input::text, c.start::text, regexp_replace(c.said::text, '"times":[0-9]+', '', 'g'), c.right_answer::text, to_char(c.day, 'YYYY-MM-DD'), to_json(c.note)::text, (c.run#>'{test,title}')::text, (c.run->'note')::text),
         '"(?:[^"\\\\]|\\\\.)*":', chr(10), 'g'), ${APOSTROPHES}::text, ''), NFKD), '[\\u0300-\\u036f]', '', 'g')) as text offset 0) as said
     where not exists (
       select 1 from jsonb_array_elements((${{ words }}::jsonb)->'words') word
       where not exists (select 1 from jsonb_array_elements_text(word) form where position(lower(form) in said.text) > 0)))`)
+
+// ── what came out of them ────────────────────────────────────────────────────
+
+export interface CaseTested {
+  setId: string
+  caseId: string
+  runs: number
+  passed: number
+  why: string | null
+}
+
+/** What came out of open cases in the tests of a release (#2412). A case that somebody changed or locked since it was read is none of them: the caller holds the project. */
+export async function keepLastTests(tx: OrgTx, projectId: string, { report, at, version }: { report: string; at: string; version: number }, cases: readonly CaseTested[]): Promise<void> {
+  for (const rows of partsOf(cases.map(({ setId, caseId, runs, passed, why }) => ({ set_id: setId, case_id: caseId, tested: JSON.stringify({ report, at, version, runs, passed, why }) })))) {
+    await tx.named('studio.tests.keep_last')`
+      update studio_test_cases c set last_tests = r.tested::json from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as r(set_id uuid, case_id text, tested text)
+      where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.set_id = r.set_id and c.case_id = r.case_id and c.state = 'ready' and not c.locked`
+  }
+}
+
+/** The last tests in which open cases of this set ran, by those that are still as they were then. */
+export async function lastTestsOf(tx: OrgTx, setId: string): Promise<StudioSetWithRelease['last']> {
+  const [row] = await tx.named('studio.tests.last')<NonNullable<StudioSetWithRelease['last']>>`
+    select last_tests->>'report' as report, last_tests->>'at' as at, (last_tests->>'version')::int as version, count(*)::int as cases,
+      count(*) filter (where last_tests->>'passed' = last_tests->>'runs' and last_tests->>'runs' <> '0')::int as passed
+    from studio_test_cases where org_id = ${tx.orgId} and set_id = ${setId} and last_tests is not null group by 1, 2, 3 order by 1 desc limit 1`
+  return row ?? null
+}
 
 /** How many cases of a set have these words, without the locked ones for whoever may not read them. */
 export function countWithWords(tx: OrgTx, setId: string, { withLocked, words }: Pick<CaseFilter, 'withLocked' | 'words'>): Promise<Array<Omit<CaseCount, 'setId'>>> {
@@ -228,7 +316,15 @@ export async function holdCases(tx: OrgTx, setId: string, ids: readonly string[]
   return rows.map(caseOf)
 }
 
-export type NewCase = Pick<CaseRow, 'id' | 'state' | 'because' | 'input' | 'start' | 'day' | 'said' | 'right'>
+export interface NewCase extends Pick<CaseRow, 'id' | 'state' | 'because' | 'input' | 'start' | 'day' | 'said' | 'right'> {
+  /** Of a real run, and then nobody has taken it into the project yet. */
+  run?: Fields | null
+  locked?: boolean
+  note?: string
+  /** Whoever brings the case in has decided about it. */
+  who?: CaseRow['whoWasRight']
+  isDecided?: boolean
+}
 
 const PART = 200
 /** Characters of cases in one statement. */
@@ -248,15 +344,18 @@ function* partsOf<T>(rows: readonly T[]): Generator<T[]> {
   if (part.length > 0) yield part
 }
 
-export async function insertCases(tx: OrgTx, projectId: string, setId: string, cases: readonly NewCase[], by: { userId: string; at: Date }): Promise<void> {
+export async function insertCases(tx: OrgTx, projectId: string, setId: string, cases: readonly NewCase[], by: { userId: string | null; at: Date }): Promise<void> {
   const rows = cases.map((one) => ({
+    run: one.run ? JSON.stringify(one.run) : null, locked: one.locked ?? false, note: one.note ?? '', who: one.who ?? null, is_decided: one.isDecided ?? false,
     case_id: one.id, state: one.state, because: one.because, input: JSON.stringify(one.input), start: one.start && JSON.stringify(one.start), day: one.day, said: JSON.stringify(one.said), right_answer: one.right && JSON.stringify(one.right),
   }))
   for (const part of partsOf(rows)) {
     await tx.named('studio.tests.insert')`
-      insert into studio_test_cases (org_id, project_id, set_id, case_id, state, because, input, start, day, said, right_answer, added_by, added_at)
-      select ${tx.orgId}, ${projectId}, ${setId}, r.case_id, r.state, r.because, r.input::json, r.start::json, r.day, r.said::json, r.right_answer::json, ${by.userId}, ${by.at}
-      from jsonb_to_recordset((${{ rows: part }}::jsonb)->'rows') as r(case_id text, state text, because text, input text, start text, day date, said text, right_answer text)`
+      insert into studio_test_cases (org_id, project_id, set_id, case_id, state, because, input, start, day, said, right_answer, added_by, added_at, run, waits, locked, note, who_was_right, decided_by, decided_at)
+      select ${tx.orgId}, ${projectId}, ${setId}, r.case_id, r.state, r.because, r.input::json, r.start::json, r.day, r.said::json, r.right_answer::json, ${by.userId}::uuid, ${by.at}, r.run::json, r.run is not null, r.locked, r.note, r.who,
+        case when r.is_decided then ${by.userId}::uuid end, case when r.is_decided then ${by.at}::timestamptz end
+      from jsonb_to_recordset((${{ rows: part }}::jsonb)->'rows') as r(case_id text, state text, because text, input text, start text, day date, said text, right_answer text, run text, locked boolean, note text, who text, is_decided boolean)
+      on conflict (org_id, set_id, case_id) do nothing`
   }
 }
 
@@ -265,34 +364,34 @@ export async function addSaid(tx: OrgTx, setId: string, cases: ReadonlyArray<Pic
   const rows = cases.map(({ id, said, state, because, right }) => ({ case_id: id, said: JSON.stringify(said), state, because, right_answer: right && JSON.stringify(right) }))
   for (const part of partsOf(rows)) {
     await tx.named('studio.tests.add_said')`
-      update studio_test_cases c set said = r.said::json, state = r.state, because = r.because, right_answer = r.right_answer::json, revision = c.revision + 1
+      update studio_test_cases c set said = r.said::json, state = r.state, because = r.because, right_answer = r.right_answer::json, last_tests = null, revision = c.revision + 1
       from jsonb_to_recordset((${{ rows: part }}::jsonb)->'rows') as r(case_id text, said text, state text, because text, right_answer text)
       where c.org_id = ${tx.orgId} and c.set_id = ${setId} and c.case_id = r.case_id`
   }
 }
 
 export async function decideCase(
-  tx: OrgTx, setId: string, id: string, to: { state: 'ready' | 'left_out'; right: Fields | null; who: 'person' | 'rule' | 'other' | null; note: string; userId: string; at: Date },
+  tx: OrgTx, setId: string, id: string, to: Pick<CaseRow, 'state' | 'because' | 'right'> & { who: CaseRow['whoWasRight']; note: string; userId: string; at: Date },
 ): Promise<void> {
   await tx.named('studio.tests.decide')`
-    update studio_test_cases set state = ${to.state}, because = null, right_answer = ${to.right && JSON.stringify(to.right)}::text::json, who_was_right = ${to.who}, note = ${to.note}, decided_by = ${to.userId}, decided_at = ${to.at},
-      locked = locked and ${to.state} = 'ready', revision = revision + 1
+    update studio_test_cases set state = ${to.state}, because = ${to.because}, right_answer = ${to.right && JSON.stringify(to.right)}::text::json, who_was_right = ${to.who}, note = ${to.note}, decided_by = ${to.userId}, decided_at = ${to.at},
+      locked = locked and ${to.state} = 'ready', last_tests = null, revision = revision + 1
     where org_id = ${tx.orgId} and set_id = ${setId} and case_id = ${id}`
 }
 
 /** Locks or opens cases that are ready, and says how many. */
 export async function lockCases(tx: OrgTx, setId: string, ids: readonly string[], locked: boolean): Promise<number> {
   const rows = await tx.named('studio.tests.lock')`
-    update studio_test_cases set locked = ${locked}, revision = revision + 1
-    where org_id = ${tx.orgId} and set_id = ${setId} and state = 'ready' and locked <> ${locked} and case_id = any(${textList(tx, ids)}) returning case_id`
+    update studio_test_cases set locked = ${locked}, last_tests = null, revision = revision + 1
+    where org_id = ${tx.orgId} and set_id = ${setId} and state = 'ready' and path is null and locked <> ${locked} and case_id = any(${textList(tx, ids)}) returning case_id`
   return rows.length
 }
 
 /** Locks more ready cases by chance, until `share` percent of them are locked. */
 export async function lockShare(tx: OrgTx, setId: string, share: number): Promise<number> {
   const rows = await tx.named('studio.tests.lock_share')`
-    with ready as (select case_id, locked from studio_test_cases where org_id = ${tx.orgId} and set_id = ${setId} and state = 'ready'),
+    with ready as (select case_id, locked from studio_test_cases where org_id = ${tx.orgId} and set_id = ${setId} and state = 'ready' and path is null),
       more as (select case_id from ready where not locked order by random() limit (select greatest(0, ceil(count(*) * ${share}::int / 100.0) - count(*) filter (where locked))::int from ready))
-    update studio_test_cases set locked = true, revision = revision + 1 where org_id = ${tx.orgId} and set_id = ${setId} and case_id = any(array(select case_id from more)) returning case_id`
+    update studio_test_cases set locked = true, last_tests = null, revision = revision + 1 where org_id = ${tx.orgId} and set_id = ${setId} and case_id = any(array(select case_id from more)) returning case_id`
   return rows.length
 }

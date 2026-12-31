@@ -8,7 +8,7 @@ import { type Random, randomFrom } from '../../testing/random.ts'
 import {
   addApproval, addAttempt, addDecision, addNotices, addQuestion, addQuestionFile, type ApprovalRow, type AreaTx, countInbox, delayNotices, deleteOldNotices, endApproval, endNotices, endQuestion, endSignal, getApproval, getQuestion, giveApprovalBack, holdLiveInbox,
   type InboxQuestion, listApprovalsAlike, listApprovalsOfRequest, listDue, listInbox, listLiveApprovals, listOpenQuestions, listQuestionFiles, listQuestionsAbout,
-  listSameQuestions, listSignalsDue, lockApprovalsLike, markAttemptSent, moveApproval, moveQuestion, nextOfInbox, noteNothingDone, putArea, putPerson, type QuestionRow, sha256, takeNotices, useApproval,
+  listSameQuestions, listSignalsDue, lockApprovalsLike, markAttemptSent, moveApproval, moveQuestion, nextOfInbox, noteNothingDone, putApprovalForward, putApprovalOff, putArea, putPerson, type QuestionRow, sha256, takeNotices, useApproval,
 } from '../index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
@@ -61,7 +61,7 @@ class Plain {
   alike(id: string): string[] {
     const this_ = this.approvals.find((one) => one.id === id)!
     const workflowOf = (runId: string) => this.runs.find((run) => run.id === runId)!.workflow
-    const alike = this.approvals.filter((one) => one.state === 'open' && one.role === this_.role && one.rule === this_.rule && one.effect === this_.effect && workflowOf(one.runId) === workflowOf(this_.runId))
+    const alike = this.approvals.filter((one) => one.state === 'open' && one.goesAt === null && one.role === this_.role && one.rule === this_.rule && one.effect === this_.effect && workflowOf(one.runId) === workflowOf(this_.runId))
     return Plain.order(alike, (one) => one.deadlineAt).map((one) => one.id)
   }
 
@@ -71,11 +71,13 @@ class Plain {
     return Plain.order(this.questions.filter((one) => one.id !== id && one.state === 'open' && one.role === this_.role && one.sameAs === this_.sameAs), (one) => one.askedAt).map((one) => one.id)
   }
 
-  inbox({ personId, who, withAskedBack = true, kinds, until, search, after, limit = 100 }: InboxQuestion) {
-    const untilOf = (row: Row) => (row.standInAskedAt === null ? row.deadlineAt : row.endsAt)
+  inbox({ personId, who, withAskedBack = true, kinds, goesOut = false, until, search, after, limit = 100 }: InboxQuestion) {
+    const goesAtOf = (row: Row) => (isApproval(row) ? row.goesAt : null)
+    const untilOf = (row: Row) => goesAtOf(row) ?? (row.standInAskedAt === null ? row.deadlineAt : row.endsAt)
     const found = this.all().filter((row) => {
       const isAsked = (row.role !== null && who.includes(row.role)) || (row.standInAskedAt !== null && row.standIn !== null && who.includes(row.standIn))
       if (row.state !== 'open' || !(isAsked || (!isApproval(row) && withAskedBack && row.toPeople?.includes(personId)))) return false
+      if ((goesAtOf(row) !== null) !== goesOut) return false
       if (kinds && !kinds.includes(isApproval(row) ? 'approval' : 'question')) return false
       if (until && untilOf(row) >= until) return false
       if (after && !(untilOf(row) > after.until || (untilOf(row).getTime() === after.until.getTime() && row.id > after.id))) return false
@@ -86,7 +88,7 @@ class Plain {
       effect: isApproval(row) ? row.effect : null, amount: isApproval(row) ? row.amount?.value ?? null : null, currency: isApproval(row) ? row.amount?.currency ?? null : null,
       askedAt: row.askedAt, until: untilOf(row), endsAt: row.endsAt, standInAsked: row.standInAskedAt !== null,
       isOwn: isApproval(row) && (row.wantedBy.includes(personId) || (row.ownAllowed === null && row.notBy.includes(personId))),
-      hasSaidYes: isApproval(row) && this.saidYes.some((one) => one.approvalId === row.id && one.person === personId),
+      hasSaidYes: isApproval(row) && this.saidYes.some((one) => one.approvalId === row.id && one.person === personId), goesAt: goesAtOf(row),
     }))
   }
 }
@@ -129,7 +131,7 @@ class World {
       // the table holds at most one of them that can be used
       if (!ended && plain.approvals.some((one) => one.runId === row.runId && one.digest === row.digest && (one.state === 'open' || one.state === 'given'))) return
       await addApproval(tx, row, ended ?? undefined)
-      plain.approvals.push({ ...row, ...end, state: ended?.state ?? 'open', handedOverBy: null, usedByKey: null })
+      plain.approvals.push({ ...row, ...end, state: ended?.state ?? 'open', handedOverBy: null, usedByKey: null, goesAt: null })
       return
     }
     const about = plain.approvals.filter((one) => one.state === 'open')
@@ -164,7 +166,7 @@ class World {
       }
       return
     }
-    switch (random.below(8)) {
+    switch (random.below(9)) {
       case 0: {
         const handedOverBy = this.maybe('ben')
         const { remindAt: _stays, ...moved } = times
@@ -198,6 +200,17 @@ class World {
         if (row.state !== 'open' || plain.saidYes.some((one) => one.approvalId === row.id)) return
         await addDecision(tx, { id: this.id('d'), approvalId: row.id, person: 'ada', answer, reason: null, wanted: null, role: null, ownReason: null, saw: '', seenDigest: '', asStandIn: false, at: now })
         if (answer === 'yes') plain.saidYes.push({ approvalId: row.id, person: 'ada' })
+        return
+      }
+      case 6: {
+        if (random.below(4) === 0) {
+          await putApprovalForward(tx, row.id)
+          if (row.state === 'open') row.goesAt = null
+          return
+        }
+        await putApprovalOff(tx, row.id, { goesAt: nextAt, at: now })
+        if (row.state === 'open') Object.assign(row, { goesAt: nextAt, nextAt })
+        for (const one of plain.questions) if (one.about?.approvalId === row.id && one.state === 'open') Object.assign(one, { state: 'withdrawn', endedAt: now, endedReason: 'The approval is closed.', nextAt: null })
         return
       }
       default: {
@@ -255,7 +268,7 @@ class World {
       for (let i = 0; i < 12; i++) {
         const personId = random.pick(PEOPLE)
         const q: InboxQuestion = {
-          personId, who: random.shuffle(['lead', 'head', `person:${personId}`]).slice(random.below(3)), withAskedBack: random.pick([undefined, true, false]), kinds: random.pick([undefined, ['approval'], ['question'], ['approval', 'question']]),
+          personId, who: random.shuffle(['lead', 'head', `person:${personId}`]).slice(random.below(3)), withAskedBack: random.pick([undefined, true, false]), goesOut: random.pick([undefined, false, true]), kinds: random.pick([undefined, ['approval'], ['question'], ['approval', 'question']]),
           until: this.maybe(this.time()) ?? undefined, search: random.pick([undefined, undefined, 'of RUN-2', this.runs[0]!.id, 'Run', 'nothing']), limit: random.pick([1, 2, 5, undefined]),
         }
         const { limit: most, ...whole } = q

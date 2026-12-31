@@ -58,7 +58,8 @@ const wholeOrText = (text: string): number | string => (Number.isSafeInteger(Num
 const shortened = (text: string): string => text.replace(/(\.\d{6})0+$/, '$1')
 
 function float(text: string): Read {
-  const number = Number(text)
+  // the largest one, rounded up by a database that writes 16 digits of it, is still the largest one
+  const number = /^-?1\.797693134862316e\+308$/i.test(text) ? Math.sign(Number(text)) * Number.MAX_VALUE : Number(text)
   if (text.trim() === '' || !Number.isFinite(number)) return { lost: 'no_number' }
   // the shortest text that is this number again, without an exponent as long as it can be read
   return { value: Math.abs(number) >= 1e21 || (number !== 0 && Math.abs(number) < 1e-6) ? withoutExponent(String(number), 40) : String(number) }

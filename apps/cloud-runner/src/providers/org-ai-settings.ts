@@ -32,16 +32,19 @@ import { accessSync, constants, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AiModelDetails } from '@nexgile/platform-client'
 import { AI_SETTINGS_ROUTE, RunnerAiSettingsResponse, type RunnerAiConnection, type RunnerAiPolicy } from '@nexgile/platform-client/internal'
+import { enteredTokenPrices, type TokenPrices } from '@nexgile/shared/config/model-prices'
 import { isOrgConnectionSlug } from '@nexgile/shared/config/org-ai-connections'
 import { getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
-import { API_KEY_PRESETS, OPENAI_COMPAT_CUSTOM_URL_PRESETS } from '@nexgile/shared/config/provider-presets'
+import { OPENAI_COMPAT_CUSTOM_URL_PRESETS, ORG_PRESETS } from '@nexgile/shared/config/provider-presets'
 import type { LlmConnection } from '@nexgile/shared/config'
+import { ANY_DICTATION_PLACE, type DictationPlace } from '@nexgile/shared/dictation'
 import type { ModelDefinition } from '@nexgile/shared/config/models'
 import type { CloudProviderPolicy } from '@nexgile/shared/config/provider-availability'
 import { atomicWriteJson } from '../atomic-json.ts'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { logEvent, registerSecretValue } from '../log.ts'
 import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
+import { listPrices } from '../spending/prices.ts'
 
 /** The policy file on the runner's tmpfs (RUN-01's `/run/nexgile`). */
 export const POLICY_FILE = '/run/nexgile/managed-settings.json'
@@ -118,6 +121,8 @@ export interface OrgAiSettings {
   readonly version: number | null
   /** RUN-11's policy answer's WEB-17 fields. */
   providerPolicy(): Pick<CloudProviderPolicy, 'allowWorkspaceConnections' | 'orgConnectionSlugs' | 'aiSettingsVersion'>
+  /** EVR-3: where the organisation lets speech be turned into text. */
+  dictationPlace(): DictationPlace
   /** Writes the policy file from what the last run applied (start, before the first fetch). */
   restore(): void
   /** Fetches and applies once; throws on a failure (what was applied stays). */
@@ -165,7 +170,7 @@ const UNKNOWN_CONTEXT_WINDOW = 131_072
 function withDetails(id: string, details: AiModelDetails | undefined): ModelDefinition | string {
   if (!details) return id
   const { contextWindow, maxOutputTokens, readsImages, inputPrice, outputPrice, cachedInputPrice } = details
-  const priced = inputPrice !== undefined || outputPrice !== undefined || cachedInputPrice !== undefined
+  const pricing = enteredTokenPrices({ inputPrice, outputPrice, cachedInputPrice })
   return {
     id,
     name: id,
@@ -176,19 +181,35 @@ function withDetails(id: string, details: AiModelDetails | undefined): ModelDefi
     ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
     ...(readsImages !== undefined ? { supportsImages: readsImages } : {}),
     // Without a price of its own, input from the server's cache costs what other input costs
-    ...(priced ? { pricing: { input: inputPrice ?? 0, output: outputPrice ?? 0, cacheRead: cachedInputPrice ?? inputPrice ?? 0, cacheWrite: inputPrice ?? 0 } } : {}),
+    ...(pricing ? { pricing } : {}),
   }
+}
+
+/** What the organisation's contract with a provider says that its models cost, where that is not what the provider's list says (CTL-1). */
+function contractPrices(entry: RunnerAiConnection, provider: string | undefined): Record<string, TokenPrices> | undefined {
+  const prices = Object.entries(entry.modelDetails ?? {}).flatMap(([model, details]) => {
+    const price = enteredTokenPrices(details, provider ? listPrices(provider, model) : undefined)
+    return price ? [[model.replace(/^pi\//, ''), price] as const] : []
+  })
+  return prices.length > 0 ? Object.fromEntries(prices) : undefined
 }
 
 /**
  * A shared connection as the engine keeps it, the way the setup screen saves its preset (server-core's
- * `SETUP_LLM_CONNECTION`): a custom address or Manifest / OpenCode Go as `pi_compat` with its protocol, a catalog
+ * `SETUP_LLM_CONNECTION`): a custom address or Manifest / OpenCode Go / Cohere as `pi_compat` with its protocol, a catalog
  * provider through the catalog's own routing, Anthropic at its own address as `anthropic`, every other preset as its
  * Pi provider with `pi/` model ids. Listed models are the organisation's choice (`userDefined3Tier`); a Pi provider
  * without listed models follows the provider's list (`automaticallySyncedFromProvider`). Throws when the preset
  * cannot be set up (platform-api's rules refuse those first).
  */
 export function orgLlmConnection(entry: RunnerAiConnection, engine: OrgConnectionEngine, createdAt = Date.now()): LlmConnection {
+  const connection = connectionOf(entry, engine, createdAt)
+  // The models of their own server carry their prices themselves (`withDetails`)
+  const modelPrices = connection.customEndpoint ? undefined : contractPrices(entry, connection.providerType === 'anthropic' ? 'anthropic' : connection.piAuthProvider)
+  return modelPrices ? { ...connection, modelPrices } : connection
+}
+
+function connectionOf(entry: RunnerAiConnection, engine: OrgConnectionEngine, createdAt: number): LlmConnection {
   const listed = [...new Set(entry.models)]
   const chosenDefault = entry.defaultModel && (listed.length === 0 || listed.includes(entry.defaultModel)) ? entry.defaultModel : listed[0]
   const base = { slug: entry.slug, name: entry.name, createdAt }
@@ -197,7 +218,7 @@ export function orgLlmConnection(entry: RunnerAiConnection, engine: OrgConnectio
   const branded = OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(entry.presetId)
   const customAddress = entry.presetId === 'custom' || branded || (entry.presetId === 'anthropic' && !!entry.baseUrl)
   if (customAddress) {
-    const baseUrl = entry.baseUrl ?? API_KEY_PRESETS.find(p => p.key === entry.presetId)?.url
+    const baseUrl = entry.baseUrl ?? ORG_PRESETS.find(p => p.key === entry.presetId)?.url
     if (!baseUrl) throw new Error(`${entry.presetId} needs a base URL`)
     if (!chosenDefault) throw new Error(`${entry.presetId} needs a model`)
     const api = !branded && (entry.providerType === 'anthropic' || entry.presetId === 'anthropic') ? 'anthropic-messages' as const : 'openai-completions' as const
@@ -273,7 +294,7 @@ function sameAsStored(stored: LlmConnection, next: LlmConnection): boolean {
   const pick = (c: LlmConnection) => JSON.stringify([
     c.name, c.providerType, c.authType, c.piAuthProvider ?? null, c.baseUrl ?? null, c.customEndpoint ?? null, c.providerPreset ?? null,
     c.modelSelectionMode === 'automaticallySyncedFromProvider' ? null : (c.models ?? []), c.defaultModel && c.modelSelectionMode !== 'automaticallySyncedFromProvider' ? c.defaultModel : null,
-    c.modelSelectionMode ?? null, c.credentialsFrom ?? null,
+    c.modelSelectionMode ?? null, c.credentialsFrom ?? null, c.modelPrices ?? null,
   ])
   return pick(stored) === pick(next)
 }
@@ -440,6 +461,7 @@ export function createOrgAiSettings(opts: OrgAiSettingsOptions): OrgAiSettings {
       orgConnectionSlugs: opts.store.list().map(c => c.slug).filter(isOrgConnectionSlug).sort(),
       aiSettingsVersion: applied?.version ?? 0,
     }),
+    dictationPlace: () => applied?.policy.dictation ?? ANY_DICTATION_PLACE,
     restore() {
       const kept = readApplied(opts.stateFile)
       if (kept) {

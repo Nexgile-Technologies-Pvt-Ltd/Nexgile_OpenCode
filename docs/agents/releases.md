@@ -72,6 +72,7 @@ It answers 201 for a new release, and 200 when exactly this release was there, s
 | `missing_connections` | 409, when it is activated | The area has no connection of a name in `connections.yaml`, or has it as another `kind`. The message says which |
 | `missing_models` | 409, when it is activated | The settings of the area name no model for a role that an agent uses |
 | `missing_labels` | 409, when it is activated | An agent asks for models with a label (`model_labels` in its file), and the first model of its role lacks it in this area. The message says which, and `missingLabels` of its page and of the installation too. [Models](models.md#labels) says where a label is written |
+| `missing_tools` | 409, when it is activated | An agent has tools, and a model of its role calls none, [as its maker says](models.md#a-model-that-calls-no-tools). The message says which, and `missingTools` of its page and of the installation too. A good test of that model here counts more, and without the part `models` of the area nobody looks. Send `isConfirmed: true` to activate it all the same |
 | `missing_features` | 409, when it is activated | It uses a [part of the Runtime](runtime.md#new-parts-of-an-area) that is switched off in this area. The message says which, and `missingFeatures` of its page and of the installation too |
 | `packages_later` | 409, when it is activated | It uses a [package](other-packages.md) that has no fitting release here yet. Send `isConfirmed: true` to activate it all the same |
 | `missing_packages` | 409, when it is activated | A package that it uses is here and does not give what it expects. `missingPackages` says what does not fit |
@@ -93,7 +94,7 @@ Connections and models are asked when a release is **activated**, so it can be i
 
 **A ready connection without a working account** stops nobody either: no account is connected yet, it is over, or it lacks a right that this release needs. The settings of a connection can also leave out an action that the release takes, or lead to another system. The answer names it in `missingAccounts` with the page where an administrator gives the right, and so do the command and the page of the release ([ready connections](ready-connections.md#what-is-missing-before-the-first-run)). The steps that need it fail until then, and the operators have an entry.
 
-**What its emails want to say, and whom it asks outside,** stops nobody either. `missingAsks` names the [kinds of values and the domains](outside-answers.md#allow-it) that the area does not allow yet, and says when the part `flows` is off. Until an administrator allows them, an email says only that something waits, and people of the area are asked.
+**What its emails want to say, and whom it asks outside,** stops nobody either. `missingAsks` names the [kinds of values and the domains](outside-answers.md#allow-it) that the area does not allow yet, and says when the part `flows` is off. Until an administrator allows them, an email says only that something waits, and people of the area are asked. `designs` has the [designs for emails](mail-designs.md) that it names and that are not in the Runtime.
 
 ### How long the check may take
 

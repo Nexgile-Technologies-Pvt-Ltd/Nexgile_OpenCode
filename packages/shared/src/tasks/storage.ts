@@ -53,7 +53,7 @@ export type RunLogEntry =
   | { t: string; kind: 'node-finished'; nodeId: string; sessionId: string; state: NodeRunState; reason?: string }
   | { t: string; kind: 'node-retry'; nodeId: string; attempt: number; reason: string }
   /** The node's session ended a turn without finishing: the user stopped it, or its background agents still run. */
-  | { t: string; kind: 'node-waiting'; nodeId: string; sessionId: string; reason: 'stopped' | 'background-work' }
+  | { t: string; kind: 'node-waiting'; nodeId: string; sessionId: string; reason: 'stopped' | 'background-work' | 'budget' }
   | { t: string; kind: 'run-paused' | 'run-resumed' | 'run-stopped' | 'run-completed' | 'run-failed' | 'run-verifying' }
   | {
       t: string;

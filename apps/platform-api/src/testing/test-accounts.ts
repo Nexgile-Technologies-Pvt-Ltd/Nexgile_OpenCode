@@ -125,8 +125,10 @@ export async function readTestAccountsFile(deps: TestAccountsFileDeps, orgId: st
   )
   if (facts.repositoryIds.length === 0) return { state: 'no_repositories', file: null, approval }
   if (!facts.workspaceId) return { state: 'no_agent_workspace', file: null, approval }
-  await followProjectRepositories(deps.runners, deps.logger, orgId, facts.workspaceId, facts, { project_id: projectId })
-  const target = { orgId, workspaceId: facts.workspaceId }
+  // MCH-10: null when a rule of the organisation's machines ended it; the next work of the project makes another one
+  const workspaceId = await followProjectRepositories(deps.runners, deps.logger, orgId, facts.workspaceId, facts, { project_id: projectId })
+  if (!workspaceId) return { state: 'no_agent_workspace', file: null, approval }
+  const target = { orgId, workspaceId }
   const actingFor = { userId }
   const unavailable = (reason: string) => new ApiError('unavailable', "The project's agent workspace did not answer. Try again in a minute.", { details: { reason } })
   let raw: unknown

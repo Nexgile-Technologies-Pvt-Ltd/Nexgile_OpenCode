@@ -24,6 +24,7 @@
  *                                        note or one of the organisation's own
  *   '<KEY>'                           the project home: specs and recent activity
  *   '<KEY>/requirements'                 the project's specs (SHL-1)
+ *   '<KEY>/requirements/reasons'         why the rules are as they are (SOU-5): the tickets and change requests that fit each of them
  *   '<KEY>/tools'                        All tools (SHL-1): the places that do not stand in the side menu
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
  *                                        feedback-form (SAG-05), templates (DOC-5), approvals (SGN-1), design-categories (DOC-3),
@@ -67,6 +68,8 @@
  *                                        'knowledge/file/<fileId>' is the same outside a project
  *   '<KEY>/knowledge/drawings[/<id>]'    the clickable designs and slides, and one of them (KNW-5)
  *   '<KEY>/ask'                          the Agent page: the person's chats in the project (SAG-09, AGT-1)
+ *   '<KEY>/take-over'                    the pages that the agent wrote and that wait for a person (BIG-2), of a chat `?chat=<id>` (one
+ *                                        answer of it with `&answer=<id>`) or of a long run `?run=<id>`, one of them with `&page=<id>.p1`
  *   '<KEY>/automations'                  the project's automations (SAG-04)
  *   '<KEY>/automations/new'              a new automation (SAG-04)
  *   '<KEY>/automations/<id>'             an automation: its settings and its runs (SAG-04)
@@ -88,9 +91,11 @@
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
  *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
+ *   '<KEY>/answers/<id>'                 a question that several models answered, and how they judged each other (NXT-2)
  *   '<KEY>/differences'                  all differences between code and documents (DFT-6), `?show=decided&by=person` or `?found=2026-12`
  *   '<KEY>/differences/<n>'              one of them (DFT-1), as its comments and messages link it
  *   '<KEY>/waits'                        all that waits for the person (SHL-3), `?kind=…` or `?show=put_off`
+ *   '<KEY>/actions'                      what to do in other systems (NXT-1), `/<listId>` one of its lists, `?entry=…` with one entry open
  *   '<KEY>/oddities'                     what looks wrong and somebody relies on (IMP-7), with the same filters
  *   '<KEY>/topics'                       which topics the project's documents speak of, and which are missing (SCP-12)
  *   '<KEY>/question-sets'                the questions people were asked (SCP-6)
@@ -111,8 +116,10 @@
  *   '<KEY>/switch-over'                  the plans for a switch-over, their rehearsals and their run, `?plan=…&run=…` (RPL-5)
  *   '<KEY>/merge'                        the products that become this one, `?merge=…&view=target&show=…&q=…` (RPL-8)
  *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
+ *   '<KEY>/recovery/report'              what a run left: the report of the newest one, or `?run=…` (WHL-5)
  *   '<KEY>/old-system'                   what the old system does, in seven steps, `?system=…&step=…` (OLD-1)
  *   '<KEY>/old-system/words'             one word instead of another in all rules, `?change=<id>` or `?change=new` (OLD-6; the same)
+ *   '<KEY>/old-system/verdicts/<sampleId>/<fileId>'   a table of verdicts that came back from an expert, `?show=problem` (EAS-6)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
  *   '<KEY>/upgrades'                     what the project has on SAP and Salesforce, and the vendors' upgrades (IMP-9)
  *   '<KEY>/upgrades/<upgradeId>'         one of them: what the vendor's notes touch
@@ -226,6 +233,8 @@ export type SpecsRoute =
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   /** The project's work items by epic: a spec, its stories and their tasks. */
   | { page: 'epics'; key: string }
+  /** PAS-2: the work that is already done, read from the history of the code; `?show=` some of it. */
+  | { page: 'pastWork'; key: string }
   | { page: 'item'; key: string; itemKey: string }
   | { page: 'itemRun'; key: string; itemKey: string; runId: string }
   /** The project's timeline of versions (SPC-06). */
@@ -279,14 +288,20 @@ export type SpecsRoute =
   /** REG-1: the project's open points, and one of them by its number. */
   | { page: 'openPoints'; key: string }
   | { page: 'oddities'; key: string }
+  /** NXT-1: the lists of what to do in other systems, and one of them. */
+  | { page: 'outsideActions'; key: string }
+  | { page: 'outsideList'; key: string; listId: string }
   /** TRC-2: the sources whose file or code changed since somebody looked. */
   | { page: 'sourcesToCheck'; key: string }
   | { page: 'sourceQuestions'; key: string }
   /** RUL-3: the reader's own rules to check, and how far those that were sent are. */
   | { page: 'ruleChecks'; key: string }
   | { page: 'ruleCheckProgress'; key: string }
+  | { page: 'ruleReasons'; key: string }
   | { page: 'expertInterview'; key: string; interviewId: string }
   | { page: 'openPoint'; key: string; number: number }
+  /** NXT-2: a question that several models answered, by its id (a UUID). */
+  | { page: 'severalAnswers'; key: string; severalId: string }
   | { page: 'differences'; key: string }
   | { page: 'difference'; key: string; number: number }
   /** TRC-7: the requirements that nobody named a source for. */
@@ -331,9 +346,12 @@ export type SpecsRoute =
   /** RPL-8: the products that become this one. */
   | { page: 'merge'; key: string }
   | { page: 'recovery'; key: string }
+  | { page: 'runReport'; key: string }
+  | { page: 'takeOver'; key: string }
   /** OLD-1: an old system in seven steps. */
   | { page: 'oldSystem'; key: string }
   | { page: 'wordChanges'; key: string }
+  | { page: 'verdictFile'; key: string; sampleId: string; fileId: string }
   /** RPL-7: where each feature is live. */
   | { page: 'places'; key: string }
   /** RUL-7: the features whose code changed since their rules were last right. */
@@ -397,6 +415,7 @@ const PLAN_SEGMENT = 'plan'
 const ITEM_RUNS_SEGMENT = 'runs'
 /** Among a project's work items; no item has such a key (`NEX-12`). */
 const EPICS_SEGMENT = 'epics'
+const PAST_WORK_SEGMENT = 'past'
 
 /** An automation's or a run's id (a UUID). */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -418,11 +437,12 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   const parts = rest === '' ? [] : rest.split('/')
   if (parts.length === 0) return { page: 'home' }
   const [first, second, third, fourth, ...more] = parts as [string, string | undefined, string | undefined, string | undefined, ...string[]]
-  // The only addresses of five parts: `<KEY>/s/<spec>/contract/<id>` (DSI-1) and `<KEY>/items/<item>/runs/<id>` (CWK-2)
+  // The only addresses of five parts: `<KEY>/s/<spec>/contract/<id>` (DSI-1), `<KEY>/items/<item>/runs/<id>` (CWK-2) and `<KEY>/old-system/verdicts/<sample>/<file>` (EAS-6)
   const fifth = more.length === 1 ? more[0]! : undefined
   const contractId = second === 's' && fourth === CONTRACT_SEGMENT ? fifth : undefined
   const itemRunId = second === 'items' && fourth === ITEM_RUNS_SEGMENT ? fifth : undefined
-  if (more.length > 0 && contractId === undefined && itemRunId === undefined) return NOT_FOUND
+  const verdictFileId = second === 'old-system' && third === 'verdicts' ? fifth : undefined
+  if (more.length > 0 && contractId === undefined && itemRunId === undefined && verdictFileId === undefined) return NOT_FOUND
   if (first === 'start' && parts.length === 1) return { page: 'start' }
   if (first === 'new' && parts.length === 1) return { page: 'newProject' }
   if (first === 'new-programme' && parts.length === 1) return { page: 'newProgramme' }
@@ -448,7 +468,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (!isProjectKey(first)) return NOT_FOUND
   const key = first
   if (second === undefined) return { page: 'project', key }
-  if (second === 'requirements') return third === undefined ? { page: 'requirements', key } : NOT_FOUND
+  if (second === 'requirements') return third === undefined ? { page: 'requirements', key } : third === 'reasons' && fourth === undefined ? { page: 'ruleReasons', key } : NOT_FOUND
   if (second === 'new') return third === undefined ? { page: 'newChange', key } : NOT_FOUND
   if (second === 'tools') return third === undefined ? { page: 'tools', key } : NOT_FOUND
   if (second === 'history') return third === undefined ? { page: 'history', key } : NOT_FOUND
@@ -523,6 +543,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === undefined) return { page: 'items', key }
     if ((third === 'board' || third === 'roadmap') && fourth === undefined) return { page: 'items', key, view: third }
     if (third === EPICS_SEGMENT && fourth === undefined) return { page: 'epics', key }
+    if (third === PAST_WORK_SEGMENT && fourth === undefined) return { page: 'pastWork', key }
     if (!isItemKeyOf(key, third)) return NOT_FOUND
     if (itemRunId !== undefined) return UUID.test(itemRunId) ? { page: 'itemRun', key, itemKey: third, runId: itemRunId.toLowerCase() } : NOT_FOUND
     return fourth === undefined ? { page: 'item', key, itemKey: third } : NOT_FOUND
@@ -559,12 +580,17 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     const number = /^(?:OP-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
+  if (second === 'answers') return third !== undefined && fourth === undefined && UUID.test(third) ? { page: 'severalAnswers', key, severalId: third.toLowerCase() } : NOT_FOUND
   if (second === 'differences') {
     if (third === undefined) return { page: 'differences', key }
     return fourth === undefined && /^[1-9][0-9]{0,8}$/.test(third) ? { page: 'difference', key, number: Number(third) } : NOT_FOUND
   }
   if (second === 'results') return third === undefined ? { page: 'results', key } : NOT_FOUND
   if (second === 'waits') return third === undefined ? { page: 'waits', key } : NOT_FOUND
+  if (second === 'actions') {
+    if (third === undefined) return { page: 'outsideActions', key }
+    return fourth === undefined && UUID.test(third) ? { page: 'outsideList', key, listId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'oddities') return third === undefined ? { page: 'oddities', key } : NOT_FOUND
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
   if (second === 'checks') {
@@ -576,8 +602,12 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'questions') return third === undefined ? { page: 'sourceQuestions', key } : NOT_FOUND
   if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
   if (second === 'merge') return third === undefined ? { page: 'merge', key } : NOT_FOUND
-  if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
-  if (second === 'old-system') return third === undefined ? { page: 'oldSystem', key } : third === 'words' && fourth === undefined ? { page: 'wordChanges', key } : NOT_FOUND
+  if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : third === 'report' && fourth === undefined ? { page: 'runReport', key } : NOT_FOUND
+  if (second === 'take-over') return third === undefined ? { page: 'takeOver', key } : NOT_FOUND
+  if (second === 'old-system') {
+    if (third === 'verdicts') return fourth !== undefined && verdictFileId !== undefined && UUID.test(fourth) && UUID.test(verdictFileId) ? { page: 'verdictFile', key, sampleId: fourth.toLowerCase(), fileId: verdictFileId.toLowerCase() } : NOT_FOUND
+    return third === undefined ? { page: 'oldSystem', key } : third === 'words' && fourth === undefined ? { page: 'wordChanges', key } : NOT_FOUND
+  }
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'progress') {
     const stage = PROJECT_STAGE_LISTS.find((s) => s === third)
@@ -1062,13 +1092,16 @@ export const knowledgeDeletedPath = (orgSlug: string, key: string): string => `$
 /** KNW-6: which of the person's meetings come here by themselves, and those that wait for a word of them. */
 export const arrivingMeetingsPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?meetings=arriving`
 
+/** EAS-4: the files that the person is adding, how far each one is, and which need them. */
+export const addingFilesPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?show=adding`
+
 /** KNW-1: what the texts of the files say about `text`. */
 export function knowledgeSearchPath(orgSlug: string, key: string, text: string): string {
   return text === '' ? knowledgePath(orgSlug, key) : `${knowledgePath(orgSlug, key)}?q=${enc(text)}`
 }
 
 /** KNW-1: what an address of the Knowledge page names. `file`: DOC-4's address of a file from before it had a page; `private`: a folder that only the person sees (KNW-3). */
-export type KnowledgeAddress = { is: 'folder' | 'private' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'deleted' } | { is: 'meetings' } | { is: 'start' }
+export type KnowledgeAddress = { is: 'folder' | 'private' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'deleted' } | { is: 'meetings' } | { is: 'adding' } | { is: 'start' }
 
 export function knowledgeAddressOf(search: string): KnowledgeAddress {
   const query = new URLSearchParams(search)
@@ -1079,6 +1112,7 @@ export function knowledgeAddressOf(search: string): KnowledgeAddress {
   if (query.get('source') === 'new') return { is: 'connect' }
   if (query.get('show') === 'deleted') return { is: 'deleted' }
   if (query.get('meetings') === 'arriving') return { is: 'meetings' }
+  if (query.get('show') === 'adding') return { is: 'adding' }
   const text = (query.get('q') ?? '').trim()
   return text === '' ? { is: 'start' } : { is: 'search', text }
 }
@@ -1100,6 +1134,15 @@ export function knowledgeFilePath(orgSlug: string, key: string | null, fileId: s
 export const MEETING_PANEL = 'meeting'
 export const meetingPath = (orgSlug: string, key: string, fileId: string): string => `${knowledgeFilePath(orgSlug, key, fileId)}?panel=${MEETING_PANEL}`
 export const asksForMeeting = (search: string): boolean => new URLSearchParams(search).get('panel') === MEETING_PANEL
+/** SOU-4: a question beside the meeting whose answer a statement rests on, on the page that the reader is on; null outside a project. */
+export function meetingQuestionHref(pathname: string, fileId: string, questionId: string): string | null {
+  const page = projectOfPath(pathname)
+  return page && `${meetingPath(page.orgSlug, page.key, fileId)}&question=${encodeURIComponent(questionId)}`
+}
+export function meetingQuestionOf(search: string): string | null {
+  const id = (new URLSearchParams(search).get('question') ?? '').toLowerCase()
+  return UUID.test(id) ? id : null
+}
 
 /** The place that an address names; what makes no sense in it is left out. */
 export function knowledgePlaceOf(search: string): KnowledgePlace {
@@ -1108,13 +1151,19 @@ export function knowledgePlaceOf(search: string): KnowledgePlace {
   const passage = (query.get('passage') ?? '').toLowerCase()
   return {
     version: /^[1-9]\d{0,8}$/.test(version) ? Number(version) : null,
-    passage: UUID.test(passage) || /^\d{1,18}$/.test(passage) ? passage : null,
+    passage: UUID.test(passage.replace(/\.\d{1,3}$/, '')) || /^\d{1,18}$/.test(passage) ? passage : null,
   }
 }
 
 /** Ask the agent: the person's chats in the project (SAG-09); `chatId` opens that chat (AGT-2.4's `?chat=`). */
 export function askPath(orgSlug: string, key: string, chatId?: string | null): string {
   return `${projectPath(orgSlug, key)}/ask${chatId ? `?chat=${enc(chatId)}` : ''}`
+}
+
+/** The pages that the agent wrote in a chat (or in one answer of it) or in a long run; with `page` one of them, open to be read (BIG-2). */
+export function takeOverPath(orgSlug: string, key: string, of: { chat: string; answer?: string | null } | { run: string } | { sent: true }, page?: { messageId: string; proposalId: string } | null): string {
+  const from = 'sent' in of ? 'sent=1' : 'run' in of ? `run=${enc(of.run)}` : `chat=${enc(of.chat)}${of.answer ? `&answer=${enc(of.answer)}` : ''}`
+  return `${projectPath(orgSlug, key)}/take-over?${from}${page ? `&page=${enc(`${page.messageId}.${page.proposalId}`)}` : ''}`
 }
 
 /** The project's automations (SAG-04). */
@@ -1161,9 +1210,18 @@ export function openPointsPath(orgSlug: string, key: string, search = ''): strin
   return `${projectPath(orgSlug, key)}/open-points${search}`
 }
 
+/** NXT-1: the lists of what to do in other systems, and one of them, with an entry open. */
+export const outsideActionsPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}/actions`
+export const outsideListPath = (orgSlug: string, key: string, listId: string, entryId: string | null = null): string => `${outsideActionsPath(orgSlug, key)}/${listId}${entryId ? `?entry=${entryId}` : ''}`
+
 /** IMP-7: what looks wrong in the project's product and somebody relies on; `search` is the filters'. */
 export function odditiesPath(orgSlug: string, key: string, search = ''): string {
   return `${projectPath(orgSlug, key)}/oddities${search}`
+}
+
+/** SOU-5: why the rules are as they are: the ticket or change request that fits each of them best; `ruleId` opens what is known of one. */
+export function ruleReasonsPath(orgSlug: string, key: string, ruleId: string | null = null, { start = false }: { start?: boolean } = {}): string {
+  return `${projectPath(orgSlug, key)}/requirements/reasons${ruleId === null ? (start ? '?start=1' : '') : `?sheet=rule-reason:${enc(ruleId)}`}`
 }
 
 /** RUL-3: the rules that wait for the reader's word, one at a time. */
@@ -1185,6 +1243,11 @@ export function expertInterviewPath(orgSlug: string, key: string, interviewId: s
   return `${ruleChecksPath(orgSlug, key)}/interviews/${interviewId}`
 }
 
+/** NXT-2: a question that several models answered. */
+export function severalAnswersPath(orgSlug: string, key: string, severalId: string): string {
+  return `${projectPath(orgSlug, key)}/answers/${enc(severalId)}`
+}
+
 /** All differences between code and documents (DFT-6); `search` as `listSearchOf` writes it. */
 export function differencesPath(orgSlug: string, key: string, search = ''): string {
   return `${projectPath(orgSlug, key)}/differences${search}`
@@ -1196,8 +1259,9 @@ export function differencePath(orgSlug: string, key: string, number: number): st
 }
 
 /** One open point: the same address as the emails, the agent and the search give. */
-export function openPointPath(orgSlug: string, key: string, number: number): string {
-  return `${openPointsPath(orgSlug, key)}/OP-${number}`
+/** `search`: the list that it is gone through in (EAS-3, `open-points/walk.ts`). */
+export function openPointPath(orgSlug: string, key: string, number: number, search = ''): string {
+  return `${openPointsPath(orgSlug, key)}/OP-${number}${search}`
 }
 
 /** The project's sources to check (TRC-2), or those of one document. */
@@ -1296,6 +1360,11 @@ export function mergePath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/merge`
 }
 
+/** The report of a long recovery run (WHL-5); the email at its end names the same address. */
+export function runReportPath(orgSlug: string, key: string, runId: string): string {
+  return `${projectPath(orgSlug, key)}/recovery/report?run=${enc(runId)}`
+}
+
 /** The project's long recovery runs, or one of them (RPO-7.3); the emails and the agent's tool name the same address. */
 export function recoveryPath(orgSlug: string, key: string, runId?: string): string {
   return `${projectPath(orgSlug, key)}/recovery${runId ? `?run=${enc(runId)}` : ''}`
@@ -1322,6 +1391,10 @@ export function backToOldSystemPath(orgSlug: string, key: string, search: string
   const system = new URLSearchParams(search).get('system')
   return isForOldSystem(search) ? `${oldSystemPath(orgSlug, key)}${system ? `?${new URLSearchParams({ system })}` : ''}` : null
 }
+/** One of the samples of its rules, on the step where experts grade it (OLD-5). */
+export const samplePath = (orgSlug: string, key: string, systemId: string, sampleId: string): string => `${oldSystemStepPath(orgSlug, key, systemId, 'experts')}&sample=${enc(sampleId)}`
+/** A table of verdicts that came back from an expert (EAS-6). */
+export const verdictFilePath = (orgSlug: string, key: string, sampleId: string, fileId: string): string => `${oldSystemPath(orgSlug, key)}/verdicts/${enc(sampleId)}/${enc(fileId)}`
 /** One word instead of another in all rules (OLD-6). */
 export function wordChangesPath(orgSlug: string, key: string): string {
   return `${oldSystemPath(orgSlug, key)}/words`
@@ -1580,6 +1653,11 @@ export function epicsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/items/${EPICS_SEGMENT}`
 }
 
+/** The work that is already done, read from the history of the code (PAS-2). `start`: it asks at once what the reading may cost. */
+export function pastWorkPath(orgSlug: string, key: string, { start = false }: { start?: boolean } = {}): string {
+  return `${projectPath(orgSlug, key)}/items/${PAST_WORK_SEGMENT}${start ? '?start=1' : ''}`
+}
+
 /** QAL-2: in the address of an item or a bug, its field that is to be open: who gives work to somebody finds the choice of the person open. */
 export const ITEM_FIELD_PARAM = 'field'
 export const assignBugPath = (orgSlug: string, key: string, number: number): string => `${testBugPath(orgSlug, key, number)}?${ITEM_FIELD_PARAM}=assignee`
@@ -1656,9 +1734,9 @@ export function feedbackPath(orgSlug: string, key: string, search = ''): string 
   return `${projectPath(orgSlug, key)}/feedback${search}`
 }
 
-/** A feedback item (`FB-12`). */
-export function feedbackItemPath(orgSlug: string, key: string, itemKey: string): string {
-  return `${feedbackPath(orgSlug, key)}/${enc(itemKey)}`
+/** A feedback item (`FB-12`); `search` says which list it is gone through in (EAS-3, `feedback/walk.tsx`), without it all that are new. */
+export function feedbackItemPath(orgSlug: string, key: string, itemKey: string, search = ''): string {
+  return `${feedbackPath(orgSlug, key)}/${enc(itemKey)}${search}`
 }
 
 /** Connect (BTN-3): where feedback comes from; `search` says which sender is shown and what is open (`feedback/connect/model.ts`). */

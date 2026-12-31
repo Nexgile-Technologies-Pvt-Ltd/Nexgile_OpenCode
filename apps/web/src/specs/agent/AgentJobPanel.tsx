@@ -8,17 +8,23 @@
  * GRN-6.2: Draft with agent opens the same box (its words say Draft), and the box of Draft and Refine has "Use these
  * sources" (SourcesPicker.tsx) while `specs.agent_job_sources` is on. A finished draft or refine that had to guess
  * says how many guesses it left as comments next to its suggestions ("Draft: Done, 3 suggestions, 2 guesses"), with
- * a button that opens the Comments tab.
+ * a button that opens the Comments tab. DPH-4: one in full depth says how many questions it left at their requirements,
+ * and which requirements of its plan the text does not have.
+ *
+ * TIM-2: with `specs.full_depth` the box has the choice between Recommended, Strong and Quick (`ModelWordPicker`), and the name of the model stands
+ * under Details of the job and nowhere else.
  *
  * Nothing here changes the document: the agent's answer becomes SPC-04 suggestions, which reach the editor through
  * SPC-02's sync, and a person accepts or rejects them.
  */
 import { LoadingStatus } from '../../shell/LoadingState'
 import { formatNumber } from '../../format'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AGENT_JOB_LIMITS, type AgentJob, type DecideSuggestionsResult, type PlatformClient } from '@nexgile/platform-client'
+import { AGENT_JOB_LIMITS, type AgentJob, DraftJobReport, type DecideSuggestionsResult, type ModelWord, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useJobInLine, waitingJob } from '../../cloud/line/JobInLine'
+import type { LineOfWork } from '../../cloud/line/WorkInLine'
 import { useSession } from '../../shell/session'
 import type { SpecDocumentContext } from '../editor/registries'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
@@ -34,7 +40,11 @@ import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, useSe
 import { agentJobStoreFor, type AgentJobStore, type Composing } from './store'
 import { useJobEvents } from './useJobEvents'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
+import { mayChooseModel } from '../model-words/model-words'
+import { ModelWordPicker } from '../model-words/ModelWordPicker'
+import { useModelWords } from '../model-words/use-model-words'
+import { ModelDetails } from './chat/ModelDetails'
 import { showSpecSidePanel } from '../editor/registries'
 import { shownText } from '../editor/shown-text'
 import { COMMENTS_PANEL_ID } from '../comments/attach'
@@ -85,8 +95,14 @@ export interface AgentJobPanelViewProps {
   setupDone?: boolean
   /** GRN-6.2: "Use these sources" in the box of Draft and Refine (absent while `specs.agent_job_sources` is off). */
   sources?: ReactNode
+  /** TIM-2: how strong the model shall be, in the box; absent while there is nothing to choose. */
+  strength?: ReactNode
+  /** TIM-2: the model's name stands under Details. */
+  hasDetails?: boolean
   /** GRN-6.2: opens the Comments tab, where the guesses of the job shown are. */
   onOpenComments?(): void
+  /** TIM-4: the job waits in line for a free workspace: its card, in the place of the words for a queued job and of Cancel. */
+  waits?: LineOfWork
   /** The heading takes the focus when the instruction box closes. */
   /** TRC-9: the job's text from restricted sources that waits for the person, or what became of it. */
   held?: React.ReactNode
@@ -94,7 +110,7 @@ export interface AgentJobPanelViewProps {
   instructionRef?: React.Ref<HTMLTextAreaElement>
 }
 
-function JobFacts({ job, now, locale }: { job: AgentJob; now: number; locale: string }) {
+function JobFacts({ job, now, locale, hasDetails }: { job: AgentJob; now: number; locale: string; hasDetails: boolean }) {
   const { t } = useTranslation()
   const final = !isActive(job)
   // it did its work, and nobody says what that cost: a model without a price
@@ -106,7 +122,7 @@ function JobFacts({ job, now, locale }: { job: AgentJob; now: number; locale: st
       <dd className="min-w-0 truncate" data-agent-requester="">{job.requestedByName ?? t('specs.suggestions.source.someone')}</dd>
       <dt className="text-foreground/70">{t(final ? 'specs.agent.panel.took' : job.startedAt ? 'specs.agent.panel.elapsed' : 'specs.agent.panel.waiting')}</dt>
       <dd data-agent-elapsed={seconds}>{durationWords(seconds, t)}</dd>
-      {job.model && (
+      {job.model && !hasDetails && (
         <>
           <dt className="text-foreground/70">{t('specs.agent.panel.model')}</dt>
           <dd className="min-w-0 truncate" data-agent-model="">{job.model}</dd>
@@ -138,6 +154,33 @@ export function statusLine(job: AgentJob, t: (key: string, values?: Record<strin
   return t('specs.agent.panel.statusLine', { kind, status })
 }
 
+/** DPH-4: what a page in full depth left to people: the questions that nobody answered, and the requirements of its plan that it does not have. */
+function LeftToPeople({ report, onOpenComments }: { report: DraftJobReport; onOpenComments: (() => void) | undefined }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {report.questions > 0 && (
+        <div className="flex flex-col items-start gap-1" data-agent-questions={report.questions}>
+          <p className="text-label-sm text-foreground/80">{t('specs.agent.panel.questions', { count: report.questions })}</p>
+          {onOpenComments && (
+            <SecondaryButton className="h-7 px-2 text-label-sm" onClick={onOpenComments} data-agent-open-questions="">
+              {t('specs.agent.panel.openComments')}
+            </SecondaryButton>
+          )}
+        </div>
+      )}
+      {report.missing.length > 0 && (
+        <div className="flex flex-col gap-0.5" data-agent-missing={report.missing.length}>
+          <p className="text-label-sm text-foreground/80">{t('specs.agent.panel.missing', { count: report.missing.length })}</p>
+          <ul className="list-disc pl-4 text-label-sm">
+            {report.missing.map((title) => <li key={title} className="break-words">{title}</li>)}
+          </ul>
+        </div>
+      )}
+    </>
+  )
+}
+
 /** The words of the box: Draft's, or Refine's (Ask agent's names the passage). */
 function composerKeys(composing: Composing): { label: string; hint: string; submit: string } {
   if (composing.kind === 'draft') return { label: 'specs.agent.instruction.labelDraft', hint: 'specs.agent.instruction.hintDraft', submit: 'specs.agent.instruction.submitDraft' }
@@ -148,6 +191,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
   const { t } = useTranslation()
   const { job, composing } = props
   const errorKey = job ? jobErrorKey(job) : null
+  const left = job?.status === 'succeeded' ? DraftJobReport.safeParse(job.result).data : undefined
   const tooLong = props.instruction.length > AGENT_JOB_LIMITS.instructionChars
   const words = composing ? composerKeys(composing) : null
   const composerOpen = composing !== null && !props.setup
@@ -201,6 +245,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
             </p>
           )}
           {props.sources}
+          {props.strength}
           {/* Beside the button that was pressed: above a box as tall as the window nobody sees it. */}
           {problem}
           <div className="flex flex-wrap gap-1.5">
@@ -224,8 +269,9 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
           <p className="text-label-sm font-medium" role="status" aria-live="polite" data-agent-status="">
             {statusLine(job, t)}
           </p>
-          {isActive(job) && <p className="text-label-sm text-foreground/80" data-agent-wait="">{t(job.startedAt ? 'specs.agent.panel.runningHint' : 'specs.agent.panel.queuedHint')}</p>}
-          <JobFacts job={job} now={props.now} locale={props.locale} />
+          {isActive(job) && (props.waits?.card ?? <p className="text-label-sm text-foreground/80" data-agent-wait="">{t(job.startedAt ? 'specs.agent.panel.runningHint' : 'specs.agent.panel.queuedHint')}</p>)}
+          <JobFacts job={job} now={props.now} locale={props.locale} hasDetails={props.hasDetails === true} />
+          {props.hasDetails && <ModelDetails of={job.id} model={job.model} by={job.answerModel} />}
           {errorKey && (
             <p className="text-label-sm text-destructive" data-agent-error={job.errorCode ?? ''}>
               {t(errorKey)}
@@ -243,12 +289,13 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
               )}
             </div>
           )}
+          {left && <LeftToPeople report={left} onOpenComments={props.onOpenComments} />}
           {job.skippedCount > 0 && (
             <p className="text-label-sm text-foreground/80" data-agent-skipped={job.skippedCount}>
               {t('specs.agent.panel.skipped', { count: job.skippedCount })}
             </p>
           )}
-          {props.canCancel && (
+          {props.canCancel && !props.waits?.card && (
             <div>
               <DangerButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={props.onCancel} data-agent-cancel="">
                 {t('specs.agent.panel.cancel')}
@@ -257,11 +304,12 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
           )}
         </div>
       )}
+      {props.waits?.live}
       {props.held}
       {job !== null && props.runPending > 0 && (
         <div className="flex flex-col gap-1.5 rounded-md border border-border p-2" role="group" aria-labelledby="spec-agent-run" data-agent-run={job.id}>
           <h3 id="spec-agent-run" className="text-label-sm font-semibold" data-agent-run-header="">
-            {job.model
+            {job.model && !props.hasDetails
               ? t('specs.agent.panel.runHeader', { name: job.requestedByName ?? t('specs.suggestions.source.someone'), model: job.model })
               : t('specs.agent.panel.runHeaderNoModel', { name: job.requestedByName ?? t('specs.suggestions.source.someone') })}
           </h3>
@@ -383,6 +431,12 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
 
   // GRN-6.2: the sources picked go with the job while the kill switch is on
   const sourcesOn = useFlag('specs.agent_job_sources', orgId)
+  // TIM-2: how strong the model shall be; without words to choose from the server takes Recommended
+  const hasDetails = useSetFlag('specs.full_depth', orgId)
+  const modelWords = useModelWords(client, orgId, composing && hasDetails ? projectId : null, 'agent')
+  const [word, setWord] = useState<ModelWord>('recommended')
+  const strengthId = useId()
+  const chosenWord = mayChooseModel(modelWords) ? word : null
   const onSubmit = useCallback(() => {
     const body = targetBody(ctx)
     if (!body || !composing) return
@@ -395,11 +449,12 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
         ...(text ? { instruction: text } : {}),
         ...(composing.selection ? { selection: composing.selection } : {}),
         ...(sourcesOn ? sourcesBody(picked) : {}),
+        ...(chosenWord ? { model: chosenWord } : {}),
       })
       .then((started) => {
         if (started && alive.current) heading.current?.focus()
       })
-  }, [composing, ctx, instruction, picked, sourcesOn, store])
+  }, [chosenWord, composing, ctx, instruction, picked, sourcesOn, store])
 
   const right = useDecideRight(client, ctx)
   const onDecideRun = useCallback(
@@ -438,6 +493,9 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       isInChat ? <></> : <AgentSetupCard client={client} orgId={orgId} orgSlug={org?.slug ?? ''} readiness={readiness.readiness} onChanged={() => readinessStoreFor(client, orgId, projectId).load()} />
     ) : null
 
+  const asked = job !== null && job.requestedBy === userId
+  const waits = useJobInLine({ client, projectId, jobId: asked ? waitingJob(job) : null, onChanged: () => void store.load() })
+
   return (
     <AgentJobPanelView
       status={state.job === undefined ? 'loading' : 'ready'}
@@ -448,7 +506,8 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       instruction={instruction}
       busy={state.busy || deciding}
       problem={namedSourceProblem(state.problem, sent)}
-      asked={job !== null && job.requestedBy === userId}
+      asked={asked}
+      waits={waits}
       canCancel={job !== null && canCancel(job, userId, ctx.allowed)}
       canStart={canStart}
       setup={setup}
@@ -469,6 +528,14 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       onConfirm={setConfirming}
       onDecideRun={onDecideRun}
       sources={sourcesOn && composing ? <SourcesPicker client={client} orgId={orgId} projectId={projectId} documentId={documentId} picked={picked} disabled={state.busy} onToggle={(source) => setPicked((now) => toggleSource(now, source))} /> : undefined}
+      strength={
+        mayChooseModel(modelWords) && (
+          <div className="flex flex-col gap-1" data-agent-strength={word}>
+            <ModelWordPicker id={strengthId} value={word} words={modelWords} work="build" disabled={state.busy} selectClass="h-8 rounded-md border border-border bg-background px-2 text-label-sm" onChange={(next) => setWord(next ?? 'recommended')} />
+          </div>
+        )
+      }
+      hasDetails={hasDetails}
       onOpenComments={() => showSpecSidePanel(COMMENTS_PANEL_ID)}
       held={
         job && (job.textWaits || heldJob === job.id) ? (

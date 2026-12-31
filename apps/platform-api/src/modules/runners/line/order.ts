@@ -10,7 +10,7 @@
  *   own workspace always (`isOfPerson`).
  */
 
-export const LINE_KINDS = ['chat', 'draft', 'review', 'run', 'test', 'automation', 'session', 'studio', 'cloud', 'cowork', 'reading'] as const
+export const LINE_KINDS = ['chat', 'draft', 'review', 'run', 'test', 'automation', 'session', 'studio', 'cloud', 'cowork', 'reading', 'pull_request', 'search'] as const
 export type LineKind = (typeof LINE_KINDS)[number]
 /** What goes on in the workspace of a person. It is never put to sleep for somebody else, so once it runs nobody gains when its work waits. */
 const OF_A_PERSON: ReadonlySet<LineKind> = new Set(['cowork', 'cloud'])
@@ -58,8 +58,9 @@ export function inOrder<T extends Waiting>(rows: readonly T[], now: number, had:
   return placed.sort((a, b) => a.rank - b.rank || a.turn - b.turn || earlier(a.row, b.row)).map((p) => p.row)
 }
 
-/** What a request of the line waits for: the plan of the organisation, the whole environment, or only its turn. */
-export type BlockedBy = 'plan' | 'capacity' | 'turn'
+/** What a request of the line waits for: the plan of the organisation, the whole environment, only its turn, or a machine of its pool (MCH-10). */
+export const BLOCKED_BY = ['plan', 'capacity', 'turn', 'machine'] as const
+export type BlockedBy = (typeof BLOCKED_BY)[number]
 
 export interface Room {
   /** Workspaces that run, or are about to, and should go on: work may join them. */
@@ -70,6 +71,13 @@ export interface Room {
   max: number | null
   /** Places left in the environment, before this round. */
   capacity: number
+  /** MCH-9: workspaces on machines of their organisation. They need no place in the environment, and nobody waits behind them for one. */
+  elsewhere?: ReadonlySet<string>
+  /**
+   * MCH-10: whether the machine of such a workspace, or one of its pool, has room for it, asked in the order of the line; it keeps that room. One without room
+   * holds up nobody who needs no machine of that pool.
+   */
+  hasMachine?: (workspaceId: string) => boolean
 }
 
 export interface Round<T> {
@@ -90,33 +98,41 @@ export function nextRound<T extends Waiting>(ordered: readonly T[], room: Room, 
   // The workspaces of those that wait so far: a request behind another one that waits for a different workspace has none either.
   const waitedFor = new Set<string>()
   const waits = (row: T, blockedBy: BlockedBy) => {
-    waitedFor.add(row.workspaceId)
+    if (blockedBy !== 'machine') waitedFor.add(row.workspaceId)
     round.wait.push({ row, blockedBy })
   }
+  const withoutMachine = new Set<string>()
   for (const row of ordered) {
     if (running.has(row.workspaceId)) {
-      const mayJoin = (row.kind && isOfPerson(row.kind)) || round.wait.every((w) => w.row.workspaceId === row.workspaceId || (rankNow(w.row, now) >= rankNow(row, now) && now - w.row.askedAt.getTime() < JOIN_MS))
+      const mayJoin = (row.kind && isOfPerson(row.kind)) || round.wait.every((w) => w.row.workspaceId === row.workspaceId || w.blockedBy === 'machine' || (rankNow(w.row, now) >= rankNow(row, now) && now - w.row.askedAt.getTime() < JOIN_MS))
       if (mayJoin) round.begin.push(row)
       else waits(row, 'turn')
       continue
     }
     const isDraining = room.draining.has(row.workspaceId)
-    if (waitedFor.size > (waitedFor.has(row.workspaceId) ? 1 : 0)) {
+    const isElsewhere = room.elsewhere?.has(row.workspaceId) === true
+    const before = round.wait.find((w) => w.blockedBy !== 'machine' && (!isElsewhere || (w.blockedBy !== 'capacity' && w.row.workspaceId !== row.workspaceId)))
+    if (isElsewhere ? before !== undefined : waitedFor.size > (waitedFor.has(row.workspaceId) ? 1 : 0)) {
       // An earlier one found no place, so there is none for this one, whatever it needs.
-      waits(row, round.wait[0]!.blockedBy)
+      waits(row, before!.blockedBy)
       continue
     }
     if (room.max !== null && held - (isDraining ? 1 : 0) >= room.max) {
       waits(row, 'plan')
       continue
     }
-    if (!isDraining && capacity <= 0) {
+    if (!isDraining && !isElsewhere && capacity <= 0) {
       waits(row, 'capacity')
+      continue
+    }
+    if (isElsewhere && room.hasMachine && (withoutMachine.has(row.workspaceId) || !room.hasMachine(row.workspaceId))) {
+      withoutMachine.add(row.workspaceId)
+      waits(row, 'machine')
       continue
     }
     if (!isDraining) {
       held++
-      capacity--
+      if (!isElsewhere) capacity--
     }
     running.add(row.workspaceId)
     round.start.push(row.workspaceId)

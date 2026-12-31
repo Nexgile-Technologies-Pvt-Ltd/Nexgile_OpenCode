@@ -126,7 +126,7 @@ const approvalTemplate: OwnedKind = {
   kind: 'approval_template',
   covers: [],
   // whoever only views the organisation counts for no approval: their step could never be done
-  needs: 'org_editor',
+  needs: { may: 'specs.work' },
   nobody: false,
   async owned(tx, { userId, scope, limit }) {
     if (scope.projectId) return { things: [], total: 0 }
@@ -190,7 +190,7 @@ const standardRule = columnKind({
 const studioTestSet = columnKind({
   kind: 'studio_test_set',
   covers: 'studio_test_sets.owner_id',
-  needs: 'org_admin',
+  needs: { may: 'studio.entry.approve' },
   orgWide: true,
   table: (tx) => tx.fragment`studio_test_sets`,
   owner: (tx) => tx.fragment`owner_id`,
@@ -214,7 +214,7 @@ const connection: OwnedKind = (() => {
   return {
     kind: 'connection',
     covers: ['knowledge_connections.created_by', 'org_ai_connections.created_by', 'git_installations.installed_by'],
-    needs: 'org_admin',
+    needs: ({ ref }) => ({ may: ref?.startsWith('git:') ? 'git.installation.manage' : ref === 'ai' ? 'secret.org.manage' : 'knowledge.connect' }),
     nobody: true,
     asks: 'here',
     kept: true,
@@ -245,7 +245,7 @@ const workspace: OwnedKind = (() => {
   return {
     kind: 'workspace',
     covers: ['workspaces.owner_user_id'],
-    needs: 'org_editor',
+    needs: 'workspace',
     nobody: false,
     async owned(tx, { userId, scope, limit }) {
       if (scope.projectId) return { things: [], total: 0 }
@@ -271,4 +271,24 @@ const workspace: OwnedKind = (() => {
   }
 })()
 
-export const ORG_KINDS: readonly OwnedKind[] = [automation, deputy, approvalTemplate, standard, standardRule, studioTestSet, connection, workspace]
+/** A finding of the page Security (SCN-1). Its title is the repository's name: who hands work on may not be one who sees its findings. */
+const codeFinding = columnKind({
+  kind: 'code_finding',
+  covers: 'security_findings.assignee_id',
+  needs: { may: 'security.write' },
+  orgWide: true,
+  table: (tx) => tx.fragment`security_findings`,
+  owner: (tx) => tx.fragment`assignee_id`,
+  join: (tx) => tx.fragment`join repositories r on r.org_id = x.org_id and r.id = x.repository_id and r.removed_at is null`,
+  open: (tx) => tx.fragment`x.is_open`,
+  title: (tx) => tx.fragment`r.full_name`,
+  set: (tx, g) => tx.fragment`version = version + 1, changed_at = greatest(${g.at}::timestamptz, changed_at)`,
+  after: async (tx, rows, g) => {
+    await tx.named('handover.code_finding_history')`
+      insert into security_finding_events (org_id, id, finding_id, at, what, details, by_user)
+      select ${tx.orgId}, n.id, n.object_id, ${g.at}, 'assignee', jsonb_build_object('assigneeId', ${g.to}::text), ${g.actor.userId}::uuid
+      from unnest(${uuidArray(rows.map(() => Bun.randomUUIDv7()))}::uuid[], ${uuidArray(rows.map((r) => r.id))}::uuid[]) as n (id, object_id)`
+  },
+})
+
+export const ORG_KINDS: readonly OwnedKind[] = [automation, deputy, codeFinding, approvalTemplate, standard, standardRule, studioTestSet, connection, workspace]

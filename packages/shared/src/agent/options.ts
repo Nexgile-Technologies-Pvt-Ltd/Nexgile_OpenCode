@@ -10,6 +10,7 @@ import { getExtraCommandEnv } from "./extra-env.ts";
 import { SECRET_ENV_NAMES_ENV } from "./secret-output.ts";
 import { withoutDeniedEnv } from "../sandbox/command-env.ts";
 import { SANDBOX_BASH_ENV_ENV } from "../sandbox/settings.ts";
+import { SANDBOX_SYSTEMS_ENV, systemsFiles } from "../sandbox/systems.ts";
 import { MANAGED_ANTHROPIC_AUTH_ENV_KEYS } from "../config/llm-connections.ts";
 import { CLAUDE_AUTH_ENV_KEYS } from "./connection-env-keys.ts";
 import { getGitBashPath } from "../config/storage.ts";
@@ -222,6 +223,10 @@ export function buildClaudeSubprocessEnv(
     // reads it before each command of its Bash tool, inside the sandbox; BASH_ENV would reach what it starts outside too.
     const commandsFile = process.env[SANDBOX_BASH_ENV_ENV];
     if (commandsFile && env.CLAUDE_ENV_FILE === undefined) env.CLAUDE_ENV_FILE = commandsFile;
+    // The CLI makes its commands' sandbox itself, with the first `bwrap` on its PATH. In the cloud ours comes first: it
+    // adds the systems of the company's network while there are any (MCH-12, sandbox/systems.ts)
+    const systemsFolder = process.env[SANDBOX_SYSTEMS_ENV];
+    if (systemsFolder) env.PATH = `${systemsFiles(systemsFolder).bin}:${env.PATH ?? ''}`;
     if (connectionEnv) {
         for (const key of CLAUDE_AUTH_ENV_KEYS) delete env[key];
         Object.assign(env, connectionEnv);

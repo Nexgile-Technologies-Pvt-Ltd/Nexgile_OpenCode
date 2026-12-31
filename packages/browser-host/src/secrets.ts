@@ -32,7 +32,7 @@ import {
   type TypedSecretsProject,
   type TypedText,
 } from '@nexgile/server-core/browser/typed-secrets'
-import { getExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
+import { getSecretCommandEnv } from '@nexgile/shared/agent/extra-env'
 import { getBrowserSecret } from '@nexgile/shared/config/browser-credentials'
 import { parseDotEnv, resolveFillValue, totpCode, type BrowserFillTarget, type ResolveFillContext } from '@nexgile/shared/config/browser-test-accounts'
 import { getCredentialManager } from '@nexgile/shared/credentials'
@@ -126,8 +126,9 @@ export class TestAccounts {
   /**
    * What `type` or `fill` sends on `pageUrl` for browser `browserId`: a test account's value when the
    * text names one, the text itself otherwise. Throws, typing nothing, when the name may not be typed.
+   * `refusal`: whoever the browser works for has no right to its saved sign-ins (CTL-3).
    */
-  async resolve(browserId: string, project: TypedSecretsProject | null, text: string, pageUrl: string): Promise<TypedText> {
+  async resolve(browserId: string, project: TypedSecretsProject | null, text: string, pageUrl: string, refusal?: string): Promise<TypedText> {
     let generated = this.generated.get(browserId)
     if (!generated) {
       generated = new Map()
@@ -142,7 +143,10 @@ export class TestAccounts {
         generated,
         registry: this.typedValues,
         secretRefs: true,
-        resolveValue: (target, context) => this.valueOf(target, context, project),
+        resolveValue: (target, context) => {
+          if (refusal) throw new TypedSecretError(refusal, 'no_right', target)
+          return this.valueOf(target, context, project)
+        },
       })
     } catch (error) {
       const target = error instanceof TypedSecretError ? error.target : undefined
@@ -185,7 +189,7 @@ export class TestAccounts {
       }
       case 'env': {
         // #793: a test run of the project's agent workspace has the project's settings and files, not a workspace's secrets
-        const secrets = project?.project ? {} : (this.options.workspaceSecrets ?? getExtraCommandEnv)()
+        const secrets = project?.project ? {} : (this.options.workspaceSecrets ?? getSecretCommandEnv)()
         const value = (Object.hasOwn(secrets, ref.name) ? secrets[ref.name] : undefined) || projectEnvValue(context.folder, ref.name)
         if (!value) throw new TypedSecretError(projectEnvMissingError(target.name, ref.name), 'no_value', target)
         return target.field === 'authenticator' ? totpCode(value) : value

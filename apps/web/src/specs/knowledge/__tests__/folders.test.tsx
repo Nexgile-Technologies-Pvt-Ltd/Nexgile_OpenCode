@@ -13,7 +13,6 @@ import { FileRow, type FileRowProps } from '../FileRow'
 import { SearchHits } from '../SearchHits'
 import { ancestorsOf, childrenOf, folderDepth, folderHeight, folderMoveRefusal, folderMoveTargets, folderNameKey, folderPath, folderTreeKey, mayAddFolderUnder, orderFolders, visibleFolderRows } from '../folders-model'
 import { knowledgeProblem } from '../model'
-import { uploadKnowledgeFiles } from '../upload'
 
 const ORG = '00000000-0000-4000-8000-0000000000a1'
 const PROJECT = '00000000-0000-4000-8000-000000000501'
@@ -297,26 +296,6 @@ describe('what the page shows', () => {
     const html = render(<SearchHits hits={hits} query="exports" />)
     expect(textOf(html)).toContain('interview-ann.md In Interviews / 2025 Pains Slow exports')
     expect((html.match(/data-knowledge-hit-folder/g) ?? []).length).toBe(1)
-  })
-})
-
-describe('an upload into a folder', () => {
-  test('the upload names the folder shown; without one it names none', async () => {
-    const bodies: unknown[] = []
-    const client = {
-      call: async (route: string, input: { body?: unknown }) => {
-        if (route.endsWith('.upload')) bodies.push(input.body)
-        return { files: [], uploads: [] }
-      },
-    }
-    const picked = { name: 'a.md', size: 1, type: 'text/markdown', slice: () => new Blob(['a']) }
-    const deps = { client: client as never, hash: async () => '0'.repeat(64), put: async () => undefined }
-    await uploadKnowledgeFiles(deps, { orgId: ORG, projectId: PROJECT }, [picked], { folderId: id(1) })
-    await uploadKnowledgeFiles(deps, { orgId: ORG, projectId: PROJECT }, [picked], { folderId: null })
-    expect(bodies).toEqual([
-      { files: [{ name: 'a.md', contentType: 'text/markdown', sizeBytes: 1, sha256: '0'.repeat(64) }], folderId: id(1) },
-      { files: [{ name: 'a.md', contentType: 'text/markdown', sizeBytes: 1, sha256: '0'.repeat(64) }] },
-    ])
   })
 })
 

@@ -124,9 +124,9 @@ export type LiveInputRefusal = BrowserPanelInputRefusal | 'failed'
  * their message; `not-holder` shows the session bar's "View only" instead, and the others pass quietly (`rate` waits,
  * `failed` is the connection's own banner or the view-only toast).
  */
-export function refusalText(reason: LiveInputRefusal): 'cloud.browser.inputTooLarge' | 'cloud.browser.closed' | null {
-  if (reason === 'too-large') return 'cloud.browser.inputTooLarge'
-  if (reason === 'unknown-instance') return 'cloud.browser.closed'
+export function refusalText(reason: LiveInputRefusal): 'tooLarge' | 'closed' | null {
+  if (reason === 'too-large') return 'tooLarge'
+  if (reason === 'unknown-instance') return 'closed'
   return null
 }
 
@@ -135,6 +135,8 @@ export interface LiveInput {
   /** False after `not-holder` or `unknown-instance`, until `resume()`. */
   readonly sending: boolean
   resume(): void
+  /** Resolves once everything pushed so far was sent and answered, for a call that must not overtake it. */
+  settled(): Promise<void>
   /** Drops what waits and sends nothing more. */
   dispose(): void
 }
@@ -159,6 +161,12 @@ export function createLiveInput(options: {
   let timerAt = 0
   let sending = true
   let disposed = false
+  let waiting: Array<() => void> = []
+
+  const settle = () => {
+    if (inFlight || (queue.length > 0 && sending && !disposed)) return
+    for (const resolve of waiting.splice(0)) resolve()
+  }
 
   const dueAt = () => lastCallAt + (queue.every(isMove) ? LIVE_INPUT_MOVE_INTERVAL_MS : LIVE_INPUT_CALL_INTERVAL_MS)
 
@@ -202,6 +210,7 @@ export function createLiveInput(options: {
       inFlight = false
     }
     schedule()
+    settle()
   }
 
   return {
@@ -217,10 +226,17 @@ export function createLiveInput(options: {
       if (disposed) return
       sending = true
     },
+    settled() {
+      return new Promise((resolve) => {
+        waiting.push(resolve)
+        settle()
+      })
+    },
     dispose() {
       disposed = true
       queue = []
       cancelTimer()
+      settle()
     },
   }
 }
@@ -250,6 +266,8 @@ export interface LiveKeys {
   /** `beforeinput` of the text box: true when the view prevents it (everything but composing). */
   beforeInput(event: { data: string | null; inputType: string; isComposing: boolean }): boolean
   compositionEnd(data: string): void
+  /** The person's clipboard as text, for a button that does what Ctrl+V does. */
+  paste(): Promise<void>
   /** The text box lost the focus: keys held down are forgotten (their release goes elsewhere). */
   blur(): void
 }
@@ -329,6 +347,7 @@ export function createLiveKeys(options: {
     compositionEnd(data) {
       if (options.interactive()) sendText(data)
     },
+    paste: async () => { if (options.interactive()) await paste() },
     blur() {
       down.clear()
     },

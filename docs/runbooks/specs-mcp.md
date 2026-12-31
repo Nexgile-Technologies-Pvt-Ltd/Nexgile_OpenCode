@@ -102,7 +102,9 @@ the person to fix their agent.
 
 When many people are limited in normal use, raise `MCP_CALLS_PER_HOUR_PER_GRANT`, `MCP_WRITES_PER_HOUR_PER_GRANT` or
 `MCP_CALLS_PER_HOUR_PER_USER` in the deployment's configuration and redeploy, and record the new values in
-[limits.md](../cloud/limits.md) through the limits catalogue.
+[limits.md](../cloud/limits.md) through the limits catalogue. The product's own agents (Ask the agent, the helpers of a
+run that writes a specification) count apart, against `MCP_AGENT_CALLS_PER_HOUR_PER_USER`: raise that one when a run
+with six helpers is limited.
 
 `mcp_inflight_refusals_total` counts requests refused because too many of one caller's requests ran at once on an
 instance (`MCP_CONCURRENT_REQUESTS_PER_GRANT`, 4): a client or an Ask the agent answer that sends hundreds of tool calls

@@ -1,0 +1,85 @@
+# The example programs for the gRPC interface of the Runtime (BLD-11, docs/agents/grpc.md): Go, Java, C# and Python each make a client out
+# of sdks/proto with the commands of sdks/grpc/README.md, and do the same with the real Runtime. They get their packages from the
+# registries of their languages, so this is a workflow of its own, and it runs when one of the files that they are made of has changed.
+# About 5 minutes.
+name: Agents, gRPC
+
+on:
+  pull_request:
+    paths:
+      - "sdks/proto/**"
+      - "sdks/grpc/**"
+      - "apps/agent-runtime/src/grpc/**"
+      - ".github/workflows/agents-grpc.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "sdks/proto/**"
+      - "sdks/grpc/**"
+      - "apps/agent-runtime/src/grpc/**"
+      - ".github/workflows/agents-grpc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agents-grpc-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  examples:
+    name: Agents, gRPC (examples in four languages)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        # The image infra/compose.yaml pins
+        image: pgvector/pgvector:1.0.0-pg16-trixie@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        env:
+          POSTGRES_USER: nexgile
+          POSTGRES_PASSWORD: nexgile-dev
+          POSTGRES_DB: nexgile
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexgile -d nexgile"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      # Java and C# get their own one, and Python has it in a package
+      - name: Install protoc for Go
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends protobuf-compiler > /dev/null
+
+      # Java, Maven, .NET and Go come with the runner's image, and Go fetches the version that go.mod names
+      - name: Each example makes its client and talks with the real Runtime
+        env:
+          TEST_DATABASE_URL: postgres://nexgile:nexgile-dev@127.0.0.1:5432/postgres
+          NEXGILE_GRPC_EXAMPLES: python,go,java,csharp
+          GOTOOLCHAIN: auto
+        run: bun run test:platform agent-runtime/src/grpc/__tests__/examples.integration

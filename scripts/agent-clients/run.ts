@@ -7,8 +7,10 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { type Answer, built, CLASS, CLIENTS, type Example, type Language, LANGUAGES, runExample, startHand, type Values } from './hands.ts'
+import { runInFront } from './in-front.ts'
 import { type Fault, madeUpAuthority, startLine, startProxy } from './line.ts'
 import { differs, filled } from './match.ts'
+import { type Receiver, startReceiver } from './receiver.ts'
 import { type ClientsWorld, type PersonOf, startWorld } from './world.ts'
 
 export interface Step {
@@ -52,16 +54,16 @@ const MADE_UP_SECRETS = { secret: `whsec_${btoa('made-up-secret-of-32-bytes-0000
 const PROXY = { name: 'clerk', password: 'p@ss:word/1' }
 
 /** Null: it passes. Otherwise what is wrong. */
-async function run(test: ListedTest, language: Language, world: ClientsWorld): Promise<string | null> {
+async function run(test: ListedTest, language: Language, world: ClientsWorld, receiver: Receiver): Promise<string | null> {
   const authority = test.over?.includes('tls') ? madeUpAuthority() : null
   const line = await startLine(world.address, test.faults, authority ?? undefined)
   const proxy = test.over?.includes('proxy') ? await startProxy(PROXY.name, PROXY.password) : null
   const unique = crypto.randomUUID().slice(0, 12)
   const known: Values = {
-    unique, madeUp: MADE_UP_SECRETS, line: line.address, runtime: world.address, keys: world.keys, ca: authority?.ca ?? '',
+    unique, madeUp: MADE_UP_SECRETS, hostSecret: world.hostSecret, line: line.address, runtime: world.address, keys: world.keys, ca: authority?.ca ?? '',
     proxy: proxy?.address.replace('http://', `http://${encodeURIComponent(PROXY.name)}:${encodeURIComponent(PROXY.password)}@`) ?? '', proxyWithWrongPassword: proxy?.address.replace('http://', 'http://clerk:wrong@') ?? '',
   }
-  const secrets = [...Object.values(world.keys), PROXY.password, encodeURIComponent(PROXY.password), Buffer.from(`${PROXY.name}:${PROXY.password}`).toString('base64')]
+  const secrets = [...Object.values(world.keys), world.hostSecret, PROXY.password, encodeURIComponent(PROXY.password), Buffer.from(`${PROXY.name}:${PROXY.password}`).toString('base64')]
   const beside = new Map<string, Promise<{ answer: Answer; ms: number }>>()
 
   /** What happens around the library. */
@@ -83,16 +85,35 @@ async function run(test: ListedTest, language: Language, world: ClientsWorld): P
     runsOf: ({ key }) => world.runsOf(key),
     /** A small one: the agent books 2,000 euros a day at most. */
     invoice: ({ total = '2.00' }) => world.newInvoice(total),
+    /** What a made-up CRM knows, two entries about each customer. `wrong`: this one has no text. `changed`: this one says something else than before. */
+    crm: ({ count, wrong, changed }) => Array.from({ length: count }, (_, at) => ({
+      owner: { customer: `cus-${unique}-${at >> 1}` }, kind: at % 2 === 0 ? 'agreement' : 'contact', key: `crm-${at}`, source: `CRM ${unique}`,
+      text: at === wrong ? ' ' : `${at % 2 === 0 ? `${10 + at} days to pay` : `Kim Example ${at} is the one to call`}${at === changed ? ', from now on' : ''}`,
+    })),
     /** The requests that came over the line, by a regular expression over method and way. */
     seen: ({ at }) => line.seen.filter(({ method, path }) => new RegExp(at).test(`${method} ${path}`)).map(({ method, path, headers, status }) => ({ method, path, headers, status })),
     /** Waits until a request was answered. */
     async answered({ at }) {
       while (!line.seen.some(({ method, path, status }) => (status ?? 0) > 0 && new RegExp(at).test(`${method} ${path}`))) await Bun.sleep(20)
     },
+    /** An address of a program, which the Runtime can call. */
+    listens: () => `${receiver.address}/${unique}`,
+    /** Waits until the Runtime has called it about this task in this state, and gives the call. */
+    async called({ task, state }) {
+      const isIt = ({ path, body }: { path: string; body: string }): boolean => path.startsWith(`/${unique}`) && body.includes(task) && body.includes(state)
+      while (!receiver.calls.some(isIt)) await Bun.sleep(20)
+      return receiver.calls.find(isIt)
+    },
     /** The number of the task that was asked for last. */
     taskOf: () => /\/tasks\/([^:?]+)/.exec(line.seen.findLast(({ path }) => path.includes('/tasks/'))!.path)![1],
     wentOverProxy: () => proxy!.went,
     away: ({ ms }) => line.away(ms),
+    /** Asks for checks with this key until its limit of a minute is there. */
+    async tooMany({ key }) {
+      const ask = () => fetch(`${world.address}/api/v1/areas/finance/guard`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'prompt', policies: ['shop'], text: 'Hello' }) })
+      for (let tries = 0; tries < 20; tries++) if ((await ask()).status === 429) return
+      throw new Error('There is no limit')
+    },
     sleep: ({ ms }) => Bun.sleep(ms),
     /** What the libraries do to a call of the Runtime. */
     signed: async ({ secret, id, at, body }) => {
@@ -127,7 +148,7 @@ async function run(test: ListedTest, language: Language, world: ClientsWorld): P
         const begun = performance.now()
         const values = filled(step.with ?? {}, each === null ? { ...known, numbers: Object.fromEntries(numbers) } : { ...known, each }) as Values
         const answer = step.world === undefined
-          ? await hand.ask(step.do!, { ...(['start', 'run', 'follow', 'tell', 'runs', 'starts', 'call', 'sendFile', 'fetchFile', 'send', 'task', 'taskFile', 'talk'].includes(step.do!) && { on: 'finance' }), ...(step.as !== undefined && { as: step.as }), ...values }, (n) => step.beside !== undefined && numbers.set(step.beside, n))
+          ? await hand.ask(step.do!, { ...(['start', 'run', 'follow', 'tell', 'runs', 'starts', 'call', 'sendFile', 'fetchFile', 'send', 'begin', 'task', 'taskFile', 'talk', 'guard', 'remember', 'rememberAll', 'entries', 'find', 'entry', 'change', 'forget'].includes(step.do!) && { on: 'finance' }), ...(step.as !== undefined && { as: step.as }), ...values }, (n) => step.beside !== undefined && numbers.set(step.beside, n))
           : await Promise.resolve(around[step.world]!(values)).then((gives): Answer => ({ n: 0, gives }), (error: unknown): Answer => ({ n: 0, fails: { kind: 'World', message: String(error) } }))
         return { answer, ms: performance.now() - begun }
       }
@@ -157,7 +178,7 @@ async function run(test: ListedTest, language: Language, world: ClientsWorld): P
   }
 }
 
-async function runLanguage(name: string, tests: ListedTest[], world: ClientsWorld): Promise<{ passed: number; failed: number; left: number }> {
+async function runLanguage(name: string, tests: ListedTest[], world: ClientsWorld, receiver: Receiver): Promise<{ passed: number; failed: number; left: number }> {
   const language = LANGUAGES[name]!
   const count = { passed: 0, failed: 0, left: 0 }
   const say = (what: string, wrong: string | null, ms: number): void => {
@@ -182,7 +203,7 @@ async function runLanguage(name: string, tests: ListedTest[], world: ClientsWorl
       const since = performance.now()
       const late = Promise.withResolvers<string>()
       const timer = setTimeout(() => late.resolve('it is not over after three minutes'), 180_000)
-      const wrong = await Promise.race([run(test, language, world), late.promise])
+      const wrong = await Promise.race([run(test, language, world, receiver), late.promise])
       clearTimeout(timer)
       say(test.name, wrong, performance.now() - since)
     }
@@ -193,6 +214,8 @@ async function runLanguage(name: string, tests: ListedTest[], world: ClientsWorl
       const since = performance.now()
       say(`the example "${example}"`, notBuiltEither ?? (await runExample(language, example, world)), performance.now() - since)
     }
+    const since = performance.now()
+    if (name === 'typescript') say('the example in front of a model', notBuiltEither ?? (await runInFront(world)), performance.now() - since)
   }
   console.log(`${name}: ${count.passed} passed, ${count.failed} failed${count.left > 0 ? `, ${count.left} do not apply` : ''} (${Math.round((performance.now() - begun) / 1000)} s)`)
   return count
@@ -209,10 +232,12 @@ if (import.meta.main) {
   const wanted = tests.filter(({ name }) => flags.only === undefined || name.toLowerCase().includes(flags.only.toLowerCase()))
   console.log(`${wanted.length} tests in ${names.join(', ')}`)
   const world = await startWorld(console.log, flags.keep)
+  const receiver = startReceiver(world)
   let failed = 0
   try {
-    for (const name of names) failed += (await runLanguage(name, wanted, world)).failed
+    for (const name of names) failed += (await runLanguage(name, wanted, world, receiver)).failed
   } finally {
+    await receiver.end()
     await world.end(flags.keep)
   }
   process.exit(failed > 0 ? 1 : 0)

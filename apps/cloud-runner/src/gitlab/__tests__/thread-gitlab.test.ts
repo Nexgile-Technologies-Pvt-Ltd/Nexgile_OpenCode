@@ -3,13 +3,13 @@
  * GitLab under a sub-path with a real bare repository: read, open, describe, view with its discussion, inline
  * comments from the read just made, who the token is, how the project merges, and merging at the head that was read.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { CommandRunner } from '@nexgile/server-core/github-host-hooks'
+import { runCommand, type CommandRunner } from '@nexgile/server-core/github-host-hooks'
 import { startFakeGitLab, type FakeGitLab } from '../../../../platform-api/test/fakes/fake-gitlab.ts'
 import { setLogWriters } from '../../log.ts'
 import { GitLabClient, type GitLabProjectRef } from '../client.ts'
@@ -145,8 +145,63 @@ describe('ThreadGitLab: finding and opening', () => {
   })
 })
 
+// PRQ-11 (#2325), in the order of https://docs.gitlab.com/user/project/description_templates/: the settings of the project, the
+// `Default` of the repository, the templates of the groups
+describe("ThreadGitLab: the team's template", () => {
+  const change = { title: 'Fix the price', head: 'feature/x' }
+  const checkout = () => {
+    const folder = mkdtempSync(join(work, 'templates-'))
+    spawnSync('git', ['clone', '-q', gl.repositoryPath(1), folder])
+    const run: CommandRunner = (command, args, options) => args.join(' ') === 'remote get-url origin'
+      ? Promise.resolve({ code: 0, stdout: `${gl.baseUrl}/${PROJECT}.git\n`, stderr: '' }) : runCommand(command, args, options)
+    const client = new GitLabClient(async () => apiToken, { sleep: async () => {} })
+    return { folder, h: new ThreadGitLab({ client, projectOf: url => gitLabProjectOf(url, entries), run, branchOnRemote: async () => true }) }
+  }
+  const project = () => gl.projects.get(1)!
+  const main = () => gl.seedRepository(1, { 'README.md': '# api\n' })
+  afterEach(() => {
+    delete project().mergeRequestsTemplate
+    delete project().groupTemplates
+    gl.clearFailures()
+  })
+  beforeEach(main)
+
+  test('none', async () => {
+    const { folder, h } = checkout()
+    expect(await h.prTemplate(folder, change)).toBeUndefined()
+  })
+
+  test('the settings before the repository, the repository before the groups', async () => {
+    project().groupTemplates = { Default: '## Of the group\n', Other: 'x' }
+    let { folder, h } = checkout()
+    expect(await h.prTemplate(folder, change)).toEqual({ text: '## Of the group\n', from: 'Default of the group' })
+    gl.commitFiles(1, 'main', { '.gitlab/merge_request_templates/Default.md': '## Ours\n' }, 'A template');
+    ({ folder, h } = checkout())
+    expect(await h.prTemplate(folder, change)).toEqual({ text: '## Ours\n', from: '.gitlab/merge_request_templates/Default.md' })
+    project().mergeRequestsTemplate = '## Of the settings\n';
+    ({ folder, h } = checkout())
+    expect(await h.prTemplate(folder, change)).toEqual({ text: '## Of the settings\n', from: 'the settings of the project' })
+    project().mergeRequestsTemplate = '  \n';
+    ({ folder, h } = checkout())
+    expect((await h.prTemplate(folder, change))?.text).toBe('## Ours\n')
+  })
+
+  test('of several of the groups the one for the change, whatever its name is', async () => {
+    project().groupTemplates = { 'Bug fix': '## Bug\n', Feature: '## Feature\n', 'Ä/ö': 'x' }
+    const { folder, h } = checkout()
+    expect(await h.prTemplate(folder, change)).toEqual({ text: '## Bug\n', from: 'Bug fix of the group', isChosen: true })
+  })
+
+  test('what GitLab does not answer is taken as not there: the request is opened all the same', async () => {
+    project().groupTemplates = { Default: '## Of the group\n' }
+    gl.failNext(50, 403, { path: /templates|projects\/[^/]+$/ })
+    const { folder, h } = checkout()
+    expect(await h.prTemplate(folder, change)).toBeUndefined()
+  })
+})
+
 describe('ThreadGitLab: reading', () => {
-  test('prView: the merge request, its approvals, pipeline and discussion; inline comments from that read; one read is 4 calls, then 3', async () => {
+  test('prView: the merge request, its approvals, pipeline and discussion; inline comments from that read; one read is 4 calls (6 when its pipeline failed), then 3', async () => {
     branchWith('feature/view', 'view.txt', 'view\n')
     const mr = gl.openMergeRequest(1, { source: 'feature/view', title: 'View me' })
     gl.setPipeline(1, mr.iid, 'failed')
@@ -164,9 +219,9 @@ describe('ThreadGitLab: reading', () => {
     const inline = await h.prInlineComments(cwd, prOf(mr.iid))
     expect(inline).toEqual([expect.objectContaining({ body: 'Off by one', path: 'view.txt', line: 1 })])
     const first = gl.requests.filter(r => r.includes('/api/v4/'))
-    expect(first).toHaveLength(4)
+    expect(first).toHaveLength(6)
 
-    // The next read: the project's settings are still fresh, so 3 calls; inline comments come from it
+    // The next read: the project's settings and the failed pipeline's jobs are still fresh, so 3 calls; inline comments come from it
     now += 30_000
     gl.requests.length = 0
     await h.prView(cwd, prOf(mr.iid))
@@ -180,11 +235,11 @@ describe('ThreadGitLab: reading', () => {
     expect(await h.prInlineComments(cwd, prOf(mr.iid))).toHaveLength(1)
     expect(gl.requests.filter(r => r.includes('/api/v4/'))).toHaveLength(2)
 
-    // The project's settings are read again after 10 minutes
+    // The project's settings and the jobs are read again after 10 minutes
     now += PROJECT_FRESH_MS
     gl.requests.length = 0
     await h.prView(cwd, prOf(mr.iid))
-    expect(gl.requests.filter(r => r.includes('/api/v4/'))).toHaveLength(4)
+    expect(gl.requests.filter(r => r.includes('/api/v4/'))).toHaveLength(6)
   })
 
   test('viewerLogin is the token\'s bot, read once in 10 minutes; mergeMethod follows squash_option', async () => {

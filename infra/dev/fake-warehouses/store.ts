@@ -61,7 +61,7 @@ export interface Store {
   query(text: string, values?: unknown[]): Promise<Array<Record<string, unknown>>>
   /** How many questions the database behind it still works on. */
   working(): Promise<number>
-  begin(statement: Pick<Translated, 'text' | 'verb'> & Partial<Pick<Translated, 'columns' | 'target' | 'renamed'>>, as: RunAs): Work
+  begin(statement: Pick<Translated, 'text' | 'verb'> & Partial<Pick<Translated, 'columns' | 'target' | 'renamed' | 'made'>>, as: RunAs): Work
   /** The name of the role in the server, whose roles are those of every database. */
   roleOf(name: string): string
   makeRole(name: string): Promise<void>
@@ -125,7 +125,9 @@ export async function openStore({ url, vendor, more = '' }: { url: string; vendo
   await pool.query(`
     create schema wh; create schema wh_${vendor};
     create table wh.said (rel oid, num integer, type text, written text, primary key (rel, num));
-    grant usage on schema wh, wh_${vendor} to public; grant select on wh.said to public;
+    -- how a view was made, in the words of whoever made it
+    create table wh.made (rel oid primary key, text text not null);
+    grant usage on schema wh, wh_${vendor} to public; grant select on wh.said, wh.made to public;
     -- a warehouse knows this at once and exactly
     create function wh.rows_of(rel oid) returns numeric(38, 0) stable security definer language plpgsql as $n$ declare n numeric(38, 0); begin execute 'select count(*) from ' || rel::regclass into n; return n; end $n$;
     ${FUNCTIONS[vendor].replaceAll('$s.', `wh_${vendor}.`)}
@@ -151,6 +153,7 @@ export async function openStore({ url, vendor, more = '' }: { url: string; vendo
           await client.query('insert into wh.said select attrelid, attnum, $3, $4 from pg_attribute where attrelid = $1::regclass and attname = $2 on conflict (rel, num) do update set type = excluded.type', [`${quotedName(statement.target.schema)}.${quotedName(statement.target.name)}`, column, said, written])
         }
       }
+      if (statement.target && statement.made) await client.query('insert into wh.made values ($1::regclass, $2) on conflict (rel) do update set text = excluded.text', [`${quotedName(statement.target.schema || 'public')}.${quotedName(statement.target.name)}`, statement.made])
       if (statement.target && statement.renamed) {
         const { name: column, written } = statement.renamed
         await client.query('update wh.said set written = $3 where rel = $1::regclass and num = (select attnum from pg_attribute where attrelid = $1::regclass and attname = $2)', [`${quotedName(statement.target.schema)}.${quotedName(statement.target.name)}`, column, written])

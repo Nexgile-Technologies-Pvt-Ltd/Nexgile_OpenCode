@@ -21,6 +21,14 @@ export function valuesOf(call: Pick<AppCall, 'action' | 'values'>, { input: sche
   return { ...fittedValues(call, schema, { ok: true, value: { ...others, [group]: {} } }, bad), [group]: ofCompany }
 }
 
+/** Whether a call names this field, whatever else it lacks. */
+export function isGiven(call: Pick<AppCall, 'action' | 'values'>, { input: schema }: Pick<ActionDescription, 'input'>, input: JsonObject, field: string): boolean {
+  const { [field]: value } = valuesFor(call, Object.keys(input), { input: schema })
+  if (value === undefined) return false
+  const filled = fillFromInput({ [field]: value }, input, { person: null })
+  return !filled.ok || ((filled.value as JsonObject)[field] ?? null) !== null
+}
+
 /** A field that may be null and is null in the input stays: "empty this" is another thing than "say nothing about it". */
 function withEmpty(all: Filled, values: Readonly<Record<string, Json>>, { properties }: ObjectData, input: JsonObject): Filled {
   if (!all.ok) return all

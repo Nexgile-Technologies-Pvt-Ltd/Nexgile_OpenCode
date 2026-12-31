@@ -6,7 +6,7 @@
  *   all that became ready since the last one;
  * - `budget_low`: most of the budget is spent; once for each budget;
  * - `paused`, with its reason. That the limit of a day is reached is said once for a run: it goes on by itself, day after day;
- * - `ended`: every area is done, or somebody else stopped it.
+ * - `ended`: every area is done, or somebody else stopped it. With `specs.full_depth` it says in three lines what the report has (WHL-5), and opens that; it is said once the lines have their order.
  *
  * Nobody is told of what they did themselves. A notification has the name of an area (when it is about one), counts and
  * codes, never the name of a document or a question. The caller holds the run's row.
@@ -14,8 +14,11 @@
 import type { OrgTx } from '@nexgile/db'
 import { RECOVERY_LIMITS, type RecoveryPause } from '@nexgile/platform-client'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
+import { fullDepthOf } from '../full-depth.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
-import { writeRun, type RunRow } from './store.ts'
+import { readRunReport, writeRunReport } from './report-store.ts'
+import { hasReport, reportSummary } from './report.ts'
+import { countAreas, writeRun, type RunRow } from './store.ts'
 import { enqueueWork, sumDocuments } from './work-store.ts'
 
 export const READY_EVERY_MS = 3_600_000
@@ -31,7 +34,7 @@ async function about(tx: OrgTx, run: RunRow) {
   return userId && project ? { recipients: [userId], payload: { projectId: run.projectId, projectKey: project.key, runId: run.id, ...(run.kind === 'check' ? { kind: run.kind } : {}) } } : null
 }
 
-/** Areas that became ready: at once, or (`next`) once an hour is over since the last notification. */
+/** Areas that became ready (the pages of the design come right before the end, which says how many documents wait): at once, or (`next`) once an hour is over since the last notification. */
 export async function tellReady(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow, at: Date): Promise<{ run: RunRow; next: Date | null }> {
   const [row] = await tx.named('specs.recovery.areas_ready')<{ areas: number; documents: number; questions: number; name: string | null }>`
     select count(*)::int as areas, coalesce(sum(a.documents), 0)::int as documents, coalesce(sum(a.questions), 0)::int as questions, min(a.name) as name from recovery_areas a
@@ -39,7 +42,7 @@ export async function tellReady(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow, 
         select coalesce(bool_or(v.state in ('check', 'rewrite') or v.to_place is not null), false) as open, max(v.checked_at) as at
         from recovery_documents d join rule_verdicts v on v.recovery_document_id = d.id where d.org_id = a.org_id and d.area_id = a.id
       ) c
-    where a.org_id = ${tx.orgId} and a.run_id = ${run.id} and a.state = 'done' and a.documents + a.questions > 0 and not (c.open and ${run.state === 'running'})
+    where a.org_id = ${tx.orgId} and a.run_id = ${run.id} and a.state = 'done' and a.page is null and a.documents + a.questions > 0 and not (c.open and ${run.state === 'running'})
       and (${run.readyToldAt}::timestamptz is null or greatest(a.finished_at, c.at) > ${run.readyToldAt}::timestamptz)`
   const { areas, documents, questions, name } = row!
   if (areas === 0) return { run, next: null }
@@ -79,6 +82,20 @@ export async function tellPaused(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow,
   return next
 }
 
+/**
+ * WLK-2: says that a run ended, where that waited for the order of its report: the message has the number of lines that the report has, and the agent joins those that
+ * ask the same. Said once: when the order is there, when it could not be made, and at the latest `ENDED_TOLD_MS` after the end. The caller holds the run's row.
+ */
+export async function tellEndedOnce(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow): Promise<void> {
+  const report = await readRunReport(tx, run.id, { lock: true })
+  if (!report?.tell || (run.state !== 'done' && run.state !== 'stopped')) return
+  const counts = await countAreas(tx, [run.id])
+  const of = (state: string) => counts.find((c) => c.state === state)?.areas ?? 0
+  await tellEnded(tx, env, run, run.state, { done: of('done'), failed: of('failed') }, report.tell.by)
+  await writeRunReport(tx, run.id, { ...report, tell: null })
+}
+export const ENDED_TOLD_MS = 15 * 60_000
+
 /** The run ended; what still waits for a person is said with it, so that nothing is told twice. */
 export async function tellEnded(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow, state: 'done' | 'stopped', counts: { done: number; failed: number }, actorId: string | null): Promise<void> {
   const to = await about(tx, run)
@@ -86,5 +103,7 @@ export async function tellEnded(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow, 
   const { toReview } = await sumDocuments(tx, run.id, true)
   const rules = (await countVerdicts(tx, [run.id])).get(run.id)
   const checked = rules ? { rules: { agree: rules.agree, person: rules.person, ...(rules.toAccept > 0 && { toAccept: rules.toAccept }) } } : {}
-  await env.notifier.notify(tx, { type: 'specs.recovery_run.ended', orgId: tx.orgId, recipients: to.recipients, payload: { ...to.payload, state, ...counts, documents: toReview.documents, ...checked }, actorId, dedupeKey: `recovery:${run.id}:ended` })
+  const [recipient] = to.recipients
+  const report = recipient && hasReport(run) && fullDepthOf(tx.orgId) ? { report: await reportSummary(tx, run, recipient, run.endedAt ?? new Date()) } : {}
+  await env.notifier.notify(tx, { type: 'specs.recovery_run.ended', orgId: tx.orgId, recipients: to.recipients, payload: { ...to.payload, state, ...counts, documents: toReview.documents, ...checked, ...report }, actorId, dedupeKey: `recovery:${run.id}:ended` })
 }

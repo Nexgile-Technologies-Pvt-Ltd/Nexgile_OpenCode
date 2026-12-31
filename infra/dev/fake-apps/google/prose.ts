@@ -6,14 +6,17 @@
  * - https://developers.google.com/workspace/docs/api/how-tos/move-text
  */
 
-/** A style as JSON with its names in order: the same look is the same text. `{}` is plain. */
+/**
+ * A style as JSON with its names in order: the same look is the same text. `{}` is plain. A name that begins with "_" is no style: what a sign
+ * holds (a picture, a note at the foot), and which suggestions put it in or take it away.
+ */
 export type Look = string
 export interface Paragraph { style: Look; bullet: { list: string; level: number } | null }
 export interface Run { start: number; text: string; look: Look }
 export type Block =
   | { kind: 'section'; start: number; end: number }
   | { kind: 'paragraph'; start: number; end: number; runs: Run[]; paragraph: Paragraph }
-  | { kind: 'table'; start: number; end: number; rows: { start: number; end: number; cells: { start: number; end: number; blocks: Block[] }[] }[] }
+  | { kind: 'table'; start: number; end: number; style: Look; rows: { start: number; end: number; style: Look; cells: { start: number; end: number; style: Look; blocks: Block[] }[] }[] }
 /** What a text is made of, before it has places. */
 export type Part =
   | { kind: 'paragraph'; runs: readonly (readonly [text: string, look: Look])[]; paragraph: Paragraph }
@@ -21,10 +24,14 @@ export type Part =
 interface Piece { signs: string; looks: Look[]; paragraphs: (Paragraph | null)[] }
 export interface Edit extends Piece { from: number; to: number }
 export interface Named { id: string; name: string; from: number; to: number }
+/** Where a change was, and how many signs stand there now. */
+export interface Moved { from: number; to: number; put: number }
 
 export const PLAIN: Look = '{}'
 export const NORMAL: Paragraph = { style: '{"namedStyleType":"NORMAL_TEXT"}', bullet: null }
 export const PAGE_BREAK = '\u000C'
+/** "Any non-text elements in the run are replaced with the Unicode character U+E907": a picture or the number of a note, which its look names. */
+export const OBJECT = '\uE907'
 const [SECTION, TABLE, ROW, CELL, END] = ['\u000E', '\u0010', '\u0012', '\u001C', '\u0011'] as const
 const STRUCTURE = /[\u000E\u0010\u0011\u0012\u001C]/
 
@@ -36,19 +43,32 @@ export const cleaned = (text: string): string => text.replace(/\r\n?/g, '\n').re
 
 export const lookOf = (style: Record<string, unknown>): Look => JSON.stringify(Object.fromEntries(Object.entries(style).filter(([, value]) => value !== undefined && value !== null && value !== false).sort(([a], [b]) => (a < b ? -1 : 1))))
 
+type Json = Record<string, unknown>
+/** A new cell looks like the one beside it, and is not merged with others. */
+const alone = (look: Look): Look => {
+  const { rowSpan: _rows, columnSpan: _columns, ...rest } = JSON.parse(look) as Json
+  return lookOf(rest)
+}
+
 const join = (pieces: readonly Piece[]): Piece => ({ signs: pieces.map(p => p.signs).join(''), looks: pieces.map(p => p.looks).flat(), paragraphs: pieces.map(p => p.paragraphs).flat() })
+/** What a new text takes over from the one beside it: its style, and nothing else. */
+export const styleOnly = (look: Look): Look => (look.includes('"_') ? JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(look) as Record<string, unknown>).filter(([name]) => !name.startsWith('_')))) : look)
 const signs = (text: string, look: Look = PLAIN, paragraph: Paragraph | null = null): Piece => ({ signs: text, looks: Array.from<Look>({ length: text.length }).fill(look), paragraphs: Array.from({ length: text.length }, (_, i) => (text[i] === '\n' ? paragraph : null)) })
 const NOTHING = signs('')
 
 function pieceOf(parts: readonly Part[]): Piece {
   return join(parts.map(part => (part.kind === 'paragraph'
-    ? join([...part.runs.map(([text, look]) => signs(text.replaceAll('\n', '\u000B').replace(/[\u0000-\u0008\u000D-\u001F\uE000-\uF8FF]/g, ''), look)), signs('\n', part.runs.at(-1)?.[1] ?? PLAIN, part.paragraph)])
+    ? join([...part.runs.map(([text, look]) => signs(text === OBJECT && look.includes('"_') ? text : text.replaceAll('\n', '\u000B').replace(/[\u0000-\u0008\u000D-\u001F\uE000-\uF8FF]/g, ''), look)), signs('\n', part.runs.at(-1)?.[1] ?? PLAIN, part.paragraph)])
     : join([signs(TABLE), ...part.rows.flatMap(row => [signs(ROW), ...row.flatMap(cell => [signs(CELL), pieceOf(cell.length > 0 && cell.at(-1)!.kind === 'paragraph' ? cell : [...cell, EMPTY])])]), signs(END)]))))
 }
 export const EMPTY: Part = { kind: 'paragraph', runs: [], paragraph: NORMAL }
 
 export class Prose {
   named: Named[] = []
+  /** Where comments are. They move with the text as the named ranges do. */
+  anchors: Named[] = []
+  /** What has changed since this copy was made, one after the other. */
+  readonly moves: Moved[][] = []
   private piece: Piece
 
   /** `section`: the body of a document, which begins with a section break. */
@@ -62,6 +82,7 @@ export class Prose {
     // The lists are never changed in place: each edit makes new ones
     other.piece = this.piece
     other.named = this.named.map(range => ({ ...range }))
+    other.anchors = this.anchors.map(range => ({ ...range }))
     return other
   }
   get signs(): string {
@@ -70,9 +91,13 @@ export class Prose {
   get length(): number {
     return this.piece.signs.length
   }
+  /** Whether something stands in it that is no text, or that was only suggested. */
+  hasHidden(): boolean {
+    return this.piece.looks.some(look => look.includes('"_'))
+  }
   /** Without the signs of tables, and with a line for each paragraph. */
   get text(): string {
-    return this.signs.replace(/[\u000C\u000E\u0010\u0011\u0012\u001C]/g, '')
+    return this.signs.replace(/[\u000C\u000E\u0010\u0011\u0012\u001C\uE907]/g, '')
   }
 
   // ── Reading ─────────────────────────────────────────────────────────────────────────
@@ -90,23 +115,23 @@ export class Prose {
           at++
           const rows: Extract<Block, { kind: 'table' }>['rows'] = []
           while (all[at] === ROW) {
-            const row: (typeof rows)[number] = { start: at++, end: 0, cells: [] }
+            const row: (typeof rows)[number] = { style: looks[at]!, start: at++, end: 0, cells: [] }
             while (all[at] === CELL) {
-              const cell = { start: at++, end: 0, blocks: read() }
+              const cell = { style: looks[at]!, start: at++, end: 0, blocks: read() }
               cell.end = at
               row.cells.push(cell)
             }
             row.end = at
             rows.push(row)
           }
-          out.push({ kind: 'table', start, end: ++at, rows })
+          out.push({ kind: 'table', start, end: ++at, style: looks[start]!, rows })
         } else if (sign === CELL || sign === ROW || sign === END) return out
         else {
           const end = all.indexOf('\n', at) + 1
           const runs: Run[] = []
           for (let i = at; i < end;) {
             let next = i + 1
-            if (all[i] !== PAGE_BREAK) while (next < end && looks[next] === looks[i] && all[next] !== PAGE_BREAK) next++
+            if (all[i] !== PAGE_BREAK && all[i] !== OBJECT) while (next < end && looks[next] === looks[i] && all[next] !== PAGE_BREAK && all[next] !== OBJECT) next++
             runs.push({ start: i, text: all.slice(i, next), look: looks[i]! })
             i = next
           }
@@ -143,6 +168,7 @@ export class Prose {
     }
     cut(at, this.length)
     this.piece = join(pieces)
+    this.moves.push(edits.map(({ from, to, signs: put }) => ({ from, to, put: put.length })))
     const moved = (place: number, end: boolean) => {
       let by = 0
       for (const { from, to, signs: put } of edits) {
@@ -153,7 +179,9 @@ export class Prose {
       }
       return place + by
     }
-    this.named = this.named.map(range => ({ ...range, from: moved(range.from, false), to: moved(range.to, true) })).filter(range => range.from < range.to)
+    const follow = (all: readonly Named[]) => all.map(range => ({ ...range, from: moved(range.from, false), to: moved(range.to, true) })).filter(range => range.from < range.to)
+    this.named = follow(this.named)
+    this.anchors = follow(this.anchors)
   }
   private inside(index: number): void {
     if (!Number.isInteger(index) || index < 0) throw new ProseError(`Index ${index} must be a number from 0.`)
@@ -168,7 +196,7 @@ export class Prose {
   }
   /** "In most cases, the text style for the inserted text will match the text immediately before the insertion index" */
   private lookAt(index: number): Look {
-    const [before, here] = [this.piece.looks[index - 1] ?? PLAIN, this.piece.looks[index] ?? PLAIN]
+    const [before, here] = [styleOnly(this.piece.looks[index - 1] ?? PLAIN), styleOnly(this.piece.looks[index] ?? PLAIN)]
     if (index === 0 || /[\n\u000C\u000E\u0010\u0011\u0012\u001C]/.test(this.signs[index - 1]!)) return here
     const [a, b] = [JSON.parse(before) as Record<string, unknown>, JSON.parse(here) as Record<string, unknown>]
     if (a.link === undefined || JSON.stringify(a.link) === JSON.stringify(b.link)) return before
@@ -184,7 +212,7 @@ export class Prose {
   put(range: Named, text: string): void {
     // The last line end stays
     const [from, to] = [range.from, Math.min(range.to, this.length - 1)]
-    const [look, paragraph] = [this.piece.looks[from]!, this.piece.paragraphs[this.signs.indexOf('\n', from)]!]
+    const [look, paragraph] = [styleOnly(this.piece.looks[from]!), this.piece.paragraphs[this.signs.indexOf('\n', from)]!]
     if (from < to) this.remove(from, to)
     this.rewrite([{ from, to: from, ...signs(text, look, paragraph) }])
     this.named = [...this.named.filter(one => one.id !== range.id), ...(text === '' ? [] : [{ ...range, from, to: from + text.length }])]
@@ -193,6 +221,11 @@ export class Prose {
   append(other: Prose): void {
     const from = other.section ? 1 : 0
     this.piece = join([this.piece, { signs: other.piece.signs.slice(from), looks: other.piece.looks.slice(from), paragraphs: other.piece.paragraphs.slice(from) }])
+  }
+  /** A picture, or the number of a note: one sign, and its look says what it is. */
+  insertObject(index: number, what: Record<string, unknown>): void {
+    this.paragraphAt(index)
+    this.rewrite([{ from: index, to: index, ...signs(OBJECT, lookOf({ ...(JSON.parse(this.lookAt(index)) as Json), ...what })) }])
   }
   insertPageBreak(index: number): void {
     const paragraph = this.paragraphAt(index)
@@ -233,7 +266,7 @@ export class Prose {
     if (find.includes('\n')) return 0
     const text = cleaned(put)
     const pattern = new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), exactCase ? 'gu' : 'giu')
-    const edits = [...this.signs.matchAll(pattern)].map(({ index, 0: found }) => ({ from: index, to: index + found.length, ...signs(text, this.piece.looks[index]!, text.includes('\n') ? this.paragraphAt(index) : null) }))
+    const edits = [...this.signs.matchAll(pattern)].map(({ index, 0: found }) => ({ from: index, to: index + found.length, ...signs(text, styleOnly(this.piece.looks[index]!), text.includes('\n') ? this.paragraphAt(index) : null) }))
     this.rewrite(edits)
     return edits.length
   }
@@ -248,6 +281,26 @@ export class Prose {
       looks[i] = known.get(before)!
     }
     this.piece = { ...this.piece, looks }
+  }
+  looksIn(from: number, to: number): Look[] {
+    return this.piece.looks.slice(from, to)
+  }
+  /** The looks of single signs, those of tables, rows and cells too. */
+  mark(from: number, to: number, change: (look: Look, sign: string) => Look): void {
+    const looks = this.piece.looks.slice()
+    for (let i = from; i < to; i++) looks[i] = change(looks[i]!, this.signs[i]!)
+    this.piece = { ...this.piece, looks }
+  }
+  /** Takes single signs out, whatever they are: a suggestion that was refused. */
+  takeOut(isGone: (look: Look, sign: string) => boolean): void {
+    const edits: Edit[] = []
+    for (let i = 0; i < this.length; i++) {
+      if (!isGone(this.piece.looks[i]!, this.signs[i]!)) continue
+      const last = edits.at(-1)
+      if (last && last.to === i) last.to++
+      else edits.push({ from: i, to: i + 1, ...NOTHING })
+    }
+    this.rewrite(edits)
   }
   /** Changes the paragraphs that touch the range. */
   each(from: number, to: number, change: (paragraph: Paragraph, start: number) => Paragraph): void {
@@ -273,14 +326,50 @@ export class Prose {
   addRow(start: number, row: number, column: number, below: boolean): void {
     const { table } = this.tableAt(start, row, column)
     const at = below ? table.rows[row]!.end : table.rows[row]!.start
-    this.rewrite([{ from: at, to: at, ...join([signs(ROW), ...table.rows[row]!.cells.flatMap(() => [signs(CELL), pieceOf([EMPTY])])]) }])
+    const { tableHeader: _head, ...like } = JSON.parse(table.rows[row]!.style) as Json
+    this.rewrite([{ from: at, to: at, ...join([signs(ROW, lookOf(like)), ...table.rows[row]!.cells.flatMap(cell => [signs(CELL, alone(cell.style)), pieceOf([EMPTY])])]) }])
   }
   addColumn(start: number, row: number, column: number, right: boolean): void {
     const { table } = this.tableAt(start, row, column)
     this.rewrite(table.rows.map(one => {
       const at = right ? one.cells[column]!.end : one.cells[column]!.start
-      return { from: at, to: at, ...join([signs(CELL), pieceOf([EMPTY])]) }
+      return { from: at, to: at, ...join([signs(CELL, alone(one.cells[column]!.style)), pieceOf([EMPTY])]) }
     }))
+    this.columns(start, widths => widths.splice(column + (right ? 1 : 0), 0, widths[column]!), table.rows[0]!.cells.length)
+  }
+  /** The properties of the columns, which stand at the sign of the table. */
+  columns(start: number, change: (columns: Json[]) => void, count = this.tableAt(start, 0, 0).table.rows[0]!.cells.length): void {
+    this.mark(start, start + 1, look => {
+      const { columns, ...rest } = JSON.parse(look) as { columns?: Json[] }
+      const all = columns ? [...columns] : Array.from({ length: count }, (): Json => ({ widthType: 'EVENLY_DISTRIBUTED' }))
+      change(all)
+      return lookOf({ ...rest, columns: all })
+    })
+  }
+  /** Rows, cells: their style. */
+  styleTable(start: number, isMeant: (row: number, column: number | null) => boolean, change: (look: Look) => Look): void {
+    const { table } = this.tableAt(start, 0, 0)
+    for (const [r, row] of table.rows.entries()) {
+      if (isMeant(r, null)) this.mark(row.start, row.start + 1, change)
+      for (const [c, cell] of row.cells.entries()) if (isMeant(r, c)) this.mark(cell.start, cell.start + 1, change)
+    }
+  }
+  /** "Any text in the cells being merged will be concatenated and stored in the head cell of the range" */
+  merge(start: number, row: number, column: number, rows: number, columns: number): void {
+    const { table } = this.tableAt(start, row, column)
+    this.tableAt(start, row + rows - 1, column + columns - 1)
+    const words: string[] = []
+    for (let r = row + rows - 1; r >= row; r--) for (let c = column + columns - 1; c >= column; c--) {
+      const cell = table.rows[r]!.cells[c]!
+      if ((r === row && c === column) || cell.blocks.some(block => block.kind === 'table')) continue
+      const text = this.signs.slice(cell.start + 1, cell.end - 1)
+      if (text === '') continue
+      words.unshift(text)
+      this.remove(cell.start + 1, cell.end - 1)
+    }
+    const head = this.tableAt(start, row, column).cell
+    if (words.length > 0) this.insert(head.end - 1, `\n${words.join('\n')}`)
+    this.styleTable(start, (r, c) => r === row && c === column, look => lookOf({ ...(JSON.parse(look) as Json), rowSpan: rows, columnSpan: columns }))
   }
   /** "If no rows remain in the table after this deletion, the whole table is deleted" */
   removeRow(start: number, row: number, column: number): void {
@@ -292,5 +381,6 @@ export class Prose {
     const { table } = this.tableAt(start, row, column)
     const gone = table.rows[0]!.cells.length === 1 ? [table] : table.rows.map(one => one.cells[column]!)
     this.rewrite(gone.map(one => ({ from: one.start, to: one.end, ...NOTHING })))
+    if (gone[0] !== table) this.columns(start, widths => widths.splice(column, 1), table.rows[0]!.cells.length)
   }
 }

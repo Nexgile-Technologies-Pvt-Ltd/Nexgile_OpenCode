@@ -37,6 +37,7 @@ import { registerThemeVerdictKind, THEME_VERDICT_MAX_USD } from './theme-verdict
 import { themeFacts, type ThemeFacts } from './verdict-facts.ts'
 import { queueThemeVerdicts, queueVerdictsAbout, THEME_VERDICT_JOB, type VerdictSubject } from './verdict-queue.ts'
 import { newestLook, restedOn, storeVerdict, THEME_VERDICT_KIND, verdictRows, type AgentProblem, type VerdictRow } from './verdicts.ts'
+import { budgetEnded } from '../modules/usage/budget-gate.ts'
 
 export const FEEDBACK_AGENT_FLAG = 'specs.feedback_agent'
 /** How long new reports alone wait before the agent looks at the theme again. */
@@ -176,6 +177,7 @@ export function agentProblemOf(tx: OrgTx, env: VerdictEnv, projectId: string): A
     const jobs = env.jobs()
     const readiness = await agentReadiness(tx, projectId, { flagOn: true, canFix: false, hosted: jobs.hostedModel ?? null })
     if (!readiness.ready) return 'no_ai_connection'
+    if (await budgetEnded(tx, { userId: null, work: 'specs' })) return 'cost_limit'
     const onHosted = readiness.hostedModel === 'in_use'
     const { limitUsd } = await agentDayLimit(tx, jobs, onHosted)
     const now = env.feedback.now()

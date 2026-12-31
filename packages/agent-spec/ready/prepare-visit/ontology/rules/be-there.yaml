@@ -1,0 +1,22 @@
+id: be-there
+title: When to be there
+description: Some minutes before the visit begins, so that there is time to park and to find the door.
+input:
+  type: object
+  properties:
+    by: { type: string, enum: [car, train_and_bus], title: By what }
+  required: [by]
+output:
+  type: object
+  properties:
+    before: { type: integer, title: Minutes before it begins }
+  required: [before]
+table:
+  fits: first
+  rows:
+    - { id: by-car, when: { by: car }, then: { before: 10 } }
+  otherwise: { before: 5 }
+state: approved
+source: { kind: document, ref: how-we-visit.pdf, place: page 1, quote: Be there ten minutes before when you come by car. }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

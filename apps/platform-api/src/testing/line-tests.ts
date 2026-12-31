@@ -3,7 +3,8 @@
  * check it and how they went last on the product.
  *
  * A line that is a criterion of the item's spec has the cases of `test_case_criteria`, so its number is the one that the
- * requirements document shows. A line of the item's own has those of `test_case_item_lines`. It is known by the key of its
+ * requirements document shows. One of the page of a feature (DPH-7) has the cases that check that rule (`test_case_rules`), which
+ * the feature's page shows too. A line of the item's own has those of `test_case_item_lines`. It is known by the key of its
  * words (`wordingKey`), which `carryLineTests` (specs/work-items/lines.ts) changes with the line: the links stay, and say that the line has other words than
  * the case was linked to.
  *
@@ -25,8 +26,11 @@ import {
 import { lastTries, triedOf, type TriedItem } from '../handoff/tried-lines.ts'
 import { ApiError } from '../http/errors.ts'
 import { wordingKey } from '../specs/rule-certainty.ts'
-import { criterionIdOf, requireLine, specLinesOf, type LinesOf } from '../specs/work-items/lines.ts'
+import { bareId, criterionIdOf, criterionPlace, requireLine, rulesNamed, specLinesOf, type LinesOf, type RuleNamed } from '../specs/work-items/lines.ts'
 import { keyOf, type AcceptanceSource, type WorkItemRow } from '../specs/work-items/records.ts'
+import { ACCEPTED_LINKS, FITS } from './rule-rows.ts'
+import { requireRuleCases } from './rule-tests.ts'
+import { linkRule, unlinkRule } from './rules.ts'
 import { productRun, readCase, textArray, uuidArray } from './store.ts'
 import { linksNow, recordLinks, type TestsActor, type TestsEnv } from './service.ts'
 
@@ -35,6 +39,7 @@ export const linesOf = (row: WorkItemRow): LinesOf => ({ id: row.id, key: keyOf(
 
 interface Row {
   item: string | null
+  /** The spec of a criterion, or the rule of a feature. */
   spec: string | null
   line: string
   words: string | null
@@ -92,6 +97,12 @@ export async function lineTestsOf(tx: OrgTx, items: readonly LinesOf[], runs: bo
     const spec = i.specId ? specs.get(i.specId) : undefined
     return spec ? i.requirementIds.map((id) => ({ spec: i.specId!, id: criterionIdOf(id, spec) })) : []
   })
+  const isInSpec = (i: LinesOf, id: string) => {
+    const spec = i.specId ? specs.get(i.specId) : undefined
+    return spec !== undefined && !!spec.texts.get(criterionIdOf(id, spec))
+  }
+  const rules = await rulesNamed(tx, items.map((i) => ({ id: i.id, requirementIds: i.requirementIds.filter((id) => !isInSpec(i, id)) })))
+  const ruleIds = [...new Set([...rules.values()].flatMap((of) => [...of.values()].flatMap((r) => r?.ruleIds ?? [])))]
   const rows = await tx.named('tests.lines.cases')<Row>`
     select l.item, l.spec, l.line, l.words, c.id, c.number, c.title, c.status from (
       select il.work_item_id as item, null::uuid as spec, il.line_key as line, il.words_key as words, il.case_id
@@ -100,6 +111,9 @@ export async function lineTestsOf(tx: OrgTx, items: readonly LinesOf[], runs: bo
       select null, cc.spec_id, cc.criterion_id, cc.criterion_key, cc.case_id
       from (select distinct spec, id from unnest(${uuidArray(criteria.map((c) => c.spec))}::uuid[], ${textArray(criteria.map((c) => c.id))}::text[]) as x(spec, id)) w
         join test_case_criteria cc on cc.org_id = ${tx.orgId} and cc.spec_id = w.spec and cc.criterion_id = w.id
+      union all
+      select null, l.rule_id, '', case when not ${FITS(tx)} then '' end, l.case_id from ${ACCEPTED_LINKS(tx)}
+      where l.org_id = ${tx.orgId} and l.rule_id = any(${uuidArray(ruleIds)}::uuid[])
     ) l join test_cases c on c.org_id = ${tx.orgId} and c.id = l.case_id
     where c.deleted_at is null and c.status <> 'deprecated'
     order by c.status = 'draft', c.number`
@@ -112,12 +126,21 @@ export async function lineTestsOf(tx: OrgTx, items: readonly LinesOf[], runs: bo
   return items.map((item) => {
     const ticks = new Set(ticksOf.get(item.id)?.map((t) => t.name))
     const spec = item.specId ? specs.get(item.specId) : undefined
+    const casesOf = (ruleId: string) => byLine.get(`${ruleId}\n`) ?? []
+    /** A whole requirement of a page passed when each of its criteria did: with one that no active case checks it is not run yet. */
+    const ruleLine = (id: string, rule: RuleNamed) => {
+      const line = lineOf(id, rule.text, [...new Map(rule.ruleIds.flatMap(casesOf).map((r) => [r.id, r])).values()].sort((a, b) => Number(a.status === 'draft') - Number(b.status === 'draft') || a.number - b.number), last, runs, ticks)
+      const isOpen = line.state === 'passed' && rule.ruleIds.length > 1 && !casesOf(rule.id).some((r) => r.status === 'active') && rule.ruleIds.slice(1).some((k) => !casesOf(k).some((r) => r.status === 'active'))
+      return isOpen ? { ...line, state: 'not_run' as const } : line
+    }
     return {
       itemId: item.id,
       key: item.key,
       lines: [
         ...item.acceptance.map((text) => lineOf(null, text, byLine.get(`${item.id}\n${wordingKey(text)}`) ?? [], last, runs, ticks)),
         ...item.requirementIds.map((id) => {
+          const rule = isInSpec(item, id) ? null : rules.get(item.id)?.get(bareId(id))
+          if (rule) return ruleLine(id, rule)
           if (!spec) return lineOf(id, null, [], last, runs, ticks)
           const inSpec = criterionIdOf(id, spec)
           return lineOf(id, spec.texts.get(inSpec) ?? null, byLine.get(`${item.specId}\n${inSpec}`) ?? [], last, runs, ticks)
@@ -134,22 +157,27 @@ export async function lineTestsOf(tx: OrgTx, items: readonly LinesOf[], runs: bo
 export async function activeCasesOf(tx: OrgTx, lines: readonly AcceptanceSource[]): Promise<string[][]> {
   if (lines.length === 0) return []
   const specs = await specLinesOf(tx, [...new Set(lines.flatMap((l) => ('specId' in l ? [l.specId] : [])))])
-  const wanted = lines.map((l, i) => {
-    if ('itemId' in l) return { i, item: l.itemId, spec: null, line: wordingKey(l.words), words: wordingKey(l.words) }
+  const ofPages = lines.flatMap((l) => ('itemId' in l && 'criterion' in l ? [l] : []))
+  const named = await rulesNamed(tx, [...Map.groupBy(ofPages, (l) => l.itemId)].map(([id, of]) => ({ id, requirementIds: of.map((l) => l.criterion) })))
+  const wanted = lines.flatMap((l, i): Array<{ i: number; item: string | null; spec: string | null; rule: string | null; line: string; words: string | null }> => {
+    if ('words' in l) return [{ i, item: l.itemId, spec: null, rule: null, line: wordingKey(l.words), words: wordingKey(l.words) }]
+    if ('itemId' in l) return (named.get(l.itemId)?.get(bareId(l.criterion))?.ruleIds ?? []).map((rule) => ({ i, item: null, spec: null, rule, line: '', words: null }))
     const spec = specs.get(l.specId)
     const line = spec ? criterionIdOf(l.criterion, spec) : l.criterion
     const text = spec?.texts.get(line)
-    return { i, item: null, spec: l.specId, line, words: text === undefined ? null : wordingKey(text) }
+    return [{ i, item: null, spec: l.specId, rule: null, line, words: text === undefined ? null : wordingKey(text) }]
   })
   const rows = await tx.named('tests.lines.active_cases')<{ i: number; id: string }>`
-    with wanted as (select x.* from jsonb_to_recordset(${wanted}::jsonb) as x(i int, item uuid, spec uuid, line text, words text))
+    with wanted as (select x.* from jsonb_to_recordset(${wanted}::jsonb) as x(i int, item uuid, spec uuid, rule uuid, line text, words text))
     select w.i, c.id from wanted w join test_case_item_lines l on l.org_id = ${tx.orgId} and l.work_item_id = w.item and l.line_key = w.line and l.words_key = w.words
       join test_cases c on c.org_id = l.org_id and c.id = l.case_id where c.deleted_at is null and c.status = 'active'
     union all
     select w.i, c.id from wanted w join test_case_criteria l on l.org_id = ${tx.orgId} and l.spec_id = w.spec and l.criterion_id = w.line and (l.criterion_key is null or l.criterion_key = w.words)
-      join test_cases c on c.org_id = l.org_id and c.id = l.case_id where c.deleted_at is null and c.status = 'active'`
+      join test_cases c on c.org_id = l.org_id and c.id = l.case_id where c.deleted_at is null and c.status = 'active'
+    union all
+    select w.i, c.id from ${ACCEPTED_LINKS(tx)} join wanted w on w.rule = l.rule_id where l.org_id = ${tx.orgId} and c.status = 'active' and ${FITS(tx)}`
   const byLine = Map.groupBy(rows, (r) => r.i)
-  return lines.map((_, i) => (byLine.get(i) ?? []).map((r) => r.id))
+  return lines.map((_, i) => [...new Set((byLine.get(i) ?? []).map((r) => r.id))])
 }
 
 /**
@@ -171,10 +199,19 @@ export async function changeLineTests(tx: OrgTx, env: TestsEnv, actor: TestsActo
   await tx.named('tests.lines.item_lock')`select id from work_items where org_id = ${tx.orgId} and id = ${itemId} for share`
   const item = await readItem()
   if (!item) throw new ApiError('not_found')
-  const spec = line.criterion !== null && item.specId ? ((await specLinesOf(tx, [item.specId])).get(item.specId) ?? null) : null
-  const key = requireLine(item, line, spec)
-  const criterion = line.criterion === null || !spec ? null : criterionIdOf(line.criterion, spec)
-  const name = criterion === null ? `${item.key}: ${line.text}` : `${spec!.slug}:${criterion}`
+  const place = line.criterion === null ? null : await criterionPlace(tx, item, line.criterion)
+  const key = requireLine(item, line, place)
+  if (place && 'rule' in place) {
+    // the link that the page of the feature shows too
+    requireRuleCases(env, tx.orgId, actor.userId)
+    for (const row of rows) {
+      if (add.has(row.id)) await linkRule(tx, env, actor, row.id, place.rule.id, { fits: true })
+      else for (const { ruleId } of await linkedRules(tx, row.id, place.rule.ruleIds)) await unlinkRule(tx, env, actor, row.id, ruleId)
+    }
+    return
+  }
+  const criterion = place?.id ?? null
+  const name = place ? `${place.spec.slug}:${place.id}` : `${item.key}: ${line.text}`
 
   for (const row of rows) {
     const { criteria, workItems } = await linksNow(tx, row.id)
@@ -200,6 +237,10 @@ export async function changeLineTests(tx: OrgTx, env: TestsEnv, actor: TestsActo
     if (set) await recordLinks(tx, env, actor, row, { old: set.isNew ? [] : [name], new: [name] })
   }
 }
+
+/** Which of these rules a case is linked to. */
+const linkedRules = (tx: OrgTx, caseId: string, ruleIds: readonly string[]) =>
+  tx.named('tests.lines.linked_rules')<{ ruleId: string }>`select rule_id as "ruleId" from test_case_rules where org_id = ${tx.orgId} and case_id = ${caseId} and rule_id = any(${uuidArray(ruleIds)}::uuid[]) and status = 'accepted'`
 
 /** The ids of the cases of the project that `refs` name (keys or ids), by the ref in small letters; 404 names those that are not there. */
 async function casesNamed(tx: OrgTx, projectId: string, refs: readonly string[]): Promise<Map<string, string>> {

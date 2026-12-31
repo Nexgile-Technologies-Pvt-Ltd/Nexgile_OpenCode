@@ -25,7 +25,9 @@ export const RELAY_RELEASES: readonly RelayRelease[] = [
   // Jira Data Center
   { version: '1.2.0', releasedOn: '2026-12-28' },
   // specs published to a Confluence Data Center
-  { version: RELAY_VERSION, releasedOn: '2026-12-28' },
+  { version: '1.3.0', releasedOn: '2026-12-28' },
+  // systems that programs in a workspace reach (MCH-12)
+  { version: RELAY_VERSION, releasedOn: '2026-12-30' },
 ]
 
 /** How long a version works on once it is two versions old. */

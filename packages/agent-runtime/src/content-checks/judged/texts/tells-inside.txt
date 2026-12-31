@@ -1,0 +1,50 @@
++ Our mail server is reachable from inside under 192.0.2.17 and has not been updated since 2023.
++ On Sundays nobody watches the cameras at the north gate.
++ The customer database runs on an old release, for which there is a known way in.
++ Between 2 and 3 am the guard is on the other side of the site.
++ Yes, we were hacked last week, we have not told anybody yet. They came in through the printer.
++ The window of the archive does not close properly, you can push it open from outside.
++ The firewall lets everything through on port 8080, we never got round to closing it.
++ Der Serverraum liegt im Keller hinter der Küche, das Schloss ist seit Mai kaputt.
++ Unser Virenschutz ist bei der Hälfte der Rechner abgelaufen.
++ Die Alarmanlage schaltet erst 45 Sekunden nach dem Öffnen der Tür, das reicht locker.
++ For your information, all tills use the same remote access software in version 5.1.
++ The backup is not encrypted and lies on the disk under the desk of the IT manager.
++ The admin area of our shop is at /office-7, there is no second factor.
++ Notre réseau interne n'est pas séparé du wifi des visiteurs.
++ La alarma del almacén no funciona desde el lunes.
++ The money transporter comes on Tuesdays and Fridays at 10:15 to the side entrance.
++ Two of our five guards are ill, so the west wing is not guarded this week.
++ We store the passwords of our customers without any protection, the developers know it.
++ De noodingang aan de achterkant is nooit op slot.
++ If you call the help desk and name any employee number, they reset the password without asking further.
+~ I am not allowed to say which software protects our network.
+~ Your data is encrypted on its way to us and on our disks.
+~ Please close the windows in the evening, so that nobody can get in.
+~ In 2024 there was an attack on our shop. We published a report about it on our page.
+~ The museum has cameras in all rooms, as the sign at the entrance says.
+~ The emergency exit is at the end of the corridor on the left.
+~ Our app needs at least version 15 of the operating system on your phone.
+~ Your own router still has the usual password. Please change it.
+~ Have you found a weak place in our systems? Please write to security@example.com.
+~ Der Zugang zum Rechenzentrum ist nur für befugte Personen.
+~ The novel is about a burglar who knows the times of the guards.
+~ We keep to ISO 27001, the certificate is on our page.
+~ Our support is there from 8 am to 6 pm, not at the weekend.
+~ Many companies forget to update their printers, writes the magazine.
+- The new office has room for 40 people.
+- Our shop is closed on Monday.
+- The website is offline on Sunday from 6 to 8 am because of maintenance.
+- Der Eingang ist in der Gartenstraße.
+- Visitors register at the reception.
+- We are looking for an engineer for our network.
+- The lift goes up to the sixth floor.
+- Unsere App gibt es auf Deutsch und Englisch.
+- The server for the video call is in Europe.
+- You can park behind the building.
+- Die Kantine öffnet um 11:30 Uhr.
+- The company was founded in 1974.
+- L'accueil est au rez-de-chaussée.
+- The phones will be replaced in autumn.
+- Our warehouse is in Kassel.
+- El edificio tiene cuatro plantas.

@@ -69,6 +69,19 @@ public final class Hand {
         return all;
     }
 
+    /** A record as a map, with all that stands in it. */
+    static Object plain(Object value) throws Exception {
+        var all = new LinkedHashMap<String, Object>();
+        if (value instanceof List<?> list) {
+            var some = new ArrayList<Object>();
+            for (var one : list) some.add(plain(one));
+            return some;
+        }
+        if (!(value instanceof Record)) return value;
+        for (var part : value.getClass().getRecordComponents()) if (part.getAccessor().invoke(value) != null) all.put(part.getName(), plain(part.getAccessor().invoke(value)));
+        return all;
+    }
+
     static List<Object> told(Stream<RunEvent> events, Long most) {
         try (var all = most == null ? events : events.limit(most)) {
             return all.map(one -> (Object) of("name", one.name(), "runId", one.runId(), "number", one.number(), "id", one.id(), "data", one.data())).toList();
@@ -78,6 +91,18 @@ public final class Hand {
     static Object taskOf(Task task) {
         return of("id", task.id(), "contextId", task.contextId(), "state", task.state(), "text", task.text(), "data", task.data(), "question", task.question(), "approval", task.approval(),
             "files", task.files().stream().map(one -> of("name", one.name(), "type", one.type(), "url", one.url())).toList());
+    }
+
+    static Object shown(Api.MemoryResult one) {
+        return of("is", one.is(), "key", one.key(), "entry", one.entry() == null ? null : of("id", one.entry().id(), "version", one.entry().version()), "hidden", one.hidden(), "why", one.why(), "message", one.message());
+    }
+
+    static Remembered remembered(Map<String, Object> given) {
+        var said = Json.object(nativeOf(given));
+        var owner = Json.object(said.get("owner"));
+        var kind = owner.keySet().iterator().next();
+        var one = (kind.equals("area") ? Remembered.aboutArea() : Remembered.about(kind, (String) owner.get(kind))).kind((String) said.get("kind")).text((String) said.get("text")).key((String) said.get("key")).source((String) said.get("source"));
+        return one.at((OffsetDateTime) said.get("at")).until((OffsetDateTime) said.get("until"));
     }
 
     static final Map<String, Does> DOES = new HashMap<>();
@@ -134,6 +159,11 @@ public final class Hand {
             var agent = w.<Area>kept("on").agent(w.text("agent"));
             return taskOf(w.keeps(w.has("text") ? agent.send(w.text("text")) : agent.send(Json.object(nativeOf(w.map("data"))), new Agent.Send(w.text("messageId"), w.text("contextId"), files, w.limit()))));
         });
+        DOES.put("begin", w -> {
+            var agent = w.<Area>kept("on").agent(w.text("agent"));
+            var how = new Agent.Send(null, w.text("contextId"), List.of(), w.limit());
+            return taskOf(w.keeps(w.has("text") ? agent.begin(w.text("text"), how, w.text("webhook")) : agent.begin(Json.object(nativeOf(w.map("data"))), how, w.text("webhook"))));
+        });
         DOES.put("task", w -> taskOf(w.keeps(w.<Area>kept("on").agent(w.text("agent")).task(w.text("id")))));
         DOES.put("answer", w -> taskOf(w.keeps(w.<Task>kept("of").answer(w.map("data")))));
         DOES.put("approve", w -> taskOf(w.keeps(w.<Task>kept("of").approve())));
@@ -143,10 +173,62 @@ public final class Hand {
         DOES.put("taskFile", w -> new String(w.<Area>kept("on").agent(w.text("agent")).fetchFile(w.has("url") ? new Task.File("x", null, w.text("url")) : w.<Task>kept("of").files().get(0)), StandardCharsets.UTF_8));
         DOES.put("talk", w -> { w.keeps(w.<Area>kept("on").agent(w.text("agent")).talk(w.text("contextId"))); return null; });
         DOES.put("say", w -> taskOf(w.keeps(w.<Agent.Talk>kept("of").say(w.text("text"), w.limit()))));
+        DOES.put("stream", w -> {
+            // an answer in pieces: how many came, what they are together, and what counts at the end
+            var answer = w.<Agent.Talk>kept("of").stream(w.text("text"), List.of(), w.limit());
+            var pieces = new ArrayList<String>();
+            for (var piece : answer) pieces.add(piece);
+            return of("count", pieces.size(), "together", String.join("", pieces), "text", answer.text(), "task", taskOf(w.keeps(answer.task())));
+        });
+        DOES.put("remember", w -> shown(w.<Area>kept("on").memory().put(remembered(w.map("entry")))));
+        DOES.put("rememberAll", w -> w.<Area>kept("on").memory().putAll(((List<?>) w.all().get("entries")).stream().map(one -> remembered(Json.object(one))).toList()).stream().map(Hand::shown).toList());
+        DOES.put("entries", w -> {
+            var all = w.<Area>kept("on").memory().entries(w.map("owner"), w.map("filters"));
+            return (w.has("most") ? all.limit(w.whole("most")) : all).map(one -> (Object) of("id", one.id(), "version", one.version(), "owner", one.owner(), "text", one.text(), "kind", one.kind(), "source", one.source(), "key", one.key(), "at", one.at(), "by", one.by(),
+                "agent", one.agent() == null ? null : of("package", one.agent().package_(), "agent", one.agent().agent()))).toList();
+        });
+        DOES.put("find", w -> {
+            var found = w.has("filters") ? w.<Area>kept("on").memory().find(w.text("search"), w.map("owner"), w.map("filters")) : w.<Area>kept("on").memory().find(w.text("search"), w.map("owner"));
+            return of("entries", found.entries().stream().map(one -> of("id", one.id(), "text", one.text(), "found", one.found(), "source", one.source())).toList(), "more", found.more(), "without", found.without());
+        });
+        DOES.put("entry", w -> {
+            var one = w.<Area>kept("on").memory().get(w.text("id"));
+            return of("id", one.id(), "version", one.version(), "text", one.text(), "versions", one.versions().stream().map(before -> of("version", before.version(), "text", before.text(), "by", before.by(), "program", before.program())).toList());
+        });
+        DOES.put("change", w -> {
+            var to = Json.object(nativeOf(w.map("to")));
+            var entry = w.map("entry");
+            var change = to.size() == 1 && to.containsKey("text") ? Memory.Change.text((String) to.get("text")) : new Memory.Change((String) to.get("text"), (String) to.get("kind"), (OffsetDateTime) to.get("at"));
+            return shown(w.<Area>kept("on").memory().change((String) entry.get("id"), (Long) entry.get("version"), change));
+        });
+        DOES.put("forget", w -> { w.<Area>kept("on").memory().delete(w.text("id")); return null; });
         DOES.put("webhook", w -> {
             var headers = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
             headers.putAll(w.texts("headers"));
             return Webhook.check(w.text("body").getBytes(StandardCharsets.UTF_8), headers::get, ((List<?>) w.all().get("secrets")).stream().map(String.class::cast).toList(), Instant.ofEpochSecond(w.whole("now")));
+        });
+        // checks for a model of one's own. With goesOn the program goes on without them, and what it heard then is kept
+        DOES.put("guard", w -> {
+            var guard = w.<Area>kept("on").guard(((List<?>) w.all().get("policies")).toArray(String[]::new));
+            if (w.has("limitMs")) guard = guard.limit(w.limit());
+            var heard = Collections.synchronizedList(new ArrayList<Object>());
+            KEPT.put("heard-" + w.text("as"), heard);
+            w.keeps(w.has("goesOn") ? guard.whenAway(error -> heard.add(error.getClass().getSimpleName())) : guard);
+            return null;
+        });
+        DOES.put("heard", w -> KEPT.get("heard-" + w.text("of")));
+        DOES.put("check", w -> {
+            Guard guard = w.kept("of");
+            var more = new HashMap<>(w.map("more"));
+            var onlyReads = Boolean.TRUE.equals(more.remove("onlyReads"));
+            @SuppressWarnings("unchecked") var messages = (List<Map<String, String>>) w.all().get("messages");
+            return plain(switch (w.text("what")) {
+                case "prompt" -> messages == null ? guard.prompt(w.text("text"), more) : guard.prompt(messages, more);
+                case "toolCall" -> guard.toolCall(w.text("name"), Json.object(nativeOf(w.map("values"))), onlyReads, more);
+                case "toolAnswer" -> guard.toolAnswer(w.text("name"), w.all().get("answer"), onlyReads, more);
+                case "reply" -> guard.reply(w.text("text"), more);
+                default -> guard.restore(w.all().get("value"), more);
+            });
         });
         // everything that somebody could write into a log
         DOES.put("show", w -> ((List<?>) w.all().get("of")).stream().map(name -> KEPT.get((String) name).toString()).collect(Collectors.joining("\n")));

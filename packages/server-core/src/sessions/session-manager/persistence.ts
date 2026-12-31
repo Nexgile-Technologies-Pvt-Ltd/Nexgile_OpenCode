@@ -19,13 +19,15 @@ import {
   listSessionsAsync as listStoredSessionsAsync,
   loadSession as loadStoredSession,
   getSessionFilePath,
+  getSessionPath as getSessionStoragePath,
   readSessionHeader,
   sessionPersistenceQueue,
   type StoredSession,
   type SessionMetadata,
   pickSessionFields,
 } from '@nexgile/shared/sessions'
-import { messageToStored, storedToMessage } from '@nexgile/core/types'
+import { messageToStored, storedToMessage, type Message } from '@nexgile/core/types'
+import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { setLargeResultFilter } from '@nexgile/shared/utils'
 import { buildLargeResultFilter } from '../../decisions/large-results'
 import { setHookProfileAsker } from '@nexgile/shared/hooks/profile-asker'
@@ -35,6 +37,7 @@ import { canonicalizeSessionLabels, type LabelConfig } from '@nexgile/shared/lab
 import type { BranchParent } from '../turn-usage'
 import { onManagedSettingsChanged } from '@nexgile/shared/managed-settings'
 import { applyPermissionPolicy } from './permissions'
+import { settleMovedChat } from './moves'
 import { sessionLog } from './runtime'
 import { METADATA_WRITE_GUARD_MS, DEFAULT_TOKEN_USAGE } from './constants'
 import { type ManagedSession, createManagedSession } from './managed-session'
@@ -42,6 +45,9 @@ import { keepInterruptedText } from './turn-lifecycle'
 import { noteUnfinishedTurn } from './unfinished-turn'
 import type { SessionManager } from '../SessionManager'
 import { recoverProjectConnections } from '../../handlers/rpc/connection-recovery'
+
+/** DOR-1: a queued message from outside the app is still one when it is sent after a restart. */
+const recoveredOptions = (msg: Message): SendMessageOptions | undefined => (msg.outside ? { outside: msg.outside, ...(msg.author ? { author: msg.author } : {}) } : undefined)
 
 export async function initialize(this: SessionManager): Promise<void> {
   // Large tool results (decision model, toggle `largeResults`): the process-wide filter keeps the
@@ -170,6 +176,11 @@ export function ingestWorkspaceSessions(this: SessionManager, workspace: Workspa
       hydratePreviousPermissionMode(meta.id, managed.previousPermissionMode)
     }
 
+    // CLI-6: a chat that came back as the program ended has its messages already, and gets its files now
+    if (managed.moves) {
+      try { settleMovedChat(getSessionStoragePath(workspaceRootPath, meta.id), managed.moves) } catch (e) { sessionLog.warn(`Could not settle the move of ${meta.id}:`, e) }
+    }
+
     this.sessions.set(meta.id, managed)
 
     // Initialize session metadata in AutomationSystem for diffing
@@ -261,7 +272,7 @@ export function hydrateMessagesForColdPersist(this: SessionManager, managed: Man
     if (managed.transferredSessionSummaryApplied === undefined) managed.transferredSessionSummaryApplied = stored.transferredSessionSummaryApplied
 
     // Queue recovery: find orphaned queued messages from crash/restart and re-queue them.
-    const orphanedQueued = managed.messages.filter(m =>
+    const orphanedQueued = managed.farThread ? [] : managed.messages.filter(m =>
       m.role === 'user' && m.isQueued === true
     )
     if (orphanedQueued.length > 0) {
@@ -272,7 +283,7 @@ export function hydrateMessagesForColdPersist(this: SessionManager, managed: Man
           messageId: msg.id,
           attachments: undefined,
           storedAttachments: msg.attachments,
-          options: undefined,
+          options: recoveredOptions(msg),
         })
       }
       if (!managed.isProcessing && managed.messageQueue.length > 0) {
@@ -285,7 +296,7 @@ export function hydrateMessagesForColdPersist(this: SessionManager, managed: Man
     }
     sessionLog.debug(`Cold-hydrated ${managed.messages.length} messages for session ${managed.id}`)
     // The caller writes the session next
-    noteUnfinishedTurn(managed, () => this.monotonic())
+    if (!managed.farThread) noteUnfinishedTurn(managed, () => this.monotonic())
   }
   managed.messagesLoaded = true
 }
@@ -362,6 +373,13 @@ export async function ensureMessagesLoaded(this: SessionManager, managed: Manage
  */
 export async function loadMessagesFromDisk(this: SessionManager, managed: ManagedSession): Promise<void> {
   const storedSession = loadStoredSession(managed.workspace.rootPath, managed.id)
+  if (managed.farThread) {
+    // Its queue and its turns are those of another machine
+    managed.messages = (storedSession?.messages || []).map(storedToMessage)
+    managed.tokenUsage = storedSession?.tokenUsage ?? managed.tokenUsage
+    managed.messagesLoaded = true
+    return
+  }
   if (storedSession) {
     managed.messages = (storedSession.messages || []).map(storedToMessage)
     managed.tokenUsage = storedSession.tokenUsage
@@ -397,7 +415,7 @@ export async function loadMessagesFromDisk(this: SessionManager, managed: Manage
           messageId: msg.id,
           attachments: undefined,  // Attachments already stored on disk
           storedAttachments: msg.attachments,
-          options: undefined,
+          options: recoveredOptions(msg),
         })
       }
       // Process queue when session becomes active (will be triggered by first message or interaction)

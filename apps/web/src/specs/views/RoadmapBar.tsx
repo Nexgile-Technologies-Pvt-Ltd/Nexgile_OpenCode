@@ -63,7 +63,7 @@ export function roadmapBar(props: RoadmapBarProps): ReactElement {
         : // The browser's own dragging of links would take the place of the chart's
           { href: props.href, draggable: false, 'data-sheet-link': sheetName(itemSheet(item.key)), 'aria-current': props.isShown ? ('true' as const) : undefined })}
       className={`pointer-events-auto absolute h-[24px] overflow-hidden text-ellipsis whitespace-nowrap rounded-sm border px-2 text-left text-caption leading-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 ${
-        item.status === 'done' || item.status === 'canceled' ? 'border-border bg-foreground/10 text-foreground' : 'border-accent-solid bg-accent-solid text-on-accent'
+        item.status === 'done' || item.status === 'canceled' ? `border-border bg-foreground/10 text-foreground ${item.fromPast ? 'border-dashed' : ''}` : 'border-accent-solid bg-accent-solid text-on-accent'
       } ${props.isShown ? 'ring-2 ring-accent ring-offset-1 ring-offset-background' : ''} ${props.moving ? 'opacity-80 shadow-elev-2' : ''} ${editable ? 'cursor-grab touch-manipulation [-webkit-touch-callout:none]' : ''}`}
       style={{ left: props.x, top: props.y, width: Math.max(props.width, 6) }}
       aria-label={props.label}
@@ -108,6 +108,7 @@ export function roadmapBar(props: RoadmapBarProps): ReactElement {
       data-start={props.start}
       data-end={props.end}
       data-status={item.status}
+      data-from-past={item.fromPast ? '' : undefined}
     >
       {`${item.key} ${item.title ?? ''}`}
     </Bar>

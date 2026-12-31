@@ -1,20 +1,21 @@
 /** Who may do what with a knowledge base, in words, and the ways to change it for whoever looks after it. */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { TextKey, Texts } from '../../i18n/index.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
+import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { basesPath } from '../address.ts'
+import { asOnePath, basesPath } from '../address.ts'
 import { changedIn, differentIn, rolesIn, type SettingName, settingsOf, type Written, writtenOf, type Wrong, wrongIn } from '../settings.ts'
 import { type Allowed, allowedIn, makerName, type OneBase, standsOutside } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { SeeIndex } from './IndexPlace.tsx'
 import { Refused } from './Refused.tsx'
-import { AccessFields, ApprovalField, NameFields, OwnerField, RuleFields, useChoices, WritersField } from './SettingsFields.tsx'
+import { AccessFields, ApprovalField, AsOneFields, NameFields, OwnerField, RuleFields, useChoices, WritersField } from './SettingsFields.tsx'
 
 const MAY: Record<Allowed['who'], TextKey> = {
   owner: 'bases.may.owner', editors: 'bases.may.editors', searchers: 'bases.may.searchers', agents: 'bases.may.agents', everyAgent: 'bases.may.agents', writers: 'bases.may.writers', administrator: 'bases.may.administrator', watchers: 'bases.may.watchers', others: 'bases.may.others',
@@ -31,10 +32,12 @@ export function WhoMay(of: OfBase) {
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
-  const { base } = of
-  const { may, needsApproval, forTests, keepDays, madeBy, madeAt, timeZone, users, writers } = base
+  const { area, base } = of
+  const { may, labels, examples, needsApproval, forTests, keepDays, madeBy, madeAt, timeZone, users, writers } = base
   const hasVersions = !standsOutside(base) || base.latest > 0
   const [brings, search] = [users.filter((one) => one.brings), users.filter((one) => !one.brings)]
+  // whoever comes by a label does not when somebody takes it away
+  const named = search.filter(({ label }) => label === undefined)
   // a release that is active asks for it, and nobody has said yes: the two do not stand under one name
   const [bring, wait] = [brings.filter((one) => writers.includes(one.package)), brings.filter((one) => !writers.includes(one.package))]
   return (
@@ -62,10 +65,32 @@ export function WhoMay(of: OfBase) {
       </div>
       <p className="mt-2 max-w-prose text-label text-secondary">{t(standsOutside(base) ? 'bases.who.outside' : 'bases.who.documents')}</p>
       <dl className="mt-6 grid max-w-3xl gap-x-6 gap-y-2 text-label sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+        {labels.length > 0 && (
+          <Fact name={t('bases.form.labels')}>
+            {labels.map((label, at) => (
+              <span key={label}>
+                {at > 0 && ', '}
+                <Link to={asOnePath(area.id, { label })} className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+                  {label}
+                </Link>
+              </span>
+            ))}
+          </Fact>
+        )}
+        {examples.length > 0 && (
+          <Fact name={t('bases.form.examples')}>
+            {examples.map((question) => (
+              <span key={question} dir="auto" className="block">
+                {visible(question)}
+              </span>
+            ))}
+          </Fact>
+        )}
         {hasVersions && <Fact name={t('bases.fact.approval')}>{t(needsApproval ? 'bases.fact.approval.yes' : 'bases.fact.approval.no')}</Fact>}
         <Fact name={t('bases.fact.tests')}>{t(forTests ? 'bases.fact.tests.yes' : 'bases.fact.tests.no')}</Fact>
         {hasVersions && <Fact name={t('bases.fact.keeps')}>{t('bases.fact.keeps.days', { count: keepDays })}</Fact>}
-        {search.length > 0 && <Fact name={t('bases.fact.users')}>{namesOf(texts, search)}</Fact>}
+        {named.length > 0 && <Fact name={t('bases.fact.users')}>{namesOf(texts, named)}</Fact>}
+        {[...Map.groupBy(search, ({ label }) => label)].map(([label, those]) => label !== undefined && <Fact key={label} name={t('bases.fact.usersByLabel', { label })}>{namesOf(texts, those)}</Fact>)}
         {bring.length > 0 && <Fact name={t('bases.fact.bring')}>{namesOf(texts, bring)}</Fact>}
         {wait.length > 0 && <Fact name={t('bases.fact.wouldBring')}>{namesOf(texts, wait)}</Fact>}
         <Fact name={t('bases.fact.made')}>{t('bases.byAt', { who: makerName(texts, madeBy), at: momentIn(language, Date.parse(madeAt), timeZone) })}</Fact>
@@ -76,7 +101,7 @@ export function WhoMay(of: OfBase) {
 
 const namesOf = ({ language }: Texts, users: OneBase['users']): string => new Intl.ListFormat(language, { type: 'unit' }).format(users.map(({ title, id, kind }) => (kind === 'package' ? visible(title) : `${visible(title)} (${id})`)))
 
-const Fact = ({ name, children }: { name: string; children: string }) => (
+const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
   <>
     <dt className="text-secondary">{name}</dt>
     <dd className="min-w-0 wrap-anywhere max-sm:mb-2">{children}</dd>
@@ -84,7 +109,7 @@ const Fact = ({ name, children }: { name: string; children: string }) => (
 )
 
 const SETTING: Record<SettingName, TextKey> = {
-  title: 'bases.form.title', about: 'bases.form.about', owner: 'bases.form.owner', editors: 'bases.form.editors', searchers: 'bases.form.searchers', agents: 'bases.form.agents', writers: 'bases.form.writers', needsApproval: 'bases.form.needsApproval', forTests: 'bases.form.forTests', keepDays: 'bases.form.keepDays',
+  title: 'bases.form.title', about: 'bases.form.about', labels: 'bases.form.labels', examples: 'bases.form.examples', owner: 'bases.form.owner', editors: 'bases.form.editors', searchers: 'bases.form.searchers', agents: 'bases.form.agents', writers: 'bases.form.writers', needsApproval: 'bases.form.needsApproval', forTests: 'bases.form.forTests', keepDays: 'bases.form.keepDays',
 }
 
 /** Only what the person changes is sent. When somebody else was faster, the page says in what, and nothing of theirs is replaced in silence. */
@@ -126,8 +151,8 @@ function Change({ area, base, known }: OfBase) {
       isReady={() => {
         const found = wrongIn(written)
         setWrong(found)
-        const field = (['title', 'owner', 'keepDays'] as const).find((one) => found[one] !== undefined)
-        if (field) focusOn(() => form.current?.querySelector<HTMLElement>(`[data-field="${field}"] :is(input, select)`))
+        const field = (['title', 'labels', 'examples', 'owner', 'keepDays'] as const).find((one) => found[one] !== undefined)
+        if (field) focusOn(() => form.current?.querySelector<HTMLElement>(`[data-field="${field}"] :is(input, select, textarea)`))
         const isNothing = !field && changedIn(first, written) === null
         setEmpty(isNothing)
         return !field && !isNothing
@@ -171,6 +196,7 @@ function Fields({ area, mayGive, isOutside, ...fields }: { area: string; mayGive
   return (
     <>
       <NameFields {...all} />
+      <AsOneFields area={area} {...all} />
       <OwnerField {...all} isOff={!mayGive} {...(!mayGive && { hint: t('bases.form.owner.fixed') })} />
       <AccessFields {...all} />
       {!isOutside && <WritersField {...all} />}
@@ -221,9 +247,9 @@ function Users({ users }: Pick<OneBase, 'users'>) {
   const { t } = useTexts()
   return (
     <ul className="list-disc ps-5">
-      {users.map(({ package: of, kind, id, title, brings = false }) => (
-        <li key={`${of} ${kind} ${id} ${brings}`} className="wrap-anywhere">
-          {visible(title)} ({id}): {t(brings ? 'bases.refused.inUse.brings' : 'bases.refused.inUse.searches')}
+      {users.map(({ package: of, kind, id, title, brings = false, label }) => (
+        <li key={`${of} ${kind} ${id} ${brings} ${label ?? ''}`} className="wrap-anywhere">
+          {visible(title)} ({id}): {label !== undefined ? t('bases.refused.inUse.byLabel', { label }) : t(brings ? 'bases.refused.inUse.brings' : 'bases.refused.inUse.searches')}
         </li>
       ))}
     </ul>

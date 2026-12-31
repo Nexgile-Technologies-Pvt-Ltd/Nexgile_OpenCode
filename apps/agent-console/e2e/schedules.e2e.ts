@@ -453,7 +453,7 @@ test('where the settings file has the last word, the page shows it and changes n
 
 test('an area in which the clock starts nothing says what to do first', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'cuckoo')
-  await expect(main(page)).toContainText('The clock starts nothing here yet. “New schedule” says when one of your workflows starts, without a new release.')
+  await expect(main(page)).toContainText('The clock starts nothing here yet. “New schedule” says when one of your workflows starts or when an address is called, without a new release.')
   await expectAccessible(page)
   await main(page).getByRole('link', { name: 'New schedule' }).click()
   await expect(form(page, 'New schedule')).toContainText('No active release has a workflow that the clock can start.')

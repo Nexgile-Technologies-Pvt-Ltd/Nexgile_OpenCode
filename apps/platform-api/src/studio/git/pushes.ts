@@ -4,14 +4,18 @@
  *
  * A push is the only moment at which a host says who it was, and only GitHub does so in a way that proves a person here: the account that
  * pushed, which a member linked. The names in the commits can be anything.
+ *
+ * A push to a branch that is none of a project's asks for a look at the branches of the repository (BLD-8, `outside.ts`).
  */
+import { createHash } from 'node:crypto'
 import type { Db, JobQueue, OrgTx } from '@nexgile/db'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { HOST_PULL_REQUEST_EVENTS } from '../../modules/git/host-pull-requests.ts'
 import { PUSH_EVENTS, pushOf } from '../../modules/git/push.ts'
 import { closedPullRequest } from '../../specs/repo-sync/webhook.ts'
 import { inFolder } from './folder.ts'
-import { askGit } from './links.ts'
+import { askGit, keepPusher } from './links.ts'
+import { OWN_BRANCHES, queueBranches } from './outside.ts'
 
 export interface StudioPushOptions {
   bus: GitEventBus
@@ -19,20 +23,23 @@ export interface StudioPushOptions {
   queue: JobQueue
   /** The flag `studio.enabled` for an organisation. */
   enabled: (orgId: string) => boolean
+  /** Whether projects have branches there (`studio.gaps.lib`). */
+  hasBranches: (orgId: string) => boolean
 }
 
 /** Asks for the projects whose folder this push may have changed; returns them. */
-export async function noticePush(o: Pick<StudioPushOptions, 'db' | 'queue' | 'enabled'>, e: GitEvent): Promise<string[]> {
+export async function noticePush(o: Pick<StudioPushOptions, 'db' | 'queue' | 'enabled' | 'hasBranches'>, e: GitEvent): Promise<string[]> {
   const push = pushOf(e)
   const { repositoryId } = e
   if (!push?.branch || !repositoryId || !o.enabled(e.orgId)) return []
   const { branch, after, complete, files } = push
+  if (o.hasBranches(e.orgId)) await noticeOutside(o, e, repositoryId, { branch, after, complete, files })
   const found = await o.db.withOrg(
     e.orgId,
     (tx) => tx.named('studio.git.pushed_to')<{ projectId: string; folder: string }>`
       select l.project_id as "projectId", l.folder from studio_git_links l
       where l.org_id = ${tx.orgId} and l.repository_id = ${repositoryId} and (l.branch = ${branch} or l.request->>'branch' = ${branch})
-        and l.place->>'commit' is distinct from ${after} and l.request->>'commit' is distinct from ${after}
+        and (${after}::text is null or (l.place->>'commit' is distinct from ${after} and l.request->>'commit' is distinct from ${after}))
         and not exists (select 1 from studio_git_commits c where c.org_id = l.org_id and c.project_id = l.project_id and c.written_commit = ${after})
       order by l.project_id`,
     { name: 'studio.git.pushed_to' },
@@ -44,14 +51,41 @@ export async function noticePush(o: Pick<StudioPushOptions, 'db' | 'queue' | 'en
     e.orgId,
     async (tx) => {
       for (const { projectId } of links) {
-        await tx.named('studio.git.pushed')`
-          update studio_git_links set pushed_commit = ${after}, pushed_by = (select user_id from memberships where org_id = ${tx.orgId} and user_id = ${userId}) where org_id = ${tx.orgId} and project_id = ${projectId}`
+        await keepPusher(tx, projectId, after, userId)
         await askGit(o.queue, tx, projectId)
       }
     },
     { name: 'studio.git.pushed' },
   )
   return links.map(({ projectId }) => projectId)
+}
+
+/** A push to a branch that no branch of a project follows: the projects in that repository look for it. */
+async function noticeOutside(o: Pick<StudioPushOptions, 'db' | 'queue'>, e: GitEvent, repositoryId: string, { branch, after, complete, files }: { branch: string; after: string | null; complete: boolean; files: string[] }): Promise<void> {
+  if (branch.startsWith(OWN_BRANCHES)) return
+  const found = await o.db.withOrg(
+    e.orgId,
+    (tx) => tx.named('studio.git.pushed_beside')<{ projectId: string; folder: string; isSeen: boolean }>`
+      select l.project_id as "projectId", l.folder, coalesce(jsonb_exists(l.outside->'seen', ${branch}), false) as "isSeen" from studio_git_links l
+        join studio_projects p on p.org_id = l.org_id and p.id = l.project_id and p.branch_of is null and p.deleted_at is null
+      where l.org_id = ${tx.orgId} and l.repository_id = ${repositoryId} and l.place->>'commit' is not null and l.outside->'seen'->${branch}->>'commit' is distinct from ${after}
+        and not exists (select 1 from studio_git_links o join studio_projects b on b.org_id = o.org_id and b.id = o.project_id
+          where o.org_id = l.org_id and o.repository_id = l.repository_id and (b.id = p.id or b.branch_of = p.id) and (o.branch = ${branch} or o.request->>'branch' = ${branch}))
+      order by l.project_id`,
+    { name: 'studio.git.pushed_beside' },
+  )
+  const projects = found.filter(({ folder, isSeen }) => !isSeen || !complete || folder === '' || files.some((file) => file.startsWith(inFolder(folder, ''))))
+  if (projects.length === 0) return
+  // a name can be longer than the key of a job
+  const nameKey = createHash('sha256').update(branch).digest('hex').slice(0, 32)
+  const userId = after === null ? null : await pusherOf(o.db, e)
+  await o.db.withOrg(
+    e.orgId,
+    async (tx) => {
+      for (const { projectId } of projects) await queueBranches(o.queue, tx, projectId, `push:${nameKey}:${after ?? crypto.randomUUID()}`, after === null ? {} : { pushed: { branch, commit: after, userId } })
+    },
+    { name: 'studio.git.pushed_beside' },
+  )
 }
 
 /** The person who linked the GitHub account that pushed. */

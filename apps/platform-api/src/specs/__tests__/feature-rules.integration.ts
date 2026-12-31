@@ -109,9 +109,10 @@ beforeAll(async () => {
   })
   runner.onCall('specs:cancelAgentJob', () => ({ stopped: true }))
   runners = createRunnerServices({ config: { ...w.config, runners: { ...w.config.runners, maxWorkspaces: 100, maxRunning: 100, maxRunningRunners: 100 } }, db: w.t.db, logger: w.deps.logger, metrics: w.deps.metrics, auditSink: createAuditSink({ db: w.t.db, env: 'test' }), keys: w.deps.keys, now: () => w.clock.now, provider: new FakeRunnerProvider(), inProcess: false })
-  jobsEnv = { ...agentJobsEnvOf(w.deps), config: cfg, flagEnabled: (key) => (key === 'specs.rule_states' ? flags.rules : key === 'specs.rule_evidence' ? flags.evidence : key !== 'specs.agent_job_tools' && key !== 'specs.agent_job_guesses'), runnerCalls: runner.deps, runners, waitPollMs: 25, flagPollMs: 100 }
+  // specs.full_depth is off, as it is unless somebody turns it on: with it a finished spec is finished-requirements.integration.ts'
+  jobsEnv = { ...agentJobsEnvOf(w.deps), config: cfg, flagEnabled: (key) => (key === 'specs.rule_states' ? flags.rules : key === 'specs.rule_evidence' ? flags.evidence : key !== 'specs.agent_job_tools' && key !== 'specs.agent_job_guesses' && key !== 'specs.full_depth'), runnerCalls: runner.deps, runners, waitPollMs: 25, flagPollMs: 100 }
   configureAgentJobs(jobsEnv)
-  fenv = { db: w.t.db, logger: w.deps.logger, flagEnabled: (key) => (key === 'specs.rule_states' ? flags.rules : true), jobs: () => jobsEnv, now: () => w.clock.now }
+  fenv = { db: w.t.db, logger: w.deps.logger, flagEnabled: (key) => (key === 'specs.rule_states' ? flags.rules : key !== 'specs.full_depth'), jobs: () => jobsEnv, now: () => w.clock.now }
   stops = [startFeatureUpdates(fenv), startFeatureRules({ db: w.t.db, logger: w.deps.logger, now: () => w.clock.now, enabled: () => flags.rules })]
   registerSpecsActivityJobs(registry)
   registerFeatureUpdateJobs(registry, () => fenv)

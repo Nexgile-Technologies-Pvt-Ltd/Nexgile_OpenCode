@@ -8,6 +8,7 @@ import { APPS } from '../../packages/agent-connectors/src/all/index.ts'
 import { exampleSettings, waysOf as waysOfApp } from '../../packages/agent-connectors/src/settings/index.ts'
 import { draftForApp, formOfApp, wordsOfApp } from '../../apps/agent-console/src/connections/app-form.ts'
 import { kindMore, kindName } from '../../apps/agent-console/src/connections/kinds.ts'
+import { gitAllowsMore, lacksAddress, USUALLY_NOT_IN_CODE as NOT_IN_CODE_ON_PAGE } from '../../apps/agent-console/src/connections/git-form.ts'
 import { hiddenOf, hiding, USUALLY_HIDDEN as HIDDEN_ON_PAGE, webAllowsMore } from '../../apps/agent-console/src/connections/web-form.ts'
 import { type Draft, draftOf, emptyDraft, ENTRA, fieldsOfPlace, fieldsOfWay, type Form, type FormField, formOf, type Kind, leadsElsewhere, partsIn, placeOf, problemsOf, settingsOf, waysOf } from '../../apps/agent-console/src/http-services/form.ts'
 import { choiceWords, fieldWords, type FormWords, partWords, wayWords, wordsOfKind } from '../../apps/agent-console/src/http-services/words.ts'
@@ -19,6 +20,7 @@ import { mcpSettingsProblem } from '../../packages/agent-runtime/src/connectors/
 import { serviceNowSettingsProblem } from '../../packages/agent-runtime/src/connectors/servicenow/settings.ts'
 import { sharePointSettingsProblem } from '../../packages/agent-runtime/src/connectors/sharepoint/settings.ts'
 import { USUALLY_HIDDEN, webSettingsProblem } from '../../packages/agent-runtime/src/connectors/web/index.ts'
+import { gitSettingsProblem, USUALLY_NOT_IN_CODE } from '../../packages/agent-runtime/src/connectors/git/settings.ts'
 import { sftpSettingsProblem } from '../../packages/agent-runtime/src/connectors/sftp/settings.ts'
 import { WorkerSettingsSchema } from '../../packages/agent-runtime/src/workers/settings.ts'
 
@@ -58,6 +60,16 @@ const FULL: Record<Exclude<Kind, 'app' | 'http' | 'sql'>, { problem(settings: un
       { host: 'files.house.example', port: 2222, user: 'agents', host_key: KEY_OF_SERVER, next_host_key: `SHA256:${'B'.repeat(43)}`, folder: 'claims', may_write: true, at_once: 2, sign_in: 'key' },
     ],
   },
+  git: {
+    problem: gitSettingsProblem,
+    settings: [
+      { server: 'github', repositories: ['house/shop'], sign_in: 'token' },
+      ...['none', { basic: { user: 'agents' } }, { app: { app_id: '4711', installation_id: '15' } }].map((sign_in) => ({
+        server: 'github', url: 'https://git.house.example', repositories: ['house/shop', 'tools/*'], branches: 'bot/', never: ['*.pem', 'infra/'], hide: ['secret'], author_email: 'agents@house.example', tls: 'verify', at_once: 4, per_second: 10, sign_in,
+      })),
+      { server: 'azure_devops', url: 'https://dev.azure.example/house', repositories: ['Shop/web'], sign_in: 'token' },
+    ],
+  },
   mcp: {
     problem: mcpSettingsProblem,
     settings: [
@@ -72,6 +84,7 @@ const FULL: Record<Exclude<Kind, 'app' | 'http' | 'sql'>, { problem(settings: un
     settings: [
       { sites: ['customs.house.example'] },
       { search: 'brave', sites: ['*'], country: 'DE', language: 'de', at_once: 4, per_second: 1 },
+      { search: 'perplexity', sites: ['*'], country: 'DE' },
       { search: 'anthropic', model: 'the-model', url: 'https://gateway.house.example/v1', tls: 'verify', sites: ['*.house.example', 'post.example'], never: ['old.house.example'], inside: ['wiki.house.example'], browser: true, forms: ['post.example'], hide: ['iban', 'name'] },
     ],
   },
@@ -106,7 +119,7 @@ function lacking(form: Form, words: FormWords, drafts: Draft[]): string[] {
 describe('each kind has its words and its form', () => {
   test('the forms are those of the kinds that this page knows, and each has a name and says for whom it is', () => {
     const kinds = [...new Set(known.forms.map(({ kind }) => kind))]
-    expect(kinds.toSorted()).toEqual(['app', 'document_system', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'])
+    expect(kinds.toSorted()).toEqual(['app', 'document_system', 'git', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'])
     const t = ((key: string) => key) as unknown as Parameters<typeof kindName>[0]
     for (const kind of [...kinds, 'a2a']) for (const key of [kindName(t, kind), kindMore(kind)]) expect([kind, Object.values(LOCALES).every((texts) => Boolean((texts as Record<string, string>)[key!]))]).toEqual([kind, true])
     expect([kindName(t, 'later'), kindMore('later'), kindName(t, 'constructor'), kindMore('__proto__')]).toEqual(['later', null, 'constructor', null])
@@ -178,10 +191,14 @@ describe('the web', () => {
   const placesOf = (values: Draft['values'], where: 'first' | 'more') => fieldsOfPlace(form).map(({ name }) => name).filter((name) => wordsOfKind('web').stands!(name, typed(values)) === where)
 
   test('who searches is asked at once, a model only where one searches, and forms only of a browser', () => {
-    expect(placesOf({}, 'first')).toEqual(['search', 'browser'])
-    expect(placesOf({}, 'more')).toEqual(['sites', 'never', 'inside'])
-    expect(placesOf({ search: 'brave' }, 'more')).toEqual(['url', 'tls', 'sites', 'never', 'inside', 'country', 'language', 'at_once', 'per_second'])
-    expect(placesOf({ search: 'openai', browser: 'yes' }, 'first')).toEqual(['search', 'model', 'browser', 'forms', 'sign_ins'])
+    // what a workbench may reach is asked at once as well (TOL-4)
+    expect(placesOf({}, 'first')).toEqual(['search', 'sites', 'browser', 'programs', 'packages'])
+    expect(placesOf({}, 'more')).toEqual(['never', 'inside'])
+    expect(placesOf({ search: 'brave' }, 'more')).toEqual(['url', 'tls', 'never', 'inside', 'country', 'language', 'at_once', 'per_second'])
+    // Perplexity has a model of its own for questions, so naming one is what few need
+    expect(placesOf({ search: 'perplexity' }, 'first')).not.toContain('model')
+    expect(placesOf({ search: 'perplexity' }, 'more')).toContain('model')
+    expect(placesOf({ search: 'openai', browser: 'yes' }, 'first')).toEqual(['search', 'model', 'sites', 'browser', 'forms', 'sign_ins', 'programs', 'packages'])
   })
   test('only a search needs a key, and another search needs another one', () => {
     expect([partsIn(form, typed({})), partsIn(form, typed({ search: 'brave' }))]).toEqual([[], [{ name: 'key', isRequired: true, isLong: false }]])
@@ -223,6 +240,41 @@ describe('the web', () => {
   })
 })
 
+describe('a Git server', () => {
+  const form = of('git')
+  const typed = (values: Draft['values']): Draft => ({ ...emptyDraft(form), values: { repositories: 'house/shop', ...values } })
+  test('the address is asked at once where the server is one of the company, and stands below the others where it has one', () => {
+    const placesOf = (values: Draft['values'], where: 'first' | 'more') => fieldsOfPlace(form).map(({ name }) => name).filter((name) => wordsOfKind('git').stands!(name, typed(values)) === where)
+    // what is always needed stands there anyway
+    expect(placesOf({ server: 'github' }, 'first')).toEqual(['branches', 'never'])
+    expect(placesOf({ server: 'other' }, 'first')).toEqual(['url', 'branches', 'never'])
+    expect([lacksAddress(typed({ server: 'azure_devops' })), lacksAddress(typed({ server: 'azure_devops', url: 'https://dev.azure.example/house' })), lacksAddress(typed({ server: 'gitlab' }))]).toEqual([true, false, false])
+  })
+  test('what a push never holds is what the Runtime says, until somebody chooses', () => {
+    expect([...NOT_IN_CODE_ON_PAGE].sort()).toEqual([...USUALLY_NOT_IN_CODE].sort())
+    const more = hiding(typed({ server: 'github' }), 'email', true, NOT_IN_CODE_ON_PAGE)
+    expect([hiddenOf(typed({}), NOT_IN_CODE_ON_PAGE), settingsOf(form, more).hide]).toEqual([NOT_IN_CODE_ON_PAGE, [...NOT_IN_CODE_ON_PAGE, 'email']])
+    expect(settingsOf(form, hiding(more, 'email', false, NOT_IN_CODE_ON_PAGE))).toEqual({ server: 'github', repositories: ['house/shop'], sign_in: 'token' })
+  })
+  test('the page says that another administrator has to agree exactly when the Runtime asks for one', () => {
+    const base = { server: 'github', repositories: ['house/shop'] }
+    const all: Settings[] = [
+      base, { ...base, repositories: ['House/Shop'] }, { ...base, repositories: ['house/*'] }, { ...base, repositories: ['house/shop', 'tools/site'] }, { ...base, repositories: ['*'] }, { ...base, repositories: ['tools/*'] },
+      { ...base, branches: 'agent/shop/' }, { ...base, branches: 'bot/' }, { ...base, never: ['*.pem'] }, { ...base, never: ['*.pem', 'infra/'] }, { ...base, hide: [] }, { ...base, hide: ['secret', 'name', 'card', 'iban', 'us_ssn'] },
+      { ...base, server: 'gitlab' }, { ...base, url: 'https://git.house.example' }, { ...base, sign_in: 'token' }, { ...base, sign_in: 'none' }, { ...base, sign_in: { basic: { user: 'agents' } } }, { ...base, sign_in: { basic: { user: 'other' } } },
+      { ...base, sign_in: { app: { app_id: '4711', installation_id: '15' } } }, { ...base, sign_in: { app: { app_id: '4712', installation_id: '15' } } }, { ...base, tls: 'verify', at_once: 3 },
+    ]
+    const connection = (settings: Settings) => ({ name: 'code', kind: 'git' as const, settings: settings as never, secret: null, forTests: false })
+    for (const before of all) {
+      expect([before, gitSettingsProblem(before)]).toEqual([before, null])
+      for (const after of all) {
+        expect([before, after, gitAllowsMore(draftOf(form, before, false), draftOf(form, after, false))]).toEqual([before, after, allowsMore(connection(before), connection(after)).length > 0])
+        expect([before, after, leadsElsewhere(before, after, 'git')]).toEqual([before, after, otherWay(connection(before), connection(after)).length > 0])
+      }
+    }
+  })
+})
+
 describe('a ready system', () => {
   for (const app of Object.values(APPS)) {
     test(app.id, () => {
@@ -234,8 +286,8 @@ describe('a ready system', () => {
         expect(appSettingsProblem(settings)).toBeNull()
         const shown = draftOf(form, settings, false)
         expect([shown.way, [...problemsOf(form, shown)], settingsOf(form, shown)]).toEqual([way, [], settings])
-        // the bot of a channel has its key there
-        expect(partsIn(form, shown).length > 0).toBe(way !== 'channel')
+        // the bot of a channel has its key there, and who needs no account has none
+        expect(partsIn(form, shown).length > 0).toBe(way !== 'channel' && way !== 'none')
       }
       // a new one knows which system it is for before anybody has typed something
       expect(settingsOf(form, draftForApp(form, app))).toMatchObject({ app: app.id })

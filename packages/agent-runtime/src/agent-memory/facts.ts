@@ -118,3 +118,12 @@ export function speakAgainst(one: string, other: string): boolean {
   const [m, n] = [numbersIn(one), numbersIn(other)]
   return m.size > 0 && n.size > 0 && !isEqual(m, n) && a.says.size + a.denies.size > 0 && isEqual(a.says, b.says) && isEqual(a.denies, b.denies)
 }
+
+/** Whether one of the two denies exactly what the other one says: the same words, numbers and names, and a "no" that only one of them has. */
+export function deniesTheSame(one: string, other: string): boolean {
+  const [a, b] = [claimsOf(one), claimsOf(other)]
+  const isTurned = a.denies.size > 0 !== b.denies.size > 0 && (shares(a.denies, b.says) || shares(b.denies, a.says))
+  return isTurned && isEqual(new Set([...a.says, ...a.denies]), new Set([...b.says, ...b.denies])) && isEqual(numbersIn(one), numbersIn(other)) && isEqual(namesIn(one), namesIn(other))
+}
+/** Words with a capital letter, without the first one: "Building A" is another one than "Building B". */
+const namesIn = (text: string): Set<string> => new Set((text.normalize('NFKC').replace(/^\P{L}*[\p{L}\p{M}]+/u, '').match(/(?<![\p{L}\p{M}\p{N}])\p{Lu}[\p{L}\p{M}\p{N}]*/gu) ?? []).filter((word) => !isNo(word)))
