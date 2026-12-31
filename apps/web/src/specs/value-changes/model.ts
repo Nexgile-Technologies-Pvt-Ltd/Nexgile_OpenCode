@@ -85,6 +85,8 @@ export function countWords(c: ValueChange, t: TFunction): string[] {
   const places = textPlaces(c)
   const n = (count: number) => ({ count, number: formatNumber(count) })
   const isDecided = c.kind === 'rule' && c.now !== null
+  // written everywhere it should be: what it said stands there no longer, and each place says what became of it
+  if (c.state === 'changed' && places.length > 0) return [t(isDecided ? 'specs.valueChange.count.wereRuleOther' : c.kind === 'rule' ? 'specs.valueChange.count.wereRule' : 'specs.valueChange.count.were', n(places.length))]
   const out = [places.length === 0 ? t(c.kind === 'rule' ? 'specs.valueChange.count.noneRule' : 'specs.valueChange.count.none') : t(isDecided ? 'specs.valueChange.count.placesRuleOther' : c.kind === 'rule' ? 'specs.valueChange.count.placesRule' : 'specs.valueChange.count.places', n(places.length))]
   if (places.length === 0) return out
   if (isAsking(c)) return [...out, t('specs.valueChange.count.asking')]

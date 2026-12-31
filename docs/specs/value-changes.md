@@ -75,14 +75,14 @@ second card for it: the list is there.
 
 ## What you can do
 
-- **Change them all**, or only those that you tick. When no agent has read them, **Tick all** ticks every place at once, after you looked through them.
+- **Change all 11**, or only those that you tick. When no agent has read them, **Tick all** ticks every place at once, after you looked through them.
   Nothing is written before you press. Each place gets the new value in the form that it had: "EUR 5k" becomes "EUR 10k", "five thousand" becomes "ten
   thousand".
 - **Leave them, with a flag**: each place gets a [comment](comments.md) that says what it contradicts and who decided the new one. The places
   count as open until somebody resolves the comment with the new words in the text.
-- **They mean something else**: the places leave the list, and come back only with another change.
+- **The other 2 mean something else**: the places that you did not tick leave the list, and come back only with another change.
 - **Make a work item** for the code that still has the old value. It names the files and lines. The program never writes code here.
-- **Go back**: everything that was written goes back, except where somebody wrote something else since. A change can be taken back for 90 days.
+- **Take it back**: everything that was written goes back, except where somebody wrote something else since. A change can be taken back for 90 days.
 
 Each place follows the rights that you have there. Where you may only suggest, a [suggestion](suggestions.md) is made; where you may only comment, a flag;
 and in a line of code or a drawing a suggestion does not fit, so it is a flag too.

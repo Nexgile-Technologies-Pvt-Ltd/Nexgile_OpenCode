@@ -55,6 +55,10 @@ describe('the words above the list', () => {
     const [same, other, unsure] = [place(), place({ means: 'other' }), place({ means: 'unsure' })]
     expect(countWords(change([]), t)).toEqual(['The old value stands nowhere else.'])
     expect(countWords(change([], { kind: 'rule' }), t)).toEqual(['No other place says the same.'])
+    // once they were changed it stands there no longer
+    expect(countWords(change([same, same, other], { state: 'changed' }), t)).toEqual(['The old value stood in 3 other places.'])
+    expect(countWords(change([same], { state: 'changed', kind: 'rule', now: null }), t)).toEqual(['1 other place talked about it.'])
+    expect(countWords(change([same, same], { state: 'changed', kind: 'rule' }), t)).toEqual(['2 other places still said something else.'])
     expect(countWords(change([same, same, other]), t)).toEqual(['The old value stands in 3 other places.', 'In 2 it means the same.'])
     expect(countWords(change([same, same]), t)).toEqual(['The old value stands in 2 other places.', 'It means the same in all of them.'])
     expect(countWords(change([same]), t)).toEqual(['The old value stands in 1 other place.', 'In 1 it means the same.'])
