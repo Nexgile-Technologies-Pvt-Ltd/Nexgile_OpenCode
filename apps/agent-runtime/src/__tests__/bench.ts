@@ -763,7 +763,7 @@ const agentsIn = (area: string): string => {
   return area === MANY_AGENTS ? Array.from({ length: 1000 }, (_, at) => one(`agent-${at + 1}`, `https://agent-${at + 1}.example.com/.well-known/agent-card.json`)).join('') : ''
 }
 // and those of the page for all connections (#2009): for one test each, one with a thousand of every kind, and one whose settings file names one of every kind
-const CONNECTION_AREAS = ['tinworks', 'printworks', 'coppersmith', 'basketry', 'candlery', 'mintage', 'bellfoundry', 'lamplight', 'glasshouse']
+const CONNECTION_AREAS = ['tinworks', 'printworks', 'coppersmith', 'basketry', 'candlery', 'mintage', 'bellfoundry', 'lamplight', 'glasshouse', 'glazery']
 BOOKING_AREAS.push(...CONNECTION_AREAS)
 const [MANY_CONNECTIONS, CONNECTIONS_OF_FILE] = ['mintage', 'bellfoundry']
 const everyKindIn = (area: string): string => {

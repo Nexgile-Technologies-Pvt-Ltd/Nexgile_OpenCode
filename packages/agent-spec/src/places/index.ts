@@ -754,7 +754,11 @@ export function placesOfRead(read: Read): Place[] {
   if (isFileCall(call)) return placesOfFileCall(call, types, ONE_VALUE)
   if ('action' in call) return placesOfApp(call, types)
   if ('method' in call) return placesOfHttp(call, types, read.output)
-  if ('search' in call) return [{ form: 'template', path: ['call', 'search'], text: call.search, types, result: ONE_VALUE }]
+  if ('search' in call || 'ask_web' in call) {
+    const [name, text] = 'search' in call ? (['search', call.search] as const) : (['ask_web', call.ask_web] as const)
+    const more = (['since', 'until', 'country', 'language'] as const).flatMap((one): Place[] => (call[one] === undefined ? [] : [{ form: 'template', path: ['call', one], text: call[one], types, result: ONE_VALUE, mayLack: true }]))
+    return [{ form: 'template', path: ['call', name], text, types, result: ONE_VALUE }, ...more]
+  }
   if ('ask_facts' in call) return [{ form: 'template', path: ['call', 'ask_facts'], text: call.ask_facts, types, result: ONE_VALUE }]
   if ('facts' in call) {
     const one = (name: 'facts' | 'to', text: string): Place => ({ form: 'template', path: ['call', name], text, types, result: ONE_VALUE, ...(name === 'to' && { mayLack: true }) })

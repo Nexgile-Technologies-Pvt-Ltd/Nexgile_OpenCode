@@ -28,6 +28,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/supplier-portal` | [A computer for an agent](../../../docs/agents/computer.md): an agent fetches the prices from the portal of a supplier in a browser of its own, and a person sees each order before it is sent |
 | `v1/parts-offer` | [Plan and share out](../../../docs/agents/plans.md): one agent plans an offer for many parts, up to eight workers look them up side by side, and a person looks at the plan first |
 | `v1/helpdesk` | An agent that [people talk with](../../../docs/agents/conversations.md), without a workflow around it |
+| `v1/customs-news` | [The web](../../../docs/agents/web.md#ask-a-question): a question that a service answers with its sources, and a search for news, pictures and videos, with a time, a country and a language |
 | `v1/opening-hours` | [The web](../../../docs/agents/web.md): a search on named sites, the text of one page, and a browser that fills in and clicks |
 | `v1/incoming-letters` | [Steps with scores](../../../docs/agents/scores.md): what a letter is about and how sure that is, the best of the earlier answers first, and an answer that is written until it is good enough |
 | `v1/targets` | [Tables that came as files](../../../docs/agents/questions.md#tables-from-files): an agent answers questions about the rows of an Excel file and of a CSV, which lie in the package. No database is asked |

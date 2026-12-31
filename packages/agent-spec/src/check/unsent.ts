@@ -120,6 +120,7 @@ function whatIsSent(call: Read['call'] | Action['call'], app: AppActionFacts | u
   if ('values' in call) return { fields: [], how: into('values') }
   if ('search' in call) return { fields: [], how: into('search') }
   if ('ask_facts' in call) return { fields: [], how: into('ask_facts') }
+  if ('ask_web' in call) return { fields: [], how: into('ask_web') }
   if ('page' in call) return { fields: [], how: into('about') }
   if ('browse' in call) return { fields: [], how: into('steps') }
   // the names of its fields are fixed, and each of them has its place at the server

@@ -1979,6 +1979,11 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | `where[].today` |  | `true` | The day on which it is searched, in the time zone of the area, in place of a fixed value: "valid_from", at_most, today. |
 | `where[].or_empty` |  | `true` | A document that does not have the field fits, too. Without this, it does not. |
 | `limit` |  | whole number | The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it. |
+| `finds` |  | `pages`, `news`, `pictures`, `videos` | Only for the web: what is looked for. "pages", when nothing is written. Not every search finds "news", "pictures" and "videos". |
+| `since` |  | text | Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose. |
+| `until` |  | text | Only for the web, and only with a day in "since": the last day that counts, such as "2027-03-31". |
+| `country` |  | text | Only for the web: the two letters of the country for which is searched, such as "DE". Without it, that of the settings of the connection. |
+| `language` |  | text | Only for the web: the two letters of the language in which is searched, such as "de". Without it, that of the settings of the connection. |
 
 <!-- end -->
 
@@ -2005,6 +2010,21 @@ question over the facts that a person has approved out of its documents ([knowle
 | --- | --- | --- | --- |
 | `ask_facts` | yes | text | The question, in plain words: "${input.question}". It names a thing as the documents write it, and asks for others that belong to it over one or more links: "Which orders wait because of part P-20?" |
 | `limit` | yes | whole number | The most answers. Each comes with the facts that lead to it. |
+
+<!-- end -->
+
+**`web`**, for reads: a search as above, one page (`page`) or a page in a browser (`browse`), as [web.md](web.md#what-a-package-writes)
+shows them. Or a question that a service on the internet answers with its sources:
+
+<!-- fields: ask-web-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `ask_web` | yes | text | The question, in plain words: "${input.question}". A service on the internet answers it from the sites that the area and this package allow, and names its sources. |
+| `since` |  | text | Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose. |
+| `until` |  | text | Only for the web, and only with a day in "since": the last day that counts, such as "2027-03-31". |
+| `country` |  | text | Only for the web: the two letters of the country for which is searched, such as "DE". Without it, that of the settings of the connection. |
+| `language` |  | text | Only for the web: the two letters of the language in which is searched, such as "de". Without it, that of the settings of the connection. |
 
 <!-- end -->
 

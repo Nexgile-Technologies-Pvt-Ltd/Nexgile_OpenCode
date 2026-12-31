@@ -76,7 +76,8 @@ export const findParts = read('find-parts', {
   source: FOUND,
 })
 
-export const readManual = read('read-manual', { connection: 'manuals', call: ({ input }) => ({ search: input.partId, limit: 3 }), use: 'explain', input: PART_ID, output: list('text'), state: 'approved', ...OWNED, source: FOUND })
+/** "pages" is what a search of the web looks for when nobody says it, and the other three stand in ./customs-news.ts. */
+export const readManual = read('read-manual', { connection: 'manuals', call: ({ input }) => ({ search: input.partId, limit: 3, finds: 'pages' }), use: 'explain', input: PART_ID, output: list('text'), state: 'approved', ...OWNED, source: FOUND })
 
 /** Each way to compare a question with the documents of the package. The third one stands in the package with every field. */
 export const [byItsWords, byItsMeaning] = (['words', 'meaning'] as const).map((by) =>

@@ -1,24 +1,41 @@
 /**
- * What an agent may do on the web (CNX-10, docs/agents/web.md), as two switches: search it and read what was found, and open a page in a
- * browser. In the files that is a connection to the web, a read for each of the three calls, and a policy. All of it is one change, so one undo
- * takes it away again. Switched off, only the agent has it no more: another agent or a workflow may use the same read.
+ * What an agent may do on the web (CNX-10, docs/agents/web.md), as four switches: search it and read what was found, open a page in a browser, ask
+ * a question that Perplexity answers, and find news, pictures and videos with Brave (APP-4). In the files that is a connection to the web, a read
+ * for each call, and a policy. All of it is one change, so one undo takes it away again. Switched off, only the agent has it no more: another agent
+ * or a workflow may use the same read.
  */
 import { rightOf, type Command } from '@nexgile/agent-spec/edit'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
-import { filePath, toolOf, WEB_READS, type Json } from '@nexgile/agent-spec/schema'
+import { filePath, toolOf, WEB_FOUND, WEB_FOUND_INPUT, WEB_READS, type Json } from '@nexgile/agent-spec/schema'
 import { idOf, idsOf, ownerOf } from './new-things'
 
-export type WebTool = 'search' | 'browse'
-type WebCall = keyof typeof WEB_READS
-/** Who finds a page wants to read it, so the search has both. */
-const CALLS: Record<WebTool, readonly WebCall[]> = { search: ['search', 'page'], browse: ['browse'] }
+export const WEB_TOOLS = ['search', 'ask', 'media', 'browse'] as const
+export type WebTool = (typeof WEB_TOOLS)[number]
+type Medium = keyof typeof WEB_FOUND
+export type WebCall = keyof typeof WEB_READS | Medium
+/** Who finds a page wants to read it, so the search has both. The first one says whether the switch is on; of news, pictures and videos, each. */
+const CALLS: Record<WebTool, readonly WebCall[]> = { search: ['search', 'page'], ask: ['ask_web'], media: ['news', 'pictures', 'videos'], browse: ['browse'] }
+const SAYS: Record<WebTool, readonly WebCall[]> = { ...CALLS, search: ['search'] }
+/**
+ * Only one service on the internet does each of these, and none does both. So each has a connection of its own: the one with which the package
+ * searches already goes on with the service that it has.
+ */
+const OWN: Partial<Record<WebTool, 'answers' | 'press'>> = { ask: 'answers', media: 'press' }
 /** So many pages, or parts of one page, has one answer. */
-const LIMIT: Partial<Record<WebCall, number>> = { search: 5, page: 8 }
+const LIMIT: Partial<Record<WebCall, number>> = { search: 5, page: 8, news: 5, pictures: 5, videos: 5 }
 const ASKS: Record<WebCall, Record<string, string>> = {
   search: { search: '${input.words}' },
   page: { page: '${input.address}', about: '${input.question}' },
+  ask_web: { ask_web: '${input.question}', since: '${input.since}' },
+  news: { search: '${input.words}', finds: 'news', since: '${input.since}' },
+  pictures: { search: '${input.words}', finds: 'pictures' },
+  videos: { search: '${input.words}', finds: 'videos', since: '${input.since}' },
   browse: { browse: '${input.address}', steps: '${input.steps}' },
 }
+const IDS: Record<WebCall, string> = { search: 'search-web', page: 'read-page', ask_web: 'ask-perplexity', news: 'search-news', pictures: 'search-pictures', videos: 'search-videos', browse: 'use-browser' }
+const isMedium = (call: WebCall): call is Medium => Object.hasOwn(WEB_FOUND, call)
+/** What goes in and what comes out. A picture has no age. */
+const shapesOf = (call: WebCall) => (isMedium(call) ? { input: call === 'pictures' ? WEB_READS.search.input : WEB_FOUND_INPUT, output: WEB_FOUND[call] } : WEB_READS[call])
 
 interface WebRead {
   id: string
@@ -38,8 +55,10 @@ function webReads(files: PackageFiles, connections: ReadonlyMap<string, Fields>)
   return idsOf(files, 'reads').flatMap((id): WebRead[] => {
     const read = lookAt(files, filePath('reads', id))?.value
     if (!isFields(read) || typeof read.connection !== 'string' || !connections.has(read.connection) || !isFields(read.call)) return []
-    const call = (Object.keys(WEB_READS) as WebCall[]).find((name) => Object.hasOwn(read.call as Fields, name))
-    return call ? [{ id, connection: read.connection, call }] : []
+    const given = read.call
+    const call = (Object.keys(WEB_READS) as Array<keyof typeof WEB_READS>).find((name) => Object.hasOwn(given, name))
+    const finds = call === 'search' && typeof given.finds === 'string' && Object.hasOwn(WEB_FOUND, given.finds) ? (given.finds as Medium) : null
+    return call ? [{ id, connection: read.connection, call: finds ?? call }] : []
   })
 }
 
@@ -68,7 +87,7 @@ export function webToolsOf(files: PackageFiles, agent: string): Record<WebTool, 
     return read ? [{ ...read, index }] : []
   })
   const now = (tool: WebTool): WebToolNow => {
-    const isOn = all.some(({ call }) => call === tool)
+    const isOn = all.some(({ call }) => SAYS[tool].includes(call))
     // who only reads pages has no search, and that read stands in the list like any other
     const has = isOn ? all.filter(({ call }) => CALLS[tool].includes(call)) : []
     const goesTo = [...new Set(has.map(({ connection }) => connection))].map((connection) => {
@@ -77,11 +96,11 @@ export function webToolsOf(files: PackageFiles, agent: string): Record<WebTool, 
     })
     return { isOn, has: has.map(({ index, id }) => ({ index, id })), goesTo }
   }
-  return { search: now('search'), browse: now('browse') }
+  return { search: now('search'), ask: now('ask'), media: now('media'), browse: now('browse') }
 }
 
-/** The titles of what is made, in the language of the person. */
-export type WebWords = Record<WebCall | 'connection', string>
+/** The titles of what is made, in the language of the person. `answers` and `press`: of the connections for a question, and for news. */
+export type WebWords = Record<WebCall | 'connection' | 'answers' | 'press', string>
 
 /** Gives it to an agent: with what the package has already, and what is missing is made. */
 export function giveWeb(files: PackageFiles, agent: string, tool: WebTool, words: WebWords, day: string): Command[] {
@@ -89,18 +108,27 @@ export function giveWeb(files: PackageFiles, agent: string, tool: WebTool, words
   const all = webReads(files, connections)
   const tools = toolsIn(files, agent)
   const own = new Set((Array.isArray(tools) ? tools : []).map(readOf))
-  // the one with which this agent works already comes before the others
-  const known = all.find(({ id }) => own.has(id))?.connection ?? all.find(({ call }) => call === tool)?.connection ?? [...connections.keys()][0]
-  const connection = known ?? idOf('the-web', 'connections', new Set(idsOf(files, 'connections')))
-  const commands: Command[] = known === undefined ? [{ do: 'addThing', part: 'connections', id: connection, value: { kind: 'web', title: words.connection, access: 'itself' } }] : []
+  const apart = OWN[tool]
+  const having = all.filter(({ call }) => SAYS[tool].includes(call))
+  /** The one with which this agent works already comes before the others, and one that has the call before one that has not. */
+  const near = [...all.filter(({ id }) => own.has(id)), ...having].map((read) => read.connection).concat([...connections.keys()])
+  const callsOf = (name: string) => all.flatMap(({ connection: of, call }) => (of === name ? [call] : []))
+  /** Made for a question or for news alone: a search goes there only where the package has no other. */
+  const isApart = (name: string): boolean => callsOf(name).length > 0 && callsOf(name).every((call) => CALLS.ask.includes(call) || CALLS.media.includes(call))
+  const known = apart === undefined ? (near.find((name) => !isApart(name)) ?? near[0]) : (having.find(({ id }) => own.has(id)) ?? having[0])?.connection
+  const connection = known ?? idOf(apart ?? 'the-web', 'connections', new Set(idsOf(files, 'connections')))
+  // who has named fewer sites for the web of this project means them for each way there
+  const sites = near[0] === undefined ? undefined : connections.get(near[0])!.sites
+  const commands: Command[] = known === undefined ? [{ do: 'addThing', part: 'connections', id: connection, value: { kind: 'web', title: words[apart ?? 'connection'], access: 'itself', ...(Array.isArray(sites) && { sites: [...sites] as Json[] }) } }] : []
   const owner = ownerOf(files)
   const taken = new Set(idsOf(files, 'reads'))
   const names = CALLS[tool].map((call) => {
     const there = all.filter((read) => read.call === call && read.connection === connection)
     const old = there.find(({ id }) => own.has(id)) ?? there[0]
     if (old) return old.id
-    const id = idOf({ search: 'search-web', page: 'read-page', browse: 'use-browser' }[call], 'reads', taken)
-    const { input, output } = WEB_READS[call]
+    const id = idOf(IDS[call], 'reads', taken)
+    taken.add(id)
+    const { input, output } = shapesOf(call)
     const limit = LIMIT[call]
     const value = {
       title: words[call], connection, call: { ...ASKS[call], ...(limit !== undefined && { limit }) }, input, output: limit === undefined ? output : { ...output, maxItems: limit },

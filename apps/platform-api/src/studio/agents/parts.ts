@@ -25,7 +25,7 @@ const DEEP = 60
 
 const STARTS: Record<string, StudioAgentStart> = { manual: 'hand', api: 'program', event: 'event', app: 'event', schedule: 'schedule' }
 /** By the field that no other kind of call has (`schema/calls.ts`, `file-calls.ts`, `web.ts`). */
-const CALLS: Record<string, StudioAgentCan> = { files_in: 'files', fetch: 'files', search: 'search', facts: 'search', ask_facts: 'search', page: 'search', browse: 'browser', put: 'write_files' }
+const CALLS: Record<string, StudioAgentCan> = { files_in: 'files', fetch: 'files', search: 'search', facts: 'search', ask_facts: 'search', ask_web: 'search', page: 'search', browse: 'browser', put: 'write_files' }
 
 const record = (value: unknown): Record<string, unknown> => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 const id = (value: unknown): string | null => (typeof value === 'string' && value !== '' && value.length <= ID_CHARS ? value : null)

@@ -234,6 +234,13 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('only named sites are searched', connection({ kind: 'web' }), connection({ kind: 'web', sites: ['customs.example.com'] }))
   yield pair('one more site is searched', connection({ kind: 'web', sites: ['customs.example.com'] }), connection({ kind: 'web', sites: ['customs.example.com', '*.example.com'] }))
   const ofWeb = (call: object) => versionOf({ reads: { r: { ...whole.reads['by-search'], use: undefined, call } } as unknown as AgentPackage['reads'] })
+  const webSearch = { search: '${input.question}', limit: 5 }
+  yield pair('the web is searched for news', ofWeb(webSearch), ofWeb({ ...webSearch, finds: 'news' }))
+  const [older, newer] = [{ since: '2027-01-01', until: '2027-01-31', country: 'DE', language: 'de' }, { since: '2027-02-01', until: '2027-02-28', country: 'FR', language: 'fr' }]
+  yield pair('only a time, a country and a language are searched', ofWeb(webSearch), ofWeb({ ...webSearch, ...older }))
+  yield pair('another time, country and language are searched', ofWeb({ ...webSearch, ...older }), ofWeb({ ...webSearch, ...newer }))
+  yield pair('the web is asked a question', ofWeb(webSearch), ofWeb({ ask_web: '${input.question}' }))
+  yield pair('the web is asked something else', ofWeb({ ask_web: '${input.question}' }), ofWeb({ ask_web: 'hours of ${input.question}' }))
   yield pair('a page is read', ofWeb({ search: '${input.question}', limit: 5 }), ofWeb({ page: '${input.question}', limit: 5 }))
   yield pair('more of a page is read', ofWeb({ page: '${input.question}', limit: 5 }), ofWeb({ page: '${input.question}', about: '${input.question}', limit: 9 }))
   yield pair('something else of another page is read', ofWeb({ page: '${input.question}', about: '${input.question}', limit: 5 }), ofWeb({ page: 'https://customs.example.com/${input.question}', about: 'hours ${input.question}', limit: 5 }))

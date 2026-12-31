@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
 /**
- * The made-up web of the agent stack (CNX-10, #2018; port 4158): four services that search, and a few sites whose names end in `.example.test`.
+ * The made-up web of the agent stack (CNX-10, #2018; port 4158): five services that search, and a few sites whose names end in `.example.test`.
  * No machine on the internet has such a name, so the sites are reached through this program as a proxy, as a company reaches the internet through
  * its own. It opens each line to them with a certificate of an authority that it made itself. Any other host is refused, and stands in the log:
  * whoever reads there `0 outside` knows that nothing went past the list of an area.
  *
- *   /brave  /tavily  /anthropic/v1  /openai/v1   the searches, each with the shape of the real one
+ *   /brave  /tavily  /perplexity  /anthropic/v1  /openai/v1   the searches, each with the shape of the real one
  *   CONNECT customs.example.test:443             the sites, through the proxy
  *   GET    /healthz          { "ok": true, "name": "fake-web" }
  *   GET    /_dev             what is here, as a page in a browser: the keys, the sites, the last requests

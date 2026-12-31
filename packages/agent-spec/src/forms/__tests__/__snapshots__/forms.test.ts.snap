@@ -440,6 +440,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "search",
     "facts",
     "ask_facts",
+    "ask_web",
     "page",
     "browse",
     "function",
@@ -633,6 +634,20 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "object",
   ],
   "reads output.properties.rows.items.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads output.properties.sources.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads output.properties.sources.items.field": [
     "string",
     "integer",
     "boolean",
