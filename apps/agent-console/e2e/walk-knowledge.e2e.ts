@@ -254,8 +254,9 @@ test('one base out of a website, SharePoint and files: its index moves to Neo4j 
     await expect(main(page).locator('[data-marked]')).toBeFocused()
     await page.goto(at + WHOLE)
     await rests(page)
-    await walkTo(page, main(page).getByRole('link', { name: 'As a table' }))
-    await page.keyboard.press('Enter')
+    // one of three ways to look at them, and the arrows go from one to the next
+    await walkTo(page, main(page).getByRole('radio', { name: 'Whole graph' }))
+    await page.keyboard.press('ArrowRight')
     await expect(main(page).locator('[data-list]').getByRole('row').nth(3)).toBeVisible()
     await expectAccessible(page)
   })
