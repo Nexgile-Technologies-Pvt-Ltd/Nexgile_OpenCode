@@ -17354,7 +17354,7 @@
   "secrets.uses.model_one": "{{count}} connection to models",
   "secrets.uses.model_other": "{{count}} connections to models",
   "secrets.uses.nobody": "nobody",
-  "secrets.uses.none": "Nobody uses it yet. A connection, a model, a channel, an address for events or a memory service can choose it on its own page.",
+  "secrets.uses.none": "Nobody uses it yet. A connection, a model, a channel, an address for events, a memory service or a service that reads pages can choose it on its own page.",
   "secrets.uses.other_agent_one": "{{count}} agent elsewhere",
   "secrets.uses.other_agent_other": "{{count}} agents elsewhere",
   "secrets.uses.page_service_one": "{{count}} service that reads pages",

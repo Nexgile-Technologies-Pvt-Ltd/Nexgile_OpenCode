@@ -27,6 +27,7 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | Made-up Git server, with `--boxes --features=web,workbench,connections` | http://127.0.0.1:4174/acme/shop | `infra/dev/fake-git-host.ts`: a server that answers as GitHub does, with the repositories of a shop, an issue and checks, for agents that work in repositories ([below](#an-agent-that-repairs-a-mistake-in-a-repository)) |
 | Made-up makers of models, with `--features=models` | http://127.0.0.1:4175/_dev | `infra/dev/fake-model-makers.ts`: strict copies of the eleven makers of **Add a provider** ([models.md](models.md#makers-that-are-ready-to-choose)), each reached under its real name, so that nothing but a key is missing on the page and no key goes to a real one. The page says the key and the models of each, and which commands plan what goes wrong, take a list away or make it long |
 | Made-up memory services, with `--features=memory` | http://127.0.0.1:4173/_dev | `infra/dev/fake-memories.ts`: a Bedrock AgentCore, an Azure AI Foundry, a Vertex AI Memory Bank with its Sessions, a Mem0, and a Supermemory, where an area can keep what its agents remember ([memory.md](memory.md#a-memory-service-of-another-company)). The page says what to type into **Where memories lie**. With `--features=memory,settings` an administrator of `finance` connects them ([below](#the-made-up-memory-services)) |
+| Made-up page readers, with `--features=files` | http://127.0.0.1:4176/_dev | `infra/dev/fake-page-readers.ts`: an Azure AI Document Intelligence, a Google Document AI and an Amazon Textract, which read what stands on scans and photos ([files.md](files.md#a-service-that-reads-pages)). The page says what to type into **Scans and photos**. With `--features=files,settings` an administrator of `finance` connects them ([below](#the-made-up-page-readers)) |
 | Made-up indexes, with `--features=knowledge` and `outside_index` or `knowledge_facts` | http://127.0.0.1:4180/_dev | `infra/dev/fake-indexes.ts`: a Qdrant, an Azure AI Search, an OpenSearch, a Vertex AI Search, a RAG Engine, a Neo4j, a SingleStore and an ArangoDB on the eight ports after it, each with the handbook of a help desk that a company has cut into parts already. The page says what to type into **Where the index of a knowledge base lies** ([company-index.md](company-index.md#connect-one-on-a-page)). With `--features=knowledge,outside_index,settings` an administrator of `finance` connects them. The Neo4j also has two machines, two halls and a person of a plant, for [the facts of a knowledge base](knowledge-facts.md#in-a-neo4j-of-your-own) |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
 | Sealed boxes | http://127.0.0.1:4155 | With `--boxes` only: `apps/agent-runtime/src/main.ts boxes serve`, which has Docker make a box for each program. An administrator of the area allows code on the page **Sealed box** |
@@ -478,6 +479,21 @@ curl -H 'content-type: application/json' http://127.0.0.1:4173/_dev/change -d '{
 
 After a new start everything is there as it was. `bun run agents:dev reset --yes` deletes it.
 
+## The made-up page readers
+
+`bun run agents:dev --features=files,settings` starts `infra/dev/fake-page-readers.ts` on port 4176: an Azure AI Document Intelligence, a Google Document AI and an Amazon Textract. They refuse what the documentation of the real ones refuses. The Runtime reaches them under their real names, through the program as a proxy, so no page goes to a real cloud. What stands on a page they read with the programs of this machine: the page that you send comes back, and not a made-up one.
+
+- **`bun run models:fetch pages`** brings the small models, about 400 MB. With them the services find handwriting, tables, formulas, boxes to tick and signatures, and the area `finance` reads its scans on this machine without a service too. Without them everything finds the printed words alone.
+- **http://127.0.0.1:4176/_dev** says what to type into the form of each one, its made-up key among it. Only the region `eu-central-1` of Amazon and the processor of the page at Google are there.
+- **http://127.0.0.1:4176/_dev/requests** says how many pages each one has read, and which other hosts somebody wanted.
+- **`/_dev/does`** makes a service behave otherwise. This one is away, and with `service` alone it does again what it should:
+
+```sh
+curl -H 'content-type: application/json' http://127.0.0.1:4176/_dev/does -d '{ "service": "google-document-ai", "isAway": true }'
+```
+
+`"answersAfterMs": 5000` makes it slow, `"next": [{ "status": 429 }]` lets it refuse the next question, and Azure can take a page and then fail (`"fails": { "code": "InternalServerError" }`).
+
 ## Stockly, a made-up database
 
 Stockly is the database of a made-up company that keeps tools in four warehouses, as a customer's own database looks after twenty years: tables with keys and comments, tables that point to others without saying so, names that nobody explains, rights for each row, and data that is wrong on purpose. It is the database `stockly` in the cluster of the command. Nothing in it is a real company, person or account.
@@ -567,6 +583,7 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 | 4173 | `NEXGILE_DEV_MEMORIES_PORT` |
 | 4174 | `NEXGILE_DEV_GIT_HOST_PORT` |
 | 4175 | `NEXGILE_DEV_MODEL_MAKERS_PORT` |
+| 4176 | `NEXGILE_DEV_PAGE_READERS_PORT` |
 | 4180 | `NEXGILE_DEV_INDEXES_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
@@ -574,7 +591,7 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 
 ```sh
-NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_DOCUMENT_COMPANY_PORT=4272 NEXGILE_DEV_MEMORIES_PORT=4273 NEXGILE_DEV_GIT_HOST_PORT=4274 NEXGILE_DEV_MODEL_MAKERS_PORT=4275 NEXGILE_DEV_INDEXES_PORT=4280 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
+NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_DOCUMENT_COMPANY_PORT=4272 NEXGILE_DEV_MEMORIES_PORT=4273 NEXGILE_DEV_GIT_HOST_PORT=4274 NEXGILE_DEV_MODEL_MAKERS_PORT=4275 NEXGILE_DEV_PAGE_READERS_PORT=4276 NEXGILE_DEV_INDEXES_PORT=4280 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
 ```
 
 `stop` and `status` know the ports of the start that they belong to: they need the variables only for a new start. Each clone stops only what it started itself.

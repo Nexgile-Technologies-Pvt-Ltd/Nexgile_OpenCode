@@ -331,6 +331,7 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4173 | made-up memory services of the agent stack, behind a proxy (only `bun run agents:dev --features=memory`) | `NEXGILE_DEV_MEMORIES_PORT` |
 | 4174 | made-up Git server of the agent stack (only `bun run agents:dev --boxes` with `--features=web,workbench,connections`) | `NEXGILE_DEV_GIT_HOST_PORT` |
 | 4175 | made-up makers of models of the agent stack, behind a proxy (only `bun run agents:dev --features=models`) | `NEXGILE_DEV_MODEL_MAKERS_PORT` |
+| 4176 | made-up services that read pages of the agent stack, behind a proxy (only `bun run agents:dev --features=files`) | `NEXGILE_DEV_PAGE_READERS_PORT` |
 | 4180 | made-up indexes of the agent stack, with the five ports after it (only `bun run agents:dev --features=knowledge` with `outside_index` or `knowledge_facts`: the made-up Neo4j also has the machines and halls of a plant, for the facts of a knowledge base) | `NEXGILE_DEV_INDEXES_PORT` |
 | 5182 | agent console (only `bun run agents:dev`) | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | PostgreSQL of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_PG_PORT` |

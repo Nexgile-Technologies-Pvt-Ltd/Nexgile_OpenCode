@@ -21,6 +21,8 @@ import { likenesses } from './twins.ts'
 const SIDE = 2_200
 /** Less certain than this, a line is a smudge that looks like a few letters. */
 const LEAST_LINE = 0.55
+/** A line of text that only looks like a formula is asked for as one, and has to be one without a doubt. */
+const LEAST_FORMULA = 0.95
 
 export interface ReadFirst {
   /** By how many degrees the text lies turned to the right. */
@@ -84,6 +86,14 @@ export async function readHere(nets: Nets, picture: Colours, before: ReadFirst):
     add({ kind: 'formula', latex }, part, 100 * certainty)
     if (part.kind === 'display_formula') take(inside(part).filter((line) => partIn(line, part) > 0.6))
   }
+  // a short one between other things looks like a line of text to the model for the parts, and its letters say that it is none
+  for (const line of [...free]) {
+    if (!line.isPrint || !isFormula(line.text) || isChart(line) || tables.some((table) => partIn(line, table) > 0.5)) continue
+    const { latex, certainty } = await nets.formula(page, { ...line.cut, w: line.cut.w + 0.24 * line.cut.h + 8, h: 1.24 * line.cut.h + 8 })
+    if (latex === '' || certainty < LEAST_FORMULA) continue
+    add({ kind: 'formula', latex }, line, 100 * certainty)
+    take([line])
+  }
 
   for (const table of tables) {
     const cells = inside(table)
@@ -115,6 +125,14 @@ export async function readHere(nets: Nets, picture: Colours, before: ReadFirst):
   return pieces
 }
 
+/** "P = U · I" and "log10 1000 = 3": single letters, names of functions and numbers on both sides of a sign such as "=". "Total = 5" is none, and "x = 5" neither. */
+export function isFormula(text: string): boolean {
+  if (!/^[^=≈≠<>≤≥]+[=≈≠<>≤≥][^=≈≠<>≤≥]+$/.test(text)) return false
+  const words = text.split(/[=≈≠<>≤≥+\-−–·•.×*/^()|\s]+/).filter((word) => word !== '')
+  const names = words.filter((word) => /^(?:\p{L}|log|ln|sin|cos|tan|exp|lim|min|max)\d*$/u.test(word))
+  return words.every((word) => names.includes(word) || /^\d+(?:,\d+)?$/.test(word)) && names.some((word) => word.length > 2 || names.length > 1)
+}
+
 /** Who writes by hand leaves little room between two words, and the model for lines misses it: a word does not go on with a large letter, or begin with a number. */
 const spaced = (text: string): string => text.replace(/(\p{Ll}{2})(?=\p{Lu}\p{Ll})/gu, '$1 ').replace(/(?<![\p{L}\d])(\d+)(?=\p{L}{4})/gu, '$1 ')
 
@@ -143,6 +161,8 @@ function readBefore(cut: Cut, first: readonly WordBefore[]): LineRead | null {
   const line = boxOf(cut)
   const words = first.filter((word) => holds(line, (word.left + word.right) / 2, (word.top + word.bottom) / 2)).sort((a, b) => a.left - b.left)
   if (words.length === 0 || words.some(({ isSure }) => !isSure)) return null
+  // it is sure of single letters that stand in a formula too, and reads "P = U · I" as "P: U."
+  if (words.length > 1 && words.every(({ text }) => text.length <= 2) && words.some(({ text }) => /\p{L}/u.test(text))) return null
   const ends = [line.left, ...words.flatMap(({ left, right }) => [left, right]), line.right]
   // a gap that is wider than two letters can be a word that it has not seen
   const isWhole = words.every((_, i) => ends[2 * i + 1]! - ends[2 * i]! < cut.h * 1.2) && line.right - words.at(-1)!.right < cut.h * 1.2 && words.reduce((sum, word) => sum + heightOf(word), 0) / words.length > cut.h * 0.3

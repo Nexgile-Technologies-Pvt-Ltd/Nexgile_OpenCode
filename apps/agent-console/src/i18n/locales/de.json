@@ -17354,7 +17354,7 @@
   "secrets.uses.model_one": "{{count}} Verbindung zu Modellen",
   "secrets.uses.model_other": "{{count}} Verbindungen zu Modellen",
   "secrets.uses.nobody": "niemandem",
-  "secrets.uses.none": "Noch verwendet es niemand. Eine Verbindung, ein Modell, ein Kanal, eine Adresse für Ereignisse oder ein Gedächtnisdienst kann es auf der eigenen Seite wählen.",
+  "secrets.uses.none": "Noch verwendet es niemand. Eine Verbindung, ein Modell, ein Kanal, eine Adresse für Ereignisse, ein Gedächtnisdienst oder ein Dienst, der Seiten liest, kann es auf der eigenen Seite wählen.",
   "secrets.uses.other_agent_one": "{{count}} Agent anderswo",
   "secrets.uses.other_agent_other": "{{count}} Agenten anderswo",
   "secrets.uses.page_service_one": "{{count}} Dienst, der Seiten liest",

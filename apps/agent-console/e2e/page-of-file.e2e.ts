@@ -266,6 +266,31 @@ test('why a page was not read stands there: the rules of the area, a picture tha
   }
 })
 
+test('1,000 things on one page: the page stays fast, and the last of them is put right', async ({ context, bench }) => {
+  const pieces = Array.from({ length: 1_000 }, (_, i) => ({ kind: 'handwriting', text: `Line ${i + 1}: ${i % 7} boxes wet`, certainty: 50 + (i % 50), place: { x: 20 + (i % 20) * 48, y: 10 + Math.floor(i / 20) * 19, w: 44, h: 15 } }))
+  const { page, address } = await open(bench, context, 'loupe', [note({ ...FOUND, pieces })])
+  await drawn(page)
+  await expect(frames(page)).toHaveCount(1_000)
+  const took: number[] = []
+  for (let i = 0; i < 20; i++) {
+    const begun = Date.now()
+    await page.goto(address)
+    await expect(row(page, 'handwriting').first()).toContainText('“Line 1: 0 boxes wet”')
+    await drawn(page)
+    took.push(Date.now() - begun)
+  }
+  took.sort((a, b) => a - b)
+  console.log(`A page with 1,000 things on it: ${took[10]} ms, p95 ${took[18]} ms`)
+  expect(took[18]).toBeLessThan(1_000)
+  const last = row(page, 'handwriting').last()
+  await last.getByRole('button', { name: /^Put right/ }).click()
+  await lookedAt(page)
+  await form(page).getByRole('textbox', { name: 'What stands there?' }).fill('Line 1,000: 6 boxes dry')
+  await form(page).getByRole('button', { name: 'Save' }).click()
+  await expect(last).toContainText('“Line 1,000: 6 boxes dry”')
+  await expect(last).toContainText('checked')
+})
+
 test('an auditor sees all of it and changes nothing; who has no right to the files sees no such page', async ({ context, browser, bench }) => {
   const { page, address } = await open(bench, context, 'periscope', [note()], { roles: ['auditor'], name: 'Aude' })
   await expect(frames(page)).toHaveCount(7)
