@@ -21,7 +21,7 @@ import { dayFrom, enterWords, NEW_KEY_LABELS, newKeyForm, newKeyProblems, placeN
 const TONES: Readonly<Record<Mark['tone'], string>> = { good: 'bg-success-tint text-success', bad: 'bg-info-tint text-info', open: 'bg-fill-selected text-secondary' }
 
 /** A few words on a tint, such as "Verified at GitHub". */
-export function Pill({ tone, children, ...props }: { tone: Mark['tone']; children: ReactNode; 'data-signed'?: string; 'data-signing-mark'?: string }) {
+export function Pill({ tone, children, ...props }: { tone: Mark['tone']; children: ReactNode; [data: `data-${string}`]: string | undefined }) {
   return <span className={`inline-flex w-fit max-w-full items-center rounded-full px-2.5 py-0.5 text-caption font-medium wrap-break-word ${TONES[tone]}`} {...props}>{children}</span>
 }
 

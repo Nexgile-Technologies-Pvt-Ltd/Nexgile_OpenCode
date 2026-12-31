@@ -7619,7 +7619,8 @@
                 "ready",
                 "failed",
                 "off",
-                "over_limit"
+                "over_limit",
+                "wanted"
               ]
             }
           }
@@ -7763,6 +7764,12 @@
                                 "properties": {
                                   "commit": {
                                     "type": "string"
+                                  },
+                                  "commitUrl": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   },
                                   "pushedAt": {
                                     "anyOf": [
@@ -8218,6 +8225,12 @@
                                 "commit": {
                                   "type": "string"
                                 },
+                                "commitUrl": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
                                 "pushedAt": {
                                   "anyOf": [
                                     {
@@ -8494,6 +8507,12 @@
                               "properties": {
                                 "commit": {
                                   "type": "string"
+                                },
+                                "commitUrl": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 },
                                 "pushedAt": {
                                   "anyOf": [
@@ -8773,6 +8792,12 @@
                               "properties": {
                                 "commit": {
                                   "type": "string"
+                                },
+                                "commitUrl": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 },
                                 "pushedAt": {
                                   "anyOf": [

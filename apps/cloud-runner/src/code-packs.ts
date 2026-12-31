@@ -13,7 +13,7 @@ export const CODE_PACKS_SESSION = 'code-packs'
 export interface RunnerCodePacksOptions {
   /** The repositories that are checked out now, those that are open on demand among them. */
   connected: () => ReadonlyArray<{ id: string; nameWithOwner: string; reading?: boolean }>
-  reading: Pick<ReadingRepositories, 'repositoryOf' | 'openAndWait'>
+  reading: Pick<ReadingRepositories, 'repositoryOf' | 'openAndWait' | 'notFetched'>
   /** Reads the connected list again: a repository connected since the last heartbeat. */
   refresh: () => Promise<void>
   indexes: Pick<RepoCodeIndexes, 'commitOf' | 'open' | 'refresh' | 'still'>
@@ -34,9 +34,9 @@ export function startRunnerCodePacks(opts: RunnerCodePacksOptions): CodePacks {
       if (!known(id)) await opts.refresh()
       return known(id)
     },
-    open: async id => {
-      const { state, error } = await opts.reading.openAndWait(id, CODE_PACKS_SESSION)
-      return state === 'open' ? null : (error?.code ?? 'git_error')
+    open: async (id, newest) => {
+      const { state, error } = await opts.reading.openAndWait(id, CODE_PACKS_SESSION, { newest })
+      return state === 'open' ? { failed: null, old: opts.reading.notFetched(id) } : { failed: error?.code ?? 'git_error', old: null }
     },
     indexes: opts.indexes,
     graph: opts.graph,

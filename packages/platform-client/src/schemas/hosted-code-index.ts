@@ -25,6 +25,10 @@ import { CODE_USES_LIMITS, CodeUsesAnswered } from './specs-code-uses.ts'
 export const HOSTED_CODE_STATES = ['waiting', 'working', 'ready', 'failed', 'off', 'over_limit'] as const
 export type HostedCodeState = (typeof HOSTED_CODE_STATES)[number]
 
+/** What a list can be narrowed to: one state, or `wanted`, every state but `off`. */
+export const HOSTED_CODE_FILTERS = [...HOSTED_CODE_STATES, 'wanted'] as const
+export type HostedCodeFilter = (typeof HOSTED_CODE_FILTERS)[number]
+
 export const HOSTED_CODE_STEPS = ['place', 'starting', 'cloning', 'indexing', 'writing', 'storing'] as const
 export type HostedCodeStep = (typeof HOSTED_CODE_STEPS)[number]
 
@@ -47,6 +51,8 @@ export const HostedCodeIndex = z.strictObject({
   index: z
     .strictObject({
       commit: z.string(),
+      /** Its page on the Git host; null: the page of this kind of host is not known. */
+      commitUrl: z.string().nullable().optional(),
       /** When the push came that it is made of; null: nobody knows, as for the first one. */
       pushedAt: Timestamp.nullable(),
       builtAt: Timestamp,
@@ -179,7 +185,7 @@ const Answer = z.strictObject({ index: HostedCodeIndex })
 
 export const HOSTED_CODE_ROUTES = {
   'codeIndex.list': defineRoute({
-    id: 'codeIndex.list', method: 'GET', path: base, params: Org, query: PageQuery.extend({ query: z.string().trim().min(1).max(100).optional(), state: z.enum(HOSTED_CODE_STATES).optional() }),
+    id: 'codeIndex.list', method: 'GET', path: base, params: Org, query: PageQuery.extend({ query: z.string().trim().min(1).max(100).optional(), state: z.enum(HOSTED_CODE_FILTERS).optional() }),
     response: z.strictObject({
       settings: HostedCodeSettings,
       /** By name. A page may have fewer than were asked for, also none, while there is a next one: the caller may not open the others. */

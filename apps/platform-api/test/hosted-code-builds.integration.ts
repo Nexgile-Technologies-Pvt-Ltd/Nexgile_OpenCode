@@ -212,13 +212,17 @@ describe('a push', () => {
 })
 
 describe('when something fails', () => {
-  test('the Git host refuses: told as it is, not asked again and again, and a push begins at once', async () => {
+  test('the Git host refuses: told as it is, tried once more after two minutes and not again and again, and a push begins at once', async () => {
     const { id, commit } = await indexed()
     h.w.clock.now += BETWEEN_BUILDS_MS
     h.code.says = (a) => (a.kind === 'pack' ? { state: 'failed', code: 'auth_failed' } : null)
     await push(id, FILES)
     await h.settle({ ms: 10_000 })
     expect(await h.row(id)).toMatchObject({ state: 'failed', error: 'auth_failed', tries: 1 })
+    expect((await h.row(id))!.due_at.getTime() - h.w.clock.now).toBeLessThanOrEqual(2 * 60_000)
+    h.w.clock.now += 2 * 60_000
+    await h.settle({ ms: 10_000 })
+    expect(await h.row(id)).toMatchObject({ state: 'failed', error: 'auth_failed', tries: 2 })
     // The index of before is still there, with its commit
     expect(await commits(id)).toEqual({ index: commit, graph: commit })
     const asked = h.code.of('pack').length

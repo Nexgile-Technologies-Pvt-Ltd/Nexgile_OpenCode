@@ -7,6 +7,27 @@ A runner keeps an index of each repository of its workspace ([code-index.md](cod
 ([code-graph.md](code-graph.md)). Both can be asked only while the workspace runs. This page is about their second home: two files for
 each repository that the platform keeps and searches itself.
 
+## The page: Settings, Git, Index of your code
+
+Every member sees the card **Index of your code**: each repository that they may open with the commit that is searched now, how old and how
+large the index is, and why one is missing.
+
+| It says | What it means |
+| --- | --- |
+| a commit, an age and a size | the index is ready; the commit is a link to the Git host |
+| **Waiting**, **Getting the code**, **Reading the code** and so on | it is being built; the card reads itself again every few seconds |
+| **Failed: too large**, **Failed: no access** and so on | why it failed, what to do, and when it is tried again. The commit beside it is still searched |
+| **Empty** | nothing was pushed to the repository yet; the first push builds its index |
+| **No room in the plan** | the plan limits how many repositories are in the index |
+
+Owners and admins tick one or more repositories and press:
+
+- **Build now**: reads the newest commit at once. A repository that was not in the index is added.
+- **Remove**: after a question the index is deleted, and pushes build no new one. To bring one back, choose **Not in the index** above the
+  table, tick it and press **Build now**.
+- **Change** at the foot of the card: every connected repository, or only those that somebody adds. With the second one the others lose
+  their index at once.
+
 ## The two files
 
 | File | Made of | Answers |
@@ -65,7 +86,8 @@ When a build fails, the files of the commit before stay and are searched. It is 
 | `not_stored` | the storage did not take the file |
 
 For `auth_failed`, `not_found`, `too_large`, `empty`, `kept_out` and `runner_too_old` a second try soon would change nothing: the next push,
-**Build now** or the next day tries again.
+**Build now** or the next day tries again. Only after the first `auth_failed` or `not_found` it is tried once more after 2 minutes, because a Git
+host needs a moment until it knows a repository that was just opened to us.
 
 A new release may read code in another way. The files of before are still answered from; within a day after the release they are made
 again.
@@ -124,7 +146,7 @@ not in the backups of the workspaces: after a loss they are made again.
 
 | Address | What | Scope of a token |
 | --- | --- | --- |
-| `GET /api/v1/orgs/{org}/code-index` | the list with states, and the settings (`query`, `state`, `cursor`, `limit`) | `code_index:read` |
+| `GET /api/v1/orgs/{org}/code-index` | the list with states, and the settings (`query`, `state`, `cursor`, `limit`; `state=wanted` is every state but `off`) | `code_index:read` |
 | `PATCH /api/v1/orgs/{org}/code-index` | `{"scope": "all"}` or `{"scope": "picked"}` | `code_index:write` |
 | `GET /api/v1/orgs/{org}/code-index/repositories/{id}` | one repository | `code_index:read` |
 | `POST /api/v1/orgs/{org}/code-index/repositories/{id}/build` | builds it now, and adds it when it was not in | `code_index:write` |

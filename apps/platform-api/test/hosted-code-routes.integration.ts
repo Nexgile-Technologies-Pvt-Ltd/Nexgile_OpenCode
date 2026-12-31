@@ -47,7 +47,7 @@ describe('the list', () => {
       const res = await app.call(who, 'GET', at())
       expect(res.status).toBe(200)
       expect(res.body.items.map((i: HostedCodeIndex) => [i.fullName, i.state])).toEqual([['acct/apple', 'ready'], ['acct/new', 'waiting'], ['acct/zebra', 'ready']])
-      expect(res.body.items[0]).toMatchObject({ repositoryId: a.id, choice: null, step: null, index: { commit: a.commit, hasGraph: true, files: 1, filesTotal: 1 }, isBehind: false, error: null, graphError: null, againAt: null })
+      expect(res.body.items[0]).toMatchObject({ repositoryId: a.id, choice: null, step: null, index: { commit: a.commit, commitUrl: `${res.body.items[0].htmlUrl}/commit/${a.commit}`, hasGraph: true, files: 1, filesTotal: 1 }, isBehind: false, error: null, graphError: null, againAt: null })
       expect(res.body.items[0].index.bytes).toBeGreaterThan(100)
       expect(res.body.items[1]).toMatchObject({ repositoryId: empty.id, index: null })
       expect(res.body.settings).toEqual({ scope: 'all', limit: null, counts: { waiting: 1, working: 0, ready: 2, failed: 0, off: 0, over_limit: 0 }, supported: true, mayManage: who === P().owner || who === P().admin })
@@ -75,6 +75,11 @@ describe('the list', () => {
     expect(await names('query=\\')).toEqual([])
     expect(await names('state=ready')).toEqual([])
     expect((await names('state=waiting')).length).toBe(4)
+    // `wanted`: every state but off
+    expect((await names('state=wanted')).length).toBe(4)
+    expect(await names('state=wanted&query=o')).toEqual(['acct/one', 'acct/two'])
+    expect((await app.call(P().owner, 'PATCH', at(), { scope: 'picked' })).status).toBe(200)
+    expect([await names('state=wanted'), (await names('state=off')).length]).toEqual([[], 4])
     for (const bad of ['cursor=nonsense', `cursor=${Buffer.from('["a"]').toString('base64url')}`, 'state=dancing', 'limit=0', 'query=', 'more=1']) {
       const res = await app.call(P().viewer, 'GET', at(A(), `?${bad}`))
       expect([bad, res.status, res.body.error.code]).toEqual([bad, 400, 'validation_failed'])

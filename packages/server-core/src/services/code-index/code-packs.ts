@@ -46,8 +46,11 @@ export interface CodePacksOptions {
   indexes: Pick<RepoCodeIndexes, 'commitOf' | 'open' | 'refresh' | 'still'>
   /** The name of a repository of the workspace, and whether it is opened on demand; null for one that is not the workspace's. */
   repositoryOf: (repositoryId: string) => Promise<{ name: string; onDemand: boolean } | null>
-  /** Clones or fetches one that is opened on demand, and indexes it. Resolves with the code of its failure, or null. */
-  open?: (repositoryId: string) => Promise<string | null>
+  /**
+   * Clones or fetches one that is opened on demand, and indexes it; `newest`: also when it was fetched a moment ago. `failed`: why it is not
+   * open. `old`: why it is open as it was fetched before: the Git host did not give what was pushed since.
+   */
+  open?: (repositoryId: string, newest: boolean) => Promise<{ failed: string | null; old: string | null }>
   graph?: GraphPacker | null
   folder: string
   /** Tests. */
@@ -85,6 +88,9 @@ const CODE_OF_INDEX: Record<CodeIndexErrorCode, CodePackError> = {
 }
 /** And with a clone (`CloudRepositoryErrorCode`, `CodeReadingErrorCode`). */
 const CODE_OF_CLONE: Record<string, CodePackError> = { auth_failed: 'auth_failed', not_found: 'not_found', too_large: 'too_large', cache_full: 'low_disk', low_disk: 'low_disk', disk_full: 'low_disk' }
+const cloneFailure = (code: string) => new CodePackFailure(CODE_OF_CLONE[code] ?? 'fetch_failed', code)
+/** What an index says of a commit that the clone does not have, because the Git host did not give it. */
+const NOT_FETCHED: ReadonlySet<CodeIndexErrorCode> = new Set(['fetch_failed', 'commit_not_found'])
 
 export class CodePacks {
   private readonly packs = new Map<string, Pack>()
@@ -203,16 +209,20 @@ export class CodePacks {
   private async bringTo(request: CodePackRequest, { name, onDemand }: { name: string; onDemand: boolean }, pack: Pack): Promise<void> {
     const { indexes } = this.opts
     const isAt = () => (request.commit ? indexes.commitOf(name) === request.commit : indexes.commitOf(name) !== '')
+    let old: string | null = null
     if (onDemand) {
       // It stays open for a while after its last use: the next push needs a fetch and no clone
       pack.answer = { state: 'making', step: 'cloning' }
-      const code = this.opts.open ? await this.opts.open(request.repositoryId) : 'unknown_repository'
-      if (code) throw new CodePackFailure(CODE_OF_CLONE[code] ?? 'fetch_failed', code)
+      const opened = this.opts.open ? await this.opts.open(request.repositoryId, !request.commit) : { failed: 'unknown_repository', old: null }
+      if (opened.failed) throw cloneFailure(opened.failed)
+      old = opened.old
+      // The files of before are no answer to the question for the newest commit: they would look as if they were
+      if (old && !request.commit) throw cloneFailure(old)
       pack.answer = { state: 'making', step: 'indexing' }
     }
     if (isAt()) return
     const status: CodeIndexRepoStatus = request.commit ? await indexes.refresh({ repository: name, commit: request.commit }) : await indexes.open(name)
-    if (status.lastError) throw new CodePackFailure(CODE_OF_INDEX[status.lastError.code], status.lastError.code)
+    if (status.lastError) throw old && NOT_FETCHED.has(status.lastError.code) ? cloneFailure(old) : new CodePackFailure(CODE_OF_INDEX[status.lastError.code], status.lastError.code)
     if (!status.commit) throw new CodePackFailure('empty')
   }
 

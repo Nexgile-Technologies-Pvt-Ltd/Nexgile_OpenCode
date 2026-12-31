@@ -22,6 +22,7 @@ import { openCode, SHOWN_AGE_MS } from './access.ts'
 import { afterSettling, settleIndexes, type Settled } from './choices.ts'
 import { hostedCodeEnvOf } from './env.ts'
 import { codeSearchHandler } from './search/route.ts'
+import { commitPage } from '../../specs/repo-sync/host-pages.ts'
 import { askNow, countStates, heldIndexes, listIndexes, lockChoices, readFiles, readScope, writeChoice, writeScope, type HostedView } from './store.ts'
 
 type Routes = typeof ROUTES
@@ -58,7 +59,7 @@ export function viewOf(row: HostedView): HostedCodeIndex {
     choice: row.choice,
     step: row.state === 'working' || row.state === 'waiting' ? row.step : null,
     index: index && {
-      commit: index.commit, pushedAt: index.pushedAt?.toISOString() ?? null, builtAt: index.builtAt.toISOString(), files: index.files, filesTotal: index.filesTotal, bytes: index.bytes, hasGraph: index.hasGraph,
+      commit: index.commit, commitUrl: commitPage(row, index.commit), pushedAt: index.pushedAt?.toISOString() ?? null, builtAt: index.builtAt.toISOString(), files: index.files, filesTotal: index.filesTotal, bytes: index.bytes, hasGraph: index.hasGraph,
     },
     isBehind: index !== null && row.isBehind,
     error: row.error as HostedCodeError | null,

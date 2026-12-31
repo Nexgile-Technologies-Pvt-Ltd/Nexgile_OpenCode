@@ -121,6 +121,7 @@ export async function askedRepositories(tx: OrgTx, ids: readonly string[] | null
 export interface HostedView {
   repositoryId: string
   fullName: string
+  provider: AskedRepository['provider']
   htmlUrl: string
   /** False: it was connected a moment ago, and no row knows it yet. */
   hasRow: boolean
@@ -139,18 +140,19 @@ const stateOf = (tx: OrgTx, scope: HostedScope) => tx.fragment`coalesce(h.state,
 /** The connected repositories by name, with what the platform has of them. */
 export async function listIndexes(
   tx: OrgTx,
-  o: { scope: HostedScope; limit: number; after?: { fullName: string; id: string } | null; query?: string; state?: HostedState; repositoryId?: string },
+  o: { scope: HostedScope; limit: number; after?: { fullName: string; id: string } | null; query?: string; /** `wanted`: every state but `off`. */ state?: HostedState | 'wanted'; repositoryId?: string },
 ): Promise<HostedView[]> {
   const like = o.query === undefined ? null : `%${o.query.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`
+  const state = o.state === undefined || o.state === 'wanted' ? null : o.state
   const rows = await tx.named('hosted_code.list')<Omit<HostedView, 'index'> & { commit: string | null; pushedAt: Date | null; builtAt: Date; files: number; filesTotal: number; bytes: string | number; graphBytes: string | number | null }>`
-    select r.id as "repositoryId", r.full_name as "fullName", r.html_url as "htmlUrl", h.repository_id is not null as "hasRow", ${stateOf(tx, o.scope)} as state, h.choice, h.step,
+    select r.id as "repositoryId", r.full_name as "fullName", r.provider, r.html_url as "htmlUrl", h.repository_id is not null as "hasRow", ${stateOf(tx, o.scope)} as state, h.choice, h.step,
       h.wanted_at is not null or h.building_at is not null as "isBehind", h.error, h.graph_error as "graphError", h.due_at as "dueAt",
       f.commit_sha as commit, f.pushed_at as "pushedAt", f.built_at as "builtAt", f.files, f.files_total as "filesTotal", f.bytes, g.bytes as "graphBytes"
     from repositories r left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id
       left join hosted_code_files f on f.org_id = r.org_id and f.repository_id = r.id and f.kind = 'index' and f.object_id is not null
       left join hosted_code_files g on g.org_id = r.org_id and g.repository_id = r.id and g.kind = 'graph' and g.object_id is not null
     where r.org_id = ${tx.orgId} and r.removed_at is null and (${o.repositoryId ?? null}::uuid is null or r.id = ${o.repositoryId ?? null}::uuid)
-      and (${like}::text is null or lower(r.full_name) like ${like}) and (${o.state ?? null}::text is null or ${stateOf(tx, o.scope)} = ${o.state ?? null})
+      and (${like}::text is null or lower(r.full_name) like ${like}) and (${state}::text is null or ${stateOf(tx, o.scope)} = ${state}) and (${o.state !== 'wanted'} or ${stateOf(tx, o.scope)} <> 'off')
       and (${o.after == null} or (r.full_name collate "C", r.id) > (${o.after?.fullName ?? ''} collate "C", ${o.after?.id ?? null}::uuid))
     order by r.full_name collate "C", r.id limit ${o.limit}`
   return rows.map(({ commit, pushedAt, builtAt, files, filesTotal, bytes, graphBytes, ...row }) => ({

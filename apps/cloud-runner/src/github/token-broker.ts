@@ -14,7 +14,8 @@
  * case-insensitive: the credential socket gives a token only for those, even when the token would allow more.
  * A new list naming a repository the cached token does not cover makes the next `get()` ask for a new token (an
  * installation token covers the repositories it was minted for), keeping the cached one if that fails. While repositories
- * are open on demand (RPO-5.1) the list has their ids too, and the token is asked for exactly those.
+ * are open on demand (RPO-5.1) the list has their ids too, and the token is asked for exactly those. Several are opened side by
+ * side, so the list can change while a token is on its way: whoever waits then gets the one after it, which covers them too.
  *
  * A token can end before its hour is over: somebody took the App off the account and installed it again, or GitHub
  * revoked a token that it found in public. Git then says that its password was refused (`erase`), and `refused` makes the
@@ -86,6 +87,8 @@ export interface TokenBrokerOptions {
   random?: () => number
   /** Called after each new token (the gitconfig identity and the PR watcher's bot login follow it). */
   onAccess?: (access: GitHubAccess) => void
+  /** Before each question to the platform: what is connected now is what its answer is for (`GitHostTokens.asking`). */
+  onAsk?: () => void
   /** RUN-19: every answer, GitLab's and generic hosts' entries included (`GitHostTokens.accept`). */
   onAnswer?: (answer: GitCredentialsResponse) => void
 }
@@ -115,14 +118,14 @@ export class GitHubTokenBroker {
     const now = this.now()
     const cached = this.access
     if (cached && !this.stale && cached.expiresAt - now > REFRESH_BEFORE_MS) return cached
-    if (this.inflight) return this.inflight
-    if (now < this.nextTryAt) {
+    if (!this.inflight && now < this.nextTryAt) {
       if (cached && cached.expiresAt > now) return cached
       throw this.lastError
     }
-    const attempt = this.refresh().finally(() => { this.inflight = null })
-    this.inflight = attempt
-    return attempt
+    const attempt = this.inflight ??= this.refresh().finally(() => { this.inflight = null })
+    const access = await attempt
+    // A repository was opened while the token was on its way, and it may not cover that one
+    return this.stale ? this.get() : access
   }
 
   /** The last token, if any, without a request (for the status's `tokenExpiresAt`). */
@@ -168,6 +171,8 @@ export class GitHubTokenBroker {
 
   private async refresh(): Promise<GitHubAccess> {
     const started = this.now()
+    const asked = this.connected
+    this.opts.onAsk?.()
     let entries: GitHubCredential[]
     try {
       const answer = await this.opts.api.call({ method: 'POST', route: 'git-credentials', token: this.opts.sessionToken(), body: { ...(this.repositoryIds ? { repositoryIds: this.repositoryIds } : {}), ...(this.opts.use ? { use: this.opts.use } : {}) }, schema: GitCredentialsResponse })
@@ -193,7 +198,8 @@ export class GitHubTokenBroker {
       commitIdentity: entry.commitIdentity,
     }
     this.access = access
-    this.stale = false
+    const covered = new Set(access.repositories.map(r => r.toLowerCase()))
+    this.stale = [...this.connected].some(n => !asked.has(n) && !covered.has(n))
     this.failures = 0
     this.nextTryAt = 0
     logEvent('github.token_refresh', { result: 'ok', ...(this.opts.use ? { use: this.opts.use } : {}), expiresAt: new Date(expiresAt).toISOString(), repositoryCount: access.repositories.length, installationCount: access.installations.length, ms: this.now() - started })

@@ -109,6 +109,8 @@ interface Entry {
   bytes: number | null
   usedAt: number
   fetchedAt: number
+  /** Why its newest fetch brought nothing, while the files of an earlier one are open. */
+  notFetched: CodeReadingErrorCode | null
   error: CodeReadingErrorCode | null
   opening: Promise<void> | null
   removing: Promise<void> | null
@@ -206,6 +208,7 @@ export class ReadingRepositories {
         bytes: known?.bytes ?? null,
         usedAt: kept?.usedAt ?? 0,
         fetchedAt: 0,
+        notFetched: null,
         error: null,
         opening: null,
         removing: null,
@@ -303,13 +306,23 @@ export class ReadingRepositories {
     return { repository: this.view(entry, session), closed }
   }
 
-  /** Opens a repository and waits until it is open or failed (a job's checkout). */
-  async openAndWait(repositoryId: string, session: string): Promise<CodeReadingRepository> {
+  /**
+   * Opens a repository and waits until it is open or failed (a job's checkout). `newest`: what was pushed a moment ago is wanted, so one
+   * that nobody else reads is fetched though it was fetched just now.
+   */
+  async openAndWait(repositoryId: string, session: string, { newest = false }: { newest?: boolean } = {}): Promise<CodeReadingRepository> {
+    const asked = this.now()
     await this.open(repositoryId, session)
     const entry = this.entries.get(repositoryId)
+    if (newest && entry && !entry.opening && entry.phase === 'ready' && entry.holders.size === 1 && entry.fetchedAt < asked) this.start(entry)
     await entry?.opening
     if (!entry) throw new UnknownReadingRepository()
     return this.view(entry, session)
+  }
+
+  /** Why an open repository may not have what was pushed since: its newest fetch failed, and the files are those of an earlier one. */
+  notFetched(repositoryId: string): CodeReadingErrorCode | null {
+    return this.entries.get(repositoryId)?.notFetched ?? null
   }
 
   /**
@@ -623,6 +636,7 @@ export class ReadingRepositories {
     e.phase = 'ready'
     e.ms = this.now() - (e.startedAt ?? this.now())
     if (got.fetched) e.fetchedAt = this.now()
+    e.notFetched = got.notFetched ? codeOf(got.notFetched) : null
     this.log('github.reading', {
       repository: e.repo.fullName,
       action: action(e),

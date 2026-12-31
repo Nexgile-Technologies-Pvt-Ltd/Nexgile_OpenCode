@@ -20,8 +20,9 @@ it('takes a repository that is checked out as it is, opens one on demand, and re
     connected: () => [{ id: main, nameWithOwner: 'acme/main' }, { id: demand, nameWithOwner: 'acme/on-demand', reading: true }],
     reading: {
       repositoryOf: id => (list.has(id) ? { fullName: list.get(id)! } as never : undefined),
-      openAndWait: async (id, session) => {
-        opened.push(`${session} ${list.get(id)}`)
+      notFetched: () => null,
+      openAndWait: async (id, session, how) => {
+        opened.push(`${session} ${list.get(id)}${how?.newest ? ' newest' : ''}`)
         return (id === late ? { state: 'failed', error: { code: 'auth_failed', message: '' } } : { state: 'open' }) as never
       },
     },
@@ -51,6 +52,6 @@ it('takes a repository that is checked out as it is, opens one on demand, and re
   expect(refreshed).toBe(1)
   expect(await made(nobody)).toEqual({ state: 'failed', code: 'unknown_repository' })
   expect(await made(main, 'graph')).toEqual({ state: 'failed', code: 'not_available' })
-  expect(opened).toEqual([`${CODE_PACKS_SESSION} acme/on-demand`, `${CODE_PACKS_SESSION} acme/late`])
+  expect(opened).toEqual([`${CODE_PACKS_SESSION} acme/on-demand newest`, `${CODE_PACKS_SESSION} acme/late newest`])
   packs.dispose()
 })

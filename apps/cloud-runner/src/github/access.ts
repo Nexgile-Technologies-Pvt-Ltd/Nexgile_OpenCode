@@ -240,13 +240,15 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
 
   const smaller = (use: 'read' | 'talk') => new GitHubTokenBroker({ api: opts.api, sessionToken: opts.sessionToken, host: cfg.github, use })
   const smallerBrokers = { read: smaller('read'), talk: smaller('talk') }
+  let asked = hostTokens.asking()
   const broker = new GitHubTokenBroker({
     api: opts.api,
     sessionToken: opts.sessionToken,
     host: cfg.github,
     // a person's workspace has uploaded code only; an agent's has the imported databases of its project too
     hasCopy: registration.workspace.kind !== 'specs_agent' && registration.workspace.repositories.some(r => r.readOnlyCopy),
-    onAnswer: answer => hostTokens.accept(answer),
+    onAsk: () => { asked = hostTokens.asking() },
+    onAnswer: answer => hostTokens.accept(answer, asked),
     onAccess: access => {
       if (!identity || identity.name !== access.commitIdentity.name || identity.email !== access.commitIdentity.email) {
         identity = access.commitIdentity
