@@ -5,4 +5,6 @@
 export * from './repo-code-indexes.ts'
 export * from './agent-job-checkout.ts'
 export * from './folder-changes.ts'
+export * from './repository-survey.ts'
+export * from './code-at-commit.ts'
 export * from './room.ts'

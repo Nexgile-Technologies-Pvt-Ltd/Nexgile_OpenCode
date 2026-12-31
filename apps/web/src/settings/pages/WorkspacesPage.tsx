@@ -68,7 +68,7 @@ import {
   type WorkspaceControl,
 } from './workspaces-model'
 
-/** Agents that work in workspaces of their own: the Specs agent, Studio's assistant where Studio is on, and the automatic review of pull requests where it is on. */
+/** Agents that work in workspaces of their own: the Specs agent, Studio's assistant where Studio is on, the automatic review of pull requests and the searches of repositories where they are on. */
 type AgentKind = Exclude<WorkspaceKind, 'interactive'>
 
 const AGENT_WORKSPACES: Record<AgentKind, { view: string; help: string; caption: string; empty: string }> = {
@@ -89,6 +89,12 @@ const AGENT_WORKSPACES: Record<AgentKind, { view: string; help: string; caption:
     help: 'web.settings.workspaces.reviewAgentHelp',
     caption: 'web.settings.workspaces.reviewAgentCaption',
     empty: 'web.settings.workspaces.reviewAgentEmpty',
+  },
+  search_agent: {
+    view: 'web.settings.workspaces.viewSearchAgent',
+    help: 'web.settings.workspaces.searchAgentHelp',
+    caption: 'web.settings.workspaces.searchAgentCaption',
+    empty: 'web.settings.workspaces.searchAgentEmpty',
   },
 }
 
@@ -119,7 +125,8 @@ export default function WorkspacesPage() {
   const specsAllowed = canSeeSpecsAgentWorkspaces(org.role)
   const studioOn = useSetFlag('studio.enabled', org.orgId)
   const reviewOn = useSetFlag('cloud.auto_review', org.orgId)
-  const views: readonly WorkspaceKind[] = ['interactive', 'specs_agent', ...(studioOn ? ['studio_agent' as const] : []), ...(reviewOn ? ['review_agent' as const] : [])]
+  const searchOn = useSetFlag('cloud.weakness_search', org.orgId)
+  const views: readonly WorkspaceKind[] = ['interactive', 'specs_agent', ...(studioOn ? ['studio_agent' as const] : []), ...(reviewOn ? ['review_agent' as const] : []), ...(searchOn ? ['search_agent' as const] : [])]
   const [view, setView] = useState<WorkspaceKind>('interactive')
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)

@@ -64,14 +64,13 @@ import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import {
   prepareAgentJobCheckout,
   removeAgentJobCheckout,
-  spawnCodeIndexGit,
-  type AgentJobCheckoutDeps,
   type CodeIndexGit,
   type PreparedAgentJobCheckout,
 } from '../../services/code-index'
 import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
 import { personBehind } from '../message-author'
+import { agentJobCheckouts, jobsWithCheckout } from './agent-job-checkouts'
 import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
 import { TurnEndedAtBudget, waitForTurnReply } from './tasks'
@@ -180,17 +179,8 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
   /** A source another job's turn uses, is setting up or is removing. */
   const sourceInUse = (slug: string, except?: string) =>
     closing.has(slug) || [...running].some(([id, j]) => id !== except && j.slug === slug) || [...starting.keys()].some((id) => id !== except && slugOf(id) === slug)
-  const checkoutConfig = deps.specAgentCheckouts
-  const checkouts: AgentJobCheckoutDeps | null = checkoutConfig
-    ? {
-      workspaceRoot: checkoutConfig.workspaceRoot,
-      repositories: () => checkoutConfig.repositories(),
-      ...(checkoutConfig.refresh ? { refresh: () => checkoutConfig.refresh!() } : {}),
-      ...(deps.codeReading ? { openReading: (path, jobId) => deps.codeReading!.openAt(path, `job:${jobId}`) } : {}),
-      git: options.git ?? spawnCodeIndexGit({ gitConfigArgs: () => checkoutConfig.gitConfigArgs?.() ?? [] }),
-      log: (message) => log.warn(message),
-    }
-    : null
+  const checkouts = agentJobCheckouts(deps, options.git)
+  jobsWithCheckout.count((jobId) => running.has(jobId) || starting.has(jobId))
 
   server.handle(RPC_CHANNELS.specs.RUN_AGENT_JOB, async (ctx, workspaceId: string, raw: unknown): Promise<SpecAgentJobStart> => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
@@ -308,9 +298,8 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     let checkout: Extract<PreparedAgentJobCheckout, { ok: true }> | null = null
     let prompt = req.prompt
     if (req.checkout) {
-      const active = { has: (jobId: string) => running.has(jobId) || starting.has(jobId) }
       const prepared: PreparedAgentJobCheckout = checkouts
-        ? await prepareAgentJobCheckout(checkouts, req.jobId, req.checkout, active)
+        ? await prepareAgentJobCheckout(checkouts, req.jobId, req.checkout, jobsWithCheckout)
         : { ok: false, error: 'ref_not_found', detail: 'no_repositories' }
       if (!prepared.ok) {
         log.info(`SPECS_AGENT_JOB: job ${req.jobId} checkout failed: ${prepared.error} (${prepared.detail})`)

@@ -1153,6 +1153,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codeGraph.FLAG_READS,
   RPC_CHANNELS.codeGraph.UNUSED,
   RPC_CHANNELS.codeGraph.JOBS,
+  // security — SCN-2: what a repository holds, on the cloud runner, for platform-api's specs-agent service
+  RPC_CHANNELS.security.SURVEY_REPOSITORY,
+  RPC_CHANNELS.security.READ_CODE,
   // codeReading — RPO-5.1: the repositories the Specs agent opens on demand, on the cloud runner, for platform-api's specs-agent service
   RPC_CHANNELS.codeReading.OPEN,
   RPC_CHANNELS.codeReading.STATUS,

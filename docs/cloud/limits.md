@@ -64,6 +64,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `budgets.mine` (GET /api/v1/orgs/:orgId/budgets/mine) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.people` (GET /api/v1/orgs/:orgId/budgets/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.update` (PATCH /api/v1/orgs/:orgId/budgets/:budgetId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `codeSearches.continue` (POST /api/v1/orgs/:orgId/code-searches/:searchId/continue) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
+| `codeSearches.estimate` (POST /api/v1/orgs/:orgId/code-searches/estimate) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
+| `codeSearches.get` (GET /api/v1/orgs/:orgId/code-searches/:searchId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
+| `codeSearches.list` (GET /api/v1/orgs/:orgId/code-searches) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
+| `codeSearches.of` (GET /api/v1/orgs/:orgId/code-searches/repositories/:repositoryId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
+| `codeSearches.settings` (PUT /api/v1/orgs/:orgId/code-searches/repositories/:repositoryId/:search) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
+| `codeSearches.start` (POST /api/v1/orgs/:orgId/code-searches) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
+| `codeSearches.stop` (POST /api/v1/orgs/:orgId/code-searches/:searchId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `environments.build` (POST /api/v1/orgs/:orgId/environments/:environmentId/builds) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | MCH-3 |
 | `environments.builds.get` (GET /api/v1/orgs/:orgId/environments/:environmentId/builds/:number) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
 | `environments.builds.list` (GET /api/v1/orgs/:orgId/environments/:environmentId/builds) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |

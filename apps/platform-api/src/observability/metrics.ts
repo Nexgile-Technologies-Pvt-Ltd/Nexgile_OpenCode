@@ -369,6 +369,9 @@ export interface HttpMetrics {
   pullRequestReviews: Counter
   pullRequestReviewSeconds: Histogram
   pullRequestReviewFindings: Counter
+  /** SCN-2: searches of whole repositories whose work ended or stands still, and what became of what the agents claimed. */
+  codeSearches: Counter
+  codeSearchClaims: Counter
   /** SAG-05: feedback items stored (by source), public form posts refused (by reason), and the public form's answer time. */
   feedbackItems: Counter
   feedbackFormRejected: Counter
@@ -683,6 +686,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     pullRequestReviews: registry.counter('pull_request_reviews_total', 'Automatic reviews of pull requests that ended, by status (completed, failed, canceled, skipped) and reason (PRQ-1).', ['status', 'reason']),
     pullRequestReviewSeconds: registry.histogram('pull_request_review_seconds', 'Seconds from the event of a pull request to the end of its automatic review (PRQ-1).', [], DRIFT_CHECK_BUCKETS),
     pullRequestReviewFindings: registry.counter('pull_request_review_findings_total', 'Findings of automatic reviews, by severity (must, should, note) of those that were written, and dropped for those that the second look did not confirm (PRQ-1).', ['severity']),
+    codeSearches: registry.counter('code_searches_total', 'Searches of whole repositories whose work ended or stands still, by search, scope (all, changed), status (completed, stopped, failed) and reason (SCN-2).', ['search', 'scope', 'status', 'reason']),
+    codeSearchClaims: registry.counter('code_search_claims_total', 'What agents claimed in searches of whole repositories, by end: holds, disproved, or not_in_code for lines that are not there (SCN-2).', ['end']),
     feedbackItems: registry.counter('feedback_items_total', 'Feedback items stored, by source (web_form, api, mcp, member, application, alarm; SAG-05).', ['source']),
     feedbackFormRejected: registry.counter('feedback_form_rejected_total', 'Public feedback form posts refused or dropped, by reason (honeypot, rate_limited, disabled, origin, validation, csrf, sign_in; SAG-05).', ['reason']),
     feedbackApplicationRejected: registry.counter('feedback_application_rejected_total', "Messages of customers' own applications refused or dropped, by reason (key, origin, signature, off, rate_limited, honeypot, validation; BTN-1).", ['reason']),

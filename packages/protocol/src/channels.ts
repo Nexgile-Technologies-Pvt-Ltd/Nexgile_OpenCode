@@ -937,6 +937,16 @@ export const RPC_CHANNELS = {
     JOBS: 'codeGraph:jobs',
   },
   /**
+   * SCN-2: what a repository holds before an agent searches it for weaknesses (@nexgile/shared/security-scan/survey), answered only by a cloud runner and
+   * called only by platform-api's specs-agent service.
+   */
+  security: {
+    // (workspaceId, SurveyRequest) → SurveyAnswer
+    SURVEY_REPOSITORY: 'security:surveyRepository',
+    // (workspaceId, ReadCodeRequest) → ReadCodeAnswer
+    READ_CODE: 'security:readCode',
+  },
+  /**
    * The repositories a project's agent opens on demand (RPO-5.1: protocol/code-reading.ts), answered only by a cloud
    * runner and called only by platform-api's specs-agent service.
    */

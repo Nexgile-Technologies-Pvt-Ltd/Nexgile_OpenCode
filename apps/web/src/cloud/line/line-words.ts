@@ -80,6 +80,7 @@ const KINDS: Readonly<Record<WorkspaceWorkKind, string>> = {
   cowork: 'cloud.line.kind.cowork',
   reading: 'cloud.line.kind.reading',
   pull_request: 'cloud.line.kind.pullRequest',
+  search: 'cloud.line.kind.search',
 }
 /** What a newer platform names and this page has no words for is work of an agent. A thread that wants a machine of its own asks as a workspace in Cowork does. */
 export const kindWords = (kind: WorkspaceWorkKind, t: Translate, work: WorkspaceWorkRef | null = null): string => t(work?.type === 'thread_machine' ? 'cloud.line.kind.thread' : (KINDS[kind] ?? 'cloud.line.kind.other'))

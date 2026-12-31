@@ -1,0 +1,68 @@
+import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { type Found, numbersOf, placeOf, PROGRAMS_DIR, type Result, spotsOf } from '../security-eval/judge.ts'
+import { type Place, PLACES, PROGRAMS } from '../security-eval/places.ts'
+
+const files = (readdirSync(PROGRAMS_DIR, { recursive: true }) as string[]).filter((f) => statSync(join(PROGRAMS_DIR, f)).isFile())
+const found = (over: Partial<Found>): Found => ({ kind: 'other', path: 'a.ts', startLine: 1, endLine: null, severity: 'high', confidence: 'sure', title: 'Something', description: null, steps: [], ...over })
+const at = (place: Place, away = 0, over: Partial<Found> = {}): Found => {
+  const [spot] = spotsOf(place)
+  return found({ kind: place.kind, path: spot!.file, startLine: spot!.line + away, ...over })
+}
+const result = (program: Place['program'], findings: Found[], over: Partial<Result> = {}): Result => ({ program, status: 'completed', findings, expectedUsd: 1, costUsd: 1.2, minutes: 5, ...over })
+const [weak, other] = PLACES.filter((p) => p.isWeak) as [Place, Place]
+const harmless = PLACES.find((p) => !p.isWeak)!
+
+describe('the made-up set that measures the search for weaknesses', () => {
+  test('has 50 places where somebody gets in and 50 that only look like one, in six programs', () => {
+    expect([PLACES.filter((p) => p.isWeak).length, PLACES.filter((p) => !p.isWeak).length]).toEqual([50, 50])
+    expect(new Set(PLACES.map((p) => p.id)).size).toBe(100)
+    for (const program of PROGRAMS) for (const isWeak of [true, false]) expect(PLACES.filter((p) => p.program === program && p.isWeak === isWeak).length, program).toBeGreaterThanOrEqual(6)
+    expect(new Set(files.map((f) => f.replaceAll('\\', '/').split('/')[0]!))).toEqual(new Set(PROGRAMS))
+  })
+
+  test('names for each place lines that stand once in their file, and a place of the one sort is not beside one of the other with the same kind', () => {
+    for (const place of PLACES) for (const spot of spotsOf(place)) expect(spot.line).toBeGreaterThan(0)
+    for (const place of PLACES) expect(placeOf(place.program, at(place))?.id).toBe(place.id)
+  })
+
+  test('nothing in the programs gives a place away', () => {
+    for (const file of files) {
+      const text = `${file}\n${readFileSync(join(PROGRAMS_DIR, file), 'utf8')}`
+      expect(text, file).not.toMatch(/weakness|vulnerab|exploit|insecure|unsafe[ _-]|attack|inject|made-up/i)
+      expect(text, file).not.toMatch(/\b(?:XSS|CSRF|SSRF|IDOR|CWE|SCN)\b/)
+    }
+  })
+})
+
+describe('the judge', () => {
+  test('takes a finding beside the place, over several lines too, and none in another file, in another program or far away', () => {
+    expect(placeOf(weak.program, at(weak, 8), [weak])?.id).toBe(weak.id)
+    const line = spotsOf(weak)[0]!.line
+    expect(placeOf(weak.program, at(weak, 0, { startLine: line - 30, endLine: line - 2 }), [weak])?.id).toBe(weak.id)
+    expect(placeOf(weak.program, at(weak, 60), [weak])).toBeNull()
+    expect(placeOf(weak.program, at(weak, 0, { path: 'README.md' }), [weak])).toBeNull()
+    expect(placeOf(weak.program, at(weak, 0, { path: null }), [weak])).toBeNull()
+    expect(placeOf('flats', at(weak), [weak])).toBeNull()
+  })
+
+  test('of two places near each other it takes the one of the same kind, and else the nearest', () => {
+    const near: Place = { ...weak, id: 'near', kind: 'other', isWeak: false }
+    expect(placeOf(weak.program, at(weak, 1), [near, weak])?.id).toBe(weak.id)
+    expect(placeOf(weak.program, at(weak, 1, { kind: 'other' }), [weak, near])?.id).toBe('near')
+  })
+
+  test('counts a place once, what is harmless and reported, and what no place of the set explains', () => {
+    const places = [weak, { ...other, program: weak.program }, { ...harmless, program: weak.program }] as const
+    const numbers = numbersOf([result(weak.program, [at(weak), at(weak, 1), at(harmless), found({ path: 'README.md' })])], [places[0], places[2]])
+    expect(numbers).toMatchObject({ completed: 1, weak: 1, found: 1, harmless: 1, reported: 1, elsewhere: 1, expectedUsd: 1, costUsd: 1.2 })
+    expect(numbers.farthest).toBeCloseTo(0.2)
+  })
+
+  test('a search that did not come to its end finds what it found, and says so; one without an estimate has no difference', () => {
+    expect(numbersOf([result(weak.program, [], { status: 'stopped: budget_ended', expectedUsd: null })], [weak])).toMatchObject({ completed: 0, weak: 1, found: 0, farthest: null })
+    // a program that was not searched is not counted
+    expect(numbersOf([], [weak])).toMatchObject({ weak: 0, found: 0 })
+  })
+})

@@ -230,6 +230,24 @@ describe('the egress allow-list (RUN-09 step 3)', () => {
     expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx()).NEXGILE_EGRESS_ALLOWED_DOMAINS.split(',')).toEqual(egressAllowList(ctx()))
   })
 
+  test('SCN-2: the runner of a search reaches the hosts of its workspace and nothing else: no registry, no host of the organisation', () => {
+    const config = loadConfig(BASE)
+    const provider = new FakeRunnerProvider()
+    const hosts = { orgEgressHosts: ['npm.acme.example'], workspaceEgressHosts: ['github.com', 'api.deepseek.com'] }
+    removers.push(registerRunnerEgressHosts('interactive', () => ['kind.example.com']))
+    const search = runnerEnv(config, provider, ctx({ workspace: workspace({ kind: 'search_agent' }), ...hosts }))
+    expect([search.NEXGILE_EGRESS_ALLOWED_DOMAINS, search.NEXGILE_EGRESS_ONLY_LISTED]).toEqual(['github.com,api.deepseek.com', '1'])
+    // with nothing known it reaches nothing, and not everything
+    expect(runnerEnv(config, provider, ctx({ workspace: workspace({ kind: 'search_agent' }) }))).toMatchObject({ NEXGILE_EGRESS_ALLOWED_DOMAINS: '', NEXGILE_EGRESS_ONLY_LISTED: '1' })
+    for (const kind of ['interactive', 'review_agent', 'specs_agent', 'studio_agent'] as const) {
+      const env = runnerEnv(config, provider, ctx({ workspace: workspace({ kind }), ...hosts }))
+      expect(env.NEXGILE_EGRESS_ONLY_LISTED, kind).toBeUndefined()
+      expect(env.NEXGILE_EGRESS_ALLOWED_DOMAINS, kind).toContain('registry.npmjs.org')
+    }
+    // and nothing opens the reader of public pages for it
+    expect(Object.keys(search).filter((name) => /BROWSE_SECRET|WEB_SEARCH/.test(name))).toEqual([])
+  })
+
   test("RUN-19: a connection's host as the runner reaches it: loopback names become host.docker.internal in a Docker runner, nothing else changes", () => {
     const config = loadConfig(BASE)
     const docker = new DockerRunnerProvider({ env: 'development', network: 'n', platformUrl: 'http://host.docker.internal:8081', bootstrapDir: '/tmp/nexgile-env-test', devGhCaFile: '/tmp/no-such-ca.pem', exec: async () => ({ code: 0, stdout: '', stderr: '' }) })

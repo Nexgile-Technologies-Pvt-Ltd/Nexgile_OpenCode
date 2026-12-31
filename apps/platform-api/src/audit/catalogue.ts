@@ -28,6 +28,8 @@ import {
   AUDIT_LOOK_KINDS,
   CODE_FINDING_SAID_STATES,
   CODE_FINDING_SEVERITIES,
+  CODE_SEARCH_SCOPES,
+  CODE_SEARCH_TRIGGERS,
   CODE_FINDING_STATES,
   CODE_FINDING_TELL_FROM,
   CodePageSchema,
@@ -4834,6 +4836,39 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM), before: z.strictObject({ acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM) }) }),
     description: 'An owner or an admin changed who may accept a security finding, or from which severity on owners and admins are told of a new one.',
     sample: { acceptNeedsAdmin: true, tellFrom: 'high', before: { acceptNeedsAdmin: false, tellFrom: 'high' } },
+  },
+  // SCN-2: no row holds what was found, or what the team wrote for a search
+  'code_search.started': {
+    targetType: 'code_search',
+    details: z.strictObject({ repository_id: Uuid, search: Code, scope: z.enum(CODE_SEARCH_SCOPES), trigger: z.enum(CODE_SEARCH_TRIGGERS), branch: z.string().max(200), limit_usd: z.number().min(0) }),
+    description: 'A search of a repository was asked for: by a person, or by the settings of the repository (actor system), what of it is read, and the most that it may cost.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c95', search: 'weaknesses', scope: 'all', trigger: 'person', branch: 'main', limit_usd: 20 },
+  },
+  'code_search.stopped': {
+    targetType: 'code_search',
+    details: z.strictObject({ repository_id: Uuid, search: Code }),
+    description: 'Someone stopped a search of a repository. What was read so far stays, and it can go on.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c95', search: 'weaknesses' },
+  },
+  'code_search.continued': {
+    targetType: 'code_search',
+    details: z.strictObject({ repository_id: Uuid, search: Code, limit_usd: z.number().min(0), before_limit_usd: z.number().min(0) }),
+    description: 'Someone let a search of a repository go on, perhaps with another limit.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c95', search: 'weaknesses', limit_usd: 40, before_limit_usd: 20 },
+  },
+  'code_search.ended': {
+    targetType: 'code_search',
+    details: z.strictObject({
+      repository_id: Uuid, search: Code, scope: z.enum(CODE_SEARCH_SCOPES), status: z.enum(['completed', 'stopped', 'failed']), reason: Code.optional(), holds: Count.optional(), added: Count.optional(), gone: Count.optional(), not_read: Count.optional(), cost_usd: z.number().min(0),
+    }),
+    description: 'The work of a search is over or stands still (actor system): how it ended, how many findings hold, how many of them are new, how many are gone, how many parts nobody read, and what it cost.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c95', search: 'weaknesses', scope: 'all', status: 'completed', holds: 12, added: 9, gone: 2, not_read: 1, cost_usd: 13.4 },
+  },
+  'code_search.settings_changed': {
+    targetType: 'repository',
+    details: z.strictObject({ search: Code, at_night: z.boolean(), each_month: z.boolean(), before_version: z.boolean(), limit_usd: z.number().min(0), night_limit_usd: z.number().min(0), notes_changed: z.boolean() }),
+    description: 'An owner or an admin changed when a repository is searched by itself, what a search may cost, or what it is told.',
+    sample: { search: 'weaknesses', at_night: true, each_month: true, before_version: false, limit_usd: 20, night_limit_usd: 5, notes_changed: false },
   },
   'specs.finding.reported': {
     targetType: 'spec_security_finding',

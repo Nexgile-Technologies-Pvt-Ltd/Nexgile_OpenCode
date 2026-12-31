@@ -90,6 +90,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'runners.capacity',
       'search.languages',
       'security.findings',
+      'security.searches',
       'settings.write',
       'source_sign_in.lookup',
       'source_sign_ins.sweep',

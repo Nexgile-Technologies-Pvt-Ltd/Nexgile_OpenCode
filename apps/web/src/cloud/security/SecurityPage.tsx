@@ -5,15 +5,15 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Download, FileUp, Search, Settings } from 'lucide-react'
+import { ArrowLeft, Download, FileUp, ScanSearch, Search, Settings } from 'lucide-react'
 import { CODE_FINDING_LIMITS as L, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, CODE_FINDING_STATES, isEndedCoworkThread, type CodeFindingGroup, type CodeFindingNumbers, type CodeFindingRow, type CodeFindingState } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
-import { flagsStore } from '../../shell/flags'
+import { flagsStore, useFlagOffByDefault } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -24,6 +24,7 @@ import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { useMedia } from '../../specs/hooks/use-media'
+import { searchesPath } from '../searches/address'
 import { askedOf, isFiltered, isId, securityPath, type Asked, type GroupsBy } from './asked'
 import { TakeFile, WriteFile } from './FileDialogs'
 import { FindingDetail, type DetailStep } from './FindingDetail'
@@ -129,6 +130,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
   const asked = useMemo(() => askedOf(search), [search])
   const isWide = useMedia(WIDE)
   const isAlone = openId !== null && !isWide
+  const hasSearches = useFlagOffByDefault('cloud.weakness_search', orgId) === 'on'
   const numbers = useNumbers(client, orgId)
   const read = useFindingList(client, orgId, asked.by || isAlone ? null : asked)
   const groups = useGroups(client, orgId, isAlone ? { ...asked, by: null } : asked)
@@ -172,6 +174,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
   if (anyError) return <FeatureDisabledPage flag="cloud.findings" />
 
   const [mayWrite, mayRepair] = [numbers.value?.mayWrite ?? false, numbers.value?.mayRepair ?? false]
+  const scan = mayWrite && hasSearches && searchesPath(slug, { repositoryId: asked.repository, isStarting: true })
   const onAsked = (next: Asked) => navigateShell(securityPath(slug, next), { replace: true })
   const hrefOf = (id: string) => securityPath(slug, asked, id)
   const after = (answer: readonly CodeFindingRow[], words: string) => {
@@ -256,6 +259,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
             <p className={PAGE_DESCRIPTION}>{t('web.security.intro')}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {scan && <ShellLink href={scan} className={`${PRIMARY_BUTTON_CLASS} min-h-10 gap-2`} data-scan-now=""><ScanSearch aria-hidden="true" className="size-4" />{t('web.security.scan')}</ShellLink>}
             {mayWrite && <SecondaryButton onClick={() => setDialog({ kind: 'take' })} className="min-h-10 gap-2" data-take-in=""><FileUp aria-hidden="true" className="size-4" />{t('web.security.take.button')}</SecondaryButton>}
             {list !== null && list.total > 0 && !asked.by && <SecondaryButton onClick={() => setDialog({ kind: 'write' })} className="min-h-10 gap-2" data-write-out=""><Download aria-hidden="true" className="size-4" />{t('web.security.write.button')}</SecondaryButton>}
             {numbers.value?.mayManage && <SecondaryButton onClick={() => setDialog({ kind: 'settings' })} className="min-h-10 gap-2" data-finding-settings=""><Settings aria-hidden="true" className="size-4" />{t('web.security.settings.button')}</SecondaryButton>}
@@ -277,8 +281,11 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
           {isNever ? (
             <div className={`${CARD} flex flex-col items-start gap-3 px-5 py-8`} data-findings-never="">
               <h2 className="text-label-lg font-semibold">{t('web.security.never.title')}</h2>
-              <p className="max-w-3xl text-label text-secondary">{t(mayWrite ? 'web.security.never.about' : 'web.security.never.aboutViewer')}</p>
-              {mayWrite && <SecondaryButton onClick={() => setDialog({ kind: 'take' })} className="min-h-10">{t('web.security.take.button')}</SecondaryButton>}
+              <p className="max-w-3xl text-label text-secondary">{t(scan ? 'web.security.never.aboutScan' : mayWrite ? 'web.security.never.about' : 'web.security.never.aboutViewer')}</p>
+              <div className="flex flex-wrap gap-2 empty:hidden">
+                {scan && <ShellLink href={scan} className={`${PRIMARY_BUTTON_CLASS} min-h-10`} data-scan-first="">{t('web.security.never.scan')}</ShellLink>}
+                {mayWrite && <SecondaryButton onClick={() => setDialog({ kind: 'take' })} className="min-h-10">{t('web.security.take.button')}</SecondaryButton>}
+              </div>
             </div>
           ) : (
             <div className={isWide && shownId !== null ? 'grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,28rem)] items-start gap-3' : 'flex min-w-0 flex-col gap-3'}>

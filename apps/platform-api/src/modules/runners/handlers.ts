@@ -160,6 +160,7 @@ const AGENT_HAS_NO_LIST: Record<Exclude<MachineKind, 'interactive'>, string> = {
   specs_agent: "A project agent's workspace has no access list: nobody connects to it.",
   studio_agent: "The workspace of Studio's assistant has no access list: nobody connects to it.",
   review_agent: 'A workspace of the automatic review has no access list: nobody connects to it.',
+  search_agent: 'A workspace in which a repository is searched has no access list: nobody connects to it.',
   environment_build: 'The machine of a build has no access list: nobody connects to it.',
   thread: 'The machine of a thread has no access list of its own: it is open to whoever may open its workspace.',
 }
@@ -568,6 +569,7 @@ export function workspaceHandlers(deps: AppDeps): {
             if (view.personal) throw new ApiError('forbidden', 'Personal workspaces cannot be transferred.')
             if (ws.kind === 'studio_agent') throw new ApiError('conflict', "The workspace of Studio's assistant belongs to an owner of the organisation, and changes with them.", { details: { reason: 'studio_agent' } })
             if (ws.kind === 'review_agent') throw new ApiError('conflict', 'A workspace of the automatic review belongs to an owner of the organisation, and changes with them.', { details: { reason: 'review_agent' } })
+            if (ws.kind === 'search_agent') throw new ApiError('conflict', 'A workspace in which a repository is searched belongs to an owner of the organisation, and changes with them.', { details: { reason: 'search_agent' } })
             if (ws.kind === 'specs_agent') throw new ApiError('conflict', "A project agent's workspace changes owner with its spec project.", { details: { reason: 'specs_agent' } })
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
             if (await ownerIsMember(tx, ws)) {

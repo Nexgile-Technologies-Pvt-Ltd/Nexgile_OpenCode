@@ -189,7 +189,7 @@ export async function payerIn(tx: OrgTx, workspaceId: string, payer: string | nu
   return isOwn && (await isHere(tx, workspace.ownerId)) ? workspace.ownerId : null
 }
 
-const WORK_OF_KIND: Readonly<Record<string, SpendWork>> = { specs_agent: 'specs', studio_agent: 'studio', review_agent: 'review' }
+const WORK_OF_KIND: Readonly<Record<string, SpendWork>> = { specs_agent: 'specs', studio_agent: 'studio', review_agent: 'review', search_agent: 'scan' }
 
 /** What kind of work it is. The workspaces of the platform's own agents do one kind each, whatever their runner calls it. */
 export async function workIn(tx: OrgTx, workspaceId: string, said: SpendWork): Promise<SpendWork> {

@@ -72,8 +72,14 @@ export interface TakeIn {
   /**
    * What was looked at completely: what this source found there before and does not find now is gone. Null: only a part was looked at (a
    * pull request, a search that ended half way), and nothing is closed. `paths`: the folders or files; left out, the whole repository.
+   * `only`: nothing but these findings was looked for, by their ids: no other one can be gone.
    */
-  whole: { areas: readonly string[]; paths?: readonly string[] } | null
+  whole: { areas: readonly string[]; paths?: readonly string[]; only?: readonly string[] } | null
+  /**
+   * Findings, by their ids, whose code is still where it was, although this source does not name them now: the same code in another file is a second
+   * place then, and not the first one that moved.
+   */
+  stands?: readonly string[]
 }
 
 /** Who does something here: a person, a token, or a part of the platform. */

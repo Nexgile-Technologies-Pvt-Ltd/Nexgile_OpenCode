@@ -28,6 +28,7 @@ import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
 import { TEST_TABLE_FILES } from './export-test-tables.ts'
 import { ENVIRONMENT_ORG_COLUMNS, ENVIRONMENT_PERSONAL_COLUMNS } from '../environments/export-columns.ts'
 import { SECURITY_ORG_COLUMNS, SECURITY_PERSONAL_COLUMNS } from '../security/findings/export-columns.ts'
+import { SEARCH_ORG_COLUMNS, SEARCH_PERSONAL_COLUMNS } from '../security/search/export-columns.ts'
 import { WIKI_ORG_COLUMNS, WIKI_PERSONAL_COLUMNS } from '../wiki/export-columns.ts'
 import type { ExportKind } from './exports.ts'
 
@@ -664,6 +665,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...Object.fromEntries(Object.entries(TABLE_FILES).map(([table, f]) => [table, [...f.columns, ...(OPENED_COLUMNS[table] ?? [])]])),
     // SCN-1's part (security/findings/privacy.ts), which leaves out what whoever asked may not open
     ...SECURITY_ORG_COLUMNS,
+    // SCN-2's part (security/search/privacy.ts), which does the same
+    ...SEARCH_ORG_COLUMNS,
     ...ENVIRONMENT_ORG_COLUMNS,
     // WIS-3's part (wiki/privacy.ts), which does the same
     ...WIKI_ORG_COLUMNS,
@@ -760,6 +763,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_finding_choices: ['org_id', 'user_id', 'every', 'at_hour', 'time_zone', 'of_all', 'sent_at'],
     // security-findings.json (SCN-1, security/findings/privacy.ts): what the person said about findings
     ...SECURITY_PERSONAL_COLUMNS,
+    // code-searches.json (SCN-2, security/search/privacy.ts): the searches that the person started
+    ...SEARCH_PERSONAL_COLUMNS,
     ...ENVIRONMENT_PERSONAL_COLUMNS,
     // wiki-pages.json (WIS-3, wiki/privacy.ts): the parts of a repository's wiki that the person wrote
     ...WIKI_PERSONAL_COLUMNS,

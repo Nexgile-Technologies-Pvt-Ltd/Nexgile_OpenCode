@@ -2260,6 +2260,15 @@
   "studio_watch_limits": {
     "optional": true
   },
+  "code_search_parts": {
+    "optional": true
+  },
+  "code_search_settings": {
+    "optional": true
+  },
+  "code_searches": {
+    "optional": true
+  },
   "security_finding_events": {
     "optional": true
   },

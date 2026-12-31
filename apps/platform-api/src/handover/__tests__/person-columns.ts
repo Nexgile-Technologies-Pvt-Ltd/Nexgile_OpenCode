@@ -436,6 +436,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'security_settings.changed_by',
     'security_takes.taken_by',
     'security_repairs.asked_by',
+    'code_searches.requested_by',
+    'code_search_settings.changed_by',
     'recovery_report_lines.decided_by',
     'studio_finding_events.by_user',
     'studio_judge_answers.marked_by',

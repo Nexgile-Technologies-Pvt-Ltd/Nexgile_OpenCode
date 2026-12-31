@@ -4,7 +4,7 @@
  * with the last of its cost.
  */
 import type { JobRegistry } from '../jobs/registry.ts'
-import { REVIEW_WORKSPACE_KEPT_DAYS } from '../modules/runners/review-workspace.ts'
+import { READING_WORKSPACE_KEPT_DAYS } from '../modules/runners/reading-workspace.ts'
 import type { ReviewEnv } from './env.ts'
 
 export const RETENTION_JOB = 'review.retention'
@@ -61,7 +61,7 @@ export function registerRetentionJob(registry: JobRegistry, envOf: () => ReviewE
       if (!env) return
       const reviews = await forgetOldReviews(env, env.now())
       const copies = await forgetOldRules(env, env.now())
-      const workspaces = await env.runners.retireUnusedReviewWorkspaces(new Date(env.now() - REVIEW_WORKSPACE_KEPT_DAYS * DAY_MS))
+      const workspaces = await env.runners.retireUnusedReviewWorkspaces(new Date(env.now() - READING_WORKSPACE_KEPT_DAYS * DAY_MS))
       if (reviews + copies + workspaces > 0) ctx.log.info('Old reviews were deleted', { event: 'review.retention', reviews, copies, workspaces })
     },
   })

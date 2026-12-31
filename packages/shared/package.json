@@ -269,6 +269,7 @@
     "./security-scan/code-scan": "./src/security-scan/code-scan.ts",
     "./security-scan/diff-scan": "./src/security-scan/diff-scan.ts",
     "./security-scan/fingerprint": "./src/security-scan/fingerprint.ts",
+    "./security-scan/survey": "./src/security-scan/survey/index.ts",
     "./security-scan/weakness-kinds": "./src/security-scan/weakness-kinds.ts",
     "./workspaces": "./src/workspaces/index.ts",
     "./utils": "./src/utils/index.ts",

@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-994 channels.
+996 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 785 | 0 |
+| Served by runner | 787 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 144 | |
@@ -1341,6 +1341,17 @@ Works in the cloud:
 | `codeGraph:flagReads` | Served by runner | platform services only | DBR-5: where the code reads feature flags, from the repository's code graph and files as names, files and lines, from platform-api's code-index service (runner only). |
 | `codeGraph:unused` | Served by runner | platform services only | DBR-8: code that is probably never used, from the repository's code graph and files as names, files and lines, from platform-api's code-index service (runner only). |
 | `codeGraph:jobs` | Served by runner | platform services only | DBR-6: the batch jobs of the code with the data files they read and write, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
+
+### security
+
+2 channels: 2 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `security:surveyRepository` | Served by runner | platform services only | SCN-2: where data comes into a repository, its dangerous places and what changed, as paths, line numbers and names, for the search for weaknesses, from platform-api's specs-agent service (runner only). |
+| `security:readCode` | Served by runner | platform services only | SCN-2: files of the commit that is searched for weaknesses, so that what an agent says of a line is held against the code, from platform-api's specs-agent service (runner only). |
 
 ### codeReading
 

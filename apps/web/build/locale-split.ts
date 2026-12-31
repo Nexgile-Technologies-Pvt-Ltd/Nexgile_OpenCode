@@ -81,8 +81,8 @@ export const STUDIO_BOUNDARIES: readonly string[] = [
   '/apps/web/src/studio/parts/PartsPage.tsx',
   '/apps/web/src/studio/mail-designs/DesignsPage.tsx',
 ]
-/** The pages of Cowork that not everybody opens, with everything they open, loaded the same way (`withCoworkStrings`): Security (SCN-1), the wikis of repositories (WIS-3) and the card that shares an app (SHW-2). */
-export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx', '/apps/web/src/cloud/previews/ShareCard.tsx']
+/** The pages of Cowork that not everybody opens, with everything they open, loaded the same way (`withCoworkStrings`): Security (SCN-1), the searches (SCN-2) and the wikis (WIS-3) of repositories, and the card that shares an app (SHW-2). */
+export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/searches/SearchesPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx', '/apps/web/src/cloud/previews/ShareCard.tsx']
 /**
  * The settings of an organisation and the account, which the route table loads with their strings (`withSettingsStrings`). The pages of
  * the settings are here too: the shell's links to them come from the list that also loads them (`settings/pages/index.ts`), so they would

@@ -4919,6 +4919,27 @@ function codeFindingFixture(request: (ids: { findingId: string; repositoryId: st
   }
 }
 
+/** SCN-2: a fixture of a route of the searches: one of A that a person stopped, in a repository of A, with words that name it. */
+function codeSearchFixture(request: (ids: { searchId: string; repositoryId: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true } = () => ({ namesNothing: true })): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aInstallation(ctx)
+      const searchId = Bun.randomUUIDv7()
+      const [branch, title, notes] = [`a-secret-branch-${++n}`, `src/a-secret-part-${n}`, `A secret note ${n}`]
+      const at = new Date(ctx.world.clock.now)
+      await ctx.world.t.admin`
+        insert into code_searches (org_id, id, repository_id, search, scope, trigger, requested_by, branch, status, reason, limit_usd, notes, not_read, created_at, updated_at)
+        values (${A(ctx)}, ${searchId}, ${r.repoId}, 'weaknesses', 'all', 'person', ${ctx.members.A.editor.userId}, ${branch}, 'stopped', 'person_stopped', 5, ${notes}, ${[{ title, files: 1, why: 'timeout' }]}::jsonb, ${at}, ${at})`
+      await ctx.world.t.admin`
+        insert into code_search_settings (org_id, repository_id, search, limit_usd, night_limit_usd, notes, changed_by) values (${A(ctx)}, ${r.repoId}, 'weaknesses', 7, 3, ${notes}, ${ctx.members.A.admin.userId})`
+      const { namesNothing, params, ...rest } = request({ searchId, repositoryId: r.repoId })
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...params }, ...rest })
+      return { input: make(A(ctx)), ids: [r.id, r.repoId, r.login, r.fullName, searchId, branch, title, notes], ...(!namesNothing && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+const SEARCH_BY_B = { atNight: true, eachMonth: true, beforeVersion: false, versionBranches: 'release/*', timeZone: 'UTC', limitUsd: 9, nightLimitUsd: 4, notes: 'By B', version: 1 }
+
 const OUTSIDE_BY_B = { name: 'By B', platform: 'p', purpose: 'x', does: 'answers', sees: 'nothing' }
 
 /** FLW-6: a fixture of a route of the marked cases of a step of a project of A, with a case that somebody of A marked and a measurement that runs. `other`: another step, which can have this case. */
@@ -7095,6 +7116,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.findings.makeWorkItem': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id }, body: { title: 'Change input check in billing' } })),
 
   // SCN-1: the list of what is weak in the code
+  'codeSearches.list': codeSearchFixture(),
+  'codeSearches.of': codeSearchFixture(({ repositoryId }) => ({ params: { repositoryId } })),
+  'codeSearches.settings': codeSearchFixture(({ repositoryId }) => ({ params: { repositoryId, search: 'weaknesses' }, body: SEARCH_BY_B })),
+  'codeSearches.estimate': codeSearchFixture(({ repositoryId }) => ({ body: { repositoryId, search: 'weaknesses', scope: 'all' } })),
+  'codeSearches.start': codeSearchFixture(({ repositoryId }) => ({ body: { repositoryId, search: 'weaknesses', scope: 'all', limitUsd: 5 } })),
+  'codeSearches.get': codeSearchFixture(({ searchId }) => ({ params: { searchId } })),
+  'codeSearches.stop': codeSearchFixture(({ searchId }) => ({ params: { searchId } })),
+  'codeSearches.continue': codeSearchFixture(({ searchId }) => ({ params: { searchId }, body: {} })),
   'security.findings.list': codeFindingFixture(() => ({ namesNothing: true, query: { state: 'all' } })),
   'security.findings.get': codeFindingFixture(({ findingId }) => ({ params: { findingId } })),
   'security.findings.state': codeFindingFixture(({ findingId }) => ({ body: { findings: [{ id: findingId, version: 1 }], state: 'confirmed' } })),

@@ -253,6 +253,8 @@ import { registerSkillProposalsExportPart } from './specs/skill-learning/privacy
 import { followFindings } from './security/findings/follow.ts'
 import { findingsEnv, watchRepairs } from './security/findings/index.ts'
 import { registerSecurityExportParts } from './security/findings/privacy.ts'
+import { registerSearchExportParts } from './security/search/privacy.ts'
+import { handOnSearches, registerCodeSearchJobs, searchEnv, subscribeSearchPushes } from './security/search/index.ts'
 import { registerSecurityFindingJobs } from './security/findings/tell.ts'
 import { automationsEnvOf } from './automations/routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
@@ -397,6 +399,7 @@ import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
 import { workspaceTokenHosts } from './modules/git/token-credentials.ts'
 import { egressHostsOf, registerRunnerEgressHosts, registerWorkspaceEgressHosts } from './modules/runners/env.ts'
+import { registerSearchHosts } from './modules/runners/search-workspace.ts'
 import { AZURE_DEVOPS_FLAG } from './modules/git/azure-devops/connection.ts'
 import { registerAzureWebhookJob } from './modules/git/azure-devops/webhooks.ts'
 import { BITBUCKET_FLAG } from './modules/git/bitbucket/connection.ts'
@@ -618,6 +621,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
   const removeGitTokenHosts = registerWorkspaceEgressHosts((orgId, workspaceId) => deps.db.withOrg(orgId, (tx) => workspaceTokenHosts(tx, workspaceId), { name: 'git_tokens.egress_hosts' }))
   deps.lifecycle.onShutdown('git_tokens.egress_hosts', async () => removeGitTokenHosts())
+  // SCN-2: the workspace of a search reaches its model and its Git host, and nothing else
+  const removeSearchHosts = registerSearchHosts(deps.db, config)
+  deps.lifecycle.onShutdown('runners.search_hosts', async () => removeSearchHosts())
   // RPO-17: and this service, when its workspace has code that was uploaded, which it fetches from here
   const removeImportHosts = registerImportHosts(deps.db, config)
   deps.lifecycle.onShutdown('code_imports.egress_hosts', async () => removeImportHosts())
@@ -874,6 +880,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       const review = reviewEnv(deps)
       const stopReviewDeliveries = subscribeReviewDeliveries(deps.git.bus, () => review)
       deps.lifecycle.onShutdown('review.deliveries', async () => stopReviewDeliveries())
+      // SCN-2: a push to a branch of a version is searched for weaknesses
+      const stopSearchPushes = subscribeSearchPushes(deps.git.bus, searchEnv(deps))
+      deps.lifecycle.onShutdown('code_search.pushes', async () => stopSearchPushes())
     }
     // DOC-1.2: a spec's activity that finishes it queues the update of each feature it changes (both roles enqueue
     // the subscriber's job in the change's transaction; the worker runs it and the updates)
@@ -1077,6 +1086,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const review = reviewEnv(deps)
     registerReviewJobs(registry, () => review)
     deps.lifecycle.onShutdown('review.runs', () => handOnReviews())
+    // SCN-2: code_search.run, code_search.due every half a minute and the daily code_search.retention; searches that this instance works on go on in another one
+    const search = searchEnv(deps)
+    registerCodeSearchJobs(registry, () => search)
+    deps.lifecycle.onShutdown('code_search.runs', () => handOnSearches())
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
     // The jobs this instance waits for go on in their runners: another instance takes them over
@@ -1424,6 +1437,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerTestsExportPart()
     // SCN-1: the list of findings, and what a person said about them
     registerSecurityExportParts(deps.git)
+    // SCN-2: the searches of repositories, and those that a person started
+    registerSearchExportParts(deps.git)
     // MCH-3: the environments with their builds, what a person started of them, and the copies of disks when an organisation goes
     registerEnvironmentsPrivacy(deps.git, () => environments)
     // WIS-3: the wikis of repositories, and the parts of pages that a person wrote

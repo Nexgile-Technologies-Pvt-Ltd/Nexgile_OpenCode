@@ -623,6 +623,8 @@ const EXPECTED_CHANNELS: string[] = [
   'screen:takeover',
   'screen:unwatch',
   'screen:watch',
+  'security:readCode',
+  'security:surveyRepository',
   'server:createWorkspace',
   'server:getActiveSessions',
   'server:getHealth',

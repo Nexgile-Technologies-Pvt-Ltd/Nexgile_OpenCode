@@ -229,7 +229,9 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
     ...row, description: null, proposal: null, print: row.printExact === null ? null : { exact: row.printExact, anchor: row.printAnchor, context: row.printContext },
   }))
   const rows = known as unknown as Array<KnownFinding & Pick<KnownRow, 'hasDescription' | 'hasProposal'>>
-  const look: Look = { ...source, branch: take.branch, covers: (path, area) => take.whole !== null && take.whole.areas.includes(area) && isIn(path, folders) }
+  const only = take.whole?.only ? new Set(take.whole.only) : null
+  const onlyAt = only && new Set(known.filter((k) => only.has(k.id)).flatMap((k) => k.places.map((p) => p.path)))
+  const look: Look = { ...source, branch: take.branch, covers: (path, area) => take.whole !== null && take.whole.areas.includes(area) && isIn(path, folders) && (onlyAt === null || onlyAt.has(path)), stands: new Set(take.stands) }
   const matches = matchFindings(
     known.map((k) => ({ ...k, seenBy: k.places.map((p) => ({ kind: p.kind, name: p.name, branch: p.branch, key: p.key, rule: p.rule, path: p.path, isGone: p.goneAt !== null })) })),
     joined.map(({ finding }) => finding),
@@ -284,7 +286,7 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
   if (take.whole) {
     const found = new Set(matches.filter((k) => k !== null))
     rows.forEach((was, index) => {
-      if (found.has(index)) return
+      if (found.has(index) || (only && !only.has(was.id))) return
       const here = was.places.find((p) => isHere(p) && p.goneAt === null)
       if (!here || !look.covers(here.path, was.area) || new Date(here.lastSeenAt) > seenAt) return
       goneIds.push(was.id)

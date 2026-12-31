@@ -32,10 +32,10 @@ export type WorkspaceDesiredState = (typeof WORKSPACE_DESIRED_STATES)[number]
 
 /**
  * `interactive`: people connect to it. Nobody connects to the others: `specs_agent` is the project agent's workspace (SAG-01),
- * `studio_agent` the one in which Studio's assistant works for the whole organisation (STU-3), and `review_agent` the one in which the
- * automatic review reads the pull requests of one repository (PRQ-1).
+ * `studio_agent` the one in which Studio's assistant works for the whole organisation (STU-3), `review_agent` the one in which the
+ * automatic review reads the pull requests of one repository (PRQ-1), and `search_agent` the one in which one repository is searched (SCN-2).
  */
-export const WORKSPACE_KINDS = ['interactive', 'specs_agent', 'studio_agent', 'review_agent'] as const
+export const WORKSPACE_KINDS = ['interactive', 'specs_agent', 'studio_agent', 'review_agent', 'search_agent'] as const
 export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number]
 /**
  * Machines that are no workspace for anybody, so no page shows them as one: `environment_build` builds an environment (MCH-3), and `thread` is the machine of a

@@ -68,6 +68,8 @@ describe('PLATFORM_SERVICES', () => {
           'codeRelease:compare',
           'codeHistory:lines',
           'codeHistory:merged',
+          'security:surveyRepository',
+          'security:readCode',
         ],
         pushes: ['specs:agentJobFinished', 'specs:agentChatEvent', 'specs:testExecutionFinished'],
       },
