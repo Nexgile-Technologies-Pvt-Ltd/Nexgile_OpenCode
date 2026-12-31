@@ -637,6 +637,8 @@ export async function sendAdmittedMessage(
   managed.streamingTurnId = undefined
   managed.interruptedText = undefined
   managed.processingGeneration++
+  // A Stop from now on (not a stale stopRequested flag) keeps this turn from starting.
+  const turnStopEpoch = managed.stopEpoch ?? 0
   // The turn has claimed the session: a later send now sees it busy and is queued or steered.
   // Acking only here means a caller resolved by the ack never finds the session idle.
   endAdmission()
@@ -672,8 +674,6 @@ export async function sendAdmittedMessage(
   // Capture the generation to detect if a new request supersedes this one.
   // This prevents the finally block from clobbering state when a follow-up message arrives.
   const myGeneration = managed.processingGeneration
-  // A Stop from now on (not a stale stopRequested flag) keeps this turn from starting.
-  const turnStopEpoch = managed.stopEpoch ?? 0
 
   // Custom slash commands (MSH-10): a command file's `/name` runs its expanded body (after
   // switching to its `mode`); `/mcp__<source>__<prompt>` runs an MCP prompt once the agent and its

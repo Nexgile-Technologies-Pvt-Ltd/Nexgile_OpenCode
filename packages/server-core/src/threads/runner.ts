@@ -900,6 +900,14 @@ export class ThreadRunner {
     }
   }
 
+  /**
+   * A thread is Working from the moment it is started, its turn only once its first message is taken in. A Stop
+   * between the two finds no turn to end, so it is done here, when the turn is there.
+   */
+  private stopIfAsked(sessionId: string): void {
+    if (this.bySession.get(sessionId)?.stopping) void this.host.sessions.cancelProcessing(sessionId).catch(() => {})
+  }
+
   // ─── Worktrees (THR-05) ───────────────────────────────────────────────────
 
   private threadOf(project: LoadedProject, threadId: string): ThreadRecord {
@@ -2585,8 +2593,13 @@ export class ThreadRunner {
     const { outside } = thread
     const shownAs = outside ? outside.text : personMessage?.kind === 'user_message' && firstThreadFor(all, thread) ? personMessage.text.trim() : (passedOn ?? '')
     const shownAuthor = outside ? outside.person : personMessage?.kind === 'user_message' ? personMessage.author : undefined
+    // Stop was pressed while its folder and its first message were made ready: nothing is sent.
+    if (this.bySession.get(sessionId)?.stopping) {
+      this.ended({ sessionId, workspaceId, reason: 'interrupted' })
+      return true
+    }
     void Promise.resolve()
-      .then(() => this.host.sessions.sendMessage(sessionId, message, [], [], { hidden: true, ...(shownAs ? { shownAs } : {}), ...(shownAs && shownAuthor ? { author: shownAuthor } : person ? { actsFor: [person] } : {}), ...(outside ? { outside: outsideOf(outside) } : {}) }))
+      .then(() => this.host.sessions.sendMessage(sessionId, message, [], [], { hidden: true, ...(shownAs ? { shownAs } : {}), ...(shownAs && shownAuthor ? { author: shownAuthor } : person ? { actsFor: [person] } : {}), ...(outside ? { outside: outsideOf(outside) } : {}) }, undefined, undefined, () => this.stopIfAsked(sessionId)))
       .catch((error: unknown) => {
         if (!this.bySession.has(sessionId)) return
         this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
@@ -4888,7 +4901,7 @@ export class ThreadRunner {
   private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: SendMessageOptions & { person?: 'turn' | 'steer'; deliver?: ThreadChatSend['deliver'] }): Promise<void> {
     const { person, deliver, ...rest } = options ?? {}
     const sendOptions = Object.keys(rest).length > 0 ? rest : undefined
-    const send = (message: string, opts: SendMessageOptions | undefined = sendOptions) => deliver ? deliver(message, opts) : opts ? this.host.sessions.sendMessage(sessionId, message, undefined, undefined, opts) : this.host.sessions.sendMessage(sessionId, message)
+    const send = (message: string, opts: SendMessageOptions | undefined = sendOptions) => deliver ? deliver(message, opts) : this.host.sessions.sendMessage(sessionId, message, undefined, undefined, opts, undefined, undefined, () => this.stopIfAsked(sessionId))
     if (person === 'steer') return send(text)
     let notes: string[] = []
     let thread: ThreadRecord | undefined
