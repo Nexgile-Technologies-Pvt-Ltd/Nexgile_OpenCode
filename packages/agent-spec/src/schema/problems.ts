@@ -105,6 +105,13 @@ const sentence: z.core.$ZodErrorMap = (issue) => {
     }
     case 'too_small':
       return issue.origin === 'array' ? (Number(issue.minimum) === 1 ? 'This list is empty. Write at least one.' : `At least ${issue.minimum} are needed.`) : `At least ${issue.minimum} is needed, not ${describeInput(input)}.`
+    case 'invalid_union': {
+      // The field that says which form it is holds something else, or is not there: `type` of a field, `kind` of a step.
+      const { discriminator, options } = issue as { discriminator?: string; options?: readonly unknown[] }
+      if (discriminator === undefined || !options?.length) return undefined
+      const found = (input as Record<string, unknown>)[discriminator]
+      return `Write one of ${quoted(options)}${found === undefined ? '' : `, not ${describeInput(found)}`}.`
+    }
     default:
       return undefined
   }

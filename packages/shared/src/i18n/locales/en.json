@@ -62721,7 +62721,7 @@
   "studio.releases.need.number.elsewhereShut": "{{name}} {{version}} was released from another project, which you don't see. In a Runtime this version takes its place.",
   "studio.releases.need.number.link": "Open agent-package.yaml",
   "studio.releases.need.number.lower": "It is lower than {{version}}, the last release. That is allowed when it is what you want.",
-  "studio.releases.need.number.missing": "The package has no name or no number yet. Write both into agent-package.yaml.",
+  "studio.releases.need.number.missing": "The name and the number of the package cannot be read yet. Both stand in agent-package.yaml, and it may have no errors.",
   "studio.releases.need.number.ok": "The number {{version}} is free.",
   "studio.releases.need.number.same": "Release {{version}} has exactly these files already. For a new release, change something first and write a higher number into agent-package.yaml.",
   "studio.releases.need.number.taken": "There is a release {{version}} already, with other files. Write a higher number into agent-package.yaml.",
