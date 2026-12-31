@@ -132,7 +132,7 @@ describe('a request to a model', () => {
     expect(spending.isForAll()).toBe(true)
     const free = createSpending({
       configDir: dir, token: () => 'token', hostedConnection: 'org-platform-default', api: { call: () => Promise.reject(new Error('away')) } as unknown as PlatformApi, connection: () => null,
-      connections: () => [connection({ models: ['small', 'unknown-model'], modelPrices: { small: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } } }), connection({ slug: 'keyed', authType: 'api_key', models: ['m'], modelPrices: { m: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } } })],
+      connections: () => [connection({ models: ['small', 'unknown-model'], modelPrices: { small: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } } }), connection({ slug: 'org-keyed', authType: 'api_key', models: ['m'], modelPrices: { m: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } } })],
       report: () => {}, waiting: () => [],
     })
     expect(free.isForAll()).toBe(false)
