@@ -86,7 +86,7 @@ Nobody has to look at this property, and nobody has to fill it in. Take it off t
 **What to know**
 
 - **An answer to a customer goes out in the name of a colleague.** HubSpot takes no message from a program. It is the colleague who has the conversation, or the one whose number stands in `user`. "Find colleagues" gives this number. The answer goes to the customer who wrote last, in the same way as they wrote. A ticket in which no customer has written has no conversation, so nothing is sent.
-- **Stages have numbers.** "List stages of tickets" and "List stages of deals" give them with their names. A stage of another pipeline is refused.
+- **Stages have numbers.** "List the stages of tickets" and "List the stages of deals" give them with their names. A stage of another pipeline is refused.
 - The search needs some moments until it knows a new or changed record. To read a record that was just made, use its number.
 - **Two people at once.** HubSpot has no way to change a record only when nobody else has changed it. So a change writes its fields, whatever a colleague wrote into the same ones a moment before. Fields that the change does not name stay as they are.
 - A change that was lost is found by looking whether its values stand there. When they do, it counts as done, whoever wrote them.
@@ -97,7 +97,7 @@ Nobody has to look at this property, and nobody has to fill it in. Take it off t
 
 **Quotes**
 
-- "Make a quote for a deal" takes the lines, the contacts and the company of the deal, or those that the step names. It is a draft that only colleagues see. When HubSpot refuses one of the lines, the quote is taken away again, so no half of a quote stays there.
+- "Quote for a deal" takes the lines, the contacts and the company of the deal, or those that the step names. It is a draft that only colleagues see. When HubSpot refuses one of the lines, the quote is taken away again, so no half of a quote stays there.
 - HubSpot counts the sums. Each amount in an answer is a text with the decimals of its currency, so nothing is rounded a second time: a line has its price, its discount, its net amount, its tax and its total. A tax rate is named by its number from "List the tax rates". One that is not used any more is refused before anything leaves.
 - Before "Share a quote with the customer", a person sees every line, the sums and who gets the link, and says yes to exactly this. When somebody has changed the quote since, a person is asked again. Where the account wants a colleague to approve quotes, HubSpot asks that colleague, and the answer says that the link is not there yet.
 - A shared quote does not change. "Take a quote back" makes it a draft, and then its link opens nothing. What a customer has accepted or signed stays.

@@ -10,7 +10,7 @@ const all: Array<Omit<Offer, 'system'>> = [
   { type: 'once', state: 'own', connected: [] },
   { type: 'address', state: 'there', connected: [] },
   { type: 'github_event', state: 'own', connected: [] },
-  ...TASK_TRIGGER_TYPES.map((type) => (type === 'alarm' ? ready(type, [], 'connect') : type.startsWith('ticket_') ? ready(type, ['jira', 'linear']) : type === 'code_push' ? ready(type, [], 'ask') : ready(type))),
+  ...TASK_TRIGGER_TYPES.map((type) => (type === 'alarm' ? ready(type, [], 'connect') : type === 'chat_message' ? ready(type, ['slack', 'teams']) : type === 'chat_marked' ? ready(type, ['slack'], 'link') : type.startsWith('ticket_') ? ready(type, ['jira', 'linear']) : type === 'code_push' ? ready(type, [], 'ask') : ready(type))),
 ]
 const found = (q: string) => offersFor(all, q, en).flatMap(({ offers }) => offers.map((offer) => offer.type))
 
@@ -18,7 +18,10 @@ describe('the list', () => {
   test('has every start once, in groups; a group in which nothing can be chosen comes last', () => {
     const groups = offersFor(all, '', en)
     expect(groups.flatMap(({ offers }) => offers.map((offer) => offer.type)).sort()).toEqual(all.map(({ type }) => type).sort())
-    expect(groups.map(({ group }) => group)).toEqual(['time', 'tickets', 'code', 'documents', 'work', 'tests', 'approvals', 'outside', 'alarms'].filter((g) => g !== 'outside').toSpliced(1, 0, 'outside') as never)
+    expect(groups.map(({ group }) => group)).toEqual(['time', 'messages', 'tickets', 'code', 'documents', 'work', 'tests', 'approvals', 'outside', 'alarms'].filter((g) => g !== 'outside').toSpliced(1, 0, 'outside') as never)
+  })
+  test('of a chat program without an own account stands behind what can be chosen', () => {
+    expect(offersFor(all, '', en).find(({ group }) => group === 'messages')!.offers.map(({ type, state }) => [type, state])).toEqual([['chat_message', 'ready'], ['chat_marked', 'link']])
   })
   test('within a group what can be chosen comes before what has to be connected', () => {
     expect(offersFor(all, '', en).find(({ group }) => group === 'code')!.offers.map(({ type, state }) => [type, state])).toEqual([['github_event', 'own'], ['code_push', 'ask']])
@@ -39,9 +42,12 @@ describe('the search', () => {
     expect(found('.*')).toEqual(found(''))
     expect(found('(ticket) [label]')).toEqual(['ticket_labeled'])
     expect(found('on-call')).toEqual(['alarm'])
+    expect(found('message')).toEqual(['address', 'chat_message', 'chat_marked'])
+    expect(found('emoji slack')).toEqual(['chat_message', 'chat_marked'])
+    expect(found('teams')).toEqual(['chat_message'])
   })
   test('the example words of the empty answer find something', () => {
-    for (const word of ['alarm', 'ticket', 'push', 'document']) expect(found(word).length).toBeGreaterThan(0)
+    for (const word of ['alarm', 'ticket', 'push', 'message']) expect(found(word).length).toBeGreaterThan(0)
   })
   test('a tool that is named stands in what it finds', () => {
     const of = (q: string) => offersFor(all, q, en).flatMap(({ offers }) => offers.map(({ type, system }): [TriggerType, TriggerSystem | null] => [type, system]))

@@ -343,7 +343,7 @@ const toArchive: Show = async (parts) => {
   const there = ids.filter((id) => rows.has(id) && !closed.has(id))
   if (there.length === 0 && parts.known === null) throw new BadInput(closed.size > 0 ? IS_SHARED : 'HubSpot has none of these records, or they are in the archive already.')
   return {
-    parts: there.map((id) => { const name = nameFrom(rows.get(id)!.properties, named); return { to: name === null ? id : `${name} (${id})`, raw: { record: id } } }), records: there.length,
+    parts: there.map((id) => { const name = nameFrom(rows.get(id)!.properties, named); return { title: name === null ? id : `${name} (${id})`, raw: { record: id } } }), records: there.length,
     leftOut: [...ids.filter((id) => !rows.has(id)).map((name) => ({ name, why: 'not_there' as const })), ...[...closed].map((name) => ({ name, why: 'not_allowed' as const }))],
   }
 }

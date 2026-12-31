@@ -28,7 +28,7 @@ export function CommandSwitch({ repository, setting, canEdit, isBusy, onTurn, on
   const name = apart(repository.fullName)
   return (
     <div className="flex min-w-0 flex-col items-start gap-2" data-commands={setting.isOn ? 'on' : 'off'}>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <SettingsSwitch checked={setting.isOn} aria-disabled={isBusy} aria-label={t('web.settings.git.commands.switchOf', { name })} onChange={(event) => onTurn(event.target.checked)} data-commands-switch={repository.fullName} />
         {setting.isOn && (
           <SecondaryButton className="gap-1.5 !px-2" onClick={onOpen} aria-label={t('web.settings.git.commands.limitsOf', { name })} data-commands-limits={repository.fullName}>

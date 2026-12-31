@@ -44,5 +44,7 @@ test('the page on which it is repaired is one of the Console', () => {
   expect([page('alert.not_sent', { alert: 'runs-fail' }), pageOf({ code: 'alert.not_sent', about: {} })?.feature]).toEqual([['alerts'], 'alerts'])
   expect([page('outside.not_asked', { why: 'domain', domain: 'weber.test' }), page('outside.not_asked', { why: 'account' }), page('outside.closed')]).toEqual([['outside'], null, null])
   expect([page('budget.near'), page('budget.used_up')]).toEqual([['limits'], ['limits']])
+  // that of an agent for people without an account is no budget of the page "Limits"
+  expect([page('budget.near', { budget: 'public:help' }), page('budget.used_up', { budget: 'public-holidays' })]).toEqual([['public-agents'], ['limits']])
   expect([page('map.stopped'), page('tools.changed'), page('start.refused'), page('pages.nobody'), page('key.ends_soon'), page('release.key_ends_soon')]).toEqual([['sources'], ['tools'], ['starts'], ['pages'], ['access'], ['releases']])
 })

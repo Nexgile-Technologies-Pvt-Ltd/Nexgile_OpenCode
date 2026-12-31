@@ -418,7 +418,8 @@
       "recognised": [19,".File.Recognised"],
       "has_pictures": [20,"bool"],
       "base": [21,".File.Base"],
-      "is_shut": [22,"bool"]
+      "is_shut": [22,"bool"],
+      "linked": [23,".File.Linked"]
     },
     "FileMaker": {
       "agent": [1,"string"],
@@ -1423,6 +1424,11 @@
     "Waiting.Pages": {
       "read": [1,"int64"],
       "of": [2,"int64"]
+    },
+    "File.Linked": {
+      "place": [1,"string"],
+      "path": [2,"string"],
+      "stays": [3,"bool"]
     }
   },
   "calls": {

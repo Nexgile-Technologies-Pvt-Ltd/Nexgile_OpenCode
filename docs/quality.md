@@ -384,6 +384,23 @@ entry imports statically must not import `ROUTES` or `createPlatformClient`:
 `shell/__tests__/api-routes.test.ts` fails then, and when the shell calls a route
 that is not in its part.
 
+Making the schemas of all 2,700 routes takes the browser a third of a second. So
+an area can say where its routes are (`ROUTES_OF` and `addRouteParts` of
+`apps/web/src/shell/platform.ts`), and the client loads the file of schemas that
+has the route it calls. For the Specs area the build writes that list from the
+schema files (`apps/web/build/route-parts.ts`): a new route needs nothing. What a
+file of schemas imports comes with it, so take a limit or a list of names from a
+small file and not from that of another area: `specs-menu.ts` holds what the menu
+of a project asks for, apart from the hundred files behind the home.
+
+The code of a page of Specs is asked for as the app starts, together with that of
+the area (`startSpecsCode` of `apps/web/src/shell/routes.tsx`). Where it is stands
+in `apps/web/src/specs/page-code.ts`, which the area draws its pages from too.
+The schemas that every page loads are one file, `schemas-shell`
+(`apps/web/build/schema-chunk.ts`). The first budget counts the files without the
+lists of what is fetched with a page; those lists are bytes too, so a page with
+hundreds of files of its own is better asked for from a file of its area.
+
 `packages/shared/src/i18n/locales/en.json` holds the desktop's, the shared
 app's and the web's strings: about 27,400 of them and 452 KB gzip on
 23 Dec 2026, more than half of it the Specs pages' `specs.*`. The web
@@ -480,6 +497,10 @@ or away.
 The numbers were set again once, on 31 December 2026. Specs had got a calmer look with more room around its lists and
 larger rows, and the owner of the product chose to keep it. Since then most pages begin 6 pixels further down than the plan
 asked for, and Knowledge and Skills show 12 and 11 rows where the targets were 20 and 18.
+
+Where `specs.full_depth` is on, each page may have one control more: the search that finds everything stands in the header (EAS-5), and the
+trees of the documents have none any more. The pages that the plan "Specs in full depth" (#2219) made new say their own numbers in `depth` of their
+row: the features, whose list has a line above it with what is there and what is open (EAS-1), and the text of a spec, which says how complete it is.
 
 The functions are in `apps/web/e2e/specs/support/measure.ts`, for the test of a single screen too: `firstTextLine`,
 `controlsAbove`, `overflow`, `pressesTo`, `rowsShown`, and `openStill`, which opens a page and waits until every answer is

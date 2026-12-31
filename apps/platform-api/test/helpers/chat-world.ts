@@ -91,6 +91,12 @@ export interface ChatFake {
   edit(w: Written & { key: string; text: string }): Sends
   erase(w: Omit<Written, 'text'> & { key: string }): Sends
   added(room: Room): Sends
+  /** Somebody puts a sign on a message that was written with a key. Without it the chat program tells nobody of signs. */
+  mark?(by: Account, w: { in: Spot; key: string; mark: string; stranger?: ChannelEvent['stranger'] }): Sends
+  /** Another program writes into a channel. */
+  program?(name: string, room: Room, said: { text?: string; attachments?: unknown[]; key?: string }): Sends
+  /** Somebody comes into a channel, or leaves it: nobody tells the bot. */
+  moves?(who: Account, room: Room, isIn: boolean): Promise<void>
   removed(room: Room): Sends
   renamed(room: Room & { isArchived?: boolean }): Sends
   /** The same with a wrong proof, or one of another day. */
@@ -260,8 +266,9 @@ export interface ChatWorld<F extends ChatFake = ChatFake> {
 const OURS = [HEAR_JOB, SEND_JOB, CHECK_JOB, WORK_JOB, STOP_JOB]
 const HOUR = 3_600_000
 
-export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () => number) => F | Promise<F>): Promise<ChatWorld<F>> {
-  const T = await threadsWorld(tag)
+/** `on`: another world whose people and clock it shares. */
+export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () => number) => F | Promise<F>, on?: Parameters<typeof threadsWorld>[1]): Promise<ChatWorld<F>> {
+  const T = await threadsWorld(tag, on)
   const { w, P, A } = T
   const fake = await make(() => w.clock.now)
   const env = chatEnvOf(w.deps)

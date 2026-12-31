@@ -152,21 +152,21 @@ test('with 1,000 accounts the form and the list are there at once, and a part of
   const accounts = ['shop-north', 'shop-south', 'shop-west']
   await say(api, { title: 'Subsidiary', choices: Object.fromEntries(Array.from({ length: 1_000 }, (_, at) => [`branch-${at + 1}`, { title: `Branch ${at + 1}`, connection: accounts[at % 3] }])) })
   const field = () => main(page).getByRole('group', { name: 'Which Subsidiary' })
-  const timed = async (path: string, there: () => Promise<void>): Promise<number> => {
+  /** Until so many of these are there, by the clock of the page: an assertion looks again only half a second later. */
+  const timed = async (path: string, what: string, count: number, there: () => Promise<void>): Promise<number> => {
     const times: number[] = []
     for (let round = 0; round < 20; round++) {
       await page.goto(`${bench.address}/areas/${area}/overview`)
       await expect(main(page).getByRole('heading', { level: 1 })).toBeVisible()
-      const from = performance.now()
-      await page.goto(`${bench.address}/areas/${area}${path}`)
+      await page.goto(`${bench.address}/areas/${area}${path}`, { waitUntil: 'commit' })
+      times.push(await (await page.waitForFunction(([one, many]) => document.querySelectorAll(one).length === many && performance.now(), [what, count] as const, { polling: 'raf' })).jsonValue() as number)
       await there()
-      times.push(performance.now() - from)
     }
     // the first one of all brings the parts of the page along
     return Math.round(times.toSorted((a, b) => a - b)[18]!)
   }
-  const form = await timed(`/starts/${START}`, () => expect(field().getByRole('radio')).toHaveCount(50))
-  const list = await timed('/connections?list=choices', () => expect(card(page).getByRole('row')).toHaveCount(51))
+  const form = await timed(`/starts/${START}`, 'main input[type=radio]', 50, () => expect(field().getByRole('radio')).toHaveCount(50))
+  const list = await timed('/connections?list=choices', 'main tr', 51, () => expect(card(page).getByRole('row')).toHaveCount(51))
   console.log(`1,000 choices, p95 of 20: the form is there after ${form} ms, the list after ${list} ms`)
   expect(Math.max(form, list)).toBeLessThan(1_000)
 
@@ -404,6 +404,7 @@ test('each role sees what it may, and what a page does not offer, its route refu
 
 test('without the switch nothing of it is there, and a start works as before', async ({ context, bench }) => {
   const area = 'buttonhole'
+  await bench.asWritten(area)
   await bench.tell('suppliersToChoose', { area })
   const { page, api } = await open(bench, context, area, { roles: ['administrator', 'operator'], path: `/starts/${START}` })
   await main(page).getByLabel('order', { exact: true }).fill('B-1')

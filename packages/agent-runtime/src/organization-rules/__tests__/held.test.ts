@@ -4,7 +4,7 @@ import type { OrganizationRules, ReadRules } from '@nexgile/agent-spec/content-r
 import { type AreaChecks, looserChecks } from '../../company-checks/index.ts'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, looserPlaces, parseContentPolicy, KINDS_FOR_PEOPLE } from '../../content-checks/index.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '../../contracts/index.ts'
-import { connectionNotAllowed, holdRules, notAllowed, whyNotThisMemory, whyNotThisModel, whyNotThisPlace, withChecks, withRules } from '../index.ts'
+import { connectionNotAllowed, holdRules, notAllowed, whyNotThisCloud, whyNotThisMemory, whyNotThisModel, whyNotThisPlace, withChecks, withRules } from '../index.ts'
 
 const SERVERS = [{ id: 'azure-one', kind: 'azure-content-safety' }, { id: 'azure-two', kind: 'azure-content-safety' }, { id: 'house', kind: 'http' }, { id: 'opa', kind: 'opa' }]
 const version = (rules: OrganizationRules, notKnown: string[] = []): ReadRules =>
@@ -159,6 +159,27 @@ describe('servers of the company', () => {
     expect(rules.notHeld).toEqual([{ what: 'voices', why: 'not_known' }, { what: 'checks.model-armor', why: 'no_server' }, { what: 'checks.azure-content-safety', why: 'no_places' }])
     expect(rules.checks).toEqual({ house: { places: ['input'], away: 'stop' } })
     expect(rules.content!.places.input.card).toBe('refuse')
+  })
+
+  test('a service of a cloud that may get no text is not asked, whoever asks for it; a server of the company still is', () => {
+    const all: AreaChecks = { ...area, house: { places: ['input'], away: 'stop' }, opa: { places: ['to_system'], away: 'stop' } }
+    const { 'azure-one': _, ...own } = all
+    const nowhere = held({ clouds: { services: [] } })
+    expect([withChecks(nowhere, all), [...nowhere.cloudsNotAllowed], nowhere.notHeld]).toEqual([own, ['azure-one', 'azure-two'], []])
+    expect(whyNotThisCloud(nowhere, 'azure-one')).toBe('The rules of the organization let no text go to the service of a cloud to be checked.')
+    expect([whyNotThisCloud(nowhere, 'house'), whyNotThisCloud(nowhere, 'opa'), whyNotThisCloud(null, 'azure-one')]).toEqual([null, null, null])
+    // by its id one of two, by its kind both
+    const one = held({ clouds: { services: ['azure-two'] } })
+    expect(withChecks(one, all)).toEqual(own)
+    expect(whyNotThisCloud(one, 'azure-one')).toBe('The rules of the organization name the services of clouds that may check texts, and this one is not among them.')
+    expect(whyNotThisCloud(one, 'azure-two')).toBeNull()
+    expect(withChecks(held({ clouds: { services: ['azure-content-safety'] } }), all)).toBe(all)
+  })
+
+  test('the same rules ask for a service and forbid it: no text goes there, and the version says that this part does not hold', () => {
+    const rules = held({ checks: { 'azure-content-safety': { places: ['input'] }, house: {} }, clouds: { services: ['azure-two'] } })
+    expect(rules.notHeld).toEqual([{ what: 'checks.azure-content-safety', why: 'not_allowed' }])
+    expect(withChecks(rules, area)).toEqual({ 'azure-two': { places: ['input'], away: 'stop' }, house: { places: ['to_system'], away: 'stop' } })
   })
 
   test('without a word about servers, an area is as it was', () => {

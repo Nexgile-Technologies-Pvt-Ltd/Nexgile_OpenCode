@@ -84,7 +84,7 @@ export function typeOf(schema: Schema, depth = 1): string {
  * one does not compile until its name is taken out here.
  */
 const NO_PAGE_ASKS = new Set(
-  `api.describe channels.remove_secret channels.take connections.remove_secret conversations.all conversations.read conversations.read_sheet
+  `api.describe channels.remove_secret channels.take connections.remove_secret conversations.all conversations.read_sheet
   conversations.read_sheet_file conversations.read_sheet_shown conversations.read_sheets conversations.read_summary door.mcp events.take
   events.take_of_connection events.tell file_links.open guard.restore health.live health.ready knowledge_bases.compare_settings
   knowledge_bases.put_document knowledge_bases.source memory_entries.change memory_entries.delete memory_entries.find memory_entries.get

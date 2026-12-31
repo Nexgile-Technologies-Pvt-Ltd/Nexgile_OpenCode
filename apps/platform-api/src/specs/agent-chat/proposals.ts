@@ -48,6 +48,7 @@ import { takenLinesOf } from '../taken/store.ts'
 import { codeRepositories } from '../rule-evidence/check.ts'
 import type { CheckedCode } from '../rule-evidence/rows.ts'
 import { createProjectDoc, deleteProjectDoc, startOfProjectDoc, updateProjectDoc, type CreateProjectDocInput } from '../project-docs.ts'
+import { updateAndName, type RenamedPage } from '../name-in-text.ts'
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { wordingKey } from '../rule-certainty.ts'
@@ -772,10 +773,14 @@ export async function refuseChangedTarget(tx: OrgTx, userId: string, projectId: 
 
 /**
  * A `rename`, `move` or `delete` of a spec, project document or work item, as the person, in the caller's transaction
- * (with the proposal's mark). A comment's delete is `deleteProposedComment`'s (its own transaction).
+ * (with the proposal's mark). A comment's delete is `deleteProposedComment`'s (its own transaction). Answers with the
+ * pages that have another name now: their text follows after the transaction (`namesInText`).
  */
-export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor & SpecsActor, projectId: string, proposal: TargetProposal): Promise<void> {
-  if (isKnowledgeTarget(proposal.target)) return applyKnowledgeMove(tx, s, person, projectId, proposal)
+export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor & SpecsActor, projectId: string, proposal: TargetProposal): Promise<RenamedPage[]> {
+  if (isKnowledgeTarget(proposal.target)) {
+    await applyKnowledgeMove(tx, s, person, projectId, proposal)
+    return []
+  }
   const right = rightOf(proposal.kind, proposal.target, projectId)
   if (!right) throw new ApiError('conflict', 'This proposal names nothing that can be changed this way.', { details: { reason: 'unsupported_target' } })
   await s.checkSpecs(tx, person, right.action, right.on)
@@ -783,24 +788,25 @@ export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: 
   await refuseChangedTarget(tx, person.userId, projectId, proposal)
   if (proposal.kind === 'rename') {
     if (target.type === 'spec') await updateSpec(tx, s.specs, person, target.id, { title: proposal.title })
-    else if (target.type === 'document') await updateProjectDoc(tx, s.specs, person, target.id, { title: proposal.title })
+    else if (target.type === 'document') return (await updateAndName(tx, s.specs, person, target.id, { title: proposal.title })).renamed
     else await updateWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId), { title: proposal.title })
-    return
+    return []
   }
   if (proposal.kind === 'move' && target.type === 'document') {
     if (!(await isFeatureDocument(tx, target.id))) throw new ApiError('conflict', 'Only a feature document moves.', { details: { reason: 'unsupported_target' } })
     const body = { parentId: proposal.to?.id ?? null, ...(proposal.before ? { before: proposal.before.id } : {}), ...(proposal.after ? { after: proposal.after.id } : {}) }
     await moveFeature(tx, s.specs, person, target.id, body)
-    return
+    return []
   }
   if (proposal.kind === 'move') {
     const parent = proposal.to ? await liveItem(tx, proposal.to.id, projectId) : null
     await updateWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId), { parent })
-    return
+    return []
   }
   if (target.type === 'spec') await deleteSpec(tx, s.specs, person, target.id)
   else if (target.type === 'document') await deleteProjectDoc(tx, s.specs, person, target.id)
   else if (target.type === 'work_item') await deleteWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId))
+  return []
 }
 
 /**

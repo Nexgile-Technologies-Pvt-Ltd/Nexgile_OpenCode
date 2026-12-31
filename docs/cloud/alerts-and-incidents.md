@@ -35,7 +35,8 @@ An alarm belongs to the first agent, by the time it was set up, that hears it. S
 1. **Alarms are gathered** until none came for 12 seconds, at most for 40. Alarms of the same service in the same environment are one incident. More than two incidents within ten minutes are a
    storm: one incident, one thread, however many alarms come.
 2. **A thread begins** in the workspace, with the alarms, what was merged shortly before, and the reports of earlier incidents of the same service. It only reads: files, Git, its sources without
-   their tools that write, and the commands that the form names.
+   their tools that write, and the commands that the form names. Nobody is asked at night: what is not known to only read is refused at once, the agent goes on without it and names it in
+   its report.
 3. **It reports** by a tool of its own: since when, what it means for customers, at most three possible causes with what speaks for and against each and where that stands, what to do now, and
    what it could not look at. When the facts do not name a cause it says that it does not know, and what it looked at.
 4. **The channel hears it** in three lines, with links to the report and to the pull request.
@@ -100,3 +101,7 @@ Only `https`, only public addresses, no redirect. An address that is away is tri
 - The code is in `apps/platform-api/src/incidents`: `gather.ts` (alarms become incidents), `begin.ts` (the threads), `follow.ts` (what they say), `tell.ts` (the channel), `routes.ts`. The skill of the agent is
   `packages/agent-resources/resources/skills/incident-investigation`.
 - On the local stack the made-up Slack has a webhook for each channel, such as `https://hooks.slack.com/services/T0MADEUPTM/B0MADEUPBOT/general-made-up` ([made-up apps](../agents/made-up-apps.md)).
+- **Tried with a made-up service.** Everything here was tried against a made-up Grafana (`infra/dev/fake-incidents`) and a
+  made-up channel, with the scripted agent and with a real model (DeepSeek flash) in real workspace containers. A real
+  Grafana (its MCP server), a real Slack or Teams channel and a real alerting webhook were not used yet; the steps for
+  that are in #2294.

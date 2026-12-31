@@ -20,7 +20,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id } from './common.ts'
-import { COMMENT_LIMITS } from './specs-comments.ts'
+import { COMMENT_LIMITS } from './limits-and-names.ts'
 import { OFFER_SIDES } from './specs-suggestions.ts'
 
 /** Findings one request takes the offers of. */

@@ -459,6 +459,7 @@ describe('the servers of the company that check', () => {
 describe('the services of clouds that check', () => {
   const withChecks = (checks: string, area = '') => `${area ? SOUND.replace(/^( {4})timeZone: /m, `$1checks: ${area}\n$1timeZone: `) : SOUND}checks: ${checks}\n`
   const AZURE = 'kind: azure-content-safety, url: https://acme.cognitiveservices.azure.com/'
+  const PERSONAL = 'kind: azure-ai-language, url: https://acme.cognitiveservices.azure.com/'
   const AMAZON = 'kind: bedrock-guardrail, region: eu-central-1, guardrail: gr7made0up, version: 3'
   const GOOGLE = 'kind: model-armor, project: acme-dev, location: europe-west4, template: agents'
   const NVIDIA = 'kind: nemo-guardrails, url: https://rails.example.com/v1/checks, config: agents, model: made-up/model'
@@ -483,7 +484,21 @@ describe('the services of clouds that check', () => {
     ])
   })
 
+  test('Azure AI Language: the usual kinds and the language that it sees by itself, or what somebody writes', () => {
+    const { checks } = read(withChecks(`{ a: { ${PERSONAL}, access: machine }, b: { ${PERSONAL}, access: { key: { env: A_KEY } }, language: pt-BR, categories: [City, AUTaxFileNumber], sure: 0.8, region: West Europe } }`))
+    const [a, b] = checks
+    expect(a).toEqual({
+      kind: 'azure-ai-language', id: 'a', name: 'a', timeoutMs: 3_000, target: { url: 'https://acme.cognitiveservices.azure.com', headers: {}, tls: {} }, access: 'machine', signInAddress: 'https://login.microsoftonline.com',
+      audience: 'https://cognitiveservices.azure.com', language: 'auto', categories: [], sure: 0.5,
+    })
+    expect(b).toMatchObject({ access: { key: { env: 'A_KEY' } }, language: 'pt-BR', categories: ['City', 'AUTaxFileNumber'], sure: 0.8, region: 'West Europe' })
+  })
+
   test.each([
+    ['a kind that Azure does not have', `{ a: { ${PERSONAL}, access: machine, categories: [Town] } }`, '', 'checks.a.categories.0', 'is no kind of personal data as Azure writes it'],
+    ['a kind twice', `{ a: { ${PERSONAL}, access: machine, categories: [City, City] } }`, '', 'checks.a.categories', 'names a kind twice'],
+    ['a language that is none', `{ a: { ${PERSONAL}, access: machine, language: German } }`, '', 'checks.a.language', 'is not a language'],
+    ['more than sure', `{ a: { ${PERSONAL}, access: machine, sure: 80 } }`, '', 'checks.a.sure', '1'],
     ['no access', `{ a: { ${AZURE} } }`, '', 'checks.a.access', 'use machine'],
     ['a key in the file', `{ a: { ${AZURE}, access: { key: hidden-word } } }`, '', 'checks.a.access', 'A key itself never stands in this file'],
     ['an address without encryption', `{ a: { ${AZURE.replace('https:', 'http:')}, access: machine } }`, '', 'checks.a.url', 'has to begin with https://'],

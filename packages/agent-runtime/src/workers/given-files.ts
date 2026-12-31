@@ -47,7 +47,10 @@ export class WorkerFiles {
     if (!isOn(key.area) || !FILE_ID.test(id)) return NOT_THERE
     const at = filesStandingIn(call.input).get(id)
     const file = at === undefined ? undefined : (await filesToSend.of(call.scope, [id])).get(id)
-    if (!file) return NOT_THERE
+    if (!file) {
+      const elsewhere = at === undefined ? null : ((await filesToSend.elsewhere?.(call.scope, [id])) ?? null)
+      return elsewhere === null ? NOT_THERE : { why: 'not_there', message: elsewhere }
+    }
     // the gateway has asked the rules, and people where a rule wanted that, before the call went out. For a step nobody has
     if (!call.files?.includes(id)) {
       const held = await this.held(call, at!, file, signal)

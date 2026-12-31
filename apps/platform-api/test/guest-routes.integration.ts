@@ -74,6 +74,8 @@ const ABOUT_THEMSELVES: Record<string, string> = {
 const LOOKED_AT: Record<string, string> = {
   'specs.collab.socket': 'takes the ticket of specs.collab.ticket, which guests get for their own documents (guests.integration.ts)',
   'workspaces.rpc': 'a WebSocket that asks for workspace.connect with inOrg() and says nothing of guests: refused like anybody outside (guests.integration.ts)',
+  'chatPrograms.lookAtLink': 'what the link from a chat program is for: asks for org.read like the page of the chat programs and lets no guest in, whatever the link is',
+  'chatPrograms.claimLink': 'the same link, taken for an account: the same',
   'specs.cloudRuns.publicPicture': 'public: the first picture of a run in a pull request, for whoever has its address of 32 random bytes; the routes that would tell a guest the address answer them 404',
   'specs.feedback.publicForm': 'public: a feedback form for whoever has its link',
   'specs.feedback.publicSubmit': 'public: the same form sent in',
@@ -137,6 +139,18 @@ describe('every route of the API as a guest', () => {
     expect(exempt.sort()).toEqual(Object.keys(LOOKED_AT).sort())
     // none of the named ones is open to an API token's holder who is a guest: a token is never a guest (authorize.ts)
     expect(Object.keys(FOR_GUESTS).filter((id) => responseKind((ROUTES as RouteTable)[id]!) === 'websocket')).toEqual([])
+  })
+
+  test('a guest gets 404 for the link of a chat program, before anybody looks what it is', async () => {
+    for (const id of ['chatPrograms.lookAtLink', 'chatPrograms.claimLink'] as const) {
+      const ask = async (who: Person) => {
+        const { status, body } = await w.call(who, ROUTES[id].method, ROUTES[id].path.replace(':orgId', ctx.orgA.id), { token: 'a'.repeat(43) })
+        return [status, (body as { error?: { message?: string } }).error?.message]
+      }
+      expect([id, await ask(guest)]).toEqual([id, [404, 'Not found.']])
+      // only a member hears that the switch is off here
+      expect([id, await ask(ctx.members.A.viewer)]).toEqual([id, [403, 'This feature is turned off for now.']])
+    }
   })
 
   test('a guest who was given every document of the organisation gets 404 from every other route', async () => {

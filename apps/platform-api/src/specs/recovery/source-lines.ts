@@ -219,6 +219,8 @@ export interface SourcesPrompt extends SourceList {
   left: number
   pages: readonly ComparedPage[]
   morePages: readonly string[]
+  /** Features of the tree that no page of this run is about (`featuresElsewhere`). Absent or empty: a run that writes the whole product. */
+  elsewhere?: readonly string[]
   /** WLK-2: lines of tickets that decide nothing and may speak to an agent. Absent: none. */
   speaking?: readonly SpeakingTicket[]
 }
@@ -267,6 +269,9 @@ const compareRules = (p: SourcesPrompt): string[] => [
   '```',
   '',
   '- `page` is the name of a page below, and `at` the id of its line, or the words of a heading when no line is about it. When no page is about it at all, take the nearest page and its heading Overview, and say in `question` what is missing.',
+  ...(p.elsewhere?.length
+    ? ['- This run does not write the whole product. The features listed below as described elsewhere have a page already, or a person left them out, and what is wrong with them is not said here: nobody would look for it on a page about something else. So put no flag about them on any page, also not what steps 2 to 4 find about them. A flag is for what is about one of the pages below, and for what neither they nor that list cover.']
+    : []),
   '- `quote` is a few words of that line, copied as they stand there: those that the answer would change. Leave it out when the whole line is meant.',
   '- `other` is the other place with its own words: `fileId` and `quote`, `ticket`, `comment` and `quote`, or `path`, `line`, `endLine` and `quote` for lines of code. Without another place (missing, unclear) leave it out.',
   '- `question` can be answered with a press, and `answers` are what one can choose: `keep` (the text stays), `replace`, `insert` or `delete` with the new words for `quote`, so an answer that changes something needs the `quote` of the flag. A flag of the kind missing may go without answers.',
@@ -278,6 +283,7 @@ const compareRules = (p: SourcesPrompt): string[] => [
 
 /** What the answer after the areas is told: it lays the texts beside the pages, reads what no area read, and looks for the promises in all of the code. */
 export function sourcesPromptLines(p: SourcesPrompt): string[] {
+  const elsewhere = fitting((p.elsewhere ?? []).map((name) => `- ${oneLine(name)}`), LIST_CHARS)
   const promises = fitting(p.promises.map((x) => `- ${x.id} | ${oneLine(x.says)} | ${oneLine(x.label)}`), PROMISES_CHARS)
   const features = fitting(p.features.map((f) => `- ${f.name} | ${oneLine(f.title)} | found in ${oneLine(f.place)}`), LIST_CHARS)
   const isCompared = p.texts.length > 0
@@ -323,6 +329,9 @@ export function sourcesPromptLines(p: SourcesPrompt): string[] {
           escapeUntrustedData([...p.pages.flatMap(pageLines), ...(p.morePages.length > 0 ? [`(Pages that share few words with these texts, by name only: ${p.morePages.join(', ')})`] : [])].join('\n')),
           '</untrusted_pages>',
           '',
+          ...(elsewhere.kept.length > 0
+            ? ['Features that are described elsewhere:', '', '<untrusted_features_elsewhere>', escapeUntrustedData([...elsewhere.kept, ...(elsewhere.left > 0 ? [`(${elsewhere.left} more are not listed)`] : [])].join('\n')), '</untrusted_features_elsewhere>', '']
+            : []),
         ]
       : []),
     ...(hasSources(p) ? listLines(p, isCompared ? 'which no area read and which is not among the texts above: some of it only asks for something' : 'as far as no area read it, those first that count most') : []),

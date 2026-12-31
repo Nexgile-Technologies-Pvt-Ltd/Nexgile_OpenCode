@@ -120,8 +120,14 @@ test('the salaries of a month: the file of the provider is opened, added up, loc
   expect(gateway.calls[0]!.input).toMatchObject({ month: '2027-01', gross, net })
   const kept = await inTables()
   for (const clear of ['Vera', 'Önal', '4812.5', '4.812,5', '10066', '6506.2', 'DE89 3704', 'DE8937', '3105.1', '3.105,1']) expect([clear, kept.includes(clear)]).toEqual([clear, false])
-  expect((await w.events(runId, 'protect.used')).map(({ step, does, file: about, count }) => [step, does, about, count])).toEqual([
+  const used = await w.events(runId, 'protect.used')
+  expect(used.map(({ step, does, file: about, count }) => [step, does, about, count])).toEqual([
     ['open', 'decrypt', file, null], ['lock', 'encrypt', null, 1], ['for-bank', 'encrypt', table!.id, null], ['sign', 'sign', null, 1],
+  ])
+  // everybody who can open it, and whose signature is in it: an auditor looks for both
+  const nameOf = (key: string): string => key.replace(/\.[0-9a-f]{16}$/, '')
+  expect(used.map(({ keys, signers }) => [keys.map(nameOf), signers?.map(nameOf)])).toEqual([
+    [['salary-pgp'], ['provider-pgp']], [['salary-table'], undefined], [['bank-pgp', 'audit-pgp'], ['salary-pgp']], [['our-signature'], undefined],
   ])
 })
 

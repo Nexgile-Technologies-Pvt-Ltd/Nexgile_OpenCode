@@ -252,9 +252,11 @@ test('each request of the Console that changes something has its button here', (
   // A measure of a model asks for its next texts by itself, and what was judged is not judged twice: judged-rules.e2e.ts
   // Where somebody is in a short tour is kept without a word, and nothing is lost when it is not: tours.e2e.ts
   const BY_ITSELF: readonly string[] = ['files.begin', 'files.go_on', 'files.drop', 'knowledge_bases.begin_file', 'knowledge_bases.go_on_with_file', 'knowledge_bases.drop_file', 'rule_measures.go', 'my_tours.keep']
+  // A link that nobody was told of lies there for a day, as a file does that no run began with. The page says that it was not taken, and the next press takes it: start-with-link.e2e.ts
+  const ONE_MORE_IS_NOTHING: readonly string[] = ['files.link']
   const files = readdirSync(SOURCES, { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file) && !/__tests__|api[\\/]routes\.ts$/.test(file))
   const named = files.flatMap((file) => [...readFileSync(join(SOURCES, file), 'utf8').matchAll(/'([a-z_]+(?:\.[a-z_]+)+)'/g)].map(([, id]) => id!))
-  const changing = named.filter((id) => Object.hasOwn(API_ROUTES, id) && API_ROUTES[id as RouteId].method !== 'GET' && !CHANGES_NOTHING.includes(id) && !BY_ITSELF.includes(id))
+  const changing = named.filter((id) => Object.hasOwn(API_ROUTES, id) && API_ROUTES[id as RouteId].method !== 'GET' && !CHANGES_NOTHING.includes(id) && !BY_ITSELF.includes(id) && !ONE_MORE_IS_NOTHING.includes(id))
   expect(changing.length).toBeGreaterThan(0)
   expect([...new Set(changing)].sort()).toEqual([...new Set(Object.values(BUTTONS).map(({ route }) => route))].sort())
 })

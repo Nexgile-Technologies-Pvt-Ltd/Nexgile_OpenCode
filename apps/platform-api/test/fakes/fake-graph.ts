@@ -51,8 +51,11 @@ const DOWNLOAD_LIFETIME_MS = 5 * 60_000
 export type SiteRole = 'read' | 'write' | 'owner' | 'fullcontrol'
 const ROLE_ORDER: readonly SiteRole[] = ['read', 'write', 'owner', 'fullcontrol']
 
-/** Bytes, text, or a file made when it is read; `size` may say more than the bytes hold (a preview of large files). */
-export type FileContent = string | Uint8Array | { size?: number; bytes: () => Uint8Array }
+/**
+ * Bytes, text, or a file made when it is read; `size` may say more than the bytes hold (a preview of large files). With `part`, a file of some
+ * gigabytes lies in no memory: the bytes from `from` up to `to` are made for each question.
+ */
+export type FileContent = string | Uint8Array | { size?: number; bytes: () => Uint8Array; part?: (from: number, to: number) => Uint8Array }
 
 export interface FakePerson {
   id: string
@@ -128,6 +131,7 @@ interface Item {
   /** Neither a file nor a folder: a notebook, whose sections are in it, or a shortcut. */
   other: 'notebook' | 'shortcut' | null
   words: string | null
+  onlyWhole: boolean
 }
 
 export interface AddFile {
@@ -137,6 +141,11 @@ export interface AddFile {
   published?: boolean
   /** What the search finds in it, for a file whose bytes are no text, such as a PDF. */
   words?: string
+  /**
+   * "If the range can't be generated the Range header may be ignored and an HTTP 200 response would be returned with the full contents of the file":
+   * https://learn.microsoft.com/en-us/graph/api/driveitem-get-content#partial-range-downloads
+   */
+  onlyWhole?: boolean
 }
 
 export interface FillLibrary {
@@ -277,6 +286,32 @@ const MIME: Record<string, string> = {
 export const mimeTypeOf = (name: string) => MIME[name.split('.').at(-1)?.toLowerCase() ?? ''] ?? 'application/octet-stream'
 
 export const bytesOf = (content: FileContent): Uint8Array => (typeof content === 'string' ? new TextEncoder().encode(content) : content instanceof Uint8Array ? content : content.bytes())
+const partOf = (content: FileContent): ((from: number, to: number) => Uint8Array) | undefined => (typeof content === 'object' && !(content instanceof Uint8Array) ? content.part : undefined)
+/**
+ * The answer to a question for a file, with its `Range` or without. A file whose parts are made is sent piece by piece when somebody asks for all of it.
+ * One range: https://www.rfc-editor.org/rfc/rfc9110.html#section-14.2
+ */
+export function bytesAnswer(content: FileContent, asked: string | undefined, headers: Record<string, string>): SourceAnswer {
+  const part = partOf(content)
+  const size = part ? sizeOf(content) : bytesOf(content).byteLength
+  const make = part ?? ((from: number, to: number) => bytesOf(content).subarray(from, to))
+  const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(asked ?? '') ?? []
+  if (first !== undefined) {
+    const from = Number(first)
+    const to = Math.min(last ? Number(last) : size - 1, size - 1)
+    if (from >= size || from > to) return { status: 416, headers: { 'content-range': `bytes */${size}` }, body: '' }
+    return { status: 206, headers: { ...headers, 'content-range': `bytes ${from}-${to}/${size}` }, body: make(from, to + 1) }
+  }
+  if (!part) return { status: 200, headers, body: bytesOf(content) }
+  let at = 0
+  const pull = (out: ReadableStreamDefaultController<Uint8Array>) => {
+    if (at >= size) return out.close()
+    const to = Math.min(at + 1024 * 1024, size)
+    out.enqueue(make(at, to))
+    at = to
+  }
+  return { status: 200, headers, body: new ReadableStream<Uint8Array>({ pull }) }
+}
 const sizeOf = (content: FileContent): number => (typeof content === 'object' && !(content instanceof Uint8Array) && content.size !== undefined ? content.size : bytesOf(content).byteLength)
 
 /** `https://learn.microsoft.com/en-us/graph/errors`: `code`, `message`, `innerError` with the request's id and date. */
@@ -357,7 +392,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     let made = 0
     const newItem = (parent: Item | null, itemName: string, folder: boolean, by: FakePerson, mimeType = ''): Item => ({
       id: itemIdOf(id, made++), name: itemName, parent, children: folder ? new Map() : null, mimeType, createdAt: now(), modifiedAt: now(), createdBy: by, modifiedBy: by,
-      versions: [], checkedOutBy: null, approval: null, fields: {}, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false, closed: false, other: null, words: null,
+      versions: [], checkedOutBy: null, approval: null, fields: {}, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false, closed: false, other: null, words: null, onlyWhole: false,
     })
     const root = newItem(null, 'root', true, system)
     root.grants = siteGrants(site.name)
@@ -410,6 +445,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
         const item = newItem(parent, file, false, by, o.mimeType ?? mimeTypeOf(file))
         item.versions.push({ id: nextVersion(item, !drafts || o.published !== false), content, size: sizeOf(content), at: now(), by })
         item.words = o.words ?? null
+        item.onlyWhole = o.onlyWhole ?? false
         parent.children!.set(file.toLowerCase(), item)
         lib.items.set(item.id, item)
         changed(item)
@@ -1090,14 +1126,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const item = drives.get(driveId!)?.items.get(itemId!)
     const found = item?.versions.find((v) => v.id === version)
     if (!item || item.deleted || !found) return { status: 404, headers: { 'content-type': 'text/plain' }, body: 'Not Found' }
-    const bytes = bytesOf(found.content)
-    const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '')
-    if (range) {
-      const from = Number(range[1])
-      const to = Math.min(range[2] ? Number(range[2]) : bytes.byteLength - 1, bytes.byteLength - 1)
-      return { status: 206, headers: { 'content-type': item.mimeType, 'content-range': `bytes ${from}-${to}/${bytes.byteLength}` }, body: bytes.subarray(from, to + 1) }
-    }
-    return { status: 200, headers: { 'content-type': item.mimeType, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}` }, body: bytes }
+    return bytesAnswer(found.content, item.onlyWhole ? undefined : request.headers.range, { 'content-type': item.mimeType, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}` })
   }
 
   // ── people with their own accounts ───────────────────────────────────────

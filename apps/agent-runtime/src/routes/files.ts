@@ -1,5 +1,5 @@
 /** Files (FIL-1): what people and programs hand in to begin a run with, and every file of a case, to be seen and saved. docs/agents/files.md is the page. */
-import { FileLost, type FileProblem, type FileRefused, MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
+import { type FileProblem, type FileRefused, isGone, MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { type FileGiver, type FileRow, listChatAgents, loadFile } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
@@ -30,8 +30,14 @@ const CODES: Record<FileProblem, HttpErrorCode> = {
   other_place: 'conflict',
   more_than_said: 'bad_request',
   file_used: 'conflict',
+  place_unknown: 'bad_request',
+  link_refused: 'unprocessable',
+  link_not_looked_at: 'unprocessable',
+  link_away: 'unavailable',
 }
-export const refusedFile = ({ reason, message }: FileRefused): HttpError => new HttpError(CODES[reason], message, { reason })
+/** Of a link, the reason says what the system said: `link_not_there`. */
+export const refusedFile = ({ reason, message, why }: FileRefused): HttpError =>
+  new HttpError(CODES[reason], message, { reason: reason === 'link_refused' ? `link_${why}` : reason, ...(reason === 'link_away' && { headers: { 'retry-after': '15' } }) })
 
 /** How long the body is that comes with this request, for whoever has not said it. */
 export function lengthOf(request: Request): number {
@@ -99,6 +105,30 @@ export const fileRoutes = [
       const begun = await runtime.files.begin({ areaId: area, by, ...query, size: query.size ?? lengthOf(request) })
       if (begun.kind === 'refused') throw refusedFile(begun)
       return afterBytes(ctx, by, begun.file.id, 0)
+    },
+  }),
+  route({
+    id: 'files.link',
+    method: 'POST',
+    path: `${FILES}/links`,
+    who: { kind: 'any_role', programKey: ['files'] },
+    feature: 'files',
+    summary: 'Takes a file by the way to it in a system that this area knows, such as SharePoint or S3 (`linkPlaces` of the area). One that is no larger than the area takes comes in as a copy. A larger one stays there, and the Runtime reads only the parts that are needed. The answer has the number of the file, which the input of the start names.',
+    body: z.strictObject({
+      /** The name of the place in the settings of the area. The form of a start and the page of an agent say which there are. */
+      place: z.string().min(1).max(64),
+      /** The way to the file below that place, such as `Hall 2/measurements.csv`, or its whole address. */
+      path: z.string().trim().min(1).max(2000),
+    }),
+    answer: GivenFile,
+    status: 201,
+    errors: ['too_large', 'too_many', 'conflict', 'unprocessable', 'unavailable'],
+    async handle({ runtime, area, caller, body, request }) {
+      const by = await giverOf(runtime, caller, area)
+      await runtime.areaSettings.look()
+      const linked = await runtime.files.link({ areaId: area, by, place: body.place, at: body.path, signal: request.signal })
+      if (linked.kind === 'refused') throw refusedFile(linked)
+      return viewOfFile(runtime, area, { kind: 'start', file: await runtime.files.whenLookedAt(area, linked.file, PATIENCE_MS) })
     },
   }),
   route({
@@ -191,7 +221,7 @@ export async function streamOf(bytes: AsyncIterable<Uint8Array>): Promise<Readab
   try {
     next = await parts.next()
   } catch (err) {
-    if (err instanceof FileLost) return null
+    if (isGone(err)) return null
     throw err
   }
   return new ReadableStream<Uint8Array>({

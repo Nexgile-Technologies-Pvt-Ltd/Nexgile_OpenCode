@@ -203,6 +203,8 @@ export interface CameAlongFiles {
 export interface FilesToSend {
   /** Those of these that the case has. One that somebody still looks into, or that was refused, is not among them. */
   of(scope: ActionRequest['scope'], ids: readonly string[]): Promise<ReadonlyMap<string, SentFile>>
+  /** Why one of these is not among them although the case has it: the Runtime has only a link to it (STP-7), and its bytes go nowhere from here. In words. Null: that is not why. */
+  elsewhere?(scope: ActionRequest['scope'], ids: readonly string[]): Promise<string | null>
   /** What stands in it, for the checks of the content. Null: nobody can read it. */
   textsOf(scope: ActionRequest['scope'], id: string, signal?: AbortSignal): Promise<string[] | null>
   /** What the rules of the area and of the package do to a file that goes to a system. */

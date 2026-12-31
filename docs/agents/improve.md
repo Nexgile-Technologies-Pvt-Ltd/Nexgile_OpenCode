@@ -55,7 +55,7 @@ On the step **Tests** of a project, behind "What goes wrong most", stand "Looks 
 | At most | An amount for a month, for the looks and the changes together | 20 US dollars |
 | A change is tried by itself for | Findings that are critical, critical or high, medium and worse, all, or none | Critical or high |
 
-- **The first look begins within a minute** after you turn it on. Later ones begin at the full hour, at six in the morning, or on Monday at six in the morning, by the clock of whoever set it first. The page names it.
+- **The first look begins within a minute** after you turn it on. Later ones begin at the full hour, at six in the morning, or on Monday at six, by the clock of whoever set it first: the judges, who read the day before at night, are done then. The page names it.
 - **A look takes what is new since the last one.** What it has read before costs nothing again. When nothing is new, no model is asked: the look is one question to the database of the Runtime.
 - **It takes longer than the rhythm:** one time is left out, and the next look takes what came in between. The same when the Runtime was away for a day.
 - **The money of the month.** One look may cost a quarter of it, and one change half. When it is used up, looks and changes stop, and the page says so. Nothing else stops: the agents work, and you can still look and propose with the buttons. On the first day of the next month it goes on.
@@ -104,7 +104,7 @@ An organisation has 60 agents in five Runtimes. Who needs help this week? **Find
 | --- | --- |
 | Agent | Its name and its project. When it works in several places, each of them with its version |
 | Open findings | How many of each severity wait for somebody, how many are late, came back or need more than a text |
-| Trend of 14 days | What [judges](quality.md) gave on average on each day, from 1 to 5, and whether it falls, rises or stays: the first third of the days against the last, each run counted once. A difference of less than 0.2 is chance |
+| Trend of 30 days | What [judges](quality.md) gave on average on each day, from 1 to 5, and whether it falls, rises or stays: the first third of the days against the last, each run counted once. A difference of less than 0.2 is chance |
 | Runs | In the same days |
 | Last look, next look | "Not by itself" when nobody turned it on. When the area does not let its work be used, it says so |
 | Proposals | How many wait for a yes or no |

@@ -8,13 +8,13 @@
  */
 import { fieldName, listIn, type Json, objectIn, readObject, wordIn } from '../calls.ts'
 import { newestOf, saidAbove } from '../above.ts'
-import { type Channel, type ChannelEvent, ChannelProblem, type HomePage, type Language, type Message, type OutgoingFile, type Place, type Proof, type RawEvent, type Read, type Room, type SaidBefore } from '../channel.ts'
+import { type Channel, type ChannelEvent, ChannelProblem, type HomePage, type Language, type Message, type OutgoingFile, type Place, type Proof, type RawEvent, type Read, type Room, type SaidBefore, type StandingMessage } from '../channel.ts'
 import { inPieces, piecesOf } from '../markdown.ts'
 import { say } from '../words.ts'
 import { blocksOf, homeOf, markdownOf, MOST_OF_A_PART, wordsOf } from './blocks.ts'
 import { SlackLine } from './line.ts'
 import { checkEvent } from './proof.ts'
-import { callsBot, filesIn, isSame, placeOf, timeOf, type Told, toldOfRooms } from './rooms.ts'
+import { callsBot, filesIn, isBot, isSame, markOf, placeOf, timeOf, type Told, toldOfRooms, wordsOfMessage } from './rooms.ts'
 import { namedPeople, saidOf } from './said.ts'
 import { type SlackDeps, type SlackLogin, SlackService } from './service.ts'
 
@@ -28,6 +28,10 @@ const MOST_KEPT = 5000
 const GROWS_EVERY_MS = 3000
 const PAGE = 200
 const MOST_PAGES = 10
+/** Of the newest messages of a channel. */
+const NEWEST = 30
+/** Messages that somebody wrote. The others tell what happened to the channel. */
+const WRITTEN: ReadonlySet<unknown> = new Set([undefined, 'file_share', 'thread_broadcast', 'me_message', 'bot_message'])
 /** Clocks of two machines differ. */
 const CLOCKS_S = 60
 
@@ -73,6 +77,8 @@ interface Known {
   company: string
   isBot: boolean
   isGuest: boolean
+  /** Their account was switched off. */
+  isGone: boolean
 }
 /** What `complete` needs beside the event. `respond`: where a command is answered for the person alone. */
 interface Rest {
@@ -103,6 +109,7 @@ export class SlackChannel implements Channel {
   private own: { at: number; found: Own } | null = null
   private readonly known = new Map<string, { at: number; found: Room | null }>()
   private readonly people = new Map<string, { at: number; found: Known }>()
+  private readonly closedRooms = new Map<string, { at: number; found: ReadonlySet<string> }>()
 
   constructor(
     private readonly bot: SlackBot,
@@ -146,7 +153,7 @@ export class SlackChannel implements Channel {
     if (works) {
       const teams = listIn(envelope.authorizations).map(({ team_id: team }) => team)
       if ((envelope.api_app_id !== undefined && envelope.api_app_id !== works.app) || (teams.length > 0 && !teams.includes(works.team))) return { kind: 'nothing' }
-      const told = toldOfRooms(envelope, works.user)
+      const told = toldOfRooms(envelope, works.user, { hearsPrograms: true })
       if (told !== null) return 'kind' in told ? told : event(told.event)
     }
     if (said.type === 'app_home_opened') return said.tab === 'home' && user !== '' ? event({ kind: 'home', key: `home:${user}/${wordIn(said.event_ts)}`, user, place: { id: channel, isPrivate: true } }) : { kind: 'nothing' }
@@ -247,7 +254,7 @@ export class SlackChannel implements Channel {
     const user = given.person.id
     const [own, person, names] = await Promise.all([this.whoAmI(), given.stranger === 'bot' ? null : this.whoIs(user), this.namesIn(given.text, works!.user)])
     if (person === null && given.stranger !== 'bot') return { nobody: 'unknown_person' }
-    const stranger = person === null || person.isBot ? 'bot' : person.team !== own.team && (own.company === '' || person.company !== own.company) ? 'other_company' : person.isGuest ? 'guest' : undefined
+    const stranger = strangerOf(person, own)
     const whole: ChannelEvent = { ...given, person: { id: user, name: person?.name ?? 'an app' }, place, language: 'en', text: saidOf(given.text, works!.user, names), ...(stranger && { stranger }) }
     if (about !== undefined) return this.completeChosen(whole, about, respond ?? '')
     if (!place.id.startsWith(nearOf(''))) return whole
@@ -310,7 +317,7 @@ export class SlackChannel implements Channel {
     const { display_name: shown, real_name: real } = objectIn(user.profile)
     const found: Known = {
       name: wordIn(shown) || wordIn(real) || wordIn(user.real_name) || wordIn(user.name) || id, language: /^de\b/i.test(wordIn(user.locale)) ? 'de' : 'en',
-      team: wordIn(user.team_id), company: wordIn(objectIn(user.enterprise_user).enterprise_id), isBot: user.is_bot === true, isGuest: user.is_restricted === true || user.is_ultra_restricted === true,
+      team: wordIn(user.team_id), company: wordIn(objectIn(user.enterprise_user).enterprise_id), isBot: user.is_bot === true, isGuest: user.is_restricted === true || user.is_ultra_restricted === true, isGone: user.deleted === true,
     }
     if (this.people.size >= MOST_KEPT) this.people.delete(this.people.keys().next().value!)
     this.people.delete(id)
@@ -378,6 +385,75 @@ export class SlackChannel implements Channel {
       if (cursor === undefined) break
     }
     return found
+  }
+
+  // ── a channel as it stands now ──────────────────────────────────────────────────────────
+
+  async readsRoom(room: string, personId: string): Promise<boolean> {
+    const [found, own, person] = await Promise.all([this.roomOf(room), this.whoAmI(), this.whoIs(personId)])
+    if (found === null || person === null || person.isGone || strangerOf(person, own) !== undefined) return false
+    // whoever belongs to the workspace reads its open channels
+    return found.isClosed !== true || (await this.closedRoomsOf(personId)).has(room)
+  }
+
+  /** The private channels that this person shares with the bot: https://docs.slack.dev/reference/methods/users.conversations */
+  private async closedRoomsOf(user: string): Promise<ReadonlySet<string>> {
+    const now = this.deps.now().getTime()
+    const kept = this.closedRooms.get(user)
+    if (kept && now - kept.at < KEEP_ROOM_MS) return kept.found
+    const found = new Set<string>()
+    for (let page = 0, cursor: string | undefined; page < MOST_PAGES; page++) {
+      const said = await this.service.call('users.conversations', { user, types: 'private_channel', exclude_archived: true, limit: PAGE, cursor })
+      for (const one of listIn(said.channels)) found.add(wordIn(one.id))
+      cursor = wordIn(objectIn(said.response_metadata).next_cursor) || undefined
+      if (cursor === undefined) break
+    }
+    if (this.closedRooms.size >= MOST_KEPT) this.closedRooms.delete(this.closedRooms.keys().next().value!)
+    this.closedRooms.set(user, { at: now, found })
+    return found
+  }
+
+  async personIn(_room: string, personId: string): Promise<{ name: string; stranger?: ChannelEvent['stranger'] } | null> {
+    const [own, person] = await Promise.all([this.whoAmI(), this.whoIs(personId)])
+    const stranger = strangerOf(person, own)
+    return person && !person.isGone ? { name: person.name, ...(stranger && { stranger }) } : null
+  }
+
+  async messageNow(place: string, key: string): Promise<StandingMessage | null> {
+    const { channel } = readPlace(place)
+    const ts = key.slice(key.indexOf('/') + 1).split('!')[0]!
+    try {
+      // the number of any message leads to its thread, whose first message comes along
+      const { messages } = await this.service.call('conversations.replies', { channel, ts, oldest: ts, latest: ts, inclusive: true, limit: 2 })
+      const found = listIn(messages).find((one) => one.ts === ts)
+      return found && WRITTEN.has(found.subtype) ? await this.standing(channel, found) : null
+    } catch (error) {
+      if (error instanceof ChannelProblem && (error.code === 'gone' || error.word === 'message_not_found')) return null
+      throw error
+    }
+  }
+
+  async newestIn(room: string): Promise<StandingMessage[]> {
+    const { messages } = await this.service.call('conversations.history', { channel: room, limit: NEWEST })
+    return Promise.all(listIn(messages).filter(({ subtype, ts }) => WRITTEN.has(subtype) && wordIn(ts) !== '').map((one) => this.standing(room, one)))
+  }
+
+  private async standing(channel: string, message: Json): Promise<StandingMessage> {
+    const bot = this.bot.works!.user
+    const [text, ts, user, isProgram] = [wordIn(message.text), wordIn(message.ts), wordIn(message.user), isBot(message)]
+    const thread = wordIn(message.thread_ts) || ts
+    const said = wordsOfMessage(message)
+    const [own, person, names] = await Promise.all([this.whoAmI(), isProgram || user === '' ? null : this.whoIs(user), this.namesIn(said, bot)])
+    const stranger = isProgram ? ('bot' as const) : strangerOf(person, own)
+    return {
+      key: `${channel}/${ts}`, place: placeOf(channel, thread), by: person?.name ?? (wordIn(message.username) || wordIn(objectIn(message.bot_profile).name) || 'an app'), ...(stranger && { stranger }),
+      isOwn: user === bot, callsBot: callsBot(text, bot), isReply: thread !== ts, text: saidOf(said, bot, names), files: filesIn(message), at: timeOf(ts),
+      marks: listIn(message.reactions).map(({ name, users, count }) => {
+        const by = Array.isArray(users) ? users.map(wordIn).filter(Boolean) : []
+        // "The users array in the reactions property might not always contain all users that have reacted": https://docs.slack.dev/reference/methods/reactions.get
+        return { mark: markOf(wordIn(name)), by, isWhole: typeof count !== 'number' || count <= by.length }
+      }),
+    }
   }
 
   /** The app is taken out of the workspace when the last of its tokens ends. */
@@ -467,6 +543,9 @@ export class SlackChannel implements Channel {
   }
 }
 
+/** Why this can be nobody of the company. Null: a program, or somebody whom Slack shows to nobody here. */
+const strangerOf = (person: Known | null, own: Own): NonNullable<ChannelEvent['stranger']> | undefined =>
+  person === null || person.isBot ? 'bot' : person.team !== own.team && (own.company === '' || person.company !== own.company) ? 'other_company' : person.isGuest ? 'guest' : undefined
 const oneLine = (text: string, most: number): string => {
   const line = [...text.replace(/\s+/g, ' ').trim()]
   return line.length > most ? `${line.slice(0, most - 1).join('')}…` : line.join('')

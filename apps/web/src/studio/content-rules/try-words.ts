@@ -114,6 +114,10 @@ export const asksForRuntime = ({ gaps, sentences, fit }: Pick<StudioTriedText, '
 
 // ── with which rules ─────────────────────────────────────────────────────────
 
+/** Another word for each change of this version. */
+export const revisionOf = ({ draft, newest }: Pick<StudioContentRulesPage, 'draft' | 'newest'>, which: StudioWhichRules): string =>
+  which === 'draft' ? `${draft?.version.id} ${draft?.version.revision}` : which === 'newest' ? `${newest?.version.number ?? 0}` : `${which}`
+
 /** The word of a version in the address and in the list: `draft`, `newest`, or a number. */
 export const whichOf = (word: string | null, { draft, newest }: Pick<StudioContentRulesPage, 'draft' | 'newest'>): StudioWhichRules => {
   if (word !== null && /^[1-9]\d{0,8}$/.test(word)) {

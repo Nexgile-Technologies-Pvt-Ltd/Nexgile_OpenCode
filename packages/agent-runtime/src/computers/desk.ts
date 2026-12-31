@@ -445,7 +445,7 @@ export class StoredComputers {
     if ('attach' in wanted) {
       const { on, file: number } = wanted.attach
       const file = (await filesToSend.of(scope, [number])).get(number)
-      if (!file) return { refusal: `There is no file with the number ${number.slice(0, 100)} in this case.`, notes: [] }
+      if (!file) return { refusal: (await filesToSend.elsewhere?.(scope, [number])) ?? `There is no file with the number ${number.slice(0, 100)} in this case.`, notes: [] }
       if (isHiddenFromAgents(file)) return { refusal: NOT_FOR_AGENTS, notes: [] }
       const checked = await checkedFile({ content, filesToSend }, scope, { field: 'file', file, isOpened: true, rules: await filesToSend.rulesFor(scope) }, about, signal)
       if (checked.verdict === 'refuse') return { refusal: 'This file holds something that the rules of the area do not let out.', notes: [checked] }

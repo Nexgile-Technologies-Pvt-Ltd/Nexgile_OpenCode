@@ -1019,7 +1019,7 @@ actions:
     input: { type: object, properties: { database: *database, title: *title, template: { type: string, title: "Number of the template", maxLength: 40 }, more: *more, timeZone: { type: string, title: "For \"today\" in the template, such as Europe/Berlin. Without it, UTC", maxLength: 60 } }, required: [database, title] }
     output: *made
     record: rows/{database}
-    own_fields: { of: { field: database }, input: more }
+    own_fields: { of: { field: database }, input: more, is_new: true }
     code: make-row-from-template
     look: { code: made-row-from-template, answer: { list: found } }
 

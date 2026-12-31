@@ -259,6 +259,11 @@ export async function aiSettingsVersion(tx: OrgTx): Promise<number> {
   return Number(rows[0]?.version ?? 0)
 }
 
+/** One change of the organisation's AI settings after the other, until the end of the transaction. */
+export async function lockAiSettings(tx: OrgTx): Promise<void> {
+  await tx.named('ai_settings.lock')`select pg_advisory_xact_lock(hashtextextended(${`ai-settings:${tx.orgId}`}, 0))`
+}
+
 export class AiSettingsService {
   private readonly o: AiSettingsServiceOptions
   readonly connectionsPerOrg: number
@@ -684,9 +689,7 @@ export class AiSettingsService {
   }
 
   /** One writer of an organisation's AI settings at a time: the limit, the slugs and the versions stay true until commit. */
-  private async lock(tx: OrgTx): Promise<void> {
-    await tx.named('ai_settings.lock')`select pg_advisory_xact_lock(hashtextextended(${`ai-settings:${tx.orgId}`}, 0))`
-  }
+  private lock = lockAiSettings
 
   private async find(tx: OrgTx, connectionId: string, forUpdate: boolean): Promise<ConnectionRow> {
     const rows = forUpdate

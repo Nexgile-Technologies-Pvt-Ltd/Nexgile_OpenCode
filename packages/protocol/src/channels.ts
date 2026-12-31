@@ -1753,6 +1753,13 @@ export const RPC_CHANNELS = {
     /** Push: a WorkChange */
     CHANGED: 'allWork:changed',
   },
+  /** The program for the terminal (CLI-1) at the engine of this computer, which may be the desktop app's. Local only. */
+  terminalProgram: {
+    /** (sessionId, env) → boolean: the environment of the shell that the chat is used from, for the commands of its agent */
+    SHELL: 'terminalProgram:shell',
+    /** (isStopping) → HandOverAnswer: the desktop app opens, and the terminal's engine makes room for it */
+    HAND_OVER: 'terminalProgram:handOver',
+  },
   /**
    * A chat of a cloud workspace comes to this computer (CLI-6: shared `chat-moves/to-computer.ts`). Local only, also in a window of a cloud
    * workspace: the folders, their Git and the cloud account are on this computer.

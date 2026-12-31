@@ -367,6 +367,7 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
         hosts: [...grant.hosts],
         proxied: url => keyProxyUrlFor(url, grant.baseUrl, hosts),
         refusal: () => grant.refusal(),
+        heldBack: () => grant.heldBack(),
         revoke,
       }
     },

@@ -17,6 +17,7 @@ import {
   stripMarkdown,
 } from './tool-display'
 import { describeStep, type StepLabel } from './work-log-summary'
+import { UnderRulesMark } from '../UnderRulesNote'
 import {
   CHIP_NEUTRAL,
   ROW_ICON_SLOT,
@@ -225,6 +226,7 @@ export function ActivityRow({
       )}
       {backgroundInfo && <span className="min-w-0 max-w-[300px] truncate text-accent">{backgroundInfo}</span>}
       <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 pl-1 text-label-sm tabular-nums text-tertiary">
+        {activity.underRules && <UnderRulesMark underRules={activity.underRules} />}
         {hasDiff && diffStats && (
           <span className="whitespace-nowrap">
             {diffStats.additions > 0 && <span className="text-success">+{diffStats.additions}</span>}

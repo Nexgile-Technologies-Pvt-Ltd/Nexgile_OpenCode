@@ -147,7 +147,7 @@ function PickOne({ client, place, field, values, names, problem, onChange, onNam
             {choices?.map((choice) => <Option key={choice.value} isChosen={choice.value === value} onPick={() => pick(choice)} title={choice.name} more={besides(choice)} />)}
           </ul>
         )}
-        <Answers chosen={chosen} none={q !== '' ? t('cloud.taskStarts.triggers.nothingFound') : field.kind === 'place' ? t('cloud.taskStarts.triggers.nothingToChoose') : null} />
+        <Answers chosen={chosen} none={q !== '' ? t('cloud.taskStarts.triggers.nothingFound') : field.kind === 'place' ? t(field.none ?? 'cloud.taskStarts.triggers.nothingToChoose') : null} />
         {chosen.more && <p className="mt-1 text-label-sm text-secondary">{t('cloud.taskStarts.triggers.moreChoices')}</p>}
         <Hint id={id} field={field} problem={problem} />
       </fieldset>

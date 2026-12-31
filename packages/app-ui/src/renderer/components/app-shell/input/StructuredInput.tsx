@@ -2,6 +2,7 @@ import type { PermissionRequest as PermissionRequestType, CredentialRequest as C
 import { PermissionRequest } from './structured/PermissionRequest'
 import { SupervisedReviewRequest } from './structured/SupervisedReviewRequest'
 import { SkillCommandsRequest } from './structured/SkillCommandsRequest'
+import { MessageRuleRequest } from './structured/MessageRuleRequest'
 import { CredentialRequest } from './structured/CredentialRequest'
 import { AdminApprovalRequest } from './structured/AdminApprovalRequest'
 import { ElicitationRequest } from './structured/ElicitationRequest'
@@ -75,6 +76,10 @@ function StructuredQuestion({ state, onResponse, unstyled = false, onStop, keybo
             unstyled={unstyled}
           />
         )
+      }
+      // A rule of the organisation asks before something goes to a model (CTL-13)
+      if ((state.data as PermissionRequestType).type === 'message_rule') {
+        return <MessageRuleRequest request={state.data as PermissionRequestType} onResponse={onResponse} unstyled={unstyled} />
       }
       return (
         <PermissionRequest

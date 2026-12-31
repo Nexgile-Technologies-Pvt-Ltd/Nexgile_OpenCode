@@ -20,7 +20,7 @@ import type { ReleaseEnv } from '../releases/env.ts'
 import { refuseStep, type RulesActor, rulesActor } from './env.ts'
 import { countExamples, listExamples } from './examples-store.ts'
 import { addExample, beginWith, changeExample, deleteExample, examplesOf, lookedAt, openExamples, runsFor } from './examples.ts'
-import { type RuntimeTryEnv, tryInRuntime } from './in-a-runtime.ts'
+import { compareInRuntime, type RuntimeTryEnv, tryInRuntime } from './in-a-runtime.ts'
 import { measureRule, measuresOf } from './measures.ts'
 import { approve, rulesToApprove } from './service.ts'
 import { mayApprove } from './store.ts'
@@ -35,6 +35,8 @@ const FILES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
 const RUNS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 /** One rule takes some answers of a few seconds each, one after the other. */
 const MEASURES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+/** Each one asks the services of the clouds, and they cost money. */
+const COMPARES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
 /** So long one answer runs examples. The page asks for the next ones, and shows how far it is. */
 const RUN_MS = 1_500
 
@@ -76,6 +78,10 @@ export function studioRuleTryHandlers(deps: AppDeps, env: ReleaseEnv, checks: Te
     'studio.contentRules.tryInRuntime': {
       authz: EDIT_ALONE, rateLimit: TRIES, audit: { none: 'writes studio.runtime.ordered in the transaction of the order, and studio.runtime.order_stopped when nobody waits any more' },
       handle: (ctx, { params, body }) => tryInRuntime(inRuntime, params.orgId, { ...ctx.org!.standing, ...rulesActor(ctx) }, body, ctx.signal),
+    },
+    'studio.contentRules.compare': {
+      authz: EDIT_ALONE, rateLimit: COMPARES, audit: { none: 'writes studio.runtime.ordered in the transaction of the order, and studio.runtime.order_stopped when nobody waits any more' },
+      handle: (ctx, { params, body }) => compareInRuntime(inRuntime, params.orgId, { ...ctx.org!.standing, ...rulesActor(ctx) }, body, ctx.signal),
     },
 
     'studio.contentRules.measures': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { query }) => measuresOf(env, orgScope(ctx).tx, query.rules) },

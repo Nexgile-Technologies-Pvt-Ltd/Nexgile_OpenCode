@@ -258,6 +258,7 @@ models.run_tests POST /api/v1/areas/{area}/models/release-tests
 models.test_search POST /api/v1/areas/{area}/models/roles/{role}/test
 models.connection GET /api/v1/areas/{area}/models/connections/{connection}
 checks.test POST /api/v1/areas/{area}/checks/{check}/test
+checks.compare POST /api/v1/areas/{area}/checks/{check}/compare
 tools.list_changes GET /api/v1/areas/{area}/tool-changes
 tools.get_change GET /api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}
 starts.list GET /api/v1/areas/{area}/starts
@@ -289,6 +290,7 @@ event_addresses.send_example POST /api/v1/areas/{area}/event-addresses/{address}
 event_addresses.arrivals GET /api/v1/areas/{area}/event-addresses/{address}/arrivals
 event_addresses.arrival GET /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}
 event_addresses.take_again POST /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}/again
+files.link POST /api/v1/areas/{area}/files/links
 files.go_on PATCH /api/v1/areas/{area}/files/{file}
 files.drop DELETE /api/v1/areas/{area}/files/{file}
 files.get GET /api/v1/areas/{area}/files/{file}
@@ -717,11 +719,18 @@ export interface StartFormNeedsPerson {
 }
 
 /** Of `starts.form`. */
+export interface StartFormFilesLinks {
+  place: string
+  title: string
+}
+
+/** Of `starts.form`. */
 export interface StartFormFiles {
   most: number
   ofArea: number
   together: number | null
   lookedBy: string | null
+  links: Array<StartFormFilesLinks>
 }
 
 /** Of `starts.form`. */
@@ -883,6 +892,13 @@ export interface FileInfoProblem {
 }
 
 /** Of `files.get`. */
+export interface FileInfoLinked {
+  place: string
+  path: string
+  stays: boolean
+}
+
+/** Of `files.get`. */
 export interface FileInfoWrittenHolds {
   what: 'pages' | 'sheets' | 'rows' | 'slides' | 'script_out' | 'frame_out' | 'form_out' | 'style_out' | 'picture_out' | 'address_out' | 'link_out' | 'other_out' | (string & {})
   count: number
@@ -956,6 +972,7 @@ export interface FileInfo {
   hasPassword: boolean
   lookedBy: string | null
   until: string | null
+  linked: FileInfoLinked | null
   run: string | null
   written: FileInfoWritten | null
   isShut: boolean
@@ -984,6 +1001,13 @@ export interface RunFileMadeBy {
 export interface RunFileProblem {
   code: string
   message: string
+}
+
+/** Of `runs.files`. */
+export interface RunFileLinked {
+  place: string
+  path: string
+  stays: boolean
 }
 
 /** Of `runs.files`. */
@@ -1045,6 +1069,7 @@ export interface RunFile {
   hasPassword: boolean
   lookedBy: string | null
   until: string | null
+  linked: RunFileLinked | null
   run: string | null
   written: RunFileWritten | null
   isShut: boolean

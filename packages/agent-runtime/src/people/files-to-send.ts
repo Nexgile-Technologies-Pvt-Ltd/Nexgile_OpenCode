@@ -59,6 +59,16 @@ export class StoredFilesToSend {
     return files
   }
 
+  async elsewhere({ areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, ids: readonly string[]): Promise<string | null> {
+    return this.options.store.inArea(areaId, async (tx) => {
+      for (const id of new Set(ids)) {
+        const file = (await fileOfCase(tx, caseId, id))?.ofRun
+        if (file?.link?.stays) return `The file "${file.name}" stays in "${file.link.title}", and the Runtime has only a link to it. Its text and its rows can be read here, but its bytes go to no system and into no program.`
+      }
+      return null
+    }, 'files.elsewhere')
+  }
+
   async textsOf({ areaId, caseId }: RunScope, id: string, signal?: AbortSignal): Promise<string[] | null> {
     const found = await this.options.store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.to_look_through')
     const { size, type } = found?.ofRun ?? found?.ofAnswer ?? { size: 0, type: '' }

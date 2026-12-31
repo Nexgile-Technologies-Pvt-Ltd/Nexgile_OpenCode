@@ -3,7 +3,7 @@
  * hold in every area, so only who administers all of them brings a version in by hand, or decides whether those of Studio come in.
  * docs/agents/content-rules.md is the page.
  */
-import { RULES_FILE_MOST_BYTES, RULES_REFUSALS, RULES_TYPE } from '@nexgile/agent-spec/content-rules'
+import { KNOWN_CLOUD_CHECKS, RULES_FILE_MOST_BYTES, RULES_REFUSALS, RULES_TYPE } from '@nexgile/agent-spec/content-rules'
 import { DATA_PLACES, MAKERS_OF_RULES } from '@nexgile/agent-spec/model-makers'
 import type { RulesNow } from '@nexgile/agent-runtime/organization-rules'
 import { memoryServiceKind } from '@nexgile/agent-runtime/agent-memory'
@@ -40,9 +40,11 @@ const Rules = z.object({
     memory: z.object({ services: z.array(z.object({ id: z.string(), title: z.string() })) }).nullable(),
     /** The places outside in which code and browsers of agents may run, by their ids. An empty list: they run in the own boxes alone. Null: it says nothing about them. */
     outside: z.object({ places: z.array(z.object({ id: z.string(), title: z.string() })) }).nullable(),
+    /** The services of clouds that may check texts, by the ids of the settings file or by their kinds. An empty list: none may. Null: it says nothing about them. */
+    clouds: z.object({ services: z.array(z.object({ id: z.string(), title: z.string() })) }).nullable(),
   }).nullable(),
-  /** What of the version does not hold: everywhere, or in this area. `not_known`: this program is too old for it. `no_server`, `no_places`: the server that has to check is not set up. `no_judge`: no model of the area looks for topics. */
-  notHeld: z.array(z.object({ what: z.string(), why: z.enum(['not_known', 'no_server', 'no_places', 'no_judge', 'no_part']) })),
+  /** What of the version does not hold: everywhere, or in this area. `not_known`: this program is too old for it. `no_server`, `no_places`: the server that has to check is not set up. `not_allowed`: the same rules let no text go to it. `no_judge`: no model of the area looks for topics. */
+  notHeld: z.array(z.object({ what: z.string(), why: z.enum(['not_known', 'no_server', 'no_places', 'not_allowed', 'no_judge', 'no_part']) })),
   /** Whether versions of Studio come in by themselves. Null: nobody has decided. */
   takes: z.boolean().nullable(),
   /** The settings file decides that (`studio.contentRules`), and no page. */
@@ -79,6 +81,7 @@ async function rulesIn(runtime: Runtime, area: string, caller: Caller): Promise<
       digest: held.version.digest, takenAt: taken.at, through: throughOf(taken.by, names), models: held.models ? { names: held.models.names ?? null, labels: held.models.labels ?? [], notFrom: held.models.notFrom ?? [], notIn: held.models.notIn ?? [] } : null,
       memory: held.memory ? { services: held.memory.services.map((id) => ({ id, title: memoryServiceKind(id)?.title ?? id })) } : null,
       outside: held.outside ? { places: held.outside.places.map((id) => ({ id, title: isPlaceName(id) ? OUTSIDE_PLACES[id].title : id })) } : null,
+      clouds: held.clouds ? { services: held.clouds.services.map((id) => ({ id, title: KNOWN_CLOUD_CHECKS[id] ?? runtime.settings.checks.find((server) => server.id === id)?.name ?? id })) } : null,
     },
     notHeld: organizationRules.notHeldIn(area).map(({ what, why }) => ({ what, why })),
     takes: now.takes, isLocked: now.isLocked, choice: choice && { by: throughOf(choice.by, names), at: choice.at, reason: choice.reason },

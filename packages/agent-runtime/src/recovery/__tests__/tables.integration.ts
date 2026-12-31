@@ -21,15 +21,16 @@ const AFTER_A_RESTORE = {
   'is compared with another place': words('memory_outside memory_services talks_outside conversation_heard outside_indexes outside_documents fact_graphs fact_graph_items fact_graph_changes fact_graph_differences a2a_talks a2a_waits a2a_texts'),
   /** The numbers would come again for something else, so there is a new series, and whoever has one of before hears it. */
   'begins anew': words('installation recoveries run_news_areas run_news_unnumbered run_news'),
-  /** Work of the Runtime itself: it goes on from where the copy has it. It reads, asks models and writes here. What it sends or does goes through a line above. */
+  /** Work of the Runtime itself: it goes on from where the copy has it. It reads, asks models and writes here. What it sends or does goes through a line above.
+   *  An entry of `outside_sessions` is ended over there within a minute, because nobody holds it any more: one that has ended since stays ended. */
   'goes on': words(`
     runs run_steps run_releases starts stopped_runs event_waits connection_waits page_waits write_rights triggers trigger_events app_starts schedule_starts run_series run_tries budgets budget_calls budget_runs budget_turns budget_rests calls_at_work
-    conversations conversation_turns conversation_events conversation_summaries conversation_sheets channel_talks files read_pages page_pieces page_reading_tests asked_tests case_tests case_sets case_set_runs case_set_looks quality_agents quality_lots quality_runs quality_pieces quality_rounds quality_round_judges quality_round_works run_questions
+    conversations conversation_turns conversation_events conversation_summaries conversation_sheets channel_talks files linked_files read_pages page_pieces page_reading_tests asked_tests case_tests case_sets case_set_runs case_set_looks quality_agents quality_lots quality_runs quality_pieces quality_rounds quality_round_judges quality_round_works run_questions
     search_shelves search_documents search_parts search_models search_vectors search_work agent_memory_search agent_memory_state agent_memory_deletions agent_memory_looks agent_memory_kind_jobs
     knowledge_changes knowledge_items knowledge_from_runs knowledge_rebuilds knowledge_rereads knowledge_drafting knowledge_measurements knowledge_group_measurements knowledge_sources knowledge_readings knowledge_source_pages
     knowledge_source_nodes knowledge_source_watches knowledge_source_channels knowledge_source_news knowledge_fact_readings knowledge_fact_documents knowledge_fact_compared unsent_events studio_days studio_agent_days studio_agents studio_use_areas studio_use_days proof_days guard_maps
     a2a_tasks a2a_contexts a2a_call_backs a2a_refusals alert_rounds alert_looks connection_tests connection_looks tool_looks source_looks workers worker_offers try_worlds model_states
-    model_tests run_files run_file_parts run_facts_left run_sums_left run_payers_left package_uses use_report_times chat_agents turns shared_paces workbench_parts workbench_repositories workbench_changes leaving_results
+    model_tests run_files run_file_parts run_facts_left run_sums_left run_payers_left package_uses use_report_times chat_agents turns shared_paces workbench_parts workbench_repositories workbench_changes leaving_results outside_sessions
     public_visitors public_talks public_proofs`),
   /** Somebody has set, allowed, taken away or deleted it, perhaps since the copy: then it is as before. docs/agents/restore.md names what people look at. */
   'is older': words(`

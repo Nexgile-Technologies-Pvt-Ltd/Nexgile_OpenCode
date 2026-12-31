@@ -69,13 +69,17 @@ export class DocumentSystems implements OpensSystems {
 
   constructor(private readonly parts: DocumentSystemsParts) {}
 
-  /** Rejects with a `SystemProblem`, or with what says why the settings cannot be read. */
-  async open(areaId: string, connection: string, { signal, isByItself = false }: { signal?: AbortSignal; isByItself?: boolean } = {}): Promise<OpenSystem> {
+  private async given(areaId: string, connection: string): Promise<SystemConnection> {
     const given = await this.parts.connectionOf(areaId, connection).catch((error: unknown) => {
       throw error instanceof SecretUnreadable ? new SystemProblem(error.code === 'away' ? 'unreachable' : 'no_secret', error.message) : error
     })
     if (!given) throw new SystemProblem('places_closed', `There is no connection "${connection}" to a document system in this area.`)
-    return this.openWith(given, signal, () => this.parts.onRefused?.(areaId, connection), isByItself ? SITES_HOLD_LONG_MS : SITES_HOLD_MS)
+    return given
+  }
+
+  /** Rejects with a `SystemProblem`, or with what says why the settings cannot be read. */
+  async open(areaId: string, connection: string, { signal, isByItself = false }: { signal?: AbortSignal; isByItself?: boolean } = {}): Promise<OpenSystem> {
+    return this.openWith(await this.given(areaId, connection), signal, () => this.parts.onRefused?.(areaId, connection), isByItself ? SITES_HOLD_LONG_MS : SITES_HOLD_MS)
   }
 
   /** Also with settings and a secret that nobody has saved yet. */
@@ -109,6 +113,11 @@ export class DocumentSystems implements OpensSystems {
     // also what is kept of it while the secret of before goes on beside it
     for (const key of this.kept.keys()) if (key.startsWith(ownKey(given))) this.kept.delete(key)
     return this.sessionOf(given, signal)
+  }
+
+  /** The calls alone, for files that stay where they are. */
+  async session(areaId: string, connection: string, signal?: AbortSignal): Promise<SystemSession> {
+    return this.sessionOf(await this.given(areaId, connection), signal, () => this.parts.onRefused?.(areaId, connection)).session
   }
 
   /** The calls alone. */

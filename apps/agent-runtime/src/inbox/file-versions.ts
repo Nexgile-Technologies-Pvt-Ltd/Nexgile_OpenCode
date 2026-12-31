@@ -9,7 +9,7 @@ import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import type { Runtime } from '../runtime.ts'
-import { bytesOf, fileLost, openedOf } from './file-pages.ts'
+import { lookedInto } from './file-pages.ts'
 import { kindOfText } from './file-text.ts'
 import { type Found, givenFile } from './given-file.ts'
 
@@ -59,15 +59,12 @@ export async function linesOf(runtime: Runtime, area: string, found: Found, most
   const type = found.kind === 'start' && found.file.told !== null ? 'text/plain' : readerTypeOf(file)
   if (type === null) throw new HttpError('not_found', 'This file has no text that somebody could read here.', { reason: 'not_readable' })
   const isJson = type === 'text/plain' && kindOfText(file) === 'json'
-  const bytes = await (isJson ? bytesOf : openedOf)(runtime, area, found)
-  if (bytes === null) throw fileLost()
-  if (isJson) {
-    const inOneLine = oneLine(await allOf(bytes), most.letters)
-    if (inOneLine !== null) return inOneLine
-  }
-  const read = await runtime.files.documents.lines(type, bytes, most, signal)
+  const { isBegin, ...read } = await lookedInto(runtime, area, found, type.startsWith('text/'), async (bytes, isWhole) => {
+    const inOneLine = isJson ? oneLine(await allOf(bytes), most.letters) : null
+    return { isBegin: !isWhole, ...(inOneLine ? { ok: true as const, ...inOneLine } : await runtime.files.documents.lines(type, bytes, most, signal)) }
+  })
   if (!read.ok) throw new HttpError('not_found', `The text cannot be shown. ${WHY_UNREADABLE[read.why]}`, { reason: 'not_readable' })
-  return { lines: read.lines, isWhole: read.isWhole }
+  return { lines: read.lines, isWhole: read.isWhole && !isBegin }
 }
 /** JSON without any line, as a program likes it: as if each field stood in a line of its own. Null: it has lines. */
 function oneLine(bytes: Uint8Array, letters: number): z.input<typeof LinesView> | null {

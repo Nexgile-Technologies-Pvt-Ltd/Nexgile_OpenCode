@@ -2,7 +2,7 @@
 import { getArea, listRuns, listToldAlerts, rolesInAreas, ROLES } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
 import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, type ContentPolicy, DEFAULT_HARM_POLICY, HARM_ANSWERS, KINDS_FOR_PEOPLE, tableOf, textsOf, TOPIC_RULES, withoutChosen } from '@nexgile/agent-runtime/content-checks'
-import { AWAY_RULES, CLOUD_KINDS, FOUND_RULES, isCloudKind, USUAL_FOUND } from '@nexgile/agent-runtime/company-checks'
+import { AWAY_RULES, CLOUD_KINDS, FOUND_RULES, isCloudKind, kindsFound, USUAL_FOUND } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { JUDGE_ROLE } from '@nexgile/agent-runtime/evals'
 import { EMBEDDING_ROLE } from '@nexgile/agent-runtime/models'
@@ -140,11 +140,15 @@ const Content = z.object({
     name: z.string(),
     kind: z.enum(['http', 'opa', ...CLOUD_KINDS]),
     isAsked: z.boolean(),
+    /** The rules of the organisation let no text go to this service of a cloud, whatever the area says. */
+    isForbidden: z.boolean(),
     /** Where it is asked about texts and values. Empty for `opa`, which is asked about each read and each action. */
     places: z.array(z.enum(CONTENT_PLACES)),
     away: z.enum(AWAY_RULES),
     /** Of the service of a cloud alone: what follows when it reports something. */
     found: z.enum(FOUND_RULES).nullable(),
+    /** The kinds of personal data that the service of a cloud can find, by its settings here or its documents. The rules of the area say what follows. Empty: none, or it is no such service. */
+    finds: z.array(z.enum(CONTENT_SHAPES)),
     /** How many milliseconds it took lately, as this copy of the program saw it. Null: it was not asked since the start, or it is no service of a cloud. */
     ms: z.number().int().nullable(),
   })),
@@ -197,11 +201,12 @@ const Content = z.object({
 })
 
 /** Each server of the settings file, also one that this area does not ask. */
-function checksOf({ settings, areaSettings, companyChecks }: Runtime, area: string): z.input<typeof Content>['checks'] {
+function checksOf({ settings, areaSettings, companyChecks, organizationRules }: Runtime, area: string): z.input<typeof Content>['checks'] {
   const asked = areaSettings.of(area, 'checks')
-  return settings.checks.map(({ id, name, kind }) => {
+  return settings.checks.map((server) => {
+    const { id, name, kind } = server
     const check = Object.hasOwn(asked, id) ? asked[id]! : null
-    return { id, name, kind, isAsked: check !== null, places: kind === 'opa' ? [] : [...(check?.places ?? [])], away: check?.away ?? 'stop', found: isCloudKind(kind) ? (check?.found ?? USUAL_FOUND) : null, ms: companyChecks.msOf(id) }
+    return { id, name, kind, isAsked: check !== null, isForbidden: organizationRules.held?.cloudsNotAllowed.has(id) ?? false, places: kind === 'opa' ? [] : [...(check?.places ?? [])], away: check?.away ?? 'stop', found: isCloudKind(kind) ? (check?.found ?? USUAL_FOUND) : null, finds: kindsFound(server), ms: companyChecks.msOf(id) }
   })
 }
 

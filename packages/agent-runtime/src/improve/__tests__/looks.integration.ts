@@ -65,6 +65,15 @@ describe('a look at one agent', () => {
     // the one of the other agent joins the same group as soon as its look comes
     expect(await look({ agent: 'letters' })).toMatchObject({ waiting: 0, groups: [{ cases: 4 }] })
   })
+  test('says nothing about the groups of another agent, whose newest cases it has not read', async () => {
+    w.answers = { amount: { name: 'Takes the whole amount', kind: 'value' }, rude: { name: 'Writes without a greeting', kind: 'tone' } }
+    await saidNo(['The amount is wrong.', 'The amount is wrong again.'])
+    await saidNo(['This is rude.', 'Another rude one.'], { agents: ['agent:letters'], days: 3 })
+    expect((await look()).groups.map(({ name, cases }) => [name, cases]).toSorted()).toEqual([['Takes the whole amount', 2], ['Writes without a greeting', 2]])
+    await saidNo(['The third rude one.'], { agents: ['agent:letters'] })
+    expect((await look({ agent: 'refunds' })).groups.map(({ name }) => name)).toEqual(['Takes the whole amount'])
+    expect((await look({ agent: 'letters' })).groups.map(({ name, cases }) => [name, cases])).toEqual([['Writes without a greeting', 3]])
+  })
   test('asks no model when nothing is new, and costs nothing', async () => {
     w.answers = { amount: { name: 'Takes the whole amount', kind: 'value' } }
     await saidNo(['The amount is wrong.', 'The amount is wrong again.'])

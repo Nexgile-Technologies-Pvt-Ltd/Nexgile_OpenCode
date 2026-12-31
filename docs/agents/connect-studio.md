@@ -295,6 +295,8 @@ for a person who asks for it, in an area for tests:
 - **What the agent has read** can come with the text. Then the Runtime also says [which sentence has a source](sources-of-answers.md#try-it). It asks the model of the
   area for it, with what the rules leave of both texts, for at most 30 seconds. The question belongs to no run, so its cost is in no budget: the log says it,
   and how many sentences there were.
+- **What the services of your cloud find** beside the Runtime's own check ([cloud-checks.md](cloud-checks.md#what-it-finds-beside-ours)). For this no text comes from Studio: the Runtime asks each service that finds personal data about a made-up
+  text of its own. A service that the rules of the draft do not allow is not asked.
 - **Nobody can read the text on its way.** Studio locks it with a key that only this Runtime has, so what lies in Studio's database until the Runtime
   takes it is of use to nobody. The answer is locked for the one request that waits for it.
 - **Nothing of it is kept in the Runtime:** no case, no row, no file. The log has `studio_text_tried` with the area, the place, how long the text is

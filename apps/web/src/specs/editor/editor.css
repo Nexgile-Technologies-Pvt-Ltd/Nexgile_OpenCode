@@ -1231,6 +1231,8 @@
 @media (pointer: coarse) {
   .spec-editor .spec-editor-content li.spec-numbered { min-height: 2.75rem; }
   .spec-editor .spec-editor-content .spec-place-number { min-width: 2.75rem; min-height: 2.75rem; align-items: flex-start; padding-block-start: 0.125rem; }
+  /* It reaches up to the words, so that the marker of a comment on a later line has room left of it and is not pressed in its place */
+  .spec-editor .spec-editor-content li.spec-numbered > .spec-place-number { inset-inline-end: 100%; }
 }
 @media print {
   .spec-editor .spec-editor-content .spec-place-number { color: inherit; }

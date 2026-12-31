@@ -58,6 +58,8 @@ describe('the words', () => {
   test('what stands under the name', () => {
     expect(factWords(t, finding(), NOW)).toMatch(/^Refunds · kind “wrong value” · first on Jan \d, last on Jan 1\d, .+ · 31 of 412 runs \(7\.5%\)$/)
     expect(factWords(t, finding({ agent: null, agentTitle: null }), NOW)).toStartWith('Nobody knows which agent · ')
+    // "something else" says nothing beside its sentence
+    expect(factWords(t, finding({ kind: 'other' }), NOW)).toMatch(/^Refunds · first on /)
     expect(agentName(finding({ agentTitle: null }))).toBe('refunds')
     // nobody has told how many runs there were
     expect(shareWords(t, finding({ runs: 0, cases: 1 }))).toBe('1 case')
@@ -84,9 +86,9 @@ describe('the words', () => {
     [event('needs'), 'something is missing that a text cannot repair'],
     [event('taken', { version: 4 }), 'Eddie Editor took the change over as version 4'],
     [event('refused'), 'Eddie Editor said no to the change'],
-    [event('back', { back: 'release', release: '1.9.0', cases: 1 }), 'back again: release 1.9.0 has the repair and does it too, 1 case'],
-    [event('back', { back: 'time', cases: 2 }), 'back again: it happened after the repair, 2 cases'],
-    [event('back', { back: 'grew', cases: 30 }), 'back again: it is more or worse than it was then, 30 cases'],
+    [event('back', { back: 'release', release: '1.9.0', cases: 1 }), 'back again: release 1.9.0 has the repair and does it too, 1 case in all'],
+    [event('back', { back: 'time', cases: 2 }), 'back again: it happened after the repair, 2 cases in all'],
+    [event('back', { back: 'grew', cases: 30 }), 'back again: it is more or worse than it was then, 30 cases in all'],
     [event('joined', { name: 'The whole sum' }), '“The whole sum” turned out to be the same'],
   ] as const)('a line of the history: %#', (one, words) => {
     if (words instanceof RegExp) expect(eventWords(t, one)).toMatch(words)

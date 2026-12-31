@@ -236,7 +236,7 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
           }}
         />
       )}
-      {dialog?.kind === 'addLibrary' && <AddLibrarySkillDialog {...base} libraryHref={skillsLibraryPath(org.slug)} onAdded={() => void load(true)} />}
+      {dialog?.kind === 'addLibrary' && <AddLibrarySkillDialog {...base} libraryHref={skillsLibraryPath(org.slug, 'specs_agent')} onAdded={() => void load(true)} />}
       {dialog?.kind === 'publish' && <PublishSkillDialog {...base} skill={dialog.skill} libraryHref={(skillId) => librarySkillPath(org.slug, skillId)} onPublished={() => void load(true)} />}
       {dialog?.kind === 'merge' && (
         <MergeLibrarySkillDialog

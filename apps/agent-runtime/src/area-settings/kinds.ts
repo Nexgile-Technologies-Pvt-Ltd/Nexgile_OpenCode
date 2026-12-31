@@ -23,6 +23,7 @@ import { guardsKind } from './guards.ts'
 import { channelsKind } from './channels.ts'
 import { type AroundChoices, connectionChoicesKind } from './connection-choices.ts'
 import { type AroundConnections, connectionsKind, serverRules, type ServerRules } from './connections.ts'
+import { linkPlacesKind } from './link-places.ts'
 import { memoryServicesKind, type OrganizationRulesAbove } from './memory-services.ts'
 import { outsidePlacesKind } from './outside-places.ts'
 import { pageServicesKind, readsPages } from './page-services.ts'
@@ -49,7 +50,7 @@ const WITHOUT_AREA: OfArea = {
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network, clientCertificateHeader }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network' | 'clientCertificateHeader'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections & AroundChoices, aroundSchedules?: AroundSchedules, aroundAddresses?: AroundAddresses, { memory: memoryAbove, outside: outsideAbove }: OrganizationRulesAbove = {}, parts: { now: PartsNow; around?: AroundParts } = { now: partsNow({ areas }) }) {
+export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network, clientCertificateHeader }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network' | 'clientCertificateHeader'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections & AroundChoices, aroundSchedules?: AroundSchedules, aroundAddresses?: AroundAddresses, { memory: memoryAbove, outside: outsideAbove, cloud: cloudAbove }: OrganizationRulesAbove = {}, parts: { now: PartsNow; around?: AroundParts } = { now: partsNow({ areas }) }) {
   const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
@@ -120,6 +121,11 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
         const problems = withoutPlaces(value, kindOfCheck)
         return problems.length > 0 ? { ok: false, problems } : readValue(AREA_VALUES.checks, value)
       },
+      // one that is on already may stay in the value: nothing goes to it, and with another version of the rules it is asked again
+      fits: (_id, value, now) => Object.keys(value).flatMap((id) => {
+        const rule = Object.hasOwn(now('checks') as object, id) ? null : (cloudAbove?.(id) ?? null)
+        return rule === null ? [] : [{ path: [id], message: rule }]
+      }),
       write: (value) => writeChecks(value, kindOfCheck),
       needs: (_id, would) => problemsOfChecks(writeChecks(would, kindOfCheck), kindOfCheck),
     }),
@@ -197,6 +203,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       write: (value) => value,
       needs: (_id, would, now) => (would !== false && !(JUDGE in (now('models') as object)) ? [{ path: [], message: 'needs a model that says what cases have in common: "models.judge"' }] : []),
     }),
+    linkPlaces: linkPlacesKind({ areas }),
     memoryServices: memoryServicesKind({ areas, development }, clock, rules, memoryAbove),
     modelConnections: modelConnectionsKind({ areas, models, development }, clock, rules, around?.placeRules),
     // it gives no right and says nothing about where data goes: a price, a size, or the day on which a model ends

@@ -26,6 +26,8 @@ export const TRIGGER_NAMES: Readonly<Record<TriggerType, string>> = {
   release_frozen: 'specs.automations.triggerType.releaseFrozen',
   address: 'cloud.taskStarts.address.title',
   github_event: 'cloud.taskStarts.triggers.name.githubEvent',
+  chat_message: 'cloud.taskStarts.triggers.name.chatMessage',
+  chat_marked: 'cloud.taskStarts.triggers.name.chatMarked',
   alarm: 'cloud.taskStarts.triggers.name.alarm',
   ticket_labeled: 'cloud.taskStarts.triggers.name.ticketLabeled',
   ticket_assigned: 'cloud.taskStarts.triggers.name.ticketAssigned',
@@ -35,6 +37,7 @@ export const TRIGGER_NAMES: Readonly<Record<TriggerType, string>> = {
 export const TRIGGER_GROUP_NAMES: Readonly<Record<TriggerGroup, string>> = {
   time: 'cloud.taskStarts.triggers.group.time',
   outside: 'cloud.taskStarts.triggers.group.outside',
+  messages: 'cloud.taskStarts.triggers.group.messages',
   alarms: 'cloud.taskStarts.triggers.group.alarms',
   tickets: 'cloud.taskStarts.triggers.group.tickets',
   code: 'cloud.taskStarts.triggers.group.code',
@@ -70,4 +73,6 @@ export const SYSTEM_NAMES: Readonly<Record<TriggerSystem, string>> = {
   gitlab: 'GitLab',
   azure_devops: 'Azure DevOps',
   bitbucket: 'Bitbucket',
+  slack: 'Slack',
+  teams: 'Microsoft Teams',
 }

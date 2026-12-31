@@ -32,6 +32,8 @@ export interface HitHere {
   outcome: MessageOutcome
   place: MessagePlace
   excerpt?: string
+  /** This is what came of the find with that id. */
+  of?: string
 }
 
 export interface MessageGateOptions {
@@ -43,15 +45,13 @@ export interface MessageGateOptions {
   hits: (hits: HitHere[]) => void
   /** Signs of an excerpt, where the organisation wants them. */
   excerpt: number
-  /** Between two tries while the names in a text cannot be looked for, and for how long it is tried. */
-  againMs?: number
-  patienceMs?: number
 }
 
 /** Texts that are known, and how many characters of their other versions are kept. */
 const MOST_TEXTS = 40_000
 const MOST_CHARS = 48_000_000
-const OUTCOMES = { note: 'noted', hide: 'hidden', ask: 'hidden_asked', refuse: 'refused' } as const satisfies Record<FoundHere['did'], MessageOutcome>
+const MOST_STANDING = 500
+export const OUTCOMES = { note: 'noted', hide: 'hidden', ask: 'hidden_asked', refuse: 'refused' } as const satisfies Record<FoundHere['did'], MessageOutcome>
 
 export const digestOf = (text: string): string => createHash('sha256').update(text).digest('base64url')
 
@@ -67,6 +67,8 @@ export function hitId(...of: readonly string[]): string {
 export class MessageGate {
   private readonly known = new Map<string, CheckedHere>()
   private chars = 0
+  /** For each chat, by the digest of a text: what goes on in its place, because it was looked at before it came here and could not be replaced there. */
+  private readonly stands = new Map<string, Map<string, string>>()
 
   constructor(private readonly o: MessageGateOptions) {}
 
@@ -77,17 +79,40 @@ export class MessageGate {
     if (rules === null) return null
     if (rules === NOT_KNOWN_YET) return refused(LEFT_OUT.notKnownYet)
     const inTexts = rules.rules.filter(({ what }) => what.kind !== 'subject' && what.kind !== 'service')
-    if (inTexts.length === 0) return null
-    const holdsBack = inTexts.some(({ then }) => then !== 'note')
+    if (inTexts.length === 0 && !this.stands.has(sessionId ?? '')) return null
+    const isHeldBack = inTexts.some(({ then }) => then !== 'note')
     const read = bodyOf(body, encoding)
-    if (!read) return holdsBack ? refused(LEFT_OUT.notReadable) : null
+    if (!read) return isHeldBack ? refused(LEFT_OUT.notReadable) : null
 
-    const looked = await this.texts(read.texts, rules, sessionId, signal)
-    if (!looked) return refused(LEFT_OUT.namesAway)
-    this.writeDown(looked, read.texts, rules, sessionId)
-    const next = read.texts.map((one, i) => said(one, looked[i]!, rules))
-    const made = read.with(next, holdsBack ? LEFT_OUT.file : null)
+    const next = await this.clean(read.texts, sessionId, signal)
+    if (!next) return refused(LEFT_OUT.namesAway)
+    const made = read.with(next, isHeldBack ? LEFT_OUT.file : null)
     return made === read.body ? null : { state: 'other', body: new TextEncoder().encode(JSON.stringify(made)) }
+  }
+
+  /** The texts of a chat as a model may read them. Null: nobody can say it now. */
+  async clean(texts: readonly BodyText[], sessionId: string | null, signal: AbortSignal): Promise<string[] | null> {
+    const rules = this.o.rulesOf(sessionId)
+    if (rules === null) return texts.map(({ text }) => text)
+    if (rules === NOT_KNOWN_YET) return null
+    const stands = this.stands.get(sessionId ?? '')
+    const given = stands ? texts.map((one) => ({ ...one, text: stands.get(digestOf(one.text)) ?? one.text })) : texts
+    const looked = await this.texts(given, rules, sessionId, signal)
+    if (!looked) return null
+    this.writeDown(looked, given, rules, sessionId)
+    return given.map((one, i) => said(one, looked[i]!, rules))
+  }
+
+  /** From now on `next` goes on in this chat wherever `text` stands. */
+  standsFor(sessionId: string, text: string, next: string): void {
+    const all = this.stands.get(sessionId) ?? new Map<string, string>()
+    this.stands.set(sessionId, all.set(digestOf(text), next))
+    if (all.size > MOST_STANDING) all.delete(all.keys().next().value!)
+  }
+  standing = (sessionId: string, text: string): string | undefined => this.stands.get(sessionId)?.get(digestOf(text))
+
+  forget(sessionId: string): void {
+    this.stands.delete(sessionId)
   }
 
   /** Null: names cannot be looked for here now, and a rule hides them. */
@@ -135,16 +160,8 @@ export class MessageGate {
     return out
   }
 
-  private async check(texts: ReadonlyArray<{ text: string; isPrinted: boolean }>, rules: MessageRulesHere, through: readonly string[], signal: AbortSignal): Promise<CheckedHere[] | null> {
-    const what = { texts: texts.map(({ text }) => text), isPrinted: texts.map(({ isPrinted }) => isPrinted), isGiven: false, isByProgram: true, excerpt: rules.excerpts ? this.o.excerpt : 0, through }
-    const until = performance.now() + (this.o.patienceMs ?? 45_000)
-    for (;;) {
-      const checked = await this.o.checker.check(rules, what, signal)
-      if (!hidesNames(rules) || !checked.some(({ gaps }) => gaps.some(({ gap }) => gap === 'names'))) return checked
-      if (performance.now() > until) return null
-      await Bun.sleep(this.o.againMs ?? 5_000)
-      signal.throwIfAborted()
-    }
+  private check(texts: ReadonlyArray<{ text: string; isPrinted: boolean }>, rules: MessageRulesHere, through: readonly string[], signal: AbortSignal): Promise<CheckedHere[] | null> {
+    return this.o.checker.checkPatiently(rules, { texts: texts.map(({ text }) => text), isPrinted: texts.map(({ isPrinted }) => isPrinted), isGiven: false, isByProgram: true, excerpt: rules.excerpts ? this.o.excerpt : 0, through }, signal)
   }
 
   private keep(key: string, one: CheckedHere): void {
@@ -177,9 +194,9 @@ export class MessageGate {
   }
 }
 
+export const holdsBack = ({ rules }: MessageRulesHere): boolean => rules.some(({ then }) => then !== 'note')
 const refused = (message: string): LookPass => ({ state: 'refused', status: 403, message })
-const hidesNames = ({ rules }: MessageRulesHere): boolean => rules.some(({ what, then }) => what.kind === 'personal' && then !== 'note' && what.kinds.some((kind) => kind === 'name' || kind === 'address' || kind === 'user_name'))
-const hidesOwn = ({ rules }: MessageRulesHere): boolean => rules.some(({ what, then }) => (what.kind === 'words' || what.kind === 'pattern') && then !== 'note')
+export const hidesOwn = ({ rules }: MessageRulesHere): boolean => rules.some(({ what, then }) => (what.kind === 'words' || what.kind === 'pattern') && then !== 'note')
 
 function said({ text, origin }: BodyText, { then, text: next, found, gaps }: CheckedHere, rules: MessageRulesHere): string {
   if (gaps.some(({ gap }) => gap === 'pattern') && hidesOwn(rules)) return LEFT_OUT.pattern

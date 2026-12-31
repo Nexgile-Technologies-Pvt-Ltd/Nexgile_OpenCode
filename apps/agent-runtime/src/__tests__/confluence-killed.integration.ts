@@ -138,8 +138,15 @@ describe.each([...KINDS])('$app', ({ app, service, fields, isCloud }) => {
   }
 
   test(`two programs are killed ${KILLS} times while they make spaces, posts and copies, change, move and close pages and answer notes: everything is there once, and each run is done`, async () => {
-    const work = await workOf('killed', EACH)
-    const falls = await programs.fallWhile(KILLS, () => Promise.all(work.map(async (one) => { await Bun.sleep(Math.random() * KILLS * 600); await order(one) })))
+    const work: Work[] = []
+    let falls = 0
+    // of a few kills none may meet a call that is on its way: then once more, with other cases
+    for (let round = 1; round <= 6 && (round === 1 || line.cut.before + line.cut.after === 0); round++) {
+      if (round > 1) await programs.stopAll()
+      const cases = await workOf(`killed${round}`, EACH)
+      work.push(...cases)
+      falls += await programs.fallWhile(KILLS, () => Promise.all(cases.map(async (one) => { await Bun.sleep(Math.random() * KILLS * 600); await order(one) })), { patienceMs: 6_000 })
+    }
     await expectDone(work)
     // else nothing was tried
     console.log(`${app}: ${falls} falls, ${work.length} runs, ${line.cut.before} calls cut on their way, ${line.cut.after} answers cut on their way back`)

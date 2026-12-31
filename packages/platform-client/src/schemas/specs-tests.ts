@@ -97,16 +97,16 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, noBidiControls, SpreadsheetQuery, Timestamp } from './common.ts'
 import { ATTACHMENT_LIMITS, AttachmentList } from './specs-attachments.ts'
-import { COMMENT_LIMITS } from './specs-comments.ts'
 import { SPECS_TEST_DATA_ROUTES } from './specs-test-data.ts'
 import { SPECS_TEST_IMPORT_ROUTES, TestCaseOrigin } from './specs-test-imports.ts'
 import { SPECS_TEST_RULE_ROUTES } from './specs-test-rules.ts'
 import { RULE_TEST_LIMITS, TEST_SYSTEMS, TestSystemName, type TestSystem } from './specs-rule-tests.ts'
 import { SPEC_VARIANT_LIMITS, SpecVariantCode, SpecVariantMark, SpecVariantParam } from './specs-variant-codes.ts'
 import { WORK_ITEM_ACTOR_SOURCES, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_REF_PATTERN, WORK_ITEM_STATUSES, WorkItemLabel } from './specs-work-items.ts'
+import { COMMENT_LIMITS, TEST_BUG_STATUSES, TEST_CASE_STATUSES } from './limits-and-names.ts'
 
-/** Draft (new cases), Active (what a run picks), Deprecated (kept with its history, never in a new run). */
-export const TEST_CASE_STATUSES = ['draft', 'active', 'deprecated'] as const
+export { TEST_CASE_STATUSES, TEST_BUG_STATUSES } from './limits-and-names.ts'
+
 export type TestCaseStatus = (typeof TEST_CASE_STATUSES)[number]
 
 /** Who makes a change: a person, or a program acting for one (as work items). */
@@ -618,11 +618,6 @@ export const TEST_RUN_LIMITS = {
 
 // ---- bugs (TST-5) ----
 
-/**
- * A bug's status: Unresolved (new), Planned (a work item is linked), Declined (with a reason; never changed by itself)
- * or Resolved (by a person, or by itself once every live linked work item is Done).
- */
-export const TEST_BUG_STATUSES = ['unresolved', 'planned', 'declined', 'resolved'] as const
 export type TestBugStatus = (typeof TEST_BUG_STATUSES)[number]
 
 /** The fields a bug's history and activity name. */

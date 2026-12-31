@@ -77,7 +77,11 @@ export function HistoryCard({ area, name, title, newest }: { area: string; name:
           </>
         )}
       </KnownPart>
-      <p className="mt-3 px-4 text-label text-secondary">{t('secrets.history.noValues')}</p>
+      <p className="mt-3 px-4 text-label text-secondary">
+        {t('secrets.history.noValues')}
+        {/* a run tells its times in the zone of the person, and this page in the one of the area */}
+        {data && data.events.length > 0 && ` ${t('secrets.history.zone', { zone: data.timeZone })}`}
+      </p>
     </section>
   )
 }

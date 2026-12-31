@@ -4,7 +4,6 @@
  * person's answer to what one of them asks.
  */
 import { statSync } from 'node:fs'
-import { sep } from 'node:path'
 import { loadWorkspaceProjects } from '@nexgile/shared/projects'
 import { THREAD_WORDS, WORK_LIMITS, type WorkAnswer, type WorkAnswerResult, type WorkEntry, type WorkKind } from '@nexgile/shared/all-work/types'
 import { projectThreadsPaths, readThreadsIndex } from '@nexgile/shared/threads'
@@ -152,10 +151,7 @@ export class WorkHere {
 
   private shortFolder(folder: string | null): string | null {
     const { home } = this.o
-    if (home === null || !folder) return null
-    const isIn = folder === home || folder.startsWith(home.endsWith(sep) ? home : `${home}${sep}`)
-    const short = isIn ? `~${folder.slice(home.length)}` : folder
-    return short.length <= WORK_LIMITS.place ? short : `…${short.slice(1 - WORK_LIMITS.place)}`
+    return home === null || !folder ? null : shortFolder(folder, home)
   }
 
   /** The threads of a workstream, read again when their file changed; null when it can not be read. */
@@ -181,4 +177,15 @@ export class WorkHere {
     this.indexes.set(path, { stamp, index })
     return index
   }
+}
+
+/** A folder as a person knows it: `~/billing` for one of their own, else its path, without its beginning when it is very long. */
+export function shortFolder(folder: string, home: string, isWindows = process.platform === 'win32'): string {
+  // Windows writes one folder in several ways: `c:/users/mia` is `C:\Users\Mia`
+  const same = (path: string) => (isWindows ? path.replaceAll('/', '\\').toLowerCase() : path)
+  const own = home.replace(isWindows ? /[\\/]+$/ : /\/+$/, '')
+  const rest = same(folder).startsWith(same(own)) ? folder.slice(own.length) : null
+  const isIn = rest !== null && (rest === '' || rest.startsWith('/') || (isWindows && rest.startsWith('\\')))
+  const short = isIn ? `~${rest}` : folder
+  return short.length <= WORK_LIMITS.place ? short : `…${short.slice(1 - WORK_LIMITS.place)}`
 }

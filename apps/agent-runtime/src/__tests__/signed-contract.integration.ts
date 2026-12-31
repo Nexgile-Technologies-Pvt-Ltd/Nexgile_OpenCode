@@ -70,7 +70,7 @@ async function other<T>(more: Parameters<typeof forContracts>[1], work: () => Pr
     program = await t.start({ env: t.env, fetch: undefined })
   }
 }
-const createSettings = async (more: Parameters<typeof forContracts>[1]) => t.settings((text) => forContracts(world, more)(text.replace(/ {4}features: .*\n/g, '').replace(/ {4}connectionHosts: .*\n {4}connections:\n.*\n/g, '').replace(/\nnetwork: .*\n/, '')))
+const createSettings = async (more: Parameters<typeof forContracts>[1]) => t.settings((text) => forContracts(world, more)(text.replace(/ {4}features: .*\n/g, '').replace(/ {4}connectionHosts: .*\n {4}connections:\n.*\n/g, '').replace(/\nnetwork: .*\n/, '')), more?.features?.includes('files') === false ? ['files'] : undefined)
 
 describe('from the archive to the archive', () => {
   test('the bytes that arrive are the bytes that were sent, and the record says where each file went', async () => {

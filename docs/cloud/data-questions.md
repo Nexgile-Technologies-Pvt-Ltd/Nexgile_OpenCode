@@ -90,6 +90,27 @@ A note is one sentence about a table, or about a word that people use:
 
 A note says what something means. It never changes what may be asked: hidden columns, limits and rights are as they were.
 
+## How right it is
+
+There is a made-up company with 12 tables (`infra/dev/fake-warehouses/shop-company.ts`) and 40 questions whose answers are known. It is made to be answered wrongly: customers
+that are tests, orders that were entered by mistake, two currencies, an old copy of the orders, a closed warehouse, and two questions that its data cannot answer.
+What the words and tables mean stands in 15 notes, as people would write them. For each question with a trap a test shows that whoever steps into it gets another number.
+
+| Tried on | Model | Right | Wrong without a warning |
+|---|---|---|---|
+| 31 December 2026 | `deepseek-flash` | 38 of 40 | 1 |
+
+One round has about 500 calls and 21 million tokens, nine tenths of them from the cache: between 0.45 and 0.90 US dollars, by the hour of the day. A larger model costs more, and was not tried.
+
+```sh
+# needs the local stack with containers of workspaces, and a key of a model in the environment (apps/web/e2e/README.md)
+NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_PROVIDER=deepseek NEXGILE_E2E_MODEL_API_KEY=… \
+  bunx playwright test --config apps/web/e2e/playwright.config.ts e2e/cowork-data-forty.nightly.e2e.ts --project=chromium
+```
+
+It writes a list of all questions with the right number, the one that was given and the statement (`forty.json`). A number of the two ways that agree can still be wrong, when both
+leave out the same rows: read the statement of a number that you decide something with, and write a note where the agent did not know a trap.
+
 ## For whoever runs it
 
 - The notes are in the table `data_notes` ([the schema of the database](database.md)). They go with their connection. They are in the export of the organisation,

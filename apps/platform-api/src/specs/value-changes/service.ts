@@ -21,7 +21,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import { said } from './events.ts'
 import { codeQuery, hasCode } from './find.ts'
 import { queuePut } from './put.ts'
-import { isForPeople, isWritable, listChanges, nowOf, placesOfChanges, readChange, readPlaces, settledNow, statusOf, waitsForReading, writeChange, writePlaces, type ChangeRow, type PlaceRow } from './store.ts'
+import { isExample, isForPeople, isWritable, listChanges, nowOf, placesOfChanges, readChange, readPlaces, settledNow, statusOf, waitsForReading, writeChange, writePlaces, type ChangeRow, type PlaceRow } from './store.ts'
 
 const L = VALUE_CHANGE_LIMITS
 const DAY_MS = 24 * 3600_000
@@ -159,6 +159,9 @@ function sightOf(p: PlaceRow, seen: Seen, may: May): Sight {
 const meansOf = (c: Pick<ChangeRow, 'meaning'>, p: Pick<PlaceRow, 'means'>) => (p.means === 'waiting' && (c.meaning === 'silent' || c.meaning === 'said') ? 'unsure' : p.means)
 const isOpenFor = (p: PlaceRow) => p.state === 'open' && isForPeople(p)
 
+/** What a person hears of: not an example that no agent has read yet. */
+const readOnly = (change: ChangeRow, places: readonly PlaceRow[]): PlaceRow[] => places.filter((p) => p.means !== 'waiting' || !isExample(p, change.facts))
+
 /** What pressing "Change" does for this person at this place. */
 function wayOf(p: PlaceRow, change: ChangeRow, seen: Seen, may: May): ValueChangePlace['way'] {
   if (!isWritable(p) || p.state === 'changed' || p.state === 'suggested') return null
@@ -205,6 +208,7 @@ function placeJson(p: PlaceRow, change: ChangeRow, seen: Seen, may: May): ValueC
     written: p.written,
     nowText: p.nowText,
     isNear: p.fit === 'near',
+    isExample: isExample(p, change.facts),
     means: meansOf(change, p),
     why: p.why,
     judgedBy: p.judgedBy,
@@ -242,8 +246,9 @@ function shownOf(change: ChangeRow, rows: readonly PlaceRow[], seen: Seen, may: 
   // nobody hears of a change on a page that they may not open
   if (!origin) return null
   const documentId = seen.pages.has(change.documentId) ? change.documentId : origin.documentId
-  const sight = rows.map((p) => sightOf(p, seen, may))
-  const places = rows.filter((_, i) => sight[i] === 'shown').map((p) => placeJson(p, change, seen, may))
+  const known = readOnly(change, rows)
+  const sight = known.map((p) => sightOf(p, seen, may))
+  const places = known.filter((_, i) => sight[i] === 'shown').map((p) => placeJson(p, change, seen, may))
   const meeting = meetingOf(change.fileId)
   return {
     places,
@@ -285,7 +290,7 @@ export async function changesOfProject(tx: OrgTx, projectId: string, documentId:
   const meetings = await meetingsOf(tx, projectId, rows)
   const of = Map.groupBy(places, (p) => p.changeId)
   // one without a place is still looked for in the code
-  return { changes: rows.flatMap((c) => ((of.get(c.id)?.length ?? 0) === 0 ? [] : (shownOf(c, of.get(c.id)!, seen, may, people, meetings)?.summary ?? []))) }
+  return { changes: rows.flatMap((c) => (readOnly(c, of.get(c.id) ?? []).length === 0 ? [] : (shownOf(c, of.get(c.id)!, seen, may, people, meetings)?.summary ?? []))) }
 }
 
 /** A change for its reader, with the lines of code as they are: `withCode` leaves out those that the reader may not open at the Git host. */
@@ -388,7 +393,7 @@ async function toDecide(tx: OrgTx, viewer: ValueChangesViewer, projectId: string
   const places = await settledNow(tx, await readPlaces(tx, id))
   const seen = await seenBy(tx, may, places, [change.documentId, ...change.origins.map((o) => o.documentId)])
   if (!change.origins.some((o) => seen.pages.has(o.documentId))) throw new ApiError('not_found')
-  const shown = new Map(places.filter((p) => sightOf(p, seen, may) === 'shown').map((p) => [p.id, p]))
+  const shown = new Map(readOnly(change, places).filter((p) => sightOf(p, seen, may) === 'shown').map((p) => [p.id, p]))
   const named = placeIds.map((placeId, i) => {
     const place = shown.get(placeId.toLowerCase())
     if (!place) throw new ApiError('validation_failed', undefined, { details: [{ path: `body.placeIds.${i}`, message: 'is not a place of this change' }] })

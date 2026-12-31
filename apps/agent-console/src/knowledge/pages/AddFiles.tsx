@@ -203,7 +203,7 @@ function FileRow({ file, language, onTakeOut }: { file: AddedFile; language: 'en
       </div>
       {!isWrong && <span className="shrink-0 text-secondary tabular-nums">{state === 'sends' ? new Intl.NumberFormat(language, { style: 'percent' }).format(percent) : t(state === 'broken' && isNoRoom ? 'bases.file.noRoom' : `bases.file.${state}`)}</span>}
       {(state === 'waits' || state === 'sends' || state === 'broken' || state === 'there' || state === 'refused') && (
-        <Button aria-label={t('starts.form.takeOut.of', { title: shown })} title={t('starts.form.takeOut')} className="-my-1 shrink-0 border-transparent bg-transparent px-2" onClick={onTakeOut}>
+        <Button aria-label={t('sending.takeOut.of', { title: shown })} title={t('sending.takeOut')} className="-my-1 shrink-0 border-transparent bg-transparent px-2" onClick={onTakeOut}>
           <Icon name="cross" />
         </Button>
       )}

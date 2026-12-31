@@ -1638,7 +1638,8 @@ these documents against the code"). The agent:
    lines and whether a push changed them ([rule-evidence.md](rule-evidence.md#sources-to-check)), then reads each document, and for a
    spec's design its requirements as well, and decides for each passage its links point at whether the code now
    makes it wrong (a number, limit, name, rule, step, error, order or behaviour), not when code only moved or was
-   added, or only tests, comments or formatting changed; when it is unsure it reports nothing;
+   added, or only tests, comments or formatting changed; when it is unsure it reports nothing. A new name of a table, a field, an
+   event, an address, a role or a function is a difference where a document still uses the old one (version 9), and none where no document names it;
 4. calls `report_difference` once for each question that they answer differently (version 7): every passage of every document that
    answers it, the deciding lines of the code with the commit, the file and the line, what each side comes to in one unit, and which
    side looks right. Nexgile checks each place, keeps the difference once and marks the passages

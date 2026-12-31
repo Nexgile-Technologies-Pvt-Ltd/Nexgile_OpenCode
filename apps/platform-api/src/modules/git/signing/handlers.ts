@@ -23,6 +23,7 @@ import { productOf } from '../bitbucket/place.ts'
 import { serverName } from '../person/hosts.ts'
 import { isMember } from '../person/places.ts'
 import type { Who } from '../person/service.ts'
+import { actingPerson } from '../../../http/acting.ts'
 import { metaOf } from '../person/sign-in-handlers.ts'
 import { checkSigning } from './check.ts'
 import { keyPageOf } from './hosts.ts'
@@ -68,8 +69,7 @@ export function gitSigningHandlers(deps: AppDeps): {
   }
   /** Who reads or changes this (the binder asked for the right before), while the feature is there for them. */
   const personOf = (ctx: RequestContext, orgId: string): Who => {
-    if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-    const who = { orgId, userId: ctx.principal.userId }
+    const who = { orgId, userId: actingPerson(ctx) }
     signing.require(who)
     ctx.responseHeaders.set('Cache-Control', 'no-store')
     return who

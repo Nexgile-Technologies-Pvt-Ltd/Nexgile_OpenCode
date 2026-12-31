@@ -11,7 +11,8 @@
  * - what no reader sees (comments of Markdown, code, the template's `<placeholders>`) is not counted.
  */
 import { isStrictEars, parseEarsStatement, parseRequirementsMd, type EarsStatement } from '../../packages/spec-model/src/ears.ts'
-import { criterionLanguage, documentLanguage, isTranslatedCriteriaLabel, isTranslatedHeading, translatedUserStory, type SpecLanguage } from '../../packages/spec-model/src/ears-languages.ts'
+import { designPageSections } from '../../packages/spec-model/src/design-pages.ts'
+import { criterionLanguage, documentLanguage, isTranslatedCriteriaLabel, isTranslatedHeading, SPEC_LANGUAGES, translatedUserStory, type SpecLanguage } from '../../packages/spec-model/src/ears-languages.ts'
 import { featureRuleSectionOf, parseFeatureRules, plainRuleText, ruleKey } from '../../packages/spec-model/src/feature-rules.ts'
 import { findTemplatePlaceholders } from '../../packages/spec-model/src/placeholders.ts'
 import { sentencePieces } from '../../packages/spec-model/src/quote-pieces.ts'
@@ -101,7 +102,9 @@ const STORY = /^\s*(?:[-*]\s*)?\*{0,2}User Story\*{0,2}\s*:?\s*\*{0,2}\s*(\S.*)$
 
 const isCriteriaHeading = (name: string) => /^acceptance criteria\b/i.test(name) || isTranslatedHeading('criteria', name)
 const isCriteriaLabel = (line: string) => CRITERIA_LABEL.test(line) || isTranslatedCriteriaLabel(line)
-const storyIn = (line: string) => STORY.exec(line)?.[1]?.replace(/\*+$/, '').trim() ?? translatedUserStory(line)
+/** The same without the words "User Story", as an agent once wrote it among the criteria */
+const BARE_STORY = /^\s*(?:[-*]|\d+[.)])?\s*(As (?:an?|the) [^.]{2,80}?, I (?:want|need)\b.*|Als [^.]{2,80}? möchte ich\b.*|En tant que [^.]{2,80}?, je (?:veux|voudrais|souhaite)\b.*)$/i
+const storyIn = (line: string) => STORY.exec(line)?.[1]?.replace(/\*+$/, '').trim() ?? translatedUserStory(line) ?? BARE_STORY.exec(line)?.[1]?.trim() ?? null
 const placeholder = (text: string) => findTemplatePlaceholders(text).length > 0
 /** The line that Get started puts on the page of a feature until its spec is done (get-started.md): neither a requirement nor a statement. */
 const comesLater = (text: string) => /\brequirements come from its spec\b/i.test(text)
@@ -343,20 +346,39 @@ export interface Statement {
 /** Fewer letters and digits than this say nothing that a source could support. */
 const STATEMENT_MIN_SIGNS = 12
 
+/** The section of a page about code that holds what the code does not say: "Not known". Its words are the page's own. */
+const NOT_KNOWN = new Set(SPEC_LANGUAGES.map((language) => designPageSections('part', language).at(-1)!.heading.toLowerCase()))
+/** What such a page writes where nobody says why ("“Reason not known” where nothing says it"). */
+const NO_REASON = /^(?:reason not known|grund nicht bekannt|raison inconnue)\b|\bis not (?:said|known|written)(?: anywhere)?\.$/i
+
+/** The lines that stand below a heading "Not known". */
+function linesNotKnown(lines: readonly string[]): ReadonlySet<number> {
+  const out = new Set<number>()
+  let level = 0
+  lines.forEach((line, i) => {
+    const heading = HEADING.exec(line)
+    if (heading && (level === 0 || heading[1]!.length <= level)) level = NOT_KNOWN.has(plainRuleText(line.replace(/^\s*#+\s*/, '')).toLowerCase()) ? heading[1]!.length : 0
+    else if (level > 0) out.add(i + 1)
+  })
+  return out
+}
+
 /**
  * The sentences of a page that say something: criteria, rules, rows of a table and prose. Left out are headings, the head
  * of a table, a user story (it says what somebody wants), a line that only introduces the list below it, a line in
- * italics (the page's own guidance), and a sentence that says itself that it is open.
+ * italics (the page's own guidance), a question, and a sentence that says itself that it is open or that nobody knows it.
  */
 export function statementsOf(markdown: string): Statement[] {
   const lines = visibleLines(markdown)
   const heads = new Set(lines.flatMap((line, i) => (ROW.test(line) && FRAME.test(lines[i + 1] ?? '') && /-/.test(lines[i + 1] ?? '') ? [i + 1] : [])))
+  const notKnown = linesNotKnown(lines)
   const out: Statement[] = []
   for (const s of sentencesBetween(lines, 0, lines.length)) {
-    if (heads.has(s.line) || storyIn(lines[s.line - 1]!) || isCriteriaLabel(lines[s.line - 1]!)) continue
+    if (heads.has(s.line) || notKnown.has(s.line) || storyIn(lines[s.line - 1]!) || isCriteriaLabel(lines[s.line - 1]!)) continue
     if (/^\s*[_*][^_*].*[^_*][_*]\.?\s*$/.test(lines[s.line - 1]!) || placeholder(s.text) || comesLater(s.text)) continue
-    const text = plainRuleText(s.text)
-    if (text.endsWith(':') || (text.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < STATEMENT_MIN_SIGNS) continue
+    // a bold line that ends in the middle of the paragraph leaves its marks at the cut
+    const text = plainRuleText(s.text).replace(/^\*\*\s*|\s*\*\*$/g, '')
+    if (/[:?？؟]$/u.test(text) || NO_REASON.test(text) || (text.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < STATEMENT_MIN_SIGNS) continue
     if (openMarksOf(s.text).length > 0) continue
     out.push({ text, line: s.line })
   }

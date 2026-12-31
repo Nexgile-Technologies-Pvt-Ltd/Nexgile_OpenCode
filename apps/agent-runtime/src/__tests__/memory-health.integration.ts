@@ -190,7 +190,7 @@ describe('without it', () => {
   }, 30_000)
 
   test('an area without the part has none of it', async () => {
-    const other = await createInstallation(withFeatures('runs'))
+    const other = await createInstallation(withFeatures('runs'), undefined, { off: ['memory'] })
     try {
       const quiet = await other.start({ parts: (base) => [base.memoryHealth] })
       const ann = await addPerson(quiet, 'Ann', { finance: ['operator'] })

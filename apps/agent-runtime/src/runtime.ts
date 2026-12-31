@@ -245,7 +245,7 @@ export interface Runtime {
   /** What a maker of models has, before somebody saves a connection to it (BLD-1). */
   readonly makers: MakerDesk
   /** The servers that check texts and actions for the company: how long they take, and a try. */
-  readonly companyChecks: Pick<CompanyChecks, 'msOf' | 'test'>
+  readonly companyChecks: Pick<CompanyChecks, 'compare' | 'msOf' | 'test'>
   /** How often the model that judges is right about the rules in words (GRD-4). */
   readonly ruleMeasures: RuleMeasures
   /** Who reads everything on a page that is a picture, area by area (BLD-4). */

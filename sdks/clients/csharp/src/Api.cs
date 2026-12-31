@@ -267,6 +267,7 @@ internal static class Api
         models.test_search POST /api/v1/areas/{area}/models/roles/{role}/test
         models.connection GET /api/v1/areas/{area}/models/connections/{connection}
         checks.test POST /api/v1/areas/{area}/checks/{check}/test
+        checks.compare POST /api/v1/areas/{area}/checks/{check}/compare
         tools.list_changes GET /api/v1/areas/{area}/tool-changes
         tools.get_change GET /api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}
         starts.list GET /api/v1/areas/{area}/starts
@@ -298,6 +299,7 @@ internal static class Api
         event_addresses.arrivals GET /api/v1/areas/{area}/event-addresses/{address}/arrivals
         event_addresses.arrival GET /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}
         event_addresses.take_again POST /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}/again
+        files.link POST /api/v1/areas/{area}/files/links
         files.go_on PATCH /api/v1/areas/{area}/files/{file}
         files.drop DELETE /api/v1/areas/{area}/files/{file}
         files.get GET /api/v1/areas/{area}/files/{file}
@@ -789,12 +791,20 @@ public sealed record StartFormNeedsPerson
 }
 
 /// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormFilesLinks
+{
+    [JsonPropertyName("place")] public string Place { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
 public sealed record StartFormFiles
 {
     [JsonPropertyName("most")] public long Most { get; init; }
     [JsonPropertyName("ofArea")] public long OfArea { get; init; }
     [JsonPropertyName("together")] public long? Together { get; init; }
     [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
+    [JsonPropertyName("links")] public IReadOnlyList<StartFormFilesLinks> Links { get; init; } = null!;
 }
 
 /// <summary>Of <c>starts.form</c>.</summary>
@@ -983,6 +993,14 @@ public sealed record FileInfoProblem
 }
 
 /// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoLinked
+{
+    [JsonPropertyName("place")] public string Place { get; init; } = null!;
+    [JsonPropertyName("path")] public string Path { get; init; } = null!;
+    [JsonPropertyName("stays")] public bool Stays { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
 public sealed record FileInfoWrittenHolds
 {
     /// <summary>pages, sheets, rows, slides, script_out, frame_out, form_out, style_out, picture_out, address_out, link_out, other_out</summary>
@@ -1067,6 +1085,7 @@ public sealed record FileInfo
     [JsonPropertyName("hasPassword")] public bool HasPassword { get; init; }
     [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
     [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+    [JsonPropertyName("linked")] public FileInfoLinked? Linked { get; init; }
     [JsonPropertyName("run")] public string? Run { get; init; }
     [JsonPropertyName("written")] public FileInfoWritten? Written { get; init; }
     [JsonPropertyName("isShut")] public bool IsShut { get; init; }
@@ -1098,6 +1117,14 @@ public sealed record RunFileProblem
 {
     [JsonPropertyName("code")] public string Code { get; init; } = null!;
     [JsonPropertyName("message")] public string Message { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFileLinked
+{
+    [JsonPropertyName("place")] public string Place { get; init; } = null!;
+    [JsonPropertyName("path")] public string Path { get; init; } = null!;
+    [JsonPropertyName("stays")] public bool Stays { get; init; }
 }
 
 /// <summary>Of <c>runs.files</c>.</summary>
@@ -1168,6 +1195,7 @@ public sealed record RunFile
     [JsonPropertyName("hasPassword")] public bool HasPassword { get; init; }
     [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
     [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+    [JsonPropertyName("linked")] public RunFileLinked? Linked { get; init; }
     [JsonPropertyName("run")] public string? Run { get; init; }
     [JsonPropertyName("written")] public RunFileWritten? Written { get; init; }
     [JsonPropertyName("isShut")] public bool IsShut { get; init; }

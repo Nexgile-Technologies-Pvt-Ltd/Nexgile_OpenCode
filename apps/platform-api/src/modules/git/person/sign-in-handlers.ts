@@ -10,6 +10,7 @@
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../../authz/authorize.ts'
+import { actingPerson } from '../../../http/acting.ts'
 import type { HandlerDef } from '../../../http/bind-routes.ts'
 import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
@@ -28,8 +29,7 @@ export const metaOf = (ctx: RequestContext): Meta => ({ requestId: ctx.requestId
 
 /** Who reads or changes this for the organisation (`git.installation.manage` was asked for before), while the feature is there for them; null: whatever is switched off. */
 export function managerHere(people: PersonGit | null, ctx: RequestContext, orgId: string): Who {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  const who = { orgId, userId: ctx.principal.userId }
+  const who = { orgId, userId: actingPerson(ctx) }
   if (people && !people.isOn(who)) throw new ApiError('feature_disabled', 'Commits in the name of a person are turned off for now.', { details: { flag: PERSON_COMMITS_FLAG } })
   ctx.responseHeaders.set('Cache-Control', 'no-store')
   return who

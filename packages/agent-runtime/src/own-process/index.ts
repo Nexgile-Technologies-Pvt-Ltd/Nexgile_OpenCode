@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 import type { Readable } from '@nexgile/agent-spec/file-kinds'
 import { isDiskFull } from '@nexgile/file-readers/office-run'
 import type { FileSink } from 'bun'
-import { BLOCK, FILE_BYTES } from './asked.ts'
+import { BLOCK, BLOCK_FROM_AWAY, FILE_BLOCK, FILE_BYTES } from './asked.ts'
 import { NO_ROOM_ON_DISK, NoRoomOnDisk } from './disk.ts'
 import { comesSecond, endFirst, roomInContainer, usedByAll } from './memory.ts'
 
@@ -38,11 +38,17 @@ export type OwnProcessAnswer =
 /** What the process works on: all of it, or a file of which the process asks for the places that it needs (`givenFile`), so that a large one never lies in this program as a whole. */
 export type GivenBytes = Uint8Array | Readable
 export const isAskedFor = (bytes: GivenBytes): bytes is Readable => !(bytes instanceof Uint8Array)
+/** One whose bytes come over the line of another system. The time for which the process waits for them is none of its own. */
+export interface FromAway extends Readable {
+  isAway: true
+}
+const isFromAway = (bytes: GivenBytes): bytes is FromAway => 'isAway' in bytes && bytes.isAway === true
 /** All of it, for whoever cannot do with less. */
 export const allOf = async (bytes: GivenBytes): Promise<Uint8Array> => (isAskedFor(bytes) ? bytes.read(0, bytes.size) : bytes)
 /** Something that stands before a file, and the file behind it, as one. */
 export const behind = (head: Uint8Array, file: GivenBytes): Readable => ({
   size: head.length + (isAskedFor(file) ? file.size : file.length),
+  ...(isFromAway(file) && { isAway: true }),
   async read(from, to) {
     const [start, end] = [Math.max(0, from - head.length), Math.max(0, to - head.length)]
     const rest = end === 0 ? new Uint8Array(0) : isAskedFor(file) ? await file.read(start, end) : file.subarray(start, end)
@@ -98,12 +104,43 @@ function noFolder(error: unknown): null {
 const ASKS = 0x3f
 const LINE_END = 0x0a
 const LONGEST_QUESTION = 40
+/** With a file from away: so long at the most, also when all of it is waiting. */
+const MOST_WITH_WAITING_MS = 10 * 60_000
+/** Those that work on a file from away have places of their own: a slow line holds nobody up who reads a file that is here. */
+const AWAY_AT_ONCE = 2
+
+/** Ends something when it was at work for so long. While it waits for bytes, the time stands still. */
+class WorkTime {
+  private timer: Timer | undefined
+  private since = 0
+  private readonly last: Timer | undefined
+
+  constructor(private left: number, private readonly end: () => void, isAway: boolean) {
+    if (isAway) this.last = setTimeout(end, MOST_WITH_WAITING_MS)
+    this.goOn()
+  }
+
+  goOn(): void {
+    this.since = performance.now()
+    this.timer = setTimeout(this.end, Math.max(0, this.left))
+  }
+
+  standStill(): void {
+    clearTimeout(this.timer)
+    this.left -= performance.now() - this.since
+  }
+
+  over(): void {
+    clearTimeout(this.timer)
+    clearTimeout(this.last)
+  }
+}
 
 /** The process asks for something that is no place of the file. */
 class NoSuchPlace extends Error {}
 
 /** What the process says, and the bytes of the file for which it asks in between. It hears of no other file, and gets no more at a time than one block. */
-async function answering(said: ReadableStream<Uint8Array>, file: Readable, into: FileSink): Promise<string> {
+async function answering(said: ReadableStream<Uint8Array>, file: Readable, into: FileSink, time: Pick<WorkTime, 'goOn' | 'standStill'> | null): Promise<string> {
   const letters = new TextDecoder()
   let answer = ''
   /** The question that has begun. Null: this line is one of the answer, or none has begun. */
@@ -126,7 +163,9 @@ async function answering(said: ReadableStream<Uint8Array>, file: Readable, into:
       const [, from, to] = /^\?(\d{1,15}) (\d{1,15})\n$/.exec(question)?.map(Number) ?? []
       question = null
       if (from === undefined || to === undefined || from >= to || to > file.size || to - from > BLOCK) throw new NoSuchPlace()
+      time?.standStill()
       const bytes = await file.read(from, to)
+      time?.goOn()
       if (bytes.length !== to - from) throw new Error('The file has other bytes than it said.')
       try {
         void into.write(bytes)
@@ -179,7 +218,8 @@ function alone<T>(work: () => Promise<T>): Promise<T> {
   return mine
 }
 
-export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInContainer }: OwnProcessOptions): OwnProcess {
+/** So many at the same moment. The others wait in their order. */
+function placesFor(atOnce: number): { enter(signal: AbortSignal | undefined): Promise<void>; leave(): void } {
   let open = 0
   const waiting: Array<() => void> = []
 
@@ -198,12 +238,19 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
     signal?.addEventListener('abort', stop, { once: true })
     await promise.finally(() => signal?.removeEventListener('abort', stop))
   }
-  /** The place goes to the next one, or it is free. */
-  const leave = () => {
-    const next = waiting.shift()
-    if (next) next()
-    else open--
+  return {
+    enter,
+    /** The place goes to the next one, or it is free. */
+    leave() {
+      const next = waiting.shift()
+      if (next) next()
+      else open--
+    },
   }
+}
+
+export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInContainer }: OwnProcessOptions): OwnProcess {
+  const [places, placesOfAway] = [placesFor(atOnce), placesFor(Math.min(atOnce, AWAY_AT_ONCE))]
 
   async function start(bytes: GivenBytes, { args = [], signal, startsOthers = false, env = {} }: RunOptions): Promise<OwnProcessAnswer | 'told_to_stop'> {
     signal?.throwIfAborted()
@@ -212,7 +259,7 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
     const process = Bun.spawn([globalThis.process.execPath, child, ...args], {
       // away from the settings of the program for Bun, and without anything that the program knows
       cwd: dirname(child),
-      env: { ...env, ...(isAskedFor(bytes) && { [FILE_BYTES]: String(bytes.size) }), BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...(globalThis.process.env.SystemRoot ? { SystemRoot: globalThis.process.env.SystemRoot } : {}), ...(folder && { PATH: globalThis.process.env.PATH ?? '/usr/bin:/bin', TMPDIR: folder }) },
+      env: { ...env, ...(isAskedFor(bytes) && { [FILE_BYTES]: String(bytes.size) }), ...(isFromAway(bytes) && { [FILE_BLOCK]: String(BLOCK_FROM_AWAY) }), BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...(globalThis.process.env.SystemRoot ? { SystemRoot: globalThis.process.env.SystemRoot } : {}), ...(folder && { PATH: globalThis.process.env.PATH ?? '/usr/bin:/bin', TMPDIR: folder }) },
       stdin: bytes instanceof Uint8Array ? bytes : 'pipe', stdout: 'pipe', stderr: 'ignore', detached: startsOthers && HAS_GROUPS,
     })
     const kill = () => {
@@ -234,12 +281,12 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
     comesSecond(process.pid)
     void endFirst(process.pid)
     void look()
-    const time = setTimeout(end, mostMs, 'too_much')
+    const time = new WorkTime(mostMs, () => end('too_much'), isFromAway(bytes))
     const cancel = () => end('canceled')
     signal?.addEventListener('abort', cancel, { once: true })
     let lost: { why: unknown } | null = null
     try {
-      const said = !isAskedFor(bytes) ? await new Response(process.stdout).text() : await answering(process.stdout, bytes, process.stdin as FileSink).catch((error: unknown) => {
+      const said = !isAskedFor(bytes) ? await new Response(process.stdout).text() : await answering(process.stdout, bytes, process.stdin as FileSink, isFromAway(bytes) ? time : null).catch((error: unknown) => {
         if (!(error instanceof NoSuchPlace)) lost = { why: error }
         end('broken')
         return ''
@@ -256,7 +303,7 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
       return code === 0 ? { ok: true, said } : { ok: false, why: 'broken', ...before }
     } finally {
       atWork.delete(one)
-      clearTimeout(time)
+      time.over()
       signal?.removeEventListener('abort', cancel)
       // also what one that ended by itself has left behind
       if (startsOthers) kill()
@@ -275,6 +322,7 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
   return {
     async run(bytes, options = {}) {
       options.signal?.throwIfAborted()
+      const { enter, leave } = isFromAway(bytes) ? placesOfAway : places
       await enter(options.signal)
       try {
         const answer = await answerOf(bytes, options)

@@ -18,6 +18,7 @@
  */
 import type { PERSON_SOURCE_ROUTES, ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { actingPerson } from '../../http/acting.ts'
 import type { HandlerDef, Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -37,11 +38,7 @@ const OWN_AUDIT = { none: 'person-sources/service.ts writes its own audit rows i
 
 type Routes = typeof ROUTES
 export const metaOf = (ctx: RequestContext): Meta => ({ requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null })
-const personOf = (ctx: RequestContext): string => {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return ctx.principal.userId
-}
-const whoOf = (ctx: RequestContext, orgId: string): Who => ({ orgId, userId: personOf(ctx), meta: metaOf(ctx) })
+const whoOf = (ctx: RequestContext, orgId: string): Who => ({ orgId, userId: actingPerson(ctx), meta: metaOf(ctx) })
 /** The person in one of their organisations, which may ask for one of its addresses (CTL-4). Of one that is not theirs, `sources` says that there is nothing. */
 const hereOf = async (deps: Pick<AppDeps, 'addressLists' | 'personSources'>, ctx: RequestContext, orgId: string): Promise<Who> => {
   const who = whoOf(ctx, orgId)
@@ -80,7 +77,7 @@ export function personSourceHandlers(deps: AppDeps): Handlers<typeof PERSON_SOUR
       authz: { action: 'workspace.connect', orgFrom: 'params.orgId', resource: ({ params }) => ({ type: 'workspace', id: params.workspaceId, orgId: params.orgId }) },
       rateLimit: READS,
       audit: null,
-      handle: async (ctx, { params }) => ({ source: await sources().ofWorkspace(orgScope(ctx).tx, personOf(ctx), params.workspaceId, params.slug) }),
+      handle: async (ctx, { params }) => ({ source: await sources().ofWorkspace(orgScope(ctx).tx, actingPerson(ctx), params.workspaceId, params.slug) }),
     },
     'personSources.choose': {
       authz: MANAGES_ALONE,
@@ -94,7 +91,7 @@ export function personSourceHandlers(deps: AppDeps): Handlers<typeof PERSON_SOUR
       audit: null,
       async handle(ctx, { query }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return sources().mine(personOf(ctx), query, (orgId) => deps.addressLists.outside(ctx.principal, orgId))
+        return sources().mine(actingPerson(ctx), query, (orgId) => deps.addressLists.outside(ctx.principal, orgId))
       },
     },
     'me.sourceSignIns.begin': {

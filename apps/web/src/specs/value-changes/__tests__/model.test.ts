@@ -81,6 +81,13 @@ describe('the words above the list', () => {
     // a place in the code is no place of a page
     expect(countWords(change([same, place({ foundOn: 'code' })]), t)[0]).toBe('The old value stands in 1 other place.')
   })
+  test('an example that was chosen for the old value is said apart: it never had it', () => {
+    const [same, example] = [place(), place({ isExample: true, written: '6,000 euros', nowText: '12,000 euros' })]
+    expect(countWords(change([same, same, example]), t)).toEqual(['The old value stands in 2 other places.', 'It means the same in all of them.', '1 example was chosen for the old value.'])
+    expect(countWords(change([example, example]), t)).toEqual(['The old value stands nowhere else.', '2 examples were chosen for the old value.'])
+    expect(countWords(change([same, example], { state: 'changed' }), t)).toEqual(['The old value stood in 1 other place.', '1 example was chosen for the old value.'])
+    expect(countWords(change([same, place({ isExample: true, means: 'unsure' })]), t).at(-1)).toBe('Look at the ones that are not ticked.')
+  })
   test('1,000 places are written as everybody writes them', () => {
     expect(countWords(change(Array.from({ length: 1000 }, () => place())), t)[0]).toBe('The old value stands in 1,000 other places.')
   })
@@ -147,7 +154,7 @@ describe('a place', () => {
   })
   test('says what the program writes where that is not simply the new value', () => {
     const value = (over: Partial<ValueChangePlace>) => otherWriting(place(over), 'value')
-    expect([value({ nowText: 'EUR 10.000' }), value({ nowText: '9,999.99', isNear: true }), value({ nowText: null, isNear: true }), value({ nowText: '9,999.99', isNear: true, state: 'changed' })]).toEqual([null, '9,999.99', null, null])
+    expect([value({ nowText: 'EUR 10.000' }), value({ nowText: '9,999.99', isNear: true }), value({ nowText: null, isNear: true }), value({ nowText: '9,999.99', isNear: true, state: 'changed' }), value({ nowText: '12,000', isExample: true })]).toEqual([null, '9,999.99', null, null, '12,000'])
     // of a rule each sentence has new words of its own, or none
     const rule = (over: Partial<ValueChangePlace>) => [otherWriting(place(over), 'rule'), goesOut(place(over))]
     expect([rule({ nowText: 'At once.' }), rule({ nowText: '' }), rule({ nowText: null }), rule({ nowText: 'At once.', state: 'suggested' }), rule({ nowText: '', state: 'changed' })]).toEqual([['At once.', false], [null, true], [null, false], ['At once.', false], [null, false]])
@@ -165,6 +172,10 @@ describe('a place', () => {
     expect(stateOf(place({ means: 'unsure' }), t, { isJudged: false })).toBeNull()
     expect(says({ reason: 'changed_meanwhile' })).toBe('Somebody changed this sentence meanwhile. Look at it.')
     expect(says({ foundOn: 'drawing', isWritable: false, way: null })).toBe('Only a person can change it there.')
+    const example = { isExample: true, nowText: '12,000 euros' }
+    expect([says({ ...example, why: '6,000 euros need one approval now' }), says(example), says({ ...example, nowText: null, isWritable: false, way: null }), says({ ...example, means: 'unsure', why: 'It does not say of what' }), says({ ...example, state: 'changed' })]).toEqual([
+      'This example no longer fits: 6,000 euros need one approval now', 'This example no longer fits the new value', 'This example no longer fits. Only a person can change it.', 'Not clear: It does not say of what', 'Changed',
+    ])
   })
 })
 

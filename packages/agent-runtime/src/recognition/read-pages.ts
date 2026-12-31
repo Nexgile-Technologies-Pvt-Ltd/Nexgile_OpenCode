@@ -7,6 +7,7 @@
  * - Two copies of the program: one of them reads a page, and the other one waits for it.
  */
 import type { Clock } from '../contracts/index.ts'
+import { isLinked } from '../files/linked.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import { getReadPage, keepPage, letGoOfPage, listPagePieces, listReadPages, type PageFound, putPage, type Store, takePage } from '../store/index.ts'
 import { type GivenPages, whereIn } from './given.ts'
@@ -117,6 +118,7 @@ export class ReadPages {
       const { codes, folder } = languagesOf(areaId)
       const answer = await this.reader.read(bytes, { ...whereIn(file, page), languages: codes, languageFolder: folder }, all)
       if (!answer.ok && answer.why === 'no_room') throw new NoRoomToRead()
+      if (isLinked(bytes)) await bytes.settled()
       const at = clock.now()
       await this.put(owner, fileId, page, answer.ok ? { ...answer.read, state: 'found', at } : { state: 'failed', why: answer.why, at })
       await onKept?.()

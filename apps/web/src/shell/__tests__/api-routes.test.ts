@@ -6,10 +6,10 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
-import { GUEST_ROUTES, NOTIFICATION_ROUTES, ROUTES } from '@nexgile/platform-client'
+import { GUEST_ROUTES, NOTIFICATION_ROUTES, ROUTES, SPECS_MENU_ROUTES } from '@nexgile/platform-client'
 import { STUDIO_AREA_ROUTES } from '@nexgile/platform-client/studio-routes'
 import { SHELL_API_ROUTES } from '../api-routes'
-import { createWebPlatformClient } from '../platform'
+import { addRouteParts, createWebPlatformClient } from '../platform'
 import { fakeFetch, meBody } from './fake-fetch'
 
 const SRC = resolve(import.meta.dir, '../..')
@@ -107,6 +107,19 @@ describe('the routes the shell starts with', () => {
     await client.call('orgs.list', {}).catch(() => undefined)
     expect(loads).toBe(1)
     expect(client.routes).toBe(ROUTES)
+  })
+
+  test('an area that says where its routes are has them loaded alone, and the whole table for one that is not there', async () => {
+    const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
+    const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })
+    let loads = 0
+    addRouteParts({ 'legal.versions.': async () => { loads++; return SPECS_MENU_ROUTES } })
+    const call = (id: string) => client.call(id as 'me.get', {} as never).catch(() => undefined)
+    await Promise.all([call('legal.versions.one'), call('legal.versions.two')])
+    expect(loads).toBe(1)
+    // neither was in it, so the whole table came; it holds what the part brought
+    expect(Object.keys(client.routes)).toHaveLength(Object.keys(ROUTES).length)
+    expect(client.routes['specs.projects.menuCounts']).toBe(SPECS_MENU_ROUTES['specs.projects.menuCounts'])
   })
 
   test('the questions of the bell load their routes alone', async () => {

@@ -26,6 +26,7 @@ import { readMessage } from '../agent-chat/store.ts'
 import type { WithFlags } from '../flags/stored.ts'
 import { peopleOf, restrictedAmong } from '../restricted/files.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { filesLeftOutOf } from './left-out.ts'
 import { readsOfRun, type ReadOf } from './source-store.ts'
 import { isTestFile } from './plan.ts'
 import { filesOf, ticketsOf, type RunFile, type RunTicket, type SourceReader } from './sources.ts'
@@ -133,7 +134,7 @@ export const textsToCompare = (tx: OrgTx, who: SourceReader, runId: string): Pro
   tx.readFilesAs({ userId: who.userId }, () => textsLeft(tx, who, runId))
 
 async function textsLeft(tx: OrgTx, who: SourceReader, runId: string): Promise<TextsToCompare> {
-  const [compared, reads] = [await comparedIn(tx, runId), await readsOfRun(tx, runId)]
+  const [compared, reads, leftOut] = [await comparedIn(tx, runId), await readsOfRun(tx, runId), await filesLeftOutOf(tx, runId)]
   const out: TextsToCompare = { texts: [], reads: [], left: 0 }
   let room = 0
 
@@ -185,7 +186,7 @@ async function textsLeft(tx: OrgTx, who: SourceReader, runId: string): Promise<T
   }
 
   const seen = new Set(reads.files.map((r) => r.fileId))
-  const counting = (who.knowledge ? await filesOf(tx, who) : []).filter((f) => standingOf(f.told) === 'counts').toSorted((a, b) => Number(seen.has(b.id)) - Number(seen.has(a.id)))
+  const counting = (who.knowledge ? await filesOf(tx, who) : []).filter((f) => !leftOut.has(f.id) && standingOf(f.told) === 'counts').toSorted((a, b) => Number(seen.has(b.id)) - Number(seen.has(a.id)))
   const closed = new Set((await restrictedAmong(tx, who.projectId, await peopleOf(tx, who.projectId), counting.map((f) => f.id))).map((f) => f.id))
   const tickets = who.tickets ? (await ticketsOf(tx, who.projectId, [], TICKETS_LOOKED_AT)).tickets.filter((t) => standingOf(t.told) === 'counts' && !compared.tickets.has(`${t.trackerId}:${t.key}`)) : []
   const words = await wordsOfTickets(tx, tickets)
@@ -229,6 +230,17 @@ export function pagesByText(pages: ReadonlyArray<ReadonlySet<string>>, texts: Re
   const order = new Set<number>()
   for (let rank = 0; rank < pages.length; rank++) for (const own of near) if (own[rank] !== undefined) order.add(own[rank]!)
   return [...order]
+}
+
+/**
+ * The features of the tree that no page of this run is about, because one of before is, or because a person left them out. What a text says of them
+ * does not belong on a page about something else, also when that is the nearest one of a small second run.
+ */
+export async function featuresElsewhere(tx: OrgTx, runId: string): Promise<string[]> {
+  const rows = await tx.named('specs.recovery.features_elsewhere')<{ name: string }>`
+    select f.name from recovery_features f where f.org_id = ${tx.orgId} and f.run_id = ${runId} and (f.state = 'left_out' or f.document_id is not null)
+      and not exists (select 1 from recovery_documents d where d.org_id = f.org_id and d.run_id = f.run_id and (d.feature_id = f.id or d.document_id = f.document_id)) order by f.code, f.id`
+  return rows.map((r) => r.name)
 }
 
 /** The pages of the run beside these texts, those that are nearest to one of them first (`pagesByText`). `more`: the names of those that do not fit. */

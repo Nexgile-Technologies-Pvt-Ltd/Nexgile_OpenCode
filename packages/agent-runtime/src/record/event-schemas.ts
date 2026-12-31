@@ -141,6 +141,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       digest: personal(name),
       lookedBy: name.nullable(),
     }),
+    2: z.strictObject({
+      type: z.literal('file.given'),
+      v: v2,
+      file: name,
+      field: name,
+      name: personal(words),
+      mediaType: name,
+      size: count,
+      digest: personal(name.nullable()),
+      lookedBy: name.nullable(),
+      // the names of folders say whose papers lie there
+      link: z.strictObject({ place: name, title: name, connection: name, path: personal(words), version: name, stays: z.boolean(), looksItself: z.boolean() }).nullable(),
+    }),
   },
   'file.came': {
     1: z.strictObject({ type: z.literal('file.came'), v: v1, requestKey: name, connection: name, file: name, field: name, name: personal(words), mediaType: name, size: count, digest: personal(name), lookedBy: name.nullable() }),
@@ -233,7 +246,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'file.rows': { 1: z.strictObject({ type: z.literal('file.rows'), v: v1, step: name, file: name, result: name, sheet: name.nullable(), rows: count }) },
   'protect.used': {
     1: z.strictObject({
-      type: z.literal('protect.used'), v: v1, step: name, does: z.enum(['encrypt', 'decrypt', 'sign', 'check']), way: name, keys: z.array(name).max(20), count: count.nullable(), file: name.nullable(), valid: z.boolean().nullable(), why: name.nullable(),
+      type: z.literal('protect.used'), v: v1, step: name, does: z.enum(['encrypt', 'decrypt', 'sign', 'check']), way: name, keys: z.array(name).max(20), signers: z.array(name).max(20).optional(), count: count.nullable(), file: name.nullable(), valid: z.boolean().nullable(), why: name.nullable(),
     }),
   },
   'file.corrected': { 1: z.strictObject({ type: z.literal('file.corrected'), v: v1, file: name, page: count, word: count, was: personal(words), now: personal(words) }) },
@@ -1020,6 +1033,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       // whoever has the file finds the case by it
       digest: personal(name),
       file: personal(z.string().max(MOST_GIVEN_OUT)),
+      note: personal(z.string().max(MOST_GIVEN_OUT).optional()),
     }),
   },
   'case.kept_back': { 1: z.strictObject({ type: z.literal('case.kept_back'), v: v1, test: name, mayHaveLeft: z.boolean() }) },

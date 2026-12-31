@@ -182,6 +182,22 @@ test('a round over chosen runs: other values than those of every day, nothing of
   expect(await agent()).toMatchObject({ average: null, judged: 0 })
 })
 
+test('a judge that came with the newest release looks at the runs of older ones too: of one that did not have it, and of one that had another program under its name', async () => {
+  await begin({ quality: setting({ judge: 'polite' }), release: letterFiles() })
+  const [before] = await answered(program, people.olga, [SHORT])
+  await lettersIn(program, files('def judge(seen, least=1, never=()):\n    return {"mark": 3, "reason": "The program of before"}\n'))
+  const [other] = await answered(program, people.olga, [SHORT])
+  await lettersIn(program, files())
+  const [now] = await answered(program, people.olga, [SHORT])
+  const runs = [before!, other!, now!]
+  const { id } = await send('POST', '/quality/rounds', { runs, judges: [{ package: 'letters', judge: 'long' }] }, 201)
+  let found: any
+  await until('the end of the round', async () => (found = await get(`/quality/rounds/${id}`)).round.state !== 'working')
+  expect(found.round).toMatchObject({ state: 'done', judged: 3, noResult: 0, judges: [{ judged: 3, notFor: 0 }] })
+  const listed = (await get(`/quality/rounds/${id}/runs`)).runs as Array<{ run: string; judges: Array<{ result: number; reason: string }> }>
+  expect(runs.map((run) => listed.find((one) => one.run === run)!.judges.map(({ result, reason }) => [result, reason]))).toEqual(runs.map(() => [[5, '19 letters, and 10 are wanted']]))
+})
+
 test('a round is refused where there is no box, and nothing of it is there', async () => {
   await begin({ isAllowed: false })
   const runs = await answered(program, people.olga, [ENOUGH])

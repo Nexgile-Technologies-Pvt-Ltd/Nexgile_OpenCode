@@ -327,7 +327,7 @@ describe('existing', () => {
     expect(value.pages.map((p) => p.name)).toEqual(['Order', 'Gift card'])
     expect(value.errors).toMatchObject([{ at: 'Cart', code: 'same_as' }])
     expect(value.comments).toMatchObject([{ kind: 'missing', by: 'agent', words: 'paid out in cash' }])
-    expect(value.material.map((m) => m.name)).toEqual(expect.arrayContaining(['brief.md', 'SHP-40', 'compose.yaml']))
+    expect(value.material.map((m) => m.name)).toEqual(expect.arrayContaining(['brief.md', 'SHP-40', 'compose.yaml', 'history of the repository']))
   })
 
   test('as every customer has it: without the switch nothing says what stands only on paper, and the export names no switch', async () => {

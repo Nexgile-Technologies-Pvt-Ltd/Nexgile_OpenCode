@@ -283,12 +283,27 @@ export class Area {
       }
       onPiece?.({ file, sent: info.received, size: blob.size })
     }
+    return await this.#lookedAt(name, info, time, signal)
+  }
+
+  /**
+   * Hands in a file by the way to it in a system that the area knows. `place` is the name that the area has for the system, and `path` is the way to the file below that place, or
+   * its whole address. One that is larger than the area takes stays there, and a run reads only the parts that it needs. While the system is away, it is asked again.
+   */
+  async linkFile(place: string, path: string, { signal, limitMs = 600_000 }: Waiting = {}): Promise<SentFile> {
+    const time = new Time(signal, limitMs)
+    // asked twice, there is one link more, and no run begins with it
+    const info = await this.call<FileInfo>('files.link', {}, { signal, limitMs: time.left(), body: { place, path }, headers: { 'idempotency-key': crypto.randomUUID() } })
+    return await this.#lookedAt(info.name, info, time, signal)
+  }
+
+  async #lookedAt(name: string, info: FileInfo, time: Time, signal: AbortSignal | undefined): Promise<SentFile> {
     while (info.state === 'coming' || info.state === 'waiting') {
       await time.sleep(1000)
-      info = await this.call('files.get', { file }, waiting())
+      info = await this.call('files.get', { file: info.id }, { signal, limitMs: time.left() })
     }
     if (info.state === 'refused') throw new FileRefused(name, info.problem?.code ?? '', info.problem?.message ?? '')
-    return new SentFile(file, info)
+    return new SentFile(info.id, info)
   }
 
   /** The Runtime knows of it. With `digest` it sees whether all of it has come as it was. */

@@ -780,6 +780,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // this Runtime is not connected, so Studio has none for it
   'studio.install': { who: ['operator'], status: 404, request: at(`/api/v1/areas/finance/studio/releases/${'a'.repeat(64)}/install`) },
   'checks.test': { who: ['administrator'], status: 404, request: at('/api/v1/areas/finance/checks/nobody-has-it/test') },
+  'checks.compare': { who: ['administrator'], status: 404, request: async () => ({ path: '/api/v1/areas/finance/checks/nobody-has-it/compare', body: { language: 'en' } }) },
   'connections.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/connections') },
   'connection_choices.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/connection-choices') },
   'connections.forms': { who: ['administrator'], status: 200, request: at('/api/v1/areas/finance/connection-forms') },
@@ -1443,6 +1444,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'holds.put': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: '/api/v1/areas/finance/holds', body: { case: await caseOf(program), reason: 'A case at court.' } }) },
   'holds.end': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/holds/${await heldCase(program)}/end`, body: { reason: 'The case is over.' } }) },
   'files.begin': { who: 'any_role', programKey: ['files'], status: 201, onlyFor: ['operator', 'builder'], saysNo: true, request: async () => ({ path: '/api/v1/areas/finance/files?name=letter.txt', body: BYTES }) },
+  // this area takes links from no place; from one that it knows: linked-files.integration.ts
+  'files.link': { who: 'any_role', programKey: ['files'], status: 400, onlyFor: ['operator', 'builder'], saysNo: true, request: async () => ({ path: '/api/v1/areas/finance/files/links', body: { place: 'plans', path: 'Hall 2/measurements.csv' } }) },
   'files.go_on': { who: 'any_role', programKey: ['files'], status: 200, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller, null)).id}?from=0`, body: BYTES }) },
   'files.drop': { who: 'any_role', programKey: ['files'], status: 204, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller)).id}` }) },
   'files.get': { who: 'any_role', programKey: ['files', 'start'], programStatus: 404, status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await fileOfRun(program)}` }) },

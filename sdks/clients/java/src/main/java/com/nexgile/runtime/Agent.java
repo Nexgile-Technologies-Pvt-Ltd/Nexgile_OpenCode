@@ -47,13 +47,9 @@ public record Agent(Area area, String name, Map<String, String> connections) {
     Task handIn(Object said, Send how, Task task, String webhook, Line.Time time) {
         var parts = new ArrayList<Object>(List.of(said instanceof String ? Map.of("text", said) : Map.of("data", said)));
         for (var file : how.files()) parts.add(Map.of("raw", Base64.getEncoder().encodeToString(file.bytes()), "filename", file.name(), "metadata", Map.of("field", file.field())));
-        var message = new HashMap<String, Object>(Map.of("messageId", how.messageId() == null ? UUID.randomUUID().toString() : how.messageId(), "role", "ROLE_USER", "parts", parts));
-        if (task != null) message.put("taskId", task.id());
-        if (how.contextId() != null) message.put("contextId", how.contextId());
-        var configuration = new HashMap<String, Object>(Map.of("returnImmediately", true));
-        if (webhook != null) configuration.put("taskPushNotificationConfig", Map.of("url", webhook));
-        var sent = ask("POST", "/message:send", Map.of("message", message, "configuration", configuration), time, chosen());
-        return new Task(this, Json.object(Json.object(sent).get("task")));
+        var message = Json.of("messageId", how.messageId() == null ? UUID.randomUUID().toString() : how.messageId(), "role", "ROLE_USER", "parts", parts, "taskId", task == null ? null : task.id(), "contextId", how.contextId());
+        var configuration = Json.of("returnImmediately", true, "taskPushNotificationConfig", webhook == null ? null : Map.of("url", webhook));
+        return new Task(this, Json.object(Json.object(ask("POST", "/message:send", Map.of("message", message, "configuration", configuration), time, chosen())).get("task")));
     }
 
     /** A task that was begun before. */

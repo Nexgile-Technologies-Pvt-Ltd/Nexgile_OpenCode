@@ -378,11 +378,13 @@ export interface ApiRoutes {
         checks: Array<{
           id: string
           name: string
-          kind: "http" | "opa" | "azure-content-safety" | "bedrock-guardrail" | "model-armor" | "nemo-guardrails"
+          kind: "http" | "opa" | "azure-content-safety" | "azure-ai-language" | "bedrock-guardrail" | "model-armor" | "nemo-guardrails"
           isAsked: boolean
+          isForbidden: boolean
           places: Array<"input" | "from_outside" | "to_model" | "to_system">
           away: "go_on" | "ask" | "stop"
           found: "note" | "ask" | "refuse" | null
+          finds: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
           ms: number | null
         }>
         organization: {
@@ -9732,10 +9734,16 @@ export interface ApiRoutes {
             title: string
           }>
         } | null
+        clouds: {
+          services: Array<{
+            id: string
+            title: string
+          }>
+        } | null
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
+        why: "not_known" | "no_server" | "no_places" | "not_allowed" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean
@@ -9796,10 +9804,16 @@ export interface ApiRoutes {
             title: string
           }>
         } | null
+        clouds: {
+          services: Array<{
+            id: string
+            title: string
+          }>
+        } | null
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
+        why: "not_known" | "no_server" | "no_places" | "not_allowed" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean
@@ -9863,10 +9877,16 @@ export interface ApiRoutes {
             title: string
           }>
         } | null
+        clouds: {
+          services: Array<{
+            id: string
+            title: string
+          }>
+        } | null
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
+        why: "not_known" | "no_server" | "no_places" | "not_allowed" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean
@@ -11874,6 +11894,11 @@ export interface ApiRoutes {
       hasPassword: boolean
       lookedBy: string | null
       until: string | null
+      linked: {
+        place: string
+        path: string
+        stays: boolean
+      } | null
       run: string | null
       written: {
         version: number
@@ -11945,6 +11970,11 @@ export interface ApiRoutes {
       hasPassword: boolean
       lookedBy: string | null
       until: string | null
+      linked: {
+        place: string
+        path: string
+        stays: boolean
+      } | null
       run: string | null
       written: {
         version: number
@@ -21525,6 +21555,45 @@ export interface ApiRoutes {
       why: string
     }
   }
+  /** Sends a made-up text with one value of many kinds to a service that finds personal data, looks at it with the check of the Runtime too, and says for each value how sure each of the two is and what this area does with it. Nothing of a case is in the text, and nothing is changed. */
+  'checks.compare': {
+    params: {
+      area: string
+      check: string
+    }
+    query: undefined
+    body: {
+      language: "en" | "de"
+    }
+    answer: {
+      isAnswered: true
+      compared: {
+        name: string
+        service: string
+        region: string | null
+        hasNoKey: boolean
+        least: number | null
+        text: string
+        rows: Array<{
+          kind: string
+          as: string | null
+          words: string
+          ours: number | null
+          theirs: {
+            sure: number | null
+            counts: boolean
+          } | null
+          then: "let_through" | "note" | "hide" | "ask" | "refuse"
+        }>
+        tookMs: number
+      }
+    } | {
+      isAnswered: false
+      name: string
+      service: string
+      why: string
+    }
+  }
   /** The reads and actions whose tool, prompt or skill is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new one. */
   'tools.list_changes': {
     params: {
@@ -21730,6 +21799,10 @@ export interface ApiRoutes {
         ofArea: number
         together: number | null
         lookedBy: string | null
+        links: Array<{
+          place: string
+          title: string
+        }>
       } | null
       examples: Array<{
         id: string
@@ -22695,6 +22768,7 @@ export interface ApiRoutes {
           name: string | null
         }
         isDrawn: boolean
+        staysIn: string | null
         case: {
           id: string
           key: string | null
@@ -22762,6 +22836,11 @@ export interface ApiRoutes {
       hasPassword: boolean
       lookedBy: string | null
       until: string | null
+      linked: {
+        place: string
+        path: string
+        stays: boolean
+      } | null
       run: string | null
       written: {
         version: number
@@ -22828,6 +22907,19 @@ export interface ApiRoutes {
       sizes: {
         file: number
         start: number | null
+      }
+      links: {
+        places: Array<{
+          place: string
+          title: string
+          connection: string
+          below: string | null
+          looksItself: boolean
+        }>
+        over: Array<{
+          connection: string
+          needsFolder: boolean
+        }>
       }
       timeZone: string
     }
@@ -23408,6 +23500,81 @@ export interface ApiRoutes {
       message: string | null
     }
   }
+  /** Takes a file by the way to it in a system that this area knows, such as SharePoint or S3 (`linkPlaces` of the area). One that is no larger than the area takes comes in as a copy. A larger one stays there, and the Runtime reads only the parts that are needed. The answer has the number of the file, which the input of the start names. */
+  'files.link': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      place: string
+      path: string
+    }
+    answer: {
+      id: string
+      name: string
+      type: string
+      size: number
+      givenBy: string | null
+      madeBy: {
+        agent: string | null
+        step: string
+        template: string | null
+        drawn: {
+          model: string
+          width: number
+          height: number
+        } | null
+      } | null
+      addedAt: string
+      question: string | null
+      state: "coming" | "waiting" | "ready" | "refused"
+      received: number
+      digest: string | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      hasPassword: boolean
+      lookedBy: string | null
+      until: string | null
+      linked: {
+        place: string
+        path: string
+        stays: boolean
+      } | null
+      run: string | null
+      written: {
+        version: number
+        newer: string | null
+        madeFrom: string | null
+        holds: Array<{
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
+          count: number
+        }> | null
+        standsIn: boolean
+      } | null
+      isShut: boolean
+      read: {
+        why: string | null
+        holds: Array<{
+          what: string
+          count: number
+        }>
+        noticed: Array<{
+          code: string
+          count: number
+        }>
+      } | null
+      recognised: {
+        pages: number
+        words: number
+        unsure: number
+        unread: number
+      } | null
+      hasPictures: boolean
+    }
+  }
   /** Takes the next bytes of a file, which begin where the last ones ended (`received`). After a break, files.get says how much has arrived. The answer to the last ones says what a look into the file has found. */
   'files.go_on': {
     params: {
@@ -23446,6 +23613,11 @@ export interface ApiRoutes {
       hasPassword: boolean
       lookedBy: string | null
       until: string | null
+      linked: {
+        place: string
+        path: string
+        stays: boolean
+      } | null
       run: string | null
       written: {
         version: number
@@ -23524,6 +23696,11 @@ export interface ApiRoutes {
       hasPassword: boolean
       lookedBy: string | null
       until: string | null
+      linked: {
+        place: string
+        path: string
+        stays: boolean
+      } | null
       run: string | null
       written: {
         version: number
@@ -23613,6 +23790,11 @@ export interface ApiRoutes {
         hasPassword: boolean
         lookedBy: string | null
         until: string | null
+        linked: {
+          place: string
+          path: string
+          stays: boolean
+        } | null
         run: string | null
         written: {
           version: number
@@ -23905,6 +24087,7 @@ export interface ApiRoutes {
       }>
       count: number
       columns: number
+      isWhole: boolean
     }
   }
   /** A person has looked at a word of a scan or a photo, and says what stands there. Agents read it so from then on, and the record says who has said it. For an operator, for whoever is asked something that names the file, and of a knowledge base for whoever changes its documents. */
@@ -24732,6 +24915,10 @@ export interface ApiRoutes {
         ofArea: number
         together: number | null
         lookedBy: string | null
+        links: Array<{
+          place: string
+          title: string
+        }>
       } | null
     }
   }
@@ -25046,6 +25233,7 @@ export interface ApiRoutes {
           type: string
           size: number
           isDrawn: boolean
+          staysIn?: string
         } | {
           kind: "before"
           from: "thread" | "elsewhere"
@@ -25188,6 +25376,7 @@ export interface ApiRoutes {
           type: string
           size: number
           isDrawn: boolean
+          staysIn?: string
         } | {
           kind: "before"
           from: "thread" | "elsewhere"
@@ -25681,6 +25870,7 @@ export interface ApiRoutes {
           type: string
           size: number
           isDrawn: boolean
+          staysIn?: string
         } | {
           kind: "before"
           from: "thread" | "elsewhere"
@@ -25823,6 +26013,7 @@ export interface ApiRoutes {
           type: string
           size: number
           isDrawn: boolean
+          staysIn?: string
         } | {
           kind: "before"
           from: "thread" | "elsewhere"
@@ -26129,6 +26320,372 @@ export interface ApiRoutes {
           state: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open"
         }>
       }
+    }
+  }
+  /** What was said in the conversation of somebody else, where the settings of the area allow it to a role of the caller ("conversations.textsFor"). Each look stands in the record of the area. What the area hides stays hidden. */
+  'conversations.read': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: {
+      after?: number
+      before?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      messages: Array<{
+        role: "person"
+        number: number
+        turn: number
+        at: string
+        isReadable: boolean
+        parts: Array<{
+          kind: "text"
+          text: string
+        } | {
+          kind: "file"
+          id: string
+          name: string
+          type: string
+          size: number
+          isDrawn: boolean
+          staysIn?: string
+        } | {
+          kind: "before"
+          from: "thread" | "elsewhere"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
+        } | {
+          kind: "source"
+          number: number
+          title: string
+          tool: string
+          receipt: string
+          document: {
+            page: string
+            address: string
+            version: string
+            changedAt: string | null
+            places?: Array<string>
+          } | null
+        } | {
+          kind: "held"
+          claims: number
+          held: number
+          percent: number
+          least: string
+          became: "enough" | "said" | "let_go" | "taken_out"
+          without: string | null
+          sentences: Array<{
+            field: string
+            start: number
+            end: number
+            is: "held" | "none" | "nothing" | "unknown"
+            missing: Array<string>
+            by: Array<number>
+            says?: string
+          }>
+          passages: Array<{
+            source: number
+            place: string
+            mark: string
+            quote: string | null
+          }>
+          sources: Array<{
+            kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
+            title: string
+            tool: string | null
+            receipt: string | null
+            document?: {
+              page: string
+              version: string
+              address: string
+            }
+            number?: number
+          }>
+        } | {
+          kind: "tool"
+          id: string | null
+          call: string | null
+          tool: {
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write" | "sheet"
+            id: string
+          }
+          title: string
+          state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
+          at: string
+          ms: number | null
+          ofTables: boolean
+          sheet?: {
+            sheet: number
+            version: number
+          }
+        } | {
+          kind: "approval"
+          id: string
+          call: string
+          from: number
+          role: string | null
+          to: Array<string>
+          standIn: string | null
+          at: string
+          until: string
+          endedAt: string | null
+          action: string | null
+          title: string | null
+          effect: "reversible" | "compensated" | "final"
+          amount: {
+            value: string
+            currency: string
+          } | null
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          goesAt: string | null
+          peopleNeeded: number
+          decisions: Array<{
+            person: string
+            isMine: boolean
+            answer: "yes" | "no"
+            at: string
+          }>
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
+        } | {
+          kind: "question"
+          id: string
+          call: string
+          from: number
+          role: string | null
+          to: Array<string>
+          standIn: string | null
+          at: string
+          until: string
+          endedAt: string | null
+          title: string | null
+          state: "open" | "answered" | "over" | "withdrawn"
+          about: string | null
+          answeredBy: string | null
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
+        }>
+      } | {
+        role: "agent"
+        number: number
+        turn: number
+        at: string
+        isReadable: boolean
+        parts: Array<{
+          kind: "text"
+          text: string
+        } | {
+          kind: "file"
+          id: string
+          name: string
+          type: string
+          size: number
+          isDrawn: boolean
+          staysIn?: string
+        } | {
+          kind: "before"
+          from: "thread" | "elsewhere"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
+        } | {
+          kind: "source"
+          number: number
+          title: string
+          tool: string
+          receipt: string
+          document: {
+            page: string
+            address: string
+            version: string
+            changedAt: string | null
+            places?: Array<string>
+          } | null
+        } | {
+          kind: "held"
+          claims: number
+          held: number
+          percent: number
+          least: string
+          became: "enough" | "said" | "let_go" | "taken_out"
+          without: string | null
+          sentences: Array<{
+            field: string
+            start: number
+            end: number
+            is: "held" | "none" | "nothing" | "unknown"
+            missing: Array<string>
+            by: Array<number>
+            says?: string
+          }>
+          passages: Array<{
+            source: number
+            place: string
+            mark: string
+            quote: string | null
+          }>
+          sources: Array<{
+            kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
+            title: string
+            tool: string | null
+            receipt: string | null
+            document?: {
+              page: string
+              version: string
+              address: string
+            }
+            number?: number
+          }>
+        } | {
+          kind: "tool"
+          id: string | null
+          call: string | null
+          tool: {
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write" | "sheet"
+            id: string
+          }
+          title: string
+          state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
+          at: string
+          ms: number | null
+          ofTables: boolean
+          sheet?: {
+            sheet: number
+            version: number
+          }
+        } | {
+          kind: "approval"
+          id: string
+          call: string
+          from: number
+          role: string | null
+          to: Array<string>
+          standIn: string | null
+          at: string
+          until: string
+          endedAt: string | null
+          action: string | null
+          title: string | null
+          effect: "reversible" | "compensated" | "final"
+          amount: {
+            value: string
+            currency: string
+          } | null
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          goesAt: string | null
+          peopleNeeded: number
+          decisions: Array<{
+            person: string
+            isMine: boolean
+            answer: "yes" | "no"
+            at: string
+          }>
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
+        } | {
+          kind: "question"
+          id: string
+          call: string
+          from: number
+          role: string | null
+          to: Array<string>
+          standIn: string | null
+          at: string
+          until: string
+          endedAt: string | null
+          title: string | null
+          state: "open" | "answered" | "over" | "withdrawn"
+          about: string | null
+          answeredBy: string | null
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
+        }>
+        state: "in_line" | "works" | "waits" | "held" | "answered" | "stopped" | "failed"
+        problem: {
+          code: string
+          message: string
+        } | null
+        waitsFor: {
+          for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+          package?: string
+          agent?: string
+          unit?: string | null
+          per: "hour" | "day" | "week" | "month" | "any_60_minutes" | "any_24_hours" | "any_7_days"
+          until: string
+          isHeld: boolean
+          isClosed?: true
+          isCall?: true
+          isSlow?: true
+          share?: "full" | "grows"
+          says?: string
+          own?: {
+            what: "tokens" | "runs"
+            limit: number
+            left: number
+          }
+          seconds?: number
+          message: string
+        } | null
+        reads: {
+          name: string
+          pages: {
+            read: number
+            of: number
+          }
+        } | null
+        canTryAgain: boolean
+        release: {
+          version: string
+          digest: string
+        }
+        isNewer: boolean
+        tokens: number
+        costUsd: string
+        run: string
+        mark?: "good" | "bad" | null
+        later: Array<{
+          from: number
+          after: number
+        }>
+      }>
+      summary: {
+        number: number
+        messages: number
+        upTo: number
+        by: "agent" | "person"
+        isCorrected: boolean
+        at: string
+      } | null
+      heard: Array<{
+        by: string
+        at: string
+        text: string
+      }>
+      deleted: number
+      hasEarlier: boolean
+      hasLater: boolean
+      events: number
     }
   }
   /** What stands beside the conversation of the caller: the newest version of each chart, table, document or page that the agent has made, in the order in which they came, without what stands in it. */
@@ -32196,9 +32753,15 @@ export interface ApiRoutes {
         keepDays: number
         version: number
         reason: string
-        openedBy: string
+        openedBy: {
+          id: string
+          name: string | null
+        }
         openedAt: string
-        changedBy: string
+        changedBy: {
+          id: string
+          name: string | null
+        }
         changedAt: string
         release: {
           package: string
@@ -33373,370 +33936,6 @@ export interface OtherRoutes {
       mayRead: boolean
     }
   }
-  /** What was said in the conversation of somebody else, where the settings of the area allow it to a role of the caller ("conversations.textsFor"). Each look stands in the record of the area. What the area hides stays hidden. */
-  'conversations.read': {
-    params: {
-      area: string
-      conversation: string
-    }
-    query: {
-      after?: number
-      before?: number
-      limit?: number
-    }
-    body: undefined
-    answer: {
-      messages: Array<{
-        role: "person"
-        number: number
-        turn: number
-        at: string
-        isReadable: boolean
-        parts: Array<{
-          kind: "text"
-          text: string
-        } | {
-          kind: "file"
-          id: string
-          name: string
-          type: string
-          size: number
-          isDrawn: boolean
-        } | {
-          kind: "before"
-          from: "thread" | "elsewhere"
-          messages: Array<{
-            by: string
-            at: string
-            text: string
-          }>
-        } | {
-          kind: "source"
-          number: number
-          title: string
-          tool: string
-          receipt: string
-          document: {
-            page: string
-            address: string
-            version: string
-            changedAt: string | null
-            places?: Array<string>
-          } | null
-        } | {
-          kind: "held"
-          claims: number
-          held: number
-          percent: number
-          least: string
-          became: "enough" | "said" | "let_go" | "taken_out"
-          without: string | null
-          sentences: Array<{
-            field: string
-            start: number
-            end: number
-            is: "held" | "none" | "nothing" | "unknown"
-            missing: Array<string>
-            by: Array<number>
-            says?: string
-          }>
-          passages: Array<{
-            source: number
-            place: string
-            mark: string
-            quote: string | null
-          }>
-          sources: Array<{
-            kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
-            title: string
-            tool: string | null
-            receipt: string | null
-            document?: {
-              page: string
-              version: string
-              address: string
-            }
-            number?: number
-          }>
-        } | {
-          kind: "tool"
-          id: string | null
-          call: string | null
-          tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write" | "sheet"
-            id: string
-          }
-          title: string
-          state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
-          at: string
-          ms: number | null
-          ofTables: boolean
-          sheet?: {
-            sheet: number
-            version: number
-          }
-        } | {
-          kind: "approval"
-          id: string
-          call: string
-          from: number
-          role: string | null
-          to: Array<string>
-          standIn: string | null
-          at: string
-          until: string
-          endedAt: string | null
-          action: string | null
-          title: string | null
-          effect: "reversible" | "compensated" | "final"
-          amount: {
-            value: string
-            currency: string
-          } | null
-          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
-          goesAt: string | null
-          peopleNeeded: number
-          decisions: Array<{
-            person: string
-            isMine: boolean
-            answer: "yes" | "no"
-            at: string
-          }>
-          you: {
-            may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
-            sees: "shown" | "not_yet" | "no_right" | null
-          } | null
-        } | {
-          kind: "question"
-          id: string
-          call: string
-          from: number
-          role: string | null
-          to: Array<string>
-          standIn: string | null
-          at: string
-          until: string
-          endedAt: string | null
-          title: string | null
-          state: "open" | "answered" | "over" | "withdrawn"
-          about: string | null
-          answeredBy: string | null
-          you: {
-            may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
-            sees: "shown" | "not_yet" | "no_right" | null
-          } | null
-        }>
-      } | {
-        role: "agent"
-        number: number
-        turn: number
-        at: string
-        isReadable: boolean
-        parts: Array<{
-          kind: "text"
-          text: string
-        } | {
-          kind: "file"
-          id: string
-          name: string
-          type: string
-          size: number
-          isDrawn: boolean
-        } | {
-          kind: "before"
-          from: "thread" | "elsewhere"
-          messages: Array<{
-            by: string
-            at: string
-            text: string
-          }>
-        } | {
-          kind: "source"
-          number: number
-          title: string
-          tool: string
-          receipt: string
-          document: {
-            page: string
-            address: string
-            version: string
-            changedAt: string | null
-            places?: Array<string>
-          } | null
-        } | {
-          kind: "held"
-          claims: number
-          held: number
-          percent: number
-          least: string
-          became: "enough" | "said" | "let_go" | "taken_out"
-          without: string | null
-          sentences: Array<{
-            field: string
-            start: number
-            end: number
-            is: "held" | "none" | "nothing" | "unknown"
-            missing: Array<string>
-            by: Array<number>
-            says?: string
-          }>
-          passages: Array<{
-            source: number
-            place: string
-            mark: string
-            quote: string | null
-          }>
-          sources: Array<{
-            kind: "input" | "file" | "person" | "earlier" | "read" | "action" | "rule" | "calculation" | "memory" | "know_how" | "package"
-            title: string
-            tool: string | null
-            receipt: string | null
-            document?: {
-              page: string
-              version: string
-              address: string
-            }
-            number?: number
-          }>
-        } | {
-          kind: "tool"
-          id: string | null
-          call: string | null
-          tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code" | "file" | "write" | "sheet"
-            id: string
-          }
-          title: string
-          state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
-          at: string
-          ms: number | null
-          ofTables: boolean
-          sheet?: {
-            sheet: number
-            version: number
-          }
-        } | {
-          kind: "approval"
-          id: string
-          call: string
-          from: number
-          role: string | null
-          to: Array<string>
-          standIn: string | null
-          at: string
-          until: string
-          endedAt: string | null
-          action: string | null
-          title: string | null
-          effect: "reversible" | "compensated" | "final"
-          amount: {
-            value: string
-            currency: string
-          } | null
-          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
-          goesAt: string | null
-          peopleNeeded: number
-          decisions: Array<{
-            person: string
-            isMine: boolean
-            answer: "yes" | "no"
-            at: string
-          }>
-          you: {
-            may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
-            sees: "shown" | "not_yet" | "no_right" | null
-          } | null
-        } | {
-          kind: "question"
-          id: string
-          call: string
-          from: number
-          role: string | null
-          to: Array<string>
-          standIn: string | null
-          at: string
-          until: string
-          endedAt: string | null
-          title: string | null
-          state: "open" | "answered" | "over" | "withdrawn"
-          about: string | null
-          answeredBy: string | null
-          you: {
-            may: boolean
-            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
-            sees: "shown" | "not_yet" | "no_right" | null
-          } | null
-        }>
-        state: "in_line" | "works" | "waits" | "held" | "answered" | "stopped" | "failed"
-        problem: {
-          code: string
-          message: string
-        } | null
-        waitsFor: {
-          for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
-          package?: string
-          agent?: string
-          unit?: string | null
-          per: "hour" | "day" | "week" | "month" | "any_60_minutes" | "any_24_hours" | "any_7_days"
-          until: string
-          isHeld: boolean
-          isClosed?: true
-          isCall?: true
-          isSlow?: true
-          share?: "full" | "grows"
-          says?: string
-          own?: {
-            what: "tokens" | "runs"
-            limit: number
-            left: number
-          }
-          seconds?: number
-          message: string
-        } | null
-        reads: {
-          name: string
-          pages: {
-            read: number
-            of: number
-          }
-        } | null
-        canTryAgain: boolean
-        release: {
-          version: string
-          digest: string
-        }
-        isNewer: boolean
-        tokens: number
-        costUsd: string
-        run: string
-        mark?: "good" | "bad" | null
-        later: Array<{
-          from: number
-          after: number
-        }>
-      }>
-      summary: {
-        number: number
-        messages: number
-        upTo: number
-        by: "agent" | "person"
-        isCorrected: boolean
-        at: string
-      } | null
-      heard: Array<{
-        by: string
-        at: string
-        text: string
-      }>
-      deleted: number
-      hasEarlier: boolean
-      hasLater: boolean
-      events: number
-    }
-  }
   /** The summary of the older messages in the conversation of somebody else, by the same rules as their messages ("conversations.textsFor"). Each look stands in the record of the area. What the area hides stays hidden. */
   'conversations.read_summary': {
     params: {
@@ -34866,6 +35065,7 @@ models.list ~/models boua
 .look_again +~/models/connections/{connection}/look a
 .try_model +~/models/try-unsaved a
 checks.test +~/checks/{check}/test a
+.compare +~/checks/{check}/compare a
 tools.list_changes ~/tool-changes
 .get_change ~/tool-changes/{package}/{kind}/{entry}
 .confirm_change +~/tool-changes/{package}/{kind}/{entry}/confirm
@@ -34899,7 +35099,8 @@ event_addresses.list ~/event-addresses bpoua
 .arrivals ~/event-addresses/{address}/arrivals bpoua
 .arrival ~/event-addresses/{address}/arrivals/{arrival} bpoua
 .take_again +~/event-addresses/{address}/arrivals/{arrival}/again oa
-files.go_on %~/files/{file} * application/octet-stream
+files.link +~/files/links
+.go_on %~/files/{file} * application/octet-stream
 .drop !~/files/{file}
 .get ~/files/{file}
 .content ~/files/{file}/content
@@ -34938,6 +35139,7 @@ conversations.agents ~/chat-agents
 .stop +~/conversations/{conversation}/stop -
 .again +~/conversations/{conversation}/again -
 .export ~/conversations/{conversation}/export -
+.read ~/all-conversations/{conversation}/messages
 .sheets ~/conversations/{conversation}/sheets -
 .sheet ~/conversations/{conversation}/sheets/{sheet} -
 .sheet_shown ~/conversations/{conversation}/sheets/{sheet}/versions/{version}/shown -

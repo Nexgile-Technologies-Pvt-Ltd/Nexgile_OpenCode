@@ -3,6 +3,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { GitEventBus } from '../../modules/git/event-bus.ts'
 import { registerAlarmsJob } from './alarms.ts'
+import { registerChatsJob } from './chats.ts'
 import { taskTriggersEnvOf } from './env.ts'
 import { registerPushes, registerPushFilesJob } from './push.ts'
 import { registerEditJob, startSpecsTriggers } from './specs.ts'
@@ -21,4 +22,5 @@ export function registerTaskTriggerJobs(registry: JobRegistry, deps: () => AppDe
   registerPushFilesJob(registry, envOf)
   registerAlarmsJob(registry, envOf)
   registerTicketsJob(registry, envOf)
+  registerChatsJob(registry, envOf)
 }

@@ -6265,8 +6265,8 @@ actions:
       - title: Angebot
         text: ''
         raw: {quote: '40000000253', version: 9e8193030b0c8b8b656c35dc54f687bd}
-      - {to: Drucker DR-4711, title: 10 × 199.99 EUR = 1999.90 EUR}
-      - {to: Wartung, title: 1 × 29.90 EUR = 29.90 EUR}
+      - {title: Drucker DR-4711, text: 10 × 199.99 EUR = 1999.90 EUR}
+      - {title: Wartung, text: 1 × 29.90 EUR = 29.90 EUR}
       people: 1
       facts:
       - {kind: seen_by, value: 'Kim Kunde, kim@kunde.test'}
@@ -8599,9 +8599,9 @@ actions:
       notAllowed: []
     agreed:
       parts:
-      - to: Kim Kunde (595328760)
+      - title: Kim Kunde (595328760)
         raw: {record: '595328760'}
-      - to: Otto Outside (677846089)
+      - title: Otto Outside (677846089)
         raw: {record: '677846089'}
       records: 2
       leftOut:
@@ -8664,9 +8664,9 @@ actions:
       notAllowed: []
     agreed:
       parts:
-      - to: Kim Kunde (595328760)
+      - title: Kim Kunde (595328760)
         raw: {record: '595328760'}
-      - to: Otto Outside (677846089)
+      - title: Otto Outside (677846089)
         raw: {record: '677846089'}
       records: 2
       leftOut: []
@@ -9762,7 +9762,7 @@ actions:
     output: {contact: '595328760', isForgotten: true}
     agreed:
       parts:
-      - to: '595328760'
+      - title: '595328760'
         raw: {contact: '595328760'}
       people: 1
       facts:

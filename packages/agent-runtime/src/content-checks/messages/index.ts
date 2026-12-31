@@ -5,7 +5,7 @@
  * runner have only those. `__tests__/imports.test.ts` follows every import and says so.
  */
 export { processMeaningFinder, type MeaningFinder, MeaningsAway } from '../meaning/finder.ts'
-export { LABELS, signsIn } from '../signs.ts'
+export { LABELS, signOf, signsIn } from '../signs.ts'
 export type { AskAboutSubjects } from '../topics-asked.ts'
 export {
   type CheckedText, type CheckGap, type CheckOptions, checkText, type Found, type FoundKind, leftOut, type ReadyCheck, readyCheck, type RuleHere, ruleOfFile, type RuleWhat, type SaidByService, type ServiceAnswer, textKey, WHY_LEFT_OUT,

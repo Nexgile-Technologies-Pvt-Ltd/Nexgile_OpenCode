@@ -11,6 +11,7 @@ import { runInFront } from './in-front.ts'
 import { type Fault, madeUpAuthority, startLine, startProxy } from './line.ts'
 import { differs, filled } from './match.ts'
 import { type Receiver, startReceiver } from './receiver.ts'
+import { type FakeLargeFiles, manyRows, ofBytes, startFakeLargeFiles } from '../../infra/dev/fake-large-files.ts'
 import { type ClientsWorld, type PersonOf, startWorld } from './world.ts'
 
 export interface Step {
@@ -157,7 +158,7 @@ async function run(test: ListedTest, language: Language, world: ClientsWorld, re
         const begun = performance.now()
         const values = filled(step.with ?? {}, each === null ? { ...known, numbers: Object.fromEntries(numbers) } : { ...known, each }) as Values
         const answer = step.world === undefined
-          ? await hand.ask(step.do!, { ...(['start', 'run', 'follow', 'tell', 'runs', 'starts', 'call', 'sendFile', 'fetchFile', 'send', 'begin', 'task', 'taskFile', 'talk', 'guard', 'remember', 'rememberAll', 'entries', 'find', 'entry', 'change', 'forget'].includes(step.do!) && { on: 'finance' }), ...(step.as !== undefined && { as: step.as }), ...values }, (n) => step.beside !== undefined && numbers.set(step.beside, n))
+          ? await hand.ask(step.do!, { ...(['start', 'run', 'follow', 'tell', 'runs', 'starts', 'call', 'sendFile', 'linkFile', 'fetchFile', 'send', 'begin', 'task', 'taskFile', 'talk', 'guard', 'remember', 'rememberAll', 'entries', 'find', 'entry', 'change', 'forget'].includes(step.do!) && { on: 'finance' }), ...(step.as !== undefined && { as: step.as }), ...values }, (n) => step.beside !== undefined && numbers.set(step.beside, n))
           : await Promise.resolve(around[step.world]!(values)).then((gives): Answer => ({ n: 0, gives }), (error: unknown): Answer => ({ n: 0, fails: { kind: 'World', message: String(error) } }))
         return { answer, ms: performance.now() - begun }
       }
@@ -230,6 +231,14 @@ async function runLanguage(name: string, tests: ListedTest[], world: ClientsWorl
   return count
 }
 
+/** Files that stay where they are: a table of 3 GB, and a letter that is small enough to come over. */
+function storeOf({ storePort }: ClientsWorld): FakeLargeFiles {
+  const store = startFakeLargeFiles({ port: storePort, isOpen: true })
+  store.files.set('plans/Hall 2/measurements.csv', manyRows(3 * 1024 ** 3))
+  store.files.set('plans/letter.txt', ofBytes(new TextEncoder().encode('Dear all'), 'text/plain'))
+  return store
+}
+
 if (import.meta.main) {
   const names = positionals.length > 0 ? positionals : Object.keys(LANGUAGES)
   const unknown = names.filter((name) => !(name in LANGUAGES))
@@ -242,11 +251,12 @@ if (import.meta.main) {
   console.log(`${wanted.length} tests in ${names.join(', ')}`)
   const world = await startWorld(console.log, flags.keep)
   const receiver = startReceiver(world)
+  const store = storeOf(world)
   let failed = 0
   try {
     for (const name of names) failed += (await runLanguage(name, wanted, world, receiver)).failed
   } finally {
-    await receiver.end()
+    await Promise.all([receiver.end(), store.stop()])
     await world.end(flags.keep)
   }
   process.exit(failed > 0 ? 1 : 0)

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'bun:test'
 import { markdownOf } from '@nexgile/agent-spec/text-tree'
 import { type Entity, inMessages, type Shown, telegramOf } from '../telegram.ts'
-import { SPECIAL } from './special.ts'
+import { SPECIAL } from '../../../testing/special.ts'
 
 /** Somebody who wants to show exactly these signs. */
 const literal = (text: string): string => markdownOf([{ kind: 'paragraph', inside: [{ kind: 'text', text }] }])

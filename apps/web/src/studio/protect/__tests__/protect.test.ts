@@ -54,7 +54,9 @@ describe('what is tried', () => {
     const open = at(SALARIES, 'open')
     expect(tryOf(open.step, open.here, NEW_DRAFT)).toMatchObject({ file: SAMPLE_FILE.name, clear: SAMPLE_FILE.content, theirs: null, boundTo: null, step: { signed_by: 'provider-pgp' } })
     const receipt = at(RECEIPT, 'open')
-    expect(tryOf(receipt.step, receipt.here, NEW_DRAFT)).toMatchObject({ file: null, clear: SAMPLE_TEXT, boundTo: 'receipt 1', step: { layout: { as: 'hex', order: ['nonce', 'tag', 'text'] } } })
+    expect(tryOf(receipt.step, receipt.here, NEW_DRAFT)).toMatchObject({ file: null, clear: '{"number":"number 1","booked":"booked 1","account":"account 1","amount":"amount 1"}', boundTo: 'receipt 1', step: { layout: { as: 'hex', order: ['nonce', 'tag', 'text'] } } })
+    // one that does not say what is in it opens any text
+    expect(tryOf({ ...receipt.step, output: undefined }, { ...receipt.here, fields: [] }, NEW_DRAFT)).toMatchObject({ clear: SAMPLE_TEXT })
     expect(tryOf(receipt.step, receipt.here, { ...NEW_DRAFT, boundTo: ' receipt 2027-01 ' })).toMatchObject({ boundTo: 'receipt 2027-01' })
     expect([boundSample(undefined), boundSample(''), boundSample('${input.a}'), boundSample('a ${input.b} c ${run.id}')]).toEqual([null, null, '1', 'a 1 c 1'])
   })

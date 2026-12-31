@@ -33,20 +33,23 @@ async function open({ area = '', settings = '', env = {}, stop = async () => {},
   return { t, program, olga: await addPerson(program, 'Olga', { finance: [...ROLES], sales: [...ROLES] }) }
 }
 
-/** What each part would like to have, and has not. `must`: it does nothing without. */
+/** What each part would like to have, and has not. With "?": it does something without, or an account at another company can do the same. */
 const missing = async (who: Program, caller: TestCaller): Promise<Record<string, string[]>> => {
   const { status, body } = await call(who, caller, 'GET', '/api/v1/areas/finance/new-parts')
   expect(status).toBe(200)
   const parts = body.parts as Array<{ name: string; needs: Array<{ kind: string; must: boolean; isThere: boolean }> }>
   expect(parts.map(({ name }) => name).sort()).toEqual([...AREA_FEATURES].sort())
-  return Object.fromEntries(parts.flatMap(({ name, needs }) => { const not = needs.filter(({ isThere, must }) => must && !isThere).map(({ kind }) => kind); return not.length > 0 ? [[name, not]] : [] }))
+  return Object.fromEntries(parts.flatMap(({ name, needs }) => { const not = needs.filter(({ isThere }) => !isThere).map(({ kind, must }) => (must ? kind : `${kind}?`)); return not.length > 0 ? [[name, not]] : [] }))
 }
 const isReady = async (who: Program): Promise<number> => (await fetch(`${who.url}/health/ready`)).status
 
 test('with no model, no box and no other service the program is ready, and the page says which part waits for what', async () => {
   const { t, program, olga } = await open()
   expect(await isReady(program)).toBe(200)
-  expect(await missing(program, olga)).toEqual({ computers: ['computer_box'], knowledge_facts: ['model'], run_questions: ['model'], sealed_box: ['box'], workbench: ['workbench_box'] })
+  expect(await missing(program, olga)).toEqual({
+    computers: ['computer_box'], files: ['office?'], knowledge: ['model?', 'browser_box?'], knowledge_facts: ['model'], memory: ['model?'], quality: ['model?'], run_questions: ['model'],
+    sealed_box: ['box?'], web: ['browser_box?'], workbench: ['workbench_box'],
+  })
   expect(t.lines.filter(({ level }) => level === 'error')).toEqual([])
 })
 
@@ -138,7 +141,9 @@ models:
   const post = (at: string, body: object) => call(program, olga, 'POST', `/api/v1/areas/finance/${at}`, body)
   expect(await isReady(program)).toBe(200)
   // The two that belong to the machine of the box are not there, and nobody has allowed that code runs
-  expect(await missing(program, olga)).toEqual({ computers: ['computer_box'], sealed_box: ['box'], workbench: ['workbench_box'] })
+  expect(await missing(program, olga)).toEqual({
+    computers: ['computer_box'], knowledge: ['model?', 'browser_box?'], memory: ['model?'], quality: ['model?'], sealed_box: ['box?'], web: ['browser_box?'], workbench: ['workbench_box'],
+  })
   expect((await call(program, olga, 'GET', '/api/v1/areas/finance/troubles')).body.troubles.map(({ code }: { code: string }) => code)).toEqual(['files.office_away'])
 
   // Whoever tests one of them reads that it is not reached, and not an error of the program

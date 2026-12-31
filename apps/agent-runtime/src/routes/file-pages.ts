@@ -96,6 +96,7 @@ export const filePageRoutes = [
       /** How much is read on the pages that are pictures. Null: no agent has read one of them yet. */
       reading: ReadingOfFile.nullable(),
     }),
+    errors: ['conflict', 'unavailable'],
     async handle(ctx) {
       const { runtime, area, caller, request: { signal } } = ctx
       // the limits of the area are shown beside the pages: another copy can have changed them a moment ago
@@ -114,6 +115,7 @@ export const filePageRoutes = [
     summary: 'What a program has read on one page of a scan or a photo: each word with its place and whether it is sure, and everything else that was found there.',
     params: Page,
     answer: FilePage,
+    errors: ['conflict', 'unavailable'],
     async handle(ctx) {
       const { runtime, area, caller, params } = ctx
       const found = await fileOf(ctx, params.file)
@@ -145,6 +147,7 @@ export const filePageRoutes = [
     params: z.object({ area: z.string(), file: Id }),
     query: z.object({ /** By its place among those that are shown. */ sheet: z.coerce.number().int().min(1).max(1000).default(1) }),
     answer: TableView,
+    errors: ['conflict', 'unavailable'],
     async handle(ctx) {
       const { runtime, area, params, query } = ctx
       return tableOf(runtime, area, await fileOf(ctx, params.file), query.sheet, ctx.request.signal)

@@ -27,9 +27,12 @@ describe('a kept page in a text', () => {
   it('says where it can be read when this host cannot ask, and that it is nothing when it is none', () => {
     expect(drawn(pageBlock(PAGE, 'Sales'))).toContain('data-kept-page="none"')
     expect(drawn(pageBlock(PAGE, 'Sales'))).toContain('Sales')
+    // it is no mistake that it cannot be asked here
+    expect(drawn(pageBlock(PAGE, 'Sales'))).toContain('data-elsewhere')
     const broken = drawn('```data-page\n{"page":"../admin"}\n```', { page: Page })
     expect(broken).toContain('data-kept-page="none"')
     expect(broken).not.toContain('data-asks')
+    expect(broken).not.toContain('data-elsewhere')
   })
   it('asks nothing in the small picture of a text, and has nothing to press', () => {
     const html = drawn(`${pageBlock(PAGE, 'Sales')}\n\`\`\`data-answer\n{"src":"/data/answer-0123456789ab.json"}\n\`\`\``, { page: Page, isPicture: true })

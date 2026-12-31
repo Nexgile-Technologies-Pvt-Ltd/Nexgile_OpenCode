@@ -21,7 +21,7 @@ import { showHome } from './home.ts'
 import { enqueueHear, enqueueSend, type PlaceOf } from './queue.ts'
 import { named, repositoriesFor, type WorkRepository } from './repositories.ts'
 import {
-  type AccountRow, changeMessage, type ConversationRow, dropEvents, endEvent, EventLost, type EventRow, keepEvent, laterWords, memberNow, messagesOf, noteRights, openConversation, type ProgramRow, putOffEvent, readConversation, readProgram, reopenEvents,
+  type AccountRow, changeMessage, type ConversationRow, dropEvents, endEvent, EventLost, type EventRow, isHeardIn, keepEvent, laterWords, memberNow, messagesOf, noteRights, openConversation, type ProgramRow, putOffEvent, readConversation, readProgram, reopenEvents,
   resultOfEvent, type RoomRow, readRoom, saveConversation, saveRoom, roomSeen, roomsLeft, seeAccount, seeRoom, takeEvent, unlinkAccount, wantMessage,
 } from './store.ts'
 import { onlyNamedIn } from './say.ts'
@@ -159,7 +159,7 @@ async function linkedOf(tx: OrgTx, d: Desk): Promise<Linked | null> {
     await sayHourly(tx, d, 'no_member', WORDS.no_member)
     return endIn(tx, d, 'no_member').then(() => null)
   }
-  const isHeard = !room || room.who === 'linked' || (room.who === 'people' ? room.people.includes(account.userId) : memberAllows(who, 'cowork.threads.start'))
+  const isHeard = !room || isHeardIn(room, account.userId, who)
   if (!isHeard && !['help', 'link', 'unlink'].includes(command?.name ?? '')) {
     await sayHourly(tx, d, 'room_who', WORDS.room_who)
     return endIn(tx, d, 'not_heard').then(() => null)

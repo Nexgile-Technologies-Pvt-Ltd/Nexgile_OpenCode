@@ -64,6 +64,7 @@ import { detachTerminalClient } from './terminal'
 import { detachLspClient } from './lsp'
 import { detachDebugClient } from './debug'
 import { registerChatContextHandlers } from './chat-context'
+import { registerTerminalProgramHandlers } from './terminal-program'
 
 export function registerCoreRpcHandlers(
   server: RpcServer,
@@ -126,6 +127,7 @@ export function registerCoreRpcHandlers(
   registerWorkbenchHandlers(server, deps)
   registerWorkbenchSearchHandlers(server, deps)
   registerChatContextHandlers(server, deps)
+  registerTerminalProgramHandlers(server, deps)
 }
 
 /** Per-client server state to drop when a client disconnects (session file watches, PR watches, terminal output). */

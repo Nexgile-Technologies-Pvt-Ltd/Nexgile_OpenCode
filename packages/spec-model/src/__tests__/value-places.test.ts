@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { changedPieces, isBeside, namesBoth, piecesWith, placesOfValue, placeSays, refsOf, sentenceAt, swappedValues, textPieces, valueLanguageOf, type ValuePlace } from '../value-places.ts'
+import { changedPieces, exampleSays, isBeside, isBetweenAt, namesBoth, piecesWith, placesBetween, placesOfValue, placeSays, refsOf, sentenceAt, swappedValues, textPieces, valueLanguageOf, type ValuePlace } from '../value-places.ts'
+import { betweenPattern } from '../value-search.ts'
 import { valuesIn } from '../written-values.ts'
 
 const first = (text: string) => valuesIn(text)[0]!
@@ -145,6 +146,85 @@ describe('where a page says a value', () => {
   test('the language of a page says how a number is written', () => {
     expect(valueLanguageOf('Die Rechnung wird nach der Prüfung bezahlt, und der Kunde bekommt eine Nachricht.')).toBe('de')
     expect(valueLanguageOf('5000')).toBeNull()
+  })
+})
+
+describe('an example that was chosen beside the old limit', () => {
+  test.each([
+    // 6,000 euros needed two approvals with a limit of 5,000, and needs one with a limit of 10,000
+    ['WHEN a clerk corrects an invoice from 4,000 euros to 6,000 euros THEN THE product SHALL ask for two approvers.', '5,000 euros', '10,000 euros', ['6,000 euros']],
+    ['An invoice of 5,000 euros, one of 10,000 euros, one of 12,000 euros and one of 400 euros.', '5,000 euros', '10,000 euros', []],
+    ['Refuse 5,000.01 euros, 5,001 euros and 9,999.99 euros.', '5,000 euros', '10,000 euros', []],
+    ['EUR 7.500,50 oder 9 999 €', '5,000 euros', '10,000 euros', ['EUR 7.500,50']],
+    ['an order of 7k euros', '5,000 euros', '10,000 euros', ['7k euros']],
+    ['six thousand euros and sechstausend Euro', '5,000 euros', '10,000 euros', ['six thousand euros', 'sechstausend Euro']],
+    ['fifteen thousand dollars', '$10,000', '$20,000', ['fifteen thousand dollars']],
+    // the limit went down
+    ['An invoice of €6,000 needs one approval.', '10,000 euros', '5,000 euros', ['€6,000']],
+    ['a parcel sent back after 21 days, or after 5 weeks, or after 14 days', '14 days', '60 days', ['21 days', '5 weeks']],
+    ['a discount of 15 %', '10%', '20%', ['15 %']],
+    ['a file with 7,200 rows, 7,200 euros, 7,200 times', '5,000 rows', '10,000 rows', ['7,200']],
+    // another thing, or nothing that has a side
+    ['6,000 rows in one file, and 6,000 dollars', '5,000 euros', '10,000 euros', []],
+    ['on 14 December', '10 December', '20 December', []], ['at 17:30', '17:00', '18:00', []], ['after 6 days', '5 days', '6 days', []], ['REQ-INV-6000 since 2026', '1,000 euros', '9,000 euros', []],
+  ])('%s, when %s is %s', (text, was, now, written) => {
+    const [a, b] = [first(was), first(now)]
+    const places = placesBetween(textPieces(text), a, b)
+    expect(places.map((p) => p.written)).toEqual(written)
+    for (const p of places) {
+      expect(p.sentence.slice(p.at, p.at + p.written.length)).toBe(p.written)
+      expect(isBetweenAt(p.sentence, p.at, a, b)).toBe(true)
+      // the database finds each alone
+      expect(` ${p.sentence.slice(p.at)} `).toMatch(new RegExp(betweenPattern(a, b)!, 'iu'))
+    }
+    if (written.length > 0) expect(text).toMatch(piecesWith(a, b))
+  })
+  test('of a table the whole row is read: what an example needs stands in its other cells', () => {
+    const [a, b] = [first('5,000 euros'), first('10,000 euros')]
+    const table = '| Invoice | Approvals | Who |\n| --- | --- | --- |\n| 3,000 euros | 1 | a clerk |\n| 9,000 euros | 2 | |\n| Large | 2 | from 8,000 euros |\n'
+    const places = placesBetween(textPieces(table, piecesWith(a, b)), a, b)
+    expect(places.map((p) => [p.sentence, p.sentence.slice(p.at, p.at + p.written.length)])).toEqual([['Invoice: 9,000 euros; Approvals: 2', '9,000 euros'], ['Large, Who: from 8,000 euros; Approvals: 2', '8,000 euros']])
+  })
+  test.each([
+    // what the sentence says about it stays true: it is on the same side of the limit, as far from it as before
+    ['an invoice of 6,000 euros', '5,000 euros', '10,000 euros', '12,000 euros'],
+    ['EUR 7.500,50', '5,000 euros', '10,000 euros', 'EUR 15.001,00'],
+    ['an order of 7k euros', '5,000 euros', '10,000 euros', '14k euros'],
+    ['six thousand euros', '5,000 euros', '10,000 euros', 'twelve thousand euros'],
+    ['€6,000', '10,000 euros', '5,000 euros', '€3,000'],
+    // no digits that nobody would have chosen
+    ['6,000 euros', '5,000 euros', '7,000 euros', '8,400 euros'], ['5,500 euros', '5,000 euros', '12,345 euros', '14,000 euros'], ['8 days', '10 days', '3 days', '2 days'],
+    ['after 21 days', '14 days', '30 days', '45 days'], ['after 5 weeks', '14 days', '60 days', '22 weeks'], ['16 days', '14 days', '30 days', '35 days'],
+    ['a discount of 15 %', '10%', '20%', '30 %'], ['7,200 rows', '5,000 rows', '10,000 rows', '14,400'], ['7200 rows', '5,000 rows', '10,000 rows', '14400'],
+    // there is none: more than everything, less than one
+    ['a discount of 60 %', '50%', '90%', null], ['after 5 days', '10 days', '1 day', null], ['3 approvals', '5 approvals', '1 approval', null],
+  ])('%s, with %s that is %s now, becomes %s', (text, was, now, says) => {
+    const [a, b] = [first(was), first(now)]
+    const [place] = placesBetween(textPieces(text), a, b)
+    expect(exampleSays(place!, a, b)?.text ?? null).toBe(says)
+  })
+  test('whatever the numbers are, the example stays on its side of the limit', () => {
+    for (const [was, now] of [[5000, 10_000], [10_000, 5000], [14, 30], [30, 7], [999, 12_345], [3, 20], [48, 47_000]] as const) {
+      const [a, b] = [first(`${was} euros`), first(`${now} euros`)]
+      const [low, high] = [Math.min(was, now), Math.max(was, now)]
+      for (let i = 1; i < 60; i++) {
+        const n = Math.round(low + ((high - low) * i) / 60)
+        const [place] = placesBetween(textPieces(`an invoice of ${n} euros`), a, b)
+        const says = place && exampleSays(place, a, b)
+        if (says) expect(first(says.text).amount > now, `${n} beside ${was}, which is ${now}: ${says.text}`).toBe(n > was)
+      }
+    }
+  })
+  test('the database is asked for every number between two values, and for hardly any other', () => {
+    for (const [low, high] of [[5, 10], [9, 12], [30, 90], [95, 1005], [999, 1001], [4999, 10_000], [12_345, 67_890], [100_000, 2_000_000]] as const) {
+      const pattern = new RegExp(betweenPattern(first(`${low.toLocaleString('en')} euros`), first(`${high.toLocaleString('en')} euros`))!, 'iu')
+      for (let i = 0; i <= 400; i++) {
+        const n = Math.floor(low + ((high - low) * i) / 400)
+        if (n > low && n < high) expect(`x ${n.toLocaleString('en')} euros`, `${low} to ${high}`).toMatch(pattern)
+      }
+      for (const n of [low - 1, high + 1, high * 10, Math.floor(low / 10)]) expect(`x ${n.toLocaleString('de')} euros`, `${low} to ${high}`).not.toMatch(pattern)
+    }
+    for (const [was, now] of [['10 December', '20 December'], ['17:00', '18:00'], ['5,000 euros', '10 days'], ['5000', '10000']]) expect(betweenPattern(first(was!), first(now!)), `${was}, ${now}`).toBeNull()
   })
 })
 

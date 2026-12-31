@@ -71,6 +71,15 @@ describe('what came back', () => {
     // a value of its own in front of them says more
     expect(headOf({ ...handed, properties: { campaign: { type: 'string', title: 'Campaign' }, ...handed.properties } }, { campaign: 'c1', handedOver: [one] }, [])).toEqual([{ name: 'Campaign', value: 'c1' }])
   })
+  test('an answer that begins with counts says each that is not zero, so that nobody takes a part for the whole', () => {
+    const count = (title: string) => ({ type: 'integer' as const, title })
+    const many: ObjectData = { type: 'object', properties: { changed: count('Changed'), refused: count('Refused'), notFound: count('Not found'), calls: count('Calls'), left: { type: 'array', items: { type: 'object', properties: { why: { type: 'string', title: 'Why' } } } } } }
+    expect(headOf(many, { changed: 409, refused: 2, notFound: 1, calls: 5, left: [{ why: 'x' }] }, [])).toEqual([{ name: 'Changed', value: '409' }, { name: 'Refused', value: '2' }, { name: 'Not found', value: '1' }])
+    expect(headOf(many, { changed: 0, refused: 2, notFound: 0, calls: 1, left: [] }, [{ name: 'Number', value: '2' }])).toEqual([{ name: 'Refused', value: '2' }, { name: 'Calls', value: '1' }])
+    // one count alone, and one behind something else, say no more than any other value
+    expect(headOf({ type: 'object', properties: { rows: count('Rows'), name: { type: 'string', title: 'Name' } } }, { rows: 0, name: 'a' }, [])).toEqual([{ name: 'Rows', value: '0' }])
+    expect(headOf({ type: 'object', properties: { name: { type: 'string', title: 'Name' }, ...many.properties } }, { name: 'a', changed: 1, refused: 1 }, [])).toEqual([{ name: 'Name', value: 'a' }])
+  })
   test('of a list how many there are', () => {
     expect(headOf({ type: 'array', items: output }, [{}, {}], [])).toEqual({ count: 2 })
     expect(headOf({ type: 'array', items: output }, [], [])).toEqual({ count: 0 })

@@ -24,7 +24,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { tokensFor, type PageEditing } from './page-editing'
+import { tokensFor, type PageEditing, type PageEditingState } from './page-editing'
 
 export interface ElementEditorProps {
   editing: PageEditing
@@ -37,7 +37,23 @@ export interface ElementEditorProps {
   children?: React.ReactNode
 }
 
-export const usePageEditing = (editing: PageEditing) => React.useSyncExternalStore(editing.subscribe, editing.now, editing.now)
+export function usePageEditing(editing: PageEditing): PageEditingState {
+  // What got no answer while the line was gone goes out when it is there again
+  React.useEffect(() => window.electronAPI?.onReconnected?.(() => { void editing.tryAgain() }), [editing])
+  return React.useSyncExternalStore(editing.subscribe, editing.now, editing.now)
+}
+
+/** What did not work, in words; what got no answer can be tried again at once. */
+export function PageEditProblem({ editing, problem, className }: { editing: PageEditing; problem: NonNullable<PageEditingState['problem']>; className: string }) {
+  const { t } = useTranslation()
+  if (problem.kind !== 'away') return <p role="alert" data-edit-problem={problem.kind} className={className}>{problem.kind === 'late' ? t('browser.edits.late') : t('browser.edits.failed', { error: problem.text })}</p>
+  return (
+    <div role="alert" data-edit-problem="away" className={cn('flex flex-wrap items-center gap-x-2 gap-y-1', className)}>
+      <span className="min-w-0 flex-1 basis-40">{t('browser.edits.noAnswer')}</span>
+      <Button variant="outline" size="sm" className="max-md:min-h-11" onClick={() => { void editing.tryAgain() }}>{t('browser.edits.tryAgain')}</Button>
+    </div>
+  )
+}
 
 export function ElementEditor({ editing, onClose, onOpenPlace, onToChat, children }: ElementEditorProps) {
   const { t } = useTranslation()
@@ -102,11 +118,7 @@ export function ElementEditor({ editing, onClose, onOpenPlace, onToChat, childre
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {look.isForeignFrame && <p className="py-1 text-secondary">{t('browser.edits.foreignFrame')}</p>}
-        {problem && (
-          <p role="alert" data-edit-problem={problem.kind} className="my-1 rounded-md bg-fill-hover px-2 py-1.5 text-foreground">
-            {problem.kind === 'late' ? t('browser.edits.late') : t('browser.edits.failed', { error: problem.text })}
-          </p>
-        )}
+        {problem && <PageEditProblem editing={editing} problem={problem} className="my-1 rounded-md bg-fill-hover px-2 py-1.5 text-foreground" />}
         <div className="grid grid-cols-2 gap-x-2.5 gap-y-2">
           {look.words ? <WordsField {...field} id={`${id}-words`} className="col-span-2" /> : <p className="col-span-2 text-meta text-secondary">{t('browser.edits.noWords')}</p>}
           {has('color') && <ValueField {...field} what="color" label={t(hasNames ? 'browser.edits.colourSystem' : 'browser.edits.colour')} className="col-span-2" />}

@@ -21,6 +21,7 @@ import {
   type PageEditToken,
   type PageEditWhat,
 } from '@nexgile/shared/protocol'
+import { gotNoAnswer } from '@/lib/kept-read'
 
 /** The browser's channels, for one browser. */
 export interface PageEditingApi {
@@ -37,14 +38,15 @@ export interface PageEditingState {
   /** The host has not answered yet. */
   isBusy: boolean
   isSending: boolean
-  /** The words of the last thing that did not work; `late`: somebody else changed the list too. */
-  problem: { kind: 'failed'; text: string } | { kind: 'late' } | null
+  /** The words of the last thing that did not work; `late`: somebody else changed the list too; `away`: no answer, and what was changed goes on later. */
+  problem: { kind: 'failed'; text: string } | { kind: 'late' } | { kind: 'away' } | null
   /** What the panel's close took off the page: it can be shown again. */
   putAway: PageEdit[]
 }
 
 const EMPTY: PageEditingState = { list: { rev: 0, edits: [], states: {} }, look: null, isBusy: false, isSending: false, problem: null, putAway: [] }
-const wordsOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const problemOf = (error: unknown): PageEditingState['problem'] => (gotNoAnswer(error) ? { kind: 'away' } : { kind: 'failed', text: error instanceof Error ? error.message : String(error) })
+const saidOf = (edits: readonly PageEdit[]) => JSON.stringify(edits.map(edit => [edit.id, edit.to]))
 
 export class PageEditing {
   private state: PageEditingState = EMPTY
@@ -54,6 +56,8 @@ export class PageEditing {
   /** What was changed here since the host answered last, to be put on top of somebody else's list. */
   private mine: ((edits: readonly PageEdit[]) => PageEdit[])[] = []
   private running: Promise<void> | null = null
+  /** The lists that went out and got no answer: the host may have one of them all the same. */
+  private readonly unanswered = new Set<string>()
   /** What the browser's state said last: the number of its list and its page. */
   private told = { rev: 0, page: '' }
 
@@ -73,12 +77,18 @@ export class PageEditing {
   /** Reads the list again: another window changed it, or the page went on. */
   async refresh(): Promise<void> {
     if (this.running) return this.running
+    if (this.wanted) return this.goOn()
     try {
       const list = await this.api.list()
-      if (!this.running) this.set({ list })
+      if (!this.running) this.set({ list, ...(this.state.problem?.kind === 'away' && { problem: null }) })
     } catch (error) {
-      this.set({ problem: { kind: 'failed', text: wordsOf(error) } })
+      this.set({ problem: problemOf(error) })
     }
+  }
+
+  /** What got no answer is tried once more: the line is there again, or somebody presses. */
+  async tryAgain(): Promise<void> {
+    if (this.state.problem?.kind === 'away') await this.refresh()
   }
 
   /** The browser says that it has the list with this number and shows this page. */
@@ -105,7 +115,7 @@ export class PageEditing {
       const look = await this.api.look(path)
       if (look && this.state.look?.around === path) this.set({ look, problem: null })
     } catch (error) {
-      this.set({ problem: { kind: 'failed', text: wordsOf(error) } })
+      this.set({ problem: problemOf(error) })
     }
   }
 
@@ -131,7 +141,12 @@ export class PageEditing {
     const edits = how(this.wanted ?? this.state.list.edits)
     this.wanted = edits
     this.mine.push(how)
-    this.set({ list: { ...this.state.list, edits }, isBusy: true, problem: null })
+    this.set({ list: { ...this.state.list, edits } })
+    return this.goOn()
+  }
+
+  private goOn(): Promise<void> {
+    this.set({ isBusy: true, problem: null })
     return (this.running ??= this.run().finally(() => {
       this.running = null
       // Somebody else changed it right after us
@@ -148,22 +163,32 @@ export class PageEditing {
       this.mine = []
       try {
         const list = await this.api.list(this.state.list.rev, edits)
+        const isOwn = this.unanswered.has(saidOf(list.edits))
+        this.unanswered.clear()
         if (list.isLate) {
           // Theirs first, then what was changed here, before and since
           const again = [...mine, ...this.mine]
           this.mine = again
           this.wanted = again.reduce<PageEdit[]>((all, how) => how(all), list.edits)
           this.set({ list: { rev: list.rev, edits: this.wanted, states: list.states } })
-          isLate = true
+          isLate ||= !isOwn
           continue
         }
         this.set({ list: this.wanted ? { ...list, edits: this.wanted } : list })
       } catch (error) {
+        if (gotNoAnswer(error)) {
+          // It stays as the person made it, and goes out again when the line is there
+          this.unanswered.add(saidOf(edits))
+          this.wanted ??= edits
+          this.mine = [...mine, ...this.mine]
+          this.set({ isBusy: false, problem: { kind: 'away' } })
+          return
+        }
         // Nothing of it is on the page: the list says again what is
         this.wanted = null
         this.mine = []
         const list = await this.api.list().catch(() => null)
-        this.set({ ...(list && { list }), isBusy: false, problem: { kind: 'failed', text: wordsOf(error) } })
+        this.set({ ...(list && { list }), isBusy: false, problem: problemOf(error) })
         return
       }
     }
@@ -230,7 +255,7 @@ export class PageEditing {
     if (this.state.isSending || this.state.list.edits.length === 0) return false
     this.set({ isSending: true, problem: null })
     try {
-      await this.running
+      await (this.wanted ? this.goOn() : this.running)
       if (this.state.problem) return false
       const { edits } = this.state.list
       const pictures = await this.api.pictures()
@@ -241,7 +266,7 @@ export class PageEditing {
       await this.change(all => all.filter(edit => !sent.has(edit.id)))
       return true
     } catch (error) {
-      this.set({ problem: { kind: 'failed', text: wordsOf(error) } })
+      this.set({ problem: problemOf(error) })
       return false
     } finally {
       this.set({ isSending: false })

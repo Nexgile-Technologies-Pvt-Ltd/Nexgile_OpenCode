@@ -7,7 +7,7 @@ import { atOnce } from '../../clock/index.ts'
 import { plainOf } from './features.ts'
 import { type Labelled, labelledIn, type LabelledValue } from './labels.ts'
 import { withPlainFields } from './plain-fields.ts'
-import { chanceOf, chancesOf, hitsOf, type Weights } from './model.ts'
+import { chanceOf, chancesOf, hitsOf, type Meaning, type Weights } from './model.ts'
 import { WINDOW, windowEnd } from './windows.ts'
 import { type Word, wordsOf } from './words.ts'
 
@@ -20,6 +20,8 @@ export interface FoundMeaning {
   end: number
   /** It is more likely a thing than a person: `Hands`, `Hold A Letter`, `Vektorillustration`, but also `Rose`. */
   isHardlyAName?: true
+  /** How sure the model is, from 0 to 1. A title, a list or the name of a field can make a find of a word of which it is not. What has the form of an address is 1. */
+  sure: number
 }
 
 /** How sure the model has to be. Chosen with the measurements of `docs/adr/0038-personal-data-by-meaning.md`. */
@@ -164,7 +166,7 @@ export function* findInWindows(text: string, weights: Weights): Generator<void, 
       const { what, start, end } = labels[next]!
       if (start >= from && end <= to) inside.push({ what, start: start - from, end: end - from })
     }
-    for (const { kind, start, end, isHardlyAName } of findIn(text.slice(from, to), weights, inside, seen)) found.push({ kind, start: start + from, end: end + from, ...(isHardlyAName && { isHardlyAName }) })
+    for (const one of findIn(text.slice(from, to), weights, inside, seen)) found.push({ ...one, start: one.start + from, end: one.end + from })
     from = to
     yield
   }
@@ -178,6 +180,12 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
   const hits = hitsOf(chances, SURE)
   const { lists } = weights
   const nameChance = (i: number) => chanceOf(chances, i, 'PER')
+  /** Over the words with letters. */
+  const sureOf = (first: number, last: number, ...meanings: readonly Meaning[]): number => {
+    const all: number[] = []
+    for (let i = first; i < last; i++) if (LETTER.test(words[i]!.text)) all.push(Math.min(1, meanings.reduce((sum, meaning) => sum + chanceOf(chances, i, meaning), 0)))
+    return all.length === 0 ? 0 : all.reduce((sum, one) => sum + one, 0) / all.length
+  }
   const isCommon = (i: number) => lists.small.has(plainOf(words[i]!.text))
 
   const names: Span[] = []
@@ -367,7 +375,10 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     if (same) [same.start, same.end] = [Math.min(same.start, start), Math.max(same.end, end)]
     else addresses.push({ start, end })
   }
-  for (const { start, end } of addresses) found.push({ kind: 'address', start, end })
+  for (const { start, end } of addresses) {
+    const { first, last } = wordsAt(words, start, end)
+    found.push({ kind: 'address', start, end, sure: FORM.test(text.slice(start, end)) ? 1 : sureOf(first, last, 'ADR', 'LOC') })
+  }
   for (const { first, last } of joined(names, words, text)) {
     const start = words[first]!.start
     // `Garcia's`: the end is no part of the name
@@ -375,10 +386,10 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     // `Karl-Marx-Allee 12` is a place, `Lindenstraße` too
     if (addresses.some((one) => one.start < end && start < one.end)) continue
     if (!titled.has(first) && labelled.nobody.some((one) => one.start <= start && end <= one.end)) continue
-    found.push({ kind: 'name', start, end, ...(areHardly(first, last) && { isHardlyAName: true }) })
+    found.push({ kind: 'name', start, end, sure: sureOf(first, last, 'PER'), ...(areHardly(first, last) && { isHardlyAName: true }) })
   }
-  const userNames = [...labelled.user_name, ...userNamesIn(text, (word) => lists.small.has(plainOf(word)))]
-  for (const { meaning, first, last } of hits) if (meaning === 'USR' && !(last - first === 1 && isCommon(first))) userNames.push({ start: words[first]!.start, end: words[last - 1]!.end })
+  const userNames: Array<Place & { sure: number }> = [...labelled.user_name, ...userNamesIn(text, (word) => lists.small.has(plainOf(word)))].map((place) => ({ ...place, sure: 1 }))
+  for (const { meaning, first, last } of hits) if (meaning === 'USR' && !(last - first === 1 && isCommon(first))) userNames.push({ start: words[first]!.start, end: words[last - 1]!.end, sure: sureOf(first, last, 'USR') })
   for (const one of userNames) {
     let { start, end } = one
     while (start > 0 && USER_SIGN.test(text[start - 1]!)) start--
@@ -386,7 +397,7 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     while (end > start && /[.\-]/.test(text[end - 1]!)) end--
     if (labelled.nobody.some((other) => other.start <= start && end <= other.end)) continue
     if (/\s/.test(text.slice(start, end)) || end - start < 3 || /^\p{N}+$/u.test(text.slice(start, end))) continue
-    if (!found.some((other) => other.start < end && start < other.end)) found.push({ kind: 'user_name', start, end })
+    if (!found.some((other) => other.start < end && start < other.end)) found.push({ kind: 'user_name', start, end, sure: one.sure })
   }
   return found.sort((a, b) => a.start - b.start)
 }
@@ -519,6 +530,7 @@ const COUNTRY = String.raw`Deutschland|Germany|Allemagne|Alemania|Österreich|Au
 const BETWEEN = String.raw`(?:\s{0,20}[,;·|/]\s{0,20}|[^\S\n]{0,20}\n[^\S\n]{0,20}|[^\S\n]{1,20}(?:in|à|en|at)?[^\S\n]{0,20}|\s{1,20}[–-]\s{1,20})`
 const TAIL = String.raw`${FLAT}(?:${BETWEEN}(?:${POSTCODE}))?(?:${BETWEEN}(?:${COUNTRY})(?![\p{L}]))?`
 const WHOLE = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}.-])(?:${STREET})(?![\\p{L}\\p{N}])${TAIL}`, 'gu')
+const FORM = new RegExp(WHOLE.source, 'u')
 const TAIL_HERE = new RegExp(TAIL, 'uy')
 const NO_BEHIND = new RegExp(String.raw`[,\s]{0,2}${NO}(?![\p{L}\p{N}])`, 'uy')
 

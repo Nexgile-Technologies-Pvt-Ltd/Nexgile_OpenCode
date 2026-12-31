@@ -1,7 +1,7 @@
 /** What else a bot does in Telegram (ACT-11, #2145): files, places, polls, buttons, messages that are there, and the chat itself. */
 import { describe, expect, test } from 'bun:test'
 import { markdownOf } from '@nexgile/agent-spec/text-tree'
-import { SPECIAL } from '../../../../../../agent-connectors/src/run/texts/__tests__/special.ts'
+import { SPECIAL } from '@nexgile/agent-connectors/testing'
 import { DEV_TELEGRAM_BOT, PEOPLE, telegramUser } from '../../../../../../../infra/dev/fake-apps.ts'
 import type { JsonObject } from '../../../../contracts/index.ts'
 import { madeUpWorld, MINUTE } from './world.ts'

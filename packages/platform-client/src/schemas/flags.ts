@@ -67,6 +67,8 @@ export const FLAG_KEYS = [
   'cloud.rule_sets',
   // CTL-13: what people write, files and results are checked before they go to a model
   'cloud.message_rules',
+  // CLI-10: the settings of an organisation through the API
+  'cloud.settings_api',
   // CTL-7: sources that each person signs in to with their own account
   'cloud.personal_sign_ins',
   'cloud.previews',

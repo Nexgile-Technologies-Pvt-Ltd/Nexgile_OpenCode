@@ -32,7 +32,7 @@ import { serverNow } from '../../server-clock'
 import { askedOf, askedPath, isAsked, LIST_ONLY, queryOf, type Asked } from './address'
 import { OfAgent, useAgentLine } from './OfAgent'
 import { FindingStateMark } from './parts'
-import { agentName, KINDS, localDay, shareWords, STATES } from './words'
+import { agentName, isNamedKind, KINDS, localDay, shareWords, STATES } from './words'
 
 const REFRESH_MS = 60_000
 /** Findings that show at first, and with each "more". */
@@ -51,7 +51,7 @@ function Row({ finding, orgSlug }: { finding: StudioAgentFinding; orgSlug: strin
         <span className="flex flex-wrap items-center gap-2"><SeverityMark severity={severity} /><FindingStateMark state={state} /></span>
       </div>
       <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">
-        {[agentName(finding) ?? t('studio.findings.noAgent'), written(project.title), t(KINDS[kind]), shareWords(t, finding), t('studio.findings.lastOn', { time: formatDateTime(lastAt) })].join(' · ')}
+        {[agentName(finding) ?? t('studio.findings.noAgent'), written(project.title), ...(isNamedKind(kind) ? [t(KINDS[kind])] : []), shareWords(t, finding), t('studio.findings.lastOn', { time: formatDateTime(lastAt) })].join(' · ')}
       </p>
       {(givenTo || until) && (
         <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-finding-given={givenTo?.id ?? ''}>

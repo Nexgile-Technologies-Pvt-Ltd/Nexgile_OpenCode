@@ -41,35 +41,9 @@ import { ApprovalSignature } from './specs-signature-parts.ts'
 import { VersionCompare } from './specs-versions.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SPECS_ROLES, SpecDocumentKindSchema } from './specs.ts'
 import { AcceptRestrictedQuery } from './specs-restricted.ts'
+import { RELEASE_LIMITS, RELEASE_REF_TYPES } from './limits-and-names.ts'
 
-export const RELEASE_LIMITS = {
-  nameChars: 100,
-  noteChars: 2000,
-  reasonChars: 1000,
-  /** Frozen releases a project keeps (a deleted one does not count). */
-  frozenPerProject: 200,
-  /** Planned ones beside them. */
-  plannedPerProject: 200,
-  /** Specs or features a scope names. */
-  scopeIds: 500,
-  repositories: 20,
-  refChars: 255,
-  /** Releases one person makes, and planned ones they freeze, in a minute. */
-  freezesPerMinute: 10,
-  /** Comparisons one person asks for, and exports they download, in a minute. */
-  comparesPerMinute: 30,
-  exportsPerMinute: 10,
-  /** Entries of one answer of `specs.releases.states`. */
-  statesPage: 1000,
-  /** Documents and requirements a comparison lists (its counts are always the whole numbers). */
-  comparedDocuments: 2000,
-  comparedRequirements: 2000,
-  /** Characters of a criterion a comparison shows. */
-  comparedChars: 1000,
-  pageMax: 100,
-  /** The newest deleted ones that the list of releases names. */
-  deletedListed: 50,
-} as const
+export { RELEASE_LIMITS, RELEASE_REF_TYPES } from './limits-and-names.ts'
 
 /** A baseline (a state everybody agreed on) or a release (what ships). Both are the same thing; the word is the team's. */
 export const RELEASE_KINDS = ['baseline', 'release'] as const
@@ -106,7 +80,6 @@ export const ReleaseScope = z.discriminatedUnion('type', [
 ])
 export type ReleaseScope = z.infer<typeof ReleaseScope>
 
-export const RELEASE_REF_TYPES = ['branch', 'tag', 'commit'] as const
 /** A branch, tag or commit name: no spaces or control characters (what git allows is wider than what it says here; a server never runs it). */
 const RefName = z
   .string()

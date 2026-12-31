@@ -147,7 +147,7 @@ const Heard = z.object({ by: z.string(), at: z.iso.datetime(), text: z.string() 
 const Part = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), text: z.string() }),
   /** What the person has sent with the message, or what the agent has made for its answer. `files.content` gives it. `type`: what a look into it has found. `isDrawn`: it is a picture that a model has made. */
-  z.object({ kind: z.literal('file'), id: Id, name: z.string(), type: z.string(), size: z.int(), isDrawn: z.boolean() }),
+  z.object({ kind: z.literal('file'), id: Id, name: z.string(), type: z.string(), size: z.int(), isDrawn: z.boolean(), /** Its bytes are not here, and `files.content` does not give them: how people call the system in which it lies. */ staysIn: z.string().optional() }),
   /**
    * The agent has read it beside the message, as data and not as the words of the person. `thread`: what others had written before in the same thread of a
    * chat program. `elsewhere`: what came to the conversation in the memory service of another company, where it goes on too.

@@ -11,6 +11,7 @@ import { getManagedSettings, modelNotAllowedMessage } from '@nexgile/shared/mana
 import { saidBySets } from '@nexgile/shared/rule-sets/in-force'
 import { appendToSessionDraft } from '@nexgile/shared/config'
 import { RESPONSE_INTERRUPTED } from '@nexgile/shared/sessions/turn-stopped'
+import { messageRulesOf } from '@nexgile/shared/message-rules'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
 import type { SessionActivityEvent } from '@nexgile/server-core/handlers'
@@ -24,6 +25,7 @@ import { thisProcess } from './process-mark'
 import { lastError, lastErrorText, type SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
+import { closeTextAsks } from './message-rules'
 import { stopDatabaseQuestions } from './databases'
 import { findUnprintedOutput } from './output-check'
 import { countOpenTurn } from './turn-usage-count'
@@ -58,6 +60,7 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
     }
     this.persistSession(managed)
     endTurnGit.call(this, managed)
+    messageRulesOf(managed.id)?.rests(managed.id)
     turnOfTaskEnded.call(this, managed)
     endTurnSignIns.call(this, managed)
   }
@@ -172,6 +175,7 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   // Remove queued user messages from the persisted messages array
   if (queuedMessageIds.size > 0) {
     managed.messages = managed.messages.filter(m => !queuedMessageIds.has(m.id))
+    for (const id of queuedMessageIds) managed.heldMessages?.delete(id)
   }
 
   // Signal intent to stop - let the event loop drain remaining events before clearing isProcessing
@@ -181,6 +185,7 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   // not start (see the risk-badge path and sendMessage).
   managed.stopEpoch = (managed.stopEpoch ?? 0) + 1
   this.denyPendingComputerUsePrompts(managed.id)
+  closeTextAsks.call(this, managed.id)
   this.cancelPendingMcpElicitations(managed.id)
   this.cancelPendingUserQuestions(managed.id)
   // Sub-tasks this session waits for (new_task, MSH-07) stop with it

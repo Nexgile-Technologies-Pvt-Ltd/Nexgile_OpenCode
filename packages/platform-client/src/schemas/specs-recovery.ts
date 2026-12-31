@@ -26,11 +26,10 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
+import { DESIGN_MAP_LIMITS, TRACKER_CONNECTION_KINDS } from './limits-and-names.ts'
 import { CODE_COVERAGE_ERRORS, COVERAGE_LEFT_OUT_REASONS, LinksElsewhere } from './specs-design-docs.ts'
 import { LONG_WORK_KINDS, LONG_WORK_STEPS } from './long-work.ts'
 import { ModelWordChoice } from './model-words.ts'
-import { DESIGN_MAP_LIMITS } from './specs-design-map.ts'
 import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
 
 export const RECOVERY_LIMITS = {

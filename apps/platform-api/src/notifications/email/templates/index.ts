@@ -2263,6 +2263,8 @@ const findingPath = (ctx: PathContext, data: { projectId: string; findingId: str
 function findingWords(data: Pick<NotificationPayload<'studio.finding.critical'>, 'name' | 'agent' | 'severity' | 'kind'>, ctx: RenderContext) {
   return { name: data.name, agent: data.agent ?? String(ctx.t(`${P}.studio.finding.severalAgents`)), severity: String(ctx.t(`studio.judges.severity.${data.severity}`)), kind: String(ctx.t(`studio.findings.kind.${data.kind}`)) }
 }
+/** What kind of mistake it is. "Something else" tells nobody anything, so then the line is not there. */
+const findingKind = (data: Pick<NotificationPayload<'studio.finding.critical'>, 'kind'>, params: ReturnType<typeof findingWords>): Msg[] => (data.kind === 'other' ? [] : [{ key: `${P}.studio.finding.kind`, params }])
 /** EVA-8: a finding of the work of an agent that is critical, or that came back. What, how often and where; its sentence comes out of cases, so it stands on its page alone. */
 function studioFindingEmail(what: 'critical' | 'back', data: NotificationPayload<'studio.finding.critical'>, ctx: RenderContext): EmailBody {
   const key = (name: string) => `${P}.studio.finding.${name}`
@@ -2272,7 +2274,7 @@ function studioFindingEmail(what: 'critical' | 'back', data: NotificationPayload
   return {
     subject, heading: subject, paragraphs: [{ key: key(what === 'critical' && data.isBack ? 'critical.bodyBack' : `${what}.body`), params }],
     items: [
-      { key: key('kind'), params },
+      ...findingKind(data, params),
       { key: key(data.runs === null ? 'cases' : 'casesOf'), params: { count: data.cases, cases: number(data.cases), ...(data.runs !== null && { runs: number(data.runs) }) } },
       ...(data.more > 0 ? [{ key: key('more'), params: { count: data.more } }] : []),
     ],
@@ -2285,7 +2287,7 @@ function studioFindingGivenEmail(data: NotificationPayload<'studio.finding.given
   const params = { ...findingWords(data, ctx), actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)), ...(data.until !== null && { until: longDate(data.until) }) }
   const subject: Msg = ctx.detail === 'full' ? { key: key('given.subject'), params } : { key: key('given.subjectMinimal') }
   return {
-    subject, heading: subject, paragraphs: [{ key: key(data.until === null ? 'given.body' : 'given.bodyUntil'), params }], items: [{ key: key('kind'), params }, { key: key('severity'), params }],
+    subject, heading: subject, paragraphs: [{ key: key(data.until === null ? 'given.body' : 'given.bodyUntil'), params }], items: [...findingKind(data, params), { key: key('severity'), params }],
     action: { label: { key: key('action') }, href: findingPath(ctx, data) }, reason: reason(ctx),
   }
 }

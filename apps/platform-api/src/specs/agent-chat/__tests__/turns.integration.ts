@@ -74,6 +74,7 @@ import { quotaExceeded, WorkspaceUnavailableError } from '../../../modules/runne
 import { insertItem as insertFeedbackItem, insertTheme, writeItemTriage } from '../../../feedback/store.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, startCollab } from '../../collab/index.ts'
+import { fullDepthOn } from '../../full-depth.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { putProjectCases, readCaseList } from '../../requirement-cases/list.ts'
 import { createTerm } from '../../terms.ts'
@@ -1165,7 +1166,9 @@ describe('GRN-2: the agent asks', () => {
     const next = (await until(() => requests.find((r) => r.messageId === res.body.messageId), Boolean, 5000, 'the runner call of the answers'))!
     const answers = ['My answers to your questions:', '', '1. Code by email or by app?', '   Answer: Authenticator app (your recommendation)', '2. How long is a code valid?', '   Answer: Ten minutes SECRET-ANSWER-GRN2'].join('\n')
     expect(next.followUp).toBe(answers)
-    expect(next.prompt).toContain('### You answered\n\nTwo designs fit the requirements.\n\n[You asked these questions in a Questions card and ended your turn:]\n1. Code by email or by app?\n   - Email\n   - Authenticator app (you recommended this)\n2. How long is a code valid?')
+    // EAS-2: with specs.full_depth a person may always answer a choice in their own words
+    const ownWords = fullDepthOn(api.deps.flags, A, P.editor.userId) ? '   - (another answer in their own words)\n' : ''
+    expect(next.prompt).toContain(`### You answered\n\nTwo designs fit the requirements.\n\n[You asked these questions in a Questions card and ended your turn:]\n1. Code by email or by app?\n   - Email\n   - Authenticator app (you recommended this)\n${ownWords}2. How long is a code valid?`)
     expect(next.prompt).toContain(`## The question\n\n${answers}`)
     expect(await ended(res.body.messageId)).toMatchObject({ status: 'done' })
     expect((await api.call(P.editor, 'GET', chatPath(chatId))).body.chat.needsInput).toBe(false)

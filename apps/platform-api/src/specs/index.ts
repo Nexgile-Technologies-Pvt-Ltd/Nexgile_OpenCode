@@ -184,6 +184,7 @@ import { areaHandlers } from './areas/routes.ts'
 import { memberHandlers } from './members.ts'
 import { projectDocHandlers } from './project-docs.ts'
 import { deletedDocumentHandlers } from './deleted-documents.ts'
+import { projectDocNameHandlers } from './name-in-text.ts'
 import { projectHomeHandlers } from './project-home.ts'
 import { workflowRunHandlers } from './workflow-runs.ts'
 import { projectHandlers } from './projects.ts'
@@ -422,6 +423,7 @@ export function specsHandlers(
     ...featureDesignHandlers(deps),
     ...projectDocHandlers(deps),
     ...deletedDocumentHandlers(deps),
+    ...projectDocNameHandlers(deps),
     ...designDocHandlers(deps),
     ...skillHandlers(deps),
     ...featureHandlers(deps),

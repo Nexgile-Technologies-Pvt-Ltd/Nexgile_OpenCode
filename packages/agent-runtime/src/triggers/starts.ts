@@ -16,7 +16,7 @@ import { saysBroken, saysToWriter } from '../content-checks/judged/words.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import { type Chooser, chooserOf, choicesOfStart, choicesToSee, choose, type Chosen, isSameChoice, keysOf, type NamedChoices, type RunConnections, saysWrong } from '../connection-choices/index.ts'
 import { type AppEntry, CONTENT_MEANINGS, type Json, type JsonObject } from '../contracts/index.ts'
-import { type BroughtFiles, fieldOf, type FileFieldProblem, fileIdsIn, type FilePlace, filePlaces, fileProblems, isWaiting, withFilesBeside } from '../files/index.ts'
+import { type BroughtFiles, fieldOf, type FileFieldProblem, fileIdsIn, type FilePlace, filePlaces, fileProblems, isWaiting, sameFile, withFilesBeside } from '../files/index.ts'
 import { CannotRun, nameOfCase, type RunStart, shortened } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
@@ -265,7 +265,7 @@ export class Starts {
     const found = await files!.whenAllLookedAt(areaId, ids, giverOf(asked), LOOK_MS)
     if (found.size < ids.length) return null
     if ([...found.values()].some(({ state }) => state === 'waiting')) return 'wait'
-    return digestOf(input, new Map([...found].flatMap(([id, { state, digest }]) => (state === 'ready' ? [[id, `sha256:${digest}`]] : []))))
+    return digestOf(input, new Map([...found].flatMap(([id, file]) => (file.state === 'ready' ? [[id, `sha256:${sameFile(file)}`]] : []))))
   }
 
   private async untilDone(asked: Asked): Promise<StartResult> {
@@ -363,7 +363,7 @@ export class Starts {
     if (problems.some(({ code }) => asked.isTrial || code !== 'file_used')) return this.refuseFiles(asked, row, problems)
     // the number of a file is another one each time that it is sent
     const ownCase = asked.schedule ? caseOfPlanned(row, asked.schedule.plannedAt) : (asked.ownCase ?? null)
-    const given = ownCase === null ? evaluate(trigger.key, { input: withFiles(start.workflow.input, input, files, (_id, file) => file.digest ?? file.id), run }) : { ok: true as const, value: ownCase }
+    const given = ownCase === null ? evaluate(trigger.key, { input: withFiles(start.workflow.input, input, files, (_id, file) => sameFile(file) ?? file.id), run }) : { ok: true as const, value: ownCase }
     if (!given.ok) return this.refuse(asked, row.id, 'no_case_key', `This start has no key for its case: ${given.problem.message}`, emptyFieldsOf(trigger.key, input))
     const text = nameOfCase(given.value)
     if (text === '') return this.refuse(asked, row.id, 'no_case_key', 'The key of the case is empty, and all cases would become one. Give the fields that it is made of a value.', emptyFieldsOf(trigger.key, input))

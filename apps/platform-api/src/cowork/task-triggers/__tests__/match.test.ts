@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { TASK_TRIGGER_LIMITS, TASK_TRIGGER_TYPES, TRIGGER_CATALOGUE, type TaskTrigger } from '@nexgile/platform-client'
 import type { GitEvent } from '../../../modules/git/event-bus.ts'
 import { contentOf, isLoop, titleFor, TEXT_MAX } from '../event.ts'
-import { matchAlarm, matchPush, matchTicket, starts, ticketChanges, type AlarmFacts, type PushFacts, type TicketFacts } from '../match.ts'
+import { matchAlarm, matchMessage, matchPush, matchTicket, starts, ticketChanges, type AlarmFacts, type MessageFacts, type PushFacts, type TicketFacts } from '../match.ts'
 import { eventOfPush, pushedOf } from '../push.ts'
 import { taskTypesOf } from '../specs.ts'
 import { changeOf, TICKET_NEWS_MS, type TicketBefore } from '../tickets-queue.ts'
@@ -141,12 +141,38 @@ describe('what a run gets, and no loops', () => {
   })
 })
 
+describe('messages in a channel', () => {
+  const message: MessageFacts = { text: 'The Checkout is broken again', program: null, isReply: false, mark: null }
+  const said = (trigger: Omit<Parameters<typeof matchMessage>[0] & { type: 'chat_message' }, 'type'>, more: Partial<MessageFacts> = {}) => matchMessage({ type: 'chat_message', ...trigger }, { ...message, ...more })
+
+  test('one of the words is enough, without regard to capital letters, and it is told which', () => {
+    expect(said({ words: ['checkout', 'BROKEN', 'cart'] })).toEqual({ matched: [{ filter: 'words', found: ['checkout', 'BROKEN'] }], missed: [] })
+    expect(said({ words: ['cart'] })).toEqual({ matched: [], missed: [{ filter: 'words', found: [message.text] }] })
+  })
+  test('programs and answers count only where the trigger says so, and are named only when they matter', () => {
+    const words = ['broken']
+    expect(said({ words, programs: true, replies: true }).matched.map((one) => one.filter)).toEqual(['words'])
+    expect(said({ words }, { program: 'Shop errors' }).missed).toEqual([{ filter: 'programs', found: ['Shop errors'] }])
+    expect(said({ words, programs: true }, { program: 'Shop errors' }).matched).toContainEqual({ filter: 'programs', found: ['Shop errors'] })
+    expect(starts(said({ words }, { isReply: true }))).toBe(false)
+    expect(starts(said({ words, replies: true }, { isReply: true }))).toBe(true)
+  })
+  test('a sign: one of those that are named, and the words too where there are some; who wrote it does not matter', () => {
+    const marked = (more: { marks: string[]; words?: string[] }, mark: string) => matchMessage({ type: 'chat_marked', ...more }, { ...message, mark, program: 'Shop errors', isReply: true })
+    expect(marked({ marks: ['bug', 'eyes'] }, 'eyes')).toEqual({ matched: [{ filter: 'marks', found: ['eyes'] }], missed: [] })
+    expect(starts(marked({ marks: ['bug'] }, 'bugs'))).toBe(false)
+    expect(starts(marked({ marks: ['bug'], words: ['cart'] }, 'bug'))).toBe(false)
+    expect(starts(marked({ marks: ['bug'], words: ['cart', 'checkout'] }, 'bug'))).toBe(true)
+  })
+})
+
 describe('the made-up event of "Try"', () => {
   test('has the first value of each filter where the event has a field for it', () => {
     expect(exampleOf({ type: 'alarm', projectId: 'p', severities: ['page', 'low'], services: ['pay'] })).toMatchObject({ severity: 'page', service: 'pay', environment: 'production' })
     expect(exampleOf({ type: 'work_item_created', projectId: 'p', labels: ['late'] } as TaskTrigger)).toMatchObject({ labels: 'late' })
     expect(exampleOf({ type: 'code_push', repositoryId: 'r', branches: ['release/*'] } as TaskTrigger)).toMatchObject({ branch: 'main' })
     expect(exampleOf({ type: 'ticket_status', trackerId: 't', to: ['Closed'], from: ['Open'] })).toMatchObject({ status: 'Closed', statusBefore: 'Open' })
+    expect(exampleOf({ type: 'chat_marked', roomId: 'r', marks: ['bug'] })).toMatchObject({ mark: 'bug' })
     // the catalogue itself stays as it is
     expect(TRIGGER_CATALOGUE.alarm.example.severity).toBe('critical')
   })

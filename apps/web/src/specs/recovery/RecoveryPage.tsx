@@ -113,6 +113,10 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const goOn = useGoOnWords(start?.last ?? null)
   // WHL-6: the form stands on the page, for a product that no run wrote yet and for whoever goes on after one
   const begins = treeOn && data !== null && data.enabled && !goesOn && (!shown || query.plan === 'new')
+  // the words for a product that nobody built yet
+  const isNew = runs.some((r) => r.id === shown && r.isNew === true)
+  // OLD-3: the rules of pages that no run wrote can be checked beside the code too, so the page that starts the first run offers it
+  const mayCheck = checksOn && !isNew && (!begins || (!shown && start !== null && start.hasPages && start.repositories.length > 0))
   const planned = (run: { id: string }) => {
     setPlanning(null)
     navigateShell(`${path}${recoverySearch({ run: run.id })}`)
@@ -120,8 +124,6 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   }
   const Dialog = planning === 'check' ? CheckDialog : PlanDialog
   const params = { orgId: org.orgId, projectId: project.id }
-  // the words for a product that nobody built yet
-  const isNew = runs.some((r) => r.id === shown && r.isNew === true)
   // WHL-2: a page that asks one question begins with it
   const asksTree = !begins && treeOn && runs.some((r) => r.id === shown && asksForTree(r))
   // WHL-4: while it writes the page is about that
@@ -134,10 +136,10 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
       </nav>
       {!asksTree && !isWriting && <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
         <p className="max-w-3xl min-w-0 flex-1 basis-72 text-label-sm text-muted-foreground" data-recovery-intro="">{begins && goOn ? goOn.says : t(treeOn ? START_SAYS : 'specs.recovery.intro')}</p>
-        {mayPlan && !begins && (
+        {mayPlan && (!begins || mayCheck) && (
           <div className="flex min-w-0 flex-wrap gap-2">
-            {checksOn && !isNew && <SecondaryButton className="gap-2" onClick={() => setPlanning('check')} data-recovery-check=""><ListChecks aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.check.button')}</SecondaryButton>}
-            {treeOn
+            {mayCheck && <SecondaryButton className="gap-2" onClick={() => setPlanning('check')} data-recovery-check=""><ListChecks aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.check.button')}</SecondaryButton>}
+            {begins ? null : treeOn
               ? known !== null && <SecondaryButton className="gap-2" onClick={() => navigateShell(`${path}${recoverySearch({ plan: 'new' })}`)} data-recovery-go-on=""><Play aria-hidden="true" className="size-4 shrink-0" />{goOn?.label ?? t('specs.wholeProduct.again.start')}</SecondaryButton>
               : runs.length > 0 && <SecondaryButton className="gap-2" onClick={() => setPlanning('write')} data-recovery-plan=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.plan.another')}</SecondaryButton>}
           </div>

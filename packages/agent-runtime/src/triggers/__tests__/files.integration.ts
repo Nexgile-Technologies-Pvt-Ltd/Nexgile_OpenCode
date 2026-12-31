@@ -261,7 +261,7 @@ describe('the files of a case', () => {
     const events = await newRecord().read({ areaId: area.id, runId: run.runId, after: 0, limit: 10 })
     expect(events.map(({ event }) => event)).toEqual([
       { type: 'run.started', v: 2, workflow: 'returns', startedBy: { kind: 'api', id: 'key-1' }, input: { order: 'A-1', invoice: file.id }, headers: {} },
-      { type: 'file.given', v: 1, file: file.id, field: 'invoice', name: 'invoice.pdf', mediaType: 'application/pdf', size: PDF().length, digest: sha256(PDF()), lookedBy: 'ClamAV' },
+      { type: 'file.given', v: 2, file: file.id, field: 'invoice', name: 'invoice.pdf', mediaType: 'application/pdf', size: PDF().length, digest: sha256(PDF()), lookedBy: 'ClamAV', link: null },
     ])
     await clamd.close()
   })

@@ -24,6 +24,7 @@
  */
 import type { SPECS_AUTOMATIONS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
+import { actingPerson } from '../http/acting.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { FlagKey } from '@nexgile/platform-client'
@@ -98,11 +99,8 @@ export function envOf(deps: AppDeps, ctx: RequestContext): AutomationsEnv {
   return { ...automationsEnvOf(deps, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }), log: ctx.log }
 }
 
-/** The signed-in person (every automation route is a session route). */
-export function personOf(ctx: RequestContext): string {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return ctx.principal.userId
-}
+/** The signed-in person (every automation route is a session route), or the one of a token that keeps the settings in code. */
+export const personOf = actingPerson
 
 export async function found(ctx: RequestContext, id: string): Promise<AutomationRow> {
   const row = await readAutomation(orgScope(ctx).tx, id)

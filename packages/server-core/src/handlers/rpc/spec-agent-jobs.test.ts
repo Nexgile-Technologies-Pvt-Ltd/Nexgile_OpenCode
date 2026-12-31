@@ -126,7 +126,7 @@ interface HarnessOptions {
   probe?: McpProbe
   /** How long a job waits for memory, and whether there is some. */
   roomWaitMs?: number
-  bookTurn?: () => boolean
+  bookTurn?: (options?: { isJob?: boolean }) => boolean
 }
 
 function harness(turn: (s: FakeTurn) => void | Promise<void>, pollMs = 20, options: HarnessOptions = {}) {
@@ -263,7 +263,7 @@ describe('specs:runAgentJob', () => {
 
   it('waits for memory while the turns before it take it, and is refused when there is none in time', async () => {
     let asked = 0
-    const h = harness(t => void setTimeout(() => t.finish(REPLY), 5), 20, { bookTurn: () => ++asked > 1 })
+    const h = harness(t => void setTimeout(() => t.finish(REPLY), 5), 20, { bookTurn: (options) => options?.isJob === true && ++asked > 1 })
     await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
     expect((await h.finished()).ok).toBe(true)
     expect([asked, h.created.length]).toEqual([2, 1])

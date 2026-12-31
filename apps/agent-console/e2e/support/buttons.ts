@@ -610,6 +610,15 @@ async function inDialog(page: Page, button: Locator | null, label: string, confi
   return { written, words: 'For a good reason.', button: () => dialog(page).getByRole('button', { name: confirm }) }
 }
 
+/** The page of the agent with which people without an account talk (`PublicDesk`), or the list as long as nobody has opened it. */
+async function publicAgent(bench: Bench, context: BrowserContext, state: 'none' | 'open' | 'closed') {
+  const { id } = await bench.tell('publicAgent', { state })
+  const { page, get } = await at(bench, context, 'kiosk', id === null ? 'public-agents' : `public-agents/${id}`, ['administrator'])
+  await settled(page)
+  /** Each change makes the next version. */
+  return { page, count: async (): Promise<number> => (await get('public-agents')).agents[0]?.version ?? 0 }
+}
+
 /** The page of a connection with a secret of its own, in an area that also has one with a name (`name`) and the same value. */
 async function usingSecrets(bench: Bench, context: BrowserContext) {
   const { ledgerly } = await bench.tell('systems')
@@ -4411,6 +4420,46 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button, shows: says(page, /^It is on its way again\.$/), count: async () => Number(isAgain(await now())) }
     },
   },
+  'an agent that is opened for people without an account': {
+    route: 'public_agents.open',
+    hears: /^“Help for the shop” is open\./,
+    async open(bench, context) {
+      const { page, count } = await publicAgent(bench, context, 'none')
+      await main(page).getByRole('button', { name: 'Open an agent …' }).click()
+      const form = dialog(page)
+      await form.getByRole('checkbox', { name: 'In a window on our website' }).uncheck()
+      await form.getByRole('checkbox', { name: 'On a page of its own, with a link' }).check()
+      return { page, ...(await inDialog(page, null, 'Reason, for the record', 'Open it')), shows: () => expect(main(page).getByRole('button', { name: 'Close now: Help for the shop' })).toBeVisible(), count }
+    },
+  },
+  'other limits for an agent for people without an account': {
+    route: 'public_agents.change',
+    hears: /^It holds from now on\./,
+    async open(bench, context) {
+      const { page, count } = await publicAgent(bench, context, 'open')
+      await main(page).getByRole('button', { name: 'Change …: Help for the shop' }).click()
+      await dialog(page).getByLabel('US dollars in a day').fill('20')
+      return { page, ...(await inDialog(page, null, 'Reason, for the record', 'Change it')), shows: says(page, 'closes at 20 USD a day'), count }
+    },
+  },
+  'an agent that opens again for people without an account': {
+    route: 'public_agents.change',
+    hears: /^“Help for the shop” is open again\./,
+    async open(bench, context) {
+      const { page, count } = await publicAgent(bench, context, 'closed')
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Open it again …: Help for the shop' }), 'Reason, for the record', 'Open it')
+      return { page, ...form, shows: () => expect(main(page).getByRole('button', { name: 'Close now: Help for the shop' })).toBeVisible(), count }
+    },
+  },
+  'an agent that closes for people without an account': {
+    route: 'public_agents.close',
+    hears: /^“Help for the shop” is closed\./,
+    async open(bench, context) {
+      const { page, count } = await publicAgent(bench, context, 'open')
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Close now: Help for the shop' }), 'Why, if there is time for it', 'Close it')
+      return { page, ...form, shows: says(page, /^Closed by Pia/), count }
+    },
+  },
   'a new link for somebody outside': {
     route: 'outside_people.renew',
     hears: /^A new link is on its way\./,
@@ -4695,6 +4744,20 @@ export const BUTTONS: Record<string, PressedButton> = {
       const written = (): Locator => dialog(page).getByLabel('Why? It stands in the record.')
       await written().fill('We pay for it already')
       return { page, written, words: 'We pay for it already', button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: says(page, 'Saved. It holds within five seconds.'), count: change }
+    },
+  },
+  'what a service of the cloud finds beside the Runtime': {
+    route: 'checks.compare',
+    hears: /^Both together found \d+ values\.$/,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page } = await at(bench, context, AREA, 'overview', ['administrator'])
+      const times = async (): Promise<number> => (await bench.tell('cloudTests', {})).compared
+      const before = await times()
+      const card = main(page).getByRole('region', { name: 'Check of your cloud' })
+      await card.getByText('Where they are asked, and a test').click()
+      await settled(page)
+      return { page, button: () => card.getByRole('button', { name: 'Compare “Azure AI Language” with the check of the Runtime' }), shows: says(page, 'Both together found'), count: async () => Number((await times()) > before) }
     },
   },
   'a test of a service of the cloud': {
@@ -5521,6 +5584,19 @@ export const BUTTONS: Record<string, PressedButton> = {
       await choice.selectOption((await choice.inputValue()) === '100' ? '75' : '100')
       const form = await inDialog(page, card.getByRole('button', { name: 'Save' }), 'Why? It stands in the record.', 'Save')
       return { page, ...form, shows: () => expect(card).toContainText('Saved. It holds for every file that comes from now on.'), count: async () => ((await saved()) > before ? 1 : 0) }
+    },
+  },
+  'a system from which links to files are taken': {
+    route: 'settings.set',
+    hears: /^It is added\. People can hand in links to files there within five seconds\.$/,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'gravel', 'files', ['administrator'])
+      const [card, title] = [main(page).getByRole('region', { name: 'Larger files by a link' }), unique('Store')]
+      const form = await inDialog(page, card.getByRole('button', { name: 'Add a system' }), 'Reason, for the record', 'Add')
+      await dialog(page).getByLabel('Name for people').fill(title)
+      await dialog(page).getByLabel('Connection').selectOption('plans')
+      const made = async (): Promise<number> => (await get('settings')).settings.filter(({ name, value }: { name: string; value: { title?: string } | null }) => name.startsWith('linkPlaces.') && value?.title === title).length
+      return { page, ...form, shows: () => expect(card.getByRole('listitem').filter({ hasText: title })).toBeVisible(), count: made }
     },
   },
   'a new secret of the area': {

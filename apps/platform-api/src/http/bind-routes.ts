@@ -281,7 +281,7 @@ export function pathPattern(path: string): RegExp {
   return new RegExp(`^${source}$`)
 }
 
-function rulesOf(routeId: string, rateLimit: AnyHandlerDef['rateLimit']): RateLimitRule[] {
+export function rulesOf(routeId: string, rateLimit: AnyHandlerDef['rateLimit']): RateLimitRule[] {
   if (rateLimit === undefined || rateLimit === null) throw new RouteBindingError(routeId, 'has no rateLimit; every route sets its own')
   if (typeof rateLimit === 'object' && 'exempt' in rateLimit) {
     if (!routeId.startsWith('health.')) {
@@ -482,14 +482,14 @@ export function deprecationHeaders(d: { since: string; sunset: string; link: str
 }
 
 /** 403 for an API token without the scopes a route needs (PLT-14 step 6). */
-function insufficientScope(requiredScopes: readonly string[]): ApiError {
+export function insufficientScope(requiredScopes: readonly string[]): ApiError {
   return new ApiError('forbidden', 'This token does not have the scope this route needs.', {
     headers: { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"` },
     details: { requiredScopes: [...requiredScopes] },
   })
 }
 
-function issuesToDetails(location: string, error: z.ZodError): ValidationIssue[] {
+export function issuesToDetails(location: string, error: z.ZodError): ValidationIssue[] {
   const out: ValidationIssue[] = []
   for (const issue of error.issues) {
     const base = [location, ...issue.path.map((p) => String(p))]
@@ -803,7 +803,7 @@ async function recordAudit(deps: AppDeps, event: AuditEvent, ctx: RequestContext
 }
 
 /** 403 `feature_disabled` when one of `keys` is off for the organisation and person (OPS-16). */
-function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext, orgId: string | null): void {
+export function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext, orgId: string | null): void {
   if (keys.length === 0) return
   const off = deps.flags.firstDisabled(keys, { orgId, userId: memberIdOf(ctx.principal) })
   if (!off) return

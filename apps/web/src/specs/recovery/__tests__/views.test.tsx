@@ -314,7 +314,7 @@ describe('DGN-2: the pages of the design', () => {
     expect(said({ state: 'running', areas, pages: { ...counts, waiting: 9 } })).toContain('looks for features that describe the same thing')
     expect(said({ state: 'paused', pause: 'person', areas, pages })).toContain('2 pages of the design are still being finished.')
     const progress = (p: typeof counts, isStarted = true) => textOf(render(createElement(PagesProgress, { pages: p, isStarted })))
-    expect(progress({ ...pages, failed: 1 })).toContain('2 of 10 pages of the design written. 1 page could not be written.')
+    expect(progress({ ...pages, failed: 1 })).toContain('2 of 10 steps of the design done. 1 page could not be written.')
     expect(progress({ ...counts, waiting: 9 }, false)).toContain('After the areas the agent writes 9 pages of the design')
     const timeLeft = { lowMinutes: 10, highMinutes: 20, areas: 3, dailyLimitUsd: null }
     const facts = (over: Partial<RecoveryRun>) => textOf(render(createElement(RunFacts, { run: run({ state: 'running', startedAt: '2026-12-22T09:00:00.000Z', timeLeft, ...over }), areas: [], onReview: nothing })))

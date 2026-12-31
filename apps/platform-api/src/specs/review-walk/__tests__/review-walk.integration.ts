@@ -124,12 +124,13 @@ interface Doc {
   id: string
 }
 let specs = 0
-async function newDoc(body: string, inProject = projectId): Promise<Doc> {
+async function newDoc(body: string, inProject = projectId, kind: 'design' | 'requirements' = 'design'): Promise<Doc> {
+  const markdown = { [kind]: `# ${kind === 'design' ? 'Design' : 'Requirements Document'}\n\n${body}\n` }
   return w.t.db.withOrg(
     A,
     async (tx) => {
-      const made = await createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, inProject, { name: `Walk ${++specs}`, type: 'feature', description: 'RVW-5', markdown: { design: `# Design\n\n${body}\n` } })
-      return { id: made.documents.find((d) => d.kind === 'design')!.id }
+      const made = await createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, inProject, { name: `Walk ${++specs}`, type: 'feature', description: 'RVW-5', markdown })
+      return { id: made.documents.find((d) => d.kind === kind)!.id }
     },
     { userId: P.owner.userId },
   )
@@ -286,6 +287,25 @@ describe('seven findings', () => {
     for (const row of rows) expect(await decide(P.editor, row.id, 'accept')).toBe(200)
     expect(await markdownOf(doc)).toContain('The alpha of the first day comes.\n\nThe bravo, which is big, comes.\n\nThe charlie comes. It stays.')
     expect(states(await read(P.ana, doc))).toEqual(['answered', 'answered', 'answered'])
+  })
+
+  test('WLK-6: an answer to a finding on a whole requirement becomes its last criterion, of the agent and in own words; none stands above the story', async () => {
+    const requirement = (n: number, name: string) => `### Requirement ${n}: ${name}\n\n**User Story:** As a guest, I want the ${name.toLowerCase()}, so that I am warm.\n\n#### Acceptance Criteria\n\n1. WHEN a guest rings THE SYSTEM SHALL open the ${name.toLowerCase()}`
+    const doc = await newDoc([requirement(1, 'Door'), requirement(2, 'Gate')].join('\n\n'), projectId, 'requirements')
+    const [door, gate] = [await finding(doc, 'Requirement 1: Door', 'missing'), await finding(doc, 'Requirement 2: Gate', 'missing')]
+    // the agent counted wrong: the first criterion is there
+    const text = '\n1. WHEN it rains THE SYSTEM SHALL hurry'
+    agent.script = (prompt) => reply(prompt, (q) => ({ ...q, answers: [{ ...q.answers[0]!, change: { at: 'here', change: 'insert', text } }, q.answers[1]!] }))
+    await started(P.editor, doc)
+    expect((await answer(P.editor, doc, door, 0, { accept: true })).item).toMatchObject({ state: 'accepted' })
+    expect((await own(P.editor, doc, gate, 'WHEN it snows THE SYSTEM SHALL ask first', 'insert', true)).item).toMatchObject({ state: 'accepted' })
+    const markdown = await markdownOf(doc)
+    expect(markdown.match(/^(#{3,4} .*|\*\*User.*|\d+\. .*)$/gm)).toEqual([
+      '### Requirement 1: Door', '**User Story:** As a guest, I want the door, so that I am warm.', '#### Acceptance Criteria',
+      '1. WHEN a guest rings THE SYSTEM SHALL open the door', '2. WHEN it rains THE SYSTEM SHALL hurry',
+      '### Requirement 2: Gate', '**User Story:** As a guest, I want the gate, so that I am warm.', '#### Acceptance Criteria',
+      '1. WHEN a guest rings THE SYSTEM SHALL open the gate', '2. WHEN it snows THE SYSTEM SHALL ask first',
+    ])
   })
 
   test('an offer that somebody pressed is not taken for an answer in own words, and the other way round', async () => {

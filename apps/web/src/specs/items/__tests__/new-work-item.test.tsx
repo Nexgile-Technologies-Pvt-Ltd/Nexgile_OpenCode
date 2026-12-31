@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { CreateWorkItemBody, PlatformApiError, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { withDoneWhen } from '../done-when-text'
 import { workItemProblem } from '../errors'
 import { itemFromText, makesWorkItems } from '../from-text'
 import { featureChosen, firstValues, NEW_ITEM, NewItemForm, newItemBody, typeOf, type ItemFeature, type NewItemFormProps, type NewItemValues } from '../NewWorkItem'
@@ -38,6 +39,26 @@ describe('what is sent', () => {
     const body = newItemBody(values({ specId: FIX, type: 'chore', priority: 'high', assigneeId: ME, purpose: ' Two regions share a calendar.\n' }))
     expect(body).toEqual({ title: 'Show the time zone', specId: FIX, type: 'chore', priority: 'high', assigneeId: ME, description: { purpose: 'Two regions share a calendar.' } })
     expect(CreateWorkItemBody.parse(body)).toEqual(body)
+  })
+  test('a list under "Done when" is the lines of the item, and the text around it is what it is for', () => {
+    const text = 'Customers ask what they pay as a deposit.\n\n## Done when\n\n- [ ] The table has a column "Deposit"\n- [x] A drill costs 50 euros\n  and a hammer 20\n\n## Notes\n\nAsk Mia.'
+    const body = newItemBody(values({ purpose: text }))
+    expect(body.description).toEqual({ purpose: 'Customers ask what they pay as a deposit.\n\n## Notes\n\nAsk Mia.', acceptance: ['The table has a column "Deposit"', 'A drill costs 50 euros and a hammer 20'] })
+    expect(CreateWorkItemBody.parse(body)).toEqual(body)
+    // nothing but the lines: the server's template says what it is for
+    expect(newItemBody(values({ purpose: '**Acceptance criteria:**\r\n1. One\r\n2) Two' })).description).toEqual({ acceptance: ['One', 'Two'] })
+    expect(withDoneWhen('done when:\n* It\tis  quick').acceptance).toEqual(['It is quick'])
+  })
+  test('what is no plain list stays where somebody wrote it', () => {
+    for (const text of [
+      'Why it matters.\n\n## Done when\n\nThe owner says so.\n\n- It is quick', // words beside the list
+      '## Done when\n\n- It is quick\n  - on a phone too', // a point below a point
+      '## Done when\n\n## Notes\n\n- One', // nothing under it
+      '```\n## Done when\n- One\n```', // code
+      'It is done when\n- One', // a sentence
+      `## Done when\n${'- One\n'.repeat(WORK_ITEM_LIMITS.acceptanceLines + 1)}`,
+      `## Done when\n- One\n- ${'long '.repeat(500)}`,
+    ]) expect(withDoneWhen(text)).toEqual({ purpose: text.trim(), acceptance: [] })
   })
   test('the type follows the feature until one is chosen', () => {
     expect(typeOf(values(), FEATURES)).toBe('feature')

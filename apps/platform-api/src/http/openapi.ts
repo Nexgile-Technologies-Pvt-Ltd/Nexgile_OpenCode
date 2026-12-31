@@ -11,12 +11,14 @@
  * - A route of Studio has a sentence that says what it does, and an example of each body and parameter (OPN-1): made from its schemas
  *   (`examples.ts`), or written by hand where that says too little (`../studio/programs/words.ts`).
  * - `?area=studio` answers only Studio's routes: a build server needs no more, and the whole document has some megabytes.
+ * - A kind of setting of the settings API (CLI-10) is a path of its own, with the fields that it has (`../modules/settings-api/openapi.ts`).
  *
  * `test/__snapshots__/openapi.json` holds the document, so every contract change shows in the diff; regenerate it
  * with `cd apps/platform-api && bun scripts/openapi.ts`.
  */
 import { ApiErrorBodySchema, isNonJsonResponse, OpenApiDocumentSchema, ROUTES, type AnyRouteDef, type OpenApiArea, type RouteTable } from '@nexgile/platform-client'
 import { z } from 'zod'
+import { ofKind, settingsPaths } from '../modules/settings-api/openapi.ts'
 import { STUDIO_ROUTE_WORDS } from '../studio/programs/words.ts'
 import type { HandlerDef } from './bind-routes.ts'
 import { exampleFor } from './examples.ts'
@@ -82,7 +84,7 @@ export interface OpenApiDocument {
 
 export function openApiDocument(routes: RouteTable = ROUTES): OpenApiDocument {
   const paths: Record<string, Record<string, unknown>> = {}
-  const tokenRoutes = (Object.values(routes) as AnyRouteDef[]).filter((r) => r.auth === 'session_or_token').sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method))
+  const tokenRoutes = (Object.values(routes) as AnyRouteDef[]).filter((r) => r.auth === 'session_or_token' && !ofKind(r)).sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method))
   for (const route of tokenRoutes) {
     const path = route.path.replace(/:([A-Za-z][A-Za-z0-9]*)/g, '{$1}')
     const op: Record<string, unknown> = {
@@ -103,6 +105,9 @@ export function openApiDocument(routes: RouteTable = ROUTES): OpenApiDocument {
     }
     paths[path] = { ...paths[path], [route.method.toLowerCase()]: op }
   }
+  // CLI-10: the routes for `/config/{kind}` stand there once for each kind, with its own fields
+  const settings = Object.values(routes).some(ofKind) ? settingsPaths({ toSchema, error: ERROR_RESPONSE }) : { paths: {}, schemas: {} }
+  Object.assign(paths, settings.paths)
   return {
     openapi: '3.1.0',
     info: {
@@ -113,7 +118,7 @@ export function openApiDocument(routes: RouteTable = ROUTES): OpenApiDocument {
     paths,
     components: {
       securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', description: 'A personal (`ngp_`) or service (`ngs_`) API token of one organisation.' } },
-      schemas: { Error: toSchema(ApiErrorBodySchema, 'output') },
+      schemas: { Error: toSchema(ApiErrorBodySchema, 'output'), ...settings.schemas },
     },
   }
 }

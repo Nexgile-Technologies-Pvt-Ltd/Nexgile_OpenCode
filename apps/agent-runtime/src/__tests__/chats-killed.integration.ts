@@ -196,8 +196,15 @@ describe.each(KINDS)('$app', ({ app, key, only, reads, work, undone = {}, before
   }
 
   test(`two programs are killed ${KILLS} times while they work: nothing is there twice, and nothing is lost`, async () => {
-    const all = await workOf('killed', EACH)
-    const falls = await programs.fallWhile(KILLS, () => Promise.all(all.map(async (one) => { await Bun.sleep(Math.random() * KILLS * 600); await order(one) })))
+    const all: Work[] = []
+    let falls = 0
+    // of a few kills none may meet a call that is on its way: then once more, with other cases
+    for (let round = 1; round <= 6 && (round === 1 || line.cut.before + line.cut.after === 0); round++) {
+      if (round > 1) await programs.stopAll()
+      const cases = await workOf(`killed${round}`, EACH)
+      all.push(...cases)
+      falls += await programs.fallWhile(KILLS, () => Promise.all(cases.map(async (one) => { await Bun.sleep(Math.random() * KILLS * 600); await order(one) })), { patienceMs: 6_000 })
+    }
     await expectDone(all)
     // else nothing was tried
     console.log(`${app}: ${falls} falls, ${all.length} runs, ${line.cut.before} calls cut on their way, ${line.cut.after} answers cut on their way back`)

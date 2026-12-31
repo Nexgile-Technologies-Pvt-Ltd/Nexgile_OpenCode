@@ -14,6 +14,8 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { RECOVERY_AREA_STATES, RECOVERY_DOCUMENT_KINDS, RECOVERY_RUN_STATES } from './specs-recovery.ts'
 
+export { RecoveryWriting } from './specs-menu.ts'
+
 export const RECOVERY_WORK_LIMITS = {
   /** Helpers that have a card; `more` counts the others. */
   cards: 6,
@@ -126,10 +128,6 @@ export const RecoveryWorkPages = z.strictObject({
   more: Count,
 })
 export type RecoveryWorkPages = z.infer<typeof RecoveryWorkPages>
-
-/** The same in three numbers, on the home of the project and in its menu: features with a page, all that it writes (null: nobody knows before), helpers at work. */
-export const RecoveryWriting = z.strictObject({ written: Count, all: Count.nullable(), helpers: Count })
-export type RecoveryWriting = z.infer<typeof RecoveryWriting>
 
 const Params = z.strictObject({ orgId: Id, projectId: Id, runId: Id })
 const WORK = '/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/work'

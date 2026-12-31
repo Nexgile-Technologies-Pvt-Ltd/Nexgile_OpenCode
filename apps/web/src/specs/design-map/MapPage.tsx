@@ -367,8 +367,9 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
       {!isListOnPhone && legend}
       {card}
       {!card && first}
-      {tray}
+      {!isListOnPhone && tray}
       <MapList map={shown} label={t('specs.designMap.list.label')} current={boxOfSheet?.box ?? null} focus={focus} isOpen={isOpen} onPress={onPress} open={open && ways(open)} itemHref={itemHref} look={strong} onFeature={onFeature} />
+      {isListOnPhone && tray}
       {isListOnPhone && legend}
       {isListOnPhone && system.map && <InFrame part="foot"><MapSwitch show={shown.about.show} shows={shows} onShow={onShow} /></InFrame>}
     </div>

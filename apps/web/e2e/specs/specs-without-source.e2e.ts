@@ -104,7 +104,7 @@ test('the number and the list, the project’s switch, a source from the warning
     await page.reload()
     await expect(box).toBeChecked()
     // who only reads the project sees it, and cannot change it
-    await openShown(reader, team, `${project}/settings/templates`, reader.locator('[data-writing-standard]'))
+    await openShown(reader, team, `${project}/settings/templates?tab=change`, reader.locator('[data-writing-standard]'))
     await expect(reader.locator('[data-writing-standard-source-required]')).toBeChecked()
     await expect(reader.locator('[data-writing-standard-source-required]')).toBeDisabled()
   })

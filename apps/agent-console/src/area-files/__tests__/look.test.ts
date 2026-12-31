@@ -9,7 +9,7 @@ import { roomText } from '../pages/Room.tsx'
 const HOUR = 3_600_000
 const [en, de] = [textsOf('en'), textsOf('de')]
 const file = (more: Partial<ListedFile> = {}): ListedFile => ({
-  id: 'file-1', name: 'order.pdf', type: 'application/pdf', size: 1200, addedAt: '2027-01-10T08:00:00.000Z', who: { kind: 'person', name: 'Mia Member' }, isDrawn: false, case: { id: 'case-1', key: 'order-7', run: 'run-1', isTry: false },
+  id: 'file-1', name: 'order.pdf', type: 'application/pdf', size: 1200, addedAt: '2027-01-10T08:00:00.000Z', who: { kind: 'person', name: 'Mia Member' }, isDrawn: false, staysIn: null, case: { id: 'case-1', key: 'order-7', run: 'run-1', isTry: false },
   package: 'orders', workflow: null, base: null, kept: { why: 'day', at: '2027-04-10T08:00:00.000Z' }, personal: [], sameElsewhere: 0, mayOpen: true, ...more,
 })
 const plain = (text: string): string => text.replace(/\s/g, ' ')
@@ -77,7 +77,7 @@ describe('a file', () => {
 })
 
 test('the room is said with its limit, and without one where nobody has set one', () => {
-  const space = { files: 12_418, bytes: 38_200_000_000, most: 100_000_000_000, state: 'free' as const, found: null, time: { days: null, next: null, recordDays: null }, sizes: { file: 52_428_800, start: null }, timeZone: 'UTC' }
+  const space = { files: 12_418, bytes: 38_200_000_000, most: 100_000_000_000, state: 'free' as const, found: null, time: { days: null, next: null, recordDays: null }, sizes: { file: 52_428_800, start: null }, links: { places: [], over: [] }, timeZone: 'UTC' }
   expect([roomText(en, space), roomText(de, space), roomText(en, { ...space, most: null, files: 1, bytes: 900 })]).toEqual(['12,418 files · 38.2 GB of 100 GB', '12.418 Dateien · 38,2 GB von 100 GB', '1 file · 900 B'])
   expect(roomText(en, { ...space, most: 500_000_000 })).toEndWith('of 500 MB')
 })

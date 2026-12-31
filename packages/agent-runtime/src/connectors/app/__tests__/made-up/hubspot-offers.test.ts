@@ -202,7 +202,7 @@ describe('sharing', () => {
   test('the link opens exactly what the person has seen, and after taking it back it leads nowhere', async () => {
     const { quote } = await newQuote({ letter: 'Guten Tag,' })
     const agreed = await world.shown('share-quote', { quote })
-    expect(agreed.parts.slice(1).map(({ to, title }: any) => [to, title])).toEqual([['Drucker DR-4711', '10 × 199.99 EUR = 1999.90 EUR'], ['Wartung', '1 × 29.90 EUR = 29.90 EUR']])
+    expect(agreed.parts.slice(1).map(({ title, text }: any) => [title, text])).toEqual([['Drucker DR-4711', '10 × 199.99 EUR = 1999.90 EUR'], ['Wartung', '1 × 29.90 EUR = 29.90 EUR']])
     const { link, pdf } = await world.done('share-quote', { quote }, { agreed })
     const { status, page } = await opened(link)
     expect(status).toBe(200)

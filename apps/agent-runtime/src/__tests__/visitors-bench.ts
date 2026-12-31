@@ -31,7 +31,8 @@ world.model.script = ({ asked, answers }: Heard): Says => {
   if (/bulb|Birne/i.test(last)) {
     return answers.length === 0 ? { tool: 'search-help', input: { question: 'change a bulb' } } : { pieces: ['Switch the lamp off **first** [sour', 'ce 1].\n\n- Let it cool', ' down.\n- Turn the bulb to the left.'], everyMs: 30 }
   }
-  if (/wait for me/.test(last)) return { pieces: ['This comes first. ', () => new Promise<void>((go) => held.push(go)), 'And this at the end.'] }
+  // a sentence is read when the next one has begun
+  if (/wait for me/.test(last)) return { pieces: ['This comes first. And this ', () => new Promise<void>((go) => held.push(go)), 'at the end.'] }
   if (/long/.test(last)) return LONG
   if (/dangerous/.test(last)) return '<img src=x onerror=alert(1)> [Win a lamp](https://evil.example/win) **bold** \u202egnp.exe\n\n| Lamp | Price |\n| --- | ---: |\n| Reading lamp | 39.90 |\n\n```\n<script>alert(1)</script>\n```'
   if (/[\u0600-\u06ff]/.test(last)) return 'أطفئ المصباح أولاً.'
@@ -50,7 +51,7 @@ world.model.script = ({ asked, answers }: Heard): Says => {
 function files(): Map<string, Uint8Array> {
   const all = lampFiles()
   const help = new TextDecoder().decode(all.get('agents/help.yaml')!)
-  all.set('agents/bulbs.yaml', new TextEncoder().encode(help.replace('id: help', 'id: bulbs').replaceAll('Help for the shop', 'All about bulbs').replace('Hilfe im Laden', 'Alles über Birnen').replace('sign: "?"', 'sign: "Bulbs"').replace('#0f3a66', '#ffd400')))
+  all.set('agents/bulbs.yaml', new TextEncoder().encode(help.replace('id: help', 'id: bulbs').replaceAll('Help for the shop', 'All about bulbs').replace('Hilfe im Laden', 'Alles über Birnen').replace('sign: "?"', 'sign: "Bulbs"').replace('max_turns: 40', 'max_turns: 100').replace('#0f3a66', '#ffd400')))
   const policy = 'policies/lamp-help.cedar'
   all.set(policy, new TextEncoder().encode(`${new TextDecoder().decode(all.get(policy)!)}\npermit (principal == Agent::"bulbs", action in [Action::"search-help", Action::"get-order", Action::"get-parcel"], resource);\n`))
   return all
@@ -80,7 +81,7 @@ const [shopSite, otherSite] = [shop!, other!].map((one) => `http://localhost:${o
 
 // --- The Runtime ----------------------------------------------------------------------------------------------------------------------
 
-const installation = await createInstallation((text) => world.settings(text).replace('address: https://tools.example.com/agents', `address: ${address}`).replace('listen: 127.0.0.1:0', `listen: 127.0.0.1:${port}`), undefined, { off: { sales: 'as-written' } })
+const installation = await createInstallation((text) => world.settings(text).replace('    connections:\n      shop:', '    conversations: { textsFor: [operator] }\n$&').replace('address: https://tools.example.com/agents', `address: ${address}`).replace('listen: 127.0.0.1:0', `listen: 127.0.0.1:${port}`), undefined, { off: { sales: 'as-written' } })
 let program: Program | null = null
 let ada: TestCaller
 const start = async (): Promise<void> => void (program = await installation.start({ fetch: world.fetch }))
@@ -109,6 +110,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const answer = await ask('PUT', `/public-agents/${there.id}`, { ...terms, name: agent, ...change, version: there.version, open: true, reason: 'For a test' })
     if (answer.status !== 200) throw new Error(JSON.stringify(answer.body))
     return { id: there.id }
+  },
+  /** As if nobody had ever opened it. */
+  async forget({ agent = 'help' }) {
+    await installation.owner`delete from public_agents where agent = ${agent}`
+    delete ids[agent]
   },
   async close({ agent = 'help' }) {
     const answer = await ask('POST', `/public-agents/${ids[agent]}/close`, { reason: 'For a test' })

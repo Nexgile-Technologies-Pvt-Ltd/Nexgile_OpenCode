@@ -14,13 +14,14 @@ import type { ReadTicket } from '../../../trackers/client.ts'
 import { rowOf, storeTickets } from '../../../trackers/items.ts'
 import { startsWorld, task, type StartsWorld } from '../../task-starts/__tests__/world.ts'
 import { ALARMS_JOB } from '../alarms-queue.ts'
+import { CHATS_JOB } from '../chats-queue.ts'
 import { registerTaskTriggerJobs, startTaskTriggers } from '../index.ts'
 import { PUSH_FILES_JOB } from '../push.ts'
 import { EDIT_JOB, SPECS_SUBSCRIBER } from '../specs.ts'
 import { TICKETS_JOB } from '../tickets-queue.ts'
 
 export const ACTIVITY_JOB = specsActivityJobKind(SPECS_SUBSCRIBER)
-const KINDS = [ACTIVITY_JOB, EDIT_JOB, PUSH_FILES_JOB, ALARMS_JOB, TICKETS_JOB]
+const KINDS = [ACTIVITY_JOB, EDIT_JOB, PUSH_FILES_JOB, ALARMS_JOB, CHATS_JOB, TICKETS_JOB]
 type Who = 'owner' | 'admin' | 'editor' | 'viewer' | 'none'
 
 export interface Project {
@@ -81,14 +82,18 @@ export async function triggersWorld(tag: string) {
     },
     overview: async (ws: string, taskId: string, who: Person = s.P.owner): Promise<TaskOverview> => world.must(await s.call(who, 'GET', s.path(ws, taskId))),
     /** The jobs of what happened, those that they plan and are due, and the starts. */
-    async settle(): Promise<void> {
-      for (let i = 0; i < 20; i++) {
+    async settle(o: { waits?: boolean } = {}): Promise<void> {
+      for (let i = 0; i < 400; i++) {
         let done = 0
         // a job that is planned for "now" has the database's time; the world has a clock of its own, which an edit's job goes by
-        await w.t.admin`update jobs set run_at = ${new Date(w.clock.now)} where kind = any(${`{${KINDS.filter((kind) => kind !== EDIT_JOB).join(',')}}`}::text[]) and status = 'queued' and run_at > ${new Date(w.clock.now)}`
+        await w.t.admin`update jobs set run_at = ${new Date(w.clock.now)} where kind = any(${`{${KINDS.filter((kind) => kind !== EDIT_JOB).join(',')}}`}::text[]) and status = 'queued' and attempts = 0 and run_at > ${new Date(w.clock.now)}`
         for (const kind of KINDS) done += await s.jobs(kind)
         done += await s.jobs()
-        if (done === 0) return
+        if (done > 0) continue
+        // what a chat program put off is done when it asked for it
+        const [next] = (await w.t.admin`select min(run_at) as at from jobs where kind = ${CHATS_JOB} and org_id = ${A} and status = 'queued'`) as unknown as Array<{ at: Date | null }>
+        if (!next?.at || o.waits === false) return
+        world.later(next.at.getTime() - w.clock.now)
       }
       throw new Error('the jobs never end')
     },

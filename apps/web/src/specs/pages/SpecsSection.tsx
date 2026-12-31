@@ -308,8 +308,8 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   const beside = (
     <>
       {switcher}
-      {/* the contents have a search beside the filters: the two need more room than the filters alone */}
-      <div ref={setLine} className={`min-w-0 flex-1 empty:hidden ${shownView === 'contents' ? 'basis-80' : 'basis-60'}`} data-list-line="" />
+      {/* the contents have a search beside the filters: the two need more room than the filters and the count. These stay in the line at 1280 pixels also where letters are wider */}
+      <div ref={setLine} className={`min-w-0 flex-1 empty:hidden ${shownView === 'contents' ? 'basis-80' : 'basis-48'}`} data-list-line="" />
     </>
   )
   return frame(own, beside, (

@@ -167,7 +167,7 @@ test('an Admin connects a workspace; each thing that is wrong is named under its
   await expect(mine).toContainText(en('web.settings.git.type.bitbucketWorkspace'))
   await expect(mine.locator('[data-connection-credential]')).toHaveAttribute('data-connection-credential', 'ok')
   await expect(mine).toContainText(en('web.settings.git.credential.canPush'))
-  expect(await states(page, own.workspace)).toEqual(['clone works', 'push works', 'code works', 'pushes later', 'follow later', 'export works', 'drift webhook'])
+  expect(await states(page, own.workspace)).toEqual(['clone works', 'push works', 'code works', 'pushes later', 'follow later', 'checks works', 'export works', 'drift webhook'])
   await expect(mine).not.toContainText(/GitHub|GitLab|Azure|merge request/i)
   await expect(connectButton(page)).toBeFocused()
   await expectNoSeriousViolations(page)
@@ -233,7 +233,7 @@ test.describe('at 320 px', () => {
     await expect(saved(page)).toContainText(words('cannotPush'))
     const mine = installation(page, name)
     await expect(mine).toContainText(en('web.settings.git.credential.readsOnly'))
-    expect(await states(page, name)).toEqual(['clone works', 'push scope', 'code works', 'pushes later', 'follow later', 'export scope', 'drift webhook'])
+    expect(await states(page, name)).toEqual(['clone works', 'push scope', 'code works', 'pushes later', 'follow later', 'checks scope', 'export scope', 'drift webhook'])
     await expect(mine).toContainText(words('functions.needsWrite'))
     await expect(repositoriesOf(page, name)).toHaveText([name])
     await fits()
@@ -319,7 +319,7 @@ test('Webhook: what works says that it is missing; a secret is made and shown on
   await connectByApi(page, org, own, await own.token())
   await openPage(page, org)
   const mine = installation(page, own.workspace)
-  const works = ['clone works', 'push works', 'code works', 'pushes works', 'follow works', 'export works', 'drift works']
+  const works = ['clone works', 'push works', 'code works', 'pushes works', 'follow works', 'checks works', 'export works', 'drift works']
   expect(await states(page, own.workspace)).toEqual(works.map(f => f.replace('pushes works', 'pushes later').replace('follow works', 'follow later').replace('drift works', 'drift webhook')))
   await expect(mine).toContainText(en('web.settings.git.functions.needsWebhook'))
   await expect(mine).not.toContainText(/GitLab|Azure|merge request/i)

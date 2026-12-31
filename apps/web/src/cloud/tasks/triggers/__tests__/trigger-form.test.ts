@@ -7,7 +7,7 @@ import { draftOf, fieldsOf, FORMS, newDraft, refusedFields, settled, triggerOf, 
 import { FULL, REPOSITORY, SPEC, THEME } from './examples'
 
 const filled = (type: TaskTriggerType, values: Record<string, unknown>): Draft => Object.entries(values).reduce((draft, [name, value]) => withValue(draft, name, value), newDraft(type))
-const PLACES = ['projectId', 'repositoryId', 'trackerId']
+const PLACES = ['projectId', 'repositoryId', 'trackerId', 'roomId']
 
 describe('the fields', () => {
   test('every kind asks for its place and for every filter of the catalogue, and for nothing else', () => {
@@ -19,7 +19,7 @@ describe('the fields', () => {
     }
   })
   test('each has words of its own', () => {
-    const keys = Object.values(FORMS).flat().flatMap((field) => [field.label, ...(field.hint ? [field.hint] : []), ...(field.kind === 'one' ? [field.any] : []), ...(field.kind === 'set' ? field.options.flatMap((o) => (o.key ? [o.key] : [])) : [])])
+    const keys = Object.values(FORMS).flat().flatMap((field) => [field.label, ...(field.kind === 'place' && field.none ? [field.none] : []), ...(field.hint ? [field.hint] : []), ...(field.kind === 'one' ? [field.any] : []), ...(field.kind === 'set' ? field.options.flatMap((o) => (o.key ? [o.key] : [])) : [])])
     expect(keys.filter((key) => !(texts as Record<string, string>)[key])).toEqual([])
   })
 })
@@ -33,12 +33,13 @@ describe('what it makes', () => {
   })
   test('a new one with only what is needed: what is left empty is left out', () => {
     const needed: Partial<Record<TaskTriggerType, Record<string, unknown>>> = {
+      chat_message: { roomId: SOURCE, words: ['error'] }, chat_marked: { roomId: SOURCE, marks: ['bug'] },
       ticket_labeled: { trackerId: SOURCE, labels: ['error'] }, ticket_assigned: { trackerId: SOURCE }, ticket_status: { trackerId: SOURCE, to: ['Done'] },
       code_push: { repositoryId: REPOSITORY }, work_item_labeled: { projectId: SOURCE, labels: ['error'] }, work_item_status: { projectId: SOURCE, to: ['ready'] },
     }
     for (const type of TASK_TRIGGER_TYPES) {
       const values = needed[type] ?? { projectId: SOURCE }
-      const { trigger, problems } = triggerOf(filled(type, { ...values, words: [], onlyNew: undefined }))
+      const { trigger, problems } = triggerOf(filled(type, { words: [], onlyNew: undefined, ...values }))
       expect([type, problems]).toEqual([type, null])
       expect(TaskTrigger.parse(trigger)).toEqual(trigger!)
       const standard = type === 'document_edited' || type === 'test_case_edited' ? { quietMinutes: 10 } : type === 'code_push' ? { branches: [] } : {}
@@ -66,6 +67,15 @@ describe('what it makes', () => {
     expect(triggerOf(filled('alarm', { projectId: SOURCE, services: tooMany, severities: ['High', 'high'] })).problems).toEqual({ services: 'cloud.taskStarts.triggers.fieldProblem.words', severities: 'cloud.taskStarts.triggers.fieldProblem.words' })
     expect(triggerOf(filled('code_push', { repositoryId: REPOSITORY, branches: ['a b..c'] })).problems).toEqual({ branches: 'cloud.taskStarts.triggers.fieldProblem.branch' })
   })
+})
+
+test('an emoji is taken as people write it, with its colons or without, whatever its skin', () => {
+  const marked = (...marks: string[]) => triggerOf(settled(withTyped(filled('chat_marked', { roomId: SOURCE }), 'marks', marks.join(','))))
+  expect(marked(':bug:', ' eyes', 'Wave::skin-tone-3', ':+1:').trigger).toEqual({ type: 'chat_marked', roomId: SOURCE, marks: ['bug', 'eyes', 'wave', '+1'] })
+  for (const wrong of ['two words', '<b>', '::', ':bug: :eyes:']) expect([wrong, marked(wrong).problems]).toEqual([wrong, { marks: 'cloud.taskStarts.triggers.fieldProblem.marks' }])
+  // the same one twice
+  expect(marked('bug', ':bug:').problems).toEqual({ marks: 'cloud.taskStarts.triggers.fieldProblem.marks' })
+  expect(triggerOf(filled('chat_message', { words: ['error'] })).problems).toEqual({ roomId: 'cloud.taskStarts.triggers.fieldProblem.room' })
 })
 
 describe('a push', () => {

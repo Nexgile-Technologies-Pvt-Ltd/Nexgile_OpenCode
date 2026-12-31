@@ -177,6 +177,7 @@ describe('answers of a program', () => {
     expect((await mark('eyes', await token({ pull_requests: 'read' }))).status).toBe(403)
     expect((await api('POST', 'pulls/comments/1/reactions', { content: 'eyes' })).status).toBe(404)
     expect(gh.state.pull(REPO, number)!.reviewComments[0]!.reactions).toHaveLength(1)
+    expect((await api('GET', `pulls/${number}/comments`)).body[0].reactions).toMatchObject({ total_count: 1, eyes: 1, '+1': 0 })
   })
 
   it('DOR-9: a comment below the pull request is read alone, and has the same marks', async () => {
@@ -188,6 +189,7 @@ describe('answers of a program', () => {
     expect((await mark('eyes', await token({ pull_requests: 'read' }))).status).toBe(403)
     expect((await api('GET', `issues/${number}/comments?since=${encodeURIComponent('2999-01-01T00:00:00Z')}`)).body).toEqual([])
     expect((await api('GET', `issues/${number}/comments`)).body.map((x: { id: number }) => x.id)).toContain(c.id)
+    expect((await api('GET', `issues/comments/${c.id}`)).body.reactions).toMatchObject({ url: `${c.url}/reactions`, total_count: 1, eyes: 1, heart: 0 })
   })
 
   it('DOR-9: a review is read alone, and marked through GraphQL, for which the REST API has no route', async () => {

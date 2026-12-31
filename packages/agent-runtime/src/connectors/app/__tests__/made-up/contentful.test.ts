@@ -272,6 +272,7 @@ describe('Contentful', () => {
       await notDone('archive-entry', { entry: HOME }, /^This entry is public\. "take-back-entry" takes it back first\.$/)
       await notDone('bring-back-entry', { entry: HOME }, /is not in the archive/)
       await notDone('archive-entry', { entry: OLD }, /in the archive already/)
+      await notDone('publish-entry', { entry: OLD }, /^This entry is in the archive\. "bring-back-entry" brings it back\.$/)
     })
     test('where languages go out one by one, only those that are named', async () => {
       world.as('globex')
@@ -369,6 +370,18 @@ describe('Contentful', () => {
         return send()
       })
       expect(await write(action, input)).toMatchObject({ kind: expect.stringMatching(/^(refused|not_sent)$/), code: 'version_changed', message: expect.stringMatching(/Somebody was faster/) })
+    })
+    test.each(cases)('%s of something that nobody finds there any more is not said to be done', async (action, input, method) => {
+      const wants = call(action, input)
+      world.onTheWay(async ([its], send) => {
+        const answer = await send()
+        if (its !== method) return answer
+        throw new TypeError('The line broke.')
+      })
+      expect((await world.connector.write(wants)).kind).toBe('not_known')
+      const id = String(input.entry ?? input.asset)
+      world.onTheWay(async ([, { pathname }], send) => (pathname.endsWith(`/${id}`) ? Response.json({ sys: { type: 'Error', id: 'NotFound' }, message: 'The resource could not be found.' }, { status: 404 }) : send()))
+      expect(await world.connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
     })
     test('and when the change never came, the same goes out again; when somebody else wrote since, nothing does', async () => {
       const wants = call('change-entry', { entry: HOURS, values: summary('New.') })

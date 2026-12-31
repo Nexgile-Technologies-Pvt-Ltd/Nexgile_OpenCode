@@ -673,10 +673,17 @@ message File {
   bool has_pictures = 20;
   Base base = 21;
   bool is_shut = 22;
+  Linked linked = 23;
 
   message Problem {
     string code = 1;
     string message = 2;
+  }
+
+  message Linked {
+    string place = 1;
+    string path = 2;
+    bool stays = 3;
   }
 
   message Written {

@@ -22,9 +22,10 @@ import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { createSettledWorkspace, deleteWorkspaces } from '../support/workspace.ts'
 import { itemField, itemRow, itemRows } from './support/item-screen.ts'
+import { chooseWord, expectWord } from './support/model-word.ts'
 import { untilStored } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADAM = 'admin@acme.test'
 const EDDIE = 'editor@acme.test'
@@ -42,6 +43,8 @@ const card = (page: Page) => page.locator('section[aria-labelledby="settings-ai-
 const choice = (page: Page, word: 'recommended' | 'strong' | 'quick') => card(page).locator(`select[data-model-word="${word}"]`)
 const save = (page: Page) => card(page).locator('[data-model-words-save]')
 const settings = (team: SpecsTeam) => `/o/${team.orgSlug}/settings/ai`
+/** In depth what the words cost is asked with them: `?for=build`. */
+const isAsked = (url: string, route: string) => new URL(url).pathname.endsWith(route)
 const valueOf = (model: string) => `house/${model}`
 
 /** The organisation's shared connection, with these models. Nothing here asks one of them. */
@@ -300,22 +303,27 @@ test.describe('the choice where the work is', () => {
     const title = (on: Page) => on.locator('[data-item-title]')
     await openShown(eddie, team, path(key), title(eddie))
     await expect(itemRow(eddie, 'model')).toContainText(en('specs.modelWord.label'))
-    await expect(itemField(eddie, 'model').locator('option:checked')).toHaveText('Recommended')
-    await expect(itemField(eddie, 'model').locator('option')).toHaveText(['Recommended', 'Strong', 'Quick'])
-    // The name is in the tooltip, and nowhere else
-    await expect(itemField(eddie, 'model')).toHaveAttribute('title', en('specs.modelWord.tipRecommended', { strong: LARGE, middle: MIDDLE, quick: SMALL }))
+    const ofItem = (on: Page) => itemRow(on, 'model')
+    await expectWord(ofItem(eddie), 'recommended')
+    // The name is in the tooltip, and nowhere else. In depth it is under Details of the menu (`specs-model-picker.e2e.ts`)
+    const hasList = !(await isInDepth(team))
+    if (hasList) {
+      await expect(itemField(eddie, 'model').locator('option:checked')).toHaveText('Recommended')
+      await expect(itemField(eddie, 'model').locator('option')).toHaveText(['Recommended', 'Strong', 'Quick'])
+      await expect(itemField(eddie, 'model')).toHaveAttribute('title', en('specs.modelWord.tipRecommended', { strong: LARGE, middle: MIDDLE, quick: SMALL }))
+    }
     await saysNoModel(eddie)
 
     // One choice, an answer of three seconds: it shows at once and is sent once
     const slow = await slowly(eddie, new RegExp(`/work-items/${key}$`), 'PATCH')
-    await itemField(eddie, 'model').selectOption('strong')
-    await expect(itemField(eddie, 'model')).toHaveValue('strong')
-    await expect(itemField(eddie, 'model')).toHaveAttribute('title', LARGE)
+    await chooseWord(eddie, ofItem(eddie), 'strong')
+    await expectWord(ofItem(eddie), 'strong')
+    if (hasList) await expect(itemField(eddie, 'model')).toHaveAttribute('title', LARGE)
     await expect.poll(async () => (await item(key)).model, { timeout: 15_000 }).toBe('strong')
     expect(slow.count()).toBe(1)
     await slow.stop()
     await reloadShown(eddie, team, title(eddie))
-    await expect(itemField(eddie, 'model')).toHaveValue('strong')
+    await expectWord(ofItem(eddie), 'strong')
     // The history says it, in words
     const { items: events } = await client.call('specs.workItems.events', { params: { orgId: team.orgId, key }, query: { limit: 20 } })
     expect(events.find(event => event.field === 'model')).toMatchObject({ old: null, new: 'strong' })
@@ -323,12 +331,12 @@ test.describe('the choice where the work is', () => {
     // The sheet beside a list and a second tab show the same; a Viewer has text
     const second = await team.people[EDDIE]!.context.newPage()
     await openShown(second, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/items?sheet=item:${key}`, title(second))
-    await expect(itemField(second.locator('[data-side-sheet]'), 'model')).toHaveValue('strong')
+    await expectWord(itemRow(second.locator('[data-side-sheet]'), 'model'), 'strong')
     await second.close()
     const victor = team.people[VICTOR]!.page
     await openShown(victor, team, path(key), title(victor))
     await expect(itemRow(victor, 'model')).toContainText('Strong')
-    await expect(itemField(victor, 'model')).toHaveCount(0)
+    await expect(ofItem(victor).locator('select, button')).toHaveCount(0)
     const { version } = await item(key)
     expect((await sendRaw(eddie, 'PATCH', `/api/v1/orgs/${team.orgId}/work-items/${key}`, { version, model: 'cheapest' })).status()).toBe(400)
     expect((await sendRaw(victor, 'PATCH', `/api/v1/orgs/${team.orgId}/work-items/${key}`, { version, model: 'quick' })).status()).toBe(403)
@@ -339,7 +347,7 @@ test.describe('the choice where the work is', () => {
       await eddie.emulateMedia({ colorScheme })
       for (const width of [1440, 1280, 640, 390, 320]) {
         await eddie.setViewportSize({ width, height: 900 })
-        await expect(itemField(eddie, 'model')).toBeVisible()
+        await expect(ofItem(eddie).locator('select, button')).toBeVisible()
         expect(await sideways(eddie), `${width} px, ${colorScheme}`).toBeLessThanOrEqual(0)
       }
       await eddie.setViewportSize({ width: 1440, height: 900 })
@@ -351,19 +359,21 @@ test.describe('the choice where the work is', () => {
     try {
       await withRepository(team, project.id, fakeGithub)
       const dialog = page.locator('dialog[data-settings-dialog="run-in-cloud"]')
-      const model = dialog.locator('[data-run-field="model"] select')
+      const model = dialog.locator('[data-run-field="model"]')
       // from "Build the next one" of the list too
       await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/items`, page.locator('button[data-next-item]'))
       await page.locator('button[data-next-item]').click()
-      await expect(model).toHaveValue('strong', { timeout: 30_000 })
+      await expect(model).toBeVisible({ timeout: 30_000 })
+      await expectWord(model, 'strong')
       await page.keyboard.press('Escape')
       await expect(dialog).toBeHidden()
       await openShown(page, team, path(key), title(page))
       await page.locator('[data-run-in-cloud="run"]').click()
-      await expect(model).toHaveValue('strong', { timeout: 30_000 })
-      await expect(dialog.locator('[data-run-field="model"]')).toContainText(en('specs.modelWord.strongHint'))
-      await model.selectOption('quick')
-      await expect(dialog.locator('[data-run-field="model"]')).toContainText(en('specs.modelWord.quickHint'))
+      await expect(model).toBeVisible({ timeout: 30_000 })
+      await expectWord(model, 'strong')
+      await expect(model).toContainText(en('specs.modelWord.strongHint'))
+      await chooseWord(page, model, 'quick')
+      await expect(model).toContainText(en('specs.modelWord.quickHint'))
       await saysNoModel(page)
       await expectNoSeriousViolations(page)
       await testInfo.attach('dialog.png', { body: await dialog.screenshot(), contentType: 'image/png' })
@@ -396,18 +406,18 @@ test.describe('the choice where the work is', () => {
     await field('name').fill('Read what came in')
     await field('actionType').selectOption('agent_prompt')
     await field('agentInstructions').fill('Say in one sentence what is new.')
-    const word = field('modelWord').locator('select')
-    await expect(word).toHaveValue('recommended')
-    // Nobody said what stands behind the words, and it says so
-    await expect(field('modelWord')).toContainText(en('specs.modelWord.recommendedHintOpen'))
-    await word.selectOption('quick')
+    const word = field('modelWord')
+    await expectWord(word, 'recommended')
+    // Nobody said what stands behind the words, and it says so. In depth Recommended decides by the work then too
+    await expect(word).toContainText(en((await isInDepth(team)) ? 'specs.modelWord.recommendedHint' : 'specs.modelWord.recommendedHintOpen'))
+    await chooseWord(page, word, 'quick')
     await saysNoModel(page)
     await expectNoSeriousViolations(page)
     await page.locator('[data-automation-save]').click()
     await expect.poll(async () => (await client.call('specs.automations.list', { params: { orgId: team.orgId, projectId: project.id } })).items.map(one => 'model' in one.action ? one.action.model : null)).toEqual(['quick'])
     const { items: [made] } = await client.call('specs.automations.list', { params: { orgId: team.orgId, projectId: project.id } })
     await openShown(page, team, `${automations}/${made!.id}`, page.locator('[data-automation-form]'))
-    await expect(word).toHaveValue('quick')
+    await expectWord(word, 'quick')
     // A webhook has no model
     await field('actionType').selectOption('webhook')
     await expect(field('modelWord')).toHaveCount(0)
@@ -416,17 +426,17 @@ test.describe('the choice where the work is', () => {
     const skill = await client.call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'skill', name: 'sort-feedback', title: 'Sort feedback', category: 'general', description: 'Use when feedback has to be sorted.' } })
     const { page: eddie } = team.people[EDDIE]!
     await openShown(eddie, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/skills/sort-feedback`, eddie.locator('[data-editor-ready="true"]'))
-    const ofSkill = eddie.locator('[data-skill-field="model"] select')
+    const ofSkill = eddie.locator('[data-skill-field="model"]')
     await openPanel(eddie, 'skill')
-    await expect(ofSkill).toHaveValue('recommended')
-    await ofSkill.selectOption('quick')
+    await expectWord(ofSkill, 'recommended')
+    await chooseWord(eddie, ofSkill, 'quick')
     await untilStored(team, skill.id, text => text.includes('model_word: quick'), 'the skill says Quick')
     await expectNoSeriousViolations(eddie)
     await reloadShown(eddie, team, eddie.locator('[data-editor-ready="true"]'))
     await openPanel(eddie, 'skill')
-    await expect(ofSkill).toHaveValue('quick')
+    await expectWord(ofSkill, 'quick')
     // Recommended needs no line
-    await ofSkill.selectOption('recommended')
+    await chooseWord(eddie, ofSkill, 'recommended')
     await untilStored(team, skill.id, text => !text.includes('model_word'), 'the skill has no line for it')
   })
 
@@ -439,7 +449,7 @@ test.describe('the choice where the work is', () => {
     const title = eddie.locator('[data-item-title]')
     /** The item says nothing of a model, once the page has read what the words mean, or that they are switched off. */
     const noChoice = async (what: string, last: '/model-words' | '/flags' = '/model-words') => {
-      const read = eddie.waitForResponse(answer => answer.url().endsWith(last))
+      const read = eddie.waitForResponse(answer => isAsked(answer.url(), last))
       await openShown(eddie, team, path(key), title)
       await read
       await expect(title, what).toBeVisible()
@@ -462,15 +472,15 @@ test.describe('the choice where the work is', () => {
 
     // A second one: there is something to choose. Then the switch goes off, and what was chosen stays stored
     await offerOnly(team, [MIDDLE, LARGE])
-    await reloadShown(eddie, team, itemField(eddie, 'model'))
-    await itemField(eddie, 'model').selectOption('strong')
+    await reloadShown(eddie, team, itemRow(eddie, 'model'))
+    await chooseWord(eddie, itemRow(eddie, 'model'), 'strong')
     await expect.poll(async () => (await item(key)).model).toBe('strong')
     await setFlag('specs.model_words', '--deny-org', team.orgSlug)
     try {
       await expect.poll(async () => words().then(() => 'read', (error: { code?: string }) => error.code), { timeout: 30_000 }).toBe('feature_disabled')
       // what is switched off is not asked for
       let asked = 0
-      eddie.on('request', request => { if (request.url().endsWith('/model-words')) asked++ })
+      eddie.on('request', request => { if (isAsked(request.url(), '/model-words')) asked++ })
       await noChoice('the switch off', '/flags')
       await holds(() => asked, 0, 1000, 'the reads of what the words mean')
       expect((await client.call('specs.workItems.get', { params: { orgId: team.orgId, key }, query: {} })).model).toBe('strong')

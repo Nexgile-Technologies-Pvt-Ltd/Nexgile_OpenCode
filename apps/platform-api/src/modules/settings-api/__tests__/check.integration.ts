@@ -1,0 +1,180 @@
+/** `POST …/config/check` says what a whole set of settings would change, and changes nothing (CLI-10): against PostgreSQL, with every kind there is. */
+import { afterAll, describe, expect, test } from 'bun:test'
+import { SETTINGS_KIND_NAMES, type CheckedAnswer, type CheckSettingsAnswer, type SettingsKind } from '@nexgile/platform-client'
+import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
+import { closeOutside, OUTSIDE, outsideDeps } from './outside.ts'
+import { SAMPLES } from './samples.ts'
+import { ask, change, create, events, every, everything, openSettingsWorld, read, w } from './settings-world.ts'
+
+openSettingsWorld({ deps: outsideDeps })
+afterAll(closeOutside)
+
+/** What every table holds, but for what a request leaves behind: when the token was used last, and its job. */
+async function allTables(): Promise<Record<string, string>> {
+  const tables = await w.t.admin<{ name: string }[]>`select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' order by 1`
+  const out: Record<string, string> = {}
+  for (const { name } of tables) {
+    if (name === 'api_tokens' || name === 'rate_limits') continue
+    const [row] = await w.t.admin.unsafe<{ all: string }[]>(`select count(*) || ':' || coalesce(sum(hashtextextended(t::text, 0)), 0) as all from "${name}" t`)
+    out[name] = row!.all
+  }
+  return out
+}
+const check = async (settings: unknown[], whole: SettingsKind[] = []): Promise<CheckSettingsAnswer> => {
+  const answer = await ask(await everything(), 'POST', '/check', { settings, whole })
+  expect([answer.status, answer.text.slice(0, 500)]).toEqual([200, answer.text.slice(0, 500)])
+  return answer.body
+}
+
+/** Their pages ask another system, or write in a transaction of their own: what is asked for is compared with what is there, and not tried. */
+const COMPARED: SettingsKind[] = [
+  'approval-rules',
+  'chat-programs',
+  'comment-commands',
+  'data-connections',
+  'git',
+  'git-connections',
+  'git-sign-ins',
+  'incident-agents',
+  'knowledge-connections',
+  'outside-actions',
+  'person-sources',
+  'public-code',
+  'publish-targets',
+  'repository-templates',
+  'repository-wikis',
+  'reviews',
+  'security',
+  'security-projects',
+  'security-searches',
+  'security-sources',
+  'signing-keys',
+  'ticket-starts',
+]
+
+describe('what a set of settings would change', () => {
+  test('each kind: made, changed and deleted, and nothing of it stays in any table', async () => {
+    const who = await everything()
+    const settings: Record<string, unknown>[] = []
+    const expected: Partial<CheckedAnswer>[] = []
+    const ends: { kind: SettingsKind; id: string; gone: true }[] = []
+    for (const kind of SETTINGS_KIND_NAMES) {
+      const one = await (SAMPLES[kind] ?? OUTSIDE[kind])!()
+      const { may } = settingsKind(kind)
+      const is = one.create ? await create(who, kind, one.create) : await read(who, kind, one.id)
+      if (may.includes('change') && one.change) {
+        const to = typeof one.change === 'function' ? one.change(is.value) : one.change
+        if (Object.keys(to).length > 0) {
+          settings.push({ kind, id: is.id, value: to })
+          expected.push({ kind, id: is.id, what: 'change', problem: null })
+        }
+      }
+      if (may.includes('delete')) {
+        ends.unshift({ kind, id: is.id, gone: true })
+      }
+    }
+    // the other way round, because what belongs to something goes with it: a repository with its connection
+    settings.push(...ends)
+    expected.push(...ends.map(({ kind, id }) => ({ kind, id, what: 'delete' as const, problem: null })))
+    const [before, rows] = [await allTables(), await events()]
+    const { settings: answers, changes, problems } = await check(settings)
+    const found = answers.map(({ kind, id, what, problem }) => ({ kind, id: id!, what, problem }))
+    expect(found).toEqual(expected as typeof found)
+    expect({ changes, problems }).toEqual({ changes: settings.length, problems: 0 })
+    expect(await allTables()).toEqual(before)
+    expect(await events()).toEqual(rows)
+    // all the others were done and taken back
+    expect([...new Set(answers.filter((a) => !a.isTried).map((a) => a.kind))].sort()).toEqual(COMPARED)
+  }, 240_000)
+
+  test('new settings that point at each other by a name of the question are tried one after the other, and none of them is there afterwards', async () => {
+    const who = await everything()
+    const before = await allTables()
+    const { settings, changes, problems } = await check([
+      { kind: 'groups', as: 'platform', value: { name: 'Platform team', description: '', people: [] } },
+      { kind: 'roles', as: 'readers', value: { name: 'Readers of the log', description: '', madeFrom: 'viewer', rights: ['audit.read'] } },
+      { kind: 'role-holders', value: { roleId: '@readers', holder: 'group', holderId: '@platform' } },
+      { kind: 'group-budgets', value: { groupId: '@platform', share: 'shared', work: 'all', period: 'month', amountUsd: 600, warnPercent: 80, ownerId: null } },
+    ])
+    expect(settings.map((s) => [s.kind, s.as, s.what, s.problem, s.isTried])).toEqual([
+      ['groups', 'platform', 'create', null, true],
+      ['roles', 'readers', 'create', null, true],
+      ['role-holders', null, 'create', null, true],
+      ['group-budgets', null, 'create', null, true],
+    ])
+    expect({ changes, problems }).toEqual({ changes: 4, problems: 0 })
+    // the name stays a name in the answer: the id that it had for a moment says nothing
+    expect(settings[2]!.differences).toContainEqual({ field: 'roleId', from: null, to: '@readers', isSecret: false })
+    expect(settings.every((s) => s.id === null)).toBe(true)
+    expect(await allTables()).toEqual(before)
+    expect((await every(who, 'groups')).some((g) => g.value.name === 'Platform team')).toBe(false)
+  })
+
+  test('a name that stands nowhere before it, an id that is not there, a missing value: each is said at its line, and the others are answered', async () => {
+    const { settings, changes, problems } = await check([
+      { kind: 'role-holders', value: { roleId: '@later', holder: 'group', holderId: '@later' } },
+      { kind: 'groups', id: crypto.randomUUID(), value: { description: 'of nobody' } },
+      { kind: 'groups', gone: true },
+      { kind: 'groups', value: { name: '', description: '', people: [] } },
+      { kind: 'groups', value: { name: 'Fine', description: '', people: [], colour: 'red' } },
+      { kind: 'groups' },
+      { kind: 'members', value: { role: 'viewer' } },
+      { kind: 'time-zone', gone: true },
+      { kind: 'groups', value: { name: 'Fine', description: '', people: [] } },
+    ])
+    expect(settings.map((s) => [s.what, s.problem?.code ?? null, (s.problem?.details as { path?: string }[] | null)?.[0]?.path ?? null])).toEqual([
+      ['nothing', 'validation_failed', 'body.value.roleId'],
+      ['nothing', 'not_found', null],
+      ['delete', 'validation_failed', 'body.id'],
+      ['create', 'validation_failed', 'body.value.name'],
+      ['create', 'validation_failed', 'body.value.colour'],
+      ['nothing', 'validation_failed', 'body.value'],
+      ['create', 'method_not_allowed', null],
+      ['delete', 'method_not_allowed', null],
+      ['create', null, null],
+    ])
+    expect({ changes, problems }).toEqual({ changes: 1, problems: 8 })
+  })
+
+  test('what is there already is found by its name, and only the difference is said; a secret is never shown', async () => {
+    const who = await everything()
+    const made = await create(who, 'groups', { name: 'Found by its name', description: 'as it was', people: [] })
+    await create(who, 'secrets', { kind: 'env', name: 'KNOWN_KEY', value: 'the-old-value-of-it' })
+    const asked = [
+      { kind: 'groups', value: { name: 'Found by its name', description: 'as it is now' } },
+      { kind: 'groups', id: made.id, value: { description: 'as it is now' } },
+      { kind: 'secrets', value: { kind: 'env', name: 'KNOWN_KEY', value: 'a-new-value-of-it' } },
+    ]
+    const answer = await check(asked)
+    expect(answer.settings.map((s) => [s.what, s.id, s.differences])).toEqual([
+      ['change', made.id, [{ field: 'description', from: 'as it was', to: 'as it is now', isSecret: false }]],
+      ['nothing', made.id, []],
+      ['change', expect.any(String), [{ field: 'value', from: null, to: null, isSecret: true }]],
+    ])
+    expect(JSON.stringify(answer)).not.toContain('value-of-it')
+    expect({ changes: answer.changes, problems: answer.problems }).toEqual({ changes: 2, problems: 0 })
+  })
+
+  test('whole kinds: what the set does not name would be deleted, and what may not be deleted is left alone', async () => {
+    const who = await everything()
+    const keep = await create(who, 'groups', { name: 'Kept', description: '', people: [] })
+    const others = (await every(who, 'groups')).filter((g) => g.id !== keep.id).map((g) => g.id)
+    const before = await allTables()
+    const answer = await check([{ kind: 'groups', value: { name: 'Kept', description: '', people: [] } }], ['groups', 'time-zone'])
+    expect(answer.settings[0]).toMatchObject({ kind: 'groups', id: keep.id, what: 'nothing' })
+    expect(answer.settings.slice(1).map((s) => [s.kind, s.id, s.what]).sort()).toEqual(others.map((id) => ['groups', id, 'delete']).sort())
+    expect(await allTables()).toEqual(before)
+  })
+
+  test('the same set written and then checked has nothing left to do', async () => {
+    const who = await everything()
+    const all: unknown[] = []
+    for (const kind of SETTINGS_KIND_NAMES) for (const { id, value } of await every(who, kind)) all.push({ kind, id, value })
+    expect(all.length).toBeGreaterThan(SETTINGS_KIND_NAMES.length)
+    const rows = await events()
+    let settings: CheckedAnswer[] = []
+    for (let i = 0; i < all.length; i += 200) settings = [...settings, ...(await check(all.slice(i, i + 200))).settings]
+    expect(settings.filter((s) => s.what !== 'nothing' || s.problem || s.differences.length > 0)).toEqual([])
+    expect(await events()).toEqual(rows)
+  }, 120_000)
+})

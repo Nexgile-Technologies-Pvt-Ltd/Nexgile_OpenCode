@@ -10,15 +10,18 @@ import { atomicWriteJson } from '../atomic-json.ts'
 
 /** For each chat and all of them, the newest ones stay. */
 const MOST_IDS = 20_000
+const MOST_PLACES = 20
 const MOST_CHATS = 2_000
 const WRITE_MS = 1_000
 
 const Ids = z.array(z.string().max(100))
-const Book = z.object({ secret: z.string().min(32), chats: z.record(z.string(), z.object({ found: Ids, through: Ids })) })
+const Book = z.object({ secret: z.string().min(32), chats: z.record(z.string(), z.object({ found: Ids, through: Ids, places: z.array(z.string()).default([]) })) })
 
 interface Chat {
   found: Set<string>
   through: Set<string>
+  /** Where an agent writes about the chat for itself and what stands there was not looked at since. */
+  places: Set<string>
 }
 
 export class MessageBook {
@@ -34,7 +37,7 @@ export class MessageBook {
       if ((error as { code?: string }).code !== 'ENOENT') log?.({ result: 'unreadable', effect: 'what people let through is asked again' })
     }
     this.secret = read?.secret ?? randomBytes(32).toString('base64url')
-    for (const [id, { found, through }] of Object.entries(read?.chats ?? {})) this.chats.set(id, { found: new Set(found), through: new Set(through) })
+    for (const [id, { found, through, places }] of Object.entries(read?.chats ?? {})) this.chats.set(id, { found: new Set(found), through: new Set(through), places: new Set(places) })
     if (!read) this.write()
   }
 
@@ -54,9 +57,31 @@ export class MessageBook {
     const next = ids.map((id) => `${rule.slice(-12)}${id}`).filter((id) => !found.has(id))
     if (next.length > 0) {
       add(found, next)
-      this.writing ??= setTimeout(() => this.write(), WRITE_MS)
+      this.later()
     }
     return next.length
+  }
+
+  /** What an agent writes in this place is looked at again, also after a restart. */
+  writesTo(chat: string, place: string): void {
+    const { places } = this.of(chat)
+    if (places.has(place)) return
+    add(places, [place], MOST_PLACES)
+    this.write()
+  }
+  placesOf(chat: string): string[] {
+    return [...(this.chats.get(chat)?.places ?? [])]
+  }
+  chatsWithPlaces(): string[] {
+    return [...this.chats].filter(([, { places }]) => places.size > 0).map(([id]) => id)
+  }
+  cleaned(chat: string, place: string): void {
+    if (this.chats.get(chat)?.places.delete(place)) this.later()
+  }
+
+  /** A kill from now on forgets nothing. */
+  keep(): void {
+    if (this.writing) this.write()
   }
 
   forget(chat: string): void {
@@ -64,11 +89,15 @@ export class MessageBook {
   }
 
   stop(): void {
-    if (this.writing) this.write()
+    this.keep()
+  }
+
+  private later(): void {
+    this.writing ??= setTimeout(() => this.write(), WRITE_MS)
   }
 
   private of(chat: string): Chat {
-    const known = this.chats.get(chat) ?? { found: new Set<string>(), through: new Set<string>() }
+    const known = this.chats.get(chat) ?? { found: new Set<string>(), through: new Set<string>(), places: new Set<string>() }
     // the one that was used last stands last
     this.chats.delete(chat)
     this.chats.set(chat, known)
@@ -83,17 +112,17 @@ export class MessageBook {
     if (this.writing) clearTimeout(this.writing)
     this.writing = null
     try {
-      atomicWriteJson(this.file, { secret: this.secret, chats: Object.fromEntries([...this.chats].map(([id, { found, through }]) => [id, { found: [...found], through: [...through] }])) })
+      atomicWriteJson(this.file, { secret: this.secret, chats: Object.fromEntries([...this.chats].map(([id, { found, through, places }]) => [id, { found: [...found], through: [...through], places: [...places] }])) })
     } catch (error) {
       this.log?.({ result: 'not_written', reason: error instanceof Error ? error.name : 'unknown' })
     }
   }
 }
 
-function add(to: Set<string>, ids: readonly string[]): void {
+function add(to: Set<string>, ids: readonly string[], most = MOST_IDS): void {
   for (const id of ids) to.add(id)
   for (const id of to) {
-    if (to.size <= MOST_IDS) break
+    if (to.size <= most) break
     to.delete(id)
   }
 }

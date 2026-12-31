@@ -707,7 +707,7 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
 }
 
 /** The live design of a feature. */
-async function designOf(tx: OrgTx, featureId: string): Promise<Pick<ProjectDocRow, 'id' | 'name' | 'title'> | null> {
+export async function designOf(tx: OrgTx, featureId: string): Promise<Pick<ProjectDocRow, 'id' | 'name' | 'title'> | null> {
   const [design] = await tx.named('specs.project_docs.design_of')<Pick<ProjectDocRow, 'id' | 'name' | 'title'>>`
     select id, name, title from spec_documents where org_id = ${tx.orgId} and design_feature_id = ${featureId} and deleted_at is null`
   return design ?? null
@@ -790,8 +790,8 @@ export async function undeleteSkill(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
 
 // ---- handlers ----
 
-/** What is done with a deleted document is in deleted-documents.ts. */
-type R = Omit<typeof SPECS_PROJECT_DOCS_ROUTES, 'specs.projectDocs.listDeleted' | 'specs.projectDocs.restore'>
+/** What is done with a deleted document is in deleted-documents.ts, a change of a document's name and fields in name-in-text.ts. */
+type R = Omit<typeof SPECS_PROJECT_DOCS_ROUTES, 'specs.projectDocs.listDeleted' | 'specs.projectDocs.restore' | 'specs.projectDocs.update'>
 
 function logCreated(ctx: RequestContext, doc: SpecDocumentRow, template: boolean): void {
   if (doc.kind === 'system_design') ctx.log.info('System design document created', { event: 'specs.design_document.created', project_id: doc.projectId, document_id: doc.id })
@@ -831,17 +831,6 @@ export function projectDocHandlers(deps: AppDeps): Handlers<R> {
         const created = await createStarterSet(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId)
         if (created.length > 0) ctx.log.info('Starter product documents created', { event: 'specs.project_document.created', project_id: params.projectId, count: created.length, from_template: true })
         return { created: created as never }
-      },
-    },
-
-    'specs.projectDocs.update': {
-      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: documentResource },
-      rateLimit: WRITES,
-      audit: { none: OWN_AUDIT },
-      async handle(ctx, { params, body }) {
-        const doc = await updateProjectDoc(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.documentId, body)
-        traceProject(ctx, doc.projectId)
-        return projectDocSummary(doc)
       },
     },
 

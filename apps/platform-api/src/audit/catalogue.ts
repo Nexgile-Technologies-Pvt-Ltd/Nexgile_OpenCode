@@ -163,6 +163,7 @@ import {
   MESSAGE_RULE_ACTIONS,
   MESSAGE_RULE_KINDS,
   MESSAGE_RULE_LIMITS,
+  SETTINGS_KIND_NAMES,
   RULE_SET_LIMITS,
   OPEN_FOR,
   RESOURCE_CLASS_NAMES,
@@ -8087,6 +8088,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ set: RuleSetName, places: z.number().int().min(0) }),
     description: 'Somebody deleted a set of rules, which held in this many places (`places`).',
     sample: { set: 'Trying things out', places: 2 },
+  },
+  'settings.marked': {
+    targetType: 'setting',
+    details: z.strictObject({ kind: z.enum(SETTINGS_KIND_NAMES), managed_by_code: z.boolean() }),
+    description: 'A token said that it keeps a setting in code (`managed_by_code`), so that the page says so too; or that was taken away. The target is the kind of setting and its id. What the setting became has a row of its own.',
+    sample: { kind: 'network', managed_by_code: true },
   },
   'rule_set.given': {
     targetType: 'rule_set',

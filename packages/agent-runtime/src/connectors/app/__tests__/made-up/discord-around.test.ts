@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { DEV_DISCORD_BOT, DISCORD_CATEGORY as CATEGORY, DISCORD_CHANNELS, DISCORD_ROLES as ROLES, DISCORD_SERVER as SERVER, discordUser } from '../../../../../../../infra/dev/fake-apps/discord.ts'
 import { PEOPLE } from '../../../../../../../infra/dev/fake-apps.ts'
-import { SPECIAL } from '../../../../../../agent-connectors/src/run/texts/__tests__/special.ts'
+import { SPECIAL } from '@nexgile/agent-connectors/testing'
 import type { JsonObject } from '../../../../contracts/index.ts'
 import { madeUpWorld, MINUTE } from './world.ts'
 

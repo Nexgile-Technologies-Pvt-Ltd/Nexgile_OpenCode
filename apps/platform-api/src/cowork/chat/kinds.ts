@@ -77,6 +77,15 @@ export interface ChatProgramKind {
   appPage?(program: Pick<OpenProgram, 'settings'> & { state: ChatProgramState; word: string | null }, at: KindDeps['at']): string | null
   /** The place of a channel itself, outside its threads, for what the platform says there first. Without it a channel only hears answers. */
   placeOf?(room: { outsideId: string; isPrivate: boolean }): string | null
+  /** What a task can wait for in a channel (AUT-2). Without it nobody waits for anything there. */
+  listens?: {
+    /** It says who puts which sign on a message. */
+    hasMarks: boolean
+    /** Whoever belongs to the company reads its open channels. Without it each channel is for its members alone. */
+    hasOpenRooms: boolean
+    /** The rights that the app needs to hear it, as `missing_rights` calls them. */
+    rights(room: { outsideId: string; isPrivate: boolean }, what: 'words' | 'marks'): readonly string[]
+  }
   /** What an address is asked before anybody can know a secret; null: this is no such question. */
   greets?(raw: RawEvent): string | null
   /** The bot of one program. */

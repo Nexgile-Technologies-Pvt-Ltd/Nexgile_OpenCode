@@ -1,7 +1,8 @@
 /** The OpenAPI document (PLT-14 step 13): generation, the routes it lists, the snapshot. */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { ROUTES } from '@nexgile/platform-client'
+import { ROUTES, SETTINGS_KIND_NAMES, settingsScopes } from '@nexgile/platform-client'
+import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
 import { OPENAPI_SNAPSHOT, openApiSnapshotText } from '../../../scripts/openapi.ts'
 import { buildTestApp } from '../../../test/helpers/test-app.ts'
 import { openApiDocument } from '../openapi.ts'
@@ -9,11 +10,16 @@ import { openApiDocument } from '../openapi.ts'
 const ops = (doc: ReturnType<typeof openApiDocument>) =>
   Object.entries(doc.paths).flatMap(([path, methods]) => Object.entries(methods).map(([method, op]) => ({ path, method, op: op as Record<string, any> })))
 
+const routeOf = (operationId: string): string => (operationId.startsWith('settingsApi.') ? operationId.split('.').slice(0, 2).join('.') : operationId)
+const isSetting = (operationId: string): boolean => routeOf(operationId) !== operationId
+
 describe('OpenAPI document', () => {
   test('openapi 3.1.0; every session_or_token route once, and no session, runner, webhook, operator or public route', () => {
     const doc = openApiDocument()
     expect(doc.openapi).toBe('3.1.0')
-    const listed = ops(doc).map((o) => o.op.operationId).sort()
+    // a kind of setting has operations of its own (CLI-10), which the next test looks at
+    const listed = [...new Set(ops(doc).map((o) => routeOf(o.op.operationId)))].sort()
+    expect(new Set(ops(doc).map((o) => o.op.operationId)).size).toBe(ops(doc).length)
     const tokenRoutes = (Object.values(ROUTES) as Array<{ id: string; auth: string }>).filter((r) => r.auth === 'session_or_token').map((r) => r.id).sort()
     expect(listed).toEqual(tokenRoutes)
     for (const r of Object.values(ROUTES) as Array<{ id: string; auth: string }>) if (r.auth !== 'session_or_token') expect(listed).not.toContain(r.id)
@@ -26,9 +32,9 @@ describe('OpenAPI document', () => {
     const doc = openApiDocument()
     expect(doc.components).toMatchObject({ securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer' } }, schemas: { Error: { type: 'object' } } })
     for (const { path, op } of ops(doc)) {
-      const route = (ROUTES as unknown as Record<string, { scopes?: readonly string[]; path: string }>)[op.operationId]!
-      expect(op['x-required-scopes']).toEqual(route.scopes)
-      expect(op.security).toEqual([{ bearerAuth: route.scopes }])
+      const route = (ROUTES as unknown as Record<string, { scopes?: readonly string[]; path: string }>)[routeOf(op.operationId)]!
+      if (!isSetting(op.operationId)) expect(op['x-required-scopes']).toEqual(route.scopes)
+      expect(op.security).toEqual([{ bearerAuth: op['x-required-scopes'] }])
       for (const name of [...path.matchAll(/\{([^}]+)\}/g)].map((m) => m[1])) expect(op.parameters).toContainEqual(expect.objectContaining({ name, in: 'path', required: true }))
       expect(op.responses['4XX'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/Error' })
     }
@@ -37,13 +43,36 @@ describe('OpenAPI document', () => {
     expect(invite['x-idempotency']).toBe('refused')
     // a body that a request may leave out is not said to be needed
     expect(invite.requestBody.required).toBe(true)
-    for (const { op } of ops(doc)) if (op.requestBody) expect([op.operationId, op.requestBody.required]).toEqual([op.operationId, !(ROUTES as any)[op.operationId].body.safeParse(undefined).success])
+    for (const { op } of ops(doc)) if (op.requestBody && !isSetting(op.operationId)) expect([op.operationId, op.requestBody.required]).toEqual([op.operationId, !(ROUTES as any)[op.operationId].body.safeParse(undefined).success])
     const remove = ops(doc).find((o) => o.op.operationId === 'orgs.members.remove')!.op
     expect(remove.responses['204']).toEqual({ description: 'No content.' })
     const csv = ops(doc).find((o) => o.op.operationId === 'usage.export')!.op
     expect(Object.keys(csv.responses['200'].content)).toEqual(['text/csv'])
     const daily = ops(doc).find((o) => o.op.operationId === 'usage.daily')!.op
     expect(daily.parameters.map((p: { name: string }) => p.name).sort()).toEqual(['from', 'groupBy', 'meter', 'orgId', 'to'])
+  })
+
+  test('each kind of setting has its own paths: what it can do, its fields, what is never read back, and its scopes', () => {
+    const doc = openApiDocument()
+    const schemas = doc.components.schemas as Record<string, any>
+    for (const kind of SETTINGS_KIND_NAMES) {
+      const info = settingsKind(kind)
+      const { read, write } = settingsScopes(info.area)
+      const [several, one] = [doc.paths[`/api/v1/orgs/{orgId}/config/${kind}`]!, doc.paths[`/api/v1/orgs/{orgId}/config/${kind}/{id}`]!] as Record<string, any>[]
+      expect([kind, Object.keys(several!), Object.keys(one!)]).toEqual([kind, ['get', ...(info.may.includes('create') ? ['post'] : [])], ['get', ...(info.may.includes('change') ? ['patch'] : []), ...(info.may.includes('delete') ? ['delete'] : [])]])
+      const fields = schemas[`Setting.${kind}`].properties.value.properties
+      for (const field of info.writeOnly ?? []) expect([kind, field, Object.hasOwn(fields, field)]).toEqual([kind, field, false])
+      expect(Object.keys(fields).length).toBeGreaterThan(0)
+      for (const op of [several!.get, one!.get]) expect(op['x-required-scopes']).toEqual([read, write])
+      const writes = [several!.post, one!.patch, one!.delete].filter(Boolean)
+      for (const op of writes) expect([kind, op['x-required-scopes']]).toEqual([kind, [write, ...(info.isProtected ? ['settings_protected:write'] : [])]])
+      for (const op of [one!.patch, one!.delete].filter(Boolean)) expect(op.parameters).toContainEqual(expect.objectContaining({ name: 'If-Match', in: 'header', required: true }))
+      for (const op of [several!.post, one!.patch].filter(Boolean)) {
+        const { value } = op.requestBody.content['application/json'].schema.properties
+        for (const [field, schema] of Object.entries<any>(value.properties)) expect([kind, field, schema.writeOnly === true]).toEqual([kind, field, info.writeOnly?.includes(field) === true])
+      }
+    }
+    expect(Object.keys(doc.paths).filter((path) => path.includes('/config/') && path.includes('{kind}'))).toEqual(['/api/v1/orgs/{orgId}/config/managed/{kind}/{id}'])
   })
 
   test('test/__snapshots__/openapi.json is current (regenerate: cd apps/platform-api && bun scripts/openapi.ts)', () => {

@@ -261,6 +261,7 @@ models.run_tests POST /api/v1/areas/{area}/models/release-tests
 models.test_search POST /api/v1/areas/{area}/models/roles/{role}/test
 models.connection GET /api/v1/areas/{area}/models/connections/{connection}
 checks.test POST /api/v1/areas/{area}/checks/{check}/test
+checks.compare POST /api/v1/areas/{area}/checks/{check}/compare
 tools.list_changes GET /api/v1/areas/{area}/tool-changes
 tools.get_change GET /api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}
 starts.list GET /api/v1/areas/{area}/starts
@@ -292,6 +293,7 @@ event_addresses.send_example POST /api/v1/areas/{area}/event-addresses/{address}
 event_addresses.arrivals GET /api/v1/areas/{area}/event-addresses/{address}/arrivals
 event_addresses.arrival GET /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}
 event_addresses.take_again POST /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}/again
+files.link POST /api/v1/areas/{area}/files/links
 files.go_on PATCH /api/v1/areas/{area}/files/{file}
 files.drop DELETE /api/v1/areas/{area}/files/{file}
 files.get GET /api/v1/areas/{area}/files/{file}
@@ -778,6 +780,13 @@ class StartFormNeedsPerson(_StartFormNeedsPerson):
     limits: list[StartFormNeedsPersonLimits]
 
 
+class StartFormFilesLinks(TypedDict):
+    """Of `starts.form`."""
+
+    place: str
+    title: str
+
+
 class StartFormFiles(TypedDict):
     """Of `starts.form`."""
 
@@ -785,6 +794,7 @@ class StartFormFiles(TypedDict):
     ofArea: int
     together: int | None
     lookedBy: str | None
+    links: list[StartFormFilesLinks]
 
 
 class StartFormExamples(TypedDict):
@@ -971,6 +981,14 @@ class FileInfoProblem(TypedDict):
     message: str
 
 
+class FileInfoLinked(TypedDict):
+    """Of `files.get`."""
+
+    place: str
+    path: str
+    stays: bool
+
+
 class FileInfoWrittenHolds(TypedDict):
     """Of `files.get`."""
 
@@ -1054,6 +1072,7 @@ class FileInfo(TypedDict):
     hasPassword: bool
     lookedBy: str | None
     until: str | None
+    linked: FileInfoLinked | None
     run: str | None
     written: FileInfoWritten | None
     isShut: bool
@@ -1085,6 +1104,14 @@ class RunFileProblem(TypedDict):
 
     code: str
     message: str
+
+
+class RunFileLinked(TypedDict):
+    """Of `runs.files`."""
+
+    place: str
+    path: str
+    stays: bool
 
 
 class RunFileWrittenHolds(TypedDict):
@@ -1153,6 +1180,7 @@ class RunFile(TypedDict):
     hasPassword: bool
     lookedBy: str | None
     until: str | None
+    linked: RunFileLinked | None
     run: str | None
     written: RunFileWritten | None
     isShut: bool

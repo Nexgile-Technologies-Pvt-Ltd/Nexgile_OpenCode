@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { packageOf } from '@nexgile/agent-runtime/triggers/testing'
 import { AccountsWorld } from './accounts-world.ts'
+import { type AskedRuns, askedRuns } from './asked-runs.ts'
 import type { TestBrowser } from './browser.ts'
 import { installedRelease } from './installed-release.ts'
 import { MAY_ASK, SALES_FILES, SALES_KEY, salesLine } from './salesforce-office.ts'
@@ -15,6 +16,10 @@ let world: AccountsWorld
 let otto: TestBrowser
 /** Who starts a run cannot say yes to what it wants to do. */
 let olivia: TestBrowser
+let start: AskedRuns['start']
+let over: AskedRuns['over']
+let waiting: AskedRuns['waiting']
+let decide: AskedRuns['decide']
 const there = () => world.apps.state('salesforce') as any
 const make = async (kind: string, fields: object): Promise<string> => ((await world.apps.do('salesforce', 'make', { kind, fields } as never)) as { id: string }).id
 
@@ -22,6 +27,7 @@ beforeAll(async () => {
   world = await AccountsWorld.open((_, apps) => salesLine(apps, MAY_ASK), SALES_KEY)
   otto = (await world.openAs('otto', '/sign-in')).browser
   olivia = (await world.openAs('olivia', '/sign-in')).browser
+  ;({ start, over, waiting, decide } = askedRuns(world, { otto, olivia }))
   const release = await installedRelease(world.program, { files: packageOf(SALES_FILES) })
   expect((await world.ask(otto, 'POST', `${AREA}/releases/${release}/activate`, { reason: 'For a test' })).status).toBe(200)
   const { id: sponsor } = (await world.ask(olivia, 'GET', '/api/v1/me')).body
@@ -29,39 +35,6 @@ beforeAll(async () => {
   for (const id of ['week', 'leaves']) expect((await world.ask(olivia, 'PUT', `${AREA}/identities/workflow/orders/${id}`, { sponsor, until: day, connections: { salesforce: 'salesforce' } })).status).toBe(200)
 }, 60_000)
 afterAll(() => world?.drop())
-
-async function start(workflow: string, input: object): Promise<string> {
-  const { status, body } = await world.ask(otto, 'POST', `${AREA}/workflows/${workflow}/runs`, { input })
-  expect([status, body.error]).toEqual([201, undefined])
-  return body.runId
-}
-/** What the run gives when it is done. */
-async function over(id: string): Promise<any> {
-  let run: any
-  await until('the run is over', async () => ['done', 'failed'].includes((run = (await world.ask(otto, 'GET', `${AREA}/runs/${id}`)).body).state), 30_000)
-  expect([run.state, run.error]).toEqual(['done', null])
-  return (await world.ask(otto, 'GET', `${AREA}/runs/${id}/events?after=${run.events - 1}&limit=1`)).body.events[0].event.output
-}
-/** What waits for a person in this run, as the page has it. */
-async function waiting(run: string, kind: 'approval' | 'question' = 'approval'): Promise<any> {
-  let found: any
-  const began = Date.now()
-  await until('somebody is asked', async () => {
-    const { state, error } = (await world.ask(otto, 'GET', `${AREA}/runs/${run}`)).body
-    if (['done', 'failed', 'needs_person'].includes(state)) {
-      const attempts = await world.t.owner`select action, state, error from action_attempts where run_id = ${run} order by id`
-      throw new Error(JSON.stringify({ state, error, attempts }).slice(0, 3_000))
-    }
-    found = (await world.ask(otto, 'GET', `${AREA}/inbox`)).body.entries.find((one: any) => one.kind === kind && one.run === run)
-    if (found === undefined && Date.now() - began > 12_000) throw new Error(JSON.stringify({ state, error, entries: (await world.ask(otto, 'GET', `${AREA}/inbox`)).body.entries, attempts: await world.t.owner`select action, state, error from action_attempts where run_id = ${run} order by id` }).slice(0, 3_000))
-    return found !== undefined
-  }, 30_000)
-  return (await world.ask(otto, 'GET', `${AREA}/${kind}s/${found.id}`)).body
-}
-async function decide(id: string, answer: 'yes' | 'no'): Promise<void> {
-  const { status, body } = await world.ask(olivia, 'POST', `${AREA}/approvals/${id}/decide`, { answer, reason: answer === 'no' ? 'Not now' : null })
-  expect([status, body.error, body.approval?.state]).toEqual([200, undefined, answer === 'yes' ? 'given' : 'refused'])
-}
 
 test('the ten best leads of the report of the week come into a campaign, get the template after one yes, and each call is written down', async () => {
   const template = await make('EmailTemplate', { Name: 'After the fair', DeveloperName: 'After', TemplateType: 'text', UiType: 'Aloha', IsActive: true, FolderName: 'Sales', Subject: 'Your visit, {!Lead.FirstName}', Body: 'Dear {!Lead.FirstName} {!Lead.LastName},\nhow is {!Lead.Company}?' })

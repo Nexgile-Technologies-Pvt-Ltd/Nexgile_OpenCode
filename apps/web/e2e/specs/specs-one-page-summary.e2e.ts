@@ -11,6 +11,7 @@
  * - 1440, 1280, zoomed, 390 and 320 pixels, light, dark, right to left; the keyboard alone; axe finds nothing serious.
  * - With runner containers: the whole way once more with the agent itself, whose model is a script.
  */
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
@@ -210,10 +211,18 @@ test('PGE-7: from a folder and from a spec; a Viewer reads and downloads; a sour
   await openDocument(page, team, { project: s.project, spec: s.basket } as never, 'requirements')
   await choose(page, 'make')
   await isAsked(page, en('specs.summary.ask.spec', { title: 'Saved basket', slug: s.basket.slug }))
-  const spec = await madeSummary(s, { of: { spec: s.basket.slug }, statements: [{ part: 'what', text: 'The basket stays for 30 days.', sources: [`doc:${s.basket.requirements}`] }] })
+  const item = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: s.project.id }, body: { title: 'Keep the basket' } }, { idempotencyKey: randomUUID() })
+  const spec = await madeSummary(s, { of: { spec: s.basket.slug }, statements: [{ part: 'what', text: 'The basket stays for 30 days.', sources: [`doc:${s.basket.requirements}`, item.key] }] })
   await choose(page, 'make')
   await expect(page).toHaveURL(new RegExp(`${summaryPath(s, spec.name)}$`), { timeout: 20_000 })
   await expect(onePage(page).state).toHaveText(DRAFT, { timeout: 20_000 })
+  // one arrow at each source, also at one that the editor knows by itself as a mention, such as a work item
+  const arrows = () =>
+    editorContent(page).locator('.one-page-source').evaluateAll((all) =>
+      all.map((chip) => Number(getComputedStyle(chip, '::after').content.includes('↗')) + Number(chip.closest('a')?.nextElementSibling?.matches('.spec-mention-chip-found') === true)),
+    )
+  await expect(editorContent(page).locator('.spec-mention-chip-found')).toHaveCount(2)
+  expect(await arrows()).toEqual([1, 1])
 
   // a Viewer: the text, the file and the words; no way to make one, to say that it is right or to ask the agent for it
   const { id, name } = await madeSummary(s)

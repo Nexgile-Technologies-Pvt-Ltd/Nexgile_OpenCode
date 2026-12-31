@@ -120,6 +120,7 @@ function elementsOfOne(token: MarkedToken, sources: Message['sources'], depth: n
 
 // ── a message ──────────────────────────────────────────────────────────
 
+/** `isMain` shows nowhere: "Positive or destructive action styling is not supported in Adaptive Cards on the Teams platform" (https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-reference). */
 const action = (button: Button): object => ('link' in button ? { type: 'Action.OpenUrl', title: button.label, url: button.link } : { type: 'Action.Submit', title: button.label, data: { choice: button.choice } })
 
 /** `1 Invoice inv-1001 · 2 Refund rules, page 3`. A text that names none of them rests on all of them. */

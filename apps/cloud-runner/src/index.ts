@@ -594,6 +594,7 @@ const [
   { WorkspaceRules },
   { createMessageRules },
   { setRulesOfSessions },
+  { setAskAboutTexts, setMessageRules },
   { JwksCache },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
@@ -658,6 +659,7 @@ const [
   import('./rules/index.ts'),
   import('./message-rules/index.ts'),
   import('@nexgile/shared/rule-sets/in-force'),
+  import('@nexgile/shared/message-rules'),
   import('./jwks.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
@@ -705,10 +707,12 @@ const messageRules = rules ? createMessageRules({
     const chats = browserSessions?.sessions
     return chats?.has(agent) ? agent : sideSessionId(agent, chats?.keys() ?? []) ?? null
   },
+  isBusy: sessionId => browserSessions?.sessions.get(sessionId)?.isProcessing ?? false,
   personOf: sessionId => askersOf(sessionId)[0] ?? null,
   emit: events => { enqueueRunnerEvents(events); eventsFlusher?.kick() },
   log: (fields, level) => logEvent('message_rules', fields, level),
 }) : null
+setMessageRules(messageRules?.ofChat ?? null)
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
 const personGit = platformApi && session && github && !building
   ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: (id, who) => {
@@ -1753,6 +1757,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   }),
   createSessionManager: () => {
     const sm = new SessionManager()
+    setAskAboutTexts((chat, ask, signal) => sm.askAboutText(chat, ask, signal))
     sm.setBrowserPaneManager(browserHost.manager)
     // RUN-07: the dev_server tool, thread apps and a project's Run start their commands in the runner's terminals
     sm.setDevServerHost(terminals.devServers)
@@ -1950,6 +1955,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     usage.connectionKindOf = (sessionId) => (sessionManager.sessions.get(sessionId)?.llmConnection === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok')
     // CWK-1: for whom each chat works, and the specs of the workspace's repositories for that person
     keepTurnPersonsIn(turnPersonsStore(cfg.configDir))
+    messageRules?.start()
     // CTL-1: what the budgets have to know of a chat, and the chat that ends with one
     if (spending) {
       const { before } = spending

@@ -130,6 +130,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'file.given': {
       const { field, name, mediaType, size, lookedBy } = event
       const values = { kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
+      if (event.v === 2 && event.link) {
+        const { title, path, stays, looksItself } = event.link
+        const of = { ...values, place: words.quoted(title), program: lookedBy ?? '' }
+        return say('plain', stays ? sentence(looksItself ? 'runs.story.fileStays' : 'runs.story.fileStaysNot', of) : sentence(lookedBy !== null ? 'runs.story.fileLinked' : looksItself ? 'runs.story.fileLinkedItself' : 'runs.story.fileLinkedNot', of), fact('runs.fact.file', name === '' ? null : { [field]: name }), fact('runs.fact.lies', path === '' ? null : path))
+      }
       return say('plain', lookedBy === null ? sentence('runs.story.fileNotLooked', values) : sentence('runs.story.fileGiven', { ...values, program: lookedBy }), fact('runs.fact.file', name === '' ? null : { [field]: name }))
     }
     case 'file.came': {
@@ -568,7 +573,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'conversation.heard':
       return heardSentence(event, words)
     case 'case.given_out':
-      return say('plain', sentence('runs.story.caseGivenOut', { asked: words.person(event.askedBy), agreed: words.person(event.agreedBy) }), fact('runs.fact.madeUp', replacedText(event.replaced, words) || null), fact('runs.fact.testFile', event.file))
+      return say('plain', sentence('runs.story.caseGivenOut', { asked: words.person(event.askedBy), agreed: words.person(event.agreedBy) }), fact('runs.fact.madeUp', replacedText(event.replaced, words) || null), fact('runs.fact.testFile', event.file), fact('runs.fact.testNote', event.note ?? null))
     case 'case.kept_back':
       return say('plain', sentence(event.mayHaveLeft ? 'runs.story.caseKeptBackLate' : 'runs.story.caseKeptBack', { who: words.person('id' in actor ? actor.id : '') }))
     case 'run.stopped':
@@ -666,14 +671,16 @@ function sourceLine({ owner, version, changedAt, until }: { owner: string | null
 const notUsedFact = (notUsed: ReadonlyArray<{ title: string; why: LeftOut }>, words: Words): Fact | null => named(words, 'runs.fact.notUsed', notUsed.map(({ title, why }) => ({ name: title, value: words.t(`runs.leftOut.${why}`) })))
 
 /** What a step has encrypted, opened, signed or checked, and with which keys. Neither the text nor the key is there. */
-function protectSentence({ step, does, way, keys, count, file, valid, why }: EventOf<'protect.used'>, words: Words, name: Fact | null): Sentence {
+function protectSentence({ step, does, way, keys, signers = [], count, file, valid, why }: EventOf<'protect.used'>, words: Words, name: Fact | null): Sentence {
   const [key, isWrong] = does === 'check' ? [valid === false ? ('wrong' as const) : ('check' as const), valid === false] : [does, false]
   const text = file === null ? words.sentence(`runs.story.protect.${key}`, { step: words.step(step), count: count ?? 1 }) : words.sentence(`runs.story.protect.${key}.file`, { step: words.step(step) })
   return {
     text, tone: isWrong ? 'bad' : 'good',
-    facts: words.facts(name, words.fact('runs.fact.why', why === null ? null : words.t(`runs.protect.why.${why as WhyNoSignature}`)), words.fact('runs.fact.way', way), words.fact('runs.fact.keys', keys)),
+    facts: words.facts(name, words.fact('runs.fact.why', why === null ? null : words.t(`runs.protect.why.${why as WhyNoSignature}`)), words.fact('runs.fact.way', way), words.fact('runs.fact.keys', orNone(keys)), words.fact('runs.fact.signers', orNone(signers))),
   }
 }
+/** Without one there is no line: "Signed by: nothing" would say more than anybody knows. */
+const orNone = (keys: string[]): string[] | null => (keys.length === 0 ? null : keys)
 type WhyNoSignature = 'no_signature' | 'unknown_key' | 'changed' | 'key_ended' | 'key_taken_back' | 'ended' | 'weak'
 
 /** The documents behind the answer to a read, with owner and date, and those of which nothing is in it. */

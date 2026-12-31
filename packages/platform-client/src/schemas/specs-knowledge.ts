@@ -121,6 +121,9 @@ import { AgentJob, AgentJobAnswer, AgentReadiness } from './specs-agent-jobs.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
 import { VersionCompareHunk, VersionCompareStats } from './specs-versions.ts'
 import { WorkItemRef } from './specs-work-items.ts'
+import { KNOWLEDGE_NAME_MAX_CHARS } from './limits-and-names.ts'
+
+export { KNOWLEDGE_NAME_MAX_CHARS } from './limits-and-names.ts'
 
 /**
  * KB-1: images a team keeps as knowledge (screens, whiteboards, diagrams). They are not converted: an image's text is
@@ -425,7 +428,6 @@ export const KNOWLEDGE_LANGUAGES = ['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'j
 export type KnowledgeLanguage = (typeof KNOWLEDGE_LANGUAGES)[number]
 export const KnowledgeLanguageSchema = z.enum(KNOWLEDGE_LANGUAGES)
 
-export const KNOWLEDGE_NAME_MAX_CHARS = 255
 /** Files of one upload request. */
 export const KNOWLEDGE_FILES_PER_REQUEST = 20
 /**

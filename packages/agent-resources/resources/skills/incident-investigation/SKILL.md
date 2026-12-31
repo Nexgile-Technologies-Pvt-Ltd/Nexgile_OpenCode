@@ -60,7 +60,8 @@ against it.
 
 ## When something cannot be looked at
 
-A source does not answer, wants a sign-in, or gives you no lines: try it once more, later. Then put it into
+A source does not answer, wants a sign-in, or gives you no lines: try it once more, later. A step that is refused stays
+refused: nobody is there to allow it, so do not try it in another form. Then put it into
 `not_looked_at` with the reason, and say in the summary when it could have decided the question. Do not say what it would
 have shown.
 

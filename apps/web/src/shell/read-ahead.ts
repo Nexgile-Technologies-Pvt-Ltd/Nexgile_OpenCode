@@ -20,9 +20,6 @@ import { askTicketSoon, forgetTickets } from './collab-ticket'
 import { platform } from './platform'
 import { sessionStore, type SessionSnapshot } from './session'
 
-/** The page of a document once its code is there: the area then draws it at once (`lazy-page.tsx`). */
-export const documentPage: { there: typeof import('../specs/editor/SpecPage') | null } = { there: null }
-
 /** An answer older than this is not shown any more. */
 export const KEPT_MS = 30_000
 /** The same for what counts work items: somebody may finish one before the page is there to hear of it. */

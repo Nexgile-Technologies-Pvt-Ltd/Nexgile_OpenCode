@@ -59,7 +59,6 @@ import { ENTRA_LIMITS, EntraClientId as ClientId, EntraPem as Pem, EntraSecret a
 import {
   KNOWLEDGE_CONTENT_TYPES,
   KNOWLEDGE_EXTERNAL_ID_MAX_CHARS,
-  KNOWLEDGE_NAME_MAX_CHARS,
   KNOWLEDGE_READERS_MAX_PEOPLE,
   KNOWLEDGE_ORIGINALS,
   KNOWLEDGE_READERS_RULES,
@@ -73,11 +72,12 @@ import {
 import { MEETING_CONNECTION_KINDS } from './knowledge-file-meeting.ts'
 import { KNOWLEDGE_STATE_WORD_MAX_CHARS } from './knowledge-states.ts'
 import { RELAY_CODE, RELAY_SOURCE_KINDS, RelayGitHost, RelaySourceRef, RelayTracker } from './relay.ts'
+import { KNOWLEDGE_CONNECTION_STATES, KNOWLEDGE_NAME_MAX_CHARS, SYSTEM_SIGN_IN_STATES, TRACKER_CONNECTION_KINDS } from './limits-and-names.ts'
+
+export { TRACKER_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_STATES, SYSTEM_SIGN_IN_STATES } from './limits-and-names.ts'
 
 export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion', 'relay', 'jira_cloud', 'jira_datacenter', 'azure_devops', 'github_issues', 'gitlab_issues', 'linear', 'figma', 'slack', 'teams', 'mcp', 'teams_meetings', 'zoom_meetings', 'google_meet'] as const
 export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number]
-/** The kinds whose tickets are read (`schemas/specs-trackers.ts`). `figma` holds designs (`schemas/specs-figma.ts`), the others documents. */
-export const TRACKER_CONNECTION_KINDS = ['jira_cloud', 'jira_datacenter', 'azure_devops', 'github_issues', 'gitlab_issues', 'linear'] as const satisfies readonly KnowledgeConnectionKind[]
 export type TrackerConnectionKind = (typeof TRACKER_CONNECTION_KINDS)[number]
 export const isTrackerKind = (kind: KnowledgeConnectionKind): kind is TrackerConnectionKind => (TRACKER_CONNECTION_KINDS as readonly string[]).includes(kind)
 /** SRC-13: the chats that people save a thread from (`schemas/knowledge-threads.ts`). Nothing in them is chosen here: a thread comes when somebody sends it. */
@@ -85,11 +85,6 @@ export const CHAT_CONNECTION_KINDS = ['slack', 'teams'] as const satisfies reado
 export type ChatConnectionKind = (typeof CHAT_CONNECTION_KINDS)[number]
 export const isChatKind = (kind: string): kind is ChatConnectionKind => (CHAT_CONNECTION_KINDS as readonly string[]).includes(kind)
 
-/**
- * `ok`: the last check signed in and could read; `failing`: it could not (`lastErrorCode` says why); `expired`: the
- * credential's end date has passed; `paused`: a person paused it, and nothing is called.
- */
-export const KNOWLEDGE_CONNECTION_STATES = ['ok', 'failing', 'expired', 'paused'] as const
 export type KnowledgeConnectionState = (typeof KNOWLEDGE_CONNECTION_STATES)[number]
 
 /**
@@ -518,8 +513,6 @@ export type KnowledgePairingCode = z.infer<typeof KnowledgePairingCode>
  */
 export const CONNECTION_TOOL_KINDS = ['reads', 'writes', 'unsaid'] as const
 export type ConnectionToolKind = (typeof CONNECTION_TOOL_KINDS)[number]
-/** A person's own sign-in at an MCP server, or where their meetings are: `ended`: they were signed in, and the system lets them in no more. */
-export const SYSTEM_SIGN_IN_STATES = ['needed', 'done', 'ended'] as const
 export type SystemSignInState = (typeof SYSTEM_SIGN_IN_STATES)[number]
 export const KnowledgeConnectionTool = z.strictObject({
   name: ToolName,

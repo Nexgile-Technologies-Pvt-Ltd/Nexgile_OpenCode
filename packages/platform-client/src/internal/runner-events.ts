@@ -439,6 +439,8 @@ export const MessageRuleHitData = z.strictObject({
   place: z.enum(MESSAGE_PLACES),
   /** Some words around it, with a sign in the place of whatever a rule finds; only where the organisation switched that on. */
   excerpt: z.string().max(MESSAGE_RULE_LIMITS.excerpt + 2).optional(),
+  /** The id of an earlier event: this is what came of that find, not one more. */
+  of: z.uuid().optional(),
 })
 
 export const RUNNER_EVENT_TYPES = {
