@@ -129,6 +129,30 @@ describe('the pages of a product without code (WHL-7)', () => {
     expect((await b.documents(ids)).filter((d) => d.kind === 'feature')).toHaveLength(6)
   })
 
+  test('an answer is changed after all of it was approved: the tree stays, what is being written goes on, and the pages to come are written with the new one', async () => {
+    const questions = [
+      { id: 'q1', text: 'Shall invoices on paper be scanned?', why: 'It adds a feature.', options: [{ label: 'No, email only', pro: '', con: '' }, { label: 'Yes, at the front desk', pro: '', con: '' }], recommended: 0, answer: null },
+    ]
+    const ids = await started(families(2, 2), { questions })
+    const answer = (option: number) => b.call(b.people.editor, 'specs.recovery.tree.answer', ids, { questionId: 'q1', option })
+    expect((await answer(0)).status).toBe(202)
+    // the pages of the product are being written with the first answer
+    await b.go(ids, { until: async () => b.turns.some(isProduct) })
+    const says = (t: BranchTurn) => [t.req.prompt.includes('No, email only'), t.req.prompt.includes('Yes, at the front desk')]
+    expect(b.turns.map((t) => [isProduct(t), ...says(t)])).toEqual([[true, true, false]])
+    const tree = await b.treeOf(ids)
+
+    expect((await answer(1)).status).toBe(202)
+    // the tree is approved as it is: nothing changes it any more, and no agent is asked to
+    const now = await b.treeOf(ids)
+    expect([now.version, now.ask, now.questions![0]!.answer?.text]).toEqual([tree.version, null, 'Yes, at the front desk'])
+    await b.go(ids)
+    expect(b.problems).toEqual([])
+    expect(b.turns.filter((t) => t.kind === 'branch' && !isProduct(t)).map(says)).toEqual([[false, true], [false, true]])
+    expect((await b.documents(ids)).filter((d) => d.kind === 'product')).toHaveLength(PAGES.length)
+    expect(await b.run(ids)).toMatchObject({ state: 'done', areas: { failed: 0 } })
+  })
+
   test('what somebody wrote stays, a page that holds its hints is suggested in, and the others are proposed', async () => {
     const ids = await made([{ code: 'ONE' }, { code: 'TWO' }])
     const mine = await has(ids, 'problem', '# Problem\n\nPaper gets lost.\n')

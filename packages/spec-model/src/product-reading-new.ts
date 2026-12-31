@@ -21,7 +21,9 @@ export const NEW_PRODUCT_LIMITS = {
   questions: 5,
   askChars: 200,
   answers: 4,
-  answerChars: 120,
+  /** What an answer may have, and what the agent is asked to keep to: one that names every feature is read to its end all the same. */
+  answerChars: 240,
+  answerGoal: 100,
   /** What nobody wrote: all together, and how many of them no document names. */
   needs: 16,
   ownNeeds: 8,
@@ -68,6 +70,7 @@ export function buildReadPlanPrompt(input: { items: readonly PartItem[]; part: n
     '- `under` is the larger thing that it belongs to, when there is one. Else null.',
     `- \`says\` holds up to ${L.says} rules with a value that somebody would check: limits, amounts, percentages, days, who may do it, which states there are. Write each as one short sentence with its value: "An invoice above 5,000 EUR needs a second approval." Take them from the documents only, and leave the list empty when there are none.`,
     `- **What a document itself leaves open** ("Open: …", "to be decided", "we do not know yet", a question that nobody answered) stands in \`says\` too, as the question, with \`${LEFT_OPEN}\` in front in every language: "${LEFT_OPEN} what happens when a parcel gets lost?" It is never left out. When no feature is about it, it stands with the one that it would change.`,
+    '- **What a document says about the first release as a whole** ("all of this belongs to the first release", "only the invoices by March") stands in `says` of the first feature that you name from that document. Without it, somebody asks what the document has answered.',
     NO_OTHER_PRODUCT,
     NO_PERSON,
     `- Write names and sentences in ${language}, also when the documents are in another language.`,
@@ -109,7 +112,7 @@ export function buildNewTreePrompt(input: { findings: readonly TreeFinding[]; pa
     `5. **Say how large it is.** \`requirements\`: how many requirements its page needs, from 2 to ${N.requirements}: about one for each thing that a person does there, one for who may do it, and one for what goes wrong. Most features need 4 to 12. One that only holds others together needs 1 to 3.`,
     `6. **Add what is missing, as an idea.** At most ${N.ideas} features that no document asks for and that the people of such a product will miss from the first day (who may do what, seeing who did what, taking a mistake back). Each has \`idea\`: why they will expect it, in one sentence of this product, and an empty \`from\`. Not what is only nice, and nothing that a document does not want (\`not_wanted\`). When the documents have it all, there is no idea.`,
     '7. **Say what is left out:** `not_wanted`, with one sentence that names it, or `no_code` for a finding that says nothing about what people do.',
-    `8. **Ask what changes the tree.** Up to ${N.questions} \`questions\` whose answer adds a feature, takes one away, or moves one between the first release and later. The one that changes most comes first. No question that a document answers, and none about a detail of one page: such a detail is asked at its page. Each has \`why\` (what it changes), two to ${N.answers} \`answers\` with what speaks for and against each, and \`recommended\`: the number of the answer that you would take, from 1. Make the tree as if that answer was given. When nothing is open, there are none.`,
+    `8. **Ask what changes the tree.** Up to ${N.questions} \`questions\` whose answer adds a feature, takes one away, or moves one between the first release and later. The one that changes most comes first. No question that a document answers, and none about a detail of one page: such a detail is asked at its page. Each has \`why\` (what it changes), two to ${N.answers} \`answers\` of at most ${N.answerGoal} characters with what speaks for and against each, and \`recommended\`: the number of the answer that you would take, from 1. Make the tree as if that answer was given. When nothing is open, there are none.`,
     `9. **Say what nobody wrote.** \`needs\` holds first every question that a finding names with \`${LEFT_OPEN}\`, each once and without that word: the people know of it and wait for an answer. After them up to ${N.ownNeeds} more short questions that the documents leave open and that the pages will need ("Who approves when the head of the department is away?"). When two documents answer the same thing in two ways, this is no gap: another agent finds that.`,
     '',
     '**When two documents want two different things, the newer one counts** for the tree; the day of a document stands behind its name.',

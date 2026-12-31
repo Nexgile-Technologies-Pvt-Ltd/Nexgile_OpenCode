@@ -39,7 +39,7 @@ export const RECOVERY_TREE_LIMITS = {
   questions: 5,
   questionChars: 200,
   answers: 4,
-  answerSayChars: 120,
+  answerSayChars: 240,
   answerTextChars: 1_000,
   needs: 16,
   /** Folders and files, sources and differences of one feature. */

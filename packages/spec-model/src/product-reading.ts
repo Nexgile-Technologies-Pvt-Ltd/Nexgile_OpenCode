@@ -52,9 +52,13 @@ export type AgentLeftOut = (typeof AGENT_LEFT_OUT)[number] | (typeof NEW_LEFT_OU
 export const TREE_DIFFERS = ['differs', 'contradicts', 'missing'] as const;
 export type TreeDiffersKind = (typeof TREE_DIFFERS)[number];
 
+/** At most `max` characters, and no half word at the end where a whole one is near. */
 const cut = (s: string, max: number): string => {
   const chars = [...s];
-  return chars.length <= max ? s : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
+  if (chars.length <= max) return s;
+  const kept = chars.slice(0, max - 1);
+  const space = chars[max - 1] === ' ' ? -1 : kept.lastIndexOf(' ');
+  return `${(space > max * 0.7 ? kept.slice(0, space) : kept).join('').replace(/[\s,;:]+$/, '')}…`;
 };
 const oneLine = (s: string): string => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').replace(/\s+/g, ' ').trim();
 export const said = (value: unknown, max: number): string => (typeof value === 'string' ? cut(oneLine(value), max) : '');

@@ -83,6 +83,16 @@ describe('the tree', () => {
     expect(tree.questions).toEqual([{ ask: 'Shall invoices on paper be scanned?', why: 'It adds a feature.', answers: [{ say: 'No, email only', pro: 'Less to build', con: 'Paper is typed by hand' }, { say: 'Yes', pro: '', con: '' }], recommended: 0 }])
     expect(tree.needs).toEqual(['Who approves when a manager is away?'])
   })
+  test('an answer that names every feature is read to its end, and a longer one ends with a whole word', () => {
+    const say = 'Only member, fee, team and calendar work first; halls, events, messages, shop, training, children, club money and office later.'
+    const long = `Now ${'the club and its people '.repeat(12)}`
+    const questions = parse({ ...TREE, questions: [{ ask: 'What comes first?', answers: [{ say }, { say: long }, { say: 'x'.repeat(400) }] }] })!.questions!
+    expect(questions[0]!.answers.map((a) => a.say)).toEqual([say, `Now ${'the club and its people '.repeat(9)}the club and its…`, `${'x'.repeat(239)}…`])
+  })
+  test('what a document says about the whole first release reaches whoever makes the tree', () => {
+    const prompt = buildReadPlanPrompt({ items: [], part: 1, of: 1, language: 'English' })
+    expect(prompt).toContain('"all of this belongs to the first release"')
+  })
   test('a feature that no document asks for is an idea, whatever the answer calls it, and one with a source is none', () => {
     const tree = parse({ features: [{ code: 'A', name: 'Dashboards', does: 'x', from: [] }, { code: 'B', name: 'Approving an invoice', does: 'x', from: ['a2'], idea: 'People expect it.' }] })!
     expect(tree.features.map((f) => [f.name, f.idea])).toEqual([['Dashboards', ''], ['Approving an invoice', undefined]])
