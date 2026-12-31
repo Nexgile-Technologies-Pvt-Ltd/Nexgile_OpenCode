@@ -13,6 +13,8 @@
  *   desktop: the item is marked read instead. The same for a feedback theme that is live or came back, while its page is on
  *   the screen: the page says it at that moment, with what to do. And for an answer in a comment thread that the person has open.
  * - While the person has paused them in this browser (`paused.ts`) nothing pops up, and the item stays unread in the inbox.
+ * - Where a message of the platform tells the person on this very browser (EVR-1, `push/runtime.ts`), a hidden tab shows nothing: it
+ *   would be the same thing twice.
  * - The inbox never asks for permission; the Notifications tab's button does, from the click.
  *
  * Breadcrumb `notifications_alert_shown` with the kind and type only, never a title.
@@ -37,6 +39,8 @@ export interface AlertDeps {
   isVisible(): boolean
   /** WEB-02's switch is on and the browser granted permission. */
   browserNotificationsAllowed(): boolean
+  /** A message of the platform for phones and computers tells of it in this browser (EVR-1). */
+  toldByPush?(item: InboxItem): boolean
   /** Whether the type shows in the app (not email only). */
   shownInApp(type: string): boolean
   describe(item: InboxItem): Omit<Alert, 'item'>
@@ -85,10 +89,11 @@ export function isSaidOn(type: string, link: string | null, location: { pathname
 }
 
 /** What alerts an event: nothing, a toast or a browser notification. */
-export function alertKindFor(event: CenterEvent, deps: Pick<AlertDeps, 'isLeader' | 'isVisible' | 'browserNotificationsAllowed' | 'shownInApp'>): AlertKind {
+export function alertKindFor(event: CenterEvent, deps: Pick<AlertDeps, 'isLeader' | 'isVisible' | 'browserNotificationsAllowed' | 'shownInApp' | 'toldByPush'>): AlertKind {
   if (event.kind !== 'notification' || !event.fresh || !deps.isLeader()) return null
   if (event.item.readAt !== null || !deps.shownInApp(event.item.type)) return null
   if (deps.isVisible()) return 'toast'
+  if (deps.toldByPush?.(event.item)) return null
   if (!TOAST_ONLY_TYPES.has(event.item.type) && deps.browserNotificationsAllowed()) return 'browser'
   return 'toast'
 }

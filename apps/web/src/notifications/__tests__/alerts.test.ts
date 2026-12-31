@@ -44,6 +44,14 @@ describe('alertKindFor', () => {
     expect(alertKindFor(fresh(), deps({ isVisible: () => false, browserNotificationsAllowed: () => false }).d)).toBe('toast')
   })
 
+  test('hidden where a message of the platform tells of it on this browser: nothing of its own; in front it stays a toast (EVR-1)', () => {
+    const toldByPush = (i: { type: string }) => i.type === 'thread.failed'
+    const failed = fresh(1, { type: 'thread.failed' })
+    expect(alertKindFor(failed, deps({ isVisible: () => false, toldByPush }).d)).toBeNull()
+    expect(alertKindFor(failed, deps({ toldByPush }).d)).toBe('toast')
+    expect(alertKindFor(fresh(1, { type: 'thread.finished' }), deps({ isVisible: () => false, toldByPush }).d)).toBe('toast')
+  })
+
   test('nothing for a follower tab, an item seen before, a read item, an email-only type or another event', () => {
     expect(alertKindFor(fresh(), deps({ isLeader: () => false }).d)).toBeNull()
     expect(alertKindFor({ kind: 'notification', item: item(1), fresh: false }, deps().d)).toBeNull()

@@ -1,4 +1,5 @@
 /** EVR-1: the devices of a person, "it arrived", what an organisation allows, and what is kept how long. Run by `bun run test:platform push/__tests__/devices`. */
+import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { PushOrgSettings, PushState } from '@nexgile/platform-client'
 import { addMember, uniqueEmail, type Person } from '../../../../test/helpers/two-orgs.ts'
@@ -68,6 +69,28 @@ describe('a device', () => {
     expect((await state(anna)).devices.map((d) => d.id)).toEqual([now.device.id])
     expect(now.device.id).not.toBe(before.device.id)
     expect(await audits(anna)).toHaveLength(1)
+  })
+
+  test('a browser that comes back after a sign-out is one device in the list, and only the person can say that it is theirs', async () => {
+    const startOf = (browser: FakeBrowser) => createHash('sha256').update(browser.subscription.endpoint).digest('hex').slice(0, 16)
+    const before = await p.allow(anna)
+    const other = await p.allow(await p.app.signIn(anna.email))
+    expect((await call(anna, 'POST', '/auth/sign-out', {})).status).toBeLessThan(300)
+    anna = await p.app.signIn(anna.email)
+    expect((await state(anna)).devices).toHaveLength(2)
+    // somebody else who says so takes nothing away
+    const ben = await person('ben')
+    await p.allow(ben, { before: startOf(before.browser) })
+    expect((await state(anna)).devices.map((d) => d.id).sort()).toEqual([before.device.id, other.device.id].sort())
+    p.w.clock.now += 60_000
+    const now = await p.allow(anna, { before: startOf(before.browser) })
+    expect((await state(anna)).devices.map((d) => ({ id: d.id, ended: d.ended }))).toEqual([now.device.id, other.device.id].map((id) => ({ id, ended: null })))
+    // the person allowed two browsers, and one of them came back
+    expect((await audits(anna)).filter((a) => a.action === 'user.push_device_allowed')).toHaveLength(2)
+    // one that is not known any more is no mistake, and one that is no mark is
+    expect((await p.allow(anna, { before: 'f'.repeat(16) })).device).toMatchObject({ isThis: true })
+    const { publicKey } = await state(anna)
+    expect((await call(anna, 'POST', '/me/push/devices', input(now.browser, publicKey!, { before: "' or 1=1 --" }))).status).toBe(400)
   })
 
   test('a browser in which somebody else signs in is theirs, and the one before gets nothing there', async () => {

@@ -32,6 +32,7 @@ import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installViewportRoot } from './viewport'
 import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
 import { installFinger } from './finger'
+import { holdInstallPrompt } from './push/install'
 import { installPressAfterDrag } from './press-after-drag'
 import { installPressFocus } from './press-focus'
 import { installRoomWhileTyping } from './room-while-typing'
@@ -56,6 +57,8 @@ try {
 } catch (error) {
   webLogger.error('[crash] The crash reporter did not start; the page runs without crash reports.', error)
 }
+// EVR-1: the browser says once, and early, that it can install the app
+holdInstallPrompt()
 // WEB-10: a policy that blocks something the page needs shows up as one csp_violation event
 installCspReporter({ crash: webCrashReporter })
 

@@ -35,7 +35,7 @@ export interface PushWorld {
   told: Array<{ threadId: string; waitId: string; answer: number; name: string | null; by: unknown }>
   flag(on: boolean): Promise<void>
   /** The person allows messages in a browser. */
-  allow(who: Person, browser?: Partial<{ kind: PushDevice['kind']; system: PushDevice['system']; browser: PushDevice['browser']; timeZone: string }>): Promise<{ browser: FakeBrowser; device: PushDevice }>
+  allow(who: Person, browser?: Partial<{ kind: PushDevice['kind']; system: PushDevice['system']; browser: PushDevice['browser']; timeZone: string; before: string }>): Promise<{ browser: FakeBrowser; device: PushDevice }>
   settings(who: Person, more: Partial<PushSettings>): Promise<void>
   workspace(owner: Person, editors?: Person[]): Promise<string>
   threadSays(workspaceId: string, type: 'thread.needs_you' | 'thread.finished' | 'thread.failed' | 'thread.reminder' | 'thread.wait_over', threadId: string, title?: string): Promise<void>
@@ -122,8 +122,8 @@ export async function pushWorld(tag: string): Promise<PushWorld> {
     async allow(who, more = {}) {
       const state = (await app.call(who, 'GET', '/api/v1/me/push')).body
       const browser = fake.browser(state.publicKey)
-      const { timeZone = 'Europe/Berlin', kind = 'phone', system = 'android', browser: name = 'chrome' } = more
-      const res = await app.call(who, 'POST', '/api/v1/me/push/devices', { publicKey: state.publicKey, subscription: browser.subscription, kind, system, browser: name, timeZone })
+      const { timeZone = 'Europe/Berlin', kind = 'phone', system = 'android', browser: name = 'chrome', before } = more
+      const res = await app.call(who, 'POST', '/api/v1/me/push/devices', { publicKey: state.publicKey, subscription: browser.subscription, kind, system, browser: name, timeZone, ...(before && { before }) })
       if (res.status !== 200) throw new Error(`answered ${res.status} ${res.text}`)
       return { browser, device: res.body.device }
     },

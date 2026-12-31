@@ -104,6 +104,10 @@ export async function addDevice(db: Db, d: AddDevice): Promise<{ device: PushDev
       const sealed = sealDevice(d.key, id, { endpoint: d.endpoint, ...d.input.subscription.keys })
       // one browser has one address: the one that this session had before is no longer used
       const replaced = await tx.named('push.device_replaced')`delete from push_devices where session_id = ${d.sessionId} and id <> ${id} returning 1`
+      // a browser gives its address up at a sign-out and gets another one when the person is back: it is one device in their list
+      const cameBack = d.input.before
+        ? await tx.named('push.device_back')`delete from push_devices where user_id = ${d.userId} and id <> ${id} and encode(substring(endpoint_hash from 1 for 8), 'hex') = ${d.input.before} returning 1`
+        : []
       const pausedUntil = d.input.pausedUntil ? new Date(Math.min(Date.parse(d.input.pausedUntil), d.at.getTime() + DAY)) : null
       const [row] = await tx.named('push.device_add')<DeviceRow>`
         insert into push_devices (id, user_id, session_id, kid, endpoint_hash, sealed, service, kind, system, browser, paused_until, created_at, seen_at)
@@ -118,7 +122,7 @@ export async function addDevice(db: Db, d: AddDevice): Promise<{ device: PushDev
         delete from push_devices where id in (
           select id from push_devices where user_id = ${d.userId} and ended_at is null order by id = ${id} desc, seen_at desc, id desc offset ${PUSH_LIMITS.devices}
         ) returning id::text as id`
-      return { device: deviceJson(row!, d.sessionId, d.at), isNew: (!before || isOthers || before.isOver) && replaced.length === 0, endedOthers: tooMany.map((r) => r.id) }
+      return { device: deviceJson(row!, d.sessionId, d.at), isNew: (!before || isOthers || before.isOver) && replaced.length + cameBack.length === 0, endedOthers: tooMany.map((r) => r.id) }
     },
     { name: 'push.device_add' },
   )

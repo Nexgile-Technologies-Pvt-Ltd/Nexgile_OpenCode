@@ -1001,6 +1001,8 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     apiEnv.PLATFORM_HOST = '127.0.0.1'
     io.out('Cowork uses the shared Fly.io worker and gateway. Starting a workspace uses paid resources.')
   }
+  // EVR-1: messages for the browsers of tests go to the made-up push service, beside the real ones
+  if (parsed.localDb) apiEnv.PLATFORM_PUSH_TEST_ORIGIN = local(ep.documents)
   apiEnv.NEXGILE_DEV_SHARED_FLY = parsed.sharedFly ? '1' : '0'
   start('api', apiWatchCommand(BUN, paths.repoRoot), paths.repoRoot, { ...apiEnv, PLATFORM_PORT: String(ep.api), PLATFORM_INTERNAL_PORT: String(ep.apiInternal) })
   if (!(await waitFor(local(ep.api, '/healthz'), 90_000))) return fail(`platform-api did not answer (see ${join(paths.logsDir, 'local-api.log')})`)

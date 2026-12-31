@@ -302,6 +302,8 @@ export const DEV_SERVICES: DevService[] = [
       // --profile=otel (OPS-04): request spans to the local collector, JSON lines for its file reader
       ...(otelProfileOn(ctx.flags.profiles) ? platformApiOtelEnv(ctx.env) : {}),
       ...platformApiGitLabEnv(ctx),
+      // EVR-1: messages for the browsers of tests go to the made-up push service, beside the real ones
+      PLATFORM_PUSH_TEST_ORIGIN: localhost(port(ctx.env, 'NEXGILE_DEV_DOCUMENTS_PORT')),
     }),
     withheldEnv: (ctx, env) => ({ keys: platformApiWithheld(ctx.paths.repoRoot, env), reason: 'platform-api does not read them yet; the issue that adds one to KNOWN_PLATFORM_VARIABLES gets it' }),
   },

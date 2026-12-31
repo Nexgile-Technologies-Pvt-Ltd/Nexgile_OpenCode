@@ -102,6 +102,8 @@ export const PushDeviceInput = z.strictObject({
   timeZone: TimeZoneName,
   /** The notifications are paused in this browser; at most a day. Absent or null: they are not. */
   pausedUntil: Timestamp.nullish(),
+  /** The start of the SHA-256 of the address that this browser had before a sign-out, which it keeps: the device that it was then goes. */
+  before: z.string().regex(/^[0-9a-f]{16}$/).optional(),
 })
 export type PushDeviceInput = z.infer<typeof PushDeviceInput>
 

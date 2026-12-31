@@ -13,7 +13,7 @@ const OTHER = '00000000-0000-4000-8000-0000000000b2'
 const failed = notificationTypeInfo('thread.failed')!
 const tokenExpiring = notificationTypeInfo('api_token.expiring')!
 const invitation = notificationTypeInfo('invitation.received')!
-const row = (orgId: string | null, type: string, channel: 'in_app' | 'email', enabled: boolean): PreferenceRow => ({ orgId, type, channel, enabled })
+const row = (orgId: string | null, type: string, channel: 'in_app' | 'email' | 'push', enabled: boolean): PreferenceRow => ({ orgId, type, channel, enabled })
 
 describe('what a switch shows', () => {
   test('the organisation row, then the row for every organisation, then the default', () => {
@@ -34,6 +34,17 @@ describe('what a switch shows', () => {
     expect(hasSwitch(invitation, 'in_app')).toBe(false)
     expect(hasSwitch(invitation, 'email')).toBe(true)
     expect(hasSwitch(failed, 'in_app')).toBe(true)
+  })
+
+  test('phones and computers: a switch only for the four kinds of messages, with the default of the kind (EVR-1)', () => {
+    expect(hasSwitch(failed, 'push')).toBe(true)
+    expect(hasSwitch(tokenExpiring, 'push')).toBe(false)
+    const budget = NOTIFICATION_TYPES_PUBLIC.find(info => info.push === 'budget')!
+    expect(switchValue([], ORG, failed, 'push')).toEqual({ enabled: true, source: 'default', locked: false })
+    expect(switchValue([], ORG, budget, 'push')).toEqual({ enabled: false, source: 'default', locked: false })
+    expect(switchValue([row(null, 'thread.failed', 'push', false)], ORG, failed, 'push')).toEqual({ enabled: false, source: 'everywhere', locked: false })
+    // the switch of the app says nothing about the one of the phone
+    expect(switchValue([row(null, 'thread.failed', 'in_app', false)], null, failed, 'push').enabled).toBe(true)
   })
 
   test('own rows of an organisation; a row replaces its own kind only', () => {
@@ -120,6 +131,40 @@ describe('PreferencesStore', () => {
     store.set(row(null, 'invitation.received', 'in_app', true), invitation)
     await Bun.sleep(1)
     expect(calls.map(c => c.id)).toEqual(['me.notificationPreferences.get'])
+  })
+
+  test('several with one press are one request and are taken back together; more than the platform takes at once are several', async () => {
+    const sizes: number[] = []
+    const { store, calls, failures } = scripted(async (items, n) => {
+      sizes.push(items.length)
+      if (n === 0) throw new Error('down')
+      return { items }
+    })
+    await store.load()
+    const pushed = NOTIFICATION_TYPES_PUBLIC.filter(info => info.push === 'waits').slice(0, 3)
+    store.setAll([...pushed.map(info => ({ info, change: row(null, info.type, 'push', false) })), { info: tokenExpiring, change: row(null, 'api_token.expiring', 'push', false) }])
+    expect(store.snapshot().rows).toHaveLength(4)
+    await Bun.sleep(1)
+    expect(failures).toEqual(['save'])
+    expect(store.snapshot().rows).toHaveLength(1)
+    // what has no switch is not sent, and nothing at all asks nothing
+    store.setAll([{ info: tokenExpiring, change: row(null, 'api_token.expiring', 'push', false) }])
+    store.setAll([])
+    expect(calls).toHaveLength(2)
+    store.setAll(Array.from({ length: 450 }, () => ({ info: failed, change: row(null, 'thread.failed', 'push', false) })))
+    await Bun.sleep(5)
+    expect(sizes).toEqual([3, 200, 200, 50])
+  })
+
+  test('whoever asks hears every row that the platform confirmed, and never one that is on its way (EVR-1)', async () => {
+    const heard: number[] = []
+    const put = async (_id: string, input?: { body?: { items: PreferenceRow[] } }) => ({ items: input?.body?.items ?? [] })
+    const store = new PreferencesStore({ client: { call: put } as never, failed: () => undefined, confirmed: rows => heard.push(rows.length) })
+    await store.load()
+    store.set(row(null, 'thread.failed', 'push', false), failed)
+    expect(heard).toEqual([0])
+    await Bun.sleep(1)
+    expect(heard).toEqual([0, 1])
   })
 
   test('"Reset to my default" removes the organisation\'s rows; a failed load says so', async () => {

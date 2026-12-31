@@ -3,14 +3,15 @@
  *
  * - What a switch shows follows PLT-12's lookup order: the organisation's own row, then the person's row for every
  *   organisation (`orgId: null`), then the catalogue's default. The email of a mandatory type is always on and
- *   cannot change; an email-only type (no in-app default) has no in-app switch.
+ *   cannot change; an email-only type (no in-app default) has no in-app switch. A type has a switch for phones and computers
+ *   (`push`, EVR-1) when it is one of the four kinds of messages there; its default is that of the kind.
  * - Each change shows at once and is sent at once. PLT-12's `PUT` writes the rows it is given and leaves the others,
- *   so a change sends its own row only: the same result as the whole list for that scope, without undoing a change
+ *   so a change sends its own rows only (one, or those of a whole kind): the same result as the whole list for that scope, without undoing a change
  *   another tab made meanwhile. Changes go one at a time, in order; the answer (every row of the person) becomes
  *   the confirmed state. A failed change is taken back and `failed` is called (the tab shows a toast).
  * - "Reset to my default" removes the organisation's own rows (`me.notificationPreferences.reset`).
  */
-import type { NotificationPreference, PlatformClient } from '@nexgile/platform-client'
+import { PUSH_KIND_DEFAULTS, type NotificationPreference, type PlatformClient } from '@nexgile/platform-client'
 import { isEmailOnly, NOTIFICATION_CATEGORIES, type NotificationCategory, type NotificationTypeInfo } from '../notifications/catalogue'
 
 export type PreferenceRow = NotificationPreference
@@ -37,12 +38,13 @@ export function switchValue(rows: readonly PreferenceRow[], orgId: string | null
     const everywhere = rows.find(row => sameRow(row, { orgId: null, type: info.type, channel }))
     if (everywhere) return { enabled: everywhere.enabled, source: 'everywhere', locked: false }
   }
-  return { enabled: channel === 'email' ? info.defaults.email : info.defaults.inApp, source: 'default', locked: false }
+  const isOn = channel === 'email' ? info.defaults.email : channel === 'push' ? !!info.push && PUSH_KIND_DEFAULTS[info.push] : info.defaults.inApp
+  return { enabled: isOn, source: 'default', locked: false }
 }
 
-/** Whether a type has a switch for the channel (no in-app switch for an email-only type). */
+/** Whether a type has a switch for the channel (no in-app switch for an email-only type, none for phones and computers for what never goes there). */
 export function hasSwitch(info: NotificationTypeInfo, channel: PreferenceChannel): boolean {
-  return channel === 'email' || !isEmailOnly(info)
+  return channel === 'email' || (channel === 'push' ? info.push !== undefined : !isEmailOnly(info))
 }
 
 /** Whether an organisation has rows of its own (else it follows the person's rows for every organisation). */
@@ -60,6 +62,9 @@ export function typesByCategory(types: readonly NotificationTypeInfo[]): Array<{
   return NOTIFICATION_CATEGORIES.map(category => ({ category, types: types.filter(info => info.category === category) })).filter(group => group.types.length > 0)
 }
 
+/** What the platform takes in one request (`me.notificationPreferences.put`). */
+const ROWS_AT_ONCE = 200
+
 export interface PreferencesSnapshot {
   status: 'loading' | 'ready' | 'error'
   /** The confirmed rows with the changes still on their way. */
@@ -75,11 +80,13 @@ export interface PreferencesStoreDeps {
   client: Pick<PlatformClient, 'call'>
   /** A change or a reset failed (already taken back). */
   failed(kind: 'save' | 'reset' | 'load', error: unknown): void
+  /** Every row of the person, as the platform has them now. */
+  confirmed?(rows: readonly PreferenceRow[]): void
 }
 
 export class PreferencesStore {
   private confirmed: PreferenceRow[] = []
-  private queue: PreferenceRow[] = []
+  private queue: Array<readonly PreferenceRow[]> = []
   private running = false
   private snap: PreferencesSnapshot = { status: 'loading', rows: [], saving: 0, savedRound: 0, resetting: false }
   private readonly listeners = new Set<() => void>()
@@ -96,7 +103,7 @@ export class PreferencesStore {
   }
 
   private publish(patch: Partial<PreferencesSnapshot> = {}): void {
-    const rows = this.queue.reduce<PreferenceRow[]>((acc, change) => withRow(acc, change), this.confirmed)
+    const rows = this.queue.flat().reduce<PreferenceRow[]>((acc, change) => withRow(acc, change), this.confirmed)
     this.snap = { ...this.snap, ...patch, rows, saving: this.queue.length }
     for (const listener of this.listeners) listener()
   }
@@ -105,7 +112,7 @@ export class PreferencesStore {
     this.publish({ status: 'loading' })
     try {
       const { items } = await this.deps.client.call('me.notificationPreferences.get', {})
-      this.confirmed = items
+      this.confirm(items)
       this.publish({ status: 'ready' })
     } catch (error) {
       this.publish({ status: 'error' })
@@ -115,21 +122,32 @@ export class PreferencesStore {
 
   /** Sets one switch: shown at once, sent after the changes before it. A locked switch changes nothing. */
   set(change: PreferenceRow, info: NotificationTypeInfo): void {
-    if (this.snap.status !== 'ready' || !hasSwitch(info, change.channel)) return
-    if (change.channel === 'email' && info.mandatory && !change.enabled) return
-    this.queue.push(change)
+    this.setAll([{ change, info }])
+  }
+
+  /** Several switches with one press: sent together, and taken back together. */
+  setAll(wanted: ReadonlyArray<{ change: PreferenceRow; info: NotificationTypeInfo }>): void {
+    if (this.snap.status !== 'ready') return
+    const changes = wanted.filter(({ change, info }) => hasSwitch(info, change.channel) && !(change.channel === 'email' && info.mandatory && !change.enabled)).map(({ change }) => change)
+    if (changes.length === 0) return
+    for (let i = 0; i < changes.length; i += ROWS_AT_ONCE) this.queue.push(changes.slice(i, i + ROWS_AT_ONCE))
     this.publish()
     void this.drain()
+  }
+
+  private confirm(items: PreferenceRow[]): void {
+    this.confirmed = items
+    this.deps.confirmed?.(items)
   }
 
   private async drain(): Promise<void> {
     if (this.running) return
     this.running = true
     while (this.queue.length > 0) {
-      const change = this.queue[0]!
+      const changes = this.queue[0]!
       try {
-        const { items } = await this.deps.client.call('me.notificationPreferences.put', { body: { items: [change] } })
-        this.confirmed = items
+        const { items } = await this.deps.client.call('me.notificationPreferences.put', { body: { items: [...changes] } })
+        this.confirm(items)
         this.queue.shift()
         this.publish({ savedRound: this.snap.savedRound + 1 })
       } catch (error) {
@@ -147,7 +165,7 @@ export class PreferencesStore {
     this.publish({ resetting: true })
     try {
       const { items } = await this.deps.client.call('me.notificationPreferences.reset', { query: { orgId } })
-      this.confirmed = items
+      this.confirm(items)
       this.publish({ resetting: false, savedRound: this.snap.savedRound + 1 })
     } catch (error) {
       this.publish({ resetting: false })

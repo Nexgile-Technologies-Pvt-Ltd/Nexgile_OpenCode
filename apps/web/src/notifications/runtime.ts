@@ -31,6 +31,7 @@ import { isThreadInView } from '../specs/comments/read-event'
 import '../specs/notification-links'
 // #1580: and those of Studio
 import '../studio/notification-links'
+import { isQuietNow, isToldByPush, startPush } from '../push/runtime'
 import { NOTIFICATIONS_CHANNEL, NotificationCenter, type CenterEvent, type ChannelLike, type LockManagerLike } from './stream'
 
 const notificationsPage: NotificationsPage = {
@@ -181,7 +182,8 @@ function alertEvent(event: CenterEvent): void {
     isLeader: () => notificationCenter.isLeader(),
     isPaused: () => pausedUntil(sessionStore.snapshot().session?.user.id) !== null,
     isVisible: () => document.visibilityState === 'visible',
-    browserNotificationsAllowed: () => browserNotifications.state() === 'granted' && browserSwitchOn(),
+    browserNotificationsAllowed: () => browserNotifications.state() === 'granted' && browserSwitchOn() && !isQuietNow(),
+    toldByPush: isToldByPush,
     shownInApp: type => {
       const info = notificationTypeInfo(type)
       return !info || !isEmailOnly(info)
@@ -212,6 +214,7 @@ const newOrgs = new NewOrgs({
 })
 
 let alertsOff: (() => void) | null = null
+let pushOff: (() => void) | null = null
 
 /** Starts the stream and the alerts (signed in). */
 export function startNotifications(): void {
@@ -225,6 +228,8 @@ export function startNotifications(): void {
       if (alertsOff) alertEvent(event)
     })
   })
+  const person = sessionStore.snapshot().session?.user.id
+  if (person) pushOff = startPush(person, notificationCenter)
 }
 
 /** WEB-02's master switch (on unless the person turned it off in this browser). */
@@ -237,6 +242,8 @@ function browserSwitchOn(): boolean {
 export function stopNotifications(): void {
   alertsOff?.()
   alertsOff = null
+  pushOff?.()
+  pushOff = null
   notificationCenter.stop()
   inboxStores.clear()
 }

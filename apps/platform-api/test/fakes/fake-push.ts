@@ -52,7 +52,9 @@ export interface FakePush {
 
 const b64 = (b: Uint8Array): string => Buffer.from(b).toString('base64url')
 
-export function startFakePush(options: { now?: () => number; port?: number } = {}): FakePush {
+/** Behind a server that somebody else has: `answer` is null for what is none of its addresses, which begin with `<origin>/<under>`. */
+export function createFakePush(options: { origin: string; under?: string; now?: () => number }): Omit<FakePush, 'close'> & { answer(req: Request): Promise<Response> | null } {
+  const under = `/${options.under ?? ''}`
   interface Kept {
     browser: FakeBrowser
     key: string
@@ -116,19 +118,8 @@ export function startFakePush(options: { now?: () => number; port?: number } = {
     return new Response(null, { status: 201, headers: { location: `${push.origin}/m/${randomUUID()}` } })
   }
 
-  const server = Bun.serve({
-    port: options.port ?? 0,
-    hostname: '127.0.0.1',
-    async fetch(req) {
-      push.requests++
-      const kept = browsers.get(new URL(req.url).pathname.slice(1))
-      if (req.method !== 'POST') return new Response('', { status: 405 })
-      return kept ? take(req, kept) : new Response('', { status: 404 })
-    },
-  })
-
-  const push: FakePush = {
-    origin: `http://127.0.0.1:${server.port}`,
+  const push: ReturnType<typeof createFakePush> = {
+    origin: options.origin,
     problems: [],
     requests: 0,
     now: options.now ?? Date.now,
@@ -143,7 +134,7 @@ export function startFakePush(options: { now?: () => number; port?: number } = {
         waiting: [],
         browser: {
           id,
-          subscription: { endpoint: `${push.origin}/${id}`, keys: { p256dh: b64(new Uint8Array(pair.getPublicKey())), auth: b64(auth) } },
+          subscription: { endpoint: `${push.origin}${under}${id}`, keys: { p256dh: b64(new Uint8Array(pair.getPublicKey())), auth: b64(auth) } },
           privateKey: new Uint8Array(Buffer.concat([Buffer.alloc(32), pair.getPrivateKey()]).subarray(-32)),
           online: true,
           messages: [],
@@ -158,7 +149,21 @@ export function startFakePush(options: { now?: () => number; port?: number } = {
       browsers.set(id, kept)
       return kept.browser
     },
-    close: async () => void (await server.stop(true)),
+    answer(req) {
+      const { pathname } = new URL(req.url)
+      if (!pathname.startsWith(under)) return null
+      push.requests++
+      if (req.method !== 'POST') return Promise.resolve(new Response('', { status: 405 }))
+      const kept = browsers.get(pathname.slice(under.length))
+      return kept ? take(req, kept) : Promise.resolve(new Response('', { status: 404 }))
+    },
   }
   return push
+}
+
+/** On a port of its own. */
+export function startFakePush(options: { now?: () => number; port?: number } = {}): FakePush {
+  const server = Bun.serve({ port: options.port ?? 0, hostname: '127.0.0.1', fetch: (req) => push.answer(req)! })
+  const push = createFakePush({ origin: `http://127.0.0.1:${server.port}`, ...options })
+  return Object.assign(push, { close: async () => void (await server.stop(true)) })
 }

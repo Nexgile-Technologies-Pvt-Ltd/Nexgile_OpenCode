@@ -241,6 +241,11 @@ export class NotificationCenter {
     }
   }
 
+  /** Whether a tab of this browser got this notification. */
+  hasSeen(id: string): boolean {
+    return this.seen.has(id)
+  }
+
   private remember(id: string): boolean {
     if (this.seen.has(id)) return false
     this.seen.add(id)

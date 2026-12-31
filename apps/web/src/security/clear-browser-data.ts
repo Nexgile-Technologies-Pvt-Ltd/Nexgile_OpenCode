@@ -17,8 +17,11 @@
  *   person signs out: when the platform ended the session, the same person goes on with it after the next sign-in, and nobody
  *   else is shown it. The offline copies of spec documents (`OFFLINE_COPY_PREFIX`, SPC-02) go the same way, whichever page the
  *   person signs out on: they hold the whole text of every document opened in this browser.
- * - Cache Storage: every cache. The web app registers no service worker and makes no cache itself;
+ * - Cache Storage: every cache. The web app makes none itself, also not in its service worker (EVR-1);
  *   a browser extension or a later feature might.
+ * - Messages (EVR-1): when the person signs out, the browser gives its address up, so that nothing can reach it any more, and what
+ *   stands on the screen goes. The platform ends the device with the session anyway. When the session ended by itself, the messages go on
+ *   until the platform has said that the person has to sign in again.
  *
  * Every step is on its own: a browser that refuses one storage still clears the others.
  */
@@ -60,6 +63,12 @@ export const RECENT_LIST_PREFIX = 'nexgile.specs.recent.'
 
 type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem' | 'removeItem' | 'clear'>
 type CachesLike = Pick<CacheStorage, 'keys' | 'delete'>
+interface WorkerLike {
+  getNotifications?(): Promise<ReadonlyArray<{ close(): void }>>
+  pushManager?: { getSubscription(): Promise<{ unsubscribe(): Promise<unknown> } | null> }
+}
+/** The browser asks its push service, which may not answer: nobody waits longer for the sign-in page. */
+const UNSUBSCRIBE_MS = 2_000
 type DatabasesLike = Pick<IDBFactory, 'deleteDatabase'> & Partial<Pick<IDBFactory, 'databases'>>
 
 /** The storages to clear (default: the page's own); `null` skips one. */
@@ -69,6 +78,8 @@ export interface ClearBrowserDataDeps {
   caches?: CachesLike | null
   /** IndexedDB: Studio's drafts and the offline copies of documents. */
   drafts?: DatabasesLike | null
+  /** The service worker's registration (EVR-1). */
+  worker?: WorkerLike | null
   /** The session ended by itself: what the person did not send, and what they opened last, stays for them. */
   keepsUnsent?: boolean
 }
@@ -138,9 +149,22 @@ export async function clearWorkspaceDataFromBrowser(deps: ClearBrowserDataDeps =
       // Cache Storage refused (an insecure origin, a private window)
     }
   }
+  if (!deps.keepsUnsent) await forgetMessages(deps)
   const drafts = 'drafts' in deps ? deps.drafts : pageValue(() => (typeof window.indexedDB === 'undefined' ? null : window.indexedDB))
   if (drafts) await Promise.all([STUDIO_DRAFTS_DATABASE, ...(await offlineCopies(drafts))].map(name => forget(drafts, name)))
   return cleared
+}
+
+async function forgetMessages(deps: ClearBrowserDataDeps): Promise<void> {
+  try {
+    const worker = 'worker' in deps ? deps.worker : await pageValue(() => window.navigator.serviceWorker?.getRegistration('/'))
+    if (!worker) return
+    for (const note of (await worker.getNotifications?.()) ?? []) note.close()
+    const given = worker.pushManager?.getSubscription().then(subscription => subscription?.unsubscribe())
+    await Promise.race([given?.catch(() => undefined), new Promise(resolve => setTimeout(resolve, UNSUBSCRIBE_MS))])
+  } catch {
+    // The browser has no messages, or refuses
+  }
 }
 
 /** The offline copies in this browser, everybody's: only the person who signs out, or one who used it before them, has any. */

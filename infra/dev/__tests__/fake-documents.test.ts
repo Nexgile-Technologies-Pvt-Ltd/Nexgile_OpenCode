@@ -6,8 +6,10 @@
  * Notion, Slack and Microsoft Teams (`apps/platform-api/src/knowledge/`).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { createHash, createSign } from 'node:crypto'
+import { createECDH, createHash, createSign } from 'node:crypto'
 import { join } from 'node:path'
+import type { PushPayload } from '@nexgile/platform-client'
+import { encryptPush, vapidAuthorization } from '../../../apps/platform-api/src/notifications/push/web-push.ts'
 import { DEV_GITHUB, DEV_GITLAB } from '../fake-issues.ts'
 import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_LIBRARY, DEV_NOTION, DEV_PEOPLES_LIBRARY, DEV_SHAREPOINT, DEV_SLACK, DEV_TEAMS, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
 import { DEV_MEETINGS } from '../fake-meeting-places.ts'
@@ -66,7 +68,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'policies', 'signins', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'meeting', 'meetingaccounts', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'policies', 'signins', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'meeting', 'meetingaccounts', 'pushbrowser', 'pushmessages', 'pushdevice', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     // SRC-14: a list and pages beside its libraries, one of them a draft; the pages are a list of their own (SRC-6.3)
     const { id } = (await graph(handbook())).body
@@ -833,5 +835,33 @@ describe('the command', () => {
       alone.kill()
       await alone.exited
     }
+  })
+})
+
+describe('the push service of a made-up browser (EVR-1)', () => {
+  it('a message of the platform arrives opened, waits for a device that is off, and is refused when it is signed with another key', async () => {
+    const pair = createECDH('prime256v1')
+    pair.generateKeys()
+    const key = { kid: 'k', publicKey: pair.getPublicKey().toString('base64url'), privateKey: new Uint8Array(pair.getPrivateKey()) }
+    const { body: browser } = await own('/_dev/pushbrowser', { key: key.publicKey })
+    const { endpoint, keys } = browser.subscription as { endpoint: string; keys: { p256dh: string; auth: string } }
+    expect(endpoint).toBe(`${docs.server.url}/push/${browser.id}`)
+    const payload: PushPayload = { v: 1, do: 'close', tag: 'thread-1', at: 1 }
+    const send = async (authorization: string) =>
+      (await fetch(endpoint, { method: 'POST', headers: { authorization, ttl: '60', topic: 'thread-1', 'content-encoding': 'aes128gcm' }, body: Buffer.from(encryptPush(new TextEncoder().encode(JSON.stringify(payload)), keys)) })).status
+    const good = await vapidAuthorization(key, docs.server.url, 'mailto:dev@nexgile.test', Date.now())
+    expect(await send(good)).toBe(201)
+    await own('/_dev/pushdevice', { id: browser.id, online: false })
+    expect(await send(good)).toBe(201)
+    const read = async () => (await own('/_dev/pushmessages', { id: browser.id })).body
+    expect((await read()).messages.map((m: { payload: PushPayload }) => m.payload)).toEqual([payload])
+    await own('/_dev/pushdevice', { id: browser.id, online: true })
+    expect((await read()).messages).toHaveLength(2)
+    expect(await send(good.replace(/k=.*/, 'k=another'))).toBe(403)
+    expect((await read()).problems).toEqual([expect.stringContaining('another key')])
+    await own('/_dev/pushdevice', { id: browser.id, refuses: { status: 410 } })
+    expect(await send(good)).toBe(410)
+    expect((await own('/_dev/pushmessages', { id: 'nobody' })).status).toBe(400)
+    expect((await fetch(`${docs.server.url}/push/nobody`, { method: 'POST' })).status).toBe(404)
   })
 })
