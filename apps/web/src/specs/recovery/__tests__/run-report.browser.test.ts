@@ -51,14 +51,14 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
 
   test('says how much needs the person, then the most costly lines, the numbers, what was left out and what comes next', () => open('', async (page) => {
     await title(page, /^The shop is written down\. 10 things need you\.$/)
-    expect(await text(page, '[data-report-head]')).toBe('23 feature pages and 19 design pages, written in 52 minutes for $7.80. Nothing counts until you accept it.')
+    expect(await text(page, '[data-report-head]')).toBe('23 feature pages and 19 design pages, written in 52 minutes of work for $7.80. Nothing counts until you accept it.')
     expect(await page.locator('[data-report-group="differs"] h3').innerText()).toBe('Documents and code differ, 7')
     expect(await page.locator('[data-report-group="differs"] [data-report-line]').count()).toBe(5)
     expect(await text(page, '[data-report-group="differs"] [data-report-more]')).toBe('2 more, about Search')
     expect(await row(page, PAID).innerText()).toMatch(/Contradicts[\s\S]*May a paid order be cancelled\?[\s\S]*handbook\.md, Cancel: Until it is shipped\. cancel-order\.ts:48: Refused once it is paid\.[\s\S]*Money and how often it happens: Customers ask for their money back every day\./)
     expect(await Promise.all([PAID, INVOICE, SHIPPED, GIFT].map((one) => does(page, one)))).toEqual(['decide', 'decide', 'ask', 'answer'])
     expect(await row(page, CHARGED).locator('[data-report-new]').count()).toBe(1)
-    expect(await text(page, '[data-report-written]')).toBe('What was written Features 23 pages, 161 requirements Criteria 1,284, of them 402 for errors and limits Design 19 pages Map of the system 12 parts Checked against the code 1,262 of 1,284 agree Time and cost 52 minutes, $7.80')
+    expect(await text(page, '[data-report-written]')).toBe('What was written Features 23 pages, 161 requirements Criteria 1,284, of them 402 for errors and limits Design 19 pages Map of the system 12 parts Checked against the code 1,262 of 1,284 agree Time and cost 52 minutes of work, $7.80')
     expect(await text(page, '[data-report-left-out]')).toBe('What was left out Only a plan, no code: Gift cards. 3 files (docs/gift-cards.md) Pictures, fonts and other files without text. 271 files Only a plan, no code: An app for the phone.')
     await page.locator('[data-report-next-step="in-step"]').waitFor()
     await page.locator('[data-report-next-step="past-work"]').waitFor()
@@ -555,7 +555,7 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
   test('of a product that nobody had built: only documents differ, no word of files or code, and Get started goes on (WHL-7)', () => open('?new', async (page) => {
     expect(await page.locator('[data-report-group="differs"] h3').innerText()).toBe('Documents say something else, 7')
     // WLK-1: its pages about the product are pages too, as in the list of Take over
-    expect(await text(page, '[data-report-head]')).toStartWith('23 feature pages and 4 pages about the product, written in 52 minutes')
+    expect(await text(page, '[data-report-head]')).toStartWith('23 feature pages and 4 pages about the product, written in 52 minutes of work')
     expect(await text(page, '[data-report-written]')).toContain('About the product 4 pages')
     expect(await text(page, '[data-report-left-out]')).toBe('What was left out Not wanted, says a source: Paying invoices is not part of the product Left out by a person (Export as a table)')
     expect(await page.locator('[data-report-left-out] a').count()).toBe(0)
