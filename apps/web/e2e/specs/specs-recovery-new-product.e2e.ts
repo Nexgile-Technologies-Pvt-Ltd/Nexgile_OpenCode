@@ -79,7 +79,8 @@ test('WHL-7: from the brief through one approval to every page of a product that
     const link = answer(owner).getByRole('link', { name: 'Make the tree of the product' })
     await expect(link).toBeVisible({ timeout: 120_000 })
     await link.click()
-    await expect(owner.locator('[data-new-product-read="3"]')).toBeVisible({ timeout: 30_000 })
+    // the description, both files, and what was just answered
+    await expect(owner.locator('[data-new-product-read="4"]')).toBeVisible({ timeout: 30_000 })
   })
 
   await test.step('what will be read, and the tree', async () => {
@@ -96,6 +97,14 @@ test('WHL-7: from the brief through one approval to every page of a product that
     // a design for each feature of the first release, which is a proposal
     await expect(owner.locator('[data-tree-will="designs"]')).toHaveText('6')
     await expect(owner.locator('[data-tree-todo="design"]')).toContainText('A proposed design for each feature')
+    // the name of a feature can be read beside its marks, however narrow the tree is: whole, or a good part of it
+    const was = owner.viewportSize()!
+    for (const width of [900, 1024, 1180, 1280, 1440]) {
+      await owner.setViewportSize({ width, height: was.height })
+      const cut = () => owner.locator('[data-tree-name]').evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().width < Math.min(one.scrollWidth, 100)).map((one) => one.textContent))
+      await expect.poll(cut, { message: `names that nobody can read at ${width} pixels` }).toEqual([])
+    }
+    await owner.setViewportSize(was)
     await inBothThemes(owner)
     await fits(owner, 'the tree')
     // nobody asked for it: one step leaves it out, and the others see that at once
@@ -115,7 +124,7 @@ test('WHL-7: from the brief through one approval to every page of a product that
     await expect(victor.locator('[data-work-press], [data-recovery-press]')).toHaveCount(0)
     await inBothThemes(owner)
     await fits(owner, 'the page of the run')
-    expect(script.asked).toHaveLength(1)
+    await expect.poll(() => script.asked.length, { timeout: 60_000 }).toBe(1)
     open()
     await expect(owner.locator('[data-recovery-run-state="done"]').or(owner.locator('[data-report-lines], [data-recovery-report]')).first()).toBeVisible({ timeout: 480_000 })
   })
@@ -130,11 +139,14 @@ test('WHL-7: from the brief through one approval to every page of a product that
     await owner.goto(`${specsPaths.project(team.orgSlug, KEY)}/take-over?run=${run.id}`)
     await owner.locator('[data-take-over-read]').click()
     const accept = owner.locator('[data-page-accept]')
-    for (let left = FEATURES.length + DESIGNED.length; left > 0; left--) {
+    for (let left = PRODUCT_PAGES.length + FEATURES.length + DESIGNED.length; left > 0; left--) {
       await expect(accept).toBeEnabled({ timeout: 30_000 })
       const title = await owner.locator('[data-page-open] > header h2').innerText()
+      const page = await owner.locator('[data-page-open]').getAttribute('data-page-open')
       await accept.click()
       await expect(owner.locator('[data-take-over-said="taken"]')).toContainText(title, { timeout: 60_000 })
+      // a design has the title of its feature in its own, so the words alone do not say that the next page is open
+      await expect(owner.locator(`[data-page-open="${page}"][data-page-state="waits"]`)).toHaveCount(0)
     }
   })
 
@@ -146,11 +158,11 @@ test('WHL-7: from the brief through one approval to every page of a product that
     expect(texts.get(LATER)).toContain('This comes after the first release.')
     const pages = (await client.call('specs.projectDocs.list', { params, query: {} })).items.filter((d) => d.kind === 'product')
     expect(pages.map((d) => d.name).toSorted()).toEqual(PRODUCT_PAGES)
-    const designs = (await client.call('specs.projectDocs.list', { params, query: {} })).items.filter((d) => d.kind === 'system_design')
+    const designs = (await client.call('specs.designDocs.list', { params, query: {} })).items
     expect(designs.map((d) => d.title).toSorted()).toEqual(DESIGNED.map((title) => `${title} design`))
-    // the project had them, with their hints alone: the agent only suggested there, and a person decides
+    // the project had none of them before, so each was proposed whole, and nothing is left to decide
     const waiting = (await client.call('specs.suggestions.pendingDocuments', { params })).documents
-    expect(waiting.map((d) => d.documentId).toSorted()).toEqual(pages.map((d) => d.id).toSorted())
+    expect(waiting).toEqual([])
   })
 })
 

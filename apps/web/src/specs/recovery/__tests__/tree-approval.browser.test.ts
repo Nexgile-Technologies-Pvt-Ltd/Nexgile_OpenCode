@@ -577,7 +577,9 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     await open('/?new', async (page) => {
       expect(await codes(page)).toEqual(['INV', '>INV-R', '>INV-C', '>INV-A', '>INV-D', 'SUP', 'LOG', '>LOG-E', 'EXP'])
       expect(await page.locator('[data-tree-read]').evaluateAll((all) => all.map((one) => [...one.querySelectorAll('span')].map((word) => word.textContent).join(' ')))).toEqual(['Description of the project All read', 'Page “Users and journeys” Dec 1, 2026', 'Answers in Get started Dec 20, 2026', 'Brief.md Nov 24, 2026', 'Minutes.vtt Dec 10, 2026, 30 min'])
-      expect(await row(page, 'INV-A').locator('[data-tree-asked-by] .sr-only').textContent()).toBe('Asked for in Description of the project, Brief.md, Minutes.vtt, and Answers in Get started')
+      // the row is called by what is seen of it, and described by all of its sources
+      expect(await row(page, 'INV-A').evaluate((li) => (li.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent).join(' '))).toBe('Asked for in Description of the project, Brief.md, Minutes.vtt, and Answers in Get started')
+      expect(await row(page, 'INV-A').evaluate((li) => document.getElementById(li.getAttribute('aria-labelledby')!)!.textContent)).toMatch(/Description of the project\D*3/)
       expect(await row(page, 'INV').locator('[data-tree-asked-by], [data-tree-idea]').count()).toBe(0)
       expect(await page.locator('[data-tree-releases]').textContent()).toBe('8 in the first release, 1 later')
       // its own pages come first, and a design is proposed for each feature of the first release

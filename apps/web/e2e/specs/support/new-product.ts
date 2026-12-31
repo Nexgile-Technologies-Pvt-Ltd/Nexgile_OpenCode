@@ -89,7 +89,8 @@ export async function newProductModel(scriptedModel: StartScriptedModel, key: st
     if (design !== null) return step > 1 ? over(body, answered) : design
 
     const text = JSON.stringify(body.messages ?? [])
-    if (!text.includes('Get started')) return undefined
+    // the agents of the run read what was answered in Get started, and none of them is asked for its card
+    if (!text.includes('Get started') || offeredToolName(body, /set_workflow_state$/) === undefined) return undefined
     // the person answered the card: the address comes from the tool, never from the agent
     const state = { workflow: 'get_started', project: key }
     if (text.includes(`Answer: ${IN_ONE_GO}`)) {
