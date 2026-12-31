@@ -1186,7 +1186,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return drawnOnce(JSON.stringify(options), async () => ({ runId: await runWithRounds(program!, installation.owner, options) }))
   },
   /** A knowledge base with a version for each of `changes`. The people of `searchers` may read in it. `more`: other settings of it. */
-  async base({ area, id, changes, needsApproval = false, searchers = [], ...more }: { area: string; id: string; changes: Array<Array<Omit<GivenDocument, 'changedOn'> & { changedOn?: string }>>; needsApproval?: boolean; searchers?: string[]; title?: string; about?: string; owner?: string; editors?: string[]; agents?: string[] }) {
+  async base({ area, id, changes, needsApproval = false, searchers = [], ...more }: { area: string; id: string; changes: Array<Array<Omit<GivenDocument, 'changedOn'> & { changedOn?: string }>>; needsApproval?: boolean; searchers?: string[]; title?: string; about?: string; owner?: string; editors?: string[]; agents?: string[]; labels?: string[]; examples?: string[] }) {
     const { bases } = program!.runtime
     await bases.make(area, BASE_OWNER, { id, title: 'Refund rules', about: '', owner: 'administrator', editors: [], searchers, agents: ['*'], needsApproval, forTests: false, keepDays: 365, ...more })
     for (const put of changes) {
@@ -1264,9 +1264,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await installation.owner`analyze search_documents, search_parts`
   },
   /** A run that has asked a knowledge base, by whoever is named, and ended with what it found. Its workflow is `ask` of the package `handbook`. */
-  async searchingRun({ area, base, question, person, limit = 3 }: { area: string; base: string; question: string; person: string; limit?: number }) {
+  async searchingRun({ area, base, group, question, person, limit = 3 }: { area: string; base?: string; /** Several as one (KNW-8). */ group?: { label: string } | { bases: string[] }; question: string; person: string; limit?: number }) {
     const { runtime } = program!
-    const releaseId = await installedRelease(program!, { files: handbookFiles({ base, by: null, limit }) }, area)
+    const releaseId = await installedRelease(program!, { files: handbookFiles({ ...(group ? { group } : { base }), by: null, limit }) }, area)
     const active = await runtime.releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
     if (active.kind === 'refused') throw new Error(active.message)
     const result = await runtime.starts.start({ areaId: area, workflow: 'ask', input: { number: crypto.randomUUID(), question }, by: { kind: 'person', id: person } })

@@ -16,6 +16,21 @@ const withQuery = (path: string, asked: Asked): string => {
 export const basesPath = (area: string, asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases'), asked)
 export const basePath = (area: string, base: string, tab: Tab = '', asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', base, ...(tab === '' ? [] : [tab])), asked)
 
+/** Several bases that are searched as one: all with a label, or those that somebody names. */
+export type AsOne = { label: string } | { bases: readonly string[] }
+/** Stands where the name of a base stands. No base is called so: their names begin with a letter. */
+export const AS_ONE = '_test'
+const wordsOf = (group: AsOne | null): Asked => (group === null ? {} : 'label' in group ? { label: group.label } : { bases: group.bases.join(',') })
+/** The page "Test a search" for several bases. */
+export const asOnePath = (area: string, group: AsOne | null, asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', AS_ONE), { ...wordsOf(group), ...asked })
+/** One measurement of several bases, by its id. */
+export const asOneMeasurementPath = (area: string, group: AsOne | null, id: string, asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', AS_ONE, id), { ...wordsOf(group), ...asked })
+/** Null: the address names no group. */
+export function asOneIn(query: URLSearchParams): AsOne | null {
+  const [label, bases] = [query.get('label') ?? '', (query.get('bases') ?? '').split(',').filter(Boolean)]
+  return label !== '' ? { label } : bases.length > 0 ? { bases: [...new Set(bases)] } : null
+}
+
 /** One website that the base reads by itself, with what became of its pages. `new`: the form for another one. */
 export const sourcePath = (area: string, base: string, source: string, asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', base, 'sources', source), asked)
 

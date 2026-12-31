@@ -6,16 +6,13 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type Client } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
-import { areaPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
-import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Waiting } from '../../ui/Page.tsx'
-import { momentIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { basePath } from '../address.ts'
 import { type HowSearched as How, writtenOf } from '../searching.ts'
@@ -23,8 +20,10 @@ import { type Answered, asOfRun, bodyOf, isSame, isSomething, LONGEST_QUESTION, 
 import { listOf, standsOutside } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { FoundParts } from './FoundParts.tsx'
+import { FromRun } from './FromRun.tsx'
 import { KeepSettings, SettingsPanel, useWrittenHow, type WrittenHow } from './HowSearched.tsx'
 import { Refused } from './Refused.tsx'
+import { SearchAsField } from './SearchAs.tsx'
 
 /** Below what somebody has asked, so it may come a moment later. A base in an index of the company has none. */
 const KNOWN = { path: 'knowledge-bases/known-answers', load: async () => (await withLateTexts(import('./KnownAnswers.tsx'), 'bases', 'bases.known', 'bases.test', 'inside', 'sending', 'starts.form')).KnownAnswers }
@@ -140,7 +139,7 @@ function Tester({ settings, ...of }: TesterProps) {
             <span className="mb-1 block font-medium">{t('bases.test.question')}</span>
             <input ref={field} name="question" maxLength={LONGEST_QUESTION} autoComplete="off" value={question} aria-invalid={isMissing} aria-describedby={isMissing ? id : undefined} onChange={(event) => setQuestion(event.target.value)} className={FIELD} />
           </label>
-          <SearchAsField area={area.id} base={base} me={me} chosen={as} onChoose={setAs} />
+          <SearchAsField area={area.id} base={base.id} may={may} me={me} chosen={as} onChoose={setAs} />
           <Button type="submit" look="main" disabled={state?.isBusy === true} aria-describedby={isWrongHow ? `${id}-how` : undefined}>
             {t('bases.test.go')}
           </Button>
@@ -159,7 +158,11 @@ function Tester({ settings, ...of }: TesterProps) {
       {run !== null && read !== null && (
         <FromRun
           key={`${run} ${read}`}
-          of={of}
+          area={area.id}
+          me={me}
+          mayBeOther={may.set}
+          base={base}
+          timeZone={base.timeZone}
           run={run}
           read={read}
           onKnown={(asked) => {
@@ -223,100 +226,5 @@ function Tester({ settings, ...of }: TesterProps) {
         )}
       </div>
     </section>
-  )
-}
-
-/** So many people are in the list at once. In a larger area somebody looks for one by a part of the name. */
-const PEOPLE_SHOWN = 100
-
-function SearchAsField({ area, base, me, chosen, onChoose }: { area: string; base: OfBase['base']; me: string; chosen: SearchAs; onChoose(as: SearchAs): void }) {
-  const { t } = useTexts()
-  const { may } = base
-  const value = typeof chosen === 'string' ? chosen : `person:${chosen.person}`
-  return (
-    <label className="min-w-0 basis-48 text-label max-sm:grow">
-      <span className="mb-1 block font-medium">{t('bases.test.as')}</span>
-      {may.set ? (
-        <AsOther area={area} base={base} me={me} value={value} onChoose={onChoose} />
-      ) : (
-        <select value={value} onChange={(event) => onChoose(event.target.value as 'me' | 'nobody')} className={FIELD}>
-          <option value="me">{t('bases.test.as.me')}</option>
-          <option value="nobody">{t('bases.test.as.nobody')}</option>
-        </select>
-      )}
-    </label>
-  )
-}
-
-/** The owner and an administrator see what somebody else finds. The record of the area names them. */
-function AsOther({ area, base, me, value, onChoose }: { area: string; base: OfBase['base']; me: string; value: string; onChoose(as: SearchAs): void }) {
-  const { t } = useTexts()
-  const [search, setSearch] = useState('')
-  const known = useAnswer('knowledge_bases.people', { params: { area, base: base.id }, query: { limit: PEOPLE_SHOWN, ...(search.trim() !== '' && { search: search.trim() }) } })
-  const last = useRef<Array<{ id: string; name: string; maySearch: boolean }>>([])
-  if (known.data) last.current = known.data.people
-  const isMany = useRef(false)
-  isMany.current ||= last.current.length >= PEOPLE_SHOWN
-  const [name, setName] = useState('')
-  const people = last.current.filter(({ id }) => id !== me)
-  const chosenId = value.startsWith('person:') ? value.slice('person:'.length) : null
-  return (
-    <>
-      {isMany.current && <input type="search" value={search} maxLength={200} aria-label={t('bases.test.as.find')} placeholder={t('bases.test.as.find')} onChange={(event) => setSearch(event.target.value)} className={`${FIELD} mb-1`} />}
-      <select
-        value={value}
-        onChange={({ target }) => {
-          const next = target.value
-          setName(target.selectedOptions[0]?.text ?? '')
-          onChoose(next === 'me' || next === 'nobody' ? next : { person: next.slice('person:'.length) })
-        }}
-        className={FIELD}
-      >
-        {base.may.search && <option value="me">{t('bases.test.as.me')}</option>}
-        <option value="nobody">{t('bases.test.as.nobody')}</option>
-        {/* somebody whom the list does not show just now stays chosen */}
-        {chosenId !== null && !people.some(({ id }) => id === chosenId) && <option value={value}>{name || visible(chosenId)}</option>}
-        {people.map((one) => (
-          <option key={one.id} value={`person:${one.id}`}>
-            {one.maySearch ? visible(one.name) : t('bases.test.as.mayNot', { name: visible(one.name) })}
-          </option>
-        ))}
-      </select>
-    </>
-  )
-}
-
-/** Which run it was, and what is different to the search of then. */
-function FromRun({ of: { area, me, base }, run, read, onKnown, onToday }: { of: OfBase; run: string; read: string; onKnown(asked: OfRun): void; onToday(): void }) {
-  const { t, language } = useTexts()
-  const { data, error } = useAnswer('knowledge_bases.search_of_run', { params: { area: area.id, run, receipt: read } })
-  const isAsked = useRef(false)
-  useEffect(() => {
-    if (!data || isAsked.current) return
-    isAsked.current = true
-    onKnown(data)
-  }, [data])
-  if (error) return <div className="mb-4"><Refused failure={{ error, isHeard: true }} /></div>
-  if (!data) return null
-  const { version, inIndex, at, person, whereOfCase } = data
-  const when = momentIn(language, Date.parse(at), base.timeZone)
-  const { isOther } = asOfRun(data, me, base.may.set)
-  return (
-    <div className="mb-4">
-      <Notice title={t('bases.test.run')}>
-        <p>
-          {inIndex ? t(standsOutside(base) ? 'bases.test.run.index' : 'bases.test.run.indexGone', { at: when }) : version === null ? t('bases.test.run.empty', { at: when }) : t('bases.test.run.what', { at: when, version })}{' '}
-          {person === null ? t('bases.test.run.nobody') : t('bases.test.run.person', { name: visible(person.name ?? person.id) })}
-        </p>
-        {isOther && <p>{t('bases.test.run.other')}</p>}
-        {whereOfCase.length > 0 && <p>{t('bases.test.run.where', { count: whereOfCase.length, fields: new Intl.ListFormat(language, { type: 'conjunction' }).format(whereOfCase.map(({ field }) => visible(field))) })}</p>}
-        <p className="mt-2 flex flex-wrap items-center gap-3">
-          <Link to={areaPath(area.id, 'runs', run)} className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
-            {t('bases.test.run.open')}
-          </Link>
-          {version !== base.inUse && !(inIndex && standsOutside(base)) && <Button onClick={onToday}>{t('bases.test.run.today')}</Button>}
-        </p>
-      </Notice>
-    </div>
   )
 }

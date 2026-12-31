@@ -5,6 +5,10 @@ import { EVERY_AGENT } from './words.ts'
 export interface Written {
   title: string
   about: string
+  /** As somebody writes them, with commas between them. */
+  labels: string
+  /** One on each line. */
+  examples: string
   owner: string
   editors: readonly string[]
   searchers: readonly string[]
@@ -17,9 +21,9 @@ export interface Written {
   forTests: boolean
   keepDays: string
 }
-export type FieldOfBase = 'title' | 'owner' | 'keepDays' | 'id'
+export type FieldOfBase = 'title' | 'labels' | 'examples' | 'owner' | 'keepDays' | 'id'
 /** What is wrong, by the field. */
-export type Wrong = Partial<Record<FieldOfBase, 'missing' | 'role' | 'days' | 'id' | 'taken'>>
+export type Wrong = Partial<Record<FieldOfBase, 'missing' | 'role' | 'days' | 'id' | 'taken' | 'label' | 'labels' | 'examples'>>
 
 /** The name under which packages know a base, as the Runtime takes it. */
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
@@ -39,7 +43,7 @@ export function idOf(title: string): string {
 export function firstWritten(own: readonly string[]): Written {
   const RUNTIME = ['administrator', 'approver', 'auditor', 'builder', 'operator']
   const named = own.filter((role) => !RUNTIME.includes(role))
-  return { title: '', about: '', owner: named.length === 1 ? named[0]! : '', editors: [], searchers: [], isForAll: true, packages: [], writers: [], needsApproval: false, forTests: false, keepDays: '365' }
+  return { title: '', about: '', labels: '', examples: '', owner: named.length === 1 ? named[0]! : '', editors: [], searchers: [], isForAll: true, packages: [], writers: [], needsApproval: false, forTests: false, keepDays: '365' }
 }
 
 /** Roles in an address, from a page that knows who may not search yet: `employee,it-on-call`. */
@@ -52,31 +56,40 @@ export function askedBase(query: URLSearchParams): { id: string; title: string; 
   return { id, title: words[0]!.toUpperCase() + words.slice(1), searchers: rolesIn(query.get('let')) }
 }
 
-export function writtenOf({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays }: Base): Written {
+export function writtenOf({ title, about, labels, examples, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays }: Base): Written {
   const isForAll = agents.includes(EVERY_AGENT)
-  return { title, about, owner, editors, searchers, isForAll, packages: isForAll ? [] : agents, writers, needsApproval, forTests, keepDays: String(keepDays) }
+  return { title, about, labels: labels.join(', '), examples: examples.join('\n'), owner, editors, searchers, isForAll, packages: isForAll ? [] : agents, writers, needsApproval, forTests, keepDays: String(keepDays) }
 }
 
 /** Whole days, as the Runtime takes them. */
 const daysOf = (text: string): number | null => (/^\d{1,4}$/.test(text.trim()) && Number(text) >= 1 && Number(text) <= 3650 ? Number(text) : null)
 
+/** As the Runtime takes them. */
+export const [MOST_LABELS, MOST_EXAMPLES, LONGEST_EXAMPLE] = [10, 10, 300]
+/** `customer-service` and `shops` for "Customer service, #shops". */
+export const labelsIn = (text: string): string[] => [...new Set(text.split(/[,;\n]/).map((one) => one.trim().replace(/^#\s*/, '').toLowerCase().replace(/\s+/g, '-')).filter(Boolean))]
+export const examplesIn = (text: string): string[] => [...new Set(text.split('\n').map((line) => line.trim()).filter(Boolean))]
+
 /** `id` only for a new one. */
-export function wrongIn({ title, owner, keepDays }: Written, id?: string): Wrong {
+export function wrongIn({ title, owner, keepDays, labels, examples }: Written, id?: string): Wrong {
+  const [named, questions] = [labelsIn(labels), examplesIn(examples)]
   return {
     ...(title.trim() === '' && { title: 'missing' }),
+    ...(named.some((label) => !ID.test(label) || label.length > MOST_OF_AN_ID) ? { labels: 'label' } : named.length > MOST_LABELS && { labels: 'labels' }),
+    ...((questions.length > MOST_EXAMPLES || questions.some((question) => question.length > LONGEST_EXAMPLE)) && { examples: 'examples' }),
     ...(id !== undefined && (id.length > MOST_OF_AN_ID || !ID.test(id)) && { id: 'id' }),
     ...(owner === '' ? { owner: 'missing' } : !isRole(owner) && { owner: 'role' }),
     ...(daysOf(keepDays) === null && { keepDays: 'days' }),
   }
 }
 
-type Settings = Pick<Base, 'title' | 'about' | 'owner' | 'editors' | 'searchers' | 'agents' | 'writers' | 'needsApproval' | 'forTests' | 'keepDays'>
-export const settingsOf = ({ title, about, isForAll, packages, writers, editors, searchers, keepDays, ...rest }: Written): Settings => ({
-  ...rest, title: title.trim(), about: about.trim(), editors: [...editors], searchers: [...searchers], agents: isForAll ? [EVERY_AGENT] : [...packages], writers: [...writers], keepDays: daysOf(keepDays) ?? 365,
+type Settings = Pick<Base, 'title' | 'about' | 'labels' | 'examples' | 'owner' | 'editors' | 'searchers' | 'agents' | 'writers' | 'needsApproval' | 'forTests' | 'keepDays'>
+export const settingsOf = ({ title, about, labels, examples, isForAll, packages, writers, editors, searchers, keepDays, ...rest }: Written): Settings => ({
+  ...rest, title: title.trim(), about: about.trim(), labels: labelsIn(labels).toSorted(), examples: examplesIn(examples), editors: [...editors], searchers: [...searchers], agents: isForAll ? [EVERY_AGENT] : [...packages], writers: [...writers], keepDays: daysOf(keepDays) ?? 365,
 })
 
 const isSame = (one: unknown, other: unknown): boolean => (Array.isArray(one) && Array.isArray(other) ? JSON.stringify(one.toSorted()) === JSON.stringify(other.toSorted()) : one === other)
-const NAMES = ['title', 'about', 'owner', 'editors', 'searchers', 'agents', 'writers', 'needsApproval', 'forTests', 'keepDays'] as const satisfies ReadonlyArray<keyof Settings>
+const NAMES = ['title', 'about', 'labels', 'examples', 'owner', 'editors', 'searchers', 'agents', 'writers', 'needsApproval', 'forTests', 'keepDays'] as const satisfies ReadonlyArray<keyof Settings>
 export type SettingName = (typeof NAMES)[number]
 /** Which of the settings are other ones in the second. */
 export const differentIn = (one: Settings, other: Settings): SettingName[] => NAMES.filter((name) => !isSame(one[name], other[name]))

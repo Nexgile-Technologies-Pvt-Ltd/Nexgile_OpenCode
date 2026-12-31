@@ -16,6 +16,7 @@ import { basePath, basesPath, isTab, sourcePath, type Tab, TABS } from '../addre
 import { type Kept, useKept } from '../kept.ts'
 import { type OneBase, standsOutside, stateOf } from '../words.ts'
 import { useBaseDesk } from './AddFiles.tsx'
+import { BackToBases } from './BackToBases.tsx'
 import { Documents } from './Documents.tsx'
 import { Decision } from './Decision.tsx'
 import { StandsOutside } from './IndexPlace.tsx'
@@ -60,15 +61,6 @@ const partOf = (tab: Exclude<Tab, ''>, part: string) => (tab === 'facts' ? (FACT
 
 /** The facts are read out of documents that the Runtime keeps itself, and are for whoever may do something with them. */
 const hasFacts = (area: AreaOfMe, base: OneBase): boolean => isHere({ feature: 'knowledge_facts' }, area) && !standsOutside(base) && (base.may.search || base.may.change)
-
-export function BackToBases({ area }: { area: string }) {
-  const { t } = useTexts()
-  return (
-    <Link to={basesPath(area)} className="inline-flex min-h-8 items-center gap-1 text-label underline-offset-2 hover:underline pointer-coarse:min-h-11">
-      <span aria-hidden>←</span> {t('bases.title')}
-    </Link>
-  )
-}
 
 export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: string; id: string; tab: string; part: string }) {
   const texts = useTexts()

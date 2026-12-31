@@ -300,6 +300,34 @@ const withQuestion = (bench: Bench, context: BrowserContext, path = '/test/quest
     await send('POST', `knowledge-bases/${id}/questions`, { question: 'How much of a late order?', right: [{ document: 'late' }] })
     await first?.(send, id)
   })
+/** The page "Test a search" for two bases that are searched as one (KNW-8), with so many known questions. `isLong`: a slow model writes for each of them first. */
+async function ofGroup(bench: Bench, context: BrowserContext, { questions = 1, area = BASE_AREA, isLong = false, path = async () => '', first }: { questions?: number; area?: string; isLong?: boolean; path?: (get: Get, label: string) => Promise<string>; first?: (send: Send, label: string) => Promise<unknown> } = {}) {
+  const label = unique('group')
+  const one = await madeBase(bench, { area, labels: [label], changes: [[rule('late')]] })
+  await madeBase(bench, { area, labels: [label], title: 'Shops', changes: [[rule('shops', 5)]] })
+  let place = ''
+  const { page, get } = await at(bench, context, area, 'knowledge-bases', ['administrator', 'support'], {
+    async first(send, look) {
+      if (isLong) {
+        const { seen } = await look(`knowledge-bases/${one}/settings`)
+        await send('PATCH', `knowledge-bases/${one}/settings`, { draft: true, seen })
+      }
+      for (let i = 0; i < questions; i++) await send('POST', `knowledge-bases/${one}/questions`, { question: `How much of a late order of the kind ${i}?`, right: [{ document: 'late' }] })
+      await first?.(send, label)
+      place = await path(look, label)
+    },
+  })
+  await page.goto(`${bench.address}/areas/${area}/knowledge-bases/_test${place}?label=${label}`)
+  await settled(page)
+  const button = (name: string) => (): Locator => main(page).getByRole('button', { name, exact: true })
+  return { page, one, label, button, get, measured: (): Promise<any> => get(`knowledge-groups/measured?label=${label}`) }
+}
+/** A measurement of two bases as one that goes on until somebody stops it. */
+async function measuringGroup(bench: Bench, context: BrowserContext, path?: (get: Get, label: string) => Promise<string>) {
+  await bench.tell('holdMeaning', { isHeld: false, writesMs: 3_000 })
+  const opened = await ofGroup(bench, context, { area: 'papyrus', questions: 12, isLong: true, ...(path && { path }), first: (send, label) => send('POST', 'knowledge-groups/measurements', { in: { label } }) })
+  return { page: opened.page, button: opened.button('Stop'), shows: isGone(opened.button('Stop')), count: async () => ((await opened.measured()).newest.state === 'open' ? 0 : 1) }
+}
 /** The tab "Sources" of a base with a website that is read already (#1999), for an administrator who owns the base. */
 async function withSite(bench: Bench, context: BrowserContext, { path, first }: { path?: (id: string) => string; first?: (site: SiteOfBase) => Promise<unknown> } = {}) {
   await bench.signInAs(context, unique('Pia'), { [SITE_AREA]: ['administrator', 'support'] })
@@ -4656,6 +4684,53 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, button, state } = await measuring(bench, context, '/test/1')
       return { page, button: button('Stop'), shows: isGone(button('Stop')), count: async () => ((await state()) === 'open' ? 0 : 1) }
+    },
+  },
+  'a part of one of several knowledge bases that answers a question': {
+    route: 'knowledge_bases.mark_part',
+    isToldBySecond: true,
+    hears: /^Kept as a known question with this part as a right one/,
+    async open(bench, context) {
+      const { page, button, measured } = await ofGroup(bench, context, { questions: 0 })
+      await main(page).getByLabel('Question', { exact: true }).fill('late order')
+      await button('Search')().click()
+      const first = (): Locator => button('Right one')().first()
+      await read(first())
+      return { page, button: first, shows: () => expect(first()).toHaveAttribute('aria-pressed', 'true'), count: async () => (await measured()).questions }
+    },
+  },
+  'a measurement of several knowledge bases as one': {
+    route: 'knowledge_groups.measure',
+    hears: /^The measurement runs\./,
+    async open(bench, context) {
+      const { page, button, measured } = await ofGroup(bench, context)
+      return { page, button: button('Run them'), shows: () => expect(main(page)).toContainText('In 1 of 1 question.'), count: async () => ((await measured()).newest === null ? 0 : 1) }
+    },
+  },
+  'a measurement of several knowledge bases that is stopped': {
+    route: 'knowledge_groups.stop_measuring',
+    hears: /^Stopped\. What was measured stays\./,
+    open: (bench, context) => measuringGroup(bench, context),
+  },
+  'a measurement of several knowledge bases that is stopped on its own page': {
+    route: 'knowledge_groups.stop_measuring',
+    hears: /^Stopped\. What was measured stays\./,
+    open: (bench, context) => measuringGroup(bench, context, async (get, label) => `/${(await get(`knowledge-groups/measured?label=${label}`)).newest.id}`),
+  },
+  'how the knowledge bases of an area are chosen': {
+    route: 'knowledge_groups.set_choosing',
+    hears: /^It is saved\./,
+    async open(bench, context) {
+      const { page, button, get } = await ofGroup(bench, context, { questions: 0 })
+      const usd = `${1 + Math.floor(Math.random() * 900)}.37`
+      await button('Change')().click()
+      await dialog(page).getByRole('radio', { name: /^By a model/ }).check()
+      const written = (): Locator => dialog(page).getByRole('textbox', { name: 'US dollars a day at most' })
+      await written().fill(usd)
+      return {
+        page, written, words: usd, button: () => dialog(page).getByRole('button', { name: 'Save', exact: true }), shows: () => expect(main(page)).toContainText(new RegExp(`Of more, a model chooses, for at most USD\\s${usd.replace('.', '\\.')} a day`)),
+        count: async () => (({ by, mostUsd }) => Number(by === 'model' && Number(mostUsd) === Number(usd)))(await get('knowledge-groups/choosing')),
+      }
     },
   },
   'the kinds of things of which facts are': {
