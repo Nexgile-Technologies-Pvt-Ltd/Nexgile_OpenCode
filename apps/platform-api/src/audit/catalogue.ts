@@ -226,7 +226,7 @@ import {
   HIDDEN_WORKSPACE_KINDS,
   ENVIRONMENT_BUILD_CAUSES,
   ENVIRONMENT_BUILD_FAILURES,
-  ENVIRONMENT_BUILD_STATES,
+  ENVIRONMENT_BUILD_STATES, ENVIRONMENT_PROPOSAL_FAILURES, ENVIRONMENT_PROPOSAL_STATES,
   PARITY_DECISIONS,
   CUTOVER_CHANGES,
   CUTOVER_ENTRIES,
@@ -1777,6 +1777,33 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ number: Count, cause: z.enum(ENVIRONMENT_BUILD_CAUSES), state: z.enum(['good', 'failed', 'stopped']), seconds: Count, attempts: Count, reason: z.enum(ENVIRONMENT_BUILD_FAILURES).optional(), bytes: Bytes.optional() }),
     description: 'A build of an environment is over: how, after how many seconds and on how many machines, how large its disk is, and for a failed one the code of the reason.',
     sample: { number: 14, cause: 'nightly', state: 'good', seconds: 412, attempts: 1, bytes: 1_814_000_000 },
+  },
+  // MCH-4: "Write it for me" (environments/propose). No row holds a text of the repository, of the model or of a build
+  'environment.proposal_started': {
+    targetType: 'environment_proposal',
+    details: z.strictObject({ repository: Uuid, resource_class: ResourceClass }),
+    description: 'Somebody asked an agent to describe the environment of a repository: which one, and on how large a machine it is tried.',
+    sample: { repository: '01a2273d-97a2-7000-9e62-918f72541c91', resource_class: 'medium' },
+  },
+  'environment.proposal_stopped': {
+    targetType: 'environment_proposal',
+    details: z.strictObject({ state: z.enum(ENVIRONMENT_PROPOSAL_STATES) }),
+    description: 'Somebody asked for the end of it. `state`: what it was doing.',
+    sample: { state: 'writing' },
+  },
+  'environment.proposal_ended': {
+    targetType: 'environment_proposal',
+    details: z.strictObject({
+      state: z.enum(['proposed', 'failed', 'stopped']), tries: Count, questions: Count, usd: z.number().min(0), seconds: Count, reason: z.enum(ENVIRONMENT_PROPOSAL_FAILURES).optional(), pull_request: Count.optional(),
+    }),
+    description: 'The agent opened a pull request with a description that went well (`proposed`), or gave up: after how many builds and questions, what the model cost in US dollars, and for a failed one the code of the reason.',
+    sample: { state: 'proposed', tries: 2, questions: 2, usd: 0.0214, seconds: 640, pull_request: 41 },
+  },
+  'environment.proposal_deleted': {
+    targetType: 'environment_proposal',
+    details: z.strictObject({ state: z.enum(ENVIRONMENT_PROPOSAL_STATES), pull_request: Count.optional() }),
+    description: 'Somebody took a proposal that was over off the page. Its pull request stays.',
+    sample: { state: 'failed' },
   },
   // MCH-9: the machines that an organisation connects itself (modules/own-machines)
   'machine.key_made': {

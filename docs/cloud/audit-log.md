@@ -495,6 +495,10 @@ audit rows until retention or OPS-07 removes them.
 | `environment.version_pinned` | `environment` | `number`, `before` |  | Somebody chose the build that new workspaces start from, until the pin is taken out. `before`: the one that was pinned until then. |
 | `environment.version_unpinned` | `environment` | `number` |  | Somebody took the pin out: new workspaces start from the newest good build again. |
 | `environment.build_ended` | `environment` | `number`, `cause`, `state`, `seconds`, `attempts`, `reason`, `bytes` |  | A build of an environment is over: how, after how many seconds and on how many machines, how large its disk is, and for a failed one the code of the reason. |
+| `environment.proposal_started` | `environment_proposal` | `repository`, `resource_class` |  | Somebody asked an agent to describe the environment of a repository: which one, and on how large a machine it is tried. |
+| `environment.proposal_stopped` | `environment_proposal` | `state` |  | Somebody asked for the end of it. `state`: what it was doing. |
+| `environment.proposal_ended` | `environment_proposal` | `state`, `tries`, `questions`, `usd`, `seconds`, `reason`, `pull_request` |  | The agent opened a pull request with a description that went well (`proposed`), or gave up: after how many builds and questions, what the model cost in US dollars, and for a failed one the code of the reason. |
+| `environment.proposal_deleted` | `environment_proposal` | `state`, `pull_request` |  | Somebody took a proposal that was over off the page. Its pull request stays. |
 | `machine.key_made` | `machine_key` | `machine_id` |  | MCH-9: somebody made a key that pairs one machine, within an hour. The key is not recorded. `machine_id`: the machine that it pairs again. |
 | `machine.key_withdrawn` | `machine_key` | (none) |  | MCH-9: a key that no machine had used was withdrawn. |
 | `machine.pair_refused` | `machine_key` | `reason` |  | MCH-9: somebody tried to pair a machine with a key of the organisation that does not work any more: it was `used`, `withdrawn`, or its hour was over (`expired`). A key that never was one belongs to no organisation and is only logged. |

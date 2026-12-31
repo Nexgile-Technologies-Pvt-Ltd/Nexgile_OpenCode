@@ -6,9 +6,14 @@ export const ENVIRONMENT_ORG_COLUMNS = {
     'org_id', 'id', 'environment_id', 'number', 'state', 'cause', 'cause_repository', 'cause_path', 'cause_commit', 'asked_by', 'asked_at', 'resource_class', 'commits', 'reading', 'steps', 'times', 'error_code',
     'error_message', 'error_step', 'started_at', 'ended_at', 'bytes', 'packages',
   ],
+  environment_proposals: [
+    'org_id', 'id', 'repository_id', 'folder', 'resource_class', 'time_zone', 'state', 'commit_sha', 'tries', 'text', 'reasons', 'model', 'questions', 'usd', 'tokens_in', 'tokens_out', 'error_code', 'error_message', 'hosts',
+    'pr_number', 'pr_url', 'pr_state', 'added_id', 'asked_by', 'asked_at', 'ended_at',
+  ],
 } as const satisfies Record<string, readonly string[]>
 
 export const ENVIRONMENT_PERSONAL_COLUMNS = {
   environments: ['org_id', 'id', 'name', 'created_by', 'created_at'],
   environment_builds: ['org_id', 'environment_id', 'number', 'state', 'cause', 'asked_by', 'asked_at'],
+  environment_proposals: ['org_id', 'id', 'repository_id', 'folder', 'state', 'asked_by', 'asked_at', 'ended_at'],
 } as const satisfies Record<string, readonly string[]>

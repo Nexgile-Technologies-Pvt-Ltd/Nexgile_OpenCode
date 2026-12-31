@@ -32,7 +32,7 @@ export async function chooseBuild(tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'kind
         and not exists (select 1 from jsonb_array_elements(b.commits) c where lower(c->>'repositoryId') not in (select id from mine))
       order by b.number desc limit 1
     ) b
-    where e.org_id = ${tx.orgId} and e.deleted_at is null
+    where e.org_id = ${tx.orgId} and e.deleted_at is null and not e.is_trial
       and exists (select 1 from environment_repositories er where er.org_id = e.org_id and er.environment_id = e.id and er.repository_id::text in (select id from mine))
     order by b.covers desc, (e.folder = '') desc, e.created_at, e.id limit 1`
   if (!found) return null

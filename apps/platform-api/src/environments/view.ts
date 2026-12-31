@@ -17,7 +17,7 @@ export async function namesOf(tx: OrgTx, builds: ReadonlyArray<BuildRow | null>,
   return new Map(rows.map((r) => [r.id, r.name]))
 }
 
-const personOf = (userId: string | null, names: ReadonlyMap<string, string | null>) => (userId ? { userId, displayName: names.get(userId)?.slice(0, 200) ?? null } : null)
+export const personOf = (userId: string | null, names: ReadonlyMap<string, string | null>) => (userId ? { userId, displayName: names.get(userId)?.slice(0, 200) ?? null } : null)
 
 export function buildJson(b: BuildRow, names: ReadonlyMap<string, string | null>): EnvironmentBuildView {
   const done = b.steps.filter((s) => s.state !== 'waiting' && s.state !== 'running').length

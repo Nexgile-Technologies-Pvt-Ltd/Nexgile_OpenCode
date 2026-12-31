@@ -47,7 +47,7 @@ export type StoredStep = z.output<typeof StoredStep>
 
 export const StoredReading = z.object({
   name: text(200).optional().catch(undefined),
-  files: some(z.object({ repository: text(500), path: text(1_024), text: text(70_000).optional().catch(undefined) }), 50),
+  files: some(z.object({ repository: text(500), path: text(1_024), text: text(70_000).optional().catch(undefined), proposed: z.literal(true).optional().catch(undefined) }), 50),
   notes: some(z.object({ file: text(1_024), field: text(200), state: z.enum(['used', 'not_used', 'not_understood']), code: text(40).optional().catch(undefined), detail: text(1_000).optional().catch(undefined) }), 400),
   problems: some(z.object({ file: text(1_024), field: text(200).optional().catch(undefined), line: z.number().int().optional().catch(undefined), message: text(1_000) }), 100),
   packages: some(text(200), 200),
@@ -102,8 +102,8 @@ function fitting(reading: StoredReading | null): StoredReading | null {
   while (bytes > READING_BYTES) {
     const [at] = files.map((file, i) => [i, file.text?.length ?? 0] as const).sort((a, b) => b[1] - a[1])[0] ?? [-1]
     const file = files[at]
-    if (!file?.text) return { ...reading, files: [], notes: [], problems: [] }
-    files[at] = { repository: file.repository, path: file.path }
+    if (!file?.text) return { ...reading, files: files.filter((f) => f.proposed), notes: [], problems: [] }
+    files[at] = { ...file, text: undefined }
     bytes = Buffer.byteLength(JSON.stringify({ ...reading, files }))
   }
   return { ...reading, files }

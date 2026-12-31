@@ -592,6 +592,18 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'machine.away': (data, ctx) => aboutMachines(ctx, 'machine.away', { name: data.name, date: longDate(data.since), time: `${data.since.slice(11, 16)} UTC` }, data.more),
   'machine.disk_full': (data, ctx) => aboutMachines(ctx, 'machine.disk_full', { name: data.name, percent: data.percent }, data.more),
   'machine.outdated': (data, ctx) => aboutMachines(ctx, 'machine.outdated', { name: data.name, version: data.version }, data.more),
+  'environment.proposal_ended': (data, ctx) => {
+    const { name, pullRequest: number } = data
+    const base = `${P}.environment.proposal_ended`
+    const subject: Msg = number === null ? { key: `${base}.failed.subject`, params: { name } } : { key: `${base}.subject`, params: { name } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [number === null ? { key: `${base}.failed.body` } : { key: `${base}.body`, params: { number } }],
+      action: { label: number === null ? { key: `${P}.environment.builds_failing.action` } : { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/environments?proposal=${data.proposalId}` },
+      reason: reason(ctx),
+    }
+  },
   'environment.builds_failing': (data, ctx) => {
     const base = `${P}.environment.builds_failing`
     const subject: Msg = { key: `${base}.subject`, params: { name: data.name } }

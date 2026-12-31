@@ -31,6 +31,8 @@ export interface EnvironmentRow {
   version: number
   createdBy: string | null
   createdAt: Date
+  /** The hidden one of a proposal (propose/, MCH-4): its builds are tries, and nothing starts from them. */
+  isTrial: boolean
 }
 
 export interface EnvironmentRepositoryRow {
@@ -72,12 +74,13 @@ export interface BuildRow {
   copyRef: string | null
   copyState: 'making' | 'kept' | 'going' | 'gone' | null
   copyTries: number
+  isTrial: boolean
 }
 
 const environmentColumns = (tx: OrgTx) => tx.fragment`
   e.id, e.name, e.folder, e.description, e.resource_class as "resourceClass", e.time_zone as "timeZone", to_jsonb(e.rebuild) as rebuild, to_jsonb(e.watch) as watch,
   e.next_night_at as "nextNightAt", e.wanted_at as "wantedAt", e.wanted_cause as "wantedCause", e.wanted_repository as "wantedRepository", e.wanted_path as "wantedPath",
-  e.wanted_commit as "wantedCommit", e.retries, e.pinned_number as "pinnedNumber", e.pinned_by as "pinnedBy", e.pinned_at as "pinnedAt", e.version, e.created_by as "createdBy", e.created_at as "createdAt"`
+  e.wanted_commit as "wantedCommit", e.retries, e.pinned_number as "pinnedNumber", e.pinned_by as "pinnedBy", e.pinned_at as "pinnedAt", e.version, e.created_by as "createdBy", e.created_at as "createdAt", e.is_trial as "isTrial"`
 
 /** Without the reading and the steps, which only the page of one build shows: `whole` has them. */
 const buildColumns = (tx: OrgTx, whole = false) => tx.fragment`
@@ -85,7 +88,7 @@ const buildColumns = (tx: OrgTx, whole = false) => tx.fragment`
   b.asked_by as "askedBy", b.asked_at as "askedAt", b.resource_class as "resourceClass", b.attempt, b.workspace_id as "workspaceId", b.waits_for as "waitsFor", b.phase,
   b.silent_since as "silentSince", b.stop_asked_at as "stopAskedAt", b.commits, ${whole ? tx.fragment`b.reading` : tx.fragment`null::jsonb as reading`}, b.steps, b.times,
   b.error_code as "errorCode", b.error_message as "errorMessage", b.error_step as "errorStep", b.log_seq as "logSeq", b.started_at as "startedAt", b.ended_at as "endedAt",
-  b.bytes::float8 as bytes, b.disk_of as "diskOf", b.copy_ref as "copyRef", b.copy_state as "copyState", b.copy_tries as "copyTries"`
+  b.bytes::float8 as bytes, b.disk_of as "diskOf", b.copy_ref as "copyRef", b.copy_state as "copyState", b.copy_tries as "copyTries", b.is_trial as "isTrial"`
 
 export async function readEnvironmentRow(tx: OrgTx, environmentId: string, opts: { lock?: boolean } = {}): Promise<EnvironmentRow | null> {
   const [row] = await tx.named('environments.get')<EnvironmentRow>`
@@ -94,7 +97,7 @@ export async function readEnvironmentRow(tx: OrgTx, environmentId: string, opts:
 }
 
 export const listEnvironmentRows = (tx: OrgTx): Promise<EnvironmentRow[]> => tx.named('environments.list')<EnvironmentRow>`
-  select ${environmentColumns(tx)} from environments e where e.org_id = ${tx.orgId} and e.deleted_at is null order by e.created_at, e.id`
+  select ${environmentColumns(tx)} from environments e where e.org_id = ${tx.orgId} and e.deleted_at is null and not e.is_trial order by e.created_at, e.id`
 
 /** The main one first. */
 export async function repositoriesOfEnvironments(tx: OrgTx, environmentIds: readonly string[]): Promise<Map<string, EnvironmentRepositoryRow[]>> {
@@ -137,11 +140,11 @@ export async function insertBuild(tx: OrgTx, environmentId: string, build: NewBu
     with e as (
       update environments set next_number = next_number + 1, wanted_at = null, wanted_cause = null, wanted_repository = null, wanted_path = null, wanted_commit = null,
         retries = case when ${build.cause} = 'retry' then retries else 0 end
-      where org_id = ${tx.orgId} and id = ${environmentId} returning next_number - 1 as number, resource_class
+      where org_id = ${tx.orgId} and id = ${environmentId} returning next_number - 1 as number, resource_class, is_trial
     )
-    insert into environment_builds (org_id, id, environment_id, number, state, cause, cause_repository, cause_path, cause_commit, asked_by, asked_at, resource_class, look_at)
+    insert into environment_builds (org_id, id, environment_id, number, state, cause, cause_repository, cause_path, cause_commit, asked_by, asked_at, resource_class, look_at, is_trial)
     select ${tx.orgId}, ${id}, ${environmentId}, e.number, 'waiting', ${build.cause}, ${build.causeRepository ?? null}, ${build.causePath ?? null}, ${build.causeCommit ?? null},
-      ${build.askedBy ?? null}, ${build.at}, e.resource_class, ${build.at} from e`
+      ${build.askedBy ?? null}, ${build.at}, e.resource_class, ${build.at}, e.is_trial from e`
   return readBuildRow(tx, id)
 }
 
@@ -229,7 +232,7 @@ export async function keepClaim(tx: OrgTx, buildId: string, claim: string, until
 
 /** What a step changes. An absent field stays as it is. */
 export type BuildChanges = Partial<
-  Omit<BuildRow, 'id' | 'environmentId' | 'number' | 'cause' | 'causeRepository' | 'causePath' | 'causeCommit' | 'askedBy' | 'askedAt' | 'resourceClass' | 'stopAskedAt'>
+  Omit<BuildRow, 'id' | 'isTrial' | 'environmentId' | 'number' | 'cause' | 'causeRepository' | 'causePath' | 'causeCommit' | 'askedBy' | 'askedAt' | 'resourceClass' | 'stopAskedAt'>
 >
 
 /** The claim was lost: somebody else goes on with the build, and nothing of this step may count. */

@@ -2503,6 +2503,9 @@
   "environment_build_log": {
     "optional": true
   },
+  "environment_proposals": {
+    "optional": true
+  },
   "ticket_agent_comments": {
     "optional": true
   },

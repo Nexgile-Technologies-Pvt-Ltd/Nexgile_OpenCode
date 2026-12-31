@@ -32,6 +32,7 @@ import {
   appendLog, claimBuild, clearLog, dueBuilds, newestBuilds, putPackages, readEnvironmentRow, repositoriesOfEnvironments, saveBuild, ClaimLostError,
   type BuildChanges, type BuildPlace, type BuildRow, type EnvironmentRow,
 } from './store.ts'
+import { lookAtTrial, textOfTrial } from './propose/store.ts'
 import { nextNight, nextRetry } from './times.ts'
 
 export const COPY_JOB = 'environments.copy'
@@ -173,7 +174,8 @@ async function follow(held: Held): Promise<Step> {
   const look = await inOrg(held, async (tx) => {
     const ws = build.workspaceId ? await getWorkspace(tx, build.workspaceId) : null
     const repositories = build.state === 'starting' ? ((await repositoriesOfEnvironments(tx, [build.environmentId])).get(build.environmentId) ?? []) : []
-    return { ws, repositories, environment: build.state === 'starting' ? await readEnvironmentRow(tx, build.environmentId) : null }
+    const isStart = build.state === 'starting'
+    return { ws, repositories, environment: isStart ? await readEnvironmentRow(tx, build.environmentId) : null, proposed: isStart && build.isTrial ? await textOfTrial(tx, build.environmentId) : null }
   })
   const loss = lossOf(look.ws)
   if (loss) return inOrg(held, (tx, at) => lose(held, tx, at, loss))
@@ -191,6 +193,7 @@ async function follow(held: Held): Promise<Step> {
           folder: look.environment.folder,
           repositories: look.repositories.map((r) => ({ id: r.id, fullName: r.fullName })),
           ...(look.environment.description === null ? {} : { description: look.environment.description }),
+          ...(look.proposed === null ? {} : { proposed: look.proposed }),
         })
       : await call('environmentBuild:status', { buildId: build.id, after: build.logSeq })
   } catch (error) {
@@ -244,6 +247,11 @@ async function heard(held: Held, tx: OrgTx, at: Date, answer: BuildAnswer): Prom
   if (answer.phase === 'stopped') return lose(held, tx, at, 'its machine was stopped')
   if (answer.phase !== 'good') return save(held, tx, { ...known, phase: answer.phase }, answer.more ? at : later(at, SOON_MS), { again: answer.more })
   if (answer.more) return save(held, tx, known, at, { again: true })
+  // A try of a description (propose/run.ts): that it went well is all there is to know, and nothing starts from its disk
+  if (build.isTrial) {
+    if (answer.reading?.files.some((file) => file.proposed)) return end(held, tx, at, { state: 'good' }, known)
+    return end(held, tx, at, { state: 'failed', code: 'old_image', message: 'The image of the machines is older than "Write it for me": whoever runs this installation has to update it.' }, known)
+  }
   // It ended well. The machine takes what belongs to it from the disk while it stops, and then the disk is at rest.
   const workspaceId = build.workspaceId!
   await lockWorkspace(tx, workspaceId)
@@ -321,10 +329,13 @@ export async function end(held: Omit<Held, 'queue'>, tx: OrgTx, at: Date, how: B
     silentSince: null,
     endedAt: at,
     ...(how.state === 'failed' ? { errorCode: how.code, errorMessage: how.message.slice(0, 2_000), errorStep: how.step ?? null } : { errorCode: null, errorMessage: null, errorStep: null }),
-    ...(isGood ? { copyState: 'kept' as const } : build.copyRef ? { copyState: 'going' as const } : {}),
+    ...(build.isTrial ? {} : isGood ? { copyState: 'kept' as const } : build.copyRef ? { copyState: 'going' as const } : {}),
   }, at)
-  if (environment) await afterEnd(tx, environment, last, how, at)
-  if (environment && how.state === 'failed') await tellOfFailures(env, tx, environment, last)
+  if (build.isTrial) await lookAtTrial(tx, build.environmentId, at)
+  else if (environment) {
+    await afterEnd(tx, environment, last, how, at)
+    if (how.state === 'failed') await tellOfFailures(env, tx, environment, last)
+  }
   const seconds = last.startedAt ? Math.round((at.getTime() - last.startedAt.getTime()) / 1000) : 0
   const details: AuditDetailsOf<'environment.build_ended'> = {
     number: build.number, cause: build.cause, state: how.state, seconds, attempts: build.attempt, ...(how.state === 'failed' ? { reason: how.code } : {}), ...(isGood && last.bytes !== null ? { bytes: last.bytes } : {}),

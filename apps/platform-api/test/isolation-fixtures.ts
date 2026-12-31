@@ -696,6 +696,17 @@ const environmentCase = (more: { params?: Record<string, unknown>; body?: Record
   }
 }
 
+/** A proposal of A (MCH-4), which went well or, for the routes that change it, is still written. */
+const proposalCase = (state: 'writing' | 'failed') => async (ctx: TwoOrgContext) => {
+  const { repoId } = await aInstallation(ctx)
+  const [id, words] = [Bun.randomUUIDv7(), `a-secret-description-${++n}`]
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into environment_proposals (org_id, id, repository_id, resource_class, time_zone, state, text, error_code, error_message, asked_by, asked_at, ended_at, look_at)
+    values (${ctx.orgA.id}, ${id}, ${repoId}, 'medium', 'UTC', ${state}, ${words}, ${state === 'failed' ? 'tries' : null}, ${words}, ${ctx.members.A.owner.userId}, ${now}, ${state === 'failed' ? now : null}, null)`
+  return { input: { params: { orgId: A(ctx), proposalId: id } }, ids: [id, words], mixed: { params: { orgId: B(ctx), proposalId: id } } }
+}
+
 /** A machine of a thread of A's workspace (MCH-1): asleep, started by A's owner. */
 async function aThreadMachine(ctx: TwoOrgContext): Promise<{ wsId: string; name: string; id: string; threadId: string }> {
   const ws = await aWorkspace(ctx)
@@ -6514,6 +6525,21 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'environments.pin': { setup: environmentCase({ body: { number: 1 } }) },
   'environments.unpin': { setup: environmentCase({}) },
   'environments.compare': { setup: environmentCase({ query: { from: '1', to: '1' } }) },
+  'environments.proposals.create': {
+    setup: async (ctx) => {
+      const { repoId: repositoryId } = await aInstallation(ctx)
+      return { input: { params: { orgId: A(ctx) }, body: { repositoryId } }, ids: [repositoryId], mixed: { params: { orgId: B(ctx) }, body: { repositoryId } } }
+    },
+  },
+  'environments.proposals.list': {
+    setup: async (ctx) => {
+      const { ids } = await proposalCase('failed')(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids }
+    },
+  },
+  'environments.proposals.get': { setup: proposalCase('failed') },
+  'environments.proposals.stop': { setup: proposalCase('writing') },
+  'environments.proposals.delete': { setup: proposalCase('failed') },
   // MCH-9: the organisation's own machines. What a program on one calls names no organisation: its key or its certificate does
   'machines.list': {
     setup: async (ctx) => {

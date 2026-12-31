@@ -2555,6 +2555,10 @@ The base tables:
   be like, and whether the rule watches, approves or is off; the table itself refuses a rule that approves before it watched for 14 days. `review_approvals`: what a rule said of a
   pull request at a commit, with what this stood on, and whether people decided the same. At most one approval stands for a pull request. Both go with the repository; a rule that
   is deleted leaves its record. Expand only: new tables and columns with a usual value or null.
+- `0727_environment_proposals.sql` (MCH-4, ["Write it for me"](environments.md#write-it-for-me)) adds `environment_proposals` on the tenant convention: what an agent
+  writes for whom, each text with what became of its build, what the model cost, and the pull request. A partial unique index allows one at a time for a folder of a
+  repository. `environments.is_trial` and `environment_builds.is_trial` mark the hidden environment whose builds are the tries; a good build of it has no copy, so the
+  check on `copy_state` allows that (made again under a new name, and validated after it is added). Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

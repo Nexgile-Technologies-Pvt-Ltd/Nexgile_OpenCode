@@ -132,6 +132,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `environments.get` (GET /api/v1/orgs/:orgId/environments/:environmentId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
 | `environments.list` (GET /api/v1/orgs/:orgId/environments) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
 | `environments.pin` (PUT /api/v1/orgs/:orgId/environments/:environmentId/pin) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
+| `environments.proposals.create` (POST /api/v1/orgs/:orgId/environment-proposals) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | MCH-3 |
+| `environments.proposals.delete` (DELETE /api/v1/orgs/:orgId/environment-proposals/:proposalId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
+| `environments.proposals.get` (GET /api/v1/orgs/:orgId/environment-proposals/:proposalId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
+| `environments.proposals.list` (GET /api/v1/orgs/:orgId/environment-proposals) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
+| `environments.proposals.stop` (POST /api/v1/orgs/:orgId/environment-proposals/:proposalId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
 | `environments.unpin` (DELETE /api/v1/orgs/:orgId/environments/:environmentId/pin) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
 | `environments.update` (PATCH /api/v1/orgs/:orgId/environments/:environmentId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
 | `fileTransfers.cancel` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId/cancel) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-14 |

@@ -121,6 +121,36 @@ Settings, **Environments** lists the builds of the chosen environment as its ver
 - **Packages** are read from the lock files of the repositories, for npm, pnpm, Yarn, Bun, Python (Poetry, PDM, uv, Pipenv, `requirements.txt`), Java (Maven,
   Gradle), Go, Rust, .NET, PHP and Ruby, and from the system packages of the build. A version from before Nexgile noted them says that they are not known.
 
+## Write it for me
+
+**Write it for me**, beside **Add an environment**, lets an agent describe a repository that has no `.nexgile/environment.yaml` yet, or one whose
+description does not go well. Choose the repository, a folder of it if it is large, and the size of the machine.
+
+1. **It reads** what says how the code is installed, built and tested: a `devcontainer.json`, `package.json`, `pyproject.toml`, `go.mod` and their like, the
+   files of your own checks, `Dockerfile`s, the README, and the names of the other files. It never reads a `.env`, nor what `.nexgileignore` keeps from agents,
+   and what looks like a key is taken out before the model sees it.
+2. **It tries the description** in a build like every other: on a machine of its own, in the sandbox, with your network rules. When the build fails it reads
+   the end of the log and writes again, four builds at most.
+3. **It opens a pull request** with the file once a build went well. The text of the pull request says what was tried and why the file says what it says, by
+   your [template](pull-request-templates.md) if you have one. A person merges it. Soon after, the environment is on the page and is built.
+
+The page shows each try with its log while it runs, and **Stop** ends it. The person who asked gets a message at the end, so nobody has to wait for it.
+
+It ends without a pull request, and says why, when
+
+- **something comes from an address that your network rules do not allow.** The page names the addresses; an administrator allows them under
+  **Network access**, and **Try again** begins anew;
+- the repository needs nothing that has to be installed;
+- four builds failed. The newest text stays on the page to copy and go on with by hand;
+- the model does not answer, or one proposal cost US$2.
+
+What it may use is decided by Nexgile and not by the model: a secret only when it is marked **Also for builds** and a file of the repository uses it, system
+packages only where your organisation has them on, and a check that says something. A sentence in the repository that gives the agent orders is only a
+sentence. The model is the one of your [AI connection](organisation-ai.md), and what it costs counts in the [budgets](budgets.md) of whoever asked. At most three are written at the same
+time and thirty in a day. A proposal stays on the page for 30 days.
+
+A plain Git server has no way to open a pull request, so the file has to be written by hand there.
+
 ## Secrets
 
 A build gets no secret by itself. It gets one that is marked **Also for builds** under Settings, Secrets, and only when the description names it, because
@@ -168,17 +198,21 @@ These always start empty: the workspaces in which an agent of Specs, of Studio o
 | Read the log, the steps, the files and why a step failed | yes, when they may open every repository of it | no | no |
 | Compare two versions | yes, when they may open every repository of it | no | no |
 | Add, change, build, stop, delete, choose a version | yes | no | no |
+| Write it for me, and see what it read, wrote and tried | yes, when they may open the repository | no | no |
 
 An [API token](api-tokens.md) needs `workspaces:read` or `workspaces:write`, and has no more rights than its person. Adding, changing, deleting,
-each build, each stop and each choice of a version are in the [audit log](audit-log.md), without a word of what the description or the log says.
+each build, each stop, each choice of a version and each **Write it for me** are in the [audit log](audit-log.md), without a word of what the description or the log says.
 
 ## For who runs the platform
 
 - `apps/platform-api/src/environments/` has the platform's part: `advance.ts` takes a build from step to step, `copy.ts` copies its disk, `due.ts` and
-  `pushes.ts` begin builds by themselves, `choose.ts` says with which build a new workspace begins, `clean.ts` deletes. Its jobs are in `jobs.ts`. The machine's part is in
+  `pushes.ts` begin builds by themselves, `choose.ts` says with which build a new workspace begins, `clean.ts` deletes. `propose/` is
+  "Write it for me": `run.ts` its steps, `question.ts` what the model is asked and what of its answer counts. Its tries are builds of a hidden environment
+  (`is_trial`), which no list shows and nothing starts from. Its jobs are in `jobs.ts`. The machine's part is in
   [`apps/cloud-runner`](../../apps/cloud-runner/README.md#environments-that-are-built-ahead-mch-3).
 - The copies are those of [ADR 0045](../adr/0045-a-thread-machine-is-a-hidden-workspace.md): an overlay on Docker, a volume of its own on Fly.io, a
   `VolumeSnapshot` on Kubernetes. With a provider that has none, the page says that nothing can be built ahead here.
 - `environment_builds_total{cause,result}` counts the builds that ended, `environment_build_seconds` says how long the good ones took. The log lines
   `environment_build_ended`, `environment_build_machine_lost`, `environment_copy_failed` and `runner_copy_swept` carry the ids.
+- `environment_proposal_ended` says how a "Write it for me" ended, after how many builds and questions and at what cost.
 - A copy that no row names any more is deleted by `runners.copies` when it is an hour old.

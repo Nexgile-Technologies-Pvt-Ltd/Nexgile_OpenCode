@@ -174,6 +174,7 @@ import { registerCodeIndexJobs } from './code-index/refresh-job.ts'
 import { registerContainersSink } from './containers/index.ts'
 import { environmentsEnvOf } from './environments/env.ts'
 import { registerEnvironmentJobs } from './environments/jobs.ts'
+import { proposalsEnvOf } from './environments/propose/env.ts'
 import { registerEnvironmentsPrivacy } from './environments/privacy.ts'
 import { followPushes } from './environments/pushes.ts'
 import { registerDocumentJobKinds } from './specs/agent-jobs/document-kinds.ts'
@@ -1191,7 +1192,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('code_index.pushes', async () => removeCodeIndexPushes())
     // MCH-3: environments that are built ahead: their builds, the nights, the changes of their default branches, and what nobody needs any more
     const environments = environmentsEnvOf(deps)
-    registerEnvironmentJobs(registry, { env: () => environments, host: () => repoSyncHost(deps, 'spec_link_check') })
+    const proposals = proposalsEnvOf(deps, environments)
+    registerEnvironmentJobs(registry, { env: () => environments, proposals: () => proposals, host: () => repoSyncHost(deps, 'spec_link_check') })
     const removeEnvironmentPushes = followPushes({ ...environments, bus: deps.git.bus })
     deps.lifecycle.onShutdown('environments.pushes', async () => removeEnvironmentPushes())
     registerStorageJobs(registry, deps.objects, {

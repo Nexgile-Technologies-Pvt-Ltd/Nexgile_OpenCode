@@ -54,6 +54,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'cutover_runs.started_by',
     'cutover_steps.created_by',
     'environment_builds.asked_by',
+    'environment_proposals.asked_by',
     'environments.created_by',
     'environments.pinned_by',
     'own_machine_keys.made_by',

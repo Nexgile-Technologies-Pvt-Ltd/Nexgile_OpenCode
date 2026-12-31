@@ -1882,6 +1882,13 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ environmentId: Id, name: Display, number: z.number().int().min(1), used: z.number().int().min(1).nullable() }),
     defaults: { inApp: true, email: true },
   },
+  // MCH-4: "Write it for me" is over, to the person who asked. `pullRequest`: its number; null: the agent gave up, and the page says why.
+  'environment.proposal_ended': {
+    category: 'agents',
+    owner: 'MCH-4',
+    payload: z.strictObject({ proposalId: Id, name: Display, pullRequest: z.number().int().min(1).nullable() }),
+    defaults: { inApp: true, email: false },
+  },
   // SGN-9: somebody passed things on to the recipient (`passed`), asks them to look after a connection, which waits for
   // their yes (`asked`), or the one they asked said no (`declined`, with the connection's name: they asked for it by name).
   'handover.passed_on': {

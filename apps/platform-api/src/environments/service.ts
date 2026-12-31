@@ -59,7 +59,7 @@ export async function createEnvironment(env: EnvironmentsEnv, tx: OrgTx, by: Env
   const same = await tx.named('environments.same')<{ id: string; isSame: boolean }>`
     select e.id, e.folder = ${folder} and array(select er.repository_id from environment_repositories er where er.org_id = e.org_id and er.environment_id = e.id order by er.repository_id)
         = array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(repositoryIds)}::text::jsonb) order by value::uuid) as "isSame"
-    from environments e where e.org_id = ${tx.orgId} and e.deleted_at is null`
+    from environments e where e.org_id = ${tx.orgId} and e.deleted_at is null and not e.is_trial`
   const there = same.find((e) => e.isSame)
   if (there) throw conflict('exists', folder === '' ? 'There is an environment of the same repositories already.' : 'There is an environment of this folder already.', { environmentId: there.id })
   if (same.length >= ENVIRONMENTS_LIMITS.perOrg) throw conflict('too_many', `An organisation has at most ${ENVIRONMENTS_LIMITS.perOrg} environments.`, { max: ENVIRONMENTS_LIMITS.perOrg })
@@ -165,7 +165,8 @@ export async function unpinBuild(env: EnvironmentsEnv, tx: OrgTx, by: Environmen
 
 async function locked(tx: OrgTx, environmentId: string): Promise<EnvironmentRow> {
   const e = await readEnvironmentRow(tx, environmentId, { lock: true })
-  if (!e) throw new ApiError('not_found')
+  // the hidden one of a proposal is changed only by its proposal
+  if (!e || e.isTrial) throw new ApiError('not_found')
   return e
 }
 

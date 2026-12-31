@@ -86,7 +86,7 @@ export const ENVIRONMENT_BUILD_FAILURES = [
 ] as const
 export type EnvironmentBuildFailure = (typeof ENVIRONMENT_BUILD_FAILURES)[number]
 
-const Person = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable() })
+export const EnvironmentPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable() })
 const RepositoryName = z.string().min(1).max(500)
 const Path = z.string().max(1_024)
 
@@ -145,7 +145,7 @@ export const EnvironmentBuildView = z.strictObject({
   /** The file whose change started it. */
   causePath: Path.nullable(),
   /** Who started it by hand. */
-  askedBy: Person.nullable(),
+  askedBy: EnvironmentPerson.nullable(),
   askedAt: Timestamp,
   startedAt: Timestamp.nullable(),
   endedAt: Timestamp.nullable(),
@@ -201,7 +201,7 @@ export const EnvironmentView = z.strictObject({
   /** The one that new workspaces start from. */
   used: EnvironmentBuildView.nullable(),
   /** "Use this version again" (MCH-4): new workspaces start from this build until somebody takes the pin out, also when a newer one is good. */
-  pin: z.strictObject({ number: z.number().int(), by: Person.nullable(), at: Timestamp }).nullable(),
+  pin: z.strictObject({ number: z.number().int(), by: EnvironmentPerson.nullable(), at: Timestamp }).nullable(),
   /** Workspaces that began with one of its builds and are still there. */
   workspaces: z.number().int(),
   createdAt: Timestamp,
@@ -221,7 +221,7 @@ export const EnvironmentAnswer = z.strictObject({ environment: EnvironmentView, 
 export const EnvironmentBuildAnswer = z.strictObject({ build: EnvironmentBuildView, details: EnvironmentBuildDetails.nullable() })
 
 const Name = z.string().trim().min(1).max(ENVIRONMENTS_LIMITS.nameChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }).refine(isOneLine, { message: ONE_LINE_MESSAGE })
-const Folder = z
+export const EnvironmentFolder = z
   .string()
   .max(ENVIRONMENTS_LIMITS.folderChars)
   .transform((folder) => folder.trim().replace(/^(?:\.?\/)+|\/+$/g, ''))
@@ -238,7 +238,7 @@ export const CreateEnvironmentBody = z
     name: Name.optional(),
     /** One repository, which describes itself. */
     repositoryId: Id.optional(),
-    folder: Folder.optional(),
+    folder: EnvironmentFolder.optional(),
     /** Or a description of the organisation, whose `repositories` names what is built together. */
     description: Description.optional(),
     resourceClass: z.enum(PLAIN_RESOURCE_CLASS_NAMES).default('medium'),
