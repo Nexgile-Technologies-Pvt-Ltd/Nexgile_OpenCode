@@ -85,6 +85,8 @@ describe('the words', () => {
     [event('nothing_helped'), 'changes were tried, and none of them helped'],
     [event('needs'), 'something is missing that a text cannot repair'],
     [event('taken', { version: 4 }), 'Eddie Editor took the change over as version 4'],
+    [event('taken', { version: 4, branch: 'repair' }), 'Eddie Editor took the change over into the branch “repair” as its version 4'],
+    [event('arrived', { version: 1234, branch: 'repair' }), 'the branch “repair” came in with the change: version 1,234 has it'],
     [event('refused'), 'Eddie Editor said no to the change'],
     [event('back', { back: 'release', release: '1.9.0', cases: 1 }), 'back again: release 1.9.0 has the repair and does it too, 1 case in all'],
     [event('back', { back: 'time', cases: 2 }), 'back again: it happened after the repair, 2 cases in all'],

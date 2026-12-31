@@ -442,9 +442,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // the change and the reason are encrypted: studio-improve-decisions.jsonl has them (studio/improve/privacy.ts)
   studio_improve_decisions: {
-    columns: ['id', 'org_id', 'project_id', 'improvement_id', 'area', 'group_id', 'decision', 'version', 'decided_by', 'decided_at'],
+    columns: ['id', 'org_id', 'project_id', 'improvement_id', 'area', 'group_id', 'decision', 'version', 'branch_id', 'arrived_version', 'arrived_at', 'decided_by', 'decided_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_improve_decisions')<Row>`
-      select id, org_id, project_id, improvement_id, area, group_id, decision, version, decided_by, decided_at
+      select id, org_id, project_id, improvement_id, area, group_id, decision, version, branch_id, arrived_version, arrived_at, decided_by, decided_at
       from studio_improve_decisions where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },

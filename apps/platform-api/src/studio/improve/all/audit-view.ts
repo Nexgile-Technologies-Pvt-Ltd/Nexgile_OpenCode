@@ -37,7 +37,7 @@ function rowsOf(tx: OrgTx, { projectId, state, severity, after, limit }: Omit<St
       (select coalesce(sum(n.runs), 0)::int from studio_finding_runs n where n.org_id = f.org_id and n.project_id = f.project_id and n.runtime_id = f.runtime_id and n.area = f.area and n.agent = f.agent
         and n.day >= (f.first_at at time zone 'UTC')::date) as runs
     from all_of f join studio_projects p on p.org_id = f.org_id and p.id = f.project_id join studio_runtimes r on r.org_id = f.org_id and r.id = f.runtime_id left join users g on g.id = f.given_to
-    left join lateral (select by_user, token_id from studio_finding_events e where e.org_id = f.org_id and e.finding_id = f.id and f.state in ('repaired', 'dismissed') and e.what in ('state', 'taken') order by e.at desc, e.id desc limit 1) e on true
+    left join lateral (select by_user, token_id from studio_finding_events e where e.org_id = f.org_id and e.finding_id = f.id and f.state in ('repaired', 'dismissed') and e.what in ('state', 'taken', 'arrived') order by e.at desc, e.id desc limit 1) e on true
     left join users b on b.id = e.by_user
     where f.nth > coalesce((select nth from all_of where id = ${after ?? null}::uuid), 0) order by f.nth limit ${limit}`)
 }

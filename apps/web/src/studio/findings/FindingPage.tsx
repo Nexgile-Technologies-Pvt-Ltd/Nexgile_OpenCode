@@ -19,14 +19,14 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
-import { mayInProject } from '../access/access-words'
 import { LINK, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { Change } from '../improve/Change'
 import { ChangeDialogs, titlesOf } from '../improve/Dialogs'
-import { cameOf, isOpen, proposalOf, triedOf } from '../improve/improve'
+import { cameOf, isLost, isOpen, proposalOf, triedOf } from '../improve/improve'
 import { CameMark } from '../improve/parts'
 import { AGAIN_MS, useAgain, useChange } from '../improve/use-change'
+import { useRights } from '../improve/use-rights'
 import { titleOfTool } from '../improve/words'
 import { BADGE } from '../judges/parts'
 import { SeverityMark } from '../judges/Severity'
@@ -62,8 +62,7 @@ interface FindingProps {
 
 function OpenFinding({ client, projectId, findingId }: FindingProps) {
   const { t } = useTranslation()
-  const org = useCurrentOrg()
-  const { orgId, slug } = org
+  const { orgId, slug } = useCurrentOrg()
   const params = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
   const heading = usePageHeadingFocus()
   useShellTitle('studio.findings.title')
@@ -79,8 +78,7 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
   useEffect(() => { void store.read() }, [store])
   const files = project?.files
   const model = useMemo(() => (files ? readFiles(files).package.model : null), [files])
-  const branch = project?.project.branch ?? null
-  const mayEdit = project !== null && mayInProject(org, project.project, 'studio.package.edit') && (branch === null || branch.mayChange)
+  const { mayWork: mayEdit, isProtected, hasBranches } = useRights(project?.project ?? null)
 
   const [said, setSaid] = useState<string | null>(null)
   const change = useChange({
@@ -134,7 +132,7 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
   const tried = triedOf(change.look)
   const way = proposalOf(tried)
   // as the list of all findings counts them: one that did not help waits for nobody
-  const waits = change.look !== null && !isOpen(change.look.change) && change.look.decision === null && way !== null && cameOf(change.look.change) === 'proposed'
+  const waits = change.look !== null && !isOpen(change.look.change) && (change.look.decision === null || isLost(change.look.decision)) && way !== null && cameOf(change.look.change) === 'proposed'
   const isOver = state === 'repaired' || state === 'dismissed'
   const titleOf = model && titlesOf(model)
   const placeOf = (at: string | null) => (at === null ? null : titleOf && /^(read|action|rule):./.test(at) ? titleOfTool(titleOf, at) : at.replace(/^\w+:/, ''))
@@ -175,7 +173,8 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
               <Change
                 isInCard isOpenStill={!isOver} group={{ id: finding.id, name: finding.name, cause: finding.cause, cases: finding.cases, now: null, change: null }} look={change.look} canPropose={mayEdit} mayEdit={mayEdit} busy={change.doing.busy} error={change.doing.error}
                 orgSlug={slug} projectId={projectId} model={model} newestVersion={change.look?.newestVersion ?? project.version} heading={undefined}
-                onPropose={change.propose} onStop={change.stop} onTake={change.take} onChangeFirst={() => change.setDialog('own')} onRefuse={() => change.setDialog('no')} onAllow={change.allow}
+                onPropose={change.propose} onStop={change.stop} onTake={change.take} onTakeInto={hasBranches ? () => change.setDialog('into') : null} isProtected={isProtected}
+                onChangeFirst={() => change.setDialog('own')} onRefuse={() => change.setDialog('no')} onAllow={change.allow}
               />
             )}
           </section>
@@ -215,7 +214,7 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
           )}
         </div>
       </div>
-      {model && <ChangeDialogs open={change} model={model} />}
+      {model && <ChangeDialogs open={change} model={model} client={client} params={params} />}
       {dialog === 'repaired' && project && <SayRepaired finding={finding} newestVersion={project.version} onClose={() => { setDialog(null); again() }} onSay={tell} />}
       {dialog === 'dismissed' && <SayDismissed finding={finding} onClose={() => { setDialog(null); again() }} onSay={tell} />}
     </div>

@@ -51,12 +51,13 @@ interface NewEvent extends db.EventDetails {
   what: StudioFindingEvent['what']
   why?: string | undefined
   name?: string | undefined
+  branch?: string | undefined
   /** `given`: null for nobody any more. */
   to?: string | null
 }
-async function tell(env: FindingsEnv, tx: OrgTx, { id: findingId, projectId }: Pick<db.FindingRow, 'id' | 'projectId'>, { what, why, name, to, ...details }: NewEvent, actor: StudioActor | null = null, at = new Date(env.now())): Promise<void> {
+async function tell(env: FindingsEnv, tx: OrgTx, { id: findingId, projectId }: Pick<db.FindingRow, 'id' | 'projectId'>, { what, why, name, branch, to, ...details }: NewEvent, actor: StudioActor | null = null, at = new Date(env.now())): Promise<void> {
   const id = Bun.randomUUIDv7()
-  const body: db.EventBody | null = why === undefined && name === undefined ? null : { ...(why !== undefined && { why }), ...(name !== undefined && { name }) }
+  const body: db.EventBody | null = why === undefined && name === undefined && branch === undefined ? null : { ...(why !== undefined && { why }), ...(name !== undefined && { name }), ...(branch !== undefined && { branch }) }
   await db.insertEvent(tx, {
     id, findingId, projectId, at, what, details: { ...details, ...(to === null && { isNobody: true }) }, body: body && (await seal(env, tx, db.EVENT_LABEL, id, body)), by: actor?.userId ?? null, to: to ?? null, tokenId: actor && tokenIdOf(actor),
   })
@@ -136,11 +137,23 @@ export async function changeEnded(env: FindingsEnv, tx: OrgTx, place: db.Finding
   await tell(env, tx, row, { what: 'proposal', changeId })
 }
 
-/** What a person has said to the proposal of a change. With a version, the finding is repaired and watched from now on. */
-export async function changeDecided(env: FindingsEnv, tx: OrgTx, by: StudioActor, place: db.FindingPlace, groupId: string, changeId: string, said: { version: number } | { why: string }): Promise<void> {
+/** Another branch of the project, with its name. */
+export interface OtherBranch {
+  id: string
+  name: string
+}
+/**
+ * What a person has said to the proposal of a change. With a version, the finding is repaired and watched from now on. With a version of another `branch`, somebody works on it: it is
+ * repaired when that branch comes in (`changeArrived`).
+ */
+export async function changeDecided(env: FindingsEnv, tx: OrgTx, by: StudioActor, place: db.FindingPlace, groupId: string, changeId: string, said: { version: number; branch: OtherBranch | null } | { why: string }): Promise<void> {
   const row = await db.holdOfGroup(tx, place, groupId)
   if (!row) return
   const at = new Date(env.now())
+  if ('version' in said && said.branch) {
+    if (OPEN.has(row.state)) await db.putState(tx, row.id, { state: 'working' }, at)
+    return tell(env, tx, row, { what: 'taken', changeId, version: said.version, branchId: said.branch.id, branch: said.branch.name }, by, at)
+  }
   if ('version' in said) {
     await db.putState(tx, row.id, { state: 'repaired', repaired: { at: at.toISOString(), version: said.version, seen: row.versions.map(({ version }) => version) } }, at)
     return tell(env, tx, row, { what: 'taken', changeId, version: said.version }, by, at)
@@ -148,6 +161,15 @@ export async function changeDecided(env: FindingsEnv, tx: OrgTx, by: StudioActor
   await db.putNeeds(tx, row.id, null)
   if (row.state === 'working') await db.putState(tx, row.id, { state: 'seen' }, at)
   await tell(env, tx, row, { what: 'refused', changeId, why: said.why }, by, at)
+}
+
+/** The branch into which a change was taken over is in the project now, with this version of it. What a person has said of the finding since then stays. */
+export async function changeArrived(env: FindingsEnv, tx: OrgTx, by: StudioActor, place: db.FindingPlace, groupId: string, changeId: string, { version, branch }: { version: number; branch: string }): Promise<void> {
+  const row = await db.holdOfGroup(tx, place, groupId)
+  if (!row) return
+  const at = new Date(env.now())
+  if (row.state !== 'repaired' && row.state !== 'dismissed') await db.putState(tx, row.id, { state: 'repaired', repaired: { at: at.toISOString(), version, seen: row.versions.map((one) => one.version) } }, at)
+  await tell(env, tx, row, { what: 'arrived', changeId, version, branch }, by, at)
 }
 
 // ── what a person says ───────────────────────────────────────────────────────
@@ -238,7 +260,7 @@ async function findingJson(env: Pick<FindingsEnv, 'decryptForOrg'>, tx: OrgTx, r
     runs: row.runs >= row.cases ? row.runs : 0, firstAt: row.first.toISOString(), lastAt: row.last.toISOString(),
     needs: needs && { kind: needs.kind, what: needs.what, at: needs.at ?? null, goesTo: await goesTo(tx, row, needs.at) },
     repairedIn: row.repaired?.version ?? null, givenTo: person(row.givenTo, row.givenToName), until: row.until, version: row.version,
-    change: row.changeId === null ? null : { id: row.changeId, state: STATE_OF_ORDER[row.changeOrder!], verdict: row.verdict, decision: row.decision },
+    change: row.changeId === null ? null : { id: row.changeId, state: STATE_OF_ORDER[row.changeOrder!], verdict: row.verdict, decision: row.decision, branch: row.branch },
   }
 }
 
@@ -270,7 +292,7 @@ export async function findingsPage(env: Pick<FindingsEnv, 'decryptForOrg' | 'now
 }
 
 async function eventJson(env: Pick<FindingsEnv, 'decryptForOrg'>, tx: OrgTx, { id, at, what, details, body, by, byName, tokenName, to, toName }: db.EventRow): Promise<StudioFindingEvent> {
-  const { isNobody, ...says } = details
+  const { isNobody, branchId: _, ...says } = details
   // somebody whose account is gone has no name here any more
   const given = what !== 'given' ? {} : isNobody ? { to: null } : to === null ? {} : { to: person(to, toName) }
   return { id, at: at.toISOString(), what, by: person(by, byName, tokenName), ...says, ...given, ...(body && (await open<db.EventBody>(env, tx, db.EVENT_LABEL, id, body))) }

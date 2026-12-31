@@ -9166,8 +9166,8 @@ export const AUDIT_ACTIONS = {
   // QUA-5: changes out of real work. No row holds a word of one
   'studio.improvement.taken': {
     targetType: 'studio_project',
-    details: z.strictObject({ changeId: Uuid, version: Count, verdict: z.enum(['better', 'worse', 'same', 'unknown']) }),
-    description: 'A person took a change over that a Runtime had written or tried after real work. `version`: the version of the project that has it. `verdict`: what the tries said (`worse`: a test that passed did not any more).',
+    details: z.strictObject({ changeId: Uuid, version: Count, verdict: z.enum(['better', 'worse', 'same', 'unknown']), branchId: Uuid.optional() }),
+    description: 'A person took a change over that a Runtime had written or tried after real work. `version`: the version of the project that has it, or of its branch `branchId` when it went into another one. `verdict`: what the tries said (`worse`: a test that passed did not any more).',
     sample: { changeId: '01a2273d-97a2-7000-9e62-918f72541c97', version: 13, verdict: 'better' },
   },
   'studio.improvement.refused': {

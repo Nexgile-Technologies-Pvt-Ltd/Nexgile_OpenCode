@@ -143086,13 +143086,45 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "branch": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "version": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 1000000
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "version"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "state",
                                   "verdict",
-                                  "decision"
+                                  "decision",
+                                  "branch"
                                 ],
                                 "additionalProperties": false
                               },
@@ -143244,7 +143276,12 @@
                         "id": "01a2b3c4-7a10-7aed-8713-b0aed713b000",
                         "state": "waiting",
                         "verdict": "better",
-                        "decision": "taken"
+                        "decision": "taken",
+                        "branch": {
+                          "id": "01a2b3c4-7a10-7ada-8f25-a2adaf25a200",
+                          "name": "refund",
+                          "version": 13
+                        }
                       },
                       "version": 13
                     }
@@ -180410,6 +180447,51 @@
                               }
                             ]
                           },
+                          "branch": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "arrivedIn": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 1000000
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "arrivedIn"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "by": {
                             "anyOf": [
                               {
@@ -180462,6 +180544,7 @@
                           "missing",
                           "reason",
                           "version",
+                          "branch",
                           "by",
                           "at"
                         ],
@@ -180687,6 +180770,11 @@
                       },
                       "reason": "The auditors read it until Friday.",
                       "version": 13,
+                      "branch": {
+                        "id": "01a2b3c4-7a10-7ada-8f25-a2adaf25a200",
+                        "name": "refund",
+                        "arrivedIn": 1
+                      },
                       "by": {
                         "id": "01a2b3c4-7a10-7000-800c-5700000c5700",
                         "name": "Eddie Editor"
@@ -181566,6 +181654,51 @@
                                 }
                               ]
                             },
+                            "branch": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "arrivedIn": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 1000000
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "arrivedIn"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "by": {
                               "anyOf": [
                                 {
@@ -181618,6 +181751,7 @@
                             "missing",
                             "reason",
                             "version",
+                            "branch",
                             "by",
                             "at"
                           ],
@@ -181738,6 +181872,11 @@
                     },
                     "reason": "The auditors read it until Friday.",
                     "version": 13,
+                    "branch": {
+                      "id": "01a2b3c4-7a10-7ada-8f25-a2adaf25a200",
+                      "name": "refund",
+                      "arrivedIn": 1
+                    },
                     "by": {
                       "id": "01a2b3c4-7a10-7000-800c-5700000c5700",
                       "name": "Eddie Editor"
@@ -182179,13 +182318,45 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "branch": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "id": {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 1000000
+                                        }
+                                      },
+                                      "required": [
+                                        "id",
+                                        "name",
+                                        "version"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
                                 "id",
                                 "state",
                                 "verdict",
-                                "decision"
+                                "decision",
+                                "branch"
                               ],
                               "additionalProperties": false
                             },
@@ -182352,7 +182523,8 @@
                               "taken",
                               "refused",
                               "given",
-                              "note"
+                              "note",
+                              "arrived"
                             ]
                           },
                           "by": {
@@ -182457,6 +182629,9 @@
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 1000000
+                          },
+                          "branch": {
+                            "type": "string"
                           },
                           "to": {
                             "anyOf": [
@@ -182832,7 +183007,12 @@
                       "id": "01a2b3c4-7a10-7aed-8713-b0aed713b000",
                       "state": "waiting",
                       "verdict": "better",
-                      "decision": "taken"
+                      "decision": "taken",
+                      "branch": {
+                        "id": "01a2b3c4-7a10-7ada-8f25-a2adaf25a200",
+                        "name": "refund",
+                        "version": 13
+                      }
                     },
                     "version": 13
                   },
@@ -183324,13 +183504,45 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "branch": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 1000000
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "version"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
                             "id",
                             "state",
                             "verdict",
-                            "decision"
+                            "decision",
+                            "branch"
                           ],
                           "additionalProperties": false
                         },
@@ -183418,7 +183630,12 @@
                     "id": "01a2b3c4-7a10-7aed-8713-b0aed713b000",
                     "state": "waiting",
                     "verdict": "better",
-                    "decision": "taken"
+                    "decision": "taken",
+                    "branch": {
+                      "id": "01a2b3c4-7a10-7ada-8f25-a2adaf25a200",
+                      "name": "refund",
+                      "version": 13
+                    }
                   },
                   "version": 13
                 }
@@ -183904,13 +184121,45 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "branch": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 1000000
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "version"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
                             "id",
                             "state",
                             "verdict",
-                            "decision"
+                            "decision",
+                            "branch"
                           ],
                           "additionalProperties": false
                         },
@@ -183998,7 +184247,12 @@
                     "id": "01a2b3c4-7a10-7aed-8713-b0aed713b000",
                     "state": "waiting",
                     "verdict": "better",
-                    "decision": "taken"
+                    "decision": "taken",
+                    "branch": {
+                      "id": "01a2b3c4-7a10-7ada-8f25-a2adaf25a200",
+                      "name": "refund",
+                      "version": 13
+                    }
                   },
                   "version": 13
                 }

@@ -37,8 +37,9 @@ function monthsOf(tx: OrgTx, query: Pick<StudioFindingsReportQuery, 'unitId' | '
     these as materialized (select f.* from studio_findings f where f.org_id = ${tx.orgId} and f.joined_into is null and f.project_id in (select id from projects)),
     -- a repair, and a finding that is there or back again
     turns as materialized (
-      select e.finding_id, e.at, e.what, e.what = 'taken' or (e.what = 'state' and e.details->>'state' = 'repaired') as is_repair from studio_finding_events e
-      where e.org_id = ${tx.orgId} and e.project_id in (select id from projects) and (e.what in ('opened', 'back', 'taken') or (e.what = 'state' and e.details->>'state' = 'repaired'))
+      select e.finding_id, e.at, e.what, e.what in ('taken', 'arrived') or (e.what = 'state' and e.details->>'state' = 'repaired') as is_repair from studio_finding_events e
+      -- what went into another branch is a repair when that one arrives
+      where e.org_id = ${tx.orgId} and e.project_id in (select id from projects) and (e.what in ('opened', 'back', 'arrived') or (e.what = 'taken' and not e.details ? 'branchId') or (e.what = 'state' and e.details->>'state' = 'repaired'))
     ), spans as materialized (
       select t.finding_id, t.at, (select max(b.at) from turns b where b.finding_id = t.finding_id and not b.is_repair and b.at <= t.at) as since, (select min(b.at) from turns b where b.finding_id = t.finding_id and not b.is_repair and b.at > t.at) as until
       from turns t where t.is_repair

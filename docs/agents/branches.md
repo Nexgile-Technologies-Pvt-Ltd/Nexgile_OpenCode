@@ -79,7 +79,7 @@ GitHub tells of each push. For the other servers, and once a day for GitHub too,
 Whoever [manages the project](project-members.md#the-four-rights) says for each branch:
 
 - **Protected.** Only those who may release the project change this branch. That holds for the canvas, the code view, the API, the assistant, tests, the map, another name, deleting it and [what is brought into it](bring-into.md). Everybody else reads it, tries it and
-  makes a branch from it. A [note](notes.md) on the picture can still be written, because it is in no release. A commit from [Git](git.md#when-both-changed) waits until somebody who may release the project decides about it.
+  makes a branch from it. [What goes wrong](improve.md#into-another-branch) can still be looked at, and a change for it goes into another branch. A [note](notes.md) on the picture can still be written, because it is in no release. A commit from [Git](git.md#when-both-changed) waits until somebody who may release the project decides about it.
 - **May be released.** Only from such a branch does a release for the real work come. At first that is the main one alone. A release [for tests](studio-releases.md) can be made from every branch.
 
 A [release](studio-releases.md) says from which branch it comes, and the list of releases shows those of all branches, because they share their numbers. A branch is no way around the second person: whoever wrote something

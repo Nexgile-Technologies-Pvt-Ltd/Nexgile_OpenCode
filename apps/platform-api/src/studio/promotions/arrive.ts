@@ -5,10 +5,11 @@
 import type { OrgTx } from '@nexgile/db'
 import type { AuditDetailsOf, AuditAction } from '../../audit/catalogue.ts'
 import type { BranchActor, BranchEnv } from '../branches/service.ts'
+import { changesArrived } from '../improve/service.ts'
 import { keepVersions } from '../projects/sittings.ts'
 import { bringApprovals, bringTheRest, type ApprovedWords } from './along.ts'
 import { Branches, countAgain } from './branches.ts'
-import type { Point } from './history.ts'
+import type { Has, Point } from './history.ts'
 import { tellWhoeverAsked } from './notices.ts'
 import { endPromotion, findPromotion, putRequest, type PromotionRequest, type PromotionRow } from './store.ts'
 
@@ -41,6 +42,8 @@ export async function settle(env: BranchEnv, tx: OrgTx, by: RecordActor & { user
   const approvals = await bringApprovals(tx, source.branch, { id: target, version }, paths, now)
   const { cases } = await bringTheRest(env, tx, source.branch, target, since, now)
   await countAgain(tx, mainId, target)
+  let has: Has | null = null
+  await changesArrived(env, tx, by, target, version, async (branch) => (has ??= (await Branches.of(tx, mainId)).history.has({ branch: target, version })).get(branch) ?? 0)
   await record(env, tx, by, 'studio.promotion.done', mainId, { promotionId: id, from: source.branch, version: source.version, into: target, newVersion: version, changedFiles: paths.length, approvals, cases })
 }
 

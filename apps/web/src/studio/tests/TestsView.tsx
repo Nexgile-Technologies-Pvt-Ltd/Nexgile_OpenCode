@@ -138,7 +138,7 @@ export default function TestsView({ project, version, files, read, findings, may
         )}
         {place.page === 'improve' && (
           <Suspense fallback={<LoadingRows label={t('studio.improve.reading')} />}>
-            <ImprovePage {...shared} onShown={settle} onSay={onSay} place={place} model={read.package.model} mayEdit={mayEdit} onReload={onReload} />
+            <ImprovePage {...shared} onShown={settle} onSay={onSay} place={place} model={read.package.model} project={project} onReload={onReload} />
           </Suspense>
         )}
         {tests && place.page === 'new' && (mayEdit
