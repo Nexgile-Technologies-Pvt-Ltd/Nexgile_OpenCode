@@ -19,6 +19,8 @@ const ROUTES = [
   // across projects
   'specs.projects.list',
   'specs.search.query',
+  // EAS-5: of a project that they see a part of, neither its files nor its messages nor what is found by its name
+  'specs.search.everywhere',
   'specs.workItems.myWork',
 
   // the project, who works on it, and what happened

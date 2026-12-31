@@ -603,6 +603,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.repositories.update', 'RPO-5'],
   ['specs.codeRepositories.get', 'RPO-5'],
   ['specs.codeRepositories.read', 'HLP-4'],
+  ['specs.search.code', 'EAS-5'],
   ['specs.cloudRuns.film*', 'CWK-5'],
   ['specs.cloudRuns.publicPicture', 'CWK-5'],
   ['specs.cloudRuns.find', 'CWK-5'],

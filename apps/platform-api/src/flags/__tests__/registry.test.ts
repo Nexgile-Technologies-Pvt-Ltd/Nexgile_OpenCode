@@ -836,6 +836,9 @@ describe('the registry', () => {
       // SOU-2: the flags of a page that an agent proposes, and deciding one (the comments they become are there without)
       'specs.flags.proposed': 'specs.full_depth',
       'specs.flags.decide': 'specs.full_depth',
+      // EAS-5: one search with a tab for each kind; the code by the same switches as the agent's own search of it
+      'specs.search.everywhere': 'specs.full_depth',
+      'specs.search.code': ['specs.open_repository', 'specs.search_all_code', 'specs.full_depth'],
       // SWI-1: answering an offer (nothing is offered while it is off, and reading says so)
       'specs.automations.answerOffer': 'specs.full_depth',
       'specs.automations.tryOffer': 'specs.full_depth',

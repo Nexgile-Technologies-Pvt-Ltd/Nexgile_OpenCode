@@ -76,7 +76,8 @@ import { CODE_SOURCE_STATES, CodePath, CommentNumber, CommitSha as SourceCommit,
 import { FIGMA_LIMITS, FrameDifference } from './schemas/specs-figma.ts'
 import { CONFIG_TABLE_KINDS, CONFIG_TABLE_LIMITS, ConfigTableCandidates, ConfigTableDay, FeatureFlagReads } from './schemas/specs-config-tables.ts'
 import { RuleChangeActionSchema } from './schemas/specs-feature-rules.ts'
-import { SPECS_SEARCH_LIMITS, SpecsSearchObjectTypeSchema, SpecsSearchResult } from './schemas/specs-search.ts'
+import { SEARCH_TABS, SearchFeedback } from './schemas/specs-search-everywhere.ts'
+import { SPECS_SEARCH_LIMITS, SpecsSearchNamed, SpecsSearchObjectTypeSchema, SpecsSearchResult } from './schemas/specs-search.ts'
 import { VIEW_LIMITS } from './schemas/specs-views.ts'
 import { SKILL_LEARNING_LIMITS, SKILL_PROPOSAL_KINDS } from './schemas/specs-skill-proposals.ts'
 import { MAX_SKILLS_PER_PROJECT, SKILL_DESCRIPTION_MAX_CHARS, SkillCategorySchema } from './schemas/specs-skills.ts'
@@ -4090,6 +4091,17 @@ const DoneBefore = z.strictObject({ on: z.string().max(10).nullable(), pullReque
 const SearchSpecsOutput = z.strictObject({
   results: z.array(SpecsSearchResult.extend({ organisation: z.string().max(40), specState: z.enum(['planned', 'in_work']).optional().describe('The spec changes rules that hold today and is not finished: what it says is not in the code yet'), retirement: RetirementNote.optional(), doneBefore: DoneBefore.optional() })).max(SPECS_MCP_LIMITS.searchResultsMax),
   partly: z.literal(true).optional().describe('No result has all of the words: these have the most of them.'),
+  /** EAS-5, while Specs in full depth is on for the organisation: passages of files, messages, and what has the words as its name. */
+  knowledge: z.array(KnowledgeHit.omit({ readingReport: true, passage: true, score: true }).extend({ organisation: z.string().max(40), url: z.string().max(2_000) })).max(SPECS_MCP_LIMITS.searchResultsMax).optional(),
+  feedback: z.array(SearchFeedback.omit({ kind: true, tab: true, snippet: true }).extend({ snippet: z.string().max(1_000), organisation: z.string().max(40) })).max(SPECS_MCP_LIMITS.searchResultsMax).optional(),
+  named: z.array(SpecsSearchNamed.extend({ organisation: z.string().max(40) })).max(SPECS_MCP_LIMITS.searchResultsMax).optional(),
+  /** How many there are of each kind in all. */
+  counts: z.array(z.strictObject({ kind: z.enum(SEARCH_TABS), count: z.number().int().min(1) })).max(SEARCH_TABS.length).optional(),
+  /** Kinds whose index gave no answer in time. */
+  missing: z.array(z.enum(SEARCH_TABS)).max(SEARCH_TABS.length).optional(),
+  /** Of files, as `search_knowledge` says it. */
+  notChecked: KnowledgeNotChecked,
+  keptByLabel: z.number().int().min(1).optional(),
 })
 
 /** DRD-1: what was found while a file was read, in plain words (no text, little text); absent when there is nothing to say. */

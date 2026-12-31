@@ -4212,6 +4212,525 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         {
           "additionalProperties": false,
           "properties": {
+            "counts": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "count": {
+                    "minimum": 1,
+                    "type": "integer",
+                  },
+                  "kind": {
+                    "enum": [
+                      "requirements",
+                      "designs",
+                      "knowledge",
+                      "feedback",
+                      "work",
+                      "tests",
+                      "comments",
+                      "code",
+                      "skills",
+                    ],
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "kind",
+                  "count",
+                ],
+                "type": "object",
+              },
+              "maxItems": 9,
+              "type": "array",
+            },
+            "feedback": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "around": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "marks": {
+                        "items": {
+                          "additionalItems": false,
+                          "items": [
+                            {
+                              "minimum": 0,
+                              "type": "integer",
+                            },
+                            {
+                              "minimum": 0,
+                              "type": "integer",
+                            },
+                          ],
+                          "maxItems": 2,
+                          "minItems": 2,
+                          "type": "array",
+                        },
+                        "maxItems": 200,
+                        "type": "array",
+                      },
+                      "text": {
+                        "maxLength": 4800,
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "text",
+                      "marks",
+                    ],
+                    "type": "object",
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "type": "string",
+                  },
+                  "key": {
+                    "maxLength": 20,
+                    "type": "string",
+                  },
+                  "organisation": {
+                    "maxLength": 40,
+                    "type": "string",
+                  },
+                  "past": {
+                    "const": true,
+                    "type": "boolean",
+                  },
+                  "projectId": {
+                    "format": "uuid",
+                    "type": "string",
+                  },
+                  "projectKey": {
+                    "maxLength": 6,
+                    "type": "string",
+                  },
+                  "sentAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string",
+                  },
+                  "snippet": {
+                    "maxLength": 1000,
+                    "type": "string",
+                  },
+                  "source": {
+                    "enum": [
+                      "web_form",
+                      "api",
+                      "mcp",
+                      "member",
+                      "application",
+                      "alarm",
+                      "email",
+                    ],
+                    "type": "string",
+                  },
+                  "status": {
+                    "enum": [
+                      "new",
+                      "triaged",
+                      "planned",
+                      "done",
+                      "declined",
+                      "duplicate",
+                    ],
+                    "type": "string",
+                  },
+                  "title": {
+                    "maxLength": 300,
+                    "type": "string",
+                  },
+                  "url": {
+                    "maxLength": 1000,
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "id",
+                  "projectId",
+                  "projectKey",
+                  "key",
+                  "title",
+                  "source",
+                  "status",
+                  "url",
+                  "sentAt",
+                  "snippet",
+                  "organisation",
+                ],
+                "type": "object",
+              },
+              "maxItems": 50,
+              "type": "array",
+            },
+            "keptByLabel": {
+              "minimum": 1,
+              "type": "integer",
+            },
+            "knowledge": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "documentState": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "likely": {
+                        "type": "boolean",
+                      },
+                      "state": {
+                        "enum": [
+                          "draft",
+                          "valid",
+                          "replaced",
+                        ],
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "state",
+                      "likely",
+                    ],
+                    "type": "object",
+                  },
+                  "fileId": {
+                    "format": "uuid",
+                    "type": "string",
+                  },
+                  "folderPath": {
+                    "items": {
+                      "maxLength": 100,
+                      "type": "string",
+                    },
+                    "maxItems": 5,
+                    "type": "array",
+                  },
+                  "headingPath": {
+                    "items": {
+                      "maxLength": 1000,
+                      "type": "string",
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                  },
+                  "match": {
+                    "enum": [
+                      "words",
+                      "meaning",
+                      "both",
+                    ],
+                    "type": "string",
+                  },
+                  "name": {
+                    "maxLength": 255,
+                    "type": "string",
+                  },
+                  "notCheckedSince": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string",
+                  },
+                  "organisation": {
+                    "maxLength": 40,
+                    "type": "string",
+                  },
+                  "private": {
+                    "const": true,
+                    "type": "boolean",
+                  },
+                  "projectId": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "replacedBy": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "format": "uuid",
+                        "type": "string",
+                      },
+                      "name": {
+                        "maxLength": 255,
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                    ],
+                    "type": "object",
+                  },
+                  "saidAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string",
+                  },
+                  "snippet": {
+                    "maxLength": 20000,
+                    "type": "string",
+                  },
+                  "sourceConnection": {
+                    "maxLength": 1200,
+                    "type": "string",
+                  },
+                  "sourceName": {
+                    "maxLength": 100,
+                    "type": "string",
+                  },
+                  "sourceState": {
+                    "enum": [
+                      "current",
+                      "withdrawn",
+                    ],
+                    "type": "string",
+                  },
+                  "sourceUrl": {
+                    "maxLength": 2048,
+                    "type": "string",
+                  },
+                  "trust": {
+                    "enum": [
+                      "approved",
+                      "working",
+                      "conversation",
+                    ],
+                    "type": "string",
+                  },
+                  "url": {
+                    "maxLength": 2000,
+                    "type": "string",
+                  },
+                  "validity": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "from": {
+                        "anyOf": [
+                          {
+                            "format": "date",
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "holds": {
+                        "enum": [
+                          "now",
+                          "not_yet",
+                          "ended",
+                        ],
+                        "type": "string",
+                      },
+                      "to": {
+                        "anyOf": [
+                          {
+                            "format": "date",
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "holds",
+                    ],
+                    "type": "object",
+                  },
+                  "version": {
+                    "minimum": 1,
+                    "type": "integer",
+                  },
+                  "withdrawn": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                        "type": "string",
+                      },
+                      "reason": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "archived",
+                              "deleted",
+                              "out_of_scope",
+                              "no_access",
+                              "no_longer_applies",
+                            ],
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                    },
+                    "required": [
+                      "at",
+                      "reason",
+                    ],
+                    "type": "object",
+                  },
+                },
+                "required": [
+                  "fileId",
+                  "name",
+                  "version",
+                  "projectId",
+                  "folderPath",
+                  "headingPath",
+                  "snippet",
+                  "organisation",
+                  "url",
+                ],
+                "type": "object",
+              },
+              "maxItems": 50,
+              "type": "array",
+            },
+            "missing": {
+              "items": {
+                "enum": [
+                  "requirements",
+                  "designs",
+                  "knowledge",
+                  "feedback",
+                  "work",
+                  "tests",
+                  "comments",
+                  "code",
+                  "skills",
+                ],
+                "type": "string",
+              },
+              "maxItems": 9,
+              "type": "array",
+            },
+            "named": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "exact": {
+                    "type": "boolean",
+                  },
+                  "key": {
+                    "anyOf": [
+                      {
+                        "maxLength": 20,
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "kind": {
+                    "enum": [
+                      "project",
+                      "release",
+                      "phase",
+                      "theme",
+                      "feedback",
+                      "change_request",
+                      "test_run",
+                      "test_bug",
+                      "knowledge",
+                      "drawing",
+                      "question_set",
+                      "automation",
+                      "project_request",
+                      "urgent_fix",
+                      "difference",
+                    ],
+                    "type": "string",
+                  },
+                  "objectId": {
+                    "format": "uuid",
+                    "type": "string",
+                  },
+                  "organisation": {
+                    "maxLength": 40,
+                    "type": "string",
+                  },
+                  "programme": {
+                    "maxLength": 120,
+                    "type": "string",
+                  },
+                  "projectId": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "projectKey": {
+                    "anyOf": [
+                      {
+                        "maxLength": 6,
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "title": {
+                    "maxLength": 300,
+                    "type": "string",
+                  },
+                  "updatedAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string",
+                  },
+                  "url": {
+                    "maxLength": 1000,
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "kind",
+                  "objectId",
+                  "projectId",
+                  "projectKey",
+                  "key",
+                  "title",
+                  "exact",
+                  "url",
+                  "updatedAt",
+                  "organisation",
+                ],
+                "type": "object",
+              },
+              "maxItems": 50,
+              "type": "array",
+            },
+            "notChecked": {
+              "items": {
+                "maxLength": 100,
+                "type": "string",
+              },
+              "maxItems": 20,
+              "type": "array",
+            },
             "partly": {
               "const": true,
               "description": "No result has all of the words: these have the most of them.",

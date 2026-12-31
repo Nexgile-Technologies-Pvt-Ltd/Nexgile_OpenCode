@@ -7,7 +7,7 @@
  * Who may change files mirrors SAG-02's `knowledge.manage` (the server decides every request): a project's Editors,
  * Admins and Owners for its files; the organisation's Owners and Admins for the organisation's own files.
  */
-import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_LOCKED_REASONS, knowledgePasswordAsked, knowledgeTypeOfName, type KnowledgeContentType, type KnowledgeFile, type KnowledgeHit, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
+import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_LOCKED_REASONS, knowledgePasswordAsked, knowledgeTypeOfName, type KnowledgeContentType, type KnowledgeFile, type KnowledgeHit, plainPassage, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
 import { secretLabel } from '@nexgile/shared/artifacts/secret-patterns'
 import { activeLanguage, numberFormat } from '../../format'
 import { codeOf, detailNumber, detailString, retryAfterOf } from '../../shell/errors'
@@ -327,14 +327,5 @@ export function addedByWords(file: Pick<KnowledgeFile, 'createdBy' | 'source' | 
   return file.source && file.source.kind !== 'api' ? file.source.name : t('specs.knowledge.deletedUser')
 }
 
-/**
- * The words of a passage as people read them. Its text is Markdown, and a hit shows words, not `**` and `1\\.`; that of a plain
- * text file or a table is as it stands in the file.
- */
-export const passageWords = (hit: Pick<KnowledgeHit, 'name' | 'snippet'>): string =>
-  /\.(?:txt|csv|vtt|srt)$/i.test(hit.name)
-    ? hit.snippet
-    : hit.snippet
-        .replace(/^#{1,6}[ \t]+/gm, '')
-        .replace(/(?<![\\*])\*\*(?=\S)(.+?)(?<=[^\s\\])\*\*/g, '$1')
-        .replace(/\\([!-/:-@[-`{-~])/g, '$1')
+/** The words of a hit as people read them. */
+export const passageWords = (hit: Pick<KnowledgeHit, 'name' | 'snippet'>): string => plainPassage(hit.name, hit.snippet)

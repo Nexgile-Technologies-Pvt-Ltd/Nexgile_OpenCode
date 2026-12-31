@@ -1492,6 +1492,9 @@ const MATRIX: Record<string, RouteCase> = {
   },
   'specs.shares.mine': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/shared-documents`) },
   // SPC-14: every member may search; the search keeps to the projects they can view (search.integration.ts)
+  // EAS-5: behind specs.full_depth, which is off here (the rest: src/specs/search/everywhere/__tests__)
+  'specs.search.everywhere': { action: 'org.read', ok: 403, call: (_s, who) => api(who, 'GET', `${org()}/specs-search/everywhere?q=matrix`) },
+  'specs.search.code': { action: 'project.view', ok: 403, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-search?q=matrix`) },
   'specs.search.query': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/specs-search?q=matrix`) },
   'specs.knowledge.search': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge/search?q=matrix`) },
   'specs.knowledge.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}`) },

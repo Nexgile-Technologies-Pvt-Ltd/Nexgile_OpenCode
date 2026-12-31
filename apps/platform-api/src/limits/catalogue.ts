@@ -38,7 +38,7 @@ import { MCP_REQUESTS_PER_IP_PER_MINUTE } from '../mcp/gate.ts'
 import { START_MESSAGES, WRONG_ADDRESSES } from '../cowork/task-starts/limits.ts'
 import { ALARM_CALLS, FORM_POSTS_PER_IP, FORM_POSTS_PER_ORG, MEMBER_POSTS, SENDER_FLOOD, SENDER_MESSAGES, TOKEN_POSTS } from '../feedback/limits.ts'
 import { FIGMA_WEBHOOKS_PER_SECOND } from '../specs/frames/webhook.ts'
-import { SEARCHES_PER_PERSON, SEARCHES_PER_TOKEN } from '../specs/search/routes.ts'
+import { EVERYWHERE_PER_PERSON, SEARCHES_PER_PERSON, SEARCHES_PER_TOKEN } from '../specs/search/routes.ts'
 import { createLogger } from '../observability/logger.ts'
 
 /** A route's rate limits as the binder applies them. */
@@ -459,6 +459,16 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     route: 'specs.search.query',
     action: 'specs_searches',
     what: 'searches in Specs with one API token or OAuth grant',
+    key: 'token',
+    limit: SEARCHES_PER_TOKEN.limit,
+    windowSeconds: SEARCHES_PER_TOKEN.windowSeconds,
+    over: RATE_LIMITED,
+  },
+  { route: 'specs.search.everywhere', action: 'specs_searches', what: 'searches in Specs by a person on the page with a tab for each kind, where a tab that is opened is a search too', key: 'user', limit: EVERYWHERE_PER_PERSON.limit, windowSeconds: EVERYWHERE_PER_PERSON.windowSeconds, over: RATE_LIMITED },
+  {
+    route: 'specs.search.everywhere',
+    action: 'specs_searches',
+    what: 'the same searches with one API token or OAuth grant, counted together with `specs.search.query`',
     key: 'token',
     limit: SEARCHES_PER_TOKEN.limit,
     windowSeconds: SEARCHES_PER_TOKEN.windowSeconds,

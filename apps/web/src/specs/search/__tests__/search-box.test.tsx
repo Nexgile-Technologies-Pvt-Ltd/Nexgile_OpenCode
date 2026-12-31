@@ -20,7 +20,7 @@ import { DOC_ID, commentResult, documentResult, itemResult, namedThing, searched
 
 const noop = () => {}
 function box(props: Partial<SearchBoxViewProps>): string {
-  return render(<SearchBoxView value="" open={false} active={-1} state={IDLE_SEARCH} mac={false} onChange={noop} onKeyDown={noop} onFocus={noop} onBlur={noop} onOpen={noop} onOpenNamed={noop} onSeeAll={noop} onActive={noop} {...props} />)
+  return render(<SearchBoxView value="" open={false} active={-1} state={IDLE_SEARCH} mac={false} onChange={noop} onKeyDown={noop} onFocus={noop} onBlur={noop} onOpen={noop} onOpenNamed={noop} onOpenFound={noop} onSeeAll={noop} onActive={noop} {...props} />)
 }
 const page = (value: string, state = IDLE_SEARCH, on?: { tests: boolean; openPoints: boolean }) =>
   render(<SearchPageView orgSlug="acme-dev" value={value} state={state} onChange={noop} onOpen={noop} onMore={noop} onRetry={noop} {...(on ? { on } : {})} />)

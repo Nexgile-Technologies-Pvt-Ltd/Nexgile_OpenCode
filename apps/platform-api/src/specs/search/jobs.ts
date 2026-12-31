@@ -1,7 +1,7 @@
 /**
  * SPC-14's catch-up and gauge.
  *
- * - `specs.search.verify`, every 10 minutes: the documents, threads and work items changed in the last hour (and
+ * - `specs.search.verify`, every 10 minutes: the documents, threads, work items and messages of Feedback changed in the last hour (and
  *   everything of a spec restored in that hour) are indexed again, organisation by organisation inside
  *   `Db.withOrg`. The indexer compares `text_hash` with the source and writes only what differs, so a chunk a failed
  *   handler or job left stale is fixed here and a current one costs a read. The organisations come from
@@ -10,6 +10,8 @@
  *   not certain is read in every language of the organisation.
  *   So are the API contracts without a chunk, with the threads on them: those of before contracts were searched (a contract
  *   has one from the start, of its name).
+ *   EAS-5: and the messages of Feedback without a chunk, at most `FEEDBACK_LEFT_OUT` of an organisation each time, the newest first: those of
+ *   before their text was searched. The title of an alarm can change without a change of the message, so its `last_at` counts too.
  * - `specs_search_chunks`: the chunks of every organisation, counted at start and then hourly through
  *   `db.system('specs.search.count')` (one count, no label). A failed count keeps the last value.
  */
@@ -19,13 +21,15 @@ import type { Lifecycle } from '../../lifecycle.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Gauge } from '../../observability/metrics.ts'
 import { orgSearchConfigs } from '../../text-search/store.ts'
-import { addWrites, indexDocument, indexing, indexThread, indexWorkItem, NO_WRITE, wrote, type IndexWrite } from './indexer.ts'
+import { addWrites, indexDocument, indexFeedback, indexing, indexThread, indexWorkItem, NO_WRITE, wrote, type ContractsRead, type IndexWrite } from './indexer.ts'
 
 export const SEARCH_VERIFY_JOB = 'specs.search.verify'
 export const SEARCH_VERIFY_EVERY_SECONDS = 600
 /** How far back the verify job looks. */
 export const SEARCH_VERIFY_WINDOW_MS = 3_600_000
 export const SEARCH_CHUNKS_SAMPLE_MS = 3_600_000
+/** Messages of Feedback of one organisation that one run of the job writes for the first time. */
+export const FEEDBACK_LEFT_OUT = 2_000
 
 export interface SearchVerified {
   organisations: number
@@ -41,6 +45,13 @@ const contractLeftOut = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`
   d.kind = 'contract' and d.deleted_at is null and s.deleted_at is null
   and not exists (select 1 from spec_search_chunks c where c.org_id = d.org_id and c.document_id = d.id and c.object_type = 'document')`
 
+/** Of `feedback_items f`: a message that is not in the index. */
+const feedbackLeftOut = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`
+  not exists (select 1 from spec_search_chunks c where c.org_id = f.org_id and c.object_type = 'feedback' and c.object_id = f.id)`
+
+type Verified = 'document' | 'thread' | 'work_item' | 'feedback'
+const INDEX: Readonly<Record<Verified, (tx: OrgTx, id: string, contracts: ContractsRead) => Promise<IndexWrite>>> = { document: indexDocument, thread: indexThread, work_item: indexWorkItem, feedback: indexFeedback }
+
 /** Indexes again what changed in the window ending at `nowMs`; see the file comment. */
 export async function verifySearchIndex(db: Db, nowMs: number): Promise<SearchVerified> {
   const since = new Date(nowMs - SEARCH_VERIFY_WINDOW_MS)
@@ -53,6 +64,7 @@ export async function verifySearchIndex(db: Db, nowMs: number): Promise<SearchVe
       union select org_id from work_items where updated_at >= ${since}
       union select org_id from specs where updated_at >= ${since}
       union select d.org_id from spec_documents d join specs s on s.org_id = d.org_id and s.id = d.spec_id where ${contractLeftOut(tx)}
+      union select f.org_id from feedback_items f where f.created_at >= ${since} or f.last_at >= ${since} or ${feedbackLeftOut(tx)}
       order by 1`,
     { name: 'specs.search.verify.orgs' },
   )
@@ -60,7 +72,7 @@ export async function verifySearchIndex(db: Db, nowMs: number): Promise<SearchVe
   for (const { orgId } of orgs) {
     const changed = await db.withOrg(
       orgId,
-      (tx) => tx.named('specs.search.verify.changed')<{ type: 'document' | 'thread' | 'work_item'; id: string }>`
+      (tx) => tx.named('specs.search.verify.changed')<{ type: Verified; id: string }>`
         select 'document' as type, d.id from spec_documents d
         left join specs s on s.org_id = d.org_id and s.id = d.spec_id
         where d.org_id = ${orgId} and (d.updated_at >= ${since} or s.updated_at >= ${since})
@@ -82,6 +94,10 @@ export async function verifySearchIndex(db: Db, nowMs: number): Promise<SearchVe
         select 'thread', t.id from spec_comment_threads t
         join spec_documents d on d.org_id = t.org_id and d.id = t.document_id join specs s on s.org_id = d.org_id and s.id = d.spec_id
         where t.org_id = ${orgId} and ${contractLeftOut(tx)}
+        union
+        select 'feedback', f.id from feedback_items f where f.org_id = ${orgId} and (f.created_at >= ${since} or f.last_at >= ${since})
+        union
+        select 'feedback', n.id from (select f.id from feedback_items f where f.org_id = ${orgId} and ${feedbackLeftOut(tx)} order by f.created_at desc, f.id limit ${FEEDBACK_LEFT_OUT}) n
         order by 1, 2`,
       { name: 'specs.search.verify.changed' },
     )
@@ -93,7 +109,7 @@ export async function verifySearchIndex(db: Db, nowMs: number): Promise<SearchVe
       for (const object of changed) {
         const write = await indexing((contracts) => db.withOrg(
           orgId,
-          (tx) => (object.type === 'document' ? indexDocument(tx, object.id, contracts) : object.type === 'thread' ? indexThread(tx, object.id) : indexWorkItem(tx, object.id)),
+          (tx) => INDEX[object.type](tx, object.id, contracts),
           { name: 'specs.search.verify.index' },
         ))
         if (wrote(write) > 0) fixed.add(object.id)

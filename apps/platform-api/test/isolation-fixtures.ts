@@ -7939,6 +7939,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input, ids: p.ids, mixed: underB(ctx, input) }
     },
   },
+  'specs.search.everywhere': {
+    // EAS-5: the same with the messages and the files
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      await ctx.world.t.db.withOrg(A(ctx), (tx) => indexSpec(tx, p.specId), { userId: ctx.members.A.owner.userId })
+      const input = { params: { orgId: A(ctx) }, query: { q: 'secret', projectId: p.projectId } }
+      return { input, ids: p.ids, mixed: underB(ctx, input) }
+    },
+  },
+  'specs.search.code': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { q: 'secret' } }), { repository: true }),
   'specs.knowledge.search': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId }, query: { q: 'secret' } })),
   'specs.knowledge.get': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.text': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),

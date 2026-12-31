@@ -1520,6 +1520,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.scope.set` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/scope/requirements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-11 |
 | `specs.scope.setPlan` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/scope/plan) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-11 |
 | `specs.scope.setSettings` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/scope/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-11 |
+| `specs.search.code` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-search) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EAS-5 |
+| `specs.search.everywhere` (GET /api/v1/orgs/:orgId/specs-search/everywhere) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-14 |
 | `specs.search.query` (GET /api/v1/orgs/:orgId/specs-search) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-14 |
 | `specs.secondLook.get` (GET /api/v1/orgs/:orgId/documents/:documentId/second-look) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-6 |
 | `specs.secondLook.start` (POST /api/v1/orgs/:orgId/documents/:documentId/second-look) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-6 |
@@ -2502,6 +2504,8 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `mcp.post`: MCP requests from one address, counted before the token is looked at | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | HND-01 |
 | `specs.search.query`: searches in Specs by a person in the app | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-14 |
 | `specs.search.query`: searches in Specs with one API token or OAuth grant | API token | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-14 |
+| `specs.search.everywhere`: searches in Specs by a person on the page with a tab for each kind, where a tab that is opened is a search too | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-14 |
+| `specs.search.everywhere`: the same searches with one API token or OAuth grant, counted together with `specs.search.query` | API token | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-14 |
 | `mcp.post`: searches in Specs one MCP sign-in makes with search_specs (a personal API token shares the API route's count) | API token | 120 | 1 min | the tool error `rate_limited` | HND-01 |
 
 ## Requests and the edge

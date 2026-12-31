@@ -395,6 +395,12 @@ before?" is answered from the result. With `project` and `place` (one of its
 Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`, `rate_limited`, `timeout` (a search slower
 than 3 s).
 
+With `specs.full_depth` it is [the search of the page](search.md#one-search-with-a-tab-for-each-kind) (EAS-5), and answers more beside `results`: `knowledge`, passages of files as
+`search_knowledge` has them (for a sign-in that may read Knowledge); `feedback`, messages with their `key`, `title`, `source`, `status` and
+`snippet`, whose words are somebody's outside and stand between `<untrusted_feedback_item>` in the text; `named`, what has the words as its name;
+`counts`, how many each kind has; `missing`, the kinds whose index did not answer; `notChecked` and `keptByLabel`, as `search_knowledge` says
+them. With a filter other than `project:`, a `type` or a `place` there are only `results`.
+
 ### `search_knowledge`
 
 Read (SAG-02). Searches the knowledge files a team keeps for its agents (handbooks, policies, notes): with `project`
@@ -3062,6 +3068,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   person has the whole product written in one go, and where that stands.
 - **2026-12 (WIS-3, #2365):** new read tool `read_repository_wiki`, for every client but the two chats of the product: the wiki of a repository with the
   lines behind each sentence. Listed only for a person with an organisation where `cloud.repository_wiki` is on.
+- **2026-12 (#2279):** `search_specs` finds the words in files of Knowledge and messages of Feedback too, with how many each kind has, in an
+  organisation with `specs.full_depth`: `knowledge`, `feedback`, `named`, `counts`, `missing`, `notChecked` and `keptByLabel` in its answer.
 - **2026-12 (#2269):** work that was finished before a project was planned here can be read. `search_specs` says when such an item was done and in
   which pull requests (`doneBefore`), `list_work_items` and `get_work_item` have `fromPast`, also for a phase, and `list_done_work_items` leaves
   it out: the day it was taken over is not the day it was done. The description of `search_specs` says that it finds this work.

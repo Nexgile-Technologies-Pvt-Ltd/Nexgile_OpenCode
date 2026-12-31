@@ -12,7 +12,7 @@
  *   `specs.search.errors.timeout`; every other failure is SPC-16's sentence (`specsProblem`), PostgreSQL down
  *   included (`specs.project.errors.unavailable`).
  */
-import { parseSpecsSearchQuery, type SpecsSearchFilters, type SpecsSearchNamed, type SpecsSearchNamedKind, type SpecsSearchObjectType, type SpecsSearchResult, type SpecsSearchSnippet } from '@nexgile/platform-client'
+import { parseSpecsSearchQuery, type SearchEverywhereItem, type SpecsSearchFilters, type SpecsSearchNamed, type SpecsSearchNamedKind, type SpecsSearchObjectType, type SpecsSearchResult, type SpecsSearchSnippet } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
 import { formatDate, formatDateTime } from '../../format'
 import { reasonOf, statusOf } from '../../shell/errors'
@@ -39,18 +39,19 @@ export interface SnippetPart {
 /** Bold and code of Markdown: a document shows the words without them, and so does a line of its text. */
 const withoutSigns = (text: string): string => text.replace(/\*\*|`/g, '')
 
-/** The snippet as text and marked parts, in order; the parts joined are the snippet's text without the signs of Markdown. */
-export function snippetParts(snippet: SpecsSearchSnippet): SnippetPart[] {
+/** The snippet as text and marked parts, in order; the parts joined are the snippet's text without the signs of Markdown, or `asWritten` of code. */
+export function snippetParts(snippet: SpecsSearchSnippet, asWritten = false): SnippetPart[] {
   const { text } = snippet
+  const shown = (part: string) => (asWritten ? part : withoutSigns(part))
   const parts: SnippetPart[] = []
   let at = 0
   for (const [start, end] of snippet.marks) {
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < at || end <= start || end > text.length) continue
-    if (start > at) parts.push({ text: withoutSigns(text.slice(at, start)), marked: false })
-    parts.push({ text: withoutSigns(text.slice(start, end)), marked: true })
+    if (start > at) parts.push({ text: shown(text.slice(at, start)), marked: false })
+    parts.push({ text: shown(text.slice(start, end)), marked: true })
     at = end
   }
-  if (at < text.length) parts.push({ text: withoutSigns(text.slice(at)), marked: false })
+  if (at < text.length) parts.push({ text: shown(text.slice(at)), marked: false })
   return parts.filter((part) => part.text !== '')
 }
 
@@ -150,10 +151,15 @@ export const NAMED_KEYS: Readonly<Record<SpecsSearchNamedKind, string>> = {
 }
 
 /** One line of the box: a result, a thing found by its name, or, with nothing found, the search that a mistyped one was meant to be. */
-export type BoxEntry = { result: SpecsSearchResult; named?: never; instead?: never } | { named: SpecsSearchNamed; result?: never; instead?: never } | { instead: string; result?: never; named?: never }
+export type BoxEntry =
+  | { result: SpecsSearchResult; named?: never; found?: never; instead?: never }
+  | { named: SpecsSearchNamed; result?: never; found?: never; instead?: never }
+  | { found: SearchEverywhereItem; result?: never; named?: never; instead?: never }
+  | { instead: string; result?: never; named?: never; found?: never }
 
 /** The lines of the box: what is called just as typed first, then the first results, then what else has the words in its name. */
-export function boxEntries({ items, named, instead }: { items: readonly SpecsSearchResult[]; named: readonly SpecsSearchNamed[]; instead: string | null }): BoxEntry[] {
+export function boxEntries({ items, named, instead, found = [] }: { items: readonly SpecsSearchResult[]; named: readonly SpecsSearchNamed[]; instead: string | null; found?: readonly SearchEverywhereItem[] }): BoxEntry[] {
+  if (found.length > 0) return found.map(item => ({ found: item }))
   if (items.length === 0 && named.length === 0) return instead === null ? [] : [{ instead }]
   const things = named.slice(0, BOX_NAMED)
   const lines = (exact: boolean): BoxEntry[] => things.filter(thing => thing.exact === exact).map(thing => ({ named: thing }))
