@@ -385,11 +385,12 @@ async function aPullRequest(ctx: TwoOrgContext): Promise<{ repositoryId: string;
   return { repositoryId: repo.repoId, url, ids: [repo.repoId, repo.fullName, id, title, path, request.headRef] }
 }
 const HEAD_7 = '7'.repeat(40)
+const SOME_ID = '01a2273d-97a2-7000-9e62-918f72541c84'
 /** A route of that pull request; asked with B's own organisation it is not there. */
-const pullRequestFixture = (rest: { query?: Record<string, string>; body?: unknown } = {}): IsolationFixture => ({
+const pullRequestFixture = ({ params: more, ...rest }: { params?: Record<string, string>; query?: Record<string, string>; body?: unknown } = {}): IsolationFixture => ({
   setup: async (ctx) => {
     const { repositoryId, ids } = await aPullRequest(ctx)
-    const params = { repositoryId, number: '7' }
+    const params = { repositoryId, number: '7', ...more }
     return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids, mixed: { params: { orgId: B(ctx), ...params }, ...rest } }
   },
 })
@@ -6890,6 +6891,18 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'pullRequests.explanation': pullRequestFixture({ query: { head: HEAD_7 } }),
   'pullRequests.explain': pullRequestFixture({ body: { head: HEAD_7 } }),
   'pullRequests.readFiles': pullRequestFixture({ body: { head: HEAD_7, files: [{ path: 'secret/file.ts', digest: 'x' }], isRead: true } }),
+
+  // PRQ-5: what a person says about one of them
+  'pullRequestReview.talk': pullRequestFixture({ query: { head: HEAD_7 } }),
+  'pullRequestReview.get': pullRequestFixture({ query: { head: HEAD_7 } }),
+  'pullRequestReview.save': pullRequestFixture({ body: { body: 'Good.', version: 0 } }),
+  'pullRequestReview.saveDraft': pullRequestFixture({ params: { draftId: SOME_ID }, body: { body: 'Why?', version: 0, at: { head: HEAD_7, place: { path: 'secret/file.ts', side: 'new', from: 1, to: 1 }, lines: ['one'], before: null, after: null } } }),
+  'pullRequestReview.deleteDraft': pullRequestFixture({ params: { draftId: SOME_ID } }),
+  'pullRequestReview.send': pullRequestFixture({ body: { head: HEAD_7, decision: 'comment', asMe: false, version: 0, drafts: [] } }),
+  'pullRequestReview.merge': pullRequestFixture({ body: { head: HEAD_7, way: 'merge' } }),
+  'pullRequestReview.questions': pullRequestFixture(),
+  'pullRequestReview.ask': pullRequestFixture({ body: { id: SOME_ID, head: HEAD_7, question: 'Why?' } }),
+  'pullRequestReview.repair': pullRequestFixture({ body: { head: HEAD_7, about: { kind: 'draft', draftId: SOME_ID } } }),
 
   // WIS-3: the wiki of a repository
   'data.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aDatabase(ctx)).ids }) },

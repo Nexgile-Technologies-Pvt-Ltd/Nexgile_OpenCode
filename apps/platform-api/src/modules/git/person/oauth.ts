@@ -113,15 +113,17 @@ export const kept = ({ token, expiresAt, refresh, refreshExpiresAt }: HostAccess
 export interface PersonRequest {
   name: string
   token: string
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   json?: unknown
   signal?: AbortSignal
+  /** Of the answer; 1 MiB when nothing is said. */
+  maxBytes?: number
 }
 
 /** A request to the server's API as a person. Any status below 500 is the caller's to read. */
-export const askAs = (rules: FetchRules, address: string, { name, token, method = 'GET', json, signal }: PersonRequest): Promise<SafeResponse> =>
+export const askAs = (rules: FetchRules, address: string, { name, token, method = 'GET', json, signal, maxBytes }: PersonRequest): Promise<SafeResponse> =>
   send(name, address, {
-    ...rules, method, ...(signal ? { signal } : {}),
+    ...rules, method, ...(signal ? { signal } : {}), ...(maxBytes ? { maxBytes } : {}),
     headers: { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': 'nexgile-platform', 'x-tfs-fedauthredirect': 'Suppress', ...(json === undefined ? {} : { 'content-type': 'application/json' }) },
     ...(json === undefined ? {} : { body: JSON.stringify(json) }),
   })

@@ -1018,13 +1018,25 @@
   "publish_targets": {
     "optional": true
   },
+  "pull_request_drafts": {
+    "optional": true
+  },
   "pull_request_explanations": {
+    "optional": true
+  },
+  "pull_request_own_reviews": {
     "optional": true
   },
   "pull_request_pages": {
     "optional": true
   },
+  "pull_request_questions": {
+    "optional": true
+  },
   "pull_request_read_files": {
+    "optional": true
+  },
+  "pull_request_repairs": {
     "optional": true
   },
   "pull_request_repositories": {
