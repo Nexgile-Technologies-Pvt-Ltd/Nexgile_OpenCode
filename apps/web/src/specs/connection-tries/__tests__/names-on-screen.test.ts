@@ -71,7 +71,7 @@ test('a step that is another thing at one system has words of its own there, and
   expect(stepKeys('notion', 'same_people').here).toBe('specs.tries.step.notion.same_people.here')
   expect(stepKeys('notion', 'connect').here).toBe('specs.tries.step.folders.connect.here')
   expect(stepKeys('sharepoint', 'same_people').here).toBe('specs.tries.step.folders.same_people.here')
-  const places = TRY_PLACES.filter((place) => Object.keys(words).some((key) => key.startsWith(`specs.tries.step.${place}.`)))
+  const places: string[] = TRY_PLACES.filter((place) => Object.keys(words).some((key) => key.startsWith(`specs.tries.step.${place}.`)))
   // `mail` and `recordings` are the names of their kind, too
-  expect(places.filter((place) => place !== 'mail' && place !== 'recordings')).toEqual(Object.keys(OWN_STEPS) as typeof places)
+  expect(places.filter((place) => place !== 'mail' && place !== 'recordings')).toEqual(Object.keys(OWN_STEPS))
 })
