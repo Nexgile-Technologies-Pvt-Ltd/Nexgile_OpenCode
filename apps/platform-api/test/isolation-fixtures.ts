@@ -2952,7 +2952,7 @@ function pageToTakeFixture(make: (r: { projectId: string; chatId: string; messag
     setup: async (ctx) => {
       const r = await anAgentChat(ctx)
       const title = `A's written page ${++n}`
-      const page = { id: 'p2', kind: 'document', documentType: 'notes', title, summary: `what A's page holds ${n}`, markdown: `# ${title}\n\n## A secret chapter\n\nA secret line ${n}.`, applied: null }
+      const page = { id: 'p2', kind: 'document', documentType: 'product', title, summary: `what A's page holds ${n}`, markdown: `# ${title}\n\n## A secret chapter\n\nA secret line ${n}.`, applied: null }
       await ctx.world.t.admin`update spec_agent_chat_messages set proposals = proposals || ${JSON.stringify([page])}::text::jsonb where org_id = ${ctx.orgA.id} and id = ${r.messageId}`
       const input = make(r, ctx)
       return { input, ids: [...r.ids, title, page.summary, 'A secret chapter', `A secret line ${n}`], mixed: underB(ctx, input) }
@@ -2967,7 +2967,7 @@ function pageTakeFixture(make: (r: { projectId: string; chatId: string; messageI
       const r = await anAgentChat(ctx)
       const { owner, editor } = ctx.members.A
       const titles = [`A's page that was taken ${++n}`, `A's page that was sent ${n}`]
-      const page = (id: string, title: string) => ({ id, kind: 'document', documentType: 'notes', title, summary: `what it holds ${title}`, markdown: `# ${title}\n\nA secret line ${n}.`, applied: null })
+      const page = (id: string, title: string) => ({ id, kind: 'document', documentType: 'product', title, summary: `what it holds ${title}`, markdown: `# ${title}\n\nA secret line ${n}.`, applied: null })
       await ctx.world.t.admin`update spec_agent_chat_messages set proposals = proposals || ${JSON.stringify([page('p2', titles[0]!), page('p3', titles[1]!)])}::text::jsonb where org_id = ${ctx.orgA.id} and id = ${r.messageId}`
       const takeId = Bun.randomUUIDv7()
       await ctx.world.t.admin`
@@ -2975,7 +2975,7 @@ function pageTakeFixture(make: (r: { projectId: string; chatId: string; messageI
         values (${takeId}, ${ctx.orgA.id}, ${r.projectId}, ${owner.userId}, ${r.chatId}, ${r.messageId}, 'done', now())`
       await ctx.world.t.admin`
         insert into page_take_pages (id, org_id, project_id, take_id, position, message_id, proposal_id, document_type, title, state, problem)
-        values (${Bun.randomUUIDv7()}, ${ctx.orgA.id}, ${r.projectId}, ${takeId}, 0, ${r.messageId}, 'p2', 'notes', ${titles[0]!}, 'failed', '{"code":"unavailable","details":{}}')`
+        values (${Bun.randomUUIDv7()}, ${ctx.orgA.id}, ${r.projectId}, ${takeId}, 0, ${r.messageId}, 'p2', 'product', ${titles[0]!}, 'failed', '{"code":"unavailable","details":{}}')`
       await ctx.world.t.admin`
         insert into page_sends (id, org_id, project_id, message_id, proposal_id, sent_by, sent_to)
         values (${Bun.randomUUIDv7()}, ${ctx.orgA.id}, ${r.projectId}, ${r.messageId}, 'p3', ${owner.userId}, ${editor.userId})`
