@@ -51,6 +51,9 @@ the workbenches, which fetches the copy. Write its host into `sitesInside` in th
 | GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center, Azure DevOps | All of them |
 | `other` | Fetching and pushing. There is no pull request, so a push needs `new_branch: true` in its action, and the yes for it. Checks and comments cannot be read |
 
+This was tried with made-up servers that keep to the documents of the makers (`infra/dev/fake-git-host.ts`), and not yet with a real account. The steps for a real one stand in
+[#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+
 ### What the server runs
 
 Most servers run checks for each new branch, with the code that the agent has written. Give those checks no secrets for the branches of agents, as you would

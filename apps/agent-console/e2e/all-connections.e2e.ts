@@ -62,6 +62,7 @@ interface Systems {
   docusign: { url: string; host: string; signIn: string; account: string; client: string; user: string }
   parts: { url: string; key: string; digest: string }
   web: { url: string; key: string }
+  git: { url: string; key: string }
   signIn: { authorize_url: string; token_url: string }
 }
 
@@ -216,6 +217,26 @@ const KINDS: Record<string, Kind> = {
     answers: ['yes', 'not_tested', 'yes', 'yes', 'not_tested'],
     read: { operation: { search: '${input.words}', limit: 2 }, input: { words: 'customs opening hours Hamburg' }, found: expect.arrayContaining([expect.objectContaining({ address: expect.stringMatching(/^https:\/\/customs\.example\.test\//) })]) },
     secret: { part: 'Key', right: ({ web }) => web.key, hasTwo: true },
+    refused: { state: 'Sign-in refused', hears: 'refused sign_in_needed' },
+  },
+  'a Git server': {
+    name: 'code',
+    press: [['link', 'Git server']],
+    form: 'New connection: Git server',
+    async fill(page, { git }) {
+      await field(page, 'Which server').selectOption('GitHub')
+      await field(page, 'Repositories').fill('acme/shop')
+      await secret(page, 'Token').fill(git.key)
+      // nobody takes a server that was tried with a copy only for one that was tried with an account
+      await expect(main(page)).toContainText('This was tried with made-up servers that keep to the documents of the makers, and not yet with a real account.')
+      await main(page).getByText('More, which few need').click()
+      await field(page, 'Address').fill(git.url)
+    },
+    kind: 'Git server',
+    state: 'Answers',
+    answers: ['yes', 'not_tested', 'yes', 'yes', 'not_tested'],
+    read: { operation: { git: 'issue' }, input: { repository: 'acme/shop', issue: '214' }, found: expect.objectContaining({ number: '214', title: 'The price of a lamp is far too high' }) },
+    secret: { part: 'Token', right: ({ git }) => git.key, hasTwo: true },
     refused: { state: 'Sign-in refused', hears: 'refused sign_in_needed' },
   },
   'a program of the company': {
