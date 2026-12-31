@@ -68,8 +68,11 @@ export const SecretMeta = z.strictObject({
   name: z.string().max(128),
   kind: SecretKindSchema,
   shareWithWorkspaces: z.boolean(),
-  /** MCH-3: the machines that build environments get it too (`env` secrets of an organisation only). */
-  forBuilds: z.boolean(),
+  /**
+   * MCH-3: the machines that build environments get it too (`env` secrets of an organisation only). A platform of before does not say it, and while a
+   * release is rolled out a new page may be answered by one: then it is not for builds, which is what it is there.
+   */
+  forBuilds: z.boolean().default(false),
   /** The last 4 characters of a value of at least 16 characters; null otherwise. */
   valueHint: z.string().max(16).nullable(),
   createdAt: Timestamp,

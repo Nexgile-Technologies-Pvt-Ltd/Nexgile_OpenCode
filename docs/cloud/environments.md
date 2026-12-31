@@ -61,6 +61,10 @@ Each build has a number. A machine without people and without an agent starts fr
 steps in order, then the check. Every command runs where the commands of an agent run: in the sandbox, with the network rules of the organisation, without
 access to Git. After it the machine stops, and its disk is copied. New workspaces start with a copy of that copy.
 
+What a step can write to is what an agent's command can write to: the folder of the project, `/tmp`, and the folders of the tools in the home folder
+(`~/.cache`, `~/.npm`, `~/.local` and the others). The home folder's own files and the system stay as they are, so a settings file such as `.npmrc`
+belongs in the folder of the project. A step that tries it fails with a sentence that says so.
+
 - **When.** After the environment is added. When an Owner or Admin presses **Build now**. Each night between one and four, in the time zone of the
   environment. After a push to the default branch that changes the description, a lock file (`pnpm-lock.yaml`, `poetry.lock`, `go.sum` and 22 others) or a
   watched file. At most one build of an environment runs: what comes meanwhile becomes one build after it.

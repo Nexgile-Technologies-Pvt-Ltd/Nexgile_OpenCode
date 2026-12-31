@@ -20,6 +20,13 @@ const NETWORK = [
   /dial tcp:? (?:lookup )?([\w.-]+)/i,
   /error sending request for url \(https?:\/\/([\w.-]+)/i,
   /CONNECT tunnel failed, response (?:502|503|504)()/i,
+  // The package server answered, but only that it cannot now: Bun and pnpm, npm, yarn, pip
+  /(?:GET|ERR_PNPM_FETCH_50[0234]\s+GET) https?:\/\/([\w.-]+)\S*(?:: [\w -]+)? - 50[0234]\b/,
+  /\b50[0234]\b[^\n]{0,80} - GET https?:\/\/([\w.-]+)/,
+  /https?:\/\/([\w.-]+)[^\s"']*: Request failed "50[0234]\b/,
+  /HTTP error 50[0234] while getting https?:\/\/([\w.-]+)/,
+  // Bun, which fetches npm in our image, names no address for these
+  /error: (?:ConnectionRefused|ConnectionClosed|ConnectionReset|FailedToOpenSocket|Timeout|DNSResolveFailed|UnableToConnect)\b[^\n]*()/,
   /npm (?:error|ERR!) (?:code )?(?:ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED)()/i,
   /(?:502 Bad Gateway|503 Service Unavailable|504 Gateway Time-?out)()/i,
 ]
@@ -27,11 +34,20 @@ const NETWORK = [
 const REFUSED = [
   /Blocked by the Nexgile (?:sandbox )?network policy(?:: ([\w.-]+) resolves)?/,
   /host='([\w.-]+)'[^\n]*Tunnel connection failed: 403/,
-  /E403[\s\S]{0,400}?https?:\/\/([\w.-]+)/,
   /unable to access '?https?:\/\/([\w.-]+)[^\n]*response 403/,
   /(?:CONNECT tunnel failed, response 403|Tunnel connection failed: 403)()/,
 ]
+/** "No" from an address, which can be the network rules or the address itself. */
+const FORBIDDEN = [/E403[\s\S]{0,400}?https?:\/\/([\w.-]+)/, /GET https?:\/\/([\w.-]+)\S*(?:: [\w -]+)? - 40[13]\b/, /E401[\s\S]{0,400}?https?:\/\/([\w.-]+)/, /HTTP error 40[13] while getting https?:\/\/([\w.-]+)/, /https?:\/\/([\w.-]+)[^\s"']*: Request failed "40[13]\b/]
 const NO_SPACE = /No space left on device|ENOSPC|disk quota exceeded/i
+/** A path that a command may not change, as the shell, coreutils, Node and Python write it (sandbox/build-args.ts: the home folder's own files, and the system). */
+const READ_ONLY = [
+  /EROFS: read-only file system, \w+ '([^'\n]+)'/,
+  /Read-only file system: '([^'\n]+)'/,
+  /['‘"]?((?:\/|~\/)[^\s:'’"]+)['’"]?: Read-only file system/,
+  /Read-only file system()/,
+]
+const SYSTEM_PATH = /^\/(?:usr|etc|opt|var|bin|sbin|lib|srv|root)(?:\/|$)/
 const QUESTION = /(?:\?|\[y\/n\]|\(y\/n\)|\[yes\/no\]|\(yes\/no\)|password[^:]*:|passphrase[^:]*:|username[^:]*:|\(END\))\s*[:>]?\s*$/i
 
 export interface FailedStep {
@@ -59,9 +75,19 @@ export function whyFailed(s: FailedStep): { code: EnvironmentBuildErrorCode; mes
     const found = pattern.exec(s.output)
     if (found) return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} asked for ${found[1] || 'an address'}, which the network rules of your organisation do not allow. An administrator can add it to the allowed addresses.` }
   }
+  for (const pattern of FORBIDDEN) {
+    const found = pattern.exec(s.output)
+    if (found) return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} got a "no" from ${found[1]}. Either it wants to know who asks: name the token under "secrets:" and mark it "Also for builds". Or the network rules of your organisation do not allow the address.` }
+  }
   for (const pattern of NETWORK) {
     const found = pattern.exec(s.output)
     if (found) return { code: 'network', message: `${what} got no answer from ${found[1] || 'an address on the internet'}. The build tries again later.` }
+  }
+  for (const pattern of READ_ONLY) {
+    const found = pattern.exec(s.output)
+    if (!found) continue
+    if (SYSTEM_PATH.test(found[1]!)) return { code: 'needs_admin', message: `${what} wanted to change ${found[1]}, which needs the rights of an administrator. A build does not have them yet. Install the program into the home folder instead, or leave the step out.` }
+    return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} wanted to change ${found[1] || 'a file'}, which no command may change. A step can write into the folder of the project, into /tmp and into the folders of the tools, such as ~/.cache. A settings file such as .npmrc belongs in the folder of the project.` }
   }
   if (s.exitCode === 127) return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} names a program that is not there (exit code 127).` }
   return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} ended with ${s.exitCode === null ? 'an error' : `exit code ${s.exitCode}`}.${question}` }

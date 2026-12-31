@@ -78,6 +78,9 @@ import {
 } from './store.ts'
 import { VolumeCopyError } from './volume-copies.ts'
 
+/** What a runner ends with when it found the platform away: nothing is wrong with its machine (EX_TEMPFAIL). */
+const TRY_LATER_EXIT = 75
+
 export const RECONCILE_JOB = 'runner.reconcile'
 export const RECONCILE_ALL_JOB = 'runner.reconcile_all'
 export const VOLUME_DELETE_JOB = 'runner.volume_delete'
@@ -774,6 +777,9 @@ export class Reconciler {
       return 'settled'
     }
     if (ws.threadOf && status.exitCode === NOT_A_COPY_EXIT) return this.fail(tx, ws, 'start_timeout', at, { problem: 'runner_outdated' })
+    // The machine of a build that ended before it was ready: the build takes a fresh one at once, instead of after the limit. One that
+    // ended with 75 only found the platform away for a moment, which the limit is for.
+    if (ws.kind === 'environment_build' && status.phase === 'failed' && status.exitCode !== TRY_LATER_EXIT) return this.fail(tx, ws, 'crash_loop', at)
     // A provider that had no room for a thread's machine took none of its time.
     const since = ws.threadOf && inst.startedAt ? inst.startedAt : ws.stateChangedAt
     if (at.getTime() - since.getTime() >= this.startTimeoutFor(ws)) return this.fail(tx, ws, 'start_timeout', at)
