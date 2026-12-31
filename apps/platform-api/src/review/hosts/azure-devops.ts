@@ -165,6 +165,7 @@ export function azureTalks(client: AzureDevOpsHostClient): TalkHost {
       async take(number, _approval, us) {
         client.ok('reviewers.vote', await vote(number, us, 0))
       },
+      checks: (number, headSha) => client.checksOfPush(number, headSha),
     },
     async showCheck({ number, headSha }, state, url) {
       const wanted: AzureStatusState = state.status !== 'completed' ? 'pending' : STATES[state.conclusion ?? 'neutral']

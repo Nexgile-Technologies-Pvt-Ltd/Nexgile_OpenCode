@@ -63,8 +63,8 @@ export interface ReviewApprovals {
   give(number: number, headSha: string, us: OwnAccount, body: string): Promise<StandingApproval | 'moved'>
   /** Takes our approval back; none there is fine. */
   take(number: number, approval: StandingApproval, us: OwnAccount, body: string): Promise<void>
-  /** The checks of this commit one by one, where those of `requestToRead` are fewer, or may be of an older commit. */
-  checks?(number: number, headSha: string): Promise<HostCheck[]>
+  /** The checks of this commit one by one, where those of `requestToRead` are fewer, or may be of an older commit. Null: we may not see all of them. */
+  checks?(number: number, headSha: string): Promise<HostCheck[] | null>
   /** Where an approval has no text of its own: the one comment that says by which rule it was given, made or changed. */
   note?(number: number, body: string): Promise<void>
 }

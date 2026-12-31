@@ -81,7 +81,11 @@ Records are kept for a year, those of pull requests that did not fit for 90 days
 - **Connect with an account of its own.** With the token of a person, approvals would stand there in that person's name. Where the account belongs to somebody who linked it in
   Nexgile, no rule approves.
 - **GitLab counts who may approve by its own settings.** A pipeline for the merged result belongs to another commit than the one that is approved, so it does not count: the rule waits.
+- **Azure DevOps shows the build of an earlier push as the state of a branch policy** until the next one is queued. Such a build does not count, nor does a status that was written before the last push and
+  names none. So the connection has to be allowed to see builds ("View builds", or "Build (Read)" of a personal token) where a policy asks for one. Without it, nothing is approved, and the record says why.
 - The code host has the last word. When it refuses, the record says what it said, and it is asked again only for a new commit.
+- Within 5 minutes holds for the first hour of a commit. A pull request that waits longer is asked for less often, at least every 6 hours, and at once when something else happens to it.
+  GitHub tells of each check and each review at once, so there the looks in between come only every half an hour, for what got lost on the way.
 - It was tried with made-up services that answer and refuse as the documents of each vendor say, not yet with a real account.
 
 ## When something goes wrong

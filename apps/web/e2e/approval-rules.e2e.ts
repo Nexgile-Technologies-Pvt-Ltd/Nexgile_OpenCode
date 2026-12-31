@@ -1,6 +1,6 @@
 /**
  * PRQ-9: Settings, Git, Automatic review, "Approve by rule", on the local stack with made-up rules and records (`seed-approvals.ts`); no model and no runner containers,
- * but for the last test. What a rule approves and what not is tested in `apps/platform-api/src/review/__tests__/review-approvals.integration.ts` and `review-hosts-approvals`.
+ * but for the tests marked `@slow`. What a rule approves and what not is tested in `apps/platform-api/src/review/__tests__/review-approvals.integration.ts` and `review-hosts-approvals`.
  *
  * - An owner makes a rule with the keyboard, is told what is wrong before it is sent, changes it, and is told when somebody else did so at the same moment. A rule that
  *   watches cannot be let approve before 14 days, also when the clock of the page is changed. The lock is opened and closed again. The rule is deleted.
@@ -8,7 +8,8 @@
  * - A slow answer, one that fails, a sign-in that is too old: one sentence, and what was typed is still there. Who only reads has nothing to press.
  * - The switch off: the page is the same as before, part by part.
  * - A personal space; long names; light and dark; 1440, 1280, 390 and 360 pixels wide; axe. 1,000 entries open in under a second (p95), and are searched.
- * - The whole way with real workspace containers and a scripted model: three pull requests of which one fits, a new commit, and an approval that is taken back.
+ * - The whole way with real workspace containers and a scripted model: three pull requests of which one fits, a new commit, and an approval that is taken back. On GitHub,
+ *   and shorter on the other hosts (what those need: `pull-request-review-hosts.e2e.ts`).
  */
 import type { Page } from '@playwright/test'
 import { lastUserText, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
@@ -16,9 +17,11 @@ import { platformScript, setFlag } from './support/admin.ts'
 import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signedInRequestContext, test, type TestOrg } from './support/fixtures.ts'
+import { fakeGitlabAnswers, NEEDS_FAKE_GITLAB } from './support/gitlab.ts'
 import { budgetCounts, percentile, pressToShown } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
+import { NEEDS_MADE_UP_NAMES, REVIEW_HOSTS } from './support/review-hosts.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { sideways } from './support/sideways.ts'
 import { allowFakeGithubFavicon, asOwner, deleteWorkspaces, shareModel } from './support/workspace.ts'
@@ -541,4 +544,64 @@ test.describe('Settings, Git, Automatic review, Approve by rule', () => {
       await deleteWorkspaces(org)
     }
   })
+
+  for (const host of REVIEW_HOSTS) {
+    test(`@slow @gitlab ${host.name}: a rule approves the pull request that fits, looks again after a commit, and the approval is taken back there`, async ({ page, org, scriptedModel, signInAs }) => {
+      test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+      if (host.provider === 'gitlab') test.skip(!(await fakeGitlabAnswers()), NEEDS_FAKE_GITLAB)
+      else test.skip(process.env.NEXGILE_E2E_MADE_UP_NAMES !== '1', NEEDS_MADE_UP_NAMES)
+      test.setTimeout(1_800_000)
+      const scripted = await scriptedModel((body) => (lastUserText(body).includes('# Agent job: review of a pull request') ? { content: `\`\`\`json\n${JSON.stringify({ summary: 'It explains the guide.', findings: [], earlier: [] })}\n\`\`\`` } : undefined), { reply: 'Ready.' })
+      if (host.flag) await setFlag(host.flag, '--enabled', 'true', '--allow-org', org.slug)
+      const made = await host.make()
+      try {
+        await shareModel(org, scripted)
+        await asOwner(org, async (client) => {
+          const connected = await client.call('git.connections.create', { params: { orgId: org.id }, body: made.connect as never })
+          const mine = connected.repositories.find((r) => r.fullName === made.fullName)!
+          if (made.hook) {
+            const answer = await client.call('git.connections.webhook', { params: { orgId: org.id, installationId: connected.installation.id }, body: {} })
+            await made.hook({ url: answer.url, secret: answer.secretToken! })
+          }
+          await client.call('reviews.repositories.update', { params: { orgId: org.id, repositoryId: mine.id }, body: { isOn: true } })
+        })
+        await seedApprovals(org, [{ repository: made.fullName, maxLines: 7, watched: 15, state: 'approve' }], 'open')
+        const open = async (title: string, files: Record<string, string>) => {
+          const number = await made.open({ branch: title.toLowerCase().replaceAll(' ', '-'), title, files })
+          await made.ci(number, 'passed')
+          return number
+        }
+        const fits = await open('Explain the guide', { 'docs/Anleitung für alle.md': 'Eine Zeile.\nNoch eine.\n' })
+        const outside = await open('Explain and change', { 'docs/other.md': 'Two.\n', 'src/two.ts': 'export const two = 2\n' })
+        // without a webhook, and for checks that end, the host is asked every five minutes
+        const soon = { timeout: 780_000, intervals: [2_000] }
+        await expect.poll(() => made.approvals(fits), soon).toBe(1)
+        await signInAs(page, org.owner.email, reviewPage(org), { fresh: true })
+        const rowOf = (number: number) => entries(page).filter({ hasText: `${host.number}${number} ` })
+        const state = (number: number) => rowOf(number).first().locator('[data-approval-record-state]').filter({ visible: true })
+        await expect(async () => { await page.reload(); await expect(state(fits)).toHaveText(a('record.state.approved'), { timeout: 3_000 }) }).toPass(soon)
+        await shot(page, `${host.name.toLowerCase().replaceAll(' ', '-')}-approved`)
+
+        // a new commit: what was approved is gone, and the new commit is looked at and approved
+        await made.push(await made.branchOf(fits), { 'docs/Anleitung für alle.md': 'Eine Zeile.\nNoch eine.\nUnd eine dritte.\n' }, 'Noch eine Zeile')
+        await expect.poll(() => made.approvals(fits), soon).toBe(0)
+        await made.ci(fits, 'passed')
+        await expect.poll(() => made.approvals(fits), soon).toBe(1)
+        await expect(async () => { await page.reload(); await expect(rowOf(fits)).toHaveCount(2, { timeout: 3_000 }); await expect(state(fits)).toHaveText(a('record.state.approved'), { timeout: 3_000 }) }).toPass(soon)
+
+        // taken back on the page, and gone at the host; the other one was never approved
+        await rowOf(fits).first().locator('[data-approval-open]').click()
+        await dialog(page, 'review-approval-record').locator('[data-approval-take-back]').click()
+        await dialog(page, 'review-approval-take-back').getByRole('button', { name: a('record.takeBack') }).click()
+        await expect.poll(() => made.approvals(fits), soon).toBe(0)
+        await records(page).locator('[data-approval-view]').selectOption('left_out')
+        await expect(async () => { await page.reload(); await expect(rowOf(outside)).toContainText(a('why.path', { about: 'src/two.ts' }), { timeout: 3_000 }) }).toPass(soon)
+        expect(await made.approvals(outside)).toBe(0)
+      } finally {
+        if (host.flag) await setFlag(host.flag, '--remove-allow-org', org.slug)
+        await deleteWorkspaces(org).catch(() => {})
+        await made.end?.()
+      }
+    })
+  }
 })

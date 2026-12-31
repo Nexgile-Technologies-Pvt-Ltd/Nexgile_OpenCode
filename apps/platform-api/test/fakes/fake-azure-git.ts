@@ -76,6 +76,8 @@ export interface FakeStatus {
   name: string
   targetUrl: string | null
   iteration: number | null
+  /** When it was written; now, when a test does not say. */
+  at?: number
 }
 export interface FakePullRequest {
   id: number
@@ -92,7 +94,7 @@ export interface FakePullRequest {
   closedAt: number | null
   mergeCommit: string | null
   /** The head that each push to the source branch brought. */
-  iterations: Array<{ head: string; base: string }>
+  iterations: Array<{ head: string; base: string; at?: number }>
   statuses: FakeStatus[]
   threads: FakeThread[]
   /** `id`: who voted with a token; a person whom a test names has the id of the address. */
@@ -167,11 +169,11 @@ export const idOf = (email: string) => {
 }
 
 /** A push to the source branch is one more iteration. */
-function look(c: GitContext, pr: FakePullRequest): void {
+export function look(c: GitContext, pr: FakePullRequest): void {
   if (pr.status !== 'active') return
   const head = c.git.head(pr.source)
   if (!head || pr.iterations.at(-1)?.head === head) return
-  pr.iterations.push({ head, base: c.git.mergeBase(`${HEADS}${pr.target}`, head) ?? head })
+  pr.iterations.push({ head, base: c.git.mergeBase(`${HEADS}${pr.target}`, head) ?? head, at: c.now() })
 }
 
 /** The type of the policy "Limit merge types". */
@@ -488,7 +490,7 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
   }
   const sub = what.toLowerCase()
   if (sub === 'iterations' && get) {
-    if (!item) return listOf(pr.iterations.map((i, n) => ({ id: n + 1, sourceRefCommit: { commitId: i.head }, commonRefCommit: { commitId: i.base } })))
+    if (!item) return listOf(pr.iterations.map((i, n) => ({ id: n + 1, createdDate: at(new Date(i.at ?? pr.createdAt)), sourceRefCommit: { commitId: i.head }, commonRefCommit: { commitId: i.base } })))
     const iteration = pr.iterations[Number(item) - 1]
     if (!iteration) return failed(404, 'TF401398: no such iteration.', 'GitPullRequestIterationNotFound')
     const all = c.git.changes(iteration.base, iteration.head)
@@ -531,12 +533,12 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
   }
   if (sub === 'labels' && get) return listOf(pr.labels.map((name) => ({ id: idOf(name), name, active: true })))
   if (sub === 'statuses') {
-    const shown = (s: FakeStatus) => ({ id: s.id, state: s.state, description: s.description, context: { name: s.name, genre: s.genre }, targetUrl: s.targetUrl, iterationId: s.iteration, creationDate: at(new Date(c.now())) })
+    const shown = (s: FakeStatus) => ({ id: s.id, state: s.state, description: s.description, context: { name: s.name, genre: s.genre }, targetUrl: s.targetUrl, iterationId: s.iteration, creationDate: at(new Date(s.at ?? c.now())) })
     if (get) return listOf(pr.statuses.map(shown))
     if (!who.may('PullRequestContribute')) return needs('PullRequestContribute', who)
     const b = input()
     if (!['notSet', 'pending', 'succeeded', 'failed', 'error', 'notApplicable'].includes(b.state) || !b.context?.name) return failed(400, 'The status has no state or context.', 'InvalidArgumentValueException')
-    const status: FakeStatus = { id: pr.statuses.length + 1, state: b.state, description: b.description ?? null, genre: b.context.genre ?? null, name: b.context.name, targetUrl: b.targetUrl ?? null, iteration: b.iterationId ?? null }
+    const status: FakeStatus = { id: pr.statuses.length + 1, state: b.state, description: b.description ?? null, genre: b.context.genre ?? null, name: b.context.name, targetUrl: b.targetUrl ?? null, iteration: b.iterationId ?? null, at: c.now() }
     pr.statuses.push(status)
     return { status: 200, body: shown(status) }
   }
