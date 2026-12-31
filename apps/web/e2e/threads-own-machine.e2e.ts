@@ -141,7 +141,7 @@ test.describe('threads on machines of their own (MCH-2)', () => {
 
     // The workstream asks before it starts a thread: its card says where it will work
     const title = 'Voucher makes the total 0.00'
-    await say(page, `Look at the voucher.\nSTART ${title} :: PROPOSE voucher // REPORT The voucher works.`)
+    await say(page, `Look at the voucher.\nOFFER ${title} :: PROPOSE voucher // REPORT The voucher works.`)
     const row = page.getByTestId('card-works-on')
     await expect(row).toBeVisible({ timeout: 60_000 })
     await choose(page, row.getByRole('button'), ownMachine('medium'))
@@ -155,7 +155,7 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     // Its app: port 3000 of its machine, which the workspace opens in the thread's own browser
     const pane = await openPane(page, title)
     await expect(pane.locator('[data-thread-machine]')).toHaveAttribute('data-thread-machine', 'running')
-    await pane.getByTestId('thread-app-run').click()
+    await threadCard(page, title).getByTestId('thread-app-run').click()
     const app = pane.getByTestId('thread-runs-app')
     await expect(app.getByTestId('thread-runs-app-port')).toContainText('3000', { timeout: 60_000 })
     await expect(app).toContainText('listening', { timeout: 60_000 })
@@ -246,7 +246,7 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     test.setTimeout(400_000)
     const { workspace, repository } = await open(page, org, fakeGithub, scriptedModel)
     const title = 'As before'
-    await say(page, `Please.\nSTART ${title} :: PROPOSE before // REPORT Done as before.`)
+    await say(page, `Please.\nOFFER ${title} :: PROPOSE before // REPORT Done as before.`)
     await expect(startOf(page, title)).toBeVisible({ timeout: 60_000 })
     await expect(page.getByTestId('card-works-on')).toHaveCount(0)
     await startOf(page, title).click()
@@ -258,6 +258,6 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     await openSettings(page)
     await expect(page.getByTestId('project-thread-settings').first()).toBeVisible()
     await expect(page.getByTestId('project-settings-works-on')).toHaveCount(0)
-    expect(docker('ps', '-a', '--format', '{{.Names}}').split('\n').filter(name => name.startsWith('nexgile-runner-') && name.includes(workspace.id)).length).toBe(1)
+    expect(docker('ps', '-aq', '--filter', `label=nexgile.org=${org.id}`, '--filter', 'name=^nexgile-runner-').split('\n')).toEqual([containerOf(workspace.id)])
   })
 })

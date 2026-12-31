@@ -3,6 +3,7 @@ import { offeredToolName, toolResultTexts, type FakeTurn } from '../../../../ele
 /**
  * A model that does what is written in what it is told, a line each:
  * - `START <title> :: <task>`: the coordinator starts that thread. ` // ` in the task is a new line.
+ * - `OFFER <title> :: <task>`: the coordinator offers that thread on a card, and the person starts it.
  * - `RUN <command>`: a thread runs that command.
  * - `PROPOSE <name>`: it makes the file `<name>.txt`, commits and pushes it, and opens the pull request "Add <name>".
  * - `REMEMBER <text>`: it writes that into the memory of its workstream.
@@ -18,7 +19,7 @@ export function doesWhatIsWritten(body: unknown): FakeTurn | undefined {
   // What the person said is told to a thread beside its task: the task alone counts
   const written = messages.slice(0, at + 1).filter(message => message.role === 'user').map(message => textOf(message).replace(/<person_message>[\s\S]*?<\/person_message>/g, ''))
   // A thread that goes on after its machine stopped does what it was told before that
-  const isTold = (words: string) => /^\s*(START|RUN|PROPOSE|ASK|REMEMBER|REPORT|SAY) /m.test(words)
+  const isTold = (words: string) => /^\s*(START|OFFER|RUN|PROPOSE|ASK|REMEMBER|REPORT|SAY) /m.test(words)
   const text = offeredToolName(body, /report_to_project$/) ? written.findLast(isTold) ?? '' : written.at(-1) ?? ''
   const did = messages.slice(at + 1)
   const lines = (word: string) => [...text.matchAll(new RegExp(`^\\s*${word} (.+)$`, 'gm'))].map(match => match[1]!)
@@ -26,8 +27,11 @@ export function doesWhatIsWritten(body: unknown): FakeTurn | undefined {
     const tool = offeredToolName(body, name)
     return tool ? lines(word).map(line => ({ name: tool, arguments: args(line) })) : []
   }
+  const taskOf = (line: string) => { const [title, task] = line.split(' :: '); return { title, task: task!.replaceAll(' // ', '\n') } }
+  const offers = offeredToolName(body, /propose_threads$/) ? lines('OFFER').map((line, i) => ({ key: `t${i + 1}`, ...taskOf(line) })) : []
   const first = [
-    ...call(/start_thread$/, (line) => { const [title, task] = line.split(' :: '); return { title, task: task!.replaceAll(' // ', '\n') } }, 'START'),
+    ...call(/start_thread$/, taskOf, 'START'),
+    ...(offers.length ? [{ name: offeredToolName(body, /propose_threads$/)!, arguments: { operation: 'post', threads: offers } }] : []),
     ...call(/^bash$/i, command => ({ command }), 'RUN'),
     ...call(/project_memory_append$/, note => ({ note }), 'REMEMBER'),
   ]
