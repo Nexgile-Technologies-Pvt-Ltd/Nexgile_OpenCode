@@ -190,6 +190,8 @@ test('the history shows the tries of each night, a night that waits for a person
   await expect(well.locator('[data-try]')).toHaveText([/^02:00 done$/])
   await expect(asks).toContainText('No new run: 1 action was done outside already.')
   await expect(asks.getByRole('link', { name: /^Go on from the step, run of / })).toBeVisible()
+  // the list alone says how the last night stands, and leads to its last run
+  await expect(row(page).getByRole('link', { name: /02:00: tried again at .*\d\d:\d\d/ })).toBeVisible()
   await expect(openTries(page)).toHaveCount(1)
   await expect(openTries(page)).toContainText('Tries are open now')
   await expect(openTries(page)).toContainText(/Next at .*\d\d:\d\d/)
@@ -245,6 +247,7 @@ test('the history shows the tries of each night, a night that waits for a person
   await hears(page, 'The tries are stopped.')
   await expect(openTries(page)).toHaveCount(0)
   await expect(waits).toContainText('Adam Admin stopped the tries')
+  await expect(row(page).getByRole('link', { name: /02:00: Adam Admin stopped the tries/ })).toBeVisible()
   await expectAccessible(page)
   const { series } = (await api('GET', `runs/${(await api('GET', `schedules/${NIGHTLY}/starts`)).body.starts[0].run.id}/tries`)).body
   expect(series).toMatchObject({ state: 'stopped', why: 'by_person', next: null })

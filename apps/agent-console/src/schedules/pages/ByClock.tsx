@@ -27,6 +27,7 @@ import { NoConnection } from './CallFields.tsx'
 import { History } from './History.tsx'
 import { LastCalls } from './LastCalls.tsx'
 import { soon, useAfter } from './use-soon.ts'
+import { triesSoon } from '../../tries/soon.ts'
 import type { DoneWith } from './ScheduleButtons.tsx'
 import { ScheduleFacts } from './ScheduleFacts.tsx'
 import { SCHEDULE_HEADING, ScheduleForm } from './ScheduleForm.tsx'
@@ -48,7 +49,7 @@ export function ByClock({ area, me, tabs }: { area: AreaOfMe; me: { id: string }
   const { address } = useConsole()
   usePlace()
   const asked = askedOf(address.query())
-  const known = useAnswer('schedules.list', { params: { area: area.id }, query: listQuery(asked) }, { every: (last) => soon(last?.schedules ?? []) })
+  const known = useAnswer('schedules.list', { params: { area: area.id }, query: listQuery(asked) }, { every: (last) => Math.min(soon(last?.schedules ?? []), triesSoon(last?.schedules.flatMap((one) => one.last?.series ?? []) ?? [])) })
   const { data } = known
   /** What the last list has said, while another one is on its way. */
   const last = useRef<Schedules | undefined>(undefined)

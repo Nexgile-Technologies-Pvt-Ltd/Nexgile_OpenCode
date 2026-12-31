@@ -89,7 +89,7 @@ export function Gaps({ report, open }: { report: StudioReleaseDetails['report'];
     <ul role="list" className="flex min-w-0 list-disc flex-col gap-1 ps-5">
       {report && !report.comparedWith && <li data-not-compared="">{t('studio.releases.notTested.noComparison')}</li>}
       {notChecked.map(({ rule, message }) => <li key={rule} dir="auto" className="wrap-anywhere" data-not-checked={rule}>{message}</li>)}
-      {report && report.reserves.length === 0 && <li data-no-reserve="">{t('studio.releases.notTested.noReserve')}</li>}
+      {report && report.models.length > 0 && report.reserves.length === 0 && <li data-no-reserve="">{t('studio.releases.notTested.noReserve')}</li>}
       {failedReserves.length > 0 && <li dir="auto" className="wrap-anywhere" data-reserve-failed="">{t('studio.releases.notTested.reserveFailed', { count: failedReserves.length, models: formatList(failedReserves.map(({ name }) => name)) })}</li>}
       {open > 0 && <li data-open-cases={open}>{t('studio.releases.notTested.openCases', { count: open, number: formatNumber(open) })}</li>}
     </ul>

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import { API_ROUTES } from '../../api/routes.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
+import { titleOf } from '../../new-parts/title.ts'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -127,13 +128,15 @@ export function NotDone({ failure: { error, isHeard }, confirmed }: { failure: P
   if (!(error instanceof ApiError)) return <Notice kind="bad" title={texts.t(isHeard ? 'shell.notDone' : 'agents.release.unsure')} />
   const text = refusalText(texts, error.reason)
   if (text === null) return <ErrorWords error={error} />
+  /** Of what is missing, its name says enough. A part of the Runtime has one in the language of the reader. */
+  const missing = (name: string): string => (error.reason === 'missing_features' ? titleOf(texts, name) : visible(name))
   return (
     <Notice kind="bad" title={text}>
       {error.fields.length > 0 && (
         <ul className="ms-4 list-disc break-words">
           {error.fields.map(({ field, message }, index) => (
             // the name of a connection or of a file, or the reason of a test, which has a sentence of its own
-            <li key={index}>{field.startsWith('tests.') ? visible(message) : error.reason?.startsWith('missing_') && error.reason !== 'missing_packages' ? visible(field) : `${visible(field)}: ${visible(message)}`}</li>
+            <li key={index}>{field.startsWith('tests.') ? visible(message) : error.reason?.startsWith('missing_') && error.reason !== 'missing_packages' ? missing(field) : `${visible(field)}: ${visible(message)}`}</li>
           ))}
         </ul>
       )}

@@ -117,8 +117,11 @@ export async function filesOfCase(runtime: Runtime, area: string, caller: Caller
 }
 
 /** Which of these files this caller may open. The others stand in lists with their name and their size alone. */
-export const openTo = async (runtime: Runtime, area: string, caller: Caller, ids: readonly string[]): Promise<Set<string>> =>
-  new Set([...(await openAmong(runtime, area, caller, await filesWith(runtime, area, ids)))].map(({ file }) => file.id))
+export async function openTo(runtime: Runtime, area: string, caller: Caller, ids: readonly string[]): Promise<Set<string>> {
+  const theirs = [...(await openAmong(runtime, area, caller, await filesWith(runtime, area, ids)))]
+  const read = await Promise.all(theirs.map((found) => withRight(runtime, area, caller, found)))
+  return new Set(read.flatMap((found) => (isShut(found) ? [] : [found.file.id])))
+}
 
 const filesWith = (runtime: Runtime, area: string, ids: readonly string[]): Promise<Found[]> =>
   runtime.store.inArea(area, async (tx): Promise<Found[]> => {
