@@ -84,11 +84,9 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
       try {
         // a system design document (the Design tab) and a skill (the Skills tab) are listed by their kind; the others are the default list
         const kind = TAB_KIND[tab]
-        const listed = async (query: { called?: string }) =>
-          (await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: kind === 'feature' || kind === 'system_design' ? { kind, retired: 'include', ...query } : { ...(kind ? { kind } : {}), ...query } })).items
-        let found = projectDocOfName(name.length <= MOST_NAME ? await listed({ called: name }) : [], name, shownId.current)
-        // the one shown so far got so many other names since that this one is forgotten: the whole list still has it
-        if (!found && shownId.current && mine === round.current) found = projectDocOfName(await listed({}), name, shownId.current)
+        const query = { ...(kind ? { kind } : {}), ...(kind === 'feature' || kind === 'system_design' ? { retired: 'include' as const } : {}), called: name, ...(shownId.current ? { shown: shownId.current } : {}) }
+        const { items } = name.length <= MOST_NAME ? await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query }) : { items: [] }
+        const found = projectDocOfName(items, name, shownId.current)
         if (mine !== round.current) return
         const place = !found && tab === 'design' && hasPlaces ? await placeCalled(client, { orgId: org.orgId, projectId: project.id, name }) : null
         if (mine !== round.current) return

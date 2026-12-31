@@ -135,6 +135,8 @@ export const ListProjectDocsQuery = z.strictObject({
   retired: z.literal('include').optional(),
   /** Only what has this name, or had it before: what a page needs that shows one document. A product can have a thousand. */
   called: z.string().min(1).max(64).optional(),
+  /** With `called`, the document of this id too, whatever it is called now: a page follows the one that it shows to a new name. */
+  shown: Id.optional(),
 })
 
 export const CreateProjectDocBody = z.discriminatedUnion('kind', [

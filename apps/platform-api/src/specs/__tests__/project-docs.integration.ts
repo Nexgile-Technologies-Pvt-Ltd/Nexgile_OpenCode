@@ -314,9 +314,14 @@ describe('rename', () => {
     // the address of before leads to it, also while another one is called so now
     expect((await w.call(P.editor, 'PATCH', doc(pay), { name: 'checkout' })).status).toBe(200)
     expect([await called('kind=feature&called=pay'), await called('kind=feature&called=checkout')]).toEqual([[pay], [pay]])
+    // a page that shows one follows it to any name, and gets the one that has its name now too
+    const other = await made('feature', 'pay')
+    expect([await called(`kind=feature&called=pay&shown=${pay}`), await called(`kind=feature&called=gone&shown=${pay}`)]).toEqual([[pay, other], [pay]])
+    // but no document of another kind or project
+    expect([await called(`kind=feature&called=gone&shown=${tech}`), await called(`called=gone&shown=${Bun.randomUUIDv7()}`), await called('called=gone&shown=pay')]).toEqual([[], [], 400])
     // one that is gone is not told; nor is anything to somebody who may not read it
     expect((await w.call(P.owner, 'DELETE', doc(stack))).status).toBe(204)
-    expect(await called('called=stack')).toEqual([])
+    expect([await called('called=stack'), await called(`called=stack&shown=${stack}`)]).toEqual([[], []])
     expect([await called('called=tech', P.outsider), await called('called='), await called(`called=${'a'.repeat(65)}`), await called('called=tech&called=stack')]).toEqual([404, 400, 400, 400])
   })
 
