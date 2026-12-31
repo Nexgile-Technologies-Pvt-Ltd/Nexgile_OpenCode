@@ -5,11 +5,12 @@
  */
 import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { type Fits, givesList, givesOf, hasOrder, outputWith, rowOf } from '../schema/fits.ts'
-import type { Rule, Table } from '../schema/rules.ts'
+import type { Cell, Rule, Table, Variants } from '../schema/rules.ts'
 import type { Json } from '../schema/values.ts'
 import { readResult } from './cell-text.ts'
 import type { DraftRow, TableDraft } from './draft.ts'
 import { isFixed } from './together.ts'
+import { FROM_BASIS, renamedInVariants, withCellsIn } from './variant-draft.ts'
 
 export interface TableColumn {
   kind: 'input' | 'output'
@@ -109,8 +110,11 @@ export function sidesOf(rule: RuleSides, draft: OtherColumns): RuleSides {
 const said = (columns: readonly TableColumn[], draft: TableDraft): readonly TableColumn[] => draft.columns ?? columns.map((column) => ({ ...column, was: column.name }))
 const columnFrom = ({ kind, name, schema, isRequired, order }: ColumnSaid): TableColumn => ({ kind, name, title: schema.title ?? name, schema, isRequired, ...(order && { order }) })
 
-function withCells(draft: TableDraft, columns: readonly TableColumn[], change: (cells: readonly string[], isRow: boolean) => readonly string[]): TableDraft {
-  return { ...draft, columns, rows: draft.rows.map((row) => ({ ...row, cells: change(row.cells, true) })), otherwise: draft.otherwise && change(draft.otherwise, false) }
+/** `changed`: a row of a variant, whose cells are mostly those of the basis. A new column is there as in the basis. */
+type CellsOf = 'row' | 'otherwise' | 'changed'
+function withCells(draft: TableDraft, columns: readonly TableColumn[], change: (cells: readonly string[], of: CellsOf) => readonly string[]): TableDraft {
+  const variants = withCellsIn(draft.variants, change)
+  return { ...draft, columns, rows: draft.rows.map((row) => ({ ...row, cells: change(row.cells, 'row') })), otherwise: draft.otherwise && change(draft.otherwise, 'otherwise'), ...(variants && { variants }) }
 }
 
 /**
@@ -120,8 +124,8 @@ function withCells(draft: TableDraft, columns: readonly TableColumn[], change: (
 export function addColumn(columns: readonly TableColumn[], draft: TableDraft, column: ColumnSaid, behind?: number): { draft: TableDraft; place: number } {
   const last = columns.findLastIndex(({ kind }) => kind === column.kind)
   const place = behind !== undefined && columns[behind]?.kind === column.kind ? behind + 1 : last >= 0 ? last + 1 : column.kind === 'input' ? 0 : columns.length
-  const text = (isRow: boolean) => (isRow && column.kind === 'input' ? 'any' : '')
-  return { place, draft: withCells(draft, said(columns, draft).toSpliced(place, 0, columnFrom(column)), (cells, isRow) => columns.map((_, index) => cells[index] ?? '').toSpliced(place, 0, text(isRow))) }
+  const text = (of: CellsOf) => (of === 'changed' ? FROM_BASIS : of === 'row' && column.kind === 'input' ? 'any' : '')
+  return { place, draft: withCells(draft, said(columns, draft).toSpliced(place, 0, columnFrom(column)), (cells, of) => columns.map((_, index) => cells[index] ?? '').toSpliced(place, 0, text(of))) }
 }
 
 export function removeColumn(columns: readonly TableColumn[], draft: TableDraft, place: number): TableDraft {
@@ -140,7 +144,15 @@ export function changeColumn(columns: readonly TableColumn[], draft: TableDraft,
     return schema === one.schema ? one : { ...one, schema }
   })
   const names = new Map([[old.name, column.name]])
-  return old.kind === 'input' && old.name !== column.name ? withCells(draft, next, (cells) => cells.map((text) => withNewFields(text, 'input', names))) : { ...draft, columns: next }
+  if (old.kind !== 'input' || old.name === column.name) return { ...draft, columns: next }
+  const changed = withCells(draft, next, (cells) => cells.map((text) => withNewFields(text, 'input', names)))
+  return changed.variants ? { ...changed, variants: { ...changed.variants, by: withNewStart(changed.variants.by, names) } } : changed
+}
+
+/** `customer.region` when "customer" has another name. */
+const withNewStart = (path: string, names: ReadonlyMap<string, string>): string => {
+  const [first, ...rest] = path.split('.')
+  return [names.get(first!) ?? first!, ...rest].join('.')
 }
 
 const withCurrencyField = (schema: DataSchema, name: string, to: string): DataSchema => (schema.type === 'string' && schema.currency_field === name && name !== to ? { ...schema, currency_field: to } : schema)
@@ -149,7 +161,8 @@ const withCurrencyField = (schema: DataSchema, name: string, to: string): DataSc
 export const renameRow = (draft: TableDraft, place: number, id: string): TableDraft => {
   const { was, ...row } = draft.rows[place]!
   const before = was ?? row.id
-  return { ...draft, rows: draft.rows.with(place, { ...row, id, ...(before !== id && { was: before }) }) }
+  const variants = renamedInVariants(draft.variants, new Map([[row.id, id]]))
+  return { ...draft, rows: draft.rows.with(place, { ...row, id, ...(before !== id && { was: before }) }), ...(variants && { variants }) }
 }
 
 // --- What happens when several rows fit --------------------------------------------------------------------------------------------------
@@ -182,8 +195,8 @@ export function changeFits(rule: RuleSides, draft: TableDraft, fits: Fits): Tabl
 
 function withoutResults(draft: TableDraft): TableDraft {
   const isInput = draft.columns!.map(({ kind }) => kind === 'input')
-  const cells = (row: readonly string[]) => row.filter((_, index) => isInput[index])
-  return { ...draft, columns: draft.columns!.filter(({ kind }) => kind === 'input'), rows: draft.rows.map((row) => ({ ...row, cells: cells(row.cells) })), otherwise: null }
+  const { variants, ...next } = withCells(draft, draft.columns!.filter(({ kind }) => kind === 'input'), (cells) => cells.filter((_, index) => isInput[index]))
+  return { ...next, otherwise: null, ...(variants && { variants: { ...variants, of: variants.of.map((variant) => ({ ...variant, otherwise: null })) } }) }
 }
 
 /**
@@ -293,6 +306,9 @@ export function withNames<Of extends RuleSides & { table?: Table }>(rule: Of, na
   const outputNow = whole && whole.was !== whole.name ? { ...output, properties: withNewKeys(output.properties, new Map([[whole.was, whole.name]])), ...(output.required && { required: output.required.map((name) => (name === whole.was ? whole.name : name)) }) } : output
   const results = (then: Readonly<Record<string, Json>>) => withNewTexts(withNewKeys(then, names.output), names.input) as Record<string, Json>
   const taken = new Set(names.rows.values())
+  const cellWith = <Of extends Cell | null>(cell: Of): Of | { expr: string } => (typeof cell === 'object' && cell !== null && 'expr' in cell ? { expr: withNewFields(cell.expr, 'input', names.input) } : cell)
+  const conditions = <Of extends Cell | null>(when: Readonly<Record<string, Of>>) => Object.fromEntries(Object.entries(withNewKeys(when, names.input)).map(([name, cell]) => [name, cellWith(cell)])) as Record<string, Of>
+  const rowNow = (id: string): string => names.rows.get(id) ?? id
   return {
     ...rule,
     input: side(rule.input, names.input),
@@ -302,14 +318,32 @@ export function withNames<Of extends RuleSides & { table?: Table }>(rule: Of, na
         ...table,
         rows: table.rows.filter(({ id }) => names.rows.has(id) || !taken.has(id)).map((row) => ({
           ...row,
-          id: names.rows.get(row.id) ?? row.id,
-          when: Object.fromEntries(Object.entries(withNewKeys(row.when, names.input)).map(([name, cell]) => [name, typeof cell === 'object' && 'expr' in cell ? { expr: withNewFields(cell.expr, 'input', names.input) } : cell])),
+          id: rowNow(row.id),
+          when: conditions(row.when),
           then: results(row.then),
         })),
         ...(table.order && { order: withNewKeys(table.order, names.output) }),
         ...(table.otherwise && { otherwise: results(table.otherwise) }),
+        ...(table.variants && { variants: variantsWithNames(table.variants, names, { conditions, results }) }),
       },
     }),
+  }
+}
+
+/** The variants with the new names: of the rows that they change, of their cells, and of the field that chooses them. */
+function variantsWithNames(variants: Variants, { input, rows }: NewNames, { conditions, results }: { conditions(when: Record<string, Cell | null>): Record<string, Cell | null>; results(then: Readonly<Record<string, Json>>): Record<string, Json> }): Variants {
+  const rowNow = (id: string): string => rows.get(id) ?? id
+  const both = <Of extends { when?: Record<string, Cell | null>; then?: Record<string, Json> }>(of: Of): Of => ({ ...of, ...(of.when && { when: conditions(of.when) }), ...(of.then && { then: results(of.then) }) })
+  return {
+    ...variants,
+    by: withNewStart(variants.by, input),
+    of: variants.of.map(({ cells, rows: own, without, otherwise, ...variant }) => ({
+      ...variant,
+      ...(cells && { cells: Object.fromEntries(Object.entries(cells).map(([id, { basis, ...change }]) => [rowNow(id), { ...both(change), ...(basis && { basis: both(basis) }) }])) }),
+      ...(own && { rows: own.map((row) => ({ ...(both(row) as typeof row), ...(row.before !== undefined && { before: rowNow(row.before) }) })) }),
+      ...(without && { without: without.map(rowNow) }),
+      ...(otherwise !== undefined && { otherwise: otherwise && { ...both(otherwise), ...(otherwise.basis && { basis: both(otherwise.basis) }) } }),
+    })),
   }
 }
 

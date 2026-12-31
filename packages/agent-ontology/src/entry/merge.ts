@@ -43,7 +43,14 @@ export function withStanding<Of extends EntryFields>(content: Of, { owner, valid
 }
 
 /** What was found, with everything that only people can say and that stands in the entry already. */
-export const withKnown = (found: EntryContent, { owner, valid, ...known }: EntryContent): EntryContent => withStanding(withPeoplesWords(found, known), { owner, valid })
+export const withKnown = (found: EntryContent, { owner, valid, ...known }: EntryContent): EntryContent => withStanding(withPeoplesWords(withKnownVariants(found, known), known), { owner, valid })
+
+/** Variants of a table are written by people: a table that was read again in a document is a new basis for the same variants. */
+function withKnownVariants(found: EntryContent, { table: known }: EntryFields): EntryContent {
+  const { table } = found
+  return isGroup(known) && known.variants !== undefined && isGroup(table) && Array.isArray(table.rows) && table.variants === undefined ? { ...found, table: { ...table, variants: known.variants } } : found
+}
+const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export interface MergeReport {
   added: string[]

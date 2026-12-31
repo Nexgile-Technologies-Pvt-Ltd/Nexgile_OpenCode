@@ -1,0 +1,9 @@
+id: from-austria
+title: A customer in Austria with the plan gold
+workflow: refund-request
+input: { order: O-2001, amount: "450.00", reason: broken, region: at, plan: gold }
+expect:
+  state: done
+  output:
+    - ${output.decision} == "ask"
+    - ${output.days} == 1

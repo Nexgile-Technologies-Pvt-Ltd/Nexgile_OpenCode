@@ -1,10 +1,12 @@
 /** One case from its start to its result. */
+import { overVariants } from '@nexgile/agent-spec/make-tests'
 import { type AgentPackage, byPlace, durationMs, type EventInTest, modelLabelsOf, type PackageTest, readPart, testedBy, type TestFile, TestFileSchema, withFilesAs } from '@nexgile/agent-spec/schema'
 import type { AgentStepFailure } from '../agent-step/index.ts'
 import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
 import { isAway, storeError } from '../store/errors.ts'
 import { changesBetween, type Change } from './changes.ts'
+import { couldNotBe, ofAllVariants } from './each-variant.ts'
 import { CannotTest, changedBy, CheckedTest, checkEnd, checkSystems, notesOn } from './check.ts'
 import { askedKept, checkKept } from './kept.ts'
 import { judgeRun } from './judges.ts'
@@ -34,7 +36,20 @@ const LOOK_MS = [2, 5, 10, 20, 50] as const
 
 type Answer = NonNullable<PackageTest['answers']>[number]
 
-export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageTest, { judge, longestMs = LONGEST_MS, signal, atEnd }: RunTestOptions = {}): Promise<TestResult> {
+/** A test of a decision table over several of its variants is a case for each of them, one after the other. */
+export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest, options: RunTestOptions = {}): Promise<TestResult> {
+  const rule = test.rule === undefined ? undefined : pkg.rules[test.rule]
+  const each = rule ? overVariants(rule, test) : null
+  if (!each) return await runCase(bench, pkg, test, options)
+  const all: Array<{ in: (typeof each)[number]; result: TestResult }> = []
+  for (const one of each) {
+    options.signal?.throwIfAborted()
+    all.push({ in: one, result: typeof one.test === 'string' ? couldNotBe({ test: test.id, title: test.title, must: test.must ?? true }, one.test) : await runCase(bench, pkg, one.test, options) })
+  }
+  return ofAllVariants(all)
+}
+
+async function runCase(bench: Bench, pkg: AgentPackage, written: PackageTest, { judge, longestMs = LONGEST_MS, signal, atEnd }: RunTestOptions = {}): Promise<TestResult> {
   const began = performance.now()
   const { test, files } = withNumbers(pkg, written)
   const result: TestResult = { test: test.id, title: test.title, must: test.must ?? true, result: 'could_not_run', failures: [], problem: null, step: null, notes: notesOn(test), changed: [], runId: null, areaId: null, costUsd: '0', ms: 0 }

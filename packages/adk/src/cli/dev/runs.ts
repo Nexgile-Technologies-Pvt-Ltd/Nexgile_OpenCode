@@ -297,9 +297,10 @@ export class Runs {
       case 'helper.asked':
         return `${event.helper} is asked with ${valueText(event.input)}`
       case 'rule.decided': {
-        const rows = event.row === null && event.v === 2 ? event.rows : event.row === null ? null : [event.row]
+        const rows = event.row === null && event.v !== 1 ? event.rows : event.row === null ? null : [event.row]
+        const part = event.v !== 3 ? '' : event.variant === null ? ', in its basis,' : `, in its variant ${event.variant},`
         const by = rows === null ? '' : rows.length === 0 ? ' without a row that fits' : ` with the ${rows.length === 1 ? 'row' : 'rows'} ${rows.join(', ')}`
-        return `the rule ${event.rule} says${by}${output()}`
+        return `the rule ${event.rule}${part} says${by}${output()}`
       }
       case 'memory.used': {
         const { does, entries, refused, input } = event as unknown as { does: string; entries: string[]; refused: string | null; input: { text?: string } }

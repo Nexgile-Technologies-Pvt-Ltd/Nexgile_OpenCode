@@ -155,6 +155,15 @@ export async function readEntries(tx: OrgTx, projectId: string, keys: readonly S
   return rows.map(fromRow)
 }
 
+/** What the map knows about the variants of these rules, also about those that are out. */
+export async function readVariants(tx: OrgTx, projectId: string, rules: readonly string[]): Promise<MapRow[]> {
+  if (rules.length === 0) return []
+  const rows = await tx.named('studio.map.variants')<EntryRow>`
+    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.kind = 'variant' and split_part(e.entry_id, '.', 1) = any(${textList(tx, rules)})
+    order by e.entry_id`
+  return rows.map(fromRow)
+}
+
 /** The links that have one of these objects on each side. */
 export async function linksAmong(tx: OrgTx, projectId: string, objects: readonly string[]): Promise<MapRow[]> {
   const rows = await tx.named('studio.map.links_among')<EntryRow>`

@@ -12,7 +12,7 @@ import { lengthOf } from './checked.ts'
 import { knownValues } from './hidden.ts'
 import { asksOther } from './others.ts'
 import { notReadable, StepProblem } from './problems.ts'
-import { ruleDecidedBy } from './rule-decided.ts'
+import { ruleDecidedBy, whyNotVariant } from './rule-decided.ts'
 import { type Done, OVERDUE, type Read, type Work } from './work.ts'
 import type { WorkflowRun } from './workflow-run.ts'
 
@@ -111,6 +111,8 @@ async function scoreByRule(run: WorkflowRun, { step, name, frame }: Work<Improve
     const input = (given?.value ?? {}) as JsonObject
     const known = await run.forRule(input)
     const result = evaluateRule(checked, known.value, known.run, known.hides)
+    const whyNoVariant = await whyNotVariant(run.services.rules, run.scope, checked, result)
+    if (whyNoVariant !== null) return { code: 'rule_not_in_use', message: whyNoVariant }
     if (!result.ok) return { code: result.code, message: result.message }
     const says = known.hide(result.output)
     await run.services.record.append({

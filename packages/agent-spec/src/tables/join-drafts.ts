@@ -5,6 +5,8 @@
 import { givesList } from '../schema/fits.ts'
 import { changeColumn, isSameColumn, newNames, type NewNames, removeColumn, renameRow, rowsWithNames, type TableColumn, withNewFields } from './columns.ts'
 import { newRowIds, type DraftRow, type TableDraft } from './draft.ts'
+import { joinVariants } from './join-variants.ts'
+import { FROM_BASIS, renamedInVariants, withCellsIn } from './variant-draft.ts'
 
 export interface DraftSide {
   columns: readonly TableColumn[]
@@ -16,8 +18,12 @@ export interface BothChanged {
   row: string | null
   /** The place in the columns of the result, `columns.length` for the note, or null for the whole row. */
   column: number | null
-  /** What the other person wrote. Null: they took the row out. */
+  /** What the other person wrote. Null: they took the row, or the variant, out. */
   theirs: string | null
+  /** It is about this variant, and not about the basis. Without a row and a part: about the whole variant. */
+  variant?: string
+  /** What of the variant it is, or how the variants are chosen when no variant is named. */
+  part?: 'title' | 'values' | 'note' | 'owner' | 'by' | 'when_none'
 }
 
 export interface JoinedDraft {
@@ -48,6 +54,11 @@ export function joinDrafts(before: DraftSide, mine: TableDraft, theirs: DraftSid
     return (cells: readonly string[]): string[] => places.map((place) => cells[place] ?? '')
   }
   const [fromOld, fromMine, fromOthers] = [placed(old.columns), placed(mineAre), placed(others.columns)]
+  /** A column that one of the three does not know is as in the basis. */
+  const variantsIn = ({ variants }: TableDraft, move: (cells: readonly string[]) => string[], known: readonly TableColumn[]) => {
+    const isKnown = columns.map((column) => known.some((one) => isSameColumn(one, column)))
+    return withCellsIn(variants, (cells, of) => (of === 'row' ? move(cells) : move(cells).map((cell, index) => (isKnown[index] ? cell : FROM_BASIS))))
+  }
   /** In a column that I took out, or that I do not know yet, what the other person wrote holds. */
   const isMine = columns.map((column) => mineAre.some((one) => isSameColumn(one, column)))
   const rowsOf = ({ rows }: Pick<TableDraft, 'rows'>, move: (cells: readonly string[]) => readonly string[]) => new Map(rows.map((row) => [row.id, { ...row, cells: move(row.cells) }]))
@@ -63,7 +74,8 @@ export function joinDrafts(before: DraftSide, mine: TableDraft, theirs: DraftSid
   // Both gave a new row the same name, and these are two rows
   const renamed = new Map<string, string>()
   const twice = [...own].filter(([id, row]) => !was.has(id) && other.has(id) && !isSameRow(row, other.get(id)!)).map(([id]) => id)
-  newRowIds([...was.keys(), ...own.keys(), ...other.keys()], twice.length).forEach((id, index) => renamed.set(twice[index]!, id))
+  const ofVariants = [before.draft, mine, theirs.draft].flatMap(({ variants }) => variants?.of.flatMap((one) => one.rows.map(({ id }) => id)) ?? [])
+  newRowIds([...was.keys(), ...own.keys(), ...other.keys(), ...ofVariants], twice.length).forEach((id, index) => renamed.set(twice[index]!, id))
 
   const rows = new Map<string, DraftRow>()
   for (const [id, row] of other) {
@@ -91,14 +103,24 @@ export function joinDrafts(before: DraftSide, mine: TableDraft, theirs: DraftSid
   // a list and a number of rows are said beside the columns
   const whole = (givesList(fits) || fits === 'count') && mine.whole
   const isAsTheirs = !whole && columns.length === theirs.columns.length && columns.every((column, index) => isSaidAlike(column, theirs.columns[index]!) && (column.was ?? column.name) === theirs.columns[index]!.name)
+  const [wereIn, areMine, areIn] = [old.draft.rows.map(({ id }) => id), changed.rows.map(({ id }) => renamed.get(id) ?? id), others.draft.rows.map(({ id }) => id)]
+  const all = new Map([...rows, ...[...was, ...own, ...other].flatMap(([id, row]) => (rows.has(id) || renamed.has(id) ? [] : [[id, row] as const]))])
+  const variants = {
+    was: variantsIn(old.draft, fromOld, old.columns),
+    ours: renamedInVariants(variantsIn(changed, fromMine, mineAre), renamed),
+    now: variantsIn(others.draft, fromOthers, others.columns),
+    wereIn,
+    columns: columns.length,
+    rowsOfAll: inOrder(all, wereIn, areMine, areIn),
+  }
   return {
-    draft: {
+    draft: joinVariants({
       fits,
-      rows: inOrder(rows, old.draft.rows.map(({ id }) => id), changed.rows.map(({ id }) => renamed.get(id) ?? id), others.draft.rows.map(({ id }) => id)),
+      rows: inOrder(rows, wereIn, areMine, areIn),
       otherwise: otherwiseOf(old.draft.otherwise && fromOld(old.draft.otherwise), changed.otherwise && fromMine(changed.otherwise), others.draft.otherwise && fromOthers(others.draft.otherwise)),
       ...(!isAsTheirs && { columns }),
       ...(whole && { whole }),
-    },
+    }, variants, both),
     both,
     gaveWay,
   }
@@ -128,7 +150,15 @@ function withFreeNames(before: DraftSide, mine: TableDraft, theirs: DraftSide, g
   let draft = mine
   const isInFile = ({ draft: { rows } }: DraftSide, id: string) => rows.some((row) => row.id === id)
   mine.rows.forEach(({ id, was }, place) => {
-    if (was === undefined || !isInFile(before, was) || !isInFile(theirs, was) || !isInFile(theirs, id) || draft.rows.some((row) => row.id === was)) return
+    if (was === undefined || !isInFile(before, was) || !isInFile(theirs, was) || !isInFile(theirs, id)) return
+    const other = draft.rows.findIndex((row) => row.id === was)
+    if (other >= 0) {
+      // two rows that changed their names are told apart. A new row that got the old name of this one needs another name first.
+      if (draft.rows[other]!.was !== undefined || mine.rows.some((row) => row.was === id)) return
+      const [free] = newRowIds([...draft.rows, ...before.draft.rows, ...theirs.draft.rows].map((row) => row.id), 1)
+      draft = renameRow(draft, other, free!)
+      draft = { ...draft, rows: draft.rows.with(other, { id: free!, cells: draft.rows[other]!.cells, note: draft.rows[other]!.note }) }
+    }
     gaveWay.push(id)
     draft = renameRow(draft, place, was)
   })
@@ -150,7 +180,7 @@ function withoutNames({ columns, draft }: DraftSide, { input, output, rows }: Ne
   const placed = (cells: readonly string[]) => places.map((place) => cells[place] ?? '')
   return {
     columns: places.map((place) => columns[place]!),
-    draft: { ...draft, rows: draft.rows.filter(({ id }) => !isGone(id, rows)).map((row) => ({ ...row, cells: placed(row.cells) })), otherwise: draft.otherwise && placed(draft.otherwise) },
+    draft: { ...draft, rows: draft.rows.filter(({ id }) => !isGone(id, rows)).map((row) => ({ ...row, cells: placed(row.cells) })), otherwise: draft.otherwise && placed(draft.otherwise), ...(draft.variants && { variants: withCellsIn(draft.variants, placed)! }) },
   }
 }
 
@@ -163,7 +193,7 @@ function named({ columns, draft }: DraftSide, { input, output, rows }: NewNames)
       const to = (column.kind === 'input' ? input : output).get(column.name)
       return to === undefined ? column : { ...column, name: to, title: column.schema.title ?? to, was: column.name }
     }),
-    draft: { ...draft, rows: rowsWithNames(draft.rows, rows).map((row) => ({ ...row, cells: text(row.cells) })), otherwise: draft.otherwise && text(draft.otherwise) },
+    draft: { ...draft, rows: rowsWithNames(draft.rows, rows).map((row) => ({ ...row, cells: text(row.cells) })), otherwise: draft.otherwise && text(draft.otherwise), ...(draft.variants && { variants: withCellsIn(renamedInVariants(draft.variants, rows), text)! }) },
   }
 }
 

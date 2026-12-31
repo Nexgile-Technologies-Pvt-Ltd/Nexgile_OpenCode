@@ -51,6 +51,8 @@ export const STUDIO_RELEASE_LIMITS = {
   findings: 20,
   entries: 100,
   cases: 200,
+  /** Of one decision table, with its basis. */
+  variants: 201,
   judges: 100,
   notGood: 100,
   /** Of one judge, the cases in which it found something. All of them are counted. */
@@ -204,6 +206,8 @@ export const StudioTestReport = z.strictObject({
   /** Those that did not pass in every run, the ones that have to pass first. A locked case has a number and no title. `row`: where the case stands that is a real run. */
   notPassed: z.array(z.strictObject({
     id: z.string(), title: z.string().nullable(), must: z.boolean(), locked: z.boolean(), passed: Count, runs: Count, why: z.string().nullable(), row: z.strictObject({ setId: z.string(), caseId: z.string() }).optional(),
+    /** Of a case that runs over the variants of a decision table (STP-2): how many they are, and those in which it did not pass every time. `title`: null for the basis. */
+    variants: z.strictObject({ all: Count, wrong: z.array(z.strictObject({ id: z.string(), title: z.string().nullable(), passed: Count, runs: Count, why: z.string().nullable() })).max(L.variants) }).optional(),
   })).max(L.cases),
   /** There are more of them than fit. */
   more: z.boolean(),

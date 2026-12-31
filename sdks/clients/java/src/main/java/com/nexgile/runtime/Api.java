@@ -1524,10 +1524,42 @@ public final class Api {
     /**
      * Of {@code runs.get}.
      */
-    public record RunInfoNamesRules(String title, Map<String, String> notes) {
+    public record RunInfoNamesRulesVariantsBy(String field, String title) {
+        static RunInfoNamesRulesVariantsBy of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoNamesRulesVariantsBy(As.read(it, "field", As::text), As.read(it, "title", As::text));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
+     * @param note can be null
+     */
+    public record RunInfoNamesRulesVariantsOf(String title, String note, Map<String, String> notes) {
+        static RunInfoNamesRulesVariantsOf of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoNamesRulesVariantsOf(As.read(it, "title", As::text), As.read(it, "note", As::text), As.read(it, "notes", As.map(As::text)));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
+     */
+    public record RunInfoNamesRulesVariants(RunInfoNamesRulesVariantsBy by, Map<String, RunInfoNamesRulesVariantsOf> of) {
+        static RunInfoNamesRulesVariants of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoNamesRulesVariants(As.read(it, "by", RunInfoNamesRulesVariantsBy::of), As.read(it, "of", As.map(RunInfoNamesRulesVariantsOf::of)));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
+     * @param variants can be null
+     */
+    public record RunInfoNamesRules(String title, Map<String, String> notes, RunInfoNamesRulesVariants variants) {
         static RunInfoNamesRules of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfoNamesRules(As.read(it, "title", As::text), As.read(it, "notes", As.map(As::text)));
+            return new RunInfoNamesRules(As.read(it, "title", As::text), As.read(it, "notes", As.map(As::text)), As.read(it, "variants", RunInfoNamesRulesVariants::of));
         }
     }
 

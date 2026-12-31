@@ -6,6 +6,7 @@
 import { partsOfResult } from '@nexgile/agent-spec/data-step'
 import { checkExpression, checkValue, type ExprReference } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, agentOfStep, BY_MODEL, type DataSchema, listsInside, type ObjectData, type Rule, type Step, type StepKind, walkSteps, type Workflow } from '@nexgile/agent-spec/schema'
+import { tableOf } from '@nexgile/agent-spec/tables'
 import type { Json, JsonObject, KeptEvent, RunEvent } from '../contracts/index.ts'
 
 export interface Said {
@@ -21,8 +22,11 @@ export interface Source {
 }
 
 export type Reason = { at: string } & (
-  /** `role`: a person with this role decided by the rule. Null: the rule alone. */
-  | { kind: 'rule'; title: string; description: string | null; role: string | null; note: string | null; said: Said[] }
+  /**
+   * `role`: a person with this role decided by the rule. Null: the rule alone. `variant`: what the variant of its table is called that decided. Left
+   * out: the table has none, or the basis of them decided.
+   */
+  | { kind: 'rule'; title: string; description: string | null; variant?: string; role: string | null; note: string | null; said: Said[] }
   | { kind: 'approval'; title: string; result: 'given' | 'refused' | 'over' | 'withdrawn'; role: string | null; words: string | null }
   /**
    * The way that the workflow took without a rule. Null: none of `ways` was right. `fromAi`: it followed something that an AI had written
@@ -101,10 +105,13 @@ export function said(value: Json | undefined, schema?: DataSchema, beside: JsonO
   return cut(typeof money === 'string' ? `${value} ${money}` : String(value))
 }
 const cut = (text: string): string => (text.length <= MOST_LETTERS ? text : `${text.slice(0, MOST_LETTERS).toWellFormed()}…`)
+type RuleDecided = Extract<RunEvent, { type: 'rule.decided' }>
+const variantOf = (rule: Rule | undefined, event: RuleDecided) => (event.v === 3 && event.variant !== null ? rule?.table?.variants?.of.find(({ id }) => id === event.variant) : undefined)
 /** What the business map says about the row that decided, or about those that did it together. */
-function noteOf(rule: Rule | undefined, event: Extract<RunEvent, { type: 'rule.decided' }>): string | null {
-  const rows = event.row === null && event.v === 2 ? new Set(event.rows) : new Set([event.row])
-  const notes = (rule?.table?.rows ?? []).flatMap(({ id, note }) => (note !== undefined && rows.has(id) ? [note] : []))
+function noteOf(rule: Rule | undefined, event: RuleDecided): string | null {
+  const rows = event.row === null && event.v !== 1 ? new Set(event.rows) : new Set([event.row])
+  const table = rule?.table && tableOf({ ...rule, table: rule.table }, variantOf(rule, event) ?? null)
+  const notes = (table?.rows ?? []).flatMap(({ id, note }) => (note !== undefined && rows.has(id) ? [note] : []))
   return notes.length === 0 ? null : notes.join(' ')
 }
 const own = <T>(all: Readonly<Record<string, T>> | undefined, name: string): T | undefined => (all !== undefined && Object.hasOwn(all, name) ? all[name] : undefined)
@@ -179,7 +186,8 @@ export class DecisionReader {
         const step = this.steps.get(idOf(event.step))
         if (event.person !== null) this.took(event.person)
         this.because(placeOf(event.step), {
-          kind: 'rule', at, title: rule?.title ?? inWords(event.rule), description: rule?.description ?? null, role: event.by === 'person' ? (rule?.decided_by ?? null) : null,
+          kind: 'rule', at, title: rule?.title ?? inWords(event.rule), description: rule?.description ?? null,
+          ...(event.v === 3 && event.variant !== null && { variant: variantOf(rule, event)?.title ?? inWords(event.variant) }), role: event.by === 'person' ? (rule?.decided_by ?? null) : null,
           note: noteOf(rule, event), said: allSaid(event.output, rule?.output),
         })
         for (const [name, value] of Object.entries(event.input)) {

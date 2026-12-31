@@ -10,7 +10,7 @@ import { PACKAGE_LIMITS, type DataSchema, type NeededApproval, type ObjectData, 
 import { byRisk, canonicalText, freeId, idFrom, textDigest, type Find, type OpenPoint, type Risk } from '../entry/index.ts'
 import { speaksToModel } from '../orders.ts'
 import { looksPersonal } from '../from-sql/personal.ts'
-import type { EntryKind } from '../kinds.ts'
+import type { FileKind } from '../kinds.ts'
 import { field, fieldsOf, listOf, partOf, readApiFile, textOf, type ApiFile, type FileForm, type FileRefusal } from './file.ts'
 import { cleanProse, type TakenOut } from './requests.ts'
 import { answerOf, Calls, operationsOf, ownNameOf, partsOf, routeOf, type ApiOperation, type Operation, type ReadyCall } from './operations.ts'
@@ -85,7 +85,7 @@ export interface ServiceInFile {
 }
 
 /** A point with the entry that it is about, for one list over all drafts. */
-export type EntryPoint = OpenPoint & { entry: { kind: EntryKind; id: string; title: string } | null }
+export type EntryPoint = OpenPoint & { entry: { kind: FileKind; id: string; title: string } | null }
 
 export interface OpenApiDrafts {
   ok: true
@@ -182,7 +182,7 @@ function cleanSaid(value: unknown): unknown {
 const cleaned = (entry: Entry): Entry => ({ ...entry, ...(cleanSaid({ content: entry.content, open: entry.open, ...(entry.quote === undefined ? {} : { quote: entry.quote }) }) as Pick<Entry, 'content' | 'open' | 'quote'>) })
 
 interface Taken { operation: ApiOperation; id: string; title: string; ready: ReadyCall }
-interface Entry { kind: EntryKind; place: string; quote: string | undefined; content: Record<string, unknown> & { id: string; title: string }; open: OpenPoint[] }
+interface Entry { kind: FileKind; place: string; quote: string | undefined; content: Record<string, unknown> & { id: string; title: string }; open: OpenPoint[] }
 
 class Drafts {
   private readonly calls: Calls
@@ -190,7 +190,7 @@ class Drafts {
   private readonly byRoute = new Map<string, ApiOperation>()
   /** A read and an action are both tools of an agent, and a policy tells tools apart by their names: the two share theirs. */
   private readonly tools = new Set<string>()
-  private readonly ids: Record<EntryKind, Set<string>> = { object: new Set(), link: new Set(), number: new Set(), example: new Set(), read: this.tools, rule: new Set(), action: this.tools }
+  private readonly ids: Record<FileKind, Set<string>> = { object: new Set(), link: new Set(), number: new Set(), example: new Set(), read: this.tools, rule: new Set(), action: this.tools }
   private readonly names = new Map<string, number>()
   private readonly takenOf = new Map<ApiOperation, Taken | null>()
   private readonly objects = new Map<ApiRecord, string>()

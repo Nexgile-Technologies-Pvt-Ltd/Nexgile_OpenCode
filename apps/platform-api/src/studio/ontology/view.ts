@@ -2,13 +2,14 @@
 import type { OrgTx } from '@nexgile/db'
 import type { EntryKind } from '@nexgile/agent-ontology'
 import { exampleProblems } from '@nexgile/agent-ontology/checks'
-import { REFERENCES, aloneBecause, diffContents, fieldOf, riskOf, withKnown, type EntryContent, type FieldChange, type MapEntry, type OpenPoint } from '@nexgile/agent-ontology/entry'
+import { REFERENCES, aloneBecause, diffContents, fieldOf, riskOf, variantOfEntry, withKnown, type EntryContent, type FieldChange, type MapEntry, type OpenPoint } from '@nexgile/agent-ontology/entry'
 import { namedIn } from '@nexgile/agent-spec/asked'
 import { checkNumber } from '@nexgile/agent-spec/meanings'
 import { checkRowsOfRoles } from '@nexgile/agent-spec/places'
+import { headsOf, partOfId, withBody, wholeRuleOf } from '@nexgile/agent-spec/tables'
 import { PACKAGE_PARTS, readPart, type BusinessObject, type PackageExample, type PackageNumber, type Source } from '@nexgile/agent-spec/schema'
 import {
-  STUDIO_MAP_LIMITS as L, type OrgRole, type StudioMapBlock, type StudioMapChange, type StudioMapDecision, type StudioMapEntry, type StudioMapKey, type StudioMapPoint, type StudioMapProblem, type StudioMapSource, type StudioPerson,
+  STUDIO_MAP_LIMITS as L, type OrgRole, type StudioMapDecides, type StudioMapBlock, type StudioMapChange, type StudioMapDecision, type StudioMapEntry, type StudioMapKey, type StudioMapPoint, type StudioMapProblem, type StudioMapSource, type StudioPerson,
 } from '@nexgile/platform-client'
 import { allowsInProject, studioProjectGrant, type ProjectStanding } from '../../authz/studio-project.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
@@ -24,6 +25,27 @@ export interface Caller extends ProjectStanding {
 }
 
 export const mayDecide = (one: ProjectStanding): boolean => allowsInProject(one, 'studio.entry.approve')
+
+/**
+ * What this person may decide about an entry. Whoever may approve entries may decide about all of them. Besides, the approved basis of a table with
+ * variants names who approves each variant, and this person may decide about that one and about nothing else. What the file says now does not count:
+ * anybody who may edit could write themselves into it.
+ */
+export async function decides(tx: OrgTx, projectId: string, { kind, id }: StudioMapKey, caller: Caller): Promise<StudioMapDecides> {
+  if (mayDecide(caller)) return 'all'
+  if (kind !== 'variant' || !allowsInProject(caller, 'studio.project.view')) return 'nothing'
+  const { rule, variant } = partOfId(id)!
+  const row = await readEntry(tx, projectId, { kind: 'rule', id: rule })
+  const owner = row && !row.removed ? ownerInBasis(row.entry, variant) : undefined
+  return owner !== undefined && (await ownerPersonOf(tx, projectId, owner))?.id === caller.userId ? 'variant' : 'nothing'
+}
+
+/** The person whom the basis that somebody approved names for this variant. A role says nothing here: only a Runtime knows who has it. */
+function ownerInBasis({ state, content, inUse }: MapEntry, variant: string): string | undefined {
+  const basis = state === 'approved' ? content : inUse?.content
+  const owner = basis && headsOf(basis).find((head) => head.id === variant)?.owner
+  return typeof owner === 'string' && owner.startsWith('person:') ? owner : undefined
+}
 
 export async function callerOf(tx: OrgTx, userId: string, { role, studioApprover, studioProject }: ProjectStanding): Promise<Caller> {
   const [row] = await tx.named('studio.map.caller')<{ email: string | null }>`select primary_email::text as email from users where id = ${userId}`
@@ -61,7 +83,10 @@ const asProblems = (problems: readonly { path: readonly (string | number)[]; mes
  * the columns that they name, because a database would find that only when somebody asks. `project`: for the object of a number.
  */
 export async function problemsOf(tx: OrgTx, projectId: string, { kind, content }: Pick<MapEntry, 'kind' | 'content'>): Promise<StudioMapProblem[]> {
-  const read = readPart(PACKAGE_PARTS[partOfKind(kind)].schema, { ...content, state: 'draft' })
+  if (kind === 'variant') return problemsOfVariant(tx, projectId, content)
+  // of a table with variants, what each of them says is looked at with it, and not with the basis
+  const whole = kind === 'rule' ? wholeRuleOf(content, () => null) : content
+  const read = readPart(PACKAGE_PARTS[partOfKind(kind)].schema, { ...whole, state: 'draft' })
   if (!read.ok) return asProblems(read.problems)
   if (kind === 'object') return asProblems(checkRowsOfRoles(read.value as BusinessObject).filter(({ severity }) => severity === 'error'))
   if (kind === 'example') return asProblems(exampleProblems(read.value as PackageExample, await entriesNamedIn(tx, projectId, (read.value as PackageExample).query), new Date().toISOString().slice(0, 10)))
@@ -75,6 +100,19 @@ export async function problemsOf(tx: OrgTx, projectId: string, { kind, content }
   const table = object.value as BusinessObject
   if (!table.questions) return wrong(`Agents are not asked about the business object "${number.object}" yet. Say there in which database it lies, and which rows each role sees.`)
   return asProblems(checkNumber(number, table).problems.filter(({ severity }) => severity === 'error'))
+}
+
+/** What is wrong with a variant beside the basis as it is now, and nothing that is wrong with the basis or with another variant. */
+async function problemsOfVariant(tx: OrgTx, projectId: string, content: EntryContent): Promise<StudioMapProblem[]> {
+  const { rule: id, variant } = partOfId(content.id)!
+  const rule = await readEntry(tx, projectId, { kind: 'rule', id })
+  if (!rule || rule.removed) return [{ path: ['rule'], message: `The map has no rule "${id}".` }]
+  const heads = headsOf(rule.entry.content)
+  const at = heads.findIndex((head) => head.id === variant)
+  if (at < 0) return [{ path: ['rule'], message: `The table "${titleOf(rule.entry)}" has no variant "${variant}" any more.` }]
+  const read = readPart(PACKAGE_PARTS.rules.schema, { ...withBody(wholeRuleOf(rule.entry.content, () => null), variant, variantOfEntry({ content, state: 'draft' })), state: 'draft' })
+  const inIt = ['table', 'variants', 'of', String(at)]
+  return read.ok ? [] : asProblems(read.problems.filter(({ path }) => inIt.every((part, index) => String(path[index]) === part)).map((one) => ({ ...one, path: one.path.slice(inIt.length) })))
 }
 
 /** The tables and numbers that a query names, and the links between these tables. */
@@ -95,27 +133,42 @@ export const neededFor = (entry: Pick<MapEntry, 'kind' | 'content'>, peopleForFi
 /** One place among those who approve an entry is its owner's, when it belongs to a person. The others are for everybody with the right. */
 const isForOthers = (owner: OwnerPerson, { given, needed }: { given: readonly GivenApproval[]; needed: number }): boolean => given.some(({ personId }) => personId === owner.id) || given.length + 1 < needed
 
-/** What stops this person from approving the entry, the most important first. */
+/** What stops this person from approving the entry, the most important first. `ruleFirst`: this variant waits for its rule (`waitsForRule`). */
 export function blocksOf(
-  row: MapRow, caller: Caller, now: { today: string; problems: readonly StudioMapProblem[]; owner: OwnerPerson | null; given: readonly GivenApproval[]; needed: number },
+  row: MapRow, caller: Caller, now: { today: string; problems: readonly StudioMapProblem[]; owner: OwnerPerson | null; given: readonly GivenApproval[]; needed: number; decides: StudioMapDecides; ruleFirst: boolean },
 ): StudioMapBlock[] {
-  const { content } = row.entry
+  const { kind, content } = row.entry
   const blocks: StudioMapBlock[] = []
-  if (!mayDecide(caller)) blocks.push('no_right')
+  if (now.decides === 'nothing') blocks.push('no_right')
   if (row.removed || row.entry.state === 'approved') return [...blocks, 'nothing_to_approve']
   if (typeof content.owner !== 'string') blocks.push('no_owner')
   else if (content.owner.startsWith('person:')) {
     if (!now.owner) blocks.push('owner_left')
-    else if (!mayDecide(now.owner)) blocks.push('owner_may_not')
+    else if (kind !== 'variant' && !mayDecide(now.owner)) blocks.push('owner_may_not')
     else if (now.owner.id !== caller.userId && !isForOthers(now.owner, now)) blocks.push('other_owner')
   }
-  if (sourcesIn(content).length === 0) blocks.push('no_source')
+  if (kind !== 'variant' && sourcesIn(content).length === 0) blocks.push('no_source')
+  if (now.ruleFirst) blocks.push('rule_first')
   // the owner and the source are said above, in words of their own
   if (row.digest === null || now.problems.some(({ path }) => path[0] !== 'owner' && path[0] !== 'source') || (now.problems.length > 0 && !blocks.some((block) => block === 'no_owner' || block === 'no_source'))) blocks.push('not_complete')
   const until = isGroup(content.valid) ? content.valid.until : undefined
   if (typeof until === 'string' && until < now.today) blocks.push('last_day_is_over')
   if (now.given.some(({ personId }) => personId === caller.userId)) blocks.push('you_did')
   return blocks
+}
+
+/**
+ * Whether a variant waits for the approval of its rule. Its rule is not in the package yet, so there is no file for it. Or its owner may not approve
+ * entries: then only the approved basis lets them decide about this one, and it does not name them yet.
+ */
+export async function waitsForRule(tx: OrgTx, projectId: string, { kind, content }: MapEntry, owner: OwnerPerson | null): Promise<boolean> {
+  if (kind !== 'variant') return false
+  const { rule: id, variant } = partOfId(content.id)!
+  const rule = await readEntry(tx, projectId, { kind: 'rule', id })
+  if (!rule || rule.removed || !rule.inPackage) return true
+  if (!owner || mayDecide(owner)) return false
+  const named = ownerInBasis(rule.entry, variant)
+  return named === undefined || (await ownerPersonOf(tx, projectId, named))?.id !== owner.id
 }
 
 /** The last line of the note in the file when several people had to approve an entry, because the format names one person only. */
@@ -208,6 +261,9 @@ async function namedBy(tx: OrgTx, projectId: string, { kind, content }: MapEntry
 
 const titleOf = ({ content }: MapEntry): string => (typeof content.title === 'string' && content.title.trim() !== '' ? content.title : content.id)
 
+/** Without the words of documents, as for the entry itself. */
+const withoutSourceOf = ({ source: _source, ...content }: EntryContent): Record<string, unknown> => content
+
 /** The entry with everything that a review needs. `row` is read anew when it is not given. */
 export async function entryJson(tx: OrgTx, projectId: string, key: StudioMapKey, caller: Caller, about: { peopleForFinal: number; now: number }, given?: MapRow): Promise<StudioMapEntry> {
   const row = given ?? (await readEntry(tx, projectId, key))
@@ -227,6 +283,8 @@ export async function entryJson(tx: OrgTx, projectId: string, key: StudioMapKey,
   const approver = ofContent.find((one) => one.decision === 'approve' && one.digest === inForce!.approved.digest && one.version !== null)
   const said = inForce?.approved.note ?? ''
   const { others, note } = approver ? approvedBefore(said, ofContent, approver) : { others: [], note: said }
+  const may = await decides(tx, projectId, key, caller)
+  const rule = key.kind === 'variant' ? await readEntry(tx, projectId, { kind: 'rule', id: partOfId(key.id)!.rule }) : null
 
   return {
     ...key, title: titleOf(entry), state: stateOf(row), risk: riskOf(entry), alone: aloneBecause(entry), owner: typeof entry.content.owner === 'string' ? entry.content.owner : null, sources: sourceNames(entry),
@@ -246,8 +304,10 @@ export async function entryJson(tx: OrgTx, projectId: string, key: StudioMapKey,
     proposals: (entry.proposals ?? []).map(({ content: other, digest, at, open }) => ({ digest, at, changes: changesJson(diffContents(visible(entry.content), visible(withKnown(other, entry.content)))), open: pointsJson(open) })),
     approvals: { needed, given: approvals.map(({ personId, name, at }) => ({ person: person(personId, name), at: at.toISOString() })) },
     ownerPerson: owner ? person(owner.id, owner.name) : null,
-    blocks: blocksOf(row, caller, { today: earliestToday(about.now), problems, owner, given: approvals, needed }),
+    blocks: blocksOf(row, caller, { today: earliestToday(about.now), problems, owner, given: approvals, needed, decides: may, ruleFirst: await waitsForRule(tx, projectId, entry, owner) }),
     rejectMeans: rejectMeans(row),
+    decides: may,
+    rule: rule && !rule.removed ? withoutSourceOf(rule.entry.content) : null,
     history,
     olderHistory,
   }
