@@ -99,9 +99,9 @@ function standing(texts: Texts, value: Record<string, unknown>): string {
 
 /** Why the Runtime said no to something with a release, in words of the Console: `reason` of the answer (docs/agents/releases.md). */
 const REFUSALS = new Set([
-  'another_is_active', 'bad_signature', 'breaks_others', 'code_not_allowed', 'digest_differs', 'format_too_new', 'in_use', 'key_expired', 'key_revoked', 'missing_bases', 'missing_connections', 'missing_features', 'missing_labels', 'missing_models', 'missing_packages', 'not_a_release', 'package_invalid', 'packages_later', 'release_revoked', 'release_unusable', 'taken_back', 'test_report_missing',
+  'another_is_active', 'bad_signature', 'breaks_others', 'code_not_allowed', 'digest_differs', 'format_too_new', 'in_use', 'key_expired', 'key_revoked', 'missing_bases', 'missing_connections', 'missing_features', 'missing_labels', 'missing_models', 'missing_packages', 'missing_tools', 'not_a_release', 'package_invalid', 'packages_later', 'release_revoked', 'release_unusable', 'taken_back', 'test_report_missing',
   'tests_not_passed', 'unknown_key', 'used_by_others', 'version_taken',
 ])
 /** These only ask. The person ticks that they know it, and the same once more is done (`isConfirmed`). */
-export const ASKS_ONCE_MORE: ReadonlySet<string | null> = new Set(['packages_later', 'used_by_others'])
+export const ASKS_ONCE_MORE: ReadonlySet<string | null> = new Set(['missing_tools', 'packages_later', 'used_by_others'])
 export const refusalText = ({ t }: Texts, reason: string | null): string | null => (reason !== null && REFUSALS.has(reason) ? t(`agents.release.refused.${reason}` as TextKey) : null)

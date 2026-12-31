@@ -8,8 +8,8 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dateIn, dayIn } from '../../ui/time.ts'
-import { byPlace, CAN, type Catalogue, type ModelOfCatalogue, type Numbers, pricesOf, type ResultOfModel, whyNot } from '../catalogue.ts'
-import { endText, knownText, labelsIn, pairOf, perPictureText, rightIn, worksIn } from '../catalogue-words.ts'
+import { byPlace, type Catalogue, type ModelOfCatalogue, type Numbers, pricesOf, type ResultOfModel, SHOWN, whyNot } from '../catalogue.ts'
+import { endText, knownText, labelsIn, listDayOf, pairOf, perPictureText, rightIn, worksIn } from '../catalogue-words.ts'
 import { namesIn, numberIn, priceText, secondsIn } from '../words.ts'
 import type { PartOfCatalogue } from './Catalogue.tsx'
 import { Marks, Quiet, ToAll, whereIs, whyNotText } from './CatalogueRows.tsx'
@@ -51,7 +51,8 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => (
 function About({ one, data }: { one: ModelOfCatalogue; data: Catalogue }) {
   const texts = useTexts()
   const { t, language } = texts
-  const { list: { day, endsRead }, timeZone } = data
+  const { list: { endsRead }, timeZone, today } = data
+  const day = listDayOf(one, data)
   const tokens = (count: number | null): string => (count === null ? t('models.choose.notKnown') : t('models.choose.of.tokens', { count, shown: numberIn(language, count) }))
   const listed = one.listed && pricesOf(one).some(({ price }) => price?.from === 'settings') ? one.listed : null
   const rows: Array<[string, ReactNode]> = [
@@ -64,7 +65,7 @@ function About({ one, data }: { one: ModelOfCatalogue; data: Catalogue }) {
       one.perPicture !== null ? perPictureText(texts, one.perPicture) : <>
         {pricesOf(one).map(({ price, roles }) => (
           <p key={roles.join() + JSON.stringify(price)}>
-            {price ? priceText(texts, price, day, timeZone) : t('models.choose.noPrice')}
+            {price ? priceText(texts, price, day, timeZone, today) : t('models.choose.noPrice')}
             {roles.length > 0 && `: ${namesIn(texts, roles)}`}
           </p>
         ))}
@@ -73,7 +74,8 @@ function About({ one, data }: { one: ModelOfCatalogue; data: Catalogue }) {
     ],
     [t('models.choose.of.reads'), tokens(one.reads)],
     [t('models.choose.of.answers'), tokens(one.answers)],
-    ...(one.writes === 'writes' ? CAN.map((can): [string, ReactNode] => [t(`models.choose.of.${can}`), knownText(texts, one[can], data.list)]) : []),
+    ...(one.writes === 'writes' ? SHOWN.map((can): [string, ReactNode] => [t(`models.choose.of.${can}`), knownText(texts, one[can], day)]) : []),
+    ...(one.listed || one.source ? [[t('models.choose.of.source'), <SourceOf key="source" one={one} day={day} />] as [string, ReactNode]] : []),
     [
       t('models.choose.of.ends'),
       one.ends ? (
@@ -98,6 +100,20 @@ function About({ one, data }: { one: ModelOfCatalogue; data: Catalogue }) {
       ))}
     </dl>
   )
+}
+
+/** Who says what the list has, and when somebody has read it. */
+function SourceOf({ one: { source }, day }: { one: ModelOfCatalogue; day: string }) {
+  const { t, language } = useTexts()
+  const read = t('models.choose.of.source.read', { day: dayIn(language, day) })
+  return source ? (
+    <>
+      <a href={source.page} target="_blank" rel="noreferrer" className="underline underline-offset-2 wrap-anywhere">
+        {new URL(source.page).host}
+      </a>
+      , {read}
+    </>
+  ) : <>{t('models.choose.of.source.ours')}, {read}</>
 }
 
 /** What the area has written down about it, and the ways to do so. */

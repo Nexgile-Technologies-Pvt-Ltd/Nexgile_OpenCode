@@ -57,7 +57,7 @@ const install = async (options: TestReleaseOptions = {}) => {
   if (result.kind !== 'installed') throw new Error(JSON.stringify(result))
   return result.release
 }
-const activate = (releaseId: string, on = releases): Promise<ActivateResult> => on.activate({ areaId: area, releaseId, ...by })
+const activate = (releaseId: string, on = releases, more: { isConfirmed?: boolean } = {}): Promise<ActivateResult> => on.activate({ areaId: area, releaseId, ...by, ...more })
 const activeId = async () => (await inArea((tx) => getActiveRelease(tx, 'refund')))?.releaseId ?? null
 const activations = async () => (await inArea((tx) => listAreaEvents(tx, { types: ['release.activated'] }))).map(({ details }) => details)
 const troubles = () => inArea((tx) => listTroubles(tx))
@@ -239,6 +239,25 @@ test('a release whose agent asks for a label is not activated where the model of
   // a label is taken away while it is active: the operators read it
   expect(await on(['eu', 'no-training']).lookAtNeeds(area)).toMatchObject([{ missing: { labels: [{ role: 'main', agent: 'letter-reader', labels: ['eu', 'no-training'] }] } }])
   expect(await troubles()).toMatchObject([{ message: expect.stringContaining('a model of the role "main" with the labels "eu", "no-training" for the agent "letter-reader"') }])
+})
+
+test('a release whose agent has tools is not activated with a model that calls none, as its maker says (BLD-1)', async () => {
+  const { id } = await install()
+  const on = (idle: Record<string, string>, more: Partial<ReleasesOptions> = {}) => releasesWith({ withoutTools: async (_tx, role) => (idle[role] === undefined ? [] : [{ connection: 'vendor', model: idle[role] }]), ...more })
+  expect(await activate(id, on({ main: 'only-words' }))).toMatchObject({
+    kind: 'refused', reason: 'missing_tools', names: ['main'],
+    message: 'The model "only-words" of the role "main" calls no tools, as its maker says, and the agent "letter-reader" has some. Give the role another model, or test this one on the page "Models": a good test counts more.',
+  })
+  // the one that stands in for it does the same work, so it is judged in the same way
+  expect(await activate(id, on({ reserve: 'only-words' }))).toMatchObject({ kind: 'refused', reason: 'missing_tools', names: ['reserve'] })
+  // a list can be wrong: whoever has read it may want it all the same, and nothing else is let through with that
+  const wanted = await install({ version: '1.1.0', change: { 'agents/letter-reader.yaml': ['model: main\n', 'model: main\nmodel_labels: [eu]\n'] } })
+  expect(await activate(wanted.id, on({ main: 'only-words' }, { lacksLabels: () => ['eu'], features: () => ['models'] }), { isConfirmed: true })).toMatchObject({ kind: 'refused', reason: 'missing_labels' })
+  expect(await activate(wanted.id, on({ main: 'only-words' }, { lacksLabels: () => [], features: () => ['models'] }), { isConfirmed: true })).toMatchObject({ kind: 'active', missing: { tools: [{ role: 'main', model: 'only-words' }] } })
+  // a role that no agent with tools has
+  expect((await activate(id, on({ judge: 'only-words' }))).kind).toBe('active')
+  expect(await on({ main: 'only-words' }).lookAtNeeds(area)).toMatchObject([{ missing: { tools: [{ role: 'main', agent: 'letter-reader', connection: 'vendor', model: 'only-words' }] } }])
+  expect(await troubles()).toMatchObject([{ message: expect.stringContaining('a model of the role "main" that calls tools for the agent "letter-reader" ("only-words" calls none, as its maker says)') }])
 })
 
 test('the model that writes the summary of long conversations is needed too, and reads what the agent reads: its labels hold for it', async () => {

@@ -5,6 +5,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AccountNeed, Clock } from '../contracts/index.ts'
 import type { AccessNeed } from '../identity/needs.ts'
 import type { Consequences, OtherNeed } from '../others/index.ts'
+import type { ModelChoice } from '../models/index.ts'
 import type { AreaActor, AreaTx, ReleaseRow, Store } from '../store/index.ts'
 import type { StudioTrust } from '../studio-trust/index.ts'
 import type { AreaModels, TestsReason } from './tests-of.ts'
@@ -33,6 +34,14 @@ export interface LabelsMissing {
   labels: string[]
 }
 
+/** A model that calls no tools, as its maker says, for an agent that has some. */
+export interface ToolsMissing {
+  role: string
+  agent: string
+  connection: string
+  model: string
+}
+
 /** What a release asks for and the area does not have. */
 export interface Missing {
   /** Names of `connections.yaml` that nobody has set up in the area, or only as another kind. */
@@ -41,6 +50,8 @@ export interface Missing {
   models: string[]
   /** Roles whose models all lack a label that an agent asks for (`model_labels`): none of them would answer for it. */
   labels: LabelsMissing[]
+  /** Models that call no tools, where an agent has some. A good test of the area counts more than what the maker says. */
+  tools: ToolsMissing[]
   /** Roles that only stand in for a model. Without them it works, and nothing answers when that model is away. */
   reserves: string[]
   /** Its agents and workflows that call a system and may not: without access each of these calls is refused. In an area for tests nobody needs it. */
@@ -105,6 +116,7 @@ export type ChangeRefusal =
   | 'missing_connections'
   | 'missing_models'
   | 'missing_labels'
+  | 'missing_tools'
   | 'missing_features'
   | 'missing_bases'
   /** A flow or an agent of another package that it uses is not as it expects. `about` says which, and why. */
@@ -164,6 +176,8 @@ export interface ReleasesOptions {
   models(areaId: string): AreaModels
   /** What the model of this role lacks of these labels, the first one of a list. Without it, nobody looks. */
   lacksLabels?(areaId: string, role: string, labels: readonly string[]): readonly string[]
+  /** The models of this role that call no tools, as their maker says. Without it, nobody looks. */
+  withoutTools?(tx: AreaTx, role: string): Promise<ReadonlyArray<Pick<ModelChoice, 'connection' | 'model'>>>
   /** What one unit of a currency is worth, by the settings. Without it, nobody looks for the currencies of the budgets. */
   dollarsFor?(currency: string): string | null
   /** The parts that are switched on in the area. Without it, nobody looks for those that a package needs, and no area has emails in own words (`flows`). */

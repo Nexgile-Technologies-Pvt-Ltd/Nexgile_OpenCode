@@ -138,7 +138,7 @@ export function ModelRows({ lines, draft, connections, timeZone, listDay, isOpen
                   {details === key && (
                     <EditModel
                       timeZone={timeZone}
-                      listDay={listDay}
+                      listDay={line.source?.day ?? listDay}
                       draft={draft}
                       at={index}
                       line={line}
@@ -169,9 +169,10 @@ const Cell = ({ name, children }: { name: string; children: React.ReactNode }) =
   </div>
 )
 
-function Name({ line: { one, price, reads }, connection, timeZone, listDay }: { line: Line; connection: Connection | undefined } & Pick<RowsProps, 'timeZone' | 'listDay'>) {
+function Name({ line: { one, price, reads, source, onlyTries }, connection, timeZone, listDay }: { line: Line; connection: Connection | undefined } & Pick<RowsProps, 'timeZone' | 'listDay'>) {
   const texts = useTexts()
-  const more = [whereOf(texts, connection), price && priceText(texts, price, listDay, timeZone), reads !== null && texts.t('models.limits.reads', { count: reads, reads: numberIn(texts.language, reads) }), ...(connection?.labels ?? []).map(visible)].filter(Boolean)
+  const today = dayOf(useNow(), timeZone)
+  const more = [whereOf(texts, connection), price && priceText(texts, price, source?.day ?? listDay, timeZone, today), reads !== null && texts.t('models.limits.reads', { count: reads, reads: numberIn(texts.language, reads) }), onlyTries && texts.t('models.onlyTries.of'), ...(connection?.labels ?? []).map(visible)].filter(Boolean)
   return (
     <>
       <p className="wrap-anywhere">
@@ -232,7 +233,7 @@ function LastTest({ line, index, timeZone, writes, connection }: { line: Line; i
                 {t('models.notFor.labels', { agent: visible(one.agent ?? ''), package: visible(one.package), labels: namesIn(texts, one.labels), count: one.labels.length })}
               </li>
             ))}
-            {byTools.length > 0 && <li className="wrap-anywhere">{t('models.notFor.tools', { agents: namesIn(texts, byTools.map((one) => `${one.agent} (${one.package})`)), count: byTools.length })}</li>}
+            {byTools.length > 0 && <li className="wrap-anywhere">{t(test === null ? 'models.notFor.tools.listed' : 'models.notFor.tools', { agents: namesIn(texts, byTools.map((one) => `${one.agent} (${one.package})`)), count: byTools.length })}</li>}
             {byTests.length > 0 && <li className="wrap-anywhere">{t('models.notFor.tests', { packages: namesIn(texts, byTests.map((one) => one.package)) })}</li>}
           </ul>
         </details>
