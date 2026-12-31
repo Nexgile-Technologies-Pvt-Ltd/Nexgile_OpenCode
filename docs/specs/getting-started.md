@@ -280,8 +280,10 @@ it (**Add knowledge**, in the menu with the three dots). The home answers three 
 
   For a new product, press **Start planning** ([Start with the agent](#start-with-the-agent)), or choose the **Get
   started** skill (type "/" in the agent's box) and ask "Get started".
-- **Nothing says yet what this product does.** With `specs.full_depth`, while the project has code and no feature has a page, Editors and above see here
-  **Write down what the product does**, the [one start](recovery-runs.md#the-start) for the whole product.
+- **Nothing says yet what this product does.** With `specs.full_depth`, while the project has code or documents of its own and no feature has a page,
+  Editors and above see here **Write down what the product does**, the [one start](recovery-runs.md#the-start) for the whole product. In a project with
+  code it stands in the place of **Start planning**. With documents only, **Start planning** stands before it: that way asks you first what the documents
+  leave open.
 - **Suggested next steps.** Up to six buttons for what the project needs next. Each one shows only to people with the
   right to act on it.
 
