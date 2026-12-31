@@ -43,6 +43,8 @@ async function inBothThemes(page: Page): Promise<void> {
     await expectNoSeriousViolations(page)
   }
 }
+// pictures that somebody looks at are twice as sharp
+if (process.env.SHOTS) test.use({ deviceScaleFactor: 2 })
 /** For the closing comment and the guide: `SHOTS=<folder>`. */
 async function shot(page: Page, name: string): Promise<void> {
   const folder = process.env.SHOTS
