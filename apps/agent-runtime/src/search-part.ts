@@ -85,6 +85,8 @@ export interface SearchInProgram {
   forSystem(areaId: string, what: Json, release?: string): Promise<Json | null>
   /** Makes the vectors of questions, and knows those of a moment ago. */
   questions: QuestionVectors
+  /** What of a text may go to a model of an area over the network, by its rules. */
+  forVendor: DocumentSearchParts['forVendor']
   /** Reads the best parts again. */
   second: SecondReader
   /** Says to which topics a text belongs where the area has no model that judges (GRD-5). */
@@ -190,6 +192,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
     forModel,
     forSystem: (areaId, what, release) => forOther('to_system', areaId, what, release),
     questions,
+    forVendor,
     second,
     topics: new TopicsInSearch({ modelOf, questions }),
     documents: {

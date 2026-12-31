@@ -17,7 +17,7 @@ import type { PersonAccess } from './person/index.ts'
 import { CallFailure } from './failure.ts'
 import { createGitConnector, createGitRepositories, type GitConnectorOptions, type GivenInTests, type GitSettings, USUALLY_NOT_IN_CODE } from './git/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions, notAllowed } from './mcp/index.ts'
-import { baseOfAccount } from './knowledge/account.ts'
+import { isKnowledgeAccount } from './knowledge/account.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
 import { createSftpConnector } from './sftp/index.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
@@ -272,7 +272,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
   const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sftp', sftp], ['sharepoint', sharepoint], ['app', app], ['git', git], ['web', web]])
   return {
     async of(areaId, connection) {
-      if (baseOfAccount(connection) !== null) return basesOf?.(areaId) ?? null
+      if (isKnowledgeAccount(connection)) return basesOf?.(areaId) ?? null
       const row = await rowOf(areaId, connection)
       if (row?.kind === 'mcp') return { ...mcp, notAllowed: (operation) => notAllowed(row.settings, operation) }
       if (row?.kind === 'a2a') {

@@ -10,36 +10,35 @@
  * - For a decision, only a version that the owner of the base has approved gives a text. Of another one the documents are named, and no more.
  * - How it is searched stands in the settings of that version (KBS-4). What the read of the package says itself wins, but for the conditions: both hold.
  * - A base can be searched in an index that the company has already (KBS-7). That one has no versions here, and nobody has approved it.
+ * - A connection can name several bases, or a label. They are searched as one (`group.ts`).
  */
 import { searchWords } from '@nexgile/agent-spec/documents'
-import type { Clock, DocumentPart, FoundDocument, LeftOut, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
-import { approvedOn } from '../../knowledge-bases/approval.ts'
+import type { Clock, DocumentPart, FoundDocument, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { askBase } from '../../knowledge-bases/ask.ts'
 import type { Drafts } from '../../knowledge-bases/drafts.ts'
 import type { FactQuestions } from '../../knowledge-facts/ask.ts'
-import { settingsOutside } from '../../knowledge-bases/allowed.ts'
 import { choose, documentsIn } from '../../knowledge-bases/for-decision.ts'
-import { addressOfPart } from '../../knowledge-bases/part-address.ts'
-import { isOpenTo, NO_READER, readerOf, rightsOf } from '../../knowledge-bases/rights.ts'
+import { BaseChooser } from '../../knowledge-bases/group/chooser.ts'
+import { isInGroup } from '../../knowledge-bases/group/place.ts'
 import { ONLY_HERE, readAsThere, type RightsThere } from '../../knowledge-bases/there.ts'
-import { dayOf } from '../../ledger/index.ts'
-import type { DocumentSearch, OutsideIndex, OutsideOfBases } from '../../search/index.ts'
+import type { DocumentSearch, OutsideOfBases } from '../../search/index.ts'
 import { IndexAway, StoreProblem } from '../../search/stores/index.ts'
-import { personIn } from '../../people/testers.ts'
-import { type AreaTx, type BaseRow, type FoundDocumentRow, getArea, getBase, getBaseDocument, getVersion, ownVersionOf, readDocumentParts, type SearchSettings, startOfWork, type StartOfWork, type Store, versionAt, type VersionRow } from '../../store/index.ts'
+import { type FoundDocumentRow, getBase, getBaseDocument, readDocumentParts, type Store } from '../../store/index.ts'
 import { CallFailure, outcomeOf, SIGN_IN_NEEDED } from '../failure.ts'
 import { foundOf, type ReadDocument } from '../found-documents.ts'
-import { type AboutRow, fromIndex, notesOf } from '../from-index.ts'
+import { fromIndex, notesOf } from '../from-index.ts'
 import { howItWent, isAllUnder, nothingFits } from '../how-it-went.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { operationOf, questionOf } from '../search.ts'
-import { baseOfAccount, KNOWLEDGE, numberOfDocument } from './account.ts'
+import { baseOfAccount, baseOfNumber, groupOfAccount, KNOWLEDGE, numberOfDocument } from './account.ts'
 import { factsAsked, notesOnFacts, rowsOfFacts } from './facts.ts'
+import { createGroupReader, type GroupReaderParts } from './group.ts'
+import { aboutOf, type AddressOf, approvedOf, type Asking, notAsked, type Open, openBases, whyNotApproved } from './open.ts'
 import { conditionsOf, whichDocuments } from './where.ts'
 
 export interface KnowledgeConnectorParts {
   store: Store
-  clock: Pick<Clock, 'now'>
+  clock: Clock
   /** It knows by itself which base is searched in an index of the company. */
   search: Pick<DocumentSearch, 'ask'>
   /** That index of a base. Null: its documents lie here. */
@@ -48,60 +47,31 @@ export interface KnowledgeConnectorParts {
   there?: RightsThere
   /** Without it, no model writes drafts for the search here. */
   drafts?: Pick<Drafts, 'of'>
+  /** Which bases are asked where a connection names several (KNW-8), and who reads the best parts of all of them again. Left out: nobody does either, and as many as possible are asked. */
+  group?: GroupReaderParts['group']
   /** Who answers questions over the facts of the bases of an area. Null: that is switched off there. */
   factsOf?(areaId: string): Pick<FactQuestions, 'ask' | 'asksThere'> | null
   /** Where a person reads a document of a base in a version. */
-  addressOf(place: { areaId: string; base: string; name: string; version: number }): string
-}
-
-interface Open {
-  base: BaseRow
-  /** The company has this index already, and the documents of the base stand there. */
-  index: OutsideIndex | null
-  /** How it is searched. Null: from before there were settings. */
-  settings: SearchSettings | null
-  /** Null: no version has ever answered, or the documents stand in an index of the company. */
-  version: VersionRow | null
-  reader: readonly string[]
-  /** The day, in the time zone of the area. */
-  day: string
-}
-type Asking = { areaId: string; connection: string; forPerson: string | null; from?: { runId: string } }
-
-/** All of a work searches in the version that answered when it began, or in the one that has what the work itself has put into the base (KNW-10). */
-async function versionOf(tx: AreaTx, base: string, work: StartOfWork): Promise<VersionRow | null> {
-  const [began, own] = [await versionAt(tx, base, work.startedAt), await ownVersionOf(tx, base, work.id)]
-  return own !== null && own > (began?.number ?? 0) ? await getVersion(tx, base, own) : began
+  addressOf: AddressOf
 }
 
 /** So much sooner ends the time of an index of the company than that of the whole read: what says then which system gave no answer is still heard. */
 const TO_SAY_IT_MS = 100
 
-export function createKnowledgeConnector({ store, clock, search, outside, there = ONLY_HERE, drafts, factsOf = () => null, addressOf }: KnowledgeConnectorParts): ToolConnector {
-  /** The base as this work may see it. Throws when it is not there, or not for this work. */
-  const open = ({ areaId, connection, forPerson, from }: Asking): Promise<Open> =>
-    store.inArea(areaId, async (tx) => {
-      const id = baseOfAccount(connection)
-      const base = id === null ? null : await getBase(tx, id)
-      const work = from ? await startOfWork(tx, from.runId) : null
-      const person = forPerson === null ? null : await personIn(tx, forPerson)
-      const asker = person?.active ? { kind: 'person' as const, id: person.id, roles: new Set(person.roles) } : null
-      if (!base || !work || !isOpenTo(base, work.package) || (forPerson !== null && !(asker && rightsOf(base, asker).search))) {
-        throw new CallFailure('refused', 'no_base', `There is no knowledge base "${id ?? connection}" in this area in which this work may search.`)
-      }
-      const index = outside?.of(areaId, base.id) ?? null
-      const version = index ? null : await versionOf(tx, base.id, work)
-      return { base, index, version, settings: index ? await settingsOutside(tx, base) : (version?.settings ?? null), reader: asker ? readerOf(asker) : NO_READER, day: dayOf(clock.now(), (await getArea(tx))!.timeZone) }
-    }, 'bases.open')
+const noModel = (): never => { throw new Error('No model chooses here.') }
+const NOBODY_CHOOSES: GroupReaderParts['group'] = { chooser: new BaseChooser({ modelOf: () => null, questions: { of: noModel }, cards: { of: noModel } }), again: null }
 
-  const aboutOf = (areaId: string, { base, version }: Open) => ({ name, about }: Pick<FoundDocumentRow, 'name' | 'about'>): AboutRow => ({
-    page: numberOfDocument(base.id, name), version: String(about.version), changedAt: (about.changedAt ?? null) as string | null, notes: about.notes as string[],
-    ...(about.address === null || about.address === undefined ? { address: addressOf({ areaId, base: base.id, name, version: version?.number ?? 0 }) } : { address: about.address as string, addressAt: (place) => addressOfPart(about, place)! }),
-  })
-  /** What the owner of the base has said about this version, when that still holds. */
-  const approvedOf = ({ base, version, day }: Open): FoundDocument['approved'] => {
-    const until = approvedOn(base, version, day)
-    return until === null ? undefined : { owner: base.owner, until }
+export function createKnowledgeConnector({ store, clock, search, outside, there = ONLY_HERE, drafts, group = NOBODY_CHOOSES, factsOf = () => null, addressOf }: KnowledgeConnectorParts): ToolConnector {
+  const readGroup = createGroupReader({ store, clock, search, group, addressOf, ...(outside && { outside }), ...(drafts && { drafts }) })
+  /** The base as this work may see it. Throws when it is not there, or not for this work. */
+  const open = async (asking: Asking & { connection: string }, page: string | null = null): Promise<Open> => {
+    // of several bases a document says in which one it stands
+    const [group, id] = [groupOfAccount(asking.connection), baseOfAccount(asking.connection) ?? (page === null ? null : baseOfNumber(page))]
+    const [one] = await openBases({ store, clock, ...(outside && { outside }) }, asking, async (tx) => {
+      const base = id === null ? null : await getBase(tx, id)
+      return base && (group === null || isInGroup(group, base)) ? [base] : []
+    }, `There is no knowledge base "${id ?? asking.connection}" in this area in which this work may search.`)
+    return one!
   }
 
   /** A question over the facts of the base. They explain: nobody has approved what several of them say together. */
@@ -119,7 +89,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
     // a graph of the company answers for a base that has no document yet
     if (version === null && !facts.asksThere(call.areaId, base.id)) return { kind: 'done', at, version: null, more: false, output: fitted(schema, [], system), documents: [], notes: [`There are no facts in ${system}. Say that you do not know.`] }
     const answer = await facts.ask({ areaId: call.areaId, base, version: version?.number ?? 0, reader, question, limit, day, signal, withinMs: Math.max(1, ends - performance.now()), ...(call.from?.release !== undefined && { forRelease: call.from.release }) })
-    const aboutRow = aboutOf(call.areaId, here)
+    const aboutRow = aboutOf(addressOf, call.areaId, here)
     const known = new Map(answer.facts.flatMap(({ document }) => (document === null ? [] : [[document.name, { ...aboutRow({ name: document.name, about: document.about as unknown as FoundDocumentRow['about'] }), title: document.title, parts: [] } satisfies ReadDocument] as const])))
     const places = new Map([...known].map(([name, document]) => [document, [...new Set(answer.facts.flatMap((fact) => (fact.document?.name === name && fact.place !== '' ? [fact.place] : [])))]]))
     return {
@@ -129,7 +99,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
     }
   }
 
-  const answered = async <T>(work: () => Promise<T>, outer: AbortSignal | undefined, signal: AbortSignal): Promise<T | Exclude<ToolOutcome, { kind: 'done' }>> => {
+  const answered = async <T>(work: () => T | Promise<T>, outer: AbortSignal | undefined, signal: AbortSignal): Promise<T | Exclude<ToolOutcome, { kind: 'done' }>> => {
     try {
       return await work()
     } catch (error) {
@@ -146,6 +116,15 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
   return {
     kind: KNOWLEDGE,
     read(call, outer) {
+      const several = groupOfAccount(call.connection)
+      if (several !== null) {
+        const signal = AbortSignal.any([AbortSignal.timeout(call.timeoutMs), ...(outer ? [outer] : [])])
+        const ends = performance.now() + call.timeoutMs - TO_SAY_IT_MS
+        return answered(() => {
+          if ('ask_facts' in call.operation) throw new CallFailure('refused', 'one_base', 'Facts are asked in one knowledge base, and this connection names several.')
+          return readGroup(call, several, ends, signal)
+        }, outer, signal)
+      }
       if ('ask_facts' in call.operation) {
         const signal = AbortSignal.any([AbortSignal.timeout(call.timeoutMs), ...(outer ? [outer] : [])])
         return answered(() => askFacts(call, performance.now() + call.timeoutMs - TO_SAY_IT_MS, signal), outer, signal)
@@ -169,7 +148,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
         const { answer, by, limit, notDrafted } = await askBase({ search, ...(drafts && { drafts }) }, { areaId: call.areaId, base: base.id, version: version?.number ?? 0, settings, withinMs: Math.max(1, ends - performance.now()), reader, question, day, ...own, where: only, isForDecision, ...(call.from?.release !== undefined && { forRelease: call.from.release }), signal })
         const isHeld = isForDecision && !approved
         const { chosen, left } = isHeld ? { chosen: [], left: documentsIn(answer) } : choose(answer, limit, isForDecision)
-        const about = aboutOf(call.areaId, here)
+        const about = aboutOf(addressOf, call.areaId, here)
         // there is nothing to look for again: none of it may be used
         const found = fromIndex(chosen, !isHeld && answer !== null && (answer.more || answer.parts.length > chosen.length), schema, about)
         const partsOf = new Map(Map.groupBy(answer?.parts ?? [], ({ of }) => about(of).page).entries().map(([page, parts]) => [page, parts.map(({ place, text }): DocumentPart => ({ place, text }))]))
@@ -194,13 +173,13 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
       const ends = performance.now() + timeoutMs - TO_SAY_IT_MS
       return answered(async () => {
         const at = clock.now().toISOString()
-        const here = await open(asking)
+        const here = await open(asking, page)
         const { base, index, version, reader } = here
         const before = numberOfDocument(base.id, '')
         if (index !== null) {
           const one = page.startsWith(before) ? await outside!.search.one(index, { areaId: asking.areaId, id: page.slice(before.length), reader, signal, withinMs: Math.max(1, ends - performance.now()) }) : null
           if (!one) return { kind: 'done' as const, at, document: null, notes: [] }
-          return { kind: 'done' as const, at, document: foundOf({ ...aboutOf(asking.areaId, here)(one.of), title: one.of.title, parts: [] }, null, withText ? [{ place: '', text: one.text }] : []), notes: [] }
+          return { kind: 'done' as const, at, document: foundOf({ ...aboutOf(addressOf, asking.areaId, here)(one.of), title: one.of.title, parts: [] }, null, withText ? [{ place: '', text: one.text }] : []), notes: [] }
         }
         const name = page.slice(before.length)
         const read = () => version === null || !page.startsWith(before) ? Promise.resolve(null) : store.inArea(asking.areaId, async (tx) => {
@@ -211,7 +190,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
         const { found: known, closed, gone } = await readAsThere(there, asking.areaId, base.id, read, () => (page.startsWith(before) ? [name] : []), { withinMs: Math.min(timeoutMs / 2, 5_000), signal })
         const found = closed.has(name) || gone.has(name) ? null : known
         if (!found) return { kind: 'done' as const, at, document: null, notes: [] }
-        const about = aboutOf(asking.areaId, here)(found.row)
+        const about = aboutOf(addressOf, asking.areaId, here)(found.row)
         const approved = approvedOf(here)
         return { kind: 'done' as const, at, document: { ...foundOf({ ...about, title: found.row.title, parts: [] }, null, found.parts), ...(approved && { approved }) }, notes: about.notes }
       }, outer, signal)
@@ -221,11 +200,6 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
     },
   }
 }
-
-/** Whoever hears this could read them there an hour ago. */
-const notAsked = (title: string): string => `Nobody could say now who may read some documents of "${title}", so they are left out. Say that something can be missing.`
-
-const whyNotApproved = ({ base, version }: Open): LeftOut => (base.needsApproval && version !== null && version.approvedUntil !== null ? 'not_now' : 'not_approved')
 
 /** Its connection is none that the package names, so what a person has to repair there is told to the operators by whoever asked the index. */
 function withoutIndex(error: IndexAway | StoreProblem): Exclude<ToolOutcome, { kind: 'done' }> {

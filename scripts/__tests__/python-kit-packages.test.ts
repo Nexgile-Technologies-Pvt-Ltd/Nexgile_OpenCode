@@ -104,6 +104,7 @@ test.skipIf(!uv).each([
   ['incoming-letters', 'tests/packages/incoming_letters.py'],
   ['parts-offer', 'tests/packages/parts_offer.py'],
   ['opening-hours', 'tests/packages/opening_hours.py'],
+  ['service-answers', 'tests/packages/service_answers.py'],
   // decision tables in which several rows may fit
   ['delays', 'tests/packages/delays.py'],
   // an agent on a computer of its own

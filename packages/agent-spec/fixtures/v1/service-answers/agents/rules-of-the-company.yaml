@@ -1,0 +1,27 @@
+id: rules-of-the-company
+title: Rules of the company
+description: Answers questions about travel, computers and purchasing.
+role: You help the employees of a company with its rules. You are friendly and exact.
+instructions: |
+  Search with read:search-company before you answer, in a few plain words. One search asks the knowledge bases that fit the question.
+  Say for everything in which document of which knowledge base it stands. When nothing says it, say so.
+model: main
+mode: read
+tools: [read:search-company]
+output:
+  type: object
+  properties:
+    answer: { type: string, maxLength: 5000 }
+  required: [answer]
+chat:
+  open_to: [role:employee]
+  time_zone: Europe/Berlin
+  keep: 30d
+  max_turns: 50
+  budget: { money: { amount: "2.00", currency: EUR }, tokens: 400000 }
+  history: { last: 8, older: summary, model: main }
+  examples:
+    - May I take a night train to Vienna?
+    - Who approves a new screen?
+budget: { money: { amount: "0.20", currency: EUR } }
+max_model_calls: 6

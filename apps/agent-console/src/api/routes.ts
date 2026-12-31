@@ -7621,7 +7621,7 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing" | "no_label"
         roles?: Array<string>
       }>
       missingPackages?: Array<{
@@ -7723,7 +7723,7 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing" | "no_label"
         roles?: Array<string>
       }>
       missingPackages?: Array<{
@@ -7926,7 +7926,7 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing" | "no_label"
         roles?: Array<string>
       }>
       missingPackages?: Array<{
@@ -9957,7 +9957,7 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them" | "takes_nothing" | "no_label"
         roles?: Array<string>
       }>
       missingPackages?: Array<{
@@ -10285,6 +10285,8 @@ export interface ApiRoutes {
         id: string
         title: string
         about: string
+        labels: Array<string>
+        examples: Array<string>
         owner: string
         editors: Array<string>
         searchers: Array<string>
@@ -10334,6 +10336,7 @@ export interface ApiRoutes {
           id: string
           title: string
           brings?: true
+          label?: string
         }>
         madeBy: {
           kind: "person" | "access_key" | "system"
@@ -10357,6 +10360,8 @@ export interface ApiRoutes {
       id: string
       title: string
       about?: string
+      labels?: Array<string>
+      examples?: Array<string>
       owner: string
       editors?: Array<string>
       searchers?: Array<string>
@@ -10370,6 +10375,8 @@ export interface ApiRoutes {
       id: string
       title: string
       about: string
+      labels: Array<string>
+      examples: Array<string>
       owner: string
       editors: Array<string>
       searchers: Array<string>
@@ -10419,6 +10426,7 @@ export interface ApiRoutes {
         id: string
         title: string
         brings?: true
+        label?: string
       }>
       madeBy: {
         kind: "person" | "access_key" | "system"
@@ -10442,6 +10450,8 @@ export interface ApiRoutes {
       id: string
       title: string
       about: string
+      labels: Array<string>
+      examples: Array<string>
       owner: string
       editors: Array<string>
       searchers: Array<string>
@@ -10491,6 +10501,7 @@ export interface ApiRoutes {
         id: string
         title: string
         brings?: true
+        label?: string
       }>
       madeBy: {
         kind: "person" | "access_key" | "system"
@@ -10513,6 +10524,8 @@ export interface ApiRoutes {
     body: {
       title?: string
       about?: string
+      labels?: Array<string>
+      examples?: Array<string>
       owner?: string
       editors?: Array<string>
       searchers?: Array<string>
@@ -10527,6 +10540,8 @@ export interface ApiRoutes {
       id: string
       title: string
       about: string
+      labels: Array<string>
+      examples: Array<string>
       owner: string
       editors: Array<string>
       searchers: Array<string>
@@ -10576,6 +10591,7 @@ export interface ApiRoutes {
         id: string
         title: string
         brings?: true
+        label?: string
       }>
       madeBy: {
         kind: "person" | "access_key" | "system"

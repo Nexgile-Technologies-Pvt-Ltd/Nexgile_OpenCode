@@ -5,7 +5,7 @@ import type { FoundDocumentRow } from '../store/index.ts'
 import { answerWith, type Found, type ReadDocument } from './found-documents.ts'
 
 /** What an answer names of a document, as it lies beside its parts in the index. */
-export type AboutRow = Pick<ReadDocument, 'page' | 'address' | 'addressAt' | 'version' | 'changedAt' | 'notes'>
+export type AboutRow = Pick<ReadDocument, 'page' | 'base' | 'address' | 'addressAt' | 'version' | 'changedAt' | 'notes'>
 
 const TRY_OTHER_WORDS = 'Search once more with other words for the same thing, and once with the words translated (try English), because the documents can be in another language than the question. When that finds nothing either, say that you do not know.'
 
@@ -23,7 +23,7 @@ const WHY_ONLY_WORDS: Record<Exclude<WithoutMeaning, 'only_codes'>, string> = {
  * For a read that asks for the meaning, and got the words alone. Null: it got what it asked for. A number of a part means nothing but itself, so
  * nothing is missing there. Without an answer, the index has nothing of this release yet, or the search by meaning is not switched on here.
  */
-function whyOnlyWords(answer: SearchAnswer | null): string | null {
+export function whyOnlyWords(answer: SearchAnswer | null): string | null {
   if (answer && (answer.without === null || answer.without === 'only_codes')) return null
   return `Only words were compared this time, not meanings, because ${answer?.without ? WHY_ONLY_WORDS[answer.without as keyof typeof WHY_ONLY_WORDS] : 'these documents are not read for that here'}.`
 }

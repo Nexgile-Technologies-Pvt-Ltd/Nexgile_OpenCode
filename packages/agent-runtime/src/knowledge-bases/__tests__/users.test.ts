@@ -1,9 +1,9 @@
 /** Whose rights count when a package searches in a base, and who of them would find nothing there (#2087). */
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { askersIn, type BaseAsker, broughtTo, cannotSearch, usersIn } from '../users.ts'
+import { askersIn, type BaseAsker, basesIn, broughtTo, cannotSearch, cannotSearchAny, groupAskersIn, groupsIn, usersIn, withLabelOf } from '../users.ts'
 
 const read = async (name: string, from = 'ready'): Promise<AgentPackage> => {
   const folder = join(import.meta.dir, '../../../../agent-spec', from, name)
@@ -78,4 +78,36 @@ test('whoever owns a base, brings documents or searches there finds something, a
   expect(cannotSearch([], base)).toEqual([])
   // there is no such base yet: all of them will need the right
   expect(cannotSearch(all, null)).toEqual(['administrator', 'employee', 'it-lead', 'it-team', 'visitor'])
+})
+
+describe('Several bases that are searched as one (KNW-8)', () => {
+  const labels = withLabelOf(new Map([['service', [{ id: 'refund-rules', agents: ['*'] }, { id: 'secret-rules', agents: ['invoices'] }, { id: 'shops', agents: ['service-answers'] }]]]))
+
+  test('each base that is named is used, and of a label those that are open to the package', async () => {
+    const answers = await read('service-answers', 'fixtures/v1')
+    expect([...groupsIn(answers)]).toEqual([['company', { bases: ['travel', 'it-help', 'purchasing'] }], ['service', { label: 'service' }]])
+    expect(basesIn(answers).size).toBe(0)
+    const users = usersIn([answers], labels)
+    expect([...users.keys()].sort()).toEqual(['it-help', 'purchasing', 'refund-rules', 'shops', 'travel'])
+    expect(users.get('travel')!.map(({ kind, id }) => `${kind} ${id}`)).toEqual(['agent rules-of-the-company'])
+    expect(['travel', 'shops'].map((id) => users.get(id)!.map(({ label }) => label))).toEqual([[undefined], ['service']])
+    // what is named and found by its label, too, is named
+    const both = changed(answers, ({ connections }) => (connections.connections.company.bases = ['travel', 'shops']))
+    expect(usersIn([both], labels).get('shops')!.map(({ kind, id, label }) => `${kind} ${id} ${label}`)).toEqual(expect.arrayContaining(['agent rules-of-the-company undefined']))
+    // whoever has no list of the labels hears of the named ones
+    expect([...usersIn([answers]).keys()].sort()).toEqual(['it-help', 'purchasing', 'travel'])
+    expect(broughtTo(answers)).toEqual({ brings: new Set(), only: new Set() })
+  })
+
+  test('only somebody who may search in none of them is answered from nothing', async () => {
+    const answers = await read('service-answers', 'fixtures/v1')
+    const [company, service] = groupAskersIn(answers)
+    expect(company).toMatchObject({ connection: 'company', group: { bases: ['travel', 'it-help', 'purchasing'] }, askers: [{ kind: 'agent', id: 'rules-of-the-company' }] })
+    // this one searches as itself
+    expect(service).toMatchObject({ connection: 'service', askers: [] })
+    expect([...askersIn(answers)]).toEqual([])
+    const [role] = company!.askers[0]!.roles
+    const [open, closed] = [{ ...base, searchers: [role!] }, { ...base, searchers: ['nobody'] }]
+    expect([cannotSearchAny(company!.askers, [closed, open]), cannotSearchAny(company!.askers, [closed])[0], cannotSearchAny(company!.askers, [])[0]]).toEqual([[], role, role])
+  })
 })

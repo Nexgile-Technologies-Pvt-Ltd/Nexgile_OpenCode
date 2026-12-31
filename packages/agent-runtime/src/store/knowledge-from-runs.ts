@@ -192,6 +192,14 @@ export async function ownVersionOf(tx: AreaTx, base: string, workId: string): Pr
     where s.area_id = ${tx.area} and s.work_id = ${workId} and s.base_id = ${base} and s.result = 'answers'`)?.version ?? null
 }
 
+/** `ownVersionOf` for each of these bases into which this work has put something. */
+export async function ownVersionsOf(tx: AreaTx, bases: readonly string[], workId: string): Promise<Map<string, number>> {
+  const rows = all(await sqlOf(tx)<{ base: string; version: number }>`
+    select s.base_id as base, max(s.needs) as version from knowledge_from_runs s join knowledge_versions v on v.area_id = s.area_id and v.base_id = s.base_id and v.number = s.needs and v.answers_from is not null
+    where s.area_id = ${tx.area} and s.work_id = ${workId} and s.base_id = any(${words(tx, bases)}) and s.result = 'answers' group by s.base_id`)
+  return new Map(rows.map(({ base, version }) => [base, version]))
+}
+
 // --- When a case or its runs are deleted ------------------------------------------------------------------------------------
 
 /** A document of which a case has brought a text that is still there. */

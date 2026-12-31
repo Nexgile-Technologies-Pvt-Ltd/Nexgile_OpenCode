@@ -1,10 +1,10 @@
 /** What an operator sees of the agents of an area: who answers for each, whether it may work, what it did today, and what is wrong. */
 import { needsOf, type ShownIdentity } from '@nexgile/agent-runtime/identity'
-import { askersIn, cannotSearch } from '@nexgile/agent-runtime/knowledge-bases'
+import { askersIn, cannotSearch, cannotSearchAny, groupAskersIn, isOpenTo } from '@nexgile/agent-runtime/knowledge-bases'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import type { ModelSettings } from '@nexgile/agent-runtime/models'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
-import { type AreaTx, type Cost, type Costs, countDoorUse, countOpenRunsOfWorkflows, countUnknownOfAgents, type DoorUse, getArea, listBases, sumCosts } from '@nexgile/agent-runtime/store'
+import { type AreaTx, basesOfGroup, type Cost, type Costs, countDoorUse, countOpenRunsOfWorkflows, countUnknownOfAgents, type DoorUse, getArea, listBases, sumCosts } from '@nexgile/agent-runtime/store'
 import { type Action, toolOf } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import { type AgentInUse, agentsInUse } from './in-use.ts'
@@ -113,15 +113,25 @@ export function stoppedBy(one: AgentInUse, stops: readonly OpenStop[], models: M
 
 /** By `keyOf` an agent: the bases in which people who may write to it may not search, with their roles. A base that is not there yet is a matter of its release. */
 async function closedFor(store: Runtime['store'], area: string, packages: ReadonlySet<AgentInUse['pkg']>): Promise<Map<string, Array<{ base: string; roles: string[] }>>> {
+  const groups = [...packages].flatMap((pkg) => groupAskersIn(pkg).flatMap(({ group, askers }) => askers.flatMap((asker) => (asker.kind === 'agent' ? [{ group, asker, name: pkg.manifest.name }] : []))))
   const searched = [...packages].flatMap((pkg) => [...askersIn(pkg)].flatMap(([base, askers]) => askers.flatMap((asker) => (asker.kind === 'agent' ? [{ base, asker, key: keyOf(pkg.manifest.name, asker.id) }] : []))))
   const found = new Map<string, Array<{ base: string; roles: string[] }>>()
-  if (searched.length === 0) return found
-  for (const row of await store.inArea(area, (tx) => listBases(tx, [...new Set(searched.map(({ base }) => base))]), 'agents.bases')) {
-    for (const { asker, key } of searched.filter(({ base }) => base === row.id)) {
-      const roles = cannotSearch([asker], row)
-      if (roles.length > 0) found.set(key, [...(found.get(key) ?? []), { base: row.id, roles }])
-    }
+  if (searched.length + groups.length === 0) return found
+  const add = (key: string, base: string, roles: string[]) => {
+    const known = found.get(key) ?? []
+    if (roles.length > 0 && !known.some((one) => one.base === base)) found.set(key, [...known, { base, roles }])
   }
+  await store.inArea(area, async (tx) => {
+    for (const row of searched.length === 0 ? [] : await listBases(tx, [...new Set(searched.map(({ base }) => base))])) {
+      for (const { asker, key } of searched.filter(({ base }) => base === row.id)) add(key, row.id, cannotSearch([asker], row))
+    }
+    // of several bases that are searched as one, one is enough
+    for (const { group, asker, name } of groups) {
+      const open = (await basesOfGroup(tx, group)).filter((base) => isOpenTo(base, name))
+      const roles = open.length === 0 ? [] : cannotSearchAny([asker], open)
+      for (const { id } of open) add(keyOf(name, asker.id), id, roles)
+    }
+  }, 'agents.bases')
   return found
 }
 

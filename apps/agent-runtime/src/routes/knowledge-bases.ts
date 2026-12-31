@@ -3,7 +3,7 @@
  * to do with one hears that it is not there. docs/agents/knowledge-bases.md is the page.
  */
 import { MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
-import { addressOfPart, type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type FoundInBase, type GivenDocument, giverOf, type HowItSearches, isFromThere, type Looked as LookedFor, mayMake, MOST_IN_A_CHANGE, type VersionSeen, whyNotRead, workflowIn } from '@nexgile/agent-runtime/knowledge-bases'
+import { addressOfPart, type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type FoundInBase, type GivenDocument, giverOf, type HowItSearches, isFromThere, LONGEST_EXAMPLE, type Looked as LookedFor, mayMake, MOST_EXAMPLES, MOST_IN_A_CHANGE, MOST_LABELS, type VersionSeen, whyNotRead, workflowIn } from '@nexgile/agent-runtime/knowledge-bases'
 import { sourceIn } from '@nexgile/agent-runtime/knowledge-sources'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { baseCondition, changedSettings, fixedConditions } from '@nexgile/agent-runtime/search'
@@ -62,11 +62,20 @@ const Agents = z
 /** Each by its name: who writes into a base is known, and never "every package". */
 const Writers = z.array(z.string().max(200).regex(/^[a-z][a-z0-9-]*$/, 'is not the name of a package. Each package that may bring documents has to be named')).max(200).transform((all) => [...new Set(all)])
 const About = z.string().trim().max(2000)
+const once = (all: readonly string[]): string[] => [...new Set(all)]
+/** As a package names it: `label: service`. */
+export const Label = z.string().max(63).regex(BASE_ID, 'has to be like customer-service: small letters, digits and "-", with a letter at the beginning')
+const Labels = z.array(Label).max(MOST_LABELS).transform((all) => once(all).sort())
+const Examples = z.array(z.string().trim().min(1).max(LONGEST_EXAMPLE)).max(MOST_EXAMPLES).transform(once)
 const NewBase = z.strictObject({
   /** The name under which packages know it: `base: refund-rules`. It stays. */
   id: z.string().max(63).regex(BASE_ID, 'has to be like refund-rules: small letters, digits and "-", with a letter at the beginning'),
   title: Name,
   about: About.default(''),
+  /** Packages search all bases with a label as one: `label: service`. */
+  labels: Labels.default([]),
+  /** Questions that this base answers. With `about` they say for which questions it is chosen when it is one of several that are searched as one. */
+  examples: Examples.default([]),
   /** The role whose people stand up for what the documents say. */
   owner: RoleName,
   /** Roles that bring documents and take them out. */
@@ -86,7 +95,7 @@ const NewBase = z.strictObject({
 })
 /** What a change does not name stays as it is. */
 const ChangedBase = z
-  .strictObject({ title: Name, about: About, owner: RoleName, editors: roles, searchers: roles, agents: Agents, writers: Writers, needsApproval: z.boolean(), forTests: z.boolean(), keepDays: z.int().min(1).max(3650), /** `seen` of the answer that the caller has looked at. When the base says something else by now, nothing is changed. */ seen: z.string().max(100) })
+  .strictObject({ title: Name, about: About, labels: Labels, examples: Examples, owner: RoleName, editors: roles, searchers: roles, agents: Agents, writers: Writers, needsApproval: z.boolean(), forTests: z.boolean(), keepDays: z.int().min(1).max(3650), /** `seen` of the answer that the caller has looked at. When the base says something else by now, nothing is changed. */ seen: z.string().max(100) })
   .partial()
   .refine(({ seen: _, ...all }) => Object.values(all).some((value) => value !== undefined), 'says nothing that shall change')
 
@@ -96,6 +105,10 @@ const Base = z.object({
   id: z.string(),
   title: z.string(),
   about: z.string(),
+  /** Packages search all bases with a label as one. */
+  labels: z.array(z.string()),
+  /** Questions that it answers. With `about` they say for which questions it is chosen when several bases are searched as one. */
+  examples: z.array(z.string()),
   owner: z.string(),
   editors: z.array(z.string()),
   searchers: z.array(z.string()),
@@ -135,9 +148,10 @@ const Base = z.object({
   may: May,
   /**
    * The agents and workflows that search in it, for whoever looks after the base or sees the whole area. `brings`: a step of this workflow puts
-   * documents there or takes them out. One that also searches there stands here twice.
+   * documents there or takes them out. One that also searches there stands here twice. `label`: its package does not name the base and searches all
+   * bases with this label.
    */
-  users: z.array(z.object({ package: z.string(), kind: z.enum(['agent', 'workflow', 'package']), id: z.string(), title: z.string(), brings: z.literal(true).optional() })),
+  users: z.array(z.object({ package: z.string(), kind: z.enum(['agent', 'workflow', 'package']), id: z.string(), title: z.string(), brings: z.literal(true).optional(), label: z.string().optional() })),
   madeBy: Maker,
   madeAt: Time,
   /** Of its documents or its settings. */

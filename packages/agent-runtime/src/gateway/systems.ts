@@ -13,7 +13,7 @@ import { keptInAnswer } from '../files/in-answer.ts'
 import { type Evidence, untilItAnswers } from '../ledger/index.ts'
 import { AGAIN_MS } from '../connectors/deadline.ts'
 import { SETTINGS_AWAY } from '../connectors/failure.ts'
-import { baseOfAccount } from '../connectors/knowledge/account.ts'
+import { isKnowledgeAccount } from '../connectors/knowledge/account.ts'
 import { isKeyAway } from '../keys/not-here.ts'
 import { isAway, madeSaveable, StoreError } from '../store/index.ts'
 import { cleanedValue } from '../secrets/without.ts'
@@ -666,7 +666,7 @@ function withFilesOfAgent(output: DataSchema): DataSchema {
 }
 
 const notSetUp = (name: string, account: string): string =>
-  baseOfAccount(account) === null ? `The connection "${name}" is not set up in this area.` : `The connection "${name}" leads to a knowledge base, and those are switched off in this area.`
+  !isKnowledgeAccount(account) ? `The connection "${name}" is not set up in this area.` : `The connection "${name}" leads to knowledge bases, and those are switched off in this area.`
 const otherKind = (name: string, is: string, needs: string): string => `The connection "${name}" is of the kind "${is}" here, and the package needs "${needs}".`
 
 const MOST_NOTES = 50

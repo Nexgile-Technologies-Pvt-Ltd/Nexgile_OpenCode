@@ -2,7 +2,7 @@
  * What the Runtime asks a package again, although somebody checked and signed it: whether it runs here. The machine of the builder may have
  * had an older check, or none.
  */
-import { basesIn } from '../knowledge-bases/users.ts'
+import { basesIn, groupsIn } from '../knowledge-bases/users.ts'
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage, WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
@@ -53,10 +53,14 @@ export function problemsOf(opened: OpenPackage<AgentPackage>): ReleaseProblem[] 
 /** The names in `connections.yaml`: each has to be set up in an area before the release is active there. The documents and tables of the package came with it, and a knowledge base is no matter of the settings (`basesOf`). */
 export const connectionsOf = (pkg: AgentPackage): string[] => Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (OWN_KINDS.has(kind) || kind === 'knowledge' ? [] : [name])).sort()
 
-/** The knowledge bases of the area that it names, with the connections that lead there. `decides`: a read with one of them is for a decision. */
+/** Its connections through which something is read for a decision. */
+export const decidingOf = (pkg: AgentPackage): ReadonlySet<string> => new Set(Object.values(pkg.reads).flatMap(({ connection, use }) => (use === 'decide' ? [connection] : [])))
+
+/** The knowledge bases of the area that it names, one by one or as several that are searched as one, with the connections that lead there. `decides`: a read with one of them is for a decision. */
 export function basesOf(pkg: AgentPackage): Array<{ base: string; connections: string[]; decides: boolean }> {
-  const deciding = new Set(Object.values(pkg.reads).flatMap(({ connection, use }) => (use === 'decide' ? [connection] : [])))
-  return [...Map.groupBy(basesIn(pkg), ([, base]) => base)].map(([base, named]) => ({ base, connections: named.map(([name]) => name).sort(), decides: named.some(([name]) => deciding.has(name)) })).sort((a, b) => (a.base < b.base ? -1 : 1))
+  const deciding = decidingOf(pkg)
+  const named = [...basesIn(pkg), ...[...groupsIn(pkg)].flatMap(([name, group]) => ('bases' in group ? group.bases.map((base) => [name, base] as const) : []))]
+  return [...Map.groupBy(named, ([, base]) => base)].map(([base, named]) => ({ base, connections: named.map(([name]) => name).sort(), decides: named.some(([name]) => deciding.has(name)) })).sort((a, b) => (a.base < b.base ? -1 : 1))
 }
 
 /** For its answers, for the summary of a long conversation, for what is worth keeping of a case, and for the sources of its sentences. */

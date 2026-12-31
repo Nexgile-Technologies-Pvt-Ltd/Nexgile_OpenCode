@@ -90,9 +90,10 @@ const Missing = {
    * `not_for_them`: people with one of the `roles` may write to an agent of the package, or start a workflow of it, that searches there with their
    * rights, and they may not search in the base: it answers them from none of its documents. With `not_there`, `roles` are those that will need it.
    * `takes_nothing`: a workflow of the package brings documents there, and the base does not name the package among its `writers`: those steps end
-   * with a problem. Only the first two stop an activation.
+   * with a problem. `no_label`: the package searches in all bases with a label, which stands in `base`, and none with it is open to the package. This
+   * one and the first two stop an activation.
    */
-  missingBases: z.array(z.object({ base: z.string(), connections: z.array(z.string()), why: z.enum(['not_there', 'not_open', 'not_approved', 'not_for_them', 'takes_nothing']), roles: z.array(z.string()).optional() })).optional(),
+  missingBases: z.array(z.object({ base: z.string(), connections: z.array(z.string()), why: z.enum(['not_there', 'not_open', 'not_approved', 'not_for_them', 'takes_nothing', 'no_label']), roles: z.array(z.string()).optional() })).optional(),
   /**
    * Flows and agents of other packages that it uses and does not get here (docs/agents/other-packages.md). `not_active`: the other package has no
    * active release. `no_release`: none that is active or was fits the range. The others say what of the active one does not fit. Not there when

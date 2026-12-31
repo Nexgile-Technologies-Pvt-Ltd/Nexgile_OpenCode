@@ -195,6 +195,8 @@ export const PACKAGE_LIMITS = {
   conditions: 20,
   /** Sites that a connection to the web names. */
   sites: 100,
+  /** Knowledge bases that one connection names, to search in them as in one. */
+  basesAsOne: 50,
   keyParts: 10,
   /** Limits of one action. */
   limitsOfAction: 5,

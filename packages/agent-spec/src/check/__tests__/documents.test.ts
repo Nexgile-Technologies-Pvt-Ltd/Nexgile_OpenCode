@@ -200,7 +200,7 @@ describe('a knowledge base of the area (#1995)', () => {
     expect(codes('credit', ...base(`${KNOWN}, access: itself`, undefined, 'use: decide\n'), ...answers('summary: { type: string, maxLength: 1000 }'))).toEqual([`DECISION_NOT_COMPARED ${LETTERS} output`])
   })
   test('needs its name, and nothing else has one', () => {
-    expect(found('credit', ...base('kind: knowledge, access: itself')).map(({ path, message }) => `${path.join('.')}: ${message}`)).toEqual(['connections.letters.base: Say which knowledge base of the area it is: "base: refund-rules".'])
+    expect(found('credit', ...base('kind: knowledge, access: itself')).map(({ path, message }) => `${path.join('.')}: ${message}`)).toEqual(['connections.letters.base: Say which knowledge base of the area it is: "base: refund-rules". Several are searched as one with "bases: [travel, it-help]", or with "label: service".'])
     for (const field of ['base: letters', 'test_documents: []']) {
       expect(found('credit', ...base(`kind: sharepoint, access: itself, ${field}`)).map(({ path, message }) => `${path.join('.')}: ${message}`))
         .toEqual([`connections.letters.${field.split(':')[0]}: Only a connection of the kind "knowledge" has "${field.split(':')[0]}". Take it out, or write "kind: knowledge".`])

@@ -1461,6 +1461,7 @@
   "agents.release.missing": "Sie lässt sich hier jetzt nicht aktivieren",
   "agents.release.missing.active": "Ihr fehlt etwas",
   "agents.release.missing.base.make": "Die Wissensbasis „{{base}}“ anlegen",
+  "agents.release.missing.base.no_label": "Keine Wissensbasis mit dem Kennzeichen „{{base}}“ ist für dieses Paket freigegeben. Wer für eine Wissensbasis zuständig ist, gibt ihr das Kennzeichen und setzt das Paket auf ihre Liste.",
   "agents.release.missing.base.not_open": "Die Wissensbasis „{{base}}“ ist für dieses Paket nicht freigegeben. Wer für die Wissensbasis zuständig ist, setzt das Paket auf ihre Liste.",
   "agents.release.missing.base.not_there": "In diesem Bereich gibt es die Wissensbasis „{{base}}“ nicht. Die Verwaltung oder die Entwicklung legt sie an.",
   "agents.release.missing.connections": "Diesem Bereich fehlen diese Verbindungen: {{names}}.",

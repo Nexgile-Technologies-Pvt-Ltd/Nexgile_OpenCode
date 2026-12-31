@@ -145,7 +145,7 @@ function write(description: PackageDescription): { result: BuildResult; places: 
         add(document, where, null)
         return document.id
       })
-      return [name, said({ kind: connection.kind, app: connection.app, base: connection.base, test_documents: documents, sites: connection.sites, title: connection.title, description: connection.description, access: connection.access })]
+      return [name, said({ kind: connection.kind, app: connection.app, base: connection.base, bases: connection.bases, label: connection.label, test_documents: documents, sites: connection.sites, title: connection.title, description: connection.description, access: connection.access })]
     })) }
   }, filePath('connections'))
   head(() => {

@@ -61468,7 +61468,8 @@
                               "not_open",
                               "not_approved",
                               "not_for_them",
-                              "takes_nothing"
+                              "takes_nothing",
+                              "no_label"
                             ]
                           },
                           "roles": {
@@ -62003,7 +62004,8 @@
                               "not_open",
                               "not_approved",
                               "not_for_them",
-                              "takes_nothing"
+                              "takes_nothing",
+                              "no_label"
                             ]
                           },
                           "roles": {
@@ -62667,7 +62669,8 @@
                               "not_open",
                               "not_approved",
                               "not_for_them",
-                              "takes_nothing"
+                              "takes_nothing",
+                              "no_label"
                             ]
                           },
                           "roles": {
@@ -64077,7 +64080,8 @@
                               "not_open",
                               "not_approved",
                               "not_for_them",
-                              "takes_nothing"
+                              "takes_nothing",
+                              "no_label"
                             ]
                           },
                           "roles": {
@@ -80751,7 +80755,8 @@
                               "not_open",
                               "not_approved",
                               "not_for_them",
-                              "takes_nothing"
+                              "takes_nothing",
+                              "no_label"
                             ]
                           },
                           "roles": {
@@ -81286,7 +81291,8 @@
                               "not_open",
                               "not_approved",
                               "not_for_them",
-                              "takes_nothing"
+                              "takes_nothing",
+                              "no_label"
                             ]
                           },
                           "roles": {
@@ -83962,6 +83968,18 @@
                           "about": {
                             "type": "string"
                           },
+                          "labels": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "examples": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
                           "owner": {
                             "type": "string"
                           },
@@ -84234,6 +84252,9 @@
                                 "brings": {
                                   "type": "boolean",
                                   "const": true
+                                },
+                                "label": {
+                                  "type": "string"
                                 }
                               },
                               "required": [
@@ -84291,6 +84312,8 @@
                           "id",
                           "title",
                           "about",
+                          "labels",
+                          "examples",
                           "owner",
                           "editors",
                           "searchers",
@@ -84456,6 +84479,24 @@
                     "type": "string",
                     "maxLength": 2000
                   },
+                  "labels": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 63,
+                      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+                    }
+                  },
+                  "examples": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    }
+                  },
                   "owner": {
                     "type": "string",
                     "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
@@ -84535,6 +84576,18 @@
                     },
                     "about": {
                       "type": "string"
+                    },
+                    "labels": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "examples": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "owner": {
                       "type": "string"
@@ -84808,6 +84861,9 @@
                           "brings": {
                             "type": "boolean",
                             "const": true
+                          },
+                          "label": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -84865,6 +84921,8 @@
                     "id",
                     "title",
                     "about",
+                    "labels",
+                    "examples",
                     "owner",
                     "editors",
                     "searchers",
@@ -85053,6 +85111,18 @@
                     "about": {
                       "type": "string"
                     },
+                    "labels": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "examples": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "owner": {
                       "type": "string"
                     },
@@ -85325,6 +85395,9 @@
                           "brings": {
                             "type": "boolean",
                             "const": true
+                          },
+                          "label": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -85385,6 +85458,8 @@
                     "id",
                     "title",
                     "about",
+                    "labels",
+                    "examples",
                     "owner",
                     "editors",
                     "searchers",
@@ -85541,6 +85616,24 @@
                     "type": "string",
                     "maxLength": 2000
                   },
+                  "labels": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 63,
+                      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+                    }
+                  },
+                  "examples": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    }
+                  },
                   "owner": {
                     "type": "string",
                     "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
@@ -85616,6 +85709,18 @@
                     },
                     "about": {
                       "type": "string"
+                    },
+                    "labels": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "examples": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "owner": {
                       "type": "string"
@@ -85889,6 +85994,9 @@
                           "brings": {
                             "type": "boolean",
                             "const": true
+                          },
+                          "label": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -85946,6 +86054,8 @@
                     "id",
                     "title",
                     "about",
+                    "labels",
+                    "examples",
                     "owner",
                     "editors",
                     "searchers",

@@ -1461,6 +1461,7 @@
   "agents.release.missing": "It cannot be activated here now",
   "agents.release.missing.active": "Something is missing for it",
   "agents.release.missing.base.make": "Make the knowledge base “{{base}}”",
+  "agents.release.missing.base.no_label": "No knowledge base with the label “{{base}}” is open to this package. Whoever owns a base gives it the label, and puts the package on its list.",
   "agents.release.missing.base.not_open": "The knowledge base “{{base}}” is not open to this package. Whoever owns the base puts the package on its list.",
   "agents.release.missing.base.not_there": "The area has no knowledge base “{{base}}”. An administrator or a builder makes it.",
   "agents.release.missing.connections": "This area does not have these connections: {{names}}.",

@@ -15,6 +15,8 @@ export interface About {
   changedAt: string | null
   /** Where a person reads one of its parts in the original, when that has an address of its own. */
   addressAt?(place: string): string
+  /** The title of its knowledge base, where several are searched as one. */
+  base?: string
   /** This person sees a draft, and its system does not say which version everybody sees. */
   isDraft?: true
 }
@@ -125,12 +127,12 @@ const wantsText = (schema: DataSchema | null): boolean => schema?.type === 'arra
 const addressIn = (of: Document, place: string): string => of.addressAt?.(place) ?? of.address
 
 function fieldsOf({ of, alsoAt, place, text, isRead }: Entry): Json {
-  const { title, version, changedAt } = of
-  return { title, address: addressIn(of, place), version, changed_at: changedAt, place, text, is_read: isRead, also_at: alsoAt }
+  const { base, title, version, changedAt } = of
+  return { ...(base !== undefined && { base }), title, address: addressIn(of, place), version, changed_at: changedAt, place, text, is_read: isRead, also_at: alsoAt }
 }
 
 function textOf({ of, alsoAt, place, text }: Entry): string {
-  const { title, version, changedAt } = of
-  const facts = [addressIn(of, place), `version ${version}`, ...(changedAt === null ? [] : [`changed ${changedAt}`]), ...alsoAt.map((other) => `the same text is at ${other}`)]
+  const { base, title, version, changedAt } = of
+  const facts = [...(base === undefined ? [] : [`in "${base}"`]), addressIn(of, place), `version ${version}`, ...(changedAt === null ? [] : [`changed ${changedAt}`]), ...alsoAt.map((other) => `the same text is at ${other}`)]
   return `${title}${place === '' ? '' : `, ${place}`}\n${facts.join(', ')}\n\n${text}`
 }

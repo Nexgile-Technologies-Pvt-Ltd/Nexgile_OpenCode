@@ -9,7 +9,7 @@ import type { Clock, DurableEngine, ModelClient, PageReaders, ServiceState, Stop
 import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { Files } from '@nexgile/agent-runtime/files'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
-import { type BaseDesk, BaseKeeper, BaseSearching, Drafts, KnowledgeBases, KnownQuestions, Measurements, Measurer, StepsInBases, usersIn } from '@nexgile/agent-runtime/knowledge-bases'
+import { BaseChooser, type BaseDesk, BaseKeeper, BaseSearching, CardVectors, ChoosesByModel, Drafts, type GroupParts, KnowledgeBases, KnownQuestions, Measurements, Measurer, StepsInBases, usersIn, withLabelOf } from '@nexgile/agent-runtime/knowledge-bases'
 import { type FactGraphDesk, FactGraphSearch, FactGraphWriter, type FactGraphWriterParts, FactKeeper, FactQuestions, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import { createSealer } from '@nexgile/agent-runtime/content-checks'
 import { type BrowsersForPages, createPageReader, FreshRights, FreshSearch, Gates, KnowledgeSources, SourceKeeper, SourceRights } from '@nexgile/agent-runtime/knowledge-sources'
@@ -17,7 +17,7 @@ import { DRAFT_ROLE } from '@nexgile/agent-runtime/models'
 import type { ReadPages } from '@nexgile/agent-runtime/recognition'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import { type DocumentSearch, OwnIndexWriter } from '@nexgile/agent-runtime/search'
-import type { Store } from '@nexgile/agent-runtime/store'
+import { basesByLabel, type Store } from '@nexgile/agent-runtime/store'
 import { hostsInside } from './alert-problems.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { CompanyIndexes } from './company-indexes.ts'
@@ -38,7 +38,7 @@ interface Base {
   newParts: Pick<PartsInProgram, 'rests'>
   store: Store
   files: Files & { office: OpensOldFiles | null; pages: Pick<ReadPages, 'read' | 'kept'> }
-  search: Pick<SearchInProgram, 'search' | 'ring' | 'models' | 'forModel'>
+  search: Pick<SearchInProgram, 'search' | 'ring' | 'models' | 'forModel' | 'forVendor' | 'questions'>
   /** The indexes that the company has already (KBS-7). */
   indexes: CompanyIndexes
   /** Neo4j databases of the customer in which facts lie, or that are asked with them (KNW-4). */
@@ -122,10 +122,18 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
   const aroundGraphs = { store, clock, places: graphs, isHeld: graphs.isHeld, mayLeave: graphs.mayLeave, log }
   const graphSearch = new FactGraphSearch({ ...aroundGraphs, onProblem: (area, base, what) => (what === 'disagrees' ? factGraphs.doubt(area, base) : factGraphs.ring()) })
   const factQuestions = new FactQuestions({ store, clock, drafts, there, graphs: graphSearch, onAsked })
-  const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, there, drafts, factsOf: (area) => (hasFacts(area) ? factQuestions : null), addressOf })
+  /** Which of several bases are asked for a question, and who reads the best parts of all of them again (KNW-8). */
+  const group: Pick<GroupParts, 'chooser' | 'again'> = {
+    chooser: new BaseChooser({
+      modelOf: (area) => search.models.of(area)?.model ?? null, questions: search.questions, cards: new CardVectors({ clock, forVendor: search.forVendor }), byModel: new ChoosesByModel({ store, drafts }),
+      onNotChosen: (area, why) => log.info('bases_not_chosen', { area, why }),
+    }),
+    again: { isThere: (area) => search.models.sorting(area) !== null, read: (asker, question, hits, isTry, signal) => own.again(asker, question, hits, isTry, signal) },
+  }
+  const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, there, drafts, group, factsOf: (area) => (hasFacts(area) ? factQuestions : null), addressOf })
   const wakeSorting = (area: string) => search.models.sorting(area)?.warm?.()
   const keeper = new BaseKeeper({ store, clock, files, log, engine, ...(isInTests && { approves: true as const }), reader: createDocumentReader({ office: files.office }), areas, isStopped, onRead: () => (search.ring(), factKeeper.ring()), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files'), pictures: files.pages })
-  const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId)), indexOf: indexes.whereIs, hasGraph: (area, base) => graphs.of(area, base) !== null, outside: indexes, there, ring: () => keeper.ring() })
+  const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId), withLabelOf(await store.inArea(areaId, basesByLabel, 'bases.labels'))), indexOf: indexes.whereIs, hasGraph: (area, base) => graphs.of(area, base) !== null, outside: indexes, there, ring: () => keeper.ring() })
   const searching = new BaseSearching({ store, clock, search: asks, outside: indexes, there, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
   const measurer = new Measurer({ store, clock, log, search: asks, drafts, areas, isStopped, modelOf, wakeSorting })
   const ring = () => measurer.ring()
