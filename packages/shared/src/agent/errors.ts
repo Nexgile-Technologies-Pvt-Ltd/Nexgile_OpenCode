@@ -205,6 +205,15 @@ const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalEr
     ],
     canRetry: true,
   },
+  // CTL-13: always with the sentence of the workspace that held it back, which says what helps
+  message_rules: {
+    title: "Held back by your organisation's rules",
+    message: 'The rules of your organisation look at every text before a model gets it. This request stayed in the workspace.',
+    actions: [
+      { key: 'r', label: 'Retry', action: 'retry' },
+    ],
+    canRetry: true,
+  },
   model_refusal: {
     title: 'Reply Stopped by Safeguards',
     message: "The model's safeguards stopped its reply to your last message. Rephrase the request, or switch to another model.",
@@ -403,20 +412,35 @@ function buildProxyErrorMessage(errorMessage: string, fullErrorText: string): st
 /**
  * RUN-23: the cloud runner's key proxy answers a request whose credential the provider refused (a revoked service
  * account key, an expired secret) with `{"type":"error","error":{"type":"key_proxy","code":"credential_refused",
- * "message":<the reason, for the person>}}`. The agent passes that body on as its error text.
+ * "message":<the reason, for the person>}}`. The agent passes that body on as its error text. With the code
+ * `message_rules` (CTL-13) it is the sentence of a request that the organisation's rules for messages held back.
  */
-const KEY_PROXY_REFUSAL = /"type"\s*:\s*"key_proxy"\s*,\s*"code"\s*:\s*"credential_refused"\s*,\s*"message"\s*:\s*("(?:[^"\\]|\\.)*")/;
+const KEY_PROXY_ANSWER = /"type"\s*:\s*"key_proxy"\s*,\s*"code"\s*:\s*"(credential_refused|message_rules)"\s*,\s*"message"\s*:\s*("(?:[^"\\]|\\.)*")/;
 
-/** The reason in a key proxy refusal, or null when the text holds none. */
-export function keyProxyRefusalReason(text: string): string | null {
-  const match = KEY_PROXY_REFUSAL.exec(text);
-  if (!match?.[1]) return null;
+function keyProxyAnswer(text: string, code: 'credential_refused' | 'message_rules'): string | null {
+  const match = KEY_PROXY_ANSWER.exec(text);
+  if (match?.[1] !== code) return null;
   try {
-    const reason: unknown = JSON.parse(match[1]);
+    const reason: unknown = JSON.parse(match[2]!);
     return typeof reason === 'string' && reason.trim() ? reason.trim() : null;
   } catch {
     return null;
   }
+}
+
+/** The reason in a key proxy refusal, or null when the text holds none. */
+export const keyProxyRefusalReason = (text: string): string | null => keyProxyAnswer(text, 'credential_refused');
+
+/**
+ * Why the cloud's key proxy did not let a turn's last request go, as the chat shows it, or null when it did: the
+ * credential that the provider refused (no retry would change it), or the organisation's rules for messages. It stands
+ * in the grant, because a provider client that keeps only the message or the status of an answer loses the reason.
+ */
+export function keyProxyError(grant: { refusal?(): string | null; heldBack?(): string | null } | null | undefined): AgentError | null {
+  const refusal = grant?.refusal?.();
+  if (refusal) return { ...createAgentError('invalid_credentials', refusal), message: refusal, canRetry: false };
+  const heldBack = grant?.heldBack?.();
+  return heldBack ? { ...createAgentError('message_rules', heldBack), message: heldBack } : null;
 }
 
 /** An HTTP status named as one: at the start of the text, or after "status", "HTTP" or "error". */
@@ -471,6 +495,9 @@ export function parseError(
   if (refusal) {
     return { code: 'invalid_credentials', ...ERROR_DEFINITIONS.invalid_credentials, message: refusal, canRetry: false, originalError: errorMessage, providerInfo };
   }
+
+  const heldBack = keyProxyAnswer(fullErrorText, 'message_rules');
+  if (heldBack) return { code: 'message_rules', ...ERROR_DEFINITIONS.message_rules, message: heldBack, originalError: errorMessage, providerInfo };
 
   const hasStatus = (...codes: number[]) => namesHttpStatus(fullErrorText, ...codes);
 

@@ -85,7 +85,7 @@ export async function searched({ ask, note }: Pick<PrepareParts, 'ask' | 'note'>
     after = paging?.next?.after
     if (after === undefined) return found
     if (found.length >= most) {
-      if (most === MOST_FOUND) note(`HubSpot shows at most ${MOST_FOUND} results of one search. There are more: narrow it, such as by the time when a record was made.`)
+      if (most === MOST_FOUND) note(`HubSpot shows at most 10,000 results of one search. There are more: narrow it, such as by the time when a record was made.`)
       return found
     }
   }

@@ -185,7 +185,7 @@ With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrot
   mistake that only a person can settle, cases without an answer, or requirements that it did not get to. The most important one is on top. While the
   second agent still looks at a page, the list says so. Whoever creates the page with a flag has seen it.
 - **Where.** The page **Take over** (`/specs/<KEY>/take-over`) lists all pages of an answer or a chat, or of a long run: first those with a flag, **Wait for
-  you**, then the ones without, and beside them what is in the project already. **Accept** (**Accept with the flag**) takes one over from the list;
+  you**, then the ones without, and beside them what is in the project already. **Accept** (**Accept with the flag**, or with its flags when there are several) takes one over from the list;
   **Decide** and **Read** open it, with the other pages beside it and **Accept this page** always in reach at the foot. After it the next page that
   waits opens. The way there: **Read the page** on the card of a proposal, **Read all … pages** at the end of an answer, **Read the pages and take them
   over** on a long run.

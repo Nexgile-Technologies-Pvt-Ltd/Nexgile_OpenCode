@@ -34,6 +34,8 @@ export interface SaidFile {
   /** What a look into it has found: `application/pdf`. */
   type: string
   size: number
+  /** Of one that was handed in as a link and whose bytes are not here: how people call the system in which it lies. */
+  staysIn?: string
 }
 
 /** A piece of an answer that is being written: from this character on, the answer is `text`. */

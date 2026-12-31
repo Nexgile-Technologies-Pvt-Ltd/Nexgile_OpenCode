@@ -1,8 +1,9 @@
-/** createDb against PostgreSQL 16: pool and statement timeouts, query compilation off, the ping pool, an outage and recovery, observer hooks. */
+/** createDb against PostgreSQL 16: pool and statement timeouts, query compilation off, plans that are kept, the ping pool, an outage and recovery, observer hooks. */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
 import type { Tx } from '../src/db.ts'
+import { internals } from '../src/internal.ts'
 import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '../src/errors.ts'
 import { patiently } from '../src/outage.ts'
 import { COPY_LOOK_MS } from '../src/pool.ts'
@@ -57,6 +58,89 @@ describe('timeouts', () => {
   })
 })
 
+describe('the ways to the database and back', () => {
+  test('what a transaction sets up goes out with its first question, and always before it: also on a connection that never asked either of them', async () => {
+    const who = (tx: Tx) => tx.named('test.who')`select current_setting('app.org_id', true) as org, current_setting('statement_timeout') as most`
+    for (let round = 0; round < 8; round++) {
+      const db = await createDb({ url: t.url, env: 'test', poolMax: 6, statementTimeoutMs: 7_000 })
+      try {
+        const orgs = Array.from({ length: 24 }, () => crypto.randomUUID())
+        const answers = await Promise.all(orgs.map((org, i) => db.withOrg(org, (tx) => (i % 3 === 0 ? tx.sql`select current_setting('app.org_id', true) as org, ${'7s'}::text as most` : who(tx)))))
+        expect(answers.map(([row]) => row)).toEqual(orgs.map((org) => ({ org, most: '7s' })))
+        // the setting ends with the transaction
+        expect(await db.system('jobs.claim', who, { isOneQuestion: true })).toEqual([{ org: null, most: '7s' }].map((row) => expect.objectContaining({ most: row.most })))
+      } finally {
+        await db.close()
+      }
+    }
+  })
+
+  test('and before a question that the connection knows already, while the set-up is new to it', async () => {
+    for (let round = 0; round < 6; round++) {
+      const db = await createDb({ url: t.url, env: 'test', poolMax: 1 })
+      const who = (tx: Tx) => tx.named('test.who')`select current_setting('app.org_id', true) as org`
+      try {
+        expect(await internals(db).appOne('test.alone', who)).toEqual([{ org: null }])
+        expect(await db.withOrg(ORG_A.id, who)).toEqual([{ org: ORG_A.id }])
+      } finally {
+        await db.close()
+      }
+    }
+  })
+
+  test('a transaction with one question goes three times, a question alone goes once', async () => {
+    const { hostname, port } = new URL(t.url)
+    const proxy = startTcpProxy({ host: hostname, port: Number(port) })
+    const url = new URL(t.url)
+    url.port = String(proxy.port)
+    const db = await createDb({ url: String(url), env: 'test', poolMax: 1 })
+    const one = (tx: Tx) => tx.named('test.one')`select 1 as one`
+    try {
+      for (let i = 0; i < 3; i++) await Promise.all([db.withOrg(ORG_A.id, one), db.system('jobs.claim', one, { isOneQuestion: true })])
+      const count = async (run: () => Promise<unknown>) => {
+        const before = proxy.trips
+        await run()
+        return proxy.trips - before
+      }
+      expect(await count(() => db.withOrg(ORG_A.id, one))).toBe(3)
+      expect(await count(() => db.system('jobs.claim', one, { isOneQuestion: true }))).toBe(1)
+    } finally {
+      await db.close()
+      proxy.stop()
+    }
+  })
+
+  test('what goes wrong in the set-up is what the caller hears, not that the transaction had ended', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1 })
+    try {
+      // a text that no setting takes
+      const err = await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`, { userId: crypto.randomUUID(), files: { userId: 'a\u0000b' } }).catch((e: unknown) => e as Error)
+      expect(String(err)).not.toContain('aborted')
+      expect(err).toBeInstanceOf(Error)
+      expect(await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1 as one`)).toEqual([{ one: 1 }])
+    } finally {
+      await db.close()
+    }
+  })
+
+  test('a question alone: no second one, the same time to answer, a failure harms nothing, and the pool is held no longer than it takes', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1, statementTimeoutMs: 300 })
+    const alone = <T>(fn: (tx: Tx) => Promise<T>) => db.system('jobs.claim', fn, { name: 'test.alone', isOneQuestion: true })
+    try {
+      const two = await alone(async (tx) => [await tx.sql`select 1 as one`, await tx.sql`select 2 as two`]).catch((e: unknown) => e)
+      expect(String(two)).toContain('test.alone asks one question, not two')
+      expect(await alone((tx) => tx.named('test.sleep')`select pg_sleep(2)`).catch((e: unknown) => e)).toMatchObject({ queryName: 'test.sleep' })
+      expect(await alone((tx) => tx.sql`select 1 / ${0}::int as one`).catch((e: unknown) => String(e))).toContain('division by zero')
+      // each is over when it is answered: nothing that it set for its transaction is left
+      expect(await alone((tx) => tx.sql`select set_config('app.org_id', ${ORG_A.id}, true) as org`)).toEqual([{ org: ORG_A.id }])
+      expect(await alone((tx) => tx.sql`select nullif(current_setting('app.org_id', true), '') as org`)).toEqual([{ org: null }])
+      expect(await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1 as one`)).toEqual([{ one: 1 }])
+    } finally {
+      await db.close()
+    }
+  })
+})
+
 describe('query compilation', () => {
   test('is off in every transaction, also where the server has it on', async () => {
     const admin = new SQL(t.url, { max: 1 })
@@ -76,6 +160,62 @@ describe('query compilation', () => {
       await db.close()
     }
   })
+})
+
+describe('plans', () => {
+  test('in the transactions of Specs a connection plans a statement once and keeps the plan; any other gets plans for its values', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1 })
+    try {
+      const names: string[] = []
+      const ask = (name: string, id: string, isAnew = false) =>
+        db.withOrg(
+          ORG_A.id,
+          async (tx) => {
+            if (isAnew) await tx.sql`select set_config('plan_cache_mode', 'force_custom_plan', true)`
+            names.push(...(await tx.named('test.plans')<{ name: string }>`select name as name from organizations where id = ${id} and ${'planned'}::text is not null`).map((row) => row.name))
+            const [plans] = await tx.named('test.kept')<{ kept: number; anew: number }>`
+              select generic_plans::int as kept, custom_plans::int as anew from pg_prepared_statements where statement like '%from organizations%is not null%' and statement not like '%pg_prepared%'`
+            return plans
+          },
+          { name },
+        )
+      expect(await ask('route.specs.features.list', ORG_A.id)).toEqual({ kept: 1, anew: 0 })
+      expect(await ask('authz.specs.features.list', crypto.randomUUID())).toEqual({ kept: 2, anew: 0 })
+      expect(await ask('specs.contents.tree.read', ORG_A.id)).toEqual({ kept: 3, anew: 0 })
+      // one that needs a plan for its values asks for it, and the next one has the kept plan again
+      expect(await ask('specs.contents.tree.read', ORG_A.id, true)).toEqual({ kept: 3, anew: 1 })
+      expect(await ask('specs.contents.tree.read', ORG_A.id)).toEqual({ kept: 4, anew: 1 })
+      expect(names).toHaveLength(4)
+      const modes = await Promise.all(['route.orgs.audit.list', 'mcp.specs.search', 'specsheet.read'].map((name) => db.withOrg(ORG_A.id, (tx) => tx.sql<{ mode: string }>`select current_setting('plan_cache_mode') as mode`, { name })))
+      expect(modes.flat().map((row) => row.mode)).toEqual(['auto', 'auto', 'auto'])
+    } finally {
+      await db.close()
+    }
+  })
+
+  test('after a statement that took far too long the next ones are planned anew, in the same transaction and in others, and it is said once', async () => {
+    const said: Array<[string, number]> = []
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 2, observer: { onPlansAnew: (name, ms) => said.push([name, ms]) } })
+    const mode = async (tx: Tx) => (await tx.named('test.mode')<{ mode: string }>`select current_setting('plan_cache_mode') as mode`)[0]!.mode
+    const inTx = (name: string, fn: (tx: Tx) => Promise<unknown> = async () => {}) => db.withOrg(ORG_A.id, async (tx) => [await mode(tx), await fn(tx), await mode(tx)], { name })
+    try {
+      const sleep = (seconds: number) => (tx: Tx) => tx.named('test.sleep')`select pg_sleep(${seconds})`.then(() => 'slept')
+      // a statement of something else that is slow says nothing about the plans that are kept
+      expect(await inTx('knowledge.search', sleep(5.1))).toEqual(['auto', 'slept', 'auto'])
+      expect(await inTx('specs.pages.read', sleep(0.1))).toEqual(['force_generic_plan', 'slept', 'force_generic_plan'])
+      expect(said).toEqual([])
+      expect(await Promise.all([inTx('specs.pages.read', sleep(5.1)), inTx('specs.other.read', sleep(5.2))])).toEqual([
+        ['force_generic_plan', 'slept', 'force_custom_plan'],
+        ['force_generic_plan', 'slept', 'force_generic_plan'],
+      ])
+      expect(said).toEqual([['test.sleep', expect.any(Number)]])
+      expect(said[0]![1]).toBeGreaterThanOrEqual(5_000)
+      expect(await inTx('route.specs.features.list')).toEqual(['force_custom_plan', undefined, 'force_custom_plan'])
+      expect(await inTx('route.orgs.audit.list')).toEqual(['auto', undefined, 'auto'])
+    } finally {
+      await db.close()
+    }
+  }, 30_000)
 })
 
 describe('outage', () => {

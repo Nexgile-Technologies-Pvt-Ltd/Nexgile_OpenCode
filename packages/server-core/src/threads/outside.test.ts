@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { MessageRole, StoredMessage } from '@nexgile/core/types'
 import { forgetThreadSessions, getThreadBranches, getThreadReportCallbacks } from '@nexgile/shared/agent'
-import { mayHaveSecret, readCommandsOf } from '@nexgile/shared/agent/session-limits'
+import { asksNobody, mayHaveSecret, readCommandsOf } from '@nexgile/shared/agent/session-limits'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { createProject, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
 import type { CreateSessionOptions, SendMessageOptions } from '@nexgile/shared/protocol'
@@ -634,6 +634,9 @@ describe('what the platform hears', () => {
       expect(text).toContain('you may run them: `kubectl logs`')
       expect([mayHaveSecret(thread.sessionId!, 'LOGS_KEY'), mayHaveSecret(thread.sessionId!, 'DEPLOY_KEY')]).toEqual([true, false])
       expect(readCommandsOf(thread.sessionId!)).toEqual(['kubectl logs'])
+      expect(asksNobody(thread.sessionId!)).toBe(true)
+      // any other start from outside waits for its person
+      expect(asksNobody((await working({ id: 'o9', secrets: [] })).sessionId!)).toBe(false)
     })
 
     it('without a word about secrets a thread has those of its workspace, and with an empty list none', async () => {

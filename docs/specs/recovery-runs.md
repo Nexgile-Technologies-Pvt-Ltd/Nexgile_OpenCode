@@ -40,9 +40,9 @@ The page knows what it can find out by itself and asks only the rest (`GET …/r
 **What is missing is named there, with the way to get it:** something to read (connect a repository, add documents, describe the product), an AI connection, a machine for
 the workspaces. Then there is no button that would fail. Whoever may start none reads what it does and who may.
 
-**What you leave out** is read by none of the run's agents, not by those that write and not by the second one that looks whether a page is complete
-(`recovery/left-out.ts`). A file is meant with every newer version of it, and a source of Knowledge with every file that is copied from it later. The tree says so
-under what was read. At most 500 files and 100 sources can be left out.
+**What you leave out** is read by none of the run's agents, not by those that write, not by the answer after the areas that lays the documents beside the pages,
+and not by the second one that looks whether a page is complete (`recovery/left-out.ts`). No prompt names it either. A file is meant with every newer version of it
+and with what is attached to it, and a source of Knowledge with every file that is copied from it later. The tree says so under what was read. At most 500 files and 100 sources can be left out.
 
 **After a run** the page shows it. **Go on with what is new** plans the next one, which looks for what changed since then; **Go on with what is left** goes on after a run that ended early. What
 you typed stays in this tab until you send it, also when you sign in again.
@@ -207,14 +207,16 @@ was there already when the pages were written. What a reader took for a feature 
 is not written again, so nobody would see what came. It still cuts the product a little otherwise each time, so a paragraph of a page can come back under a name of its own. So the server compares as well: a feature without a page is **left out as written already** when
 each of its files says what it said at the last run, and pages tell of each of them. A comment, an import or a line that is broken elsewhere is no change. It stands in *Left out, and why* with the names of these pages, and in the report under *Described
 already*. *Take back in* writes a page of it after all. A chapter of a document that the last run read is known as well: the pages that rest on it are named, or the line says that no
-page was made of it (in the report of the run: *Known since the last run, without a page*). In doubt a feature stays in the tree:
+page was made of it (in the report of the run: *Known since the last run, without a page*). What somebody left out of the last tree stays out with the reason that they gave, as if they had left it out here, until one of its files
+changes or a new document speaks of it: *Take back in* asks for it again. In doubt a feature stays in the tree:
 
 - one of its files is new or changed, or it reads a new one. When it has no file of its own, every file that it reads counts;
 - no page rests on one of its files, and it was no shared part; or the file belongs to a feature whose page was never written, or was deleted;
 - a document speaks of it that came after the last run, or one of the repository that changed since asks for something that is not built;
 - one of its parts stays, or its repository cannot be compared, for example because its history was rewritten.
 
-The last run is the newest one that was finished or wrote a page: one that was stopped before does not count. Of a repository with more than 200 files that
+The last run is the newest one that was finished or wrote a page: one that was stopped before does not count. What somebody left out of it at its start, a file or a
+repository, is compared with the newest run before it that read it (of the last ten), when each feature of that run has its page. Of a repository with more than 200 files that
 are other than before, each of these counts as changed. With *Read files again that a document
 describes already* nothing is compared.
 
@@ -627,6 +629,11 @@ overview, and so is one whose code is in a repository that the run does not writ
 what is new or wrong. It is told what waits there already and what a person refused. The overview that the run made with the map is filled in this way, too: each line in italics gets a suggestion with the text of its
 section.
 
+**A page whose code is as it was is not read again.** A second run of a tree knows which files are new, say something else or are gone since the last run that read them
+([the same comparison](#how-the-tree-is-made) as for the features). A part or a piece without such a file, whose page the last run got through and the project has, is left out by itself, with that reason: *Its
+code did not change since the last run*. The overview is left out when nothing of the product changed. The estimate counts the others alone, and the report names these pages under *Described already*. **Take back in** has one
+read again all the same, and *Read files again that a document describes already* all of them.
+
 **A page that cannot be written** fails after three tries, and the run goes on. The overview names the part without a link and says that it has no page yet.
 
 **A part whose code is gone.** When a project has a page about a part or a piece and none of the places in the code that it names is on the default branch any more, the run says so in one suggestion at the beginning of
@@ -707,6 +714,8 @@ compares about 15,000 characters of sources (six or seven pages of a handbook) w
 share its rare words. There are at most eight such answers. Of a long Knowledge each gets more, up to 45,000 characters, and the page of the run says of
 the rest that it was not read. A file that not everybody of the project may open is
 compared in an answer of its own, so [Create asks](restricted-sources.md) only for the pages where that answer added a flag.
+In a run that writes only what is new, these answers are also told which features of the tree have a page already or were left out, and raise no flag about
+them: it would stand on a page about something else.
 
 **What I read**, on the page of the run, names every source that you may open yourself, with what became of it: read, some of its chapters, or
 not, with the reason (a newer one is in its place, withdrawn, its time is over, its text could not be read, the person the run works for may
@@ -995,7 +1004,7 @@ says what is **new since the last one**, and what was decided stays decided.
 
 How many feature and design pages there are, with their requirements and criteria and how many of these are about errors and limits; how long something worked on it and
 what it cost, the order with it; how many rules agree with the code; what is missing (areas that were not written, repositories and files that nobody read, rules that were
-not compared, sections without a word) and what was left out on purpose, what the run found [odd](#something-odd), and [which model did what](#which-model-does-what). A run that was stopped or paused
+not compared, pages that wait with [questions of the second agent](checks.md#is-it-complete), sections without a word) and what was left out on purpose, what the run found [odd](#something-odd), and [which model did what](#which-model-does-what). A run that was stopped or paused
 says what ended it.
 
 ## For programs

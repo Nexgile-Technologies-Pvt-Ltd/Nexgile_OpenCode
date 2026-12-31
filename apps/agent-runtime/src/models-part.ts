@@ -67,6 +67,8 @@ export interface ModelsBase {
   rules?: Pick<StudioRules, 'whyNotModel' | 'whyNotModelIn'>
   /** The rules of the organisation (SAF-1). */
   whyNot: NonNullable<ModelClientParts['whyNot']>
+  /** What the rules say about classes such as PROTECTED (GRD-3). */
+  classes: NonNullable<ModelClientParts['classes']>
   clock: Clock
   /** For the signatures that a vendor checks. */
   machineClock: Clock
@@ -96,7 +98,7 @@ export const placeRulesOf = (settings: Pick<Settings, 'models'>, held: () => Hel
 const isOfArea = ({ models }: Settings) => (_area: string, connection: string): boolean => !Object.hasOwn(models.connections, connection)
 
 /** What holds for every model of a run, for those that write and for the one that makes pictures: its settings and its key, and who may ask it. */
-function ofEveryCall({ settings, areaSettings, secrets, network, azure, store, stops, releases, rules, whyNot, clock, machineClock }: ModelsBase) {
+function ofEveryCall({ settings, areaSettings, secrets, network, azure, store, stops, releases, rules, whyNot, classes, clock, machineClock }: ModelsBase) {
   return {
     settings: async ({ areaId, runId }) => ({ ...settings.models, connections: areaSettings.of(areaId, 'modelConnections'), areas: { [areaId]: await areaSettings.ofRun(areaId, runId, 'models') } }),
     secrets,
@@ -110,6 +112,7 @@ function ofEveryCall({ settings, areaSettings, secrets, network, azure, store, s
       },
     }),
     whyNot,
+    classes,
     stops,
     tell: tellOperators({ store, clock }),
     clock: machineClock,
@@ -134,7 +137,7 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
 /** The models that make pictures for agents: only where the area works with files, because a picture is one. */
 export const createPictures = (base: ModelsBase): PictureModels => createPictureModels({ ...ofEveryCall(base), states: statesOf(base), isOn: (area) => hasFeature(base.settings, area, 'files') })
 
-type OfOneModel = Omit<ModelsBase, 'releases' | 'rules'>
+type OfOneModel = Omit<ModelsBase, 'releases' | 'rules' | 'classes'>
 interface HowToAsk {
   /** Another way there, on which a check sees what comes back (RDY-4). */
   fetch?: Network['fetch']

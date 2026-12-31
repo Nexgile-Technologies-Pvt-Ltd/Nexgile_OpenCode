@@ -116,7 +116,14 @@ export function OfOthers({ messages, isOwn, label, times, className }: { message
 }
 
 function FileChip({ file, href }: { file: Part<'file'>; href: string }) {
-  const { language } = useTexts()
+  const { t, language } = useTexts()
+  if (file.staysIn !== undefined)
+    return (
+      <span className="inline-flex min-h-6 max-w-full flex-wrap items-center gap-x-1.5 rounded-2xl bg-paper px-3 text-label">
+        <Icon name="file" />
+        <bdi className="truncate">{visible(file.name)}</bdi> <span className="text-secondary">{sizeOf(language, file.size)} · {t('files.stays', { place: visible(file.staysIn) })}</span>
+      </span>
+    )
   return (
     <a href={href} target="_blank" rel="noopener" className="inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full bg-paper px-3 text-label underline-offset-2 hover:underline pointer-coarse:min-h-11">
       <Icon name="file" />

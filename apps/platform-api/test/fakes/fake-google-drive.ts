@@ -23,7 +23,7 @@
  * What Google's pages leave open is marked `Not documented` where it is decided here, for the hardest case.
  */
 import { createHash, generateKeyPairSync, verify } from 'node:crypto'
-import { bytesOf, type FileContent } from './fake-graph.ts'
+import { bytesAnswer, bytesOf, type FileContent } from './fake-graph.ts'
 import { type FakeGoogleNotices, googleNotices } from './fake-google-notices.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
@@ -93,6 +93,8 @@ interface Entry {
   /** Null for the drive's own top folder. */
   parent: Entry | null
   content: FileContent | null
+  /** How often its bytes were written. */
+  revision: number
   createdAt: number
   modifiedAt: number
   by: string
@@ -235,7 +237,7 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
 
   function sharedDrive(name: string): FakeSharedDrive {
     const id = newId('0A').slice(0, 19)
-    const root: Entry = { id, name, mimeType: FOLDER, parent: null, content: null, createdAt: now(), modifiedAt: now(), by: 'Somebody', trashed: false, limited: false, blocked: false, shared: new Map(), seq: 0 }
+    const root: Entry = { id, name, mimeType: FOLDER, parent: null, content: null, revision: 1, createdAt: now(), modifiedAt: now(), by: 'Somebody', trashed: false, limited: false, blocked: false, shared: new Map(), seq: 0 }
     const data = { root, entries: new Map<string, Entry>(), gone: new Map(), members: new Map(), viewersDownload: true, touched: null, seq: 100, createdAt: now() } as unknown as DriveData
     const changed = (e: Entry) => {
       e.seq = ++data.seq
@@ -257,7 +259,7 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
       return at
     }
     function add(parent: Entry, fields: Pick<Entry, 'name' | 'mimeType' | 'content'> & { by?: string }): Entry {
-      const made: Entry = { id: newId('1'), parent, createdAt: now(), modifiedAt: now(), trashed: false, limited: false, blocked: false, shared: new Map(), seq: 0, ...fields, by: fields.by ?? 'Somebody' }
+      const made: Entry = { id: newId('1'), parent, revision: 1, createdAt: now(), modifiedAt: now(), trashed: false, limited: false, blocked: false, shared: new Map(), seq: 0, ...fields, by: fields.by ?? 'Somebody' }
       data.entries.set(made.id, made)
       changed(made)
       return made
@@ -303,7 +305,7 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
       },
       change(path, content, by = 'Somebody') {
         const e = find(path)
-        Object.assign(e, { content, modifiedAt: now(), by })
+        Object.assign(e, { content, revision: e.revision + 1, modifiedAt: now(), by })
         changed(e)
       },
       rename(path, to) {
@@ -402,7 +404,7 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
       webViewLink: `https://${own && e.mimeType !== FOLDER ? 'docs' : 'drive'}.google.com/${e.mimeType === FOLDER ? 'drive/folders' : 'file/d'}/${e.id}`,
       lastModifyingUser: { kind: 'drive#user', displayName: e.by, me: false, permissionId: '012345' },
       capabilities: { canDownload: e.mimeType !== FOLDER && !e.blocked && mayDownload(d, role), canListChildren: e.mimeType === FOLDER && role !== null, canEdit: atLeast(role, 'writer') },
-      ...(own ? (e.mimeType === FOLDER ? {} : { size: '1024' }) : { size: String(size), md5Checksum: createHash('md5').update(bytes!).digest('hex') }),
+      ...(own ? (e.mimeType === FOLDER ? {} : { size: '1024' }) : { size: String(size), md5Checksum: createHash('md5').update(bytes!).digest('hex'), headRevisionId: `0B${createHash('sha256').update(`${e.id}/${e.revision}`).digest('base64url').slice(0, 40)}` }),
     }
   }
 
@@ -602,7 +604,8 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
     if (q.get('alt') !== 'media') return answer(json, 'kind,id,name,mimeType')
     if (entry.mimeType.startsWith(APPS)) return error(403, 'fileNotDownloadable', 'Only files with binary content can be downloaded. Use Export with Docs Editors files.', { locationType: 'parameter', location: 'alt' })
     if (json.capabilities.canDownload === false) return error(403, 'cannotDownloadFile', 'This file cannot be downloaded by the user.')
-    return { status: 200, headers: { 'content-type': entry.mimeType }, body: bytesOf(entry.content!) }
+    // "To download part of a file, use the files.get method with the Range header": https://developers.google.com/workspace/drive/api/guides/manage-downloads
+    return bytesAnswer(entry.content!, request.headers.range, { 'content-type': entry.mimeType })
   }
 
   type Answer = (body: object, usual: string) => SourceAnswer
@@ -613,8 +616,13 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
     for (const term of (q.get('q') ?? '').split(' and ').filter(Boolean)) {
       const parent = /^'((?:[^'\\]|\\.)*)' in parents$/.exec(term)
       const type = /^mimeType\s*=\s*'((?:[^'\\]|\\.)*)'$/.exec(term)
+      // "name = 'hello'", "mimeType != 'application/vnd.google-apps.folder'": https://developers.google.com/workspace/drive/api/guides/ref-search-terms
+      const name = /^name\s*=\s*'((?:[^'\\]|\\.)*)'$/.exec(term)
+      const otherType = /^mimeType\s*!=\s*'((?:[^'\\]|\\.)*)'$/.exec(term)
       const trashed = /^trashed\s*=\s*(true|false)$/.exec(term)
       if (parent) tests.push((e) => e.parent?.id === text(parent[1]!))
+      else if (name) tests.push((e) => e.name === text(name[1]!))
+      else if (otherType) tests.push((e) => e.mimeType !== text(otherType[1]!))
       else if (type) tests.push((e) => e.mimeType === text(type[1]!))
       else if (trashed) tests.push((e) => isTrashed(e) === (trashed[1] === 'true'))
       else return invalid('q')

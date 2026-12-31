@@ -373,6 +373,7 @@
     "./codebase-index/exported-place": "./src/codebase-index/readers/exports/place.ts",
     "./codebase-index/submodule-text": "./src/codebase-index/submodule-text.ts",
     "./codebase-index/path-patterns": "./src/codebase-index/path-patterns.ts",
+    "./codebase-index/portable": "./src/codebase-index/portable/index.ts",
     "./codebase-index/repository-rules": "./src/codebase-index/repository-rules.ts",
     "./codebase-index/symbols": "./src/codebase-index/symbols.ts",
     "./codebase-index/test-code": "./src/codebase-index/test-code.ts",
@@ -536,7 +537,8 @@
     "./managed-settings/own-servers": "./src/managed-settings/own-servers.ts",
     "./rule-sets": "./src/rule-sets/join.ts",
     "./rule-sets/in-force": "./src/rule-sets/in-force.ts",
-    "./message-rules": "./src/message-rules/index.ts"
+    "./message-rules": "./src/message-rules/index.ts",
+    "./message-rules/signs": "./src/message-rules/signs.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",

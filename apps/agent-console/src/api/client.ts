@@ -189,7 +189,7 @@ export function createFetchFile({ base, onAnswer = () => {}, timeoutMs = 90_000,
  * Not the Runtime is away but a system of the company, and the page has a sentence for that: the index of a knowledge base (KBS-7), or a document
  * system that it reads (KBS-8). Or its disk is full (`DISK_FULL`): then everything can be read, and each change is refused until somebody makes room.
  */
-const SAYS_WHAT_IS_AWAY: ReadonlySet<string> = new Set(['index_away', 'system_away', DISK_FULL, RUNTIME_FULL])
+const SAYS_WHAT_IS_AWAY: ReadonlySet<string> = new Set(['index_away', 'system_away', DISK_FULL, RUNTIME_FULL, 'link_away'])
 
 export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ...options }: ClientOptions): Client {
   const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))

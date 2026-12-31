@@ -6,6 +6,7 @@ import { unzipSync } from 'fflate'
 // https://developer.microsoft.com/en-us/json-schemas/teams/v1.31, as it was on 31 December 2026 (MIT, Microsoft), without what no file of ours uses
 import published from '../../../../../../packages/agent-runtime/src/chat/teams/__tests__/teams-app.schema.json'
 import { makeCertificate } from '../../../../test/helpers/teams-chat.ts'
+import { placeInRoom } from '../kinds.ts'
 import { TEAMS_RIGHTS, teamsAppFile, teamsManifest } from '../teams/app.ts'
 import { TEAMS } from '../teams/kind.ts'
 
@@ -63,5 +64,24 @@ describe('what one can see of a field without asking Microsoft', () => {
     expect(problemOf('certificate', 'certificate', bundle, new Date())).toBeNull()
     expect(problemOf('certificate', 'certificate', pem, new Date())).toContain('key')
     expect(problemOf('certificate', 'certificate', bundle, new Date('2040-01-01T00:00:00Z'))).toMatch(/^This certificate ended on 20\d\d-\d\d-\d\d\. Make a new one\.$/)
+  })
+})
+
+describe('where the page and what the platform says first lead to', () => {
+  const pageOf = (state: 'login' | 'missing', word: string | null) => TEAMS.appPage!({ settings: { way: 'secret', appId: OF.appId, tenantId: 't' }, state, word } as never, undefined)
+
+  test('a login that ended: to the secrets of the app in Microsoft Entra; an app that an administrator blocked: to the admin center; a consent: nowhere', () => {
+    expect(pageOf('login', 'invalid_client')).toStartWith('https://entra.microsoft.com/#view/')
+    expect(pageOf('login', 'invalid_client')).toContain(OF.appId)
+    expect(pageOf('login', 'BotDisabledByAdmin')).toBe('https://admin.teams.microsoft.com/policies/manage-apps')
+    expect(pageOf('missing', 'ChannelMessage.Read.Group')).toBeNull()
+  })
+
+  test('a channel and a group chat can be told something first, a private channel of a team cannot: no bot can write there', () => {
+    const [team, channel] = ['19:team@thread.tacv2', '19:bugs@thread.tacv2']
+    expect(JSON.parse(placeInRoom('teams', { outsideId: `${team}/${channel}`, isPrivate: false })!)).toEqual([channel, team])
+    expect(JSON.parse(placeInRoom('teams', { outsideId: '19:refunds@thread.v2', isPrivate: true })!)).toEqual(['19:refunds@thread.v2'])
+    expect(placeInRoom('teams', { outsideId: `${team}/${channel}`, isPrivate: true })).toBeNull()
+    expect(placeInRoom('teams-of-somebody', { outsideId: channel, isPrivate: false })).toBeNull()
   })
 })

@@ -10,13 +10,13 @@ import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { listRepositories } from '../../modules/git/github/store.ts'
 import { mayCreateProjects, mayManageGit, wholeProjectCondition } from '../../specs/authz.ts'
-import { Access, SYSTEM_OF_TRACKER, systemOfHost } from './access.ts'
+import { type Access, SYSTEM_OF_TRACKER, systemOfChat, systemOfHost } from './access.ts'
 
 const L = TASK_TRIGGER_LIMITS
 /** The newest tickets of a tracker, in which its labels and people are looked for. */
 const TICKETS_LOOKED_AT = 5_000
 
-const like = (q: string | undefined): string | null => (q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null)
+export const like = (q: string | undefined): string | null => (q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null)
 /** `p`: a project that the person may open as a whole, `alarms`: one that takes alarms. */
 const openTo = (tx: OrgTx, who: Standing) => tx.fragment`p.org_id = ${tx.orgId} and p.archived_at is null and ${wholeProjectCondition(tx, who)}`
 const memberOf = (tx: OrgTx, userId: string) => tx.fragment`left join spec_project_members pm on pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${userId}`
@@ -46,14 +46,16 @@ export async function offersFor(tx: OrgTx, access: Access): Promise<TaskTriggerO
         where r.org_id = ${tx.orgId} and r.removed_at is null and r.provider <> 'import'`
     : []
   const makesProjects = mayCreateProjects(who)
+  const chats = await chatsFor(tx, access)
   const systems = {
     code: hosts.flatMap((h) => systemOfHost(h.provider) ?? []),
     tickets: [...new Set((there!.trackers ?? []).flatMap((kind): TriggerSystem[] => (kind in SYSTEM_OF_TRACKER ? [SYSTEM_OF_TRACKER[kind as TrackerConnectionKind]] : [])))],
     alarms: (there!.tools ?? []).flatMap((tool) => TRIGGER_CATALOGUE.alarm.systems.find((system) => system === tool) ?? []),
   }
   const triggers = TASK_TRIGGER_TYPES.flatMap((type) => {
-    if ((type !== 'code_push' && !specsOn) || !access.isOn(type)) return []
     const { group } = TRIGGER_CATALOGUE[type]
+    if (type === 'chat_message' || type === 'chat_marked') return chats === null ? [] : [chatOffer(type, chats, memberAllows(who, 'knowledge.connect'))]
+    if ((type !== 'code_push' && !specsOn) || !access.isOn(type)) return []
     const connected = group === 'code' ? systems.code : group === 'tickets' ? systems.tickets : group === 'alarms' ? systems.alarms : []
     const isReady = group === 'code' ? connected.length > 0 : group === 'tickets' ? connected.length > 0 : group === 'alarms' ? there!.alarms : there!.projects
     const mayConnect = group === 'code' ? mayManageGit(who) : there!.projects || makesProjects
@@ -62,11 +64,33 @@ export async function offersFor(tx: OrgTx, access: Access): Promise<TaskTriggerO
   return { triggers, left: TASK_TRIGGER_TYPES.length - triggers.length }
 }
 
+interface Chat {
+  system: TriggerSystem
+  /** The person has an account of theirs in it. */
+  isLinked: boolean
+  hasMarks: boolean
+}
+/** The chat programs that work; null: they are switched off. */
+async function chatsFor(tx: OrgTx, access: Access): Promise<Chat[] | null> {
+  const programs = await access.chatPrograms()
+  if (programs === null) return null
+  const linked = new Set((await access.chatAccounts()).map((one) => one.programId))
+  return programs.flatMap(({ program, kind }) => {
+    const system = systemOfChat(program.kind)
+    return system && kind?.listens ? [{ system, isLinked: linked.has(program.id), hasMarks: kind.listens.hasMarks }] : []
+  })
+}
+function chatOffer(type: 'chat_message' | 'chat_marked', chats: readonly Chat[], mayConnect: boolean): TaskTriggerOffers['triggers'][number] {
+  const able = chats.filter((one) => type === 'chat_message' || one.hasMarks)
+  const state = able.some((one) => one.isLinked) ? ('ready' as const) : able.length > 0 ? ('link' as const) : mayConnect ? ('connect' as const) : ('ask' as const)
+  return { type, state, connected: [...new Set(able.map((one) => one.system))] }
+}
+
 const named = (name: string, more: string | null = null, system: TriggerSystem | null = null): TaskTriggerChoice => ({ value: name.slice(0, 300), name: name.slice(0, 300), more, system })
 const NEEDS_PROJECT: ReadonlySet<TaskTriggerChoiceOf> = new Set(['specs', 'phases', 'labels', 'themes', 'severities', 'services', 'environments'])
 const NEEDS_TRACKER: ReadonlySet<TaskTriggerChoiceOf> = new Set(['ticket_labels', 'ticket_statuses', 'ticket_types', 'ticket_people'])
 
-export async function choicesFor(tx: OrgTx, access: Access, { of, in: at, q }: { of: TaskTriggerChoiceOf; in?: string | undefined; q?: string | undefined }): Promise<TaskTriggerChoices> {
+export async function choicesFor(tx: OrgTx, access: Access, { of, in: at, q }: { of: Exclude<TaskTriggerChoiceOf, 'chat_rooms' | 'chat_rooms_marks'>; in?: string | undefined; q?: string | undefined }): Promise<TaskTriggerChoices> {
   const who = await personOf(access)
   const limit = L.choices + 1
   const answer = (rows: readonly TaskTriggerChoice[]): TaskTriggerChoices => ({ choices: rows.slice(0, L.choices), more: rows.length > L.choices })

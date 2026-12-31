@@ -182,7 +182,10 @@ export interface WrongGroupRow extends NamedGroup {
   last: string
 }
 
-/** The groups of these days, the largest first. */
+/**
+ * The groups of these days, the largest first, each with all of its cases. For one agent, those in which it has one, or nobody whom one can name: of
+ * the others nobody has read the newest cases yet, so their numbers would be those of another day.
+ */
 export async function listWrongGroups(tx: AreaTx, work: WrongWork, limit: number): Promise<WrongGroupRow[]> {
   const { package: name, from } = work
   const rows = all(await sqlOf(tx)<Omit<WrongGroupRow, 'from'> & { from: Partial<Record<WentWrong, number>> }>`
@@ -192,6 +195,7 @@ export async function listWrongGroups(tx: AreaTx, work: WrongWork, limit: number
         mode() within group (order by nullif(agent, '')) as agent,
         (select jsonb_object_agg(k.kind, k.n) from (select i.kind, count(*)::int as n from its i where i.group_id = its.group_id group by i.kind) k) as signs
       from its group by group_id
+      having ${work.agent ?? null}::text is null or bool_or(agent in ('', ${work.agent ?? ''}))
     )
     select g.id::text as id, g.name, g.cause, g.kind, n.cases, n.signs as "from",
       n.agent, f.version as since,

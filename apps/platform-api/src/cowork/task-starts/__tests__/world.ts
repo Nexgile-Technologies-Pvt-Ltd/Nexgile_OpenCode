@@ -13,7 +13,7 @@ import type { FlagKey } from '@nexgile/platform-client'
 import { changeFlag } from '../../../flags/store.ts'
 import type { RunnerPrincipal } from '../../../http/context.ts'
 import { ApiError } from '../../../http/errors.ts'
-import { JobRegistry } from '../../../jobs/registry.ts'
+import { JobRegistry, RetryJobAt } from '../../../jobs/registry.ts'
 import { workspaceGrantResolver } from '../../../modules/runners/access.ts'
 import type { RunnerControl } from '../../../modules/runners/control.ts'
 import { forgetRunnerWorkspace } from '../../../specs/agent-jobs/runner-workspace.ts'
@@ -190,10 +190,16 @@ export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']
       for (;;) {
         const due = (await w.t.admin`
           update jobs set status = 'done', finished_at = now() where id in (select id from jobs where kind = ${kind} and status = 'queued' and run_at <= ${new Date(w.clock.now)} order by run_at, id limit 20)
-          returning id, org_id, payload`) as Array<{ id: string; org_id: string; payload: Record<string, unknown> }>
+          returning id, org_id, payload, attempts`) as Array<{ id: string; org_id: string; payload: Record<string, unknown>; attempts: number }>
         if (due.length === 0) return done
         for (const job of due) {
-          await registry.get(kind)!.handler(job.payload, { jobId: job.id, kind, orgId: job.org_id, attempt: 1, maxAttempts: 5, log: app.deps.logger, signal: new AbortController().signal, db: w.t.db, queue: createJobQueue(w.t.db), now: () => new Date(w.clock.now) })
+          const attempt = job.attempts + 1
+          try {
+            await registry.get(kind)!.handler(job.payload, { jobId: job.id, kind, orgId: job.org_id, attempt, maxAttempts: 5, log: app.deps.logger, signal: new AbortController().signal, db: w.t.db, queue: createJobQueue(w.t.db), now: () => new Date(w.clock.now) })
+          } catch (error) {
+            if (!(error instanceof RetryJobAt)) throw error
+            await w.t.admin`update jobs set status = 'queued', finished_at = null, attempts = ${attempt}, run_at = ${error.retryAt} where id = ${job.id}`
+          }
           done++
         }
       }

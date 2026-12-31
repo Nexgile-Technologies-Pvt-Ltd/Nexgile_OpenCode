@@ -1,6 +1,6 @@
 /**
  * `areas/<area>/inbox`: what waits for the person. `inbox/<id>`: one approval or one question; emails point there. `inbox/unknown` and
- * `inbox/unknown/<attempt>`: results that nobody knows (docs/agents/console.md).
+ * `inbox/unknown/<attempt>`: results that nobody knows. `inbox/classes`: who wants a lower class of information for a case (docs/agents/console.md).
  */
 import { useState } from 'react'
 import type { Client } from '../api/client.ts'
@@ -19,6 +19,8 @@ import type { ConsolePageProps } from './index.ts'
 
 /** Loaded when somebody opens it: the inbox itself shows only the way there. */
 const UNKNOWN = { path: 'inbox/unknown', load: async () => (await withLateTexts(import('../inbox/pages/UnknownPages.tsx'), 'content.kind', 'inbox.problem', 'inbox.unknown', 'runs.fact', 'runs.head', 'runs.problem', 'runs.values')).UnknownPages }
+
+const CLASSES = { path: 'inbox/classes', load: async () => (await withLateTexts(import('../classes/ClassQuestions.tsx'), 'classes')).ClassQuestions }
 
 export function Inbox({ area, me, rest }: ConsolePageProps) {
   const { t } = useTexts()
@@ -53,6 +55,8 @@ export function Inbox({ area, me, rest }: ConsolePageProps) {
       </Said>
       {first === undefined ? (
         <InboxList place={place} />
+      ) : first === 'classes' ? (
+        <OpenPage page={CLASSES} area={area} />
       ) : first !== 'unknown' ? (
         <One key={first} place={place} id={first} />
       ) : (

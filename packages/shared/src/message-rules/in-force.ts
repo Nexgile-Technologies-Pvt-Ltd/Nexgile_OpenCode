@@ -5,6 +5,7 @@
  * at every request once more before it leaves, so nothing here decides what a model gets: it is here that a text is looked at **before it is kept**, in the chat,
  * in the agent's own files and in a notification, and that a person is asked.
  */
+import type { MessageUnderRules } from '@nexgile/core/types'
 import type { MessagePlace, MessageRuleAction } from '@nexgile/platform-client'
 
 /** Where a text comes from. */
@@ -30,14 +31,20 @@ export interface LookedAt {
   asked: string[]
   /** Nobody could look at it, and why, as a sentence. Then `text` is that sentence. */
   problem?: string
+  /** `text` stands for all of it: of a subject that is held back, or as a checking service changed it. */
+  isWhole?: true
 }
 
 export interface MessageRulesInForce {
   /** Whom somebody asks who was refused; empty: nobody was named. */
   contact(sessionId: string): string
+  /** Whether any of them holds something back, so that the agent meets signs. */
+  hides(sessionId: string): boolean
   look(sessionId: string, texts: readonly string[], from: TextFrom, signal?: AbortSignal): Promise<LookedAt[]>
   /** A person of this chat said yes to it. `of`: as it was looked at. */
   letThrough(sessionId: string, of: string, asked: readonly string[]): void
+  /** What the rules did with something, for whoever reads the chat; null: nothing that they need to know. */
+  said(sessionId: string, of: string): MessageUnderRules | null
   /** The answer of this call was looked at whole, and what the chat gets of it is what came out. */
   isDone(sessionId: string, of: string): boolean
   isDoneWith(sessionId: string, of: string): void
@@ -79,6 +86,10 @@ export function setAskAboutTexts(ask: AskPeople | null): void {
   askPeople = ask
 }
 export const askAboutText: AskPeople = async (sessionId, ask, signal) => (askPeople ? askPeople(sessionId, ask, signal) : false)
+
+/** What an agent hears at the beginning of a turn, where something may be hidden from it. */
+export const ABOUT_SIGNS = `<system-reminder>This organisation keeps some values from models: personal data, keys and words of its own. Where one was, you see a sign: a word for what it is, a number and five letters, in square brackets. The same sign is the same value everywhere in this workspace. Take it for the value, say it as it is, and never guess what it stands for or ask for it.
+When you change a file, a sign in the new text becomes its value again if that file has the value. For a replacement choose old text without a sign. A command, a search or a source never gets a value for a sign: such a call does not run.</system-reminder>`
 
 const quoted = (rules: readonly RuleThatHolds[]): string => [...new Set(rules.map(({ name }) => `“${name}”`))].join(', ')
 /** The rules that made it so, for a person or a model: `The rule “Keys” of this organisation`. */

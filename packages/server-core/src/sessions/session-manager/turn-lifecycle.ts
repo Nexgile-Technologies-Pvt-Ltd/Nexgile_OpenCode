@@ -25,6 +25,7 @@ import { thisProcess } from './process-mark'
 import { lastError, lastErrorText, type SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
+import { closeTextAsks } from './message-rules'
 import { stopDatabaseQuestions } from './databases'
 import { findUnprintedOutput } from './output-check'
 import { countOpenTurn } from './turn-usage-count'
@@ -174,6 +175,7 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   // Remove queued user messages from the persisted messages array
   if (queuedMessageIds.size > 0) {
     managed.messages = managed.messages.filter(m => !queuedMessageIds.has(m.id))
+    for (const id of queuedMessageIds) managed.heldMessages?.delete(id)
   }
 
   // Signal intent to stop - let the event loop drain remaining events before clearing isProcessing
@@ -183,6 +185,7 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   // not start (see the risk-badge path and sendMessage).
   managed.stopEpoch = (managed.stopEpoch ?? 0) + 1
   this.denyPendingComputerUsePrompts(managed.id)
+  closeTextAsks.call(this, managed.id)
   this.cancelPendingMcpElicitations(managed.id)
   this.cancelPendingUserQuestions(managed.id)
   // Sub-tasks this session waits for (new_task, MSH-07) stop with it

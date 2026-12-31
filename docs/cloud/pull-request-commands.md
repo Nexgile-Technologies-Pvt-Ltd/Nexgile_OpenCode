@@ -95,6 +95,8 @@ comment and the name of the account are not kept.
 | No mark and no answer at GitLab, Azure DevOps or Bitbucket | The webhook of the connection does not send comments. Set it up again in **Settings**, **Git** ([Git servers](git-hosts.md)) |
 | "Nexgile takes commands from people who may push to this repository" | You may only read there |
 | "Nexgile does not know who you are" | Your account is not linked, and nobody was named for the repository |
+| "Finished, but no commit of it is on this branch yet" | The agent did not put its work there. Open the thread: its report says why, and its commits are on its own branch |
+| No mark and no answer at GitHub, while Nexgile could not be reached | GitHub sends each comment once. Nexgile asks for the lost ones within 15 minutes after it is back |
 | "… does not tell Nexgile who may push here" | The host tells it only to you yourself. The answer says what to do |
 | "**Nexgile waits for its turn**" | The organisation has as many agents at work as it allows. It starts by itself |
 | "**Nexgile needs a person**" | The agent asks something, or the workspace has to trust the repository first |

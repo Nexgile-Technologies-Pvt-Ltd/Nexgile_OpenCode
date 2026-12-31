@@ -32,6 +32,8 @@ export interface HitHere {
   outcome: MessageOutcome
   place: MessagePlace
   excerpt?: string
+  /** This is what came of the find with that id. */
+  of?: string
 }
 
 export interface MessageGateOptions {

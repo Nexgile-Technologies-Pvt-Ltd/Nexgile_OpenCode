@@ -193,6 +193,9 @@ last test of the agent on its workbench said. It stands in the inbox, and beside
 are there, so nobody says yes to something that they cannot see yet. Exactly these
 commits go out after a yes, and nothing that was changed later.
 
+When a person takes the workbench over while the question waits, and commits something there, the question says that the folder has newer commits. After the yes
+they stay in the folder, the table of the repositories shows it, and the agent hears that it can send them with `push`, by the rule of that action.
+
 Whoever may decide sees the workbench too, with its commands and their output, because the lines alone do not say how they came about. This holds for the
 runs in which they are asked, also after the decision, and only while they have the role.
 

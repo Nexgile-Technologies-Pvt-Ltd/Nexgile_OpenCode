@@ -142,6 +142,6 @@ function startOf(type: TaskTriggerType, system: TriggerSystem | undefined): Draf
 function namesOf(before: ShownTaskTrigger | null): Record<string, string> {
   const { trigger, source } = before ?? {}
   if (!trigger || !source) return {}
-  const at = 'repositoryId' in trigger ? trigger.repositoryId : 'trackerId' in trigger ? trigger.trackerId : 'projectId' in trigger ? trigger.projectId : undefined
+  const at = 'repositoryId' in trigger ? trigger.repositoryId : 'trackerId' in trigger ? trigger.trackerId : 'roomId' in trigger ? trigger.roomId : 'projectId' in trigger ? trigger.projectId : undefined
   return { ...source.about, ...(at ? { [at]: source.name } : {}), ...('repositoryId' in trigger && trigger.projectId && source.project ? { [trigger.projectId]: source.project } : {}) }
 }

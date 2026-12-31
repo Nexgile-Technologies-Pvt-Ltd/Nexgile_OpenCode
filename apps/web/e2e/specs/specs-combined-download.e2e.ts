@@ -237,7 +237,7 @@ test('corner cases: slow, double click, keyboard, refusals, a project archived m
   // once the project is archived, the open Design page's own reads (the list, the event stream, whether to offer
   // the drift check, the numbers of the menu, the first steps, the map and what differs) get 404 too; the stream reconnects with
   // `?lastEventId=` once it has had an event (#814)
-  consoleGuard.allow(/\/spec-projects\/[^/]+\/(design-documents|design-components|events|code-drift-offer|code-imports|new-code|menu-counts|first-steps|design-map|differences\/counts)(\?|$)|\/spec-projects\/by-key\/CE$/)
+  consoleGuard.allow(/\/spec-projects\/[^/]+\/(design-documents|design-components|events|code-drift-offer|code-imports|new-code|menu-counts|first-steps|design-map(?:\/features)?|differences\/counts)(\?|$)|\/spec-projects\/by-key\/CE$/)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Edge', key: 'CE', visibility: 'private' })
   await designDocs(team, project.id)

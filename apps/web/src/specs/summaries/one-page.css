@@ -41,7 +41,8 @@
   &:focus-visible { outline: none; }
   &:focus-visible::before { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
 }
-.spec-editor .spec-editor-content .one-page-source[data-one-page-place]::after { content: '\2060\00a0↗'; }
+/* a place that the editor writes nothing behind; a file or a theme that it knows has its arrow by the rule above */
+.spec-editor .spec-editor-content a:not(:has(+ a.spec-mention-chip-found)) .one-page-source[data-one-page-place]::after { content: '\2060\00a0↗'; }
 /* What nobody decided yet stands out from what is said */
 .spec-editor .spec-editor-content .one-page-undecided {
   padding: .125rem .5rem;

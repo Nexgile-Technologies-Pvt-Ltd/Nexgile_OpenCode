@@ -16,6 +16,7 @@ import { roundTrip } from '@nexgile/spec-editor'
 import { runSpecChecks, type SpecCheckDocumentKind } from '@nexgile/spec-model/checks'
 import { newProjectDocMarkdown } from '@nexgile/spec-model/project-docs'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
+import { changeFlag } from '../../flags/store.ts'
 import { closeSpecsChecks } from '../checks/handlers.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
@@ -214,6 +215,34 @@ describe('product and steering documents', () => {
     expect(res.body.findings.map((f: { code: string; line: number }) => `${f.code}@${f.line}`)).toEqual(['SPEC_SECRET@7'])
     expect(res.text).not.toContain(token)
     expect(res.text).not.toContain(token.slice(4, 20))
+  })
+})
+
+describe('the page of a feature (DPH-1)', () => {
+  const flip = async (isOn: boolean) => {
+    await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, percent: 100, ...(isOn ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-1 test' })
+    await w.deps.flags.refresh()
+  }
+
+  test('its requirements are checked as those of a spec where the switch is on, and not where it is off, also right after it was turned', async () => {
+    const projectId = await aProject()
+    const doc = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, owner(), projectId, { kind: 'feature', name: `f-${++keys}`, title: 'Reserve a tool' }), { userId: P.owner.userId })
+    await store(doc.id, '# Reserve a tool\n\n## Requirements\n\n### REQ-RT-001: Reserve a tool\n\n**User Story:** As a customer, I want to reserve a tool, so that it is there when I come.\n\n#### Acceptance Criteria\n\n1. WHEN a customer reserves a tool THEN THE shop SHALL quickly confirm it\n2. IF the tool is out THEN the shop refuses, etc.\n')
+    const said = async () => {
+      const res = await docChecksOf(P.viewer, doc.id)
+      expect(res.status).toBe(200)
+      return SpecChecksResult.parse(res.body).findings.map((f) => `${f.code} ${f.file}@${f.line}`)
+    }
+    try {
+      await flip(true)
+      expect(await said()).toEqual(expect.arrayContaining(['ANALYZE_AMBIGUITY feature@11', 'EARS_FORM feature@12', 'ANALYZE_AMBIGUITY feature@12']))
+      await flip(false)
+      expect(await said()).toEqual([])
+      await flip(true)
+      expect((await said()).length).toBeGreaterThan(2)
+    } finally {
+      await flip(true)
+    }
   })
 })
 

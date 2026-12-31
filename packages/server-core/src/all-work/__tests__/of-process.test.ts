@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { tmpdir } from 'node:os'
 import { SessionManager } from '../../sessions/SessionManager'
 import { createManagedSession, type ManagedSession } from '../../sessions/session-manager/managed-session'
+import { thisProcess } from '../../sessions/session-manager/process-mark'
 import { setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import { followWork, workOfProcess } from '../of-process'
 
@@ -53,6 +54,19 @@ describe('a chat now', () => {
     expect(now('a').doing).toBeNull()
     chat('a', { isProcessing: false, messages: [running] })
     expect(now('a').doing).toBeNull()
+  })
+
+  test('cut off by a program that was killed or ended: stopped, not finished, before and after somebody opens the chat', () => {
+    const gone = { startedAt: NOW - 60_000, pid: 2 ** 30 }
+    chat('a', { turnInFlight: gone, lastMessageRole: 'user', messagesLoaded: false, messageCount: 1 })
+    expect(now('a')).toMatchObject({ isProcessing: false, endedWith: 'stop', changedAt: NOW })
+    chat('a', { cutOffByStop: true, lastMessageRole: 'assistant' })
+    expect(now('a').endedWith).toBe('stop')
+    // A turn that still runs, here or in another window's process
+    chat('a', { turnInFlight: { startedAt: NOW, ...thisProcess() }, isProcessing: true })
+    expect(now('a').endedWith).toBeNull()
+    chat('a', { turnInFlight: { startedAt: NOW, pid: process.ppid } })
+    expect(now('a').endedWith).toBeNull()
   })
 
   test('stopped, a plan, a sign-in; one that went on somewhere else until somebody writes here again', () => {

@@ -9,6 +9,7 @@
  * - A document gives orders to nobody: a program takes over only facts of approved kinds whose words stand in the text (`drafted.ts`).
  */
 import { finderIn } from '@nexgile/agent-spec/graph'
+import { OF_NO_CASE, withTextsOf } from '../classes/index.ts'
 import { Ones, pause } from '../clock/index.ts'
 import type { Clock, ModelFailure } from '../contracts/index.ts'
 import { type Drafts, NoDraft } from '../knowledge-bases/drafts.ts'
@@ -215,10 +216,10 @@ export class FactKeeper {
   /** What the model finds in these parts. When it has more to say than it may write, it gets half of them at a time. */
   private async ask(areaId: string, one: FactReadingRow, map: MapNow, document: DocumentToRead, parts: readonly string[], signal: AbortSignal, isAgain = false): Promise<{ facts: DraftedFact[]; dropped: number; isUnread?: boolean; isKeptBack?: boolean }> {
     const { store, drafts } = this.parts
-    const got = await drafts.ask({ areaId }, { instructions: readInstructions(map), text: `# ${document.title}\n\n${parts.join('\n\n')}`, maxOutputTokens: MOST_TOKENS, withinMs: READ_WITHIN_MS, signal }, {
+    const got = await withTextsOf({ ...OF_NO_CASE, ...(document.class && { ofClass: document.class }) }, () => drafts.ask({ areaId }, { instructions: readInstructions(map), text: `# ${document.title}\n\n${parts.join('\n\n')}`, maxOutputTokens: MOST_TOKENS, withinMs: READ_WITHIN_MS, signal }, {
       hold: (usd) => store.inArea(areaId, (tx) => holdReadingMoney(tx, one, this.holder, usd), 'facts.hold_money'),
       settle: (cost) => store.inArea(areaId, (tx) => settleReadingMoney(tx, one, cost), 'facts.settle_money'),
-    })
+    }))
     signal.throwIfAborted()
     if (got instanceof NoDraft) {
       if (got.why === 'kept') return { facts: [], dropped: 0, isKeptBack: true }

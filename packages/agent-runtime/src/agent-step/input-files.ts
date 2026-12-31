@@ -46,8 +46,18 @@ export interface PicturesOfFile {
   names?: readonly string[]
 }
 
+/** Why nobody gets the bytes of a file. The last two: it lies in another system, and somebody has changed it there, or the system does not give it any more (STP-7). */
+export type NotHere = 'lost' | /** A step has opened it with a key, and agents may not read it. */ 'opened' | 'changed_there' | 'not_given'
+const WHY_NOT_HERE: Readonly<Record<NotHere, string>> = {
+  lost: 'It is lost.',
+  opened: 'It came encrypted, and a step of the workflow has opened it for the work alone: no agent may read it.',
+  changed_there: 'It lies in another system, and somebody has changed it there since it was handed in, so it is not the file that was meant. Somebody has to hand it in again.',
+  not_given: 'It lies in another system, which does not give it any more. Somebody has to look at it there.',
+}
+const whyNot = (why: Unreadable | NotHere): string => (why in WHY_NOT_HERE ? WHY_NOT_HERE[why as NotHere] : WHY_UNREADABLE[why as Unreadable])
+
 /** `about`: what is in it and what is missing, where every kind of file is read (FIL-3). */
-export type FileOfCase = { name: string; about?: AboutFile; recognised?: Recognised; pictures?: PicturesOfFile } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[]; /** Of an archive or an email with files: how many parts belong to which file, in their order. */ files?: ReadonlyArray<{ name: string; parts: number }> } | { kind: 'no_text'; why: Unreadable | 'lost' | /** A step has opened it with a key, and agents may not read it. */ 'opened' })
+export type FileOfCase = { name: string; about?: AboutFile; recognised?: Recognised; pictures?: PicturesOfFile } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[]; /** Of an archive or an email with files: how many parts belong to which file, in their order. */ files?: ReadonlyArray<{ name: string; parts: number }> } | { kind: 'no_text'; why: Unreadable | NotHere })
 
 /** `givenTables`: those in the CSV, Excel and JSON files that a person has added, for an agent that is asked about them (DAT-6). */
 /** `opened`: a step has opened the file with a key of the area, so what stands in it is hidden in the run. */
@@ -149,7 +159,7 @@ export function onBench(of: InputFile, file: FileOfCase | null): SourceText | nu
   return { source, text: `[An archive with ${file.about?.holds.files ?? file.files.length} files. It lies in the folder /work/given of your workbench: unpack it there.]`, unread: true }
 }
 
-const noText = ({ why }: Extract<FileOfCase, { kind: 'no_text' }>): string => `[No text of this file is here. ${why === 'lost' ? 'It is lost.' : why === 'opened' ? 'It came encrypted, and a step of the workflow has opened it for the work alone: no agent may read it.' : WHY_UNREADABLE[why]} When you need it, say so. Do not guess what stands in it.]`
+const noText = ({ why }: Extract<FileOfCase, { kind: 'no_text' }>): string => `[No text of this file is here. ${whyNot(why)} When you need it, say so. Do not guess what stands in it.]`
 
 /** Where a page or a chapter begins, its name stands above it. */
 function withPlaces(parts: readonly Part[]): string[] {

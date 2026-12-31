@@ -9,6 +9,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, type AgentChatProposal } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { casedRequirementsOf, hasCases } from '@nexgile/spec-model/cased-requirements'
 import { furtherCriteria, withCriteria } from '@nexgile/spec-model/depth-edit'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
@@ -53,6 +54,7 @@ export async function waitingOf(tx: OrgTx, documentId: string): Promise<string[]
 
 const ASKED_MAX = 60
 const ASKED_CHARS = 600
+const DECIDED_MAX = 40
 
 /** What the writer of a card asked with it: its open flags, which become comments once the card is taken over. */
 const askedWith = (card: Card): string[] => flagsOfProposal(card).flatMap((f) => (f.question ? [f.question.slice(0, ASKED_CHARS)] : [])).slice(0, ASKED_MAX)
@@ -63,6 +65,23 @@ export async function askedOn(tx: OrgTx, documentId: string): Promise<Array<{ th
     select t.id as "threadId", left(c.body, ${ASKED_CHARS}::int) as body, coalesce(t.raised_from like 'depth:%', false) as "isOurs" from spec_comment_threads t
       join lateral (select body from spec_comments where org_id = t.org_id and thread_id = t.id and deleted_at is null order by created_at, id limit 1) c on true
     where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.status = 'open' and not t.members_only order by t.created_at, t.id limit ${ASKED_MAX}`
+}
+
+/**
+ * What people decided at the comments of these pages, the newest first: the question, and what the person said last or which change they accepted.
+ * The page itself says neither where they kept its text, so the next look would ask it again in other words. One that was only closed decides nothing.
+ */
+export async function decidedOn(tx: OrgTx, documentIds: readonly string[]): Promise<string | null> {
+  if (documentIds.length === 0) return null
+  const rows = await tx.named('specs.depth_check.decided_on')<{ title: string; question: string; answer: string }>`
+    select coalesce(s.title, d.title) as title, left(q.body, ${ASKED_CHARS}::int) as question, left(a.body, ${ASKED_CHARS}::int) as answer from spec_comment_threads t
+      join spec_documents d on d.org_id = t.org_id and d.id = t.document_id left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+      join lateral (select id, body from spec_comments where org_id = t.org_id and thread_id = t.id and deleted_at is null order by created_at, id limit 1) q on true
+      join lateral (select body from spec_comments where org_id = t.org_id and thread_id = t.id and deleted_at is null and id <> q.id order by (id = t.not_a_problem) desc nulls last, created_at desc, id desc limit 1) a on true
+    where t.org_id = ${tx.orgId} and t.document_id = any(${`{${documentIds.join(',')}}`}::uuid[]) and t.status = 'resolved' and t.resolved_by is not null and not t.members_only
+      and (t.kept or t.settled_by is not null or t.not_a_problem is not null or jsonb_exists(t.flag, 'decided')) order by t.resolved_at desc, t.id limit ${DECIDED_MAX}`
+  const line = (text: string) => redactSecretsInText(text).replace(/\s+/g, ' ').trim()
+  return rows.length === 0 ? null : rows.map((r) => `${line(r.title)}: ${line(r.question)}\nDecided: ${line(r.answer)}`).join('\n\n')
 }
 
 /** The cases that people said are not needed, by their requirement. */

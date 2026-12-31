@@ -12,6 +12,8 @@ export type Translate = (key: string, values?: Record<string, unknown>) => strin
 
 /** The same with the name of the tool in it, where the trigger hears from one only. */
 const NAMES_WITH_SYSTEM: Readonly<Partial<Record<TaskTriggerType, string>>> = {
+  chat_message: 'cloud.taskStarts.triggers.name.chatMessageOf',
+  chat_marked: 'cloud.taskStarts.triggers.name.chatMarkedOf',
   alarm: 'cloud.taskStarts.triggers.name.alarmOf',
   ticket_labeled: 'cloud.taskStarts.triggers.name.ticketLabeledOf',
   ticket_assigned: 'cloud.taskStarts.triggers.name.ticketAssignedOf',
@@ -29,10 +31,10 @@ export function triggerName(type: string, t: Translate, system: TriggerSystem | 
 
 const isSystem = (tool: string): tool is TriggerSystem => Object.hasOwn(SYSTEM_NAMES, tool)
 
-/** The one tool that a trigger hears from: that of its tracker, or the only one of an alarm's filter. */
+/** The one tool that a trigger hears from: that of its tracker or its channel, or the only one of an alarm's filter. */
 export function systemOf(trigger: TaskTrigger | null, source: TaskTriggerSource | null): TriggerSystem | null {
   if (trigger?.type === 'alarm') return trigger.tools?.length === 1 && isSystem(trigger.tools[0]!) ? trigger.tools[0]! : null
-  return trigger?.type.startsWith('ticket_') ? (source?.system ?? null) : null
+  return trigger && ('trackerId' in trigger || 'roomId' in trigger) ? (source?.system ?? null) : null
 }
 
 const PHRASES: Readonly<Record<string, string>> = {
@@ -41,6 +43,7 @@ const PHRASES: Readonly<Record<string, string>> = {
   services: 'cloud.taskStarts.triggers.filter.services',
   environments: 'cloud.taskStarts.triggers.filter.environments',
   words: 'cloud.taskStarts.triggers.filter.words',
+  marks: 'cloud.taskStarts.triggers.filter.marks',
   labels: 'cloud.taskStarts.triggers.filter.labels',
   types: 'cloud.taskStarts.triggers.filter.types',
   itemTypes: 'cloud.taskStarts.triggers.filter.types',
@@ -60,6 +63,8 @@ const QUOTED = new Set(['words', 'labels'])
 
 /** A value as a person knows it: `in_progress` is "In progress" in a work item, and stays what it is in a ticket. */
 function valueName(type: string, filter: string, value: string, t: Translate): string {
+  // as chat programs write it, for whoever knows it by its name alone
+  if (filter === 'marks') return `:${value}:`
   if (filter === 'tools') return isSystem(value) ? SYSTEM_NAMES[value] : t('cloud.taskStarts.triggers.ownTool')
   const names: Readonly<Record<string, string>> | null =
     filter === 'kinds' || filter === 'phases' ? DOCUMENT_KIND_KEYS
@@ -78,8 +83,10 @@ const phrase = (type: string, filter: string, values: readonly string[], t: Tran
 export function filterWords(trigger: TaskTrigger, about: Readonly<Record<string, string>>, t: Translate): string[] {
   const said: string[] = []
   for (const [filter, value] of Object.entries(trigger)) {
-    if (value === undefined || value === false || filter === 'type' || filter === 'repositoryId' || filter === 'trackerId' || filter === 'projectId') continue
-    if (filter === 'onlyNew') said.push(t('cloud.taskStarts.triggers.filter.onlyNew'))
+    if (value === undefined || value === false || filter === 'type' || filter === 'repositoryId' || filter === 'trackerId' || filter === 'projectId' || filter === 'roomId') continue
+    if (filter === 'programs') said.push(t('cloud.taskStarts.triggers.filter.programs'))
+    else if (filter === 'replies') said.push(t('cloud.taskStarts.triggers.filter.replies'))
+    else if (filter === 'onlyNew') said.push(t('cloud.taskStarts.triggers.filter.onlyNew'))
     else if (filter === 'failedOnly') said.push(t('cloud.taskStarts.triggers.filter.failedOnly'))
     else if (filter === 'linkedFilesOnly') said.push(t('cloud.taskStarts.triggers.filter.linkedFilesOnly'))
     else if (filter === 'quietMinutes') said.push(t('cloud.taskStarts.triggers.filter.quietMinutes', { count: value as number, number: formatNumber(value as number) }))
@@ -111,6 +118,8 @@ const CHOSEN: Readonly<Record<string, string>> = {
 /** What the event had for a filter: "severity is critical", or that it had nothing there. */
 export function checkWords(type: string, { filter, found }: TaskTriggerCheck, isMet: boolean, t: Translate): string {
   if (Object.hasOwn(CHOSEN, filter)) return t(isMet ? CHOSEN[filter]! : GONE[filter]!)
+  if (filter === 'programs') return found[0] ? t('cloud.taskStarts.triggers.found.programOf', { name: found[0] }) : t('cloud.taskStarts.triggers.found.program')
+  if (filter === 'replies') return t('cloud.taskStarts.triggers.found.reply')
   if (filter === 'onlyNew') return t(isMet ? 'cloud.taskStarts.triggers.found.new' : 'cloud.taskStarts.triggers.found.back')
   if (filter === 'failedOnly') return t(isMet ? 'cloud.taskStarts.triggers.found.failed' : 'cloud.taskStarts.triggers.found.nothingFailed')
   if (filter === 'linkedFilesOnly') return t(isMet ? 'cloud.taskStarts.triggers.found.linked' : 'cloud.taskStarts.triggers.found.notLinked')
@@ -124,6 +133,7 @@ const NOTHING: Readonly<Record<string, string>> = {
   services: 'cloud.taskStarts.triggers.found.noService',
   environments: 'cloud.taskStarts.triggers.found.noEnvironment',
   people: 'cloud.taskStarts.triggers.found.nobody',
+  marks: 'cloud.taskStarts.triggers.found.noMark',
 }
 
 /** Which trigger a run came through, and what of it matched: "An alarm · severity is critical". */
@@ -148,4 +158,9 @@ export const PROBLEMS: Readonly<Record<TaskTriggerProblem, string>> = {
   not_connected: 'cloud.taskStarts.triggers.problem.notConnected',
   paused: 'cloud.taskStarts.triggers.problem.paused',
   off: 'cloud.taskStarts.triggers.problem.off',
+  not_linked: 'cloud.taskStarts.triggers.problem.notLinked',
+  missing_right: 'cloud.taskStarts.triggers.problem.missingRight',
 }
+/** Of a channel some have words of their own. */
+const CHAT_PROBLEMS: Readonly<Partial<Record<TaskTriggerProblem, string>>> = { paused: 'cloud.taskStarts.triggers.problem.chatPaused', rights: 'cloud.taskStarts.triggers.problem.chatRights' }
+export const problemKey = (type: string, problem: TaskTriggerProblem): string => (type.startsWith('chat_') ? CHAT_PROBLEMS[problem] : undefined) ?? PROBLEMS[problem]

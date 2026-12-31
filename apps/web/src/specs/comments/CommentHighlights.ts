@@ -282,7 +282,7 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
       placed,
       outdated: outdatedIn(state, threads),
       isPreviewOld,
-      decorations: at ? decorations.add(state.doc, previewDecorations(state.doc, at, preview!.change!, t)) : decorations,
+      decorations: at ? decorations.add(state.doc, previewDecorations(state.doc, at, preview!.change!, t, preview!.isOwn)) : decorations,
       stale: false,
     }
   }

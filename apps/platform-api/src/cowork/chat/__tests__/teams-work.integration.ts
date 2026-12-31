@@ -244,6 +244,22 @@ describe('where people meet', () => {
     expect(threadsNow() - before[0]).toBeLessThanOrEqual(1)
   })
 
+  test('somebody who wrote and has left the team before the bot looks who they are: nothing starts, whatever their message says of them', async () => {
+    const { at, in: where } = await spot()
+    W.T.w.clock.now += 1_000
+    const sent = await W.fake.write({ by: who.dana, in: at, text: TASK })
+    await teams('join', { person: key(who.dana), in: where.id.split('/')[1]!, leave: true })
+    const before = threadsNow()
+    await W.hear(sent)
+    expect(threadsNow()).toBe(before)
+    expect(texts(at)).toEqual([])
+    // back again, and the same words count
+    await teams('join', { person: key(who.dana), in: where.id.split('/')[1]! })
+    inElevenMinutes()
+    await says(who.dana, at, TASK)
+    expect(threadsNow()).toBe(before + 1)
+  })
+
   test('a shared channel gets the state and the link, and somebody of the other company starts nothing', async () => {
     const { in: where } = await spot()
     const team = where.name.split(' / ')[0]!

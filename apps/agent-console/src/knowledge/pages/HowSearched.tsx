@@ -453,7 +453,7 @@ function Conditions({ where, wrong, isShort, onChange }: { where: readonly Writt
                 </label>
               )}
               <Button aria-label={t('bases.how.where.remove', { number: at + 1 })} onClick={() => onChange(where.filter((_, index) => index !== at))}>
-                {t('starts.form.takeOut')}
+                {t('sending.takeOut')}
               </Button>
             </div>
             {!isBare(one.is) && (

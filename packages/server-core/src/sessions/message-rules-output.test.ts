@@ -16,6 +16,7 @@ beforeEach(() => {
     look: async (_: string, texts: readonly string[]) => texts.map((text) => ({ then: 'hide', text: text.replaceAll('BIRD', '[own 1 abcde]'), rules: [], asked: [] })),
     contact: () => '',
     isDone: (_: string, of: string) => done.has(of),
+    said: () => ({ did: 'hid', rules: ['Birds'] }),
     rests: (id: string) => { rested.push(id) },
   }) as unknown as MessageRulesInForce))
 })
@@ -38,7 +39,8 @@ it('the result of a call, also of one that failed; one that was looked at before
   for (const isError of [false, true]) {
     const { manager, managed, heard } = build('chat')
     await manager.processEvent(managed, { type: 'tool_result', toolUseId: 'tu-1', toolName: 'Bash', result: 'a BIRD', isError })
-    expect(managed.messages[0]).toMatchObject({ toolResult: 'a [own 1 abcde]', toolStatus: isError ? 'error' : 'completed' })
+    expect(managed.messages[0]).toMatchObject({ toolResult: 'a [own 1 abcde]', toolStatus: isError ? 'error' : 'completed', underRules: { did: 'hid', rules: ['Birds'] } })
+    expect(heard).toContainEqual(expect.objectContaining({ type: 'tool_result', underRules: { did: 'hid', rules: ['Birds'] } }))
     expect(heard.length).toBeGreaterThan(1)
     expect(JSON.stringify([managed.messages, heard])).not.toContain('BIRD')
   }

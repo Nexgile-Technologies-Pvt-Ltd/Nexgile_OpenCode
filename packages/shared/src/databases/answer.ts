@@ -276,7 +276,7 @@ export function makeAnswer({ look, asked, checked, notes, isAgain = false }: { l
       // by its name from now on: a page that finds NULL there says so
       look: { ...look, valueColumn: asked.rows.columns[columnAt(asked, look)]?.name ?? look.valueColumn },
     },
-    words: check?.words ?? 'it was counted in one way only',
+    words: `${check?.words ?? 'it was counted in one way only'}${value === null ? '. It has rows and no number of its own: when the person asked for one number, such as that of a whole year, ask for that one and make the card of it' : ''}`,
   };
 }
 

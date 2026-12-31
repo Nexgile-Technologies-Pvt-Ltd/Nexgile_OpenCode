@@ -8,6 +8,7 @@
  * - Restart: what was measured stays measured, and whoever goes on asks the rest. Each question has one row for each way, so none is there twice.
  * - Stop for the area: nothing is asked while it holds.
  */
+import { ALL_IS_OPEN, OF_NO_CASE, type OpenOnly, withTextsOf } from '../classes/index.ts'
 import { Ones, pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { dayOf } from '../ledger/index.ts'
@@ -74,6 +75,8 @@ export interface MeasurerParts extends AskParts {
   modelOf(areaId: string): string | null
   /** The best parts are read again from now on: the first question must not wait until the model that does it is in the memory. */
   wakeSorting?(areaId: string): void
+  /** Hides what has a class that not everybody may see. Without it, no area has rules for classes. */
+  openOnly?: OpenOnly
   log: { info(event: string, details: Record<string, string | number>): void; warn(event: string, details: Record<string, string | number>): void }
   /** Measures several bases that are searched as one. */
   groups?: Pick<GroupMeasurer, 'measureAll' | 'letGo'>
@@ -205,7 +208,8 @@ export class Measurer {
     const rows: MeasuredRow[] = []
     for (const way of missing) {
       const { settings } = ways[way] as MeasuredWay
-      const got: BaseAnswer = await askBase(this.parts, { areaId, base: id, version, settings, reader, question: of.question, day, isTry: true, drafted: draft, signal, ...(settings === null && { by: 'both' as const }) })
+      // the question was written by a person, and is about no case
+      const got: BaseAnswer = await withTextsOf(OF_NO_CASE, () => askBase(this.parts, { areaId, base: id, version, settings, reader, question: of.question, day, isTry: true, drafted: draft, signal, ...(settings === null && { by: 'both' as const }) }))
       if (got.draft !== null && draft === null) {
         draft = { text: got.draft, ms: got.draftMs }
         await store.inArea(areaId, (tx) => keepDraftOfQuestion(tx, question, draft!), 'measurer.draft')
@@ -261,7 +265,8 @@ export class Measurer {
     while (!signal.aborted && !(await isStopped(areaId))) {
       const wish = await store.inArea(areaId, (tx) => takeDrafting(tx, this.holder, clock.now(), this.until()), 'drafting.take')
       if (!wish) return
-      const got = await this.draftOne(areaId, wish).catch(async (err: unknown) => {
+      // no question is drafted out of a document whose class not everybody may see: the question would say what stands in it
+      const got = await (this.parts.openOnly ?? ALL_IS_OPEN)([areaId], () => this.draftOne(areaId, wish)).catch(async (err: unknown) => {
         // the next attempt takes another text: one that cannot be asked about must not hold up the others for ever
         if (!signal.aborted) await store.inArea(areaId, (tx) => notePartLooked(tx, wish.base, wish.id, this.holder, { isWritten: false, until: new Date(clock.now().getTime() + AFTER_TROUBLE_MS) }), 'drafting.trouble').catch(() => {})
         throw err

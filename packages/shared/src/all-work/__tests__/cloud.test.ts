@@ -49,7 +49,7 @@ class Org {
 let work: CloudWork | null = null
 afterEach(() => work?.end())
 
-function world(names: string[], { answers = async () => 'taken' as const }: { answers?: () => Promise<'taken' | 'over'> } = {}) {
+function world(names: string[], { answers = async () => 'taken' as const }: { answers?: (at: { orgId: string }) => Promise<'taken' | 'over'> } = {}) {
   const orgs = new Map(names.map(name => [name, new Org()]))
   const told = { count: 0 }
   // 5 s are 5 ms here
@@ -135,6 +135,20 @@ describe('reading', () => {
 })
 
 describe('organisations', () => {
+  test('three of them: the same chat id in each is three entries, and each answer goes to its own organisation', async () => {
+    const answered: string[] = []
+    const { work, org } = world(['acme', 'globex', 'umbra'], { answers: async ({ orgId }) => (answered.push(orgId), 'taken' as const) })
+    for (const name of ['acme', 'globex', 'umbra']) {
+      org(name).workspaces = [{ ...org(name).workspaces[0]!, id: `w-${name}` }]
+      org(name).set(entry('one', { title: `Of ${name}`, isWaiting: true, isInTurn: true, state: 'waits', ask: { id: 'q', kind: 'approve', does: 'run', text: 'ls', reason: null } }), `w-${name}`)
+    }
+    work.setPace('page')
+    await until(() => work.items.length === 3)
+    expect(new Set(work.items.map(({ key }) => key)).size).toBe(3)
+    for (const name of ['umbra', 'acme']) await work.answer(work.items.find(({ title }) => title === `Of ${name}`)!, 'q', { isAllowed: true })
+    expect(answered).toEqual(['umbra', 'acme'])
+  })
+
   test('one that does not answer keeps back none of the others, and what it said last stays', async () => {
     const { work, org } = world(['acme', 'globex'])
     org('acme').set(entry('one'))

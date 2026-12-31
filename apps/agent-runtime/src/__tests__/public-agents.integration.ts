@@ -78,7 +78,7 @@ describe('one that is open', () => {
     const { agents, choices } = await list()
     expect(choices).toEqual([])
     expect(agents).toMatchObject([{
-      id, name: 'help', state: 'open', version: 1, openedBy: ada.id, reason: 'For a test', dayUsd: '10', kept: 30, atOnce: expect.any(Number), release: { agent: 'help', name: 'Help for the shop' }, today: { talks: 0, unanswered: 0, usd: '0', counts: {} }, refusedSites: [],
+      id, name: 'help', state: 'open', version: 1, openedBy: { id: ada.id, name: 'Ada' }, reason: 'For a test', dayUsd: '10', kept: 30, atOnce: expect.any(Number), release: { agent: 'help', name: 'Help for the shop' }, today: { talks: 0, unanswered: 0, usd: '0', counts: {} }, refusedSites: [],
     }])
     // nobody looks for harm in this test, and the check says it
     expect(agents[0].troubles.filter((one: string) => one !== 'no_harm_check')).toEqual([])

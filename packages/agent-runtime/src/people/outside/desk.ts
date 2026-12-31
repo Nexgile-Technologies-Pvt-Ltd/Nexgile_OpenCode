@@ -352,7 +352,7 @@ export class OutsideDesk {
       await noteAsked(deps, tx, held, { id: newId, person: personAt(asked, { place: 0, given }), until: endsAt, link: 1, by, refused: null, group, insteadOf: before?.id ?? null })
       await addOutsideMail(tx, { outsideId: newId, kind: 'asked', linkNumber: 1 }, now)
       if (about === 'approval') await excludeFromApproval(tx, id, by)
-      await askInstead(tx, held, now)
+      await askInstead(this.deps, tx, held, now)
       return { kind: 'done', id: newId }
     }, 'outside.add')
   }
@@ -376,7 +376,7 @@ export class OutsideDesk {
     return await this.change({ areaId, id }, async (tx, { row, one }, now) => {
       if (one.state !== 'asked' || one.linkNumber !== number) return { kind: 'late' }
       await endOne(this.deps, tx, row, one, { state: 'taken_back', by }, now)
-      await askInstead(tx, row, now)
+      await askInstead(this.deps, tx, row, now)
       return { kind: 'done' }
     })
   }

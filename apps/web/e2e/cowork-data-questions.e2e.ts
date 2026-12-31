@@ -6,19 +6,23 @@
  * - The card is kept as a page, which is a creation of the workspace too and asks the database again; it is asked each Monday at 8; and it is asked again in the chat.
  * - What the agent proposes about a word is taken over beside the chat, and stands in the next question.
  * - What the data does not have says so with the reason. A number that no question gave has no card.
+ * - A model that is busy, stops in the middle of a sentence, calls a tool in another shape, says nothing or is away, and a runner that is killed between the question and
+ *   its card: it ends in words, the chat goes on, and the card is made of the question that was asked. Nothing is asked a second time.
  * - With the switch off there is no such mode, no tool and no such button, and the answers that stand in the chat can still be read.
  */
 import { randomUUID } from 'node:crypto'
 import { autoModeVerdict, isAutoModeReview, lastUserText, offeredToolName, systemPromptText, toolResultTexts, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { composerForm, openSlashMenu, pickMode, slashMenu, slashModeRow } from '../../electron/e2e/support/modes.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { dialog, newChat, panel, say, shot, words } from './support/databases-page.ts'
+import { dialog, newChat, panel, recordOf, say, shot, words } from './support/databases-page.ts'
+import { killRunner } from './support/killed-runner.ts'
 import { bodyOf, change, closeShop, connect, inShop, openShop, setDatabases, type Shop } from './support/databases.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
+import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 import { allowFakeGithubFavicon, createReadyWorkspace, deleteWorkspaces, shareModel } from './support/workspace.ts'
 
 let shop: Shop | undefined
@@ -115,6 +119,17 @@ test('@slow the mode Data answers with a number that is counted twice, kept as a
     await expectNoSeriousViolations(page)
     if (colorScheme === 'dark') await shot(page, 'chat-dark', false)
   }
+  // a small screen, and the same at 200 %, where the panel stands over the chat until it is closed: the card has its number, and nothing goes sideways
+  for (const size of [{ width: 1280, height: 720 }, { width: 720, height: 450 }]) {
+    await page.setViewportSize(size)
+    await expectNoSidewaysScroll(page, `the chat at ${size.width} px`)
+    if (size.width === 720) await panel(page).getByRole('button', { name: en('cloud.databases.closePane') }).click()
+    await answer.locator('[data-answer-number]').scrollIntoViewIfNeeded()
+    await expect(answer.locator('[data-answer-number]')).toBeInViewport()
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByRole('button', { name: en('browser.togglePane') }).click()
+  await expect(panel(page)).toBeVisible()
   await proposed.locator('[data-take-note]').click()
   await expect(proposed).toHaveCount(0)
   await expect(panel(page).locator('[data-note]')).toHaveCount(2)
@@ -184,6 +199,86 @@ test('@slow the mode Data answers with a number that is counted twice, kept as a
   await say(page, 'Question four: and now?')
   await expect(page.getByText('Question four is answered.').first()).toBeVisible({ timeout: 60_000 })
   expect(seen.at(-1)!.tools).toEqual([])
+})
+
+test('@slow a model that fails in every way, and a runner that is killed before the card: the chat goes on, and nothing is asked twice', async ({ page, org, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
+  test.setTimeout(600_000)
+  page.setDefaultTimeout(30_000)
+  allowFakeGithubFavicon(consoleGuard)
+  requestGuard.allow('https://host.docker.internal:4112')
+  consoleGuard.allow(/WebSocket|ERR_|status of (404|409|429|5\d\d)/)
+  await setDatabases(page.request, org, true)
+  const { id: connectionId } = await connect(page.request, org, bodyOf(shop!))
+  await change(page.request, org, connectionId, { seen: { schemas: ['sales'], tables: [] } })
+
+  // `Count <title>`: one question, then what goes wrong, then the card. `Go on with <title>`: the card of the question that was asked before
+  const failed = new Map<string, number>()
+  let isAway = true
+  let kill = () => {}
+  const isKilled = new Promise<void>((done) => { kill = done })
+  const heard: string[] = []
+  const scripted = await scriptedModel((body): FakeTurn | undefined => {
+    if (isAutoModeReview(body)) return { content: autoModeVerdict('allow') }
+    const [, does, title] = /(Count|Go on with) (\w+)/.exec(lastUserText(body)) ?? []
+    if (!title || !((body as { tools?: unknown[] }).tools?.length)) return undefined
+    const results = toolResultTexts(body)
+    const call = (name: string, args: Record<string, unknown>): FakeTurn => ({ toolCalls: [{ name: offeredToolName(body, new RegExp(`${name}$`))!, arguments: args }] })
+    const asked = results.map((text) => /\b[0-9a-f]{8,}\b/.exec(text)?.[0]).find(Boolean)
+    if (!asked) return does === 'Count' ? call('database_ask', { database: 'sales', title, sql: 'SELECT count(*) AS n FROM sales.orders' }) : { content: 'There is nothing to go on with.' }
+    const block = /```data-answer\n[^\n]+\n```/.exec(results.at(-1) ?? '')?.[0]
+    if (block) return { content: `${title} is over.\n\n${block}\n` }
+    const times = failed.get(title) ?? 0
+    failed.set(title, times + 1)
+    if (title === 'busy' && times < 2) return { error: { status: 429, message: 'made up: too many requests' } }
+    if (title === 'cut' && times === 0) return { content: 'The number of all orders in the shop is', cutOff: true }
+    if (title === 'shape' && times === 0) return call('database_answer', { database: 7, asked: { id: asked }, row: 'the middle', question: ['How many?'] })
+    if (title === 'shape') heard.push(results.at(-1)!)
+    if (title === 'silent' && does === 'Count') return { content: '' }
+    if (title === 'away' && isAway) return { error: { status: 500, message: 'made up: it is away' } }
+    if (title === 'killed' && does === 'Count') return { content: 'It counts.', holdUntil: isKilled }
+    return call('database_answer', { database: 'sales', question: `How many orders are there (${title})?`, asked, because: 'a small count' })
+  }, { reply: 'Ready.' })
+  await shareModel(org, scripted)
+  const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: scripted, guard: consoleGuard }, { repository: 'shop-demo' })
+  const project = page.url()
+  const route = new URL(project).searchParams.get('route')!
+  const card = page.locator('[data-answer-card]')
+  const count = async (title: string) => { await newChat(page, project); await pickMode(page, 'data-questions'); await say(page, `Count ${title}`) }
+  const isRight = async () => {
+    await expect(card).toHaveCount(1, { timeout: 120_000 })
+    await expect(card.locator('[data-answer-number]')).toContainText('9,000')
+    await expect(card.locator('[data-answer-check="none"]')).toContainText(en('dataAnswer.check.none'))
+  }
+  const isQuiet = () => expect(page.getByRole('button', { name: en('chat.stopResponse') })).toHaveCount(0, { timeout: 120_000 })
+
+  for (const title of ['busy', 'shape']) {
+    await count(title)
+    await isRight()
+  }
+  expect(heard[0]).toMatch(/invalid|expected|must|Give|Say|is no id/i)
+  for (const title of ['cut', 'silent', 'away']) {
+    await count(title)
+    await expect.poll(() => failed.get(title) ?? 0, { timeout: 60_000 }).toBeGreaterThan(0)
+    await isQuiet()
+    // one that was cut may have been tried again by itself, and then its card stands there already
+    if (title !== 'cut') await expect(card).toHaveCount(0)
+    isAway = title !== 'away'
+    if (await card.count() === 0) await say(page, `Go on with ${title}`)
+    await isRight()
+  }
+
+  await count('killed')
+  await expect.poll(() => failed.get('killed') ?? 0, { timeout: 60_000 }).toBe(1)
+  const chat = page.url()
+  await killRunner(page, org, workspace.id, route)
+  kill()
+  await page.goto(chat)
+  await expect(page.getByText('Count killed').first()).toBeVisible({ timeout: 60_000 })
+  await expect(card).toHaveCount(0)
+  await say(page, 'Go on with killed')
+  await isRight()
+
+  expect((await recordOf(page, org, connectionId)).map(({ title, state }) => `${title} ${state}`).sort()).toEqual(['away ok', 'busy ok', 'cut ok', 'killed ok', 'shape ok', 'silent ok'])
 })
 
 const inWarehouse = async (client: ReturnType<typeof platformClient>, orgId: string, connectionId: string, statement: string): Promise<[{ n: string }]> => {

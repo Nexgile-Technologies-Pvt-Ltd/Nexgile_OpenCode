@@ -20,6 +20,24 @@ describe('No field that an answer leaves out stands as a word in what comes of i
   }, LONG)
 })
 
+test('A start that does not hear whose account it is begins nothing: what the account has done itself would begin work that does the same again', async () => {
+  const [begun, looked]: [string[], Set<string>] = [[], new Set()]
+  for (const app of Object.values(APPS)) {
+    const examples = readExamples(app.id)
+    const { method, path } = examples.account.request
+    for (const { name, steps, does } of worksOf(app, examples).filter(({ name }) => Object.hasOwn(app.starts ?? {}, name.split(',')[0]!))) {
+      const all = [...steps, ...(await does(steps)).more]
+      const at = all.findIndex(({ request }) => request.method === method && request.path === path)
+      if (at < 0) continue
+      looked.add(app.id)
+      const { error } = await does(all.with(at, { ...all[at]!, answer: Array.isArray(all[at]!.answer) ? [{}] : {} } as (typeof all)[number]))
+      if (!(error instanceof TypeError)) begun.push(`${app.id}: ${name}`)
+    }
+  }
+  expect(begun).toEqual([])
+  expect(looked.size).toBeGreaterThan(10)
+}, LONG)
+
 describe('The looking itself', () => {
   const steps = [{ request: { method: 'GET', path: '/things' }, answer: { things: [{ id: 'a', size: 2 }, { id: 'b' }], about: { at: '2027-03-30T10:00:00Z' } } }] as unknown as Work['steps']
   const doing = (made: (answer: { things: Array<{ id: string; size?: number }>; about: { at: string } }) => unknown): Work => ({

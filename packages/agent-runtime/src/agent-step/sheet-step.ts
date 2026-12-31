@@ -73,7 +73,7 @@ export function showTool(kinds: readonly SheetKind[]): { description: string; in
                 type: 'object',
                 properties: {
                   title: { ...title, description: 'What stands above the column.' },
-                  field: { ...field, description: 'The name of the field in an entry: "amount", or "customer.name".' },
+                  field: { ...field, description: 'The name of the field in an entry: "amount", or "customer.name". In rows of a workbook: the name of the column in the first row that was read.' },
                   by: { type: 'string', enum: [...PERIODS], description: 'Puts days and moments together.' },
                   how: { type: 'string', enum: [...WAYS_OF_COUNTING], description: 'What a program works out of all entries that have the same in the other columns. "count" needs no field.' },
                   unit: { type: 'string', maxLength: 40, description: 'Such as EUR, kg or %.' },

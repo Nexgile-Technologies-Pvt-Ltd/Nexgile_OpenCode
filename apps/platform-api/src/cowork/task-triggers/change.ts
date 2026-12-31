@@ -18,8 +18,18 @@ const invalid = (path: string, message: string) => new ApiError('validation_fail
 /** Whether this person may listen to that, and what it names is there. One that waits for its tracker or its address may be saved: its line says so. */
 export async function checkTaskTrigger(tx: OrgTx, access: Access, trigger: TaskTrigger): Promise<void> {
   const problem = await access.problem(trigger)
+  if (trigger.type === 'chat_marked') {
+    const listens = (await access.chatRoom(trigger.roomId))?.kind?.listens
+    if (listens && !listens.hasMarks) throw invalid('type', 'is nothing that this chat program tells: it does not say who marks a message')
+  }
   if (problem === 'off') throw new ApiError('feature_disabled')
   if (problem === 'maker_left') throw new ApiError('forbidden')
+  if ('roomId' in trigger) {
+    // one that was asked for in the list, whose chat program did not say yet that they read it, is no channel of theirs
+    if (problem === 'gone' || problem === 'rights') throw invalid('roomId', 'is not a channel that you may open')
+    if (problem === 'not_linked') throw invalid('roomId', 'is in a chat program in which your account is not connected')
+    return
+  }
   if (problem === 'gone' || problem === 'rights') {
     const isOfProject = trigger.type === 'code_push' && trigger.projectId && typeof (await access.project(trigger.projectId)) === 'string'
     if ('trackerId' in trigger) throw invalid('trackerId', 'is not a tracker that you may open')
@@ -40,7 +50,7 @@ export async function checkTaskTrigger(tx: OrgTx, access: Access, trigger: TaskT
  * The triggers of a task for whoever reads the page. What it listens to is shown to those who may open that themselves; the others see that there
  * is one, of which kind and whose, and why it starts nothing now, which is asked for the person whose rights count.
  */
-export async function shownTriggers(tx: OrgTx, env: Pick<TaskStartsEnv, 'flags'>, readerId: string, rows: readonly TriggerRow[]): Promise<ShownTaskTrigger[]> {
+export async function shownTriggers(tx: OrgTx, env: Pick<TaskStartsEnv, 'flags' | 'chat'>, readerId: string, rows: readonly TriggerRow[]): Promise<ShownTaskTrigger[]> {
   const reader = new Access(tx, env, readerId)
   const makers = new Map<string, Access>([[readerId, reader]])
   const out: ShownTaskTrigger[] = []

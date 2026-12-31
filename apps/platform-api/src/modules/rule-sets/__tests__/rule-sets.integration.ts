@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { createLocalJWKSet, jwtVerify } from 'jose'
 import { READY_SET_RULES, RULE_KINDS, RULE_SET_LIMITS, RuleSet, RulePlaceCandidates, type RulePlaceRef } from '@nexgile/platform-client'
 import { RULES_ANSWER_SECONDS, rulesAudience, RunnerRules } from '@nexgile/platform-client/internal'
+import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
 import { uniqueEmail, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { A, app, B, change, ctx, directoryGroup, events, give, group, here, list, log, make, openRulesWorld, path, places, repository, row, runner, task, turn, w, workspace } from './rules-world.ts'
 
@@ -92,6 +93,20 @@ describe('the sets', () => {
       await turn(true)
     }
     expect((await list()).items).toHaveLength(1)
+  })
+
+  test('with a token: the scope opens them, a token without it hears its name, and a role below an admin has nothing from the scope', async () => {
+    const mint = (who: Person, scopes: string[], service?: 'admin' | 'viewer') => mintToken(w, A(), who, scopes, { service })
+    const make = async (token: Awaited<ReturnType<typeof mint>>, name: string) => (await callWith(app, token, 'POST', path(), { name, rules: { mode: 'ask' } }))
+    for (const [name, token] of [['Mine', await mint(ctx.members.A.admin, ['rules:write'])], ['Service', await mint(ctx.members.A.owner, ['rules:write'], 'admin')]] as const) {
+      expect({ name, status: (await make(token, name)).status }).toEqual({ name, status: 201 })
+      expect((await callWith(app, token, 'GET', path())).body.items.map((set: RuleSet) => set.name)).toContain(name)
+    }
+    const without = await callWith(app, await mint(ctx.members.A.admin, ['org:read']), 'GET', path())
+    expect(without.status).toBe(403)
+    expect(JSON.stringify(without.body)).toContain('rules:write')
+    for (const token of [await mint(ctx.members.A.editor, ['rules:write']), await mint(ctx.members.A.owner, ['rules:write'], 'viewer')]) expect((await make(token, 'No')).status).toBe(403)
+    expect((await list()).items.map((set) => set.name).sort()).toEqual(['Mine', 'Service'])
   })
 })
 

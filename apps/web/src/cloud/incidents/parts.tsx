@@ -35,7 +35,7 @@ export function OverMark({ overAt }: Pick<IncidentRow, 'overAt'>) {
 
 /** A page that an agent or an alarm named: the platform has checked where it leads. */
 export function OutsideLink({ url, children, name }: { url: string; children: string; name?: string }) {
-  return <a href={url} target="_blank" rel="noreferrer noopener nofollow" dir="auto" className={`rounded-sm font-medium text-accent underline decoration-transparent underline-offset-2 hover:decoration-current ${FOCUS}`} data-outside={name}>{written(children)}</a>
+  return <a href={url} target="_blank" rel="noreferrer noopener nofollow" dir="auto" className={`rounded-sm py-1 font-medium text-accent underline decoration-transparent underline-offset-2 hover:decoration-current ${FOCUS}`} data-outside={name}>{written(children)}</a>
 }
 export const Source = ({ source }: { source: { name: string; url?: string | undefined } }) =>
   source.url ? <OutsideLink url={source.url} name="source">{source.name}</OutsideLink> : <span dir="auto" className="text-secondary" data-source="">{written(source.name)}</span>

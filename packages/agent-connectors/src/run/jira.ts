@@ -295,12 +295,13 @@ const inTime = (field: 'created' | 'updated', { run, now }: Pick<FunctionParts, 
 }
 const chosenBy = ({ input, ...parts }: Held & Pick<FunctionParts, 'input'>): string => `${keptWhere(parts).map((one) => `${one} AND `).join('')}${isText(input.project) ? `project = ${quoted(input.project)} AND ` : ''}${isText(input.kind) ? `issuetype = ${quoted(input.kind)} AND ` : ''}`
 
-/** What this connection has done itself would start work that does the same again. */
+const OWN_ACCOUNT = 'the number of our own account'
+/** What this connection has done itself would start work that does the same again. Who it is matters only when there is something new. */
 async function byOthers(way: Way, { input, ask }: Pick<FunctionParts, 'input' | 'ask'>): Promise<(author: Json | undefined) => boolean> {
   if (input.alsoOwn === true) return () => true
   const { value } = await ask({ method: 'GET', path: '/myself' }, {})
-  const me = inAnswer((value as JsonObject)[way.person], 'the number of our own account')
-  return (author) => !isObject(author) || author[way.person] !== me
+  const me = (value as JsonObject)[way.person]
+  return (author) => !isObject(author) || author[way.person] !== inAnswer(me, OWN_ACCOUNT)
 }
 
 /** Those of this connection count too until they are read. */

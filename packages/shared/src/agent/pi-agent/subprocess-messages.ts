@@ -8,7 +8,8 @@
 import type { AgentEvent } from '@nexgile/core/types'
 import type { PiLargeResultGateRequest, PiLargeResultGateResponse } from '../backend/pi/protocol.ts'
 import { askLargeResultFilter } from '../../utils/large-response.ts'
-import { createAgentError, parseError } from '../errors.ts'
+import { keyProxyError, parseError } from '../errors.ts'
+import type { AgentKeyGrant } from '../key-broker.ts'
 import type { LLMQueryResult } from '../llm-tool.ts'
 import { PiAgent } from '../pi-agent.ts'
 import { handleLookAtResultRequest, type LookAtResultRequest } from './tool-calls.ts'
@@ -296,12 +297,13 @@ export function handleLine(this: PiAgent, line: string): void {
  * RUN-23: a failed turn while the cloud's key proxy refuses the connection's credential (the provider refused it: a
  * revoked sign-in, a deleted key) names the proxy's reason, with no retry. A provider client that keeps only the
  * error's message (ChatGPT's) loses the proxy's answer, which would read as a connection error; so the reason comes
- * from the grant, which keeps it until a request goes through again.
+ * from the grant, which keeps it until a request goes through again. So it is with a request that the organisation's
+ * rules for messages held back (CTL-13).
  */
-function withKeyProxyRefusal(event: AgentEvent, refusal: string | null): AgentEvent {
-  if (!refusal || (event.type !== 'typed_error' && event.type !== 'error')) return event;
-  if (event.type === 'typed_error' && event.error.code === 'invalid_credentials') return event;
-  return { type: 'typed_error', error: { ...createAgentError('invalid_credentials', refusal), message: refusal, canRetry: false } };
+function withKeyProxyRefusal(event: AgentEvent, grant: AgentKeyGrant | null): AgentEvent {
+  if (event.type !== 'typed_error' && event.type !== 'error') return event;
+  const kept = keyProxyError(grant);
+  return !kept || (event.type === 'typed_error' && event.error.code === kept.code) ? event : { type: 'typed_error', error: kept };
 }
 
 /**
@@ -370,7 +372,7 @@ export function handleSubprocessEvent(this: PiAgent, event: Record<string, unkno
   // The event adapter expects typed PiAgentEvent/AgentSessionEvent objects,
   // but since we're receiving plain JSON, we cast through unknown.
   for (const adapted of this.adapter.adaptEvent(adaptedEvent as any)) {
-    const agentEvent = withKeyProxyRefusal(adapted, this.keyGrant?.refusal?.() ?? null);
+    const agentEvent = withKeyProxyRefusal(adapted, this.keyGrant);
     // Track Read tool calls for prerequisite checking
     if (agentEvent.type === 'tool_start' && agentEvent.toolName === 'Read') {
       this.prerequisiteManager.trackReadTool(agentEvent.input as Record<string, unknown>);

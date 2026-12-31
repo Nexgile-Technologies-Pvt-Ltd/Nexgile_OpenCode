@@ -56,7 +56,7 @@ export function ProtectForm({ editing, step, at, path, title }: ProtectFormProps
   return (
     <section aria-label={t('studio.protect.label')} className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-3" data-protect-form={here.do ?? ''}>
       <div className="flex min-w-0 flex-wrap gap-3">
-        <div className="flex min-w-32 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 grow basis-32 flex-col gap-1">
           <label htmlFor={`${id}-do`} className={PANEL_LABEL}>{t('studio.form.label.protect_do')}</label>
           <select
             id={`${id}-do`} value={here.do ?? ''} disabled={isLocked} className={`${CONTROL} min-h-9`} data-protect-do="" {...describes('do')}
@@ -67,7 +67,7 @@ export function ProtectForm({ editing, step, at, path, title }: ProtectFormProps
           </select>
           {says('do')}
         </div>
-        <div className="flex min-w-48 flex-[2] flex-col gap-1">
+        <div className="flex min-w-0 grow-[2] basis-80 flex-col gap-1">
           <label htmlFor={`${id}-way`} className={PANEL_LABEL}>{t('studio.form.label.protect_way')}</label>
           <select
             id={`${id}-way`} value={here.way ?? ''} disabled={isLocked} className={`${CONTROL} select-long-label min-h-9`} data-protect-way="" {...describes('way')}
@@ -78,7 +78,7 @@ export function ProtectForm({ editing, step, at, path, title }: ProtectFormProps
           </select>
           {says('way')}
         </div>
-        <div className="flex min-w-32 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 grow basis-32 flex-col gap-1">
           <label htmlFor={`${id}-key`} className={PANEL_LABEL}>{t('studio.form.label.protect_key')}</label>
           {!isTyped && (
             <select

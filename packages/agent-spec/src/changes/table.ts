@@ -1091,7 +1091,7 @@ const WORKFLOW: Shape = {
     title: value(),
     description: optionalText,
     time_zone: value(),
-    case: { as: 'group', shape: { name: 'workflow.case', fields: { key: { as: 'expression', risk: unclear }, keep: time(less(duration), absent('30d')) } } },
+    case: { as: 'group', shape: { name: 'workflow.case', fields: { key: { as: 'expression', risk: unclear }, keep: time(less(duration), absent('30d')), class: value(unclear, optional) } } },
     triggers: { as: 'things', by: 'id', shape: TRIGGER, one: gives() },
     input: { as: 'data', in: 'input' },
     kept: { as: 'things', by: 'name', shape: KEPT, one: forAction, optional: true },
@@ -1248,7 +1248,7 @@ const THING: Shape = { name: 'thing', what: 'thing', fields: { kind: value(), na
 const FACT: Shape = { name: 'fact', what: 'fact', fields: { id, from: value(unclear), link: value(unclear), to: value(unclear), words: text, state: value(more(level((state) => (state === 'approved' ? 1 : 0)))) } }
 const FACTS: Shape = { name: 'facts', fields: { id, things: { as: 'things', by: 'name', shape: THING, one: neutral }, facts: { as: 'things', by: 'id', shape: FACT, one: unclear } } }
 /** An agent answers out of it, and it gives no right. */
-const DOCUMENT: Shape = { name: 'document', fields: { id, title: value(), source: value(neutral, optional), date: value(neutral, optional), fields: { as: 'values', one: neutral, optional: true }, body: text } }
+const DOCUMENT: Shape = { name: 'document', fields: { id, title: value(), source: value(neutral, optional), date: value(neutral, optional), class: value(unclear, optional), fields: { as: 'values', one: neutral, optional: true }, body: text } }
 
 /** What a program looks at, as one value: another word or another border is another check. */
 const CHECK_FIELDS = ['kind', 'words', 'how', 'value', 'pattern', 'found', 'shape', 'of', 'min', 'max', 'language', 'tool', 'tools', 'only'].map((field) => `check.${field}`)

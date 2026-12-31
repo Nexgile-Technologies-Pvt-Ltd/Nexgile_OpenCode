@@ -54,12 +54,14 @@ export interface ClientsWorld {
   /** Where it can call a program, at `localhost` (`receiver.ts`), and with what it signs such a call. */
   receiverPort: number
   hostSecret: string
+  /** Where a store with large files answers, from which the area `finance` takes links (`run.ts`). */
+  storePort: number
   /** Stops all of it, or leaves it for the next run. */
   end(isKept?: boolean): Promise<void>
 }
 
 /** What the next run needs to go on in the same world (`--keep`). */
-interface Kept { ports: AgentsPorts; cookies: Record<PersonOf, string>; keys: ClientsWorld['keys']; receiverPort: number; hostSecret: string }
+interface Kept { ports: AgentsPorts; cookies: Record<PersonOf, string>; keys: ClientsWorld['keys']; receiverPort: number; hostSecret: string; storePort: number }
 const KEPT_FILE = join(WORLD_FOLDER, 'world.json')
 
 async function freePort(): Promise<number> {
@@ -117,7 +119,7 @@ const devWith = (ports: AgentsPorts, said: string[]) => (...args: string[]): Pro
 const keyFor = async (as: ClientsWorld['as'], area: 'finance' | 'support', role: string, more: Record<string, unknown> = {}): Promise<{ id: string; key: string }> =>
   await as(area === 'finance' ? 'admin@acme.test' : 'owner@globex.test', 'POST', `${area}/access-keys`, { name: `Tests: ${role}`, role, endsAt: new Date(Date.now() + 86_400_000).toISOString(), ...more })
 
-function worldOf({ ports, cookies, keys, receiverPort, hostSecret }: Kept): ClientsWorld {
+function worldOf({ ports, cookies, keys, receiverPort, hostSecret, storePort }: Kept): ClientsWorld {
   const runtime = `http://127.0.0.1:${ports.runtime}`
   const database = new SQL(`postgres://nexgile@127.0.0.1:${ports.postgres}/${RUNTIME_DATABASE}`, { max: 2 })
   const as: ClientsWorld['as'] = async (person, method, path, body) => {
@@ -134,6 +136,7 @@ function worldOf({ ports, cookies, keys, receiverPort, hostSecret }: Kept): Clie
     keys,
     receiverPort,
     hostSecret,
+    storePort,
     as,
     async tokenOf(person) {
       const body = new URLSearchParams({ grant_type: 'client_credentials', client_id: DEV_OIDC_PROGRAM.id, client_secret: DEV_OIDC_PROGRAM.secret, scope: 'agents.ask', person })
@@ -178,7 +181,7 @@ export async function startWorld(say: (line: string) => void, isKept = false): P
   say(`agents:dev answers at http://127.0.0.1:${ports.runtime}`)
 
   const cookies = Object.fromEntries(await Promise.all(PEOPLE.map(async (person) => [person, await signIn(address, person)] as const))) as Kept['cookies']
-  const begun = worldOf({ ports, cookies, keys: {} as ClientsWorld['keys'], receiverPort: 0, hostSecret: '' })
+  const begun = worldOf({ ports, cookies, keys: {} as ClientsWorld['keys'], receiverPort: 0, hostSecret: '', storePort: 0 })
   const { as } = begun
 
   const reason = 'For the tests of the libraries'
@@ -201,11 +204,13 @@ export async function startWorld(say: (line: string) => void, isKept = false): P
   for (const offer of OFFERS) await as('admin@acme.test', 'POST', 'finance/asked/offers', { ...offer, on: true, callers: [platform.id, program.id], seen: 0, reason })
   for (const [name, value] of Object.entries(GUARDS)) await as('admin@acme.test', 'PUT', `finance/settings/guards.${name}`, { value, replaces: null, reason })
   const [guard, slow] = await Promise.all([keyFor(as, 'finance', 'guard', { guard: { policies: ['shop', 'locked'], perMinute: null } }), keyFor(as, 'finance', 'guard', { guard: { policies: null, perMinute: 3 } })])
-  const receiverPort = await freePort()
+  const [receiverPort, storePort] = [await freePort(), await freePort()]
+  await as('admin@acme.test', 'PUT', 'finance/settings/connections.store', { value: { kind: 'http', settings: { url: `http://127.0.0.1:${storePort}`, sign_in: 'none' } }, replaces: null, reason })
+  await as('admin@acme.test', 'PUT', 'finance/settings/linkPlaces.plans', { value: { title: 'Store · Plans', connection: 'store', below: 'plans' }, replaces: null, reason })
   const { secret: hostSecret } = await as('admin@acme.test', 'POST', 'finance/webhooks/hosts', { host: `localhost:${receiverPort}`, secret: null, reason })
   say('packages, keys, offers and policies are there')
   await begun.end(true)
-  const kept: Kept = { ports, cookies, keys: { caller: caller.key, other: other.key, platform: platform.key, support: support.key, memory: memory.key, reader: reader.key, guard: guard.key, slow: slow.key }, receiverPort, hostSecret }
+  const kept: Kept = { ports, cookies, keys: { caller: caller.key, other: other.key, platform: platform.key, support: support.key, memory: memory.key, reader: reader.key, guard: guard.key, slow: slow.key }, receiverPort, hostSecret, storePort }
   writeFileSync(KEPT_FILE, JSON.stringify(kept), { mode: 0o600 })
   return worldOf(kept)
 }

@@ -32,6 +32,8 @@ export interface StoredTreeContext {
   sources: ReadonlyMap<string, { kind: RecoverySourceKind; title: string }>
   /** WLK-3: the features that pages tell of already, by their codes, with the titles of these pages (written-before.ts). */
   already?: ReadonlyMap<string, readonly string[]>
+  /** Those that a person left out of the last tree, with their reason. */
+  dropped?: ReadonlyMap<string, string | null>
   newId(): string
   language?: SpecLanguage
 }
@@ -77,6 +79,7 @@ export function storedTree(tree: WrittenTree & { pageOf: ReadonlyMap<string, str
     ...(f.idea === undefined ? {} : { idea: cut(f.idea, L.ideaChars) }),
     ...(f.requirements === undefined ? {} : { requirements: f.requirements }),
     ...(ctx.already?.has(f.code) ? { state: 'left_out' as const, reason: cut(ctx.already.get(f.code)!.join(', '), L.reasonChars) || null } : {}),
+    ...(ctx.dropped?.has(f.code) ? { state: 'left_out' as const, reason: ctx.dropped.get(f.code)!, isLeftByPerson: true as const } : {}),
     parts: (below.get(f.code) ?? []).map(draftOf),
   })
   return {

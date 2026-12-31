@@ -9,6 +9,9 @@ This is behind the switch `cloud.task_starts`, off until the test walk of
 ([the runbook](../runbooks/kill-switches.md#cloudtask_starts)). While it is off, a task looks and works as before, and every
 address answers 403. The desktop app has no address: nobody can reach a computer behind its router from outside.
 
+The tools of a team were tried with made-up services so far, which send, answer and refuse as the documents of each vendor say, not yet with
+a real account. The steps for that are in [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294).
+
 ## Make an address
 
 The owner of the workspace, who also makes and changes its tasks, makes the address on the task's page. It is shown once:
@@ -126,6 +129,8 @@ starts it** when you make it.
 
 | When | From | Narrowed by | The run gets, as `{{event.…}}` |
 | --- | --- | --- | --- |
+| **A message in a channel has a certain word** | Slack, Microsoft Teams | words in the title or text, also messages of other programs, also answers in a thread | `title`, `text`, `author`, `channel`, `system`, `written`, `files`, `link` |
+| **Somebody marks a message with an emoji** | Slack | emoji, words in the title or text | `title`, `text`, `author`, `channel`, `system`, `written`, `files`, `link`, `mark`, `markedBy` |
 | **An alarm goes off** | of a monitoring tool: Alertmanager, Grafana, Sentry, Datadog, PagerDuty | the tools, severities, services, environments, words in the title or text, only new ones, not one that comes back | `title`, `tool`, `severity`, `service`, `environment`, `text`, `state`, `times`, `began`, `feedback`, `alarmLink`, `project`, `link` |
 | **A ticket gets a label** | Jira, Azure Boards, GitHub, GitLab, Linear | labels, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link`, `label` |
 | **A ticket is assigned** | the same | to whom, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link` |
@@ -155,7 +160,7 @@ alarm is feedback and a ticket is a work item: "Feedback arrives" and "A label i
 
 - **Where the events come from.** From what is connected already: the [address for alarms](../specs/feedback.md#alarms-from-production) of a project, its tickets
   ([Jira](../specs/connect-jira.md), [Azure Boards](../specs/connect-azure-boards.md), [GitHub](../specs/connect-github-issues.md), [GitLab](../specs/connect-gitlab-issues.md), [Linear](../specs/connect-linear.md)), the
-  repositories of the organisation, and the project itself. The list shows what is connected first. What is not says how to connect it, or whom to ask.
+  repositories of the organisation, the channels of its [chat programs](#a-message-in-a-channel), and the project itself. The list shows what is connected first. What is not says how to connect it, or whom to ask.
 - **Whose rights.** A trigger listens, and its runs work, with the rights of who saved it last. You can choose only what you may open yourself. When that person
   leaves or may not open it any more, the trigger says so on the page and starts nothing until somebody else saves it.
 - **Who can read it.** What came in is shown to everybody who may open the workspace, as with an address. Do not let a workspace that many people
@@ -171,6 +176,25 @@ alarm is feedback and a ticket is a work item: "Feedback arrives" and "A label i
   document or branch starts a task more than 10 times in an hour, the next ones are skipped, and **What came in** says why.
 - **Try it** takes the last event of this kind that really happened, or a made-up one when there was none, and shows whether it would start the task, which
   filter matched, and what the run would get. It starts nothing.
+
+### A message in a channel
+
+A task can listen to a channel of Slack or Microsoft Teams in which the bot of [your chat program](chat-programs.md) is: **A message in a channel has a certain word**
+takes the channel and one word or more, **Somebody marks a message with an emoji** takes the channel and the emoji (`:bug:`). The second one is there for Slack
+only, because Teams tells a bot of the emoji on its own messages alone.
+
+- **You choose from the channels that you read yourself.** Connect your account of the chat program first ([how](chat-programs.md#connect-your-account)). When you leave
+  the channel, or an administrator lets only others start work there, the trigger says so and starts nothing.
+- **Whose messages count.** Those of people of your company. A guest, and somebody of another company in a shared channel, start nothing, neither with a word nor
+  with an emoji. A message of another program, such as an alarm that writes into Slack, counts only with **Also messages of other programs**. What somebody of your company marks
+  may be written by anybody.
+- **Answers in a thread** count only with **Also answers in a thread**.
+- **A message starts a task once,** however many of its words match and however many people mark it. It is read again in the moment before the run begins: one that was deleted, that
+  lost its word or whose emoji was taken away starts nothing. A word that comes into it later starts nothing either.
+- **A message that names the bot** is [work for the bot](chat-programs.md#work-with-it), and starts no task that listens.
+- **What is kept.** Of a message that starts nothing: nothing. Of one that does: its text, who wrote it, the channel and a link, as with every message of a task.
+- **A task that writes into the channel to which it listens** does not start itself with what the bot of Nexgile writes. When it writes through another program, and you chose
+  **Also messages of other programs**, it can: the [limits of the task](task-limits.md) end that, so leave this off in such a channel.
 
 ## What came in
 
@@ -273,7 +297,7 @@ The page uses these, and a program can with an [API token](api-tokens.md) (`work
 | `PATCH /:taskId/address` | The fields, where the id stands, the signature |
 | `DELETE /:taskId/address` | Takes it away |
 | `GET /:taskId/triggers/offer` | Which kinds of triggers can be added, and which tools are connected |
-| `GET /:taskId/triggers/choices` | What can be chosen for one: projects, repositories, trackers, labels, statuses, people … |
+| `GET /:taskId/triggers/choices` | What can be chosen for one: projects, repositories, trackers, channels, labels, statuses, people … |
 | `POST /:taskId/triggers/try` | What the last event of that kind would have done. It starts nothing |
 | `POST /:taskId/triggers` | Adds a trigger |
 | `PATCH /:taskId/triggers/:triggerId` | Changes it, or switches it on or off. The one who saves it takes it over |
@@ -300,8 +324,8 @@ words of a message.
 - **Numbers.** `cowork_task_messages_total{outcome}`, `cowork_task_message_seconds` (how long the address takes to answer) and
   `cowork_task_start_seconds` (from the message to its run). The log events begin with `task_starts.`; `task_starts.wait` names the reason.
 - **Triggers** are rows of the kind `trigger` in `cowork_task_starts` (`apps/platform-api/src/cowork/task-triggers/`). They listen where the events are written:
-  the activity of Specs, the pushes that the Git hosts send, the alarms of a project, and the tickets that a tracker brings. `packages/platform-client/src/trigger-catalogue.ts`
-  is the one list of all triggers of both products. The jobs are `cowork.task_alarms`, `cowork.task_tickets`, `cowork.task_push_files` and
+  the activity of Specs, the pushes that the Git hosts send, the alarms of a project, the tickets that a tracker brings, and the channels of the chat programs. `packages/platform-client/src/trigger-catalogue.ts`
+  is the one list of all triggers of both products. The jobs are `cowork.task_alarms`, `cowork.task_tickets`, `cowork.task_chats`, `cowork.task_push_files` and
   `cowork.task_edit`; a trigger that would have made a loop is counted as `looped` in `cowork_task_messages_total`.
 - **Another kind of start** (AUT-3) is another type in that list, or another `kind` in `cowork_task_starts`: it calls `addMessages` and `planStart` in one transaction
   (`apps/platform-api/src/cowork/task-starts/`), and gets the order, the waking, the list and the "once" from here.

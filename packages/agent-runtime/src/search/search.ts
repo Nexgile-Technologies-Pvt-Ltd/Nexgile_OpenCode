@@ -11,7 +11,7 @@ import type { FixedCondition } from '@nexgile/agent-spec/documents'
 import type { SearchWay } from '@nexgile/agent-spec/schema'
 import type { Clock, Json } from '../contracts/index.ts'
 import {
-  type AreaTx, countPartsThatFit, documentsWithDigest, type FoundDocumentRow, isOneByOne, listShelfModels, type NearPart, nearestParts, type PartKey, type Reader, readParts, readSearchDocuments, type ShelfKind, type ShelfModelRow, sizeOfEdition, type Store, StoreError, takeShelf, vectorsOfParts, vectorSupport,
+  type AreaTx, countPartsThatFit, documentsWithDigest, type FoundDocumentRow, hiddenNow, isOneByOne, listShelfModels, type NearPart, nearestParts, type PartKey, type Reader, readParts, readSearchDocuments, type ShelfKind, type ShelfModelRow, sizeOfEdition, type Store, StoreError, takeShelf, vectorsOfParts, vectorSupport,
 } from '../store/index.ts'
 import { bestOf, type Found, type HowToOrder, weightsOf } from './best-of.ts'
 import { codesOf, hasCode, saysSomething } from './codes.ts'
@@ -20,7 +20,7 @@ import type { VectorModels } from './models.ts'
 import { OneByOne } from './one-by-one.ts'
 import { type Asker, type NoVector, QuestionVectors } from './question.ts'
 import type { Scale } from './order.ts'
-import { type NotSorted, type ReadAgain, SecondReader } from './second-reader.ts'
+import { type NotSorted, type ReadAgain, SecondReader, type ToRead } from './second-reader.ts'
 import type { OwnIndexSearch } from './own-index.ts'
 import { ofLengthOne, type VectorModel } from './vectors.ts'
 import { type ByWords, type CountedWords, findByWords, firstOfEach, type PartHit } from './words.ts'
@@ -138,7 +138,7 @@ export interface DocumentSearchParts {
   clock: Clock
   models: VectorModels
   /** What of a text, or of several together, may go to a model over the network, by the rules of the area, and of the package whose run asks. Null: nothing of it. */
-  forVendor<T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'name' | 'labels' | 'called'>, release?: string): Promise<T | null>
+  forVendor<T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'name' | 'labels' | 'called' | 'connection'>, release?: string): Promise<T | null>
   /** Hears why a search went without the meaning, for the log. Never a word of the question. */
   onWithout?(areaId: string, why: WithoutMeaning, details: string): void
   onNotSorted?(areaId: string, why: NotSorted, details: string): void
@@ -238,7 +238,7 @@ export class DocumentSearch {
   }
 
   /** Has the best parts of several shelves read again, as `how.sort` has it done for those of one. */
-  again({ areaId, forRelease }: Asker, question: string, hits: ReadonlyArray<{ place: string; text: string }>, isTry: boolean, signal?: AbortSignal): Promise<ReadAgain> {
+  again({ areaId, forRelease }: Asker, question: string, hits: readonly ToRead[], isTry: boolean, signal?: AbortSignal): Promise<ReadAgain> {
     return this.second.read({ areaId, ...(forRelease !== undefined && { forRelease }) }, question, hits, isTry, signal)
   }
 
@@ -247,8 +247,8 @@ export class DocumentSearch {
     const known = this.sizes.get(key)
     if (known) return known
     const size = await sizeOfEdition(tx, shelf, edition)
-    // an empty one may be one that is still to come
-    if (size.documents > 0) this.sizes.set(key, size)
+    // an empty one may be one that is still to come, and whoever does not see all of it counts too few
+    if (size.documents > 0 && hiddenNow() === '') this.sizes.set(key, size)
     if (this.sizes.size > SIZES_KEPT) this.sizes.delete(this.sizes.keys().next().value!)
     return size
   }

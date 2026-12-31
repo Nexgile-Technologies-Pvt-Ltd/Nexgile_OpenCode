@@ -467,6 +467,7 @@ count_again = script(
     time_zone="Europe/Berlin",
     case_key=lambda c: c.input.orderId,
     case_keep="7d",
+    case_class="official-sensitive",
     triggers=[
         start.manual("by-hand", title="By hand", open_to=[LEAD], case_key=lambda c: c.run.id, at_once=1, per_hour=10),
         start.api("by-program", title="By a program", case_key=lambda c: c.run.id, at_once=1),
@@ -679,7 +680,7 @@ def about_a_person(w: Steps) -> None:
 
 
 closing_orders = document(
-    "closing-orders", "Closing orders", source="closing-orders.pdf", date="2026-11-02",
+    "closing-orders", "Closing orders", source="closing-orders.pdf", date="2026-11-02", class_="official",
     body="# Closing orders\n\n## When an order is closed\n\nAn order is closed when it was paid and sent. Until then it stays open.\n\n"
     "## An example\n\nMia ordered number 7. Tom paid for it.\n",
 )  # fmt: skip

@@ -66,7 +66,7 @@ function Repair({ incident, isAsking, onAsk }: { incident: Incident; isAsking: b
   return (
     <div className="flex min-w-0 flex-col items-start gap-2" data-repair={repair ?? 'none'}>
       {repair && (
-        <p className="min-w-0 wrap-anywhere">
+        <p className="min-w-0 text-label wrap-anywhere">
           {repairWord(t, repair)}{' '}
           {repair === 'failed' && repairWhy && `${whyWord(t, repairWhy)} `}
           {pullRequest && <><OutsideLink url={pullRequest.url} name="pull-request">{`#${pullRequest.number}`}</OutsideLink>{check && `, ${t(check)}`}. </>}

@@ -17,3 +17,14 @@ export async function walkTo(page: Page, wanted: Locator, { presses = 120, each 
   }
   throw new Error(`The keyboard does not come to ${wanted}`)
 }
+
+/** The focus can be seen: a line stands around it, and it is not outside the window. What a page gives the focus to by itself, to be read on from there, has none. */
+export async function focusShows(page: Page): Promise<void> {
+  const seen = await page.evaluate(() => {
+    const at = document.activeElement
+    if (at === null || at === document.body || at.getAttribute('tabindex') === '-1') return true
+    const [style, box] = [getComputedStyle(at), at.getBoundingClientRect()]
+    return (style.outlineStyle !== 'none' || style.boxShadow !== 'none') && (box.height === 0 || (box.bottom > 0 && box.top < innerHeight))
+  })
+  expect(seen).toBe(true)
+}

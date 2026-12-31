@@ -119,6 +119,8 @@ const BEHIND: ReadonlyMap<string, Unit> = new Map([
   ...units('AUD', 1, 'aud'),
   ...units('CAD', 1, 'cad'),
 ]);
+/** The words and signs of a unit behind a number, with how many of its smallest unit each has: "week" 604800. */
+export const unitNames = (kind: string): Array<{ name: string; times: number }> => [...BEHIND].filter(([, u]) => u.kind === kind).map(([name, u]) => ({ name, times: u.times }));
 const CURRENCIES: ReadonlySet<string> = new Set(['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CNY', 'INR', 'PLN', 'SEK', 'NOK', 'DKK', 'CZK', 'AUD', 'CAD']);
 export const isMoney = (unit: string): boolean => CURRENCIES.has(unit);
 

@@ -34,6 +34,7 @@ What you see can differ from a normal page in these places:
   and says so. The same is true for a change of another page.
 - Everybody who looks at this browser sees the same page and the same list. When two people change something at the same time, both changes stay, and the
   second person is told.
+- A change that you make while the connection is gone stays, and goes onto the page when the connection is back. **Try again** does the same at once.
 - A list has at most 100 changes. Send them, then go on.
 
 ## What the agent gets

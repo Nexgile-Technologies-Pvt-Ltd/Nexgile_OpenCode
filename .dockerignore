@@ -129,6 +129,8 @@ infra/
 # SBX-1: the first program of a sealed box, its list of packages and the program that writes down their licences
 # (infra/agent-runtime/box/Dockerfile)
 !infra/agent-runtime/box/inside.py
+# APP-4: what runs around it on a machine at E2B, which the Runtime's command `boxes template` puts there
+!infra/agent-runtime/box/outside.py
 !infra/agent-runtime/box/notices.py
 !infra/agent-runtime/box/packages.txt
 # CNX-10: the sealed box with a browser: what drives it, and the same list of licences (infra/agent-runtime/browser/Dockerfile)

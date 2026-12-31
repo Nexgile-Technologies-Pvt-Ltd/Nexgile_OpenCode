@@ -1,6 +1,7 @@
 /** What the page about the content rules says, without React (SAF-1). */
 import type { TFunction } from 'i18next'
 import { CONTENT_PLACES, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, harmChoiceOf, type HarmLevels, type KindForPeople, type OrderMark, ORDER_MARKS } from '@nexgile/agent-spec/content'
+import { type ClassRule, INFORMATION_CLASSES, isInformationClass, nameOfClass } from '@nexgile/agent-spec/classes'
 import { type FactWords, findLawSet, isLawSetId, type LawSetId, pointsOfSet, answerOfPoint, wantedOf, type Severity, USUAL_FOLLOWS, withNumber, wordsOfBound, wordsOfPoint, wordsOfRule } from '@nexgile/agent-spec/content-rules'
 import { type MakerOfRules, MAKERS_OF_RULES, nameOfMaker } from '@nexgile/agent-spec/model-makers'
 import { written } from '@nexgile/agent-spec/signs'
@@ -88,6 +89,25 @@ export const fitWord = (t: TFunction, group: FitWords, value: string): string =>
 /** The chance from which on a text has no sense, as a percentage. */
 export const chanceWord = (t: TFunction, least: string): string => (Number.isFinite(Number(least)) ? t('studio.contentRules.fit.from', { least: formatPercent(Number(least) * 100) }) : least)
 
+// ── classes of information ───────────────────────────────────────────────────
+
+/** "PROTECTED", as it stands on a page. One that this page does not know has its id. */
+export const classWord = (one: string): string => (isInformationClass(one) ? nameOfClass(one) : written(one))
+const quoted = (t: TFunction, names: readonly string[]): string => formatList(names.map((name) => t('studio.contentRules.classes.name', { name: written(name) })))
+/** `PROTECTED and higher: only models of “own-au”, no other system, only the role case-officer.` */
+export function classRuleWords(t: TFunction, { from, models, systems, roles }: ClassRule): string {
+  const says = [
+    ...(models?.connections ? [t('studio.contentRules.classes.says.connections', { count: models.connections.length, names: quoted(t, models.connections) })] : []),
+    ...(models?.labels ? [t('studio.contentRules.classes.says.labels', { count: models.labels.length, names: quoted(t, models.labels) })] : []),
+    ...(systems ? [systems.length === 0 ? t('studio.contentRules.classes.says.noSystem') : t('studio.contentRules.classes.says.systems', { count: systems.length, names: quoted(t, systems) })] : []),
+    ...(roles ? [t('studio.contentRules.classes.says.roles', { count: roles.length, names: formatList(roles.map((role) => roleWord(t, role))) })] : []),
+  ]
+  return t(from === INFORMATION_CLASSES.at(-1) ? 'studio.contentRules.classes.says.line' : 'studio.contentRules.classes.says.lineUp', { class: nameOfClass(from), says: formatList(says, { style: 'narrow' }) })
+}
+const CLASS_LINES = {
+  class_connection: 'studio.contentRules.difference.classModel', class_label: 'studio.contentRules.difference.classLabel', class_system: 'studio.contentRules.difference.classSystem', class_role: 'studio.contentRules.difference.classRole',
+} as const
+
 // ── what is different ────────────────────────────────────────────────────────
 
 export interface Difference { key: string; what: string; before: string; after: string }
@@ -108,6 +128,8 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
   // whoever hides a date and does not say how hides all of it
   if (value === null && part === 'hidden_as') return t(`studio.contentRules.hiddenAs.${what}.whole`)
   if (value === null && (part === 'sources' || part === 'sources_below')) return t('studio.contentRules.sources.agents')
+  if (value === null && part === 'class_unmarked') return t('studio.contentRules.classes.noClass')
+  if (value === null && part.startsWith('class')) return t('studio.contentRules.difference.notNamed')
   if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || part === 'memory' || part === 'outside_places' || part === 'clouds' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
   switch (part) {
     case 'harm': return what === undefined ? t(value === 'on' ? 'studio.contentRules.difference.looks' : 'studio.contentRules.difference.nothing') : t(`studio.contentRules.harm.rule.${value}`, { defaultValue: value })
@@ -149,6 +171,8 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
     }
     case 'model': case 'label': return t(part === 'model' ? 'studio.contentRules.difference.allowed' : 'studio.contentRules.difference.needed')
     case 'maker_not': case 'place_not': return t('studio.contentRules.difference.noText')
+    case 'class_unmarked': return classWord(value)
+    case 'class_connection': case 'class_label': case 'class_system': case 'class_role': case 'class_nowhere': return t('studio.contentRules.difference.named')
     default: return ruleWord(t, value)
   }
 }
@@ -184,6 +208,11 @@ function subjectOf(t: TFunction, { part, what = '', level }: StudioContentRulesC
     case 'memory_service': return t('studio.contentRules.difference.memoryService', { name: listedName('memory', what) })
     case 'outside_place': return t('studio.contentRules.difference.outsidePlace', { name: listedName('outside', what) })
     case 'cloud_service': return t('studio.contentRules.difference.cloudService', { name: listedName('clouds', what) })
+    case 'class_connection': case 'class_label': case 'class_system': case 'class_role': {
+      const [from = '', ...name] = what.split('/')
+      return t(CLASS_LINES[part], { class: classWord(from), name: part === 'class_role' ? roleWord(t, name.join('/')) : written(name.join('/')) })
+    }
+    case 'class_nowhere': return t('studio.contentRules.difference.classNowhere', { class: classWord(what) })
     case 'set': return t('studio.contentRules.difference.set', { name: setTitle(t, what) })
     case 'set_edition': return t('studio.contentRules.difference.setEdition', { name: setTitle(t, what) })
     case 'set_lawyer': return t('studio.contentRules.difference.setLawyer', { name: setTitle(t, what) })
@@ -263,6 +292,7 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
   if (has('only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says')) words.push(t('studio.contentRules.summary.onlyTopics'))
   if (has('sense', 'sense_least', 'sense_says')) words.push(t('studio.contentRules.summary.sense'))
   if (has('severity_then', 'severity_asks', 'severity_of')) words.push(t('studio.contentRules.summary.severity'))
+  if (changes.some(({ part }) => part.startsWith('class_'))) words.push(t('studio.contentRules.summary.classes'))
   if (changes.some(({ part }) => part.startsWith('judged_'))) words.push(t('studio.contentRules.summary.judged'))
   if (has('sources', 'sources_below')) words.push(t('studio.contentRules.summary.sources'))
   if (has('memory', 'memory_service')) words.push(t('studio.contentRules.summary.memory'))

@@ -258,6 +258,7 @@ import { ENVIRONMENT_ROUTES } from './schemas/environments.ts'
 import { ENVIRONMENT_PROPOSAL_ROUTES } from './schemas/environment-proposals.ts'
 import { ENVIRONMENT_WORKSPACE_ROUTES } from './schemas/environment-workspaces.ts'
 import { CONTAINERS_ROUTES } from './schemas/containers.ts'
+import { SETTINGS_API_ROUTES } from './schemas/settings-api.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
 import { RUNNER_ROUTES } from './internal/routes.ts'
 // OPS-10: the operator routes of the internal listener (`/internal/v1/ops/`)
@@ -520,6 +521,7 @@ export const ROUTES = {
   ...OWN_ROLE_ROUTES,
   ...RULE_SET_ROUTES,
   ...MESSAGE_RULE_ROUTES,
+  ...SETTINGS_API_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_AREA_ROUTES,
 } as const

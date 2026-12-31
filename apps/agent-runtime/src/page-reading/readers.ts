@@ -3,7 +3,8 @@
  * the setting `pageReading` says it, and for how much money. docs/agents/files.md is the page.
  */
 import { type ServiceIdentities, ServiceProblem } from '@nexgile/agent-runtime/agent-memory'
-import { type Clock, type ContentChecks, type ContentOf, type ContentPlace, type Decimal, type ModelClient } from '@nexgile/agent-runtime/contracts'
+import { type Clock, type ContentChecks, type ContentOf, type ContentPlace, type Decimal, type ModelClient, type OfTexts } from '@nexgile/agent-runtime/contracts'
+import { type ClassDesk, OF_NO_CASE, withTextsOf } from '@nexgile/agent-runtime/classes'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { CheckAway, type ContentPolicy, keepsFrom, mayLeave, MeaningsAway } from '@nexgile/agent-runtime/content-checks'
 import {
@@ -52,6 +53,8 @@ export interface PageReadersParts {
   network: Pick<Network, 'fetch'>
   identities: ServiceIdentities
   clock: Clock
+  /** A page of a class such as PROTECTED goes only to a model or a service that may have it (GRD-3). */
+  classes: Pick<ClassDesk, 'isOn' | 'ofPage' | 'whyNoModel' | 'whyNoSystem'>
   /** For a test: the small models in this folder. */
   here?(folder: string): PiecesReader
 }
@@ -125,10 +128,14 @@ export class PageReaders {
     const paid = { ...same, atOnce: setting.atOnce, money: { ofPage, aDay: setting.moneyOfDay, aFile: setting.moneyOfFile } }
     const { sends } = setting
     const rulesOf = isMadeUp ? () => NO_RULES : this.rulesOf
-    if (reader.kind === 'service') return { ...paid, model: null, reader: this.readerOfService(areaId, reader, sends, rulesOf(['to_model', 'to_system'])) }
+    if (reader.kind === 'service') {
+      const service = this.readerOfService(areaId, reader, sends, rulesOf(['to_model', 'to_system']))
+      return { ...paid, model: null, reader: this.ofClass(service, isMadeUp ? null : (of) => this.parts.classes.whyNoSystem(areaId, of, reader.service)) }
+    }
+    const labels = this.parts.areaSettings.of(areaId, 'modelConnections')[reader.connection]?.labels ?? []
     return {
       ...paid, model: `${reader.connection} ${reader.model}`,
-      reader: readerByModel({ models: this.parts.models, labelsOf: (area) => this.parts.labelsOf(area), send: (page, signal) => pictureToSend(page, { rules: rulesOf(['to_model']), shower: this.parts.shower, sends }, signal) }, { role: setting.by, ofPage }),
+      reader: this.ofClass(readerByModel({ models: this.parts.models, labelsOf: (area) => this.parts.labelsOf(area), send: (page, signal) => pictureToSend(page, { rules: rulesOf(['to_model']), shower: this.parts.shower, sends }, signal) }, { role: setting.by, ofPage }), isMadeUp ? null : (of) => this.parts.classes.whyNoModel(areaId, of, { name: reader.connection, labels })),
     }
   }
 
@@ -147,6 +154,17 @@ export class PageReaders {
   async tryKey(service: string, settings: PageServiceSettings, key: string, signal: AbortSignal): Promise<Awaited<ReturnType<typeof tryPageService>> | null> {
     const { clock, identities, network } = this.parts
     return settings.key === undefined ? null : tryPageService({ kind: pageServiceKind(service)!, settings, key: () => Promise.resolve(key), clock, fetch: network.fetch, identities }, signal)
+  }
+
+  /** Asks before each page whether its class lets it go there. `whyNot`: null for made-up pages, which have none. */
+  private ofClass(reader: PiecesReader, whyNot: ((of: OfTexts) => Promise<string | null>) | null): PiecesReader {
+    return {
+      read: async (page, signal) => {
+        const of = whyNot === null ? OF_NO_CASE : await this.parts.classes.ofPage(page.owner)
+        const why = (await whyNot?.(of)) ?? null
+        return why === null ? withTextsOf(of, () => reader.read(page, signal)) : { kind: 'failed', why: 'not_allowed', message: why }
+      },
+    }
   }
 
   private readerOfService(areaId: string, { service, settings }: { service: string; settings: PageServiceSettings }, sends: Sends, rules: RulesForPages): PiecesReader {
@@ -182,7 +200,7 @@ export class PageReaders {
     }
     const chosen = areaSettings.of(areaId, 'models')[by]
     if (!chosen) return { reader: null, why: 'no_model' }
-    if ((await models.takesPictures({ areaId, role: by, labels: await labelsOf(areaId) })) === null) return { reader: null, why: 'not_seeing' }
+    if ((await models.takesPictures({ areaId, role: by, labels: await labelsOf(areaId), ...OF_NO_CASE })) === null) return { reader: null, why: 'not_seeing' }
     const ofPage = await mostOfPage(this.parts, areaId, by)
     return ofPage === null ? { reader: null, why: 'no_price' } : { reader: { kind: 'model', connection: chosen.connection, model: chosen.model, ofPage }, why: null }
   }

@@ -30,6 +30,7 @@
  *   which the Help menu's "Report a problem" puts in its draft. A 401 keeps none: the session handles it.
  */
 import { createClient, type PlatformClient, type Routes } from '@nexgile/platform-client'
+import { waitingClient } from './before-call'
 import { rememberRequestId } from './last-request-id'
 import { noteDone, noteRefused } from './refused-request'
 import { safeReturnTo } from './return-to'
@@ -128,7 +129,12 @@ export interface WebPlatformClientOptions {
 const studioRoutes = async () => (await import('@nexgile/platform-client/studio-routes')).STUDIO_AREA_ROUTES
 const notificationRoutes = async () => (await import('@nexgile/platform-client/schemas/notifications')).NOTIFICATION_ROUTES
 const guestRoutes = async () => (await import('@nexgile/platform-client/schemas/guests')).GUEST_ROUTES
-const ROUTES_OF = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, 'me.notification': notificationRoutes }
+const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, 'me.notification': notificationRoutes }
+
+/** An area says where its routes are as its code comes (`specs/route-parts.ts`); until then a call of one loads the whole table. */
+export function addRouteParts(parts: Readonly<Record<string, () => Promise<Partial<Routes>>>>): void {
+  Object.assign(ROUTES_OF, parts)
+}
 
 /** The web app's client: cookie mode, `X-Nexgile-Client: web`, the 401 handling above. */
 export function createWebPlatformClient(options: WebPlatformClientOptions): PlatformClient {
@@ -139,7 +145,7 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
   let reauth: string | null = null
   return createClient<Routes>({
     routes: SHELL_API_ROUTES,
-    moreRoutes: options.moreRoutes ?? (async () => (await import('@nexgile/platform-client/routes')).ROUTES),
+    moreRoutes: options.moreRoutes ?? (async () => (await import('./all-routes')).allRoutes()),
     ...(!options.moreRoutes && { routesOf: ROUTES_OF }),
     baseUrl: '',
     auth: { type: 'cookie' },
@@ -217,17 +223,17 @@ export function setSamePersonHandler(handler: (me: unknown) => boolean): void {
 /** Whether that answer of `GET /api/v1/me` is still that of the person whose page this is, for a client of the tab's own. */
 export const isSamePerson = (me: unknown): boolean => samePersonHandler(me)
 
-const tabClient = askingClient(noticingClient(createWebPlatformClient({
+const tabClient = waitingClient(askingClient(noticingClient(createWebPlatformClient({
   onUnauthorized: url => unauthorizedHandler(url),
   onOrgSuspended: () => orgSuspendedHandler(),
   onSsoRequired: url => ssoRequiredHandler(url),
   onLegalNotAccepted: () => legalNotAcceptedHandler(),
   onAddressRefused: (details, url) => addressRefusedHandler(details, url),
   isSamePerson,
-})))
+}))))
 let tabToken: string | null = null
 
-/** The tab's client. TRC-9: it asks the person before a text that rests on restricted sources goes on, wherever that is. */
+/** The tab's client. It asks the person before a text that rests on restricted sources goes on (TRC-9), and before a setting that is kept in code is changed by hand (CLI-10), wherever that is. */
 export const platform: PlatformClient = {
   ...tabClient,
   setCsrfToken(token) {

@@ -594,7 +594,7 @@ const [
   { WorkspaceRules },
   { createMessageRules },
   { setRulesOfSessions },
-  { setMessageRules },
+  { setAskAboutTexts, setMessageRules },
   { JwksCache },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
@@ -724,7 +724,7 @@ const personGit = platformApi && session && github && !building
   : null
 // SCN-7: new lines are compared with public code before there is a pull request, and at each new commit of one
 const publicCode = platformApi && session && github && !building
-  ? startPublicCodeCheck({ github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, isThread: isThreadSession, timeScale: cfg.timeScale })
+  ? startPublicCodeCheck({ github, configDir: cfg.configDir, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, isThread: isThreadSession, timeScale: cfg.timeScale })
   : null
 // CTL-7: the sources that each person signs in to with their own account; a turn waits for its answers too
 const personSources = platformApi && session && !building
@@ -1757,6 +1757,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   }),
   createSessionManager: () => {
     const sm = new SessionManager()
+    setAskAboutTexts((chat, ask, signal) => sm.askAboutText(chat, ask, signal))
     sm.setBrowserPaneManager(browserHost.manager)
     // RUN-07: the dev_server tool, thread apps and a project's Run start their commands in the runner's terminals
     sm.setDevServerHost(terminals.devServers)

@@ -100,7 +100,7 @@ describe('the cards', () => {
 describe('a line', () => {
   const says = (o: Partial<DifferenceLine>) => {
     const is = lineSays(line(1, o))
-    return is === null ? null : 'either' in is ? is.either : t(is.words.key, is.words.values)
+    return is === null ? null : 'words' in is ? t(is.words.key, is.words.values) : is.more > 0 ? [...is.either, is.more] : is.either
   }
 
   test('names the design, or the requirement with its place', () => {
@@ -115,6 +115,19 @@ describe('a line', () => {
     expect(says({ sides: [ofDesign('A', null), side({ value: null })] })).toBeNull()
     expect(says({ group: 'requirements', sides: [ofRequirement(), side({})] })).toEqual(['90 days', '60 days'])
     expect(says({ group: 'requirements', sides: [ofRequirement(), side({ readable: false, value: null })] })).toBeNull()
+  })
+
+  test('several texts that name one number in other words count as one, with how many were left out; the code always stands there', () => {
+    const texts = (code: string | null, ...values: string[]) => says({ group: 'requirements', sides: [...values.map((value) => ofRequirement(value)), side({ value: code })] })
+    expect(texts('21 complete 24-hour periods', '14 complete periods for other goods', '14 complete 24-hour periods', '14 days')).toEqual(['14 days', '21 complete 24-hour periods', 2])
+    expect(texts('60 €', '50.00 €', '50 €')).toEqual(['50 €', '60 €', 1])
+    expect(texts('1,000 rows', '1 row', '1.0 rows of a page', '10 rows')).toEqual(['1 row', '10 rows', '1,000 rows', 1])
+    // the same number with something else behind it is what differs
+    expect(texts('30 minutes', '30 days', '30 days after shipping')).toEqual(['30 days', '30 minutes', 1])
+    expect(texts(null, '30 days', '30 minutes', '30 hours')).toEqual(['30 days', '30 minutes', '30 hours'])
+    // two are as they are, and so are words without a number
+    expect(texts('30 minutes', '30 days')).toEqual(['30 days', '30 minutes'])
+    expect(texts('by a person', 'By itself', 'by itself', 'never')).toEqual(['By itself', 'never', 'by a person', 1])
   })
 
   test('says what the agent thinks as a name, and nothing where it said nothing', () => {
@@ -431,6 +444,15 @@ describe('nothing waits for a decision', () => {
     expect(textOf(html)).not.toContain('say the same')
     expect(html).toContain('?show=decided"')
     expect(textOf(draw({ toPutRight: { code: 1, documents: 0 } }))).toStartWith('Nothing waits for a decision. 1 is decided, and the change is still to come. In 1 the code has to change. Last checked')
+  })
+
+  test('a check of a pull request read only what that changes: the page does not say that all documents are like the code', () => {
+    const checked = { ...overview({}).checked!, pullRequest: 214 }
+    const html = draw({ checked })
+    expect(textOf(html)).toMatch(/^No difference is open\. Checked today at .+That was the check of pull request 214\. It reads what the pull request changes, not every document\./)
+    expect(textOf(html)).not.toContain('say the same')
+    expect(html).not.toContain('data-differences-same')
+    expect(textOf(draw({ checked, toPutRight: { code: 1, documents: 0 } }))).toStartWith('Nothing waits for a decision. 1 is decided')
   })
 
   test('decided before any check looked: nothing says that no check did, and with a repository that cannot be read nobody can say', () => {

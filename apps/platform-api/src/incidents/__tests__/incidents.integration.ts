@@ -309,7 +309,9 @@ describe('the repair', () => {
     let one = await i.get(incident)
     expect(one).toMatchObject({ repair: 'working', mayRepair: false })
     const url = `https://github.com/${i.t.repos.app.name}/pull/214`
-    await i.t.say(one.repairThread!.id, { ...i.t.report('finished', 'Raised.'), pr: { number: 214, url, state: 'open', checks: 'passing' } as never })
+    // the workspace reaches the Git host by another name than people do
+    const inside = `https://git.inside.example:4112/${i.t.repos.app.name}/pull/214`
+    await i.t.say(one.repairThread!.id, { ...i.t.report('finished', 'Raised.'), pr: { number: 214, url: inside, state: 'open', checks: 'passing' } as never })
     expect(await i.jobs()).toEqual([])
     one = await i.get(incident)
     expect(one).toMatchObject({ repair: 'ready', pullRequest: { number: 214, url, checks: 'passing' }, state: 'reported' })

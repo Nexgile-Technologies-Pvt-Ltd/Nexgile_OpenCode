@@ -89,6 +89,8 @@ public final class Api {
         quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
         case_tests.list GET /api/v1/areas/{area}/case-tests
         case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+        runs.class GET /api/v1/areas/{area}/runs/{run}/class
+        class_changes.list GET /api/v1/areas/{area}/class-changes
         case_sets.list GET /api/v1/areas/{area}/case-sets
         case_sets.get GET /api/v1/areas/{area}/case-sets/{set}
         case_sets.runs GET /api/v1/areas/{area}/case-sets/{set}/runs
@@ -302,6 +304,7 @@ public final class Api {
         event_addresses.arrivals GET /api/v1/areas/{area}/event-addresses/{address}/arrivals
         event_addresses.arrival GET /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}
         event_addresses.take_again POST /api/v1/areas/{area}/event-addresses/{address}/arrivals/{arrival}/again
+        files.link POST /api/v1/areas/{area}/files/links
         files.go_on PATCH /api/v1/areas/{area}/files/{file}
         files.drop DELETE /api/v1/areas/{area}/files/{file}
         files.get GET /api/v1/areas/{area}/files/{file}
@@ -397,13 +400,25 @@ public final class Api {
 
     /**
      * Of {@code me.get}.
+     * @param id unofficial, official, official-sensitive, protected, secret, top-secret
+     */
+    public record MeAreasClasses(String id, String name) {
+        static MeAreasClasses of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MeAreasClasses(As.read(it, "id", As::text), As.read(it, "name", As::text));
+        }
+    }
+
+    /**
+     * Of {@code me.get}.
      * @param features a2a, alerts, answer_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
+     * @param classes can be null
      * @param isCheck can be null
      */
-    public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features, Object isCheck) {
+    public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features, List<MeAreasClasses> classes, Object isCheck) {
         static MeAreas of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new MeAreas(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "roles", As.list(As::text)), As.read(it, "sees", MeAreasSees::of), As.read(it, "features", As.list(As::text)), As.read(it, "isCheck", As::any));
+            return new MeAreas(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "roles", As.list(As::text)), As.read(it, "sees", MeAreasSees::of), As.read(it, "features", As.list(As::text)), As.read(it, "classes", As.list(MeAreasClasses::of)), As.read(it, "isCheck", As::any));
         }
     }
 
@@ -887,13 +902,23 @@ public final class Api {
 
     /**
      * Of {@code starts.form}.
+     */
+    public record StartFormFilesLinks(String place, String title) {
+        static StartFormFilesLinks of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new StartFormFilesLinks(As.read(it, "place", As::text), As.read(it, "title", As::text));
+        }
+    }
+
+    /**
+     * Of {@code starts.form}.
      * @param together can be null
      * @param lookedBy can be null
      */
-    public record StartFormFiles(Long most, Long ofArea, Long together, String lookedBy) {
+    public record StartFormFiles(Long most, Long ofArea, Long together, String lookedBy, List<StartFormFilesLinks> links) {
         static StartFormFiles of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartFormFiles(As.read(it, "most", As::whole), As.read(it, "ofArea", As::whole), As.read(it, "together", As::whole), As.read(it, "lookedBy", As::text));
+            return new StartFormFiles(As.read(it, "most", As::whole), As.read(it, "ofArea", As::whole), As.read(it, "together", As::whole), As.read(it, "lookedBy", As::text), As.read(it, "links", As.list(StartFormFilesLinks::of)));
         }
     }
 
@@ -967,16 +992,27 @@ public final class Api {
 
     /**
      * Of {@code starts.form}.
+     * @param id unofficial, official, official-sensitive, protected, secret, top-secret
+     */
+    public record StartFormClasses(String id, String name) {
+        static StartFormClasses of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new StartFormClasses(As.read(it, "id", As::text), As.read(it, "name", As::text));
+        }
+    }
+
+    /**
+     * Of {@code starts.form}.
      * @param kind manual, api, event, app, schedule
      * @param title can be null
      * @param description can be null
      * @param needsPerson can be null
      * @param files can be null
      */
-    public record StartForm(String id, String kind, String title, String package_, String packageTitle, String workflow, String workflowTitle, String description, Map<String, Object> input, StartFormNeedsPerson needsPerson, Boolean isInYourName, StartFormFiles files, List<StartFormExamples> examples, List<StartFormConnections> connections) {
+    public record StartForm(String id, String kind, String title, String package_, String packageTitle, String workflow, String workflowTitle, String description, Map<String, Object> input, StartFormNeedsPerson needsPerson, Boolean isInYourName, StartFormFiles files, List<StartFormExamples> examples, List<StartFormConnections> connections, List<StartFormClasses> classes) {
         static StartForm of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartForm(As.read(it, "id", As::text), As.read(it, "kind", As::text), As.read(it, "title", As::text), As.read(it, "package", As::text), As.read(it, "packageTitle", As::text), As.read(it, "workflow", As::text), As.read(it, "workflowTitle", As::text), As.read(it, "description", As::text), As.read(it, "input", As.map(As::any)), As.read(it, "needsPerson", StartFormNeedsPerson::of), As.read(it, "isInYourName", As::flag), As.read(it, "files", StartFormFiles::of), As.read(it, "examples", As.list(StartFormExamples::of)), As.read(it, "connections", As.list(StartFormConnections::of)));
+            return new StartForm(As.read(it, "id", As::text), As.read(it, "kind", As::text), As.read(it, "title", As::text), As.read(it, "package", As::text), As.read(it, "packageTitle", As::text), As.read(it, "workflow", As::text), As.read(it, "workflowTitle", As::text), As.read(it, "description", As::text), As.read(it, "input", As.map(As::any)), As.read(it, "needsPerson", StartFormNeedsPerson::of), As.read(it, "isInYourName", As::flag), As.read(it, "files", StartFormFiles::of), As.read(it, "examples", As.list(StartFormExamples::of)), As.read(it, "connections", As.list(StartFormConnections::of)), As.read(it, "classes", As.list(StartFormClasses::of)));
         }
     }
 
@@ -1010,6 +1046,7 @@ public final class Api {
     /**
      * Of {@code runs.start}.
      * @param connections can be null
+     * @param class_ unofficial, official, official-sensitive, protected, secret, top-secret; can be null
      * @param package_ can be null
      * @param trigger can be null
      * @param inMyName can be null
@@ -1017,10 +1054,10 @@ public final class Api {
      * @param webhook can be null
      * @param tryAgain can be null
      */
-    public record StartRequest(Map<String, Object> input, Map<String, String> connections, String package_, String trigger, Boolean inMyName, Boolean trial, StartRequestWebhook webhook, StartRequestTryAgain tryAgain) {
+    public record StartRequest(Map<String, Object> input, Map<String, String> connections, String class_, String package_, String trigger, Boolean inMyName, Boolean trial, StartRequestWebhook webhook, StartRequestTryAgain tryAgain) {
         static StartRequest of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartRequest(As.read(it, "input", As.map(As::any)), As.read(it, "connections", As.map(As::text)), As.read(it, "package", As::text), As.read(it, "trigger", As::text), As.read(it, "inMyName", As::flag), As.read(it, "trial", As::flag), As.read(it, "webhook", StartRequestWebhook::of), As.read(it, "tryAgain", StartRequestTryAgain::of));
+            return new StartRequest(As.read(it, "input", As.map(As::any)), As.read(it, "connections", As.map(As::text)), As.read(it, "class", As::text), As.read(it, "package", As::text), As.read(it, "trigger", As::text), As.read(it, "inMyName", As::flag), As.read(it, "trial", As::flag), As.read(it, "webhook", StartRequestWebhook::of), As.read(it, "tryAgain", StartRequestTryAgain::of));
         }
     }
 
@@ -1061,11 +1098,12 @@ public final class Api {
      * Of {@code runs.start}.
      * @param waitsFor can be null
      * @param callsWebhook can be null
+     * @param isSeen can be null
      */
-    public record Started(String runId, Boolean isNew, StartedWaitsFor waitsFor, Boolean callsWebhook) {
+    public record Started(String runId, Boolean isNew, StartedWaitsFor waitsFor, Boolean callsWebhook, Object isSeen) {
         static Started of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new Started(As.read(it, "runId", As::text), As.read(it, "isNew", As::flag), As.read(it, "waitsFor", StartedWaitsFor::of), As.read(it, "callsWebhook", As::flag));
+            return new Started(As.read(it, "runId", As::text), As.read(it, "isNew", As::flag), As.read(it, "waitsFor", StartedWaitsFor::of), As.read(it, "callsWebhook", As::flag), As.read(it, "isSeen", As::any));
         }
     }
 
@@ -1120,6 +1158,16 @@ public final class Api {
         static FileInfoProblem of(Object json) {
             Map<String, Object> it = Json.object(json);
             return new FileInfoProblem(As.read(it, "code", As::text), As.read(it, "message", As::text));
+        }
+    }
+
+    /**
+     * Of {@code files.get}.
+     */
+    public record FileInfoLinked(String place, String path, Boolean stays) {
+        static FileInfoLinked of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new FileInfoLinked(As.read(it, "place", As::text), As.read(it, "path", As::text), As.read(it, "stays", As::flag));
         }
     }
 
@@ -1218,16 +1266,17 @@ public final class Api {
      * @param problem can be null
      * @param lookedBy can be null
      * @param until can be null
+     * @param linked can be null
      * @param run can be null
      * @param written can be null
      * @param read can be null
      * @param recognised can be null
      * @param base can be null
      */
-    public record FileInfo(String id, String name, String type, Long size, String givenBy, FileInfoMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, FileInfoProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, String run, FileInfoWritten written, Boolean isShut, FileInfoRead read, FileInfoRecognised recognised, Boolean hasPictures, FileInfoBase base) {
+    public record FileInfo(String id, String name, String type, Long size, String givenBy, FileInfoMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, FileInfoProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, FileInfoLinked linked, String run, FileInfoWritten written, Boolean isShut, FileInfoRead read, FileInfoRecognised recognised, Boolean hasPictures, FileInfoBase base) {
         static FileInfo of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new FileInfo(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", FileInfoMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", FileInfoProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "run", As::text), As.read(it, "written", FileInfoWritten::of), As.read(it, "isShut", As::flag), As.read(it, "read", FileInfoRead::of), As.read(it, "recognised", FileInfoRecognised::of), As.read(it, "hasPictures", As::flag), As.read(it, "base", FileInfoBase::of));
+            return new FileInfo(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", FileInfoMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", FileInfoProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "linked", FileInfoLinked::of), As.read(it, "run", As::text), As.read(it, "written", FileInfoWritten::of), As.read(it, "isShut", As::flag), As.read(it, "read", FileInfoRead::of), As.read(it, "recognised", FileInfoRecognised::of), As.read(it, "hasPictures", As::flag), As.read(it, "base", FileInfoBase::of));
         }
     }
 
@@ -1261,6 +1310,16 @@ public final class Api {
         static RunFileProblem of(Object json) {
             Map<String, Object> it = Json.object(json);
             return new RunFileProblem(As.read(it, "code", As::text), As.read(it, "message", As::text));
+        }
+    }
+
+    /**
+     * Of {@code runs.files}.
+     */
+    public record RunFileLinked(String place, String path, Boolean stays) {
+        static RunFileLinked of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunFileLinked(As.read(it, "place", As::text), As.read(it, "path", As::text), As.read(it, "stays", As::flag));
         }
     }
 
@@ -1339,15 +1398,16 @@ public final class Api {
      * @param problem can be null
      * @param lookedBy can be null
      * @param until can be null
+     * @param linked can be null
      * @param run can be null
      * @param written can be null
      * @param read can be null
      * @param recognised can be null
      */
-    public record RunFile(String id, String name, String type, Long size, String givenBy, RunFileMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, RunFileProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, String run, RunFileWritten written, Boolean isShut, RunFileRead read, RunFileRecognised recognised, Boolean hasPictures) {
+    public record RunFile(String id, String name, String type, Long size, String givenBy, RunFileMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, RunFileProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, RunFileLinked linked, String run, RunFileWritten written, Boolean isShut, RunFileRead read, RunFileRecognised recognised, Boolean hasPictures) {
         static RunFile of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunFile(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", RunFileMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", RunFileProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "run", As::text), As.read(it, "written", RunFileWritten::of), As.read(it, "isShut", As::flag), As.read(it, "read", RunFileRead::of), As.read(it, "recognised", RunFileRecognised::of), As.read(it, "hasPictures", As::flag));
+            return new RunFile(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", RunFileMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", RunFileProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "linked", RunFileLinked::of), As.read(it, "run", As::text), As.read(it, "written", RunFileWritten::of), As.read(it, "isShut", As::flag), As.read(it, "read", RunFileRead::of), As.read(it, "recognised", RunFileRecognised::of), As.read(it, "hasPictures", As::flag));
         }
     }
 

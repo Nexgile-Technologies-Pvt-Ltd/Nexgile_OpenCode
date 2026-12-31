@@ -77,6 +77,8 @@ export interface OutsideSearchParts {
   second: SecondReader
   /** What of a value may go to a system outside, by the rules of the area and of the package whose run asks. Null: nothing. Rejects with a `VectorProblem` when nobody can look at it now. */
   mayLeave(areaId: string, value: Json, release?: string): Promise<Json | null>
+  /** Why nothing of the work at hand may go over this connection, because of its class. Without it, no text has a class. */
+  whyNotTo?(areaId: string, connection: string): Promise<string | null>
   /** A person holds this connection back: nothing leaves over it. */
   isHeld(areaId: string, connection: string): Promise<boolean>
   onWithout?(areaId: string, why: WithoutMeaning, details: string): void
@@ -179,8 +181,10 @@ export class OutsideSearch {
   }
 
   /** The question and the conditions as far as they may leave. */
-  private async allowed({ title }: OutsideIndex, { areaId, question, where = [], forRelease }: Question): Promise<{ question: string }> {
+  private async allowed({ title, connection }: OutsideIndex, { areaId, question, where = [], forRelease }: Question): Promise<{ question: string }> {
     const values = [...new Set(where.flatMap((one) => one.values))]
+    const ofClass = (await this.parts.whyNotTo?.(areaId, connection)) ?? null
+    if (ofClass !== null) throw new IndexAway('kept', `${ofClass} Nothing was searched.`, false)
     let may: Json | null
     try {
       may = await this.parts.mayLeave(areaId, { question, values }, forRelease)

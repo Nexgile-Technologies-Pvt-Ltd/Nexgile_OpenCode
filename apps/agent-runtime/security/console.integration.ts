@@ -81,8 +81,9 @@ test('W1 another site sends every change that there is with the cookie of an adm
   const calls = await Promise.all(changing.map(async ({ id, method, who }) => ({ id, method, isForAnyone: who.kind === 'anyone', ...(await ROUTE_FIXTURES[id]!.request(program, ROLES)) })))
   expect(calls.length).toBeGreaterThan(20)
   const before = await standingStill()
+  // all strangers of a route at once: a minute after the preparations the program measures the bases that they have changed, and this is over before
   for (const { id, method, isForAnyone, path, body } of calls) {
-    for (const headers of strangers) {
+    await Promise.all(strangers.map(async (headers) => {
       const { status } = await call(program, { id: '', headers: { cookie, ...headers } }, method, path, body)
       if (!isForAnyone) expect([id, headers, status]).toEqual([id, headers, 403])
       else {
@@ -90,7 +91,7 @@ test('W1 another site sends every change that there is with the cookie of an adm
         expect([id, headers, status]).toEqual([id, headers, (await call(program, { id: '', headers }, method, path, body)).status])
         expect([id, headers, [401, 403, 404].includes(status)]).toEqual([id, headers, true])
       }
-    }
+    }))
   }
   expect(await standing()).toBe(before)
 }, 120_000)
@@ -101,15 +102,15 @@ test('W1 what a form or a picture of another site can send without asking change
   const before = await standingStill()
   for (const { id, method, path, body } of calls) {
     const json = JSON.stringify(body ?? {})
-    for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x']) {
+    await Promise.all(['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x'].map(async (type) => {
       const answer = await fetch(`${program.url}${path}`, { method: 'POST', headers: { cookie, 'content-type': type, origin: 'https://evil.example' }, body: json })
       expect([id, type, answer.status >= 400]).toEqual([id, type, true])
-    }
+    }))
     // the address of a picture or a link, with every way to say that another method is meant
-    for (const query of ['', `?_method=${method}`, `?method=${method}`]) {
+    await Promise.all(['', `?_method=${method}`, `?method=${method}`].map(async (query) => {
       const answer = await fetch(`${program.url}${path}${query}`, { headers: { cookie, 'x-http-method-override': method, 'x-method-override': method }, redirect: 'manual' })
       await answer.arrayBuffer()
-    }
+    }))
   }
   expect(await standing()).toBe(before)
 }, 120_000)
@@ -128,13 +129,13 @@ test('W1 no answer lets another site read it or show it in a frame', async () =>
 }, 120_000)
 
 /** A number that nothing has, in the form of this one: a route may refuse another form before it looks for the thing. */
-const missingLike = (thing: string): string => (/^\d+$/.test(thing) ? '987654321' : /^[0-9a-f]{12}$/.test(thing) ? 'ba9876543210' : /^[0-9a-f]{64}$/.test(thing) ? 'b'.repeat(64) : /^call__[a-z0-9]{8}$/.test(thing) ? 'call__nowhere8' : /^memory-[0-9a-f-]{36}\W\d+$/.test(thing) ? thing.replace(/[0-9a-f-]{36}/, crypto.randomUUID()) : crypto.randomUUID())
+const missingLike = (thing: string): string => (/^\d+$/.test(thing) ? '987654321' : /^[0-9a-f]{12}$/.test(thing) ? 'ba9876543210' : /^[0-9a-f]{16}$/.test(thing) ? 'ba98765432109876' : /^[0-9a-f]{64}$/.test(thing) ? 'b'.repeat(64) : /^call__[a-z0-9]{8}$/.test(thing) ? 'call__nowhere8' : /^memory-[0-9a-f-]{36}\W\d+$/.test(thing) ? thing.replace(/[0-9a-f-]{36}/, crypto.randomUUID()) : crypto.randomUUID())
 
 test('R4 the numbers of things of another area, on every route: they are not there, and nobody learns that they are somewhere else', async () => {
   // a person, a release in Studio and a design of an email belong to no area
   const own = new Set(['mail_designs.remove', 'people.give_role', 'people.take_role', 'people.change_role', 'studio.install'])
   // a name that the caller chooses, or that every area has: the thing of that name in the area of the neighbour is their own
-  for (const id of ['identities.put', 'connections.save', 'connections.try', 'mcp_servers.save', 'other_agents.save', 'models.save_connection', 'outside_rules.allow_domain', 'outside_rules.forbid_domain', 'channels.get', 'channels.save', 'channels.remove_secret', 'settings.get_change', 'settings.set', 'settings.back', 'alerts.save', 'alerts.test', 'memory.connect_service', 'memory.service_tools', 'memory.try_service', 'memory.service_talks', 'models.test_search', 'my_tours.keep', 'usage.send_planned', 'new_parts.stops', 'schedules.keep_call', 'schedules.try_call']) own.add(id)
+  for (const id of ['identities.put', 'connections.save', 'connections.try', 'mcp_servers.save', 'other_agents.save', 'models.save_connection', 'outside_rules.allow_domain', 'outside_rules.forbid_domain', 'channels.get', 'channels.save', 'channels.remove_secret', 'settings.get_change', 'settings.set', 'settings.back', 'alerts.save', 'alerts.test', 'memory.connect_service', 'memory.service_tools', 'memory.try_service', 'memory.service_talks', 'models.test_search', 'my_tours.keep', 'usage.send_planned', 'new_parts.stops', 'schedules.keep_call', 'schedules.try_call', 'outside_places.try', 'schedules.remove_call']) own.add(id)
   const settingsOfFinance = async () => JSON.stringify(await Promise.all(['area_settings', 'area_setting_proposals', 'outside_domains', 'outside_rules', 'secrets', 'channel_secrets', 'connection_tests', 'area_roles', 'identities'].map((name) => t.owner.unsafe(`select t::text as row from "${name}" t where area_id = 'finance' order by 1`))))
   let tried = 0
   for (const { id, method, path: form, who } of ROUTES) {
@@ -167,6 +168,7 @@ test('R4 the numbers of things of another area, on every route: they are not the
     if (id === 'case_tests.withdraw') expect([...(await t.owner`select area_id as area from case_tests where id = ${thing}`)]).toEqual([{ area: 'finance' }])
     else if (id === 'case_sets.delete') expect([...(await t.owner`select area_id as area from case_sets where id = ${thing}`)]).toEqual([{ area: 'finance' }])
     else if (id === 'secrets.drop' || id === 'secrets.end_old') expect([foreign!.status, ...(await t.owner`select area_id as area from named_secrets where name = ${thing}`)]).toEqual([409, { area: 'finance' }])
+    else if (id === 'schedules.remove_call') expect([foreign!.status, ...(await t.owner`select distinct on (area_id) area_id as area, value is null as "isGone" from area_settings where name = ${`schedules.${thing}`} order by area_id, number desc`)]).toEqual([409, { area: 'finance', isGone: false }])
     else if (id === 'memory.repair') expect([foreign!.status, [...(await t.owner`select state from agent_memory_findings where id = ${thing}`)]]).toEqual([409, [{ state: 'open' }]])
     else if (id !== 'approvals.alike' && id !== 'troubles.note') expect([id, foreign!.status]).toEqual([id, 404])
   }

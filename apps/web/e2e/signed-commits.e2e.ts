@@ -5,6 +5,7 @@
  *   enters it, and the next check says verified. A key that is brought waits for its day, is checked, and takes over. A Viewer reads the
  *   public half. A check that gets no answer says so. On a phone, in light and dark, with axe. With the switch off the page is as before.
  * - Your Git accounts: a person makes their own key for the commits in their name, and takes it away.
+ * - A personal space: the same card, in words for one person.
  * - The whole way with a real workspace container and a scripted model: three commits of a thread, the merge of "Update from base" and a
  *   commit of the Source Control panel are signed by the organisation's account, with our bot as their author. GitHub calls each verified,
  *   and the last commits on the Git page say so.
@@ -22,6 +23,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, hasTools, landingPush, lastToolCallName, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
@@ -204,8 +206,28 @@ test('an Owner makes a key, enters it at GitHub, checks it, and changes it; othe
   expect(told).toContain(brought.publicHalf)
   expect(told).not.toMatch(/PRIVATE KEY|private/)
 
-  // 6. it is taken away, and with the switch off the page is as before
+  // 6. another account, with the longest name and address: they stay inside, also on a phone
   await signInAs(page, org.owner.email, gitPage(org))
+  await card(page).locator('[data-signing-account-change]').click()
+  const account = dialog(page, 'signing-account')
+  await account.locator('[data-connection-field="email"]').fill('no address')
+  await page.keyboard.press('Enter')
+  await expect(account.getByText(words('problem.emailInvalid'), { exact: true }).last()).toBeVisible()
+  const long = `${'a'.repeat(64)}@${'d'.repeat(60)}.${'d'.repeat(60)}.test`
+  await account.locator('[data-connection-field="name"]').fill('n'.repeat(200))
+  await account.locator('[data-connection-field="email"]').fill(long)
+  await page.keyboard.press('Enter')
+  await expect(account).toHaveCount(0)
+  await expect(card(page).locator('[data-signing-account]')).toHaveAttribute('data-signing-account', long)
+  await page.setViewportSize({ width: 360, height: 800 })
+  if (await where.count() === 0) await card(page).locator('[data-signing-where]').click()
+  await expect(where).toContainText(long)
+  expect(await where.evaluate(node => [node, ...node.querySelectorAll('*')].filter(one => one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).display !== 'inline').map(one => one.tagName))).toEqual([])
+  await expectNoSidewaysScroll(page, 'the Git page with a long name at 360 px')
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // 7. it is taken away, and with the switch off the page is as before
   await card(page).locator('[data-signing-change]').click()
   await form.locator('[data-signing-stop]').click()
   await dialog(page, 'stop-signing').getByRole('button', { name: words('stop') }).click()
@@ -265,6 +287,53 @@ test('a person makes their own key for the commits in their name, and takes it a
   await expect(own).toHaveAttribute('data-own-signing', 'off')
   await unlinkGithub(page)
   await setFlag(NAMES_FLAG, '--remove-allow-org', org.slug)
+})
+
+test('in a personal space no word is about an organisation', async ({ org, browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 800 } })
+  const page = await context.newPage()
+  await signInAs(page, 'member@acme.test')
+  const client = platformClient(page.request)
+  const { org: personal } = await client.call('me.personalSpace.create', {})
+  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name }
+  const params = { orgId: space.id }
+  // the space stays from run to run
+  const empty = async () => {
+    const { key } = await client.call('git.signing.get', { params })
+    if (key) await client.call('git.signing.remove', { params: { ...params, keyId: key.id } })
+  }
+  await setFlag(FLAG, '--allow-org', space.slug)
+  try {
+    await expect(empty).toPass({ timeout: 30_000 })
+    const speaksOfNoOrganisation = async (part: Locator, where: string) => expect((await part.innerText()).replaceAll('Mia Member', ''), where).not.toMatch(/organi[sz]ation|colleague|\bteam\b|\bOwner|\bAdmin|\bmembers?\b/i)
+    await page.goto(gitPage(space))
+    await expect(card(page)).toHaveAttribute('data-signed-commits', 'off')
+    await speaksOfNoOrganisation(card(page), 'no key')
+    await card(page).locator('[data-signing-make]').click()
+    const form = dialog(page, 'new-signing-key')
+    await speaksOfNoOrganisation(form, 'a new key')
+    await form.locator('[data-connection-field="name"]').fill('mia-signs')
+    await form.locator('[data-connection-field="email"]').fill('mia-signs@acme.test')
+    await form.locator('[data-signing-save]').click()
+    await speaksOfNoOrganisation(dialog(page, 'where-to-enter-signing-key'), 'where it goes')
+    await page.keyboard.press('Escape')
+    await expect(card(page)).toHaveAttribute('data-signed-commits', 'on')
+    await speaksOfNoOrganisation(card(page), 'a key')
+    // no Git server is connected yet, so nothing can be asked
+    await expect(card(page).locator('[data-signing-check]')).toHaveCount(0)
+    await shot(page, 'personal')
+    for (const [open, name] of [['[data-signing-change]', 'new-signing-key'], ['[data-signing-account-change]', 'signing-account']] as const) {
+      await card(page).locator(open).click()
+      await expect(dialog(page, name)).toBeVisible()
+      await speaksOfNoOrganisation(dialog(page, name), name)
+      await page.keyboard.press('Escape')
+      await expect(dialog(page, name)).toHaveCount(0)
+    }
+    await empty()
+  } finally {
+    await setFlag(FLAG, '--remove-allow-org', space.slug)
+    await context.close()
+  }
 })
 
 const TITLE = 'Voucher makes the total 0.00'

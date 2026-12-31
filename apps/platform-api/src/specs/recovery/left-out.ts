@@ -1,9 +1,11 @@
 /**
  * WHL-6: what of Knowledge a run does not read, because the person who started it said so (docs/specs/recovery-runs.md, "The start").
  *
- * - A file is meant with every newer version of it, and a source with every file that is copied from it, also those that come while the run works.
- * - None of the run's agents gets them: not the ones that read the product, not those that write, and not the second one that looks what a page lacks.
- *   It is the way of TRC-9: a chat has them in `left_out_files`, and a job too.
+ * - A file is meant with every newer version of it and with what is attached to it, and a source with every file that is copied from it, also those
+ *   that come while the run works.
+ * - None of the run's agents gets them: not the ones that read the product, not those that write, not the one after the areas that lays the documents
+ *   beside the pages, and not the second one that looks what a page lacks. It is the way of TRC-9: a chat has them in `left_out_files`, and a job too.
+ *   What plans the run reads for nobody's chat, so it takes them away itself (`filesLeftOutOf`).
  * - WLK-2: so are the files that the agent of the tree saw to be about another product, until a person says that they are about this one.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -30,9 +32,15 @@ export async function filesLeftOut(tx: OrgTx, run: { leftOut: LeftOutOfRun | nul
   const rows = await tx.readFilesAs('platform', () => tx.named('specs.recovery.files_left_out')<{ id: string }>`
     with recursive meant as (
       select id, superseded_by from knowledge_files where org_id = ${tx.orgId} and (id = any(${uuidArray(files)}::uuid[]) or source_id = any(${uuidArray(sources)}::uuid[]))
-      union select f.id, f.superseded_by from knowledge_files f join meant m on f.id = m.superseded_by where f.org_id = ${tx.orgId}
+      union select f.id, f.superseded_by from knowledge_files f join meant m on f.id = m.superseded_by or f.attached_to = m.id where f.org_id = ${tx.orgId}
     ) select id from meant order by id`)
   return rows.map((r) => r.id)
+}
+
+/** The same of a run by its id. */
+export async function filesLeftOutOf(tx: OrgTx, runId: string): Promise<ReadonlySet<string>> {
+  const [run] = await tx.named('specs.recovery.left_out')<{ leftOut: LeftOutOfRun | null }>`select left_out as "leftOut" from recovery_runs where org_id = ${tx.orgId} and id = ${runId}`
+  return new Set(await filesLeftOut(tx, run ?? null))
 }
 
 /** The agent of this chat of the run does not get them. */

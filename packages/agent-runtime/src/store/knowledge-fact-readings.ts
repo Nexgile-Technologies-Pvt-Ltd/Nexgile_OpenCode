@@ -2,6 +2,7 @@
  * Reading documents for facts (KBS-9), and comparing the facts of a document with its newer text. What was written down stays: each text of a document is
  * read once, and whoever goes on after a stop begins behind the last one that was.
  */
+import type { InformationClass } from '@nexgile/agent-spec/classes'
 import type { Decimal } from '../contracts/index.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { BaseRow, MadeBy } from './knowledge-bases.ts'
@@ -149,11 +150,13 @@ export interface DocumentToRead {
   parts: number
   partsRead: number
   tries: number
+  /** Such as `protected`, when it has one. */
+  class: InformationClass | null
 }
 /** Documents of which something is still to be read, those that were begun first. `not`: other hands of this program have these. */
 export async function nextDocuments(tx: AreaTx, { base, number }: Pick<FactReadingRow, 'base' | 'number'>, not: readonly string[], limit: number): Promise<DocumentToRead[]> {
   return all(await sqlOf(tx)<DocumentToRead>`
-    select x.document_id::text as id, d.title, d.about->>'source' as source, x.parts, x.parts_read as "partsRead", x.tries from knowledge_fact_documents x join search_documents d on d.area_id = x.area_id and d.id = x.document_id
+    select x.document_id::text as id, d.title, d.about->>'source' as source, x.parts, x.parts_read as "partsRead", x.tries, d.class from knowledge_fact_documents x join search_documents d on d.area_id = x.area_id and d.id = x.document_id
     where x.area_id = ${tx.area} and x.base_id = ${base} and x.reading = ${number} and not x.is_read and x.document_id::text <> all(${words(tx, not)}) order by x.parts_read = 0, x.document_id limit ${limit}`)
 }
 /** The next texts of a document, with their number. */

@@ -59,7 +59,7 @@ const howTaken = async () => (await call(program, olga, 'GET', `${AREA}/starts/o
 
 describe('an area that has said nothing', () => {
   test('takes 50 MB for a file as before, and 25 MB where a field names no limit', async () => {
-    expect(await howTaken()).toEqual({ most: 25 * MB, ofArea: 50 * MB, together: null, lookedBy: null })
+    expect(await howTaken()).toEqual({ most: 25 * MB, ofArea: 50 * MB, together: null, lookedBy: null, links: [] })
     expect((await call(program, olga, 'GET', `${AREA}/files-space`)).body.sizes).toEqual({ file: 50 * MB, start: null })
     expect(saidOf(await handIn(51 * MB, new Blob([])))).toEqual([413, 'file_too_large'])
     expect(saidOf(await handIn(50 * MB + 1, new Blob([])))).toEqual([413, 'file_too_large'])
@@ -76,7 +76,7 @@ describe('an area for large files', () => {
     expect(saidOf(await change({ file: 100, start: 160 }, olga))).toEqual([403, 'forbidden'])
     for (const wrong of [{ file: 101 }, { file: 0 }, { file: 60.5 }, { file: 60, start: 501 }, { file: 60, start: 50 }, { file: 60, other: 1 }, { start: '1' }]) expect([wrong, (await change(wrong)).status]).toEqual([wrong, 400])
     expect(await change({ file: 100, start: 160 })).toMatchObject({ status: 200, body: { state: 'changed', proposal: null } })
-    expect(await howTaken()).toEqual({ most: 100 * MB, ofArea: 100 * MB, together: 160 * MB, lookedBy: null })
+    expect(await howTaken()).toEqual({ most: 100 * MB, ofArea: 100 * MB, together: 160 * MB, lookedBy: null, links: [] })
     expect((await call(program, olga, 'GET', `${AREA}/files-space`)).body.sizes).toEqual({ file: 100 * MB, start: 160 * MB })
   })
 

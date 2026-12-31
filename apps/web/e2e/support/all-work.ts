@@ -26,9 +26,27 @@ export async function tellWork(org: { id: string }, workspaceId: string, entries
   ])
 }
 
+const saysSomething = new WeakMap<Page, Set<string>>()
+
+/**
+ * The page is of all organisations of a person, and the test people are in those of other tests too. Only these say something here, and one
+ * more with each call. To be called before the page opens and before other routes of the test.
+ */
+export async function onlyOf(page: Page, org: { id: string }): Promise<void> {
+  const before = saysSomething.get(page)
+  if (before) return void before.add(org.id)
+  const orgs = new Set([org.id])
+  saysSomething.set(page, orgs)
+  await page.route(/\/api\/v1\/orgs\/[^/]+\/work(\/waiting)?(\?|$)/, async route => {
+    const url = new URL(route.request().url())
+    if (orgs.has(url.pathname.split('/')[4]!)) return route.fallback()
+    await route.fulfill({ json: url.pathname.endsWith('/waiting') ? { waiting: 0 } : { cursor: 'of-another-test', isWhole: true, hasMore: false, workspaces: [], entries: [], gone: [] } })
+  })
+}
+
 /** These workspaces have no runner. For the page they are awake, so that a chat of them can be in the middle of a turn. */
-export async function allAwake(page: Page): Promise<void> {
-  await page.route(/\/api\/v1\/orgs\/[^/]+\/work(\?|$)/, async route => {
+export async function allAwake(page: Page, org: { id: string }): Promise<void> {
+  await page.route(new RegExp(`/api/v1/orgs/${org.id}/work(\\?|$)`), async route => {
     const answer = await route.fetch()
     if (!answer.ok()) return route.fulfill({ response: answer })
     const list = AllWorkList.parse(await answer.json())

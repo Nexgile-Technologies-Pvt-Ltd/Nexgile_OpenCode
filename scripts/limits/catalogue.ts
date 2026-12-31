@@ -191,6 +191,7 @@ import {
   OWN_ROLE_LIMITS,
   MESSAGE_RULE_LIMITS,
   RULE_SET_LIMITS,
+  SETTINGS_LIMITS,
   PRODUCT_MERGE_LIMITS,
   PROGRAMME_LIMITS,
   SPECS_AREA_LIMITS,
@@ -1019,6 +1020,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['roles.*', 'CTL-3'],
   ['ruleSets.*', 'CTL-6'],
   ['messageRules.*', 'CTL-13'],
+  ['settingsApi.*', 'CLI-10'],
   ['runner.spend', 'CTL-1'],
   ['runner.aiSettings', 'WEB-17'],
   ['runner.librarySkills.*', 'SAG-03'],
@@ -1306,6 +1308,7 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
       { what: 'Rules for messages ([message-rules.md](message-rules.md))', key: 'organisation', limit: num(MESSAGE_RULE_LIMITS.rules), window: 'at once', over: '422 `limit_reached` (`details.limit`: `message_rules`)', owner: 'CTL-13' },
       { what: 'What all rules for messages look for, together', key: 'organisation', limit: bytesInWords(MESSAGE_RULE_LIMITS.allBytes), window: 'at once', over: '422 `limit_reached` (`details.limit`: `message_rules_bytes`)', owner: 'CTL-13' },
       { what: 'Places that get a set of rules together', key: 'request', limit: num(RULE_SET_LIMITS.give), window: '—', over: '400 `validation_failed`', owner: 'CTL-6' },
+      { what: 'Settings in one question what would change ([settings-api.md](settings-api.md))', key: 'request', limit: num(SETTINGS_LIMITS.check), window: '—', over: '400 `validation_failed`', owner: 'CLI-10' },
       { what: 'Steps of the setup handed over to a colleague', key: 'organisation', limit: num(HANDOVERS_PER_ORG_DAY), window: '1 day', over: '429 `rate_limited` with `Retry-After`', owner: 'PLT-04' },
       { what: 'Workspaces (`workspaces.max`)', key: 'organisation', limit: withVariable(num(c.runners.maxWorkspaces), 'PLATFORM_DEFAULT_MAX_WORKSPACES'), window: 'at once', over: planQuota('workspaces.max'), owner: 'PLT-07, PLT-11', variables: ['PLATFORM_DEFAULT_MAX_WORKSPACES'] },
       {

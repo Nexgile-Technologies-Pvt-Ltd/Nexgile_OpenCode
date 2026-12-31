@@ -216,7 +216,7 @@ test('without the part the times of the package hold, and nothing of it is there
   await set(NAME, { at: ['0 5 * * *'] })
   await ask('POST', `/${NIGHTLY}/pause`, undefined, otto)
   await program.stop()
-  program = await t.start({}, t.settings((text) => text.replace(/features: \[.*\]/g, 'features: [settings]')))
+  program = await t.start({}, t.settings((text) => text.replace(/features: \[.*\]/g, 'features: [settings]'), ['schedules']))
   await until('the times of the package hold', async () => (await byArea()) === null)
   for (const path of ['', '/choices', `/${NIGHTLY}`, `/${NIGHTLY}/starts`]) expect((await ask('GET', path)).status).toBe(404)
   for (const path of ['/look', `/${NIGHTLY}/pause`, `/${NIGHTLY}/go-on`, `/${NIGHTLY}/start`]) expect((await ask('POST', path, {})).status).toBe(404)

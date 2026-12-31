@@ -1822,6 +1822,23 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect((await auditRows('specs.agent_chat.proposal_applied', chatId)).map((r) => r.details.target_type)).toEqual(['spec', 'document', 'work_item'])
   })
 
+  test('WLK-6: a feature that a card renames: with specs.full_depth the first line of its page has the new name too, without it only the name', async () => {
+    for (const isOn of [true, false]) {
+      const [title, name] = isOn ? ['Reserve a tool', 'Reserve tools'] : ['Bring a tool back', 'Bring tools back']
+      const id = await inA(async (tx) => (await createProjectDoc(tx, sctx, owner(), projectId, { kind: 'feature', name: `named-${isOn}`, title })).id)
+      const { chatId, messageId } = await proposed(P.editor, [{ kind: 'rename', summary: 'r', target: { type: 'document', id, label: title }, title: name }])
+      configureAgentChat({ ...env, flagEnabled: (key, ctx) => (key === 'specs.full_depth' ? isOn : env.flagEnabled(key, ctx)) })
+      try {
+        expect((await apply(P.editor, chatId, messageId, 'p1')).status).toBe(200)
+      } finally {
+        configureAgentChat(env)
+      }
+      expect(((await w.t.admin`select title from spec_documents where id = ${id}`) as Array<{ title: string }>)[0]!.title).toBe(name)
+      const text = await collab.readLiveDocument(A, id, ({ doc, adapter, kind }) => adapter.toMarkdown(doc, kind))
+      expect(text!.split('\n')[0]).toBe(`# ${isOn ? name : title}`)
+    }
+  })
+
   test('move and delete need confirm: without it 409 confirmation_required naming the item and nothing changes; with it, it is done once', async () => {
     const [parent, child, top] = [await item('Parent'), await item('Child'), await item('Top')]
     await inA((tx) => updateWorkItem(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, owner(), top.id, { parent: parent.id }))

@@ -7,12 +7,15 @@ import type { Answer } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
 import { clockIn, dayOf } from '../ui/time.ts'
 import { visible } from '../ui/outside.ts'
+import { type Part, share } from './bar.ts'
+
+export { barOf, type Level, levelOf } from './bar.ts'
 
 export type Budget = Answer<'budgets.list'>['budgets'][number]
 /** One that is a setting of the area, and no budget from Studio. */
 export type OwnBudget = Budget & { for: (typeof FOR)[number] }
 export const isOwn = (budget: Budget): budget is OwnBudget => budget.for !== 'unit'
-export type Part = NonNullable<Budget['all']>
+export type { Part } from './bar.ts'
 export type What = Budget['what']
 
 /** Those that somebody makes here, in the order in which the page shows them. */
@@ -46,18 +49,6 @@ export const subjectName = ({ t }: Pick<Texts, 't'>, { subject }: Pick<Part, 'su
 
 /** Everybody whose part it is, or the one part of a budget for all. */
 export const partsOf = ({ all, each }: Pick<Budget, 'all' | 'each'>): readonly Part[] => (all === null ? (each?.those ?? []) : [all])
-
-const share = ({ used, limit }: Pick<Part, 'used' | 'limit'>): number => (Number(limit) > 0 ? Number(used) / Number(limit) : 1)
-
-export type Level = 'free' | 'near' | 'full'
-export const levelOf = (part: Pick<Part, 'used' | 'limit' | 'isFull'>): Level => (part.isFull ? 'full' : share(part) >= 0.8 ? 'near' : 'free')
-
-/** How long the bar is, and what of it is only set aside, in per cent. */
-export function barOf({ used, held, limit }: Pick<Part, 'used' | 'held' | 'limit'>): { used: number; held: number } {
-  const [most, spent, aside] = [Number(limit), Number(used), Number(held)]
-  const percent = (value: number): number => (most > 0 ? Math.min(100, Math.max(0, (value / most) * 100)) : 100)
-  return { used: percent(spent), held: percent(spent + aside) - percent(spent) }
-}
 
 /** The part that says how the whole budget stands: of a budget for each of them, that of whoever has used the most of theirs. */
 export const highestOf = (budget: Pick<Budget, 'all' | 'each'>): Part | null => partsOf(budget).reduce<Part | null>((most, part) => (most === null || share(part) > share(most) ? part : most), null)

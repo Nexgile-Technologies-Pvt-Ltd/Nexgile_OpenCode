@@ -154,7 +154,7 @@ const namesOf = (people: ReadonlyMap<string, Person>): Map<string, string> => ne
 async function ourselves(parts: Asks): Promise<Set<string>> {
   const me = one(await get(parts, { path: '/users/me' }))
   const owner = partOf(partOf(me.bot, 'owner'), 'user')
-  return new Set([idOf(me), idOf(owner)].filter(isText))
+  return new Set([inAnswer(idOf(me), 'the number of our own account'), idOf(owner)].filter(isText))
 }
 /** Finds people by what somebody calls them. Everybody is asked for once, and only when a number does not say it. */
 class Everybody {

@@ -34,6 +34,9 @@ export const USUAL_FILE_SIZES: FileSizes = { file: USUAL_MOST_OF_AN_AREA, start:
  */
 export const mostFor = (named: number | null | undefined, file: number): number => Math.min(file, named ?? (file > USUAL_MOST_OF_AN_AREA ? file : USUAL_MOST_OF_A_FILE))
 
+/** Of a file that stays in the system in which it lies, and takes no room here (STP-7). A field that takes the largest files there are, or names no limit, takes a link to a larger one too. */
+export const mostForLink = (maxBytes: number | null | undefined): number => (maxBytes == null || maxBytes >= MOST_OF_A_FILE ? Infinity : maxBytes)
+
 export interface FileRules {
   sizes: FileSizes
   /** A file goes this long after its last byte has arrived, when no run has begun with it. */

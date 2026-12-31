@@ -3,6 +3,7 @@
  * how much it may do and cost in a day, close it at once, and see how it goes. Each change has a reason, which stands in the record of the area.
  */
 import { chatWorkflowId } from '@nexgile/agent-spec/chats'
+import { PUBLIC_NAME } from '@nexgile/agent-spec/public-window'
 import { isForVisitors, languagesOfPublic, type PublicAgent, type PublicLanguage, type VisitorsAgent } from '@nexgile/agent-spec/public-agents'
 import { type AgentPackage, durationMs } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../contracts/index.ts'
@@ -92,7 +93,6 @@ const nameOfActor = ({ kind, id }: AreaActor & { id: string }): string => (kind 
 
 /** Below so many answers at the same time, the page says it. */
 const FEW_AT_ONCE = 5
-const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
 const NOTHING: Omit<PublicDay, 'publicId'> = { talks: 0, unanswered: 0, usd: '0', counts: {} }
 
 export class PublicDesk {
@@ -275,7 +275,7 @@ const said = ({ name, byLink, byWindow, byA2a, sites, perVisitor, perNetwork, fo
 
 function checked(asked: AskedTerms, reason: string): { terms: PublicTerms; wrong: WrongTerm[] } {
   const wrong: WrongTerm[] = []
-  if (!NAME.test(asked.name)) wrong.push({ field: 'name', code: asked.name === '' ? 'missing' : 'wrong' })
+  if (!PUBLIC_NAME.test(asked.name)) wrong.push({ field: 'name', code: asked.name === '' ? 'missing' : 'wrong' })
   if (!asked.byLink && !asked.byWindow && !asked.byA2a) wrong.push({ field: 'doors', code: 'missing' })
   const typed = asked.sites.map((one) => one.trim()).filter((one) => one !== '')
   const sites = [...new Set(typed.map((one) => siteOf(one) ?? (wrong.push({ field: 'sites', code: 'wrong', what: one }), one)))]

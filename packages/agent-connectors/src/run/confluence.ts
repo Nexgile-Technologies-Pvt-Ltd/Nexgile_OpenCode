@@ -44,7 +44,7 @@ interface Way {
   /** What Confluence keeps of a text, and what our side makes of it. */
   opened(value: string): Json
   closed(text: Json): JsonObject
-  me(parts: Asks): Promise<string>
+  me(parts: Asks): Promise<string | undefined>
   /** Whoever has no name in an answer gets it here. */
   named(parts: Asks, people: ReadonlyArray<Person | null>): Promise<Map<string, string>>
   page(parts: Asks, page: string, isTrashed?: boolean): Promise<Page>
@@ -160,7 +160,7 @@ const CLOUD: Way = {
     }
   },
   closed: (text) => ({ representation: 'atlas_doc_format', value: JSON.stringify(text) }),
-  me: async (parts) => inAnswer(((await get(parts, '/rest/api/user/current', {})).value as JsonObject).accountId, 'the number of our own account') as string,
+  me: async (parts) => ((await get(parts, '/rest/api/user/current', {})).value as JsonObject).accountId as string | undefined,
   async named({ ask }, people) {
     const ids = [...new Set(people.flatMap((one) => (one === null ? [] : [one.id])))]
     const names = new Map<string, string>()
@@ -274,7 +274,7 @@ const OWN: Way = {
   texts: STORAGE,
   opened: (value) => value,
   closed: (text) => ({ storage: { representation: 'storage', value: text } }),
-  me: async (parts) => inAnswer(((await get(parts, '/rest/api/user/current', {})).value as JsonObject).userKey, 'the number of our own account') as string,
+  me: async (parts) => ((await get(parts, '/rest/api/user/current', {})).value as JsonObject).userKey as string | undefined,
   // every answer says the names
   named: async (_, people) => new Map(people.flatMap((one) => (one?.name ? [[one.id, one.name]] : []))),
   page: async (parts, page, isTrashed) => pageOwn(checkedKind(await contentOf(parts, page, { ...(isTrashed && { status: 'any' }), expand: `${OF_PAGE},body.storage` }), 'page', page)),
@@ -439,7 +439,7 @@ const newPage = (way: Way): Prepare => async ({ input, ask }) => {
 }
 /** The title is there once in a space, so it can only be this one. When somebody has changed it since then, its text says nothing any more. */
 const madePage = (way: Way): AppFunction => async ({ input, run, ask }) => {
-  const [from, me] = [Date.parse(attemptAt(run)) - CLOCKS_MS, await way.me({ ask })]
+  const [from, me] = [Date.parse(attemptAt(run)) - CLOCKS_MS, inAnswer(await way.me({ ask }), OWN_ACCOUNT)]
   const ours = read(way, way.texts.written(isText(input.text) ? input.text : ''))
   const all = await way.called({ ask }, spaceIn(input), titleIn(input))
   return { found: all.filter(({ madeAt, madeBy, last, text }) => madeBy?.id === me && Date.parse(madeAt) >= from && (last.number > 1 || squeezed(read(way, text)) === squeezed(ours))).map(({ id }) => ({ page: id, version: '1' })) }
@@ -565,7 +565,7 @@ const writeOwnComment: AppFunction = async ({ input, ask }) => {
   return { comment: textOrNull((value as JsonObject).id) }
 }
 const commented = (way: Way): AppFunction => async ({ input, run, ask }) => {
-  const [from, me, ours] = [Date.parse(attemptAt(run)) - CLOCKS_MS, await way.me({ ask }), squeezed(read(way, way.texts.written(writtenIn(input))))]
+  const [from, me, ours] = [Date.parse(attemptAt(run)) - CLOCKS_MS, inAnswer(await way.me({ ask }), OWN_ACCOUNT), squeezed(read(way, way.texts.written(writtenIn(input))))]
   const all = await way.answersTo({ ask }, pageIn(input), input.answers === undefined ? null : commentIn(input, 'answers'))
   return { found: all.filter((one) => one.by?.id === me && Date.parse(one.at) >= from && squeezed(read(way, one.text)) === ours).slice(0, 1).map(({ id }) => ({ comment: id })) }
 }
@@ -596,7 +596,7 @@ const gone = (isLeft: (parts: Asks, input: JsonObject) => Promise<unknown>): App
 /** The same file by its name and its size, written by us and younger than the attempt. `isOf`: the one that was there gets a new version. */
 const writtenFile = (way: Way, isOf: 'new' | 'version'): AppFunction => async ({ input, run, ask, file }) => {
   const { name, size } = file(isOf === 'new' ? input.file : input.content)
-  const [from, me] = [Date.parse(attemptAt(run)) - CLOCKS_MS, await way.me({ ask })]
+  const [from, me] = [Date.parse(attemptAt(run)) - CLOCKS_MS, inAnswer(await way.me({ ask }), OWN_ACCOUNT)]
   const all = isOf === 'version' ? (await way.files({ ask }, pageIn(input), MOST_FILES)).filter(({ id }) => id === input.file) : name.includes('"') ? (await way.files({ ask }, pageIn(input), MOST_FILES)).filter((one) => isFileNamed(one.name, name)) : await way.files({ ask }, pageIn(input), 10, name)
   return { found: all.filter((one) => one.bytes === size && one.by?.id === me && Date.parse(one.at) >= from).slice(0, 1).map((one) => ({ file: one.id })) }
 }
@@ -615,11 +615,13 @@ const goneCloudFile = gone(async (parts, input) => {
 
 // ── What has happened ───────────────────────────────────────────────────────────────
 
+const OWN_ACCOUNT = 'the number of our own account'
 /** What this connection has done itself would start work that does the same again. */
 async function byOthers(way: Way, { input, ask }: Pick<FunctionParts, 'input' | 'ask'>): Promise<(person: Person | null) => boolean> {
   if (input.alsoOwn === true) return () => true
   const me = await way.me({ ask })
-  return (person) => person?.id !== me
+  // who it is matters only when there is something new
+  return (person) => person === null || person.id !== inAnswer(me, OWN_ACCOUNT)
 }
 const MOST_LOOKED_AT = 5_000
 

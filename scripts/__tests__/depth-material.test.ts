@@ -12,7 +12,7 @@ import * as XLSX from 'xlsx'
 import { Answers, ANSWERS_FILE, answersOf, isTrap, problemsOf, readAnswers, withLinesOfToday } from '../specs-depth/answers.ts'
 import { LIMITS, limitRows, madeFrom, pageHash, SKETCH } from '../specs-depth/material/files.ts'
 import { HISTORY_FILE, MATERIAL_DIR, SHOP_CODE_DIR, type Place } from '../specs-depth/material/places.ts'
-import { buildShopRepository, readHistory, shopFiles, statesOf } from '../specs-depth/material/shop-repository.ts'
+import { buildShopRepository, readHistory, shopFiles, shopHistory, statesOf } from '../specs-depth/material/shop-repository.ts'
 
 const answers = readAnswers()
 const scratch = mkdtempSync(join(tmpdir(), 'depth-material-'))
@@ -112,6 +112,17 @@ describe('what is made from something else', () => {
     expect(own.status, own.stderr.slice(-2_000)).toBe(0)
     expect(own.stderr).toMatch(/\n\s*\d{2,} pass\n\s*0 fail\n/)
   }, 60_000)
+
+  test('its history can be read: each commit with its number, day, author, words and changes', () => {
+    const history = shopHistory()
+    const dir = join(scratch, 'three')
+    buildShopRepository(dir)
+    const newest = spawnSync('git', ['log', '-1', '--format=%h, %ad, %an: %s', '--date=format:%Y-%m-%d'], { cwd: dir, encoding: 'utf8' }).stdout.trim()
+    expect(history).toContain(`commit ${newest}`)
+    expect(history.match(/^commit /gm)).toHaveLength(60)
+    expect(history).toContain('changed services/basket/src/limits.ts')
+    expect(history).not.toMatch(/@|\.fixture/)
+  })
 
   test('the material stays small', () => {
     const bytes = material.reduce((sum, file) => sum + statSync(file).size, 0)

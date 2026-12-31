@@ -9,6 +9,7 @@ import type { ManagedSession } from './managed-session'
 import type { SessionAsks } from './far-sessions'
 import { pendingSessionInputs } from './queries'
 import { tokenUsageNow } from './turn-usage-count'
+import { turnWasCutOff } from './unfinished-turn'
 import type { SessionManager } from '../SessionManager'
 
 export interface ChatNow {
@@ -49,11 +50,13 @@ function doingOf({ isProcessing, messages }: ManagedSession): string | null {
   return null
 }
 
-function endOf({ isProcessing, lastMessageRole, pendingAuthRequestId, lastTurnStopped }: ManagedSession): ChatNow['endedWith'] {
+/** A program or a workspace that stopped in the middle of a turn ended it too, also while nobody opened the chat since. */
+function endOf(managed: ManagedSession): ChatNow['endedWith'] {
+  const { isProcessing, lastMessageRole, pendingAuthRequestId, lastTurnStopped, cutOffByStop } = managed
   if (isProcessing) return null
   if (pendingAuthRequestId) return 'sign_in'
   if (lastMessageRole === 'plan' || lastMessageRole === 'error') return lastMessageRole
-  return lastTurnStopped ? 'stop' : null
+  return lastTurnStopped || cutOffByStop || turnWasCutOff(managed) ? 'stop' : null
 }
 
 function lastWordsOf({ messages, lastFinalMessageId, lastMessageRole }: ManagedSession): ChatNow['last'] {

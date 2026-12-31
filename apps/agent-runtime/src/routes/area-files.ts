@@ -7,6 +7,7 @@ import { type AreaFilesFilter, getRecordTime, namesOfIds, pageOf } from '@nexgil
 import { CSV_LANGUAGES, CSV_SEPARATORS } from '@nexgile/agent-runtime/usage'
 import { KIND_WORDS } from '@nexgile/agent-spec/file-kinds'
 import { z } from 'zod'
+import { givesParts } from '../area-settings/link-places.ts'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, reason, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -67,6 +68,8 @@ const Listed = z.object({
   }),
   /** A model made this picture for an agent. */
   isDrawn: z.boolean(),
+  /** It was handed in as a link, and its bytes are not here: how people call the system in which it lies. It counts for no room, and `files.content` does not give it. */
+  staysIn: z.string().nullable(),
   case: z.object({
     id: Id,
     /** Null: its personal data is deleted. */
@@ -99,6 +102,11 @@ const TimeOfFiles = z.object({
 type Titles = ReturnType<typeof titlesIn>
 const SOURCE = 'source:'
 
+const linksIn = ({ areaSettings }: Runtime, area: string) => ({
+  places: Object.entries(areaSettings.of(area, 'linkPlaces')).map(([place, { title, connection, below = null, looksItself = false }]) => ({ place, title, connection, below, looksItself })),
+  over: Object.entries(areaSettings.of(area, 'connections')).filter(([, connection]) => givesParts(connection)).map(([connection, { kind }]) => ({ connection, needsFolder: kind !== 'http' })),
+})
+
 function whoOf({ givenBy: { kind, id }, isOutside, package: pkg, workflow }: ListedFile, names: Awaited<ReturnType<typeof namesOfIds>>, titles: Titles): z.input<typeof Listed>['who'] {
   switch (kind) {
     case 'person':
@@ -122,9 +130,9 @@ const namesFor = (runtime: Runtime, area: string, files: readonly ListedFile[]) 
 }
 
 function shown(file: ListedFile, who: z.input<typeof Listed>['who'], titles: Titles, mayOpen: boolean): z.input<typeof Listed> {
-  const { id, name, type, size, addedAt, caseId, caseKey, runId, isTry, package: pkg, workflow, baseId, baseTitle, kept, personal, sameElsewhere, isDrawn } = file
+  const { id, name, type, size, addedAt, caseId, caseKey, runId, isTry, package: pkg, workflow, baseId, baseTitle, kept, personal, sameElsewhere, isDrawn, staysIn } = file
   return {
-    id, name, type, size, addedAt, who, isDrawn, package: pkg, personal, sameElsewhere, mayOpen,
+    id, name, type, size, addedAt, who, isDrawn, staysIn, package: pkg, personal, sameElsewhere, mayOpen,
     case: caseId === null ? null : { id: caseId, key: caseKey, run: runId, isTry },
     workflow: workflow === null ? null : { id: workflow, title: titles.workflow(pkg!, workflow) },
     base: baseId === null ? null : { id: baseId, title: baseTitle },
@@ -236,6 +244,12 @@ export const areaFileRoutes = [
       time: TimeOfFiles,
       /** So many bytes one file may have that a person, a program or an event brings, and all files of one start together. `start` null: nobody counts them. */
       sizes: z.object({ file: z.int(), start: z.int().nullable() }),
+      /** From where the area takes links to files that stay in their system (`linkPlaces`, `files.link`). */
+      links: z.object({
+        places: z.array(z.object({ /** Its name, for programs. */ place: z.string(), title: z.string(), connection: z.string(), /** The folder. Null: all of what the connection leads to. */ below: z.string().nullable(), looksItself: z.boolean() })),
+        /** The connections over which files can be read in parts. `needsFolder`: a place has to say which folder. */
+        over: z.array(z.object({ connection: z.string(), needsFolder: z.boolean() })),
+      }),
       timeZone: z.string(),
     }),
     async handle({ runtime, area, caller, query }) {
@@ -251,7 +265,7 @@ export const areaFileRoutes = [
       ])
       return {
         files, bytes, most, state: most === null || bytes < most * TIGHT ? 'free' as const : bytes < most ? 'tight' as const : 'full' as const, found: found && { files: found.files, bytes: found.bytes },
-        time: { ...time, recordDays: record?.days ?? null }, sizes: runtime.files.sizesOf(area), timeZone: zoneOf(runtime, area),
+        time: { ...time, recordDays: record?.days ?? null }, sizes: runtime.files.sizesOf(area), links: linksIn(runtime, area), timeZone: zoneOf(runtime, area),
       }
     },
   }),

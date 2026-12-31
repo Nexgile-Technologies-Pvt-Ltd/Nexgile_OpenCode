@@ -741,9 +741,9 @@ export function orgKnowledgePath(orgSlug: string): string {
   return `/o/${enc(orgSlug)}/settings/knowledge`
 }
 
-/** The organisation's Skills Library (SAG-03); the desktop's Settings links here too (`cloudLibraryAddress`). */
-export function skillsLibraryPath(orgSlug: string): string {
-  return `${specsHomePath(orgSlug)}/${SKILLS_LIBRARY_SEGMENT}`
+/** The organisation's Skills Library (SAG-03); the desktop's Settings links here too (`cloudLibraryAddress`). `specs_agent`: opened at the skills of spec projects (SSK-4). */
+export function skillsLibraryPath(orgSlug: string, target: 'coding_agent' | 'specs_agent' = 'coding_agent'): string {
+  return `${specsHomePath(orgSlug)}/${SKILLS_LIBRARY_SEGMENT}${target === 'specs_agent' ? '?for=specs' : ''}`
 }
 
 /** A skill of the organisation's Skills Library (SAG-03). */

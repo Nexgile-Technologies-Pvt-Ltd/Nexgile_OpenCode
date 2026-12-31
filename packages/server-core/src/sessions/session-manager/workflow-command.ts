@@ -10,6 +10,7 @@ import { generateMessageId, type SendMessageOptions } from '@nexgile/shared/prot
 import type { Message } from '@nexgile/core/types'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
+import { lookAtMessage } from './message-rules'
 import type { SessionManager } from '../SessionManager'
 import type { MessageAdmission } from '../../handlers/session-manager-interface'
 
@@ -26,12 +27,18 @@ export async function handleWorkflowRunMessage(
   const sessionId = managed.id
   const workspaceId = managed.workspace.id
 
+  // CTL-13: nobody is asked about a command for the app. What a rule asks about stays hidden
+  const id = generateMessageId()
+  const looked = await lookAtMessage.call(this, managed, id, { message, options }, true)
+  if (looked) ({ message, options } = looked)
+  const underRules = looked?.underRules && { ...looked.underRules, did: looked.refusal ? 'refused' as const : 'hid' as const }
   const userMessage: Message = {
-    id: generateMessageId(),
+    id,
     role: 'user',
     content: message,
     timestamp: this.monotonic(),
     badges: options?.badges,
+    ...(underRules && { underRules }),
   }
   managed.messages.push(userMessage)
   managed.lastMessageRole = 'user'
@@ -42,7 +49,7 @@ export async function handleWorkflowRunMessage(
 
   let result: { ok: boolean; message: string }
   try {
-    result = await handler({ sessionId, workspaceId, message })
+    result = looked?.refusal ? { ok: false, message: looked.refusal } : await handler({ sessionId, workspaceId, message })
   } catch (err) {
     result = { ok: false, message: err instanceof Error ? err.message : String(err) }
   }

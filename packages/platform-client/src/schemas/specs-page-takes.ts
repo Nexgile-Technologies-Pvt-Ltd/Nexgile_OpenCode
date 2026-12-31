@@ -73,7 +73,12 @@ export const PageTake = z.strictObject({
   id: Id,
   projectId: Id,
   state: z.enum(PAGE_TAKE_STATES),
-  /** When this was read: of two answers the later one says how it stands. */
+  /**
+   * When the server last got on with it: of two answers the one with the later change says how it stands, whichever came last. An answer that was
+   * read before a press can arrive after the answer of the press.
+   */
+  changedAt: Timestamp.optional(),
+  /** When this was read: of two answers with the same change the later one. */
   readAt: Timestamp,
   startedAt: Timestamp,
   doneAt: Timestamp.nullable(),

@@ -7,9 +7,10 @@
  */
 import { searchWords } from '@nexgile/agent-spec/documents'
 import type { BasesAsOne } from '@nexgile/agent-spec/schema'
+import type { ClassDesk } from '../../classes/index.ts'
 import type { Clock, DocumentPart, FoundDocument, ToolCall, ToolOutcome } from '../../contracts/index.ts'
 import type { Drafts } from '../../knowledge-bases/drafts.ts'
-import { choose, documentsIn } from '../../knowledge-bases/for-decision.ts'
+import { choose, documentsIn, idsIn } from '../../knowledge-bases/for-decision.ts'
 import { askGroup, type AskedBase, type GroupAnswer, type GroupParts } from '../../knowledge-bases/group/ask.ts'
 import type { NotChosen } from '../../knowledge-bases/group/chooser.ts'
 import type { DocumentSearch, FoundPart } from '../../search/index.ts'
@@ -30,6 +31,7 @@ export interface GroupReaderParts extends OpenParts {
   drafts?: Pick<Drafts, 'of'>
   group: Pick<GroupParts, 'chooser' | 'again' | 'slowerByMs'>
   addressOf: AddressOf
+  classes?: Pick<ClassDesk, 'tookDocuments'>
 }
 
 /** So many names of bases stand in a note. */
@@ -40,7 +42,7 @@ const rowIn = (base: string, row: FoundDocumentRow): FoundDocumentRow => ({ ...r
 const baseOfRow = ({ id }: FoundDocumentRow): string => id.slice(0, id.indexOf('/'))
 
 /** `ends`: by `performance.now`. */
-export function createGroupReader({ search, drafts, group: { chooser, again, slowerByMs }, addressOf, ...parts }: GroupReaderParts): (call: ToolCall, group: BasesAsOne, ends: number, signal: AbortSignal) => Promise<ToolOutcome> {
+export function createGroupReader({ search, drafts, group: { chooser, again, slowerByMs }, addressOf, classes, ...parts }: GroupReaderParts): (call: ToolCall, group: BasesAsOne, ends: number, signal: AbortSignal) => Promise<ToolOutcome> {
   const asks: GroupParts = { search, clock: parts.clock, chooser, again, ...(drafts && { drafts }), ...(slowerByMs !== undefined && { slowerByMs }) }
   return async (call, group, ends, signal) => {
     const { search: searched, where = [], ...own } = operationOf(call.operation)
@@ -76,6 +78,9 @@ export function createGroupReader({ search, drafts, group: { chooser, again, slo
     })
     const { chosen, left } = choose({ parts: usable }, answer.limit, isForDecision)
     const held = isForDecision ? documentsIn({ parts: seen }).filter(isHeld) : []
+    // what an index of the company has found says its class in its text
+    const ofBases = idsIn(chosen, [...left, ...held]).filter((id) => open.get(id.slice(0, id.indexOf('/')))!.index === null).map((id) => id.slice(id.indexOf('/') + 1))
+    await classes?.tookDocuments(call.areaId, ofBases)
     const about = (row: FoundDocumentRow): AboutRow => {
       const one = open.get(baseOfRow(row))!
       return { ...aboutOf(addressOf, call.areaId, one)(row), base: one.base.title }

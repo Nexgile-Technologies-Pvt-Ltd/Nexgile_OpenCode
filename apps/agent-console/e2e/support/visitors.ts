@@ -84,6 +84,7 @@ export type Talk = Pick<Page, 'getByRole' | 'getByLabel' | 'getByText' | 'locato
 /** What the agent has said, in its last answer. */
 export const answer = (talk: Talk): Locator => talk.locator('.turns .answer').last()
 export async function write(talk: Talk, text: string): Promise<void> {
-  await talk.getByLabel('Your message').fill(text)
-  await talk.getByLabel('Your message').press('Enter')
+  const field = talk.locator('.write textarea')
+  await field.fill(text)
+  await field.press('Enter')
 }

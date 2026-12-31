@@ -2,7 +2,8 @@
 import { expect, test } from 'bun:test'
 import type { AppFunction } from '@nexgile/agent-connectors/run'
 import type { CallMemory } from '../../../contracts/index.ts'
-import { CallFailure } from '../../failure.ts'
+import { StoreError } from '../../../store/index.ts'
+import { CallFailure, SETTINGS_AWAY } from '../../failure.ts'
 import { type Answered, byFunction } from '../by-function.ts'
 
 const answer = (status = 200): Answered => ({ status, value: {}, at: new Date(0), headers: new Headers(), notes: [], file: null })
@@ -38,6 +39,15 @@ test('others have it all the time: nothing was asked of the system, and the case
   const failure = await down.run(async ({ turn, ask }) => { await turn('book'); await ask(change); return null }).catch((error: unknown) => error as CallFailure)
   expect([failure instanceof CallFailure, (failure as CallFailure).kind, String(failure).includes('secret-of-it')]).toEqual([true, 'not_sent', false])
   expect([...seen, ...down.seen]).toEqual([])
+})
+
+test('while our own database is away nobody can say whose turn it is: the run waits for it, unless something was changed before', async () => {
+  const away = () => Promise.reject(new StoreError('unreachable', 'away'))
+  const before = world({ turn: away })
+  await expect(before.run(async ({ turn, ask }) => { await turn('book'); await ask(change); return null })).rejects.toMatchObject({ kind: 'not_sent', code: SETTINGS_AWAY })
+  await expect(before.run(async ({ inRun, ask }) => { await inRun(); await ask(change); return null }, { known: null, write: async () => {}, inRun: away })).rejects.toMatchObject({ kind: 'not_sent', code: SETTINGS_AWAY })
+  expect(before.seen).toEqual([])
+  await expect(world({ turn: away }).run(async ({ turn, ask }) => { await ask(change); await turn('book'); return null })).rejects.toMatchObject({ kind: 'not_known', code: 'not_written' })
 })
 
 test('when the turn was lost in the middle, nothing more is changed. Reading goes on', async () => {

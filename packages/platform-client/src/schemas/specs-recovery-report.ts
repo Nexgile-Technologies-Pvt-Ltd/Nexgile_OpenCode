@@ -226,6 +226,8 @@ export const RECOVERY_REPORT_MISSING = [
   'rules',
   /** Pages whose requirements the second agent did not go through to the end, as when the budget was used up. */
   'cases',
+  /** Pages that wait with more flags than the lines of the report: what the second agent asks, and what it could not settle. */
+  'flags',
   /** Pages with a heading and nothing below it. */
   'sections',
 ] as const

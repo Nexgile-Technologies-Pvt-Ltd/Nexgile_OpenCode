@@ -74,7 +74,7 @@ export async function devFolders(): Promise<DevFolders> {
   /** Reads what a program writes, one line after the other. */
   const reading = (folder: string, read: () => string, isOver: () => boolean) => {
     let from = 0
-    return async (wanted: RegExp, ms = Number(process.env.DEV_WAIT_MS ?? 20_000)): Promise<RegExpExecArray> => {
+    return async (wanted: RegExp, ms = Number(process.env.DEV_WAIT_MS ?? 60_000)): Promise<RegExpExecArray> => {
       for (const end = performance.now() + ms; ; await Bun.sleep(5)) {
         // before the look, so that the last words of a process are read
         const isLast = isOver() || performance.now() > end

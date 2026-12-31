@@ -9,9 +9,7 @@ import java.util.stream.Collectors;
 public final class Task {
     private static final Set<String> SETTLED = Set.of("input-required", "completed", "failed", "canceled", "rejected");
     private final Agent agent;
-    private final String id;
-    private final String contextId;
-    private final String state;
+    private final String id, contextId, state;
     private final List<Map<String, Object>> said;
     private final Map<String, Object> data = new LinkedHashMap<>();
 
@@ -51,15 +49,13 @@ public final class Task {
     /** Answers the question with its fields. */
     public Task answer(Map<String, ?> data) { return agent.send(data, new Agent.Send(), this); }
 
-    public Task approve() { return decide(Map.of("answer", "yes")); }
+    public Task approve() { return decide("yes", null); }
 
-    public Task refuse(String reason) { return decide(Map.of("answer", "no", "reason", reason)); }
+    public Task refuse(String reason) { return decide("no", reason); }
 
-    private Task decide(Map<String, String> answer) {
+    private Task decide(String answer, String reason) {
         if (approval() == null) throw new IllegalStateException("Nothing waits for a yes here.");
-        var all = new LinkedHashMap<String, Object>(answer);
-        all.put("approval", data.get("approval"));
-        return agent.send(all, new Agent.Send(), this);
+        return agent.send(Json.of("answer", answer, "reason", reason, "approval", data.get("approval")), new Agent.Send(), this);
     }
 
     public Task cancel() { return new Task(agent, Json.object(agent.ask("POST", "/tasks/" + Line.escaped(id) + ":cancel", Map.of(), new Line.Time((Duration) null)))); }

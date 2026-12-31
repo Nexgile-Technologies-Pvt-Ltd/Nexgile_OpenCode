@@ -135,7 +135,8 @@ export function approvalReason(description: string, tool: string, command?: stri
 export function askCoveredByAllowForThread(ask: Pick<ThreadAsk, 'kind' | 'alwaysAsk'>): boolean {
   // A folder's skill commands (SKL-07) are approved only by the person, on their own card
   // Computer use (an app on the person's own desktop) is approved app by app, by the person.
-  return ask.kind !== 'admin_approval' && ask.kind !== 'supervised_review' && ask.kind !== 'skill_commands' && ask.kind !== 'computer_use' && !ask.alwaysAsk
+  // A rule for what goes to a model (CTL-13) asks about each text by itself.
+  return ask.kind !== 'admin_approval' && ask.kind !== 'message_rule' && ask.kind !== 'supervised_review' && ask.kind !== 'skill_commands' && ask.kind !== 'computer_use' && !ask.alwaysAsk
 }
 
 /** Whether two lists of asks say the same (so a record is written only on a change). */

@@ -154,6 +154,8 @@ export interface ActivityItem {
   displayName?: string  // LLM-generated human-friendly tool name (for MCP tools)
   /** Lines a Write / MultiEdit really added and removed, from the file's baseline (`activityDiffStats`) */
   diffStats?: { additions: number; deletions: number }
+  /** What the organisation's rules for messages did with what it answered (CTL-13) */
+  underRules?: import('@nexgile/core').MessageUnderRules
   /** ART-13/ART-21: the artifact a create/update/delete_artifact call wrote (from its result) */
   artifact?: import('@nexgile/core').ArtifactToolRef
   toolDisplayMeta?: ToolDisplayMeta  // Embedded metadata with base64 icon (for viewer compatibility)

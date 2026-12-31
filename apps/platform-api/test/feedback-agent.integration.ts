@@ -272,6 +272,46 @@ describe('reading feedback', () => {
     await using(other, async (cl) => expect(codeOf(await tool(cl, 'get_feedback_item', { project: p.key, item: it.key }))).toBe('not_found'))
   })
 
+  test('list_feedback_themes names the new items in no theme yet, the oldest first, also with no theme at all; not a sorted one, not on a filtered list, never who sent them', async () => {
+    const p = await project()
+    const turn = await turnOf(P.viewer, p)
+    const listed = async (more: Record<string, unknown> = {}) => {
+      let got: Awaited<ReturnType<typeof tool>> | undefined
+      await using(turn.token, async (cl) => {
+        got = await tool(cl, 'list_feedback_themes', { project: p.key, ...more })
+      })
+      fine(got!)
+      return got!
+    }
+    expect((await listed()).structuredContent.unsorted).toBeUndefined()
+    const first = await item(p, 'Slow', SLOW)
+    const second = await item(p, 'Stuck', STUCK)
+    // an inbox nobody sorted: no theme, and still something to sort
+    const before = await listed()
+    expect(before.structuredContent.themes).toEqual([])
+    expect(before.structuredContent.unsorted).toEqual({
+      total: 2,
+      items: [
+        { key: first.key, title: 'Slow', sentAt: expect.any(String) },
+        { key: second.key, title: 'Stuck', sentAt: expect.any(String) },
+      ],
+    })
+    expect(before.content[0]!.text).toContain(`- **${second.key}** Stuck (sent `)
+    expect(JSON.stringify(before.structuredContent)).not.toContain(P.editor.email)
+    // sorted: no longer named; a list with a filter is about themes alone
+    const slow = await theme(p, 'Checkout is slow')
+    await triaged(first, slow.id, 'Paying takes forever')
+    expect((await listed()).structuredContent.unsorted).toEqual({ total: 1, items: [expect.objectContaining({ key: second.key })] })
+    expect((await listed({ status: 'open' })).structuredContent.unsorted).toBeUndefined()
+    // more than one answer names: how many there are is said
+    for (let i = 0; i < 20; i++) await item(p, `Another ${i}`, STUCK)
+    const many = await listed()
+    expect(many.structuredContent.unsorted.total).toBe(21)
+    expect(many.structuredContent.unsorted.items.map((x: { key: string }) => x.key)).toHaveLength(20)
+    expect(many.structuredContent.unsorted.items[0].key).toBe(second.key)
+    expect(many.content[0]!.text).toContain('the oldest 20 of 21')
+  })
+
   test("get_feedback_theme gives a theme's newest quotes and items and when its newest item came; list_feedback_themes gives lastItemAt; an empty theme has none", async () => {
     const p = await project()
     const slow = await theme(p, 'Checkout is slow')

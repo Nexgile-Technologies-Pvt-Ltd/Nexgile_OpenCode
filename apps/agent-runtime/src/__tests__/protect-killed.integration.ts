@@ -178,7 +178,7 @@ async function expectRight(program: OwnProcess, months: readonly string[]): Prom
     const bytes = new Uint8Array(await response.arrayBuffer())
     let signed: unknown = null
     const table = asText((await collected(openFile({ size: bytes.length, read: (from, to) => once(bytes.subarray(from, to)) }, await locking('openpgp', ['bank-pgp'], { signer: await ring('salary-pgp') }), ({ signatures }) => (signed = signatures))))!)!
-    expect(signed).toMatchObject([{ key: 'salary-pgp', problem: null }])
+    expect(signed).toMatchObject([{ key: expect.stringMatching(/^salary-pgp\.[0-9a-f]{16}$/) as unknown as string, problem: null }])
     expect(table.split('\n').filter(Boolean)).toHaveLength(4)
     for (const [n, { iban }] of output.rows.entries()) for (const wanted of [people[n]!.number, iban!]) expect(table).toContain(wanted)
   }

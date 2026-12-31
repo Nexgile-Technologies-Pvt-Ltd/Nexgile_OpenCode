@@ -56,7 +56,7 @@ export function createPrograms({ settings, areaSettings, newParts, store, record
   const sending = { fetch: network.fetch, inside: { insideHosts: hostsInside(settings), isOverProxy: network.isOverProxy } }
   const webhooks = new WebhookDesk({ store, clock, keys: settings.encryptionKeys, secrets, sending, plain: settings.development !== null })
   const calls = new WebhookCalls({
-    store, clock, log, get areas() { return called() }, desk: webhooks, sending, record, address: `${origin}${path}`,
+    store, clock, log, get areas() { return called() }, desk: webhooks, sending, record, address: `${origin}${path}`, classes: { whyNotIn: (...asked) => runtime().classes.whyNotIn(...asked) },
     async outputOf({ areaId, runId }, kept) {
       const { events: [told] } = await toldOf(runtime(), { area: areaId, runId }, [kept], readerIn(areaId))
       return told?.values === 'shown' && kept.event.type === 'run.finished' ? { output: kept.event.output } : null

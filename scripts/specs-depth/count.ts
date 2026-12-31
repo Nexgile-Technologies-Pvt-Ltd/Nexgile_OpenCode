@@ -176,6 +176,16 @@ export function claimsOf(page: RunPage): Statement[] {
   return statementsOf(page.markdown).filter((s) => !isOpen(s))
 }
 
+/**
+ * The pages whose statements a source has to support. The design of something that is not built yet is none of them: it
+ * decides how the thing will work, for requirements that stand on another page, and no document says that. A design beside
+ * code says what the code does, and counts.
+ */
+export function pagesWithClaims<T extends Pick<RunPage, 'kind'>>(run: { pages: readonly T[]; material: ReadonlyArray<{ name: string }> }): T[] {
+  const hasCode = codeNamesOf(run.material).size > 0
+  return run.pages.filter((p) => p.kind !== 'design' && (p.kind !== 'system_design' || hasCode))
+}
+
 /** Whether the page says beside a statement that the agent concluded it. */
 export const concludedOn = (page: RunPage): ((s: Pick<Statement, 'line' | 'text'>) => boolean) => markedWith(page, CONCLUDED)
 

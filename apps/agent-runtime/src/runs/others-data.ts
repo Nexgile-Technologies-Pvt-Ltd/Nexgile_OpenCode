@@ -182,6 +182,9 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'run.continued':
     case 'run.tried_again':
     case 'case.kept_back':
+    case 'case.classed':
+    case 'case.class_asked':
+    case 'case.class_decided':
     case 'job.stopped':
     // how much was found on a page, and none of it
     case 'file.page_read':

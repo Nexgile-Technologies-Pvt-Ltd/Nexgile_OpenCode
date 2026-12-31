@@ -13,7 +13,8 @@ number is the same in all of these places.
 
 - **On top** stands how many places say different things, when a check looked last, and at which commit: "15 places say different
   things. Last checked today at 14:20 on a1b2c3d." The commit is a link to the Git host for who may see the code. With nothing in the
-  list it says "Code and documents say the same", and when nobody compared them yet, that no check has looked. As long as answers wait for
+  list it says "Code and documents say the same", or only "No difference is open" when the last check was that of a pull request, which
+  reads what the pull request changes and not every document. When nobody compared them yet, it says that no check has looked. As long as answers wait for
   their change it says that instead: "Nothing waits for a decision. 3 are decided, and the changes are still to come.", with how many of them the
   code and how many the documents still have to follow, and the way to them.
 - **While a repository cannot be read** the list names it above everything else, with the reason and since when: the GitHub App was taken away from it or

@@ -3,6 +3,7 @@
  * top of it. The stricter one wins for each kind in each place, for each mark, word and subject. So nothing that is added makes a text freer.
  */
 import { asksAsMuch, BY_SEVERITY, hidesMore, joinHiddenAs, joinJudged, joinOnlyTopics, joinSenseRules, joinSeverityRules, looserJudged, milderFollows, severerOf, type Severity, writeJudged, WHOLLY_HIDDEN, joinSourcesRules, looserSense, looserSources, MARK_RULES, type OnlyTopics, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content-rules'
+import { joinClassRules, looserClasses, nameOfClass } from '@nexgile/agent-spec/classes'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
 import type { Json } from '../contracts/json.ts'
 import { tableOf, withTable } from './follows.ts'
@@ -70,6 +71,7 @@ export function joinPolicies(first: ContentPolicy, second: ContentPolicy): Conte
     sense: joinSenseRules(one.sense, other.sense),
     severity,
     judged: joinJudged(one.judged, other.judged),
+    classes: joinClassRules(one.classes, other.classes),
   }
 }
 
@@ -130,6 +132,7 @@ export function looserPlaces(from: ContentPolicy, to: ContentPolicy): LooserPlac
     if (is === undefined || severerOf(is, was) !== is) say(['severity', 'of', what], is === undefined ? `is missing, and it was "${was}"` : `is "${is}", and it was "${was}"`)
   }
   for (const { path, message } of looserJudged(from.judged, to.judged)) say(['judged', ...path], message)
+  for (const one of looserClasses(from.classes, to.classes)) say(['classes'], `asks less of ${nameOfClass(one)} than before: more models, systems or people could have such a text`)
   const [stayed, seen] = [mayStay(from), maySee(from)]
   for (const [index, entry] of to.readable.entries()) if (!stayed(entry)) say(['readable', index], 'would stay readable, and before it did not')
   for (const { path, message } of looserHarm(from.harm, to.harm)) say(['harm', ...path], message)
@@ -148,7 +151,7 @@ const findsAsMuch = (was: OwnRule, is: OwnRule): boolean =>
 const keepsAsMuch = (was: Topic, is: Topic): boolean => isAsBad(was, is) && (!was.bySeverity || is.bySeverity === true) && was.about === is.about && was.places.every((place) => is.places.includes(place)) && !isLooser(TOPIC_ORDER, was.then, is.then)
 
 /** As the settings file writes it: `parseContentPolicy` gives the same again. */
-export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, notKept, hiddenAs, outsideCheckFails, sources, onlyTopics, sense, severity, judged }: ContentPolicy): { [name: string]: Json } {
+export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, notKept, hiddenAs, outsideCheckFails, sources, onlyTopics, sense, severity, judged, classes }: ContentPolicy): { [name: string]: Json } {
   return {
     places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...places[place] }])),
     marks: { ...marks },
@@ -168,6 +171,7 @@ export function writeContentPolicy({ places, marks, own, topics, readable, harm,
     ...(sense === null ? {} : { sense: { least: sense.least, then: sense.then, ...(sense.says && { says: { ...sense.says } }) } }),
     ...(severity === null ? {} : { severity: { then: { ...severity.then }, ...(severity.asks !== null && { asks: severity.asks }), ...(Object.keys(severity.of).length > 0 && { of: { ...severity.of } }) } }),
     ...writtenJudged(judged),
+    ...(classes.length === 0 ? {} : { classes: (classes.length === 1 ? classes[0]! : [...classes]) as unknown as Json }),
   }
 }
 function writtenHiddenAs(as: ContentPolicy['hiddenAs']): { [name: string]: Json } {

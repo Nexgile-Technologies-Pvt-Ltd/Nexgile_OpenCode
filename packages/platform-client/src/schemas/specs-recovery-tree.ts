@@ -20,7 +20,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
+import { TRACKER_CONNECTION_KINDS } from './limits-and-names.ts'
 import { ModelWordChoice } from './model-words.ts'
 import { FEATURE_TREE_MAX_DEPTH } from './specs-features.ts'
 import { AGENT_NOT_READY_REASONS } from './specs-agent-jobs.ts'
@@ -491,6 +491,8 @@ export const RecoveryStart = z.strictObject({
   tickets: z.array(z.strictObject({ id: Id, kind: z.enum(TRACKER_CONNECTION_KINDS), key: z.string(), count: Count })),
   /** False: there is no repository, and no text that a tree could be made of. */
   hasSource: z.boolean(),
+  /** There are pages of features already, whoever wrote them: an agent can check their rules beside the code without a run that writes. */
+  hasPages: z.boolean(),
   /** That of the project's documents, in which all of it is written, whatever language the sources have. */
   language: z.enum(SPEC_LANGUAGES),
   /** Why the project's agent cannot work now; null: it can. */

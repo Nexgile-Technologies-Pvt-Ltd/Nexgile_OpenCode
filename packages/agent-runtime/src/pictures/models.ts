@@ -55,7 +55,7 @@ export interface PictureModels {
   make(asks: AsksForPictures, asked: PicturesAsked, signal: AbortSignal): Promise<PicturesMade>
 }
 
-export interface PictureModelsParts extends Pick<ModelClientParts, 'settings' | 'secrets' | 'network' | 'refuses' | 'whyNot' | 'stops' | 'clock' | 'google' | 'azure' | 'staysAtItsAddress' | 'states'> {
+export interface PictureModelsParts extends Pick<ModelClientParts, 'settings' | 'secrets' | 'network' | 'classes' | 'refuses' | 'whyNot' | 'stops' | 'clock' | 'google' | 'azure' | 'staysAtItsAddress' | 'states'> {
   /** Whether the area works with files. */
   isOn(areaId: string): boolean
   tell(notice: ModelNotice): Promise<void>
@@ -99,7 +99,7 @@ export function createPictureModels(parts: PictureModelsParts): PictureModels {
   async function whyNever({ areaId, labels, releaseDigest }: AsksForPictures, choice: ModelChoice, connection: ConnectionSettings): Promise<string | null> {
     const lacks = lacksLabels(connection, labels)
     if (lacks.length > 0) return `It lacks ${labelsInWords(lacks)}, which the agent asks for.`
-    return parts.whyNot?.(choice, connection, { areaId, name: choice.connection }) ?? (await parts.refuses?.({ areaId, releaseDigest }, [choice.model, ...(choice.knownAs === undefined ? [] : [choice.knownAs])])) ?? null
+    return parts.whyNot?.(choice, connection, { areaId, name: choice.connection }) ?? (await parts.refuses?.({ areaId, releaseDigest }, [choice.model, ...(choice.knownAs === undefined ? [] : [choice.knownAs])])) ?? (await parts.classes?.whyNoModel(areaId, {}, { name: choice.connection, ...(connection.labels && { labels: connection.labels }) })) ?? null
   }
 
   /** One question, and what became of it. */

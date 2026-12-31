@@ -37,7 +37,7 @@ import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
 import { TASK_COMPLETED_ACK } from '../../modes/completion/index.ts'
 import { mcpResultImagesFor } from '../../mcp/mcp-pool.ts'
 import { fileChangePreview } from '../core/file-change-preview.ts'
-import { messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
+import { callWithValues, messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
 
 /**
  * Handle a pre_tool_use_request from the subprocess.
@@ -323,6 +323,13 @@ export async function handlePreToolUseRequest(
 
   if (hooksJsonAsk) checkResult = forceHookPermissionPrompt(checkResult, toolName, input, hooksJsonAsk.reason);
 
+  // CTL-13: a changed file gets its own values in the place of the signs that the model has for them. Last of all: hooks, cards and records see the signs
+  const run = async (response: { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'modify'; input?: Record<string, unknown> }) => {
+    const own = await callWithValues(sessionId, toolName, response.input ?? input, this.callsBeginAt());
+    if (own && 'refusal' in own) this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: own.refusal });
+    else this.send(own ? { ...response, action: 'modify', input: own.input } : response as Parameters<typeof this.send>[0]);
+  };
+
   // The subprocess still holds the model's arguments: a rewritten call goes back as `modify`
   const allowAs = (finalInput: Record<string, unknown>) => (hooksJsonRewrote
     ? { type: 'pre_tool_use_response' as const, requestId, action: 'modify' as const, input: finalInput, ...ignoreFilterFor(finalInput), ...hookFields }
@@ -338,14 +345,14 @@ export async function handlePreToolUseRequest(
       if (!await passesUserHooks(input)) return;
       await captureCheckpoint(input);
       const rendered = await skillRead(input);
-      this.send(rendered ? modifyAs(rendered) : allowAs(input));
+      await run(rendered ? modifyAs(rendered) : allowAs(input));
       return;
     }
 
     case 'modify': {
       if (!await passesUserHooks(checkResult.input)) return;
       await captureCheckpoint(checkResult.input);
-      this.send(modifyAs(await skillRead(checkResult.input) ?? checkResult.input));
+      await run(modifyAs(await skillRead(checkResult.input) ?? checkResult.input));
       return;
     }
 
@@ -386,7 +393,7 @@ export async function handlePreToolUseRequest(
       if (toolCallId && promptAllowedCalls.get(this)?.has(toolCallId)) {
         promptAllowedCalls.get(this)?.delete(toolCallId);
         const allowedInput = checkResult.modifiedInput ?? input;
-        this.send(checkResult.modifiedInput
+        await run(checkResult.modifiedInput
           ? { type: 'pre_tool_use_response', requestId, action: 'modify', input: allowedInput, ...ignoreFilterFor(allowedInput), ...hookFields }
           : allowAs(input));
         return;
@@ -447,9 +454,9 @@ export async function handlePreToolUseRequest(
       if (!await passesUserHooks(checkResult.modifiedInput ?? input)) return;
       await captureCheckpoint(checkResult.modifiedInput ?? input);
       if (checkResult.modifiedInput) {
-        this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.modifiedInput, ...ignoreFilterFor(checkResult.modifiedInput), ...hookFields });
+        await run({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.modifiedInput, ...ignoreFilterFor(checkResult.modifiedInput), ...hookFields });
       } else {
-        this.send(allowAs(input));
+        await run(allowAs(input));
       }
       return;
     }

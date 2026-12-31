@@ -33,7 +33,7 @@ import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { allowedSpecsActions, findLiveProject, projectPeople } from '../authz.ts'
 import { isChange, lookAtChanges, peopleNamed, type ProposedChange } from './changes-to-take.ts'
-import { leftByChecks, leftKey, type LeftFlag, type LeftOfPage } from '../depth/check-left.ts'
+import { besideOwn, leftByChecks, leftKey, type LeftOfPage } from '../depth/check-left.ts'
 import { fitText } from '../fit-text.ts'
 import { flagsOfProposal } from '../flags/stored.ts'
 import { parentsFirst } from '../recovery/service.ts'
@@ -110,16 +110,10 @@ const keyOf = (messageId: string, proposalId: string) => `${messageId}:${proposa
 const lostName = (s: ProposalSource, files: Known['files']): string =>
   'fileId' in s ? (files.get(s.fileId) ?? s.section ?? '') : 'ticket' in s ? s.ticket : 'point' in s ? s.point : 'code' in s ? s.code.path : 'cell' in s ? s.cell.table : ''
 
-/** The words of a question alone, to see whether two are one. */
-const plain = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-
 /** Why somebody should look at a page before it is taken over, the most important first. */
 function flagsOf(page: Proposed, rests: { sources: readonly SourceOfText[]; lost: readonly ProposalSource[] }, known: Known): PageFlag[] {
   const of = known.runs.get(keyOf(page.messageId, page.proposal.id))
   const said = flagsOfProposal(page.proposal as AgentChatProposal)
-  // WLK-1: a question that the page asks itself is one, also when the second agent found the case that it leaves open
-  const asks = said.map((f) => plain(f.question)).filter((q) => q !== '')
-  const isAsked = (f: LeftFlag): boolean => f.reason === 'asked' && asks.some((q) => q === plain(f.text) || (plain(f.text).split(' ').length >= 3 && ` ${q} `.includes(` ${plain(f.text)} `)))
   const flags: PageFlag[] = [
     // SOU-2: its question alone, for the words of the other place are not everybody's to read
     ...said.map((f): PageFlag => ({ kind: f.kind, reason: 'said', anchor: f.anchor, text: cut(f.question) })),
@@ -128,7 +122,7 @@ function flagsOf(page: Proposed, rests: { sources: readonly SourceOfText[]; lost
       return point ? [{ kind: point.kind === 'contradiction' ? 'contradicts' : 'unclear', reason: 'point', anchor: anchor.id, text: cut(point.title) }] : []
     }),
     ...(of?.rules ?? []).map((r): PageFlag => ({ kind: r.isWrong ? 'differs' : 'unclear', reason: 'rule', anchor: r.anchor, text: cut(r.text) })),
-    ...(known.checks.get(leftKey(page.messageId, page.proposal.id))?.flags ?? []).filter((f) => !isAsked(f)).map((f): PageFlag => ({ ...f, text: cut(f.text) })),
+    ...besideOwn(known.checks.get(leftKey(page.messageId, page.proposal.id))?.flags ?? [], said.map((f) => f.question)).map((f): PageFlag => ({ ...f, text: cut(f.text) })),
     ...unwrittenSections(page.proposal.markdown).map((heading): PageFlag => ({ kind: 'missing', reason: 'sections', anchor: null, text: cut(heading) })),
     ...rests.lost.map((s): PageFlag => ({ kind: 'missing', reason: 'sources', anchor: s.anchor, text: cut(lostName(s, known.files)) })),
     ...(of?.sameAs ? [{ kind: 'twice', reason: 'twice', anchor: null, text: cut(of.sameAs) } satisfies PageFlag] : []),

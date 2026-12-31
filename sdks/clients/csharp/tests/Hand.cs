@@ -120,6 +120,12 @@ async Task<object?> Does(string what, JsonNode w, CancellationToken token)
             kept[Text("as")!] = sent;
             return new { id = sent.Id, name = sent.Info.Name, state = sent.Info.State, far = far.All };
         }
+        case "linkFile":
+        {
+            var sent = await Kept<Area>(w, "on").LinkFileAsync(Text("place")!, Text("path")!, limit, token);
+            kept[Text("as")!] = sent;
+            return new { id = sent.Id, name = sent.Info.Name, size = sent.Info.Size, state = sent.Info.State, linked = sent.Info.Linked };
+        }
         case "fetchFile":
         {
             var bytes = await Kept<Area>(w, "on").FetchFileAsync(Text("id") ?? Kept<SentFile>(w, "file").Id, token);

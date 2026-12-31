@@ -93,6 +93,9 @@ of either name with any other shape, any other policy that names one of the thre
 
 `withOrg(orgId, fn)` begins a transaction and sets `app.org_id` (and `app.user_id`, and `statement_timeout`) with
 `set_config(…, true)`, so the settings end with the transaction and never leak to the next user of the connection.
+The statement that sets them goes out together with the first question of `fn`, without a way to the server and back of its own.
+PostgreSQL answers the statements of a connection one after the other, so that question already runs with the settings. If setting them
+fails, the transaction is broken for whatever follows, and the caller gets the first error.
 Inside `withOrg(B)` a row of organisation A cannot be read, updated or deleted (it is not visible), and an insert or an
 update with A's `org_id` fails with `new row violates row-level security policy` (SQLSTATE `42501`). Without
 `app.org_id` (`withUser`), no tenant row is visible.
@@ -2622,6 +2625,11 @@ The base tables:
 - `0746_public_code.sql` (SCN-7, [new code against public code](public-code-check.md)) adds `public_code_settings`, what an organisation wants when new lines are like public code, with an outside
   service whose key is encrypted with the organisation's key; and `public_code_checks`, one comparison of the new lines of a branch, one row for the same lines, rules and set
   `(org_id, repository_id, branch, content_key)`. Both on the tenant convention with `guest_limit`. A check goes with its repository and outlives its workspace. Expand only: new tables.
+- `0747_settings_api.sql` (CLI-10, [settings through the API](settings-api.md)) adds `settings_marks` on the tenant convention: which settings a token keeps in
+  code, by the kind and the id of the setting, without a reference to it, so that the pages can say so. A deleted token takes its marks along. It also lets a
+  token have up to 200 scopes, because the settings bring two for each area.
+- `0748_cowork_chat_sees_rooms.sql` (AUT-2, [a message in a channel](start-a-task.md#a-message-in-a-channel)) adds `cowork_chat_accounts.sees_rooms`: which channels somebody
+  reads in the chat program, as it answered last, by the id of their `cowork_chat_rooms`. Expand only: a column with a constant default.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2979,6 +2987,23 @@ Channels in use:
   compiles each statement whose estimated cost is above 100,000. A statement with row policies, such as
   `knowledge.search`, is above that also with a handful of rows: compiling took 1 to 4 s, the search itself 20 to
   100 ms.
+- A transaction of Specs (its name begins with `specs.`, or `route.specs.` and `authz.specs.` for its routes) sets `plan_cache_mode` to
+  `force_generic_plan`: a connection plans a statement once, for any values, and keeps the plan. Left alone PostgreSQL plans a statement
+  anew for each of its first five runs. With row policies that takes longer than most answers: beside forty people in a project of 1,000
+  features the database planned for 88 s and answered for 64 s in one and a half minutes. With kept plans it was 10 s and 39 s, and the
+  slowest pages opened in 0.9 s in place of 3.7 s (31 December 2026). The 915 statements behind those pages were run with both kinds of
+  plan: none took longer with the kept one than with a new one and the planning of it. All other transactions leave the choice to
+  PostgreSQL (`auto`). A plan that was made while a table had a few rows stays when thousands were written, until autovacuum has counted them.
+  So after a statement that took 5 s or more with its kept plan, all of them are planned anew for three minutes (`db_plans_anew`,
+  `packages/db/src/kept-plans.ts`). **When you write a statement for Specs, think of the plan for any values:**
+  - `= any(${list})` is looked through one by one, for each row. For a long list write `in (select unnest(${list}))`.
+  - A filter that may be left out (`${x}::text is null or col = ${x}`) uses no index. Where that filter has to use one, the
+    transaction sets `force_custom_plan` for itself, as `apps/platform-api/src/audit/search.ts` does.
+- What every request asks (whose session it is, whether its limit is reached) goes to the database as one question alone, without a
+  transaction around it: `db.system(task, fn, { name, isOneQuestion: true })`. That is one way there and back in place of four. A second
+  question in `fn` is refused. The connection's own `statement_timeout`, the same 15 s, holds for it, and nothing else of what a transaction
+  sets does: never use it for a table whose rows depend on who reads. Together with the settings that go out with the first question, a small
+  request of a signed-in person asks 9 times in place of 16, and takes the API 1.7 ms of computing in place of 2.3 ms (31 December 2026).
 - Bun's pool waits without limit for a free connection when every connection is taken by a transaction. `createDb`
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
   `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`.

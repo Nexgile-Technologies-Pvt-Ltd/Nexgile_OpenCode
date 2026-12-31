@@ -30,6 +30,7 @@ import { Keys } from '../release/KeyPage'
 import { useKept } from '../tests/use-kept'
 import { studioProblem } from '../studio-errors'
 import { CloudChecks, OwnChecks } from './Checks'
+import { Classes } from './Classes'
 import { AskDialog, DespiteLine, DifferenceDialog, DraftCard, type StepProps, toReview } from './Draft'
 import { type FitCardProps, OnlyTopicsCard, SenseCard } from './FitRules'
 import { Harmful } from './Harmful'
@@ -76,6 +77,7 @@ const Rules = ({ slug, ...props }: CardProps & { slug: string | null }) => (
       <Topics {...props} />
       <OwnRules {...props} />
       <Models {...props} />
+      <Classes {...props} />
       <Readable {...props} />
       <Sources {...props} />
       <Memory {...props} />

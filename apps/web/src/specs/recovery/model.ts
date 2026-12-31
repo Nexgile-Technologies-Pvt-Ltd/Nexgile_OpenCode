@@ -189,6 +189,8 @@ const AREA_ERROR_KEYS: Readonly<Record<string, string>> = {
 const PAGE_ERROR_KEYS: Readonly<Record<string, string>> = {
   cost_limit: 'specs.recovery.failed.pageCostLimit',
   context_full: 'specs.recovery.failed.pageContextFull',
+  // no try failed: the program left it out (WLK-3)
+  unchanged: 'specs.recovery.failed.pageUnchanged',
 }
 /** WHL-3: the same of a branch of a tree, which nobody divides and which goes on where it stopped. */
 const BRANCH_ERROR_KEYS: Readonly<Record<string, string>> = {
@@ -247,6 +249,11 @@ export const REPOSITORY_ERROR_KEYS = {
 
 /** US dollars, to the cent. */
 export const usd = (amount: number): string => formatDollars(amount)
+/** The text for what a step costs about, with its values: from one amount to another, or one amount when both are the same to the cent. */
+export function aboutCost({ lowUsd, highUsd }: { lowUsd: number; highUsd: number }): [key: string, values: { low: string; high: string }] {
+  const [low, high] = [usd(lowUsd), usd(highUsd)]
+  return [low === high ? 'specs.oldSystem.next.costOne' : 'specs.oldSystem.next.cost', { low, high }]
+}
 
 /** A range of time in the largest unit that says something: "3 to 5 hours". */
 export interface TimeWords {

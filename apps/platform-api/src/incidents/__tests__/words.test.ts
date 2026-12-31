@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { INCIDENT_WHYS, type IncidentReport as Shown } from '@nexgile/platform-client'
 import { INCIDENT_REPORT_LIMITS, readIncidentReport, type IncidentReport } from '@nexgile/shared/threads/incident-report'
 import { readCommandProblem } from '../access.ts'
-import { openLink, openPlaces, shownReport, toldWords, withOpenLinks } from '../clean.ts'
+import { openLink, openPlaces, pageOfRepository, shownReport, toldWords, withOpenLinks, withPullRequestPages } from '../clean.ts'
 import { draftOf, plain } from '../draft.ts'
 import type { EventRow, IncidentDbRow } from '../store.ts'
 import { payloadOf, post, webhookAddress, webhookKind } from '../webhook.ts'
@@ -81,6 +81,27 @@ describe('links', () => {
     ['https://github.com/acme/app-of-somebody/pull/1', false], ['https://github.com/evil/app/pull/1', false], ['https://github.com/acme/app/../../evil/x', false], ['https://github.com.evil.test/acme/app', false],
     ['https://grafana.shop.example@evil.test/', false], ['https://me:secret@grafana.shop.example/', false], ['javascript:alert(1)', false], ['http://', false], ['', false], [null, false],
   ])('%p: %p', (url, isOpen) => expect(openLink(around.open, url)).toBe(isOpen ? url : null))
+  test.each([
+    ['https://git.inside.example:4112/Acme/app/pull/7', 'https://github.com/acme/app/pull/7'],
+    ['https://git.inside.example/gitlab/acme/app/-/merge_requests/7?x=1', 'https://github.com/acme/app/-/merge_requests/7'],
+    ['https://github.com/acme/app-two/pull/7', null], ['https://github.com/evil/pull/7', null], ['javascript:alert(1)//acme/app/pull/7', null], ['', null],
+  ])('a pull request %p is opened at %p', (url, page) => expect(pageOfRepository({ fullName: 'acme/app', htmlUrl: 'https://github.com/acme/app' }, url)).toBe(page))
+  test('a pull request that an agent found in the history gets its page, and a page inside a network the one that people open', () => {
+    const change = (name: string, url?: string) => {
+      const { causes, times } = withPullRequestPages(
+        { ...report, causes: [{ ...report.causes[0]!, change: { name, ...(url ? { url } : {}) }, speaksFor: [{ text: 'x', source: { name: 'log of #12' } }] }], times: [{ at: report.since!, text: 'live', source: { name: '#209' } }] },
+        { fullName: 'acme/app', htmlUrl: 'https://github.com/acme/app', provider: 'github' },
+      )
+      expect(causes[0]!.speaksFor[0]!.source).toEqual({ name: 'log of #12' })
+      expect(times[0]!.source.url).toBe('https://github.com/acme/app/pull/209')
+      return causes[0]!.change!.url
+    }
+    expect(change('#209 "Keep vouchers in Redis"')).toBe('https://github.com/acme/app/pull/209')
+    expect(change('Pull request #209')).toBe('https://github.com/acme/app/pull/209')
+    expect(change('#209', 'https://git.inside.example/acme/app/pull/209')).toBe('https://github.com/acme/app/pull/209')
+    expect(change('commit 4f2a #209')).toBeUndefined()
+    expect(change('a setting', 'https://elsewhere.example/x')).toBe('https://elsewhere.example/x')
+  })
   test('a report keeps its words and loses the links that lead elsewhere', () => {
     const { causes } = withOpenLinks({ ...report, causes: [{ ...report.causes[0]!, change: { name: '#1', url: 'https://github.com/evil/x/pull/1' } }] }, around.open)
     expect(causes[0]!.change).toEqual({ name: '#1' })

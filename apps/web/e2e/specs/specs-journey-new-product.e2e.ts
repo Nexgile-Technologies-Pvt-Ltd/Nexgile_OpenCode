@@ -16,6 +16,7 @@ import { NEEDS_LOCAL_STACK, localStack, mailMessage, waitForMail } from '../supp
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { steady } from '../support/waits.ts'
 import { deleteWorkspaces } from '../support/workspace.ts'
 import { vttOf } from '../../../../packages/spec-model/src/__tests__/fixtures/meetings.ts'
 import { agentAtWork } from './support/changed-documents.ts'
@@ -80,9 +81,9 @@ async function placeOf(line: Locator, word: string): Promise<{ x: number; y: num
   return at!
 }
 
-/** Presses the word in the middle of the line twice, as somebody who wants to write over it. */
+/** Presses the word in the middle of the line twice, as somebody who wants to write over it: once the line stands still under the pointer. */
 async function chooseWord(line: Locator, word: string): Promise<void> {
-  const { x, y, width, height } = await placeOf(line, word)
+  const { x, y, width, height } = await steady(() => placeOf(line, word), 500, { what: `the place of "${word}"` })
   await line.page().mouse.dblclick(x + width / 2, y + height / 2)
 }
 
@@ -283,7 +284,7 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
 
     await test.step('10. one page for Mara, who reads it on her phone', async () => {
       // whoever has to show it to somebody looks at Share first: the press there is the question
-      await rosa.locator('[data-document-action="shares.share"]').filter({ visible: true }).click()
+      await runDocumentAction(rosa, 'shares.share')
       await rosa.locator('[data-share-one-page]').getByRole('button').click()
       await expect(rosa.locator('[data-chat-message="person"]').filter({ visible: true }).last()).toContainText('one-page summary', { timeout: 20_000 })
       const card = rosa.locator('[data-chat-proposal]').filter({ visible: true }).last()

@@ -549,7 +549,7 @@ describe('what a workflow cannot be', () => {
     expect(message((w) => { w.end('done', { onFailure: 'stop' } as never) })).toStartWith('The workflow "w": The end "done" has no field "onFailure". Its fields are: id, title, description, after, when, state, message.')
     expect(message((w) => { w.ask('ask', { to: role('a'), question: 'What?', deadline: '1h', form: [{ id: 'note', label: 'Why?', kind: 'text', max_length: 5 } as never] }) })).toBe('The workflow "w": A field of the form of the step "ask" has no field "max_length". Write "maxLength".')
     expect(message((w) => w.end('done'), { triggers: [{ id: 'a', kind: 'manual', case_key: 'x' }] })).toBe('The workflow "w": A trigger has no field "case_key". Write "caseKey".')
-    expect(message((w) => w.end('done'), { case: { key: 'x', keeps: '1d' } })).toBe('The workflow "w": "case" has no field "keeps". Did you mean "keep"? Its fields are: key, keep.')
+    expect(message((w) => w.end('done'), { case: { key: 'x', keeps: '1d' } })).toBe('The workflow "w": "case" has no field "keeps". Did you mean "keep"? Its fields are: key, keep, class.')
   })
 
   test('what is wrong in the description itself has the line of workflow(), and never the line that called build()', () => {

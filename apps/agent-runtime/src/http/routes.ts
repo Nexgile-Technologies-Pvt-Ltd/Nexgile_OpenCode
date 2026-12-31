@@ -80,6 +80,11 @@ export interface Route {
    * 404, for whoever has a role in the area. Of several, one that is on is enough. A route without an area in its path asks `hasFeature` itself, as soon as it knows the area.
    */
   feature?: AreaFeature | readonly AreaFeature[]
+  /**
+   * What somebody writes in this request is their own text and of no case, and a model or a service reads it: a question, or a text to try. It has the class that stands in it (GRD-3). Without
+   * this, whatever a request hands on counts as text of the highest class, unless it says itself whose it is.
+   */
+  asks?: true
   /** One sentence for the API's description. */
   summary: string
   params?: z.ZodType

@@ -52,6 +52,8 @@ export const GivenFile = z.object({
   lookedBy: z.string().nullable(),
   /** A file that no run has begun with is deleted then. */
   until: Time.nullable(),
+  /** Somebody has handed in a link to it: the system in which it lies, as people call it, and the way to it there. `stays`: its bytes are not here, and `files.content` does not give them. */
+  linked: z.object({ place: z.string(), path: z.string(), stays: z.boolean() }).nullable(),
   /** The run that has it. */
   run: Id.nullable(),
   /** Of a file that the Runtime has written from data, and of a picture that a model has made: one with the same name in the same case is its next version. */
@@ -273,13 +275,14 @@ async function viewsOfFiles(runtime: Runtime, area: string, all: readonly Found[
     const { kind, file } = found
     const { id, name, type, size, digest, addedAt, runId } = file
     const both = { id, name, type, size, addedAt, run: runId, isShut: isShut(found), ...seen(file) }
-    if (kind === 'answer') return { ...both, givenBy: file.givenBy, madeBy: null, question: file.questionId, state: 'ready', received: size, digest, problem: null, hasPassword: false, lookedBy: null, until: null, written: null }
-    const { state, received, why, hasPassword, lookedBy, until, version, newer, madeFrom, holds, told } = file
+    if (kind === 'answer') return { ...both, givenBy: file.givenBy, madeBy: null, question: file.questionId, state: 'ready', received: size, digest, problem: null, hasPassword: false, lookedBy: null, until: null, linked: null, written: null }
+    const { state, received, why, hasPassword, lookedBy, until, version, newer, madeFrom, holds, told, link } = file
     return {
       ...both, received, hasPassword, lookedBy, until, question: null, state: state === 'gone' ? 'refused' : state, givenBy: giver(file), madeBy: makerOf(file),
       // until somebody has looked, it is only what the sender said
       digest: state === 'ready' ? digest : null,
       problem: why && { code: why, message: whyRefused(file) },
+      linked: link && { place: link.title, path: link.path, stays: link.stays },
       written: version === null ? null : { version, newer, madeFrom, holds, standsIn: told !== null },
     }
   })

@@ -4,8 +4,10 @@
  * it passes the checks of the content like every other answer, and gives no right. (docs/agents/knowledge.md)
  */
 import { createHash } from 'node:crypto'
+import { classInDocument, highestClass, type InformationClass } from '@nexgile/agent-spec/classes'
 import { fitting, partsOfDocument, searchWords, tellingWords } from '@nexgile/agent-spec/documents'
 import type { PackageDocument } from '@nexgile/agent-spec/schema'
+import type { ClassDesk } from '../../classes/index.ts'
 import type { ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { type ReleaseIndex, type ShelvedDocument, USUAL_PARTS } from '../../search/index.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
@@ -96,6 +98,47 @@ export function createOwnDocuments(source: FactSource, { now = () => new Date(),
   }
 }
 
+/** What its head says, or a marking in it, whichever is higher. */
+const classOf = ({ class: said, title, source, body }: PackageDocument): InformationClass | null => highestClass([said, classInDocument([title, source ?? null], [body])])
+
+/**
+ * The same for work that may not have every document because of its class (GRD-3): what is not for it is not there, neither its text nor a fact out of it. The case gets the class of
+ * what was found before anybody hands it on.
+ */
+export function ownDocumentsFor(source: FactSource, classes: Pick<ClassDesk, 'forWork' | 'tookClasses'>, options: Parameters<typeof createOwnDocuments>[1] = {}): ToolConnector {
+  const classesOf = new Map(Object.values(source.documents).map((one) => [one.id, classOf(one)] as const))
+  const whole = createOwnDocuments(source, options)
+  if (![...classesOf.values()].some((one) => one !== null)) return whole
+  const seen = new Map<string, ToolConnector>()
+  const without = (hidden: ReadonlyArray<InformationClass | null>): ToolConnector => {
+    const isThere = ([id]: readonly [string, unknown]): boolean => !hidden.includes(classesOf.get(id) ?? null)
+    if (hidden.length === 0 || [...classesOf].every(isThere)) return whole
+    const key = hidden.join(' ')
+    let made = seen.get(key)
+    if (!made) {
+      const [documents, facts] = [Object.fromEntries(Object.entries(source.documents).filter(isThere)), Object.fromEntries(Object.entries(source.facts).filter(isThere))]
+      seen.set(key, (made = createOwnDocuments({ ...source, documents, facts }, options)))
+    }
+    return made
+  }
+  const took = async (areaId: string, documents: ReadonlyArray<{ page: string }>): Promise<void> => {
+    for (const { page } of documents) await classes.tookClasses(areaId, [classesOf.get(page.slice(OWN_DOCUMENTS.length + 1)) ?? null], page)
+  }
+  return {
+    ...whole,
+    read: (call, outer) => classes.forWork(call.areaId, async (hidden) => {
+      const outcome = await without(hidden).read(call, outer)
+      if (outcome.kind === 'done') await took(call.areaId, outcome.documents ?? [])
+      return outcome
+    }),
+    document: (call, outer) => classes.forWork(call.areaId, async (hidden) => {
+      const outcome = await without(hidden).document!(call, outer)
+      if (outcome.kind === 'done' && outcome.document) await took(call.areaId, [outcome.document])
+      return outcome
+    }),
+  }
+}
+
 const NOTHING = 'Nothing was found in the documents of this package.'
 
 /** The documents of a package as they go into the index. One without a text is not there, as in the search by words. */
@@ -104,7 +147,7 @@ export function* shelvedDocuments(documents: Readonly<Record<string, PackageDocu
     const document = documentFrom(one)
     if (!('parts' in document)) continue
     const { page, title, address, version, changedAt, notes, parts } = document
-    yield { name: id, title, about: { page, address, version, changedAt, notes } satisfies AboutRow, parts }
+    yield { name: id, title, about: { page, address, version, changedAt, notes } satisfies AboutRow, parts, ...(one.class !== undefined && { class: one.class }) }
   }
 }
 

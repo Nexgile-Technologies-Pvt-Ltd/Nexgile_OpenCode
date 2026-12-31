@@ -196,6 +196,7 @@ export const memoryRoutes = [
   }),
   route({
     id: 'memory.find',
+    asks: true,
     method: 'GET',
     path: '/api/v1/areas/:area/memory-found',
     who: READERS,

@@ -16,7 +16,7 @@ import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
 import { SETUP_STEP_PATH } from '../setup-step/steps'
 import { withEditorStyles } from '../specs/editor/editor-styles'
-import { documentPage, projectAddress, startReadAhead } from './read-ahead'
+import { startReadAhead } from './read-ahead'
 
 /**
  * The part of the product a page belongs to. Crash reports carry it as the `area` tag (with the
@@ -142,16 +142,27 @@ const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage')
 
 /**
  * The Specs area with its strings and the styles of its documents, which the shell does not load at its start (build/locale-split.ts).
- * At the address of a project its first answers, and for a document the page too, come at the same time, not after the area (`read-ahead.ts`).
+ * At the address of a project its first answers, and at every address of the area the page too, come at the same time, not after the area
+ * (`read-ahead.ts`, `specs/page-code.ts`).
  */
-const loadDocumentPage = withSpecsStrings(i18n, () => import('../specs/editor/SpecPage'))
+const loadPageCode = withSpecsStrings(i18n, () => import('../specs/page-code'))
 const loadArea = withEditorStyles(withSpecsStrings(i18n, () => import('../specs/routes')))
+/** The code of the area and of the page at this address. The area asks for the page again, and says it when it does not come. */
+const loadSpecsCode = (pathname: string) => {
+  loadPageCode().then((code) => code.fetchPageAhead(pathname)).catch(() => undefined)
+  return loadArea()
+}
+/**
+ * The code of a page of Specs is asked for as the app starts (`main.tsx`), not once the session has answered: it is most of what such a page
+ * waits for. Whoever has to sign in first comes back to this address and has it then. What the page asks the server waits for the session.
+ */
+export function startSpecsCode(pathname: string): void {
+  if (/^\/o\/[^/]+\/specs(?:\/|$)/.test(pathname)) loadSpecsCode(pathname).catch(() => undefined)
+}
 const loadSpecs = () => {
   const { pathname } = window.location
   startReadAhead(pathname)
-  // the area asks for the page again, and says it when it does not come
-  if (projectAddress(pathname)?.spec) loadDocumentPage().then((page) => { documentPage.there = page }, () => undefined)
-  return loadArea()
+  return loadSpecsCode(pathname)
 }
 const SpecsArea = lazy(loadSpecs)
 /** The Studio area (STU-1) with its strings: neither is in what the shell loads at its start (build/guards.ts holds that). */

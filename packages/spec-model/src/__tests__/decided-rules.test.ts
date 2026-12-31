@@ -96,6 +96,21 @@ describe('the sentences that speak of the same', () => {
     expect(goneWords({ text: rule.text })).toEqual([]);
   });
 
+  test('a sentence that goes on after the rule itself is read with it, whatever its own words are', () => {
+    const near = nearRule({ text: 'WHEN an invoice is changed after its first approval THEN THE product SHALL record that the first approval stays valid.', now: 'WHEN an invoice is changed after its first approval THEN THE product SHALL start all approvals again.' });
+    const [old, now] = ['When an invoice is changed after the first approval, that approval stays valid.', 'When an invoice is changed after its first approval, the product shall start all approvals again.'];
+    const NEXT = 'Nobody else has to look.';
+    const found = (text: string) => near.find(textPieces(text)).find((p) => p.written === NEXT);
+    expect(found(`- ${old} ${NEXT}`)).toMatchObject({ before: old, sentence: NEXT });
+    expect(near.goesOn(found(`${old} ${NEXT}`)!)).toBe(true);
+    expect(found(`${now} ${NEXT}`)).toBeDefined();
+    // another paragraph, and one sentence further on
+    expect(found(`${old}\n\n${NEXT}`)).toBeUndefined();
+    expect(found(`${old} A clerk writes it down. ${NEXT}`)).toBeUndefined();
+    expect(found(`An approval is worth nothing on Sundays. ${NEXT}`)).toBeUndefined();
+    expect([near.goesOn({}), near.goesOn({ before: 'A supplier has a name.' })]).toEqual([false, false]);
+  });
+
   test('what says the new rule already is told apart', () => {
     const near = nearRule({ text: LEDGER.was, now: LEDGER.now });
     expect(near.saysNew(`REQ-LED-001: ${LEDGER.now}`)).toBe(true);

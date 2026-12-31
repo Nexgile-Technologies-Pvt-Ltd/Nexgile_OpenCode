@@ -2,6 +2,7 @@
  * Sends the calls that wait in the list (OPN-2). Each goes out until it is taken, for a day, and the next one of the same run waits for it. An
  * address that fails gets one call at a time, with longer and longer pauses, and is switched off after a day in which it took nothing.
  */
+import type { ClassDesk } from '../classes/index.ts'
 import { pause } from '../clock/pause.ts'
 import type { Clock, Json, JsonObject } from '../contracts/index.ts'
 import { addAreaEvent, type PageEvent, type StoredRunRecord } from '../record/index.ts'
@@ -23,6 +24,8 @@ const PAUSE_MS = SECOND
 const LONGEST_REST_MS = 10 * 60 * SECOND
 const MOST_AT_ONCE = 100
 const MOST_TO_ONE = 10
+/** How a rule for classes names all addresses that are called. */
+export const WEBHOOKS = 'webhooks'
 /** What a run brought out goes along up to this size. */
 const MOST_OUTPUT_BYTES = 1_000_000
 
@@ -42,6 +45,8 @@ export interface WebhookCallsDeps {
   log: { warn(event: string, details: Record<string, string | number | null>): void }
   areas: readonly string[]
   desk: Pick<WebhookDesk, 'keysOf'>
+  /** What a case says goes to no address when its class may not (GRD-3). Left out: nothing has a class here. */
+  classes?: Pick<ClassDesk, 'whyNotIn'>
   sending: Omit<SendDeps, 'now'>
   record: Pick<StoredRunRecord, 'page'>
   /** Where the Runtime is reached. */
@@ -163,15 +168,18 @@ export class WebhookCalls {
 
   /** Null: the record of the run is gone. */
   private async bodyOf(areaId: string, call: TakenCall): Promise<string | null> {
-    const { store, record, address, outputOf } = this.deps
-    const run = await store.inArea(areaId, (tx) => getRun(tx, call.runId!), 'webhooks.run')
+    const { store, record, address, outputOf, classes } = this.deps
+    const { run, isKept } = await store.inArea(areaId, async (tx) => {
+      const run = await getRun(tx, call.runId!)
+      return { run, isKept: run !== null && ((await classes?.whyNotIn(tx, run.caseId, WEBHOOKS)) ?? null) !== null }
+    }, 'webhooks.run')
     const { events: [kept] } = await record.page({ areaId, runId: call.runId!, after: call.number! - 1, limit: 1, size: { ofOne: MOST_OUTPUT_BYTES, ofAll: Number.MAX_SAFE_INTEGER } })
     if (!run || kept?.number !== call.number) return null
     const more: JsonObject = {}
     if (call.withOutput) {
-      more.case = run.caseKey
+      if (!isKept) more.case = run.caseKey
       if (kept.event.type === 'run.finished') {
-        const own = kept.leftOutBytes === undefined && !kept.personalDataDeleted ? await outputOf({ areaId, runId: run.id }, kept) : null
+        const own = !isKept && kept.leftOutBytes === undefined && !kept.personalDataDeleted ? await outputOf({ areaId, runId: run.id }, kept) : null
         more.output = own?.output ?? null
         // the receiver asks for it, if its key may
         if (own === null) more.outputLeftOut = true

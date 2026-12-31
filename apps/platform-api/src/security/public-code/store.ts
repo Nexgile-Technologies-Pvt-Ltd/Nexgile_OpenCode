@@ -37,7 +37,7 @@ export async function readSettings(tx: OrgTx, { lock = false } = {}): Promise<Se
 
 export type SettingsToKeep = Pick<SettingsRow, 'isOn' | 'rules' | 'waitsForCheck' | 'allowed'>
 
-export async function putSettings(tx: OrgTx, s: SettingsToKeep, by: { userId: string; at: Date }): Promise<void> {
+export async function putSettings(tx: OrgTx, s: SettingsToKeep, by: { userId: string | null; at: Date }): Promise<void> {
   await tx.named('public_code.put_settings')`
     insert into public_code_settings (org_id, is_on, rules, waits_for_check, allowed, changed_by, changed_at)
     values (${tx.orgId}, ${s.isOn}, ${JSON.stringify(s.rules)}::text::jsonb, ${s.waitsForCheck}, ${JSON.stringify(s.allowed)}::text::jsonb, ${by.userId}, ${by.at})

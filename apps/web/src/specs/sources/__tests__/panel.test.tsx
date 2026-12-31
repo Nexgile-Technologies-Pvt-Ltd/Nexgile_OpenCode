@@ -14,7 +14,7 @@ import { coverageOf } from '../coverage'
 import { groupSources, placesOfList } from '../model'
 import { EvidenceFilesView } from '../EvidenceFiles'
 import { openPointHref, workItemHref } from '../SourceList'
-import { mayConfirmSources, mayEditSources } from '../rights'
+import { mayConfirmSources, mayEditSources, mayReadSources } from '../rights'
 import { SourcesPanelView, type SourcesPanelViewProps } from '../SourcesPanel'
 import { A, B, C, CHANGED, code, DOCUMENT, hidden, ORG, places, source, text } from './fixtures'
 
@@ -286,6 +286,8 @@ describe('the tab', () => {
   })
   test('RUL-1.2: who may say that changed lines are still right: who may edit, also on an approved document, not somebody it is only shared with', () => {
     expect([mayConfirmSources({ allowed: ['document.edit'] }), mayConfirmSources({ allowed: ['document.edit'], shared: true }), mayConfirmSources({ allowed: ['document.suggest', 'document.comment'] })]).toEqual([true, false, false])
+    // a guest, of one document or of the project (`part`), is answered 404: nothing asks
+    expect([mayReadSources({}), mayReadSources({ guest: true }), mayReadSources({ part: true })]).toEqual([true, false, false])
   })
   test('TRC-7: how many requirements have a source; on a press those without, with the way to them and Add source for who may edit', () => {
     const requirement = (n: number) => `### Requirement ${n}: Thing ${n}\n\n#### Acceptance Criteria\n\n1. ${A}\n`

@@ -24,7 +24,7 @@ import { forgetForm, keepForm, readForm, type KeptForm } from './kept-form'
 import { TriggerDialog, type TriggerDialogProps } from './TriggerDialog'
 import { TriggerIcon } from './TriggerIcon'
 import { Tried } from './TriedPart'
-import { detailWords, PROBLEMS, systemOf, triggerName } from './trigger-words'
+import { detailWords, problemKey, systemOf, triggerName } from './trigger-words'
 
 type Own = Pick<ComponentProps<HostTaskStarts['When']>, 'own' | 'onOwn' | 'hasGitHub'>
 type Open = { form: TriggerDialogProps['of'] } | { try: ShownTaskTrigger } | { remove: ShownTaskTrigger } | null
@@ -169,7 +169,7 @@ function TriggerRow({ client, place, store, may, trigger, onOpen }: TaskPartProp
           {problem && enabled && (
             <p className="mt-0.5 flex items-start gap-1.5 text-label-sm text-destructive" data-start-problem={problem}>
               <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-              <span className="min-w-0 [overflow-wrap:anywhere]">{t(PROBLEMS[problem], { name: trigger.madeBy?.name ?? t('cloud.taskStarts.triggers.somebody') })}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{t(problemKey(type, problem), { name: trigger.madeBy?.name ?? t('cloud.taskStarts.triggers.somebody') })}</span>
             </p>
           )}
           {trigger.lastUsedAt && <p className="text-label-sm text-secondary">{t('cloud.taskStarts.triggers.lastUsed', { when: formatRelative(trigger.lastUsedAt) })}</p>}

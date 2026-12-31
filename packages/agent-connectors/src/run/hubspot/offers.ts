@@ -56,6 +56,8 @@ async function checkRates(parts: Asks, wanted: ReadonlyArray<Json | undefined>, 
   const rates = new Set((await taxRates(parts)).filter(({ active }) => active).map(({ id }) => String(id)))
   for (const [at, one] of wanted.entries()) if (isText(one) && !rates.has(one)) throw bad(at, `HubSpot has no tax rate ${one} that can be used. "list-tax-rates" says which there are.`)
 }
+/** The company's own fields of an input. None of them is one that the input fills by itself, which is said before anything is asked. */
+const ownFields = (kind: Kind, input: JsonObject): JsonObject => (withOwn(usualOf(kind, input), input.more), isObject(input.more) ? input.more : {})
 const valuesOf = (kind: Kind, parts: PrepareParts, isNew: boolean): Promise<Record<string, string>> => written(parts, kind.many, withOwn(usualOf(kind, isNew ? withoutNothing(amounts(parts.input)) : amounts(parts.input)), parts.input.more), { isNew })
 const withoutNothing = (input: JsonObject): JsonObject => Object.fromEntries(Object.entries(input).filter(([, value]) => value !== null))
 
@@ -155,6 +157,7 @@ async function isOpenStill(parts: Asks, quote: string): Promise<void> {
 }
 const makeLine: Prepare = async (parts) => {
   const { input, run } = parts
+  ownFields(LINE, input)
   const belongs = (['deal', 'quote'] as const).filter((name) => isText(input[name]))
   if (belongs.length !== 1) throw new BadInput('A line belongs to one deal or to one quote: name one of the two.')
   if (!isText(input.product) && !(isText(input.name) && isText(input.price))) throw new BadInput('A line needs a product, or a name and a price.')
@@ -166,6 +169,7 @@ const makeLine: Prepare = async (parts) => {
 /** Neither a change nor an end for a line of a quote that is shared. */
 const lineStillOpen = async (parts: PrepareParts): Promise<string> => {
   const id = numberOf(parts.input.lineItem, 'lineItem')
+  ownFields(LINE, parts.input)
   const [quote] = beside(await recordOf(parts, LINE.many, id, ['hs_object_id'], ['quotes']), 'quotes')
   if (quote !== undefined) await isOpenStill(parts, quote)
   return id
@@ -253,8 +257,8 @@ async function linesFor(parts: FunctionParts, deal: Row, currency: string): Prom
 
 const makeQuote: AppFunction = async (parts) => {
   const { input, run, known, now, ask, writeDown } = parts
-  // a field that is not there is said before anything is asked
-  if (isObject(input.more)) await written(parts, QUOTE.many, input.more)
+  // a field that stands there twice or is not there is said before anything is asked
+  if (isObject(input.more)) await written(parts, QUOTE.many, ownFields(QUOTE, input))
   if (isObject(known) && isText(known.done)) return quoteOf(await wholeQuote(parts, known.done))
   const deal = await recordOf(parts, 'deals', numberOf(input.deal, 'deal'), ['dealname', 'deal_currency_code'], ['contacts', 'companies', 'line_items'])
   const currency = textOr(deal.properties.deal_currency_code) ?? (await currencyHere(parts))
@@ -351,7 +355,7 @@ const quoteToShare: Show = async (parts) => {
   const shown = lines.map((line): ShownPart => {
     const { quantity, price, discountPercent, discountEach, taxPercent } = line
     const way = [`${quantity} × ${amountFrom(price, line.currency)} ${line.currency}`, sign(discountPercent) && `− ${discountPercent} %`, sign(discountEach) && `− ${quantity} × ${amountFrom(discountEach!, line.currency)}`, sign(taxPercent) && `+ ${taxPercent} %`].filter(Boolean).join(' ')
-    return { to: line.name, title: `${way} = ${line.sum.total} ${line.currency}`, ...(isText(billing(line)) && { text: billing(line) }) }
+    return { title: line.name, text: [`${way} = ${line.sum.total} ${line.currency}`, billing(line)].filter(isText).join('\n') }
   })
   return {
     parts: [{ title: title ?? '', text: [letter, comments, terms].filter(isText).join('\n\n'), raw: { quote: id, version: await stateOf(whole) } }, ...shown],
@@ -417,6 +421,7 @@ const stands = (kind: Kind, id: string, wanted: (parts: PrepareParts) => Promise
 }
 const quoteValues = async (parts: PrepareParts): Promise<Record<string, string>> => {
   const { input } = parts
+  ownFields(QUOTE, input)
   const { hs_expiration_date: until, ...usual } = usualOf(QUOTE, input)
   return { ...(await written(parts, QUOTE.many, withOwn(usual, input.more))), ...(isText(until) && { hs_expiration_date: until }) }
 }

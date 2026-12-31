@@ -62,6 +62,16 @@ describe('the page', () => {
     expect(textOf(html.slice(0, html.indexOf('data-search-beside')))).toContain(en('specs.search.all.pastReplaced'))
   })
 
+  test('the backslashes of Markdown are not shown; those of a file and of a message are their own', () => {
+    const words = marked(String.raw`C:\(old) [[lockout]]`)
+    const [spec, file, sent] = [requirement({ hit: { ...requirement().hit, snippet: words }, around: words }), inFile({}, { snippet: words, around: words }), message({ snippet: words })]
+    for (const [item, shown] of [[spec, 'C:(old) lockout'], [file, String.raw`C:\(old) lockout`], [sent, String.raw`C:\(old) lockout`]] as const) {
+      const html = page({}, answered([item]))
+      const at = html.indexOf('data-search-beside')
+      for (const part of [html.slice(0, at), html.slice(at)]) expect(textOf(part)).toContain(shown)
+    }
+  })
+
   test('on a narrow screen there is no panel, and every result is a stop of the Tab key', () => {
     const narrow = page({}, answered(items), { hasPanel: false })
     expect(narrow).not.toContain('data-search-beside')

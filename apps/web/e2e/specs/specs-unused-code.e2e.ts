@@ -21,7 +21,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -287,11 +287,15 @@ test.describe('with the agent\'s machine', () => {
       })
 
       await test.step('a long recovery run leaves the file out, by name, with the way to put it back', async () => {
-        await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/recovery`, page.locator('[data-recovery-plan]'))
-        await page.locator('[data-recovery-plan]').click()
+        // with specs.full_depth the form stands on the page and starts the run at once
+        const inDepth = await isInDepth(team)
+        const start = page.locator(inDepth ? '[data-start-form]' : '[data-recovery-plan]')
+        await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/recovery`, start)
+        await (inDepth ? page.locator('[data-start-more] summary') : start).click()
+        await expect(page.locator('[data-recovery-with-unused]')).toBeVisible()
         await expect(page.locator('[data-recovery-with-unused]')).not.toBeChecked()
-        await page.locator('[data-recovery-save]').click()
-        await expect(page.locator('[data-recovery-run-state="planned"]')).toBeVisible({ timeout: 60_000 })
+        await page.locator(inDepth ? '[data-start-go]' : '[data-recovery-save]').click()
+        await expect(page.locator(inDepth ? '[data-recovery-run-state]' : '[data-recovery-run-state="planned"]')).toBeVisible({ timeout: 60_000 })
         await page.locator('[data-recovery-left-out] summary').click()
         const left = page.locator('[data-recovery-left-reason="unused"]')
         await expect(left.locator('[data-recovery-left-named]')).toContainText('db/clean_up.sql')

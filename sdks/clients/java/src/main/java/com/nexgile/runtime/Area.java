@@ -73,11 +73,8 @@ public final class Area {
     public Run start(String workflow, Map<String, ?> input, String key) { return start(workflow, input, new Start(key, null, null, null, Map.of())); }
 
     public Run start(String workflow, Map<String, ?> input, Start how) {
-        var body = new LinkedHashMap<String, Object>(Map.of("input", input));
-        if (how.packageName() != null) body.put("package", how.packageName());
-        if (how.trigger() != null) body.put("trigger", how.trigger());
-        if (how.connections() != null) body.put("connections", how.connections());
-        if (how.webhook() != null) body.put("webhook", how.webhook().events() == null ? Map.of("address", how.webhook().address()) : Map.of("address", how.webhook().address(), "events", how.webhook().events()));
+        var webhook = how.webhook() == null ? null : Json.of("address", how.webhook().address(), "events", how.webhook().events());
+        var body = Json.of("input", input, "package", how.packageName(), "trigger", how.trigger(), "connections", how.connections(), "webhook", webhook);
         var headers = new LinkedHashMap<>(how.headers());
         headers.put("Idempotency-Key", how.key() == null ? UUID.randomUUID().toString() : how.key());
         var started = Api.Started.of(call("runs.start", Map.of("workflow", workflow), body, headers, new Line.Time((Duration) null)));
@@ -103,11 +100,7 @@ public final class Area {
 
     /** What happens in all runs that this key has started. It does not end by itself: close the stream. Keep the {@code id} of the last event, and go on behind it with {@code after}. */
     public Stream<RunEvent> follow(Follow what) {
-        var query = new LinkedHashMap<String, Object>();
-        query.put("events", what.events().isEmpty() ? null : String.join(",", what.events()));
-        query.put("workflow", what.workflow());
-        query.put("package", what.packageName());
-        query.put("of", what.everybody() ? "all" : null);
+        var query = Json.of("events", what.events().isEmpty() ? null : String.join(",", what.events()), "workflow", what.workflow(), "package", what.packageName(), "of", what.everybody() ? "all" : null);
         return new Lines(line, way("events.follow", query), null, what.after(), new Line.Time(what.limit())).stream();
     }
 
@@ -120,6 +113,9 @@ public final class Area {
 
     // ── files ──
 
+    /** How far a file is that is being handed in: so many bytes the Runtime has, of {@code size}. With the number {@code file} a program goes on that has ended meanwhile. */
+    public record FileOnItsWay(String file, long sent, long size) {}
+
     /** How a file is handed in: {@code new Sending().onPiece(far -> …)} for a bar, called as soon as the Runtime knows the file and after each piece, and {@link #goesOnWith} the number of one that an
      * earlier program has begun to hand in. */
     public record Sending(Duration limit, Consumer<FileOnItsWay> onPiece, String goesOnWith) {
@@ -130,8 +126,8 @@ public final class Area {
         public Sending goesOnWith(String file) { return new Sending(limit, onPiece, file); }
     }
 
-    /** Bytes of a file, from one place on. */
-    private interface Source { byte[] read(long from, int count) throws IOException; }
+    /** Bytes of a file, from one place on. {@code E}: what goes wrong when they are read. */
+    private interface Source<E extends Exception> { byte[] read(long from, int count) throws E; }
 
     public SentFile sendFile(Path file) throws IOException { return sendFile(file, new Sending()); }
 
@@ -151,15 +147,9 @@ public final class Area {
     public SentFile sendFile(String name, byte[] bytes, Duration limit) { return sendFile(name, bytes, new Sending().limit(limit)); }
 
     /** As {@link #sendFile(String, byte[], Duration)}, with a bar, or from where an earlier program has stopped. */
-    public SentFile sendFile(String name, byte[] bytes, Sending how) {
-        try {
-            return send(name, bytes.length, (from, count) -> Arrays.copyOfRange(bytes, (int) from, (int) from + count), how);
-        } catch (IOException error) {
-            throw new UncheckedIOException(error);
-        }
-    }
+    public SentFile sendFile(String name, byte[] bytes, Sending how) { return send(name, bytes.length, (from, count) -> Arrays.copyOfRange(bytes, (int) from, (int) from + count), how); }
 
-    private SentFile send(String name, long size, Source source, Sending how) throws IOException {
+    private <E extends Exception> SentFile send(String name, long size, Source<E> source, Sending how) throws E {
         var time = new Line.Time(how.limit());
         Api.FileInfo info;
         if (how.goesOnWith() == null) {
@@ -170,25 +160,40 @@ public final class Area {
             info = Api.FileInfo.of(call("files.get", Map.of("file", how.goesOnWith()), null, Map.of(), time));
             if (info.size().longValue() != size) throw new IllegalArgumentException("The file " + info.id() + " has " + info.size() + " bytes, and this one " + size + ": it is another one.");
         }
-        var file = Map.of("file", info.id());
-        how.onPiece().accept(new FileOnItsWay(info.id(), info.received().longValue(), size));
-        while (info.state().equals("coming") && info.received().longValue() < size) {
+        while (true) {
             var from = info.received().longValue();
+            how.onPiece().accept(new FileOnItsWay(info.id(), from, size));
+            if (!info.state().equals("coming") || from >= size) return lookedAt(info, time);
             var piece = source.read(from, (int) Math.min(PIECE, size - from));
             try {
                 info = Api.FileInfo.of(call("files.go_on", Map.of("file", info.id(), "from", from), piece, Map.of(), time));
             } catch (NexgileException.Refused error) {
                 // more of it is there than we have heard
                 if (!"other_place".equals(error.reason())) throw error;
-                info = Api.FileInfo.of(call("files.get", file, null, Map.of(), time));
+                info = Api.FileInfo.of(call("files.get", Map.of("file", info.id()), null, Map.of(), time));
             }
-            how.onPiece().accept(new FileOnItsWay(info.id(), info.received().longValue(), size));
         }
+    }
+
+    /** As {@link #linkFile(String, String, Duration)}, for ten minutes at most. */
+    public SentFile linkFile(String place, String path) { return linkFile(place, path, Duration.ofMinutes(10)); }
+
+    /**
+     * Hands in a file by the way to it in a system that the area knows. {@code place} is the name that the area has for the system, and {@code path} is the way to the file
+     * below that place, or its whole address. One that is larger than the area takes stays there, and a run reads only the parts that it needs. While the system is away, it is asked again.
+     */
+    public SentFile linkFile(String place, String path, Duration limit) {
+        var time = new Line.Time(limit);
+        // asked twice, there is one link more, and no run begins with it
+        return lookedAt(Api.FileInfo.of(call("files.link", Map.of(), Map.of("place", place, "path", path), Map.of("Idempotency-Key", UUID.randomUUID().toString()), time)), time);
+    }
+
+    private SentFile lookedAt(Api.FileInfo info, Line.Time time) {
         while (info.state().equals("coming") || info.state().equals("waiting")) {
             time.sleep(Duration.ofSeconds(1));
-            info = Api.FileInfo.of(call("files.get", file, null, Map.of(), time));
+            info = Api.FileInfo.of(call("files.get", Map.of("file", info.id()), null, Map.of(), time));
         }
-        if (info.state().equals("refused")) throw new NexgileException.FileRefused(name, info.problem());
+        if (info.state().equals("refused")) throw new NexgileException.FileRefused(info.name(), info.problem());
         return new SentFile(info.id(), info);
     }
 

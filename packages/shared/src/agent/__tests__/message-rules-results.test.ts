@@ -1,14 +1,22 @@
 /** CTL-13 (#2393): both engines ask the rules for messages about what a tool answered, before the model and the engine's own record get it. */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type LookedAt, type MessageRulesInForce, setAskAboutTexts, setMessageRules } from '../../message-rules/index.ts'
 import { ClaudeAgent } from '../claude-agent.ts'
-import { lookAtFailure } from '../claude-agent/turn-control.ts'
+import { lookAtFailure, withOwnValues } from '../claude-agent/turn-control.ts'
+import { cleanupModeState, initializeModeState } from '../mode-manager.ts'
+import { PiAgent } from '../pi-agent.ts'
 import { handleLookAtResultRequest } from '../pi-agent/tool-calls.ts'
 
+import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts'
+import { ensureConfigDir } from '../../config/storage.ts'
+import type { BackendConfig } from '../backend/types.ts'
+import { createMockBackendConfig, createMockSession, createMockWorkspace } from './test-utils.ts'
+
 const SIGN = '[own 1 abcde]'
+const BIRD_SIGN = '[own 1 bcdfg]'
 let root: string
 let asks: string[]
 let done: string[]
@@ -27,6 +35,11 @@ beforeEach(() => {
     contact: () => '',
     isDoneWith: (_: string, of: string) => { done.push(of) },
     standsFor: (_: string, text: string, next: string) => { stands.push([text, next]) },
+    file: async (_: string, path: string) => {
+      if (path.includes('BROKEN')) throw new Error('no')
+      return path.endsWith('.pem') ? { name: 'Keys', then: 'refuse', asked: 'f' } : null
+    },
+    putBack: async (text: string, holder: string) => (holder.includes('BIRD') ? text.replaceAll(BIRD_SIGN, 'BIRD') : text),
   }) as unknown as MessageRulesInForce))
   setAskAboutTexts(async (_, { about }) => { asks.push(about ?? ''); return about === 'yes' })
 })
@@ -93,5 +106,69 @@ describe('the Pi engine', () => {
     const left = { type: 'look_at_result_response', requestId: 'r', error: expect.stringContaining('was not looked at') }
     expect(it.sent).toEqual([{ type: 'look_at_result_response', requestId: 'r', value: { content: [{ type: 'text', text: `a ${SIGN}` }], details: { diff: `+${SIGN}` } } }, left, left])
     expect(done).toEqual(['call-1'])
+  })
+})
+
+describe('a call before it runs', () => {
+  const CHAT = 'chat-1'
+  const config = (provider: 'pi' | 'anthropic') => createMockBackendConfig({
+    provider, workspace: createMockWorkspace({ rootPath: realpathSync(root) }), session: createMockSession({ id: CHAT, workspaceRootPath: realpathSync(root), workingDirectory: realpathSync(root) }),
+  } as Partial<BackendConfig>)
+  beforeEach(() => {
+    ensureConfigDir()
+    initializeModeState(CHAT, 'allow-all')
+    addTrustedFolder(realpathSync(root))
+    writeFileSync(join(root, 'a.txt'), 'the BIRD\n')
+  })
+  afterEach(() => {
+    cleanupModeState(CHAT)
+    removeTrustedFolder(realpathSync(root))
+  })
+  const edit = () => ({ file_path: join(realpathSync(root), 'a.txt'), old_string: `the ${BIRD_SIGN}`, new_string: `a ${BIRD_SIGN}` })
+  const own = () => ({ file_path: join(realpathSync(root), 'a.txt'), old_string: 'the BIRD', new_string: 'a BIRD' })
+
+  it('of the Pi engine: a named file is not opened, and a changed one gets its own words last of all', async () => {
+    const agent = new PiAgent(config('pi'))
+    const sent: Record<string, unknown>[] = []
+    Object.assign(agent, { send: (message: Record<string, unknown>) => { sent.push(message) }, emitAutomationEvent: async () => {} })
+    const ask = async (toolName: string, input: object) => {
+      await (agent as unknown as { handlePreToolUseRequest: (request: object) => Promise<void> }).handlePreToolUseRequest({ requestId: 'r', toolName, toolCallId: `c${sent.length}`, input })
+      return sent.at(-1)!
+    }
+    try {
+      expect(await ask('Read', { file_path: 'key.pem' })).toMatchObject({ action: 'block', reason: expect.stringContaining('“Keys”') })
+      expect(await ask('Read', { file_path: 'BROKEN' })).toMatchObject({ action: 'block', reason: expect.stringContaining('could not be asked') })
+      expect(await ask('Edit', edit())).toMatchObject({ action: 'modify', input: own(), looksAtResults: true })
+      expect(await ask('Write', { file_path: join(root, 'b.txt'), content: BIRD_SIGN })).toMatchObject({ action: 'block', reason: expect.stringContaining('nothing was written') })
+      // whoever is asked for a permission sees the sign
+      initializeModeState(CHAT, 'ask')
+      const cards: object[] = []
+      agent.onPermissionRequest = (request) => { cards.push(request); agent.respondToPermission(request.requestId, true) }
+      expect(await ask('Edit', edit())).toMatchObject({ action: 'modify', input: own() })
+      expect(cards).toHaveLength(1)
+      expect(JSON.stringify(cards)).toContain(BIRD_SIGN)
+      expect(JSON.stringify(cards)).not.toContain('a BIRD')
+    } finally {
+      agent.dispose()
+    }
+  })
+
+  it('of the Claude engine: the same', async () => {
+    const agent = new ClaudeAgent(config('anthropic'))
+    try {
+      expect((await agent.runHooksJsonPreToolUse('Read', { file_path: 'key.pem' }, 'tu-1')).blockReason).toContain('“Keys”')
+      expect((await agent.runHooksJsonPreToolUse('Edit', edit(), 'tu-2')).blockReason).toBeNull()
+    } finally {
+      agent.dispose()
+    }
+    const pre = (input: object) => ({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: input }) as never
+    const run = (inner: object, input: object = edit()) => withOwnValues(CHAT, root, async () => inner as never)(pre(input), 'tu-1', {} as never)
+    expect(await run({ continue: true })).toEqual({ continue: true, hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: own() } } as never)
+    // what a hook made of the call before
+    expect(await run({ continue: true, hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: 'x', updatedInput: { ...edit(), new_string: BIRD_SIGN } } })).toEqual({ continue: true, hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: 'x', updatedInput: { ...own(), new_string: 'BIRD' } } } as never)
+    const refused = { continue: true, decision: 'block', reason: 'no' }
+    expect(await run(refused)).toBe(refused as never)
+    expect(await run({ continue: true }, own())).toEqual({ continue: true })
+    expect(await run({ continue: true }, { ...edit(), file_path: 'none.txt' })).toMatchObject({ decision: 'block', reason: expect.stringContaining('nothing was written') })
   })
 })

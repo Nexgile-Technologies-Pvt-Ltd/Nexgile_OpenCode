@@ -13,7 +13,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id } from './common.ts'
-import { SPEC_FEATURE_LIMITS } from './specs-features.ts'
+import { SPEC_FEATURE_LIMITS } from './limits-and-names.ts'
 
 const Count = z.number().int().min(0)
 

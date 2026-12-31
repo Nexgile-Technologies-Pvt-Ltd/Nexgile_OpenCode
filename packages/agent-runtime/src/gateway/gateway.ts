@@ -740,7 +740,7 @@ export class Gateway implements ActionGateway {
         await this.untilRepaired(p, connection, { isMissing: true })
         throw notNow(why.message)
       }
-      if (why) throw new Refused('no_access', why.message, { connection: connection.name })
+      if (why) throw new Refused(why.isOfClass ? 'not_for_class' : 'no_access', why.message, { connection: connection.name })
       await this.untilRepaired(p, connection, { isMissing: false })
     }
   }
@@ -946,7 +946,7 @@ export class Gateway implements ActionGateway {
     const files = await filesToSend?.of(scope, ids)
     const fieldOfFile = (id: string): string => fieldOf(filePlaces(tool.input, input).find((place) => place.id === id) ?? { path: ['file'] })
     const missing = ids.filter((id) => !files?.has(id))
-    if (missing.length > 0) throw new Refused('bad_input', `The input does not fit. ${missing.map(fieldOfFile).join(', ')}: ${filesToSend ? NO_SUCH_FILE : 'No file can leave here.'}`)
+    if (missing.length > 0) throw new Refused('bad_input', `The input does not fit. ${missing.map(fieldOfFile).join(', ')}: ${filesToSend ? ((await filesToSend.elsewhere?.(scope, missing)) ?? NO_SUCH_FILE) : 'No file can leave here.'}`)
     const rules = await filesToSend!.rulesFor(scope)
     if (rules === 'nothing') return { answers, inFiles }
     for (const id of ids) {
@@ -968,7 +968,7 @@ export class Gateway implements ActionGateway {
   private async policy(p: Passage, { person }: Who, tool: PreparedTool, { value }: CheckedInput): Promise<{ allowedBy: string[]; asking: CheckFinding[] }> {
     const { scope, tool: ref } = p.request
     const question = {
-      areaId: scope.areaId, releaseDigest: scope.releaseDigest, tool: ref, object: tool.object, input: value, mode: tool.connection.access === 'person' ? ('for_person' as const) : ('as_itself' as const),
+      areaId: scope.areaId, runId: scope.runId, releaseDigest: scope.releaseDigest, tool: ref, object: tool.object, input: value, mode: tool.connection.access === 'person' ? ('for_person' as const) : ('as_itself' as const),
       person: person && { id: person.id, roles: person.roles }, time: this.parts.clock.now().toISOString(),
     }
     const above = callersOf(p.request)
@@ -1557,7 +1557,7 @@ export class Gateway implements ActionGateway {
       this.releases.set(key, known)
       return known
     }
-    const made = this.parts.packages.load(areaId, digest).then((pkg) => pkg && new PreparedRelease(pkg, this.parts.documents ? { index: this.parts.documents, release: digest } : null, this.parts.caseFiles ?? null))
+    const made = this.parts.packages.load(areaId, digest).then((pkg) => pkg && new PreparedRelease(pkg, this.parts.documents ? { index: this.parts.documents, release: digest } : null, this.parts.caseFiles ?? null, this.parts.classes ?? null))
     this.releases.set(key, made)
     made.then(
       (release) => release || this.releases.delete(key),

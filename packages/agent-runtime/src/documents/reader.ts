@@ -47,6 +47,8 @@ export interface DocumentReader {
    * of an archive or an email in `papers`.
    */
   readWhole(type: WholeType, bytes: GivenBytes, signal?: AbortSignal, cutting?: Cutting): Promise<WholeFile>
+  /** What stands around the text of the file: the head and the foot of a page, its properties, the head of an email. Null: nobody can read it. */
+  edges(type: string, bytes: GivenBytes, signal?: AbortSignal): Promise<string[] | null>
   /** The files in an archive or on an email of which somebody can see the pages. None: nothing of it may be opened. */
   papers(type: string, bytes: GivenBytes, signal?: AbortSignal): Promise<Paper[]>
   /** The rows of a table as data, or which cell is not what its column says. `type` is one with tables (`isTable`). */
@@ -83,6 +85,10 @@ export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office
       if (type === TYPES.zip) return readInside(ofAll, type, bytes, null, signal, cutting)
       const read = wholeOf(await ofAll.run(bytes, { args: ['whole', type, ...lengthsOf(cutting)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) }))
       return isMessageType(type) && (read.about.holds.files ?? 0) > 0 ? readInside(ofAll, type, bytes, read, signal, cutting) : read
+    },
+    async edges(type, bytes, signal) {
+      const answer = await readers.run(bytes, { args: ['edges', type], ...(signal && { signal }) })
+      return answer.ok ? (JSON.parse(answer.said) as string[]) : null
     },
     async papers(type, bytes, signal) {
       const inside = await filesInside(ofAll, type, bytes, signal)

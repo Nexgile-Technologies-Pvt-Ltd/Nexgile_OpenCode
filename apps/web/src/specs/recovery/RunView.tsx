@@ -252,7 +252,7 @@ export function NoRoom({ room, featuresHref }: { room: NonNullable<RecoveryRun['
   )
 }
 
-/** DGN-2: how many pages of the system's design are written; before the run starts, how many it will write. */
+/** DGN-2: how many steps of the design are done (an overview, one part, or the designs of all features of a family); before the run starts, how many it will write. */
 export function PagesProgress({ pages, isStarted, way }: { pages: NonNullable<RecoveryRun['pages']>; isStarted: boolean; way?: RecoveryRun['way'] }) {
   const t = useRunWords(way)
   const { total, ended } = pagesOf({ pages })

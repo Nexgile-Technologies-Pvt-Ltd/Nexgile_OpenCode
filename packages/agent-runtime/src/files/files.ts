@@ -6,25 +6,29 @@
  * - Restart: what has arrived stays. A look that nobody ended is done again 30 seconds later.
  * - Loss of the line: the bytes that came through stay, and the sender goes on behind them.
  */
-import type { Readable } from '@nexgile/agent-spec/file-kinds'
+import type { InformationClass } from '@nexgile/agent-spec/classes'
+import { kindOfFile, type Readable } from '@nexgile/agent-spec/file-kinds'
 import { mediaTypeOf, type TestFile } from '@nexgile/agent-spec/schema'
 import { zipSync } from 'fflate'
 import { AtOnce } from '../clock/index.ts'
-import type { Clock } from '../contracts/index.ts'
+import { type Clock, type LinkedFound, LinkedRefused, type LinkedSystems, type LinkedWhy } from '../contracts/index.ts'
 import { orLater } from '../engine/outage.ts'
+import type { GivenBytes } from '../own-process/index.ts'
 import { addAreaEvent, type RuntimeKeys } from '../record/index.ts'
 import {
-  RUNTIME_FULL, type WholeRoom, addFile, addFilePart, addTrouble, type AreaActor, type AreaTx, dropFile, dropOldFiles, endFile, endLook, type FileFound, type FileGiver, type FileRow, getFile, getFiles, keepLook, letGoOfLook, settleTroubles, type Store, takeLook, type ToldFile,
+  addPartOfLink, type LinkOfFile, RUNTIME_FULL, type WholeRoom, addFile, addFilePart, addTrouble, type AreaActor, type AreaTx, asRuntime, type ClassSaid, dropFile, dropOldFiles, endFile, endLook, type FileFound, type FileGiver, type FileRow, getFile, getFiles, keepLook, letGoOfLook, settleTroubles, type Store, takeLook, type ToldFile,
 } from '../store/index.ts'
 import { sha256 } from '../store/objects.ts'
 import { folderOfFile } from './folder.ts'
 import { forgetGoneFiles, forgetOne } from './gone.ts'
-import { FILE_ID, type FilePlace, mostOf } from './in-input.ts'
+import { FILE_ID, type FilePlace, type LinkProblem, mostOf } from './in-input.ts'
+import type { LinkPlaces } from './link-places.ts'
+import { linkedBytes, MOST_OF_A_LINK, mostOfLinked, type Pause, sameFile, staysElsewhere } from './linked.ts'
 import { type FileToLookAt, lookInto } from './look.ts'
 import { fileName } from './name.ts'
-import { FileLost, FileParts, newFileKey, PART_BYTES } from './parts.ts'
+import { type Bytes, FileLost, FileParts, newFileKey, PART_BYTES } from './parts.ts'
 import { type FileRules, type FileSizes, MOST_FOR_BASES, MOST_FOR_SOURCE, MOST_UNUSED, USUAL_MOST_OF_AN_AREA } from './rules.ts'
-import { ScannerAway } from './viruses/index.ts'
+import { ScannerAway, type VirusScanner } from './viruses/index.ts'
 
 /** The words are part of the API, so they never change. */
 export type FileProblem =
@@ -45,6 +49,7 @@ export type FileProblem =
   | 'more_than_said'
   /** A run has begun with it. */
   | 'file_used'
+  | LinkProblem
 
 export interface FileRefused {
   kind: 'refused'
@@ -52,6 +57,31 @@ export interface FileRefused {
   message: string
   /** How many bytes of the file are here. */
   received?: number
+  /** Of a link, in the words of the system. */
+  why?: LinkedWhy
+}
+
+/** Files that lie in another system, and of which somebody hands in a link (STP-7). */
+export interface LinksOfAreas {
+  /** The places from which the area takes links, by their names. */
+  placesOf(areaId: string): LinkPlaces
+  systems: LinkedSystems
+  /** For a test: how it waits while a system is away. */
+  pause?: Pause
+  /** For a test: how long it may take to say what a file is that somebody hands in. */
+  patienceMs?: number
+}
+
+export interface FileToClass {
+  name: string
+  /** What the look has found. */
+  type: string
+  /** By which the same file is known again. */
+  digest: string
+  hasPassword: boolean
+  bytes: GivenBytes
+  /** What whoever gave it has said. */
+  stated: InformationClass | null
 }
 
 export interface FilesOptions {
@@ -63,9 +93,19 @@ export interface FilesOptions {
   hasRoom?(areaId: string, size: number): Promise<boolean>
   /** That of the whole Runtime, where it has a limit. */
   room?: WholeRoom | undefined
+  /**
+   * Which class a file has, by what stands in it (GRD-3). Null: none. Left out: nothing has a class here. Rejects with `LinkedRefused` when the system in which it lies does not
+   * give it.
+   */
+  classOf?(areaId: string, file: FileToClass, signal: AbortSignal): Promise<ClassSaid | null>
+  /** Left out: nobody hands in a link. */
+  links?: LinksOfAreas
   /** A look that broke for a reason that is none of the file. */
   onError(error: unknown, file: { areaId: string; id: string }): void
 }
+
+/** So long a system may take to say what a file is that somebody hands in as a link. */
+const PATIENCE_WITH_A_LINK_MS = 15_000
 
 export interface NewComer {
   areaId: string
@@ -78,6 +118,8 @@ export interface NewComer {
   digest?: string
   /** It is for a knowledge base, and not for a run. `source`: something brings it that reads a whole site or folder. */
   forBase?: boolean | 'source'
+  /** The class that its sender says. A marking in it can say a higher one. */
+  class?: InformationClass
 }
 
 const newNumber = (): string => `file-${Bun.randomUUIDv7()}`
@@ -85,6 +127,8 @@ const LEASE_MS = 30_000
 const AGAIN_MS = 10_000
 /** Looks at the same moment. Each has two parts of a file in the memory, and what the program for viruses takes at once. */
 const looking = new AtOnce(4)
+/** The same for files that the Runtime gets or looks at over the line of another system. A slow one holds nobody up who has sent a file. */
+const gettingLinks = new AtOnce(4)
 
 export class Files {
   private readonly parts: FileParts
@@ -93,7 +137,7 @@ export class Files {
   private readonly stopped = new AbortController()
 
   constructor(private readonly options: FilesOptions) {
-    this.parts = new FileParts({ objects: options.store.objects, keys: options.keys })
+    this.parts = new FileParts({ objects: options.store.objects, keys: options.keys, linked: options.links?.systems, pause: options.links?.pause })
   }
 
   /** Makes room for a file. Its bytes come with `receive`. `number`: whoever brings it knows how it is called here. */
@@ -127,22 +171,55 @@ export class Files {
     return file ? { kind: 'ready', file } : UNKNOWN
   }
 
-  private async make({ areaId, by, name: given, type, size, digest, forBase = false }: NewComer, told: ToldFile | null, id = newNumber()): Promise<{ kind: 'begun'; file: FileRow } | FileRefused> {
+  /** From where the area takes links. */
+  placesOf(areaId: string): LinkPlaces {
+    return this.options.links?.placesOf(areaId) ?? {}
+  }
+
+  /**
+   * Takes a file by the way to it in a system that the area knows (STP-7). One that is no larger than the area takes comes in as a copy, and is as every other file from then on. A larger
+   * one stays there. The Runtime gets or looks at it with the next question for the file (`whenLookedAt`).
+   */
+  async link({ areaId, by, place: name, at, class: stated, signal }: { areaId: string; by: FileGiver; place: string; at: string; class?: InformationClass | undefined; signal?: AbortSignal }): Promise<{ kind: 'linked'; file: FileRow } | FileRefused> {
+    const { links, rulesOf } = this.options
+    const places = this.placesOf(areaId)
+    const place = Object.hasOwn(places, name) ? places[name]! : null
+    if (place === null) return refused('place_unknown', `This area takes no links from a place "${name}".`)
+    let found: LinkedFound
+    // somebody stands before the page, or a program holds the line
+    const ends = AbortSignal.timeout(links!.patienceMs ?? PATIENCE_WITH_A_LINK_MS)
+    try {
+      found = await links!.systems.find({ areaId, connection: place.connection, forPerson: by.kind === 'person' ? by.id : null }, { below: place.below ?? '', at }, signal ? AbortSignal.any([signal, ends]) : ends)
+    } catch (error) {
+      if (ends.aborted && !signal?.aborted) return { ...refused('link_away', `"${place.title}" has given no answer in time. Try again in a minute.`), why: 'away' }
+      if (error instanceof LinkedRefused) return { ...refused(error.why === 'away' ? 'link_away' : 'link_refused', error.message), why: error.why }
+      throw error
+    }
+    const stays = found.size > this.mostOf(areaId)
+    if (stays && found.size > MOST_OF_A_LINK) return refused('file_too_large', `This file is larger than ${MOST_OF_A_LINK / 1024 ** 3} GB, and nobody reads such a file here.`)
+    if (stays && rulesOf(areaId).scanner !== null && place.looksItself !== true)
+      return refused('link_not_looked_at', `This area looks for viruses in every file, and this one is too large to be looked at: larger than ${mostOf(this.mostOf(areaId))}. An administrator can say of "${place.title}" that it looks for viruses itself.`)
+    const link: LinkOfFile = { place: name, title: place.title, connection: place.connection, path: found.path, key: found.key, version: found.version, stays, looksItself: place.looksItself === true }
+    const made = await this.make({ areaId, by, name: found.name, size: found.size, ...(stated && { class: stated }) }, null, undefined, link)
+    return made.kind === 'refused' ? made : { kind: 'linked', file: made.file }
+  }
+
+  private async make({ areaId, by, name: given, type, size, digest, forBase = false, class: stated }: NewComer, told: ToldFile | null, id = newNumber(), link?: LinkOfFile): Promise<{ kind: 'begun'; file: FileRow } | FileRefused> {
     const { store, keys, clock } = this.options
     if (size === 0) return refused('file_empty', 'This file is empty. Choose the file again.')
     const isFromOutside = FROM_OUTSIDE.has(by.kind) || forBase !== false
     const most = this.mostOf(areaId, isFromOutside)
-    if (size > most) return refused('file_too_large', `This file is larger than ${mostOf(most)}, and nothing takes such a file here.`)
+    if (size > most && !link?.stays) return refused('file_too_large', `This file is larger than ${mostOf(most)}, and nothing takes such a file here.`)
     const name = fileName(given)
     if (name === null) return refused('file_name', 'This file has no name that can be saved. Rename it, and choose it again.')
     // what a case at work gets and makes comes in in any case: no run ends because the room is full
-    if (told === null && isFromOutside) {
+    if (told === null && isFromOutside && !link?.stays) {
       if (this.options.room?.hasRoom(size) === false) return RUNTIME_FULL
       if ((await this.options.hasRoom?.(areaId, size)) === false) return AREA_FULL
     }
     const at = clock.now()
     const file = await store.inArea(areaId, async (tx) => {
-      const row = { id, name, type: safeType(type), size, digest: digest ?? null, told, givenBy: by, addedAt: at, dataKey: newFileKey(keys, areaId, id), until: this.until(areaId, at) }
+      const row = { id, name, type: safeType(type), size, digest: digest ?? null, told, stated, givenBy: by, addedAt: at, dataKey: link?.stays ? null : newFileKey(keys, areaId, id), until: this.until(areaId, at), ...(link && { link }) }
       return (await addFile(tx, row, forBase === 'source' ? MOST_FOR_SOURCE : forBase ? MOST_FOR_BASES : MOST_UNUSED)) ? getFile(tx, id) : null
     }, 'files.begin')
     if (file) return { kind: 'begun', file }
@@ -226,7 +303,7 @@ export class Files {
   /** The file, after somebody has looked at it, or after `patienceMs`. */
   async whenLookedAt(areaId: string, file: FileRow, patienceMs: number): Promise<FileRow> {
     if (file.state !== 'waiting') return file
-    const look = this.look(areaId, file.id)
+    const look = this.look(areaId, file)
     let timer: Timer | undefined
     await Promise.race([look, new Promise((resolve) => (timer = setTimeout(resolve, patienceMs)))])
     clearTimeout(timer)
@@ -272,7 +349,7 @@ export class Files {
     const { scanner } = rulesOf(areaId)
     const end = await looking.turn()
     try {
-      const found = await lookInto({ ...file, said: null }, scanner, () => clock.now(), this.stopped.signal)
+      const found = await lookInto({ ...file, said: null }, scanner, () => clock.now(), this.stopped.signal).then((one) => this.withClass(areaId, { id: file.id, name: file.name, size: file.places.size, link: null, stated: null }, one, file.places, this.stopped.signal))
       if (isVirus(found)) await store.inArea(areaId, (tx) => tellOfVirus(tx, clock, { id: file.id, by, scanner: scanner!.name }, found), 'files.look')
       return found
     } finally {
@@ -280,18 +357,25 @@ export class Files {
     }
   }
 
+  /** Before anybody works with it. A file of which nobody can say it counts as one that nobody can read. */
+  private async withClass(areaId: string, { id, name, size, link, stated }: Pick<FileRow, 'id' | 'name' | 'size' | 'link' | 'stated'>, found: FileFound, bytes: GivenBytes, signal: AbortSignal): Promise<FileFound> {
+    if (found.state !== 'ready' || !this.options.classOf) return found
+    const ofClass = await this.options.classOf(areaId, { name, type: found.type, digest: sameFile({ digest: found.digest, link, size }) ?? id, hasPassword: found.hasPassword, bytes, stated }, signal)
+    return ofClass ? { ...found, ofClass } : found
+  }
+
   /** The bytes, one part after the other. Throws `FileLost`. */
-  read(areaId: string, file: Pick<FileRow, 'id' | 'parts' | 'size' | 'dataKey'>, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
+  read(areaId: string, file: Bytes, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
     return this.parts.read(areaId, file, signal)
   }
 
   /** For whoever needs a few places of it, or gives it to a process that asks for them. Reading rejects with `FileLost`. */
-  opened(areaId: string, file: Pick<FileRow, 'id' | 'parts' | 'size' | 'dataKey'>): Readable {
-    return this.parts.readable(areaId, file)
+  opened(areaId: string, file: Bytes, signal?: AbortSignal): Readable {
+    return this.parts.readable(areaId, file, signal, { isWaited: true })
   }
 
-  /** The whole file. Null: its bytes are lost. */
-  whole(areaId: string, file: Pick<FileRow, 'id' | 'parts' | 'size' | 'dataKey' | 'digest'>): Promise<Uint8Array | null> {
+  /** The whole file. Null: its bytes are lost, or stay elsewhere. */
+  whole(areaId: string, file: Bytes & Pick<FileRow, 'digest'>): Promise<Uint8Array | null> {
     return this.parts.whole(areaId, file)
   }
 
@@ -312,11 +396,12 @@ export class Files {
   }
 
   /** Resolves when the look is over, and also when it came to nothing: whoever asks for the file the next time begins it again. */
-  private look(areaId: string, id: string): Promise<void> {
+  private look(areaId: string, { id, link }: Pick<FileRow, 'id' | 'link'>): Promise<void> {
     const key = `${areaId} ${id}`
     const going = this.looks.get(key)
     if (going) return going
-    const look = this.lookOnce(areaId, id)
+    // whoever hands it in may not see what the look says of it
+    const look = asRuntime(() => this.lookOnce(areaId, id, link ? gettingLinks : looking))
       .catch((error: unknown) => {
         if (!this.stopped.signal.aborted) this.options.onError(error, { areaId, id })
       })
@@ -325,8 +410,8 @@ export class Files {
     return look
   }
 
-  private async lookOnce(areaId: string, id: string): Promise<void> {
-    const end = await looking.turn()
+  private async lookOnce(areaId: string, id: string, places: AtOnce): Promise<void> {
+    const end = await places.turn()
     try {
       const { store, clock, rulesOf } = this.options
       const lease = () => new Date(clock.now().getTime() + LEASE_MS)
@@ -339,7 +424,7 @@ export class Files {
       }, AGAIN_MS)
       try {
         const signal = AbortSignal.any([this.stopped.signal, lost.signal])
-        const found = await lookInto({ id, name: file.name, said: file.digest, places: this.parts.readable(areaId, file), bytes: () => this.parts.read(areaId, file, signal), areCopies: true }, scanner, () => clock.now(), signal)
+        const found = await this.lookAtRow(areaId, file, scanner, signal)
         await store.inArea(areaId, async (tx) => {
           const done = await endLook(tx, id, found)
           if (scanner) await settleTroubles(tx, SCANNER_AWAY, [], clock.now())
@@ -347,7 +432,11 @@ export class Files {
         }, 'files.look')
         if (found.state === 'refused') await store.objects.deleteUnder(folderOfFile(areaId, id))
       } catch (error) {
-        if (error instanceof FileLost) await store.inArea(areaId, (tx) => endLook(tx, id, nothingSeen(file, 'lost', clock.now())), 'files.look')
+        if (error instanceof LinkedRefused && error.why !== 'away') {
+          await store.inArea(areaId, (tx) => endLook(tx, id, notGiven(file, error.why, clock.now())), 'files.look')
+          await store.objects.deleteUnder(folderOfFile(areaId, id))
+        } else if (error instanceof LinkedRefused) await store.inArea(areaId, (tx) => letGoOfLook(tx, id), 'files.look')
+        else if (error instanceof FileLost) await store.inArea(areaId, (tx) => endLook(tx, id, nothingSeen(file, 'lost', clock.now())), 'files.look')
         else if (error instanceof ScannerAway) {
           await store.inArea(areaId, async (tx) => {
             if (whenAway === 'refuse') await endLook(tx, id, nothingSeen(file, 'not_looked_at', clock.now()))
@@ -365,6 +454,48 @@ export class Files {
     } finally {
       end()
     }
+  }
+
+  /** Rejects with `LinkedRefused`, `FileLost` or `ScannerAway`. */
+  private async lookAtRow(areaId: string, given: FileRow, scanner: VirusScanner | null, signal: AbortSignal): Promise<FileFound> {
+    const { clock } = this.options
+    if (staysElsewhere(given)) {
+      const bytes = linkedBytes(this.systems(), areaId, given, { signal, pause: this.options.links?.pause })
+      const { type, also, hasPassword } = await kindOfFile(bytes, given.name)
+      const found = { digest: null, type, hasPassword, lookedBy: given.link.looksItself ? given.link.title : null, at: clock.now() }
+      if (also !== null) return { ...found, state: 'refused', why: 'two_kinds', finding: also }
+      if (given.size > mostOfLinked(type)) return { ...found, state: 'refused', why: 'too_large', finding: null }
+      const ready = await this.withClass(areaId, given, { ...found, state: 'ready' }, bytes, signal)
+      await bytes.settled()
+      return ready
+    }
+    const file = given.link ? await this.fetched(areaId, { ...given, link: given.link }, signal) : given
+    const places = this.parts.readable(areaId, file)
+    const found = await lookInto({ id: file.id, name: file.name, said: file.digest, places, bytes: () => this.parts.read(areaId, file, signal), areCopies: true }, scanner, () => clock.now(), signal)
+    return this.withClass(areaId, file, found, places, signal)
+  }
+
+  private systems(): LinkedSystems {
+    const { links } = this.options
+    if (!links) throw new LinkedRefused('wrong_place', 'Nobody gets files by a link here.')
+    return links.systems
+  }
+
+  /** The bytes of a file that came as a link and that the area takes, from where the last look at it has ended. */
+  private async fetched(areaId: string, given: FileRow & { link: LinkOfFile }, signal: AbortSignal): Promise<FileRow> {
+    if (given.received === given.size) return given
+    const { store, links } = this.options
+    const bytes = linkedBytes(this.systems(), areaId, given, { signal, pause: links?.pause, most: Infinity })
+    let file: FileRow = given
+    while (file.received < file.size) {
+      const part = await bytes.read(file.received, Math.min(file.received + PART_BYTES, file.size))
+      const written = await this.parts.write(areaId, file, file.received, part)
+      const next = await store.inArea(areaId, (tx) => addPartOfLink(tx, { id: file.id, from: file.received, part: written }), 'files.part')
+      if (next === null) throw new Error('Somebody else gets this file, or it is gone.')
+      file = next
+    }
+    await bytes.settled()
+    return file
   }
 }
 
@@ -399,4 +530,9 @@ const otherPlace = ({ received }: FileRow): FileRefused => refused('other_place'
 const isOf = ({ givenBy }: FileRow, by: FileGiver): boolean => givenBy.kind === by.kind && givenBy.id === by.id
 const actorOf = ({ kind, id }: FileGiver): AreaActor => (kind === 'person' ? { kind, id } : kind === 'api' ? { kind: 'access_key', id } : { kind: 'system' })
 const safeType = (type = ''): string => (/^[\w.+-]{1,100}\/[\w.+-]{1,100}$/.test(type) ? type.toLowerCase() : 'application/octet-stream')
+/** Of one that came as a link. */
+const notGiven = ({ type }: FileRow, why: LinkedWhy, at: Date) => ({
+  state: 'refused' as const, digest: null, type, hasPassword: false, lookedBy: null, at,
+  ...(why === 'changed' || why === 'only_whole' || why === 'virus' ? { why, finding: null } : { why: 'not_given' as const, finding: why }),
+})
 const nothingSeen = ({ type, digest }: FileRow, why: 'lost' | 'not_looked_at', at: Date) => ({ state: 'refused' as const, why, finding: null, digest, type, hasPassword: false, lookedBy: null, at })

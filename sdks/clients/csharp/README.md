@@ -62,6 +62,8 @@ Console.WriteLine($"{(await Finance.FetchFileAsync(photo.Id)).Length} bytes");
 
 `photo` stands in the input of a start as it is: `Finance.StartAsync("claim", new { photo })`.
 
+A file that is larger than the area takes stays where it is: `await Finance.LinkFileAsync("plans", "Hall 2/measurements.csv")` hands in a link to it, when the area knows that system under the name `plans`.
+
 ## What agents remember
 
 An administrator makes an access key of the kind **Program for the memory** for this, which can do nothing else. The same `Key` of the same `Source` is the same entry, however often you send it.

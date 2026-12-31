@@ -48,6 +48,12 @@ test('what everybody can see says so first, in the name of the account and with 
   expect(read({ parts: [letter({ files: ['file_1'] })] }, { files: [{ ...file, values: 'other_person' }] })).not.toContain('<img')
 })
 
+test('the last day of an offer is a day without an hour, and the same one in every place', () => {
+  expect(textOf(read({ facts: [{ kind: 'until', value: '2027-04-30' }] }))).toContain('Possible until 30 Apr 2027')
+  expect(textOf(read({ facts: [{ kind: 'until', value: '2027-04-30' }] }))).not.toContain(':')
+  expect(textOf(read({ facts: [{ kind: 'until', value: '2027-04-30T00:00:00Z' }] }))).toContain('30 Apr 2027, 02:00')
+})
+
 test('what a picture shows stands there for people who cannot see it, and that nobody has written it', () => {
   const post = (described?: Array<string | null>, language: Language = 'en') => textOf(read({ parts: [letter({ to: null, title: null, text: 'Back', files: ['file_1'], ...(described && { described }) })], facts: [{ kind: 'until', value: '2027-01-21T13:00:00Z' }] }, { asksFirst: ['public'], language }))
   expect(post(['A lamp on a desk'])).toContain('A lamp on a desk')

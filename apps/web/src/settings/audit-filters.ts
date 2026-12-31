@@ -53,6 +53,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'review',
   'secret',
   'security',
+  'settings',
   'api_token',
   'auth',
   'authz',

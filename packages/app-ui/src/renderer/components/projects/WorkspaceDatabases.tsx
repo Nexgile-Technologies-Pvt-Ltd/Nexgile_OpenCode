@@ -123,6 +123,9 @@ export function WorkspaceDatabasesView({ state, ...props }: WorkspaceDatabasesVi
   )
 }
 
+/** Less than this is not worth a number. */
+const SIZE_FROM = 1024 ** 2
+
 const STATES = {
   starting: 'cloud.sideServices.state.starting',
   filling: 'cloud.sideServices.state.filling',
@@ -146,9 +149,20 @@ function StateBadge({ service }: { service: SideServiceState }) {
         status === 'ready' ? 'bg-success-tint text-success' : status === 'failed' ? 'bg-destructive/10 text-destructive' : 'bg-fill-hover text-secondary',
       )}
     >
-      {isMoving && <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />}
+      {isMoving && <Loader2 className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />}
       {t(STATES[status])}
-      {(status === 'ready' || status === 'asleep') && bytes > 0 && ` · ${machineBytes(bytes, i18n.language)}`}
+      {(status === 'ready' || status === 'asleep') && bytes >= SIZE_FROM && ` · ${machineBytes(bytes, i18n.language)}`}
+    </span>
+  )
+}
+
+/** The choice is on its way to the workspace. */
+function Saving({ kind }: { kind: SideServiceKind }) {
+  const { t } = useTranslation()
+  return (
+    <span role="status" data-testid={`database-saving-${kind}`} className="inline-flex items-center gap-1.5 text-label-sm whitespace-nowrap text-secondary">
+      <Loader2 className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />
+      {t('common.saving')}
     </span>
   )
 }
@@ -190,9 +204,9 @@ function Database({ workspaceId, service, all, mayEdit, mayReadLog, busy, onChoo
   )
   const names = addressNames(service)
   return (
-    <div className="space-y-2.5 px-3.5 py-3" data-testid={`database-${kind}`} data-on={isOn}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:grid sm:grid-cols-[minmax(0,1fr)_6rem_11rem_auto]">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+    <div className="@container space-y-2.5 px-3.5 py-3" data-testid={`database-${kind}`} data-on={isOn}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 @lg:grid @lg:grid-cols-[minmax(0,1fr)_6rem_10rem_minmax(5rem,auto)]">
+        <div className="flex min-w-max flex-1 items-center gap-2.5">
           <Switch checked={isOn} disabled={!canChange} onCheckedChange={(next) => void choose({ isOn: next })} aria-labelledby={`${id}-name`} />
           <span id={`${id}-name`} className="text-label font-medium text-foreground">{name}</span>
         </div>
@@ -204,8 +218,8 @@ function Database({ workspaceId, service, all, mayEdit, mayReadLog, busy, onChoo
             </SelectContent>
           </Select>
         ) : <span className="text-label text-secondary"><span className="sr-only">{t('cloud.sideServices.version')} </span>{service.version}</span>}
-        <div className="empty:hidden sm:empty:block"><StateBadge service={service} /></div>
-        <div className="flex justify-end">
+        <div className="empty:hidden @lg:empty:block">{isBusy ? <Saving kind={kind} /> : <StateBadge service={service} />}</div>
+        <div className="ml-auto flex justify-end">
           {mayEdit && (isOn || service.bytes > 0) && (
             <Button size="sm" variant="secondary" disabled={isBusy} onClick={() => void onEmpty(kind, isOn ? service.fill : '')} aria-label={t('cloud.sideServices.empty.of', { name })} data-testid={`database-empty-${kind}`}>{t('cloud.sideServices.empty.button')}</Button>
           )}
@@ -217,7 +231,7 @@ function Database({ workspaceId, service, all, mayEdit, mayReadLog, busy, onChoo
         <form className="space-y-2.5" onSubmit={(event) => { event.preventDefault(); void save() }}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <label htmlFor={`${id}-fill`} className="text-label-sm text-secondary">{t('cloud.sideServices.fill')}</label>
-            {field('fill', service.fill, { placeholder: 'db/seed.sql', className: 'w-full min-w-0 sm:w-64' })}
+            {field('fill', service.fill, { placeholder: 'db/seed.sql', className: 'w-full min-w-0 @lg:w-64' })}
             <span className="flex min-w-0 flex-1 flex-wrap justify-end gap-1.5">
               {names.map((one) => <code key={one} className="max-w-full truncate rounded-full border border-separator px-2.5 py-0.5 text-label-sm text-secondary">{one}</code>)}
             </span>
@@ -288,7 +302,7 @@ function Log({ kind, status, readLog }: { kind: SideServiceKind; status: SideSer
         <span className="text-label-sm text-secondary">{t('cloud.sideServices.log.title')}</span>
         <Button size="sm" variant="ghost" type="button" onClick={() => setAgain((before) => before + 1)}>{t(read && 'failed' in read ? 'cloud.common.tryAgain' : 'common.refresh')}</Button>
       </div>
-      {read === null ? <Loader2 className="size-3.5 animate-spin text-tertiary" aria-label={t('common.loading')} />
+      {read === null ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none text-tertiary" aria-label={t('common.loading')} />
         : 'failed' in read ? <p className="text-label-sm text-destructive wrap-anywhere" role="alert">{read.failed}</p>
           : read.lines.length === 0 ? <p className="text-label-sm text-tertiary">{t('cloud.sideServices.log.none')}</p>
             : <pre ref={box} tabIndex={0} aria-label={t('cloud.sideServices.log.title')} className="max-h-56 overflow-auto rounded-md bg-fill-hover px-3 py-2 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere focus:outline-none focus-visible:ring-1 focus-visible:ring-accent">{read.lines.join('\n')}</pre>}

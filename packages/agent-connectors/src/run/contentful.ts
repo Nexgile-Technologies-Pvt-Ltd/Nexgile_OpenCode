@@ -96,7 +96,7 @@ async function listOf<One>(asks: Asks, place: Place, path: string, query: Query,
 }
 const languagesOf = async (asks: Asks, place: Place): Promise<Language[]> => {
   const { items } = await listOf<Language>(asks, place, 'locales', {})
-  if (items.length === 0) throw half()
+  if (items.length === 0 || !items.every(({ code }) => isText(code))) throw half()
   return items.toSorted((a, b) => Number(b.default === true) - Number(a.default === true))
 }
 const same = (one: string, other: string): boolean => one.trim().toLowerCase() === other.trim().toLowerCase()
@@ -129,7 +129,7 @@ const withCode = (language: Language): Language => {
 function languageIn(languages: readonly Language[], named: Json | undefined): Language {
   if (!isText(named)) return withCode(languages[0]!)
   const found = languages.find(({ code }) => same(code, named)) ?? languages.find(({ name }) => same(name, named) || same(name.replace(/\s*\(.*\)$/, ''), named))
-  if (!found) throw new BadInput(`This environment has no language "${named}". It has ${languages.map(languageName).join(', ')}.`)
+  if (!found) throw new BadInput(`This environment has no language "${named}". It has ${languages.map(({ code, name }) => (isText(code) && isText(name) ? `${code} (${name})` : languageName({ code, name }))).join(', ')}.`)
   return withCode(found)
 }
 
@@ -139,7 +139,10 @@ function languageIn(languages: readonly Language[], named: Json | undefined): La
 const stateOf = ({ archivedVersion, publishedVersion, version }: Sys): string => (archivedVersion ? 'archived' : !publishedVersion ? 'draft' : version > publishedVersion + 1 ? 'changed' : 'published')
 const statesOf = ({ fieldStatus }: Sys): JsonObject => (fieldStatus?.['*'] ? { states: Object.entries(fieldStatus['*']).map(([language, state]) => ({ language, state })) } : {})
 /** The version of an environment says nothing about the same entry in another one. */
-const versionIn = ({ environment }: Place, { version }: Sys): string | null => filled`${environment}/${version}`
+function versionIn({ environment }: Place, { version }: Sys): string {
+  if (typeof version !== 'number') throw half()
+  return `${environment}/${version}`
+}
 function holds({ run }: Pick<FunctionParts, 'run'>, place: Place, sys: Sys, word: string): void {
   if (!isText(run.version ?? undefined)) return
   const isOfAnother = run.version!.includes('/') && !run.version!.startsWith(`${place.environment}/`)
@@ -534,9 +537,9 @@ const ASSET: Kind = { sys: { id: '' }, name: 'Asset', displayField: 'title', fie
 const fileNamed = (value: Json | undefined): Json | undefined => (isObject(value) && isText(value.fileName) ? value.fileName : undefined)
 
 interface Public { place: Place; thing: Thing; kind: Kind; languages: Language[]; only: string[] | null; title: string }
-async function publicOf(parts: Pick<FunctionParts, 'input' | 'settings'> & Asks, what: What): Promise<Public> {
+async function publicOf(parts: Pick<FunctionParts, 'input' | 'settings'> & Asks, what: What, there?: Thing): Promise<Public> {
   const place = placeOf(parts)
-  const thing = await thingIn(parts, place, what, parts.input[WHERE[what].word])
+  const thing = there ?? (await thingIn(parts, place, what, parts.input[WHERE[what].word]))
   const [languages, kinds] = await Promise.all([languagesOf(parts, place), what === 'Entry' ? kindsOf(parts, place, [thing]) : null])
   const kind = kinds === null ? ASSET : kinds.get(thing.sys.contentType?.sys.id ?? '')
   if (!kind) throw half()
@@ -649,7 +652,9 @@ const takeBack = (what: What): AppFunction => async (parts) => {
 const takenBack = (what: What): AppFunction => async (parts) => {
   const id = parts.known?.[WHERE[what].word]
   if (!isText(id)) return NOTHING_BEGUN
-  const { thing, place, only } = await publicOf(parts, what)
+  const there = await thingBy(parts, placeOf(parts), what, id)
+  if (there === null) return { found: [] }
+  const { thing, place, only } = await publicOf(parts, what, there)
   // nothing is taken away twice, so the same goes once more
   return isTakenBack(thing, only) ? { found: [madeFrom(place, what, thing)] } : NOTHING_BEGUN
 }

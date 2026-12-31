@@ -518,7 +518,7 @@ export function createContentful({ now, limits }: Around): AppService {
       return {
         spaces: Object.fromEntries(spaces.map(({ key, id, environments, uploads }) => [key, {
           id, uploads: uploads.size,
-          environments: Object.fromEntries(environments.map((environment) => [environment.id, [...environment.things.values()].slice(-100).map((one) => ({ id: one.id, what: one.what, ...(one.kind !== null && { kind: one.kind }), version: one.version, publishedVersion: one.publishedVersion, archived: one.archivedVersion !== null, times: one.times, fields: one.fields, seen: one.seen, ...(environment.oneByOne && { languages: Object.fromEntries(one.each) }) }))])),
+          environments: Object.fromEntries(environments.map((environment) => [environment.id, [...environment.things.values()].toSorted((one, other) => one.changed - other.changed).slice(-100).map((one) => ({ id: one.id, what: one.what, ...(one.kind !== null && { kind: one.kind }), version: one.version, publishedVersion: one.publishedVersion, archived: one.archivedVersion !== null, times: one.times, fields: one.fields, seen: one.seen, ...(environment.oneByOne && { languages: Object.fromEntries(one.each) }) }))])),
         }])),
       }
     },

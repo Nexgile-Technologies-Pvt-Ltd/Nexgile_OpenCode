@@ -211,7 +211,7 @@ else
   fail "git-credential-nexgile without a socket: $helper_out"
 fi
 # PRQ-7: a commit that has to be signed is not made when the runner does not answer; ssh-keygen checks signatures.
-sign_out="$(exsh "cd /tmp && rm -rf sign && git init -q sign && cd sign && git -c gpg.format=ssh -c gpg.ssh.program=/opt/nexgile/bin/git-sign-nexgile -c 'user.signingKey=key::ssh-ed25519 AAAA nexgile:0193a000-0000-7000-8000-0000000000a1:/tmp/sign/none.sock' -c user.name=x -c user.email=x@acme.test commit -qS --allow-empty -m x 2>&1; git rev-parse --verify -q HEAD || echo none; git-sign-nexgile -Y nothing 2>&1; rm -rf /tmp/sign")"
+sign_out="$(exsh "cd /tmp && rm -rf sign && /usr/bin/git init -q sign && cd sign && /usr/bin/git -c gpg.format=ssh -c gpg.ssh.program=/opt/nexgile/bin/git-sign-nexgile -c 'user.signingKey=key::ssh-ed25519 AAAA nexgile:0193a000-0000-7000-8000-0000000000a1:/tmp/sign/none.sock' -c user.name=x -c user.email=x@acme.test commit -qS --allow-empty -m x 2>&1; /usr/bin/git rev-parse --verify -q HEAD || echo none; /opt/nexgile/bin/git-sign-nexgile -Y nothing 2>&1; rm -rf /tmp/sign")"
 if [[ "$sign_out" == *"Commits are signed here, and the program that does it does not answer"* && "$sign_out" == *"none"* && "$sign_out" == *"Unsupported operation for -Y"* ]]; then
   pass "without the runner's socket git-sign-nexgile signs nothing, and Git makes no commit"
 else

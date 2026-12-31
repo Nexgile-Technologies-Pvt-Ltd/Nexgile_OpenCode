@@ -6,10 +6,12 @@
  * named all get the same answer. A visitor is known by a secret that their browser has made, in the header `X-Visitor`. No cookie is set.
  */
 import { isSiteOf, MOST_ASKS_IN_A_MINUTE, MOST_CONTACT, MOST_IN_A_MINUTE, MOST_LETTERS, networkOf, type NotTaken, type Visit, type VisitRefusal } from '@nexgile/agent-runtime/public-agents'
+import { asRuntime } from '@nexgile/agent-runtime/store'
 import { PUBLIC_LANGUAGES } from '@nexgile/agent-spec/public-agents'
 import { markOfSite } from '@nexgile/agent-spec/public-window'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
+import { noteVisitor } from '../http/caller.ts'
 import { cameFrom, isProxyUnsaid } from '../http/came-from.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import type { StreamEvent } from '../http/event-streams.ts'
@@ -107,6 +109,7 @@ export function visitOf({ runtime, request, params, query }: Pick<RouteContext<{
   assertMayAsk(runtime, request, params.place)
   if (!hasFeature(settings, params.place, 'public_agents') || !hasFeature(settings, params.place, 'chat')) throw nothingOpen()
   if (isProxyUnsaid(request, settings)) publicAgents.seen.isProxyUnsaid = true
+  noteVisitor(request, params.place)
   return { areaId: params.place, name: params.name, door: query.door, site: query.site ?? null, address: cameFrom(request, settings), secret: request.headers.get(VISITOR), languages: languagesOf(request, query.language) }
 }
 const originOf = (address: string | null): string | null => {
@@ -370,7 +373,9 @@ export const visitorRoutes = [
     errors: [...ERRORS],
     async handle(ctx) {
       assertHere(ctx)
-      const gone = await ctx.runtime.publicAgents.visits.forget(visitOf(ctx))
+      const visit = visitOf(ctx)
+      // also a talk that they may no longer read because of its class (GRD-3)
+      const gone = await asRuntime(() => ctx.runtime.publicAgents.visits.forget(visit))
       if (!gone) throw nothingOpen()
       return gone
     },

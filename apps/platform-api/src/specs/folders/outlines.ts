@@ -55,9 +55,9 @@ class Outlines {
     this.chars -= parts.size + EACH_CHARS
   }
 
-  /** Digests of texts that need not be read again for this project. */
-  known(projectId: string): string[] {
-    return [...(this.ofProject.get(projectId)?.values() ?? [])].flatMap((key) => (this.kept.has(key) ? [key.slice(key.indexOf(':') + 1)] : []))
+  /** Whether it is known what this project's documents were when somebody read them. */
+  knows(projectId: string): boolean {
+    return this.ofProject.has(projectId)
   }
 
   /** Nobody asks for the text that a document had before: where people write all day, those would fill the room that is there for others. */
@@ -97,11 +97,13 @@ export async function partsOf(db: Pick<Db, 'withOrg'>, reader: { orgId: string; 
     return outlines.get(kind, sha) ?? outlines.add(kind, sha, markdown)
   }
   const missing = new Map<string, KindWithParts>()
-  for (const { id, kind, sha, markdown } of rows) {
+  let isNews = false
+  for (const { id, kind, sha, markdown, parts: kept } of rows) {
     if (!hasParts(kind)) continue
-    const parts = outlines.get(kind, sha) ?? (markdown === null ? undefined : await parse(kind, sha, markdown))
+    const parts = kept ?? (markdown === null ? undefined : await parse(kind, sha, markdown))
     if (parts) found.set(id, parts)
     else missing.set(id, kind)
+    isNews ||= !kept
   }
   while (missing.size > 0) {
     const texts = await db.withOrg(reader.orgId, (tx) => readTexts(tx, [...missing.keys()]), { userId: reader.userId, name: 'specs.contents.tree.texts' })
@@ -112,9 +114,7 @@ export async function partsOf(db: Pick<Db, 'withOrg'>, reader: { orgId: string; 
       missing.delete(id)
     }
   }
-  outlines.remember(
-    projectId,
-    new Map(rows.flatMap(({ id, kind, sha }) => (hasParts(kind) ? [[id, keyOf(kind, sha)] as const] : []))),
-  )
+  // only a text that is new here can have taken the place of another
+  if (isNews || !outlines.knows(projectId)) outlines.remember(projectId, new Map(rows.flatMap(({ id, kind, sha }) => (hasParts(kind) ? [[id, keyOf(kind, sha)] as const] : []))))
   return found
 }

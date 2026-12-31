@@ -5,7 +5,7 @@
  *
  * When the words cannot be read there is nothing to choose, and the question goes with the word that the chat has, or Recommended.
  */
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentChatModelChoice, ModelWord, ModelWork } from '@nexgile/platform-client'
 import { mayChooseModel } from '../../model-words/model-words'
@@ -34,19 +34,25 @@ export interface ChatModelChoiceProps {
   offer: ModelOffer
   /** What the typed question asks for. */
   work: ModelWork
+  /** Something is typed, and it can be sent: what stands around the button stays where it is. */
+  isTyped?: boolean
   disabled: boolean
   onChoose(pick: ChatModelPick): void
 }
 
-export function ChatModelChoice({ offer, work, disabled, onChoose }: ChatModelChoiceProps) {
-  if (!offer.words) return <ModelPicker state={offer.state} value={offer.value} disabled={disabled} onChange={(model) => onChoose({ model })} onFocus={() => offer.load()} />
-  const { words, isComing } = offer.words
-  // its place is held, so that the button beside it does not move away from a finger
-  if (isComing) return <span aria-hidden="true" className="model-word-quiet invisible" data-chat-model-wait="">&nbsp;</span>
-  return mayChooseModel(words) ? <WordOfChat offer={offer} words={words} work={work} disabled={disabled} onChoose={onChoose} /> : null
+export function ChatModelChoice({ offer, isTyped = false, ...rest }: ChatModelChoiceProps) {
+  const read = offer.words
+  const isComing = read?.isComing ?? false
+  // The words' place is held while they are read, so that the button beside it does not move away from a finger. When there turns out to be
+  // nothing to choose, it is given up only once nothing is typed.
+  const [isHeld, setHeld] = useState(isComing)
+  if (isComing ? !isHeld : isHeld && !isTyped) setHeld(isComing)
+  if (!read) return <ModelPicker state={offer.state} value={offer.value} disabled={rest.disabled} onChange={(model) => rest.onChoose({ model })} onFocus={() => offer.load()} />
+  if (mayChooseModel(read.words)) return <WordOfChat offer={offer} words={read.words} {...rest} />
+  return isComing || isHeld ? <span aria-hidden="true" className="model-word-quiet invisible" data-chat-model-wait={isComing ? '' : undefined}>&nbsp;</span> : null
 }
 
-function WordOfChat({ offer, words, work, disabled, onChoose }: ChatModelChoiceProps & { words: ModelWordsHere }) {
+function WordOfChat({ offer, words, work, disabled, onChoose }: Omit<ChatModelChoiceProps, 'isTyped'> & { words: ModelWordsHere }) {
   const { t } = useTranslation()
   const id = useId()
   const { state, value } = offer

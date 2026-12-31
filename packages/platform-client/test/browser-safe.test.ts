@@ -1184,6 +1184,10 @@
  *
  * SCN-7 (2026-12-31): new code against public code (its six routes, the settings, a check with what it found, and the runner's three routes) adds
  * 6,472 bytes minified and 1,676 gzip, which the budget has room for.
+ *
+ * CLI-10 (2026-12-31): the settings through the API (nine routes, the names of the 79 kinds, and nineteen scopes of a token) add 10,471 bytes minified
+ * and 2,403 gzip to main's 2,110,964 and 516,949, which had left 10,764 and 3,243. What each kind is stays with the server. The plans go on, so the
+ * budget is now 2,088 KB minified and 512 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1199,7 +1203,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2072 * 1024, gzipBytes: 508 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2088 * 1024, gzipBytes: 512 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

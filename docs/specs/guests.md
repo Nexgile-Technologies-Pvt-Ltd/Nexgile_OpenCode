@@ -93,7 +93,10 @@ and the last day, which has to be named here.
 | Their own API tokens (**Account** → **API tokens**: reading and writing Specs, reading Knowledge) and connected tools, for this project | yes | yes | yes |
 
 - They open the project under its usual address, with a line above it that says whose guest they are and until when. **Shared
-  with you** lists their projects. Their search, in the box above the project and on its own page, finds what is in those projects.
+  with you** lists their projects. Their search, in the box above the project and on its own page, finds what they can open in those
+  projects: requirements and other pages, files of Knowledge, work items, tests and bugs, comments, drawings and differences. Messages of
+  Feedback, releases, change requests, sets of questions, automations and requests to other projects are for members: a guest finds
+  neither them nor their names.
 - **They see nothing of the organisation**: no other project, no list of its members, no settings, connections, workspaces or
   repositories. In the project itself they see the names of the people who work in it: who is on its list, who did something there and
   who was given something, such as a work item or a test. They do not see its settings, its guests,

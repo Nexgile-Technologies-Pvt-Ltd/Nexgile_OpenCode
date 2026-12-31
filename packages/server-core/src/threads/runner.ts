@@ -1454,8 +1454,8 @@ export class ThreadRunner {
   /** A thread's session tools: its report (THR-04) and its messages (THR-10). */
   private setCallbacks(sessionId: string, live: ThreadSession, thread: ThreadRecord): void {
     if (thread.outside?.tellsIncident && offerIncidentSkill()) invalidateSkillsCache()
-    // AUT-6: only the secrets, and the commands that read, which were named with its start. They stay when it ends.
-    if (thread.outside) setSessionLimits(sessionId, { secrets: thread.outside.secrets, readCommands: thread.outside.readCommands })
+    // AUT-6: only the secrets, and the commands that read, which were named with its start; one that looks into an alarm asks nobody. They stay when it ends.
+    if (thread.outside) setSessionLimits(sessionId, { secrets: thread.outside.secrets, readCommands: thread.outside.readCommands, asksNobody: thread.outside.tellsIncident })
     setThreadReportCallbacks(sessionId, {
       // A run of a scheduled task: its artifacts are made in a scheduled run as well as in this thread.
       place: { projectId: live.projectId, threadId: live.threadId, ...(thread.scheduled ? { scheduledTaskId: thread.scheduled.taskId } : {}) },

@@ -215,7 +215,7 @@ const isNotTaken = (saved: Saved, { isOutside }: PlaceForCode): boolean =>
 /** When no place takes it: one with a place soon is waited for before one that is away, and what no waiting changes is said only when nothing else is. */
 const rankOf = (saved: Saved): number => (saved.is !== 'later' ? 0 : saved.why === 'away' ? 1 : 2)
 
-async function inPlace(desk: CodeDesk, { boxes, isOutside, service: serviceOf }: PlaceForCode, call: Call, { known, files }: { known: KnownFiles | undefined; files: readonly BoxFile[] }, signal: AbortSignal): Promise<Saved> {
+async function inPlace(desk: CodeDesk, { boxes, isOutside, name, service: serviceOf }: PlaceForCode, call: Call, { known, files }: { known: KnownFiles | undefined; files: readonly BoxFile[] }, signal: AbortSignal): Promise<Saved> {
   const { scope, language, program, sites = [], writtenBy } = call
   const { content } = desk.options
   const service = await serviceOf()
@@ -224,6 +224,10 @@ async function inPlace(desk: CodeDesk, { boxes, isOutside, service: serviceOf }:
   if (call.takesLess) for (const name of Object.keys(limits) as Array<keyof BoxLimits>) limits[name] = Math.min(limits[name], service.limits[name])
   let box: BoxCall = { language, program: known?.program ?? program, files, sites, limits, writtenBy }
   const notes: NoteOfContent[] = []
+  for (const system of [...(name === null ? [] : [name]), ...sites]) {
+    const why = await desk.options.whyNotTo?.(scope.areaId, { runId: scope.runId }, system)
+    if (why) return refused('content', why)
+  }
   if (sites.length > 0 || isOutside) {
     // what leaves, or what the program can send out, is looked at as the input of an action is
     const looked = await checkIn(content, scope, box, signal)

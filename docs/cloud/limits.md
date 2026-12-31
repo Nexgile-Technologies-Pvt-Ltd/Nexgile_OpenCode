@@ -661,6 +661,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `security.sources.read` (POST /api/v1/orgs/:orgId/security/sources/:sourceId/reading) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
 | `security.sources.read` (POST /api/v1/orgs/:orgId/security/sources/:sourceId/reading) | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-3 |
 | `security.sources.remove` (DELETE /api/v1/orgs/:orgId/security/sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `settingsApi.change` (PATCH /api/v1/orgs/:orgId/config/:kind/:id) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.check` (POST /api/v1/orgs/:orgId/config/check) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.create` (POST /api/v1/orgs/:orgId/config/:kind) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.delete` (DELETE /api/v1/orgs/:orgId/config/:kind/:id) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.get` (GET /api/v1/orgs/:orgId/config/:kind/:id) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.kinds` (GET /api/v1/orgs/:orgId/config) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.list` (GET /api/v1/orgs/:orgId/config/:kind) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.managed` (GET /api/v1/orgs/:orgId/config/managed) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.unmark` (DELETE /api/v1/orgs/:orgId/config/managed/:kind/:id) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
 | `setupHandovers.accept` (POST /api/v1/setup-handovers/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.accept` (POST /api/v1/setup-handovers/accept) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.finish` (POST /api/v1/me/setup-handovers/:handoverId/finish) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -2983,6 +2992,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `secrets.org.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `secrets.workspace.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `security.file.take` | request | 20 MiB | — | 413 `payload_too_large` | SCN-1 |
+| A request body of `settingsApi.change` | request | 512 KiB | — | 413 `payload_too_large` | CLI-10 |
+| A request body of `settingsApi.check` | request | 4 MiB | — | 413 `payload_too_large` | CLI-10 |
+| A request body of `settingsApi.create` | request | 512 KiB | — | 413 `payload_too_large` | CLI-10 |
 | A request body of `skills.library.publish` | request | 10 MiB | — | 413 `payload_too_large` | SAG-03 |
 | A request body of `specs.agentChats.apply` | request | 1 MiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.changeWaiting` | request | 512 KiB | — | 413 `payload_too_large` | TIM-4 |
@@ -3161,6 +3173,7 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | Rules for messages ([message-rules.md](message-rules.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `message_rules`) | CTL-13 |
 | What all rules for messages look for, together | organisation | 2.1 MB | at once | 422 `limit_reached` (`details.limit`: `message_rules_bytes`) | CTL-13 |
 | Places that get a set of rules together | request | 100 | — | 400 `validation_failed` | CTL-6 |
+| Settings in one question what would change ([settings-api.md](settings-api.md)) | request | 500 | — | 400 `validation_failed` | CLI-10 |
 | Steps of the setup handed over to a colleague | organisation | 30 | 1 day | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | Workspaces (`workspaces.max`) | organisation | 20 (`PLATFORM_DEFAULT_MAX_WORKSPACES`) | at once | 402 `quota_exceeded` (`details.limitKey`: `workspaces.max`) | PLT-07, PLT-11 |
 | Workspaces running (`runners.running.max`) | organisation | 3 (`PLATFORM_DEFAULT_MAX_RUNNING`) | at once | 402 `quota_exceeded` (`details.limitKey`: `runners.running.max`); a scheduled wake is tried again 5 min later; with `specs.full_depth` on it waits in [the line](workspaces-and-runners.md#the-line) instead | PLT-07, PLT-11 |

@@ -270,7 +270,7 @@ const toForget: Show = async (parts) => {
   const { value } = await parts.ask({ method: 'GET', path: '/account-info/2026-09/details' })
   const { portalId, uiDomain } = value as { portalId?: number | string; uiDomain?: string }
   const link = isText(uiDomain) && portalId !== undefined ? `https://${uiDomain}/contacts/${portalId}/record/0-1/${contact}` : null
-  return { parts: [{ to: contact, raw: { contact } }], people: 1, ...(link !== null && { facts: [{ kind: 'stands_in', value: link }] }) }
+  return { parts: [{ title: contact, raw: { contact } }], people: 1, ...(link !== null && { facts: [{ kind: 'stands_in', value: link }] }) }
 }
 const forget: AppFunction = async (parts) => {
   const contact = numberOf(parts.input.contact, 'contact')

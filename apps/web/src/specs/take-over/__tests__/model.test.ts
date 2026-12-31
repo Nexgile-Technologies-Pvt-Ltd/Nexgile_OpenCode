@@ -146,6 +146,11 @@ describe('many pages with one press', () => {
     const [early, later, other] = [at('a', '1', '2'), at('a', '1', '3'), at('b', '2', '2')]
     expect([laterTake(early, later), laterTake(later, early), laterTake(later, other), laterTake(other, later), laterTake(null, early), laterTake(early, null), laterTake(null, null)]).toEqual([later, later, other, other, early, early, null])
   })
+  test('a list that was read before Undo and answered after it does not bring the old state back', () => {
+    const at = (state: PageTake['state'], changedAt: string, readAt: string) => ({ id: 'a', startedAt: '1', state, changedAt, readAt }) as PageTake
+    const [undoing, crossing, undone] = [at('undoing', '3', '4'), at('done', '2', '5'), at('undone', '6', '6')]
+    expect([laterTake(undoing, crossing), laterTake(crossing, undoing), laterTake(undoing, undone), laterTake(undone, undoing)]).toEqual([undoing, undoing, undone, undone])
+  })
 })
 
 describe('taking a page over', () => {

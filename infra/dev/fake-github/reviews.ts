@@ -43,6 +43,11 @@ export function reactTo(s: FakeState, to: { reactions?: Reaction[] }, login: str
   if (!known) (to.reactions ??= []).push(made)
   return { ...made, isNew: !known }
 }
+/** How many of each kind a comment has, as GitHub's REST API says it in the comment (`reactions`, "Reaction Rollup"). */
+export function rollup(url: string, reactions: readonly Reaction[] = []) {
+  const each = Object.fromEntries([...REACTIONS].map((content) => [content, reactions.filter((r) => r.content === content).length]))
+  return { url: `${url}/reactions`, total_count: reactions.length, ...each }
+}
 /** The answer of the two REST routes: 201, or 200 for one that was there. */
 export async function reactionRoute(s: FakeState, actor: Actor, req: Request, to: { reactions?: Reaction[] }, b: Bases, docs: string): Promise<Response> {
   const { content } = (await req.json().catch(() => ({}))) as { content?: unknown }
@@ -106,8 +111,9 @@ export function reviewCommentJson(s: FakeState, p: Pull, c: ReviewComment, b: Ba
   const isFile = c.subject === 'file'
   const line = lineNow(s, p, c, b)
   const start = c.startLine && line !== null ? c.startLine + line - c.line : null
+  const url = `${b.api}/repos/${p.repo}/pulls/comments/${c.id}`
   return {
-    id: c.id, node_id: nodeId('PRRC', c.id), url: `${b.api}/repos/${p.repo}/pulls/comments/${c.id}`, html_url: `${b.web}/${p.repo}/pull/${p.number}#discussion_r${c.id}`,
+    id: c.id, node_id: nodeId('PRRC', c.id), url, reactions: rollup(url, c.reactions), html_url: `${b.web}/${p.repo}/pull/${p.number}#discussion_r${c.id}`,
     pull_request_url: `${b.api}/repos/${p.repo}/pulls/${p.number}`, body: c.body, path: c.path, line, side: c.side ?? 'RIGHT', subject_type: isFile ? 'file' : 'line',
     original_line: isFile ? null : c.line, start_line: start, original_start_line: c.startLine ?? null, start_side: c.startLine ? (c.side ?? 'RIGHT') : null,
     user: authorJson(s, c.author, b), created_at: c.createdAt, updated_at: c.updatedAt ?? c.createdAt, commit_id: s.headSha(p), original_commit_id: c.commitId ?? s.headSha(p),

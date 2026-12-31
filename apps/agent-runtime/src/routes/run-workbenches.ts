@@ -64,6 +64,8 @@ const Repository = z.object({
   /** Since then it waits for the checks. No box is held meanwhile. */
   waitsSince: Time.nullable(),
   why: z.string().nullable(),
+  /** The newest commit in its folder, when it is not on the server. A person can have made it while the last one waited for a yes. */
+  unsent: z.string().nullable(),
 })
 const Workbench = z.object({
   step: Step,
@@ -113,6 +115,8 @@ const Workbench = z.object({
   /** For what it waits: `package`, one that the package does not name, or `action`, something that the agent wants to do, such as a pull request. */
   asksFor: z.enum(['package', 'action']).nullable(),
   running: z.array(Running),
+  /** The folder in which the next command begins. */
+  place: z.string(),
   /** Empty: the package names none. */
   repositories: z.array(Repository),
   /** What was handed out. They are files of the case. */

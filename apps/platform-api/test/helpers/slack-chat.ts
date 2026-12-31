@@ -235,6 +235,21 @@ export async function slackChat(now: () => number, way: 'address' | 'line' = 'ad
         const { channel, ts } = written.get(key)!
         await slack.do('slack', 'remove', { person: await person(by), ...(channel.startsWith('D') ? {} : { channel }), ts })
       }),
+    mark: (by, { in: at, key, mark, stranger }) =>
+      does(async () => {
+        const { channel, ts } = written.get(key)!
+        const who = await person(by, stranger)
+        await inRoom(at.room, who, by.id)
+        await slack.do('slack', 'react', { person: who, channel, ts, reaction: mark })
+      }),
+    program: (name, room, { key, ...said }) =>
+      does(async () => {
+        const sent = (await slack.do('slack', 'program', { name, channel: room.id, ...said })) as { channel: string; ts: string }
+        if (key !== undefined) written.set(key, sent)
+      }),
+    async moves(account, room, isIn) {
+      await slack.do('slack', 'join', { person: await person(account), channel: room.id, ...(isIn ? {} : { leave: true }) })
+    },
     added: (room) => does(() => slack.do('slack', 'invite', { person: 'adam', channel: room.id })),
     removed: (room) => does(() => slack.do('slack', 'invite', { person: 'adam', channel: room.id, remove: true })),
     renamed: ({ id, name, isArchived }) => does(() => (isArchived === undefined ? slack.do('slack', 'rename', { channel: id, name }) : slack.do('slack', 'archive', { channel: id, ...(isArchived ? {} : { undo: true }) }))),

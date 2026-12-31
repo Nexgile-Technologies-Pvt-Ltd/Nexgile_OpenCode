@@ -122,7 +122,7 @@ describe('a thousand contacts', () => {
     const records = [...ids.slice(0, 250), '99999999999']
     const agreed = await world.shown('archive-many', { object: 'contacts', records })
     expect(agreed).toMatchObject({ records: 250, leftOut: [{ name: '99999999999', why: 'not_there' }] })
-    expect(agreed.parts[0]).toMatchObject({ to: `Person 1 (${ids[0]})` })
+    expect(agreed.parts[0]).toMatchObject({ title: `Person 1 (${ids[0]})` })
     world.apps.fault({ fault: 'lost_answer', service: 'hubspot', method: 'POST', path: '/contacts/batch/archive', times: 1 })
     expect(await world.done('archive-many', { object: 'contacts', records }, { agreed })).toMatchObject({ archived: 250, notFound: ['99999999999'], notAllowed: [] })
     expect(listed('contacts').filter(({ email }) => email?.endsWith('@many.test'))).toHaveLength(750)

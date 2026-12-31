@@ -28,6 +28,7 @@ import { homedir } from 'node:os';
 import type { AgentEvent, SkillCommandsRan } from '@nexgile/core/types';
 import type { FileAttachment } from '../utils/files.ts';
 import { expandPath } from '../utils/paths.ts';
+import { callUnderRules } from '../message-rules/index.ts';
 import { buildTransferredSessionContext } from './conversation-summary.ts';
 import { createdPrUrl } from '../pr-watch/rules.ts';
 import { getSessionReadScope, getSessionScopedToolCallbacks, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isVerbatimSession, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
@@ -1062,7 +1063,15 @@ export abstract class BaseAgent implements AgentBackend {
   ): Promise<HooksJsonPreToolUseResult> {
     const result = await this.hooksJson.preToolUse(toolName, input, toolUseId, signal);
     if (result.outcome) this.queueHookNotices(result.outcome.notices);
-    return result;
+    if (result.blockReason) return result;
+    // CTL-13: a file that a rule for messages names is not opened, and a sign goes to no command (../message-rules/calls.ts)
+    const refusal = await callUnderRules(this.config.session?.id, { tool: toolName, id: toolUseId ?? crypto.randomUUID(), input: result.updatedInput ?? input }, { cwd: this.callsBeginAt(), signal });
+    return refusal === null ? result : { ...result, blockReason: refusal };
+  }
+
+  /** The folder that the paths of a call begin at. */
+  protected callsBeginAt(): string {
+    return expandPath(this.config.session?.workingDirectory ?? this.workingDirectory);
   }
 
   /**

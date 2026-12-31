@@ -6,10 +6,11 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { gitEnv } from '../fake-github/repos.ts'
 import type { Change, Story } from './stories.ts'
 
-export const SHOP = join(import.meta.dir, '..', 'fixtures', 'incidents-shop')
+export const SHOP = fileURLToPath(new URL('../fixtures/incidents-shop', import.meta.url))
 const MINUTE = 60_000
 
 /** The files of the shop with these changes in them, in `dir`. A change that no longer fits its file is a mistake in the story. */

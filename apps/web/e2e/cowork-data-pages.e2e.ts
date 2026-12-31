@@ -352,7 +352,7 @@ test('1,000 kept answers stand within a second and are found; the longest title,
   await page.locator('[data-more]').click()
   await expect(page.locator('[data-page]')).toHaveCount(100)
 
-  for (const size of [{ width: 390, height: 844 }, { width: 360, height: 740 }, { width: 720, height: 450 }]) {
+  for (const size of [{ width: 390, height: 844 }, { width: 360, height: 740 }, { width: 720, height: 450 }, { width: 1280, height: 720 }]) {
     await page.setViewportSize(size)
     await page.goto(kept(org))
     await expect(page.locator('[data-page]')).toHaveCount(50)

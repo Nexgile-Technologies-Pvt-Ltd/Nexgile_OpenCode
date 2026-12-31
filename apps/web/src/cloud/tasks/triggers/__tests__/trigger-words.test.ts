@@ -5,7 +5,7 @@ import texts from '../../../../../../../packages/shared/src/i18n/locales/en.json
 import { TRIGGER_GROUP_NAMES, TRIGGER_NAMES } from '../../../../shell/trigger-names'
 import { en } from '../../../../specs/__tests__/fixtures'
 import { shownTrigger, SOURCE } from '../../__tests__/fixtures'
-import { checkWords, detailWords, filterWords, PROBLEMS, systemOf, triggerName, whyWords } from '../trigger-words'
+import { checkWords, detailWords, filterWords, problemKey, PROBLEMS, systemOf, triggerName, whyWords } from '../trigger-words'
 import { ABOUT, FULL } from './examples'
 
 const source = (system: TriggerSystem | null = null, more = {}) => ({ name: 'Shop', project: null, system, about: ABOUT, ...more })
@@ -20,7 +20,9 @@ test('every trigger, group and problem has a name of its own', () => {
 
 describe('a trigger in words', () => {
   test('each kind with every filter', () => {
-    expect(TASK_TRIGGER_TYPES.map((type) => told(FULL[type], type.startsWith('ticket_') ? 'jira' : null))).toEqual([
+    expect(TASK_TRIGGER_TYPES.map((type) => told(FULL[type], type.startsWith('ticket_') ? 'jira' : type.startsWith('chat_') ? 'slack' : null))).toEqual([
+      'A message in Slack has a certain word · Shop · says “error” or “broken” · also of other programs · also answers in a thread',
+      'Somebody marks a message in Slack with an emoji · Shop · marked with :bug: or :eyes: · says “checkout”',
       'An alarm goes off · Shop · from Grafana or Sentry · severity is critical · service is checkout · environment is production · says “500” · only new ones',
       'A ticket of Jira gets a label · Shop · label “error” or “urgent” · type is Bug · says “checkout” or “pay”',
       'A ticket of Jira is assigned · Shop · assigned to Mia Member · type is Bug · says “checkout” or “pay”',
@@ -90,6 +92,18 @@ describe('why a run began', () => {
     expect(missed('test_run_completed', 'failedOnly', '0')).toBe('nothing failed')
     // ids are never said
     expect(missed('work_item_labeled', 'phaseId', SOURCE)).toBe('in another phase')
+    expect(missed('chat_marked', 'marks')).toBe('no emoji is on it')
+    expect(missed('chat_marked', 'marks', 'tada')).toBe('marked with :tada:')
+    expect(missed('chat_message', 'programs', 'Errors of the shop')).toBe('another program wrote it: Errors of the shop')
+    expect(missed('chat_message', 'programs')).toBe('another program wrote it')
+    expect(missed('chat_message', 'replies', 'reply')).toBe('it is an answer in a thread')
+    expect(whyWords({ type: 'chat_message', why: [{ filter: 'words', found: ['error'] }] }, en)).toEqual(['A message in a channel has a certain word', 'says “error”'])
     expect(checkWords('work_item_created', { filter: 'specId', found: [SOURCE] }, true, en)).toBe('of the chosen document')
   })
+})
+
+test('why it starts nothing: of a channel some have words of their own', () => {
+  for (const type of TASK_TRIGGER_TYPES) for (const problem of TASK_TRIGGER_PROBLEMS) expect(en(problemKey(type, problem), { name: 'Mia Member' })).not.toMatch(/cloud\.|\{\{/)
+  expect(en(problemKey('chat_marked', 'paused'))).toBe('It hears nothing: the chat program is paused.')
+  expect(en(problemKey('ticket_status', 'paused'))).toBe('It hears nothing: the tracker is paused.')
 })

@@ -13,6 +13,7 @@
  *   nobody gave). Without it, the run stops as failed. PKG-4 asks for it at every action.
  */
 import { z } from 'zod'
+import { INFORMATION_CLASSES } from '../classes/schemes.ts'
 import { CONTENT_SHAPES, type ContentShape } from '../content-rules/words.ts'
 import { FIELD_LIMITS } from '../documents/fields.ts'
 import { LANGUAGE_NAMES } from '../expr/languages.ts'
@@ -1069,7 +1070,7 @@ export interface Workflow {
   title: string
   description?: string
   time_zone: string
-  case: { key: string; keep?: string }
+  case: { key: string; keep?: string; class?: string }
   triggers: Trigger[]
   input: ObjectData
   kept?: Record<string, KeptValue>
@@ -1134,6 +1135,7 @@ export const WorkflowSchema: z.ZodType<Workflow> = z
       .strictObject({
         key: ExpressionSchema.describe('What makes two starts the same case: "${input.invoiceId}". One value, because an expression does not put texts together.'),
         keep: DurationSchema.describe('For this time, the same key gives the run that is there. 30 days when nothing is written.').optional(),
+        class: z.union([z.enum(INFORMATION_CLASSES), ExpressionSchema]).describe('The class of its information, for the rules of the organisation: one that every case has, such as "protected", or the field that says it, such as "${input.class}". A marking in the texts of the case counts too: the higher one holds. What is no class counts as the highest that a rule names.').optional(),
       })
       .describe('One piece of business work. The same case is not started twice.'),
     triggers: z

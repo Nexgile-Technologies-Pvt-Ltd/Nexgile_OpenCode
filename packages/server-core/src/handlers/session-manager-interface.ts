@@ -281,6 +281,8 @@ export interface ISessionManager {
   setSessionSupervised(sessionId: string, enabled: boolean): void
   /** What the chat may cost, in US dollars; null takes the limit away. */
   setSessionCostLimit(sessionId: string, usd: number | null): void
+  /** CLI-1: the environment of the shell that the chat is used from, for its agent's commands. False when there is no such chat. */
+  setSessionShellEnv(sessionId: string, env: Readonly<Record<string, string>>): boolean
   /** AUT-5: whether `usd` lets a chat that a task started cost more than now. */
   isAboveTaskLimit?(sessionId: string, usd: number | null): boolean
   continueSessionInNewSession(sessionId: string, codingMode: boolean): Promise<{ sessionId: string }>
@@ -369,8 +371,8 @@ export interface ISessionManager {
    * or its next message says why it was stopped: the model is not told that the user cut its reply short.
    */
   cancelProcessing(sessionId: string, silent?: boolean, options?: { ownEnd?: boolean }): Promise<void>
-  /** Whether there is memory for one more turn beside those that work, which then counts as begun; true where no limit is known. */
-  bookTurn?(): boolean
+  /** Whether there is memory for one more turn beside those that work, which then counts as begun; true where no limit is known. `isJob`: and for a person's question beside it. */
+  bookTurn?(options?: { isJob?: boolean }): boolean
   /**
    * Stop an idle session's agent processes (the next message starts them again), so the folder
    * they work in can be removed: on Windows a folder a process works in cannot be deleted. False

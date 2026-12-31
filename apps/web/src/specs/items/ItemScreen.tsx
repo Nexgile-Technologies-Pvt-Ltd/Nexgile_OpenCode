@@ -380,6 +380,7 @@ export function ItemScreen(props: ItemScreenProps) {
               onChange={props.onChange}
               onAddDependency={props.onAddDependency}
               onRemoveDependency={props.onRemoveDependency}
+              findItems={props.findItems}
               more={[
                 [
                   !hasCriteria(item) && !doneWhen.isOpen && { id: 'acceptance', label: doneWhen.text.title, icon: ListChecks, onSelect: doneWhen.open },

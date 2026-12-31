@@ -816,6 +816,9 @@
   "org_rule_sets": {
     "optional": true
   },
+  "settings_marks": {
+    "optional": true
+  },
   "workspace_rules_held": {
     "optional": true
   },

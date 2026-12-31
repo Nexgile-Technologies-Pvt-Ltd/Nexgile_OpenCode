@@ -69,7 +69,7 @@ export function publicCodeHandlers(deps: AppDeps): Handlers<typeof PUBLIC_CODE_R
           const kept = { isOn: before.isOn, rules: before.rules, waitsForCheck: before.waitsForCheck, allowed: before.allowed }
           if (Bun.deepEquals(kept, next)) return
           const actor = actorOf(ctx)
-          await putSettings(tx, next, { userId: actor.userId!, at: new Date(deps.now()) })
+          await putSettings(tx, next, { userId: actor.userId, at: new Date(deps.now()) })
           await env.audit.record(
             {
               action: 'public_code.settings_changed', orgId: tx.orgId, target: { type: 'organization', id: tx.orgId }, outcome: 'success',

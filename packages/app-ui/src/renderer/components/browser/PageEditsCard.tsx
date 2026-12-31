@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { useFeatureOn, useHostCapabilities, useRoleAllows } from '@/host'
 import { cn } from '@/lib/utils'
 import type { FileAttachment } from '../../../shared/types'
-import { usePageEditing } from './ElementEditor'
+import { PageEditProblem, usePageEditing } from './ElementEditor'
 import { forgetPageEditing, pageEditingOf, shownEdit, type PageEditing, type PageEditingApi } from './page-editing'
 import { pngAttachment } from './png-attachment'
 
@@ -111,9 +111,7 @@ export function PageEditsCard({ editing, onSend, isDisabled, isWithoutPictures, 
           <EditRow key={edit.id} edit={edit} others={list.edits} state={list.states[edit.id]} isDisabled={isSending} onTakeBack={() => { editing.takeBack(edit.id); keepFocus() }} />
         ))}
       </ul>
-      {problem && !look && (
-        <p role="alert" className="mb-2 text-destructive">{problem.kind === 'late' ? t('browser.edits.late') : t('browser.edits.failed', { error: problem.text })}</p>
-      )}
+      {problem && !look && <PageEditProblem editing={editing} problem={problem} className="mb-2 text-destructive" />}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <Button size="sm" className="max-md:min-h-11" disabled={isSending || isDisabled} onClick={() => { void send() }}>{t(isSending ? 'browser.annotate.sending' : 'browser.edits.send')}</Button>
         <span className="min-w-0 flex-1 text-secondary">{t('browser.edits.nothingWritten')}</span>

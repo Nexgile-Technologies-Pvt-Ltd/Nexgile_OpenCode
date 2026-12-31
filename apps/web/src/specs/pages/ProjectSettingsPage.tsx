@@ -50,9 +50,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FlagKey, SpecProjectDetail } from '@nexgile/platform-client'
-import { Archive, BadgeCheck, BookA, BookUp, Building2, FileText, FlaskConical, FolderGit2, FolderTree, Forward, Frame, GitPullRequest, History, House, Link, ListChecks, Lock, MessageSquareText, Network, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Split, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
+import { Archive, BadgeCheck, BookA, BookUp, Building2, Copy, FileText, FlaskConical, FolderGit2, FolderTree, Forward, Frame, GitPullRequest, History, House, Link, ListChecks, Lock, MessageSquareText, Network, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Split, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
 import { toast } from '@/lib/host-toast'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { KeptInCode } from '../../settings/kept-in-code/KeptInCode'
 import { apart } from '../../shell/display'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import NotFoundPage from '../../shell/NotFoundPage'
@@ -73,6 +74,7 @@ import { AREAS_FLAG } from '../areas/model'
 import { ApprovalsSettings } from '../approvals/ApprovalsSettings'
 import { ClosedToRole } from '../components/ClosedToRole'
 import { ConnectedRepositories } from '../components/ConnectedRepositories'
+import { CopyProjectDialog } from '../components/CopyProjectDialog'
 import { RepositoriesSettings } from '../components/RepositoryPicker'
 import { DriftSettings } from '../drift/DriftSettings'
 import { NewCodeNotices } from '../drift/NewCodeNotices'
@@ -104,13 +106,16 @@ import { useSearchAndAgent } from '../components/useSearchAndAgent'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { feedbackConnectPath, projectHistoryPath, projectPath, projectSettingsPath, type SettingsTab } from '../paths'
-import { projectAllows, settingsOpenedBy, visibleSettingsTabs } from '../permissions'
+import { canCreateProject, projectAllows, seesLess, settingsOpenedBy, visibleSettingsTabs } from '../permissions'
 import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type GeneralValues, type ProjectFault } from '../project-form'
 import { useProjectPeople } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ProjectLoading, WithProject, type ProjectControls } from './ProjectHomePage'
 import { VisibilityField } from './NewProjectPage'
 import { groupsOf, SETTINGS_TAB_KEYS } from './settings-groups'
+
+/** The tabs that hold settings of the whole organisation too, which may be kept in code (CLI-10), as the settings API names their pages. */
+const KEPT_PAGES: Partial<Record<SettingsTab, string>> = { templates: 'templates', terms: 'terms', approvals: 'project' }
 
 const SETTINGS_TAB_ICONS: Record<SettingsTab, LucideIcon> = {
   general: Settings2,
@@ -206,6 +211,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
 
   if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} projectKey={project.key} /> : <NotFoundPage />
   const opened = allowed.includes(tab) ? tab : null
+  const keptPage = opened && KEPT_PAGES[opened]
   const openedBy = opened || org.personal ? null : settingsOpenedBy(project, tab)
   if (!opened && !openedBy) return <NotFoundPage />
   if (isAtConnect) return <ProjectLoading orgSlug={org.slug} projectKey={project.key} />
@@ -266,6 +272,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
             </div>
           </nav>
           <div className={`${SPECS_PANEL} @container min-w-0 flex-1 p-4 sm:p-5`}>
+            {keptPage && <div className="mb-4 empty:hidden"><KeptInCode page={keptPage} /></div>}
             {openedBy && (
               <section className="flex min-w-0 flex-col gap-2">
                 <h2 className="text-title">{t(SETTINGS_TAB_KEYS[tab])}</h2>
@@ -465,8 +472,29 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
           </SecondaryButton>
         </div>
       </form>
+      {mayCopyProject(org, project) && <CopyProject org={org} project={project} client={client} />}
       {projectAllows(project, 'project.delete') && <ArchiveProject org={org} project={project} client={client} controls={controls} />}
     </div>
+  )
+}
+
+/** Who sees all of the project and may create one: the parts of a project that a copy takes are not somebody's part of it. */
+const mayCopyProject = (org: CurrentOrg, project: SpecProjectDetail): boolean => canCreateProject(org) && !seesLess(project)
+
+/** SPJ-1: Copy project, where people look for it: beside Archive. The list of changes has it too. */
+function CopyProject({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [copying, setCopying] = useState(false)
+  return (
+    <section aria-labelledby={`${id}-copy`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col items-start gap-4 @2xl:flex-row @2xl:items-center @2xl:justify-between`} data-copy-project="">
+      <div className="flex min-w-0 flex-col gap-1">
+        <h3 id={`${id}-copy`} className="text-label-lg font-semibold">{t('specs.project.copy.section')}</h3>
+        <p className="text-label-sm text-muted-foreground">{t('specs.project.copy.sectionHint')}</p>
+      </div>
+      <SecondaryButton className="shrink-0" onClick={() => setCopying(true)} data-copy-project-button="">{t('specs.project.copy.open')}</SecondaryButton>
+      {copying && <CopyProjectDialog org={org} project={project} client={client} onClose={() => setCopying(false)} />}
+    </section>
   )
 }
 
@@ -494,6 +522,7 @@ function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; proj
   const { people } = useProjectPeople(client, org.orgId, project)
   const actions = useSearchAndAgent(org, project)
   const [archiving, setArchiving] = useState(false)
+  const [copying, setCopying] = useState(false)
   const isPrivate = project.visibility === 'private'
   const copyLink = () => void copyText(window.location.href).then(() => toast.success(t('specs.pageBar.settings.copied')), () => toast.error(t('specs.pageBar.settings.copyFailed')))
   return (
@@ -519,10 +548,11 @@ function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; proj
           {
             id: 'project',
             label: t('specs.pageBar.settings.project'),
-            entries: [projectAllows(project, 'project.delete') && { id: 'archive', label: t('specs.project.archive.button'), icon: Archive, danger: true, onSelect: () => setArchiving(true) }],
+            entries: [mayCopyProject(org, project) && { id: 'copyProject', label: t('specs.project.copy.open'), icon: Copy, onSelect: () => setCopying(true) }, projectAllows(project, 'project.delete') && { id: 'archive', label: t('specs.project.archive.button'), icon: Archive, danger: true, onSelect: () => setArchiving(true) }],
           },
         ]}
       />
+      {copying && <CopyProjectDialog org={org} project={project} client={client} onClose={() => setCopying(false)} />}
       {archiving && <ArchiveProjectDialog org={org} project={project} client={client} reload={controls.reload} onClose={() => setArchiving(false)} />}
     </>
   )

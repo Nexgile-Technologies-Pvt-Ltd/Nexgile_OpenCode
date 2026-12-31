@@ -20,7 +20,7 @@ export function MarkdownDataPageBlock({ code, className }: { code: string; class
     <div className={className} data-kept-page="none">
       <PreviewBlockFrame>
         <PreviewBlockHeader icon={<BarChart3 />} title={kept?.title || t('dataAnswer.title')} />
-        <PreviewBlockError>{t(kept ? 'dataAnswer.elsewhere' : 'dataAnswer.notThere')}</PreviewBlockError>
+        {kept ? <div className="px-3 py-3 text-label text-secondary" data-elsewhere="">{t('dataAnswer.elsewhere')}</div> : <PreviewBlockError>{t('dataAnswer.notThere')}</PreviewBlockError>}
       </PreviewBlockFrame>
     </div>
   )

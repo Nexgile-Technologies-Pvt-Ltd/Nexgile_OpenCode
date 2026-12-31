@@ -4,6 +4,7 @@
  * phrase reads what it needs, shows "…" for what is missing, and shows a word that it does not know as it is.
  */
 import type { TFunction } from 'i18next'
+import { isInformationClass, nameOfClass } from '@nexgile/agent-spec/classes'
 import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { PROTECT_DOES } from '@nexgile/agent-spec/protect'
@@ -64,6 +65,8 @@ export const condition: Phrase = (value, say) => {
 }
 /** The last day on which something holds, or that there is none. */
 export const lastDay: Phrase = (value, say) => (value === null ? say.t('studio.changes.value.noLastDay') : typeof value === 'string' ? dayWords(value) : raw(value))
+/** "PROTECTED", as it stands on the page of a document. */
+export const informationClass: Phrase = (value) => (isInformationClass(value) ? nameOfClass(value) : raw(value))
 export const day: Phrase = (value) => (typeof value === 'string' ? dayWords(value) : raw(value))
 export const names: Phrase = (value, say) => (Array.isArray(value) ? (value.length > 0 ? formatList(value.map(raw)) : say.t('studio.changes.value.none')) : raw(value))
 

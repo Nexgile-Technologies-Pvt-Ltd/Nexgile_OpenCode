@@ -310,3 +310,20 @@ describe('days of a case (GRD-7)', () => {
     expect((await values.valuesOf(ref, [workedOut.replace(tag, 'bbbbb')])).size).toBe(0)
   })
 })
+
+describe('many values at once', () => {
+  test('a file of many people hides its values at once, also in a database that has not counted them yet', async () => {
+    const ref = newCase()
+    // it counts a table only some time after somebody has written into it
+    await owner`alter table hidden_values set (autovacuum_enabled = false)`
+    const many = Array.from({ length: 20_000 }, (_, i) => email(`person-${i}@example.com`))
+    const began = performance.now()
+    const signs = await values.signsFor(ref, many)
+    expect(await values.signsFor(ref, [...many, card(CARD)])).toEqual([...signs, expect.stringMatching(/^\[card 1 /)])
+    const back = await values.valuesOf(ref, signs)
+    expect([back.size, back.get(signs[0]!), back.get(signs[19_999]!)]).toEqual([20_000, 'person-0@example.com', 'person-19999@example.com'])
+    // about 1.5 seconds. Each value compared with all the others takes minutes
+    expect(performance.now() - began).toBeLessThan(15_000)
+    await owner`alter table hidden_values reset (autovacuum_enabled)`
+  }, 120_000)
+})

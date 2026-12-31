@@ -10,7 +10,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded, rightsThereOf } from '@nexgile/agent-connectors/rights'
-import { type AppFunctions, type AppPrepares, type AppShows, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, MOST_SHOWN, NotAllowed, NotDone, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
+import { type AppFunctions, type AppPrepares, type AppShows, type AskedAnswer, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, MOST_SHOWN, NotAllowed, NotDone, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, leavesRecord, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { isProgram, unsaidFor } from '@nexgile/agent-connectors/settings'
@@ -117,6 +117,15 @@ export type AppAccount =
 /** What a system says about itself, or why nobody knows it. */
 export type Found<T> = { ok: true; found: T } | { ok: false; code: string; message: string }
 
+/** Asks the system and changes nothing. */
+type AsksOnly = (request: AppRequest, values?: JsonObject, how?: AskHow) => Promise<AskedAnswer>
+
+export interface ReadsAs {
+  ask: AsksOnly
+  /** Throws a `CallFailure` when the settings hold the action to other values than these. */
+  mayRead(input: JsonObject): void
+}
+
 export interface AccountAsk {
   withinMs?: number
   /** With a service account, also whether it works for each one on its list. */
@@ -134,6 +143,11 @@ export interface AppConnector extends ToolConnector {
    * other ones it is of. It changes nothing, and nothing of it is kept.
    */
   choices(areaId: string, connection: string, forPerson: string | null, asked: { of: string; within: Readonly<Record<string, string>> }, signal?: AbortSignal): Promise<Found<Choice[]>>
+  /**
+   * Reads something as the action `action` would, in pieces that whoever asks puts together (STP-7), with everything that the settings say about this action: whether it is
+   * allowed, and to what it is held. `input`: what it is about, for the right that it needs. Rejects with what `work` rejects with.
+   */
+  reads(by: Pick<ToolCall, 'areaId' | 'connection' | 'forPerson'>, action: string, input: JsonObject, work: (asks: ReadsAs) => Promise<void>, signal?: AbortSignal): Promise<{ ok: true } | { ok: false; code: string; message: string }>
   /** Asks the system whose account this is, and changes nothing. */
   account(areaId: string, connection: string, forPerson: string | null, signal?: AbortSignal, more?: AccountAsk): Promise<AppAccount>
   /** The same for the page of an administrator, question by question. */
@@ -184,7 +198,7 @@ function togetherOf({ app, addresses }: OpenApp, part: string): SharedPace | nul
 }
 
 export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, shows = SHOWS, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, hears, ...options }: AppConnectorOptions): AppConnector {
-  const way = new HttpWay(openAppSchema(apps), options)
+  const way = new HttpWay(openAppSchema(apps), options, ({ app: { id }, ...own }) => [id, own])
   const now = options.now ?? (() => new Date())
   const company = new CompanyFields(fieldReaders, now)
   const accounts = new Map<string, { id: string; until: number }>()
@@ -390,7 +404,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     return id
   }
   /** Asks the system and changes nothing. */
-  const readsOnly = (system: System, given: Given): PrepareParts['ask'] => async (request, values = given.input, how = {}) => {
+  const readsOnly = (system: System, given: Given): AsksOnly => async (request, values = given.input, how = {}) => {
     if (!['GET', 'HEAD', 'POST'].includes(request.method)) throw new WrongFunction(`A function of ${system.settings.app.name} that only reads sends a "${request.method}".`)
     return answerFor(await asked(system, request, { ...given, input: values }, undefined, { isRead: true, how }))
   }
@@ -461,7 +475,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     if (!named) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${action.code}" for ${app.name}.`)
     const notes = new Set<string>()
     const done = await byFunction({
-      ...partsFor(system, call, given, own, notes), ...more, kind, what: app.name, named, action, limit, call, signal: system.signal,
+      ...partsFor(system, call, given, own, notes), ...more, kind, what: app.name, named, action, limit, call, signal: system.signal, ...(options.pause && { pause: options.pause }),
       ask: (request, values, how, isRead) => asked(system, request, { ...given, input: values }, action.answer, { isRead, hasKey, files: call.files, how }),
     })
     return { ...done, notes: [...notes, ...done.notes] }
@@ -906,6 +920,24 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     fields: (areaId, connection, forPerson, kind, signal) => aboutFields({ areaId, connection, forPerson }, signal, (system, ask) => company.of(system.settings.app, { areaId, connection, forPerson }, kind, { ask, settings: system.settings.fields }, 'anew')),
 
     choices: (areaId, connection, forPerson, asked, signal) => toChoose({ areaId, connection, forPerson }, asked, signal),
+
+    async reads(by, name, input, work, signal) {
+      const outcome = await through('read', { ...by, timeoutMs: ACCOUNT_MS }, async (opened) => {
+        const { app, allowed, only } = opened.settings
+        const action = Object.hasOwn(app.actions, name) ? app.actions[name]! : null
+        if (action === null || action.changes) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime does not know "${name}" of ${app.name}.`)
+        if (allowed.actions !== null && !allowed.actions.has(name)) throw new CallFailure('not_sent', 'action_not_allowed', `The settings of the connection "${by.connection}" do not allow "${name}".`)
+        const { system, needs } = await inName(opened, action, input, by.connection)
+        await lookAtRights(system, needs, by.connection)
+        const mayRead = (values: JsonObject): void => {
+          const problem = boundProblem(action, (Object.hasOwn(only, name) && only[name]) || {}, values, by.connection)
+          if (problem !== null) throw new CallFailure('not_sent', 'value_not_allowed', problem)
+        }
+        await telling(system, { needs }, () => work({ ask: readsOnly(system, { input: {}, run: {} }), mayRead }))
+        return { kind: 'done', output: null, at: now().toISOString(), version: null, more: false, notes: [] }
+      }, signal)
+      return outcome.kind === 'done' ? { ok: true } : { ok: false, code: outcome.code, message: outcome.message }
+    },
 
     async account(areaId, connection, forPerson, signal, { withinMs = ACCOUNT_MS, asksForEach = false } = {}): Promise<AppAccount> {
       const outcome = await way.run('read', { areaId, connection, forPerson, timeoutMs: withinMs }, async (system) => {

@@ -172,12 +172,14 @@ It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api]
 | `POST /_dev/slack/command` | `{ person, command, text?, channel? }` a person writes a slash command |
 | `POST /_dev/slack/edit` | `{ person, ts, text, channel? }` a person changes a message of their own |
 | `POST /_dev/slack/remove` | `{ person, ts, channel? }` a person deletes a message of their own |
+| `POST /_dev/slack/react` | `{ person, ts, reaction, channel?, remove? }` a person puts an emoji on a message, such as "bug" |
+| `POST /_dev/slack/program` | `{ name, channel, text?, blocks?, attachments?, thread_ts? }` another program writes into a channel, such as one that tells of errors |
 | `POST /_dev/slack/language` | `{ person, locale }` the language in which a person uses Slack, such as de-DE |
 | `POST /_dev/slack/open_home` | `{ person }` a person opens the Home tab of the app |
 | `POST /_dev/slack/invite` | `{ person, channel }` a person invites the app into a channel; { remove: true } takes it out |
 | `POST /_dev/slack/person` | `{ key, name, guest?, bot?, elsewhere?, outside? }` somebody more is in the workspace: a guest, a program of somebody else, somebody of another workspace of the same company, or of another company |
 | `POST /_dev/slack/channel` | `{ name, private?, shared?, people? }` a new channel, in which everybody of the workspace is, or the people that are named by their keys. The app is not in it until somebody invites it |
-| `POST /_dev/slack/join` | `{ person, channel }` a person goes into a channel |
+| `POST /_dev/slack/join` | `{ person, channel, leave? }` a person goes into a channel, or leaves it |
 | `POST /_dev/slack/rename` | `{ channel, name }` a channel gets another name |
 | `POST /_dev/slack/archive` | `{ channel, undo? }` a channel is put away, or comes back |
 | `POST /_dev/slack/share` | `{ channel, undo? }` a channel is shared with another company, or no longer |
@@ -767,7 +769,7 @@ It follows these documents, read on 2026-12-31: [developers.hubspot.com/docs/api
 | `POST /_dev/hubspot/batches` | { "refuses"?: "each" \| "whole" \| "unnamed", "locked"?: 1 }: how a batch says no because of one record, and how many of the next ones find the records locked |
 | `POST /_dev/hubspot/rule` | { "object": "contacts", "property": "jobtitle", "most": 20 }: an administrator has HubSpot refuse longer values of a property, which nothing but its answer says |
 | `POST /_dev/hubspot/requests` | { "again"?: true }: how many requests of each kind came since the beginning, or since they were counted again, and how many records were changed by more than one batch |
-| `POST /_dev/hubspot/people` | { "count": 1000, "list"?: "11" }: so many contacts more, person-1@many.test and so on, and all of them in a list |
+| `POST /_dev/hubspot/people` | { "count": 1000, "list"?: "11", "wantsMail"?: true }: so many contacts more, person-1@many.test and so on, all of them in a list, and each has said that they want news by mail |
 | `POST /_dev/hubspot/merge` | { "contact": "kim2@…", "into": "kim@…" }: a colleague makes one contact out of two |
 | `POST /_dev/hubspot/quote` | { "quote": "<number>", "does": "accept" } \| { "approvals": true }: the customer accepts a quote, or a colleague has to say yes to each from now on |
 | `POST /_dev/hubspot/write_record` | { "object": "line_items", "record": "<number>", "properties": { "price": "1" } }: a colleague changes any record in HubSpot |

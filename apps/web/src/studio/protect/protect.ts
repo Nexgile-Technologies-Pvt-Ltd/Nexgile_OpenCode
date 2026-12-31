@@ -65,9 +65,12 @@ export function sampleOf(fields: readonly string[]): string {
 export const boundSample = (template: Json | undefined): string | null => (textIn(template) === null ? null : (template as string).replace(/\$\{[^}]*\}/g, '1').trim() || '1')
 
 /** What the first text of a draft is. */
-export const textOf = (step: Fields, { text }: Pick<TryDraft, 'text'>, does: ProtectHere['do']): string => {
+export const textOf = (step: Fields, { text }: Pick<TryDraft, 'text'>, { do: does, fields: inIt }: Pick<ProtectHere, 'do' | 'fields'>): string => {
+  if (text !== null) return text
   const fields = namesIn(step.fields)
-  return text ?? (fields && (does === 'sign' || does === 'check') ? sampleOf(fields) : SAMPLE_TEXT)
+  // what a step opens has the fields that it says itself, so that a partner sees what theirs has to look like
+  if (does === 'decrypt') return !fields && step.output !== undefined && inIt.length > 0 ? sampleOf(inIt.map(({ path }) => path)) : SAMPLE_TEXT
+  return fields && (does === 'sign' || does === 'check') ? sampleOf(fields) : SAMPLE_TEXT
 }
 
 export function tryOf(step: Fields, here: ProtectHere, draft: TryDraft): StudioProtectTry | null {
@@ -80,7 +83,7 @@ export function tryOf(step: Fields, here: ProtectHere, draft: TryDraft): StudioP
   const theirs = !isTheirs ? null : isFile && (here.do === 'decrypt' || inside) ? (draft.theirFile?.content ?? '') : (draft.theirs ?? '')
   const file = draft.file ?? SAMPLE_FILE
   return {
-    step: toTry, clear: isFile ? file.content : textOf(step, draft, here.do), file: isFile ? file.name : null, isInside: inside, theirs,
+    step: toTry, clear: isFile ? file.content : textOf(step, draft, here), file: isFile ? file.name : null, isInside: inside, theirs,
     boundTo: here.do === 'encrypt' || here.do === 'decrypt' ? (draft.boundTo?.trim() || boundSample(step.bound_to)) : null,
   }
 }

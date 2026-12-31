@@ -290,7 +290,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
   /** Waits a while until the machine has the memory for the job's turn beside those that work now. */
   async function roomForTurn(jobId: string): Promise<boolean> {
     const until = Date.now() + (options.roomWaitMs ?? ROOM_WAIT_MS)
-    while (sessions.bookTurn && !sessions.bookTurn() && !canceledWhileStarting.has(jobId)) {
+    while (sessions.bookTurn && !sessions.bookTurn({ isJob: true }) && !canceledWhileStarting.has(jobId)) {
       if (Date.now() >= until) return false
       await new Promise((resolve) => setTimeout(resolve, Math.min(ROOM_POLL_MS, Math.max(1, until - Date.now()))))
     }

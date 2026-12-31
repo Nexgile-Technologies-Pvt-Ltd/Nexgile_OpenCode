@@ -56,7 +56,7 @@ export class Inside {
   async list(look?: (file: FileInside, bytes: Uint8Array) => Promise<void>): Promise<FileInside[]> {
     const files: FileInside[] = []
     this.lookAt = look
-    this.left = ARCHIVE_LIMITS.allBytes
+    this.left = this.bytes.length + ARCHIVE_LIMITS.allBytes
     this.count = 0
     await this.walk(await this.container(this.bytes, this.type), '', [], this.type === ZIP ? 1 : 0, files)
     return files

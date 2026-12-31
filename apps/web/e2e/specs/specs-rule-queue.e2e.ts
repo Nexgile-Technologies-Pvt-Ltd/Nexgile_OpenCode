@@ -17,6 +17,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { holds, steady } from '../support/waits.ts'
+import { expectNoToolLink, openToolLink } from './support/feature-tools.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { waitsAtHome, wayFromHome } from './support/waits.ts'
@@ -408,13 +409,11 @@ test('RUL-3: single rules from the Rules tab; who left is listed and their rules
     await press(editor, LIMIT, '1')
     await expect(editor.locator('[data-rule-check-returned]')).toContainText(en('specs.ruleChecks.errors.off'), { timeout: 20_000 })
     await expect(words(editor)).toHaveText(LIMIT)
-    await openShown(editor, team, at(team, '/features'), editor.locator('[data-parity-link]'))
-    await expect(editor.locator('[data-rule-checks-link], [data-rule-check-progress-link]')).toHaveCount(0)
+    await expectNoToolLink(editor, team, KEY, 'ruleChecks', 'ruleCheckProgress')
   } finally {
     await setFlag('specs.rule_checks', '--remove-deny-org', team.orgSlug)
   }
-  await openShown(editor, team, at(team, '/features'), editor.locator('[data-rule-checks-link]'))
-  await editor.locator('[data-rule-checks-link]').click()
+  await (await openToolLink(editor, team, KEY, 'ruleChecks')).click()
   await expect(counts(editor, 2, 0)).toBeVisible()
   await press(editor, LIMIT, '1')
   await expect(last(editor, 'confirmed')).toContainText(LIMIT)

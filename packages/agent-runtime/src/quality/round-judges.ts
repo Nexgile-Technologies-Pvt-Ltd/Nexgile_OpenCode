@@ -81,12 +81,18 @@ export function judgesOfWork(agents: readonly AgentNow[], works: readonly WorkIn
   return [...found.values()].toSorted((a, b) => Number(b.isOfArea) - Number(a.isOfArea))
 }
 
-/** The package with the file of a judge out of the release that the round names, in the place of its own. Null: that release cannot be read, or has no such judge. */
+/**
+ * The package with the file of a judge out of the release that the round names, in the place of its own, and with the program of that judge: the release of an older run has none, or another one
+ * under the same name. Null: that release cannot be read, or has no such judge.
+ */
 export async function withJudgeOf(pkg: AgentPackage, judge: JudgeOfRound, load: (digest: string) => Promise<AgentPackage | null>): Promise<AgentPackage | null> {
   if (judge.judge === undefined) return pkg
   const from = judge.release === undefined ? pkg : await load(judge.release)
   const file: PackageJudge | null = from && fileOfJudge(from, judge)
-  return file && { ...pkg, judges: { ...pkg.judges, [file.id]: file } }
+  if (!from || !file) return null
+  const { language, script } = file.code ?? {}
+  const program = language && script !== undefined ? from[language][script] : undefined
+  return { ...pkg, judges: { ...pkg.judges, [file.id]: file }, ...(language && program !== undefined && { [language]: { ...pkg[language], [script!]: program } }) }
 }
 
 /** How long a model that judges takes for one answer, when nobody has measured it yet. */

@@ -3,6 +3,7 @@
  * connector through which agents search. An area that has the part `knowledge` switched off has nothing of it: its routes are not there, nothing
  * is read, and a package cannot search in a base. docs/agents/knowledge-bases.md is the page.
  */
+import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import { createKnowledgeConnector } from '@nexgile/agent-runtime/connectors/knowledge'
 import type { Clock, DurableEngine, ModelClient, PageReaders, ServiceState, Stops, ToolConnector } from '@nexgile/agent-runtime/contracts'
@@ -52,6 +53,10 @@ interface Base {
   labelsOf: LabelsOfAgents
   releases: Pick<StoredReleases, 'inUse'>
   stops: Stops
+  /** What a work does not find because of the class of a document. */
+  classes: ClassDesk
+  /** There are new documents, in which nobody has looked for a class yet. */
+  onDocuments(): void
   /** Tells the runs whose steps bring documents. */
   engine: Pick<DurableEngine, 'signal'>
   /** The program does the tests of a package. */
@@ -97,7 +102,7 @@ export const documentPath = ({ areaId, base, name, version }: { areaId: string; 
   // what stands in an index of the company has no version here
   `/areas/${encodeURIComponent(areaId)}/knowledge-bases/${encodeURIComponent(base)}/document?name=${encodeURIComponent(name)}${version === 0 ? '' : `&version=${version}`}`
 
-export function createKnowledge({ settings, areaSettings, newParts, store, files, search, indexes, graphs, onGraphTaken, systems, models, labelsOf, releases, stops, engine, isInTests, network, boxes, signInOf, clock, log }: Base): KnowledgeInProgram {
+export function createKnowledge({ settings, areaSettings, newParts, store, files, search, indexes, graphs, onGraphTaken, systems, models, labelsOf, releases, stops, engine, isInTests, network, boxes, signInOf, classes, onDocuments, clock, log }: Base): KnowledgeInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const areas = (): string[] => settings.areas.map(({ id }) => id).filter(isOn)
   const { origin, path } = settings.address
@@ -124,7 +129,7 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
   const hasFacts = (area: string): boolean => isOn(area) && hasFeature(settings, area, 'knowledge_facts')
   const onAsked = (area: string, base: string, details: Record<string, string | number>) => log.info('base_facts_asked', { area, base, ...details })
   const aroundGraphs = { store, clock, places: graphs, isHeld: graphs.isHeld, mayLeave: graphs.mayLeave, log }
-  const graphSearch = new FactGraphSearch({ ...aroundGraphs, onProblem: (area, base, what) => (what === 'disagrees' ? factGraphs.doubt(area, base) : factGraphs.ring()) })
+  const graphSearch = new FactGraphSearch({ ...aroundGraphs, isHeld: graphs.isHeldNow, onProblem: (area, base, what) => (what === 'disagrees' ? factGraphs.doubt(area, base) : factGraphs.ring()) })
   const factQuestions = new FactQuestions({ store, clock, drafts, there, graphs: graphSearch, onAsked })
   /** Which of several bases are asked for a question, and who reads the best parts of all of them again (KNW-8). */
   const group: Pick<GroupParts, 'chooser' | 'again'> = {
@@ -134,14 +139,14 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
     }),
     again: { isThere: (area) => search.models.sorting(area) !== null, read: (asker, question, hits, isTry, signal) => own.again(asker, question, hits, isTry, signal) },
   }
-  const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, there, drafts, group, factsOf: (area) => (hasFacts(area) ? factQuestions : null), addressOf })
+  const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, there, drafts, group, factsOf: (area) => (hasFacts(area) ? factQuestions : null), addressOf, classes })
   const wakeSorting = (area: string) => search.models.sorting(area)?.warm?.()
-  const keeper = new BaseKeeper({ store, clock, files, log, engine, ...(isInTests && { approves: true as const }), reader: createDocumentReader({ office: files.office }), areas, isStopped, onRead: () => (search.ring(), factKeeper.ring()), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files'), pictures: files.pages })
+  const keeper = new BaseKeeper({ store, clock, files, log, engine, ...(isInTests && { approves: true as const }), reader: createDocumentReader({ office: files.office }), areas, isStopped, onRead: () => (search.ring(), factKeeper.ring(), onDocuments()), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files'), pictures: files.pages })
   const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId), withLabelOf(await store.inArea(areaId, basesByLabel, 'bases.labels'))), indexOf: indexes.whereIs, hasGraph: (area, base) => graphs.of(area, base) !== null, outside: indexes, there, ring: () => keeper.ring() })
   const searching = new BaseSearching({ store, clock, search: asks, outside: indexes, there, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
   const asGroup = { search: asks, drafts, ...group }
   const groups = new GroupMeasurer({ store, clock, log, group: asGroup, outside: indexes, isStopped })
-  const measurer = new Measurer({ store, clock, log, search: asks, drafts, areas, isStopped, modelOf, wakeSorting, groups })
+  const measurer = new Measurer({ store, clock, log, search: asks, drafts, areas, isStopped, modelOf, wakeSorting, groups, openOnly: (areaIds, work) => classes.openOnly(areaIds, work) })
   const ring = () => measurer.ring()
   const hostsOf = new Map(settings.areas.map(({ id, connectionHosts }) => [id, [...hostsInside(settings), ...connectionHosts]]))
   const insideOf = (area: string) => ({ insideHosts: hostsOf.get(area) ?? [], isOverProxy: network.isOverProxy })

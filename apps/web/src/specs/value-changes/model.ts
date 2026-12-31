@@ -83,20 +83,24 @@ const SILENT_KEYS: Readonly<Record<string, string>> = {
 }
 /** Where it stands, how often it means the same, and why nobody could say it. */
 export function countWords(c: ValueChange, t: TFunction): string[] {
-  const places = textPlaces(c)
+  const all = textPlaces(c)
+  // an example never had the old value: it is said apart
+  const places = all.filter((p) => !p.isExample)
   const n = (count: number) => ({ count, number: formatNumber(count) })
+  const examples = all.length > places.length ? [t('specs.valueChange.count.examples', n(all.length - places.length))] : []
   const isDecided = c.kind === 'rule' && c.now !== null
   // written everywhere it should be: what it said stands there no longer, and each place says what became of it
-  if (c.state === 'changed' && places.length > 0) return [t(isDecided ? 'specs.valueChange.count.wereRuleOther' : c.kind === 'rule' ? 'specs.valueChange.count.wereRule' : 'specs.valueChange.count.were', n(places.length))]
+  if (c.state === 'changed' && places.length > 0) return [t(isDecided ? 'specs.valueChange.count.wereRuleOther' : c.kind === 'rule' ? 'specs.valueChange.count.wereRule' : 'specs.valueChange.count.were', n(places.length)), ...examples]
   const out = [places.length === 0 ? t(c.kind === 'rule' ? 'specs.valueChange.count.noneRule' : 'specs.valueChange.count.none') : t(isDecided ? 'specs.valueChange.count.placesRuleOther' : c.kind === 'rule' ? 'specs.valueChange.count.placesRule' : 'specs.valueChange.count.places', n(places.length))]
-  if (places.length === 0) return out
+  if (places.length === 0) return [...out, ...examples]
   if (isAsking(c)) return [...out, t('specs.valueChange.count.asking')]
   const same = places.filter((p) => p.means === 'same').length
   const isJudged = same > 0 || places.some((p) => p.means === 'other')
   // nobody read them: "in none of them" would be an answer
   // of a rule that was decided only what contradicts it is a place
   if (isJudged && !(isDecided && same === places.length)) out.push(same === places.length && same > 1 ? t('specs.valueChange.count.allSame') : t('specs.valueChange.count.same', n(same)))
-  if (c.state === 'open' && places.some((p) => p.means === 'unsure' && p.state === 'open' && p.stays === null)) {
+  out.push(...examples)
+  if (c.state === 'open' && all.some((p) => p.means === 'unsure' && p.state === 'open' && p.stays === null)) {
     // where nobody answered and a person has said it of some since, the reason is known by then
     out.push((c.meaning === 'silent' ? !isJudged : c.meaningError !== null) ? t(SILENT_KEYS[c.meaningError ?? ''] ?? (isJudged ? 'specs.valueChange.silent.noAnswer' : 'specs.valueChange.silent.nobody')) : t('specs.valueChange.count.unsure'))
   }
@@ -226,15 +230,16 @@ export function stateOf(p: ValueChangePlace, t: TFunction, { isJudged = true }: 
   if (p.state === 'flagged') return { words: t(p.reason === 'no_right' ? 'specs.valueChange.state.flaggedNoRight' : 'specs.valueChange.state.flagged'), tone: 'wait' }
   if (p.stays) return { words: t(STAYS_KEYS[p.stays]), tone: 'quiet' }
   if (p.reason) return { words: t(REASON_KEYS[p.reason]), tone: 'wait' }
-  if (p.means !== 'other' && p.state === 'open' && !p.isWritable && isText(p)) return { words: t('specs.valueChange.state.byHand'), tone: 'wait' }
+  if (p.means !== 'other' && p.state === 'open' && !p.isWritable && isText(p)) return { words: t(p.isExample && p.means === 'same' ? 'specs.valueChange.state.exampleByHand' : 'specs.valueChange.state.byHand'), tone: 'wait' }
+  if (p.isExample && p.means === 'same') return { words: p.why ? t('specs.valueChange.state.exampleWhy', { why: p.why }) : t('specs.valueChange.state.example'), tone: 'wait' }
   if (p.means === 'other') return { words: p.why ? t('specs.valueChange.state.otherWhy', { why: p.why }) : t('specs.valueChange.state.other'), tone: 'quiet' }
   // where nobody read any of them, the words above the list say so once
   if (p.means === 'unsure' && (isJudged || p.why)) return { words: p.why ? t('specs.valueChange.state.unsureWhy', { why: p.why }) : t('specs.valueChange.state.unsure'), tone: 'wait' }
   return null
 }
 
-/** What is written there, where that is not simply the new value: "9,999.99" for "4,999.99", and the new words of a sentence that tells an old rule. */
-export const otherWriting = (p: Pick<ValueChangePlace, 'nowText' | 'isNear' | 'state'>, kind: ValueChangeSummary['kind']): string | null => ((p.isNear || kind === 'rule') && p.nowText && p.state !== 'changed' ? p.nowText : null)
+/** What is written there, where that is not simply the new value: "9,999.99" for "4,999.99", another example, and the new words of a sentence that tells an old rule. */
+export const otherWriting = (p: Pick<ValueChangePlace, 'nowText' | 'isNear' | 'isExample' | 'state'>, kind: ValueChangeSummary['kind']): string | null => ((p.isNear || p.isExample || kind === 'rule') && p.nowText && p.state !== 'changed' ? p.nowText : null)
 /** Nothing of the sentence is left: it is taken out. */
 export const goesOut = (p: Pick<ValueChangePlace, 'nowText' | 'state'>): boolean => p.nowText === '' && p.state !== 'changed'
 

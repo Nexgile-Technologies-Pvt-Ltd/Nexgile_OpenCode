@@ -4,8 +4,9 @@
  * each theme and its newest quotes (the users' own words, with the item's key), and `sort` by quotes or items. Needs
  * `specs:read` and a
  * role on the project (`feedback.read`: Viewers and above), else the project is not found. Theme titles and
- * descriptions and quotes are people's text: the tool's description tells the client to treat them as data. Items
- * themselves (and who sent them) are not listed. FB-2 adds each theme's type, priority, feature, assignee, labels and
+ * descriptions and quotes are people's text: the tool's description tells the client to treat them as data. Of the items
+ * only the new ones in no theme yet are named (`unsorted`, on the first page of all themes: their key and title), so that an agent
+ * asked to sort the new feedback finds it; who sent an item is never told. FB-2 adds each theme's type, priority, feature, assignee, labels and
  * the first 1,000 characters of its brief, the filters by type, priority, assignee (`me`, `none`) and label, and the
  * sorts by those fields. SWI-2: the run of an automation also gets the new themes that other runs proposed and that wait for a person's yes
  * (`proposed`), so that two messages about one problem end in one theme. FDB-1 adds what each theme is (`verdict`). FB-3 adds when each theme's newest item came (`lastItemAt`), so Groom themes can tell a stale one.
@@ -14,7 +15,7 @@ import { proposedThemes } from '../../automations/pending-calls.ts'
 import { mayOnFeedback } from '../../feedback/authz.ts'
 import { FEEDBACK_QUOTE_LIMITS } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { latestQuotes, listThemes, themeBriefs, themeLastItems } from '../../feedback/store.ts'
+import { latestQuotes, listThemes, themeBriefs, themeLastItems, unsortedItems } from '../../feedback/store.ts'
 import { verdictWords } from '../../feedback/verdicts.ts'
 import { agentTurnOf } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -27,7 +28,7 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
   const orgs = await organisationsOf(deps, ctx, input.organisation)
   const found = await findOne(deps, ctx, orgs, 'list_feedback_themes', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
   const from = Number(input.cursor ?? 0)
-  const { themes, total, proposed } = await inOrg(deps, ctx, found.org, 'list_feedback_themes', async (tx) => {
+  const { themes, total, proposed, unsorted } = await inOrg(deps, ctx, found.org, 'list_feedback_themes', async (tx) => {
     if (!(await mayOnFeedback(tx, ctx.principal.userId, found.hit.id, 'feedback.read'))) throw new McpToolFailure('not_found', `The project ${input.project} was not found, or you cannot open it.`)
     const filters = {
       ...(input.status ? { status: input.status } : {}),
@@ -37,6 +38,7 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
       ...(input.assignee ? { assignee: input.assignee === 'me' ? ctx.principal.userId : 'none' } : {}),
     }
     const all = await listThemes(tx, found.hit.id, filters, input.sort)
+    const unsorted = from === 0 && Object.keys(filters).length === 0 ? await unsortedItems(tx, found.hit.id, SPECS_MCP_LIMITS.unsortedFeedback) : { total: 0, items: [] }
     // each with three quotes and its brief: all of a large project's at once are more than an agent takes
     const list = all.slice(from, from + SPECS_MCP_LIMITS.themes)
     const briefs = await themeBriefs(
@@ -57,7 +59,7 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
       tx,
       list.map((t) => t.id),
     )
-    return { themes: list.map((t) => ({ ...t, verdict: verdicts.get(t.id) ?? null, quotes: quotes.get(t.id) ?? [], brief: briefs.get(t.id) ?? null, lastItemAt: last.get(t.id) ?? null })), total: all.length, proposed: agentTurnOf(ctx)?.automation ? await proposedThemes(tx, found.hit.id, ctx.principal.userId) : [] }
+    return { themes: list.map((t) => ({ ...t, verdict: verdicts.get(t.id) ?? null, quotes: quotes.get(t.id) ?? [], brief: briefs.get(t.id) ?? null, lastItemAt: last.get(t.id) ?? null })), total: all.length, proposed: agentTurnOf(ctx)?.automation ? await proposedThemes(tx, found.hit.id, ctx.principal.userId) : [], unsorted }
   })
   // the web app's theme page takes the key (`…/feedback/themes/THM-3`, apps/web/src/specs/paths.ts)
   const base = `${projectUrl(deps, found.org.slug, found.hit.key)}/feedback/themes`
@@ -85,6 +87,7 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
     total,
     nextCursor: themes.length > 0 && from + themes.length < total ? String(from + themes.length) : null,
     ...(proposed.length > 0 ? { proposed } : {}),
+    ...(unsorted.total > 0 ? { unsorted } : {}),
   }
   const facts = (t: (typeof result.themes)[number]): string[] => [
     t.status,
@@ -101,7 +104,12 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
   const lines = result.themes.map((t) => `- **${t.key}** ${t.title} (${facts(t).join(', ')})`)
   const which = lines.length < total ? ` (${from + 1} to ${from + lines.length} of ${total})` : ''
   const more = result.nextCursor ? `\n\nMore follow: call again with cursor ${result.nextCursor}.` : ''
-  const text = lines.length > 0 ? `Feedback themes of ${found.hit.key}${which}:\n${lines.join('\n')}${more}` : from > 0 ? `${found.hit.key} has ${total} of these themes: none is left after ${from}.` : `${found.hit.key} has no feedback themes${input.status ? ` with status ${input.status}` : ''}.`
+  const news =
+    unsorted.total > 0
+      ? `\n\nNew items in no theme yet${unsorted.items.length < unsorted.total ? ` (the oldest ${unsorted.items.length} of ${unsorted.total})` : ''}; read each one whole with get_feedback_item:\n${unsorted.items.map((i) => `- **${i.key}** ${i.title.replace(/\s+/g, ' ')} (sent ${i.sentAt.slice(0, 10)})`).join('\n')}`
+      : ''
+  const listed = lines.length > 0 ? `Feedback themes of ${found.hit.key}${which}:\n${lines.join('\n')}${more}` : from > 0 ? `${found.hit.key} has ${total} of these themes: none is left after ${from}.` : `${found.hit.key} has no feedback themes${input.status ? ` with status ${input.status}` : ''}.`
+  const text = `${listed}${news}`
   if (proposed.length === 0) return { result, text }
   const waiting = proposed.map((p) => `- “${p.title}” (${p.items.join(', ')})${p.description ? `: ${p.description.replace(/\s+/g, ' ')}` : ''}`)
   return {

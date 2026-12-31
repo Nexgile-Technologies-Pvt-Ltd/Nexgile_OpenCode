@@ -9,6 +9,7 @@ import { rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import type { OrganizationRules } from '@nexgile/agent-spec/content-rules'
 import { type FakePlaces, PLACE_KEYS, startFakePlaces, TEMPLATES } from '../../../../infra/dev/fake-places.ts'
 import type { Program } from '../program.ts'
+import type { Off } from './all-parts.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { createInstallation, RELEASE_KEY, type TestInstallation, withFeatures } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -22,11 +23,13 @@ const who = {} as Record<'adam' | 'max' | 'otto' | 'ada' | 'berta' | 'gus', Test
 
 /** Two areas that may use a place outside, and `house`, which works in its own boxes alone. */
 const areas = (text: string): string => withFeatures('sealed_box', 'settings', 'connections')(text).replaceAll(/^( {4})timeZone: /gm, '$1connectionHosts: [127.0.0.1]\n$1timeZone: ')
-const start = async (change = (text: string) => text): Promise<Program> => t.start({}, t.settings(change))
+/** This is about the place for code. The one for browsers is told of only where an agent has one: with "computers". */
+const WITHOUT_BROWSERS: Off = { finance: ['computers'] }
+const start = async (change = (text: string) => text, off: Off = WITHOUT_BROWSERS): Promise<Program> => t.start({}, t.settings(change, off))
 /** Whoever runs the Runtime changes the settings file, and changes it back. */
-async function withFile(change: (text: string) => string, work: () => Promise<void>): Promise<void> {
+async function withFile(change: (text: string) => string, work: () => Promise<void>, off?: Off): Promise<void> {
   await program.stop()
-  program = await start(change)
+  program = await start(change, off)
   try {
     await work()
   } finally {
@@ -212,5 +215,5 @@ test('an area whose part is off has none of its addresses, and nobody connects o
   await withFile((text) => text.replace(/^ {4}features: .*$/m, '    features: [settings]'), async () => {
     expect((await look()).status).toBe(404)
     expect((await call(program, who.adam, 'PUT', `${areaOf('adam')}/settings/outsidePlaces.e2b`, { value: setting(), replaces: null, ...why })).status).toBe(404)
-  })
+  }, { finance: ['sealed_box', 'computers'] })
 })

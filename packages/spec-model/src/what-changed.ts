@@ -7,6 +7,7 @@
  */
 import { splitRuleRef } from './feature-rules.ts';
 import { swappedNames } from './name-places.ts';
+import { hasPlaceholder } from './placeholders.ts';
 import { sourceAnchorsOf } from './source-anchors.ts';
 import { changedPieces, likeness, refsOf, sentenceAt, stemsIn, swappedValues, textPieces, valueLanguageOf, type TextPiece } from './value-places.ts';
 import { termKey } from './terms.ts';
@@ -71,9 +72,12 @@ function sentenceWith(piece: TextPiece, words: string): string {
 /** The sentence without the number of its rule, which is said beside it. */
 const said = (piece: TextPiece, written: string): string => splitRuleRef(sentenceWith(piece, written)).rest;
 
+/** The blanks of a template ("WHEN <trigger> THEN …") are no rule of anybody: writing over them takes nothing back, and nobody relies on them. */
+const writtenPieces = (markdown: string): TextPiece[] => textPieces(markdown).filter((piece) => !hasPlaceholder(piece.text));
+
 export function whatChanged(before: string, after: string, { kind, known = [], language }: { kind: string; known?: readonly string[]; language?: ValueLanguage | null }): WhatChanged[] {
   if (before === after) return [];
-  const [old, next] = [textPieces(before), textPieces(after)];
+  const [old, next] = [writtenPieces(before), writtenPieces(after)];
   const changed = changedPieces(old, next);
   if (changed.length === 0) return [];
   const [refWas, refNow] = [refsOf(before, kind), refsOf(after, kind)];
@@ -107,7 +111,7 @@ const withoutValues = (text: string): string => valuesIn(text).reduceRight((left
  */
 export function changedInMore(before: string, after: string, { kind, known = [], language }: { kind: string; known?: readonly string[]; language?: ValueLanguage | null }): boolean {
   if (before === after) return false;
-  const [old, next] = [textPieces(before), textPieces(after)];
+  const [old, next] = [writtenPieces(before), writtenPieces(after)];
   const changed = changedPieces(old, next);
   // so many pieces changed that they are not told apart
   if (changed.length === 0) return old.length !== next.length || old.map((p) => p.text).toSorted().join('\n') !== next.map((p) => p.text).toSorted().join('\n');

@@ -87,6 +87,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'pull_request_reviews.requested_by',
     'pull_request_review_findings.closed_by',
     'review_repositories.changed_by',
+    'comment_command_repositories.changed_by',
     'review_kinds.decided_by',
     'review_approval_rules.created_by',
     'review_approval_rules.changed_by',
@@ -736,6 +737,9 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   [RUNNING]: ['agent_jobs.requested_by', 'thread_machines.started_by', 'thread_machines.kept_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'chat_moves.created_by', 'recovery_runs.started_by', 'depth_checks.requested_by', 'several_answers.requested_by', 'feature_rechecks.started_by', 'old_spec_plans.started_by', 'code_sorts.started_by', 'past_work.started_by', 'rule_reason_checks.started_by', 'word_changes.started_by', 'value_change_looks.changed_by', 'old_systems.auto_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by', 'spec_agent_chat_helpers.stopped_by', 'program_given_files.user_id', 'rule_sample_people.user_id', 'workspace_line.user_id', 'cowork_threads.acts_for', 'ticket_agent_runs.asked_by'],
   'In whose name an address of a task works (AUT-1): when they may not start tasks there any more its messages wait, and the owner of the workspace makes a new address, which is theirs then.':
     ['cowork_task_starts.made_by'],
+  'For whom a command in a comment works whose writer has not linked an account: once that person has left, such a command says that nobody is named, and the page shows the empty field.': [
+    'comment_command_repositories.acts_for',
+  ],
   'Who may see a security finding: only the people on its list may know that it is there, so the list of what somebody left does not say it. Its page names who is on it.': [
     'restricted_finding_people.user_id',
     'restricted_findings.reported_by',
@@ -765,6 +769,8 @@ export const ENDED_BY: Record<string, string> = {
   'workspace_access.user_id': 'modules/runners/hooks.ts',
   'own_machine_people.user_id': 'modules/runners/hooks.ts',
   'own_machine_pool_people.user_id': 'modules/runners/hooks.ts',
+  'relays.code_made_by': 'signed-link/pairing.ts',
+  'studio_runtimes.code_made_by': 'signed-link/pairing.ts',
   'memberships.user_id': 'It is the membership.',
   'org_guests.user_id': 'A guest has no membership; the stay has its own end (specs/guests/service.ts).',
   'knowledge_principals.user_id': 'Who a source says that a person is, by their address: it is read again with the source.',

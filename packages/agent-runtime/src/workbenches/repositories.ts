@@ -142,6 +142,10 @@ export function stateAfter(one: BenchRepository): RepositoryState {
   return one.head !== null && one.head !== one.base ? 'changed' : one.state
 }
 
+/** The commit on which its folder stands, when it is a new one that is not on the server. Null: there is none, or nobody has heard of it. */
+export const unsentOf = ({ head, base, pushed, known }: Pick<BenchRepository, 'head' | 'base' | 'pushed' | 'known'>): string | null =>
+  head === null || head === base || head === pushed || known.some(({ commit }) => commit === head) ? null : head
+
 /** What the package says of the checks. */
 export const checksOf = ({ checks }: Pick<Workbench, 'checks'>): { withinMs: number; tries: number } => ({ withinMs: durationMs(checks?.within ?? USUAL_WAIT_FOR_CHECKS)!, tries: checks?.tries ?? USUAL_TRIES_OF_CHECKS })
 

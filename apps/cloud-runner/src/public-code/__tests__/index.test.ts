@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RunnerPublicCode, RunnerPublicCodeCheck, RunnerPublicCodeCheckRequest, RunnerPublicCodeLinesRequest } from '@nexgile/platform-client/internal'
 import type { ThreadPr } from '@nexgile/shared/threads/types'
-import { baseOf, createPublicCodeCheck, foldersOf, type PublicCodeCheck } from '../index.ts'
+import { baseOf, createPublicCodeCheck, foldersOf, headOf, type PublicCodeCheck } from '../index.ts'
 import { PARSER, QUEUE } from './made-up-code.ts'
 
 setDefaultTimeout(30_000)
@@ -21,6 +21,8 @@ let kept: RunnerPublicCodeLinesRequest[]
 let pr: ThreadPr | undefined
 let sections: Array<{ number: number; section: string }>
 let threads: Set<string>
+let looked: number
+let choices: number
 let service: PublicCodeCheck
 
 const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'Dev', GIT_AUTHOR_EMAIL: 'dev@example.test', GIT_COMMITTER_NAME: 'Dev', GIT_COMMITTER_EMAIL: 'dev@example.test' } }).trim()
@@ -46,14 +48,19 @@ beforeEach(() => {
   pr = undefined
   sections = []
   threads = new Set(['thread'])
+  looked = 0
+  choices = 0
   service = createPublicCodeCheck({
     connection: {
-      choice: async () => choice,
+      choice: async () => { choices++; return choice },
       check: async (request) => { asked.push(request); const answer = say(request); return answer && { checkId: CHECK, state: 'checked', outcome: 'free', hits: [], ...answer } },
       lines: async (request) => { kept.push(request) },
     },
     isOn: () => isOn,
-    repositoryAt: async (folder) => (folder.startsWith(repo) ? { id: ID, top: repo, defaultBranch: 'main' } : null),
+    repositoryAt: async (folder) => {
+      looked++
+      return folder.startsWith(repo) ? { id: ID, top: repo, defaultBranch: 'main' } : null
+    },
     pullRequestOf: async () => pr,
     keepSection: async (_cwd, { number }, section) => { sections.push({ number, section }) },
     isThread: (id) => threads.has(id),
@@ -106,6 +113,8 @@ describe('before a pull request is opened', () => {
     isOn = false
     expect(await open()).toBeUndefined()
     expect(await service.codeCheck(repo, { branch: 'work' })).toBeUndefined()
+    // not even the folder is looked at
+    expect(looked).toBe(0)
     isOn = true
     choice = { isOn: false, service: false }
     expect(await open()).toBeUndefined()
@@ -124,6 +133,51 @@ describe('before a pull request is opened', () => {
     expect(asked.at(-1)!.files.map((f) => f.path)).toEqual(['pairs.ts'])
     await open(`cd ${repo} && gh pr create --fill`, { workingDirectory: dir })
     expect(asked.at(-1)!.files.map((f) => f.path)).toEqual(['line.ts', 'pairs.ts'])
+  })
+})
+
+describe('what the Git server has of the branch', () => {
+  const isCopy = (request: RunnerPublicCodeCheckRequest) => request.files.some((f) => f.path === 'line.ts' && f.prints.length > 0)
+  beforeEach(() => { say = (request) => (isCopy(request) ? { outcome: 'rewrite', hits: [hit('rewrite')] } : { outcome: 'free' }) })
+
+  it('is looked at too: lines that are written anew here only are still in the pull request', async () => {
+    copy()
+    const copied = commit()
+    git('update-ref', 'refs/remotes/origin/work', copied)
+    expect(await open()).toContain('Write these lines anew')
+    writeFileSync(join(repo, 'line.ts'), 'export const line = []\n')
+    writeFileSync(join(repo, 'pairs.ts'), PARSER)
+    const anew = commit()
+    asked = []
+    const behind = await open()
+    expect(behind).toContain('the branch at the Git server still has lines that are like public code')
+    expect(behind).toContain('line.ts, lines 2 to 32')
+    expect(behind).toContain('push the branch with a command of its own')
+    expect(asked.map((request) => request.commit)).toEqual([null, copied])
+    // it is no other try to write them anew
+    for (let i = 0; i < 4; i++) expect(await open()).not.toContain('Stop here')
+    // a command that pushes first brings it there
+    expect(await open('git push origin work && gh pr create --fill')).toBeUndefined()
+    git('update-ref', 'refs/remotes/origin/work', anew)
+    asked = []
+    expect(await open()).toBeUndefined()
+    expect(asked).toHaveLength(1)
+  })
+
+  it('another branch than the one that is checked out: its commit is compared', async () => {
+    copy()
+    const copied = commit()
+    git('checkout', '-q', '-b', 'other', 'main')
+    expect(await open()).toBeUndefined()
+    expect(await open('gh pr create --head work --fill')).toContain('Write these lines anew')
+    expect(asked.at(-1)).toMatchObject({ branch: 'work', commit: copied })
+    git('update-ref', 'refs/remotes/origin/work', copied)
+    git('branch', '-q', '-D', 'work')
+    expect(await open('gh pr create -H acme:work --fill')).toContain('was not opened')
+    // one that is not here: the folder is all that can be looked at
+    copy()
+    expect(await open('gh pr create --head somewhere --fill')).toContain('Write these lines anew')
+    expect(asked.at(-1)).toMatchObject({ branch: 'other', commit: null })
   })
 })
 
@@ -166,6 +220,15 @@ describe('nobody can compare', () => {
 describe('a push', () => {
   beforeEach(copy)
   const push = () => open('git push', { what: 'pushes' })
+
+  it('a push asks what the organisation wants now, for the pull request that will follow, and waits for no answer', async () => {
+    expect(await push()).toBeUndefined()
+    expect(choices).toBe(1)
+    expect(asked).toEqual([])
+    isOn = false
+    await push()
+    expect(choices).toBe(1)
+  })
 
   it('without an open pull request it goes through', async () => {
     say = () => ({ outcome: 'rewrite', hits: [hit('rewrite')] })
@@ -219,6 +282,13 @@ describe('reading a command', () => {
     mkdirSync(join(repo, 'a b'))
     mkdirSync(join(repo, 'sub'))
     expect(foldersOf({ workingDirectory: repo, command: `cd sub && git -C "a b" push; pushd '${dir}'; cd nowhere` })).toEqual([repo, join(repo, 'sub'), join(repo, 'a b'), dir])
+  })
+  it('the branch that it comes from', () => {
+    expect([
+      'gh pr create --head feat/a', 'gh pr create -H acme:feat/a -t x', 'gh pr create --head="feat/a"', 'glab mr create --source-branch feat/a', 'glab mr create -s feat/a', 'az repos pr create --source-branch refs/heads/feat/a',
+      'gh api repos/acme/shop/pulls -f title=x -f head=feat/a -f base=main', `curl -X POST https://git.example.test/pulls -d '{"title":"x","head":"acme:feat/a","base":"main"}'`,
+    ].map(headOf)).toEqual(Array(8).fill('feat/a'))
+    expect(['gh pr create --fill', 'glab mr create --fill -t "a head"', 'gh pr create -t "ahead of time"'].map(headOf)).toEqual([undefined, undefined, undefined])
   })
   it('the branch that it goes into', () => {
     expect(['gh pr create --base next', 'gh pr create -B release/2.1 -t x', 'glab mr create --target-branch=dev', 'gh pr create --base "main"', 'gh pr create', 'glab mr create -b dev'].map((command) => baseOf(command))).toEqual(['next', 'release/2.1', 'dev', 'main', undefined, 'dev'])

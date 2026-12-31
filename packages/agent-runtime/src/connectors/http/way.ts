@@ -167,6 +167,8 @@ export class HttpWay<S extends WaySettings> {
   constructor(
     private readonly schema: z.ZodType<S>,
     private readonly options: HttpWayOptions,
+    /** What tells one sign-in from another. Without this, all of the settings. Settings that carry a long text of ours leave it out here, because each call reads this. */
+    private readonly signedInBy: (settings: S) => unknown = (settings) => settings,
   ) {
     this.fetch = options.fetch ?? globalThis.fetch
     this.now = options.now ?? (() => new Date())
@@ -213,7 +215,7 @@ export class HttpWay<S extends WaySettings> {
         const openWith = (settings: S): OpenSystem<S> => {
           // one for the whole call: what one request has learned about a token holds for the others
           let own: SignIn | null = null
-          const signedInAs = digestOf(settings, secret, ownSecret)
+          const signedInAs = digestOf(this.signedInBy(settings), secret, ownSecret)
           const signInOnce = (): SignIn => (own ??= this.signIns.of({ ...connection, settings }, call, name, hide))
           const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [], prepares = false, means, part = '', hasOwnDay = false, hasOwnLimit = false, spaced = null, together = null } = {}) => {
             const signIn: SignIn = withoutSignIn ? async () => null : signInOnce()

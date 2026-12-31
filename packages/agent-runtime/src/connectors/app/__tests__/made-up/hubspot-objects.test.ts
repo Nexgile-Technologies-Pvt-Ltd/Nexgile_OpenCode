@@ -175,7 +175,7 @@ describe('forgetting a person', () => {
     const id = kim()
     const agreed = await world.shown('forget-person', { contact: id })
     // the approval stays with us for years, so it holds no name and no address: it says where to look
-    expect(agreed).toEqual({ parts: [{ to: id, raw: { contact: id } }], people: 1, facts: [{ kind: 'stands_in', value: `https://app-eu1.hubspot.com/contacts/1234567/record/0-1/${id}` }] })
+    expect(agreed).toEqual({ parts: [{ title: id, raw: { contact: id } }], people: 1, facts: [{ kind: 'stands_in', value: `https://app-eu1.hubspot.com/contacts/1234567/record/0-1/${id}` }] })
     const output = await world.done('forget-person', { contact: id }, { agreed })
     expect(output).toEqual({ contact: id, isForgotten: true })
     world.later(120_000)

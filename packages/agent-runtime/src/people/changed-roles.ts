@@ -4,7 +4,7 @@
  */
 import { addManyNotices, giveQuestionTo, listEverybody, listOpenAsked, rolesMark, touchAllCards, whoHasNotHeard, type AreaTx, type InboxKind, type NewNotice, type PersonInArea, type OpenAsked } from '../store/index.ts'
 import { askedOf, askedOfQuestion, insideNeeded } from './change.ts'
-import { OPERATOR_ROLE } from './deps.ts'
+import { OPERATOR_ROLE, type PeopleDeps } from './deps.ts'
 import { TESTER_ROLE } from './testers.ts'
 import { mayDecide, namesOf } from './who.ts'
 
@@ -16,12 +16,12 @@ export interface RolesSeen {
 }
 
 /** Looks at everything that waits when the roles are not as `before`, or when nobody has looked since the program began. */
-export async function lookAtRoles(tx: AreaTx, before: RolesSeen | undefined, now: Date): Promise<RolesSeen> {
+export async function lookAtRoles(deps: Pick<PeopleDeps, 'classes'>, tx: AreaTx, before: RolesSeen | undefined, now: Date): Promise<RolesSeen> {
   // read first: who changes after it is seen in the next round
   const mark = await rolesMark(tx)
   const isAsBefore = before?.mark === mark
   if (!isAsBefore || !before.isSure) {
-    await tellWhoCan(tx, now)
+    await tellWhoCan(deps, tx, now)
     await touchAllCards(tx)
   }
   return { mark, isSure: isAsBefore }
@@ -34,7 +34,7 @@ interface Alike {
   ids: string[]
 }
 
-async function tellWhoCan(tx: AreaTx, now: Date): Promise<void> {
+async function tellWhoCan({ classes }: Pick<PeopleDeps, 'classes'>, tx: AreaTx, now: Date): Promise<void> {
   const byName = new Map<string, PersonInArea[]>()
   const everybody = new Set<string>()
   for (const person of await listEverybody(tx)) {
@@ -48,7 +48,11 @@ async function tellWhoCan(tx: AreaTx, now: Date): Promise<void> {
   const alike = new Map<string, Alike>()
   const alikeOf = new Map<string, Alike>()
   const withTooFew: string[] = []
-  for (const row of await listOpenAsked(tx, TESTER_ROLE)) {
+  const open = await listOpenAsked(tx, TESTER_ROLE)
+  const caseIds = [...new Set(open.map(({ caseId }) => caseId))]
+  // the same people see two cases of one class (GRD-3)
+  const [ofCases, sees] = open.length > 0 && classes ? [await classes.classesIn(tx, caseIds), await classes.whoSees(tx, caseIds)] : [new Map<string, string | null>(), () => true]
+  for (const row of open) {
     const { kind, id, toPeople, role, standIn } = row
     if (toPeople) {
       // an approver asked back, and nobody of those who started the run is here any more
@@ -56,8 +60,8 @@ async function tellWhoCan(tx: AreaTx, now: Date): Promise<void> {
       continue
     }
     const ofThem = (people: readonly string[]): string[] => people.filter((one) => holders.get(role!)?.has(one) || (standIn !== null && holders.get(standIn)?.has(one))).sort()
-    const key = JSON.stringify([kind, role, standIn, row.standInAskedAt !== null, row.ownAllowed !== null, ofThem(row.notBy), ofThem(row.wantedBy), ofThem(row.saidYes)])
-    const same = alike.get(key) ?? { kind, can: whoCan(row, byName), ids: [] }
+    const key = JSON.stringify([ofCases.get(row.caseId) ?? null, kind, role, standIn, row.standInAskedAt !== null, row.ownAllowed !== null, ofThem(row.notBy), ofThem(row.wantedBy), ofThem(row.saidYes)])
+    const same = alike.get(key) ?? { kind, can: whoCan(row, byName, ({ roles }) => sees(row.caseId, roles)), ids: [] }
     alike.set(key, same)
     alikeOf.set(id, same)
     same.ids.push(id)
@@ -72,11 +76,11 @@ async function tellWhoCan(tx: AreaTx, now: Date): Promise<void> {
 }
 
 /** Each of them, and whether they are asked first or stand in. */
-function whoCan(row: OpenAsked, byName: ReadonlyMap<string, PersonInArea[]>): ReadonlyMap<string, 'first' | 'stands in'> {
+function whoCan(row: OpenAsked, byName: ReadonlyMap<string, PersonInArea[]>, sees: (person: PersonInArea) => boolean): ReadonlyMap<string, 'first' | 'stands in'> {
   const asked = row.kind === 'approval' ? askedOf({ ...row, role: row.role! }) : askedOfQuestion(row)
   const first = byName.get(asked.role) ?? []
   const second = asked.standInRole === null || !asked.standInAsked ? [] : (byName.get(asked.standInRole) ?? [])
   // whoever is both is asked first
   const all = new Map([...second.map((person) => [person, 'stands in'] as const), ...first.map((person) => [person, 'first'] as const)])
-  return new Map([...all].filter(([person]) => !row.saidYes.includes(person.id) && mayDecide(asked, person).may).map(([{ id }, as]) => [id, as]))
+  return new Map([...all].filter(([person]) => !row.saidYes.includes(person.id) && mayDecide(asked, person).may && sees(person)).map(([{ id }, as]) => [id, as]))
 }

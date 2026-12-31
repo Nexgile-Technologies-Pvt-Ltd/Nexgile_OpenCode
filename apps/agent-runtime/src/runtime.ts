@@ -1,4 +1,5 @@
 /** What the routes and the parts of the program share. */
+import type { ClassChanges, ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { KindDesk, MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { RequestDesk } from '@nexgile/agent-runtime/person-requests'
@@ -105,6 +106,10 @@ import type { Whole } from './whole-part.ts'
 
 export interface Runtime {
   readonly settings: Settings
+  /** PROTECTED and the other classes of information: who may see a case, and where its texts may go. */
+  readonly classes: ClassDesk
+  /** What people say about the class of a case: one gives a higher one, two agree to a lower one. */
+  readonly classChanges: ClassChanges
   /** What the whole Runtime may take at most. Null: it has no such limits. */
   readonly whole: Whole | null
   /** Who of those who run this Runtime for its customer may look inside, and for how long. Null: nobody runs it for others. */

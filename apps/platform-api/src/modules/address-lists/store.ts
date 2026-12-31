@@ -16,10 +16,13 @@ import { ADDRESS_LISTS_CHANNEL } from './address-lists.ts'
 /** Who changes the list, or comes back, for the audit log. */
 export interface Actor {
   userId: string
-  sessionId: string
   requestId: string
   ip: string
   userAgent: string | null
+}
+/** Whoever comes back does it in the browser in which they are signed in. */
+export interface SignedInActor extends Actor {
+  sessionId: string
 }
 
 interface ListRow {
@@ -204,7 +207,7 @@ export async function findWayBack(tx: Tx, hash: Uint8Array, userId: string): Pro
 }
 
 /** Lets the session in from anywhere for an hour; once, and only an Owner. */
-export async function useWayBack(tx: OrgTx, audit: AuditSink, now: Date, actor: Actor, id: string): Promise<{ org: { id: string; slug: string; name: string }; until: Date }> {
+export async function useWayBack(tx: OrgTx, audit: AuditSink, now: Date, actor: SignedInActor, id: string): Promise<{ org: { id: string; slug: string; name: string }; until: Date }> {
   const [org] = await tx.named('address_lists.way_org')<{ id: string; slug: string; name: string; role: OrgRole }>`
     select o.id, o.slug, o.name, m.role from memberships m join organizations o on o.id = m.org_id
     where m.org_id = ${tx.orgId} and m.user_id = ${actor.userId} and (m.ends_at is null or m.ends_at > now()) and o.deleted_at is null`

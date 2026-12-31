@@ -22,7 +22,7 @@ import { type CaseData } from './build.ts'
 import { piecesIn, replacerOf, testFile } from './made-up-case.ts'
 import { PackageTexts } from './package-texts.ts'
 import { type Candidate, drawn, SET_PLANS, type SetPlan } from './plans.ts'
-import { AS_IT_CAME, closeOne, makeSet, nameOfTest, plainSaid, replacedInAll, type SetMakerOptions } from './set-maker.ts'
+import { AS_IT_CAME, closeOne, makeSet, nameOfTest, noteOf, plainSaid, replacedInAll, type SetMakerOptions } from './set-maker.ts'
 import { SharedValues } from './shared.ts'
 import { replacedIn, resultOfStep } from './shown.ts'
 
@@ -152,7 +152,9 @@ export class CaseSetDesk {
     const { store, releases } = this.options
     const found = await store.inArea(areaId, (tx) => findForSet(tx, asked), 'case_sets.find')
     const packages = new Map(await Promise.all([...new Set(found.candidates.map(({ releaseDigest }) => releaseDigest))].map(async (digest) => [digest, await releases.load(areaId, digest)] as const)))
-    const there = found.candidates.filter(({ releaseDigest }) => packages.get(releaseDigest))
+    const closed = await store.inArea(areaId, async (tx) => this.options.classes?.closedRuns(tx, found.candidates.map(({ id }) => id)), 'case_sets.classed')
+    const open = found.candidates.filter(({ id }) => !closed?.has(id))
+    const there = open.filter(({ releaseDigest }) => packages.get(releaseDigest))
     const candidates: Candidate[] = []
     for (let at = 0; at < there.length; at += MAY_READ_AT_ONCE) {
       signal.throwIfAborted()
@@ -160,9 +162,9 @@ export class CaseSetDesk {
       const readable = await mayRead(some.map(({ id }) => id))
       for (const one of some) if (readable.has(one.id)) candidates.push({ ...one, result: this.resultOf(one, packages) })
     }
-    const [noRelease, others] = [found.candidates.length - there.length, there.length - candidates.length]
-    const leftOut: LeftOutOfSet = { ...found.leftOut, ...(noRelease > 0 && { no_release: noRelease }), ...(others > 0 && { others_data: others }) }
-    return { found: found.found, able: (found.packages.find((one) => one.package === found.package)?.able ?? 0) - noRelease - others, leftOut, packages: found.packages, package: found.package, candidates, reasons }
+    const [classed, noRelease, others] = [found.candidates.length - open.length, open.length - there.length, there.length - candidates.length]
+    const leftOut: LeftOutOfSet = { ...found.leftOut, ...(classed > 0 && { classed }), ...(noRelease > 0 && { no_release: noRelease }), ...(others > 0 && { others_data: others }) }
+    return { found: found.found, able: (found.packages.find((one) => one.package === found.package)?.able ?? 0) - classed - noRelease - others, leftOut, packages: found.packages, package: found.package, candidates, reasons }
   }
   private resultOf({ releaseDigest, workflow, endStep, state }: FoundCandidate, packages: ReadonlyMap<string, Awaited<ReturnType<CaseSetDeskOptions['releases']['load']>>>): string {
     return resultOfStep(packages.get(releaseDigest)!, workflow, endStep) ?? state
@@ -526,7 +528,8 @@ export class CaseSetDesk {
       // its data was deleted a moment ago
       if (!body?.file) return
       const { file, made } = body
-      const checked: { asks: unknown } | Refused | { problem: 'gone' } = await again(() => lookedAtByRules(this.options, areaId, { runId: row.run, id: test }, { file }, signal))
+      const note = noteOf(made)
+      const checked: { asks: unknown } | Refused | { problem: 'gone' } = await again(() => lookedAtByRules(this.options, areaId, { runId: row.run, id: test }, { file, ...(made.data.said && { said: plainSaid(made) }) }, signal))
       if ('problem' in checked) {
         if (checked.problem === 'refused') await again(() => store.inArea(areaId, (tx) => leaveOutOfSet(tx, id, [test], 'refused'), 'case_sets.refused'))
         return
@@ -536,7 +539,7 @@ export class CaseSetDesk {
         if (!scope) return
         await record.appendIn(tx, {
           scope, eventKey: `case.given_out:${test}`, actor: { kind: 'person', id: by },
-          event: { type: 'case.given_out', v: 1, test, askedBy, agreedBy: by, replaced: replacedIn(made.data as unknown as JsonObject, made.state.pieces), digest: sha256(new TextEncoder().encode(file)), file },
+          event: { type: 'case.given_out', v: 1, test, askedBy, agreedBy: by, replaced: replacedIn(made.data as unknown as JsonObject, made.state.pieces), digest: sha256(new TextEncoder().encode(file)), file, ...(note !== null && { note }) },
         })
         if (!(await agreeInSet(tx, id, test, { program, by, at: clock.now() }))) throw meanwhile
       }, 'case_sets.give_out')).catch((error: unknown) => {
@@ -608,7 +611,7 @@ export class CaseSetDesk {
       if (!body?.file) continue
       const { data, state: { pieces } } = body.made
       const one: StudioLinkCaseSet['rows'][number] = {
-        id: rowIdOf(row.test!), version: row.version!, digest: body.digest, says: row.says ?? 'open', note: plainSaid(body.made).join('\n').slice(0, STUDIO_LINK_LIMITS.noteChars) || null,
+        id: rowIdOf(row.test!), version: row.version!, digest: body.digest, says: row.says ?? 'open', note: noteOf(body.made),
         made: [...new Set([...piecesIn(data).keys()].map((at) => pieces[at]!.made))].filter(({ length }) => length <= STUDIO_LINK_LIMITS.madeChars).slice(0, 2_000), test: body.file,
       }
       const size = Buffer.byteLength(JSON.stringify(one))

@@ -537,7 +537,7 @@ export class IdentityStore {
           (select o.slug from org_identity_providers p join organizations o on o.id = p.org_id where p.id = s.identity_provider_id and p.state = 'active') as provider_org_slug
         from user_sessions s join users u on u.id = s.user_id
         where s.token_hash = ${bytes(tokenHash)}`,
-      { name: 'identity.session_lookup' },
+      { name: 'identity.session_lookup', isOneQuestion: true },
     )
     const r = rows[0]
     if (!r) return null

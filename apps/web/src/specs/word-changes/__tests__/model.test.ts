@@ -99,6 +99,7 @@ describe('the form', () => {
 describe('what it costs', () => {
   test('an estimate, or nothing without an agent', () => {
     expect(say([costWords({ lowUsd: 0.21, highUsd: 0.4, measured: true })])).toBe('It costs about $0.21 to $0.40.')
+    expect(say([costWords({ lowUsd: 0.0104, highUsd: 0.0131, measured: true })])).toBe('It costs about $0.01.')
     expect(say([costWords(null)])).toBe('No agent is needed, so it costs nothing.')
   })
   test('offers what is spent and a little more than the rest, in steps of five cents, never less than the least', () => {

@@ -1,5 +1,7 @@
 """What a program needs besides the first six lines: a no of the Runtime, files, the ends of all its runs, and a call of the Runtime."""
 
+import json
+import os
 import time
 from pathlib import Path
 from tempfile import mkdtemp
@@ -30,6 +32,15 @@ folder = Path(mkdtemp())
 photo = finance.send_file(folder / "photo.txt")
 print(photo.id, photo.info["state"])
 finance.fetch_file(photo, to=folder / "again.txt")
+
+# a large one. When this program ends in the middle and is started again, it goes on with it
+os.chdir(folder)
+Path("plans.pdf").write_bytes(b"%PDF-1.7\n" + bytes(3_000_000))
+note = Path("on-its-way.json")
+earlier = json.loads(note.read_text())["file"] if note.exists() else None
+plans = finance.send_file("plans.pdf", on_piece=lambda far: note.write_text(json.dumps({"file": far.file})), goes_on_with=earlier)
+note.unlink(missing_ok=True)
+print(plans.id, plans.info["size"])
 
 # the ends of all runs that this key has started. A real program has no limit here, and keeps the last id
 last = None

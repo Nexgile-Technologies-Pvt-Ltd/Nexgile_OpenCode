@@ -86,9 +86,11 @@ import {
   editInTurn,
   findUndo,
   hasNewLines,
+  insertPlace,
   newLinesPlace,
   overtakenBy,
   ownInsertedText,
+  ownWordsAt,
   parseSpecMarkdown,
   kindNamesItems,
   proposeBlockSuggestion,
@@ -1071,24 +1073,22 @@ const linesWriter = (place: Exclude<NewLinesPlace, 'inline' | { refused: string 
   return true
 }
 
-/** The items of a text whose first one has the number `given`, numbered from `next` on. */
-export const numberedFrom = (text: string, given: number, next: number): string => text.replace(/^( ?(?:[-*+] \[[ xX]\] )?)(\d{1,6})(?=[.)][ \t])/gm, (_, before: string, n: string) => `${before}${Number(n) - given + next}`)
-
 /**
  * RVW-4: writes the change that a finding offers at its passage: what is replaced or deleted there, or the text that comes after it,
  * with lines of its own as `suggestNewLines` places them. A new criterion takes the next free number when somebody added one
  * since. False where it does not fit.
+ * `ownWords`: a person wrote the text for this passage, and says nothing about the lines that it begins (`ownWordsAt`).
  */
-export const offerWriter = (offer: Pick<CommentOffer, 'change' | 'text'>, at: { from: number; to: number }): SuggestionWriter => (tr, id, kind) => {
-  const { change, text } = offer
+export const offerWriter = (offer: Pick<CommentOffer, 'change' | 'text'>, at: { from: number; to: number }, ownWords = false): SuggestionWriter => (tr, id, kind) => {
+  const { change } = offer
+  const text = ownWords && change === 'insert' ? ownWordsAt(tr.doc, at.to, offer.text) : offer.text
   if (change === 'delete') {
     proposeSuggestion(tr, { id, kind: change, ...at })
     return true
   }
   const quoted = tr.doc.textBetween(at.from, at.to, '\n', '\n')
   if (hasNewLines(change, text, quoted)) {
-    let place = newLinesPlace(tr.doc, { kind: change, ...at, text })
-    if (place !== 'inline' && 'refused' in place && change === 'insert' && 'next' in place) place = newLinesPlace(tr.doc, { kind: change, ...at, text: numberedFrom(text, place.number, place.next) })
+    const place = change === 'insert' ? insertPlace(tr.doc, { ...at, text }) : newLinesPlace(tr.doc, { kind: change, ...at, text })
     if (place !== 'inline') return 'refused' in place ? false : linesWriter(place)(tr, id, kind)
   }
   const $to = tr.doc.resolve(at.to)

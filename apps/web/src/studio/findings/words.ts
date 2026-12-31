@@ -48,10 +48,13 @@ export function shareWords(t: TFunction, { cases, runs }: Pick<StudioAgentFindin
   return runs === 0 ? t('studio.improve.cases', { count: cases, number }) : t('studio.findings.share', { count: runs, cases: number, number: formatNumber(runs), percent: percentWords((cases / runs) * 100) })
 }
 
+/** "Something else" says nothing beside the sentence of a finding, so it is only a choice of the filter. */
+export const isNamedKind = (kind: StudioFindingKind): boolean => kind !== 'other'
+
 /** `Refunds · kind “wrong value” · first on 8 Jan, last on 12 Jan, 08:40 · 31 of 412 runs (7.5%)` */
 export function factWords(t: TFunction, finding: StudioAgentFinding, now: number): string {
   return [
-    agentName(finding) ?? t('studio.findings.noAgent'), t('studio.findings.ofKind', { kind: t(KINDS[finding.kind]) }),
+    agentName(finding) ?? t('studio.findings.noAgent'), ...(isNamedKind(finding.kind) ? [t('studio.findings.ofKind', { kind: t(KINDS[finding.kind]) })] : []),
     t('studio.findings.firstAndLast', { first: dayWords(finding.firstAt, now), last: dayWords(finding.lastAt, now, true) }), shareWords(t, finding),
   ].join(' · ')
 }

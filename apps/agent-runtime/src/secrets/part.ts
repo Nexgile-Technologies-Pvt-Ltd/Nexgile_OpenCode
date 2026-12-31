@@ -1,5 +1,6 @@
 /** The named secrets of the areas in the program (TOL-1): their desk, and the ways to try a new value in every place that uses it. */
 import { ChannelProblem } from '@nexgile/agent-runtime/channels'
+import { NO_CLASSES } from '@nexgile/agent-runtime/classes'
 import type { Clock, Stops } from '@nexgile/agent-runtime/contracts'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
@@ -53,8 +54,8 @@ export function createSecretDesk({ settings, areaSettings, store, stops, search,
     secrets: trying,
     connectorsWith(trying) {
       const parts = { settings, now, store, network, secrets: trying, stops, clock, log }
-      const indexes = new CompanyIndexes({ ...parts, env, search })
-      const graphs = new FactGraphs({ ...parts, env, search })
+      const indexes = new CompanyIndexes({ ...parts, env, search, classes: NO_CLASSES })
+      const graphs = new FactGraphs({ ...parts, env, search, classes: NO_CLASSES })
       const systems = new DocumentSystemsOfAreas(parts)
       const connectors = connectorsToTry({ settings, store, network, clock, office, documentsFetch, web, testIndex: (asked) => indexes.test(asked), testGraph: (asked) => graphs.test(asked), testDocuments: (asked) => systems.test(asked) }, trying)
       return { connectors, close: async () => void (await Promise.all([connectors.close(), indexes.close(), graphs.close()])) }
@@ -68,7 +69,7 @@ export function createSecretDesk({ settings, areaSettings, store, stops, search,
         vectors: createVectorModels({ ...parts, choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], sortingChoiceOf: (area) => areaSettings.of(area, 'models')[SORTING_ROLE] }),
       }
     },
-    checksWith: (trying) => createChecks({ settings, whyNot: whyNotCloud, checksOf: (area) => areaSettings.of(area, 'checks'), store, secrets: trying, network, env, clock: machineClock, log }),
+    checksWith: (trying) => createChecks({ settings, whyNot: whyNotCloud, checksOf: (area) => areaSettings.of(area, 'checks'), /** only texts that the Runtime makes up go there */ whyNotTo: async () => null, store, secrets: trying, network, env, clock: machineClock, log }),
     botWith(trying, area, kind) {
       const all = areaSettings.of(area, 'channels')
       if (!Object.hasOwn(all, kind)) return null

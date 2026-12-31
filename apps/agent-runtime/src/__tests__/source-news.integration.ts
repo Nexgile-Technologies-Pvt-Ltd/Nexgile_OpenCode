@@ -33,7 +33,7 @@ const FEATURES = ['knowledge', 'connections', 'settings'] as const
 const here = (address: string) => ((url, { origin, path }) => (expect(url.href.startsWith(`${origin}${path}/api/`)).toBe(true), `${program.url}${url.href.slice(`${origin}${path}`.length)}`))(new URL(address), program.runtime.settings.address)
 const arrives: typeof bringHere = (notice) => bringHere({ ...notice, url: here(notice.url) })
 const start = (...features: Parameters<typeof withFeatures>) =>
-  t.start({ search: { models: madeUpModels(madeUpVectorModel()) }, env: process.env as Record<string, string> }, t.settings((text) => `${withFeatures(...features)(text)}\n${microsoft.network}`))
+  t.start({ search: { models: madeUpModels(madeUpVectorModel()) }, env: process.env as Record<string, string> }, t.settings((text) => `${withFeatures(...features)(text)}\n${microsoft.network}`, features.includes('knowledge') ? [] : ['knowledge']))
 beforeAll(async () => {
   if (!isPossible) return
   t = await createInstallation()
