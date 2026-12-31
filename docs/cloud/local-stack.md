@@ -1285,21 +1285,32 @@ What is in it is gone when the server stops. An end-to-end test makes repositori
 
 ## Fake chat programs
 
-`infra/dev/fake-apps.ts` (port 4145) is the Slack of a made-up company, with channels, people, pictures, buttons and the page on which somebody installs an
-app ([made-up-apps.md](../agents/made-up-apps.md) has everything that it can do). It checks signatures, rights, the limits of blocks and the pace of calls as Slack
-does. The agent stack runs one of its own on 4154.
+`infra/dev/fake-apps.ts` (port 4145) is the Slack and the Microsoft Teams of a made-up company, with channels, people, pictures, buttons and the pages on which
+somebody installs an app ([made-up-apps.md](../agents/made-up-apps.md) has everything that it can do). It checks signatures, tokens, rights, the limits of blocks
+and cards and the pace of calls as Slack and Teams do. The agent stack runs one of its own on 4154.
 
 Switch it on for an organisation, `bun run admin flags set cloud.chat_programs --allow-org acme-dev`, and connect it in the app under **Settings, Chat programs**
-as [the guide](slack.md) says: **Make the app in Slack** opens the made-up page, which takes the file and then shows the three values to enter.
+as [the guide for Slack](slack.md) or [the one for Teams](teams.md) says. For Slack, **Make the app in Slack** opens the made-up page, which takes the file and then
+shows the three values to enter. For Teams, the number of the bot, its tenant and its secret stand on the page http://127.0.0.1:4145/_dev under "Microsoft Teams".
 
 ```sh
-curl http://127.0.0.1:4145/_dev                                    # what there is, and every command
-# the bot comes into a channel, somebody writes, and what stands there then
-curl -d '{"person":"mia","channel":"support"}' http://127.0.0.1:4145/_dev/slack/invite
-curl -d '{"person":"mia","channel":"support","text":"the total is wrong, repair it"}' http://127.0.0.1:4145/_dev/slack/say
-curl 'http://127.0.0.1:4145/_dev/state?service=slack'
+D=http://127.0.0.1:4145/_dev; J='content-type: application/json'
+curl $D                                    # what there is, and every command
+# Slack: the bot comes into a channel, somebody writes, and what stands there then
+curl -H "$J" -d '{"person":"mia","channel":"support"}' $D/slack/invite
+curl -H "$J" -d '{"person":"mia","channel":"support","text":"the total is wrong, repair it"}' $D/slack/say
+curl "$D/state?service=slack"
 # somebody takes the app out
-curl -d '{}' http://127.0.0.1:4145/_dev/slack/uninstall
+curl -H "$J" -d '{}' $D/slack/uninstall
+# Teams: the address from the form, the app file that the page gives, a team with a channel, its owner takes the app in, and somebody writes
+curl -H "$J" -d '{"messaging_endpoint":"http://localhost:5180/api/v1/webhooks/chat/…"}' $D/teams/bot
+curl -H "$J" -d "{\"base64\":\"$(base64 < nexgile-teams-app.zip | tr -d '\n')\"}" $D/teams/app_file
+curl -H "$J" -d '{"name":"Shop team","owner":"adam","channels":["bugs"]}' $D/teams/team
+curl -H "$J" -d '{"person":"adam","in":"Shop team/bugs"}' $D/teams/install
+curl -H "$J" -d '{"person":"adam","in":"Shop team/bugs","text":"the total is wrong, repair it"}' $D/teams/say
+curl "$D/state?service=teams"
+# the owner of the team takes the consent back
+curl -H "$J" -d '{"in":"Shop team/bugs","rights":[]}' $D/teams/consent
 ```
 
 What is in it is gone when the server stops.
