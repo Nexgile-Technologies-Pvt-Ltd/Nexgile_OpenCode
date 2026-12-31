@@ -5,7 +5,9 @@
  *
  * It is strict: whoever does not show the token gets 401, and `log` says who has asked for what, so a test sees each push and each call that nobody should have made.
  *
- *   bun infra/dev/fake-git-host.ts --port 4174
+ *   bun infra/dev/fake-git-host.ts --port 4174 [--server gitlab]
+ *
+ * With `--server gitlab` the same repositories answer as a GitLab of the company does.
  *
  * - `GET /_dev`: what there is. Each repository, pull request and issue also has a page of its own for people, such as `/acme/shop/pull/215`
  * - `POST /_dev/fault` `{ fault: "down" | "slow" | "loses_answers" | "refuses_token" | null }`
@@ -14,7 +16,7 @@
  * Development and tests only; it listens on 127.0.0.1, calls nothing, and what is in it is gone when it stops.
  */
 import type { TestRepository } from '../../packages/agent-spec/src/schema/index.ts'
-import { createGitHost, type MadeUpGitHost, type MadeUpPull, type MadeUpRepository } from '../../packages/agent-runtime/src/git-in-tests/index.ts'
+import { answersAs, createGitHost, gitlabAt, type MadeUpGitHost, type MadeUpPull, type MadeUpRepository } from '../../packages/agent-runtime/src/git-in-tests/index.ts'
 import { DEV_GIT_TOKEN } from './fake-git-token.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
@@ -47,13 +49,15 @@ export interface FakeGitHost {
   /** `POST /acme/shop.git/git-receive-pack 200` */
   log: string[]
   fault: GitFault | null
+  /** Hears of each request right before it is done, and once more when it is done and the answer has not left yet. */
+  hears: ((asked: { method: string; path: string; isDone: boolean }) => void | Promise<void>) | null
   stop(): Promise<void>
 }
 
 const escaped = (text: string): string => text.replace(/[&<>"]/g, (sign) => `&#${sign.charCodeAt(0)};`)
 const page = (title: string, body: string): Response => new Response(`<!doctype html><meta charset="utf-8"><title>${escaped(title)}</title><style>body{font:16px/1.5 system-ui;margin:2rem auto;max-width:48rem;padding:0 1rem}pre{white-space:pre-wrap}</style><h1>${escaped(title)}</h1>${body}`, { headers: { 'content-type': 'text/html; charset=utf-8' } })
 
-export function startFakeGitHost({ port = 0, token = DEV_GIT_TOKEN, repositories = DEV_REPOSITORIES, now = () => new Date(), site }: { port?: number; token?: string | null; repositories?: readonly MadeUpRepository[]; now?: () => Date; /** The address of its pages for people, as it says it. Without: its own. */ site?: string } = {}): FakeGitHost {
+export function startFakeGitHost({ port = 0, token = DEV_GIT_TOKEN, repositories = DEV_REPOSITORIES, now = () => new Date(), site, server: kind = 'github' }: { port?: number; server?: 'github' | 'gitlab'; token?: string | null; repositories?: readonly MadeUpRepository[]; now?: () => Date; /** The address of its pages for people, as it says it. Without: its own. */ site?: string } = {}): FakeGitHost {
   refuseOutsideDevelopment('fake-git-host')
   const log: string[] = []
   // its own address stands in what it answers, and that is known only when it listens
@@ -64,7 +68,7 @@ export function startFakeGitHost({ port = 0, token = DEV_GIT_TOKEN, repositories
     return way.toLowerCase() === 'bearer' ? word === token : way.toLowerCase() === 'basic' && Buffer.from(word, 'base64').toString().split(':').slice(1).join(':') === token
   }
   const forPeople = (path: string): Response | null => {
-    const [, owner, name, what, number] = path.split('/')
+    const [, owner, name, what, number] = path.replace('/-/merge_requests/', '/pull/').replace('/-/issues/', '/issues/').split('/')
     const at = host.repository(`${owner}/${name}`)
     if (!at) return null
     if (what === 'pull') {
@@ -103,7 +107,9 @@ export function startFakeGitHost({ port = 0, token = DEV_GIT_TOKEN, repositories
         const seen = request.method === 'GET' && request.headers.get('accept')?.includes('text/html') ? forPeople(pathname) : null
         if (seen) return seen
         if (fake.fault === 'refuses_token' || !mayAsk(request)) return new Response('{"message":"Bad credentials"}', { status: 401, headers: { 'content-type': 'application/json', 'www-authenticate': 'Basic realm="made-up"' } })
-        const done = await host.fetch(request)
+        await fake.hears?.({ method: request.method, path: pathname, isDone: false })
+        const done = await serves(request)
+        await fake.hears?.({ method: request.method, path: pathname, isDone: true })
         // it has done what was asked, and nobody hears it
         return fake.fault === 'loses_answers' && request.method === 'POST' && !pathname.endsWith('/git-upload-pack') ? new Response('Gone.', { status: 502 }) : done
       })()
@@ -111,13 +117,15 @@ export function startFakeGitHost({ port = 0, token = DEV_GIT_TOKEN, repositories
       return answer
     },
   })
-  const fake: FakeGitHost = { url: `http://127.0.0.1:${server.port}`, host, log, fault: null, stop: () => server.stop(true) }
+  const fake: FakeGitHost = { url: `http://127.0.0.1:${server.port}`, host, log, fault: null, hears: null, stop: () => server.stop(true) }
   host = fake.host = createGitHost(repositories, { now, site: site ?? fake.url, begun: BEGUN })
+  const serves = kind === 'gitlab' ? answersAs(host, gitlabAt(site ?? fake.url)) : host.fetch
   return fake
 }
 
 if (import.meta.main) {
   const at = process.argv.indexOf('--port')
-  const { url } = startFakeGitHost({ port: at === -1 ? 4174 : Number(process.argv[at + 1]) })
-  console.log(`[fake-git-host] ${url}, with ${DEV_REPOSITORIES.map(({ name }) => name).join(' and ')}`)
+  const server = process.argv[process.argv.indexOf('--server') + 1] === 'gitlab' ? 'gitlab' : 'github'
+  const { url } = startFakeGitHost({ port: at === -1 ? 4174 : Number(process.argv[at + 1]), server })
+  console.log(`[fake-git-host] ${url}, as ${server}, with ${DEV_REPOSITORIES.map(({ name }) => name).join(' and ')}`)
 }

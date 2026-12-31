@@ -8,7 +8,7 @@ import { inflateSync } from 'node:zlib'
 import type { GivenRepository } from '../contracts/index.ts'
 import { commitBytes, END, GIT_ID, type GitObject, idOfObject, line, type Line, NO_ID, packOf, readCommit, readLines, readTree, treeBytes, type TreeEntry } from '../git/index.ts'
 
-const FETCH = 'side-band-64k shallow no-progress ofs-delta'
+const FETCH = 'side-band-64k shallow deepen-relative no-progress ofs-delta'
 const PUSH = 'report-status delete-refs side-band-64k ofs-delta'
 /** So many bytes of a part go behind one another in one line. */
 const MOST_IN_LINE = 65_000
@@ -102,11 +102,13 @@ export class RepositoryInMemory {
     let depth = Infinity
     let isDone = false
     let banded = false
+    let isRelative = false
     const answer: Uint8Array[] = []
     for (const one of lines) {
       const [word = '', value = '', ...can] = textOf(one).split(' ')
       if (word === 'want') wants.push(value)
       if (word === 'want' && can.includes('side-band-64k')) banded = true
+      if (word === 'want' && can.includes('deepen-relative')) isRelative = true
       if (word === 'have') haves.push(value)
       if (word === 'shallow') shallow.add(value)
       if (word === 'deepen') depth = Number(value)
@@ -118,7 +120,9 @@ export class RepositoryInMemory {
     if (depth !== Infinity) {
       cut = new Set<string>()
       const near = new Set<string>()
-      for (let [round, next] = [1, wants]; next.length > 0; round++) {
+      // "so many more than I have" counts from where the short copy ends today
+      const wanted = this.commitsFrom(wants, new Set())
+      for (let [round, next] = isRelative ? [0, [...shallow].filter((id) => wanted.has(id))] : [1, wants]; next.length > 0; round++) {
         const later: string[] = []
         for (const id of next) {
           if (near.has(id)) continue
