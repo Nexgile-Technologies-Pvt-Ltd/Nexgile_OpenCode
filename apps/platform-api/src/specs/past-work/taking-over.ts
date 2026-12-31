@@ -275,10 +275,23 @@ async function sourcesToLink(tx: OrgTx, itemIds: readonly string[]): Promise<Sou
 
 /** Items that were taken over before the reading had phases go into them now, but for those that somebody changed. */
 async function intoPhases(tx: OrgTx, past: PastWorkRow, at: Date): Promise<number> {
-  const rows = await tx.named('specs.past_work.items_into_phases')<{ id: string }>`
-    update work_items w set phase_id = p.made_phase_id, updated_at = ${at} from past_work_items i join past_work_phases p on p.org_id = i.org_id and p.id = i.phase_id
-    where i.org_id = ${tx.orgId} and i.past_work_id = ${past.id} and i.work_item_id = w.id and w.org_id = i.org_id and w.phase_id is null and w.from_past and w.version = 1 and p.made_phase_id is not null returning w.id`
-  return rows.length
+  // each table is read once and by ids: joined, PostgreSQL looked for each item among all work items of the organisation while it had no numbers of them
+  const taken = await tx.named('specs.past_work.items_in_phases')<{ id: string; phaseId: string }>`
+    select work_item_id as id, phase_id as "phaseId" from past_work_items where org_id = ${tx.orgId} and past_work_id = ${past.id} and work_item_id is not null and phase_id is not null`
+  if (taken.length === 0) return 0
+  const without = await tx.named('specs.past_work.items_without_phase')<{ id: string }>`
+    select id from work_items where org_id = ${tx.orgId} and id = any(${uuidArray(taken.map((i) => i.id))}::uuid[]) and phase_id is null and from_past and version = 1`
+  const wanted = new Set(without.map((i) => i.id))
+  const phases = await tx.named('specs.past_work.phases_that_are_made')<{ id: string; made: string }>`
+    select id, made_phase_id as made from past_work_phases where org_id = ${tx.orgId} and past_work_id = ${past.id} and made_phase_id is not null`
+  let moved = 0
+  for (const phase of phases) {
+    const ids = taken.filter((i) => i.phaseId === phase.id && wanted.has(i.id)).map((i) => i.id)
+    if (ids.length === 0) continue
+    moved += (await tx.named('specs.past_work.items_into_phases')<{ id: string }>`
+      update work_items set phase_id = ${phase.made}, updated_at = ${at} where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and phase_id is null and from_past and version = 1 returning id`).length
+  }
+  return moved
 }
 
 // ---- taking back ----

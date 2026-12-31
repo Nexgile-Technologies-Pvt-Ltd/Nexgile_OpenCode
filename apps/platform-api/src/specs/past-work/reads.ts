@@ -37,17 +37,21 @@ const seen = (tx: OrgTx, s: ReturnType<OrgTx['fragment']>, visible: Visible) => 
 /**
  * The items that the person sees, each with its best source and how many it has: `v`. While a long history is read, PostgreSQL has no
  * numbers of these tables yet or takes them for empty. Then it counted all sources again for each item, or read all items to find one. So
- * the two are read once each and put together with a `full join`, which it never does row by row; `offset 0` keeps it from turning it into another.
+ * the items, their sources and the pages of their features are read once each and put together with a `full join`, which it never does row by
+ * row; `offset 0` keeps it from turning it into another one.
  * The title is the one of the reading: whoever shows it asks for the work item too, once it is known which few are shown (`WORK_OF`).
  */
 export const SEEN_ITEMS = (tx: OrgTx, pastWorkId: string, visible: Visible) => tx.fragment`
-  (select i.id, i.phase_id, i.title, i.from_at, i.to_at, case when d.id is null then null else i.feature_id end as feature_id, coalesce(d.title, i.feature_name) as feature_name, d.name as feature_slug,
-     coalesce(d.retired, false) as feature_retired, i.sources, i.version, i.work_item_id, i.taken_out_at is not null or (i.taken_over_at is not null and i.work_item_id is null) as taken_out,
+  (select i.id, i.phase_id, i.title, i.from_at, i.to_at, i.page_id as feature_id, coalesce(i.page_title, i.feature_name) as feature_name, i.page_name as feature_slug,
+     coalesce(i.page_retired, false) as feature_retired, i.sources, i.version, i.work_item_id, i.taken_out_at is not null or (i.taken_over_at is not null and i.work_item_id is null) as taken_out,
      case when i.requests > 0 then 'pull_request' when i.commits > 0 then 'commits' else 'ticket' end as certainty
-   from (select x.*, c.item_id, c.sources, c.requests, c.commits from (select s.item_id, count(*)::int as sources, count(*) filter (where s.kind = 'merge' and s.name is not null) as requests, count(*) filter (where s.kind <> 'ticket') as commits
+   from (select x.*, c.item_id, c.sources, c.requests, c.commits, d.id as page_id, d.title as page_title, d.name as page_name, d.retired_at is not null as page_retired
+     from (select s.item_id, count(*)::int as sources, count(*) filter (where s.kind = 'merge' and s.name is not null) as requests, count(*) filter (where s.kind <> 'ticket') as commits
          from past_work_sources s where s.org_id = ${tx.orgId} and s.past_work_id = ${pastWorkId} and s.item_id is not null group by s.item_id having bool_and(${seen(tx, tx.fragment`s`, visible)})) c
-       full join (select * from past_work_items x where x.org_id = ${tx.orgId} and x.past_work_id = ${pastWorkId}) x on x.id = c.item_id offset 0) i
-     left join lateral (select o.id, o.title, o.name, o.retired_at is not null as retired from spec_documents o where i.feature_id is not null and o.org_id = ${tx.orgId} and o.id = i.feature_id and o.deleted_at is null offset 0) d on true
+       full join (select * from past_work_items x where x.org_id = ${tx.orgId} and x.past_work_id = ${pastWorkId}) x on x.id = c.item_id
+       full join (select o.id, o.title, o.name, o.retired_at from spec_documents o where o.org_id = ${tx.orgId} and o.deleted_at is null
+         and o.id = any(array(select distinct f.feature_id from past_work_items f where f.org_id = ${tx.orgId} and f.past_work_id = ${pastWorkId} and f.feature_id is not null))) d on d.id = x.feature_id
+     offset 0) i
    where i.id is not null and i.item_id is not null)`
 /** The work item `w` of each line of `v`, which has one title with it: the one that somebody may have changed since. */
 export const WORK_OF = (tx: OrgTx) => tx.fragment`left join lateral (select o.title, o.number from work_items o where v.work_item_id is not null and o.org_id = ${tx.orgId} and o.id = v.work_item_id offset 0) w on true`

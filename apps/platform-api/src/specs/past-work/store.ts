@@ -463,11 +463,11 @@ export async function putIntoPhases(tx: OrgTx, rows: ReadonlyArray<{ itemId: str
   }
 }
 
-/** A phase begins with its first item and ends with its last one. */
+/** A phase begins with its first item and ends with its last one. Added up once, not again for each phase (`materialized`). */
 export async function datesOfPhases(tx: OrgTx, pastWorkId: string): Promise<void> {
   await tx.named('specs.past_work.phases_dates')`
-    update past_work_phases p set from_at = d."from", to_at = d."to"
-    from (select phase_id, min(from_at) as "from", max(from_at) as "to" from past_work_items where org_id = ${tx.orgId} and past_work_id = ${pastWorkId} and phase_id is not null group by phase_id) d where p.org_id = ${tx.orgId} and p.id = d.phase_id`
+    with d as materialized (select phase_id, min(from_at) as "from", max(from_at) as "to" from past_work_items where org_id = ${tx.orgId} and past_work_id = ${pastWorkId} and phase_id is not null group by phase_id)
+    update past_work_phases p set from_at = d."from", to_at = d."to" from d where p.org_id = ${tx.orgId} and p.id = d.phase_id`
 }
 
 /** The names of features that the project does not have, the ones with the most items first. */
