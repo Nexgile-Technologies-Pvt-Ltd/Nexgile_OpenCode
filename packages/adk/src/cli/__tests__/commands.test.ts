@@ -430,8 +430,8 @@ test('the built file needs nothing beside it', () => {
   cpSync(cli.program, alone)
   expect(spawnSync('node', [alone, 'version'], { cwd: '/', encoding: 'utf8' }).stdout).toContain('nexgile-agents')
   // 1.5 MB of it are the engine of Cedar, which reads the policies, 4.2 MB the packages from outside, and 2.4 MB are ours. Beside that
-  // stand the descriptions of the ready connections, with less than 0.1 MB for each on average, and there will be many more
-  expect(statSync(alone).size).toBeLessThan(8_150_000 + 100_000 * SUMMARIES.length)
+  // stand the descriptions of the ready connections, packed, with less than 0.02 MB for each on average, and there will be many more
+  expect(statSync(alone).size).toBeLessThan(8_900_000 + 20_000 * SUMMARIES.length)
 })
 
 test('no new package from outside is in the built file without a word', async () => {
