@@ -7,6 +7,7 @@
 import { CONTENT_HARMS, CONTENT_SHAPES, ORDER_MARKS, QUESTION_IDS, questionOf, SETS_WITH_QUESTIONS } from '@nexgile/agent-spec/content-rules'
 import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, fromPerson, judge, judgeProgram, kept, link, list, money, number, object, optional, otherAgent, read, role, rule, sql, template, testCase, text, time, wish, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language, RuleSpec, Shape } from '@nexgile/adk'
+import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
 import { COLUMN_TYPES, JUDGE_LANGUAGES, JUDGE_PERSONAL, READY_JUDGES } from '@nexgile/agent-spec/schema'
 
@@ -208,6 +209,13 @@ export const keeper = agent('keeper', {
   maxModelCalls: 5,
 })
 
+/** Each class of information, of a document and of every case of a workflow. */
+const papersOf = INFORMATION_CLASSES.map((one) => document(`paper-${one}`, { title: `A paper that is ${one}`, class: one, body: 'Parts are on the shelf.' }))
+const casesOf = INFORMATION_CLASSES.map((one) =>
+  workflow(`look-${one}`, { timeZone: 'UTC', case: { key: ({ input }) => input.partId, class: one }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: PART_ID, deadline: '1d' }, (w) => {
+    w.read('find', findParts, { partId: w.input.partId })
+  }))
+
 const counted = kept('counted', { entries: 'integer', keep: '30d' })
 
 export const store = workflow(
@@ -327,5 +335,5 @@ export default agentPackage({
   },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, code: { kind: 'git', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [byProgram, store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byAnyAge!, byTheNewest!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...variants, ...wishes],
+  contents: [byProgram, store, ...papersOf, ...casesOf, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byAnyAge!, byTheNewest!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...variants, ...wishes],
 })
