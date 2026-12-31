@@ -93,6 +93,9 @@ describe('when the page says something', () => {
     expect([isRecent(done, day + 1), isRecent(done, day + 25 * 3_600_000), isRecent(done, day + RECENT_MS)]).toEqual([true, true, false])
     expect(isRecent(change([], { state: 'back' }), day)).toBe(false)
     expect(isRecent(change([], { state: 'flagged' }), day)).toBe(false)
+    // pressed while an agent still reads: the page keeps the list, without a chip
+    const more = change([place({ state: 'changed' })], { meaning: 'asked' })
+    expect([more.state, isWaiting(more), isRecent(more, day + 1), isRecent(change([], { meaning: 'asked' }), day + 1)]).toEqual(['open', false, true, false])
   })
   test('it is read again while an agent reads, the code is looked through, or pages are written', () => {
     expect([isAsking(change([], { meaning: 'asked' })), isComing(change([], { isWhole: false })), isComing(change([], { state: 'going_back' })), isComing(change([]))]).toEqual([true, true, true, false])

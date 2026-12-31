@@ -36,6 +36,16 @@ async function set(): Promise<Set> {
   const journeys = await x.page(s, 'product', 'Journeys', `# Journeys\n\n${JOURNEY}\n\nThe ledger has a page of its own.\n`)
   return { s, ledger, goals, journeys }
 }
+/** `count` sentences that have a word of the old rule, half of them "nightly" and half of them "file", among so many others that both words still say something. */
+async function crowd({ s }: Set, count: number): Promise<string[]> {
+  const nights = Array.from({ length: count }, (_, i) => (i % 2 === 0 ? `Team ${i} waits for the nightly ledger.` : `Team ${i} waits for the ledger file.`))
+  const others = Array.from({ length: count * 22 }, (_, i) => `Ledger ${i} has approved invoices.`)
+  const pages = [nights, ...Array.from({ length: Math.ceil(others.length / 1000) }, (_, i) => others.slice(i * 1000, (i + 1) * 1000))].map((lines, i) => ({ id: Bun.randomUUIDv7(), title: `Crowd ${i}`, markdown: `# Crowd ${i}\n\n${lines.join('\n\n')}\n` }))
+  await x.w.t.admin`
+    insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes)
+    select p.id, ${x.A}, ${s.projectId}, 'product', 'crowd-' || p.id, p.title, p.markdown, ${'0'.repeat(64)}, 0 from jsonb_to_recordset((${{ v: pages }}::jsonb) -> 'v') as p(id uuid, title text, markdown text)`
+  return nights
+}
 const accept = async (id: string) => expect((await x.app.call(x.P.editor, 'POST', `${x.org()}/suggestions/${id}/accept`, {})).status).toBe(200)
 type Point = NonNullable<Parameters<World['meeting']>[3]>
 /** Somebody accepts what the meeting decided. */
@@ -184,6 +194,62 @@ describe('a rule that a meeting decided anew', () => {
     const c = await ruleOf(e.s)
     // without new words nothing can be pressed: a person writes there
     expect([c.state, c.meaning, told(c).toSorted()]).toEqual(['open', 'said', [['Goals', WAS, NOW, 'same', 'suggest'], ['Journeys', JOURNEY, null, 'unsure', null]]])
+    expect(x.failed).toEqual([])
+  })
+
+  test('more sentences with an old word than one question holds: the next questions have the others, and none is asked about twice', async () => {
+    const e = await set()
+    const nights = await crowd(e, 150)
+    const now = (sentence: string) => SAYS[sentence] ?? (sentence.includes('nightly') ? sentence.replace('nightly ', '') : null)
+    x.agent.script = ({ prompt }) => oldRule(prompt, asksOf(prompt).flatMap((p) => (now(p.sentence) === null ? [] : [{ place: p.key, why: 'still each night', now: now(p.sentence) }])))
+    await changeRule(e)
+    await x.settle()
+    const asked = x.agent.requests.map((r) => asksOf(r.prompt).map((p) => p.sentence))
+    expect(asked).toHaveLength(2)
+    const teams = asked.map((a) => a.filter((text) => nights.includes(text)))
+    expect(teams.flat().toSorted()).toEqual(nights.toSorted())
+    expect(Math.min(...teams.map((t) => t.length))).toBeGreaterThan(20)
+    const c = await ruleOf(e.s)
+    expect([c.meaning, c.isWhole, c.state]).toEqual(['said', true, 'open'])
+    // the others fit: they are in no list, and nobody is asked about them again
+    expect(c.places.filter((p) => p.sentence.startsWith('Team ')).map((p) => [p.means, p.nowText !== null])).toEqual(Array.from({ length: 75 }, () => ['same', true]))
+    expect(told(c).map((p) => p[1])).toEqual(expect.arrayContaining([GOAL, JOURNEY, WAS]))
+    expect(x.failed).toEqual([])
+  })
+
+  test('an agent has read so many that the rest is left: it stops, and the list is whole', async () => {
+    const e = await set()
+    await crowd(e, 600)
+    answers(SAYS)
+    await changeRule(e)
+    await x.settle()
+    expect(x.agent.requests.length).toBeLessThanOrEqual(5)
+    expect(new Set(x.agent.requests.flatMap((r) => asksOf(r.prompt).map((p) => p.sentence))).size).toBeGreaterThan(400)
+    const c = await ruleOf(e.s)
+    expect([c.meaning, c.isWhole, c.state]).toEqual(['said', true, 'open'])
+  })
+
+  test('somebody presses while the agent still reads the others: they are found all the same, and nothing is lost', async () => {
+    const e = await set()
+    await crowd(e, 150)
+    let pressed = 0
+    const says = (prompt: string) => oldRule(prompt, asksOf(prompt).flatMap((p) => (p.sentence in SAYS ? [{ place: p.key, why: 'the night', now: SAYS[p.sentence]! }] : p.sentence.startsWith('Team ') ? [{ place: p.key, why: 'the night', now: p.sentence.replace('nightly ', '').replace(' file', '') }] : [])))
+    x.agent.script = async ({ prompt }) => {
+      if (x.agent.requests.length === 2 && pressed === 0) {
+        const [c] = await x.list(e.s)
+        const open = (await x.get(e.s, c!.id)).places.filter((p) => p.state === 'open' && p.isWritable)
+        pressed = open.length
+        expect((await x.act(e.s, c!.id, 'change', open)).status).toBe(202)
+        await x.run('specs.value_changes.put')
+      }
+      return says(prompt)
+    }
+    await changeRule(e)
+    await x.settle()
+    const c = await ruleOf(e.s)
+    expect(pressed).toBeGreaterThan(50)
+    expect(c.places).toHaveLength(153)
+    expect([c.meaning, c.state, c.counts.suggested, c.counts.open]).toEqual(['said', 'open', pressed, 153 - pressed])
     expect(x.failed).toEqual([])
   })
 

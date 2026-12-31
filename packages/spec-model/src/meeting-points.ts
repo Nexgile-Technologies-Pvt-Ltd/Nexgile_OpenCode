@@ -14,6 +14,7 @@ import { answerJson, listsIn } from './answer-json.ts';
 import { escapeUntrustedData, toolsSection, untrustedAttr, type SpecAgentJobTools } from './agent-jobs.ts';
 import { ruleKey } from './feature-rules.ts';
 import { quoteIndex, type QuotePassage } from './quote-find.ts';
+import { isOutsideHeading } from './feature-template.ts';
 import { fullAmounts } from './old-spec-kinds.ts';
 import { wordsNotIn } from './rule-comparison.ts';
 
@@ -194,7 +195,7 @@ export function buildMeetingPointsPrompt(input: MeetingPointsInput): string {
     '   - `page`: no page is about it. `title` is the name of the new page in one to four words, `folder` the names of the folder it goes into from the top: the closest one that is there, and one more below it only when that is clearly needed. `text` is its first statement, or empty when the meeting said nothing about what it does.',
     ...(inDepth
       ? [
-          '   - What the people agreed to leave out ("not in the first version") is no statement about what the product does: it is an `add` with `at` as the heading of the page that lists what is not part of it ("Not part of this", "Out of scope"), and `text` as a few words. When no page has such a heading, it is `discussed`.',
+          '   - What the people agreed to leave out ("not in the first version") is no statement about what the product does: it is an `add` with `at` as the heading of the page that lists what is not part of it ("Not part of this", "Out of scope"), and `text` as a few words that name it ("Renewals by phone, not in the first version"), not how it is done until then. `leftOut` is true. When no page has such a heading, it is `discussed`.',
           '   With a `page`, and with an `add` that has no `at`, say in `why` in at most 12 words why it belongs there and not in what is there already.',
         ]
       : []),
@@ -225,7 +226,7 @@ export function buildMeetingPointsPrompt(input: MeetingPointsInput): string {
     '',
     `Answer with one fenced code block tagged \`${MEETING_POINTS_LANGUAGE}\` that holds one JSON object, and nothing after it:`,
     `${FENCE}json`,
-    `{${inDepth ? '"talked": [{"about": "<a few words>", "end": "<how it ended, and who said so>", "is": "decided" | "todo" | "discussed" | "elsewhere" | "known", "places": ["P1 <number>: <what it says now>", "P2 [<heading>]: new"]}], ' : ''}"points": [{"what": "change" | "against" | "add" | "remove" | "page" | "todo" | "discussed", ${inDepth ? '"knew": true | false, ' : ''}"page": "P1" | null, "at": "<number of the statement or heading>" | null, "title": "<name of a new page>" | null, "folder": ["<name>", "<name>"], "text": "<the statement>", "short": "<at most 12 words>",${inDepth ? ' "why": "<why it belongs there>" | null,' : ''} "when": "<not before February>" | null, "phase": "H1" | null, "who": "<who has to do it>" | null, "quote": "<words of the meeting>"}], "back": []}`,
+    `{${inDepth ? '"talked": [{"about": "<a few words>", "end": "<how it ended, and who said so>", "is": "decided" | "todo" | "discussed" | "elsewhere" | "known", "places": ["P1 <number>: <what it says now>", "P2 [<heading>]: new"]}], ' : ''}"points": [{"what": "change" | "against" | "add" | "remove" | "page" | "todo" | "discussed", ${inDepth ? '"knew": true | false, "leftOut": true | false, ' : ''}"page": "P1" | null, "at": "<number of the statement or heading>" | null, "title": "<name of a new page>" | null, "folder": ["<name>", "<name>"], "text": "<the statement>", "short": "<at most 12 words>",${inDepth ? ' "why": "<why it belongs there>" | null,' : ''} "when": "<not before February>" | null, "phase": "H1" | null, "who": "<who has to do it>" | null, "quote": "<words of the meeting>"}], "back": []}`,
     FENCE,
     ...(inDepth
       ? [
@@ -234,7 +235,7 @@ export function buildMeetingPointsPrompt(input: MeetingPointsInput): string {
           '- `is`: `elsewhere` is about another product or team, `known` is what a page says exactly so already.',
           '- `places`: every statement of every page that is no longer true then, or that says the same with an old value, by its page and number. Go through all pages for it. Then the page and heading for what is new.',
           'Then `points`, made from it: at least one for each thing that is `decided`, one for each of its places, and one for each `todo` and `discussed`. No two of them say the same at the same place.',
-          '`knew`: whether somebody in the meeting said what held until now, or that it changes.',
+          '`knew`: whether somebody in the meeting said what held until now, or that it changes. `leftOut`: whether they agreed that the product does not do it, or not yet.',
           'A `text` that changes a statement keeps its words, but for what the decision changes. What is new, and what is left out of the product, goes to one page only: the one that somebody would open first to look for it.',
         ]
       : []),
@@ -376,8 +377,11 @@ function pointOf(raw: Record<string, unknown>, input: Pick<MeetingPointsInput, '
     if (same !== -1) [what, page, at] = ['add', same, null];
   }
   const own = page === null ? null : pages[page]!.statements;
-  const statement = own ? placeNamed(own, raw.at) : undefined;
-  if (own && at !== null) at = statement?.id ?? null;
+  // what the product does not do stands in the list of its page that says so, never among what it does; without such a list nobody can put it anywhere
+  const outside = raw.leftOut === true && (what === 'add' || what === 'page') && !isTime ? (own?.find((s) => s.isHeading && isOutsideHeading(s.text)) ?? null) : undefined;
+  if (outside === null) [what, page, at] = ['discussed', null, null];
+  const statement = outside ?? (own ? placeNamed(own, raw.at) : undefined);
+  if (own && (at !== null || outside)) at = statement?.id ?? null;
   // it names no statement of the page, or a heading: then it is new there
   if ((what === 'change' || what === 'against') && (at === null || statement?.isHeading || isTime)) what = 'add';
   if (what === 'remove' && at === null) return null;

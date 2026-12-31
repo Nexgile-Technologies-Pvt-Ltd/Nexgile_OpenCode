@@ -110,7 +110,7 @@ describe('the prompt', () => {
   });
 
   test('in full depth: a change that was known, what is left out, and why something goes there; without it nothing of this', () => {
-    const words = ['"that is wrong in the text"', 'another product, project or team', '"Not part of this", "Out of scope"', 'say in `why`', '"why": "<why it belongs there>"', '`talked` is where you think', '"knew": true | false', 'goes to one page only'];
+    const words = ['"that is wrong in the text"', 'another product, project or team', '"Not part of this", "Out of scope"', 'say in `why`', '"why": "<why it belongs there>"', '`talked` is where you think', '"knew": true | false', '"leftOut": true | false', 'goes to one page only'];
     const [deep, before] = [true, false].map((inDepth) => buildMeetingPointsPrompt(input({ inDepth })));
     for (const w of words) expect([w, deep!.includes(w), before!.includes(w)]).toEqual([w, true, false]);
     expect(buildMeetingPointsPrompt(input())).toBe(before!);
@@ -187,6 +187,17 @@ describe('the answer', () => {
     const at = (n: string) => read([{ what: 'add', page: 'P1', at: n, text: 'The higher number counts', short: 's', quote: HIGHER }], { pages }).points[0]!.at;
     expect(['#not-part-of-this', '[#not-part-of-this]', 'not-part-of-this', 'Not part of this', '[Rules]'].map(at)).toEqual(['#not-part-of-this', '#not-part-of-this', '#not-part-of-this', '#not-part-of-this', '#rules']);
     expect(['Two people approve', 'Not here', ''].map(at)).toEqual([null, null, null]);
+  });
+
+  test('what the people left out goes into the list of its page that says so, whatever place the agent names; without such a list nobody can put it there', () => {
+    const page = (...headings: string[]) => ({ title: 'Approve', folder: [], statements: [...headings.map((text) => ({ id: `#${text.toLowerCase().replaceAll(' ', '-')}`, text, isHeading: true })), { id: 'REQ-APR-001', text: 'Two people approve' }] });
+    const put = (over: object, pages = [page('Rules', 'Not part of this')]) => read([{ what: 'add', page: 'P1', at: '#rules', text: 'Approving by phone, not in the first version', short: 's', quote: HIGHER, leftOut: true, ...over }], { pages }).points.map((p) => [p.what, p.page, p.at]);
+    expect([put({}), put({ at: null }), put({ at: 'REQ-APR-001' })]).toEqual(Array.from({ length: 3 }, () => [['add', 0, '#not-part-of-this']]));
+    expect([put({ leftOut: false }), put({ leftOut: 'true' })]).toEqual(Array.from({ length: 2 }, () => [['add', 0, '#rules']]));
+    // of a statement that is there it says something else: it stays a change
+    expect(put({ what: 'change', at: 'REQ-APR-001' })).toEqual([['change', 0, 'REQ-APR-001']]);
+    expect(put({}, [page('Rules')])).toEqual([['discussed', null, null]]);
+    expect(put({ what: 'page', page: null, title: 'Approving by phone' })).toEqual([['discussed', null, null]]);
   });
 
   test('the opposite of a page that somebody in the meeting knew is a change of it', () => {

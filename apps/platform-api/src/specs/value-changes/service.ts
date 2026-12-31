@@ -20,8 +20,8 @@ import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { said } from './events.ts'
 import { codeQuery, hasCode } from './find.ts'
-import { isWritable, queuePut, statusOf } from './put.ts'
-import { isForPeople, listChanges, nowOf, placesOfChanges, readChange, readPlaces, settledNow, waitsForReading, writeChange, writePlaces, type ChangeRow, type PlaceRow } from './store.ts'
+import { queuePut } from './put.ts'
+import { isForPeople, isWritable, listChanges, nowOf, placesOfChanges, readChange, readPlaces, settledNow, statusOf, waitsForReading, writeChange, writePlaces, type ChangeRow, type PlaceRow } from './store.ts'
 
 const L = VALUE_CHANGE_LIMITS
 const DAY_MS = 24 * 3600_000
@@ -429,7 +429,7 @@ export async function meanOther(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   await writePlaces(tx, rows, at)
   const now = new Map(rows.map((p) => [p.id, p]))
   const all = places.map((p) => now.get(p.id) ?? p)
-  const next: ChangeRow = { ...change, state: change.state === 'open' ? statusOf(all, { hasItem: change.itemId !== null }) : change.state }
+  const next: ChangeRow = { ...change, state: change.state === 'open' ? statusOf(change, all) : change.state }
   await writeChange(tx, next, at)
   await said(tx, ctx, actor, next, 'decided', { other: rows.length })
   return next
@@ -466,7 +466,7 @@ export async function makeItem(tx: OrgTx, ctx: SpecsContext, items: WorkItemsCon
   const by = { userId: actor.userId, source: 'person' as const, ...(actor.meta ? { meta: actor.meta } : {}) }
   const row = await createWorkItem(tx, items, by, projectId, { title: words(item.title, 300), description: { purpose, acceptance, outOfScope: '' } })
   await addContext(tx, items, { audit: ctx.audit }, by, row.id, { kind: 'document', targetId: documentId }, { knowledgeEnabled: false })
-  const next: ChangeRow = { ...change, itemId: row.id, state: change.state === 'open' ? statusOf(await readPlaces(tx, id), { hasItem: true }) : change.state }
+  const next: ChangeRow = { ...change, itemId: row.id, state: change.state === 'open' ? statusOf({ ...change, itemId: row.id }, await readPlaces(tx, id)) : change.state }
   await writeChange(tx, next, await nowOf(tx))
   await said(tx, ctx, actor, next, 'item_made', { places: all })
   return next
