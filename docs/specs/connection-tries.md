@@ -33,8 +33,8 @@ The page of a connection names all of it, with the time that a first try takes.
 
 1. **Begin.** Choose the organisation in which you try it. You are an **Owner** or **Admin** there. As long as the try goes on, the connection is on
    for this organisation and for nobody else. Use an organisation of your own, with a made-up project: what arrives is really there.
-2. **Do each step.** It says what to press in the other system and what to enter here, under **Settings, Connections** and in the project. This page
-   asks for no secret and has no field for one.
+2. **Do each step.** It says what to press in the other system and what to enter here, under **Settings, Connections** and in the project, with a
+   link to that page of the organisation, which opens in a new tab. This page asks for no secret and has no field for one.
 3. **Press Check.** The step looks at the connection, at the other system through it, or at what arrived since the try began, and says what it saw
    in numbers: 1 meeting, after 9 minutes, 2 people who spoke. What no program can see is a question to you. More than four of five steps check
    themselves.

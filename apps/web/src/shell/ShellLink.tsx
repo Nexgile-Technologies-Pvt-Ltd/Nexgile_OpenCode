@@ -4,7 +4,7 @@ import { navigateShell } from './router'
 
 /**
  * A same-origin link of the shell: a plain click moves without a reload; Ctrl, Cmd, Shift or a middle click open a tab. `state`: what the new
- * entry of the history keeps after a plain click.
+ * entry of the history keeps after a plain click. With `target="_blank"` every click is the browser's: the page here stays as it is.
  */
 export function ShellLink({ href, onClick, state, children, className = '', ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; state?: Record<string, unknown>; children: ReactNode }) {
   return (
@@ -13,7 +13,7 @@ export function ShellLink({ href, onClick, state, children, className = '', ...r
       className={`rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${className}`}
       onClick={(event) => {
         onClick?.(event)
-        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0 || rest.target === '_blank') return
         event.preventDefault()
         navigateShell(href, { byLink: true, ...(state ? { state } : {}) })
       }}
