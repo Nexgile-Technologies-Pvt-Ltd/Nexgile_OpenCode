@@ -33,13 +33,15 @@ export type OwnSignIn =
   /** `signIn`: another one for each time that they sign in. */
   | { state: 'signed_in'; person: string; signIn: string }
   /** `needed`: they never did, or signed out. `ended`: the source does not take it any more. */
-  | { state: 'needed' | 'ended'; person: string }
+  | { state: 'needed' | 'ended'; person: string; name?: string }
   /** `nobody`: nobody who works here asked, or the choice does not allow it for work that nobody waits for. `away`: the platform did not answer. */
   | { state: 'several' | 'nobody' | 'away' };
 
 export interface OwnSignInAsk {
   rule: OwnSignInRule;
   person: string;
+  /** Where nobody in the chat says it. */
+  name?: string;
   state: 'needed' | 'ended';
 }
 
@@ -240,7 +242,7 @@ export function ownMcpServer(rule: OwnSignInRule, signIn: OwnSignIn, turn: Sourc
         key: `${rule.id}:for-all`,
         mayCall: (tool) => {
           if (tool.annotations?.readOnlyHint === true) return null;
-          return signIn.state === 'needed' || signIn.state === 'ended' ? turn.signInNeeded({ rule, person: signIn.person, state: signIn.state }) : ownSignInWords[signIn.state](rule);
+          return signIn.state === 'needed' || signIn.state === 'ended' ? turn.signInNeeded({ rule, person: signIn.person, name: signIn.name, state: signIn.state }) : ownSignInWords[signIn.state](rule);
         },
       },
     };

@@ -322,6 +322,12 @@ describe('sources that each person signs in to themselves', () => {
     run.work = { kind: 'cloud_run', askedBy: 'run:7' }
     needed('needed', TICKETS, run)
     expect(cards(run)).toMatchObject([{ person: { id: 'olivia', name: '' }, isUnattended: true }])
+    // the look for the sign-in at the beginning of a turn says how the owner is called
+    const night = chat('night', { turnPersons: new Set([null]), ownSignIns: new Map([[TICKETS.id, [TICKETS, { state: 'needed', person: 'olivia', name: 'Olivia Owner' }]]]) })
+    night.work = { kind: 'cloud_run', askedBy: 'run:8' }
+    needed('needed', TICKETS, night)
+    expect([cards(night)[0]!.person, night.messages.at(-1)!.content]).toEqual([{ id: 'olivia', name: 'Olivia Owner' }, 'Waits for Olivia Owner to sign in to Tickets'])
+    waits.pop()
     expect(run.messages.at(-1)!.content).toBe('Waits for somebody to sign in to Tickets')
     await there(waits[0]!, 'signed_in')
     await tick()

@@ -46,16 +46,18 @@ export function SignedInAs({ mine }: { mine: PersonSignIn }) {
 export function OwnSignInButton({ state, name, said, onSignIn, onSignOut }: { state: PersonSignIn['state']; name: string; said: OwnSignInSaid | null; onSignIn(): void; onSignOut(): void }) {
   const { t } = useTranslation()
   const isIn = state === 'signed_in'
+  const busy = isBusy(said) ? t(said?.at === 'leaving' ? 'web.ownSignIns.people.ending' : 'web.ownSignIns.opening') : undefined
   const Button = isIn ? SecondaryButton : PrimaryButton
   return (
     <Button
       className="shrink-0 whitespace-nowrap !px-3 !text-label-sm"
-      disabled={isBusy(said)}
-      aria-label={t(isIn ? 'web.systemSignIn.signOutOf' : state === 'ended' ? 'web.systemSignIn.signInAgainAt' : 'web.systemSignIn.signInAt', { name })}
+      disabled={!!busy}
+      aria-busy={!!busy}
+      aria-label={busy ?? t(isIn ? 'web.systemSignIn.signOutOf' : state === 'ended' ? 'web.systemSignIn.signInAgainAt' : 'web.systemSignIn.signInAt', { name })}
       onClick={isIn ? onSignOut : onSignIn}
       data-own-sign-in-button={state}
     >
-      {t(isIn ? 'web.systemSignIn.signOut' : state === 'ended' ? 'web.systemSignIn.signInAgain' : 'web.systemSignIn.signIn')}
+      {busy ?? t(isIn ? 'web.systemSignIn.signOut' : state === 'ended' ? 'web.systemSignIn.signInAgain' : 'web.systemSignIn.signIn')}
     </Button>
   )
 }

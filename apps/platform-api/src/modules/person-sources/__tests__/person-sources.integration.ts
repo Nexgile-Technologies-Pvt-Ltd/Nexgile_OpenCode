@@ -131,10 +131,13 @@ describe('a call goes out as the person whom it serves', () => {
     await signIn(P.owner, id, 'olivia')
     const night = { work: 'automation:nightly-report' }
     expect(await whyNot(new Talk(ws.session, id, night).use('who_am_i'))).toBe('nobody')
-    expect(await states(ws.session, night, id)).toEqual({ person: P.owner.userId, states: [] })
+    // nobody in its chat says who the owner is
+    const [{ name }] = await w.t.admin<[{ name: string }]>`select display_name as name from users where id = ${P.owner.userId}`
+    expect(await states(ws.session, night, id)).toEqual({ person: P.owner.userId, name, states: [] })
     await choose(ws, 'tickets', { unattended: true })
     expect(await new Talk(ws.session, id, night).use('who_am_i')).toBe('olivia@tickets.test')
     expect(await states(ws.session, night, id)).toMatchObject({ person: P.owner.userId, states: [{ id, state: 'signed_in' }] })
+    expect(await states(ws.session, person(P.owner), id)).not.toHaveProperty('name')
     // a cloud run is its requester's, and of no other workspace
     expect(await whyNot(new Talk(ws.session, id, { work: `run:${crypto.randomUUID()}` }).use('who_am_i'))).toBe('nobody')
     ok(await me(P.owner, 'DELETE', `/${A}/${id}`))

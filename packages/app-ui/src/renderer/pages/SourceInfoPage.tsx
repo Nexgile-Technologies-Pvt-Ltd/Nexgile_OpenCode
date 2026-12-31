@@ -463,10 +463,10 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   const isMcpServerAllowed = useMcpServerAllowed()
   // Managed settings (#79): an MCP server outside the organization's allow-list never connects.
   const blockedByOrganization = !!source && source.config.type === 'mcp' && !isMcpServerAllowed(mcpSourceIdentity(source))
-  // A cloud workspace reaches only the hosts on its network allow-list (WEB-16): none of this on desktop
+  // A cloud workspace reaches only the hosts on its network allow-list (WEB-16): none of this on desktop, nor where the platform asks for each person (CTL-7)
   // The same plain sentence as in Settings → MCP Servers, above the transport's own words
   const mcpErrorKey = source?.config.type === 'mcp' ? summariseServerError(source.config.connectionError)?.key : undefined
-  const refusedHosts = useEgressCheck(source ? sourceHosts(source.config) : [])
+  const refusedHosts = useEgressCheck(source && source.ownSignIn?.mode !== 'own' ? sourceHosts(source.config) : [])
   // Approving a variable changes every member's sessions: the workspace's owner only, in the cloud (D11)
   const mayApproveEnvVars = useRoleAllows('settings:setMcpApprovedEnvVars')
   const mayTest = useRoleAllows('sources:test') && !blockedByOrganization && !projectMcpBlocked

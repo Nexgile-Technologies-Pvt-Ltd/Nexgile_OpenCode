@@ -20,6 +20,7 @@ An Owner or Admin of the organisation opens the page of the source in a workspac
 
 - **The choice is for the address of the source.** It holds in each workspace of the organisation that has a source at this address, also in those that
   are made later. A source at another address is another source.
+  A workspace that has run since before Nexgile had this keeps its one sign-in until it stops and starts again.
 - **Work that nobody waits for** is a separate choice, off at first: a [scheduled task](scheduled-tasks.md), a [task that something outside
   starts](start-a-task.md), a run in the cloud. When it is on, such work uses the sign-in of the person who owns it: who started the run, or else the owner
   of the workspace. When it is off, it has the sign-in for all where there is one, to read, and otherwise none.

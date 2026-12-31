@@ -49,7 +49,8 @@ export function SourceSignInCard({ messageId, card, sessionId }: { messageId: st
 
   const title = !isMine
     ? t('sourceSignInCard.waitsFor', { source, name })
-    : t(card.isAgain ? 'sourceSignInCard.titleAgain' : 'sourceSignInCard.title', { source, name })
+    : card.person.name ? t(card.isAgain ? 'sourceSignInCard.titleAgain' : 'sourceSignInCard.title', { source, name })
+      : t(card.isAgain ? 'sourceSignInCard.titleAgainYou' : 'sourceSignInCard.titleYou', { source })
   const text = !isMine ? t('sourceSignInCard.waitsForText') : t(card.isUnattended ? 'sourceSignInCard.textUnattended' : 'sourceSignInCard.text')
   return (
     <div role="group" aria-label={title} data-testid="source-sign-in-card" data-status="waiting" data-mine={isMine} className="my-1 rounded-lg border border-[color:var(--info-border)] bg-info-tint p-3">

@@ -27,6 +27,8 @@ describe('SourceSignInCard', () => {
     expect(text(shown({}))).toBe('Mia Member, sign in to Notion to go on. The agent uses your rights there. This chat waits. Sign in Go on without')
     expect(text(shown({ isAgain: true }))).toBe('Mia Member, sign in to Notion again to go on. The agent uses your rights there. This chat waits. Sign in again Go on without')
     expect(text(shown({ isUnattended: true }))).toContain('This work began by itself, and the agent uses your rights there. It waits.')
+    const person = { id: 'mia', name: '' }
+    expect([text(shown({ person })), text(shown({ person, isAgain: true }))]).toEqual([expect.stringMatching(/^Sign in to Notion to go on\. /), expect.stringMatching(/^Sign in to Notion again to go on\. /)])
   })
 
   test('its buttons say for which source they are to whoever hears them', () => {

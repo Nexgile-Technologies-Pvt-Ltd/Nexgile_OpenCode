@@ -362,7 +362,7 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
   }
 
   const servers = new MadeUpServers(options.now)
-  const desk = new TicketDesk(options.now, () => options.browserUrl ?? null)
+  const desk = new TicketDesk(options.now, () => browserUrl || null)
   const server: Server = createServer(async (req, res) => {
     const host = req.headers.host ?? '127.0.0.1'
     const base = `http://${host}`

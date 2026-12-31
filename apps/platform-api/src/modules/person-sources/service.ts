@@ -509,7 +509,8 @@ export class PersonSources {
       const signIn = known.get(id)
       return { id, state: !signIn ? ('needed' as const) : signIn.ended ? ('ended' as const) : ('signed_in' as const), signIn: signIn && !signIn.ended ? signIn.id : null }
     })
-    return { person, states }
+    const name = 'work' in asked ? await store.nameOf(tx, person) : null
+    return { person, ...(name ? { name } : {}), states }
   }
 }
 

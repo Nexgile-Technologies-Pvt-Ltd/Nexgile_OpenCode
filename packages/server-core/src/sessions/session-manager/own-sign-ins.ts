@@ -10,7 +10,7 @@
 import type { Message, MessageAuthor, SourceSignInCard } from '@nexgile/core/types'
 import { generateMessageId, type SendMessageOptions } from '@nexgile/shared/protocol'
 import type { LoadedSource } from '@nexgile/shared/sources'
-import { OwnSignInRefusal, ownSignInRuleOf, ownSignInsNote, ownSignInWords, type OwnSignInAsk, type OwnSignInRule, type OwnSignInWait, type SourceFor, type SourceTurn } from '@nexgile/shared/sources/own-sign-ins'
+import { OwnSignInRefusal, ownSignInRuleOf, ownSignInsNote, ownSignInWords, type OwnSignIn, type OwnSignInAsk, type OwnSignInRule, type OwnSignInWait, type SourceFor, type SourceTurn } from '@nexgile/shared/sources/own-sign-ins'
 import type { SessionManager } from '../SessionManager'
 import type { ManagedSession } from './managed-session'
 import { sessionLog } from './runtime'
@@ -69,7 +69,7 @@ export async function askInSession(this: SessionManager, sessionId: string, rule
     endWith(this, managed, { person: signIn.person, sourceId: rule.id, how: 'signed_in' }, ownSignInWords.there(rule.name), who.kind === 'work')
     return `The person is signed in to ${rule.name}. Its tools are there with your next turn, which begins by itself when you stop here.`
   }
-  return signIn.state === 'needed' || signIn.state === 'ended' ? askForSignIn.call(this, managed, { rule, person: signIn.person, state: signIn.state }) : ownSignInWords[signIn.state](rule)
+  return signIn.state === 'needed' || signIn.state === 'ended' ? askForSignIn.call(this, managed, { rule, person: signIn.person, name: signIn.name, state: signIn.state }) : ownSignInWords[signIn.state](rule)
 }
 
 /** The agent called a tool of a source that has none for it, since somebody has to sign in first. Throws what it hears; returns for any other source. */
@@ -110,7 +110,7 @@ function askForSignIn(this: SessionManager, asking: ManagedSession, ask: OwnSign
     source: { id: rule.id, slug: rule.slug, name: rule.name },
     isAgain,
     isKey: rule.isKey,
-    person: authorOf(managed, person),
+    person: authorOf(managed, person, ask.name ?? nameFrom(asking.ownSignIns?.get(rule.id)?.[1], person)),
     url: host.pageOf(rule),
     ...(sourcePersonOf(this, asking).kind === 'work' ? { isUnattended: true } : {}),
     status: 'waiting',
@@ -125,7 +125,9 @@ function askForSignIn(this: SessionManager, asking: ManagedSession, ask: OwnSign
   return ownSignInWords.card(ask)
 }
 
-const authorOf = (managed: ManagedSession, id: string): MessageAuthor => managed.messages.findLast(message => message.author?.id === id)?.author ?? { id, name: '' }
+const authorOf = (managed: ManagedSession, id: string, name = ''): MessageAuthor => managed.messages.findLast(message => message.author?.id === id)?.author ?? { id, name }
+/** Work that nobody waits for: nobody wrote it, and its owner's name came with the look for their sign-in. */
+const nameFrom = (signIn: OwnSignIn | undefined, person: string): string | undefined => (signIn && 'name' in signIn && signIn.person === person ? signIn.name : undefined)
 
 function show(manager: SessionManager, managed: ManagedSession, message: Message): void {
   manager.persistSession(managed)
