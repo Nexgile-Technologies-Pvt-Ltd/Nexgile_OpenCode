@@ -26307,7 +26307,7 @@
   "specs.menu.tool.sharedRequirementsSays": "Requirements that other projects use as their own",
   "specs.menu.tool.sourcesToCheckSays": "Files that changed since a requirement used them",
   "specs.menu.tool.topicsSays": "What your documents speak of, and what is missing",
-  "specs.menu.tool.upgradesAlso": "vendor, platform, upgrade, customising",
+  "specs.menu.tool.upgradesAlso": "SAP, Salesforce, vendor, platform, upgrade, customising",
   "specs.menu.tool.upgradesSays": "What you have there, and what an upgrade does to it",
   "specs.menu.tool.whatChangedSays": "Does the code still do what the rules of each feature say?",
   "specs.menu.tools.find": "Find a tool, also by its old name",

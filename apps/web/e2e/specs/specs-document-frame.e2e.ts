@@ -281,8 +281,8 @@ test.describe('the page of a document', () => {
     })
     await page.setViewportSize({ width: 1440, height: 900 })
     await openShown(page, team, url(), ready(page))
-    // DPH-6 and MAP: how complete the page is, in two short facts, and the button of the connections
-    const most = (await isInDepth(team)) ? 18 : 15
+    // DPH-6 and MAP: how complete the page is, and the button of the connections
+    const most = (await isInDepth(team)) ? 17 : 15
     for (const width of [1440, 1280, 1024]) {
       await page.setViewportSize({ width, height: 900 })
       await expect(page.locator('[data-frame-edge]')).toBeVisible()

@@ -626,7 +626,8 @@ test('a slow answer, a broken one and a sign-in that ends: it says so, and what 
 
   // the sign-in ends: after the next one the words are in the field again
   await page.context().clearCookies()
-  await row.locator('[data-case-send]').click()
+  // the page may hear of it before this press, by something that it asks for itself
+  await row.locator('[data-case-send]').click({ timeout: 5_000 }).catch(() => undefined)
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe('/sign-in')
   await signInAs(page, EDITOR, `${featurePath(team, 'SHOP')}?depth=open`)
   await expect(panel(page).locator('[data-case]')).toHaveCount(6, { timeout: 30_000 })
