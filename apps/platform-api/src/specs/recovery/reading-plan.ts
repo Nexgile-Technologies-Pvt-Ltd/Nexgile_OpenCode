@@ -20,12 +20,13 @@ import type { JobContext } from '../../jobs/registry.ts'
 import { unusedFiles } from '../unused-code/service.ts'
 import { errorOrWait, planFiles, type RecoveryPlanEnv } from './jobs.ts'
 import { LeftOutFiles } from './plan.ts'
-import { codeParts, documentParts, sortFiles, type CodeFileToRead, type DocumentToRead, type UnreadKind } from './read-parts.ts'
-import { guidesOf, knowledgeRead, knowledgeToRead } from './reading-documents.ts'
+import { codeParts, sortFiles, type CodeFileToRead, type DocumentToRead, type UnreadKind } from './read-parts.ts'
+import { guidesOf, knowledgeToRead } from './reading-documents.ts'
 import type { NewReading } from './reading-store.ts'
-import { documentsOf, newProducts, writtenForProduct, writtenRead } from './new-product.ts'
+import { newProducts, writtenForProduct } from './new-product.ts'
 import type { RunRow } from './store.ts'
 import { unreadRows, type PlacedLeftOut } from './tree-places.ts'
+import { documentsToRead } from './whole-product.ts'
 
 /** What a repository that nobody read is said to be: the run's own list has the exact reason. */
 export const whyNotRead = (error: RecoveryError): RecoveryNotReadReason => (error === 'access_refused' ? 'no_access' : 'failed')
@@ -124,13 +125,10 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
   const knowledge = env.knowledgeOn({ orgId, userId })
     ? await env.db.withOrg(orgId, (tx) => knowledgeToRead(tx, userId, run.projectId), { name: 'specs.recovery.knowledge', userId })
     : { documents: [], files: [], closed: 0 }
-  // what people wrote for the product comes first: a run reads only so many characters
-  const documents = documentParts([...documentsOf(written), ...knowledge.documents, ...guides])
+  const documents = documentsToRead(written, knowledge, guides)
   if (isNew && documents.parts.length === 0) return { repositories, readings: [], read, leftOut, isNew, error: isWithout ? 'no_source' : 'no_code' }
-  const pieces = new Set(documents.parts.flat().map((p) => `${p.kind}:${p.id}:${p.title}`))
-  const readOf = (list: readonly DocumentToRead[]): number => list.filter((d) => pieces.has(`${d.kind}:${d.id}:${d.title}`)).length
-  read.push(...writtenRead(written))
-  read.push(...knowledgeRead(knowledge, new Set(documents.parts.flat().flatMap((p) => (p.kind === 'knowledge' ? [p.id] : [])))))
+  const readOf = (list: readonly DocumentToRead[]): number => list.filter(documents.isRead).length
+  read.push(...documents.read)
   for (const { repo, guides: own } of listed) if (own.length > 0) read.push({ kind: 'documents', id: repo.id, name: repo.fullName, files: own.length, read: readOf(own), why: readOf(own) < own.length ? 'too_many' : null })
 
   const commitOf = new Map(listed.map((l) => [l.repo.id, l.commitSha]))

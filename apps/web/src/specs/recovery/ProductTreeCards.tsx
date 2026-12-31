@@ -46,7 +46,8 @@ const sourceName = (r: RecoveryTreeRead, t: TFunction): string => {
 
 const iconOf = ({ kind, amount }: RecoveryTreeRead): LucideIcon => (amount?.unit === 'minutes' ? Mic : { repository: CodeXml, documents: BookOpen, knowledge: FileText, tickets: SquareCheckBig, page: NotebookText, description: Text, answers: MessageSquare }[kind])
 
-export function WhatWasRead({ read, closed, addHref, isNew = false }: { read: readonly RecoveryTreeRead[]; isNew?: boolean; /** Documents that the person may not open. */ closed: number; /** Null for who may add nothing. */ addHref: string | null }) {
+/** Each source, with how much of it is read; `isBefore`: nobody read it yet, so only what will not be read has a word. */
+export function SourceRows({ read, isNew = false, isBefore = false }: { read: readonly RecoveryTreeRead[]; isNew?: boolean; isBefore?: boolean }) {
   const { t } = useTranslation()
   const line = (r: RecoveryTreeRead, i: number) => {
     const Icon = iconOf(r)
@@ -55,20 +56,29 @@ export function WhatWasRead({ read, closed, addHref, isNew = false }: { read: re
       <li key={i} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5" data-tree-read={r.kind}>
         <Icon aria-hidden="true" className="size-4 shrink-0 text-secondary" />
         <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">{sourceName(r, t)}</span>
-        <span className="shrink-0 text-secondary">{much}</span>
+        {!(isBefore && r.read >= r.files && !r.amount && !r.date) && <span className="shrink-0 text-secondary">{much}</span>}
         {why && <span className="w-full ps-6 text-info" data-tree-read-why={r.why ?? undefined}>{why}</span>}
       </li>
     )
   }
   return (
-    <Card title={t('specs.recovery.tree.read.title')} data-tree-card="read">
+    <>
       <ul className="flex min-w-0 flex-col divide-y divide-border text-label-sm">{read.slice(0, SHOWN).map(line)}</ul>
       {read.length > SHOWN && (
         <details className="min-w-0 text-label-sm">
           <summary className="cursor-pointer py-1.5 font-medium">{t('specs.recovery.tree.read.more', { count: read.length - SHOWN, number: formatNumber(read.length - SHOWN) })}</summary>
-          <ul className="flex min-w-0 flex-col divide-y divide-border">{read.slice(SHOWN).map(line)}</ul>
+          <ul className="flex min-w-0 flex-col divide-y divide-border">{read.slice(SHOWN).map((r, i) => line(r, SHOWN + i))}</ul>
         </details>
       )}
+    </>
+  )
+}
+
+export function WhatWasRead({ read, closed, addHref, isNew = false }: { read: readonly RecoveryTreeRead[]; isNew?: boolean; /** Documents that the person may not open. */ closed: number; /** Null for who may add nothing. */ addHref: string | null }) {
+  const { t } = useTranslation()
+  return (
+    <Card title={t('specs.recovery.tree.read.title')} data-tree-card="read">
+      <SourceRows read={read} isNew={isNew} />
       {closed > 0 && <p className="text-label-sm text-secondary" data-tree-read-closed={closed}>{t('specs.recovery.tree.read.closed', { count: closed, number: formatNumber(closed) })}</p>}
       {addHref && <ShellLink href={addHref} className="inline-flex min-h-9 w-fit items-center gap-1.5 rounded-md border border-border px-3 text-label-sm font-medium hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11" data-tree-add-source=""><Plus aria-hidden="true" className="size-4" />{t('specs.recovery.tree.read.add')}</ShellLink>}
     </Card>

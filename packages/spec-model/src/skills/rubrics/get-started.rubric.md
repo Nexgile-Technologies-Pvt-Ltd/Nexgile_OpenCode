@@ -1,6 +1,6 @@
 ---
 skill: builtin/get-started
-version: 11
+version: 12
 points: 20
 pass: 15
 ---
@@ -43,6 +43,9 @@ documents came in no folder, though the person had asked for folders. This scena
 Version 11 (HLP-2, #1888) adds the section **A new change**, by which the agent answers the page **New change** with one card. It is used
 only when the prompt asks for it, which this scenario does not, so its criteria are the same. Its twelve sentences have a test of their
 own, `apps/platform-api/test/skill-harness/new-change.test.ts`.
+
+Version 12 (WHL-7, #2250) offers the whole product in one go first when the list has more than one feature and the workflow's
+tools name the page for it (`wholeProduct`). In this scenario they name none, so its criteria are the same.
 
 ## Scenario
 

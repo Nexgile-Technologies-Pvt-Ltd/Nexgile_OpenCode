@@ -178,6 +178,10 @@ started, and Knowledge, by the same rules as above. Nothing of a page that only 
 Such a run needs no repository. One that is connected and holds no code yet is no hindrance, and its guides are read; one that cannot be read
 is: it may hold all of the product. Without a single text the run ends with `no_source`, and no agent is asked.
 
+It begins on the same page, with **Make the tree**. Before anything costs something the page lists what will be read, and what not, with the reason;
+where nobody wrote anything yet, it leads to the description of the project and to Knowledge. **Get started** leads there too: when its list has more
+than one feature, "All features in one go" is its first answer. The agent names the address and starts nothing.
+
 - **Each feature says who asks for it.** One that no source asks for is an **idea** of the agent, with the reason why people will expect it. "Leave
   out all ideas" leaves out every idea in one step; a feature under one that somebody did ask for stays, and so does the idea that holds it.
 - **The first release and later.** What the sources put off is marked **Later**. Anybody who may change the tree moves a feature between the two.
@@ -656,6 +660,7 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `POST /:runId/start`, `/pause`, `/continue`, `/stop` | |
 | `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | change an area; `version` is the one you read |
 | | a [page of the design](#the-pages-of-the-design) is an area with `page` (`kind`: `overview`, `part` or `piece`, `name`, `documentId`, `suggested`); only `leftOut` can change there, else 409 `recovery_page` |
+| `GET …/recovery-new-product` (beside `recovery-runs`) | what a run of yours would read of [a product without code](#a-product-without-code), before one begins; `product` null: the project has a repository |
 | `GET /:runId/tree` | [the tree of the product](#the-tree-of-the-product); 409 `tree_missing` while the run has none |
 | `POST /:runId/tree/changes` (`Idempotency-Key`), `/undo`, `/asks` (202, `Idempotency-Key`) | up to 50 changes, all of them or none; take the last one back; say it in words. Each answers the tree |
 | `POST /:runId/tree/answers` (202) | answer one of the `questions` of [a product without code](#a-product-without-code): `questionId` with `option`, its place from 0, or `text`. Answers the tree; 409 `tree_question_gone` |

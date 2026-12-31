@@ -2554,6 +2554,9 @@ and `updatedAt`.
 - **Where the areas' folders are** (RPL-4, `get_workflow_state` only): for a `get_started` run with `areas`, `held`
   has each area's folder (its `document`, else the name the area's name makes) with the same three statuses, and
   `report` null. The text says it after each area, so that asking again makes no folder twice.
+- **The whole product in one go** (WHL-7, both tools): for `get_started` of a new product, `wholeProduct` has the `url` of the page on which a
+  person has [all features written after one approval](recovery-runs.md#a-product-without-code), and the `state` of the newest such run (null: there was
+  none). The agent names the page and starts nothing. Absent while `specs.full_depth` or `specs.recovery_runs` is off, and for who may not edit.
 
 Only the Ask the agent chat's own client (`nexgile-specs-agent`) lists and calls it, with any of its
 tokens, never in an automation's turn (an automation's settings cannot name it, and a call is refused). Needs the
@@ -3008,6 +3011,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (WHL-7, #2250):** `get_workflow_state` and `set_workflow_state` answer `wholeProduct` for Get started of a new product: the page on which a
+  person has the whole product written in one go, and where that stands.
 - **2026-12 (#2269):** work that was finished before a project was planned here can be read. `search_specs` says when such an item was done and in
   which pull requests (`doneBefore`), `list_work_items` and `get_work_item` have `fromPast`, also for a phase, and `list_done_work_items` leaves
   it out: the day it was taken over is not the day it was done. The description of `search_specs` says that it finds this work.

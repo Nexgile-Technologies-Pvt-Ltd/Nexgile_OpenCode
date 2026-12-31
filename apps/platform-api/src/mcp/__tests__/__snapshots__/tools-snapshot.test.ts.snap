@@ -34544,6 +34544,40 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 },
               ],
             },
+            "wholeProduct": {
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "planning",
+                        "reading",
+                        "planned",
+                        "running",
+                        "paused",
+                        "done",
+                        "stopped",
+                        "failed",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "url": {
+                  "maxLength": 2000,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "url",
+                "state",
+              ],
+              "type": "object",
+            },
             "workflow": {
               "enum": [
                 "get_started",
@@ -35560,6 +35594,40 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "type": "null",
                 },
               ],
+            },
+            "wholeProduct": {
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "planning",
+                        "reading",
+                        "planned",
+                        "running",
+                        "paused",
+                        "done",
+                        "stopped",
+                        "failed",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "url": {
+                  "maxLength": 2000,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "url",
+                "state",
+              ],
+              "type": "object",
             },
             "workflow": {
               "enum": [

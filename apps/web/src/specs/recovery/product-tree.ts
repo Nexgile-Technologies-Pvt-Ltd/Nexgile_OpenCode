@@ -506,7 +506,7 @@ export function readWords({ kind, files, read, amount, date, why }: RecoveryTree
   const long = amount && t(amount.unit === 'pages' ? 'specs.recovery.tree.read.pages' : 'specs.recovery.tree.read.minutes', { count: amount.count, number: formatNumber(amount.count) })
   const much = isAll ? [year, long].filter(Boolean).join(', ') || t('specs.recovery.tree.read.all') : read === 0 ? t('specs.recovery.tree.read.none') : t('specs.recovery.tree.read.some', { count: files, read: formatNumber(read), files: formatNumber(files) })
   // everybody of the project sees the tree, so a file that only some may open is not read for it
-  return { much, why: isAll || why === null ? null : t(why !== 'no_access' ? WHY_KEYS[why] : kind === 'knowledge' ? 'specs.recovery.tree.read.notForAll' : files === 0 ? 'specs.recovery.tree.read.notOpened' : WHY_KEYS.no_access) }
+  return { much, why: isAll || why === null ? null : t(why === 'no_text' && read === 0 ? 'specs.recovery.tree.read.noTextAtAll' : why !== 'no_access' ? WHY_KEYS[why] : kind === 'knowledge' ? 'specs.recovery.tree.read.notForAll' : files === 0 ? 'specs.recovery.tree.read.notOpened' : WHY_KEYS.no_access) }
 }
 
 /** What a run does one after another; `now` waits for a person or goes on. */

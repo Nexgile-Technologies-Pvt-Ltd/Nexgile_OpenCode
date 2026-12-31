@@ -39,6 +39,8 @@ export const RULE_SHOWN = ['person', 'to_accept', 'agrees', 'open', 'decided', '
 export type RuleShown = (typeof RULE_SHOWN)[number]
 
 export interface RecoveryQuery {
+  /** WHL-7: Get started leads here to begin the whole product. */
+  plan?: 'new'
   run: string | null
   show: AreaFilter
   repository: string | null
@@ -54,13 +56,13 @@ const idOf = (value: string | null) => (value && UUID.test(value) ? value.toLowe
 export function readRecoveryQuery(search: string): RecoveryQuery {
   const params = new URLSearchParams(search)
   const show = params.get('show')
-  return { run: idOf(params.get('run')), show: AREA_FILTERS.find((f) => f === show) ?? 'all', repository: idOf(params.get('repository')), owner: params.get('owner')?.trim().slice(0, CODE_OWNER_LIMITS.nameChars) || null, rules: RULE_SHOWN.find((s) => s === params.get('rules')) ?? null }
+  return { ...(params.get('plan') === 'new' ? { plan: 'new' as const } : {}), run: idOf(params.get('run')), show: AREA_FILTERS.find((f) => f === show) ?? 'all', repository: idOf(params.get('repository')), owner: params.get('owner')?.trim().slice(0, CODE_OWNER_LIMITS.nameChars) || null, rules: RULE_SHOWN.find((s) => s === params.get('rules')) ?? null }
 }
 
 /** The query of the page's address; what is not this page's (`?chat=`) stays. */
 export function recoverySearch(q: Partial<RecoveryQuery>, search = ''): string {
   const params = new URLSearchParams(search)
-  for (const [name, value] of Object.entries({ run: q.run, show: q.show === 'all' ? null : q.show, repository: q.repository, owner: q.owner, rules: q.rules })) {
+  for (const [name, value] of Object.entries({ plan: q.plan, run: q.run, show: q.show === 'all' ? null : q.show, repository: q.repository, owner: q.owner, rules: q.rules })) {
     if (value) params.set(name, value)
     else params.delete(name)
   }

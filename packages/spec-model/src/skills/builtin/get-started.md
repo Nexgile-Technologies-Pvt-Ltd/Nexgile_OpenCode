@@ -2,7 +2,7 @@
 name: get-started
 description: "Use when the person starts a new product in a project that has no specs yet, asks how to begin, or says \"continue Get started\": walks the team from the knowledge base and the product documents to the first release's features, their specs, the design and the work items. For a product that is partly built, partly new, and when they want to change the answers about its areas, asks what happens with each area and says its next step. Asks before each step and writes only suggestions and proposals."
 category: general
-version: 11
+version: 12
 ---
 
 # Get started
@@ -27,6 +27,7 @@ First call `get_workflow_state` for the project with workflow `get_started`.
 
 - **Not started** (`run` is null): go to step 1.
 - **Saved at a step**: say in one sentence where it stands (the step, the features and how far each got), then carry on at that step: `knowledge` is step 1, `areas` step 1a, `product` step 2, `features` step 3, `requirements` step 4, `design` step 5, `work_items` step 6. Do not redo the steps before it; read what they made (the specs and feature documents the state names, with `list_spec_documents` and `read_spec_document`) and go on.
+- **The whole product was begun in one go** (the answer has `wholeProduct` with a `state` that is not null, `stopped` or `failed`): while it goes on, say in one sentence where it stands and give its address as a link, for its page says what it waits for; write nothing yourself, and stop. When its state is `done`, every feature has its page (`list_spec_documents` names them), so step 4 is done too: go on at step 5 with these features, and read a feature's page where that step says its spec.
 - **`done`**: say that Get started is finished for this project, and offer to help with the next feature. When the state holds `areas`, go to "When the answers change" in step 1a instead.
 
 ## 1. Read what the project has
@@ -83,6 +84,13 @@ Save the state at step `features`, and go on to step 3 in the same answer.
 From the product documents' suggestions and the notes, write the list of features for the first release as the text of your answer, after what you suggested in step 2: each a short name as people say it, with one sentence on what it lets someone do. A feature is something a person does with the product (a catalogue of tools, borrow requests), not a part of the code.
 
 Then end with a card holding one question: "Which features should I write first?", with the options "One feature first: <its name>" (recommended: the one the others depend on, or the one the notes ask for first) and "All of the first release's features", and `other: true` so that the person can change the list.
+
+**In one go.** When the answer of `get_workflow_state` or `set_workflow_state` has `wholeProduct` and your list holds more than one feature, offer that first: the card's options are then "All features in one go" (recommended) and "One feature first: <its name>". Say in two or three sentences before the card what the first one does: an agent makes one tree of all features that says who asks for each and which are only an idea; the person answers a few questions that change the tree and approves it once; then every feature gets its page, a later one with its purpose only. When they choose it:
+
+- Propose no document and write no requirements: step 4 is not yours.
+- Save step `requirements` with `scope: all` and the features of your list.
+- Say that they accept the suggestions in the product documents that are right first, because the tree is made of what stands there. Then give the address of `wholeProduct` as a link (never one you make up) and what they do there: look at what will be read, press **Make the tree**, change it and approve it. You cannot start it for them.
+- End with the sentence that "continue Get started" goes on with the design once the pages are written. This answer needs no card.
 
 ## 4. Each chosen feature's document and spec
 

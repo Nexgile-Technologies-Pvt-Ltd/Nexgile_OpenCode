@@ -49,6 +49,7 @@ import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.
 import { cutTree } from './cut.ts'
 import { answerTree, askTree, treeAskEnv } from './tree-ask.ts'
 import { approveTree, changeRunTree, treeJson, treePlace, undoTree, type TreeViewer } from './tree-service.ts'
+import { newProductOf } from './whole-product.ts'
 
 type R = typeof SPECS_RECOVERY_ROUTES & typeof SPECS_RECOVERY_TREE_ROUTES & typeof SPECS_RECOVERY_REPORT_ROUTES
 
@@ -247,6 +248,13 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
       handle: async (ctx, { params, body }) => {
         await ready(ctx, params.projectId)()
         return report(ctx, params.projectId, await changePage(weighEnv(deps), orgScope(ctx).tx, params.projectId, params.runId, body, actorOf(ctx).userId))
+      },
+    },
+    'specs.recovery.newProduct': {
+      ...read,
+      handle: async (ctx, { params }) => {
+        const { enabled } = await viewer(ctx, params.projectId)
+        return { product: enabled ? await newProductOf((key, who) => deps.flags.isEnabled(key, who), orgScope(ctx).tx, { userId: actorOf(ctx).userId, projectId: params.projectId }) : null }
       },
     },
     // the files are read at the Git host, outside of the transaction

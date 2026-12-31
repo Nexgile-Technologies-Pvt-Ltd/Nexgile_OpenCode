@@ -11,6 +11,8 @@
  * POST   /approval   specs.recovery.tree.approve   specs.document.edit: writes everything, or some of its features first
  * GET    /place      specs.recovery.tree.place     specs.document.read: the files of a place of a feature, or the text of one
  *
+ * GET /orgs/:orgId/spec-projects/:projectId/recovery-new-product   specs.recovery.newProduct   specs.document.read: what a run would read of a product without code (WHL-7)
+ *
  * A tree has a version that is one higher after each change, and each feature one of its own. Who changes a feature that somebody
  * else changed since is refused (409 `version_conflict`), and nobody approves a tree that is not the one of now. A feature is
  * changed until it is approved. Refusals are 409 `conflict` with `details.reason`, one of `RECOVERY_TREE_REFUSALS`.
@@ -427,6 +429,13 @@ export const RecoveryTreePlaceView = z.strictObject({
 })
 export type RecoveryTreePlaceView = z.infer<typeof RecoveryTreePlaceView>
 
+/** WHL-7: of a product without a repository, what a run of the person would read, as its tree will say it. `hasText` false: there is nothing to make a tree of yet. */
+export const RecoveryNewProduct = z.strictObject({ read: z.array(RecoveryTreeRead).max(L.read), hasText: z.boolean() })
+export type RecoveryNewProduct = z.infer<typeof RecoveryNewProduct>
+/** `product` null: the project has a repository, or nobody may start such a run in it. */
+export const RecoveryNewProductAnswer = z.strictObject({ product: RecoveryNewProduct.nullable() })
+export type RecoveryNewProductAnswer = z.infer<typeof RecoveryNewProductAnswer>
+
 const RunParams = z.strictObject({ orgId: Id, projectId: Id, runId: Id })
 const TREE = '/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/tree'
 const session = { auth: 'session', scope: 'org', params: RunParams } as const
@@ -439,4 +448,5 @@ export const SPECS_RECOVERY_TREE_ROUTES = {
   'specs.recovery.tree.answer': defineRoute({ id: 'specs.recovery.tree.answer', method: 'POST', path: `${TREE}/answers`, body: AnswerRecoveryTreeBody, response: RecoveryTree, status: 202, idempotency: 'supported', ...session }),
   'specs.recovery.tree.approve': defineRoute({ id: 'specs.recovery.tree.approve', method: 'POST', path: `${TREE}/approval`, body: ApproveRecoveryTreeBody, response: RecoveryRun, ...session }),
   'specs.recovery.tree.place': defineRoute({ id: 'specs.recovery.tree.place', method: 'GET', path: `${TREE}/place`, query: RecoveryTreePlaceQuery, response: RecoveryTreePlaceView, ...session }),
+  'specs.recovery.newProduct': defineRoute({ id: 'specs.recovery.newProduct', method: 'GET', path: '/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-new-product', response: RecoveryNewProductAnswer, auth: 'session', scope: 'org', params: z.strictObject({ orgId: Id, projectId: Id }) }),
 } as const

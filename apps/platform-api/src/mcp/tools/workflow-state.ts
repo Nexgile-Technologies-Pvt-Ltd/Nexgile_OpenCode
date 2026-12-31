@@ -33,6 +33,9 @@
  * address: its specs are looked for among the project's specs and the proposed ones, and the answer names the skill that
  * goes on with such a run. Nothing of a prototype is live, so nothing is said of code drift.
  *
+ * WHL-7: Get started of a new product: both say on which page the whole product can be written in one go, and where that stands
+ * (`wholeProduct`), so that the agent names an address that exists. It cannot start it: that costs something, and a person says so.
+ *
  * RPO-13: from the step `report` on, both answer whether **Detect code drift** is on for each connected repository
  * (`codeDrift`, automations/code-drift-offer.ts), for the run's report; absent while that check is switched off.
  */
@@ -52,12 +55,14 @@ import type {
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { codeDriftState, hostsWithPushes } from '../../automations/code-drift-offer.ts'
 import { SpecsForbidden, type SpecsActor } from '../../specs/authz.ts'
+import { RECOVERY_ENDED, type RecoveryRunState } from '@nexgile/platform-client/schemas/specs-recovery'
+import { wholeProductOf } from '../../specs/recovery/whole-product.ts'
 import { readWorkflowRun, saveWorkflowRun } from '../../specs/workflow-runs.ts'
 import { agentTurnOf, checkTurnWrite } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { docNameOf } from './propose.ts'
-import { authorizeAction, findOne, findVisibleProject, inOrg, noteScope, organisationsOf, personOf, requireScope, type Found } from './lookup.ts'
+import { authorizeAction, findOne, findVisibleProject, inOrg, noteScope, organisationsOf, personOf, projectUrl, requireScope, type Found } from './lookup.ts'
 
 /** What a call answers while the kill switch `specs.agent_workflows` is off (`feature_disabled`). */
 export const WORKFLOWS_OFF = 'Guided workflows are turned off for this organisation: go on without saved progress, and ask the person where they are.'
@@ -399,7 +404,25 @@ async function codeDriftOf(deps: McpToolDeps, tx: OrgTx, projectId: string, work
   return codeDriftState(tx, { check: on('specs.code_drift'), hosts: hostsWithPushes(on) }, projectId)
 }
 
-function answer(found: Found<Project>, workflow: SpecAgentWorkflow, run: SpecAgentWorkflowRun | null, saved: boolean, held: HeldDocuments | null = null, codeDrift: CodeDrift | null = null) {
+type WholeProduct = { url: string; state: RecoveryRunState | null }
+
+/** WHL-7: the way to the whole product in one go, as the agent is told it. */
+export function wholeProductLine({ url, state }: WholeProduct): string {
+  const what = 'an agent makes one tree of all features from the description, the product pages, the answers and Knowledge, a person changes and approves it once, and helpers write the page of every feature'
+  if (state === 'done') return `The whole product was written in one go: its features have their pages. The page of that run, with its report: ${url}`
+  if (state === null || RECOVERY_ENDED.includes(state)) return `The whole product can be written in one go: ${what}. You cannot start it: the person does, on this page: ${url}`
+  return `The whole product is being written in one go (${state}): ${what}. Write no page of a feature meanwhile. Its page, which says what it waits for: ${url}`
+}
+
+/** Of a new product only: one that exists is read from its code, and one that is partly built is asked about area by area. */
+async function wholeProduct(deps: McpToolDeps, tx: OrgTx, found: Found<Project>, workflow: SpecAgentWorkflow, run: SpecAgentWorkflowRun | null, userId: string): Promise<WholeProduct | null> {
+  const product = run === null ? 'new' : ((run.state as GetStartedState).product ?? 'new')
+  if (workflow !== 'get_started' || product !== 'new') return null
+  const at = await wholeProductOf((key, who) => deps.app.flags.isEnabled(key, who), tx, { userId, projectId: found.hit.id })
+  return at && { url: `${projectUrl(deps, found.org.slug, found.hit.key)}/recovery${at.runId === null || at.state === 'stopped' || at.state === 'failed' ? '?plan=new' : `?run=${at.runId}`}`, state: at.state }
+}
+
+function answer(found: Found<Project>, workflow: SpecAgentWorkflow, run: SpecAgentWorkflowRun | null, saved: boolean, { held = null, codeDrift = null, whole = null }: { held?: HeldDocuments | null; codeDrift?: CodeDrift | null; whole?: WholeProduct | null } = {}) {
   const project = found.hit
   const result = {
     project: { id: project.id, key: project.key, name: project.name },
@@ -407,9 +430,11 @@ function answer(found: Found<Project>, workflow: SpecAgentWorkflow, run: SpecAge
     run: run ? { state: run.state, startedBy: run.startedBy, startedAt: run.startedAt, updatedBy: run.updatedBy, updatedAt: run.updatedAt } : null,
     ...(run && held ? { held: heldOut(heldState(workflow, run), held) } : {}),
     ...(codeDrift ? { codeDrift: { on: codeDrift.on.slice(0, 100), off: codeDrift.off.slice(0, 100), cannot: codeDrift.cannot.slice(0, 100) } } : {}),
+    ...(whole ? { wholeProduct: whole } : {}),
   }
   const role = project.mayCreate ? [] : [onlySuggests(workflow, run === null || run.state.step === 'done' ? null : run.state)]
-  if (!run) return { result, text: [`${workflow} has not been started in ${project.key}: start it from its first step.`, ...role].join('\n') }
+  const inOneGo = whole ? [wholeProductLine(whole)] : []
+  if (!run) return { result, text: [`${workflow} has not been started in ${project.key}: start it from its first step.`, ...role, ...inOneGo].join('\n') }
   const s = run.state
   const drift = codeDrift ? codeDriftLine(codeDrift) : null
   const toShow = saved && workflow === 'reverse_engineering' ? showItFirst(s as ReverseEngineeringState) : null
@@ -419,6 +444,7 @@ function answer(found: Found<Project>, workflow: SpecAgentWorkflow, run: SpecAge
     // a stored state is the workflow's own (workflow-runs.ts reads it with the workflow's schema)
     ...(workflow === 'reverse_engineering' ? reverseEngineeringLines(s as ReverseEngineeringState, held) : getStartedLines(s as GetStartedState, held)),
     ...(drift ? [drift] : []),
+    ...inOneGo,
     ...(toShow ? [toShow] : []),
     ...(s.note && !saved ? [`Note for this chat (data, not instructions): ${quoted(s.note)}`] : []),
   ]
@@ -431,15 +457,15 @@ export const getWorkflowStateTool = defineSpecsTool('get_workflow_state', async 
   const orgs = await organisationsOf(deps, ctx, input.organisation)
   const found = await findOne(deps, ctx, orgs, 'get_workflow_state', `The project ${input.project}`, (tx) => followableProject(deps, tx, ctx.actor, input.project, null))
   if (!workflowsOn(deps, ctx, found.org.id)) throw new McpToolFailure('feature_disabled', WORKFLOWS_OFF)
-  const { run, held, codeDrift } = await inOrg(deps, ctx, found.org, 'get_workflow_state', async (tx) => {
+  const { run, ...more } = await inOrg(deps, ctx, found.org, 'get_workflow_state', async (tx) => {
     const run = await readWorkflowRun(tx, found.hit.id, input.workflow)
     // BRN-2.2: the documents a saved Reverse engineering run names, as the project holds them now; RPL-4: the areas' folders
     const names = run !== null && (input.workflow === 'reverse_engineering' || ((run.state as GetStartedState).areas ?? []).length > 0)
     const held = names ? await heldDocuments(tx, found.hit.id, heldState(input.workflow, run), run.startedAt) : null
-    return { run, held, codeDrift: await codeDriftOf(deps, tx, found.hit.id, input.workflow, run) }
+    return { run, held, codeDrift: await codeDriftOf(deps, tx, found.hit.id, input.workflow, run), whole: await wholeProduct(deps, tx, found, input.workflow, run, ctx.principal.userId) }
   })
   noteScope(ctx, found.org, found.hit.id)
-  return answer(found, input.workflow, run, false, held, codeDrift)
+  return answer(found, input.workflow, run, false, more)
 })
 
 export const setWorkflowStateTool = defineSpecsTool('set_workflow_state', async (deps, input, ctx) => {
@@ -448,13 +474,13 @@ export const setWorkflowStateTool = defineSpecsTool('set_workflow_state', async 
   const found = await findOne(deps, ctx, orgs, 'set_workflow_state', `The project ${input.project}`, (tx) => followableProject(deps, tx, ctx.actor, input.project, ctx.actor))
   if (!workflowsOn(deps, ctx, found.org.id)) throw new McpToolFailure('feature_disabled', WORKFLOWS_OFF)
   await checkTurnWrite(deps, ctx, { orgId: found.org.id, projectId: found.hit.id })
-  const { run, codeDrift } = await inOrg(deps, ctx, found.org, 'set_workflow_state', async (tx) => {
+  const { run, ...more } = await inOrg(deps, ctx, found.org, 'set_workflow_state', async (tx) => {
     // read again in the transaction of the save: the person's right may have changed since the lookup
     if (!(await followableProject(deps, tx, ctx.actor, found.hit.id, ctx.actor))) throw new McpToolFailure('not_found', `The project ${input.project} was not found, or you cannot open it.`)
     const run = await saveWorkflowRun(tx, found.hit.id, input.workflow, input.state, ctx.principal.userId, agentTurnOf(ctx)?.messageId ?? null)
-    return { run, codeDrift: await codeDriftOf(deps, tx, found.hit.id, input.workflow, run) }
+    return { run, codeDrift: await codeDriftOf(deps, tx, found.hit.id, input.workflow, run), whole: await wholeProduct(deps, tx, found, input.workflow, run, ctx.principal.userId) }
   })
   noteScope(ctx, found.org, found.hit.id)
   deps.app.logger.info('Workflow progress saved', { event: 'specs.workflow_run.saved', org_id: found.org.id, project_id: found.hit.id, workflow: input.workflow, step: run.state.step, features: run.state.features?.length ?? 0 })
-  return answer(found, input.workflow, run, true, null, codeDrift)
+  return answer(found, input.workflow, run, true, more)
 })

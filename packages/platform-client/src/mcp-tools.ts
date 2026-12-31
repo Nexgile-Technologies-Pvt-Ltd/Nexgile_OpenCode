@@ -3343,6 +3343,11 @@ const WorkflowStateOutput = z.strictObject({
    * check is switched off.
    */
   codeDrift: z.strictObject({ on: z.array(z.string()).max(100), off: z.array(z.string()).max(100), cannot: z.array(z.string()).max(100) }).optional(),
+  /**
+   * WHL-7: with get_started of a new product: the page on which the person has the whole product written in one go, and where
+   * that stands (`state` null: nobody began it). Absent when the person may not start it, or it is switched off.
+   */
+  wholeProduct: z.strictObject({ url: z.string().max(2_000), state: z.enum(RECOVERY_RUN_STATES).nullable() }).optional(),
 })
 const ItemKey = z.string().max(16)
 const Person = z.strictObject({ id: Id, name: Name.nullable() })

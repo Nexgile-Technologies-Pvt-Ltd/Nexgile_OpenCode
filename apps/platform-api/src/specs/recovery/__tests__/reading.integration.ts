@@ -12,7 +12,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue, type OrgTx } from '@nexgile/db'
-import { RecoveryRun, RecoveryTree } from '@nexgile/platform-client'
+import { RecoveryNewProductAnswer, RecoveryRun, RecoveryTree } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { treeCount } from '@nexgile/spec-model/product-tree'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
@@ -1154,6 +1154,33 @@ describe('a product without code', () => {
     await w.t.admin`update spec_documents set deleted_at = now() where id = ${users}`
     expect(byCode(await treeIn(s, id)).get('SUP')!.sources).toEqual([{ kind: 'page', fileId: null, documentId: users, title: 'Users and journeys', at: null }])
     for (const word of ['private thought', 'Somebody else', 'What is measured']) expect(requests[0]!.prompt).not.toContain(word)
+  })
+
+  test('before anything costs, the page says what a run would read: the same that its tree says afterwards', async () => {
+    const s = await written({ description: 'A list of suppliers, and invoices that need an approval.', papers: { ...BOTH, 'Empty.pdf': '' } })
+    const address = `${org()}/spec-projects/${s.projectId}/recovery-new-product`
+    const asked = async (who = P.editor) => ok(await app.call(who, 'GET', address), RecoveryNewProductAnswer).product
+    const before = await asked()
+    expect(before).toMatchObject({ hasText: true })
+    expect(before!.read.map((r) => [r.kind, r.name, r.read, r.why])).toEqual([['description', 'Description of the project', 1, null], ['knowledge', 'Brief.md', 1, null], ['knowledge', 'Empty.pdf', 0, 'no_text'], ['knowledge', 'Minutes.md', 1, null]])
+    expect(requests).toHaveLength(0)
+    const id = await readAll(s)
+    expect((await treeIn(s, id)).read).toEqual(before!.read)
+
+    expect((await app.call(P.outsider, 'GET', address)).status).toBe(404)
+    newProducts.isOn = false
+    expect(await asked()).toBeNull()
+    newProducts.isOn = true
+    on['specs.full_depth'] = false
+    expect(await asked()).toBeNull()
+    on['specs.full_depth'] = true
+    on['specs.recovery_runs'] = false
+    expect(await asked()).toBeNull()
+  })
+  test('before: nothing written, and a product with a repository', async () => {
+    const [s, coded] = [await written(), await written({ repos: [OWN], description: 'There is a list of suppliers.' })]
+    const of = async (x: Scene) => ok(await app.call(P.editor, 'GET', `${org()}/spec-projects/${x.projectId}/recovery-new-product`), RecoveryNewProductAnswer).product
+    expect([await of(s), await of(coded)]).toEqual([{ read: [], hasText: false }, null])
   })
 
   test('nothing to read: the run says so, and nobody was asked', async () => {

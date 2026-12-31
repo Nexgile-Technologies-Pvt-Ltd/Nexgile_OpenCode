@@ -65,9 +65,9 @@ export function AmountInput({ id, value, busy, fault, hint, onChange }: { id: st
 
 // ---- a plan ----
 
-const RECOMMENDED: WorkModelChoice = { word: 'recommended', mayBeWeaker: false }
+export const RECOMMENDED: WorkModelChoice = { word: 'recommended', mayBeWeaker: false }
 /** TIM-3: of a new run, how strong its models are; nothing where there is nothing to choose. */
-const modelOfBody = (words: ProjectModelWords | null, { word, mayBeWeaker }: WorkModelChoice) => (mayChooseModel(words) ? { model: word, mayBeWeaker } : {})
+export const modelOfBody = (words: ProjectModelWords | null, { word, mayBeWeaker }: WorkModelChoice) => (mayChooseModel(words) ? { model: word, mayBeWeaker } : {})
 
 export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }: DialogProps & { params: ProjectParams; may: Pick<RecoveryRunList, 'maySetBudget'>; onPlanned(run: RecoveryRun): void }) {
   const { t } = useTranslation()
