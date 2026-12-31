@@ -73,7 +73,7 @@ export async function numbersOf(tx: OrgTx, pastWorkId: string, visible: Visible)
       from ${SEEN_ITEMS(tx, pastWorkId, visible)} v) n`
   // a phase begins with the first item that the person sees of it, and ends when its last one began
   const phases = await tx.named('specs.past_work.phase_numbers')<{ id: string; name: string; from: Date; to: Date; items: number; version: number; phaseId: string | null }>`
-    select p.id, p.name, min(v.from_at) as "from", max(v.from_at) as "to", count(*)::int as items, p.version, p.made_phase_id as "phaseId" from past_work_phases p join ${SEEN_ITEMS(tx, pastWorkId, visible)} v on v.phase_id = p.id and not v.taken_out
+    select p.id, p.name, min(v.from_at) as "from", max(v.to_at) as "to", count(*)::int as items, p.version, p.made_phase_id as "phaseId" from past_work_phases p join ${SEEN_ITEMS(tx, pastWorkId, visible)} v on v.phase_id = p.id and not v.taken_out
     where p.org_id = ${tx.orgId} and p.past_work_id = ${pastWorkId} group by p.id, p.name, p.version, p.made_phase_id order by min(v.from_at), p.id limit ${L.phasesMost}`
   const sum = (of: (c: (typeof counted)[number]) => boolean, n: 'works' | 'heads' = 'works') => counted.filter(of).reduce((a, c) => a + c[n], 0)
   const told = sum((c) => c.state === 'told')

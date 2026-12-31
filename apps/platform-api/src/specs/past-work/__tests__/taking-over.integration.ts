@@ -226,6 +226,8 @@ describe('what people correct', () => {
     const without = await corrected(s, { change: 'take_out', items: [seen(share), seen(titled(await items(s), 'Prices'))] })
     expect(without).toMatchObject({ items: { all: 2, takenOut: 2, pull_request: 1, commits: 0 }, works: { all: 6, told: 3, takenOut: 2, leftOut: 1 } })
     expect(without.phases.map((p) => [p.name, p.items])).toEqual([['Foundation', 1], ['Growth', 1]])
+    // a phase ends when its last item was finished, not when that one began: the basket took two days
+    expect(without.phases[0]).toMatchObject({ from: '2022-02-01T12:00:00.000Z', to: '2022-02-03T12:00:00.000Z' })
     expect((await items(s)).map((i) => i.title)).not.toContain('Share a basket')
     const out = await items(s, 'state=taken_out')
     expect(out.map((i) => [i.title, i.takenOut])).toEqual([['Share a basket', true], ['Prices with tax', true]])
