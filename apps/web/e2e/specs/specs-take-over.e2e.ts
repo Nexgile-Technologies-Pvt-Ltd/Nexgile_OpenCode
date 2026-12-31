@@ -167,6 +167,7 @@ test('a criterion that goes further than its source says so: on the card, on the
   const lineOf = (text: string) => page.locator('.spec-editor li').filter({ hasText: text })
   await expect(lineOf(told).locator('.spec-rule-certainty')).toHaveCount(0)
   await expect(lineOf(told).locator('.spec-source-mark')).toBeVisible()
+  await expect(lineOf(further).locator('.spec-rule-certainty')).toHaveAccessibleName(en('specs.rules.certainty.markLabel', { text: en('specs.rules.certainty.concludedFurtherSentence') }))
   await lineOf(further).locator('.spec-rule-certainty').press('Enter')
   const rule = page.locator('[data-rule-ref="AC-CAN-001.2"]')
   await expect(rule.locator('[data-rule-reason]')).toHaveText(en('specs.rules.certainty.why', { reason }))

@@ -38607,6 +38607,7 @@
   "specs.rules.certainty.codeChanged_one": "The code of {{count}} place changed since it was read.",
   "specs.rules.certainty.codeChanged_other": "The code of {{count}} places changed since it was read.",
   "specs.rules.certainty.concluded": "concluded",
+  "specs.rules.certainty.concludedFurtherSentence": "Concluded: it goes further than its source",
   "specs.rules.certainty.concludedSentence": "Concluded, not read in the code",
   "specs.rules.certainty.concludedUnnamedSentence": "Concluded by the agent",
   "specs.rules.certainty.confirmed": "confirmed",

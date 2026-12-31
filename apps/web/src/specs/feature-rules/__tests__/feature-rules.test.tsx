@@ -377,6 +377,11 @@ describe('RUL-2: how far a rule can be relied on', () => {
     const unnamed = textOf(one(certainty({ state: 'concluded', reason: 'Der Agent hat keine Quelle dafür genannt.', evidence: NONE })))
     expect(unnamed).toContain('The agent named no source for it.')
     expect(unnamed).not.toContain('Why:')
+    // #2287: a source stands beside it and says less: that is said, and not that nobody read it in a code that may not be there yet
+    const further = (evidence: Partial<FeatureRuleCertainty['evidence']>) => textOf(one(certainty({ state: 'concluded', reason: 'The brief names no day.', evidence: { ...NONE, ...evidence } })))
+    expect(further({ told: 1 })).toContain('≈ Concluded: it goes further than its source')
+    expect(further({ told: 1 })).toContain('Why: The brief names no day.')
+    for (const evidence of [{}, { told: 1, pieces: 1 }]) expect(further(evidence)).toContain('≈ Concluded, not read in the code')
     // DBR-7: read in a test alone, in a test beside the code, and a test that somebody switched off since
     const inTest = (evidence: Partial<FeatureRuleCertainty['evidence']>) => textOf(one(certainty({ evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0, ...evidence } })))
     expect(inTest({ tests: 1, testsOff: 0 })).toContain('Only a test says this. No line of the code it checks is named.')

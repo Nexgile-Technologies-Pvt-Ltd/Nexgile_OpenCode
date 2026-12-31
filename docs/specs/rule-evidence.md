@@ -264,7 +264,8 @@ that an agent proposes and in a suggestion that adds rules to one, with the reas
 a sentence that nobody asked for never reads like one that somebody did. The mark goes with the first source of any kind that is named for the
 rule, by a person or by a later part of the same page. An open point beside the rule is no source. A rule that a file, a ticket or an answer says
 and no code is **◆ source named** then, and not "no code named"; in the text the mark of its sources says that. A criterion can name a source and go
-further than it: the [check of the page](checks.md#is-it-complete) marks it as concluded, beside its source.
+further than it: the [check of the page](checks.md#is-it-complete) marks it as
+concluded, beside its source, and the section **Rules** says "Concluded: it goes further than its source".
 
 **Nobody can claim a state.** The server works it out, in one place, from what is stored: an agent that says "read" and
 names no lines is refused; lines the host has not confirmed yet, lines that are wrong and lines named for other words
