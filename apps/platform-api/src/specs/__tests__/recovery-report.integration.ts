@@ -1617,6 +1617,10 @@ describe('the report as a file', () => {
     const planned = await aRun({ state: 'planned' })
     expect([(await ask(null, ids)).status, (await ask(P.stranger, ids)).status, (await ask(P.outsider, ids)).status]).toEqual([401, 404, 404])
     expect(reasonOf(await ask(P.editor, planned))).toEqual([409, 'report_not_ready'])
+    // what a run that goes on found can be read, but a file of it would be old in a minute, and its lines are weighed at the end
+    const working = await aRun({ ...FULL, state: 'running' })
+    expect(reasonOf(await ask(P.editor, working))).toEqual([409, 'report_not_ready'])
+    expect(reasonOf(await call(P.editor, 'specs.recovery.report.weigh', working))).toEqual([409, 'report_not_ready'])
     expect((await ask(P.editor, { projectId: planned.projectId, runId: ids.runId })).status).toBe(404)
     expect((await ask(P.editor, ids, 'docx', on, { variant: 'requirements' })).status).toBe(400)
     useFullDepthSwitch(() => false)

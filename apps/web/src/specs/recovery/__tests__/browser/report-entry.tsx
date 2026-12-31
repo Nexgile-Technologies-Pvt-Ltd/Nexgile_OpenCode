@@ -1,6 +1,6 @@
 /**
  * Browser fixture of ../run-report.browser.test.ts, and the page with the made-up report to look at: the page below its frame with a service in
- * memory, read by `ME`. `?lines=1000`: a report of that size; `?as=viewer`, `?as=part`; `?early=budget`; `?empty`; `?order=guessed`;
+ * memory, read by `ME` (`?me=<id>`: by somebody else). `?lines=1000`: a report of that size; `?as=viewer`, `?as=part`; `?early=budget`; `?empty`; `?order=guessed`;
  * `?new`: of a product without code; `?past=read`, `?past=refused`, `?reasons=compared`, `running`, `refused`. `window.service` is the service.
  */
 import { createRoot } from 'react-dom/client'
@@ -17,7 +17,7 @@ import { treeId } from '../tree-fixtures'
 
 setupI18n([initReactI18next])
 flagsStore.isOn = () => true
-const session = { ...sessionStore.snapshot(), state: 'signed-in' as const, session: { user: { id: ME.id } } as never }
+const session = { ...sessionStore.snapshot(), state: 'signed-in' as const, session: { user: { id: new URLSearchParams(window.location.search).get('me') ?? ME.id } } as never }
 Object.assign(sessionStore, { snapshot: () => session, ensureLoaded: async () => {} })
 
 const query = new URLSearchParams(window.location.search)

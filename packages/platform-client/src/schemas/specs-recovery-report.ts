@@ -11,7 +11,8 @@
  *
  * - It is counted from what the run left at the moment it is read, so a decision that was made on a page, at an open point or in the chat of an
  *   area stands in it. Nothing of it is the text of a model, but for the sentence why a line is costly.
- * - There is one for each run that writes documents and has ended or is paused. A run that goes on has none (409 `conflict`, `report_not_ready`).
+ * - There is one for each run that writes documents, once it has started (409 `conflict`, `report_not_ready` before): while it goes on, what it found
+ *   until then can be read and decided. The file of it, and the weighing of its lines, wait until the run has ended or is paused.
  * - A line that rests on a file which the reader may not open is not in it: `closed` says how many.
  * - What a person decides or asks becomes an open point of the project (`specs.openPoints`), so it is one thing here and there.
  * - Refusals are 409 `conflict` with `details.reason`, one of `RECOVERY_REPORT_REFUSALS`; a line that somebody else changed since is 409

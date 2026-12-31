@@ -221,6 +221,13 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     await title(page, /10 things need you/)
   }), 60_000)
 
+  test('nobody is told to ask themselves: who may know it answers it', () => open(`?me=${KIM.id}`, async (page) => {
+    expect(await does(page, SHIPPED)).toBe('answer')
+    await row(page, SHIPPED).locator('[data-report-does]').click()
+    await sheet(page, SHIPPED).locator('[data-report-decide]').waitFor()
+    expect(await bodies(page, 'ask')).toEqual([])
+  }), 60_000)
+
   test('one press asks who may know, once; a person is chosen in the sheet', () => open('', async (page) => {
     await line(page, 'ask', 'held')
     const button = row(page, SHIPPED).locator('[data-report-does="ask"]')

@@ -52,6 +52,9 @@ describe('where a run is', () => {
     expect(said({ state: 'reading', way: 'tree', isNew: true })).toContain(en('specs.recovery.now.readingNew'))
     expect(said({ state: 'failed', error: 'no_source' })).toBe(en('specs.recovery.repository.noSource'))
     expect(said({ state: 'planned', allowed: ['plan', 'start', 'stop'] })).toContain('then start the run')
+    // WHL-5: with a tree the report leads on, and nobody makes the documents area by area
+    expect(said({ state: 'done' })).toContain('area by area')
+    expect(said({ state: 'done', way: 'tree' })).toBe(en('specs.recovery.now.doneTree'))
     expect(said({ state: 'planned', allowed: [] })).toContain('nobody started the run yet')
     expect(said({ state: 'stopped' })).toContain('Somebody stopped the run')
     expect(said({ state: 'stopped', startedAt: null })).toContain('discarded before the run started')

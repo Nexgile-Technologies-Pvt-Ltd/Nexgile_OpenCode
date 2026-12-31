@@ -17,7 +17,6 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { useMenuPlace } from '../components/project-frame-context'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -122,7 +121,6 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const params = { orgId: org.orgId, projectId: project.id }
   // the words for a product that nobody built yet
   const isNew = runs.some((r) => r.id === shown && r.isNew === true)
-  useMenuPlace(treeOn ? 'specs' : null)
   // WHL-2: a page that asks one question begins with it
   const asksTree = !begins && treeOn && runs.some((r) => r.id === shown && asksForTree(r))
   // WHL-4: while it writes the page is about that

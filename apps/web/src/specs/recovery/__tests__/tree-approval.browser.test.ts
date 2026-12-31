@@ -74,6 +74,8 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       expect(await page.locator('[data-tree-read]').count()).toBe(5)
       expect(await page.locator('[data-tree-will="pages"]').textContent()).toBe('23')
       expect(await page.locator('[data-tree-differences]').getAttribute('data-tree-differences')).toBe('5')
+      // who never saw it asks first what a press can break
+      expect(await page.locator('[data-tree-proposed]').innerText()).toContain('nothing that is there is overwritten')
       const left = await page.locator('[data-tree-card="left"]').innerText()
       for (const words of ['Gift cards', '118', 'Message bus', '708']) expect(left).toContain(words)
       // the badge says it in the words of the source, not only that there is something
