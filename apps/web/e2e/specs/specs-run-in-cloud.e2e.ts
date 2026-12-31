@@ -42,6 +42,7 @@ import { en } from '../support/session-checks.ts'
 import { createReadyWorkspace, deleteWorkspaces, runnerCall, shareModels, type ModelEndpoint } from '../support/workspace.ts'
 import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { itemHistory, itemRow } from './support/item-screen.ts'
+import { chooseWord, expectWord } from './support/model-word.ts'
 import { firstUserText, projectWith, stepOf } from './support/run-thread.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
@@ -685,14 +686,6 @@ async function wordedWorkspace(page: Page, team: SpecsTeam, fakeGithub: FakeGith
   return { workspace, repo: installed.repositories[0]!, client, names: { strong, middle, quick } }
 }
 
-/** The word for the model, in the row of an item or in the window of a run: a list, or with `specs.full_depth` a button with a menu (TIM-2). */
-const expectWord = (at: Locator, word: string) => expect.poll(() => at.locator('select, button[data-model-word-choice]').evaluate(one => (one instanceof HTMLSelectElement ? one.value : one.getAttribute('data-model-word-choice'))), { timeout: 15_000 }).toBe(word)
-async function chooseWord(page: Page, at: Locator, word: string): Promise<void> {
-  const list = at.locator('select')
-  if ((await list.count()) > 0) return void (await list.selectOption(word))
-  await at.locator('button[data-model-word-choice]').click()
-  await page.locator(`[data-model-word-menu] [data-model-word="${word}"]`).click()
-}
 const runEnds = async (client: PlatformClient, org: TestOrg, runId: string): Promise<CloudRun> => {
   let run: CloudRun | null = null
   await expect.poll(async () => {
