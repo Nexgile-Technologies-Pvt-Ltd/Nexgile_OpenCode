@@ -1,6 +1,6 @@
 /** PRQ-1: what a card of a pull request knows of its review: when it asks, and what a press does. */
 import { describe, expect, test } from 'bun:test'
-import { createReviewStore, REVIEW_FAILED_MAX_MS, REVIEW_RESTS_MS, REVIEW_WORKS_MS, reviewStoreFor, type ReviewStore } from '../review-store'
+import { createReviewStore, REVIEW_BEGINS_MS, REVIEW_FAILED_MAX_MS, REVIEW_RESTS_MS, REVIEW_WORKS_MS, reviewStoreFor, type ReviewStore } from '../review-store'
 import { answerOf, findingOf, fixOf, ORG, refusal, REPOSITORY, reviewClient, reviewOf } from './fixtures'
 
 const settle = async () => {
@@ -11,6 +11,7 @@ function world(answers: Record<string, unknown[]>) {
   const { client, calls, count } = reviewClient(answers)
   const timers: Array<{ fn: () => void; ms: number }> = []
   let isVisible = true
+  let now = 1_000
   let onVisible = () => {}
   const store: ReviewStore = createReviewStore({
     client, orgId: ORG, repository: 'acme/shop', number: 214,
@@ -25,6 +26,7 @@ function world(answers: Record<string, unknown[]>) {
       onVisible = listener
       return () => (onVisible = () => {})
     },
+    now: () => now,
   })
   return {
     store, calls, count, timers,
@@ -32,6 +34,7 @@ function world(answers: Record<string, unknown[]>) {
       timers.shift()!.fn()
       await settle()
     },
+    later: (ms: number) => void (now += ms),
     async see(value: boolean) {
       isVisible = value
       onVisible()
@@ -52,6 +55,24 @@ describe('when it asks', () => {
     expect(w.timers.map((t) => t.ms)).toEqual([REVIEW_RESTS_MS])
     end()
     expect(w.timers).toEqual([])
+  })
+
+  test('a new pull request whose review is about to begin: every five seconds for two minutes, then once a minute', async () => {
+    const none = answerOf({ review: null, findings: [] })
+    const w = world({ 'reviews.get': [none, none, none] })
+    w.store.watch(true)
+    await settle()
+    expect(w.timers.map((t) => t.ms)).toEqual([REVIEW_WORKS_MS])
+    w.later(REVIEW_BEGINS_MS - 1)
+    await w.tick()
+    expect(w.timers.map((t) => t.ms)).toEqual([REVIEW_WORKS_MS])
+    w.later(1)
+    await w.tick()
+    expect(w.timers.map((t) => t.ms)).toEqual([REVIEW_RESTS_MS])
+    const off = world({ 'reviews.get': [answerOf({ isOn: false, review: null, findings: [] })] })
+    off.store.watch(true)
+    await settle()
+    expect(off.timers.map((t) => t.ms)).toEqual([REVIEW_RESTS_MS])
   })
 
   test('every five seconds while an agent repairs a finding', async () => {

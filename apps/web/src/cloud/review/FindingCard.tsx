@@ -10,6 +10,7 @@ import { Info_Badge, type BadgeColor } from '@/components/info/Info_Badge'
 import { Button } from '@/components/ui/button'
 import { isBeingFixed } from './review-store'
 import { CERTAINTY_KEYS, changeLines, fixKey, SEVERITY_KEYS, type ChangeLine, type ReviewProblem } from './review-words'
+import { Words } from './Words'
 
 const SEVERITY_COLORS: Readonly<Record<ReviewFinding['severity'], BadgeColor>> = { must: 'destructive', should: 'warning', note: 'default' }
 
@@ -65,11 +66,11 @@ export function FindingCard({ finding, host, isOpen, onStatus, onFix }: FindingC
           </>
         )}
       </div>
-      <p id={`${id}-title`} dir="auto" className={isDone ? 'wrap-anywhere text-secondary' : 'text-label font-medium wrap-anywhere text-foreground'}>{finding.title}</p>
+      <p id={`${id}-title`} dir="auto" className={isDone ? 'wrap-anywhere text-secondary' : 'text-label font-medium wrap-anywhere text-foreground'}><Words text={finding.title} /></p>
       {!isDone && (
         <>
-          <p dir="auto" className="whitespace-pre-line wrap-anywhere text-foreground">{finding.reason}</p>
-          {finding.failure && <p dir="auto" className="whitespace-pre-line wrap-anywhere text-secondary">{finding.failure}</p>}
+          <p dir="auto" className="whitespace-pre-line wrap-anywhere text-foreground"><Words text={finding.reason} /></p>
+          {finding.failure && <p dir="auto" className="whitespace-pre-line wrap-anywhere text-secondary"><Words text={finding.failure} /></p>}
           <Lines lines={changeLines(finding)} label={t(finding.suggestion === null ? 'cloud.review.code' : 'cloud.review.change')} isChange={finding.suggestion !== null} />
         </>
       )}

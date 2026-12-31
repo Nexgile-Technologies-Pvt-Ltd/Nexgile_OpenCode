@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { render, textOf } from '../../../specs/__tests__/fixtures'
 import { FindingCard, type FindingCardProps } from '../FindingCard'
 import { ReviewPart, type ReviewPartProps } from '../ReviewPart'
-import { changeLines, pullRequestAt, standKey } from '../review-words'
+import { changeLines, pullRequestAt, standKey, wordsParts } from '../review-words'
 import { answerOf, findingOf, fixOf, PR_URL, reviewOf } from './fixtures'
 
 const plain = (s: string) => textOf(s).replace(/[\u2066-\u2069]/g, '')
@@ -115,6 +115,12 @@ describe('a finding', () => {
 })
 
 describe('words', () => {
+  test('names from the code stand in the letters of code, and a single backtick is only a sign', () => {
+    expect(wordsParts('`name` may be missing, line 3 reads `.trim()`')).toEqual([{ text: 'name', isCode: true }, { text: ' may be missing, line 3 reads ', isCode: false }, { text: '.trim()', isCode: true }])
+    expect(wordsParts('It`s <b>text</b>')).toEqual([{ text: 'It`s <b>text</b>', isCode: false }])
+    expect(wordsParts('')).toEqual([])
+  })
+
   test('which pull request an address names', () => {
     expect(pullRequestAt(PR_URL)).toEqual({ repository: 'acme/shop', number: 214 })
     expect(pullRequestAt(`${PR_URL}/files?w=1`)).toEqual({ repository: 'acme/shop', number: 214 })

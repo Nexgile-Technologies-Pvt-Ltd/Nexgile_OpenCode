@@ -2515,7 +2515,7 @@
   "cloud.review.takeHint": "Opens the comment at {{host}}. One press there commits the change in your name.",
   "cloud.review.title": "Nexgile review",
   "cloud.review.why.budget": "Not reviewed: the budget for reviews is used up.",
-  "cloud.review.why.busy": "Not reviewed: all workspaces were in use for hours.",
+  "cloud.review.why.busy": "Not reviewed: no workspace was free for hours.",
   "cloud.review.why.closed": "The review stopped: the pull request was closed.",
   "cloud.review.why.commit": "The review stopped: the commit could not be read.",
   "cloud.review.why.cost": "The review stopped: it reached what one review may cost.",

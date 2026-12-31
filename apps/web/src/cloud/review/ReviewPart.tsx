@@ -15,6 +15,7 @@ import { platform } from '../../shell/platform'
 import { FindingCard } from './FindingCard'
 import { isReviewing, usePullRequestReview, type ReviewClient, type ReviewState, type ReviewStore } from './review-store'
 import { COUNT_KEYS, pullRequestAt, standKey, type ReviewProblem } from './review-words'
+import { Words } from './Words'
 
 const COUNT_COLORS: Readonly<Record<ReviewFinding['severity'], BadgeColor>> = { must: 'destructive', should: 'warning', note: 'default' }
 
@@ -94,7 +95,7 @@ export function ReviewPart({ url, isOpen, state, store, mayWrite, canStart }: Re
         )}
       </div>
       <p role="status" className="min-w-0 wrap-anywhere text-secondary empty:hidden" data-review-stand="">{says}</p>
-      {review?.status === 'completed' && review.summary && <p dir="auto" className="min-w-0 wrap-anywhere text-foreground">{review.summary}</p>}
+      {review?.status === 'completed' && review.summary && <p dir="auto" className="min-w-0 wrap-anywhere text-foreground"><Words text={review.summary} /></p>}
       {review?.status === 'completed' && review.counts && (
         <p className="text-tertiary">{t('cloud.review.read', { count: review.counts.files, read: review.counts.filesRead, commit: review.headSha.slice(0, 7) })}</p>
       )}

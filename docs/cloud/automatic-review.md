@@ -107,6 +107,10 @@ Everything is in `apps/platform-api/src/review`. A code host is one implementati
 - **Tokens.** Comments, summary and check use the permission set `review`, which cannot write code. GitHub lets only a token that may write contents close a
   conversation, so this one call has the set `review_resolve` ([github-app.md](github-app.md)).
 - **What is kept.** Reviews and findings, for a year after the last review of the pull request. A workspace that no review used for 14 days is deleted.
+- **How good it is.** `scripts/review-eval` holds 60 made-up pull requests in TypeScript, Python, Go and Java, 40 of them with one known mistake
+  (`cases.ts`). `bun run oss:harness up` starts the stack with real workspaces and a real model (`DEEPSEEK_API_KEY`), and
+  `bun scripts/review-eval/run.ts` opens the pull requests, waits for the reviews and says how many mistakes were found, how much was written on the clean
+  ones, how long it took and what it cost. All 60 take about 12 minutes and less than 1 US dollar; `--only=ts-merged,py-folder` runs some of them.
 - **Try it.** The made-up GitHub (`infra/dev/fake-github`) opens a pull request with files, pushes to it, answers under a comment and closes a conversation
   (`dev-pulls.ts` and `reviews.ts` list the addresses).
 

@@ -2,8 +2,8 @@
  * What the automatic review says of one pull request (PRQ-1, docs/cloud/automatic-review.md), for every card that shows it: `reviews.get`, and what a
  * person does with a finding.
  *
- * One store per pull request, shared by all cards. It asks again every five seconds while a review or an agent works on it, once a minute while the
- * pull request is open and somebody looks, and not at all otherwise. A read that fails is tried again more and more seldom, and what is known stays.
+ * One store per pull request, shared by all cards. It asks again every five seconds while a review or an agent works on it, and in the first two minutes
+ * of a pull request whose review is about to begin; once a minute while the pull request is open and somebody looks, and not at all otherwise. A read that fails is tried again more and more seldom, and what is known stays.
  */
 import { useEffect, useSyncExternalStore } from 'react'
 import { isEndedCoworkThread, type PlatformClient, type PullRequestReviewAnswer, type ReviewFinding } from '@nexgile/platform-client'
@@ -15,6 +15,8 @@ export type ReviewClient = Pick<PlatformClient, 'call'>
 export const REVIEW_WORKS_MS = 5_000
 export const REVIEW_RESTS_MS = 60_000
 export const REVIEW_FAILED_MAX_MS = 5 * 60_000
+/** A card often stands there before the code host has told of its pull request: so long the first review is waited for. */
+export const REVIEW_BEGINS_MS = 2 * 60_000
 
 export interface ReviewState {
   answer: PullRequestReviewAnswer | null
@@ -47,6 +49,7 @@ export interface ReviewStoreOptions {
   /** Whether the page is in sight. */
   visible?: () => boolean
   onVisible?: (listener: () => void) => () => void
+  now?: () => number
 }
 
 const NOTHING: ReviewState = { answer: null, problem: null, isReading: false, isOff: false }
@@ -67,6 +70,7 @@ export function createReviewStore(o: ReviewStoreOptions): ReviewStore {
   const clearTimer = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
   const visible = o.visible ?? pageIsVisible
   const onVisible = o.onVisible ?? whenVisible
+  const now = o.now ?? Date.now
   const listeners = new Set<() => void>()
   const watchers = new Set<{ isOpen: boolean }>()
   let state = NOTHING
@@ -77,6 +81,8 @@ export function createReviewStore(o: ReviewStoreOptions): ReviewStore {
   /** Rises when a person changed something: what was asked for before that says how it was. */
   let changes = 0
   let stopVisible: (() => void) | null = null
+  /** When it was first said that there is no review yet. */
+  let noneSince: number | null = null
 
   const set = (patch: Partial<ReviewState>) => {
     state = { ...state, ...patch }
@@ -92,7 +98,8 @@ export function createReviewStore(o: ReviewStoreOptions): ReviewStore {
     const works = isReviewing(state.answer) || (state.answer?.findings.some(isBeingFixed) ?? false)
     if (failures > 0) return Math.min(REVIEW_FAILED_MAX_MS, REVIEW_WORKS_MS * 2 ** Math.min(failures, 6))
     if (works) return REVIEW_WORKS_MS
-    return [...watchers].some((w) => w.isOpen) ? REVIEW_RESTS_MS : null
+    if (![...watchers].some((w) => w.isOpen)) return null
+    return state.answer?.isOn && noneSince !== null && now() - noneSince < REVIEW_BEGINS_MS ? REVIEW_WORKS_MS : REVIEW_RESTS_MS
   }
   const schedule = () => {
     stop()
@@ -110,6 +117,7 @@ export function createReviewStore(o: ReviewStoreOptions): ReviewStore {
     try {
       const answer = await o.client.call('reviews.get', { params: { orgId: o.orgId }, query: { repository: o.repository, number: o.number } })
       failures = 0
+      noneSince = answer.review ? null : (noneSince ?? now())
       set({ isReading: false, isOff: false, problem: null, ...(before === changes ? { answer } : {}) })
     } catch (error) {
       failures++

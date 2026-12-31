@@ -103,3 +103,14 @@ export function changeLines(f: Pick<ReviewFinding, 'line' | 'startLine' | 'code'
   // an empty proposal takes the lines away
   return [...old, ...linesOf(f.suggestion ?? '').map((text, i): ChangeLine => ({ kind: 'new', number: first + i, text }))]
 }
+
+export interface WordsPart {
+  text: string
+  isCode: boolean
+}
+
+/** The agent writes names from the code between backticks. Nothing else in its words has a meaning here. */
+export function wordsParts(text: string): WordsPart[] {
+  // the parts at odd places are the ones that stood between backticks
+  return text.split(/`([^`\n]+)`/).flatMap((part, i): WordsPart[] => (part === '' ? [] : [{ text: part, isCode: i % 2 === 1 }]))
+}

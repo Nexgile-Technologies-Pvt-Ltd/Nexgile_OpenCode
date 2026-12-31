@@ -13,7 +13,7 @@ export const newId = (): string => `00000000-0000-4000-8000-${(++next).toString(
 
 export const findingOf = (over: Partial<ReviewFinding> = {}): ReviewFinding => ({
   id: newId(), path: 'src/cart/total.ts', side: 'new', line: 43, startLine: null, code: '  return round(sum - voucher.amount)', severity: 'must', category: 'correctness', certainty: 'sure',
-  title: 'A basket without a voucher crashes.', reason: 'voucher may be missing, line 43 reads .amount of it.', failure: 'checkout.ts:88 calls it that way.',
+  title: 'A basket without a voucher crashes.', reason: '`voucher` may be missing, line 43 reads `.amount` of it.', failure: 'checkout.ts:88 calls it that way.',
   suggestion: '  return round(sum - (voucher?.amount ?? 0))', status: 'open', statusAt: AT, solvedSha: null, url: `${PR_URL}#discussion_r7`, fix: null, ...over,
 })
 export const fixOf = (over: Partial<ReviewFix> = {}): ReviewFix => ({ threadId: newId(), state: 'working', link: 'https://app.nexgile.test/o/acme/w/1', pullRequest: null, ...over })

@@ -84,6 +84,8 @@ export interface FakeGithubHelpers {
   openPullRequestsFrom(repo: string, branch: string): Promise<Array<{ number: number; state: string; head: { ref: string }; base: { ref: string } }>>
   /** `GET /repos/:owner/:repo/pulls/:number/files`: the files a pull request changes. */
   pullRequestFiles(repo: string, number: number): Promise<Array<{ filename: string; status: string; additions: number; deletions: number }>>
+  /** The comments beside the lines of a pull request, and the answers under them (PRQ-1). */
+  reviewComments(repo: string, number: number): Promise<Array<{ id: number; path: string; line: number | null; body: string; in_reply_to_id?: number }>>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
   openPullRequest(repo: string, pr: { title: string; head: string; body?: string; draft?: boolean; labels?: string[] }): Promise<number>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/<change>`: the change made and its webhook sent. */
@@ -313,6 +315,9 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     },
     async pullRequestFiles(repo, number) {
       return get(repo, `/pulls/${number}/files?per_page=100`)
+    },
+    async reviewComments(repo, number) {
+      return get(repo, `/pulls/${number}/comments?per_page=100`)
     },
     async openPullRequest(repo, pr) {
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pr) })
