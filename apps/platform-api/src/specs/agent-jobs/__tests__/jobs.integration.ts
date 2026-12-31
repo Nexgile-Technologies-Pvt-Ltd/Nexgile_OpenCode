@@ -1615,6 +1615,36 @@ describe("the runner's failures", () => {
       expect(stopsOf(id), 'the runner was not told to stop').toHaveLength(0)
     })
 
+    test('it goes away at each step of storing the answer: every suggestion is there once, as without it', async () => {
+      const stored: Array<{ job: unknown; suggestions: unknown[] }> = []
+      let steps: string[] = []
+      for (const isAway of [false, true]) {
+        const spec = await newSpec()
+        let answer = (_: Partial<SpecAgentJobResult>): void => {}
+        script = () => new Promise((resolve) => (answer = resolve))
+        const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
+        expect(await runQueued()).toEqual([null])
+        // each kind of transaction is refused the first two times
+        const refusals = new Map<string, number>()
+        const refused = await whileDbAway(w.t.db, (name) => {
+          const n = refusals.get(name) ?? 0
+          refusals.set(name, n + 1)
+          return isAway && n < 2
+        }, async () => {
+          answer({ reply: DRAFT_REPLY })
+          await agentJobWaitsIdle()
+        })
+        if (isAway) steps = refused
+        const { status, errorCode, suggestionCount } = (await jobRow(id))!
+        stored.push({ job: { status, errorCode, suggestionCount }, suggestions: [...(await w.t.admin`select kind, status, after_text from spec_suggestions where document_id = ${spec.docs.requirements!} order by created_at, id`)] })
+      }
+      expect(steps).toContain('specs.suggestions.create')
+      expect(new Set(steps).size, 'steps that were refused').toBeGreaterThan(4)
+      expect(stored[0]!.job).toMatchObject({ status: 'succeeded', suggestionCount: stored[0]!.suggestions.length })
+      expect(stored[0]!.suggestions.length).toBeGreaterThan(0)
+      expect(stored[1]).toEqual(stored[0]!)
+    })
+
     test('a wait that breaks for another reason ends the job at once, and the runner is told to stop', async () => {
       const spec = await newSpec()
       script = () => null

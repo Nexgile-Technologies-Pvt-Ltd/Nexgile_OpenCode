@@ -2851,6 +2851,9 @@ Channels in use:
   `53300`). A full disk (`53100`) is one with the reason `disk_full`: 503 and `db_disk_full`, with a sentence that says so. What reads
   goes on, and what a job or an agent's answer has to write is asked again like after a lost connection. `maybeDone` says that `COMMIT` was sent and no answer came: the change may be stored. The pools reconnect when
   PostgreSQL is back.
+- Work that was paid for holds out for up to a minute instead of failing (`packages/db/src/outage.ts`). `throughOutage(run)` runs one thing again,
+  which must be safe to write twice. `patiently(work)` is for work of many steps, such as making suggestions of an agent's answer: each
+  transaction in it waits by itself, so what the earlier ones stored is not written again. One with `maybeDone` is not run again.
 - A server that vanishes (its machine is gone, a standby took over) closes nothing: its connections stay open and
   silent, and Linux gives them up only after about 15 minutes. So a question that has no answer 5 s after its statement
   timeout (20 s in all) ends as `DbUnavailableError`, and the whole pool is replaced: `db_pool_replaced` with `pool`

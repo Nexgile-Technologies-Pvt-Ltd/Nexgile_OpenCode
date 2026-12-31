@@ -38,7 +38,7 @@
  *
  * Logs carry ids, codes, counts, durations and cost: never a prompt, an instruction, a document or an answer.
  */
-import { createJobQueue, forModel, throughOutage, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
+import { createJobQueue, forModel, patiently, throughOutage, withoutFiles, type ModelReader, type OrgTx, type OutageOptions } from '@nexgile/db'
 import { agentLimit } from '../../agent-limits/limits.ts'
 import { checkoutSubmodules, submodulesNote } from '../../code-index/submodules.ts'
 import type { AgentJobErrorCode, RepositoryNotRead } from '@nexgile/platform-client'
@@ -228,12 +228,12 @@ async function handOn(h: HeldJob): Promise<void> {
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
+const saysItIsAway = (env: AgentJobsEnv, job: { id: string; orgId: string }): OutageOptions => ({
+  onAway: (err) => env.logger.warn('Agent job: the database did not answer; it is asked again', { event: 'specs.agent_job.db_away', job_id: job.id, org_id: job.orgId, reason: err.reason, query: err.queryName }),
+})
+
 /** The agent's answer is paid for: a database that is away for a moment is asked again (`run` may run twice). */
-function asked<T>(env: AgentJobsEnv, job: { id: string; orgId: string }, run: () => Promise<T>): Promise<T> {
-  return throughOutage(run, {
-    onAway: (err) => env.logger.warn('Agent job: the database did not answer; it is asked again', { event: 'specs.agent_job.db_away', job_id: job.id, org_id: job.orgId, reason: err.reason, query: err.queryName }),
-  })
-}
+const asked = <T>(env: AgentJobsEnv, job: { id: string; orgId: string }, run: () => Promise<T>): Promise<T> => throughOutage(run, saysItIsAway(env, job))
 
 /** Ends `jobId` in its own transaction when it is not final yet; returns the row it ended (for `observeFinished`). */
 async function endJob(env: AgentJobsEnv, orgId: string, jobId: string, f: FinishInput, opts: { onlyIf?: (job: AgentJobRow) => boolean } = {}): Promise<AgentJobRow | null> {
@@ -1132,9 +1132,13 @@ async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAg
   let outcome: AgentJobOutcome
   try {
     if (!kind) throw new Error('unknown kind')
-    // TRC-9: a text that rests on a restricted file is nobody's but its person's until they let it through
-    if (await holdReply(env, current, kind, { ...result, reply: result.reply }, plan.context)) outcome = { suggestionCount: 0, skippedCount: 0 }
-    else outcome = await kind.onResult(env, current, { ...result, reply: result.reply }, plan.context)
+    const answered = { ...result, reply: result.reply }
+    // the steps of a kind are many: each of their transactions is asked again by itself, so that nothing is made twice
+    outcome = await patiently(async () => {
+      // TRC-9: a text that rests on a restricted file is nobody's but its person's until they let it through
+      if (await holdReply(env, current, kind, answered, plan.context)) return { suggestionCount: 0, skippedCount: 0 }
+      return kind.onResult(env, current, answered, plan.context)
+    }, saysItIsAway(env, job))
   } catch (err) {
     env.logger.error('Agent job: the answer could not become suggestions', { event: 'specs.agent_job.result_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
     outcome = { error: 'turn_failed', detail: 'suggestions_failed' }
