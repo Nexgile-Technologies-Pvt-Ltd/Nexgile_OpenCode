@@ -241,14 +241,21 @@ export class World {
     return this.thread(title).sessionId!
   }
 
-  /** The thread reports, with a pull request. */
-  async opens(title: string): Promise<number> {
+  /** The thread's turn ends, with this report or without one. */
+  async reports(title: string, report?: Parameters<NonNullable<ReturnType<typeof getThreadReportCallbacks>>['report']>[0]): Promise<void> {
     const sessionId = await this.begun(title)
-    const { id } = this.thread(title)
-    const number = ++this.pulls
-    await getThreadReportCallbacks(sessionId)!.report({ outcome: 'finished', summary: `${title}: done.`, did: '' })
+    if (report) await getThreadReportCallbacks(sessionId)!.report(report)
     this.end(sessionId, { finalText: 'Done.' })
     await until(() => !this.thread(title).running, `${title} reports`)
+    this.service.changed('ws', this.projectId)
+    await this.settled()
+  }
+
+  /** The thread reports, with a pull request. */
+  async opens(title: string): Promise<number> {
+    await this.reports(title, { outcome: 'finished', summary: `${title}: done.`, did: '' })
+    const { id } = this.thread(title)
+    const number = ++this.pulls
     updateThreads(this.root, this.slug, threads => {
       threads.find(one => one.id === id)!.pr = { number, url: `https://git.example.test/shop/pull/${number}`, repo: 'team/shop', state: 'open', checks: 'passing', review: 'none', at: new Date(this.time).toISOString() }
     })

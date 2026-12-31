@@ -213,7 +213,7 @@ describe('the table', () => {
     threads: `getSettings setSettings getProject getSummaries checkGitHubCli sendMessage openProject stopThread setThreadMarks markRead resolveThread reopenThread updateProjectSettings getSettingsInfo
       restartCoordinator stopCoordinator savePastedFile measureWorktrees cardAction getThreadSteps getApps recordingPreview getThreadStep sendToThread runInsights useInsightsChange rememberInsights setPrSwitch
       getPrJobLog getPrText answerBudget resumeThreads setViewing editMessage deleteMessage toggleReaction retryCoordinator askSideQuestion stopSideQuestion getSideQuestions clearSideQuestions getThreadChanges
-      applyToFolder moveBackToFolder getMoveTargets moveChatToThread setPaused continueChat compareThreads keepAttempt setThreadMachine answerMemoryNote`,
+      applyToFolder moveBackToFolder getMoveTargets moveChatToThread setPaused continueChat compareThreads keepAttempt setThreadMachine answerMemoryNote getGoal setGoal actOnGoal tryGoal`,
   }
 
   it('says of every call about a chat, a folder, a browser or a terminal where it is answered', () => {

@@ -152,6 +152,8 @@ function workState(thread: ThreadRecord | undefined): GoalTry['state'] {
   const state = threadState(thread)
   if (state === 'working' || state === 'queued') return 'works'
   if (thread.pr?.state === 'open' || thread.pr?.state === 'draft' || state === 'needs_you') return 'waits'
+  // It said what it waits on. One that only ended without a word waits on nothing, and must not hold up the goal
+  if (state === 'blocked' && thread.lastReport?.report.waitsOn?.trim()) return 'waits'
   // A part of the program stopped it, and it goes on by itself or with Resume
   return state === 'stopped' && !thread.resolvedAt && thread.stopped?.reason !== 'person' && thread.stopped?.reason !== 'coordinator' ? 'waits' : 'none'
 }

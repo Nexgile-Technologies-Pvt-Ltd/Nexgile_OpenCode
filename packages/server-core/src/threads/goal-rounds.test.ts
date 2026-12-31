@@ -124,6 +124,18 @@ describe('rounds', () => {
     expect(world.asked).toHaveLength(2)
   })
 
+  it('a piece whose agent waits on somebody waits, and one that ended without a word came to nothing', async () => {
+    world.script = starts('One', 'Two')
+    await world.set()
+    await world.reports('One', { outcome: 'blocked', summary: 'The key is missing.', did: '', waits_on: 'A person who has the key' })
+    await world.reports('Two')
+    const states = () => Object.fromEntries(world.goal.tries.map(one => [one.title, one.state]))
+    expect(states()).toEqual({ One: 'waits', Two: 'none' })
+    await world.service.runner.sendFromPerson('ws', world.slug, world.thread('One').id, 'Here it is')
+    await world.settled()
+    expect(states()).toEqual({ One: 'works', Two: 'none' })
+  })
+
   it('a week without the program: one round runs, not seven', async () => {
     await world.set()
     world.kill()
