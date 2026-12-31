@@ -74,7 +74,7 @@ import { advertisement, basicOf, type FakeRepository } from './fake-git-http.ts'
 import { createFakeGitLabPeople, fitsProtection, gitLabSignature, type FakeGitLabPeople } from './fake-gitlab-people.ts'
 import { createGitLabFindings, type GitLabFindings } from './fake-gitlab-findings.ts'
 import { createFakeLfs, type FakeLfs } from './fake-lfs.ts'
-import { logBytes, stateOfRun, type MadeUpJob } from './pipelines.ts'
+import { logBytes, stateOfRun, timesOf, type MadeUpJob } from './pipelines.ts'
 
 /** A new signing token as GitLab shows it (`whsec_` and base64 of 32 bytes), with its key. */
 export function newSigningToken(): { text: string; key: Uint8Array } {
@@ -1732,8 +1732,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     if (!all) list = list.filter((s) => !list.some((o) => o.name === s.name && o.ref === s.ref && o.id > s.id))
     // the jobs of the commit's pipelines stand there too, the newest of each name (PRQ-9)
     const jobs = new Map([...pipelines.values()].filter((x) => x.projectId === p.id && x.sha === sha).flatMap((x) => x.jobs).filter((j) => !name || j.name === name).map((j) => [j.name, j]))
-    const ofJobs = [...jobs.values()].map((j) => ({ id: j.id, sha, ref: 'change', status: GITLAB_STATUS[j.state ?? 'passed'], name: j.name, description: null, target_url: null, allow_failure: j.allowedToFail === true }))
-    return page([...ofJobs, ...[...list].reverse().map((s) => ({ id: s.id, sha: s.sha, ref: s.ref, status: s.status, name: s.name, description: s.description, target_url: s.targetUrl }))], url)
+    const ofJobs = [...jobs.values()].map((j) => ({ id: j.id, sha, ref: 'change', status: GITLAB_STATUS[j.state ?? 'passed'], name: j.name, description: null, target_url: null, allow_failure: j.allowedToFail === true, coverage: j.coverage ?? null, started_at: timesOf(j.minutes).from, finished_at: timesOf(j.minutes).to }))
+    return page([...ofJobs, ...[...list].reverse().map((s) => ({ id: s.id, sha: s.sha, ref: s.ref, status: s.status, name: s.name, description: s.description, target_url: s.targetUrl, coverage: null, started_at: null, finished_at: null }))], url)
   }
 
   /** GitLab keeps `refs/merge-requests/<iid>/head` at each merge request's head (a seeded repository's, before a fetch). */

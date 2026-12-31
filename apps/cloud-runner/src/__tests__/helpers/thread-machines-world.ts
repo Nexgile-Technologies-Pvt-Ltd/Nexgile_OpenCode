@@ -56,6 +56,8 @@ export interface WorldOptions {
   respond(body: unknown): FakeTurn | undefined
   timeScale?: number
   env?: Record<string, string>
+  /** What the model costs, in US dollars for a million tokens (an answer has 10 of the prompt and 5 of its own); without it, it has no price. */
+  price?: { input: number; output: number }
 }
 
 export class ThreadMachinesWorld {
@@ -175,7 +177,7 @@ export class ThreadMachinesWorld {
     this.workspace = String(runnerEvents(this.home.runner!.output(), 'runner.engine_workspace').at(-1)?.id)
     this.olivia = await this.connect(OLIVIA)
     await this.olivia.invoke('LLM_Connection:save', { slug: 'fake-llm', name: 'Fake model', providerType: 'pi_compat', authType: 'api_key_with_endpoint', createdAt: Date.now() })
-    await this.olivia.invoke('settings:setupLlmConnection', { slug: 'fake-llm', credential: 'sk-line-fake', baseUrl: this.llm.baseUrl, customEndpoint: { api: 'openai-completions' }, defaultModel: MODEL, models: [MODEL] })
+    await this.olivia.invoke('settings:setupLlmConnection', { slug: 'fake-llm', credential: 'sk-line-fake', baseUrl: this.llm.baseUrl, customEndpoint: { api: 'openai-completions' }, defaultModel: MODEL, models: [this.options.price ? { id: MODEL, name: MODEL, pricing: this.options.price } : MODEL] })
     const [project] = await this.olivia.invoke<Array<{ config: { id: string; slug: string } }>>('projects:get', this.workspace)
     this.project = { id: project!.config.id, slug: project!.config.slug }
     await this.olivia.invoke('trust:add', join(this.home.dirs.workspace, REPO))

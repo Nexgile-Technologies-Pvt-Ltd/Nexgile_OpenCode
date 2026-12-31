@@ -93,6 +93,8 @@ export const FLAG_KEYS = [
   // WIS-4: databases and warehouses that a chat can ask
   'cloud.data_agent',
   'cloud.thread_machines',
+  // AUT-7: a workstream with a goal that is a number, and regular work on it
+  'cloud.workstream_goal',
   // CTL-4: the addresses from which an organisation is reached
   'cloud.ip_list',
   'specs.enabled',

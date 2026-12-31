@@ -92,9 +92,9 @@ function useCardAction(cardId: string, onAction: CardProps<unknown>['onAction'])
   return { busy, run, may }
 }
 
-function CardFrame({ kind, icon, title, children, testId }: { kind: string; icon: React.ReactNode; title: string; children: React.ReactNode; testId: string }) {
+function CardFrame({ kind, icon, title, children, testId, entryId }: { kind: string; icon: React.ReactNode; title: string; children: React.ReactNode; testId: string; entryId?: string }) {
   return (
-    <li className="space-y-2 rounded-md px-3 py-2.5 text-label inset-ring inset-ring-border" data-chat-kind={kind} data-testid={testId}>
+    <li className="space-y-2 rounded-md px-3 py-2.5 text-label inset-ring inset-ring-border" data-chat-kind={kind} data-testid={testId} data-entry-id={entryId}>
       <div className="flex items-center gap-2 text-label-sm font-medium text-secondary">
         {icon}
         <span>{title}</span>
@@ -120,7 +120,7 @@ export function SuggestedThreadsCardView({ card, decisions, onAction }: CardProp
   // MCH-2: where the person lets each of them work, until it starts
   const [worksOn, setWorksOn] = useState<Record<string, ThreadWorksOn>>({})
   return (
-    <CardFrame kind="suggested-threads" icon={<ListChecks className="size-3.5" aria-hidden="true" />} title={t('threads.cards.suggested.title')} testId="suggested-threads-card">
+    <CardFrame kind="suggested-threads" icon={<ListChecks className="size-3.5" aria-hidden="true" />} title={t('threads.cards.suggested.title')} testId="suggested-threads-card" entryId={card.id}>
       <ul className="divide-y divide-separator rounded-sm bg-fill-hover/40" aria-label={t('threads.cards.suggested.title')}>
         {card.threads.map(thread => {
           const started = status.started.get(thread.key)

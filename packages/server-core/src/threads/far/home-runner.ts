@@ -9,7 +9,9 @@ import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
 import type { FollowUpDelivery } from '@nexgile/shared/threads/coordinator-actions'
 import { appClosedThreads, resumable, resumeRefusal } from '@nexgile/shared/threads/lifecycle'
+import { waitsForBudget } from '@nexgile/shared/threads/state'
 import { budgetReached } from '@nexgile/shared/threads/waits'
+import type { ThreadGoal } from '@nexgile/shared/threads/types'
 import { outsideMessageText } from '@nexgile/shared/threads/outside'
 import { wantsWorktree } from '@nexgile/shared/threads/worktrees'
 import {
@@ -69,7 +71,7 @@ const HEARS_MS = 120_000
 
 /** Whether what a thread's machine is told begins a turn. */
 const setsToWork = (body: NoteBody): boolean =>
-  body.do === 'person' || body.do === 'wake' || body.do === 'resume' || body.do === 'round' || (body.do === 'message' && !body.options.holdIfIdle) || (body.do === 'thread_message' && body.run) || (body.do === 'budget' && body.approve)
+  body.do === 'person' || body.do === 'wake' || body.do === 'resume' || body.do === 'round' || (body.do === 'message' && !body.options.holdIfIdle) || (body.do === 'thread_message' && body.run) || (body.do === 'budget' && body.approve) || body.do === 'goal_money'
 
 export class HomeThreadRunner extends ThreadRunner {
   readonly far: FarThreads
@@ -232,6 +234,7 @@ export class HomeThreadRunner extends ThreadRunner {
       case 'stop':
       case 'round':
       case 'open':
+      case 'goal_money':
       case 'end_merge_grant': break
     }
   }
@@ -396,6 +399,13 @@ export class HomeThreadRunner extends ThreadRunner {
     if (!at.thread.budget?.ask) throw new Error('This thread is not waiting on its budget.')
     this.note(workspaceId, at.project, threadId, { do: 'budget', approve })
     return at.thread
+  }
+
+  override giveGoalMoney(workspaceId: string, project: LoadedProject, threadId: string, goal: ThreadGoal): void {
+    const isWaiting = waitsForBudget(this.threadOf(project, threadId))
+    super.giveGoalMoney(workspaceId, project, threadId, goal)
+    // A machine that rests while its thread waits is woken by a note
+    if (isWaiting) this.note(workspaceId, project, threadId, { do: 'goal_money' })
   }
 
   override endMergeGrant(sessionId: string | undefined): void {

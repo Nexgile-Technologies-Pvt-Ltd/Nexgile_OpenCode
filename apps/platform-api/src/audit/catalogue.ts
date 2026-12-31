@@ -2282,6 +2282,22 @@ export const AUDIT_ACTIONS = {
     description: 'A person changed what a scheduled task may use at most (`set`), raised it until midnight (`raised`) or ended that (`raise_ended`). The limits that hold from then on; empty: no limit.',
     sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', task_id: 'k3xw9a', change: 'raised', run_usd: 2, runs_per_hour: 12, runs_per_day: 40, month_usd: 90, at_once: 2, off_after: 100, when_full: 'skip' },
   },
+  // AUT-7: the goal of a workstream, from runner events (src/cowork/workstream-goals.ts)
+  'workspace.workstream_goal_changed': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      runner_event_id: Uuid,
+      runner_instance_id: Uuid,
+      project_id: z.string().min(1).max(100),
+      goal_id: z.string().min(1).max(100),
+      change: z.enum(['set', 'changed', 'paused', 'resumed', 'ended', 'counted', 'round']),
+      measure: z.enum(['command', 'check', 'source']),
+      target: z.number(),
+      weekly_usd: z.number().min(0),
+    }),
+    description: 'A person set the goal of a workstream, changed it, paused, resumed or ended it, let its values count from now on after what measures them was changed (`counted`), or had it measured at once (`round`). How it is measured, its target and what it may cost in a week.',
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', project_id: 'proj_ab12', goal_id: 'goal_ab12cd34ef56', change: 'set', measure: 'command', target: 60, weekly_usd: 20 },
+  },
   'workspace.task_switched_off': {
     targetType: 'workspace',
     details: z.strictObject({ runner_event_id: Uuid, runner_instance_id: Uuid, task_id: CoworkTaskId, why: z.enum(['skipped', 'failed']), count: z.int().min(1), limit: z.enum(TASK_LIMITED_BY).optional() }),

@@ -25,6 +25,7 @@ import { McpClientPool, proxyToolName } from '@nexgile/shared/mcp'
 import { ownSignInRuleOf, ownSignInsFor } from '@nexgile/shared/sources/own-sign-ins'
 import type { PageActionOptions } from '@nexgile/shared/pages'
 import type { Logger } from '@nexgile/server-core/runtime'
+import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import { buildServersFromSources } from '../sources/build-servers'
 import { assertPageSourceUsable, pageSignInNeeded, pageTurn } from './source-gate'
 
@@ -41,6 +42,10 @@ export interface PagesMcpExecutorDeps {
   /** Another one, for the sources that one person signs in to themselves (CTL-7): their connections are never anybody else's. */
   personPool?: () => McpClientPool
   log: Logger
+  /** Why this tool is not called with these arguments, or null (AUT-7: a goal is measured with tools that only read). */
+  mayCall?: (tool: Pick<Tool, 'name' | 'annotations'> | undefined, args: Record<string, unknown>) => string | null
+  /** The tool of an API source may be called too, and not the tools of MCP servers alone. */
+  isApiCalled?: boolean
   /** Test seams — default to the real implementations */
   loadSources?: (workspaceRootPath: string) => LoadedSource[]
   buildServers?: typeof buildServersFromSources
@@ -97,7 +102,8 @@ export function createPagesMcpExecutor(deps: PagesMcpExecutorDeps) {
     // below only reconnects when the config actually changed.
     const built = await buildServers([source], undefined, undefined, undefined, deps.log, pageTurn(options.by))
     const config = built.mcpServers[sourceSlug]
-    if (!config) {
+    const api = deps.isApiCalled ? built.apiServers[sourceSlug] : undefined
+    if (!config && !api) {
       if (built.apiServers[sourceSlug]) {
         throw new Error(`Source "${sourceSlug}" is an API source — use an api-kind grant instead of mcp`)
       }
@@ -119,7 +125,13 @@ export function createPagesMcpExecutor(deps: PagesMcpExecutorDeps) {
     }
 
     const pool = rule ? poolOf(options.by ?? '') : deps.pool
-    await pool.ensureConnected(sourceSlug, config)
+    if (config) await pool.ensureConnected(sourceSlug, config)
+    else if (api) {
+      await pool.disconnect(sourceSlug)
+      await pool.connectInProcess(sourceSlug, api.instance as never, api.key)
+    }
+    const refused = deps.mayCall?.(pool.getTools(sourceSlug).find(tool => tool.name === toolName), args)
+    if (refused) throw new Error(refused)
 
     const result = await pool.callTool(proxyToolName(sourceSlug, toolName), args, {
       signal: options.signal,

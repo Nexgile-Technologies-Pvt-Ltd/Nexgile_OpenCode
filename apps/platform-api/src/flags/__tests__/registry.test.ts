@@ -74,6 +74,8 @@ describe('the registry', () => {
       ['cloud.person_budgets', false, '2027-06-27'],
       // CTL-3: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.own_roles', false, '2027-06-28'],
+      // AUT-7: off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.workstream_goal', false, '2027-06-28'],
       // CTL-6: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.rule_sets', false, '2027-06-28'],
       // CTL-13: off until the plan "Cowork without gaps" (#2293) is done
@@ -1339,7 +1341,11 @@ describe('the registry', () => {
       'side-services:set': 'cloud.side_services',
       'sessions:create': 'cloud.tasks.start',
       'sessions:sendMessage': 'cloud.tasks.start',
+      'threads:actOnGoal': 'cloud.workstream_goal',
+      'threads:getGoal': 'cloud.workstream_goal',
       'threads:sendMessage': 'cloud.tasks.start',
+      'threads:setGoal': 'cloud.workstream_goal',
+      'threads:tryGoal': 'cloud.workstream_goal',
       'terminal:open': 'cloud.terminal',
       'terminal:write': 'cloud.terminal',
       'terminal:resize': 'cloud.terminal',

@@ -12,6 +12,7 @@ import { mayRaiseTaskLimits } from '../task-limit-rights'
 import { getThreadsSettings, getWorkspaceByNameOrId, getWorkspaces, isPathInside, normalizeFolderPath } from '@nexgile/shared/config'
 import { loadWorkspaceProjects } from '@nexgile/shared/projects'
 import { expandPath } from '@nexgile/shared/utils'
+import { GOAL_ACTIONS, goalInputSchema } from '@nexgile/shared/threads/goals'
 import { threadWorksOnSchema } from '@nexgile/shared/threads/machines'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ThreadMarksPatch } from '@nexgile/shared/threads/types'
@@ -26,6 +27,7 @@ import { authorOf, personBehind } from '../message-author'
 import { readCardJob, readCardPr } from '../../threads/failed-checks'
 import { aboutRulesOf, isRuledOut, lookAtWords, lookAtWordsIn } from '../../message-rules/words'
 import { workstreamChat } from '@nexgile/shared/message-rules'
+import { goalSources } from '../../threads/goal-source'
 import { configureThreadsService, getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { sessionRuntimeHooks, setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import { setThreadSessionTools } from '../../sessions/session-manager/project-tools'
@@ -67,6 +69,10 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
   RPC_CHANNELS.threads.SET_THREAD_MACHINE,
   RPC_CHANNELS.threads.ANSWER_MEMORY_NOTE,
+  RPC_CHANNELS.threads.GET_GOAL,
+  RPC_CHANNELS.threads.SET_GOAL,
+  RPC_CHANNELS.threads.ACT_ON_GOAL,
+  RPC_CHANNELS.threads.TRY_GOAL,
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
   RPC_CHANNELS.threads.REMEMBER_INSIGHTS,
@@ -289,6 +295,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     ...(deps.threads?.apps ? { apps: { ...deps.threads.apps } } : {}),
     // CWK-4: only a host whose browser keeps such a session to the application
     ...(deps.threads?.triesOut ? { tryOutBrowser: () => deps.browserPaneManager ?? null } : {}),
+    // AUT-7: goals that are a number, where the host has them (the cloud runner, which installs them before the service is made)
+    ...(sessionRuntimeHooks.workstreamGoals ? { goals: { ...sessionRuntimeHooks.workstreamGoals, askSource: goalSources({ log }) } } : {}),
     // MCH-2: threads on machines of their own, or the machine of one
     ...(deps.threads?.far ? { far: deps.threads.far } : {}),
     ...(deps.threads?.guest ? { guest: deps.threads.guest } : {}),
@@ -554,6 +562,43 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const { id, threads } = service(workspaceId)
     threads.refuseElsewhere(id, projectIdOrSlug, ctx.clientId)
     return threads.answerMemoryNote(id, projectIdOrSlug, threadId, noteId, isKept === true)
+  })
+  // AUT-7: the goal of a workstream that is a number
+  const goalsOf = (workspaceId: string, projectIdOrSlug: string, ctx: Parameters<Parameters<RpcServer['handle']>[1]>[0]) => {
+    const { id, threads } = service(workspaceId)
+    threads.refuseElsewhere(id, projectIdOrSlug, ctx.clientId)
+    if (!threads.goals?.isOn()) throw new Error('Workstreams have no goals here.')
+    const personId = personBehind(ctx.principal)
+    return { id, goals: threads.goals, by: personId ? { id: personId, name: authorOf(ctx.principal)?.name ?? '' } : undefined }
+  }
+  const goalWords = (input: unknown) => {
+    const read = goalInputSchema.safeParse(input)
+    if (!read.success) throw new Error(`This goal is not complete: ${read.error.issues[0]?.path.join('.') || 'its shape'}: ${read.error.issues[0]?.message ?? ''}`)
+    return read.data
+  }
+  server.handle(RPC_CHANNELS.threads.GET_GOAL, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+    const { id, threads } = service(workspaceId)
+    return threads.goals?.isOn() ? threads.goals.view(id, projectIdOrSlug) : null
+  })
+  server.handle(RPC_CHANNELS.threads.SET_GOAL, async (ctx, workspaceId: string, projectIdOrSlug: string, input: unknown, version: unknown) => {
+    const { id, goals, by } = goalsOf(workspaceId, projectIdOrSlug, ctx)
+    const goal = goalWords(input)
+    // CTL-13: the coordinator reads these in each round
+    const { texts } = await lookAtWords([goal.title, goal.unit, ...goal.guards.map(({ name }) => name)], { chat: workstreamChat(getThreadsService().project(id, projectIdOrSlug).config.id), ...(by && { work: [`person:${by.id}`] }) })
+    const [title, unit, ...names] = texts
+    goals.set(id, projectIdOrSlug, goalWords({ ...goal, title, unit, guards: goal.guards.map((guard, i) => ({ ...guard, name: names[i] })) }), typeof version === 'number' ? version : null, by)
+    return goals.view(id, projectIdOrSlug)
+  })
+  server.handle(RPC_CHANNELS.threads.ACT_ON_GOAL, async (ctx, workspaceId: string, projectIdOrSlug: string, action: unknown, version: unknown) => {
+    const { id, goals, by } = goalsOf(workspaceId, projectIdOrSlug, ctx)
+    const act = GOAL_ACTIONS.find(one => one === action)
+    if (!act || typeof version !== 'number') throw new Error('Unknown action')
+    goals.act(id, projectIdOrSlug, act, version, by)
+    return goals.view(id, projectIdOrSlug)
+  })
+  server.handle(RPC_CHANNELS.threads.TRY_GOAL, async (ctx, workspaceId: string, projectIdOrSlug: string, input: unknown) => {
+    const { id, goals, by } = goalsOf(workspaceId, projectIdOrSlug, ctx)
+    return goals.tryMeasure(id, projectIdOrSlug, goalWords(input), new AbortController().signal, by)
   })
   server.handle(RPC_CHANNELS.threads.RUN_INSIGHTS, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
     const { id, threads } = service(workspaceId)

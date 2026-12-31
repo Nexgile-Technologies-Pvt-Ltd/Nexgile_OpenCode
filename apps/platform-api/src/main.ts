@@ -200,6 +200,7 @@ import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket
 import { chatEnvOf, holdChatLines, registerCoworkChatJobs, watchChatThreads } from './cowork/chat/jobs.ts'
 import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
 import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
+import { registerWorkstreamGoalSink } from './cowork/workstream-goals.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
 import { watchWaitingRuns } from './handoff/stories.ts'
@@ -664,6 +665,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // AUT-5: that a task reached a limit, and what a person changed about its limits (`task_limits.reached`, `task_limits.changed`)
   const removeTaskLimitSinks = registerTaskLimitSinks(() => taskStartsEnvOf(deps))
   deps.lifecycle.onShutdown('cowork.task_limit_sinks', async () => removeTaskLimitSinks())
+  // AUT-7: what people did with the goal of a workstream (`workstream_goal.changed`)
+  const removeGoalSink = registerWorkstreamGoalSink(deps.auditSink)
+  deps.lifecycle.onShutdown('cowork.workstream_goal_sink', async () => removeGoalSink())
   // MCH-5: what Docker and the system packages of the workspaces used, and what people changed of them (`containers.used`, `containers.changed`)
   const removeContainersSink = registerContainersSink(deps)
   deps.lifecycle.onShutdown('containers.event_sink', async () => removeContainersSink())

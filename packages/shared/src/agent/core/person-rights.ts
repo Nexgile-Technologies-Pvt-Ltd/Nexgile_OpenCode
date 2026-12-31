@@ -10,6 +10,7 @@
  * - An approval of a change is no right of a person at all: where the host says so (`approvals`, PRQ-9), an agent approves for nobody, and only a rule of the
  *   organisation does, on the platform.
  * - `sources`: every tool of a connected source.
+ * - `threads` and `commands`: work that begins by itself later, because the person set a goal for a workstream (AUT-7), and the command that measures it.
  * - `sign_ins`: the browser's saved sign-ins and test accounts, asked by the browser itself (`packages/browser-host`).
  *
  * Like `threadMergeRefusal` it reads the command to stop what a person did not know, not as a sandbox: what the workspace's access may do at the Git
@@ -17,7 +18,7 @@
  */
 import { collectShellCommands, commandBaseName, unwrapCommand } from './shell-commands.ts';
 
-export type PersonAct = 'merge' | 'sources' | 'sign_ins';
+export type PersonAct = 'merge' | 'sources' | 'sign_ins' | 'threads' | 'commands';
 
 export interface PersonRights {
   /** The people for whom the session works now; empty when nobody known asked. */

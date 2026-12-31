@@ -1884,7 +1884,7 @@ Works in the cloud:
 
 ### threads
 
-75 channels: 73 work, 2 not offered.
+79 channels: 77 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1927,6 +1927,10 @@ Works in the cloud:
 | `threads:setThreadProfile` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:setThreadMachine` | Served by runner | editor and up, with `cowork.threads.start` | Only here: the desktop app has no machines for threads. |
 | `threads:answerMemoryNote` | Served by runner | editor and up, with `cowork.settings` | Only here: the desktop app has no machines for threads. |
+| `threads:getGoal` | Served by runner | viewer and up | Only here: the desktop app has no goals that are a number (`cloud.workstream_goal`). |
+| `threads:setGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above. A command that measures also needs the terminal right, a source the right to use sources. |
+| `threads:actOnGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above: Pause, Resume, End, Measure now and Count from now. |
+| `threads:tryGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above: measures once and keeps nothing. Needs what setting it needs. |
 | `threads:runInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:useInsightsChange` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:rememberInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |

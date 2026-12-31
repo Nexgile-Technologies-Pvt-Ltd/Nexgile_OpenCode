@@ -1488,6 +1488,11 @@ export const RPC_CHANNELS = {
     /** MCH-2: where a thread that did not start will work, and what became of a note that one on a machine of its own wrote for the memory. */
     SET_THREAD_MACHINE: 'threads:setThreadMachine',
     ANSWER_MEMORY_NOTE: 'threads:answerMemoryNote',
+    /** AUT-7: the goal of a workstream that is a number: what the page Goal shows, setting and changing it, what people do with it, and one measurement to try it. */
+    GET_GOAL: 'threads:getGoal',
+    SET_GOAL: 'threads:setGoal',
+    ACT_ON_GOAL: 'threads:actOnGoal',
+    TRY_GOAL: 'threads:tryGoal',
     RUN_INSIGHTS: 'threads:runInsights',
     USE_INSIGHTS_CHANGE: 'threads:useInsightsChange',
     REMEMBER_INSIGHTS: 'threads:rememberInsights',
@@ -1962,6 +1967,8 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.threads.REWIND_THREAD]: WORKTREE_TIMEOUT_MS,
   [RPC_CHANNELS.threads.UNDO_REWIND]: WORKTREE_TIMEOUT_MS,
   [RPC_CHANNELS.threads.KEEP_ATTEMPT]: WORKTREE_TIMEOUT_MS,
+  // It lays the repository out, runs the setup command and measures once, which may take 10 min
+  [RPC_CHANNELS.threads.TRY_GOAL]: 11 * 60_000,
   // It clones a repository that is not on the machine yet (10 min)
   [RPC_CHANNELS.git.CREATE_WORKTREE]: 12 * 60_000,
 }

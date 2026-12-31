@@ -115,7 +115,7 @@ import { getSessionPath } from '../../sessions/storage.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
 import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts';
 import { engineFolderRefusal } from './engine-folder-guard.ts';
-import { ownerSettingsRefusal } from './owner-settings-guard.ts';
+import { appRecordsRefusal, ownerSettingsRefusal } from './owner-settings-guard.ts';
 import { personToolRefusal } from './person-rights.ts';
 import { approvalByRules, approvalWords, refusedByRules, type RuledCall } from './rule-checks.ts';
 
@@ -1217,6 +1217,9 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // when somebody else asks the agent for it (#1116)
   const ownersOnly = ownerSettingsRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, workspaceRootPath, sessionId });
   if (ownersOnly) return { type: 'block', reason: ownersOnly };
+  // AUT-7: the goal of a workstream and the money of its threads change on a page, by a person
+  const appsOwn = appRecordsRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, workspaceRootPath, sessionId });
+  if (appsOwn) return { type: 'block', reason: appsOwn };
   // CTL-3: what whoever the turn works for may not do themselves, in every mode
   const [, server = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
   const isSource = tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(server);

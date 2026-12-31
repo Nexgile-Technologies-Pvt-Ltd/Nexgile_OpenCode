@@ -55,6 +55,7 @@ import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
+import { workstreamGoals } from './workstream-goals.ts'
 import { createTaskStarts, taskLimitNotifier, taskLimitsSetNotifier, taskRunNotifier } from './task-starts.ts'
 import { outsideThreadNotifier, START_OUTSIDE_FEATURE } from './outside-thread-events.ts'
 import { workItemStepsNotifier, workItemThreadNotifier, workItemTriedNotifier } from './work-item-events.ts'
@@ -583,7 +584,7 @@ const [
   { startPublicCodeCheck },
   { createPersonSources },
   { createWorkspacePeople, STALE_MS },
-  { personRefusal, setPersonRights },
+  { personRefusal, setPersonRights, stillMay },
   { createRepositoryWiki },
   { createDatabases },
   { EnvironmentBuilds },
@@ -810,6 +811,8 @@ const taskStarts = platformApi && session && !cfg.copyOf
     timeScale: cfg.timeScale,
   })
   : null
+// AUT-7: goals that are a number begin, and stop, with their switch
+onEnabledFeaturesChanged(() => threadsBackground.goalsSwitched())
 const emitTaskEvents = (events: Parameters<typeof enqueueRunnerEvents>[0]): void => {
   if (events.length === 0) return
   enqueueRunnerEvents(events)
@@ -1761,6 +1764,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         tellTried(tried)
         runFilms?.send(tried)
       },
+      // AUT-7: goals of workstreams that are a number
+      workstreamGoals: workstreamGoals({ emit: emitTaskEvents, may: stillMay }),
       // AUT-1: how a run stands that something from outside started
       taskRunChanged: taskRunNotifier({ emit: emitTaskEvents }),
       // AUT-5: the limits of the tasks

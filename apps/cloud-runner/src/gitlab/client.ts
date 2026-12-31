@@ -11,6 +11,7 @@
  *
  * GitLab's documentation of each call is listed in `apps/cloud-runner/README.md`, "GitLab" (checked 2026-12-04).
  */
+import { gitlabCheckAt, type CheckAt } from '@nexgile/shared/threads/check-at'
 import { gitlabApprovalsOf, type GitLabApprovals } from '@nexgile/shared/threads/host-checks'
 import { failedTestsOfGitLab, gitlabChildrenOf, gitlabJobsOf, type GitLabChild } from '@nexgile/shared/threads/host-jobs'
 import type { FailedTest, HostJob } from '@nexgile/shared/threads/failed-jobs'
@@ -249,6 +250,12 @@ export class GitLabClient {
       if (Number(a.headers.get('x-next-page')) !== page + 1) break
     }
     return jobs
+  }
+
+  /** AUT-7: the newest try of one job of a commit, or of the status that a program outside posted (`GET …/repository/commits/:sha/statuses`). Without `ref` GitLab takes the default branch. */
+  async checkAt(p: GitLabProjectRef, sha: string, name: string, ref?: string): Promise<CheckAt> {
+    const q = new URLSearchParams({ name, per_page: '100', ...(ref ? { ref } : {}) })
+    return gitlabCheckAt((await this.request('commit_statuses', p.apiBase, 'GET', `${projectPathOf(p)}/repository/commits/${encodeURIComponent(sha)}/statuses?${q}`, undefined, p.projectPath)).json, name)
   }
 
   /** The pipelines that a pipeline started: `GET …/trigger_jobs`, and `…/bridges` at a GitLab before 19.2. */

@@ -377,8 +377,8 @@ export interface SkillProposalCard {
 
 /** A budget in money that is at its end (CTL-1, docs/cloud/budgets.md): what a chat says about it. */
 export interface BudgetEndNotice {
-  /** `group`: what the people of a group share (CTL-2). */
-  scope: 'organization' | 'person' | 'group';
+  /** `group`: what the people of a group share (CTL-2). `goal`: what the goal of a workstream may spend in a week (AUT-7), which the workspace counts itself. */
+  scope: 'organization' | 'person' | 'group' | 'goal';
   /** The name of that group, for the person whose work counts in it. */
   group?: string;
   /** The kind of work that the budget is for, or `all`. */

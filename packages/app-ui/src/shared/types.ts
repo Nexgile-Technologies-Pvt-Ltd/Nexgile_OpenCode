@@ -1633,6 +1633,13 @@ export interface ElectronAPI {
     setThreadMachine(workspaceId: string, projectIdOrSlug: string, threadId: string, worksOn: import('@nexgile/shared/threads/machines').ThreadWorksOn | null): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** MCH-2: a note of a thread on a machine of its own goes into the workstream's memory, or away. */
     answerMemoryNote(workspaceId: string, projectIdOrSlug: string, threadId: string, noteId: string, isKept: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** AUT-7: the goal of the workstream that is a number; null where there are no such goals. */
+    getGoal(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/threads/goals').GoalView | null>
+    /** AUT-7: sets a goal (`version` null), or changes the one of this version. */
+    setGoal(workspaceId: string, projectIdOrSlug: string, goal: import('@nexgile/shared/threads/goals').GoalInput, version: number | null): Promise<import('@nexgile/shared/threads/goals').GoalView>
+    actOnGoal(workspaceId: string, projectIdOrSlug: string, action: import('@nexgile/shared/threads/goals').GoalAction, version: number): Promise<import('@nexgile/shared/threads/goals').GoalView>
+    /** AUT-7: measures once and keeps nothing. */
+    tryGoal(workspaceId: string, projectIdOrSlug: string, goal: import('@nexgile/shared/threads/goals').GoalInput): Promise<import('@nexgile/shared/threads/goals').GoalTried>
     /** THR-07: What went wrong?: one request over the thread; its answer is kept on the thread. */
     runInsights(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-07: Use this change: What went wrong?'s change made to the project's instructions. */

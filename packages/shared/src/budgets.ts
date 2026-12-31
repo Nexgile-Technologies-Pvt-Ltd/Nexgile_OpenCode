@@ -53,6 +53,8 @@ export function budgetEndWords(end: Omit<BudgetEndNotice, 'amountUsd'> & { amoun
   const title =
     end.scope === 'organization'
       ? say(`chat.budgetEnd.organization.${end.period}`)
+      : end.scope === 'goal'
+        ? say(`chat.budgetEnd.goal.${end.period}`)
       : end.scope === 'group'
         ? !isOwn
           ? say(`chat.budgetEnd.itsGroup.${end.period}`)
@@ -95,6 +97,7 @@ export const BUDGET_END_ENGLISH: Record<string, string> = {
   'chat.budgetEnd.itsGroup.day': "Today's budget of the group that this work counts in is used.",
   'chat.budgetEnd.itsGroup.week': "This week's budget of the group that this work counts in is used.",
   'chat.budgetEnd.itsGroup.month': "This month's budget of the group that this work counts in is used.",
+  'chat.budgetEnd.goal.week': 'The money that the goal of this workstream may cost in a week is used.',
   'chat.budgetEnd.organization.day': "The organisation's budget for today is used.",
   'chat.budgetEnd.organization.week': "The organisation's budget for this week is used.",
   'chat.budgetEnd.organization.month': "The organisation's budget for this month is used.",

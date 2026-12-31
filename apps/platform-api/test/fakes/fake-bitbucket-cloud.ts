@@ -38,7 +38,7 @@ import { basicOf } from './fake-git-http.ts'
 import { createFakeLfs, type FakeLfs } from './fake-lfs.ts'
 import { createFakePeopleOAuth, type FakePeopleOAuth } from './fake-people-oauth.ts'
 import { FakeGitRepository, type FileContent } from './git-repository.ts'
-import { logBytes, stateOfRun, type MadeUpJob } from './pipelines.ts'
+import { logBytes, stateOfRun, timesOf, type MadeUpJob } from './pipelines.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
 export const API_HOST = 'api.bitbucket.org'
@@ -504,7 +504,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       return listOf(request, p.steps.map((j, i) => {
         const state = j.state ?? 'passed'
         return {
-          type: 'pipeline_step', uuid: stepId(p, i), name: j.name, ...(began(j) ? { started_on: '2026-12-31T08:00:00Z' } : {}), ...(state === 'manual' ? { trigger: { type: 'pipeline_step_trigger_manual' } } : { trigger: { type: 'pipeline_step_trigger_automatic' } }),
+          type: 'pipeline_step', uuid: stepId(p, i), name: j.name, ...(began(j) ? { started_on: timesOf(j.minutes).from ?? '2026-12-31T08:00:00Z' } : {}), ...(j.minutes !== undefined && state in ENDED ? { completed_on: timesOf(j.minutes).to } : {}), ...(state === 'manual' ? { trigger: { type: 'pipeline_step_trigger_manual' } } : { trigger: { type: 'pipeline_step_trigger_automatic' } }),
           state: state in ENDED
             ? { name: 'COMPLETED', type: 'pipeline_step_state_completed', result: { name: ENDED[state as keyof typeof ENDED], type: 'pipeline_step_state_completed_result', ...(j.reason ? { error: { type: 'pipeline_step_error', key: 'plan-service', message: j.reason } } : {}) } }
             : { name: state === 'running' ? 'IN_PROGRESS' : 'PENDING', type: `pipeline_step_state_${state === 'running' ? 'in_progress' : 'pending'}` },

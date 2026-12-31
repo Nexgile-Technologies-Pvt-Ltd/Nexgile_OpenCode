@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts'
 import { permissionsConfigCache } from '../../permissions-config.ts'
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts'
-import { OWNER_SETTINGS_REFUSAL, mayChangeOwnerSettings, setTurnFromOwner } from '../owner-settings-guard.ts'
+import { APP_RECORDS_REFUSAL, OWNER_SETTINGS_REFUSAL, mayChangeOwnerSettings, setTurnFromOwner } from '../owner-settings-guard.ts'
 
 const SESSION = 'owner-settings-guard-test'
 const saved = { required: process.env.NEXGILE_SANDBOX_REQUIRED, config: process.env.NEXGILE_CONFIG_DIR }
@@ -44,12 +44,13 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-function check(toolName: string, input: Record<string, unknown>) {
+function check(toolName: string, input: Record<string, unknown>, permissionMode: PreToolUseInput['permissionMode'] = 'allow-all') {
   const result = runPreToolUseChecks({
-    toolName, input, sessionId: SESSION, permissionMode: 'allow-all', workspaceRootPath: workspace, workspaceId: 'cloud',
+    toolName, input, sessionId: SESSION, permissionMode, workspaceRootPath: workspace, workspaceId: 'cloud',
     workingDirectory: repository, activeSourceSlugs: [], allSourceSlugs: [], hasSourceActivation: false,
     permissionManager: { isCommandWhitelisted: () => false, getBaseCommand: c => c, isDomainWhitelisted: () => false },
   } satisfies PreToolUseInput)
+  if (result.type === 'block' && result.reason === APP_RECORDS_REFUSAL) return 'the app\'s own'
   return result.type === 'block' && result.reason === OWNER_SETTINGS_REFUSAL ? 'refused' : result.type
 }
 const write = (path: string) => check('Write', { file_path: path, content: 'A page.' })
@@ -96,5 +97,44 @@ describe('the owner\'s settings, when somebody else asks the agent', () => {
     setTurnFromOwner(SESSION, false)
     expect(mayChangeOwnerSettings(SESSION)).toBe(true)
     for (const path of owners()) expect([path, write(path)]).not.toEqual([path, 'refused'])
+  })
+})
+
+describe('what the app writes down of a workstream\'s threads (AUT-7)', () => {
+  const threads = () => join(workspace, 'projects', 'shop', 'threads')
+
+  it('no file tool changes the goal or a budget, in every mode, also for the owner', () => {
+    mkdirSync(threads(), { recursive: true })
+    symlinkSync(threads(), join(repository, 'threads-link'))
+    const own = [
+      join(threads(), 'goal.json'), join(threads(), 'threads.json'), join(threads(), 'chat.jsonl'), join(threads(), 'new', 'page.md'),
+      // A link in the repository that leads there, and a path that goes round
+      join(repository, 'threads-link', 'goal.json'), join(workspace, 'projects', 'shop', 'memory', '..', 'threads', 'goal.json'),
+      '../../config/workspaces/cloud/.nexgile/projects/shop/threads/goal.json',
+    ]
+    for (const fromOwner of [true, false, undefined]) {
+      setTurnFromOwner(SESSION, fromOwner)
+      for (const mode of ['allow-all', 'guarded', 'accept-edits', 'ask', 'safe'] as const) {
+        for (const path of own) {
+          expect([mode, path, check('Write', { file_path: path, content: '{}' }, mode)]).toEqual([mode, path, 'the app\'s own'])
+          expect([mode, path, check('Edit', { path, old_string: '4', new_string: '9' }, mode)]).toEqual([mode, path, 'the app\'s own'])
+        }
+        expect(check('NotebookEdit', { notebook_path: own[0], new_source: '' }, mode)).toBe('the app\'s own')
+      }
+    }
+  })
+
+  it('leaves its notes, its files, and a folder of the same name in a repository to the agent', () => {
+    setTurnFromOwner(SESSION, false)
+    for (const path of [
+      join(workspace, 'projects', 'shop', 'memory', 'prices.md'), join(workspace, 'projects', 'threads', 'context', 'notes.md'), join(workspace, 'projects', 'shop', 'threads.md'),
+      join(repository, 'projects', 'shop', 'threads', 'goal.json'), join(repository, 'threads', 'pool.ts'),
+    ]) expect([path, write(path)]).toEqual([path, 'allow'])
+    expect(check('Read', { file_path: join(threads(), 'goal.json') })).not.toBe('the app\'s own')
+  })
+
+  it('refuses nothing on a desktop, where the files are the person\'s own', () => {
+    delete process.env.NEXGILE_SANDBOX_REQUIRED
+    expect(write(join(threads(), 'goal.json'))).not.toBe('the app\'s own')
   })
 })

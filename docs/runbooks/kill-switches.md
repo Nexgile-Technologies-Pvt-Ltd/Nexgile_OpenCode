@@ -453,6 +453,21 @@ on for an organisation, a thread in a workspace can get a machine of its own ([t
 - **Before an older version of the platform is deployed**: turn it off and end every machine first. A version from before MCH-1 does not know the kind `thread` and
   does not delete their disks.
 
+### cloud.workstream_goal
+
+Not a kill switch: the rollout of goals that are a number (AUT-7, [the guide](../cloud/workstream-goals.md)), off by default. While it is on for an
+organisation, a workstream has the page **Goal**, and its workspace works for the goal each day or week.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.workstream_goal --enabled true --allow-org <slug> …`. Its workspaces need the
+  runner image of this version. Rounds wake a sleeping workspace, so they cost machine time as a scheduled task does.
+- **Turn it off when** rounds cost more than the week's money of their goals, begin work twice, or keep workspaces awake.
+  `bun run admin flags kill cloud.workstream_goal …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: the page is gone, its calls answer `FEATURE_DISABLED`, and no workspace begins a round or starts work for a goal: from its next
+  heartbeat on (30 seconds). A thread that works already goes on within the money of its week, and one that waits for the next week goes
+  on when that begins. Goals and their values stay in the workspace.
+- **How to see that it works**: `round <n> of its goal` in the runner's log for each round, and `workspace.workstream_goal_changed` in the audit log for
+  what people did.
+
 ### cloud.rule_sets
 
 Not a kill switch: the rollout of named sets of rules (CTL-6, [the guide](../cloud/rule-sets.md)), off by default. While it is on for an organisation,

@@ -124,5 +124,5 @@ export function mayWorkHere(thread: Placed & { resolvedAt?: string }): boolean {
 export const THREAD_FIELDS_OF_WORKSPACE = [
   'id', 'title', 'fromEntryId', 'askedBy', 'createdAt', 'waitsFor', 'waitFailed', 'labels', 'pinned', 'snoozed', 'color', 'unread', 'resolvedAt', 'resolvedBy',
   'insights', 'attempt', 'workItem', 'cloudTask', 'scheduled', 'outside', 'machine', 'worksOn', 'wantsToRemember', 'movedFromChat', 'movedToFolderAt',
-  'preview', 'previewComments', 'from', 'heldBack',
+  'preview', 'previewComments', 'from', 'heldBack', 'goal',
 ] as const

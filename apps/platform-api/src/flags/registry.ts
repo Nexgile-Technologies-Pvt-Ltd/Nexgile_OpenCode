@@ -598,6 +598,19 @@ export const FLAGS = [
     enforcedIn: 'packages/db/src/own-roles.ts (each transaction says it to the database, whose functions own_rights, own_right_held and people_with_own_right answer "none" without it), authz/own-roles.ts and authz/authorize.ts, per organisation; the web app through useFlag',
   },
   {
+    key: 'cloud.workstream_goal',
+    description:
+      'A goal of a workstream that is a number (AUT-7): while on for an organisation, a person says on the page Goal what is measured (a command in the repository, a check of the Git host, a tool of a source), how far it should go, until when, what must not get worse, and what it may cost in a week. Each day or week the workspace measures it, looks what the merged work brought, and the coordinator chooses at most two pieces of work for agents, within the approvals that the workstream has. Off by default, until the release notes say it. Off: 403 FEATURE_DISABLED for its channels, no page, and a running workspace begins no round from its next heartbeat on; goals and their values stay in the workspace.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { rpcChannels: [RPC_CHANNELS.threads.GET_GOAL, RPC_CHANNELS.threads.SET_GOAL, RPC_CHANNELS.threads.ACT_ON_GOAL, RPC_CHANNELS.threads.TRY_GOAL] },
+    enforcedIn: 'the channel gates above, and the runner (apps/cloud-runner/src/workstream-goals.ts, through `enabledFeatures` of its heartbeat): no round begins, and nothing is started for a goal; the web app through useFlag',
+  },
+  {
     key: 'cloud.rule_sets',
     description:
       'Named sets of rules (CTL-6): while on for an organisation, whoever may manage them says in a set what differs from the organisation (models, permission mode, approvals, network, sources, skills, secrets, threads, merging, sharing, size) and gives it to repositories, groups, workspaces, scheduled tasks, automations and the doors for threads from outside. Where several meet, the strictest counts for each rule. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, no set holds for anybody, and a runner lets go of what it held with its next heartbeat; the sets and where they were given stay stored.',

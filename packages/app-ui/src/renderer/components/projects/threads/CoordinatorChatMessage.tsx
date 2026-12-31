@@ -17,6 +17,7 @@ import { ReactButton, ReactionBar } from '@/components/reactions/Reactions'
 import { useMayReact, useToggleChatReaction } from '@/components/reactions/use-session-reactions'
 import { useMemberId } from '@/host'
 import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
+import { GoalReportHead, GoalReportLeftOut } from '@/components/projects/goal/GoalLines'
 import { openCoordinatorFile } from './coordinator-file-links'
 
 type CoordinatorEntry = Extract<ProjectChatEntry, { kind: 'coordinator_message' }>
@@ -68,7 +69,9 @@ export function CoordinatorChatMessage({ entry, threads, workspaceId, projectSlu
 
   return (
     <li className="group/answer flex flex-col gap-1.5 px-1 py-1 text-label" data-chat-kind="coordinator" data-entry-id={entry.id} data-reply-to={entry.replyTo} aria-label={t('threads.chat.coordinator')}>
+      {entry.aboutGoal && <GoalReportHead about={entry.aboutGoal} />}
       {canReply ? <SelectionReply onReply={replyWith}>{words}</SelectionReply> : words}
+      {!!entry.aboutGoal?.leftOut?.length && <GoalReportLeftOut leftOut={entry.aboutGoal.leftOut} />}
       {/* The artifacts it made or changed in that turn, as a chat shows them */}
       <ReportArtifacts report={entry} />
       <ReactionBar reactions={entry.reactions} onToggle={mayReact ? emoji => toggle(entry.id, emoji) : undefined} otherName={t('threads.chat.coordinator')} />

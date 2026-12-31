@@ -108,6 +108,7 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   projectArtifacts: 'shared',
   projectDelete: 'shared',
   projectEnvironment: 'shared',
+  projectGoal: 'shared',
   // Built at run time: packages/app-ui/src/renderer/components/projects/ProjectGeneralSettings.tsx (`t(`projectIcon.${id}`)`).
   projectIcon: 'shared',
   projectInfo: 'shared',

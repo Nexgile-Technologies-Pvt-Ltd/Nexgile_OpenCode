@@ -14,12 +14,14 @@
  *   read is never merged unread (GitLab answers 409).
  * - `prJobs` and `prJobLog` (PRQ-8): the jobs of the head pipeline and of the pipelines that it started, and why one failed. Of a
  *   failed pipeline the card names the failed jobs, which are read once for each state of it.
+ * - `checkAt` (AUT-7): one job of a commit, by its name.
  * - `prTemplate` (PRQ-11): the description of the project's settings, else a file of the repository, else a template of its groups.
  * - `requestsBy`: `gitlab`: the thread has no CLI for merge requests, so the runner opens and merges them.
  *
  * Each error is an `Error` whose message the card shows ("Could not open a merge request from <branch>: …").
  */
 import { repositoryTemplate, type CommandRunner, type PrAddress, type TemplateFor, type ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import type { CheckAt } from '@nexgile/shared/threads/check-at'
 import { isToRepair, type HostJob, type JobLog, type LogLines, type RequestJobs } from '@nexgile/shared/threads/failed-jobs'
 import { gitlabChecks } from '@nexgile/shared/threads/host-checks'
 import { jobsOfChecks } from '@nexgile/shared/threads/host-jobs'
@@ -283,6 +285,17 @@ export class ThreadGitLab implements ThreadGitHost {
       failedTests: () => (run === undefined ? Promise.resolve([]) : this.o.client.failedTests(p, project, Number(run), job.name)),
       lacks: gitlabLacks,
     }, job, lines)
+  }
+
+  /** AUT-7: a job, or a status that a program outside posted, of a commit of `branch`. */
+  async checkAt(cwd: string, sha: string, name: string, branch?: string): Promise<CheckAt> {
+    if (!SHA.test(sha)) throw new HostRequestError(`"${sha}" is not a commit.`)
+    const p = await this.projectAt(cwd)
+    try {
+      return await this.o.client.checkAt(p, sha, name, branch)
+    } catch (error) {
+      throw said(error, `Could not read the check "${name}"`)
+    }
   }
 
   /** GitLab: what fails on the base branch is not read (no call): none known. */
