@@ -17,6 +17,7 @@ import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { ConnectionsNow } from './connectors-part.ts'
 import { errorWords, type Log } from './log.ts'
 import { lookingPart, type Part } from './parts.ts'
+import type { RuleMeasures } from './rule-measures.ts'
 import type { Settings } from './settings.ts'
 import { systemsForStudio } from './studio-fields.ts'
 import { improvesInOf } from './studio-improving.ts'
@@ -66,7 +67,7 @@ export async function budgetOfArea(budgets: Pick<BudgetDesk, 'list'>, clock: Clo
 }
 
 /** Null: the settings name no Studio, and the program calls none. */
-export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, budgets, code, contentRules, mailDesigns, trust, caseTests, caseSets, factsOfModels, clock, log, health }: { settings: Settings; factsOfModels: StudioLinkOptions['factsOfModels'] & {}; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; mailDesigns: MailDesigns; trust: StudioLinkOptions['trust'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; budgets: Pick<BudgetDesk, 'howMany' | 'limitsNow' | 'list'>; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; caseSets: Pick<CaseSetDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
+export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, budgets, code, contentRules, mailDesigns, trust, caseTests, caseSets, ruleMeasures, factsOfModels, clock, log, health }: { ruleMeasures: Pick<RuleMeasures, 'forStudio'>; settings: Settings; factsOfModels: StudioLinkOptions['factsOfModels'] & {}; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; mailDesigns: MailDesigns; trust: StudioLinkOptions['trust'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; budgets: Pick<BudgetDesk, 'howMany' | 'limitsNow' | 'list'>; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; caseSets: Pick<CaseSetDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   return new StudioLink({
     store, clock, health, runners, contentRules, mailDesigns: () => (settings.areas.some(({ id }) => hasFeature(settings, id, 'flows')) ? mailDesigns : null), trust, proofs: createAreaProofs({ settings, areaSettings, budgets, store, clock }), keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, get files() { return hasFeature(settings, area.id, 'files') }, get chat() { return hasFeature(settings, area.id, 'chat') }, databases: testDatabases(area), get improves() { return area.forTests ? settings.areas.filter(({ id }) => improvesInOf({ settings, areaSettings }, id) === area.id).map(({ id }) => id) : undefined }, get systems() { return systemsForStudio(connectionsNow, area) }, get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
@@ -77,6 +78,7 @@ export function createStudio({ settings, connectionsNow, areaSettings, store, ne
     factsOfModels,
     agentsOf: async (area) => (await releases.inUse(area, { active: true })).flatMap(({ manifest, agents }) => Object.keys(agents).map((agent) => ({ package: manifest.name, agent }))),
     budgetOf: (area) => budgetOfArea(budgets, clock, area),
+    judgesOf: async (area, asked) => (hasFeature(settings, area, 'organization_rules') ? ruleMeasures.forStudio(area, { ...asked, named: areaSettings.of(area, 'content').judged?.model }) : null),
     limits: () => budgets.limitsNow(),
     useOf: (area) => (hasFeature(settings, area, 'usage') ? { tells: areaSettings.of(area, 'tellsUse'), saves: areaSettings.of(area, 'usage').saves } : { tells: 'no', saves: [] }),
     keepsBack: settings.studio.keepsBack,

@@ -139,9 +139,9 @@ function changesOfJudged(before: Content['judged'], after: Content['judged'], li
     const fields = was && is ? [was.rule === is.rule || 'rule', same(was.against, is.against) || 'against', same(was.fine, is.fine) || 'fine', same(was.places, is.places) || 'places'].filter((one) => one !== true) : []
     if (was?.severity !== is?.severity || fields.length > 0) changes.push({ part: 'judged_own', what, before: was?.severity ?? null, after: is?.severity ?? null, ...(fields.length > 0 && { fields }) })
   }
-  // of the questions: a rule in words says its own places
-  const [stood, stand] = [before, after].map((written): readonly ContentPlace[] => (written ? (written.places ?? USUAL_JUDGED_PLACES) : [])) as [readonly ContentPlace[], readonly ContentPlace[]]
-  for (const place of CONTENT_PLACES) line({ part: 'judged_places', place }, stood.includes(place) ? 'yes' : null, stand.includes(place) ? 'yes' : null)
+  // where all of them are asked, when somebody has said it. Without that each question says it itself, and its line above tells that it is asked
+  const placesOf = (written: Content['judged']) => (place: ContentPlace) => (written?.places ? (written.places.includes(place) ? 'yes' : null) : written && USUAL_JUDGED_PLACES.includes(place) ? 'usual' : null)
+  if (before?.places || after?.places) for (const place of CONTENT_PLACES) line({ part: 'judged_places', place }, placesOf(before)(place), placesOf(after)(place))
   line({ part: 'judged_model' }, old && (old.model ?? 'judge'), now && (now.model ?? 'judge'))
   line({ part: 'judged_away' }, old?.away, now?.away)
   line({ part: 'judged_usd' }, old?.most.usd, now?.most.usd)

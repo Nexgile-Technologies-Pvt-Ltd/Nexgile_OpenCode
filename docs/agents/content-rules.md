@@ -29,6 +29,7 @@ organization.
 From then on every connected Runtime hears of it, and the page says for each one which version works in which area, since when it was not reached, and
 what of the version it cannot hold. The signed file of each version can be taken there, for a Runtime without a connection.
 
+- **Checks by a model** have a [page of their own](checks-by-a-model.md#in-studio), with the way there on the page. What somebody chooses on it goes into the same draft.
 - **Back to an older version** is a new version with the old content, and somebody approves it like every other one.
 - **A secret list.** The words of a list that is marked as secret are for those who may write or approve the rules. Everybody else sees its name and how long
   it is, and so does a [program](studio-for-programs.md) with the token of an Owner. In the database of Studio the rules lie encrypted with the key of the
@@ -51,6 +52,7 @@ try a text or the text of a file, with the version that holds, with the draft, o
 - **A text of up to 500,000 characters.** One of 5,000 takes less than a tenth of a second and one of 500,000 about three seconds, on a server with four cores. An
   organization has one text of more than 50,000 characters at a time, and four more wait.
 - **Whether each sentence has a source,** when somebody also gives what the agent has read ([Try it](sources-of-answers.md#try-it)).
+- **What a model judges** by [rules in words](checks-by-a-model.md) only a connected Runtime can say, as for subjects. The page then shows the rule, how bad it is, the sentence and why.
 - **What the agent does with it,** where a rule names [topics or stops texts without sense](only-these-topics.md#try-it), also after what was said before.
 - **What an area adds is not seen here:** its own settings are in its Runtime, and only a text that is tried there counts them.
 

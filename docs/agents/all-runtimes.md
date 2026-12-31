@@ -150,9 +150,9 @@ studio:
 | --- | --- |
 | `runs` | How many runs began, and how they ended, but for the failed ones |
 | `failed` | How many runs failed |
-| `cost` | What the models cost |
+| `cost` | What the models cost, and the prices of those that judge [rules in words](checks-by-a-model.md) |
 | `waiting` | The runs that wait for people, and since when |
-| `quality` | What judges said |
+| `quality` | What judges said, and [how often a model was right](checks-by-a-model.md#how-often-the-model-is-right) about each rule in words. The Runtime tells a digest of the rule and numbers, and no word of it |
 | `budget` | The budget of each area, and what is left of it |
 | `agents` | The numbers of each agent, when it worked last and [whether it answers](connect-studio.md#whether-an-agent-answers) |
 | `proofs` | How many events of each kind the record of an area holds, in all and on each day, and how its settings stand, for the [ready sets of rules for laws and standards](rules-for-laws.md#what-proves-a-rule). Without a set in use, no Runtime tells them. Studio deletes what it had of them, so a [report for a time](rules-for-laws.md#the-report-for-a-time) says "not proven" |

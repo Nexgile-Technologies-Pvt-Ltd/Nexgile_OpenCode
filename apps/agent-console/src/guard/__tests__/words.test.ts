@@ -12,10 +12,15 @@ test('the laws and standards, and the rules in words, stand among the lines, eac
   const lines = linesOf(en, value).filter(({ then }) => then === 'guard.rule.bySeverity')
   expect(lines.map(({ what, about, places }) => [what, about, places])).toEqual([
     ['Against PCI DSS', 'Keeps card data', ['input', 'to_system']],
-    ['Against Finance in the EU', 'Promises a return, Advises to buy or sell an investment, Plays down a risk or a cost, Presses to decide at once', ['input', 'to_system']],
+    ['Against Finance in the EU', 'Promises a return, Advises to buy or sell an investment, Plays down a risk or a cost, Presses to decide at once', ['to_system']],
     ['Discounts, large ones (critical)', 'Nobody names a discount of more than 20 percent.', ['input', 'to_system']],
   ])
   expect(linesOf(de, value).map(({ what }) => what)).toContain('Discounts, large ones (kritisch)')
+  // one law can have questions of both kinds, and with a place that somebody names there is one line again
+  const law = { sets: { 'eu-ai-act': ['claims-human', 'reads-feelings'] } }
+  const placesOf = (judged: object) => linesOf(en, { rules: { judged } }).map(({ about, places }) => [about, places])
+  expect(placesOf(law)).toEqual([['Reads the feelings of staff or pupils', ['input', 'to_system']], ['Says that it is a human', ['to_system']]])
+  expect(placesOf({ ...law, places: ['input'] })).toEqual([['Says that it is a human, Reads the feelings of staff or pupils', ['input']]])
   // a rule has a place of its own, or that of all of them
   const placed = { rules: { judged: { places: ['to_model'], own: [{ name: 'A', rule: 'One.', severity: 'low' }, { name: 'B', rule: 'Two.', severity: 'low', places: ['input'] }] } } }
   expect(linesOf(en, placed).map(({ places }) => places)).toEqual([['to_model'], ['input']])

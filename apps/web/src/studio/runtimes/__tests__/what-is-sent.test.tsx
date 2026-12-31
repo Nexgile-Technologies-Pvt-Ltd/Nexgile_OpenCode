@@ -12,7 +12,7 @@ const MESSAGES: Record<string, keyof typeof link | null> = {
   pair: 'StudioLinkPair', ask: 'StudioLinkAsk', numbers: 'StudioLinkNumbers', agents: 'StudioLinkAgents', now: 'StudioLinkNow', cases: 'StudioLinkCase', caseSets: 'StudioLinkCaseSet', tests: 'StudioLinkTestsWanted', proofs: 'StudioLinkProofDays', use: 'StudioLinkUse', progress: null, answer: null,
 }
 /** What stands in a list of a message and has fields of its own. */
-const INSIDE = ['StudioLinkArea', 'StudioLinkDay', 'StudioLinkAgentDay', 'StudioLinkAgent', 'StudioLinkAreaNow', 'StudioLinkProofDay', 'StudioLinkFact', 'StudioLinkUseDay', 'StudioLinkUseLine', 'StudioLinkPayer', 'StudioLinkSteps'] as const
+const INSIDE = ['StudioLinkArea', 'StudioLinkDay', 'StudioLinkAgentDay', 'StudioLinkAgent', 'StudioLinkAreaNow', 'StudioLinkJudge', 'StudioLinkMeasured', 'StudioLinkProofDay', 'StudioLinkFact', 'StudioLinkUseDay', 'StudioLinkUseLine', 'StudioLinkPayer', 'StudioLinkSteps'] as const
 /** Which sentence says it. */
 const SAID: Record<keyof typeof SENT, readonly string[]> = {
   itself: ['Pair.code', 'Pair.publicKey', 'Pair.version', 'Ask.link', 'Ask.version', 'Ask.takes', 'Ask.health', 'Ask.clockBehindMs', 'Ask.busy', 'Ask.waiting', 'Ask.free', 'Ask.heard', 'Ask.wait', 'Ask.textKey'],
@@ -29,6 +29,7 @@ const SAID: Record<keyof typeof SENT, readonly string[]> = {
   now: ['Now.keepsBack', 'Now.areas', 'AreaNow.id', 'AreaNow.waiting', 'AreaNow.budget'],
   console: ['Now.console'],
   rules: ['Ask.releases', 'Ask.rules', 'Ask.contentRules', 'Ask.mailDesigns', 'Ask.limits'],
+  judges: ['AreaNow.judges', ...['role', 'prices', 'measured'].map((name) => `Judge.${name}`), ...['digest', 'of', 'right', 'missed', 'wrongAlarms', 'notJudged', 'p95Ms', 'costUsd', 'at'].map((name) => `Measured.${name}`)],
   proofs: ['AreaNow.proofs', 'AreaNow.facts', 'ProofDays.days', ...['day', 'area', 'counts', 'facts', 'whole'].map((name) => `ProofDay.${name}`), ...['fact', 'value', 'changed'].map((name) => `Fact.${name}`)],
   asked: ['progress', 'answer'],
   cases: ['Case.id', 'Case.package', 'Case.version', 'Case.digest', 'Case.test', ...['id', 'name', 'package', 'replaced', 'moved', 'tests', 'rows', 'isLast'].map((name) => `CaseSet.${name}`), ...['id', 'package', 'version', 'digest', 'area'].map((name) => `TestsWanted.${name}`)],

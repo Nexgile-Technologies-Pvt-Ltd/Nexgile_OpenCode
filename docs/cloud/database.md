@@ -2436,6 +2436,8 @@ The base tables:
 - `0677_studio_model_tries.sql` (BLD-2, [Studio proposes a model](../agents/models.md#studio-proposes-one)) adds `studio_model_tries` on the tenant convention with
   `project_access`: with which models the tests of an agent ran and what came of it, and what a model said about how hard its work is. Each row has the id of its
   order in `studio_runtime_orders` and stays when that is deleted after 30 days, until there are twenty newer ones of the agent. Expand only: one new table.
+- `0678_studio_rule_judges.sql` (GRD-4, [checks by a model](../agents/checks-by-a-model.md#in-studio)) adds `studio_runtime_areas.judges`: how often the models of an area
+  that judge texts were right about each rule in words, under a digest of it, and what they cost, as the Runtime told it last. Expand only: a new column.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

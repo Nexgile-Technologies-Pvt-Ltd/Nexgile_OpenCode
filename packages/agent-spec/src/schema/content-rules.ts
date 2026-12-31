@@ -164,7 +164,7 @@ export const ContentJudgedSchema = z
   .strictObject({
     sets: JudgedQuestions.describe('Ready questions of laws and standards, each law with those that are asked: { gdpr: [asks-health-data] }. docs/agents/checks-by-a-model.md lists them.').optional(),
     own: z.array(ContentJudgedOwnSchema).min(1).max(JUDGED_LIMITS.own).superRefine(namesOnce).describe('Rules of this package in words.').optional(),
-    places: places('"input" and "to_system" when nothing is written.'),
+    places: places('Without it a rule in words is asked in "input" and "to_system", and a ready question where it makes sense: one about what the company says in "to_system" alone.'),
     model: ModelRole.describe('A role of the models of the area. "judge" when nothing is written.').optional(),
     away: z.enum(JUDGED_AWAY).describe('While the model is away, too slow, too dear or answers something else. "ask", also without this field: a person decides. "go_on": the text goes on, and the record says it.').optional(),
     most: JudgedMost.describe('For one text at most: { usd: "0.01", seconds: 10 }, also without this field.').optional(),

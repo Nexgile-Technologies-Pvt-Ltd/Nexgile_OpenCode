@@ -6,6 +6,7 @@ import { answerOfPoint, changesOfWritten, FIT_AWAY, FIT_RULES, findLawSet, LAW_S
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { CLOUDS, KIND_CHOICES } from '../rules'
+import { roleWord, rolesWith } from '../severity-words'
 import { QUICK_TIMES } from '../time'
 import { checkName, checkWords, type Difference, differenceLines, everywhereWords, happensWord, isWell, kindsInWords, levelsWord, momentWord, notHeldWords, placesWord, reachWords, rulesProblem, summaryOf, titleOf } from '../words'
 
@@ -83,7 +84,8 @@ describe('what is different', () => {
       ['Words “Projects”', 'As its severity says', 'As its severity says (another severity)'],
       ['What follows from the severity “medium”', 'a person decides', 'it stands on the page Problems too'], ['Who decides when a severity asks a person', 'Whoever decides in the area', 'Auditors'], ['Severity of “Account numbers (IBAN)”', 'high', 'As usual'],
       ['GDPR: “Asks for health data that is not needed”', 'Asked', 'Not asked'], ['For everybody: “Gives advice of a lawyer”', 'Not asked', 'Asked'], ['Rule in words “Discounts”', 'high', 'critical (another sentence and other places)'],
-      ['Where a model reads the texts: what goes out', 'Asked', 'Not asked'], ['The model that reads the texts', 'judge', 'judge-eu'], ['While this model is away', 'a person decides', 'the text goes on, and the record says it'], ['What this model may cost for a text', '$0.01', '$0.0020'],
+      ['Where a model reads the texts: what comes in', 'Asked where it makes sense', 'Asked'],
+      ['Where a model reads the texts: what goes out', 'Asked where it makes sense', 'Not asked'], ['The model that reads the texts', 'judge', 'judge-eu'], ['While this model is away', 'a person decides', 'the text goes on, and the record says it'], ['What this model may cost for a text', '$0.01', '$0.0020'],
     ])
     expect(summary(old, now)).toBe('one list of words changed, what follows from a severity changed, and checks by a model changed')
   })
@@ -257,3 +259,8 @@ test('each refusal of the service says what to do, and none shows a code', () =>
 /** A type that the page takes from the service, and one that the format has, are the same lines. */
 const _same: (change: RulesChange) => Parameters<typeof summaryOf>[1][number] = (change) => change
 void _same
+
+test('a role that a company has made itself is called by its name', () => {
+  expect(rolesWith(['service-head', 'approver'])).toEqual(['operator', 'approver', 'administrator', 'builder', 'auditor', 'service-head'])
+  expect([roleWord(t, 'approver'), roleWord(t, 'service-head')]).toEqual(['Approvers', 'service-head'])
+})

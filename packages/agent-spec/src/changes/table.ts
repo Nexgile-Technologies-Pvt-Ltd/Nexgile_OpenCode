@@ -1045,7 +1045,7 @@ const moreOf = (a: readonly Json[], b: readonly Json[]): number | null => {
   return gone && come ? null : come ? 1 : gone ? -1 : 0
 }
 const moreQuestions: Compare = (a, b) => moreOf((a as Json[] | undefined) ?? [], (b as Json[] | undefined) ?? [])
-const morePlaces: Compare = (a, b) => moreOf(a as Json[], b as Json[])
+const morePlaces: Compare = (a, b) => (a !== undefined && b !== undefined ? moreOf(a as Json[], b as Json[]) : USUAL_JUDGED_PLACES.every((place) => (((b ?? a) as Json[]).includes(place))) ? (b === undefined ? -1 : 1) : null)
 /** What a person reads instead of an answer is for a person to look at, and nothing gets looser by it. */
 const saysToPerson = value(unclear, optional)
 const fitRule = less(level((then) => ['note', 'say', 'refuse'].indexOf(then === 'ask_again' ? 'say' : String(then))))
@@ -1085,7 +1085,8 @@ const JUDGED: Shape = {
     // by its law, the questions that are asked
     sets: { as: 'values', one: less(moreQuestions), optional: true },
     own: contentRules(['name', 'rule', 'against', 'fine', 'severity', 'places'], byName),
-    places: value(less(morePlaces), absent([...USUAL_JUDGED_PLACES])),
+    // without it each question says where it is asked, and a list of both usual places is more than that
+    places: value(less(morePlaces), optional),
     model: value(unclear, absent('judge')),
     away: value(less(rank('go_on', 'ask')), absent('ask')),
     most: { as: 'group', shape: JUDGED_MOST, optional: true },

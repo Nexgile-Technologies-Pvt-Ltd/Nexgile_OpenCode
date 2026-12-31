@@ -41,11 +41,12 @@ beforeEach(async () => {
   })
   await owner`delete from questions`
 })
-afterEach(async () => {
+const stopAll = async () => {
   const ending = Promise.all(programs.map((program) => program.stop(clock.now())))
   programs = []
   await ending
-})
+}
+afterEach(stopAll)
 
 const counted = async <T>(work: () => Promise<T>): Promise<T> => {
   busy++
@@ -201,6 +202,22 @@ test('what waits, the budget and the agents kept back: none of them leaves, and 
   expect(studio.seen.some(({ body }) => body.includes('12.5'))).toBe(false)
   expect(day()).toMatchObject({ started: 1, costUsd: '0.5' })
   expect(one.errors).toEqual([])
+}, 60_000)
+
+test('the models that judge by rules in words, with what they cost and how often they were right: each kept back by its own word, and only from an area that has such rules', async () => {
+  await pair()
+  const measured = { digest: 'a'.repeat(64), of: 50, right: 48, missed: 1, wrongAlarms: 1, notJudged: 0, p95Ms: 900, costUsd: '0.012', at: `${DAY}T05:00:00.000Z` }
+  const judgesOf: StudioLinkOptions['judgesOf'] = async (area, { withCost }) => (area === 'finance' ? [{ role: 'judge', prices: withCost ? { input: '1', output: '5' } : null, measured: [{ ...measured, costUsd: withCost ? '0.012' : null }] }] : null)
+  const told = async (...keepsBack: StudioLinkNumber[]) => {
+    const one = program(keepsBack, { judgesOf })
+    await pass(6 * MINUTE)
+    expect(one.errors).toEqual([])
+    await stopAll()
+    return now()!.areas.map(({ id, judges }) => [id, judges])
+  }
+  expect(await told()).toEqual([['finance', [{ role: 'judge', prices: { input: '1', output: '5' }, measured: [measured] }]], ['sales', undefined]])
+  expect(await told('cost')).toEqual([['finance', [{ role: 'judge', prices: null, measured: [{ ...measured, costUsd: null }] }]], ['sales', undefined]])
+  expect(await told('quality')).toEqual([['finance', undefined], ['sales', undefined]])
 }, 60_000)
 
 describe('what proves the rules of the ready sets for laws (SAF-8)', () => {

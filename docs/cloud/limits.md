@@ -2035,6 +2035,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.contentRules.examples` (GET /api/v1/orgs/:orgId/studio/content-rules/examples) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.file` (GET /api/v1/orgs/:orgId/studio/content-rules/versions/:number/file) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.goBack` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.measure` (POST /api/v1/orgs/:orgId/studio/content-rules/measures) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.measures` (GET /api/v1/orgs/:orgId/studio/content-rules/measures) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.page` (GET /api/v1/orgs/:orgId/studio/content-rules) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.refuse` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/refuse) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.runExamples` (POST /api/v1/orgs/:orgId/studio/content-rules/examples/run) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |

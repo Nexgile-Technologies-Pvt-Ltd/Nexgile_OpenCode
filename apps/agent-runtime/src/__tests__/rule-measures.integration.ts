@@ -1,5 +1,7 @@
 /** How often the model of an area is right about its rules in words (GRD-4), over the interface: from the settings to the numbers, and on after a model that was away. */
 import { asksForRules, brokenRulesFor, readRulesQuestion } from '@nexgile/agent-runtime/testing'
+import { digestOfRule, toMeasure } from '@nexgile/agent-runtime/content-checks'
+import { StudioLinkJudge } from '@nexgile/agent-spec/studio-link'
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -61,6 +63,21 @@ test('the examples of a rule that the model has not read with it are judged, and
   await go({ rule: 'own/Discounts', again: true })
   expect(world.heard).toHaveLength(6)
   expect((await look()).body.rules[1]).toMatchObject({ measure: { of: 3, right: 3 }, measuredAt: expect.any(String) })
+})
+
+test('Studio hears of each measure in numbers, under a digest: no name and no word of a rule, no money where it is kept back', async () => {
+  const told = await program.runtime.ruleMeasures.forStudio('finance', { withCost: true })
+  expect(told).toEqual([{ role: 'judge', prices: { input: '10', output: '10' }, measured: [{ digest: expect.stringMatching(/^[0-9a-f]{64}$/), of: 3, right: 3, missed: 0, wrongAlarms: 0, notJudged: 0, p95Ms: expect.any(Number), costUsd: expect.stringMatching(/^0\.\d{1,6}$/), at: expect.any(String) }] }])
+  expect(JSON.stringify(told)).not.toMatch(/Discount|own/)
+  // it is the digest of the rule with its texts, so Studio can say of which one of a draft it is
+  const one = await toMeasure({ questions: [], own: [{ ...OWN, severity: 'high', places: ['input'] }] }, 'own/Discounts')
+  expect(told[0]!.measured[0]!.digest).toBe(digestOfRule(one!))
+  expect(StudioLinkJudge.parse(told[0])).toEqual(told[0]!)
+  const without = await program.runtime.ruleMeasures.forStudio('finance', { withCost: false })
+  expect(without).toMatchObject([{ prices: null, measured: [{ right: 3, costUsd: null }] }])
+  // another model of the area is named when a rule names it, and one that makes no texts never is
+  expect((await program.runtime.ruleMeasures.forStudio('finance', { withCost: true, named: 'main' })).map(({ role }) => role).toSorted()).toEqual(['judge', 'main'])
+  expect(await program.runtime.ruleMeasures.forStudio('sales', { withCost: true })).toEqual([])
 })
 
 test('a model that finds nothing is too weak for a ready rule, and one that is away says nothing about how good it is', async () => {

@@ -3,7 +3,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock, Plus, X } from 'lucide-react'
 import { CONTENT_PLACES, type ContentPlace, type ContentRule, LONGEST_OWN, LONGEST_READABLE, READABLE_MOST, STRICTER_RULES, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES } from '@nexgile/agent-spec/content'
-import { OWN_MOST, TOPICS_MOST, whyNoPattern } from '@nexgile/agent-spec/content-rules'
+import { OWN_MOST, SEVERITIES, type Severity, TOPICS_MOST, whyNoPattern } from '@nexgile/agent-spec/content-rules'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
@@ -11,6 +11,8 @@ import { FIELD, LABEL } from '../release/parts'
 import { useUnsentFields } from '../unsent'
 import { Card, type CardProps, ChangeDialog, Choice, placeOf, Places, SMALL_BUTTON } from './parts'
 import { differenceOf, linesOf, type OwnRule, type Rules, type Topic, withContent, withEntry, withWords } from './rules'
+import { SeverityMark } from './SeverityMark'
+import { severityWord } from './severity-words'
 import { placesWord, ruleWord } from './words'
 
 type Edit = NonNullable<CardProps['edit']>
@@ -19,7 +21,7 @@ const [ABOUT_LEAST, ABOUT_MOST] = [10, 1_000]
 const [WORD_LEAST, WORD_MOST, WORDS_MOST] = [2, 200, 500]
 
 /** What is wrong with the name of an entry. Null: nothing. */
-function useNameProblem(): (name: string, others: readonly string[]) => string | null {
+export function useNameProblem(): (name: string, others: readonly string[]) => string | null {
   const { t } = useTranslation()
   return (name, others) => (name === '' ? t('studio.contentRules.name.missing') : /[\p{C}"[\]<>]/u.test(name) ? t('studio.contentRules.name.wrong') : others.includes(name) ? t('studio.contentRules.name.twice') : null)
 }
@@ -59,7 +61,7 @@ export function Topics({ rules, edit }: CardProps) {
       {topics.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col divide-y divide-border">
           {topics.map((topic) => (
-            <Entry key={topic.name} name={topic.name} edit={edit} onOpen={() => setOpen(topic)} onRemove={() => edit?.choose(withEntry('topics', topic, null))}>
+            <Entry key={topic.name} name={topic.name} mark={topic.severity && <SeverityMark severity={topic.severity} />} edit={edit} onOpen={() => setOpen(topic)} onRemove={() => edit?.choose(withEntry('topics', topic, null))}>
               <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{written(topic.about)}</p>
               <p className="text-label-sm text-secondary">{t(`studio.contentRules.topics.then.${topic.then ?? 'refuse'}`)} · {placesWord(t, topic.places ?? USUAL_TOPIC_PLACES)}</p>
             </Entry>
@@ -72,8 +74,19 @@ export function Topics({ rules, edit }: CardProps) {
   )
 }
 
-/** A rule with a severity can leave what follows to the table of severities (GRD-4), and a change of its words keeps that. */
-const bySeverityOf = (rule: { severity?: string | undefined } | null) => (rule?.severity === undefined ? [] : (['by_severity'] as const))
+/** Whoever says how bad a rule is can leave what follows to the table of severities (GRD-4). */
+const bySeverityOf = (severity: Severity | null) => (severity === null ? [] : (['by_severity'] as const))
+
+/** How bad a find of the rule is. Nobody has to say it: then the rule alone says what follows. */
+function SeverityChoice({ name, severity, onChange }: { name: string; severity: Severity | null; onChange(severity: Severity | null): void }) {
+  const { t } = useTranslation()
+  return (
+    <Choice<Severity | 'none'>
+      name={name} label={t('studio.contentRules.judged.column.severity')} value={severity ?? 'none'} options={[['none', t('studio.contentRules.severity.notSaid')], ...SEVERITIES.map((one) => [one, severityWord(t, one)] as const)]}
+      onChange={(next) => onChange(next === 'none' ? null : next)}
+    />
+  )
+}
 
 function TopicDialog({ topic, rules, edit, onClose }: { topic: Topic | null; rules: Rules; edit: Edit; onClose(): void }) {
   const { t } = useTranslation()
@@ -82,9 +95,10 @@ function TopicDialog({ topic, rules, edit, onClose }: { topic: Topic | null; rul
   const { name, about } = fields
   const [places, setPlaces] = useState<ContentPlace[]>([...(topic?.places ?? USUAL_TOPIC_PLACES)])
   const [then, setThen] = useState<NonNullable<Topic['then']>>(topic?.then ?? 'refuse')
+  const [severity, setSeverity] = useState<Severity | null>(topic?.severity ?? null)
   const [isTouched, setTouched] = useState(false)
   // without a place it would be only what goes out, also when somebody chose all of them
-  const topicOf = (words: typeof fields): Topic => ({ name: words.name.trim(), about: words.about.trim(), then, places, ...(topic?.severity && { severity: topic.severity }) })
+  const topicOf = (words: typeof fields): Topic => ({ name: words.name.trim(), about: words.about.trim(), then, places, ...(severity && { severity }) })
   const is = topicOf(fields)
   /** As it was when the dialog opened. */
   const [was] = useState(() => topicOf(first))
@@ -101,14 +115,15 @@ function TopicDialog({ topic, rules, edit, onClose }: { topic: Topic | null; rul
     >
       <TextField id={`${id}-name`} dir="auto" label={t('studio.contentRules.name.label')} value={name} maxLength={NAME_MOST} autoComplete="off" autoFocus={!topic} error={isTouched ? nameProblem : null} className="w-full" onChange={(event) => type('name', event.target.value)} data-rules-name="" />
       <Lines id={`${id}-about`} name="about" label={t('studio.contentRules.topics.aboutLabel')} hint={t('studio.contentRules.topics.aboutHint')} value={about} rows={3} maxLength={ABOUT_MOST} problem={isTouched ? aboutProblem : null} onChange={(text) => type('about', text)} />
-      <Choice<NonNullable<Topic['then']>> name="topic-then" label={t('studio.contentRules.then')} value={then} options={[...TOPIC_RULES, ...bySeverityOf(topic)].map((rule) => [rule, t(`studio.contentRules.topics.then.${rule}`)] as const)} onChange={setThen} />
+      <SeverityChoice name="topic-severity" severity={severity} onChange={(next) => { setSeverity(next); if (next === null && then === 'by_severity') setThen('refuse') }} />
+      <Choice<NonNullable<Topic['then']>> name="topic-then" label={t('studio.contentRules.then')} value={then} options={[...TOPIC_RULES, ...bySeverityOf(severity)].map((rule) => [rule, t(`studio.contentRules.topics.then.${rule}`)] as const)} onChange={setThen} />
       <Places label={t('studio.contentRules.where')} places={places} problem={isTouched ? placesProblem : null} onChange={setPlaces} />
     </ChangeDialog>
   )
 }
 
 /** A field with several lines. */
-function Lines({ id, name, label, hint, value, rows, maxLength, problem, onChange }: { id: string; name: string; label: string; hint: string; value: string; rows: number; maxLength?: number; problem: string | null; onChange(text: string): void }) {
+export function Lines({ id, name, label, hint, value, rows, maxLength, problem, onChange }: { id: string; name: string; label: string; hint: string; value: string; rows: number; maxLength?: number; problem: string | null; onChange(text: string): void }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className={LABEL}>{label}</label>
@@ -171,7 +186,12 @@ export function OwnRules({ rules, edit }: CardProps) {
           {own.map((rule) => (
             <Entry
               key={rule.name} name={rule.name} edit={edit} onOpen={() => setOpen(rule)} onRemove={() => edit?.choose(withEntry('own', rule, null))}
-              mark={rule.secret && <span className="inline-flex items-center gap-1 rounded-full bg-fill-selected px-2 py-0.5 font-normal" data-rules-secret=""><Lock aria-hidden="true" className="size-3 shrink-0" />{t('studio.contentRules.own.secret')}</span>}
+              mark={(
+                <>
+                  {rule.severity && <SeverityMark severity={rule.severity} />}
+                  {rule.secret && <span className="inline-flex items-center gap-1 rounded-full bg-fill-selected px-2 py-0.5 font-normal" data-rules-secret=""><Lock aria-hidden="true" className="size-3 shrink-0" />{t('studio.contentRules.own.secret')}</span>}
+                </>
+              )}
             >
               <LooksFor rule={rule} />
               <p className="text-label-sm text-secondary">{happens(rule)}</p>
@@ -193,6 +213,7 @@ function OwnDialog({ rule, rules, edit, onClose }: { rule: OwnRule | null; rules
   const { t } = useTranslation()
   const id = useId()
   const [then, setThen] = useState<NonNullable<OwnRule['then']>>(rule?.then ?? 'hide')
+  const [severity, setSeverity] = useState<Severity | null>(rule?.severity ?? null)
   const [byPlace, setByPlace] = useState(rule?.places ?? null)
   const [isSecret, setSecret] = useState(rule?.secret ?? false)
   const [isTouched, setTouched] = useState(false)
@@ -202,7 +223,7 @@ function OwnDialog({ rule, rules, edit, onClose }: { rule: OwnRule | null; rules
   const words = linesOf(text)
   const ruleOf = (typed: typeof fields): OwnRule => {
     const lines = linesOf(typed.text)
-    return { name: typed.name.trim(), ...(lines.length > 0 && { words: lines }), ...(typed.pattern !== '' && { pattern: typed.pattern }), then, ...(byPlace && { places: byPlace }), ...(isSecret && { secret: true }), ...(rule?.severity && { severity: rule.severity }) }
+    return { name: typed.name.trim(), ...(lines.length > 0 && { words: lines }), ...(typed.pattern !== '' && { pattern: typed.pattern }), then, ...(byPlace && { places: byPlace }), ...(isSecret && { secret: true }), ...(severity && { severity }) }
   }
   const is = ruleOf(fields)
   /** As it was when the dialog opened. */
@@ -227,11 +248,15 @@ function OwnDialog({ rule, rules, edit, onClose }: { rule: OwnRule | null; rules
         id={`${id}-pattern`} dir="ltr" label={t('studio.contentRules.own.patternLabel')} hint={t('studio.contentRules.own.patternHint', { most: formatNumber(LONGEST_OWN) })} value={pattern} maxLength={2_000} autoComplete="off" spellCheck={false}
         error={why === null ? null : t('studio.contentRules.own.patternWrong', { why })} className="w-full font-mono" onChange={(event) => type('pattern', event.target.value)} data-rules-pattern=""
       />
-      <Choice<NonNullable<OwnRule['then']>> name="own-then" label={t('studio.contentRules.then')} value={then} options={[...STRICTER_RULES, ...bySeverityOf(rule)].map((one) => [one, ruleWord(t, one)] as const)} onChange={setThen} />
+      <SeverityChoice
+        name="own-severity" severity={severity}
+        onChange={(next) => { setSeverity(next); if (next === null && then === 'by_severity') setThen('hide') }}
+      />
+      <Choice<NonNullable<OwnRule['then']>> name="own-then" label={t('studio.contentRules.then')} value={then} options={[...STRICTER_RULES, ...bySeverityOf(severity)].map((one) => [one, ruleWord(t, one)] as const)} onChange={setThen} />
       <button type="button" aria-expanded={byPlace !== null} onClick={() => setByPlace(byPlace ? null : {})} className="min-h-9 self-start rounded-md px-1 text-label-sm font-medium text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent" data-rules-by-place="">{t(byPlace ? 'studio.contentRules.own.samePlaces' : 'studio.contentRules.own.byPlace')}</button>
       {byPlace && (
         <div className="grid min-w-0 gap-3 rounded-lg bg-sunken p-3 sm:grid-cols-2">
-          {CONTENT_PLACES.map((place) => <Choice<NonNullable<OwnRule['then']>> key={place} label={t(`studio.contentRules.at.${place}`)} name={`own ${place}`} value={byPlace[place] ?? then} options={(['let_through', ...STRICTER_RULES, ...bySeverityOf(rule)] as const).map((one) => [one, ruleWord(t, one)] as const)} onChange={(one) => setByPlace(atPlace(byPlace, place, one))} />)}
+          {CONTENT_PLACES.map((place) => <Choice<NonNullable<OwnRule['then']>> key={place} label={t(`studio.contentRules.at.${place}`)} name={`own ${place}`} value={byPlace[place] ?? then} options={(['let_through', ...STRICTER_RULES, ...bySeverityOf(severity)] as const).map((one) => [one, ruleWord(t, one)] as const)} onChange={(one) => setByPlace(atPlace(byPlace, place, one))} />)}
         </div>
       )}
       <label className="flex min-w-0 items-start gap-2 text-label-sm">

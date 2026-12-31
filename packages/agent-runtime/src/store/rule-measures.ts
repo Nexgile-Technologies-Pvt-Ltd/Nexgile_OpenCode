@@ -17,6 +17,26 @@ export const listRuleMeasures = async (tx: AreaTx, model: string, rules: Readonl
     from rule_measures m join jsonb_to_recordset(${JSON.stringify(rules)}::text::jsonb) as x (rule text, digest text) on x.rule = m.rule and x.digest = m.digest
     where m.area_id = ${tx.area} and m.model = ${model} order by m.rule, m.number`)
 
+export interface MeasuredInSum {
+  model: string
+  digest: string
+  of: number
+  right: number
+  missed: number
+  wrongAlarms: number
+  notJudged: number
+  p95Ms: number
+  costUsd: string
+  at: Date
+}
+/** Every rule that was measured with one of these models, whatever it was, the newest first (`studio-part.ts`): numbers alone, and no name of a rule. */
+export const sumsOfRuleMeasures = async (tx: AreaTx, models: readonly string[], most: number): Promise<MeasuredInSum[]> =>
+  all(await sqlOf(tx)<MeasuredInSum>`
+    select model, digest, count(*)::int as of, count(*) filter (where said = 'right')::int as right, count(*) filter (where said = 'missed')::int as missed, count(*) filter (where said = 'alarm')::int as "wrongAlarms",
+      count(*) filter (where said = 'none')::int as "notJudged", percentile_disc(0.95) within group (order by took_ms)::int as "p95Ms", trim_scale(round(sum(cost_usd), 6))::text as "costUsd", max(at) as at
+    from rule_measures where area_id = ${tx.area} and model in (select jsonb_array_elements_text(${JSON.stringify(models)}::text::jsonb))
+    group by model, digest order by max(at) desc, digest limit ${most}`)
+
 /** A text that somebody else has asked about meanwhile keeps what was said first. */
 export async function addRuleMeasures(tx: AreaTx, { rule, digest, model }: RuleMeasured, texts: readonly MeasuredText[], at: Date): Promise<void> {
   await sqlOf(tx)`

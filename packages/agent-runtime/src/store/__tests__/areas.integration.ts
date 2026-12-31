@@ -1803,6 +1803,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addRuleMeasures: { call: (tx) => store.addRuleMeasures(tx, MEASURED, [MEASURED_TEXT], at), answer: undefined },
   listRuleMeasures: { call: (tx) => store.listRuleMeasures(tx, MEASURED.model, [MEASURED]), answer: [] },
   deleteRuleMeasure: { call: (tx) => store.deleteRuleMeasure(tx, MEASURED), answer: undefined },
+  sumsOfRuleMeasures: { call: (tx) => store.sumsOfRuleMeasures(tx, [MEASURED.model], 10), answer: [] },
   deleteOldRuleMeasures: { call: (tx) => store.deleteOldRuleMeasures(tx, new Date('2100-01-01')), answer: 0 },
   // troubles.ts: the same trouble is another one in another area
   addTrouble: { call: (tx) => store.addTrouble(tx, TROUBLE).then((x) => x.times), answer: 1 },

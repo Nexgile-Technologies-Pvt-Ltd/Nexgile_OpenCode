@@ -7,7 +7,8 @@ import { CONTENT_PLACES, CONTENT_SHAPES, type ContentPlace } from '../../../cont
 import { peopleTexts } from '../../__tests__/people-texts.ts'
 import { randomFrom, testSet } from '../../__tests__/test-set.ts'
 import { createContentChecks, MemoryHiddenValues, type OutsideCheck } from '../../index.ts'
-import { processMeaningFinder, rulesForText, tryText } from '../index.ts'
+import { NOTHING_ASKED } from '../../policy.ts'
+import { onlyInARuntime, processMeaningFinder, rulesForText, tryText } from '../index.ts'
 
 const meanings = processMeaningFinder()
 afterAll(() => meanings.close())
@@ -163,6 +164,23 @@ describe('when something cannot look', () => {
     const stop = new AbortController()
     stop.abort(new Error('gone'))
     expect(tried(LETTER, RULES, 'input', { signal: stop.signal })).rejects.toThrow('gone')
+  })
+})
+
+describe('what only a Runtime can say is named, and never taken for "nothing there"', () => {
+  const gaps = (content: NonNullable<OrganizationRules['content']>, place: ContentPlace) => onlyInARuntime(place, rulesForText({ organization: { content }, area: NOTHING_ASKED }), { content })
+  const own = [{ name: 'No discount', rule: 'No discount above 10 percent is promised.', severity: 'high' as const }]
+  test('rules in words, once for all of them, and only where one of them holds', () => {
+    expect(gaps({ judged: { own, places: ['to_system'] } }, 'to_system')).toEqual([{ gap: 'judged', why: 'not_here' }])
+    expect(gaps({ judged: { own, places: ['to_system'] } }, 'input')).toEqual([])
+    expect(gaps({ judged: { sets: { finance: ['promises-return'] }, own, places: ['input', 'to_system'] } }, 'input')).toEqual([{ gap: 'judged', why: 'not_here' }])
+  })
+  test('what comes from outside is read by the model too, so a rule for that place counts', () => {
+    expect(gaps({ judged: { own, places: ['to_model'] } }, 'input')).toEqual([{ gap: 'judged', why: 'not_here' }])
+    expect(gaps({ judged: { own, places: ['to_model'] } }, 'to_system')).toEqual([])
+  })
+  test('without rules in words there is no gap', () => {
+    for (const place of CONTENT_PLACES) expect(gaps({ judged: { most: { usd: '0.01', seconds: 5 } } }, place)).toEqual([])
   })
 })
 

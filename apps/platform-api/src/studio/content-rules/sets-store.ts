@@ -1,5 +1,5 @@
 /** What the page and the report about the ready sets for laws read from the database (SAF-8). The policies leave out what is shut to the reader. */
-import type { StudioLinkFact } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_JUDGES_MOST, type StudioLinkFact, type StudioLinkJudge, type StudioLinkMeasured } from '@nexgile/agent-spec/studio-link'
 import type { OrgTx } from '@nexgile/db'
 import type { StudioRuleProofs } from '@nexgile/platform-client'
 
@@ -15,6 +15,20 @@ export interface AreaToldRow {
 /** Of every area of which a Runtime has told. */
 export const toldOfAreas = (tx: OrgTx): Promise<AreaToldRow[]> =>
   tx.named('studio.rule_sets.proofs')<AreaToldRow>`select runtime_id as "runtimeId", area, known_since as "knownSince", proofs, facts from studio_runtime_areas where org_id = ${tx.orgId}`
+
+/** The models of each area that judge by rules in words, as its Runtime told them (GRD-4). */
+export const judgesOfAreas = (tx: OrgTx): Promise<Array<{ runtimeId: string; area: string; judges: StudioLinkJudge[] | null }>> =>
+  tx.named('studio.rule_measures.areas')<{ runtimeId: string; area: string; judges: StudioLinkJudge[] | null }>`select runtime_id as "runtimeId", area, judges from studio_runtime_areas where org_id = ${tx.orgId}`
+
+/** What a Runtime has just measured because somebody asked for it. It tells the same itself, some minutes later. */
+export async function noteMeasured(tx: OrgTx, { runtimeId, area, role }: { runtimeId: string; area: string; role: string }, one: StudioLinkMeasured): Promise<void> {
+  const [row] = await tx.named('studio.rule_measures.area')<{ judges: StudioLinkJudge[] | null; keepsBack: boolean; keepsCost: boolean }>`
+    select a.judges, coalesce('quality' = any(r.keeps_back), false) as "keepsBack", coalesce('cost' = any(r.keeps_back), false) as "keepsCost" from studio_runtime_areas a join studio_runtimes r on r.org_id = a.org_id and r.id = a.runtime_id
+    where a.org_id = ${tx.orgId} and a.runtime_id = ${runtimeId} and a.area = ${area} for no key update of a`
+  if (!row?.judges || row.keepsBack) return
+  const judges = row.judges.map((judge) => (judge.role === role ? { ...judge, measured: [{ ...one, costUsd: row.keepsCost ? null : one.costUsd }, ...judge.measured.filter(({ digest }) => digest !== one.digest)].slice(0, STUDIO_LINK_JUDGES_MOST.measured) } : judge))
+  await tx.named('studio.rule_measures.note')`update studio_runtime_areas set judges = ${JSON.stringify(judges)}::text::jsonb where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and area = ${area}`
+}
 
 export interface ProjectGroupsRow {
   id: string

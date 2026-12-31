@@ -210,7 +210,7 @@ hard to read or say what nobody meant:
 | `content_rules.judged.own[].fine` |  | list: text | Texts that look like it and are fine. |
 | `content_rules.judged.own[].severity` | yes | `low`, `medium`, `high`, `critical` | How bad it is. What follows says the table under "severity". |
 | `content_rules.judged.own[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". Those of "judged" when nothing is written. |
-| `content_rules.judged.places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". "input" and "to_system" when nothing is written. |
+| `content_rules.judged.places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". Without it a rule in words is asked in "input" and "to_system", and a ready question where it makes sense: one about what the company says in "to_system" alone. |
 | `content_rules.judged.model` |  | text | A role of the models of the area. "judge" when nothing is written. |
 | `content_rules.judged.away` |  | `go_on`, `ask` | While the model is away, too slow, too dear or answers something else. "ask", also without this field: a person decides. "go_on": the text goes on, and the record says it. |
 | `content_rules.judged.most` |  | fields | For one text at most: { usd: "0.01", seconds: 10 }, also without this field. |

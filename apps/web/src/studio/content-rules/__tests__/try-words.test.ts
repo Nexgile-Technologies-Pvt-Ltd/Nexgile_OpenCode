@@ -75,6 +75,7 @@ test('a Runtime is offered for what only a Runtime can look for', () => {
   expect(asksForRuntime({ gaps: [{ gap: 'names', why: 'no_memory' }, { gap: 'server', name: 'letters' }] })).toBeNull()
   expect(asksForRuntime({ gaps: [{ gap: 'server', name: 'letters', why: 'not_here' }] })).toBe('found')
   expect(asksForRuntime({ gaps: [{ gap: 'topic', name: 'Law', why: 'not_here' }] })).toBe('found')
+  expect(asksForRuntime({ gaps: [{ gap: 'judged', why: 'not_here' }] })).toBe('found')
   // what a sentence means only a model can say, and one press asks for all of it
   expect(asksForRuntime({ gaps: [], sentences: { ...SENTENCES, without: 'not_here' } })).toBe('sentences')
   expect(asksForRuntime({ gaps: [{ gap: 'topic', name: 'Law', why: 'not_here' }], sentences: { ...SENTENCES, without: 'not_here' } })).toBe('found')
@@ -84,6 +85,11 @@ test('a Runtime is offered for what only a Runtime can look for', () => {
 
 test('gaps for the same reason are one line', () => {
   expect(gapLines(t, { gaps: [{ gap: 'server', name: 'opa', why: 'not_here' }, { gap: 'server', name: 'letters', why: 'not_here' }, { gap: 'server', name: 'letters', why: 'not_here' }] }).map(({ text }) => text)).toEqual(['All OPA servers and letters: only a Runtime in your network reaches it.'])
+})
+
+test('rules in words have a line of their own, for nobody is there who judges', () => {
+  const [line] = gapLines(t, { gaps: [{ gap: 'judged', why: 'not_here' }] })
+  expect(line!.text).toBe(t('studio.contentRules.try.gap.judged'))
 })
 
 describe('why nothing came of it', () => {

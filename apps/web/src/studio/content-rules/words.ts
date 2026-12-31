@@ -9,7 +9,7 @@ import { activeLanguage, dateTimeFormat, formatDate, formatDateTime, formatDolla
 import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
 import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 import { whoWords, type Who } from '../who'
-import { awayWord, findName, followWord, lawTitle, questionName, severityWord } from './severity-words'
+import { awayWord, findName, followWord, lawTitle, questionName, roleWord, severityWord } from './severity-words'
 import { type Cloud, isCloud, isOwnKind, type MemoryChoice, type OneCheck, type OwnKind } from './rules'
 
 export const nameOr = (t: TFunction, person: Who | null): string => whoWords(t, person, t('studio.releases.somebody'))
@@ -122,9 +122,10 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
     case 'only_topics_away': return fitWord(t, 'away', value)
     case 'sense_least': return chanceWord(t, value)
     case 'severity_then': return followWord(t, value)
-    case 'severity_asks': return t(`studio.contentRules.harm.role.${value}`, { defaultValue: value })
+    case 'severity_asks': return roleWord(t, value)
     case 'severity_of': case 'judged_own': return severityWord(t, value)
-    case 'judged_question': case 'judged_places': return t('studio.contentRules.judged.asked')
+    case 'judged_question': return t('studio.contentRules.judged.asked')
+    case 'judged_places': return t(value === 'usual' ? 'studio.contentRules.judged.asUsual' : 'studio.contentRules.judged.asked')
     case 'judged_away': return awayWord(t, value)
     case 'judged_usd': return formatDollars(Number(value))
     case 'judged_seconds': return t('studio.contentRules.judged.seconds', { count: Number(value), number: formatNumber(Number(value)) })

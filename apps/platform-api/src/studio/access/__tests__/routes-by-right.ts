@@ -50,7 +50,7 @@ export const OF_THE_ORGANISATION = idsOf(`
   units.rules units.setRules units.placeRuntime units.placeText units.placeEntry
   contentRules.page contentRules.versions contentRules.version contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.approve
   contentRules.refuse contentRules.statement contentRules.sign contentRules.try contentRules.tryFile contentRules.tryInRuntime contentRules.examples contentRules.addExample contentRules.changeExample
-  contentRules.deleteExample contentRules.runExamples contentRules.begin contentRules.setsSeen contentRules.setReport contentRules.timeReport contentRules.timeFile
+  contentRules.deleteExample contentRules.runExamples contentRules.begin contentRules.measures contentRules.measure contentRules.setsSeen contentRules.setReport contentRules.timeReport contentRules.timeFile
   runtimes.list runtimes.create runtimes.get runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack runtimes.numbers signing.get signing.setKey signing.update
   allRuntimes.get allRuntimes.csv findings.list findings.agents findings.lookAtMany findings.report findings.reportFile findings.audit findings.auditFile findings.told findings.setTold
   findings.fixTold findings.addChat findings.changeChat findings.deleteChat findings.tryChat allRuntimes.use allRuntimes.useFile builders.get builders.file builders.setPeople tours.list tours.keep trial.get trial.create trial.wake trial.end trial.enter
