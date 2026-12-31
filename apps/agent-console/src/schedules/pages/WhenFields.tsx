@@ -3,6 +3,7 @@ import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Field } from '../../ui/PageField.tsx'
+import { useAfterPress } from '../../ui/use-after-press.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { dayName, EVERY, linesOf, MOST_TIMES, WEEK, type When, whenOf } from '../when.ts'
 
@@ -188,6 +189,11 @@ function AsText({ when, error, onWhen }: { when: When; error: ReactNode; onWhen(
   const [wasOpened, setOpened] = useState(isText)
   const made = linesOf(when)
   const text = isText ? when.text : 'lines' in made ? made.lines.join('\n') : ''
+  /** What the fields can say too stands there again. They need more room than the text alone, so the buttons below move. */
+  const intoFields = useAfterPress(() => {
+    const read = isText ? whenOf(text.split('\n').map((line) => line.trim()).filter((line) => line !== '')) : when
+    if (read.every !== 'lines') onWhen(read)
+  })
   return (
     <details open={wasOpened || isText} onToggle={(event) => setOpened(event.currentTarget.open)} className="text-label">
       <summary className="inline-block min-h-7 cursor-pointer underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:pt-2.5">{t('schedules.form.lines')}</summary>
@@ -203,11 +209,7 @@ function AsText({ when, error, onWhen }: { when: When; error: ReactNode; onWhen(
               value={text}
               className={`${shared.className} font-mono text-mono-ui`}
               onChange={(event) => onWhen({ ...when, every: 'lines', text: event.target.value })}
-              onBlur={() => {
-                // what the fields can say too stands there again
-                const read = isText ? whenOf(text.split('\n').map((line) => line.trim()).filter((line) => line !== '')) : when
-                if (read.every !== 'lines') onWhen(read)
-              }}
+              onBlur={intoFields}
             />
           )}
         </Field>
