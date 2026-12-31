@@ -384,6 +384,9 @@ import { PULL_REQUESTS_FLAG } from './pull-requests/env.ts'
 import { registerPullRequestEvents } from './pull-requests/events.ts'
 import { registerAllPullRequestJobs } from './pull-requests/index.ts'
 import { registerPullRequestExportPart } from './pull-requests/privacy.ts'
+import { benefitEnv } from './benefit/env.ts'
+import { registerBenefitJobs } from './benefit/jobs.ts'
+import { registerBenefitExportParts } from './benefit/privacy.ts'
 import { WIKI_FLAG, wikiEnv } from './wiki/env.ts'
 import { registerWikiJobs } from './wiki/jobs.ts'
 import { registerWikiExportParts } from './wiki/privacy.ts'
@@ -1498,6 +1501,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerAllPullRequestJobs(registry, () => deps)
     const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })
     deps.lifecycle.onShutdown('pull_requests.events', async () => removePullRequestEvents())
+    // CTL-11: the numbers that show whether it helps, once a day
+    registerBenefitJobs(registry, () => benefitEnv(deps))
     // WIS-3: the wikis of repositories: a run, a few minutes at a time, and every half a minute what is due
     registerWikiJobs(registry, () => ({ ...wikiEnv(deps), audit: deps.auditSink }))
     const removeWikiGit = registerWikiGit({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(WIKI_FLAG, { orgId }) })
@@ -1612,6 +1617,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerEnvironmentsPrivacy(deps.git, () => environments)
     // PRQ-4: the files of pull requests that a person marked as read
     registerPullRequestExportPart()
+    // CTL-11: the numbers that show whether it helps
+    registerBenefitExportParts()
     // WIS-3: the wikis of repositories, and the parts of pages that a person wrote
     registerWikiExportParts(deps.git)
     // WIS-4: the databases that a chat can ask, and what a person asked them

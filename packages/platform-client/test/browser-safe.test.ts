@@ -1192,7 +1192,8 @@
  * 2,112 KB and 519 KB. Chats that are shared alone (SHW-4: fourteen routes and the copy of a chat, 13 KB) make it 2,124 KB and 524 KB.
  * The events of four Git hosts as starts of a task (AUT-3: eleven kinds, their fields and filters, and which host has which, 6 KB) make it
  * 2,132 KB and 527 KB. The sign-in to a cloud account (MCH-13: seven routes, the names of four clouds, and what stands
- * in a token, 10 KB) makes it 2,142 KB and 530 KB.
+ * in a token, 10 KB) makes it 2,142 KB and 530 KB. The numbers that show whether it helps (CTL-11: six routes, the numbers of the page and of its
+ * tables, 5 KB) make it 2,150 KB and 532 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1208,7 +1209,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2142 * 1024, gzipBytes: 530 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2150 * 1024, gzipBytes: 532 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

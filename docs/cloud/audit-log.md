@@ -1421,6 +1421,9 @@ audit rows until retention or OPS-07 removes them.
 | `budgets.raise_taken_back` | `organization` | `request_id`, `scope`, `group_id`, `work`, `period`, `amount_usd` |  | A person took back that they asked for more of a budget, before anybody answered. |
 | `budgets.rule_changed` | `organization` | `from`, `to` |  | An admin changed whether everybody gets an amount of their own budget once a week without asking, or how much it is. |
 | `budgets.report_exported` | `organization` | `by`, `month`, `lines` |  | A member downloaded what the organisation spent in a month and in the one before it, by group, person, repository, model or kind of work. |
+| `benefit.settings_changed` | `organization` | `from`, `to` |  | An admin changed what the page Benefit takes for the hours of one pull request and of looking at one, or whether it lists single people. When the list goes on, every member is told. |
+| `benefit.count_asked` | `organization` | `from` |  | An admin asked for the numbers of the page Benefit to be worked out again, from a month on. |
+| `benefit.exported` | `organization` | `by`, `from`, `to`, `lines` |  | A member downloaded the numbers of the page Benefit: what agents did beside the work of people, by group, month, repository, kind of work or person. |
 | `role.created` | `role` | `role`, `made_from`, `rights` |  | Somebody put together a role of the organisation: its name, the role that it was taken from, and its rights. |
 | `role.changed` | `role` | `role`, `role_before`, `added`, `removed`, `people` |  | Somebody changed a role of the organisation: its name, what it is for, or its rights (`added`, `removed`), and how many people have it. It holds at once. |
 | `role.deleted` | `role` | `role`, `people`, `groups`, `programs`, `instead` |  | Somebody deleted a role of the organisation: how many people, groups and service tokens (`programs`) had it themselves, and the role that they got instead (null: none). |

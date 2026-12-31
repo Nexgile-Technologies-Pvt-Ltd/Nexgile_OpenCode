@@ -63,6 +63,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'plan',
   'quota',
   'budgets',
+  'benefit',
   'usage',
   'audit',
   'privacy',

@@ -51,6 +51,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('workspace.task_full', 'agents', true, true, false, 'budget'),
   entry('workspace.task_off', 'agents', true, true, false, 'finished'),
   entry('workspace.asked_for', 'agents', true, false, false, 'waits'),
+  entry('benefit.people_shown', 'organization', true, false, false),
   entry('chat.shared', 'agents', true, true, false, 'named'),
   entry('quota.warning', 'billing', true, true, false, 'budget'),
   entry('budget.organization', 'billing', true, true, false, 'budget'),

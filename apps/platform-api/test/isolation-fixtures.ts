@@ -431,6 +431,19 @@ const pullRequestFixture = ({ params: more, ...rest }: { params?: Record<string,
   },
 })
 
+/** The numbers of A that show whether it helps (CTL-11): a repository in which agents had something merged, and a group that is large enough to have numbers. */
+async function someBenefit(ctx: TwoOrgContext): Promise<{ groupId: string; repositoryId: string; ids: string[] }> {
+  const repo = await aInstallation(ctx)
+  const { admin } = ctx.world.t
+  const org = ctx.orgA.id
+  const [groupId, day] = [Bun.randomUUIDv7(), new Date(ctx.world.clock.now - 86_400_000).toISOString().slice(0, 10)]
+  const name = `Secret group ${n}`
+  await admin`insert into spend_groups (org_id, id, name, from_directory) values (${org}, ${groupId}, ${name}, false)`
+  await admin`insert into benefit_orgs (org_id, began_on, counted_until, counted_at) values (${org}, ${`${day.slice(0, 7)}-01`}, ${day}, now()) on conflict (org_id) do update set began_on = excluded.began_on, counted_until = excluded.counted_until, counted_at = excluded.counted_at`
+  await admin`insert into benefit_sums (org_id, day, made_by, work, repository_id, place, opened, merged, merge_minutes) values (${org}, ${day}, 'agent', 'thread', ${repo.repoId}, ${groupId}, 1, 1, '{60}')`
+  await admin`insert into benefit_people (org_id, span, starts_on, place, used, of_people) values (${org}, 'month', ${`${day.slice(0, 7)}-01`}, ${groupId}, 6, 9)`
+  return { groupId, repositoryId: repo.repoId, ids: [repo.repoId, repo.fullName, groupId, name] }
+}
 /** The wiki of a repository of A (WIS-3), with one page and a part that somebody wrote by hand. */
 async function aWiki(ctx: TwoOrgContext): Promise<{ repositoryId: string; page: string; section: string; ids: string[] }> {
   const repo = await aInstallation(ctx)
@@ -7511,6 +7524,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'data.updateSchedule': dataPageFixture(({ page, schedule }) => ({ params: { pageId: page, scheduleId: schedule }, body: { expectedVersion: 1, isPaused: true } })),
   'data.deleteSchedule': dataPageFixture(({ page, schedule }) => ({ params: { pageId: page, scheduleId: schedule } })),
   'data.sendNow': dataPageFixture(({ page, schedule }) => ({ params: { pageId: page, scheduleId: schedule } })),
+  // CTL-11: the numbers that show whether it helps
+  'benefit.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: (await someBenefit(ctx)).ids }) },
+  'benefit.lines': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { by: 'repository' } }, ids: (await someBenefit(ctx)).ids }) },
+  'benefit.lines.csv': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { by: 'group' } }, ids: (await someBenefit(ctx)).ids }) },
+  'benefit.settings.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 1, requestMinutes: 1, lookMinutes: 1, peopleShown: false } }, ids: (await someBenefit(ctx)).ids }) },
+  'benefit.count': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { from: '2026-01' } }, ids: (await someBenefit(ctx)).ids }) },
+  'benefit.peopleShown': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await someBenefit(ctx)).ids }) },
   'wiki.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aWiki(ctx)).ids }) },
   'wiki.org.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'wiki.org.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 0, isAutomatic: false, monthlyUsd: 1 } }, ids: [] }) },

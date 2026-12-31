@@ -6,6 +6,7 @@
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AGENT_LIMITS_ROUTES } from './schemas/agent-limits.ts'
 import { BUDGET_ASK_ROUTES } from './schemas/budget-asks.ts'
+import { BENEFIT_ROUTES } from './schemas/benefit.ts'
 import { BUDGET_GROUP_ROUTES } from './schemas/budget-groups.ts'
 import { BUDGET_ROUTES } from './schemas/budgets.ts'
 import { OWN_USE_ROUTES } from './schemas/own-use.ts'
@@ -523,6 +524,7 @@ export const ROUTES = {
   ...AGENT_LIMITS_ROUTES,
   ...BUDGET_ROUTES,
   ...BUDGET_GROUP_ROUTES,
+  ...BENEFIT_ROUTES,
   ...BUDGET_ASK_ROUTES,
   ...OWN_USE_ROUTES,
   ...OWN_ROLE_ROUTES,

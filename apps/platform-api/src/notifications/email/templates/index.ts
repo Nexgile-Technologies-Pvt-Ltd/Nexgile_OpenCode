@@ -817,6 +817,17 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'benefit.people_shown': (data, ctx) => {
+    const key = `${P}.benefit.people_shown`
+    const who: Msg = data.byName ? { key: `${key}.subject`, params: { name: data.byName, orgName: ctx.orgName } } : { key: `${key}.subjectNoName`, params: { orgName: ctx.orgName } }
+    return {
+      subject: who,
+      heading: who,
+      paragraphs: [{ key: `${key}.body` }],
+      action: { label: { key: `${key}.action` }, href: `${orgPath(ctx)}/settings/usage` },
+      reason: reason(ctx),
+    }
+  },
   'chat.shared': (data, ctx) => {
     const key = `${P}.chat.shared`
     const who = data.actorName ? '' : 'NoName'

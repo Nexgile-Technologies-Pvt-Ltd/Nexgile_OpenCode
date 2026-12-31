@@ -1033,6 +1033,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['sourceSignIns.*', 'WEB-16'],
   ['runner.sourceSignIns.*', 'WEB-16'],
   ['ai.*', 'WEB-17'],
+  ['benefit.*', 'CTL-11'],
   ['budgets.*', 'CTL-1'],
   ['roles.*', 'CTL-3'],
   ['ruleSets.*', 'CTL-6'],

@@ -85,7 +85,8 @@ interface Named {
   isGone: boolean
 }
 
-async function groupNames(tx: OrgTx): Promise<Map<string, Named>> {
+/** The groups of the organisation, also those that are gone and had something counted for them. */
+export async function groupNames(tx: OrgTx): Promise<Map<string, Named>> {
   const rows = await tx.named('spend_report.groups')<Named & { id: string }>`
     select id::text as id, name::text as name, false as "isGone" from org_groups where org_id = ${tx.orgId}
     union all select id::text, display_name::text, false from org_directory_groups where org_id = ${tx.orgId}
@@ -94,7 +95,8 @@ async function groupNames(tx: OrgTx): Promise<Map<string, Named>> {
   return new Map(rows.map(({ id, ...n }) => [id, n]))
 }
 
-async function peopleNames(tx: OrgTx, ids: readonly string[]): Promise<Map<string, Named>> {
+/** The people behind these ids, also those who left. */
+export async function peopleNames(tx: OrgTx, ids: readonly string[]): Promise<Map<string, Named>> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('spend_report.people')<Named & { id: string }>`
     select u.id::text as id, left(coalesce(nullif(u.display_name, ''), u.primary_email, ''), 200) as name,

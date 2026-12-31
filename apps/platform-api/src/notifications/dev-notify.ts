@@ -58,6 +58,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', why: 'failed', count: 20 }
     case 'workspace.asked_for':
       return { name: 'A development project', work: 'run', byName: 'A development colleague' }
+    case 'benefit.people_shown':
+      return { byName: 'A development administrator' }
     case 'chat.shared':
       return { sharedChatId: crypto.randomUUID(), title: 'A development chat', can: 'read', actorName: 'A development member' }
     case 'member.joined':

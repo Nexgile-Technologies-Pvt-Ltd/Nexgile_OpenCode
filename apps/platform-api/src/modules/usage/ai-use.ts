@@ -82,6 +82,8 @@ export function createAiUseRecorder(o: { recorder: UsageRecorder; budgets: Budge
         ['ai.tokens.cache_creation', tokens.cacheWrite],
         ['ai.cost_estimate_microusd', microusd],
       ]
+      // The thread and the kind of work are no lines of the usage page: they say what a pull request cost (CTL-11, benefit/days.ts)
+      const dimensions = { model: use.model, connectionKind: use.connectionKind, ...(use.threadId ? { threadId: use.threadId } : {}), ...(use.work ? { work: use.work } : {}) }
       let recorded = 0
       for (const [meter, quantity] of values) {
         if (quantity === 0) continue
@@ -91,7 +93,7 @@ export function createAiUseRecorder(o: { recorder: UsageRecorder; budgets: Budge
           occurredAt: use.at,
           workspaceId: use.workspaceId,
           userId: use.userId,
-          dimensions: { model: use.model, connectionKind: use.connectionKind },
+          dimensions,
           source: use.source,
           idempotencyKey: `${use.key}:${meter}`,
         })

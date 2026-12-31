@@ -2695,5 +2695,26 @@
   },
   "ticket_agent_settings": {
     "optional": true
+  },
+  "benefit_days": {
+    "optional": true
+  },
+  "benefit_orgs": {
+    "optional": true
+  },
+  "benefit_people": {
+    "optional": true
+  },
+  "benefit_repositories": {
+    "optional": true
+  },
+  "benefit_requests": {
+    "optional": true
+  },
+  "benefit_sums": {
+    "optional": true
+  },
+  "benefit_threads": {
+    "optional": true
   }
 }

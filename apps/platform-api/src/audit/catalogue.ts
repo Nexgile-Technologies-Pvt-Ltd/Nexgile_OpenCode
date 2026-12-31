@@ -50,6 +50,7 @@ import {
   AGENT_LIMIT_NAMES,
   BUDGET_PERIODS,
   BUDGET_ASK_SCOPES,
+  BENEFIT_BY,
   BUDGET_REPORT_BY,
   BUDGET_SCOPES,
   BUDGET_SHARES,
@@ -733,6 +734,7 @@ const RoleRights = z.array(z.string().max(100)).max(500)
 const GROUP_BUDGET = { group_id: z.uuid(), share: z.enum(BUDGET_SHARES), work: z.enum(BUDGET_WORKS) }
 const GROUP_BUDGET_NUMBERS = { period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0), warn_percent: z.number().int(), owner_id: z.uuid().nullable() }
 const RAISE = { request_id: z.uuid(), scope: z.enum(BUDGET_ASK_SCOPES), group_id: z.uuid().optional(), work: z.enum(BUDGET_WORKS), period: z.enum(BUDGET_PERIODS), until: z.iso.datetime() }
+const BENEFIT_ENTERED = z.strictObject({ request_minutes: Count.nullable(), look_minutes: Count.nullable(), people_shown: z.boolean() })
 const RAISE_RULE = z.strictObject({ on: z.boolean(), amount_usd: z.number().min(0) })
 const BUDGET_NUMBERS = z.strictObject({ period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0).nullable(), warn_percent: z.number().int() })
 const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'model_details', 'workspace_scope', 'workspaces'] as const
@@ -8190,6 +8192,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ by: z.enum(BUDGET_REPORT_BY), month: z.string().max(7), lines: Count }),
     description: 'A member downloaded what the organisation spent in a month and in the one before it, by group, person, repository, model or kind of work.',
     sample: { by: 'group', month: '2026-12', lines: 4 },
+  },
+  // CTL-11: the numbers that show whether it helps (docs/cloud/benefit.md)
+  'benefit.settings_changed': {
+    targetType: ORG,
+    details: z.strictObject({ from: BENEFIT_ENTERED, to: BENEFIT_ENTERED }),
+    description: 'An admin changed what the page Benefit takes for the hours of one pull request and of looking at one, or whether it lists single people. When the list goes on, every member is told.',
+    sample: { from: { request_minutes: null, look_minutes: null, people_shown: false }, to: { request_minutes: 120, look_minutes: 10, people_shown: false } },
+  },
+  'benefit.count_asked': {
+    targetType: ORG,
+    details: z.strictObject({ from: z.string().max(7) }),
+    description: 'An admin asked for the numbers of the page Benefit to be worked out again, from a month on.',
+    sample: { from: '2026-10' },
+  },
+  'benefit.exported': {
+    targetType: ORG,
+    details: z.strictObject({ by: z.enum(BENEFIT_BY), from: z.string().max(7), to: z.string().max(7), lines: Count }),
+    description: 'A member downloaded the numbers of the page Benefit: what agents did beside the work of people, by group, month, repository, kind of work or person.',
+    sample: { by: 'group', from: '2026-10', to: '2026-12', lines: 4 },
   },
   // CTL-3: the organisation's own roles (docs/cloud/roles.md): the name that the role had then, and names of rights
   'role.created': {

@@ -326,6 +326,7 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | The Word template and the standards of the organisation | They are files, which a person uploads and reads through. |
 | Adding a folder or a space of a connected system to the library | What would be copied is counted first, and a person who saw the numbers starts it. |
 | Lists of demands and regulations that all projects are compared with | They are read out of files, and a person goes through what was found in them. |
+| What the page Benefit takes for the hours of one pull request, and whether it lists single people | Every member is told which person switched on the list of single people, and the hours are an estimate that a person answers for. |
 | Handing a step of the setup to a colleague | It is a message from one person to another. |
 | Exporting all data of the organisation | There is nothing to set, and an owner or admin who has just signed in asks for it. |
 

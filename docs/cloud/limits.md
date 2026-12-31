@@ -58,6 +58,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `auth.methods` (GET /api/v1/auth/methods) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signIn` (GET /api/v1/auth/sign-in) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signOut` (POST /api/v1/auth/sign-out) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `benefit.count` (POST /api/v1/orgs/:orgId/benefit/count) | person | 6 | 1 hour | 429 `rate_limited` with `Retry-After` | CTL-11 |
+| `benefit.get` (GET /api/v1/orgs/:orgId/benefit) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-11 |
+| `benefit.lines` (GET /api/v1/orgs/:orgId/benefit/lines) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-11 |
+| `benefit.lines.csv` (GET /api/v1/orgs/:orgId/benefit/lines.csv) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-11 |
+| `benefit.peopleShown` (GET /api/v1/orgs/:orgId/benefit/people-shown) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-11 |
+| `benefit.settings.set` (PUT /api/v1/orgs/:orgId/benefit/settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-11 |
 | `billing.checkout` (POST /api/v1/orgs/:orgId/billing/checkout) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.email.update` (PUT /api/v1/orgs/:orgId/billing/email) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.get` (GET /api/v1/orgs/:orgId/billing) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |

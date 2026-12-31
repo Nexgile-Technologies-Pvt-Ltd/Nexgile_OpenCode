@@ -672,6 +672,13 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ name: Display, work: z.enum(WORKSPACE_WORK_KINDS), byName: Display }),
     defaults: { inApp: true, email: false },
   },
+  // CTL-11: whoever sees the numbers of the page Benefit sees them for single people from now on (docs/cloud/benefit.md): to every member. byName: who switched it on.
+  'benefit.people_shown': {
+    category: 'organization',
+    owner: 'CTL-11',
+    payload: z.strictObject({ byName: Display.nullable() }),
+    defaults: { inApp: true, email: false },
+  },
   // SHW-4: somebody shared one chat with this person (docs/cloud/share-a-chat.md). title: what the chat is called; actorName: who shared it.
   'chat.shared': {
     push: 'named',
