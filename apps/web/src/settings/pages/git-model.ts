@@ -223,8 +223,10 @@ export function azureFunctions(connection: Pick<GitConnection, 'canPush' | 'webh
   return AZURE_FUNCTIONS.map(({ key, push, webhook }) => {
     if (connection.credentialState !== 'valid') return { key, state: 'token' }
     if (key === CHECKS && !connection.scopes?.includes('build:read')) {
-      const words = connection.signIn === 'token' ? 'BuildScope' : 'Build'
-      return connection.scopes?.length ? { key, state: 'scope', needs: `web.settings.git.azure.functions.needs${words}` } : { key, state: 'works', needs: `web.settings.git.azure.functions.worksWith${words}` }
+      const isToken = connection.signIn === 'token'
+      return connection.scopes?.length
+        ? { key, state: 'scope', needs: isToken ? 'web.settings.git.azure.functions.needsBuildScope' : 'web.settings.git.azure.functions.needsBuild' }
+        : { key, state: 'works', needs: isToken ? 'web.settings.git.azure.functions.worksWithBuildScope' : 'web.settings.git.azure.functions.worksWithBuild' }
     }
     if (push && !connection.canPush) return { key, state: webhook === 'needed' && !connection.webhook ? 'both' : 'scope' }
     const hook = hookState(webhook, connection.webhook, 'web.settings.git.azure.functions.worksHourly')
