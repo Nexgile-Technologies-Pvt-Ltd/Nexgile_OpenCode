@@ -281,9 +281,7 @@ describe.skipIf(!!threadMachinesSkip)('trouble between a workspace and the machi
     for (const [id, machine] of world.machines) if (machine.state === 'running') await world.sleep(id)
     world.max = 8
     const names = ['one', 'two', 'three', 'four', 'five'].map(name => `Steps ${name}`)
-    // Each step says when it was
-    const steps = Array.from({ length: STEPS }, (_, i) => `RUN echo "step ${i} at $(date +%s%3N)"`).join(' // ')
-    await world.say(`Please.\n${names.map(name => `START ${name} :: ${steps} // REPORT ${name} is done.`).join('\n')}`)
+    await world.say(`Please.\n${names.map(name => `START ${name} :: STEPS ${STEPS} by 3 // REPORT ${name} is done.`).join('\n')}`)
     const late: number[] = []
     for (const name of names) {
       const thread = await world.until(name, reported(`${name} is done.`), 'its report', 60_000 + STEPS * 2_000)

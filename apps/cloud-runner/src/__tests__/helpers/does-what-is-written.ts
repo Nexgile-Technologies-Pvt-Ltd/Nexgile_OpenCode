@@ -5,7 +5,7 @@ import { offeredToolName, toolResultTexts, type FakeTurn } from '../../../../ele
  * - `START <title> :: <task>`: the coordinator starts that thread. ` // ` in the task is a new line.
  * - `OFFER <title> :: <task>`: the coordinator offers that thread on a card, and the person starts it.
  * - `RUN <command>`: a thread runs that command.
- * - `STEPS <count>`: a thread runs so many small commands, twenty at a time.
+ * - `STEPS <count> by <so many at a time>`: a thread runs so many small commands. Each says which it is and when it was, in milliseconds.
  * - `PROPOSE <name>`: it makes the file `<name>.txt`, commits and pushes it, and opens the pull request "Add <name>".
  * - `REMEMBER <text>`: it writes that into the memory of its workstream.
  * - `REPORT <words>`: after all of it, it reports that it is finished. With `DELIVER <path>` lines it hands those files over.
@@ -48,7 +48,11 @@ export function doesWhatIsWritten(body: unknown): FakeTurn | undefined {
     `git push -u origin ${branch}`,
     `gh pr create --head ${branch} --base main --title 'Add ${name}' --body 'By the agent'`,
   ]) : []
-  const many = bash ? lines('STEPS').flatMap(count => Array.from({ length: Math.ceil(Number(count) / 20) }, (_, i) => Array.from({ length: Math.min(20, Number(count) - i * 20) }, (_, k) => ({ name: bash, arguments: { command: `echo ${i * 20 + k + 1}` } })))) : []
+  const many = bash ? lines('STEPS').flatMap(line => {
+    const [count, each] = line.split(' by ').map(Number) as [number, number]
+    const commands = Array.from({ length: count }, (_, i) => ({ name: bash, arguments: { command: `echo "step ${i} at $(date +%s%3N)"` } }))
+    return Array.from({ length: Math.ceil(count / each) }, (_, i) => commands.slice(i * each, (i + 1) * each))
+  }) : []
   const steps = [first, ...many, ...propose.map(command => [{ name: bash!, arguments: { command } }]), report].filter(step => step.length)
   const done = did.filter(message => message.role === 'assistant').length
   if (steps[done]) return { toolCalls: steps[done] }
