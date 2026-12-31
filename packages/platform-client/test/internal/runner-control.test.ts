@@ -159,7 +159,7 @@ describe('secrets', () => {
 })
 
 describe('the routes', () => {
-  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, CTL-1's and MCH-12's and AUT-1's and CTL-7's two, MCH-2's five and SHW-2's), auth runner, scope none, in ROUTES", () => {
+  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, CTL-1's and MCH-12's and AUT-1's and CTL-7's two, MCH-2's five, SHW-2's and CLI-5's), auth runner, scope none, in ROUTES", () => {
     expect(Object.fromEntries(Object.values(RUNNER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'runner.register': 'POST /internal/v1/runner/register',
       'runner.workspace': 'GET /internal/v1/runner/workspace',
@@ -174,6 +174,7 @@ describe('the routes', () => {
       'runner.fileTransfers.create': 'POST /internal/v1/runner/file-transfers',
       'runner.fileTransfers.upload': 'PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber',
       'runner.fileTransfers.complete': 'POST /internal/v1/runner/file-transfers/:transferId/complete',
+      'runner.chatMoves.content': 'GET /internal/v1/runner/chat-moves/:moveId/content',
       'runner.sourceSignIns.create': 'POST /internal/v1/runner/source-sign-ins',
       'runner.aiSettings': 'GET /internal/v1/runner/ai-settings',
       'runner.codeIndex.report': 'POST /internal/v1/runner/code-index',
