@@ -258,6 +258,12 @@ A confirmed rule is confirmed whatever the code says. A rule the agent calls con
 beside it, for they are what it concluded the rule from and do not say it. There is no percentage of confidence: models are not good at giving one, and
 people trust it too much.
 
+**A rule for which an agent names nothing is concluded too** while the switch `specs.full_depth` is on (DPH-4): the server marks it, on a page
+that an agent proposes and in a suggestion that adds rules to one, with the reason "The agent named no source for it." in the language of the project. So
+a sentence that nobody asked for never reads like one that somebody did. The mark goes with the first source of any kind that is named for the
+rule, by a person or by a later part of the same page. An open point beside the rule is no source. A rule that a file, a ticket or an answer says
+and no code is **◆ source named** then, and not "no code named".
+
 **Nobody can claim a state.** The server works it out, in one place, from what is stored: an agent that says "read" and
 names no lines is refused; lines the host has not confirmed yet, lines that are wrong and lines named for other words
 show nothing; and there is no way for an agent, an automation or an API token to say "confirmed". The tools refuse the

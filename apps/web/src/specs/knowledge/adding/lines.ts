@@ -13,6 +13,7 @@ import { toast } from '@/lib/host-toast'
 import { navigateShell } from '../../../shell/router'
 import { sessionStore } from '../../../shell/session'
 import { steadyStorage } from '../../../shell/steady-storage'
+import { filesWait, sayFilesWait } from '../../../shell/unsent-files'
 import { countsOf } from './entry-words'
 import { AddLine, type AddClient, type AddLineDeps } from './line'
 
@@ -69,7 +70,7 @@ export class PlaceLine {
         this.tellElsewhere()
       },
     })
-    void this.look().then(() => this.line.forgetIfDone())
+    void this.look(true).then(() => this.line.forgetIfDone())
   }
 
   readonly subscribe = (tell: () => void): (() => void) => {
@@ -81,7 +82,7 @@ export class PlaceLine {
   listHref: string | null = null
 
   /** Reads what this tab before, or another one, left behind or is doing now. */
-  async look(): Promise<void> {
+  async look(isOpening = false): Promise<void> {
     const kept = this.read()
     const others = Object.entries(kept?.tabs ?? {}).filter(([tab, count]) => tab !== this.tab && count > 0)
     const there = others.length === 0 ? null : await (this.deps.tabsThere ?? tabsThere)()
@@ -91,7 +92,7 @@ export class PlaceLine {
       this.elsewhere = sending + lost === 0 ? NONE_ELSEWHERE : { sending, lost }
       for (const tell of [...this.listeners]) tell()
     }
-    if (kept && kept.since.length > 0) await this.line.resume(new Map(kept.since))
+    if (kept && kept.since.length > 0) await this.line.resume(new Map(kept.since), isOpening)
   }
 
   /** The person has read that files of a closed tab are missing. */
@@ -184,12 +185,13 @@ const isUnsent = (): boolean => [...lines.values()].some(({ place }) => place.li
 const ask = (event: BeforeUnloadEvent): void => {
   if (isUnsent() && !isLeavingOnPurpose()) event.preventDefault()
 }
-let isAsking = false
 /** The browser keeps a page for Back only while nobody listens to its end. */
 function askBeforeClosing(): void {
-  if (typeof window === 'undefined' || isUnsent() === isAsking) return
-  isAsking = !isAsking
-  if (isAsking) window.addEventListener('beforeunload', ask)
+  const doWait = isUnsent()
+  if (doWait === filesWait()) return
+  sayFilesWait(doWait)
+  if (typeof window === 'undefined') return
+  if (doWait) window.addEventListener('beforeunload', ask)
   else window.removeEventListener('beforeunload', ask)
 }
 

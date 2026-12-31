@@ -18,9 +18,18 @@ export const EVENT = { SelectionClear: 29, SelectionRequest: 30, SelectionNotify
 const OP = {
   CreateWindow: 1, ChangeWindowAttributes: 2, GetWindowAttributes: 3, KillClient: 113, ConfigureWindow: 12, GetGeometry: 14, QueryTree: 15, InternAtom: 16,
   ChangeProperty: 18, DeleteProperty: 19, GetProperty: 20, SetSelectionOwner: 22, GetSelectionOwner: 23, ConvertSelection: 24,
-  SendEvent: 25, QueryPointer: 38, TranslateCoordinates: 40, SetInputFocus: 42, GetInputFocus: 43, QueryExtension: 98,
+  SendEvent: 25, GrabServer: 36, UngrabServer: 37, QueryPointer: 38, TranslateCoordinates: 40, SetInputFocus: 42, GetInputFocus: 43, QueryExtension: 98,
   ChangeKeyboardMapping: 100, GetKeyboardMapping: 101, ChangeKeyboardControl: 102,
 } as const
+
+/** The type STRING is Latin-1, but Tk and xterm put their names there in UTF-8. */
+export function textOfString(data: Buffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(data)
+  } catch {
+    return data.toString('latin1')
+  }
+}
 
 const PROPERTY_REPLACE = 0
 const PROPERTY_APPEND = 2
@@ -105,8 +114,10 @@ export class XConnection {
         else reject(error)
       }
       const timer = setTimeout(() => fail(new Error('The screen\'s server did not answer in time.')), timeoutMs)
-      socket.on('error', error => fail(error))
-      socket.on('close', () => fail(new Error('The connection to the screen\'s server ended.')))
+      // In the middle of an action this is what its agent reads
+      const over = () => new Error('The screen ended, and the programs on it with it.')
+      socket.on('error', error => fail(connection ? over() : error))
+      socket.on('close', () => fail(over()))
       socket.on('connect', () => {
         // 'l': little-endian; protocol 11.0; no authorization (the socket is reached from this workspace only)
         socket.write(pack([0x6c, 1], [0, 1], [11, 2], [0, 2], [0, 2], [0, 2], [0, 2]))
@@ -181,6 +192,15 @@ export class XConnection {
   }
 
   /** Resolves once the server has done everything asked of it until now. */
+  /** From now on the server answers this connection alone; the others wait until `letOthersGoOn`, or until this one ends. */
+  holdOthers(): void {
+    this.tell(OP.GrabServer, 0)
+  }
+
+  letOthersGoOn(): void {
+    this.tell(OP.UngrabServer, 0)
+  }
+
   async sync(): Promise<void> {
     await this.ask(OP.GetInputFocus, 0)
   }
@@ -300,7 +320,7 @@ export class XConnection {
   async text(window: number, name: string | number): Promise<string | null> {
     const found = await this.property(window, typeof name === 'number' ? name : await this.atom(name))
     if (!found || found.format !== 8) return null
-    return found.data.toString(found.type === ATOM.STRING ? 'latin1' : 'utf8').replace(/\0+$/, '')
+    return (found.type === ATOM.STRING ? textOfString(found.data) : found.data.toString('utf8')).replace(/\0+$/, '')
   }
 
   setProperty(window: number, name: number, type: number, format: 8 | 32, data: Buffer): void {

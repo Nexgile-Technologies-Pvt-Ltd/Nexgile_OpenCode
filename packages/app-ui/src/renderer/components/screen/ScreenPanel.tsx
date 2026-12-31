@@ -29,7 +29,7 @@ import { writeClipboard } from '@/lib/clipboard-write'
 import { isMac } from '@/lib/platform'
 import { getSessionTitle } from '@/utils/session'
 import { DockFrame } from '../browser/DockFrame'
-import { LiveBrowserView } from '../browser/LiveBrowserView'
+import { LiveBrowserView, type LiveViewControls } from '../browser/LiveBrowserView'
 import { megabytes, SCREEN_VIEW_ID, screenDriver, screenSource } from './screen-view'
 
 const TOAST_ID = 'workspace-screen'
@@ -110,7 +110,7 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
   const [whole, setWhole] = React.useState(false)
   const [source] = React.useState(() => screenSource(isMac))
   const headRef = React.useRef<HTMLDivElement>(null)
-  const pasteRef = React.useRef<(() => void) | null>(null)
+  const controlsRef = React.useRef<LiveViewControls | null>(null)
 
   const running = screen.status === 'running'
   const driver = screenDriver(screen, { sub: memberId, sessionId })
@@ -143,6 +143,8 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
   }
   const copyText = async () => {
     try {
+      // The Ctrl+C just before it first
+      await controlsRef.current?.settled()
       const text = await api.copy()
       if (!text) {
         toast(t('cloud.screen.nothingToCopy'), { id: TOAST_ID })
@@ -166,7 +168,7 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
         {running && mayDrive && (
           driving ? <Button variant="secondary" onClick={giveBack}>{t('cloud.screen.giveBack')}</Button>
             : driver.kind !== 'member' ? <Button onClick={takeOver}>{t('cloud.screen.takeOver')}</Button>
-              : owner ? <Button onClick={takeOver}>{t('cloud.browser.ownerTakeOver', { name: member })}</Button>
+              : owner ? <Button onClick={takeOver} className="max-w-full"><span className="truncate">{t('cloud.browser.ownerTakeOver', { name: member })}</span></Button>
                 : null
         )}
         {mayUse && screen.status !== 'too-small' && (
@@ -209,8 +211,9 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
           )}
       </div>
       {running ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
-          <div className="flex min-h-0 w-full shrink flex-col overflow-hidden rounded-lg bg-fill-hover" style={{ aspectRatio: `${width} / ${height}` }}>
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
+          {/* In a low window (a page at 200 %) the picture keeps a size one can read, and the panel scrolls */}
+          <div className="flex min-h-48 w-full shrink flex-col overflow-hidden rounded-lg bg-fill-hover" style={{ aspectRatio: `${width} / ${height}` }}>
             <LiveBrowserView
               instanceId={SCREEN_VIEW_ID}
               source={source}
@@ -220,14 +223,15 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
               withheld={false}
               pageRevision={0}
               onLeave={() => headRef.current?.querySelector<HTMLElement>('button:not([tabindex="-1"])')?.focus()}
-              pasteRef={pasteRef}
+              controlsRef={controlsRef}
               className="bg-transparent"
             />
           </div>
           <div data-screen-line="" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.8125rem] text-secondary">
-            <p className="min-w-0 flex-1 basis-56">
+            <p className="min-w-0 flex-1 basis-56 wrap-anywhere">
+              <bdi>{programs || t('cloud.screen.noProgram')}</bdi>
               {[
-                programs || t('cloud.screen.noProgram'),
+                '',
                 t('cloud.screen.sizeOf', { width, height }),
                 ...(screen.memoryBytes ? [t('cloud.screen.memory', { count: megabytes(screen.memoryBytes) })] : []),
                 t('cloud.screen.endsAfter', { count: SCREEN_LIMITS.unusedMs / 60_000 }),
@@ -235,7 +239,7 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
             </p>
             <div className="flex flex-wrap gap-1.5">
               {mayUse && <Button variant="secondary" size="sm" onClick={() => { void copyText() }}><Copy />{t('cloud.screen.copyText')}</Button>}
-              {driving && <Button variant="secondary" size="sm" onClick={() => pasteRef.current?.()}><Clipboard />{t('cloud.screen.pasteText')}</Button>}
+              {driving && <Button variant="secondary" size="sm" onClick={() => controlsRef.current?.paste()}><Clipboard />{t('cloud.screen.pasteText')}</Button>}
               {!whole && <Button variant="secondary" size="sm" onClick={() => setWhole(true)}><Maximize2 />{t('cloud.screen.wholeWindow')}</Button>}
             </div>
           </div>

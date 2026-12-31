@@ -19,7 +19,7 @@ const kim = { id: '01a2273d-97a2-7000-9e62-918f72541c01', name: 'Kim Kassa' }
 let n = 0
 const line = (over: Partial<RecoveryReportLine> = {}): RecoveryReportLine => ({
   id: `promise:${++n}`, seen: 's', version: 0, group: 'differs', kind: 'contradicts', title: 'Until when can an order be changed?', sides: [], now: null, page: null, about: null, options: [],
-  costs: [], reason: null, weighedBy: null, isMoved: false, isNew: false, state: 'open', asked: null, decision: null, point: null, does: 'decide', threadId: null, mayKnow: null, pages: [], change: null, ...over,
+  costs: [], reason: null, weighedBy: null, isMoved: false, isNew: false, sameAs: null, state: 'open', asked: null, decision: null, point: null, does: 'decide', threadId: null, mayKnow: null, pages: [], change: null, ...over,
 })
 const count = (open = 0, asked = 0, decided = 0) => ({ open, asked, decided })
 const report = (over: Partial<RecoveryReport> = {}): RecoveryReport => ({
@@ -105,6 +105,17 @@ describe('the file of the report', () => {
     ])
     expect(rowsOf(below(blocks, 'Nobody could say, 1'))[1]).toEqual(['Missing\nHow long are bills kept?', 'Written for now: 7 years', '10 years\nThe law says so.\nKim Kassa, 2026-12-29'])
     expect(paragraphs(below(blocks, 'Nobody could say, 1'))).toEqual(['1,200 more lines are not listed here. Decide some of these first.', '1 more line is from a document that you may not open.'])
+  })
+
+  test('lines that ask the same are one row, with what the others say', () => {
+    const main = line({ title: 'How many pieces may one order have?' })
+    const page = { title: 'Checkout', kind: 'feature' as const, documentId: null, name: null, isGone: false, proposal: null }
+    const blocks = tree({ lines: [main, line({ title: 'Is it 20 pieces or 100?', page, sameAs: main.id }), line({ kind: 'only_on_paper', title: 'Gift cards' })], counts: { differs: count(2), nobody: count() } })
+    const rows = rowsOf(below(blocks, 'Documents and code differ, 2'))
+    expect(rows).toHaveLength(3)
+    expect(rows[1]![0]).toStartWith('Contradicts\nHow many pieces may one order have?\nAlso: ')
+    expect(rows[1]![0]).toContain('Is it 20 pieces or 100?')
+    expect(rows[2]![0]).toBe('Only on paper\nGift cards')
   })
 
   test('its numbers, with the parts and the rules only where there are some', () => {

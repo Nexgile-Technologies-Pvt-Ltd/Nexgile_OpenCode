@@ -79,6 +79,12 @@ async function documentsAtPaths(tx: OrgTx, projectId: string, roots: DesignRoots
         end, true
       from spec_documents d cross join unnest(d.former_names) former
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.kind in ('product', 'steering', 'feature', 'skill')
+      union all
+      -- DPH-7: a spec that was joined with its feature: its text and its design are there now
+      select d.id, ${documentRepositorySql(tx)}, ${roots.specsRoot} || '/' || j.spec_slug || '/' || f.name || '.md', true
+      from feature_joins j cross join lateral (values ('requirements', j.feature_id), ('tasks', j.feature_id), ('design', j.design_id)) as f(name, id)
+        join spec_documents d on d.org_id = j.org_id and d.id = f.id and d.deleted_at is null left join specs s on false
+      where j.org_id = ${tx.orgId} and j.project_id = ${projectId} and j.state = 'joined'
     ) docs
     where path in (select jsonb_array_elements_text((${{ v: [...paths] }}::jsonb) -> 'v'))
     order by "isFormer" desc`

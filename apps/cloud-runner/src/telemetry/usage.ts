@@ -49,6 +49,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { redact } from '../log.ts'
+import type { Replaces } from '../spending/book.ts'
+import type { UsedTokens } from '../spending/measure.ts'
 import type { MetricsRegistry } from './metrics.ts'
 import type { OperatorTracer } from './operator-otel.ts'
 import type { TurnLedger } from './turn-ledger.ts'
@@ -98,6 +100,43 @@ interface MarksFile {
   pending: RunnerEventEntry[]
   /** Turns that are over, and of which nobody knows yet whether the session is saved with them. */
   open?: OpenTurn[]
+  /** What the pending reports take the place of in the budgets, by the id of the report. */
+  spent?: Record<string, SpentReport>
+}
+
+/** What the budgets have to know of a report (CTL-1, spending/gate.ts). */
+export interface SpentReport {
+  agent: string | null
+  /** The turn that it reports (`turnIsOver`). */
+  note?: string
+  purse: string | null
+  /** Millionths of a dollar. */
+  cost: number
+  replaces: Replaces
+}
+
+/** Whose use a report is, as the event says it. */
+export interface SpendFields {
+  payer: string | null
+  work: string
+  purse?: string
+  priced: boolean
+  budgetUsd?: number
+}
+
+/** The budgets of the organisation, while it has some (CTL-1). */
+export interface MeteredSpending {
+  /**
+   * Null while the platform keeps no budgets. `costUsd`: what the engine says. `isBeside`: a request that the chat's own agent made beside its turn, so that
+   * what was measured of the agent is not this request alone.
+   */
+  fieldsOf(use: { agent: string; isBeside?: boolean; sessionId?: string; connectionSlug?: string; model?: string; tokens: UsedTokens; costUsd: number }): SpendFields | null
+  /** The turn `note` of this chat is over, and its report comes once the chat is saved: what was measured until now belongs to it, and to no later turn. */
+  turnIsOver(agent: string, note: string): void
+  /** What the report of this turn holds that was reported before it, of a turn that was broken off. */
+  reportedEarly(agent: string, cost: number, note: string): { tokens: UsedTokens; cost: number } | null
+  /** False: nobody can take it yet (the runner is just starting). It is kept, and said again with `takeSpent`. */
+  reported(report: string, spent: SpentReport): boolean
 }
 
 /** A turn with what is known about it only while the runner lives. */
@@ -107,6 +146,7 @@ interface OpenTurn {
   turn: TurnUsageInput
   userId?: string
   connectionKind: 'byok' | 'platform'
+  spend?: SpendFields
 }
 
 /** The running sums of all side requests (a session's id has no colon). */
@@ -116,10 +156,19 @@ const SIDE_MARK = 'side:'
 export interface SideUsageInput {
   /** The session it was made for, when it still is one. */
   sessionId?: string
+  /** The agent that made it, by its own id. */
+  agent?: string
+  /** Whose it is where no chat says so (a dictation). */
+  userId?: string
+  /** The provider charges for the time and names no tokens (speech). Only the budgets count it. */
+  isByTime?: boolean
+  connectionSlug?: string
   model?: string
   connectionKind: 'byok' | 'platform'
   tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }
   costUsd: number
+  /** The engine never reported it (a turn that was broken off): what the runner measured, of this model. */
+  left?: { model: string; fields: SpendFields }
 }
 
 /** The session a side request belongs to: a temporary agent's id has the session's in it (`title-<session id>`). */
@@ -179,6 +228,8 @@ export interface UsageMeterOptions {
   titleOf?: (sessionId: string) => string | undefined
   /** ACC-5: whose key the session's connection holds (`platform` for Nexgile's own model); default `byok`. */
   connectionKindOf?: (sessionId: string) => 'byok' | 'platform'
+  /** CTL-1: the budgets of the organisation. */
+  spending?: MeteredSpending | null
   /** OPS-04's task durability: told of every turn start and end (turn-ledger.ts). */
   ledger?: Pick<TurnLedger, 'started' | 'ended'> | null
   /** Test hook (`NEXGILE_RUNNER_TEST_USAGE_KILL_AT`, test handlers only): SIGKILL the process at that point of a turn's usage (not of a request beside it, which can end at any moment). */
@@ -218,6 +269,7 @@ export class UsageMeter {
     this.marks = this.read()
     this.openAtStart = this.marks.open ?? []
     const pending = this.marks.pending
+    this.takeSpent()
     if (pending.length === 0) return { resent: 0 }
     const waiting = this.options.outboxIds?.() ?? new Set<string>()
     const resend = pending.filter(e => !waiting.has(e.id))
@@ -227,6 +279,15 @@ export class UsageMeter {
     this.options.log?.('usage.marks', { result: 'pending_resent', resent: resend.length, alreadyQueued: pending.length - resend.length })
     this.options.kick?.()
     return { resent: resend.length }
+  }
+
+  /** The budgets hear what the reports of the runner before this one hold. Before it nothing that was measured may be reported again. */
+  takeSpent(): void {
+    const all = Object.entries(this.marks.spent ?? {})
+    const kept = all.filter(([report, spent]) => this.options.spending?.reported(report, spent) === false)
+    if (kept.length === all.length) return
+    this.marks = { ...this.marks, spent: Object.fromEntries(kept) }
+    this.write()
   }
 
   /** The mark of a session (tests). */
@@ -266,7 +327,7 @@ export class UsageMeter {
       const parsed = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<MarksFile>
       if (parsed.version !== 1 || typeof parsed.epoch !== 'string' || typeof parsed.sessions !== 'object' || parsed.sessions === null || !Array.isArray(parsed.pending)) throw new Error('not a marks file')
       const open = Array.isArray(parsed.open) ? parsed.open.filter(one => one && typeof one.id === 'string' && typeof one.turn?.sessionId === 'string' && one.turn.totals) : []
-      return { version: 1, epoch: parsed.epoch, sessions: parsed.sessions as Record<string, UsageMark>, pending: parsed.pending.filter(e => e && typeof e.id === 'string'), open }
+      return { version: 1, epoch: parsed.epoch, sessions: parsed.sessions as Record<string, UsageMark>, pending: parsed.pending.filter(e => e && typeof e.id === 'string'), open, ...(parsed.spent && typeof parsed.spent === 'object' ? { spent: parsed.spent } : {}) }
     } catch (error) {
       const aside = `${this.file}.corrupt`
       try {
@@ -304,10 +365,11 @@ export class UsageMeter {
   }
 
   /** Steps 3 to 5 for `events`, with `mark` as the new mark. `noteId`: the turn that is no longer open. */
-  private commit(sessionId: string, mark: UsageMark, events: RunnerEventEntry[], noteId?: string): void {
+  private commit(sessionId: string, mark: UsageMark, events: RunnerEventEntry[], noteId?: string, spent: Record<string, SpentReport> = {}): void {
     const open = (this.marks.open ?? []).filter(({ id }) => id !== noteId)
-    this.marks = { ...this.marks, sessions: { ...this.marks.sessions, [sessionId]: mark }, pending: [...this.marks.pending, ...events], open }
+    this.marks = { ...this.marks, sessions: { ...this.marks.sessions, [sessionId]: mark }, pending: [...this.marks.pending, ...events], open, spent: { ...this.marks.spent, ...spent } }
     this.write()
+    const taken = Object.entries(spent).filter(([report, one]) => this.options.spending?.reported(report, one) !== false).map(([report]) => report)
     const ofTurn = sessionId === SIDE_MARK ? [] : events.filter(e => e.type === 'usage.ai_tokens')
     if (this.options.killAt === 'marks_written' && ofTurn.length > 0) this.options.kill?.()
     for (const e of ofTurn) this.queuedTurnUsageIds.add(e.id)
@@ -316,7 +378,7 @@ export class UsageMeter {
       if (this.options.killAt === 'queued' && ofTurn.length > 0) this.options.kill?.()
     }
     const ids = new Set(events.map(e => e.id))
-    this.marks = { ...this.marks, pending: this.marks.pending.filter(e => !ids.has(e.id)) }
+    this.marks = { ...this.marks, pending: this.marks.pending.filter(e => !ids.has(e.id)), spent: Object.fromEntries(Object.entries(this.marks.spent ?? {}).filter(([report]) => !taken.includes(report))) }
     this.write()
     if (events.length > 0) this.options.kick?.()
   }
@@ -348,6 +410,13 @@ export class UsageMeter {
       ...(userId ? { userId } : {}),
       connectionKind: this.options.connectionKindOf?.(sessionId) ?? 'byok',
     }
+    // Asked now: when the turn is counted, the next one may work for somebody else
+    const spend = this.options.spending?.fieldsOf({ agent: sessionId, sessionId, ...(model ? { model } : {}), tokens: { input: billedTokens?.input ?? inputTokens, output: billedTokens?.output ?? turn.outputTokens, cacheRead: billedTokens?.cacheRead ?? cacheReadTokens ?? 0, cacheWrite: billedTokens?.cacheWrite ?? cacheCreationTokens ?? 0 }, costUsd: turn.costUsd })
+    if (spend) {
+      note.spend = spend
+      // Before the note: a crash between the two leaves what was measured to the next start, which reports it without a turn
+      this.options.spending?.turnIsOver(sessionId, note.id)
+    }
     this.marks = { ...this.marks, open: [...(this.marks.open ?? []), note] }
     this.write()
     if (this.options.killAt === 'noted') this.options.kill?.()
@@ -357,7 +426,7 @@ export class UsageMeter {
     }
   }
 
-  private count({ id: noteId, at, turn, userId, connectionKind }: OpenTurn): void {
+  private count({ id: noteId, at, turn, userId, connectionKind, spend }: OpenTurn): void {
     const billed = turn.usage.billedTokens
     const raw = {
       input: billed ? billed.input : turn.usage.inputTokens,
@@ -375,6 +444,16 @@ export class UsageMeter {
       cacheCreationTokens: whole(raw.cacheCreation),
       costUsd: Number.isFinite(raw.costUsd) ? Math.max(0, raw.costUsd) : 0,
     }
+    const early = spend ? this.options.spending?.reportedEarly(turn.sessionId, Math.round(delta.costUsd * 1e6), noteId) : null
+    if (early) {
+      delta.inputTokens = Math.max(0, delta.inputTokens - early.tokens.input)
+      delta.outputTokens = Math.max(0, delta.outputTokens - early.tokens.output)
+      delta.cacheReadTokens = Math.max(0, delta.cacheReadTokens - early.tokens.cacheRead)
+      delta.cacheCreationTokens = Math.max(0, delta.cacheCreationTokens - early.tokens.cacheWrite)
+      delta.costUsd = Math.max(0, delta.costUsd - early.cost / 1e6)
+    }
+    const spentFor = (report: string, costUsd: number): Record<string, SpentReport> =>
+      spend ? { [report]: { agent: turn.sessionId, note: noteId, purse: spend.purse ?? null, cost: Math.round((spend.budgetUsd ?? costUsd) * 1e6), replaces: 'all' } } : {}
     const before = this.marks.sessions[turn.sessionId] ?? ZERO_MARK
     const active = this.active.get(turn.sessionId)
     if (active) {
@@ -406,9 +485,10 @@ export class UsageMeter {
         connectionKind,
         ...delta,
         costUsd,
+        ...spend,
       },
     }
-    this.commit(turn.sessionId, mark, [event], noteId)
+    this.commit(turn.sessionId, mark, [event], noteId, spentFor(event.id, costUsd))
     this.options.log?.('usage.event', { result: 'queued', type: 'usage.ai_tokens', id: event.id, sessionId: turn.sessionId, inputTokens: delta.inputTokens, outputTokens: delta.outputTokens })
   }
 
@@ -421,7 +501,7 @@ export class UsageMeter {
       cacheCreationTokens: whole(side.tokens.cacheWrite),
       costUsd: Number.isFinite(side.costUsd) ? Math.max(0, side.costUsd) : 0,
     }
-    if (delta.inputTokens + delta.outputTokens + delta.cacheReadTokens + delta.cacheCreationTokens === 0) return
+    if (!side.isByTime && delta.inputTokens + delta.outputTokens + delta.cacheReadTokens + delta.cacheCreationTokens === 0) return
     const before = this.marks.sessions[SIDE_MARK] ?? ZERO_MARK
     const mark: UsageMark = {
       input: before.input + delta.inputTokens,
@@ -431,16 +511,25 @@ export class UsageMeter {
       costUsd: before.costUsd + delta.costUsd,
       turns: before.turns + 1,
     }
-    const userId = side.sessionId ? this.active.get(side.sessionId)?.starter ?? this.senders.get(side.sessionId) ?? undefined : undefined
+    const userId = side.sessionId ? this.active.get(side.sessionId)?.starter ?? this.senders.get(side.sessionId) ?? undefined : side.userId
+    const spend = side.left
+      ? side.left.fields
+      : side.agent
+        ? this.options.spending?.fieldsOf({ agent: side.agent, isBeside: side.agent === side.sessionId, ...(side.sessionId ? { sessionId: side.sessionId } : {}), ...(side.connectionSlug ? { connectionSlug: side.connectionSlug } : {}), ...(side.model ? { model: side.model } : {}), tokens: side.tokens, costUsd: delta.costUsd })
+        : null
+    if (side.isByTime && !spend) return
     const event: RunnerEventEntry = {
-      id: usageEventId(this.marks.epoch, SIDE_MARK, mark),
+      // The sums of the tokens stay what they were: the count of the requests tells two of these apart
+      id: side.isByTime ? uuidV5(`${this.marks.epoch}:${SIDE_MARK}${mark.turns}`, USAGE_EVENT_NAMESPACE) : usageEventId(this.marks.epoch, SIDE_MARK, mark),
       type: 'usage.ai_tokens',
       at: new Date(this.now()).toISOString(),
       ...(side.sessionId ? { sessionId: side.sessionId } : {}),
       ...(userId ? { userId } : {}),
-      data: { model: (side.model?.trim() || 'unknown').slice(0, 200), connectionKind: side.connectionKind, ...delta },
+      data: { model: (side.model?.trim() || 'unknown').slice(0, 200), connectionKind: side.connectionKind, ...delta, ...spend },
     }
-    this.commit(SIDE_MARK, mark, [event])
+    const cost = Math.round((spend?.budgetUsd ?? delta.costUsd) * 1e6)
+    const spent = spend && side.agent ? { [event.id]: { agent: side.agent, purse: spend.purse ?? null, cost, replaces: side.left ? { model: side.left.model } : side.agent === side.sessionId ? cost : 'all' as const } } : {}
+    this.commit(SIDE_MARK, mark, [event], undefined, spent)
     this.options.log?.('usage.event', { result: 'queued', type: 'usage.ai_tokens', side: true, id: event.id, ...(side.sessionId ? { sessionId: side.sessionId } : {}), inputTokens: delta.inputTokens, outputTokens: delta.outputTokens })
   }
 

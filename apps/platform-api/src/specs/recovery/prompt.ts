@@ -19,6 +19,7 @@ import type { ChatDocument, DocumentRow } from './work-store.ts'
 export const AREA_TEXT = 'Write the documents of this area of the long recovery run.'
 export const AREA_GOES_ON_TEXT = 'Go on with this area: write what its documents do not say yet.'
 export const SOURCES_TEXT = 'Read what people wrote about the product and no area read, and look for it in the code.'
+export const COMPARE_TEXT = 'Go through the texts that people wrote, one after another and sentence by sentence. Lay each beside the pages of this run and the code, put every difference at its line, and note what no code does.'
 export const MERGE_TEXT = 'Look for features of this long recovery run that describe the same thing.'
 /** All that an area's answer gets when the tools that keep its documents cannot be reached. */
 export const AREA_WITHOUT_TOOLS = 'The tools that keep documents cannot be reached now, so nothing can be written. Read nothing, and answer with this one sentence: The tools could not be reached, so this area waits for another try.'

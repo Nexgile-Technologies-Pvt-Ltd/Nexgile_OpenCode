@@ -1,0 +1,107 @@
+/**
+ * The values of documents as expressions of MongoDB (KNW-6, docs/agents/questions.md). In a table a column has one sort, and here each document says for itself what
+ * it holds: a number in one and a text in the next, a day as a text, a list where the others have one value. So every field that a question needs is read by what the
+ * map says about it, once, and what is no such value is nothing. After that a condition has nothing left to be careful about, and an operator never fails.
+ *
+ * Nothing here is a text of a question: those stand in a `Beside`, which is a value for the database and never a field, an operator or a step.
+ */
+
+/** A value that is handed over as a value of the database: `at` is its place among the texts of the question. */
+export class Beside {
+  constructor(
+    /** `moment`: a time in UTC, as JSON has it. `about`: a number with 64 bits, for a comparison that only has to be close. */
+    readonly kind: 'text' | 'number' | 'about' | 'moment' | 'id' | 'uuid' | 'pattern',
+    readonly text: string,
+    readonly at: number | null = null,
+  ) {}
+}
+/** An expression, or a part of a step. */
+export type Part = string | number | boolean | null | Beside | Part[] | { [name: string]: Part }
+
+export const number = (text: string): Beside => new Beside('number', text)
+/** `2027-03-31 22:00:00` in UTC. */
+export const moment = (time: string): Beside => new Beside('moment', `${time.replace(' ', 'T')}.000Z`)
+export const dayAt = (day: string): Beside => moment(`${day} 00:00:00`)
+
+export const NUMBERS = ['int', 'long', 'double', 'decimal']
+const typeOf = (of: Part): Part => ({ $type: of })
+const isOneOf = (of: Part, types: string[]): Part => ({ $in: [typeOf(of), types] })
+const isSort = (of: Part, type: string): Part => ({ $eq: [typeOf(of), type] })
+export const converted = (of: Part, to: string): Part => ({ $convert: { input: of, to, onError: null, onNull: null } })
+export const named = (name: string, of: Part, inside: (value: string) => Part): Part => ({ $let: { vars: { [name]: of }, in: inside(`$$${name}`) } })
+export const chosen = (when: Part, then: Part, otherwise: Part = null): Part => ({ $cond: [when, then, otherwise] })
+
+/** The largest number that MongoDB has. What is no number, and one without an end, lies outside of it. */
+const [LEAST, MOST] = [number('-9.999999999999999999999999999999999E+6144'), number('9.999999999999999999999999999999999E+6144')]
+
+/** Whether a text is written so. Of what is no text it is false. */
+const isWritten = (path: string, how: string): Part => ({ $and: [isSort(path, 'string'), { $regexMatch: { input: chosen(isSort(path, 'string'), path), regex: how } }] })
+/** `1204.50`, `-3`, `1.2e5`. */
+export const WRITTEN_NUMBER = '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$'
+/**
+ * Another sort of the same value. Only a text that is written so is handed over: a text that turns out to be none costs the database a hundred times as much, which adds
+ * up to seconds in a large collection.
+ */
+export const readAs = (path: string, to: 'decimal' | 'double' | 'objectId'): Part => chosen(isWritten(path, to === 'objectId' ? '^[0-9a-fA-F]{24}$' : WRITTEN_NUMBER), converted(path, to))
+
+/** What people take for a number, also where a program has written it as a text: `1204.50`. */
+export const numberIn = (path: string): Part => named('n', chosen(isOneOf(path, NUMBERS), converted(path, 'decimal'), readAs(path, 'decimal')), (value) => chosen({ $and: [{ $gte: [value, LEAST] }, { $lte: [value, MOST] }] }, value))
+
+const letters = (value: string): Part => chosen({ $eq: [{ $trim: { input: value } }, ''] }, null, value)
+/** Every value that can be written in one way. A text without a letter is nothing. `mayBeBinary`: some of them are a UUID, which stays as it is until it is written into an answer. */
+export const textIn = (path: string, mayBeBinary: boolean): Part =>
+  named('s', mayBeBinary ? chosen(isSort(path, 'binData'), path, converted(path, 'string')) : converted(path, 'string'), (value) =>
+    mayBeBinary ? chosen(isSort(value, 'binData'), value, letters(value)) : letters(value))
+
+/** A number means yes as it does in a table: everything but zero. */
+export const flagIn = (path: string): Part => ({ $switch: { branches: [{ case: isSort(path, 'bool'), then: path }, { case: isOneOf(path, NUMBERS), then: { $ne: [path, 0] } }], default: null } })
+
+/** How a time or a day has to begin that somebody has written as a text. Others, such as 03.04.2027, can be read in two ways, so nobody reads them. */
+const WRITTEN_DAY = '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
+const isWrittenDay = (path: string): Part => isWritten(path, WRITTEN_DAY)
+
+/** The day of a time by a clock, as its midnight in UTC. */
+export const dayOf = (time: Part, zone: string): Part => named('p', { $dateToParts: { date: time, timezone: zone } }, (parts) => ({ $dateFromParts: { year: `${parts}.year`, month: `${parts}.month`, day: `${parts}.day` } }))
+
+/** A day without a clock, as its midnight in UTC. `zone`: by which clock the database keeps a day that it has as a time. */
+export const dayIn = (path: string, zone: string): Part => ({
+  $switch: {
+    branches: [
+      { case: isSort(path, 'date'), then: dayOf(path, zone) },
+      { case: isWrittenDay(path), then: { $dateFromString: { dateString: { $substrBytes: [path, 0, 10] }, format: '%Y-%m-%d', onError: null, onNull: null } } },
+    ],
+    default: null,
+  },
+})
+/** A time. `zone`: the clock of a text that does not say one. */
+export const momentIn = (path: string, zone: string): Part => {
+  const read = (more: { [name: string]: Part } = {}): Part => ({ $dateFromString: { dateString: path, ...more, onError: null, onNull: null } })
+  return {
+    $switch: {
+      branches: [
+        { case: isSort(path, 'date'), then: path },
+        { case: isSort(path, 'timestamp'), then: converted(path, 'date') },
+        // the first one is refused for a text that names a clock itself
+        { case: isWrittenDay(path), then: zone === 'UTC' ? read() : { $ifNull: [read({ timezone: zone }), read()] } },
+      ],
+      default: null,
+    },
+  }
+}
+
+const DAY_MS = 86_400_000
+/** Whole days between two midnights in UTC. */
+export const daysFrom = (from: Part, to: Part): Part => ({ $toLong: { $divide: [{ $subtract: [to, from] }, DAY_MS] } })
+
+/** Two are the same only when both of them are something. */
+export const isThere = (of: Part): Part => ({ $ne: [of, null] })
+export const allOf = (parts: Part[]): Part => (parts.length === 1 ? parts[0]! : { $and: parts })
+export const divided = (left: Part, right: Part): Part => named('d', right, (value) => chosen({ $in: [value, [null, 0]] }, null, { $divide: [left, value] }))
+
+/** A text in which no sign means anything but itself, for a comparison in which big and small letters are the same. */
+export const patternOf = (text: string): string => text.replace(/[^\p{L}\p{N}]/gu, (sign) => (sign.charCodeAt(0) < 128 ? (sign >= ' ' ? `\\${sign}` : `\\x{${sign.charCodeAt(0).toString(16)}}`) : sign))
+
+/** A path of the map in its parts: `lines[].sku` lies in the list `lines`, of which each item has a `sku`. */
+export const withoutLists = (path: string): string => path.replaceAll('[]', '')
+/** Each list on the way, from the outside: `lines[]`, `lines[].parts[]`. */
+export const listsIn = (path: string): string[] => [...path.matchAll(/\[\](?=\.|$)/g)].map(({ index }) => path.slice(0, index + 2))

@@ -96,6 +96,8 @@ export type GitPermission = 'GenericRead' | 'GenericContribute' | 'CreateBranch'
 export interface GitCaller {
   id: string
   name: string
+  /** Of a person, whom Azure DevOps names by it. */
+  email?: string
   may(permission: GitPermission): boolean
 }
 
@@ -371,6 +373,18 @@ export function policyEvaluations(c: GitContext, pr: FakePullRequest): SourceAns
   )
 }
 
+/** `_apis/git/policy/configurations` for a branch: its policies, and the one that takes changes from pull requests only. */
+export function policyConfigurations(c: GitContext, repositoryId: string, refName: string): SourceAnswer {
+  const branch = refName.startsWith(HEADS) ? refName.slice(HEADS.length) : null
+  const all = [...c.policies, ...[...c.guarded].map((guarded): FakePolicy => ({ branch: guarded, type: 'fa4e907d-c16b-4a4c-9dfa-4906e5d171dd', status: 'queued', settings: { minimumApproverCount: 1 } }))]
+  return listOf(
+    all.flatMap((p, n) => (p.branch !== branch ? [] : [{
+      id: n + 1, revision: 1, isEnabled: true, isBlocking: p.blocking !== false, isDeleted: false, type: { id: p.type }, url: `${c.url}/policy/configurations/${n + 1}`,
+      settings: { ...p.settings, scope: [{ refName: `${HEADS}${p.branch}`, matchKind: 'Exact', repositoryId }] },
+    }])),
+  )
+}
+
 function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, parts: string[], input: () => Record<string, any>): SourceAnswer {
   const query = request.url.searchParams
   const [number, what, item, , comment] = parts
@@ -392,7 +406,7 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
     if (String(b.title ?? '').length > 400 || String(b.description ?? '').length > 4_000) return failed(400, 'Invalid argument value. Parameter name: A maximum length of 4000 characters is allowed.', 'InvalidArgumentValueException')
     const open = c.pulls.find((p) => p.status === 'active' && p.source === source && p.target === target)
     if (open) return failed(409, 'TF401179: An active pull request for the source and target branch already exists.', 'GitPullRequestExistsException')
-    return { status: 201, body: json(makePullRequest(c, { source, target, title: b.title, description: b.description ?? '', draft: b.isDraft === true, author: { name: who.name, email: who.id } })) }
+    return { status: 201, body: json(makePullRequest(c, { source, target, title: b.title, description: b.description ?? '', draft: b.isDraft === true, author: { name: who.name, email: who.email ?? who.id } })) }
   }
   const pr = c.pulls.find((p) => String(p.id) === number)
   if (!pr) return failed(404, `TF401180: The requested pull request was not found.`, 'GitPullRequestNotFoundException')

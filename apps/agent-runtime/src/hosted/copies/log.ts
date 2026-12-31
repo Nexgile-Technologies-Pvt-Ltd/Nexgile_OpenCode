@@ -156,8 +156,9 @@ export class LogCopies {
     const first = [...here.map((name) => name.slice(0, 24)), ...ready.map(({ name }) => name)].sort()[0]
     const done = this.marks.filter(({ file }) => first === undefined || file < first)
     if (done.length === 0) return
-    this.until = done.at(-1)!.at
-    this.marks = this.marks.slice(done.length)
+    // two can be set at the same time, and the later one be written down first
+    this.until = new Date(Math.max(...done.map(({ at }) => at.getTime())))
+    this.marks = this.marks.filter((one) => !done.includes(one))
   }
 
   private async measure(names: readonly string[]): Promise<void> {

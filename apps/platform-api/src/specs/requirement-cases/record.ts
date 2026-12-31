@@ -16,8 +16,8 @@ import { depthOf, depthState } from '@nexgile/spec-model/page-depth'
 import { sameAnchorWords } from '@nexgile/spec-model/source-anchors'
 import { readLiveDocument } from '../collab/index.ts'
 import { textWithAccepted } from '../requirement-sources.ts'
-import type { SpecsChangeActor, SpecsContext } from '../store.ts'
-import { keyOf, readCasedPage, recordFoundCases, statesOf, type CasedPage, type FoundCase } from './states.ts'
+import type { SpecsChangeActor } from '../store.ts'
+import { keyOf, readCasedPage, recordFoundCases, statesOf, type CasedPage, type CasesContext, type FoundCase } from './states.ts'
 
 /** As the agent names it: a requirement and its criteria by number or by words, a case by its id or its name. */
 export interface NamedCase {
@@ -26,6 +26,8 @@ export interface NamedCase {
   state: FoundCase['state']
   criteria?: readonly string[] | undefined
   reason?: string | undefined
+  /** The comment that asks a question of the case. */
+  threadId?: string | undefined
 }
 
 export interface SettledCases {
@@ -48,8 +50,8 @@ function named<T extends { anchor: string }>(all: readonly T[], name: string, wo
   return same.length === 1 ? same[0]! : null
 }
 
-const requirementNamed = (all: readonly CasedRequirement[], name: string) => named(all, name, (r) => r.title)
-const criterionNamed = (all: readonly CasedCriterion[], name: string) => named(all, name, (c) => c.text)
+export const requirementNamed = (all: readonly CasedRequirement[], name: string) => named(all, name, (r) => r.title)
+export const criterionNamed = (all: readonly CasedCriterion[], name: string) => named(all, name, (c) => c.text)
 
 /**
  * Finds what the agent names. `suggested`: the requirements of the page as they would be with every suggestion that waits. Pure.
@@ -83,7 +85,7 @@ export function settleNamedCases(page: Pick<CasedPage, 'cases' | 'requirements'>
     }
     seen.add(key)
     if (later.length > 0 ? criteria.length === 0 : !here) waiting++
-    found.push({ anchor: requirement.anchor, caseId: entry.id, state: one.state, criteria, reason, ...(then && (later.length > 0 || !here) ? { suggested: { requirement: then, criteria: later, isWhole: !here } } : {}) })
+    found.push({ anchor: requirement.anchor, caseId: entry.id, state: one.state, criteria, reason, ...(one.threadId ? { threadId: one.threadId } : {}), ...(then && (later.length > 0 || !here) ? { suggested: { requirement: then, criteria: later, isWhole: !here } } : {}) })
     return null
   })
   return { found, problems, waiting }
@@ -112,7 +114,7 @@ export interface RecordedNames {
 }
 
 /** Records what the agent said, and answers how complete the page is now. The caller checked the rights. */
-export async function recordNamedCases(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string, suggested: readonly CasedRequirement[], all: readonly NamedCase[]): Promise<RecordedNames> {
+export async function recordNamedCases(tx: OrgTx, ctx: CasesContext, actor: SpecsChangeActor, documentId: string, suggested: readonly CasedRequirement[], all: readonly NamedCase[]): Promise<RecordedNames> {
   const page = await readCasedPage(tx, documentId)
   const { found, problems, waiting } = settleNamedCases(page, suggested, all)
   if (found.length > 0) await recordFoundCases(tx, ctx, actor, documentId, found)

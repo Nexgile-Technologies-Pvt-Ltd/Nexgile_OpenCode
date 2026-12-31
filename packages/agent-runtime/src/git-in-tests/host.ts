@@ -9,7 +9,11 @@ import type { Json, JsonObject } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import { RepositoryInMemory } from './repository.ts'
 
-export interface MadeUpPull { number: string; title: string; text: string; branch: string; into: string; state: 'open' | 'merged' | 'closed'; at: Date; comments: MadeUpComment[] }
+export interface MadeUpPull {
+  number: string; title: string; text: string; branch: string; into: string; state: 'open' | 'merged' | 'closed'; at: Date; comments: MadeUpComment[]
+  /** Its last commit. It stays when it is closed, whatever becomes of the branch. */
+  commit: string
+}
 export interface MadeUpComment { id: number; author: string; text: string; file: string | null; line: number | null; answers: number | null; at: Date }
 export interface MadeUpCheck { id: number; name: string; state: 'running' | 'green' | 'red'; words: string }
 
@@ -34,8 +38,23 @@ export class RepositoryOnHost {
   fetch = (body: Uint8Array): Uint8Array => this.git.uploadPack(body)
   push(body: Uint8Array): Uint8Array {
     const { answer, changed } = this.git.receivePack(body)
-    for (const { ref, to } of changed) this.pushes.push({ branch: ref.replace('refs/heads/', ''), commit: to, at: this.now() })
+    for (const { ref, to } of changed) {
+      const branch = ref.replace('refs/heads/', '')
+      this.pushes.push({ branch, commit: to, at: this.now() })
+      for (const one of this.pulls) if (one.state === 'open' && one.branch === branch) one.commit = to
+    }
     return answer
+  }
+  /** The last commit of a pull request. */
+  endOf = ({ state, branch, commit }: MadeUpPull): string => (state === 'open' ? (this.tipOf(branch) ?? commit) : commit)
+  /** Both sides have changed the same file in different ways since they went apart. A real server looks at the lines. */
+  hasConflict(pull: MadeUpPull): boolean {
+    const [mine, theirs] = [this.endOf(pull), this.tipOf(pull.into) ?? '']
+    let base: string | undefined = theirs
+    while (base !== undefined && !this.git.isOn(mine, base)) base = this.git.commit(base).parents[0]
+    if (base === undefined || base === theirs) return false
+    const [before, here, there] = [base, mine, theirs].map((id) => this.git.filesOf(id)) as [Record<string, string>, Record<string, string>, Record<string, string>]
+    return Object.keys({ ...here, ...there }).some((path) => here[path] !== there[path] && here[path] !== before[path] && there[path] !== before[path])
   }
   tipOf = (branch: string): string | null => this.git.refs.get(`refs/heads/${branch}`) ?? null
 
@@ -44,7 +63,7 @@ export class RepositoryOnHost {
     if (this.tipOf(branch) === null || this.tipOf(into) === null) return 'One of the two branches is not there.'
     if (this.git.isOn(this.tipOf(into) ?? '', this.tipOf(branch) ?? '')) return `No commits between ${into} and ${branch}`
     const before = Math.max(0, ...(this.spec.issues ?? []).map((one) => Number(one.number) || 0), ...this.pulls.map((one) => Number(one.number)))
-    const pull: MadeUpPull = { number: String(before + 1), title, text, branch, into, state: 'open', at: this.now(), comments: [] }
+    const pull: MadeUpPull = { number: String(before + 1), title, text, branch, into, state: 'open', at: this.now(), comments: [], commit: this.tipOf(branch)! }
     for (const { author, text: said, file, line } of this.spec.comments ?? []) this.comment(pull, { author, text: said, file: file ?? null, line: line ?? null, answers: null })
     this.pulls.push(pull)
     return pull
@@ -122,7 +141,7 @@ function rest(at: RepositoryOnHost, page: string, method: string, path: string, 
   const none = json({ message: 'Not Found' }, 404)
   const pullOf = (one: MadeUpPull): JsonObject => ({
     number: Number(one.number), title: one.title, body: one.text, state: one.state === 'open' ? 'open' : 'closed', merged_at: one.state === 'merged' ? one.at.toISOString() : null, draft: false,
-    html_url: `${page}/pull/${one.number}`, head: { ref: one.branch, sha: at.tipOf(one.branch) ?? '' }, base: { ref: one.into, sha: at.tipOf(one.into) ?? '' }, mergeable: true,
+    html_url: `${page}/pull/${one.number}`, head: { ref: one.branch, sha: at.endOf(one) }, base: { ref: one.into, sha: at.tipOf(one.into) ?? '' }, mergeable: !at.hasConflict(one),
   })
   const commentOf = (one: MadeUpComment, pull: MadeUpPull): JsonObject => ({ id: one.id, user: { login: one.author }, body: one.text, path: one.file, line: one.line, created_at: one.at.toISOString(), html_url: `${page}/pull/${pull.number}#comment-${one.id}` })
   const paged = (all: Json[]): Json[] => {

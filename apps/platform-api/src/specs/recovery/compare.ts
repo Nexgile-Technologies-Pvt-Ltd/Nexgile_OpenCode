@@ -4,10 +4,11 @@
  * nobody. So each text that counts is given to one answer whole, with the criteria of the pages beside it.
  *
  * - **Which texts:** the files and the done tickets that say what should be, as the person who started the run may read them, those first that
- *   an area read or rested on. One answer gets `COMPARED_CHARS` of them, and a run has at most `COMPARISONS_MOST` such answers: a long
- *   Knowledge is compared as far as that reaches, and the page of the run says of the rest that it was not read.
+ *   an area read or rested on. One answer gets few of them (`COMPARED_CHARS`), so that it goes through them sentence by sentence, and a run has at
+ *   most `COMPARISONS_MOST` such answers: of a long Knowledge each gets more, as far as that reaches, and the page of the run says of the rest that
+ *   it was not read.
  * - **What was compared** is what these answers were given (`recovery_reads`), when they came to their end: one that failed counts for nothing.
- * - **Which pages:** those whose words are in the texts, each criterion with its id and the lines of code it rests on.
+ * - **Which pages:** for each text those that share its rare words, the nearest first, each criterion with its id and the lines of code it rests on.
  *
  * Nothing here logs a name or a word of a file.
  */
@@ -23,16 +24,18 @@ import type { DocumentProposal } from '../agent-chat/proposals.ts'
 import { readMessage } from '../agent-chat/store.ts'
 import type { WithFlags } from '../flags/stored.ts'
 import { peopleOf, restrictedAmong } from '../restricted/files.ts'
+import { uuidArray } from '../work-items/rules.ts'
 import { readsOfRun, type ReadOf } from './source-store.ts'
+import { isTestFile } from './plan.ts'
 import { filesOf, ticketsOf, type RunFile, type RunTicket, type SourceReader } from './sources.ts'
-import { readDocuments, type DocumentRow } from './work-store.ts'
+import { readDocuments, readJobs, type DocumentRow } from './work-store.ts'
 
-/** Characters of files and tickets that one answer compares. */
-export const COMPARED_CHARS = 90_000
+/** Characters of files and tickets that one answer compares: `least`, and up to `most` where the answers that are left would not reach everything. */
+export const COMPARED_CHARS = { least: 15_000, most: 45_000 } as const
 /** Answers of one run that compare. */
-export const COMPARISONS_MOST = 4
+export const COMPARISONS_MOST = 8
 /** Characters of the pages that it compares them with. */
-const PAGES_CHARS = 120_000
+const PAGES_CHARS = 160_000
 /** A text of which less than this fits is left to the next answer. */
 const LEAST_CHARS = 1_000
 const TICKETS_LOOKED_AT = 1_000
@@ -50,15 +53,15 @@ export interface TextsToCompare {
 }
 
 /** What the answers of the run that compared and came to their end were given. */
-async function comparedIn(tx: OrgTx, runId: string): Promise<{ files: Map<string, Array<{ from: number; to: number }>>; names: Set<string>; tickets: Set<string> }> {
-  const rows = await tx.named('specs.recovery.compared')<{ fileId: string | null; reading: string | null; trackerId: string | null; key: string | null; ranges: Array<{ from: number; to: number }> }>`
-    select r.file_id as "fileId", r.reading::text as reading, r.tracker_id as "trackerId", r.ticket_key as key,
+async function comparedIn(tx: OrgTx, runId: string): Promise<{ files: Map<string, Array<{ from: number; to: number }>>; names: Set<string>; /** Characters of files. */ chars: number; tickets: Set<string> }> {
+  const rows = await tx.named('specs.recovery.compared')<{ fileId: string | null; reading: string | null; trackerId: string | null; key: string | null; chars: number; ranges: Array<{ from: number; to: number }> }>`
+    select r.file_id as "fileId", r.reading::text as reading, r.tracker_id as "trackerId", r.ticket_key as key, r.chars::float8 as chars,
       coalesce((select jsonb_agg(jsonb_build_object('from', lower(p), 'to', upper(p)) order by lower(p)) from unnest(r.parts) p), '[]'::jsonb) as ranges
     from recovery_reads r join recovery_jobs j on j.org_id = r.org_id and j.message_id = r.message_id and j.kind = 'sources' and j.state = 'done'
     where r.org_id = ${tx.orgId} and r.run_id = ${runId}`
   const files = new Map<string, Array<{ from: number; to: number }>>()
   for (const r of rows) if (r.fileId) files.set(`${r.fileId}:${r.reading}`, mergeRanges([...(files.get(`${r.fileId}:${r.reading}`) ?? []), ...r.ranges]))
-  return { files, names: new Set(rows.flatMap((r) => (r.fileId ? [r.fileId] : []))), tickets: new Set(rows.flatMap((r) => (r.trackerId ? [`${r.trackerId}:${r.key}`] : []))) }
+  return { files, names: new Set(rows.flatMap((r) => (r.fileId ? [r.fileId] : []))), chars: rows.reduce((n, r) => n + (r.fileId ? r.chars : 0), 0), tickets: new Set(rows.flatMap((r) => (r.trackerId ? [`${r.trackerId}:${r.key}`] : []))) }
 }
 
 /** What a ticket that is done says: its text, and its comments with their numbers. One that is kept to a group stays out of it. */
@@ -73,18 +76,30 @@ async function wordsOfTickets(tx: OrgTx, tickets: readonly RunTicket[]): Promise
   return out
 }
 
+/** Characters of the text of these files, about. */
+async function charsOfFiles(tx: OrgTx, ids: readonly string[]): Promise<number> {
+  if (ids.length === 0) return 0
+  const [row] = await tx.named('specs.recovery.compare_sizes')<{ chars: number }>`
+    select coalesce(sum(char_length(text)), 0)::float8 as chars from knowledge_chunks where org_id = ${tx.orgId} and file_id = any(${uuidArray(ids)}::uuid[])`
+  return row!.chars
+}
+
+/** Of `chars` that are left, what the next answer compares when `answers` came to their end. The last one takes what it can: a part that fits nowhere else is not left over. */
+export const helpingOf = (chars: number, answers: number): number =>
+  answers >= COMPARISONS_MOST - 1 ? COMPARED_CHARS.most : Math.min(COMPARED_CHARS.most, Math.max(COMPARED_CHARS.least, Math.ceil(chars / (COMPARISONS_MOST - answers))))
+
 /**
  * The next texts that no answer of the run compared yet: files, then tickets, and files that not everybody of the project may open in an answer
  * of their own, so that Create asks about them (TRC-9) only for the flags that can hold their words.
  */
-export const textsToCompare = (tx: OrgTx, who: SourceReader, runId: string, chars = COMPARED_CHARS): Promise<TextsToCompare> =>
+export const textsToCompare = (tx: OrgTx, who: SourceReader, runId: string): Promise<TextsToCompare> =>
   // the work of a run is planned for nobody: a file that only some may open is there for the person who started it
-  tx.readFilesAs({ userId: who.userId }, () => textsLeft(tx, who, runId, chars))
+  tx.readFilesAs({ userId: who.userId }, () => textsLeft(tx, who, runId))
 
-async function textsLeft(tx: OrgTx, who: SourceReader, runId: string, chars: number): Promise<TextsToCompare> {
+async function textsLeft(tx: OrgTx, who: SourceReader, runId: string): Promise<TextsToCompare> {
   const [compared, reads] = [await comparedIn(tx, runId), await readsOfRun(tx, runId)]
   const out: TextsToCompare = { texts: [], reads: [], left: 0 }
-  let room = chars
+  let room = 0
 
   const addFiles = async (files: readonly RunFile[]): Promise<void> => {
     for (let i = 0; i < files.length; i += FILES_ASKED) {
@@ -118,27 +133,31 @@ async function textsLeft(tx: OrgTx, who: SourceReader, runId: string, chars: num
     }
   }
 
-  const addTickets = async (): Promise<void> => {
-    const { tickets } = await ticketsOf(tx, who.projectId, [], TICKETS_LOOKED_AT)
-    const done = tickets.filter((t) => standingOf(t.told) === 'counts' && !compared.tickets.has(`${t.trackerId}:${t.key}`))
-    const words = await wordsOfTickets(tx, done)
-    for (const ticket of done) {
+  const addTickets = (): void => {
+    for (const ticket of tickets) {
       const text = words.get(`${ticket.trackerId}:${ticket.key}`) ?? ''
-      if (text.length + ticket.title.length > room) {
+      const chars = text.length + ticket.title.length
+      // one with a long discussion is an answer of its own
+      if (chars > (out.texts.length === 0 ? COMPARED_CHARS.most : room)) {
         out.left++
         continue
       }
       out.texts.push({ ticket, text })
       out.reads.push({ what: { trackerId: ticket.trackerId, ticketKey: ticket.key }, chars: text.length })
-      room -= text.length + ticket.title.length
+      room -= chars
     }
   }
 
   const seen = new Set(reads.files.map((r) => r.fileId))
   const counting = (who.knowledge ? await filesOf(tx, who) : []).filter((f) => standingOf(f.told) === 'counts').toSorted((a, b) => Number(seen.has(b.id)) - Number(seen.has(a.id)))
   const closed = new Set((await restrictedAmong(tx, who.projectId, await peopleOf(tx, who.projectId), counting.map((f) => f.id))).map((f) => f.id))
+  const tickets = who.tickets ? (await ticketsOf(tx, who.projectId, [], TICKETS_LOOKED_AT)).tickets.filter((t) => standingOf(t.told) === 'counts' && !compared.tickets.has(`${t.trackerId}:${t.key}`)) : []
+  const words = await wordsOfTickets(tx, tickets)
+  const answers = (await readJobs(tx, runId, { kind: 'sources', state: 'done' })).length
+  const ofFiles = (await charsOfFiles(tx, counting.map((f) => f.id))) - compared.chars
+  room = helpingOf(Math.max(0, ofFiles) + words.values().reduce((n, w) => n + w.length, 0), answers)
   await addFiles(counting.filter((f) => !closed.has(f.id)))
-  if (who.tickets) await addTickets()
+  addTickets()
   const restricted = counting.filter((f) => closed.has(f.id))
   if (out.texts.length === 0) await addFiles(restricted)
   else out.left += restricted.filter((f) => !compared.names.has(f.id)).length
@@ -149,32 +168,59 @@ async function textsLeft(tx: OrgTx, who: SourceReader, runId: string, chars: num
 }
 
 export interface ComparedPage extends Pick<DocumentRow, 'name' | 'title' | 'kind'> {
-  /** Its criteria and rules, each with the lines of code it rests on. */
+  /** Its criteria and rules, each with the first lines of code it rests on: a test only when nothing else does it. */
   lines: Array<{ id: string; text: string; code: string[] }>
   headings: string[]
   /** What was flagged already. */
   flagged: string[]
 }
 
-/** The pages of the run beside these texts: those first that have the most of their words. `more`: the names of those that do not fit. */
+/**
+ * The pages by how near they are to the texts: the nearest of each text, then the second of each, and so on, so that a long page about everything does
+ * not take the place of the one that a short text is about. A word counts the more, the fewer pages have it.
+ */
+export function pagesByText(pages: ReadonlyArray<ReadonlySet<string>>, texts: ReadonlyArray<ReadonlySet<string>>): number[] {
+  const on = new Map<string, number>()
+  for (const words of pages) for (const w of words) on.set(w, (on.get(w) ?? 0) + 1)
+  const worth = (w: string) => Math.log(1 + pages.length / on.get(w)!) ** 2
+  const near = texts.map((text) =>
+    pages
+      .map((words, at) => ({ at, score: [...words].reduce((n, w) => n + (text.has(w) ? worth(w) : 0), 0) / Math.sqrt(Math.max(1, words.size)) }))
+      .filter((p) => p.score > 0)
+      .toSorted((a, b) => b.score - a.score || a.at - b.at)
+      .map((p) => p.at),
+  )
+  const order = new Set<number>()
+  for (let rank = 0; rank < pages.length; rank++) for (const own of near) if (own[rank] !== undefined) order.add(own[rank]!)
+  return [...order]
+}
+
+/** The pages of the run beside these texts, those that are nearest to one of them first (`pagesByText`). `more`: the names of those that do not fit. */
 export async function pagesToCompare(tx: OrgTx, runId: string, texts: readonly ComparedText[], chars = PAGES_CHARS): Promise<{ pages: ComparedPage[]; more: string[] }> {
-  const said = new Set(texts.flatMap((t) => wordsOf(t.text)))
   const messages = new Map<string, Awaited<ReturnType<typeof readMessage>>>()
-  const pages: Array<ComparedPage & { hits: number; chars: number }> = []
+  const pages: Array<ComparedPage & { words: Set<string>; chars: number }> = []
   for (const doc of await readDocuments(tx, runId)) {
     if (!messages.has(doc.messageId)) messages.set(doc.messageId, await readMessage(tx, doc.messageId))
     const proposal = messages.get(doc.messageId)?.proposals.find((p) => p.id === doc.proposalId && p.kind === 'document') as (DocumentProposal & WithFlags) | undefined
     if (!proposal) continue
     const anchors = sourceAnchorsOf(proposal.markdown, doc.kind)
-    const code = Map.groupBy((proposal.sources ?? []).flatMap((s) => ('code' in s ? [{ anchor: s.anchor, at: `${s.code.path}:${s.code.lineFrom}${s.code.lineTo > s.code.lineFrom ? `-${s.code.lineTo}` : ''}` }] : [])), (s) => s.anchor)
+    const code = Map.groupBy((proposal.sources ?? []).flatMap((s) => ('code' in s ? [{ anchor: s.anchor, path: s.code.path, at: `${s.code.path}:${s.code.lineFrom}${s.code.lineTo > s.code.lineFrom ? `-${s.code.lineTo}` : ''}` }] : [])), (s) => s.anchor)
+    const placeOf = (id: string) => (code.get(id) ?? []).toSorted((a, b) => Number(isTestFile(a.path)) - Number(isTestFile(b.path))).slice(0, 1)
     const isLine = (id: string) => !id.startsWith('#')
     // a design is there for its headings: what it says of a rule stands in its feature
-    const lines = doc.kind === 'feature' ? anchors.filter((a) => isLine(a.id)).map((a) => ({ id: a.id, text: a.text, code: (code.get(a.id) ?? []).map((c) => c.at) })) : []
+    const lines = doc.kind === 'feature' ? anchors.filter((a) => isLine(a.id)).map((a) => ({ id: a.id, text: a.text, code: placeOf(a.id).map((c) => c.at) })) : []
     const page = { name: doc.name, title: doc.title, kind: doc.kind, lines, headings: anchors.filter((a) => !isLine(a.id)).map((a) => a.text), flagged: (proposal.flags ?? []).map((f) => `${f.anchor}: ${f.question}`) }
-    const words = new Set(lines.flatMap((l) => wordsOf(l.text)))
-    pages.push({ ...page, hits: [...words].filter((w) => said.has(w)).length, chars: lines.reduce((n, l) => n + l.text.length + l.code.join().length + 20, 0) + page.headings.join().length + page.flagged.join().length })
+    pages.push({ ...page, words: new Set([doc.title, ...lines.map((l) => l.text)].flatMap(wordsOf)), chars: lines.reduce((n, l) => n + l.text.length + l.code.join().length + 20, 0) + page.headings.join().length + page.flagged.join().length })
   }
+  const features = pages.filter((p) => p.lines.length > 0)
+  const near = pagesByText(features.map((p) => p.words), texts.map((t) => new Set(wordsOf(t.text)))).map((at) => features[at]!)
   let room = chars
-  const kept = new Set(pages.toSorted((a, b) => b.hits - a.hits).filter((p) => (room -= p.chars) >= 0))
-  return { pages: pages.filter((p) => kept.has(p)).map(({ hits: _hits, chars: _chars, ...page }) => page), more: pages.filter((p) => !kept.has(p)).map((p) => p.name) }
+  const kept = new Set<(typeof pages)[number]>()
+  // a page that shares no word with a text, and a design, only where there is room
+  for (const page of [...near, ...pages.filter((p) => !near.includes(p))]) {
+    if (page.chars > room) continue
+    kept.add(page)
+    room -= page.chars
+  }
+  return { pages: pages.filter((p) => kept.has(p)).map(({ words: _words, chars: _chars, ...page }) => page), more: pages.filter((p) => !kept.has(p)).map((p) => p.name) }
 }

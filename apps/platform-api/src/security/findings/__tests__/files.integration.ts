@@ -54,6 +54,9 @@ describe('a file of a scanner', () => {
     f.after(DAY)
     expect((await send(sarif([result('src/a.ts', 4)]))).body.gone).toBe(0)
     expect((await send(sarif([result('src/a.ts', 4)], { invocations: [{ executionSuccessful: false }] }), '&whole=true')).body.gone).toBe(0)
+    // without results nothing was looked at, and a list that is none is no empty one
+    for (const results of [undefined, null]) expect((await send(sarif([], { results }), '&whole=true')).body.gone).toBe(0)
+    expect((await send(sarif([], { results: 'none' }), '&whole=true')).status).toBe(400)
     expect((await send(sarif([result('src/a.ts', 4)]), '&whole=true')).body.gone).toBe(1)
     expect((await list()).map((r) => [r.path, r.state]).sort()).toEqual([['src/a.ts', 'new'], ['src/b.ts', 'repaired']])
     // another tool closes nothing of this one

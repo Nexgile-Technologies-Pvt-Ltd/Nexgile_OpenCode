@@ -76,8 +76,9 @@ export const connectionsSchema = z
           // a Neo4j in which the facts of a knowledge base lie, or that is asked together with them (docs/agents/knowledge-facts.md)
           z.strictObject({ kind: z.literal('graph'), settings: FactGraphSchema, secret, test: z.undefined({ error: 'is nothing for a graph: a test of a package says itself what stands in a knowledge base' }).optional() }),
           z.strictObject({ kind: z.literal('http'), settings: HttpSettingsSchema, secret, test: testOrWorlds }),
-          // where the parts of a knowledge base are searched (docs/agents/company-index.md). A test of a package brings its own documents
-          z.strictObject({ kind: z.literal('index'), settings: CompanyIndexSchema, secret, test: z.undefined({ error: 'is nothing for an index: a test of a package says itself what stands in a knowledge base' }).optional() }),
+          // where the parts of a knowledge base are searched (docs/agents/company-index.md). A test of a package brings its own documents, so `test` is for
+          // whoever checks the connection alone: such a check makes an index of its own there (docs/agents/check-a-connection.md)
+          z.strictObject({ kind: z.literal('index'), settings: CompanyIndexSchema, secret, test }),
           z.strictObject({ kind: z.literal('mcp'), settings: McpSettingsSchema, secret, test: testOrWorlds }),
           z.strictObject({ kind: z.literal('servicenow'), settings: ServiceNowSettingsSchema, secret, test: testOrWorlds }),
           // files over SSH, behind the switch "files" (docs/agents/file-places.md#sftp)

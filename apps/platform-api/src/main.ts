@@ -244,7 +244,7 @@ import { registerArrivingMeetingsExportPart } from './knowledge/meetings/export.
 import { registerKnowledgeWordsExportPart } from './knowledge/own-words-export.ts'
 import { registerSkillProposalsExportPart } from './specs/skill-learning/privacy.ts'
 import { followFindings } from './security/findings/follow.ts'
-import { findingsEnv } from './security/findings/index.ts'
+import { findingsEnv, watchRepairs } from './security/findings/index.ts'
 import { registerSecurityExportParts } from './security/findings/privacy.ts'
 import { registerSecurityFindingJobs } from './security/findings/tell.ts'
 import { automationsEnvOf } from './automations/routes.ts'
@@ -600,6 +600,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // PRQ-1: what stands on the code host under a finding follows the thread that repairs it
   const stopWatchingFixes = watchFixes()
   deps.lifecycle.onShutdown('review.fixes', async () => stopWatchingFixes())
+  // SCN-1: security findings follow the thread that repairs them
+  const stopWatchingRepairs = watchRepairs(deps.now)
+  deps.lifecycle.onShutdown('security.repairs', async () => stopWatchingRepairs())
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -951,7 +954,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPlatformJobs(registry, { auditRetentionDays: config.audit.retentionDays, activityRetentionDays: config.audit.activityRetentionDays, metrics: metrics.registry })
     registerKeyJobs(registry, deps.keys, metrics)
     registerGitJobs(registry, deps.git)
-    registerPersonGitJobs(registry, deps.personGit)
+    registerPersonGitJobs(registry, deps)
     registerTokenJobs(registry, () => deps.gitTokens)
     registerTokenValidateJobs(registry, () => deps.gitTokens, deps.metrics.registry)
     const gitlabPushes = (orgId: string) => deps.flags.isEnabled('specs.gitlab_pushes', { orgId })

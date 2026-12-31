@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { noTranscriberText } from '../useVoiceDictation'
+import { noTranscriberText, pickVoiceEngine } from '../useVoiceDictation'
 import { encodeWav, joinTranscripts, splitAtQuietPoints, withDictation } from '../voice-audio'
 
 const RATE = 16_000
@@ -87,5 +87,16 @@ describe('noTranscriberText', () => {
   it('says what a connection answered before what the person can do', () => {
     expect(noTranscriberText('Add one in Settings.')).toBe('Add one in Settings.')
     expect(noTranscriberText('Add one in Settings.', 'Acme has no speech-to-text endpoint (404).')).toBe('Acme has no speech-to-text endpoint (404). Add one in Settings.')
+  })
+})
+
+describe('pickVoiceEngine', () => {
+  const engine = (connectionSlug: string, more = {}) => ({ connectionSlug, connectionName: connectionSlug, model: 'm', format: 'wav' as const, ...more })
+  it('takes the first that a budget at its end does not stop', () => {
+    const budgetEnd = { scope: 'person', period: 'day', work: 'all', amountUsd: 1, resetsAt: '2027-01-01T00:00:00.000Z', timeZone: 'UTC' } as const
+    expect(pickVoiceEngine([engine('a'), engine('b')])?.connectionSlug).toBe('a')
+    expect(pickVoiceEngine([engine('a', { budgetEnd }), engine('own')])?.connectionSlug).toBe('own')
+    expect(pickVoiceEngine([engine('a', { budgetEnd })])).toBeNull()
+    expect(pickVoiceEngine([])).toBeNull()
   })
 })

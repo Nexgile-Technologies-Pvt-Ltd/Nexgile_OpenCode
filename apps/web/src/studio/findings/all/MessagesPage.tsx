@@ -184,7 +184,7 @@ function Chat({ chat, maySet, busy, said, onTry, onChange, onDelete }: { chat: S
         </div>
         {maySet && <div role="group" aria-label={name} className="flex flex-wrap gap-2">{button('try', busy === `try ${id}` ? 'studio.findings.chat.trying' : 'studio.findings.chat.try', onTry)}{button('change', 'studio.findings.chat.change', onChange)}{button('delete', 'studio.findings.chat.delete', onDelete)}</div>}
       </div>
-      {problem && isOn && <NotAll name={problem.why}>{t('studio.findings.chat.problem.said', { time: formatDateTime(problem.at), why: t(CHAT_PROBLEMS[problem.why]) })}</NotAll>}
+      {problem && isOn && !said && <NotAll name={problem.why}>{t('studio.findings.chat.problem.said', { time: formatDateTime(problem.at), why: t(CHAT_PROBLEMS[problem.why]) })}</NotAll>}
       <SaidHere>{said && <p className="text-label-sm" data-chat-tried="">{said}</p>}</SaidHere>
     </li>
   )

@@ -14,6 +14,7 @@ import type { Message } from '@nexgile/core/types'
 import type { SessionActivityEvent } from '@nexgile/server-core/handlers'
 import { finishLargeResultExcerpts } from '../../decisions/large-results'
 import { sessionLog, sessionRuntimeHooks, turnTimeLimitMs } from './runtime'
+import { endBudgetWait } from './budget-end'
 import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
 import { lastError, lastErrorText, type SessionCompletionEvent } from './turn-helpers'
@@ -37,6 +38,7 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
     sessionRuntimeHooks.onSessionStarted()
     startTurnLimit.call(this, managed)
     managed.turnInFlight = { startedAt: Date.now(), pid: process.pid }
+    endBudgetWait(this, managed)
     this.persistSession(managed)
   } else if (was && !processing) {
     clearTurnLimit(managed)
@@ -379,8 +381,8 @@ export async function onProcessingStopped(
     const turnStartFinalMessageId = managed.turnStartFinalMessageId
     managed.turnStartFinalMessageId = undefined
 
-    // The next chat that waits for the workspace's screen gets it (MCH-7)
-    this.computerUseHost?.release?.(sessionId)
+    // The next chat that waits for the workspace's screen gets it (MCH-7); the film of a try is ended first
+    if (!this.screenTries.has(sessionId)) this.computerUseHost?.release?.(sessionId)
 
     // Clear agent control overlay between turns. The session keeps browser
     // ownership (boundSessionId) — only the visual overlay is removed.
@@ -496,6 +498,8 @@ export async function onProcessingStopped(
       managed.turnCompletionResult = undefined
       const limitNotice = managed.turnLimitNotice
       managed.turnLimitNotice = undefined
+      const budgetEnd = managed.turnBudgetEnd
+      managed.turnBudgetEnd = undefined
       const turnFinalMessageId = didReceiveNewFinalMessage ? currentFinalMessageId : undefined
       this.emitSessionComplete({
         sessionId,
@@ -507,6 +511,7 @@ export async function onProcessingStopped(
           ? managed.messages.find(m => m.id === turnFinalMessageId)?.content
           : undefined),
         ...(reason === 'error' ? { errorText: lastErrorText(managed.messages), errorCode: lastError(managed.messages)?.errorCode } : reason !== 'complete' && limitNotice ? { errorText: limitNotice } : {}),
+        ...(reason !== 'complete' && budgetEnd ? { budgetEnd, ...(managed.budgetWait ? { goesOn: true } : {}) } : {}),
         backgroundWorkRunning: this.countRunningBackgroundWork(managed),
         fromUser: managed.turnFromUser !== false,
         tokenUsage: managed.tokenUsage,

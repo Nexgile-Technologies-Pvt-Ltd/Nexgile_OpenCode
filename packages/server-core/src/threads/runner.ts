@@ -42,6 +42,9 @@
  * (**Move to a thread**) is taken up as a thread here; **Move back to my folder** lets one go.
  */
 
+import type { BudgetEndNotice } from '@nexgile/core/types'
+import { budgetEndText } from '../sessions/session-manager/budget-end'
+import { BudgetTimers, endOfBudget } from './budget-waits'
 import { loadArtifactConfig, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -89,7 +92,7 @@ import {
   type ThreadDeliveredCopy,
   type ThreadStopReason,
 } from '@nexgile/shared/threads'
-import { takesPlace, threadState } from '@nexgile/shared/threads/state'
+import { takesPlace, threadState, waitsForBudget } from '@nexgile/shared/threads/state'
 import { setupBlocksStart, threadTrailer, wantsWorktree } from '@nexgile/shared/threads/worktrees'
 import {
   doneWhenOverLimit,
@@ -123,7 +126,7 @@ import {
   type ThreadPrButton,
 } from '@nexgile/shared/threads/pull-requests'
 import { insightsReason, isPersonsWords } from '@nexgile/shared/threads/pane'
-import { THREAD_MERGE_GRANT_MS, openPr } from '@nexgile/shared/threads/pr-watch'
+import { THREAD_MERGE_GRANT_MS, openPr, threadPrTargets } from '@nexgile/shared/threads/pr-watch'
 import {
   approvedBudget,
   budgetReached,
@@ -173,8 +176,11 @@ import { modeGroupNames } from '@nexgile/shared/modes/tool-groups'
 import type { DoneWhenProgressToolInput, MessageProjectToolInput, ReportToProjectToolInput, RequestFolderToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import type { SessionWork } from '../sessions/session-manager/turn-persons'
 import { setSubtaskModels, type SubtaskModels } from '../sessions/subtask-models'
 import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
+import type { ShownJobLog } from '@nexgile/shared/threads/failed-jobs'
+import { cardJobLog, failedChecksAnswer, failedLogs, type CardJob, type OwnRequest } from './failed-checks'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import { ThreadReviewGit } from './review'
 import { ThreadApps } from './apps'
@@ -199,7 +205,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -446,6 +452,16 @@ export function outsideWordsUnread(thread: Pick<ThreadRecord, 'outside'>, messag
 /** How long a report's summary made from a turn's last message may be. */
 const SUMMARY_MAX = 600
 
+/** What a session's event says of its model: it answers, or takes a step. */
+const HEARD_EVENTS: ReadonlySet<string> = new Set(['text_delta', 'text_complete', 'tool_start', 'tool_result'])
+
+/** What kind of work a thread is where money is counted (CTL-1), and what asked for it. */
+export function threadWork(thread: Pick<ThreadRecord, 'workItem' | 'cloudTask' | 'scheduled' | 'outside'>): SessionWork {
+  const runId = thread.workItem?.runId ?? thread.cloudTask?.runId
+  if (runId) return { kind: 'cloud_run', askedBy: `run:${runId}`, goesOnBy: 'thread' }
+  return { kind: thread.scheduled ? 'automation' : 'thread', goesOnBy: 'thread', ...(thread.outside ? { askedBy: thread.outside.person.id } : {}) }
+}
+
 /**
  * The mode a thread runs in: its own when it is one of the app's modes a person can pick, else
  * Code. Never a hidden mode (Coordinator, the Explore helper, Greenfield): those are started by
@@ -623,6 +639,8 @@ export class ThreadRunner {
   private readonly linkedPrs = new Set<string>()
   /** THR-24: threads waiting to try a failed request again (`<projectId>/<threadId>`). */
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** CTL-1: the threads that wait for money. Their turn comes when they get a place again (`goOnAfterBudget`). */
+  private readonly budgetWaits = new BudgetTimers<{ workspaceId: string; projectId: string; threadId: string; sessionId: string }>((_key, wait) => void this.schedule(wait.workspaceId, wait.projectId))
   /** THR-24: the sessions whose failed request was sent again and has no answer yet. */
   private readonly sentAgain = new Set<string>()
   /** THR-24: projects whose chat already says the cost limit holds new threads back. */
@@ -691,6 +709,7 @@ export class ThreadRunner {
       apps: this.apps,
       steps: this.runSteps,
       browser: () => host.browser?.(),
+      screen: () => host.sessions.tryOutScreen?.(),
       ...(tester ? { tester: (parentId, input) => tester.call(host.sessions, parentId, input) } : {}),
       listen: (sessionId, listener) => host.sessions.onSessionActivity(sessionId, listener),
       overBudget: id => {
@@ -775,9 +794,24 @@ export class ThreadRunner {
    * two names the project is called: the page says its slug, the scheduler its id.
    */
   schedule(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    return this.inTurn(workspaceId, projectIdOrSlug, () => this.fill(workspaceId, projectIdOrSlug))
+  }
+
+  /**
+   * Marks the threads that a stop of the app cut off, and starts none. For who needs their true states now and not the time that
+   * its Queued threads take to start, which can be many (`schedule` does that).
+   */
+  markCutOff(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    return this.inTurn(workspaceId, projectIdOrSlug, async () => {
+      this.ensureListening()
+      await this.closeCutOff(workspaceId, this.resolve(workspaceId, projectIdOrSlug))
+    })
+  }
+
+  private inTurn(workspaceId: string, projectIdOrSlug: string, work: () => Promise<void>): Promise<void> {
     const key = `${workspaceId}:${this.projectId(workspaceId, projectIdOrSlug)}`
     const previous = this.scheduling.get(key) ?? Promise.resolve()
-    const next = previous.then(() => this.fill(workspaceId, projectIdOrSlug)).catch((error: unknown) => {
+    const next = previous.then(work).catch((error: unknown) => {
       this.host.log?.warn(`[threads] could not start threads: ${error instanceof Error ? error.message : String(error)}`)
     })
     this.scheduling.set(key, next)
@@ -1328,6 +1362,7 @@ export class ThreadRunner {
       },
       message: async (input) => this.messageProject(sessionId, input),
       progress: async (input) => this.doneWhenProgress(sessionId, input),
+      failedChecks: async (input) => ({ message: await failedChecksAnswer(this.github, this.ownRequests(live), input) }),
       requestFolder: async (input) => this.requestFolder(sessionId, input),
       runApp: async (input) => this.runAppFromThread(sessionId, input?.restart === true),
       journeysRan: (run) => this.noteRecordings(sessionId, run),
@@ -1351,7 +1386,7 @@ export class ThreadRunner {
    * turn starts is kept before the message goes; `turnStarted(threadId)` resolves once it is and
    * the message is handed over.
    */
-  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender' | 'author' | 'outside'>): boolean {
+  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender' | 'author' | 'outside' | 'turnNote'>): boolean {
     const sessionId = thread.sessionId!
     if (this.holdForBudget(workspaceId, project, thread, message)) return false
     // THR-24: while the project is paused the message waits; Resume runs the thread with it.
@@ -2026,19 +2061,11 @@ export class ThreadRunner {
     }
     const { workspaceRootPath: root, config } = project
     this.ensureListening()
-
-    // A thread marked running that no session of this process runs was cut off (the app closed).
-    const stale = readThreadsIndex(root, config.slug).threads.filter(th => th.running && (!th.sessionId || !this.bySession.has(th.sessionId)))
-    for (const th of stale) {
-      if (await this.cutOffAtStart(project, th)) continue
-      this.finish(workspaceId, project, th.id, {
-        ...fallbackReport(th, { reason: 'interrupted' }, true),
-        summary: 'Stopped when Nexgile Code stopped, before it reported.',
-      }, 'app_closed')
-    }
+    await this.closeCutOff(workspaceId, project)
 
     // THR-24: a paused project starts nothing; THR-23: nor does an archived one.
     if (this.isPaused(project)) return
+    await this.goOnAfterBudget(workspaceId, project)
     // THR-24: Cost limit: no new thread starts while the project's spend is at its limit. The
     // project chat says so once (again after the limit was raised and reached again).
     const queued = readThreadsIndex(root, config.slug).threads.some(th => threadState(th) === 'queued')
@@ -2074,6 +2101,26 @@ export class ThreadRunner {
     }
   }
 
+  /** A thread marked running that no session of this process runs was cut off (the app closed). */
+  private async closeCutOff(workspaceId: string, project: LoadedProject): Promise<void> {
+    const { workspaceRootPath: root, config } = project
+    const stale = readThreadsIndex(root, config.slug).threads.filter(th => th.running && (!th.sessionId || !this.bySession.has(th.sessionId)))
+    for (const th of stale) {
+      if (await this.cutOffAtStart(project, th)) continue
+      // One that waits for money still does (its workspace slept meanwhile)
+      if (waitsForBudget(th) && th.sessionId && !this.isPaused(project)) {
+        this.attach(workspaceId, project, th, th.sessionId, th.worktree ? (th.workDir ?? th.worktree) : this.prPlace(project, th))
+        this.budgetWaits.set(`${config.id}/${th.id}`, { workspaceId, projectId: config.id, threadId: th.id, sessionId: th.sessionId }, th.retry!.until, false)
+        this.setAwake(th.sessionId, false)
+        continue
+      }
+      this.finish(workspaceId, project, th.id, {
+        ...fallbackReport(th, { reason: 'interrupted' }, true),
+        summary: 'Stopped when Nexgile Code stopped, before it reported.',
+      }, 'app_closed')
+    }
+  }
+
   /**
    * A thread that the app's stop cut off. True: its chat never got the brief, so there is nothing to carry on: it is Queued again.
    * Else what came from outside meanwhile and was not read waits for its next turn (DOR-1).
@@ -2104,6 +2151,67 @@ export class ThreadRunner {
       })
     }
     return false
+  }
+
+  /** CTL-1: the threads whose wait for money is over, before anything new starts: each takes a place again, and goes on where it stopped. */
+  private async goOnAfterBudget(workspaceId: string, project: LoadedProject): Promise<void> {
+    const { workspaceRootPath: root, config } = project
+    const max = projectThreadsAtOnce(config, this.host.settings().maxAtOnce)
+    for (const [key, wait] of this.budgetWaits.dueNow()) {
+      if (wait.workspaceId !== workspaceId || wait.projectId !== config.id) continue
+      const threads = readThreadsIndex(root, config.slug).threads
+      const thread = threads.find(th => th.id === wait.threadId)
+      if (!thread || !waitsForBudget(thread) || thread.sessionId !== wait.sessionId || !this.bySession.has(wait.sessionId)) {
+        this.budgetWaits.clear(key)
+        continue
+      }
+      if (threads.filter(takesPlace).length + this.settingUpIn(config.id) >= max) return
+      const went = await this.host.sessions.goOnWith?.(wait.sessionId) ?? { state: 'nothing' as const }
+      if (went.state === 'ended') {
+        this.waitForBudget(workspaceId, project, thread, wait.sessionId, went.end)
+        continue
+      }
+      this.budgetWaits.clear(key)
+      this.setAwake(wait.sessionId, projectThreadSettings(config).keepAwake)
+      this.patch(project, thread.id, th => {
+        th.retry = undefined
+        th.lastActivityAt = new Date().toISOString()
+      })
+      this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} goes on, there is money again`)
+      this.host.changed(workspaceId, config.id)
+      if (went.state === 'started') continue
+      void this.sendToThread(root, config.slug, thread.id, wait.sessionId, retryMessage({ kind: 'budget', attempt: 1 }), { hidden: true, ...FROM_THE_APP }).catch((error: unknown) => {
+        if (!this.bySession.has(wait.sessionId)) return
+        this.ended({ sessionId: wait.sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
+      })
+    }
+  }
+
+  /** A budget was changed: the threads that wait for money look now. */
+  budgetsChanged(): void {
+    this.budgetWaits.lookNow()
+  }
+
+  /**
+   * CTL-1: a budget in money is used up. The thread stays Working and waits for the next day, week or month, or until somebody raises the budget. It takes
+   * no place meanwhile, and its workspace may sleep.
+   */
+  private waitForBudget(workspaceId: string, project: LoadedProject, thread: ThreadRecord, sessionId: string, end: BudgetEndNotice): void {
+    const { config } = project
+    const isAgain = thread.retry?.kind === 'budget'
+    this.clearRetry(config.id, thread.id)
+    const isSame = isAgain && thread.retry?.until === end.resetsAt
+    if (!isSame) {
+      this.patch(project, thread.id, th => {
+        th.retry = { kind: 'budget', attempt: 1, since: isAgain ? thread.retry!.since : new Date().toISOString(), until: end.resetsAt, detail: budgetEndText(end), budgetEnd: endOfBudget(end) }
+        th.running = true
+        th.lastActivityAt = new Date().toISOString()
+      })
+      this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} waits for money until ${end.resetsAt}`)
+      this.host.changed(workspaceId, config.id)
+    }
+    this.budgetWaits.set(`${config.id}/${thread.id}`, { workspaceId, projectId: config.id, threadId: thread.id, sessionId }, end.resetsAt, true)
+    this.setAwake(sessionId, false)
   }
 
   /** Where a thread works: the project's trusted folder; 'none' only for a Chat thread of a project with none. Null: it cannot start. */
@@ -2189,6 +2297,7 @@ export class ThreadRunner {
           th.startedFrom = made.startedFrom
           th.setup = undefined
         })
+        this.worktrees.isKnown(made.worktree)
         this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} works in ${made.worktree} on ${made.branch} (from ${made.startedFrom?.join(' + ') ?? made.base})`)
         this.host.changed(workspaceId, config.id)
       }
@@ -2335,11 +2444,12 @@ export class ThreadRunner {
         ...(threadsRunInAutoMode(settings.approvals) ? { permissionMode: 'guarded' as const } : {}),
         // HND-02: an automation's cloud task uses only the sources its restrictions allow
         ...(thread.sources ? { enabledSourceSlugs: [...thread.sources] } : {}),
-      }, person || thread.outside ? {
+      }, {
         ...(person ? { worksFor: person } : {}),
         // DOR-1: what a door asked for only narrows how the workstream's threads work
         ...(thread.outside ? { permissionModeAtMost: thread.outside.permissionMode === 'ask' ? 'ask' as const : 'guarded' as const } : {}),
-      } : undefined)
+        work: threadWork(thread),
+      })
       sessionId = session.id
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
@@ -2959,6 +3069,27 @@ export class ThreadRunner {
     return this.prPlace(project, thread)
   }
 
+  /** PRQ-8: the threads whose Fix CI reads the logs now. */
+  private readonly readsLogs = new Set<string>()
+
+  /** PRQ-8: the pull requests of a thread as its record has them now, each with the folder of its checkout. */
+  private ownRequests(live: Pick<ThreadSession, 'workspaceId' | 'projectId' | 'threadId'>): OwnRequest[] {
+    const project = this.resolve(live.workspaceId, live.projectId)
+    const thread = this.threadOf(project, live.threadId)
+    return threadPrTargets(thread).flatMap((target) => {
+      const cwd = target.folder ? (target.worktree && existsSync(target.worktree) ? target.worktree : target.folder) : this.prPlace(project, thread)
+      return cwd ? [{ cwd, pr: target.pr }] : []
+    }).reverse()
+  }
+
+  /** PRQ-8: the lines around the failure of a job that a card of the thread names; `folder`: the card of another repository of its. */
+  async prJobLog(workspaceId: string, projectIdOrSlug: string, threadId: string, asked: CardJob): Promise<ShownJobLog> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    const pr = asked.folder ? thread.repos?.find(r => r.folder === asked.folder)?.pr : thread.pr
+    return cardJobLog(this.github, this.ownRequests({ workspaceId, projectId: project.config.id, threadId }), { ...asked, repo: pr?.number === asked.number ? pr.repo : '' })
+  }
+
   private prPlace(project: LoadedProject, thread: ThreadRecord): string | undefined {
     if (thread.worktree && !thread.worktreeRemovedAt && existsSync(thread.worktree)) return thread.worktree
     const folder = (thread.folder || project.config.workingDirectory || '').trim()
@@ -3168,9 +3299,12 @@ export class ThreadRunner {
    */
   async prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: ThreadPrButton, personId?: string): Promise<ThreadPrActionResult> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
-    const thread = this.threadOf(project, threadId)
-    const shown = threadPrButtons({ state: threadState(thread), pr: thread.pr, branch: thread.branch, pushed: thread.pushed })
-    if (!shown.includes(action)) throw new Error('That button is no longer on the thread\'s card: its pull request changed. Look at the card again.')
+    const withButton = () => {
+      const th = this.threadOf(project, threadId)
+      if (!threadPrButtons({ state: threadState(th), pr: th.pr, branch: th.branch, pushed: th.pushed }).includes(action)) throw new Error('That button is no longer on the thread\'s card: its pull request changed. Look at the card again.')
+      return th
+    }
+    const thread = withButton()
     const pr = thread.pr
     if (action === 'review_pr') {
       if (!isPrAddress(pr!.url)) throw new Error(`${pr!.url} is not the address of a pull request, so it was not opened.`)
@@ -3211,9 +3345,24 @@ export class ThreadRunner {
     }
     if (!thread.sessionId) throw new Error('This thread has no chat to send the instruction to.')
     const instruction = threadPrInstruction(action, pr, thread.base, requests)!
+    // PRQ-8: on a host whose logs the thread cannot read itself, Fix CI brings them, for this turn; the chat shows the person's words alone
+    let logs = ''
+    if (action === 'fix_ci' && requests !== 'agent' && cwd) {
+      const key = `${project.config.id}/${threadId}`
+      // pressed again while they are read: the first press asks the thread
+      if (this.readsLogs.has(key)) return { asked: true }
+      this.readsLogs.add(key)
+      try {
+        logs = await failedLogs(this.github, { cwd, pr }, { warn: text => this.host.log?.warn(`[threads] ${project.config.slug}: the logs of #${pr.number} could not be read: ${text}`) })
+      } finally {
+        this.readsLogs.delete(key)
+      }
+      // the request may have changed meanwhile
+      withButton()
+    }
     // THR-16: Merge it allows this one merge, of this PR, for an hour.
     if (action === 'merge_it') setThreadMergeGrant(thread.sessionId, { pr: pr.number, until: Date.now() + THREAD_MERGE_GRANT_MS })
-    if (this.wake(workspaceId, project, thread, instruction)) await this.turnStarted(threadId)
+    if (this.wake(workspaceId, project, thread, instruction, logs ? { turnNote: logs } : undefined)) await this.turnStarted(threadId)
     this.host.log?.info(`[threads] ${project.config.slug}: ${action} sent to thread ${threadId} for #${pr.number}`)
     return { asked: true }
   }
@@ -3334,6 +3483,8 @@ export class ThreadRunner {
   private activity(sessionId: string, event?: SessionActivityEvent): void {
     const live = this.bySession.get(sessionId)
     if (!live) return
+    // CTL-1: somebody had it go on in its own chat, with a model that costs nothing
+    if (event && HEARD_EVENTS.has(event.type) && this.budgetWaits.clear(`${live.projectId}/${live.threadId}`)) this.requestAnswered(live)
     if (event && this.withSteps.has(live.threadId)) this.runSteps.heard(live.threadId, sessionId, event)
     if (event?.type === 'tool_start' && !live.subtaskChecks && startsSubtasks(event.toolName)) {
       live.subtaskChecks = setInterval(() => this.checkWaiting(sessionId), SUBTASK_CHECK_MS)
@@ -3766,7 +3917,7 @@ export class ThreadRunner {
     return readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId) ?? thread
   }
 
-  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused' | 'errorText' | 'errorCode'>): void {
+  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused' | 'errorText' | 'errorCode' | 'budgetEnd'>): void {
     const live = this.bySession.get(evt.sessionId)
     if (!live || this.compacting.has(evt.sessionId)) return
     if (live.subtaskChecks) {
@@ -3809,8 +3960,15 @@ export class ThreadRunner {
       void this.schedule(live.workspaceId, project.config.id)
       return
     }
-    const stoppedByPerson = !!live.stopping || (evt.reason === 'interrupted' && !budgetStop && !evt.errorText)
+    const stoppedByPerson = !!live.stopping || (evt.reason === 'interrupted' && !budgetStop && !evt.budgetEnd && !evt.errorText)
     const stopReason: ThreadStopReason = live.stopping === 'paused' || live.stopping === 'archived' || live.stopping === 'coordinator' ? live.stopping : 'person'
+    // CTL-1: a budget in money is used up: it waits, and goes on by itself. A scheduled run that did not begin is left out, as one over the Daily cap is.
+    const isLeftOut = evt.refused && thread.scheduled && !this.host.sessions.getSessionSnapshot?.(evt.sessionId)?.tokenUsage?.outputTokens
+    if (evt.budgetEnd && !stoppedByPerson && !live.report && !thread.resolvedAt && !isLeftOut) {
+      this.waitForBudget(live.workspaceId, project, thread, evt.sessionId, evt.budgetEnd)
+      void this.schedule(live.workspaceId, project.config.id)
+      return
+    }
     // CWK-7: its model did not answer, and its run names another one: that goes on, once
     const nextModel = evt.reason === 'error' && !evt.refused && !stoppedByPerson && !live.report && !thread.resolvedAt && this.host.sessions.updateSessionModel && isModelFailure({ code: evt.errorCode, text: evt.errorText || evt.finalText })
       ? nextRunModel(thread.runModels?.builder)
@@ -4016,6 +4174,7 @@ export class ThreadRunner {
       this.patch(project, thread.id, th => {
         th.repos = [...(th.repos ?? []), { folder: normalFolder(made.repoRoot), worktree: made.worktree, ...(made.workDir !== made.worktree ? { workDir: made.workDir } : {}), branch: made.branch, base: made.base }]
       })
+      this.worktrees.isKnown(made.worktree)
       this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} also works in ${made.worktree} on ${made.branch} (from ${made.base})`)
       this.host.changed(workspaceId, config.id)
     }
@@ -4114,6 +4273,7 @@ export class ThreadRunner {
       th.folderGrants = [...(th.folderGrants ?? []), { path: request.path, access, at, ...(given ? { worktree: given.worktree, branch: given.branch } : {}) }].slice(-50)
       th.lastActivityAt = at
     }) ?? thread
+    if (repo) this.worktrees.isKnown(repo.worktree)
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'folder_answer', threadId, folder: request.path, detail: access === 'denied' && couldRead ? 'changeDenied' : access })
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} ${access === 'denied' ? 'was denied' : `may ${access}`} ${request.path}`)
     if (saved.sessionId) this.fenceFolders(saved.sessionId, project, saved)
@@ -4195,6 +4355,7 @@ export class ThreadRunner {
   /** Ends a thread's wait to try again; true when it was waiting. */
   private clearRetry(projectId: string, threadId: string): boolean {
     const key = `${projectId}/${threadId}`
+    if (this.budgetWaits.clear(key)) return true
     const timer = this.retryTimers.get(key)
     if (!timer) return false
     clearTimeout(timer)

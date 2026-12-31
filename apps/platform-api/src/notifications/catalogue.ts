@@ -2042,7 +2042,7 @@ export const NOTIFICATION_TYPES = {
     category: 'agents',
     owner: 'RDY-7',
     payload: z.strictObject({
-      organization: Display, region: z.string().max(16), what: z.enum(['not_copied', 'no_whole_copy', 'not_whole', 'not_restored', 'lost', 'lost_for_good', 'not_updated', 'work_lost']), problem: z.string().max(60).nullable(),
+      organization: Display, region: z.string().max(16), what: z.enum(['not_copied', 'no_whole_copy', 'not_whole', 'not_restored', 'lost', 'lost_for_good', 'falls_over', 'not_updated', 'work_lost']), problem: z.string().max(60).nullable(),
       version: Display.nullable(),
     }),
     defaults: { inApp: false, email: true },

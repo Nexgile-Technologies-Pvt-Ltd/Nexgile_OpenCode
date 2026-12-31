@@ -41,9 +41,11 @@ export function typesListedFor<T extends { type: string }>(types: readonly T[], 
   return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioQua === false && /^studio\.findings?\./.test(type)) && !(space?.studioGiven === false && type.startsWith('studio.given.')) && !FOR_OTHERS.has(type))
 }
 
+/** Off in the app until somebody turns it on (EVA-8). */
+const ON_IF_CHOSEN: ReadonlySet<string> = new Set(['studio.findings.digest'])
 /** Email only: no in-app default, so no in-app switch (PLT-12's `invitation.received`). */
-export function isEmailOnly(info: Pick<NotificationTypeInfo, 'defaults'>): boolean {
-  return !info.defaults.inApp
+export function isEmailOnly({ type, defaults }: Pick<NotificationTypeInfo, 'type' | 'defaults'>): boolean {
+  return !defaults.inApp && !ON_IF_CHOSEN.has(type)
 }
 
 /** SPC-11: how many more things one notice is about than the one that it names; 0 for nearly all. */
@@ -224,6 +226,7 @@ const AGENT_WORK_KEYS: Readonly<Record<string, string>> = {
   cost: 'web.notifications.inbox.agentWork.cost',
   day: 'web.notifications.inbox.agentWork.day',
   plan: 'web.notifications.inbox.agentWork.plan',
+  budget: 'web.notifications.inbox.agentWork.budget',
   rights: 'web.notifications.inbox.agentWork.rights',
   signed_out: 'web.notifications.inbox.agentWork.signedOut',
   stuck: 'web.notifications.inbox.agentWork.stuck',

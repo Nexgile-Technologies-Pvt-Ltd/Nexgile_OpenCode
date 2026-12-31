@@ -337,6 +337,12 @@ export async function startRedshift({ url, database = 'world', port = 0, apiPort
     }
   }
 
+  /** A statement that fails behind it with the words of the mistake. */
+  function failing(error: unknown): string {
+    const { code, message } = mistakeOf(error)
+    return `select wh.no(${textLiteral(code)}, ${textLiteral(message)})`
+  }
+
   const keepsCapitals = ({ set, always }: Line): boolean => /^(?:true|on|1)$/i.test(set.get(CAPITALS) ?? always.get(CAPITALS) ?? '')
 
   const takeFault = (what: 'CONNECT' | 'QUESTION'): Fault | null => {
@@ -382,7 +388,9 @@ export async function startRedshift({ url, database = 'world', port = 0, apiPort
       case 'P': case 'Q': {
         const [name, at] = kind === 'P' ? textAt(body, 0) : ['', 0]
         const [text, next] = textAt(body, at)
-        const parts = (kind === 'Q' ? statementsOf(text) : [text]).map((one) => rewritten(one, keepsCapitals(line)))
+        // whoever may do everything gives rights over the same line
+        const isGrant = line.account.isSuper && /^\s*grant\b/i.test(text)
+        const parts = isGrant ? [{ text: await run(text).then(() => 'select 1 where false', (error: unknown) => failing(error)), asked: null, sets: false }] : (kind === 'Q' ? statementsOf(text) : [text]).map((one) => rewritten(one, keepsCapitals(line)))
         const asked = parts.find((part) => part.asked !== null)?.asked ?? null
         if (parts.some(({ sets }) => sets)) line.setting.set(name, text)
         else line.setting.delete(name)

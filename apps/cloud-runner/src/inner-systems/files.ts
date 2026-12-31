@@ -65,7 +65,7 @@ export interface SystemsFolderOptions {
   folder: string
   /** The image's own files; for tests. */
   image?: { bundle: string; hosts: string }
-  /** What the runner's process trusts besides (`NODE_EXTRA_CA_CERTS`): programs in the sandbox go on to trust it. */
+  /** The runner's own `NODE_EXTRA_CA_CERTS`, which each provider sets for the platform's certificate: programs in the sandbox go on to trust that file. */
   extraCertificates?: string | undefined
   /** The program that runs the bridge, and bubblewrap itself. */
   runtime: string
@@ -120,6 +120,7 @@ export class SystemsFolder {
     const bridge: SystemsBridge = {
       listeners: direct.flatMap((s) => s.hosts.flatMap((host) => (addresses.has(host) ? [{ address: addresses.get(host)!, port: s.port, host, kind: s.kind }] : []))),
       env: relays ? this.variables() : {},
+      inherited: this.o.extraCertificates ? { NODE_EXTRA_CA_CERTS: this.o.extraCertificates } : {},
       java: relays ? `-Djavax.net.ssl.trustStore=${this.files.java} -Djavax.net.ssl.trustStorePassword=${JAVA_STORE_PASSWORD}` : '',
     }
     this.replace(this.files.bridge, JSON.stringify(bridge))

@@ -2336,14 +2336,30 @@ The base tables:
   tables on the tenant convention: `thread_machines`, one row beside the row in `workspaces` for each machine of a thread, with whose thread it is and when it
   goes, and `workspace_copies`, the copies of a workspace's disk that the disks of those machines are made from. `workspaces` gets the kind `thread` and
   `thread_of`, the workspace that such a machine belongs to, with an index of its own. Expand only.
-- `0643_studio_findings_of_all.sql` (EVA-8, [one page for the findings of all agents](../agents/improve.md#the-findings-of-all-agents)) adds to `studio_findings` who looks after
+- `0643_feature_map_places.sql` (DGN-4, [the features on the map](../specs/design-documents.md#the-features-on-the-map)) adds `feature_map_places` on the tenant convention, with
+  the policy for people who have a role on a part of a project: on which boxes of the map a person put a feature (`lives`), and on which of those that its code or its design names it does not
+  live (`not_here`), one row for a feature. What the code and the designs say is worked out when the map is read, and no table has it. Expand only: a new table.
+- `0644_security_repairs.sql` (SCN-1, [security findings of the code](security-findings.md)) adds two tables on the tenant convention: `security_repairs`, one row
+  for each thread that repairs findings of a repository, with its branch, its pull request and how it ended, and `security_repair_findings`, which findings those
+  are. They go with the repository and with the finding; a thread that is deleted leaves its row without it. Expand only: new tables.
+- `0648_recovery_report_same.sql` (WHL-5, [lines that ask the same](../specs/recovery-runs.md#lines-that-ask-the-same)) adds `same_as` to
+  `recovery_report_lines`: the `same_key` of another line that asks what this one asks, as the agent said, or its own, when a person said that it asks something
+  else. Expand only: a new column.
+- `0649_value_changes_rule_now.sql` and `0650_value_changes_job_index.sql` (SOU-4, [a rule that a meeting decided anew](../specs/value-changes.md#a-rule-that-a-meeting-decided-anew)):
+  a row of `value_changes` about a rule may say what the rule says now, and several rows may name the same agent job, since rules that were decided together are
+  asked about together. Expand only: the release before writes neither.
+- `0651_feature_joins.sql` (DPH-7, [one page for each feature](../specs/features.md#one-page-for-each-feature)) adds two tables on the tenant convention: `feature_joins`,
+  that a person joined a feature with the spec of the same name, how far that is, and which number each requirement of the spec has on the page; the spec's old address leads
+  to the feature by it, also when the spec is deleted for good. `feature_join_rows`: which rows of other tables went along, with what they were before, so that one press
+  puts them back; they go 30 days later with the spec. Expand only: new tables.
+- `0652_studio_findings_of_all.sql` (EVA-8, [one page for the findings of all agents](../agents/improve.md#all-agents)) adds to `studio_findings` who looks after
   a finding (`given_to`) and until which day (`until`), and to its history to whom it was given and a note. Six new tables on the tenant convention:
   `studio_finding_choices`, how a person wants to hear of findings; `studio_finding_chats`, a chat or an address that hears of them, with its address and
   its secret encrypted by the organisation's key, and `studio_finding_sends`, what is on its way there; `studio_watch_limits`, one limit of money for the
   looks of many agents (`studio_agent_watches.limit_id`); `studio_look_costs`, what looks begun by hand have cost in a month, because their orders are
   deleted; and `notification_rules`, a way to be told that the organisation fixed for a kind of message. `studio_runtime_agent_numbers` gets what judges
   said of an agent's runs on a day. The sums of looks begun by hand until now are added up once. Expand only: new tables, empty columns, and a list of
-  words that is longer. `0644_studio_findings_of_all_indexes.sql` builds the indexes of the new columns while people write.
+  words that is longer. `0653_studio_findings_of_all_indexes.sql` builds the indexes of the new columns while people write.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

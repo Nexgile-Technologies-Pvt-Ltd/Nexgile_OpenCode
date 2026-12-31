@@ -202,7 +202,7 @@ async function signIn(start: Start, program: Duplex, deps: PostgresDeps): Promis
   }
 }
 
-/** The database knows the user and refused something else: that there is no such database, or that it is full. */
+/** What says nothing of the user: that they may not open this database, that there is no such one, or that it is full. */
 class NotThisDatabase extends SystemFailed {}
 
 /** Throws a `SystemFailed` unless the relay's user is let in. Which databases it may open is not looked at. */
@@ -219,6 +219,8 @@ export async function checkSignIn(deps: PostgresDeps): Promise<void> {
 function refusedBy(content: Buffer, title: string): SystemFailed {
   const fields = new Map(content.toString('utf8').split('\0').filter(Boolean).map((f) => [f[0]!, f.slice(1)]))
   const code = fields.get('C') ?? ''
+  // before it asks for a password: its rules (pg_hba.conf) name the databases that a user may open, and this is none of them
+  if (code === '28000') return new NotThisDatabase('credential_refused', `${title} does not let the user of the relay's file into this database.`)
   if (code.startsWith('28')) return new SystemFailed('credential_refused', `${title} refused the user of the relay's file.`)
   // such as a database that is not there, or too many connections: PostgreSQL's own sentence names what the program asked for
   return new NotThisDatabase('wrong_answer', `${title}: ${code === '42501' ? 'the user of the relay\'s file may not open this database' : (fields.get('M') ?? 'refused the connection')}`)

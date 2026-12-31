@@ -15,14 +15,16 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { percentile } from '../support/perf.ts'
-import { allPath, box, cell, daysOf, filterBy, found, inDatabase, isThere, line, lines, type Placed, type Team, tells, working } from './support/all-findings.ts'
+import { allPath, box, cell, daysOf, filesOf, filterBy, found, inDatabase, isThere, line, lines, type Placed, type Team, tells, working } from './support/all-findings.ts'
 import { AREA, card, DAY_MS, findingOf, isListed, isOpen, mistake, repairs, state, watchBody } from './support/findings.ts'
 import { serverAway } from './support/lost-answers.ts'
-import { as, ADMIN } from './support/releases.ts'
+import type { TextFile } from './support/projects.ts'
+import { ADMIN, as } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
+  page.setDefaultTimeout(20_000)
   await openStudio(page.request, org)
   await setGaps(page.request, org, 'qua', true)
 })
@@ -124,7 +126,8 @@ test('the head: the worst agents first, the worst finding goes to a person until
     await press(page, 'open-worst').click()
     await isOpen(page)
     const history = card(page, 'history')
-    await expect(history.locator('[data-finding-event] p').last()).toHaveText(/^Olivia Owner gave it to Eddie Editor, until /)
+    // and after it, that she opened it
+    await expect(history.locator('[data-finding-event] p').filter({ hasText: /^Olivia Owner gave it to Eddie Editor, until / })).toHaveCount(1)
     await expect(history.locator('blockquote')).toHaveText('asked the owner of the base to split it')
     const { finding } = await findingOf(page.request, org, help.project, NAMES)
     await as('editor@acme.test', async (request) => {
@@ -202,6 +205,40 @@ test('filters, words and chips leave what was asked for, the address keeps it, a
   await expect(page.locator('[data-finding]')).toHaveCount(1)
 })
 
+test('what waits for a yes or no, what came back, and when its work is looked at next stand in the line of the agent and lead to it', async ({ page, org }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const { runtime, refunds, help } = await threeAgents(page, org)
+  const client = platformClient(page.request)
+  const orgId = org.id
+  const those = async (team: Placed, name: string) => (await findingOf(page.request, org, team.project, name)).finding
+  // a change for the refunds was tried, and waits
+  const whole = await those(refunds, 'Takes the amount of the whole invoice')
+  const change = await client.call('studio.improve.start', { params: { orgId, projectId: refunds.project.id }, body: { findingId: whole.id, version: 1, ways: 3, usd: '2.50' } })
+  await runtime.take('improve')
+  await runtime.tried(change.id, repairs())
+  // the work of two of them is looked at by itself, and one of them only after low marks
+  await client.call('studio.watches.set', { params: { orgId, projectId: refunds.project.id }, body: watchBody(runtime) })
+  await client.call('studio.watches.set', { params: { orgId, projectId: help.project.id }, body: watchBody(runtime, { agent: 'help-desk', every: null }) })
+  // one was repaired somewhere else, and is there again
+  const back = await those(help, 'Forgets the ticket number')
+  await client.call('studio.findings.state', { params: { orgId, projectId: help.project.id, findingId: back.id }, body: { state: 'repaired', why: 'The base was split.', version: back.version } })
+  await page.goto(allPath(org))
+  await isThere(page)
+  await expect(page.locator('[data-only="proposals"]')).toHaveAttribute('data-count', '1')
+  await expect(cell(line(page, 'Refunds'), 'proposals')).toContainText('1 waits')
+  await expect(cell(line(page, 'Help desk'), 'proposals')).not.toContainText('waits')
+  await expect(cell(line(page, 'Refunds'), 'next')).toHaveText(/now|tomorrow|today|:/)
+  await expect(cell(line(page, 'Turnover'), 'next')).toContainText('Not by itself')
+  await expect(cell(line(page, 'Help desk'), 'open')).toContainText('2')
+  await shot(page, 'waits')
+  await cell(line(page, 'Refunds'), 'proposals').getByRole('link').click()
+  await isListed(page)
+  await expect(page.locator('[data-finding]')).toHaveCount(1)
+  await page.locator('[data-finding]').getByRole('link').click()
+  await isOpen(page)
+  await expect(press(page, 'take')).toBeVisible()
+})
+
 test('the look for many agents with one press and one limit of money: once however often it is pressed, more go to it later, and one leaves it on its own page', async ({ page, org }) => {
   test.slow()
   const teams = Array.from({ length: 4 }, (_, at): Team => ({ name: `team-${at}`, title: `Team ${at}`, agents: [{ id: 'one', title: `Agent ${at} of the morning` }, { id: 'two', title: `Agent ${at} of the evening` }] }))
@@ -236,6 +273,7 @@ test('the look for many agents with one press and one limit of money: once howev
   await expect(press(page, 'many-chosen'), 'those that nobody looks at').toHaveAttribute('data-many-chosen', '4')
   await press(page, 'many-limit').selectOption({ index: 1 })
   await expect(press(page, 'many-usd')).toHaveValue('80.5')
+  await expect(press(page, 'many-often').locator('option:checked'), 'what was set for them').toHaveText('Every week')
   await expect(press(page, 'many-chosen')).toHaveAttribute('data-many-chosen', '4')
   await dialog(page).getByRole('checkbox', { name: /Agent 0 of the morning/ }).check()
   await press(page, 'many-usd').fill('100')
@@ -251,7 +289,7 @@ test('the look for many agents with one press and one limit of money: once howev
   const watch = card(page, 'watch')
   await expect(watch.locator('[data-watch-shared]')).toContainText('Several agents share this limit.')
   await expect(watch.locator('[data-watch-usd] option:checked')).toHaveText('$100 a month for 5 agents together')
-  await watch.locator('[data-watch-often]').selectOption({ label: 'Every day' })
+  await watch.locator('[data-watch-often]').selectOption({ label: 'Every hour' })
   await watch.locator('[data-watch-save]').click()
   await expect(watch.locator('[data-watch-said]')).toHaveText('Saved.')
   expect((await all()).limits, 'who changes something else stays in it').toMatchObject([{ agents: 5 }])
@@ -285,7 +323,7 @@ test('who is told, and how: what a person chooses, what is set for everybody, an
   await page.goto(allPath(org, {}, '/messages'))
   const mine = page.locator('[data-messages="mine"]')
   const fixed = page.locator('[data-messages="fixed"]')
-  const way = (of: typeof mine, news: string, name: string) => of.locator(`[data-news="${news}"] [data-way="${name}"]`)
+  const way = (of: typeof mine, news: string, name: string) => of.locator(`[data-way="${news}:${name}"]`)
   await expect(way(mine, 'critical', 'email')).toBeChecked()
   await expect(way(mine, 'digest', 'inApp')).not.toBeChecked()
   await expect(press(page, 'unsaved')).toHaveCount(0)
@@ -307,7 +345,7 @@ test('who is told, and how: what a person chooses, what is set for everybody, an
   await page.goto('/account/notifications')
   const row = page.locator('[data-preferences-type="studio.finding.critical"]')
   await page.locator('[data-preferences-scope]').click()
-  await page.getByRole('option', { name: org.name }).click()
+  await page.getByRole('menuitemradio', { name: org.name }).click()
   await expect(row.locator('[data-preferences-fixed]')).toContainText(`Turned on for everybody: ${org.name}.`)
   await expect(row.locator('[data-preference-switch="studio.finding.critical:email"]')).toBeDisabled()
   await expect(row.locator('[data-preference-switch="studio.finding.critical:in_app"]')).toBeEnabled()
@@ -355,4 +393,401 @@ test('who is told, and how: what a person chooses, what is set for everybody, an
   await expect(page.locator('[data-messages="mine"]')).toBeVisible()
   await expect(page.locator('[data-messages="fixed"], [data-chat-add]')).toHaveCount(0)
   await expect(way(page.locator('[data-messages="mine"]'), 'critical', 'email'), 'also for a viewer').toBeDisabled()
+})
+
+test('the report and its file say the same as the page, and a repair of weeks ago has saved runs', async ({ page, org }) => {
+  const { runtime, placed } = await working(page.request, org, [REFUNDS, HELP])
+  const [refunds, help] = placed as [Placed, Placed]
+  const client = platformClient(page.request)
+  await tells(runtime, daysOf(refunds, 'refunds', Array.from({ length: 20 }, () => ({ runs: 10, mark: 4, usd: '0.50' }))))
+  await found(page.request, org, refunds, runtime, [mistake('Takes the amount of the whole invoice', [2, 2, 2, 2]), mistake('Is short with people', [1], {}, { kind: 'tone' })])
+  await found(page.request, org, help, runtime, [mistake(NAMES, [1, 1], { agent: 'help-desk' }, { kind: 'other', worst: 'critical' })])
+  const { finding } = await findingOf(page.request, org, refunds.project, 'Takes the amount of the whole invoice')
+  await client.call('studio.findings.state', { params: { orgId: org.id, projectId: refunds.project.id, findingId: finding.id }, body: { state: 'repaired', repairedIn: 1, version: finding.version } })
+  // as if all of it had been 40 days ago, and the agent had gone on without this mistake
+  await inDatabase(`
+    await sql\`update studio_findings set opened_at = opened_at - interval '40 days', first_at = first_at - interval '40 days', last_at = last_at - interval '40 days' where org_id = \${v.org} and id = \${v.id}\`
+    await sql\`update studio_finding_events set at = at - (case when what = 'opened' then interval '40 days' else interval '38 days' end) where org_id = \${v.org} and finding_id = \${v.id}\`
+    await sql\`update studio_finding_days set day = day - 40 where org_id = \${v.org} and finding_id = \${v.id}\`
+    await sql\`insert into studio_finding_runs (org_id, project_id, runtime_id, area, agent, day, runs) select org_id, project_id, runtime_id, area, agent, day - 40, runs from studio_finding_runs where org_id = \${v.org} and project_id = \${v.project} on conflict do nothing\`
+  `, { org: org.id, id: finding.id, project: refunds.project.id })
+
+  await page.goto(allPath(org, {}, '/report'))
+  await expect(page.locator('[data-findings-report][data-ready]')).toBeVisible()
+  const sum = (name: string) => page.locator(`[data-sum="${name}"]`)
+  await expect(sum('found')).toContainText('3')
+  await expect(sum('found')).toContainText('1 of them critical')
+  await expect(sum('repaired')).toContainText('1')
+  await expect(sum('days')).toContainText(/2 days/)
+  await expect(sum('avoided').locator('[data-sum-value]')).toHaveText(/^about [1-9]\d*$/)
+  await expect(page.locator('[data-report-bars]')).toHaveAttribute('data-report-bars', '6')
+  await inBothThemes(page)
+  await shot(page, 'report')
+  const about = Number((await sum('avoided').locator('[data-sum-value]').innerText()).replace('about ', ''))
+
+  const saving = page.waitForEvent('download')
+  await press(page, 'report-file').click()
+  const file = await saving
+  expect(file.suggestedFilename()).toMatch(/\.csv$/)
+  const rows = (await readFile(await file.path(), 'utf8')).trim().split(/\r?\n/)
+  expect(rows).toHaveLength(1 + 6 + 1)
+  expect(rows[0]).toContain('Month')
+  expect(rows.at(-1)).toMatch(new RegExp(`^"?All months"?,3,1,1,0,2,.*,${about}`))
+  expect(rows.join('\n'), 'only numbers').not.toMatch(/invoice|tickets/)
+
+  await page.locator('[data-report-months]').selectOption('3')
+  await expect(page).toHaveURL(/months=3/)
+  await expect(page.locator('[data-report-bars="3"]')).toBeVisible()
+  await filterBy(page, 'project', help.project.id)
+  await expect(sum('found')).toContainText('1')
+  await expect(sum('repaired').locator('[data-sum-value]')).toHaveText('0')
+  await page.goBack()
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.goto(allPath(org, { months: '24' }, '/report'))
+  await expect(page.locator('[data-report-bars="24"]')).toBeVisible()
+  await expectNoSidewaysScroll(page, 'the report of 24 months at 320 px')
+  await expectNoSeriousViolations(page)
+})
+
+test('what each role sees: a viewer changes nothing, an auditor reads every finding without its sentence, another organisation finds nothing', async ({ page, org, addMember, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/status of 40[34]/)
+  await addMember(org, 'viewer@acme.test', 'viewer')
+  await addMember(org, ADMIN, 'admin')
+  const { help, refunds } = await threeAgents(page, org)
+  const { finding } = await findingOf(page.request, org, help.project, NAMES)
+
+  await test.step('Olivia: the page of auditors, and its file', async () => {
+    await page.goto(allPath(org))
+    await isThere(page)
+    await press(page, 'audit').click()
+    await expect(page.locator('[data-findings-audit][data-ready]')).toHaveAttribute('data-findings-audit', '7')
+    await expect(page.locator('body')).not.toContainText(/other tickets|whole invoice/)
+    await expect(page.locator(`[data-audited="${finding.id}"]`)).toContainText('help-desk')
+    await inBothThemes(page)
+    await shot(page, 'auditors')
+    const saving = page.waitForEvent('download')
+    await press(page, 'audit-file').click()
+    const text = await readFile(await (await saving).path(), 'utf8')
+    expect(text.trim().split(/\r?\n/)).toHaveLength(8)
+    expect(text).not.toMatch(/other tickets|whole invoice/)
+    await filterBy(page, 'severity', 'critical')
+    await expect(page.locator('[data-findings-audit][data-ready]')).toHaveAttribute('data-findings-audit', '1')
+  })
+
+  await test.step('Victor reads and changes nothing', async () => {
+    await signInAs(page, 'viewer@acme.test', allPath(org), { fresh: true })
+    await isThere(page)
+    await expect(lines(page)).toHaveCount(3)
+    await expect(press(page, 'look-at-many')).toHaveCount(0)
+    await expect(press(page, 'audit')).toHaveCount(0)
+    await expect(box(page, 'worst').locator('[data-given]')).toHaveText('Nobody does it yet.')
+    await expect(box(page, 'worst').locator('select, input, textarea')).toHaveCount(0)
+    await inBothThemes(page)
+    await page.goto(allPath(org, {}, '/audit'))
+    await expect(press(page, 'audit-not')).toBeVisible()
+    await page.goto(allPath(org, { project: refunds.project.id, agent: 'refunds' }, '/all'))
+    await isListed(page)
+    await expect(card(page, 'watch')).toBeVisible()
+    await expect(page.getByRole('switch')).toHaveCount(0)
+  })
+
+  const of = { orgId: org.id }
+  for (const [email, status] of [['viewer@acme.test', 403], ['owner@globex.test', 404]] as const) {
+    const { request } = await signedInRequestContext(email)
+    const theirs = platformClient(request)
+    for (const [what, call] of Object.entries({
+      give: () => theirs.call('studio.findings.give', { params: { ...of, projectId: help.project.id, findingId: finding.id }, body: { to: null, timeZone: 'UTC', version: finding.version } }),
+      many: () => theirs.call('studio.findings.lookAtMany', { params: { ...of, limitId: crypto.randomUUID() }, body: { agents: [{ projectId: help.project.id, agent: 'help-desk', runtimeId: crypto.randomUUID(), area: AREA }], isOn: true, every: 'day', afterLow: null, proposeFrom: null, monthUsd: '5', timeZone: 'UTC', version: 0 } }),
+      fix: () => theirs.call('studio.findings.fixTold', { params: of, body: { critical: { inApp: false, email: false }, back: { inApp: false, email: false }, given: { inApp: false, email: false }, digest: { inApp: false, email: false } } as never }),
+      audit: () => theirs.call('studio.findings.audit', { params: of, query: {} }),
+    })) {
+      const refused = await call().then(() => null, (error: { status: number; message: string }) => error)
+      expect([email, what, refused?.status]).toEqual([email, what, status])
+      expect(refused!.message).not.toMatch(/ticket|Help desk/)
+    }
+    for (const path of ['findings/agents', 'findings', 'findings/told', 'findings/report?months=6']) {
+      const answer = await request.get(`/api/v1/orgs/${org.id}/studio/${path}`)
+      expect([email, path, answer.status()]).toEqual([email, path, status === 404 ? 404 : 200])
+      if (status === 404) expect(await answer.text()).not.toMatch(/ticket|Help desk/)
+    }
+    await request.dispose()
+  }
+})
+
+test('a project that somebody may not see is not there: not in the lines, not in a number, not in a filter', async ({ page, org, addMember }) => {
+  await addMember(org, 'viewer@acme.test', 'viewer')
+  const { help } = await threeAgents(page, org)
+  await setGaps(page.request, org, 'org', true)
+  await platformClient(page.request).call('studio.access.open', { params: { orgId: org.id, projectId: help.project.id }, body: { access: 'people', was: 'everyone' } })
+  await signInAs(page, 'viewer@acme.test', allPath(org), { fresh: true })
+  await isThere(page)
+  await expect(lines(page).locator('[data-open-agent]')).toHaveText(['Refunds', 'Turnover'])
+  await expect(page.locator('[data-only="critical"]')).toHaveAttribute('data-count', '0')
+  await expect(page.locator('[data-only="open"]')).toHaveAttribute('data-count', '3')
+  await expect(box(page, 'months').locator('[data-sum="found"]')).toContainText('3')
+  await expect(page.locator('body')).not.toContainText(/Help desk|other tickets/)
+  await setGaps(page.request, org, 'org', false)
+})
+
+test('with the switch off nothing of it is there, and what was found is still there when it is on again', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 403/)
+  await threeAgents(page, org)
+  await setGaps(page.request, org, 'qua', false)
+  for (const part of ['', '/all', '/report', '/messages', '/audit'] as const) {
+    await page.goto(allPath(org, {}, part))
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
+    await expect(page.locator('[data-findings-of-all], [data-findings], [data-findings-report], [data-findings-messages], [data-findings-audit]')).toHaveCount(0)
+  }
+  for (const path of ['findings/agents', 'findings/told', 'findings/report', 'findings/audit']) expect((await page.request.get(`/api/v1/orgs/${org.id}/studio/${path}`)).status(), path).toBe(403)
+  await page.goto('/account/notifications')
+  await expect(page.locator('[data-preferences-category]').first()).toBeVisible()
+  await page.locator('[data-preferences-scope]').click()
+  await page.getByRole('menuitemradio', { name: org.name }).click()
+  await expect(page.locator('[data-preferences-type="studio.finding.critical"]')).toHaveCount(0)
+  await setGaps(page.request, org, 'qua', true)
+  await page.goto(allPath(org))
+  await isThere(page)
+  await expect(page.locator('[data-only="open"]')).toHaveAttribute('data-count', '7')
+})
+
+test('two people give the same finding away at the same moment: the second one is told, and nothing they typed is lost', async ({ page, org, addMember, consoleGuard }) => {
+  consoleGuard.allow(/status of (401|409)/)
+  await addMember(org, ADMIN, 'admin')
+  const { help } = await threeAgents(page, org)
+  const of = { orgId: org.id, projectId: help.project.id }
+  await page.goto(allPath(org))
+  await isThere(page)
+  const worst = box(page, 'worst')
+  await worst.locator('[data-give-note]').fill('Please look today.')
+  const { finding } = await findingOf(page.request, org, help.project, NAMES)
+  await as(ADMIN, (request) => platformClient(request).call('studio.findings.give', { params: { ...of, findingId: finding.id }, body: { until: dayFrom(3), timeZone: 'UTC', version: finding.version } }))
+  await worst.locator('[data-give-save]').click()
+  await expect(worst.locator('[data-findings-refused]')).toContainText('Somebody else has changed it in the meantime.')
+  await expect(worst.locator('[data-give-note]')).toHaveValue('Please look today.')
+  await expect(worst.locator('[data-give-until]'), 'as it is now').toHaveValue(dayFrom(3))
+  await worst.locator('[data-give-save]').click()
+  await expect(worst.locator('[data-give-saved]')).toBeVisible()
+
+  await test.step('what is typed stays when the page is read again, and when the sign-in ends', async () => {
+    await worst.locator('[data-give-note]').fill('One more word.')
+    await page.reload()
+    await isThere(page)
+    await expect(worst.locator('[data-give-note]')).toHaveValue('One more word.')
+    await signInEnds(page, worst.locator('[data-give-save]'))
+    await signInAs(page, org.owner.email, allPath(org), { fresh: true })
+    await isThere(page)
+    await expect(worst.locator('[data-give-note]')).toHaveValue('One more word.')
+  })
+})
+
+test('a day that is over, and nobody: it is late, the chip and the filter find it, and the day can be taken away', async ({ page, org }) => {
+  const { help } = await threeAgents(page, org)
+  const { finding } = await findingOf(page.request, org, help.project, NAMES)
+  await platformClient(page.request).call('studio.findings.give', { params: { orgId: org.id, projectId: help.project.id, findingId: finding.id }, body: { until: dayFrom(1), timeZone: 'UTC', version: finding.version } })
+  await inDatabase(`await sql\`update studio_findings set until = current_date - 3 where org_id = \${v.org} and id = \${v.id}\``, { org: org.id, id: finding.id })
+  await page.goto(allPath(org))
+  await isThere(page)
+  await expect(page.locator('[data-only="late"]')).toHaveAttribute('data-count', '1')
+  await expect(cell(line(page, 'Help desk'), 'open')).toContainText('1 is late')
+  await expect(box(page, 'worst').locator('[data-late]')).toHaveText('It should be done by now.')
+  await page.locator('[data-only="late"]').click()
+  await isThere(page)
+  await expect(lines(page).locator('[data-open-agent]')).toHaveText(['Help desk'])
+  const worst = box(page, 'worst')
+  await worst.locator('[data-give-until]').fill(dayFrom(-1))
+  await worst.locator('[data-give-save]').click()
+  await expect(worst).toContainText('This day is over. Take today, or a later one.')
+  await worst.locator('[data-give-until]').fill('')
+  await worst.locator('[data-give-save]').click()
+  await expect(page.locator('[data-only="late"]')).toHaveAttribute('data-count', '0')
+  await expect(box(page, 'worst')).toContainText('Nothing waits.')
+})
+
+const STRANGE = `<b>Grüße</b> 🏭 מרחבא ${'Donaudampfschifffahrtsgesellschaft'.repeat(5)}`.slice(0, 160)
+test('strange and long names at every width: as they were typed, nothing is cut, and nothing scrolls sideways', async ({ page, org }) => {
+  test.slow()
+  const odd: Team = { name: 'odd', title: `Project ${STRANGE}`.slice(0, 80), agents: [{ id: 'odd', title: STRANGE }] }
+  const { runtime, placed } = await working(page.request, org, [odd, REFUNDS], 'Plant <b>one</b> 🏭')
+  await tells(runtime, daysOf(odd, 'odd', Array.from({ length: 30 }, (_, at) => ({ runs: 1_000_000, mark: 1 + (at % 5) }))))
+  await found(page.request, org, placed[0]!, runtime, [mistake(STRANGE, [1, 2], { agent: 'odd' }, { worst: 'critical' })])
+  for (const width of [1440, 1280, 1024, 720, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    for (const [part, ready] of [['', '[data-findings-of-all][data-ready]'], ['/report', '[data-findings-report][data-ready]'], ['/messages', '[data-findings-messages][data-ready]'], ['/audit', '[data-findings-audit][data-ready]']] as const) {
+      await page.goto(allPath(org, {}, part))
+      await expect(page.locator(ready)).toBeVisible()
+      await expectNoSidewaysScroll(page, `${part || 'all agents'} at ${width} px`)
+      if (width < 500) await inBothThemes(page)
+      if (part === '') {
+        await expect(line(page, STRANGE).locator('[data-open-agent]')).toHaveText(STRANGE)
+        await expect(box(page, 'worst').getByRole('heading')).toHaveText(STRANGE)
+        if (width === 390) await shot(page, 'phone')
+      }
+      if (part === '' && [1024, 320].includes(width)) {
+        await press(page, 'look-at-many').click()
+        await expect(press(page, 'many-send')).toBeVisible()
+        await expectNoSidewaysScroll(page, `the dialog at ${width} px`)
+        await page.keyboard.press('Escape')
+        await expect(press(page, 'look-at-many')).toBeFocused()
+      }
+    }
+  }
+})
+
+/** 60 agents of 30 projects in five Runtimes. The findings come as looks tell them, and the projects are written at once: 30 of them one by one would only take longer. */
+async function manyAgents(page: Page, org: StudioOrg, findings: number): Promise<void> {
+  const teams = Array.from({ length: 30 }, (_, at): Team => ({ name: `team-${at}`, title: `Team ${at}`, agents: [{ id: 'one', title: `Morning ${at}` }, { id: 'two', title: `Evening ${at}` }] }))
+  const machines = await Promise.all(Array.from({ length: 5 }, (_, at) => working(page.request, org, teams.slice(at * 6, at * 6 + 6), `Machine ${at}`)))
+  const each = Math.ceil(findings / 60)
+  await Promise.all(machines.map(async ({ runtime, placed }, at) => {
+    await tells(runtime, placed.flatMap((team) => team.agents.flatMap(({ id }) => daysOf(team, id, Array.from({ length: 30 }, (_, day) => ({ runs: 20 + day, mark: 3 + ((at + day) % 3) * 0.5 }))))))
+    for (const team of placed) {
+      const left = findings - (at * 6 + placed.indexOf(team)) * 2 * each
+      await found(page.request, org, team, runtime, Array.from({ length: Math.max(0, Math.min(2 * each, left)) }, (_, one) => mistake(`Mistake ${one} of ${team.title}`, [1 + (one % 5), one % 3], { agent: one % 2 ? 'one' : 'two' }, { kind: one % 2 ? 'value' : 'tone', worst: at === 3 && one === 0 ? 'critical' : (['low', 'medium', 'high'] as const)[one % 3]!, isMoney: false })))
+    }
+  }))
+}
+for (const [findings, agents] of [[400, 60], [1_000, 60]] as const) {
+  test(`${agents} agents with ${findings} findings: the page opens within a second and begins with what is worst`, async ({ page, org }) => {
+    test.slow()
+    await manyAgents(page, org, findings)
+    await page.addInitScript(() => Object.assign(window, { requestIdleCallback: undefined }))
+    const { value: times } = await alone(async () => {
+      const all: number[] = []
+      for (let count = 0; count < 20; count++) {
+        await page.goto(studioPaths.home(org.slug))
+        await press(page, 'studio-findings-link').click({ trial: true })
+        const before = Date.now()
+        await press(page, 'studio-findings-link').click()
+        await lines(page).first().waitFor()
+        all.push(Date.now() - before)
+      }
+      return all
+    })
+    const p95 = percentile(times, 0.95)
+    test.info().annotations.push({ type: 'p95', description: `${p95} ms` })
+    console.log(`p95 of the page with ${agents} agents and ${findings} findings: ${p95} ms`)
+    expect(p95).toBeLessThan(1_000)
+    await isThere(page)
+    await expect(page.locator('[data-findings-of-all]')).toHaveAttribute('data-findings-of-all', String(agents))
+    await expect(page.locator('[data-only="open"]')).toHaveAttribute('data-count', String(findings))
+    await expect(cell(lines(page).first(), 'open').locator('[data-severity]').first()).toHaveText('critical')
+    // the worst first: no line has something worse than the one before it
+    const order = ['critical', 'high', 'medium', 'low']
+    const worst = await lines(page).evaluateAll((all) => all.map((one) => one.querySelector('[data-cell="open"] [data-severity]')?.textContent ?? 'none'))
+    expect(worst.map((one) => (order.includes(one) ? order.indexOf(one) : 4))).toEqual(worst.map((one) => (order.includes(one) ? order.indexOf(one) : 4)).toSorted((a, b) => a - b))
+    const shown = await lines(page).count()
+    if (shown < agents) {
+      await press(page, 'agents-more').click()
+      await expect.poll(() => lines(page).count()).toBeGreaterThan(shown)
+    }
+    // of the teams 2, 12 and 20 to 29
+    await press(page, 'agents-find').fill('evening 2')
+    await expect(page.locator('[data-findings-of-all][data-ready]')).toHaveAttribute('data-findings-of-all', '12')
+  })
+}
+
+test('nothing there yet, slow answers, and a service that is away: a waiting state, one sentence with a way to try again, and what was typed stays', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 502/)
+  await page.goto(allPath(org))
+  await isThere(page)
+  await expect(press(page, 'findings-never')).toContainText('No agent does real work yet.')
+  await expect(page.locator('[data-findings-card], [data-look-at-many]')).toHaveCount(0)
+  await threeAgents(page, org)
+  const gate = Promise.withResolvers<void>()
+  const read = /\/studio\/findings\/agents/
+  await page.route(read, async (route) => { await gate.promise; await route.fallback() })
+  await page.goto(allPath(org))
+  await expect(page.getByText('Reading the findings…').first()).toBeVisible()
+  gate.resolve()
+  await isThere(page)
+  await page.unroute(read)
+  const worst = box(page, 'worst')
+  await worst.locator('[data-give-note]').fill('Please look today.')
+  const away = await serverAway(page, /\/findings/)
+  await worst.locator('[data-give-save]').click()
+  await expect(page.locator('.web-request-error')).toBeVisible()
+  await expect(worst.locator('[data-give-note]')).toHaveValue('Please look today.')
+  await press(page, 'look-at-many').click()
+  await expect(dialog(page).getByRole('button', { name: 'Retry' })).toBeVisible()
+  await away.back()
+  await dialog(page).getByRole('button', { name: 'Retry' }).click()
+  await expect(dialog(page).locator('[data-many-agent]')).toHaveCount(3)
+  await page.keyboard.press('Escape')
+  await worst.locator('[data-give-save]').click()
+  await expect(worst.locator('[data-give-saved]')).toBeVisible()
+  await expect(page.locator('.web-request-error')).toHaveCount(0)
+})
+
+test('a Runtime that is silent, an agent in two of them with two versions, one that is gone from its project, and a person who left', async ({ page, org, addMember }) => {
+  const editor = await addMember(org, 'editor@acme.test', 'editor')
+  const { runtime, refunds, help } = await threeAgents(page, org)
+  const client = platformClient(page.request)
+  const { finding } = await findingOf(page.request, org, help.project, NAMES)
+  await client.call('studio.findings.give', { params: { orgId: org.id, projectId: help.project.id, findingId: finding.id }, body: { to: editor, until: dayFrom(5), timeZone: 'UTC', version: finding.version } })
+  // the second machine has the next release of the same project
+  const second = await working(page.request, org, [], 'Machine in Kiel')
+  await inDatabase(`await sql\`insert into studio_releases (id, org_id, project_id, project_version, package, version, digest, state, asked_at, asked_words, reviewed_at, reviewed_words, statement, taken_back_at, taken_back_words, published_at, signed_with, file_digest, file_bytes)
+    values (\${Bun.randomUUIDv7()}, \${v.org}, \${v.id}, 1, 'refunds', '1.9.0', \${'c'.repeat(64)}, 'taken_back', now(), 'x', now(), 'x', 'x', now(), 'x', now(), gen_random_uuid(), \${'b'.repeat(64)}, 1)\``, { org: org.id, id: refunds.project.id })
+  second.runtime.areas = [{ id: AREA, isTest: false, open: 0, active: [{ package: 'refunds', version: '1.9.0', digest: 'c'.repeat(64) }], models: [] }]
+  await second.runtime.news()
+  await inDatabase(`await sql\`update studio_runtimes set last_seen_at = now() - interval '5 hours' where org_id = \${v.org} and id = \${v.id}\``, { org: org.id, id: runtime.id })
+  // the next version of the help desk has another agent in its place
+  const [, file] = filesOf({ ...HELP, agents: [{ id: 'tickets', title: 'Tickets' }] }) as [TextFile, TextFile]
+  await client.call('studio.versions.save', { params: { orgId: org.id, projectId: help.project.id }, body: { base: 1, message: 'Another agent', files: [file], deleted: ['agents/help-desk.yaml'] } })
+  await client.call('orgs.members.remove', { params: { orgId: org.id, userId: editor } })
+
+  await page.goto(allPath(org))
+  await isThere(page)
+  const places = cell(line(page, 'Refunds'), 'last').locator('[data-place]')
+  await expect(places).toHaveCount(2)
+  await expect(cell(line(page, 'Refunds'), 'last')).toContainText('Finance machine, area “finance”, version 1.8.0')
+  await expect(cell(line(page, 'Refunds'), 'last')).toContainText('Machine in Kiel, area “finance”, version 1.9.0')
+  await expect(cell(line(page, 'Turnover'), 'last').locator('[data-silent]')).toContainText('not heard of since')
+  await expect(line(page, 'Help desk').locator('[data-agent-gone]')).toHaveText('not in the project any more')
+  await expect(box(page, 'worst').locator('[data-give-to] option:checked'), 'whoever left gives it back').toHaveText('Nobody')
+  await expect(box(page, 'worst').locator('[data-give-until]')).toHaveValue(dayFrom(5))
+})
+
+test('the whole way with the keyboard alone, and nothing slides for whoever wants less movement', async ({ page, org, addMember }) => {
+  await addMember(org, 'editor@acme.test', 'editor')
+  await threeAgents(page, org)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(allPath(org))
+  await isThere(page)
+  const reach = async (what: string) => {
+    for (let count = 0; count < 80; count++) {
+      if (await page.evaluate((selector) => document.activeElement?.matches(selector) ?? false, what)) return
+      await page.keyboard.press('Tab')
+    }
+    throw new Error(`Tab never reaches ${what}`)
+  }
+  await reach('[data-only="critical"]')
+  await page.keyboard.press('Space')
+  await isThere(page)
+  await expect(lines(page)).toHaveCount(1)
+  await expect(page.locator('[data-only="critical"]'), 'the focus stays').toBeFocused()
+  await reach('[data-worst] [data-give-to], [data-give-to]')
+  await page.keyboard.type('Eddie')
+  await reach('[data-give-note]')
+  await page.keyboard.type('Please look today.')
+  await page.keyboard.press('Tab')
+  await reach('[data-give-save]')
+  await page.keyboard.press('Enter')
+  await expect(press(page, 'give-saved')).toBeVisible()
+  await expect(press(page, 'give-to')).toBeFocused()
+  await reach('[data-to-messages]')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: 'Who is told, and how' })).toBeFocused()
+  await reach('[data-way="back:email"]')
+  await page.keyboard.press('Space')
+  await reach('[data-save="mine"]')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-saved="mine"]')).toHaveText('Saved.')
+  await reach('[data-chat-add]')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(press(page, 'chat-add')).toBeFocused()
 })

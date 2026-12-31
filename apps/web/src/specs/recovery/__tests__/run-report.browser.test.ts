@@ -285,6 +285,51 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     }
   }, 60_000)
 
+  test('lines that ask the same stand in the list once, with what the others say; one decision settles them, and one that is something else goes out', () => open('', async (page) => {
+    const flag = { does: 'flag' as const, threadId: '01a2273d-97a2-7000-9e62-918f72541c99', page: { title: 'Fill the basket', kind: 'feature' as const, documentId: null, name: null, isGone: false, proposal: null } }
+    await set(page, INVOICE, { ...flag, sameAs: PAID })
+    await set(page, CHARGED, { sameAs: PAID })
+    await look(page)
+    await title(page, /8 things need you/)
+    expect([await row(page, INVOICE).count(), await row(page, CHARGED).count()]).toEqual([0, 0])
+    expect(await text(page, `[data-report-line="${PAID}"] [data-report-also]`)).toBe('The same on Fill the basket')
+    await row(page, PAID).locator('[data-report-does]').click()
+    const others = sheet(page, PAID).locator('[data-report-other]')
+    expect(await others.count()).toBe(2)
+    expect(await text(page, '[data-report-others]')).toContain('A sentence on another page gets its own answer there')
+    // one of them: what it says, where the answer is given, and the way out
+    await sheet(page, PAID).locator(`[data-report-other="${CHARGED}"] a`).click()
+    await sheet(page, CHARGED).locator(`[data-report-same-as="${PAID}"]`).waitFor()
+    expect(await text(page, '[data-report-same-as] a')).toBe('May a paid order be cancelled?')
+    expect(await sheet(page, CHARGED).locator('[data-report-decide], [data-report-person], [data-report-move]').count()).toBe(0)
+    await sheet(page, CHARGED).locator('[data-report-apart]').click()
+    await row(page, CHARGED).waitFor()
+    await title(page, /9 things need you/)
+    expect(await bodies(page, 'order')).toEqual([{ line: CHARGED, version: 0, apart: true }])
+    await sheet(page, CHARGED).locator('[data-report-decide]').waitFor()
+  }), 60_000)
+
+  test('of lines that ask the same a decision counts for all, and is taken back where it was made; a reader takes none apart', async () => {
+    await open(`?sheet=line:${PAID}`, async (page) => {
+      await set(page, INVOICE, { sameAs: PAID })
+      await look(page)
+      await sheet(page, PAID).locator('[data-report-others="1"]').waitFor()
+      expect(await text(page, '[data-report-others]')).toContain('One decision settles all of these.')
+      await sheet(page, PAID).locator('[data-report-answer="paper"]').check()
+      await sheet(page, PAID).locator('[data-report-save]').click()
+      await sheet(page, PAID).locator('[data-report-back]').waitFor()
+      await sheet(page, PAID).locator(`[data-report-other="${INVOICE}"][data-report-state="decided"] a`).click()
+      await sheet(page, INVOICE).locator('[data-report-same-as]').waitFor()
+      expect(await sheet(page, INVOICE).locator('[data-report-back]').count()).toBe(0)
+    })
+    await open(`?as=viewer&sheet=line:${INVOICE}`, async (page) => {
+      await set(page, INVOICE, { sameAs: PAID })
+      await look(page)
+      await sheet(page, INVOICE).locator('[data-report-same-as]').waitFor()
+      expect(await sheet(page, INVOICE).locator('[data-report-apart]').count()).toBe(0)
+    })
+  }, 60_000)
+
   test('a person gives a line another place and says what it costs', () => open(`?sheet=line:${CHARGED}`, async (page) => {
     await sheet(page, CHARGED).locator('[data-report-move="first"]').click()
     await sheet(page, CHARGED).getByText('Place 1 of 7 in the list. A person put it there.').waitFor()

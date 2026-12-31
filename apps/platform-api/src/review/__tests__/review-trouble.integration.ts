@@ -217,6 +217,32 @@ describe('the runner', () => {
     expect(world.requests).toHaveLength(2)
   })
 
+  test('the code host does not give the commit to the workspace for some minutes: the review waits, and goes on', async () => {
+    let n = 0
+    world.begin = () => (++n <= 4 ? { checkout: { error: 'fetch_failed' } } : null)
+    world.look = () => ({ findings: [MISSING] })
+    const pr = await world.open(change())
+    await toTheEnd(pr)
+    expect((await world.rows(pr))[0]).toMatchObject({ status: 'completed', reason: null })
+    expect(once(pr)).toEqual(ONCE)
+    // the same question each time: nothing of it reached a model
+    const looks = world.requests.map((r) => r.jobId).filter((id) => id.includes('look'))
+    expect([looks.length, new Set(looks).size]).toEqual([5, 1])
+  })
+
+  test('its workspace was given up or deleted: it is not asked there again and again, the next try gets a new one', async () => {
+    let calls = 0
+    world.runner.onCall('workspaces:get', () => {
+      calls++
+      throw new RunnerCallError('workspace_unavailable', 'gone', 'not_found')
+    })
+    const pr = await world.open(change())
+    await toTheEnd(pr)
+    world.runner.onCall('workspaces:get', () => [{ id: 'engine-ws-review', rootPath: '/data/config/workspaces/cloud' }])
+    expect((await world.rows(pr))[0]).toMatchObject({ status: 'failed', reason: 'runner_unavailable', tries: 3 })
+    expect(calls).toBe(4)
+  })
+
   test('its answer for another commit is not used', async () => {
     let n = 0
     world.look = () => (++n === 1 ? { ok: true, reply: fencedJson({ findings: [{ ...MISSING, title: 'Read somewhere else' }] }), checkout: { commit: 'b'.repeat(40) } } : { findings: [MISSING] })

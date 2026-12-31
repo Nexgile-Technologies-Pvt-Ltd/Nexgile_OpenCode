@@ -14,6 +14,7 @@ import { AgentJobAnswer, DepthCheck, DepthCheckDetail, DocumentCaseStates, Docum
 import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
 import { REQUIREMENT_CASE_IDS } from '@nexgile/spec-model/requirement-cases'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { guestRows } from '../../../../test/helpers/guests.ts'
 import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { depthAgent, depthPromptKind, type DepthPlay } from '../../../../test/helpers/scripted-depth.ts'
 import { scriptedJobs, type ScriptedJobs } from '../../../../test/helpers/scripted-jobs.ts'
@@ -26,6 +27,7 @@ import type { DocumentProposal } from '../../agent-chat/proposals.ts'
 import { readLiveDocument } from '../../collab/index.ts'
 import { aRecoveryRun } from '../../agents-at-work/__tests__/world.ts'
 import { whatModelsDid } from '../../recovery/run-models.ts'
+import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { blocksWriter, createSuggestion, createWrittenSuggestion, decideSuggestion, suggestionsEnv, type SuggestionActor } from '../../suggestions.ts'
 import { depthCheckEnv, startDepthChecks } from '../check-env.ts'
@@ -33,6 +35,7 @@ import { answerWrote, DEPTH_PLACE_JOB, DEPTH_START_JOB } from '../check-queue.ts
 import { startForAnswer } from '../check-start.ts'
 import { checksOfRun, takeCostOfRun } from '../check-store.ts'
 import { DEPTH_WATCHER, registerDepthCheckJobs } from '../check-watch.ts'
+import { recordNamedCases } from '../../requirement-cases/record.ts'
 
 setDefaultTimeout(60_000)
 
@@ -480,6 +483,26 @@ describe('a document', () => {
     expect(agent.requests.length).toBeGreaterThan(n)
   })
 
+  test('what a draft asked at a case and nobody answered yet is not asked again, and the case still names its comment (DPH-4)', async () => {
+    const p = await newProject()
+    const documentId = await newDocument(p.id, pageOf(VOUCHERS))
+    const asked = 'What shall happen when a voucher comes a second time (case done_twice)?'
+    expect((await w.call(P.eddie, 'POST', `${org()}/documents/${documentId}/comment-threads`, { anchor: { type: 'document' }, body: asked })).status).toBe(201)
+    const [thread] = await comments(documentId)
+    const drafted = { requirement: 'Redeem a voucher', case: 'done_twice', state: 'question', reason: asked, threadId: thread!.id } as const
+    await w.t.db.withOrg(A, (tx) => recordNamedCases(tx, sctx, { userId: P.eddie.userId, source: 'agent' }, documentId, [], [drafted]), { userId: P.eddie.userId })
+    const ofCase = async () => (await cases(documentId))[0]!.cases.find((x) => x.caseId === 'done_twice')
+    good(DepthCheck, await start(documentId))
+    await settle()
+    expect(await ofDocument(documentId)).toMatchObject({ check: { state: 'done', questions: 0, added: 1 } })
+    expect(await comments(documentId)).toHaveLength(1)
+    expect(await ofCase()).toMatchObject({ state: 'question', threadId: thread!.id })
+    // somebody closed it: the next one who finds it open names no comment that nobody looks at any more
+    expect((await w.call(P.eddie, 'POST', `${org()}/comment-threads/${thread!.id}/resolve`, {})).status).toBe(200)
+    await w.t.db.withOrg(A, (tx) => recordNamedCases(tx, sctx, { userId: P.eddie.userId, source: 'agent' }, documentId, [], [{ ...drafted, threadId: undefined }]), { userId: P.eddie.userId })
+    expect((await ofCase())?.threadId).toBeNull()
+  })
+
   test('a case that a person said is not needed is not asked again', async () => {
     const p = await newProject()
     const documentId = await newDocument(p.id, pageOf(VOUCHERS))
@@ -752,6 +775,26 @@ describe('an answer of a long run', () => {
     expect((await chatOf(b)).depth).toMatchObject({ state: 'failed', reason: 'cost_limit', costUsd: 0 })
   })
 
+  test('WHL-7: a page of a product without code is held beside the description and the pages that a person wrote; of any other run it is not', async () => {
+    const [wish, limit] = ['A voucher counts for one order and never for two', 'At most three vouchers of a customer are open at the same time']
+    const checked = async (isNew: boolean): Promise<string> => {
+      const p = await newProject(null)
+      await w.t.admin`update spec_projects set description = ${wish} where id = ${p.id}`
+      await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, person(), p.id, { kind: 'product', name: 'constraints', title: 'Limits', markdown: `# Limits\n\n${limit}.\n` }))
+      const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
+      await w.t.admin`update recovery_runs set budget_usd = 100, is_new = ${isNew} where id = ${runId}`
+      agent.requests.length = 0
+      const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+      await w.t.admin`insert into recovery_jobs (id, org_id, project_id, run_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${runId}, 'area', ${a.messageId}, ${a.chatId}, 'done', 1, 1, now(), now())`
+      await settle()
+      expect((await checksOf(p.id))[0]).toMatchObject({ began: 'run', state: 'done' })
+      return agent.requests.map((r) => r.prompt).join('\n')
+    }
+    const [mine, other] = [await checked(true), await checked(false)]
+    expect([mine.includes(wish), mine.includes(limit)]).toEqual([true, true])
+    expect([other.includes(wish), other.includes(limit)]).toEqual([false, false])
+  })
+
   test('TIM-3: its check takes the model that the word of the run says; one that is away is not replaced in silence', async () => {
     const p = await newProject()
     const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
@@ -839,6 +882,13 @@ describe('who may', () => {
     expect(agent.requests).toEqual([])
     expect((await w.t.admin`select depth_check from spec_agent_chat_messages where id = ${a.messageId}`) as unknown[]).toEqual([{ depth_check: null }])
     expect((await start(documentId, P.sam)).status).toBe(404)
+    // a guest has a role on the project, and hears nothing of its code and its files
+    const { userId } = await guestRows(w.t.admin, { orgId: A, projectId: p.id, by: P.owner.userId, email: `gaps-guest-${p.id.slice(-8)}@b.test`, role: 'editor', now: w.clock.now })
+    const of = await answered(p.id, [card('p1', pageOf(VOUCHERS))], { who: { userId } as Person })
+    expect(await startForAnswer(depthCheckEnv(agent.deps), A, of.messageId)).toBeNull()
+    await settle()
+    expect(agent.requests).toEqual([])
+    expect(await checksOf(p.id)).toEqual([])
   })
 
   test('while the switch is off nothing begins, nothing shows, and what works still is stopped', async () => {

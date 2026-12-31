@@ -894,6 +894,15 @@ describe('specs:agentChatSend', () => {
     expect(await endOf(said('service_error'), { type: 'text_delta', text: 'Here it is' })).toBe('turn_failed turn_error')
   })
 
+  it('CTL-1: says when a budget in money ended the answer, before it began or in the middle', async () => {
+    for (const refused of [true, false]) {
+      const id = ids()
+      const h = harness((t) => { setTimeout(() => t.endAtBudget(refused), 5) })
+      await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+      expect(await h.ended(id.messageId)).toMatchObject({ kind: 'error', error: 'turn_failed', detail: 'budget_ended' })
+    }
+  })
+
   it('RPO-5.1: reports the commit of each repository the chat opened on demand, and lets go of them when its session ends, not before', async () => {
     const id = ids()
     const released: string[] = []

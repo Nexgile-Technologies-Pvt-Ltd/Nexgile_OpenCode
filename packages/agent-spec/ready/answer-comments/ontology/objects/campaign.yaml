@@ -1,0 +1,12 @@
+id: campaign
+title: Campaign
+description: Mails that go out one after the other to people who may want something from us.
+key: [name]
+fields:
+  name: { type: string, title: Name }
+  sent: { type: integer, title: Mails that went out }
+  answered: { type: integer, title: People who answered }
+state: approved
+source: { kind: service, ref: instantly, place: find-campaigns }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

@@ -43,7 +43,7 @@ A group without a page that your role can see is not shown.
 | Connections | the document systems knowledge is read from | as owner | not shown | not shown |
 | Files nobody can read | the copies whose readers are not known, with the reason | as owner | not shown | not shown |
 | Secrets | add, replace, delete | as owner | not shown | not shown |
-| Network access | the hosts workspaces may reach | as owner | not shown | not shown |
+| Network access | the hosts workspaces may reach, and which [systems in the company's own network](inner-systems.md) (behind a switch) | as owner | not shown | not shown |
 | API tokens | service tokens up to Admin, revoke any member's token | as owner | not shown | not shown |
 | Audit log | read, filter, export | as owner | for an [auditor](organisations-and-roles.md#auditors) | for an auditor |
 | Usage and plan | the plan, the meters, day by day, CSV export | as owner | the plan only | the plan only |
@@ -202,6 +202,9 @@ Every member sees the Git accounts the organisation's workspaces use, with their
 - **Refresh list** reads the account's repositories from GitHub again. If it was refreshed a short while ago, the
   button says when it can run again.
 - A **suspended** installation shows a link to its settings on GitHub, where an owner of that account can unsuspend it.
+- **Whose name stands on a commit and a pull request?** (where it is turned on): our bot, our bot with the person beside it, or the person. Each person links their
+  account under **Account**, **Git accounts**. At a server that is not GitHub, people can do that once an Owner or Admin entered an application under **Sign-in at your
+  other Git servers**. [What is kept of a person, and how it ends](../security/person-git-tokens.md).
 
 ## Secrets
 

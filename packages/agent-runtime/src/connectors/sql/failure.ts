@@ -13,8 +13,14 @@ export class SqlFailure extends Error {
     this.name = 'SqlFailure'
   }
 }
-/** MongoDB and DynamoDB: whoever writes a query for them, or lets an agent ask them in plain language, hears what works. */
-export const noQueries = (title: string): SqlFailure => new SqlFailure('refused', 'no_queries', `${title} takes no query and no question in plain language. Read it with "table", "columns" and "where".`)
+/** MongoDB and DynamoDB: whoever writes a query for them hears what works. */
+export const noQueries = (title: string): SqlFailure => new SqlFailure('refused', 'no_queries', `${title} takes no query that somebody has written. Read it with "table", "columns" and "where".`)
+/**
+ * DynamoDB finds an item by its key. It has no sums, no groups and no joins, and pays for everything that it looks at: a question in plain language would read whole
+ * tables for each answer.
+ */
+export const onlyFixedReads = (title: string): SqlFailure =>
+  new SqlFailure('refused', 'no_queries', `${title} takes no question in plain language: it finds an item by its key, and has no sums, groups or joins, so each question would read a whole table and be paid for. Read it with "table", "columns" and "where", or let agents ask a copy of the table in a warehouse.`)
 
 /** Whoever proves the account gave no proof: Microsoft Entra, or the Kerberos of the machine. The database itself was not asked. */
 export class NoProof extends SqlFailure {}

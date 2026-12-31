@@ -22,11 +22,11 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { cut } from '../identity/store.ts'
 import { orgGitSettings, putCommitChoice, putOrgGitSettings } from './git-settings.ts'
 import { gitIdentitiesOf, startLink, unlinkGitHub } from './github/identity-link.ts'
 import { askTheOthers, gitOrganisationsOf, isMember, peopleLinked } from './person/places.ts'
 import { commitChoice, PERSON_COMMITS_FLAG, type CommitChoice } from './person/service.ts'
+import { metaOf } from './person/sign-in-handlers.ts'
 
 type Routes = typeof ROUTES
 
@@ -56,7 +56,6 @@ export function gitIdentityHandlers(deps: AppDeps): {
 } {
   const git = deps.git
   const people = deps.personGit
-  const metaOf = (ctx: RequestContext) => ({ requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) })
   /** The settings with whose name stands on commits, unless that is switched off. `counts`: with how many people have linked an account. */
   const withCommits = async (orgId: string, userId: string | undefined, settings: OrgGitSettings, choice: CommitChoice, counts: boolean): Promise<OrgGitSettings> =>
     people.isOn({ orgId, ...(userId ? { userId } : {}) }) ? { ...settings, commits: { ...choice, people: counts ? await peopleLinked(deps.db, orgId, choice.identity) : null } } : settings

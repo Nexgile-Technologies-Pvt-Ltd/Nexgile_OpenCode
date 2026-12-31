@@ -149,6 +149,10 @@ describe('somebody looks after a finding', () => {
     // nobody any more
     expect(await give(id, { to: null, until: null })).toMatchObject({ givenTo: null, until: null })
     expect((await w.get(id)).events[0]).toMatchObject({ what: 'given', to: null, until: null })
+    // the record has both, and no word of the note
+    expect([...await db()`select actor_id::text as by, details from audit_events where org_id = ${w.org} and action = 'studio.finding.given' and details->>'findingId' = ${id} order by id`]).toEqual([
+      { by: w.A.editor.userId, details: { findingId: id, to: w.A.viewer.userId, until: day(-1), hasNote: true } }, { by: w.A.editor.userId, details: { findingId: id, to: null, until: null, hasNote: false } },
+    ])
   })
 
   test('a note alone, and the same twice changes nothing more', async () => {
@@ -183,6 +187,10 @@ describe('somebody looks after a finding', () => {
     await db()`update user_sessions set idle_expires_at = ${new Date(w.j.m.w.clock.now + DAY_MS)}, absolute_expires_at = ${new Date(w.j.m.w.clock.now + DAY_MS)}`
     expect(await give(id, { until: day(0), timeZone: 'America/Los_Angeles' })).toMatchObject({ until: day(0) })
     await wrong({ until: day(0), timeZone: 'Asia/Tokyo', version: version + 1 })
+    // a member who may see all others, but not this project
+    await w.j.ok(w.A.owner, 'PUT', `/projects/${w.project}/access`, { access: 'people', was: 'everyone' })
+    const refused = await w.j.refused(w.A.owner, 'POST', at, { ...over, version: version + 1, to: w.A.viewer.userId }, 400, 'validation_failed')
+    expect(refused.details).toEqual([{ path: 'body.to', message: 'is nobody who sees this project' }])
   })
 
   test('the people who can get it are those who see the project', async () => {

@@ -7,13 +7,14 @@ import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import { spelled } from '../ledger/key.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  type AreaActor, type AreaTx, countEntriesOf, countMemory, countMemoryKinds, deleteMemory, deleteMemoryEntry, endLegalHold, getLegalHold, getMemory, type LegalHold, listAgentsWithMemory, listHeldMemory, listIdleMemory, listMemories, listMemoriesAbout,
-  listMemoryEntries, listMemoryEntriesFor, listMemoryFields, listMemorySources, listMemoryVersions, listOpenMemoryDeletions, type MemoryDeletion, type MemoryEntryKey, type MemoryEntryListed, type MemoryEntryRow, type MemoryMonth, type MemoryOrigin, type MemoryRow, type MemorySet, type MemoryWriters, ownerField, putLegalHold, sameHiddenOwner, setMemoryEntry,
+  type AreaActor, type AreaTx, countEntriesOf, countMemory, countMemoryKinds, deleteMemory, deleteMemoryEntry, endLegalHold, getLegalHold, getMemory, type LegalHold, listAgentsWithMemory, listHeldMemory, listIdleMemory, listMemories,
+  listMemoryEntries, listMemoryEntriesFor, listMemoryFields, listMemorySources, listMemoryVersions, listOpenMemoryDeletions, type MemoryDeletion, type MemoryEntryKey, type MemoryEntryListed, type MemoryEntryRow, type MemoryMonth, type MemoryOrigin, type MemoryRow, type MemorySet, type MemoryWriters, putLegalHold, setMemoryEntry,
 } from '../store/index.ts'
 import { type BegunDeletion, beginDeletion } from './deletions.ts'
 import { kindsHiddenFrom, kindsOfArea, mayHave, NOBODY, type Viewer } from './kinds.ts'
 import { type AgentMemoryOptions, HIDDEN, LONG, subjectOutside, subjectsOf, writeEntry } from './memory.ts'
-import { fieldsLike, type MemoryRules } from './owners.ts'
+import type { MemoryRules } from './owners.ts'
+import { memoriesLike } from './same-subject.ts'
 import type { FoundEntry, OnlyWords } from './search.ts'
 import { monthsBefore, yearBefore } from './times.ts'
 import { type Weight, weightOf } from './weight.ts'
@@ -203,7 +204,7 @@ export class MemoryDesk {
       const [rules, hidden] = [this.rulesOf(areaId), new Set(this.hiddenFrom(areaId, viewer))]
       const entries = [...numbers].map((number) => ({ number, versions: versions.get(number)!, isHeld: held.has(number) })).filter(({ versions: [newest] }) => newest!.kind === null || !hidden.has(newest!.kind))
         .map((entry) => ({ ...entry, weight: rules && weightOf(entry.versions[0]!, rules, now) }))
-      const same = await this.sameSubject(tx, memory)
+      const same = await memoriesLike(tx, memory, this.rulesOf(areaId))
       const counts = new Map((await countEntriesOf(tx, same.map((one) => one.id), now)).map((one) => [one.id, one.entries]))
       const others = same.flatMap((one) => (one.id === id || !counts.has(one.id) ? [] : [{ id: one.id, package: one.package, agent: one.agent, entries: counts.get(one.id)! }]))
       return { memory: shownMemory(memory), entries, without: numbers.size - entries.length, hold: await getLegalHold(tx, { kind: 'memory', target: id }), others }
@@ -240,7 +241,7 @@ export class MemoryDesk {
     const { store } = this.options
     const memories = await store.inArea(areaId, async (tx) => {
       const memory = await getMemory(tx, id)
-      return memory && (await this.sameSubject(tx, memory)).map((one) => one.id)
+      return memory && (await memoriesLike(tx, memory, this.rulesOf(areaId))).map((one) => one.id)
     }, 'memory.same_subject')
     if (!memories) return 'gone'
     return (await beginDeletion(this.options, areaId, { memories }, { what: 'subject', reason, actor })) ?? 'gone'
@@ -322,16 +323,6 @@ export class MemoryDesk {
       await addAreaEvent(tx, clock, { type: 'memory.deleted', v: 1, actor, details: { memory: id, package: memory.package, agent: memory.agent, entries, ...(held > 0 && { held }), reason } })
       return 'done'
     }, 'memory.delete_all')
-  }
-
-  /** The memories of every agent and of programs about whom this one is, itself among them. One for all cases of the area is about nobody. */
-  private async sameSubject(tx: AreaTx, memory: MemoryRow): Promise<MemoryRow[]> {
-    const { field, subject } = memory
-    if (field === null || field === ownerField('area')) return [memory]
-    if (subject.startsWith(HIDDEN)) return sameHiddenOwner(tx, memory)
-    const rules = this.options.rulesOf?.(tx.area) ?? null
-    // `customer` of one package is `customer_id` of another, as the settings say, and an address has any letters
-    return listMemoriesAbout(tx, (rules ? fieldsLike(rules, field) : [field]).map((one) => ({ field: one, subject, anyCase: one === ownerField('person') || field === ownerField('person') })))
   }
 
   /** `told`: what the record of the area says beside which entry it was. */

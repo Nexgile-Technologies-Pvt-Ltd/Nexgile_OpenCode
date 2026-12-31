@@ -5,7 +5,7 @@ import type { TestRepository } from '@nexgile/agent-spec/schema'
 import type { Fetch } from '../../../http/index.ts'
 import { createGitConnector } from '../connector.ts'
 import { type GitServer, USUAL_AUTHOR_EMAIL } from '../settings.ts'
-import { FACES } from './faces.ts'
+import { answersAs, FACES } from '../../../git-in-tests/faces.ts'
 
 export const NOW = new Date('2027-02-01T09:00:00Z')
 export const TOKEN = 'a-token-that-nobody-may-see'
@@ -49,16 +49,7 @@ export function worldOf(server: GitServer, { settings = {}, spec = SHOP, secret 
     const url = new URL(request.url)
     if (server === 'other' && url.pathname.startsWith('/api/')) throw new Error('Nobody asks this server for more than its repositories.')
     if (!face) return host.fetch(request.url, { method: request.method, headers: request.headers, ...(request.method === 'POST' && { body: await request.arrayBuffer() }) })
-    const git = face.git(url.pathname)
-    if (git !== null) {
-      const what = /(info\/refs|git-upload-pack|git-receive-pack)$/.exec(url.pathname)![1]!
-      return host.fetch(`https://git.example.test/${git}.git/${what}${url.search}`, { method: request.method, headers: request.headers, ...(request.method === 'POST' && { body: await request.arrayBuffer() }) })
-    }
-    const found = face.find(url.pathname)
-    const at = found && host.repository(found.name)
-    if (!at) return Response.json({ message: 'Not Found' }, { status: 404 })
-    const answer = face.answer({ at, name: found.name, method: request.method, path: found.rest, query: url.searchParams, body: request.method === 'POST' ? ((await request.json()) as JsonObject) : {} })
-    return answer instanceof Response ? answer : Response.json(answer, { status: request.method === 'POST' ? 201 : 200 })
+    return answersAs(host, face)(request)
   }
   const fetch: Fetch = async (input, init) => {
     const request = new Request(input as string, init as RequestInit)

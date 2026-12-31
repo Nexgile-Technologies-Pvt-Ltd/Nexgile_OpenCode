@@ -22,6 +22,7 @@ import type { WebSearchProvider } from './types.ts';
 import { ResponsesApiSearchProvider } from './providers/openai.ts';
 import { ChatGPTBackendSearchProvider, extractChatGptAccountId } from './providers/chatgpt.ts';
 import { GoogleSearchProvider } from './providers/google.ts';
+import type { OnSearchUse } from './use.ts';
 import { DDGSearchProvider } from './providers/ddg.ts';
 import { stripPiPrefix } from '../../custom-endpoint-models.ts';
 
@@ -106,9 +107,11 @@ export interface ResolveSearchProviderOptions {
    * key must never reach a provider's official API.
    */
   baseUrl?: string;
+  /** Hears what each search at a model's provider used. */
+  onUse?: OnSearchUse;
 }
 
-export function resolveSearchProvider({ piAuth, activeModel, baseUrl }: ResolveSearchProviderOptions = {}): WebSearchProvider {
+export function resolveSearchProvider({ piAuth, activeModel, baseUrl, onUse }: ResolveSearchProviderOptions = {}): WebSearchProvider {
   const provider = piAuth?.provider;
   const apiKey = getApiKey(piAuth);
   const openAiCodexAccess = getOpenAiCodexAccessToken(piAuth);
@@ -120,6 +123,7 @@ export function resolveSearchProvider({ piAuth, activeModel, baseUrl }: ResolveS
       return new ResponsesApiSearchProvider({
         apiBase: `${origin}/v1`,
         apiKey,
+        onUse,
       });
     }
     // A custom endpoint (or anything not on an official origin) → fall through to DDG
@@ -134,7 +138,7 @@ export function resolveSearchProvider({ piAuth, activeModel, baseUrl }: ResolveS
       return new ChatGPTBackendSearchProvider(
         openAiCodexAccess,
         accountId,
-        activeModel ? { model: activeModel } : undefined,
+        { ...(activeModel ? { model: activeModel } : {}), onUse },
       );
     }
     // Can't extract accountId (malformed/non-JWT token) → fall through to DDG
@@ -146,12 +150,13 @@ export function resolveSearchProvider({ piAuth, activeModel, baseUrl }: ResolveS
       apiBase: 'https://openrouter.ai/api/v1',
       apiKey,
       model: 'openai/gpt-6-luna',
+      onUse,
     });
   }
 
   // Google → Gemini API with native Google Search grounding
   if (provider === 'google' && apiKey && nativeSearchOrigin('google', baseUrl)) {
-    return new GoogleSearchProvider(apiKey);
+    return new GoogleSearchProvider(apiKey, onUse);
   }
 
   // Vercel AI Gateway is currently not wired to provider-native search routing.
@@ -176,6 +181,7 @@ export interface SearchConnectionConfig {
  */
 export function createLiveSearchProvider(
   getConfig: () => SearchConnectionConfig | null | undefined,
+  onUse?: OnSearchUse,
 ): WebSearchProvider {
   const current = (): WebSearchProvider => {
     const config = getConfig();
@@ -183,6 +189,7 @@ export function createLiveSearchProvider(
       piAuth: config?.piAuth,
       activeModel: config?.model ? stripPiPrefix(config.model) : undefined,
       baseUrl: config?.baseUrl,
+      onUse,
     });
   };
   return {

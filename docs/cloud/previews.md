@@ -29,6 +29,7 @@ At most twenty addresses of one workspace work at once. How much one address may
 ### What works as on your own machine
 
 Pages, forms, uploads and downloads of any size, streams, event streams, WebSockets, hot reload, redirects, cookies, a sign-in of the app itself, and service workers.
+A WebSocket over which nothing is said for an hour stays open.
 The app is asked as if it were opened at `http://localhost:<port>`, so its own checks of the host and of the origin pass without a setting. Redirects and headers that
 name `localhost:<port>` become the preview's address. Text inside a page is not changed: an app that writes `http://localhost:5173` into its pages or scripts must use
 an address without a host, such as `/api`, or read the address from the header `X-Nexgile-Preview-Address`.
@@ -72,10 +73,13 @@ Paths below `/.nexgile/` are the platform's own and never reach the app.
    `X-Nexgile-Edge-Secret`; if it cannot keep the host, it sends the visitor's host in `X-Nexgile-Preview-Host`, which counts only together with that secret. On Cloudflare
    the Worker does it (`SITE = "previews"`, [infra/cloudflare/worker](../../infra/cloudflare/worker/site.ts)).
 4. **The Public Suffix List.** Ask for an entry for the preview domain (publicsuffix.org). With it, browsers count each preview as a site of its own, and one app cannot
-   leave a cookie for the others ([why](../security/previews.md#what-remains)).
+   leave a cookie for the others ([why](../security/previews.md#what-remains)). Browsers know a new entry only with their next versions, so ask weeks before.
 5. **The switch**: `bun run admin flags set cloud.previews --enabled true --allow-org <slug> --reason "…" --operator you@example.com`, then for everybody.
 
 A workspace whose runner is older than the feature says so when somebody shares an app. It gets the new runner at its next start.
+
+**Back to a platform-api from before the feature:** take `PLATFORM_PREVIEWS_ADDRESS` and `PLATFORM_PREVIEWS_DAYS` out of its settings first, because platform-api does not
+start with a setting that it does not know. The tables stay and disturb nothing. The addresses do not open meanwhile, and work again with the newer version.
 
 ### On a developer's machine
 
@@ -131,7 +135,7 @@ Tokens need `workspaces:read` to list and `workspaces:write` for the other two. 
 - **Metrics**: `platform_previews_requests_total{kind,result}`, `platform_previews_answer_seconds`, `platform_previews_bytes_total{direction}`, `platform_previews_open{kind}`, and
   `runner_preview_calls_total{result}` on the runner. No label names a preview, a person or an organisation.
 - **Logs**: `preview_no_connection` (the runner did not answer), `preview_refused` (a runner refused the token: its clock, or a key it does not know yet), `preview_not_woken`,
-  `preview_describe_failed`. They hold ids, never an address with its path, never a header and never a cookie.
+  `preview_describe_failed`, `preview_no_database` (nobody can come in while the database does not answer; visitors get a page that tries again). They hold ids, never an address with its path, never a header and never a cookie.
 - **Audit log**: `preview.created`, `preview.opened` (each time that a person comes in, not each page), `preview.ended` with the reason.
 - **Many at once.** Bun sends at most `BUN_CONFIG_MAX_HTTP_REQUESTS` requests at once, and an open event stream is one of them. The image sets 16,384, and the previews
   take half of it at most, so that the platform's own requests always find a place. Lower it only together with the number of people you expect.

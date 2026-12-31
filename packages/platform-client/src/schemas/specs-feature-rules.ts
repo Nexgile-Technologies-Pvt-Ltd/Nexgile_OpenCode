@@ -128,6 +128,8 @@ export const FeatureRuleCertainty = z.strictObject({
     onlyTests: z.boolean().optional(),
     /** QAL-2: what the rule said when the lines were named, while none are named for the words it has now: what the code still does. Absent from an older server. */
     readText: RuleText.nullable().optional(),
+    /** DPH-4: how many files, tickets, answers and other sources that are no code are named for it. Absent for none, while `specs.full_depth` is off, and from an older server. */
+    told: z.number().int().min(1).optional(),
   }),
 })
 

@@ -211,6 +211,9 @@ async function requireThread(tx: OrgTx, documentId: string, threadId: string): P
 
 // ── what an agent found ─────────────────────────────────────────────────────
 
+/** What recording needs of the service: where an event goes, and the time. */
+export type CasesContext = Pick<SpecsContext, 'audit' | 'onActivityJob' | 'now'>
+
 /** What an agent found for one case of one requirement, read with these words (`requirementSha`). */
 export interface FoundCase {
   anchor: string
@@ -232,17 +235,39 @@ export interface RecordedCases {
   skipped: number
 }
 
+interface FoundRow {
+  anchor: string
+  text: string
+  caseId: string
+  state: string
+  threadId: string | null
+  isWhole: boolean
+  [more: string]: unknown
+}
+
+/** Who finds that a case is asked about already does not say in which comment: the one that was named before stays, as long as it is open. */
+async function keepThreads(tx: OrgTx, documentId: string, rows: readonly FoundRow[]): Promise<void> {
+  const asked = rows.filter((r) => r.state === 'question' && r.threadId === null)
+  if (asked.length === 0) return
+  const before = await tx.named('specs.case_states.asked_in')<{ anchor: string; text: string; caseId: string; threadId: string }>`
+    select s.anchor, s.anchor_text as text, s.case_id as "caseId", s.thread_id as "threadId" from requirement_case_states s
+      join spec_comment_threads t on t.org_id = s.org_id and t.id = s.thread_id and t.status = 'open'
+    where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.source = 'agent' and s.state = 'question' and s.case_id = any(${`{${[...new Set(asked.map((r) => r.caseId))].join(',')}}`}::text[])
+    order by s.decided_at desc, s.id desc`
+  for (const r of asked) r.threadId = before.find((b) => b.caseId === r.caseId && b.text === r.text && (r.isWhole || b.anchor === r.anchor))?.threadId ?? null
+}
+
 /**
  * Keeps what an agent found about the requirements of a page. An answer counts only with a criterion that is in the text;
  * one without is `missing`, and so is "not needed" without a reason. A requirement whose words are other ones than those
  * that were read (`read`, by anchor) is left out. What a person said stays as it is. What is only suggested yet
  * (`suggested`) is kept with it, and counts once the suggestion is accepted.
  */
-export async function recordFoundCases(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string, found: readonly FoundCase[], read?: ReadonlyMap<string, string>): Promise<RecordedCases> {
+export async function recordFoundCases(tx: OrgTx, ctx: CasesContext, actor: SpecsChangeActor, documentId: string, found: readonly FoundCase[], read?: ReadonlyMap<string, string>): Promise<RecordedCases> {
   const page = await lockPage(tx, documentId)
   const byAnchor = new Map(page.requirements.map((r) => [r.anchor, { requirement: r, sha: requirementSha(r) }]))
   const known = new Set(page.cases.map((c) => c.id))
-  const rows = new Map<string, Record<string, unknown>>()
+  const rows = new Map<string, FoundRow>()
   for (const f of found) {
     const isWhole = f.suggested?.isWhole === true
     const at = isWhole ? { requirement: f.suggested!.requirement, sha: requirementSha(f.suggested!.requirement) } : byAnchor.get(f.anchor)
@@ -258,6 +283,7 @@ export async function recordFoundCases(tx: OrgTx, ctx: SpecsContext, actor: Spec
   }
   if (rows.size === 0) return { recorded: 0, skipped: found.length }
   const at = new Date(ctx.now())
+  await keepThreads(tx, documentId, [...rows.values()])
   const v = { v: [...rows.values()] }
   await tx.named('specs.case_states.found_before')`
     delete from requirement_case_states s using jsonb_to_recordset((${v}::jsonb) -> 'v') as c(anchor text, text text, "caseId" text, "isWhole" boolean)

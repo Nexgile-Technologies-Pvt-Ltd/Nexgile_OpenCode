@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ValueChangePlace } from '@nexgile/platform-client'
 import { i18n } from '../../__tests__/fixtures'
 import {
-  AFTER_CHARS, BEFORE_CHARS, canFlag, canTick, codeFiles, codePlaces, countWords, decidedWords, firstTicks, flagIds, inOrder, isAsking, isComing, isRecent, isWaiting, otherIds, otherWriting, placeHref, placeName, RECENT_MS, sentenceParts,
+  AFTER_CHARS, BEFORE_CHARS, canFlag, canTick, chipOf, codeFiles, codePlaces, countWords, decidedWords, firstTicks, flagIds, goesOut, inOrder, isAsking, isComing, isRecent, isWaiting, otherIds, otherWriting, placeHref, placeName, RECENT_MS, ruleIs, sentenceParts,
   stateOf, ticksAfter, titleOf, valueChangeOf, valuePlaceOf, wayWords, withValueChange,
 } from '../model'
 import { AT, change, CHANGE_ID, ID, place } from './cases'
@@ -32,6 +32,13 @@ describe('the words above the list', () => {
     // a name is written as it is
     expect(titleOf(change([], { kind: 'name', was: '<b>&', now: '{{was}}' }), t)).toBe('<b>& is now called {{was}}')
   })
+  test('a rule that is gone, one that says something else, and something new each have their own', () => {
+    const [gone, other, fresh] = [null, 'At once.', 'Each night.'].map((now) => change([], { kind: 'rule', was: 'Each night.', now }))
+    expect([gone!, other!, fresh!].map(ruleIs)).toEqual(['gone', 'other', 'new'])
+    expect([gone!, other!, fresh!].map((c) => titleOf(c, t))).toEqual(['A rule was taken back', 'A rule says something else now', 'Something was decided'])
+    expect([gone!, other!, fresh!].map((c) => chipOf(c, t))).toEqual(['a rule is gone', 'a rule changed', 'a rule changed'])
+    expect([ruleIs(change([])), chipOf(change([]), t), chipOf(change([], { kind: 'name' }), t)]).toEqual([null, 'a value changed', 'a name changed'])
+  })
   test('who decided it, by the ways it can be decided', () => {
     const meeting = { fileId: ID(3), name: 'Weekly', day: '2026-12-10', second: 841 }
     expect(decidedWords(change([], { how: 'meeting', meeting }), t)).toMatch(/^Decided in the meeting of .*10.*, at 14:01\.$/)
@@ -59,6 +66,12 @@ describe('the words above the list', () => {
     expect(countWords(change([same, unsure], { meaning: 'silent', meaningError: 'agent_not_ready' }), t).at(-1)).toBe('Look at the ones that are not ticked.')
     expect(countWords(change([unsure, unsure], { meaning: 'silent', meaningError: 'cost_limit' }), t).at(-1)).toStartWith('The spending limit')
     expect(countWords(change([unsure, unsure], { meaning: 'silent', meaningError: 'no_verdict' }), t).at(-1)).toStartWith('The agent gave no answer')
+    // of a rule that says something else, only what contradicts it is a place
+    const rule = { kind: 'rule', was: 'Each night.', now: 'At once.' } as const
+    expect(countWords(change([same], rule), t)).toEqual(['1 other place still says something else.'])
+    expect(countWords(change([same, same], rule), t)).toEqual(['2 other places still say something else.'])
+    expect(countWords(change([same, other], rule), t)).toEqual(['2 other places still say something else.', 'In 1 it means the same.'])
+    expect(countWords(change([], rule), t)).toEqual(['No other place says the same.'])
     // a place in the code is no place of a page
     expect(countWords(change([same, place({ foundOn: 'code' })]), t)[0]).toBe('The old value stands in 1 other place.')
   })
@@ -118,7 +131,11 @@ describe('a place', () => {
     expect(sentenceParts(place({ sentence: 'abc', at: 1, written: '5' }))).toEqual({ before: '', written: 'abc', after: '' })
   })
   test('says what the program writes where that is not simply the new value', () => {
-    expect([otherWriting(place({ nowText: 'EUR 10.000' })), otherWriting(place({ nowText: '9,999.99', isNear: true })), otherWriting(place({ nowText: null, isNear: true })), otherWriting(place({ nowText: '9,999.99', isNear: true, state: 'changed' }))]).toEqual([null, '9,999.99', null, null])
+    const value = (over: Partial<ValueChangePlace>) => otherWriting(place(over), 'value')
+    expect([value({ nowText: 'EUR 10.000' }), value({ nowText: '9,999.99', isNear: true }), value({ nowText: null, isNear: true }), value({ nowText: '9,999.99', isNear: true, state: 'changed' })]).toEqual([null, '9,999.99', null, null])
+    // of a rule each sentence has new words of its own, or none
+    const rule = (over: Partial<ValueChangePlace>) => [otherWriting(place(over), 'rule'), goesOut(place(over))]
+    expect([rule({ nowText: 'At once.' }), rule({ nowText: '' }), rule({ nowText: null }), rule({ nowText: 'At once.', state: 'suggested' }), rule({ nowText: '', state: 'changed' })]).toEqual([['At once.', false], [null, true], [null, false], ['At once.', false], [null, false]])
   })
   test('says what became of it, or why it stays', () => {
     const says = (over: Partial<ValueChangePlace>) => stateOf(place(over), t)?.words

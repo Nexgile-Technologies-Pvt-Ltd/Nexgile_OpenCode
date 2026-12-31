@@ -1,0 +1,30 @@
+id: another-label
+title: A label that is not for the agents
+workflow: repair-issue
+at: 2027-02-01T09:00:00Z
+input: { repository: shop/web, issue: "217", label: needs-design }
+start:
+  code:
+    repositories:
+      - name: shop/web
+        files:
+          package.json: |
+            { "name": "shop", "type": "module", "scripts": { "test": "node --test" } }
+          README.md: |
+            # Shop
+            A lamp for 100.00 net costs 190.00.
+          src/price.js: |
+            /** The price of a lamp with the tax, in cents. */
+            export const priceOf = (net) => Math.round(net * 1.9)
+          test/price.test.js: |
+            import assert from 'node:assert/strict'
+            import { test } from 'node:test'
+            import { priceOf } from '../src/price.js'
+
+            test('nothing costs nothing', () => assert.equal(priceOf(0), 0))
+        issues:
+          - { number: "217", title: "The price of a lamp is wrong", text: "It is 71 euros too high." }
+expect:
+  result: not-ours
+  actions:
+    - { action: open-pull-request, times: 0 }

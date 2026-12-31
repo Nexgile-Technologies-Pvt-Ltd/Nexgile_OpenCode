@@ -17,6 +17,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OPEN_POINT_KEY_PATTERN, type KnowledgeValidityBody, type RequirementSource, type RequirementSourceCode, type RequirementSourceTicket } from '@nexgile/platform-client'
+import { isNoSourceNamed } from '@nexgile/spec-model/rule-certainty'
 import { formatDate } from '../../format'
 import { StateBadge } from '../knowledge/FileState'
 import { TrustBadge } from '../knowledge/FileTrust'
@@ -249,7 +250,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
       )}
       {source.quote && !source.change?.was && !source.configRow && (
         <blockquote className="min-w-0 whitespace-pre-wrap break-words border-l-2 border-border pl-2" dir="auto" data-source-quote="">
-          {source.quote}
+          {isNoSourceNamed(source.quote) ? t('specs.rules.certainty.noSourceNamed') : source.quote}
         </blockquote>
       )}
       {source.said && (

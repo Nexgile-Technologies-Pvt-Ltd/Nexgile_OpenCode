@@ -730,16 +730,20 @@ a run they are kept at once, for a person who may change the automation. Output:
 
 Write (SOU-1), the project agent's only, in the answers of a long recovery run that reads what people wrote beside the code
 ([recovery-runs.md](recovery-runs.md#what-a-run-reads)): what a knowledge file or a copied ticket promises and no code does. It changes
-no document: the promises stand on the page of the run under **Only on paper**, each for the people who may read its file.
+no document: the promises stand on the page of the run under **Only on paper**, each for the people who may read its file, and the flags at the lines
+of the proposed pages.
 
-Input: `promises`, `inCode` or both, and `requestId`.
+Input: `promises`, `inCode`, `flags` or several of them, and `requestId`.
 
 - `promises` (at most 20): `says` (one sentence, at most 500 characters), its place, which is `fileId` with `section` (the heading), or
   `ticket` (its key) with `comment` (the number of a comment), and `quote`, its words copied as they stand there.
 - `inCode` (at most 100): `promise`, the id of one that an area noted, and `where` the code does it after all. It leaves the list.
+- `flags` (at most 40; SOU-2), only in an answer that compares what people wrote with the pages of the run: as `flags` of `propose_document`, each with
+  `page`, the name of its page. Each is read for itself: those that hold are kept, and the answer names what is wrong with each of the others. One whose
+  `answers` do not fit is kept without them, so its question stands at the line and a person answers in their own words.
 
-All of a call is noted or none. The same words named twice, by two areas or again after an answer was started anew, stand there once.
-Output: `noted`, `known` (stood there already), `inCode` and `onPaper` (how many the run has on its list).
+Of the promises of a call all are noted or none, and with none no flag either. The same words named twice, by two areas or again after an answer was started anew, stand there once.
+Output: `noted`, `known` (stood there already), `inCode`, `onPaper` (how many the run has on its list) and `flagged` (flags that were kept).
 
 - `source_refused`: the words do not stand at that place, the person who started the run may not read it, or it promises nothing: a draft, an
   open ticket, and what was withdrawn, replaced, dropped or does not hold today. The message names each by its number.
@@ -1869,7 +1873,8 @@ none (`specs.rule_evidence` turns both off). RUL-2: `states` (up to 200, for a f
 the agent read and which it concluded ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): `rule`, its
 id, `state`, `read` or `concluded`, and with `concluded` a `reason` of one sentence, at most 300 characters. `read`
 needs `evidence` for the rule in the same call. `confirmed` is refused: only a person confirms a rule. While
-`specs.rule_certainty` is off they are left out, which the answer says. The answer is the suggestion's
+`specs.rule_certainty` is off they are left out, which the answer says. DPH-4: in full depth a rule that the text adds to a
+feature and for which nothing is named is kept as concluded too, and the answer says how many. The answer is the suggestion's
 `id`, `status` and `url`. Errors: `not_found`, `forbidden`, `invalid_input`, `anchor_not_found`, `anchor_ambiguous`,
 `source_refused`, `secret_found`, `too_large`, `rate_limited`, `request_id_reused`.
 
@@ -3048,6 +3053,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (WHL-7, #2250):** `read_run_page` answers with the kind `product` for a page of a new product itself. In a run about a product without code
+  `propose_document` takes no design, and no requirement on the page of a feature that comes later. Only with the switch `specs.full_depth`.
 - **2026-12 (WHL-7, #2250):** in `sources`, `written` names in place of a file what people wrote of the project itself: `description`, `answers` (what the
   person of the chat said in Get started) or a product page (`page:problem`), with the words copied. Only with the switch `specs.full_depth`.
 - **2026-12 (WHL-7, #2250):** `get_workflow_state` and `set_workflow_state` answer `wholeProduct` for Get started of a new product: the page on which a
@@ -3061,6 +3068,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   cases nothing answers. `read_spec_document` answers `cases` and `list_spec_documents` `depth`: how complete a page is. All of it only with the
   switch `specs.full_depth`. So that all tools of the chat still fit in their room, some thirty descriptions say the same in fewer words, and
   `tools/list` leaves out the largest length of a text from 40,000 characters on, and in a turn's list also of a name that is copied from an answer.
+- **2026-12 (DPH-4, #2239):** with the switch `specs.full_depth`, `propose_document` names in its text the requirements of the page that have fewer
+  than eight criteria, and `suggest_spec_change` a requirement that it adds with fewer: with the names of the project's cases to take them through,
+  and how to hand them in again. It is no refusal, and a requirement is named once. A rule of one line beside such requirements is named too. A
+  page whose rules are one line each keeps its form, and nothing is said of it (`specs/agent-chat/page-depth.ts`).
 - **2026-12 (#2261):** a long page can be handed in piece by piece: `propose_document` takes `outline` (the titles of all requirements or
   parts that the page will have) and `goesOn` (this text is the next piece of the page that was proposed under the same type and title), and
   `suggest_spec_change` takes `outline`. Some descriptions of `propose_document` are shorter; they say the same.

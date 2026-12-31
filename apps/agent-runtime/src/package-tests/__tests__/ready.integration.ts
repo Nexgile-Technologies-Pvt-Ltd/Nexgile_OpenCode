@@ -11,6 +11,7 @@ import { type FakeApps, startFakeApps } from '../../../../../infra/dev/fake-apps
 import { DEV_SERVICELY } from '../../../../../infra/dev/fake-business.ts'
 import type { ProgramBench } from '../bench.ts'
 import { type BenchWorld, startBenchWorld } from './bench-world.ts'
+import { COMMENT_KEYS, withComments } from './comment-connections.ts'
 import { withDesk } from './desk-connection.ts'
 import { helpsAtTheDesk } from './help-desk-says.ts'
 import { mistakesOf, sayingWhatAGoodModelSays, saysOf } from './ready-says.ts'
@@ -22,8 +23,8 @@ let bench: ProgramBench
 const refused: string[] = []
 beforeAll(async () => {
   ;[world, apps] = await Promise.all([startBenchWorld(), startFakeApps({ port: 0 })])
-  Object.assign(world.installation.env, { DESK_PASSWORD: DEV_SERVICELY.users['svc.agents'].password, ...VISIT_KEYS })
-  bench = world.bench({ rooms: 60 }, world.settings((text) => withVisits(apps)(withDesk(world)(text))))
+  Object.assign(world.installation.env, { DESK_PASSWORD: DEV_SERVICELY.users['svc.agents'].password, ...VISIT_KEYS, ...COMMENT_KEYS })
+  bench = world.bench({ rooms: 60 }, world.settings((text) => withComments(apps)(withVisits(apps)(withDesk(world)(text)))))
 }, 60_000)
 afterAll(async () => {
   await bench?.close()
@@ -31,7 +32,8 @@ afterAll(async () => {
 }, 60_000)
 beforeEach(() => void refused.splice(0))
 
-test.each([...OWN_READY_IDS])('%s passes each of its tests', async (id) => {
+// (the project that repairs mistakes in code needs workbenches: ready-repair.integration.ts)
+test.each(OWN_READY_IDS.filter((id) => id !== 'repair-mistake'))('%s passes each of its tests', async (id) => {
   const mistakes = mistakesOf(id)
   const read = readPackage(new Map([...(await filesOfReady(id)), ...mistakes.files]))
   if (!read.ok) throw new Error(read.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))

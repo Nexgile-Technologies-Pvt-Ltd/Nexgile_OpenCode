@@ -102,6 +102,27 @@ Atlassian describes the form in
 
 Choose **Webhook** in Nexgile again and make a new one. The old one stops working at once, so enter the new one in every webhook.
 
+## Commits in the name of people
+
+What agents commit is in the name of Nexgile's bot. Where your organisation has chosen under **Settings**, **Git** that the person's name stands on
+commits and pull requests, people link their own account at Bitbucket. For that Bitbucket has to know Nexgile as an application. An Owner or Admin of Nexgile sees the
+steps under **Sign-in at your other Git servers**, with the address that the application needs. It ends with `/api/v1/git/people/callback`.
+
+1. An administrator of the server opens **Administration**, **Applications**, **Application links**, and selects **Create link**.
+2. Choose **External application** and **Incoming**. Enter the address as **Redirect URL**, and choose the permission **Repositories**: **Write**.
+3. Save it, and copy the **Client ID** and the **Client secret**.
+4. Enter both in Nexgile and select **Check and save**.
+5. Each person opens **Account**, **Git accounts** in Nexgile, and selects **Link** beside your server. The server's own address must be one that
+   their browser reaches.
+
+Bitbucket describes it in
+[Configure an incoming link](https://confluence.atlassian.com/bitbucketserver0811/configure-an-incoming-link-1252006014.html).
+
+Nexgile keeps the application's secret and each person's access encrypted, and no workspace has them. An access can never do more than the person
+may, and it is deleted when they unlink their account. Bitbucket has no way to end it
+there sooner: the last one still lives for two hours at most. Bitbucket tells only its administrators which branches are
+restricted. So nothing is pushed in a person's name to the main branch, the development branch, or a release branch: a pull request is the way there.
+
 ## What works
 
 Everything that works with Bitbucket Cloud, except merging from Nexgile:
@@ -117,6 +138,8 @@ Everything that works with Bitbucket Cloud, except merging from Nexgile:
 - An urgent fix can be recorded with the address of its pull request, and the spec's draft is written after the merge.
 - A workspace opens these repositories: the agent and the people in it clone, pull, commit and push over HTTPS. The thread opens a
   pull request and shows its state, its builds and its reviews. Merge it in Bitbucket.
+- When a build failed, the pull request's card names it and links to it. The log stays in the program that ran the build, such as
+  Jenkins: Bitbucket keeps only the build's name, state and address, so Nexgile cannot show the lines that failed.
 - **Work items follow their pull requests.** A pull request that names a work item, such as `SHOP-12`, is linked to it, and the item
   moves with it. With the webhook at once, and without it within an hour.
 - Drift checks compare a pull request with the specs that it is linked to. The result is a build status with the name **Nexgile

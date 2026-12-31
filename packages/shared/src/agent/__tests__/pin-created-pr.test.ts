@@ -39,6 +39,7 @@ function prWatch(result: { ok: boolean; skipped?: 'branch-pr' } = { ok: true }) 
       status: async () => ({ kind: 'none', sessionId: SESSION, prs: [] }),
       unbind: async () => ({ ok: true }),
       setAutoMerge: async () => ({ ok: true }),
+      failedChecks: async () => ({ message: '' }),
     },
   })
   return binds

@@ -164,7 +164,7 @@ describe('build', () => {
   test('a head with a missing or an unknown field, and a package that holds nothing', () => {
     expect(problems([], { owner: undefined })).toMatchObject([{ file: 'agent-package.yaml', code: 'code', message: '"owner" is missing. Every one of them has to be said, also when the answer is "none".' }])
     expect(messages([invoice], { licence: 'x' })).toEqual(['A package has no field "licence". Its fields are: name, version, title, description, owner, contentRules, keepFiles, connections, models, contents.'])
-    expect(messages([invoice], { connections: { ledgerly: { kind: 'http', access: 'itself', url: 'https://ledgerly.test' } } })).toEqual(['The connection "ledgerly" has no field "url". Its fields are: kind, app, base, testDocuments, sites, title, description, access.'])
+    expect(messages([invoice], { connections: { ledgerly: { kind: 'http', access: 'itself', url: 'https://ledgerly.test' } } })).toEqual(['The connection "ledgerly" has no field "url". Its fields are: kind, app, base, bases, label, testDocuments, sites, title, description, access.'])
     expect(messages([invoice], { models: { main: { tested_with: 'x' } } })).toEqual(['The model "main" has no field "tested_with". Write "testedWith".'])
     expect(messages([])).toEqual(['This package holds nothing yet. Add an agent in agents/, a workflow in workflows/ or an entry of the business map in ontology/.'])
     expect(problems([invoice], { version: '1.0' })).toMatchObject([{ file: 'agent-package.yaml', path: ['version'], code: 'wrong_value', source: { file: import.meta.path } }])
@@ -235,7 +235,7 @@ describe('build', () => {
       [link('l', { from: undefined, to: undefined, many: 'from', ...ENTRY } as never), {}, 'The link "l": "from", "to" are missing. '],
       [link('l', { from: 'invoice', to: 'invoice', many: 'from', ...ENTRY } as never), {}, 'The link "l": The side "from" of a link is an object with these fields: object, fields. This is the text "invoice".'],
       [invoice, { connections: null }, '"connections" holds the business systems by name: '],
-      [invoice, { connections: { crm: undefined } }, 'The connection "crm" is an object with these fields: kind, app, base, testDocuments, sites, title, description, access. This is undefined.'],
+      [invoice, { connections: { crm: undefined } }, 'The connection "crm" is an object with these fields: kind, app, base, bases, label, testDocuments, sites, title, description, access. This is undefined.'],
       [invoice, { models: ['main'] }, '"models" holds the models by their role: '],
       [invoice, { models: { main: null } }, 'The model "main" is an object with these fields: description, testedWith, reserve. This is null.'],
     ]

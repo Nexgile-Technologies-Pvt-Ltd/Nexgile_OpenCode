@@ -10,6 +10,8 @@ import { statusOf } from '../../shell/errors'
 /** While something waits or runs, its state changes from one moment to the next. */
 const BUSY_MS = 4_000
 const QUIET_MS = 15_000
+/** So long after the address was made or a message came, somebody may be trying it out, and looks here for the next one. */
+const TRIED_MS = 10 * 60_000
 /** The workspace tells the platform of a new task about a second after it was made. */
 const UNKNOWN_MS = 3_000
 
@@ -30,7 +32,8 @@ export interface TaskPlace {
 export type TasksClient = Pick<PlatformClient, 'call'>
 
 const OPEN = new Set(['waiting', 'queued', 'working'])
-const isBusy = ({ waiting, messages }: TaskOverview): boolean => waiting !== null || messages.some((m) => OPEN.has(m.state))
+const isBusy = ({ address, waiting, messages }: TaskOverview): boolean =>
+  waiting !== null || messages.some((m) => OPEN.has(m.state)) || Math.max(...[address?.madeAt, messages[0]?.receivedAt].map((at) => (at ? Date.parse(at) : 0))) > Date.now() - TRIED_MS
 
 export class TaskPageStore {
   private now: TaskPage = { state: 'loading', overview: null, error: null }

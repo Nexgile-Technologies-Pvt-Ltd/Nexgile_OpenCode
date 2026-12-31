@@ -9,7 +9,7 @@ import { formatDollars } from '../../format'
 import { AGENT_JOB_ERRORS, AGENT_JOB_LIMITS, ERROR_CODES, isFinalAgentJobStatus, type AgentJob, type AgentJobSelection, type AgentJobStatus, type AgentJobTarget, type Suggestion } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { personalDataErrorKey } from '../personal-data/model'
-import { heldDayWords, refusalWords } from '../refusal-words'
+import { moneyWords, refusalWords } from '../refusal-words'
 import { specsProblem } from '../specs-errors'
 import type { SpecDocumentContext } from '../editor/registries'
 
@@ -311,7 +311,7 @@ export function agentProblem(error: unknown): AgentProblem {
   if (code === 'feature_disabled' && detailString(error, 'flag') === 'specs.agent_job_sources') return { key: 'specs.agent.errors.sourcesDisabled' }
   if (code === 'feature_disabled') return { key: AGENT_JOB_ERRORS.feature_disabled }
   if (code === 'quota_exceeded' || status === 402) {
-    return heldDayWords(error) ?? { key: detailString(error, 'limitKey') === 'specs.agent_jobs.daily' ? 'specs.agent.errors.jobsDaily' : raisable(error) ? DAY_COST_RAISABLE : 'specs.agent.errors.dailyCost' }
+    return moneyWords(error) ?? { key: detailString(error, 'limitKey') === 'specs.agent_jobs.daily' ? 'specs.agent.errors.jobsDaily' : raisable(error) ? DAY_COST_RAISABLE : 'specs.agent.errors.dailyCost' }
   }
   // SGN-10: a guest has a number of answers for each month
   if (code === 'rate_limited' && detailString(error, 'reason') === 'guest_month') return { key: 'specs.agent.errors.guestMonth', values: { count: detailNumber(error, 'limit') ?? 0 } }

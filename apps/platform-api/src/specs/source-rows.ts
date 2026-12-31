@@ -8,6 +8,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { followRememberedAnchors, kindOfAnchorId, placeAcceptedSource, sameAnchorWords, sourceAnchorsOf, splitSourceAnchors, type RememberedAnchor } from '@nexgile/spec-model'
+import { NO_SOURCE_NAMED } from '@nexgile/spec-model/rule-certainty'
 import { enqueueIfBehind } from './shared-requirements/queue.ts'
 import { rememberTurnedDown } from './lost-programs/store.ts'
 import { closeTakenOver } from './source-changes/rows.ts'
@@ -199,6 +200,7 @@ export async function activateSourcesInTx(tx: OrgTx, input: AcceptedSuggestions,
  * RUL-2: what sources that count from now on (`ids`) take the place of, so that a rule never says two things: the same
  * lines of code named for earlier words of the rule (or what a push made of these lines), and an older conclusion once lines or
  * a new conclusion are named.
+ * DPH-4: that no source was named for a rule is over with the first one of any kind.
  * SGN-6: and another version of the same shared requirement.
  * IMP-8: and earlier values of the same measurement, whose target this one is now.
  * DBR-2: and an earlier value of the same cell of a configuration table: accepting a change that names the value of now closes the entry of the old one.
@@ -212,7 +214,8 @@ export async function replaceSourcesInTx(tx: OrgTx, documentId: string, ids: rea
       and exists (
         select 1 from requirement_sources r
         where r.org_id = o.org_id and r.id = any(${uuidArray(ids)}::uuid[]) and r.document_id = o.document_id and r.anchor = o.anchor and r.activated_at is not null and r.anchor_gone_at is null
-          and case when o.kind = 'shared' then r.kind = 'shared' and r.ref_id = o.ref_id
+          and case when o.kind = 'conclusion' and o.quote = any(string_to_array(${Object.values(NO_SOURCE_NAMED).join('\n')}, chr(10))) then r.kind <> 'open_point'
+            when o.kind = 'shared' then r.kind = 'shared' and r.ref_id = o.ref_id
             when o.kind = 'measurement' then r.kind = 'measurement' and exists (
               select 1 from requirement_source_measurements was join requirement_source_measurements is_now on is_now.org_id = was.org_id and is_now.source_id = r.id
               where was.org_id = o.org_id and was.source_id = o.id and was.name_key = is_now.name_key)

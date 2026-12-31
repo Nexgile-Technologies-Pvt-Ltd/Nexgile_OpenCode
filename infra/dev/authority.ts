@@ -32,12 +32,12 @@ export function authorityIn(folder: string, name: string): Authority {
   return made
 }
 
-/** What a server with these names shows, signed by the authority. */
-export function certificateFor(authority: Authority, names: readonly [string, ...string[]]): { cert: string; key: string } {
+/** What a server with these names shows, signed by the authority; and with these IP addresses, for a program that calls it by one. */
+export function certificateFor(authority: Authority, names: readonly [string, ...string[]], ipAddresses: readonly string[] = []): { cert: string; key: string } {
   const signingKey = createPrivateKey(authority.key)
   const { publicKey, privateKey } = newRsaKeyPair()
   const commonName = /^CN=(.+)$/m.exec(new X509Certificate(authority.certificate).subject)![1]!
   const issuer = { commonName, organization: ORGANIZATION, publicKey: createPublicKey(signingKey) }
-  const certificate = createCertificateDer({ commonName: names[0], organization: ORGANIZATION, publicKey, signingKey, issuer, notBefore: new Date(Date.now() - DAY), notAfter: new Date(Date.now() + 90 * DAY), isCa: false, dnsNames: [...names] })
+  const certificate = createCertificateDer({ commonName: names[0], organization: ORGANIZATION, publicKey, signingKey, issuer, notBefore: new Date(Date.now() - DAY), notAfter: new Date(Date.now() + 90 * DAY), isCa: false, dnsNames: [...names], ipAddresses: [...ipAddresses] })
   return { cert: derToPem(certificate), key: pemOf(privateKey) }
 }

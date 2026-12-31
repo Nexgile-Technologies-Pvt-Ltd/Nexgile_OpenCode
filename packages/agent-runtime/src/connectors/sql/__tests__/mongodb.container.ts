@@ -11,6 +11,8 @@ import { startProxy } from '../../../testing/proxy.ts'
 import { createSqlConnector, SqlSettingsSchema } from '../index.ts'
 import { secretOf } from '../secret.ts'
 import { systemOf } from '../systems.ts'
+import { askedLimitsTests } from './asked-documents-limits.ts'
+import { askedDocumentsTests } from './asked-documents-tests.ts'
 import { ATTACKS } from './attacks.ts'
 import { encryptionTests } from './encrypted.ts'
 import { expectFoundAgain } from './found-again.ts'
@@ -32,6 +34,9 @@ beforeAll(async () => {
   server = await startMongo()
 }, 200_000)
 afterAll(() => server?.stop(), 30_000)
+
+askedDocumentsTests(() => server)
+askedLimitsTests(() => server)
 
 describe('the tests of every connector, with a proxy before MongoDB', () => {
   connectorTests(async () => {

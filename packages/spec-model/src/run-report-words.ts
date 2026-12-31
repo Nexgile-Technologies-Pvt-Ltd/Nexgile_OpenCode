@@ -50,7 +50,7 @@ export function missingWords(m: { what: string; count: number; names: readonly s
 }
 
 /** What is no part of the documents, and why: "Tools and build scripts: Scripts that build the shop". The number of files is `leftOutFiles`. */
-export const leftOutWords = (l: { why: string; text: string | null }, { t }: ReportSay): string => [t(`${K}.leftOut.why.${l.why}`), l.text].filter(Boolean).join(': ');
+export const leftOutWords = (l: { why: string; text: string | null }, { t }: ReportSay): string => [t(`${K}.leftOut.why.${l.why}`), l.text?.replace(/[\s.。]+$/, '')].filter(Boolean).join(': ');
 export const leftOutFiles = (files: number, { t, number }: ReportSay): string => t(`${K}.leftOut.files`, { count: files, formatted: number(files) });
 
 /** A kind that a comment, a page and the tree have too is called there and here the same (`specs.pieces.kind`). */

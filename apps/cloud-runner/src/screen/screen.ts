@@ -11,7 +11,7 @@
  *   closed or moved. The programs on it end with it.
  */
 import { setTimeout as pause } from 'node:timers/promises'
-import { BrowserLiveView, checkInput, InputQueue, InputRate, jpegSize, SILENT_LOG, type BrowserHostLog, type LiveViewSource } from '@nexgile/browser-host'
+import { BrowserLiveView, checkInput, InputQueue, InputRate, jpegSize, SILENT_LOG, type BrowserHostLog, type FrameShape, type LiveViewSource } from '@nexgile/browser-host'
 import type { BrowserPanelCaller, IScreenHost } from '@nexgile/server-core/handlers'
 import {
   BROWSER_LIVE_VIEW_LIMITS, BROWSER_TAKEOVER_MAX_MINUTES, isScreenSize, SCREEN_LIMITS, SCREEN_MESSAGES,
@@ -422,13 +422,15 @@ export class WorkspaceScreen implements IScreenHost {
     if ('refusal' in checked) return { accepted: false, applied: 0, reason: checked.refusal }
     const allowed = this.rate.take(caller.clientId, checked.events.length)
     this.used()
+    // On the picture this person has now; the queue may take a while
+    const seen = this.live.frameGeometry(SCREEN, caller.clientId)
     let applied = 0
     const stopped = await this.inputs.run(async (): Promise<BrowserPanelInputResult['reason'] | null> => {
       for (const event of checked.events.slice(0, allowed)) {
         if (this.running !== running) return 'unknown-instance'
         // Given back while the events before this one were typed
         if (this.takeovers.holder?.sub !== caller.sub) return 'not-holder'
-        await running.driver.person(this.onScreen(event))
+        await running.driver.person(this.onScreen(event, seen))
         applied++
       }
       await running.driver.sync()
@@ -439,11 +441,10 @@ export class WorkspaceScreen implements IScreenHost {
     return allowed < checked.events.length ? { accepted: false, applied, reason: 'rate' } : { accepted: true, applied }
   }
 
-  /** From the frame's pixels to the screen's. */
-  private onScreen(event: BrowserPanelInput): BrowserPanelInput {
+  /** From the pixels of the frame somebody saw to the screen's. */
+  private onScreen(event: BrowserPanelInput, frame: FrameShape | null): BrowserPanelInput {
     if (event.kind !== 'mouse' && event.kind !== 'wheel') return event
-    const frame = this.live.frameGeometry(SCREEN)
-    const [across, down] = frame ? [this.size.width / frame.width, this.size.height / frame.height] : [1, 1]
+    const [across, down] = frame ? [frame.pageWidth / frame.width, frame.pageHeight / frame.height] : [1, 1]
     const inside = (at: number, end: number) => Math.min(end - 1, Math.max(0, Math.round(at)))
     return { ...event, x: inside(event.x * across, this.size.width), y: inside(event.y * down, this.size.height) }
   }

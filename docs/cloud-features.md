@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-983 channels.
+984 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 776 | 0 |
+| Served by runner | 777 | 0 |
 | Served by web host | 56 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 144 | |
@@ -1781,7 +1781,7 @@ Works in the cloud:
 
 ### threads
 
-69 channels: 67 work, 2 not offered.
+70 channels: 68 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1827,6 +1827,7 @@ Works in the cloud:
 | `threads:rememberInsights` | Served by runner | editor and up | As on the desktop. |
 | `threads:prAction` | Served by runner | editor and up | As on the desktop. |
 | `threads:setPrSwitch` | Served by runner | editor and up | As on the desktop. |
+| `threads:getPrJobLog` | Served by runner | viewer and up | The lines around the failure of a failed job that a pull request card names, read from the Git host with the workspace's connection, secrets hidden (PRQ-8). |
 | `threads:answerBudget` | Served by runner | editor and up | As on the desktop. |
 | `threads:answerAsk` | Served by runner | editor and up | As on the desktop. |
 | `threads:answerFolderRequest` | Served by runner | editor and up | As on the desktop. |

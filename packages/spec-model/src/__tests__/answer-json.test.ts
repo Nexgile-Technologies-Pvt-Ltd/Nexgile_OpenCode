@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { answerJson, answerJsonBlocks } from '../answer-json.ts';
+import { answerJson, answerJsonBlocks, listsIn } from '../answer-json.ts';
 import { parseDriftCheckReply } from '../agent-jobs-drift.ts';
 
 const F = '```';
@@ -24,6 +24,21 @@ describe('the JSON of an answer', () => {
     expect(answerJson('Here: {"items":[]} done', 'items')).toEqual(['{"items":[]}']);
     expect(answerJson('Here: {"other":[]} done', 'items')).toEqual([]);
     expect(answerJson('No result.', 'items')).toEqual([]);
+  });
+});
+
+describe('an answer with a slip in it', () => {
+  const read = (json: string) => listsIn(json, ['items', 'back']);
+  test('is read entry by entry: what is broken is left out, brackets in a text and words in a list are none', () => {
+    expect(read('{"items": [{"a": "]}"}, {"a": 1]}, {"a": 2}], "back": ["B1", "B\\"2"]}')).toEqual({ items: [{ a: ']}' }, { a: 2 }], back: ['B1', 'B"2'] });
+  });
+  test('a text whose quote is missing ends with its line', () => {
+    expect(read('{"items": [\n{"a": "one,\n "b": "two"},\n{"a": "three"}],\n"back": []}')).toEqual({ items: [{ a: 'three' }], back: [] });
+  });
+  test('is none when it stops in the middle, or when most of it is broken', () => {
+    expect(read('{"items": [{"a": 1}, {"a": ')).toBeNull();
+    expect(read('{"items": [{"a": 1}, {a: 1}, {b: 1}]}')).toBeNull();
+    expect(read('{"other": [{"a": 1}]}')).toBeNull();
   });
 });
 

@@ -16,8 +16,11 @@ import { valueKey, type ValueLanguage, type WrittenValue } from './written-value
 export type ChangeFacts =
   | { kind: 'value'; was: WrittenValue; now: WrittenValue }
   | { kind: 'name'; was: string; now: string; language: ValueLanguage }
-  /** `ref`: its number; null when it has none, or one that only counts inside of its page ("2.1"). */
-  | { kind: 'rule'; ref: string | null; text: string };
+  /**
+   * `ref`: its number; null when it has none, or one that only counts inside of its page ("2.1"). `now`: what it says since somebody decided it
+   * (`decided-rules.ts`); without it the rule is gone. `near`: whether an agent still has to look for sentences that say it in other words.
+   */
+  | { kind: 'rule'; ref: string | null; text: string; now?: string; near?: 'waits' | 'read' };
 
 export interface WhatChanged {
   facts: ChangeFacts;
@@ -38,15 +41,22 @@ const RULES_MAX = 5;
 const WORDS_CHARS = 400;
 const RULE_WORDS = 4;
 
-const cut = (text: string): string => {
+/** The words of a rule, as short as they are kept. */
+export const cutRule = (text: string): string => {
   const signs = [...text];
   return text.length <= WORDS_CHARS ? text : `${signs.slice(0, WORDS_CHARS / 2 - 1).join('')}…`;
 };
+const cut = cutRule;
+/** The words of a rule without the signs between them, short enough for a key that has two of them. */
+const ruleKeyOf = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().slice(0, WORDS_CHARS);
 export const changeKeyOf = (facts: ChangeFacts, page = ''): string =>
-  JSON.stringify(facts.kind === 'value' ? ['value', valueKey(facts.was), facts.was.unit === '' ? facts.was.counted.join(' ') : '', valueKey(facts.now)] : facts.kind === 'name' ? ['name', termKey(facts.was), termKey(facts.now)] : ['rule', facts.ref ?? page, facts.ref ? '' : cut(facts.text)]);
+  facts.kind === 'rule' && facts.now !== undefined ? JSON.stringify(['rule now', ruleKeyOf(facts.text), ruleKeyOf(facts.now)]) : JSON.stringify(facts.kind === 'value' ? ['value', valueKey(facts.was), facts.was.unit === '' ? facts.was.counted.join(' ') : '', valueKey(facts.now)] : facts.kind === 'name' ? ['name', termKey(facts.was), termKey(facts.now)] : ['rule', facts.ref ?? page, facts.ref ? '' : cut(facts.text)]);
 
 /** The other way round: what somebody does who changes it back. A rule that is there again has none. */
-export const turnedFacts = (facts: ChangeFacts): ChangeFacts | null => (facts.kind === 'value' || facts.kind === 'name' ? ({ ...facts, was: facts.now, now: facts.was } as ChangeFacts) : null);
+export function turnedFacts(facts: ChangeFacts): ChangeFacts | null {
+  if (facts.kind !== 'rule') return { ...facts, was: facts.now, now: facts.was } as ChangeFacts;
+  return facts.now === undefined || facts.now === facts.text ? null : { ...facts, text: facts.now, now: facts.text };
+}
 
 /** The sentence of a piece around what changed in it; the whole piece where it cannot be told. */
 function sentenceWith(piece: TextPiece, words: string): string {

@@ -18,6 +18,9 @@
  * the coordinator's turn refuses each one, and the agent goes on without what it asked for.
  */
 
+import type { BudgetEndNotice } from '@nexgile/core/types'
+import { budgetEndText } from '../sessions/session-manager/budget-end'
+import { BudgetTimers, endOfBudget } from './budget-waits'
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -173,8 +176,15 @@ export class ThreadStartRefusal extends Error {}
 /** How long the coordinator's reaction waits for its chat to start (a project's first message). */
 const REACTION_SESSION_WAIT_MS = 10_000
 
+/** A turn of the coordinator that a budget in money stood in the way of. */
+class BudgetEnded extends Error {
+  constructor(readonly end: BudgetEndNotice) {
+    super(budgetEndText(end))
+  }
+}
+
 /** What the coordinator needs of the session manager. */
-export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'> & Partial<Pick<ISessionManager, 'personsOf'>>
+export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'> & Partial<Pick<ISessionManager, 'personsOf' | 'setWork'>>
   // The coordinator's emoji reaction to the person's message: one small request to its utility model
   & Partial<Pick<ISessionManager, 'runSessionMiniCompletion' | 'sessionHasPromptHooks'>>
   // THR-21: Coordinator effort on each turn, and Restart coordinator. A prompt in its hidden chat
@@ -330,6 +340,20 @@ export class ProjectCoordinator {
   private readonly current = new Map<string, CurrentTurn>()
   /** THR-09: what a failed turn carried, per project, for **Retry**. */
   private readonly failed = new Map<string, CoordinatorWakeEvent[]>()
+  /**
+   * CTL-1: whose budget in money is used up, per project (`*`: the organisation's, for everybody): what they wrote waits, and what others write is
+   * answered.
+   */
+  private readonly budgetHolds = new BudgetTimers<{ workspaceId: string; projectId: string }>((key, { workspaceId, projectId }) => {
+    this.budgetHolds.clear(key)
+    try {
+      const project = this.resolve(workspaceId, projectId)
+      this.noteBudgetWait(`${workspaceId}:${projectId}`, project, undefined)
+      this.run(workspaceId, project)
+    } catch {
+      // deleted meanwhile
+    }
+  })
   /** The projects whose messages an earlier process left unanswered were looked for already. */
   private readonly takenUp = new Set<string>()
 
@@ -907,8 +931,54 @@ export class ProjectCoordinator {
     return !!events?.some(event => !this.quietEvents.has(event))
   }
 
+  /** A budget was changed: what waits for money looks now. */
+  budgetsChanged(): void {
+    this.budgetHolds.lookNow()
+  }
+
+  /** Whose budget an event counts for. */
+  private payerOf(project: LoadedProject, event: CoordinatorWakeEvent): string {
+    return this.personsBehind(project, [event])?.[0] ?? ''
+  }
+
+  private holdKey = (key: string, payer: string): string => `${key}|${payer}`
+
+  /** Whether an event waits until there is money again. */
+  private isHeld(key: string, project: LoadedProject, event: CoordinatorWakeEvent): boolean {
+    return this.budgetHolds.has(this.holdKey(key, '*')) || this.budgetHolds.has(this.holdKey(key, this.payerOf(project, event)))
+  }
+
+  /** When a workspace that sleeps is woken to go on. */
+  private noteBudgetWait(key: string, project: LoadedProject, until: string | undefined): void {
+    updateThreadsIndex(project.workspaceRootPath, project.config.slug, index => { index.coordinatorWaitsUntil = until })
+  }
+
+  /** CTL-1: the turn did not begin, or was stopped, because a budget is used up: what it carried waits, and the chat says so once. */
+  private waitForBudget(workspaceId: string, project: LoadedProject, events: readonly CoordinatorWakeEvent[], end: BudgetEndNotice, replyTo: string | undefined): void {
+    const { workspaceRootPath: root, config } = project
+    const key = `${workspaceId}:${config.id}`
+    this.pending.set(key, [...events, ...(this.pending.get(key) ?? [])])
+    const payer = end.scope === 'organization' ? '*' : this.payerOf(project, events.find(event => !this.quietEvents.has(event)) ?? events[0]!)
+    this.budgetHolds.set(this.holdKey(key, payer), { workspaceId, projectId: config.id }, end.resetsAt, true)
+    this.noteBudgetWait(key, project, end.resetsAt)
+    this.host.log?.info(`[threads] coordinator of ${config.slug} waits for money until ${end.resetsAt}`)
+    const last = readProjectChat(root, config.slug).at(-1)
+    if (last?.kind === 'event' && last.event === 'budget_end' && last.budgetEnd?.resetsAt === end.resetsAt && last.budgetEnd?.scope === end.scope) return
+    appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'event',
+      event: 'budget_end',
+      budgetEnd: endOfBudget(end),
+      detail: budgetEndText(end),
+      ...(replyTo ? { replyTo } : {}),
+    })
+  }
+
   private enqueue(workspaceId: string, project: LoadedProject, ...events: CoordinatorWakeEvent[]): void {
     const key = `${workspaceId}:${project.config.id}`
+    // Whoever writes asks again: the budget may have been raised, or the project has a model that costs nothing now
+    for (const event of events) if (event.kind === 'person') for (const payer of ['*', this.payerOf(project, event)]) this.budgetHolds.clear(this.holdKey(key, payer))
     this.takeUpOwed(workspaceId, project)
     const queue = this.pending.get(key) ?? []
     queue.push(...events)
@@ -920,7 +990,7 @@ export class ProjectCoordinator {
   /** Runs the project's waiting events, one turn after another, unless the project is paused (THR-24). */
   private run(workspaceId: string, project: LoadedProject): void {
     const key = `${workspaceId}:${project.config.id}`
-    if (this.running.has(key) || !this.wakes(this.pending.get(key))) return
+    if (this.running.has(key) || !this.wakes(this.pending.get(key)?.filter(event => !this.isHeld(key, project, event)))) return
     if (this.isPaused(project)) return
     const run = (async () => {
       try {
@@ -933,10 +1003,12 @@ export class ProjectCoordinator {
             break
           }
           if (this.isPaused(now)) break
-          const events = this.pending.get(key) ?? []
+          const all = this.pending.get(key) ?? []
+          const events = all.filter(event => !this.isHeld(key, now, event))
           // Quiet notes alone (THR-10, THR-23) wait for a turn something else starts.
           if (!this.wakes(events)) break
-          this.pending.delete(key)
+          if (events.length < all.length) this.pending.set(key, all.filter(event => !events.includes(event)))
+          else this.pending.delete(key)
           await this.turn(workspaceId, project.config.id, events)
         }
       } finally {
@@ -1008,7 +1080,11 @@ export class ProjectCoordinator {
       if (turn.restarted || turn.stopped) throw new Error('restarted')
       const authors = persons.map(event => event.entry.author?.id)
       const fromOwner = authors.length > 0 && authors.every(id => !!id && isWorkspaceOwner(id))
-      this.bindings.set(sessionId, { workspaceId, projectId: config.id, replyTo, fromOwner, actsFor: this.personsBehind(project, events) })
+      const actsFor = this.personsBehind(project, events)
+      this.bindings.set(sessionId, { workspaceId, projectId: config.id, replyTo, fromOwner, actsFor })
+      // What it costs counts for the first of those whom it answers (CTL-1)
+      const payer = events.map(event => this.payerOf(project, event)).find(Boolean)
+      this.host.sessions.setWork?.(sessionId, { kind: 'thread', goesOnBy: 'sender', ...(payer ? { askedBy: payer } : {}) })
       const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
       const settings = this.host.settings()
       const chat = readProjectChat(root, config.slug)
@@ -1089,6 +1165,11 @@ export class ProjectCoordinator {
         // Restart coordinator: its reply is lost, and what it answered wakes the fresh chat first.
         // THR-24: Pause stopped it: what it answered waits for Resume.
         this.pending.set(key, [...events, ...(this.pending.get(key) ?? [])])
+        return
+      }
+      if (error instanceof BudgetEnded) {
+        this.waitForBudget(workspaceId, project, events.filter(e => !(e.kind === 'person' && turn.deleted.has(e.entry.id))), error.end, message)
+        this.host.changed(workspaceId, config.id)
         return
       }
       const detail = error instanceof Error ? error.message : String(error)
@@ -1196,7 +1277,7 @@ export class ProjectCoordinator {
       permissionMode: 'allow-all',
       // It reads the folder only once the person trusted it, as threads work only there.
       workingDirectory: folder && this.host.isFolderTrusted(folder) ? folder : 'none',
-    })
+    }, { work: { kind: 'thread', goesOnBy: 'sender' } })
     updateThreadsIndex(root, config.slug, index => { index.coordinatorSessionId = session.id })
     remember()
     this.host.log?.info(`[threads] coordinator of ${config.slug} is session ${session.id}`)
@@ -1251,6 +1332,7 @@ export class ProjectCoordinator {
       })
       cleanups.push(sessions.onSessionComplete((evt) => {
         if (evt.sessionId !== sessionId) return
+        if (evt.budgetEnd) return finish(() => reject(new BudgetEnded(evt.budgetEnd!)))
         if (evt.reason !== 'complete') {
           finish(() => reject(new Error((evt.refused && evt.finalText) || evt.errorText || (evt.reason === 'error' ? 'the turn failed' : 'the turn was stopped'))))
           return

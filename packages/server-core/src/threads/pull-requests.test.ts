@@ -20,7 +20,7 @@ import { threadState } from '@nexgile/shared/threads/state'
 import { READ_ONLY_COPY_REASON, threadPrButtons, type RequestsBy } from '@nexgile/shared/threads/pull-requests'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import { threadLineMet } from '@nexgile/shared/threads/verify'
-import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { CreateSessionOptions, SendMessageOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { checksOf, ThreadGitHub, threadPrOf, type CommandRunner } from './github'
 import type { ThreadGitHost } from './git-host'
@@ -81,6 +81,8 @@ class FakeGitHub {
 class FakeSessions {
   readonly created: Array<CreateSessionOptions & { id: string }> = []
   readonly sent = new Map<string, string[]>()
+  /** What went with each of them, in the same order. */
+  readonly options = new Map<string, Array<SendMessageOptions | undefined>>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   readonly api = {
     createSession: async (_ws: string, options?: CreateSessionOptions) => {
@@ -88,7 +90,10 @@ class FakeSessions {
       this.created.push({ ...options!, id })
       return { id } as never
     },
-    sendMessage: async (sessionId: string, message: string) => { this.sent.set(sessionId, [...(this.sent.get(sessionId) ?? []), message]) },
+    sendMessage: async (sessionId: string, message: string, _attachments?: unknown, _files?: unknown, options?: SendMessageOptions) => {
+      this.sent.set(sessionId, [...(this.sent.get(sessionId) ?? []), message])
+      this.options.set(sessionId, [...(this.options.get(sessionId) ?? []), options])
+    },
     onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
       this.complete.add(listener)
       return () => { this.complete.delete(listener) }
@@ -594,6 +599,39 @@ describe('RUN-19: a host that opens the merge requests', () => {
     open()
     await hostRunner.settled()
     expect(told).toEqual(['finished with !1'])
+  })
+
+  it('Fix CI brings the lines around each failure for that turn, once, and the card and the tool show them (PRQ-8)', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix login')
+    await hostRunner.schedule('ws', project.id)
+    commitAndPush(get(project.slug, th.id))
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Login works again.', did: '' })
+    sessions.end('s1', 'Login works again.')
+    await hostRunner.settled()
+    const url = 'https://gitlab.example.com/acme/shop/-/jobs/41'
+    updateThreads(root, project.slug, threads => { threads.find(x => x.id === th.id)!.pr!.checks = 'failing' })
+    let reads = 0
+    Object.assign(host, {
+      prJobs: async () => {
+        reads++
+        await new Promise(resolve => setTimeout(resolve, 20))
+        return { jobs: [{ id: '41', name: 'unit', stage: 'test', state: 'failed', hasLog: true, url }, { id: '42', name: 'lint', state: 'passed', hasLog: true }] }
+      },
+      prJobLog: async () => ({ part: { text: '✗ login keeps the session', lines: 1, isWhole: true }, tests: [] }),
+    })
+
+    expect(await hostRunner.prJobLog('ws', project.id, th.id, { number: 1, name: 'test / unit', url })).toMatchObject({ text: '✗ login keeps the session', failures: [0] })
+    expect(hostRunner.prJobLog('ws', project.id, th.id, { number: 2, name: 'test / unit', url })).rejects.toThrow('no longer on this card')
+    expect(hostRunner.prJobLog('ws', project.id, th.id, { number: 1, name: 'test / unit', url, folder: '/elsewhere' })).rejects.toThrow('no longer on this card')
+    expect((await getThreadReportCallbacks('s1')!.failedChecks!({ job: '41' })).message).toContain('✗ login keeps the session')
+
+    const before = sessions.sent.get('s1')!.length
+    await Promise.all([hostRunner.prAction('ws', project.id, th.id, 'fix_ci'), hostRunner.prAction('ws', project.id, th.id, 'fix_ci')])
+    expect(sessions.sent.get('s1')!.slice(before)).toEqual(['Fix the failing pipeline of merge request !1: read why each job failed (the tool `failed_checks`), fix the cause, run what failed again here where you can, and push.'])
+    const note = sessions.options.get('s1')!.at(-1)!.turnNote!
+    expect(note).toContain('test / unit (job 41):\n<log of="GitLab">\n✗ login keeps the session\n</log>')
+    expect(reads).toBeGreaterThan(2)
   })
 
   it('tells the check of a finished thread that the app opens the merge request after it, once the branch is pushed', async () => {

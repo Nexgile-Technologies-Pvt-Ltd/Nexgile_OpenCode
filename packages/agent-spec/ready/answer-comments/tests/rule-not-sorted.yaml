@@ -1,0 +1,5 @@
+id: rule-not-sorted
+title: A comment that the agent could not sort is looked at by a person
+rule: gets-an-answer
+input: {}
+expect: { output: ["${output.gets} == 'a-look'"] }

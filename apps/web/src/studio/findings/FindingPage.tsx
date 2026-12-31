@@ -121,7 +121,7 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
 
   const off = useWhileOn(page.error, orgId)
   if (off) return off
-  const back = <ShellLink href={finding?.agent ? studioAllFindingsPath(slug, { project: projectId, agent: finding.agent }) : studioFindingsPath(slug)} className={PROJECT_BACK} data-to-findings=""><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{finding?.agent ? t('studio.findings.ofAgent.title', { agent: agentName(finding) }) : t('studio.findings.title')}</ShellLink>
+  const back = <ShellLink href={finding?.agent ? studioAllFindingsPath(slug, { project: projectId, agent: finding.agent }) : studioFindingsPath(slug)} className={`${PROJECT_BACK} max-w-full`} data-to-findings=""><ArrowLeft aria-hidden="true" className="size-4 shrink-0 text-accent rtl:rotate-180" /><span dir="auto" className="min-w-0 wrap-anywhere">{finding?.agent ? t('studio.findings.ofAgent.title', { agent: agentName(finding) }) : t('studio.findings.title')}</span></ShellLink>
   if (!look || !finding) {
     return (
       <div className={STUDIO_PAGE} data-finding-page="">

@@ -67,7 +67,7 @@ import { installCrashHandlers } from './telemetry/crash.ts'
 import { channelGroups, MetricsRegistry, metricsRegistry, registerProcessMetrics, setMetricsRegistry, THREAD_STATE_LABELS } from './telemetry/metrics.ts'
 import { usedChannelsInstrument } from './telemetry/used-channels.ts'
 import { endpointHost, readOperatorOtelConfig, rpcInstrument, spanFromLogEvent, startOperatorTelemetry, type OperatorTelemetry } from './telemetry/operator-otel.ts'
-import { sideSessionId, TEST_KILL_POINTS, UsageMeter, type TestKillPoint } from './telemetry/usage.ts'
+import { type MeteredSpending, sideSessionId, TEST_KILL_POINTS, UsageMeter, type TestKillPoint } from './telemetry/usage.ts'
 import { TurnLedger } from './telemetry/turn-ledger.ts'
 import { registerCredentialValues } from './telemetry/credential-values.ts'
 import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
@@ -520,9 +520,9 @@ if (orgPolicyFile) {
 // 7. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
-  { SessionManager, keepTurnPersonsIn, turnPersonOf, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit, watchIdleAgents },
+  { SessionManager, keepTurnPersonsIn, turnPersonOf, sessionModelNow, setSessionPlatform, setSessionRuntimeHooks, setTurnBudgets, setTurnTimeLimit, watchIdleAgents },
   { initModelRefreshService, setFetcherPlatform, getModelRefreshService },
-  { setSearchPlatform, setImageProcessor },
+  { setSearchPlatform, setImageProcessor, setVoiceMeter },
   { getCredentialManager },
   { enableDebug },
   { createRunnerGuard, registerRunnerHandlers, runnerChannelTable, runnerClientCleanup },
@@ -548,7 +548,7 @@ const [
   { createRunnerTerminals, exportTerminalMetrics, SHELL_INPUT_KEEPS_BUSY_MS },
   { PtyHostClient },
   { createRunnerEditorServices, exportEditorMetrics, EDITOR_LIMITS, PAUSED_SWEEP_MS },
-  { getWorkspaceByNameOrId, getLlmConnection, getDefaultLlmConnection, isPiProvider },
+  { getWorkspaceByNameOrId, getLlmConnection, getLlmConnections, getDefaultLlmConnection, isPiProvider },
   { resolveNexgileProjectRoot },
   threadsBackground,
   { specTaskRunsActive },
@@ -684,6 +684,23 @@ registerReadinessCheck('credentials', () => credentials.ready())
 // from the credential store in. On wherever every command is sandboxed (staging, production), and with
 // NEXGILE_KEY_PROXY=1 in development.
 let keyProxy: import('./key-proxy/start.ts').RunnerKeyProxy | null = null
+// CTL-1: budgets in money. Before each request to a model it is asked whether whoever the work is for may still spend, and what the answer used is counted
+let spending: import('./spending/spending.ts').Spending | null = null
+if (platformApi && session) {
+  const { createSpending } = await import('./spending/spending.ts')
+  spending = createSpending({
+    configDir: cfg.configDir,
+    api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 10_000, backoffMs: 250 * cfg.timeScale }),
+    token: session.token,
+    connection: getLlmConnection,
+    connections: getLlmConnections,
+    hostedConnection: HOSTED_RUNNER_CONNECTION_SLUG,
+    report: side => usage.meter.onSideUsage(side),
+    waiting: readOutbox,
+    log: (fields, level) => logEvent('spending', fields, level),
+  })
+  usage.setSpending(spending.metered)
+}
 if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
   const [{ startRunnerKeyProxy }, { getPiProviderBaseUrls }, { createSignInSources }, { getValidClaudeOAuthToken, refreshChatGptTokens, refreshGitHubCopilotToken }] = await Promise.all([
     import('./key-proxy/start.ts'),
@@ -735,6 +752,7 @@ if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
       },
       httpHosts: cfg.devEndpointHosts,
       standIns: cfg.testProviderStandIns,
+      ...(spending ? { spending: { isOn: spending.isOn, pass: spending.pass } } : {}),
       onOutcome: outcome => {
         incrementCounter('runner_key_proxy_requests_total', 1, { result: outcome.result })
         if (outcome.result === 'forwarded' || outcome.result === 'forwarded_anonymous') {
@@ -743,7 +761,7 @@ if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
         }
         // Never the token, the key, a header, the path or a body: what was refused, and for which session
         const fields = { result: outcome.result, ...(outcome.sessionId ? { sessionId: outcome.sessionId } : {}), ...(outcome.status ? { status: outcome.status } : {}) }
-        logEvent('key_proxy.refused', fields, outcome.result === 'upstream_error' || outcome.result === 'no_key' || outcome.result === 'credential_refused' ? 'warn' : 'error')
+        logEvent('key_proxy.refused', fields, outcome.result === 'budget_ended' ? 'info' : outcome.result === 'upstream_error' || outcome.result === 'no_key' || outcome.result === 'credential_refused' ? 'warn' : 'error')
       },
     })
   } catch (error) {
@@ -1593,7 +1611,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     const { setSideUsageListener } = await import('@nexgile/shared/agent')
     setSideUsageListener(({ sessionId, connectionSlug, model, tokens, costUsd }) => {
       const of = sideSessionId(sessionId, sessionManager.sessions.keys())
-      usage.meter.onSideUsage({ ...(of ? { sessionId: of } : {}), ...(model ? { model } : {}), connectionKind: connectionSlug === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok', tokens, costUsd })
+      usage.meter.onSideUsage({ ...(of ? { sessionId: of } : {}), agent: sessionId, ...(connectionSlug ? { connectionSlug } : {}), ...(model ? { model } : {}), connectionKind: connectionSlug === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok', tokens, costUsd })
     })
     usage.backendOf = (sessionId) => {
       const slug = sessionManager.sessions.get(sessionId)?.llmConnection
@@ -1608,13 +1626,42 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     usage.connectionKindOf = (sessionId) => (sessionManager.sessions.get(sessionId)?.llmConnection === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok')
     // CWK-1: for whom each chat works, and the specs of the workspace's repositories for that person
     keepTurnPersonsIn(turnPersonsStore(cfg.configDir))
+    // CTL-1: what the budgets have to know of a chat, and the chat that ends with one
+    if (spending) {
+      const { before } = spending
+      spending.setEngine({
+        sessionIds: () => sessionManager.sessions.keys(),
+        has: sessionId => sessionManager.sessions.has(sessionId),
+        connectionOf: sessionId => sessionManager.sessions.get(sessionId)?.llmConnection ?? getDefaultLlmConnection() ?? undefined,
+        modelOf: sessionId => {
+          const chat = sessionManager.sessions.get(sessionId)
+          return chat && sessionModelNow(chat)
+        },
+        spendingOf: sessionId => sessionManager.spendingOf(sessionId),
+        isWorking: sessionId => sessionManager.sessions.get(sessionId)?.isProcessing ?? false,
+        stopAtBudget: (sessionId, end) => {
+          sessionManager.stopTurnAtBudget(sessionId, end).catch(error => logEvent('spending', { result: 'not_stopped', sessionId, error: error instanceof Error ? error.message.slice(0, 200) : 'error' }, 'error'))
+        },
+        budgetsChanged: () => {
+          sessionManager.goOnAfterBudget(true).catch(error => logEvent('spending', { result: 'not_gone_on', error: error instanceof Error ? error.message.slice(0, 200) : 'error' }, 'error'))
+          threadsBackground.budgetsChanged()
+        },
+        look: () => { void sessionManager.goOnAfterBudget() },
+      })
+      setTurnBudgets(before)
+      setVoiceMeter(spending.voice)
+    }
     if (specsConnection) sessionManager.setCoworkSpecsHost(specsConnection)
     if (personGit) sessionManager.setPersonGitHost(personGit)
     if (repositoryWiki) sessionManager.setRepositoryWikiHost(repositoryWiki)
     await sessionManager.initialize()
     // RUN-12: a turn that ended in the moment of a crash is counted if its session was saved with it
     void sessionManager.waitForSessionsLoaded()
-      .then(() => { usage.meter.settle(sessionId => sessionManager.sessions.get(sessionId)?.tokenUsage) })
+      .then(() => {
+        usage.meter.settle(sessionId => sessionManager.sessions.get(sessionId)?.tokenUsage)
+        // CTL-1: what the runner before this one used and never reported is in none of those either
+        spending?.settled()
+      })
       .catch(error => logEvent('usage.marks', { result: 'open_not_settled', reason: error instanceof Error ? error.message.slice(0, 120) : 'unknown', effect: 'they wait for the next start' }, 'error'))
     chats = sessionManager
     watchIdleAgents(sessionManager)
@@ -1698,6 +1745,8 @@ const shutdown = createShutdown({
         await innerSystems?.stop()
         repositoryWiki?.stop()
         await github?.stop()
+        // CTL-1: what was measured and in no report is reported, and what this runner holds of the budgets goes back
+        await spending?.stop()
         // RUN-05: a last send of the events outbox while the session token is still good
         await eventsFlusher?.stop()
         session?.stop()
@@ -1762,7 +1811,12 @@ const instance = await boot.catch((error: unknown) => {
   })
   activity.start()
   reporter.setEngine({
-    watch: () => threadsBackground.threadsWatchSummary(),
+    // CTL-1: also the first chat that waits for money
+    watch: () => {
+      const watch = threadsBackground.threadsWatchSummary()
+      const chat = chats?.nextBudgetWait() ?? null
+      return chat !== null && chat > Date.now() && (watch.nextRetryAt === null || chat < watch.nextRetryAt) ? { ...watch, nextRetryAt: chat } : watch
+    },
     nextScheduledRun: from => nextScheduledRun(threadsBackground.scheduledMatchers(), from, { nextCronRun }),
   })
 }
@@ -1821,6 +1875,7 @@ if (platformApi && session) {
     onAnswer: async answer => {
       // RUN-08: OPS-16's switches, and a drain when the platform wants the runner stopped
       reporter.onAnswer(answer)
+      spending?.onHeartbeat(answer.spend)
       github?.onHeartbeat(answer)
       if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})
       // MCH-12: something was opened or closed for the workspace, or a relay offers something else
@@ -1886,6 +1941,12 @@ function createUsage() {
   turnLedger.start()
   turnLedger.startTimer()
   const holder = {
+    spending: null as MeteredSpending | null,
+    setSpending: (spending: MeteredSpending) => {
+      holder.spending = spending
+      // Reports of the runner before this one
+      holder.meter.takeSpent()
+    },
     kick: undefined as (() => void) | undefined,
     backendOf: undefined as ((sessionId: string) => string) | undefined,
     titleOf: undefined as ((sessionId: string) => string | undefined) | undefined,
@@ -1905,6 +1966,12 @@ function createUsage() {
     titleOf: sessionId => holder.titleOf?.(sessionId),
     connectionKindOf: sessionId => holder.connectionKindOf?.(sessionId) ?? 'byok',
     ledger: turnLedger,
+    spending: {
+      fieldsOf: use => holder.spending?.fieldsOf(use) ?? null,
+      turnIsOver: (agent, note) => holder.spending?.turnIsOver(agent, note),
+      reportedEarly: (agent, cost, note) => holder.spending?.reportedEarly(agent, cost, note) ?? null,
+      reported: (...one) => holder.spending?.reported(...one) ?? false,
+    },
     ...(usageKillAt ? { killAt: usageKillAt, kill: () => process.kill(process.pid, 'SIGKILL') } : {}),
   })
   onOutboxDrop((entry, reason) => {

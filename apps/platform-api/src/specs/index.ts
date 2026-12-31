@@ -113,6 +113,7 @@ import type {
   SPECS_TOPIC_ROUTES,
   SPECS_REQUIREMENT_CASE_ROUTES,
   SPECS_PAGE_DEPTH_ROUTES,
+  SPECS_MAP_FEATURE_ROUTES,
   SPECS_QUESTION_SET_ROUTES,
   SPECS_SCOPE_ROUTES,
   SPECS_GOALS_ROUTES,
@@ -151,6 +152,7 @@ import { documentHandlers } from './documents.ts'
 import { evidenceHandlers } from './connections/evidence/routes.ts'
 import { connectionHandlers } from './connections/service.ts'
 import { designMapHandlers } from './design-map/routes.ts'
+import { mapFeatureHandlers } from './design-map/feature-routes.ts'
 import { featureHandlers } from './features.ts'
 import { offerHandlers } from './finding-offers.ts'
 import { findingHandlers } from './findings.ts'
@@ -350,6 +352,7 @@ export function specsHandlers(
     typeof SPECS_TOPIC_ROUTES &
     typeof SPECS_REQUIREMENT_CASE_ROUTES &
     typeof SPECS_PAGE_DEPTH_ROUTES &
+    typeof SPECS_MAP_FEATURE_ROUTES &
     typeof SPECS_SCOPE_ROUTES &
     typeof SPECS_GOALS_ROUTES &
     typeof SPECS_VARIANT_ROUTES &
@@ -410,6 +413,7 @@ export function specsHandlers(
     ...connectionHandlers(deps),
     ...evidenceHandlers(deps),
     ...designMapHandlers(deps),
+    ...mapFeatureHandlers(deps),
     ...contractHandlers(deps),
     ...featureRuleHandlers(deps),
     ...ruleConfirmationHandlers(deps),

@@ -1,8 +1,10 @@
 /** Who hears of findings, when, and what of them (EVA-8, all/news.ts, all/digest.ts, all/told.ts, all/chats.ts). Needs TEST_DATABASE_URL. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { STUDIO_FINDING_LIMITS, StudioChatAdded, StudioChatTried, StudioFindingChat, StudioFindingsTold, type StudioToldFixed, type StudioToldSet } from '@nexgile/platform-client'
+import { STUDIO_FINDING_LIMITS, StudioChatAdded, StudioChatTried, StudioFindingChat, StudioFindingsTold, type StudioToldFixed, type StudioToldSet, StudioWrongLook } from '@nexgile/platform-client'
 import { addMember, type Person, uniqueEmail } from '../../../../../test/helpers/two-orgs.ts'
-import { DAY_MS, findingsWorld, type FindingsWorld, HOUR_MS } from '../../__tests__/findings-world.ts'
+import type { FlagService } from '../../../../flags/flags.ts'
+import { REAL_AREA } from '../../../runtimes/__tests__/made-up-runtime.ts'
+import { DAY_MS, findingsWorld, type FindingsWorld, type Groups, HOUR_MS } from '../../__tests__/findings-world.ts'
 import { improveEnv } from '../../routes.ts'
 import { setChatRulesForTests } from '../chats.ts'
 import { tellOfFindings, type Told } from '../digest.ts'
@@ -412,4 +414,22 @@ test('nobody hears twice of a person who left, and nothing at all with the switc
   await until(8)
   expect(await tellOfFindings({ ...improveEnv(deps), db: t.db, publicUrl: 'https://studio.example.test', notifier: deps.notifier, logger: { warn: () => undefined }, enabled: () => false })).toEqual({ people: 0, chats: 0, sent: 0, failed: 0 })
   expect(STUDIO_FINDING_LIMITS.page).toBeGreaterThan(0)
+})
+
+test('with the switch off nobody hears at once either: what was found is kept, and the next one after it is on again is told', async () => {
+  const { flags } = w.j.m.w.deps
+  const isEnabled = flags.isEnabled.bind(flags)
+  const before = (await notices()).length
+  try {
+    StudioWrongLook.parse(await w.j.ok(w.A.editor, 'POST', `/projects/${w.project}/improve/looks`, { runtimeId: w.runtime.id, area: REAL_AREA.id, days: 14, usd: '1.50' }, 201))
+    const order = await w.order<Groups>('groups')
+    flags.isEnabled = ((key, subject) => key !== 'studio.gaps.qua' && isEnabled(key, subject)) satisfies FlagService['isEnabled']
+    await w.found(order, [w.group('While it is off', [1], refunds, critical)])
+  } finally {
+    flags.isEnabled = isEnabled
+  }
+  expect((await notices()).length).toBe(before)
+  expect((await w.finding('While it is off')).finding.severity).toBe('critical')
+  await w.look([w.group('On again', [1], refunds, critical)])
+  expect((await notices()).length).toBeGreaterThan(before)
 })

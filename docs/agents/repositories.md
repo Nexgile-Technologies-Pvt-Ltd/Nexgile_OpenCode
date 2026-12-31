@@ -86,6 +86,14 @@ The [workbench](workbench.md#how-it-is-written) of a step names the repositories
 
 An agent can have `repositories` in its own [`workbench`](workbench.md#how-it-is-written), too, and then fills them from its own input.
 
+### In Studio
+
+The switch **Open pull requests** among the tools of an agent makes everything that belongs to it in one change: a connection to a Git server, the three
+actions, the reads with which the Runtime sees whether something has happened, their limits, and the lines in the policy. What the project has already is used
+again. You then say who says yes before a pull request is opened, or it is the owner of the project when that is a role. The step with the workbench names the
+repositories, and how long it waits for their checks. One "Undo" takes all of it away again. The switch is there when an administrator of the organisation has
+switched on the [new parts](new-parts.md) "Connect systems" and "Code and computers".
+
 ### The calls
 
 These are [reads and actions](package-format.md) as everywhere else, with the limits, the approval and the check that you write:
@@ -120,10 +128,35 @@ fetched or pushed holds up no other one. `${steps.repair.output.repositories}` l
 | `branch`, `commit`, `pull_request`, `address` | What was pushed, and where the pull request is |
 | `why` | Why it failed |
 
+### From an issue to a pull request
+
+The ready project **Repair a small mistake** in the [app store](app-store.md) begins with an issue:
+
+1. An agent reads the issue and says what it is: a mistake, a wish or a question, small or large, and whether it is clear.
+2. A table says who goes on. A small mistake that is clear is repaired at once. A wish, a large one and an unclear one go to the team, which lets an agent
+   try it, adds what it has to know, or does it itself. A question stays with a person.
+3. A second agent repairs it on the branch `agent/issue-<number>`: first a test that fails, then the repair, then all tests.
+4. Somebody of the team sees every changed line and says yes. Then the pull request is opened, and the agent waits for its checks, repairs what is red up to
+   three times, and answers comments.
+5. It ends as `repaired` with green checks, as `for-the-team` with a note that says what somebody has to know, or as `open` when nobody has answered. Merging
+   stays with people.
+
+To take it into use:
+
+1. Switch on `sealed_box`, `web`, `workbench` and `connections` for the area, and connect the Git server as `code` and the places for packages as `computers`.
+2. Press "Use it" in the app store, put your roles in the place of `role:dev-team` and `role:dev-lead`, and choose the [image](workbench.md) with your language.
+3. Start it by hand with the address of an issue, or let the server start it: switch on `event_addresses`, open the address of the start "A label on an issue"
+   under **Starts**, and copy it with its [secret](event-addresses.md#connect-a-system) into a webhook of the repository that sends its issues. With GitHub, take
+   only the event `issues.labeled`, and let the run get `repository` from `body.repository.full_name`, `issue` from `body.issue.html_url` and `label` from
+   `body.label.name`. Whoever puts the label `small-repair` on an issue hands it to the agents. Any other label begins a run that ends at once and costs nothing.
+
 ## On the workbench
 
 The Runtime puts a copy of each repository into a folder of its own, such as `/work/shop`, before the agent begins. It is a short copy, only with the last
 commit, so a large repository is there soon. The workbench asks a door of the Runtime for it. That door knows the key, and the workbench does not.
+
+On a machine with four processors, a repository with 500 MB in its newest commit was ready after less than a minute, and one with 200,000 files after two
+and a half minutes. It lies there twice, packed and unpacked, so `disk_mb` of the workbench has to be a little more than twice its size.
 
 - **More of the history** comes with `git fetch --deepen 50`, and another branch with `git fetch origin name`.
 - **Large files (Git LFS)** are there by their names. `git lfs pull --include="photos/*"` fetches the ones that are needed. A push with a changed one is refused.
@@ -142,7 +175,10 @@ Beside the shell the agent has six tools. It can use Git in the shell as well, b
 | `answer_review` | Answers a comment, by the action `{ git: answer_review }` |
 
 A tool that belongs to an action is there only when the agent has the action. After a restart of the Runtime, or when an answer of the server gets lost, the
-Runtime looks at the server first, so nothing is pushed or opened twice.
+Runtime looks at the server first, so nothing is pushed or opened twice. It goes on about a minute later, when the first call can no longer arrive.
+
+One run has one pull request in each repository. When people merge or close it while the agent still works, the agent hears that, and nothing more goes out
+from this run. When the main branch has changed the same lines meanwhile, `read_checks` says so, and the agent can put both together and push that.
 
 ## Who says yes, and what they see
 
@@ -204,6 +240,7 @@ and once more before anything leaves:
 - a key, a password, or what else stands in `hide`, in a new line, in the name of a file or in a message
 - more than 200 commits, 3,000 changed files or 50 MB at a time
 - a branch for which nobody has said yes
+- more commits for a pull request that people have merged or closed
 
 ## Examples
 

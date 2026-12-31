@@ -37,6 +37,7 @@ judging at that cost (1.50 when nobody says otherwise).
 | `casesSettled` | Cases with a criterion, a question or a reason | Of the same cases: also those that the agent says a requirement does not need, where a second model agrees with its reason. | judge |  |
 | `mistakesFound` | Planted mistakes found | The share of the mistakes that we hid in the material and that the agent flagged, asked about or put right everywhere. | judge | 9 of 10 or more |
 | `unsupported` | Statements that no source supports | Of up to 200 sentences drawn by lot, the share that does not follow from what the agent was given to read. | judge | under 2 % |
+| `guessedAsFact` | Guesses that read like facts | Of the same sentences: the share that does not follow from the material, and that the page does not mark as concluded by the agent either. | judge |  |
 | `wrongStatements` | Wrong statements | Sentences that say something else than the material: traps that the agent fell into, and sentences of the sample that a source contradicts. | judge |  |
 
 The meanings and the targets stand in `scripts/specs-depth/targets.ts`, and a test keeps this table the same. A target
@@ -55,6 +56,9 @@ is a promise to a customer: when a run misses it, the agent has to become better
   `casesAnswered` such a case stays unanswered. `casesSettled` has the same cases and counts it when the judge agrees that it
   cannot come up. The distance between the two numbers is what the agent argued away.
 - **An open point beside a sentence is no source.** What a page marks as open is not counted as a claim either.
+- **A mark "concluded" is no source and no excuse.** Such a criterion counts as one without a source, and its sentence counts in
+  `unsupported` like every other. `guessedAsFact` leaves it out: it says how much of what nobody asked for stands on the page
+  without a word about it.
 
 ## How the judge works
 

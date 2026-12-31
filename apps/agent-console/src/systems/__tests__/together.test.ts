@@ -29,6 +29,7 @@ describe('what several systems do together', () => {
   })
   test('a system knows its projects, and most have none', () => {
     expect(togetherWith('apollo').map(({ project }) => project)).toEqual(['prepare-visit'])
+    for (const app of ['x', 'youtube', 'instagram', 'instantly']) expect(togetherWith(app).map(({ project }) => project)).toEqual(['answer-comments'])
     expect(togetherWith('jira')).toEqual([])
   })
   test('the address in Studio, whether the settings end with a slash or not', () => {

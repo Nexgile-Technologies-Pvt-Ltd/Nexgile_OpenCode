@@ -120,7 +120,9 @@ export class GroupSearching {
       const person = as === undefined || as === 'nobody' ? null : await this.personAs(tx, asker, as.person, group)
       const reader = ({ base }: { base: BaseRow }): readonly string[] | null => (as === undefined ? readerOf(asker) : as === 'nobody' ? NO_READER : rightsOf(base, person!).search ? readerOf(person!) : null)
       const all: Seen[] = []
-      for (const one of open) all.push({ ...one, reader: reader(one), ...(await this.versionOf(tx, areaId, one, versions[one.base.id], { question, day, isForDecision })) })
+      // a base can be called `constructor`
+      const asked = new Map(Object.entries(versions))
+      for (const one of open) all.push({ ...one, reader: reader(one), ...(await this.versionOf(tx, areaId, one, asked.get(one.base.id), { question, day, isForDecision })) })
       return { all, day, choosing: await getChoosing(tx) }
     }, 'bases.may_search_as_one')
 

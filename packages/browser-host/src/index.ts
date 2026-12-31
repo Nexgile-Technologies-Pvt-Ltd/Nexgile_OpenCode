@@ -97,7 +97,7 @@ export { checkUploadPaths, RUNNER_FILE_DIRS, type UploadRules } from './uploads'
 export { DEFAULT_VIEWPORT, mainProfileFile, PROFILE_SAVE_INTERVAL_MS, profilesRoot, WORKSPACE_PROFILE } from './profiles'
 export { SCREENSHOT_MAX } from './screenshots'
 export { type BrowserHostLog, hostForLog, SILENT_LOG } from './log'
-export { BrowserLiveView, type BrowserLiveViewOptions, jpegSize, type LiveViewClock, type LiveViewMetrics, type LiveViewSource } from './live-view'
+export { BrowserLiveView, type BrowserLiveViewOptions, type FrameShape, jpegSize, type LiveViewClock, type LiveViewMetrics, type LiveViewSource } from './live-view'
 export { applyInput, cdpCommandFor, checkInput, type CheckedInput, InputQueue, InputRate, type InputGeometry, type InputTarget } from './panel-input'
 export {
   type SealedJob,

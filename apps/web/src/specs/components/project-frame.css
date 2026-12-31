@@ -488,6 +488,11 @@
   }
 }
 
+/* The chosen row stops above what can be done with it. */
+[data-features-list] [data-feature-row] {
+  scroll-margin-block-end: 4rem;
+}
+
 [data-feature-actions] > button {
   gap: .375rem;
   min-height: var(--control, 2rem);
@@ -688,6 +693,10 @@
 
   [data-feature-actions] > [data-feature-move] {
     grid-column: span 1;
+  }
+
+  [data-features-list] [data-feature-row] {
+    scroll-margin-block-end: 14rem;
   }
 }
 

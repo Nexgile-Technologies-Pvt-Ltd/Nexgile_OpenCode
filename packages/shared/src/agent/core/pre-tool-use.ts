@@ -102,7 +102,7 @@ import type { GuardedModeRisk } from './guarded-mode.ts';
 import { isPathInside, normalizeFolderPath } from '../../config/trusted-folders.ts';
 import { shellWordToPath } from './folder-scope.ts';
 import { threadMergeRefusal } from '../../threads/pr-watch.ts';
-import { getSessionAsHelper, getSessionReadScope, getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isDelegatedTurnCapReached, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
+import { getSessionAsHelper, getSessionReadScope, getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isDelegatedTurnCapReached, isThreadSession, sessionTriesOut } from '../session-scoped-tool-callback-registry.ts';
 import { TURN_CAP_TOOL_REFUSAL } from '../../modes/delegated-agent.ts';
 import { threadApprovalRules, threadBackgroundRefusal } from './thread-approval-rules.ts';
 import { threadOwnCleanup } from './thread-own-cleanup.ts';
@@ -1199,7 +1199,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     toolName,
     input,
     effectivePermissionMode,
-    { plansFolderPath, dataFolderPath, permissionsContext }
+    { plansFolderPath, dataFolderPath, permissionsContext, triesOnScreen: sessionTriesOut(sessionId) === 'windows' }
   );
   // An allow rule lets a connector tool run in Explore, like allowedMcpPatterns does.
   const connectorAllowedByRule = ruleDecision?.effect === 'allow'

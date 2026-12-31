@@ -111,6 +111,8 @@ test('those that cannot be set are named with the reason, and the others are set
   expect([set, left.map(({ projectId, agent, why }) => [projectId === w.project ? 'mine' : projectId === shut ? 'shut' : 'no name', agent, why])]).toEqual([1, [
     ['mine', 'nobody', 'no_agent'], ['mine', 'letters', 'not_allowed'], ['shut', 'refunds', 'no_agent'], ['no name', 'refunds', 'no_package'],
   ]])
+  // when all of them are shut, there is no answer that would say so
+  await w.j.refused(w.A.editor, 'PUT', `/findings/looks/${crypto.randomUUID()}`, body([place('refunds', { projectId: shut }), place('refunds', { projectId: crypto.randomUUID() })]), 404, 'not_found')
   // whoever may only look at the project
   await w.j.ok(w.A.owner, 'POST', `/projects/${shut}/access/people`, { kind: 'person', id: w.A.editor.userId, may: 'look' })
   expect((await many(crypto.randomUUID(), [place('refunds'), place('refunds', { projectId: shut })])).left).toMatchObject([{ projectId: shut, why: 'no_right' }])

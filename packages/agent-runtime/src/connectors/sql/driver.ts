@@ -1,5 +1,6 @@
 /** What all databases have in common for a read. Each system has a file with its `Session`, and stands in `systems.ts`. */
 import type { Asked } from '@nexgile/agent-ontology/from-sql'
+import type { WrittenPipeline } from '@nexgile/agent-ontology/questions'
 import type { ReadUse } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import type { Allowed } from './stated.ts'
@@ -24,6 +25,14 @@ export type Question =
       wholeTable?: boolean
     }
   | { kind: 'query'; parts: ReadonlyArray<string | { parameter: string }>; values: ReadonlyMap<string, Scalar | Scalar[] | null> }
+
+/** A question of a model to a database of documents. A program of ours has made it of steps that only read (`writePipeline` of `agent-ontology`). */
+export type PipelineQuestion = Pick<WrittenPipeline, 'collection' | 'stages' | 'first' | 'others' | 'names'>
+export interface PipelineRequest extends Pick<ReadRequest, 'limit' | 'label' | 'timeoutMs'> {
+  question: PipelineQuestion
+  /** So many bytes of documents may be looked at. */
+  mostBytes: number
+}
 
 /** Who asks. A system that can keep a word beside each question shows it in its own list, and so on the bill of the company. */
 export interface ReadLabel {
@@ -87,6 +96,8 @@ export interface Around {
 export interface Session {
   /** Rejects with a `SqlFailure`. When `signal` ends it, the database ends the read too. */
   read(request: ReadRequest, signal: AbortSignal): Promise<RawAnswer>
+  /** The same for a question of a model to a database of documents, which has no language that all of them know. Absent: it takes only reads with a table and conditions. */
+  askDocuments?(request: PipelineRequest, signal: AbortSignal): Promise<RawAnswer>
   /** What the account may do, and what the database is. `isThorough`: for the test of a connection, which may take its time. */
   inspect(signal: AbortSignal, isThorough?: boolean): Promise<AccountReport>
   /**
@@ -103,6 +114,12 @@ export interface Session {
    * when the database let it. Then the table is taken away again.
    */
   tryToWrite(table: string, signal: AbortSignal): Promise<boolean>
+  /**
+   * Runs one statement that changes something: for `connection:prove` alone, whose user gives a second login that may make a schema for the check (RDY-4,
+   * docs/agents/check-a-connection.md). The Runtime never calls it, which `scripts/__tests__/agent-gateway.test.ts` holds. For a database of documents it
+   * is one command as JSON.
+   */
+  change(statement: string, signal: AbortSignal): Promise<void>
   /** Ends the connection at once, also in the middle of a read. */
   destroy(): void
   /** False when the connection cannot be used for another read. */
@@ -124,3 +141,5 @@ export interface AccountReport {
 export const MAX_ANSWER_BYTES = 4 * 1024 * 1024
 /** The longest time that a database works on one read. */
 export const MAX_READ_MS = 5_000
+/** 100,000 rows of the check are written in one statement. */
+export const MAX_CHANGE_MS = 120_000

@@ -37,9 +37,10 @@ export type GitIdentityProvider = (typeof GIT_IDENTITY_PROVIDERS)[number]
  * `state_invalid` (the link was not this person's, was used, or is older than 15 minutes; or GitHub refused the code),
  * `github_unavailable` (GitHub did not answer), `already_linked` (that GitHub account is linked to another Nexgile
  * account). PRQ-6: `host_unavailable` (the Git server did not answer, or does not know Nexgile any more), `turned_off` (the
- * organisation does not keep anything of its people's accounts any more).
+ * organisation does not keep anything of its people's accounts any more), `no_access` (the account may do nothing at the server, or
+ * has no confirmed address there).
  */
-export const GIT_LINK_ERRORS = ['cancelled', 'state_invalid', 'github_unavailable', 'already_linked', 'host_unavailable', 'turned_off'] as const
+export const GIT_LINK_ERRORS = ['cancelled', 'state_invalid', 'github_unavailable', 'already_linked', 'host_unavailable', 'turned_off', 'no_access'] as const
 export type GitLinkError = (typeof GIT_LINK_ERRORS)[number]
 
 /** How long a link the person started stays usable. */

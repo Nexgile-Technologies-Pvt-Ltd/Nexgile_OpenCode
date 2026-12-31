@@ -100,6 +100,7 @@ import {
 import { SPECS_MCP_LIMITS, type SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { holdsMixedRun } from '@nexgile/shared/artifacts/secret-patterns'
 import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
+import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
 import { changedRuleId } from '@nexgile/spec-model/feature-rule-ids'
 import { fitToFeatureTemplate, fittedNote } from '@nexgile/spec-model/feature-template'
 import { isSpecFlow } from '@nexgile/spec-model/flows'
@@ -108,8 +109,10 @@ import { projectDocNameOf, starterProjectDocCalled } from '@nexgile/spec-model/p
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { isAmbiguousAnchor, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
+import { isNoSourceNamed } from '@nexgile/spec-model/rule-certainty'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
+import { depthOfCard } from '../../specs/agent-chat/page-depth.ts'
 import { isNextPiece, pageSoFar, pieceNote, sourcesOfPieces, takeFromEarlier, withNextPiece, type PageSoFar } from '../../specs/agent-chat/page-pieces.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { notePiece, titlesLeft } from '../../specs/agent-chat/written-pages.ts'
@@ -147,6 +150,7 @@ import { isFolderOfItself } from '../../specs/agent-chat/planned-specs.ts'
 import { readLiveDocument } from '../../specs/collab/index.ts'
 import { raiseFlags } from '../../specs/flags/raise.ts'
 import { flagsOfProposal, type ProposalFlag, type WithFlags } from '../../specs/flags/stored.ts'
+import { rulesWithoutSource } from '../../specs/requirement-sources.ts'
 import { featureTemplateOf } from '../../specs/templates.ts'
 import { pathInProject } from '../../specs/folders/for-agent.ts'
 import { readFolders } from '../../specs/folders/store.ts'
@@ -165,7 +169,7 @@ import { checkParent } from '../../specs/work-items/service.ts'
 import { decidedMeanwhile } from '../../specs/recovery/decided.ts'
 import { findPages, settledPage } from '../../specs/recovery/branch-pages.ts'
 import { withPageLinks } from '../../specs/recovery/page-links.ts'
-import { claimDocument, proposedAgain } from '../../specs/recovery/work-store.ts'
+import { claimDocument, proposedAgain, type RecoveryDocumentKind } from '../../specs/recovery/work-store.ts'
 import { asPage, checkPage, linesNote, pageAddresses, pageWorkOf, refuseWhenThere, type PageWork } from './design-page.ts'
 import { scopeOn } from '../../specs/scope/flag.ts'
 import { extractSourceOf, linkedTitles, plannedTitles, planTitleKey, titleKey } from '../../specs/work-items/extract.ts'
@@ -184,7 +188,7 @@ import type { McpOrganisation } from '../store.ts'
 import { refuseSecrets } from './create-knowledge-note.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { askedFlags, FLAGS_OFF_NOTE, flagsNote } from './named-flags.ts'
-import { askedByNobody, checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, noEvidenceAtAll, restsOnNothing, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
+import { askedByNobody, checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, noEvidenceAtAll, reasonWithoutSource, restsOnNothing, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, unnamedNote, withoutEvidenceNote } from './named-sources.ts'
 import { documentText } from './answer-markers.ts'
 import { requireFeatureTests } from './list-test-cases.ts'
 import { ownRuleIds, renumberedNote, ruleIdsOn } from './rule-ids.ts'
@@ -338,6 +342,9 @@ export function refuseKeysOfPrototype(text: string): void {
 }
 
 type ProposeDocumentInput = SpecsMcpToolInput<'propose_document'>
+/** What the sources of a proposal are kept as, with how many of each kind. */
+type KeptSources = Pick<DocumentProposal, 'sources' | 'sourceCount' | 'evidenceCount' | 'concludedCount'>
+
 /** TIM-1: the page as it was before the call, and how the call joined it: as it asked to, or because its text was the next piece; null: it takes its place. */
 interface WrittenSoFar {
   page: PageSoFar | null
@@ -357,6 +364,8 @@ async function askedDocument(
   ctx: McpToolContext,
   place: TurnPlace,
   given: ProposeDocumentInput,
+  /** WHL-7: the feature comes after the first release. */
+  isLater = false,
 ): Promise<{ check: (tx: OrgTx) => Promise<CheckedDocument>; said: () => string; written: () => WrittenSoFar }> {
   /** The call as it is checked: with the page's text so far. */
   let input = given
@@ -385,6 +394,10 @@ async function askedDocument(
   /** The rules with evidence, and those it says it concluded. */
   const accounted = new Set<string>()
   let folderSaid = ''
+  /** DPH-4: the rules for which it names nothing, so that the page says so beside each. */
+  let unnamed: string[] = []
+  /** Those of which the answer need not say that they have no evidence: said already, or on a page without any code, where a file says them. */
+  let told: string[] = []
   const mostChars = () => (so.joined ? AGENT_CHAT_LIMITS.pageMarkdownChars : SPECS_MCP_LIMITS.proposalMarkdownChars)
   return {
     async check(tx) {
@@ -395,12 +408,14 @@ async function askedDocument(
       if (made.change) return made
       await requireRulesRead(deps, ctx, tx, place.projectId, DOCUMENT_TYPE_RULES[input.type] ?? writingOf(deps, ctx, tx.orgId, input.type))
       const fullDepth = made.documentType === 'feature' && fullDepthOn(deps.app.flags, tx.orgId, ctx.principal.userId)
-      if (fullDepth) ruleIds.markdown = await inFormOfTemplate(tx, made.title)
+      if (isLater) refuseRequirements(input.markdown)
+      // (the other sections of the template would only say that they are empty)
+      else if (fullDepth) ruleIds.markdown = await inFormOfTemplate(tx, made.title)
       if (made.documentType === 'feature' && ruleIdsOn(deps, ctx, place.org.id)) {
         ruleIds = await ownRuleIds(tx, { projectId: place.projectId, chatId: place.turn.chatId, name: made.name ?? '', title: made.title, markdown: ruleIds.markdown, fullDepth })
         if (ruleIds.markdown.length > mostChars()) throw new McpToolFailure('invalid_input', `markdown: is longer than ${mostChars()} characters once its rules have ids of their own. Shorten it.`)
       }
-      return { ...made, markdown: ruleIds.markdown, ...(await askedSources(tx, made, ruleIds.markdown)), ...(await keptFlags(tx, made, ruleIds.markdown)) }
+      return { ...made, markdown: ruleIds.markdown, ...(await markedSources(tx, made, ruleIds.markdown)), ...(await keptFlags(tx, made, ruleIds.markdown)) }
     },
     said: () => folderSaid + formSaid + (input.type === 'system_design' ? codeSpanPathsNote(given.markdown) : '') + sourcesSaid() + evidenceSaid() + (flagsKept ? flagsNote(flags.length) : flags.length > 0 && !given.change ? FLAGS_OFF_NOTE : ''),
     written: () => so,
@@ -482,8 +497,23 @@ async function askedDocument(
     return page.markdown
   }
 
+  /** DPH-4: what `askedSources` answers, and in full depth beside each rule of a feature that rests on nothing that no source was named for it. */
+  async function markedSources(tx: OrgTx, made: NewDocumentProposal, markdown: string): Promise<KeptSources> {
+    const kept = await askedSources(tx, made, markdown)
+    unnamed = told = []
+    if (made.documentType !== 'feature') return kept
+    const reason = await reasonWithoutSource(deps, ctx, tx, place.projectId)
+    if (reason === null) return kept
+    // a piece that names a source for a rule of an earlier one says more than that mark
+    const named = (kept.sources ?? []).filter((s) => !('concluded' in s && isNoSourceNamed(s.concluded)))
+    const without = rulesWithoutSource(markdown, sourceAnchorsOf(markdown, 'feature'), new Set(named.map((s) => s.anchor))).slice(0, AGENT_CHAT_LIMITS.ruleStatesPerDocument * AGENT_CHAT_LIMITS.piecesPerPage)
+    unnamed = without.map((a) => a.id)
+    told = [...unnamed, ...(named.some((s) => 'code' in s) ? [] : named.map((s) => s.anchor))]
+    return without.length === 0 && named.length === (kept.sources?.length ?? 0) ? kept : sourcesOfPieces(named, without.map((a) => ({ anchor: a.id, anchorText: a.text, concluded: reason })))
+  }
+
   /** TRC-1: the proposal's sources, each with the place of the proposed text it is for. RUL-1: and its evidence. RUL-2: and the rules it concluded. */
-  async function askedSources(tx: OrgTx, made: NewDocumentProposal, markdown: string): Promise<{ sources?: ProposalSource[]; sourceCount?: number; evidenceCount?: number; concludedCount?: number }> {
+  async function askedSources(tx: OrgTx, made: NewDocumentProposal, markdown: string): Promise<KeptSources> {
     if (input.type === 'note' && input.sources?.length) throw new McpToolFailure('invalid_input', 'sources: a note has none. Leave them out, and say in the note where its facts come from.')
     const named = namedSourcesOn(deps, ctx, place.org.id) ? (input.sources ?? []) : []
     const pieces = evidenceKept ? evidence : []
@@ -611,8 +641,8 @@ async function askedDocument(
   function evidenceSaid(): string {
     const changed = renumberedNote(ruleIds.renumbered)
     const n = states.concluded.length
-    const concluded = states.kept ? concludedNote(n) : STATES_OFF_NOTE
-    const others = input.type === 'feature' ? withoutEvidenceNote(ruleIds.markdown, accounted) : ''
+    const concluded = (states.kept ? concludedNote(n) : STATES_OFF_NOTE) + unnamedNote(unnamed.length, unnamed)
+    const others = input.type === 'feature' ? withoutEvidenceNote(ruleIds.markdown, accounted, told) : ''
     if (evidence.length === 0) return changed + concluded + (evidenceOn(deps, ctx, place.org.id) ? others : '')
     if (!evidenceKept) return changed + EVIDENCE_OFF_NOTE + concluded
     const goes = evidence.length === 1 ? ' Its piece of evidence goes with the suggestion that holds its rule.' : ` Its ${evidence.length} pieces of evidence go with the suggestions that hold their rules.`
@@ -701,6 +731,12 @@ async function askedDocument(
   }
 }
 
+/** WHL-7: a feature for later says what it is for and asks for nothing yet, so that nobody builds it by mistake. */
+function refuseRequirements(markdown: string): void {
+  if (casedRequirementsOf(markdown, 'feature').length === 0) return
+  throw new McpToolFailure('invalid_input', 'markdown: this feature comes after the first release, so its page has no requirement, no criterion and no rule. Nothing was proposed. Say in plain sentences what it is for, who asks for it with their words, and what is known already.')
+}
+
 /** What is wrong with the code links of a proposed design (outside a transaction: it may ask the Git hosts); null for any other document. */
 async function linksOfDesign(deps: McpToolDeps, ctx: McpToolContext, place: TurnPlace, input: ProposeDocumentInput, page: PageWork | null = null) {
   const name = input.name ?? docNameOf(input.title)
@@ -768,12 +804,14 @@ async function flagsOfDesign(deps: McpToolDeps, ctx: McpToolContext, orgId: stri
 }
 
 /** RPO-7.2: the refusal of a name or a title in use, for an area of a long recovery run: it can neither read nor change the document it means. */
-export function takenInRun(kind: 'feature' | 'system_design', name: string, whose: string): string {
-  const what = kind === 'feature' ? 'feature' : 'design'
+export function takenInRun(kind: RecoveryDocumentKind, name: string, whose: string): string {
+  const what = { feature: 'feature', system_design: 'design', product: 'page' }[kind]
   const instead =
     kind === 'feature'
       ? `If you mean the same feature, do not propose it: propose what this area adds to it as a feature of its own, with a title that says what it is and \`parent\`: "${name}". If it is another feature, give it a name and a title that say how they differ.`
-      : 'Give the design the name and the title of its own feature.'
+      : kind === 'product'
+        ? 'Write the other pages that your instructions name.'
+        : 'Give the design the name and the title of its own feature.'
   return `name: ${whose} the ${what} \`${name}\` already, with this name or this title. Nothing was proposed. ${instead}`
 }
 
@@ -790,8 +828,9 @@ async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef
     }
     return
   }
-  if (!area || made.kind !== 'document' || (made.documentType !== 'feature' && made.documentType !== 'system_design') || made.name === null) throw new McpToolFailure('invalid_input', 'type: an area of a long recovery run proposes feature and system_design documents only.')
-  const kind = made.documentType
+  const isOfProduct = made.kind === 'document' && made.documentType === 'product' && area?.branch?.product !== undefined
+  if (!area || made.kind !== 'document' || (made.documentType !== 'feature' && made.documentType !== 'system_design' && !isOfProduct) || made.name === null) throw new McpToolFailure('invalid_input', 'type: an area of a long recovery run proposes feature and system_design documents only.')
+  const kind = made.documentType as RecoveryDocumentKind
   const taken = (name: string, whose: string) => new McpToolFailure('invalid_input', takenInRun(kind, name, whose))
   // (the title of a branch's page is settled: `asBranchPage` looked at what the project has)
   if (kind === 'feature' && !featureId) {
@@ -810,20 +849,21 @@ async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef
 
 /**
  * WHL-3: a page of a branch as it is settled before anybody writes: its name, its title and the page that it goes under are those of the tree,
- * whatever the call says, and `[[Title]]` is a link to that page. Any other call stays as it is.
+ * whatever the call says, and `[[Title]]` is a link to that page. Any other call stays as it is. WHL-7: so is a page of the product itself.
  */
-async function asBranchPage(deps: McpToolDeps, ctx: McpToolContext, place: TurnPlace, given: ProposeDocumentInput): Promise<{ input: ProposeDocumentInput; featureId?: string }> {
+async function asBranchPage(deps: McpToolDeps, ctx: McpToolContext, place: TurnPlace, given: ProposeDocumentInput): Promise<{ input: ProposeDocumentInput; featureId?: string; isLater?: boolean }> {
   const { turn, org, projectId } = place
   const branch = turn.recovery?.area
   const kind = given.type
-  if (!turn.recovery || !branch?.branch || given.change || (kind !== 'feature' && kind !== 'system_design')) return { input: given }
-  const run = { id: turn.recovery.runId, projectId }
+  const isPage = kind === 'feature' || kind === 'system_design'
+  if (!turn.recovery || !branch?.branch || given.change || (!isPage && !branch.branch.product)) return { input: given }
+  const run = { id: turn.recovery.runId, projectId, isNew: turn.recovery.isNew }
   return inOrg(deps, ctx, org, 'propose_document', async (tx) => {
-    const page = await settledPage(tx, run, branch, { kind, title: given.title, name: given.name, messageId: turn.messageId })
+    const page = await settledPage(tx, run, branch, { kind: isPage || kind === 'product' ? kind : 'feature', title: given.title, name: given.name, messageId: turn.messageId })
     if ('refused' in page) throw new McpToolFailure('invalid_input', page.refused)
     const { parent: _, ...input } = given
     const markdown = withPageLinks(given.markdown, await findPages(tx, run, issuerOf(deps.app.config.publicUrl)))
-    return { input: { ...input, name: page.name, title: page.title, markdown, ...(page.parent === null ? {} : { parent: page.parent }) }, featureId: page.featureId }
+    return { input: { ...input, name: page.name, title: page.title, markdown, ...(page.parent === null ? {} : { parent: page.parent }) }, ...(page.featureId === null ? {} : { featureId: page.featureId }), isLater: page.isLater }
   })
 }
 
@@ -833,10 +873,12 @@ async function notedPage(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, plac
   const { page, joined } = so
   if (page && page.messageId !== place.turn.messageId) await takeFromEarlier(tx, place.turn.chatId, page)
   const kind = kindOfPage(made)
-  const noted = fullDepthOn(deps.app.flags, place.org.id, ctx.principal.userId)
+  const isDeep = fullDepthOn(deps.app.flags, place.org.id, ctx.principal.userId)
+  const noted = isDeep
     ? await notePiece(tx, place.turn, { page: { proposalId: made.id, before: page?.proposal.id }, title: made.title, kind, text: made.markdown, whole: true, outline: outline ?? page?.page?.planned })
     : null
-  return pieceNote({ title: made.title, markdown: made.markdown, kind }, joined, noted ? titlesLeft(noted) : [])
+  const shallow = isDeep ? await depthOfCard(tx, place.projectId, { markdown: made.markdown, kind }, page?.proposal.markdown ?? null) : ''
+  return pieceNote({ title: made.title, markdown: made.markdown, kind }, joined, noted ? titlesLeft(noted) : []) + shallow
 }
 
 export const proposeDocumentTool = defineSpecsTool(
@@ -846,9 +888,9 @@ export const proposeDocumentTool = defineSpecsTool(
     const { text: markdown, said: markers } = await documentText(deps, ctx, 'propose_document', place, given.markdown, given.type === 'note')
     // DGN-2: the page of the system's design that this answer writes
     const page = pageWorkOf(place.turn)
-    const { input, featureId } = page ? { input: asPage({ ...given, markdown }, page), featureId: undefined } : await asBranchPage(deps, ctx, place, { ...given, markdown })
+    const { input, featureId, isLater } = page ? { input: asPage({ ...given, markdown }, page), featureId: undefined, isLater: false } : await asBranchPage(deps, ctx, place, { ...given, markdown })
     if (place.turn.automation) return createDesign(deps, ctx, place, input)
-    const asked = await askedDocument(deps, ctx, place, input)
+    const asked = await askedDocument(deps, ctx, place, input, isLater)
     let pageSaid = ''
     const check = async (tx: OrgTx) => {
       if (page) await refuseWhenThere(tx, page)

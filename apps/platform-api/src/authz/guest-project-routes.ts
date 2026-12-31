@@ -38,6 +38,7 @@ const MORE = [
   'specs.designMap.get',
   'specs.designMap.marks',
   'specs.features.move',
+  'specs.mapFeatures.place',
   'specs.featureRules.list',
   'specs.versions.timeline',
   'specs.approvals.get',

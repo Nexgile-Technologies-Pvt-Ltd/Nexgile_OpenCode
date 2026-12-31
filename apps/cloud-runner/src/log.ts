@@ -145,6 +145,8 @@ export type RunnerLogEvent =
   | 'runner.channel_used'
   | 'usage.event'
   | 'usage.marks'
+  // CTL-1: budgets in money (spending/): what was asked, held and recovered, by ids and counts; never a text or an amount of a person
+  | 'spending'
   // OPS-04: the task durability ledger (telemetry/turn-ledger.ts): counts of cut and lost turns, never a session's content
   | 'turn_ledger.cut'
   | 'turn_ledger.lost'

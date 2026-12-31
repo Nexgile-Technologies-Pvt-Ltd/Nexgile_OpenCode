@@ -99,6 +99,10 @@ function Many({ client, orgId, choices, isCut, limits, onClose, onDone }: Omit<M
     setLimitId(next)
     const one = limits.find((known) => known.id === next)
     setUsd(one ? String(Number(one.monthUsd)) : USD)
+    // what is set for its agents stays as it is until somebody changes it here
+    const look = one && choices.find(({ place }) => place.look?.limitId === next)?.place.look
+    setRhythm(look ? { every: look.every, afterLow: look.afterLow } : FIRST)
+    setFrom(look ? look.proposeFrom : 'high')
     setChosen(one ? new Set(choices.filter(({ place }) => place.canLook && place.look?.limitId === next).map(({ key }) => key)) : firstChosen(choices))
   }
   const saidOfSet = ({ set: count, limit: { monthUsd } }: StudioLooksSet) => t('studio.findings.many.done', { count, number: formatNumber(count), usd: formatDollars(Number(monthUsd), { short: true }) })
@@ -150,7 +154,7 @@ function Many({ client, orgId, choices, isCut, limits, onClose, onDone }: Omit<M
       <div className="grid min-w-0 items-start gap-3 sm:grid-cols-3">
         <Labelled id={`${id}-often`} label={t('studio.findings.watch.often')}>
           <select id={`${id}-often`} value={rhythmKey(rhythm)} disabled={isBusy} onChange={({ target }) => setRhythm(rhythms(rhythm).find((one) => rhythmKey(one) === target.value)!)} className={`${FIELD} h-10 w-full truncate`} data-many-often="">
-            {rhythms(FIRST).map((one) => <option key={rhythmKey(one)} value={rhythmKey(one)}>{rhythmWords(t, one)}</option>)}
+            {rhythms(rhythm).map((one) => <option key={rhythmKey(one)} value={rhythmKey(one)}>{rhythmWords(t, one)}</option>)}
           </select>
         </Labelled>
         <Labelled id={`${id}-usd`} label={t('studio.findings.many.usd')} problem={wrongUsd}>

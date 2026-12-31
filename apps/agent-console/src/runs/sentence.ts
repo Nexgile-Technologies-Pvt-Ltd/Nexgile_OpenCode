@@ -626,11 +626,14 @@ function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 | 4 | 5
 }
 
 /** What a read took over at a system where each question costs money: what the system said before, what it has read, and how long it took. */
-function usedFact({ statedBytes, readBytes, ms }: NonNullable<Extract<EventOf<'action.done'>, { v: 5 | 6 }>['used']>, words: Words): Fact | null {
+function usedFact(used: NonNullable<Extract<EventOf<'action.done'>, { v: 5 | 6 }>['used']>, words: Words): Fact | null {
+  const { statedBytes, readBytes, ms } = used
+  const documents = 'documents' in used ? used.documents : undefined
   const bytes = (of: number | null) => (of === null ? words.t('runs.used.notSaid') : sizeOf(words.texts.language, of))
   return named(words, 'runs.fact.used', [
     { name: words.t('runs.used.stated'), value: bytes(statedBytes) },
-    { name: words.t('runs.used.read'), value: bytes(readBytes) },
+    // a database of documents says how many it looks at, and of what it has read it says nothing
+    ...(documents === undefined ? [{ name: words.t('runs.used.read'), value: bytes(readBytes) }] : [{ name: words.t('runs.used.documents'), value: new Intl.NumberFormat(words.texts.language).format(documents) }]),
     { name: words.t('runs.used.time'), value: words.t('runs.code.seconds', { seconds: new Intl.NumberFormat(words.texts.language, ms < 1000 ? { maximumSignificantDigits: 1 } : { maximumFractionDigits: 1 }).format(ms / 1000) }) },
   ])
 }

@@ -4,13 +4,13 @@
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { filesOfReady } from '@nexgile/agent-spec/app-store'
-import { unzipSync } from 'fflate'
 import { type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import { VISIT_KEYS, withVisits } from '../package-tests/__tests__/visit-connections.ts'
 import { AccountsWorld, pageOf } from './accounts-world.ts'
 import type { TestBrowser } from './browser.ts'
 import { installedRelease } from './installed-release.ts'
 import { until } from './test-runs.ts'
+import { linesOfWord as linesOf } from './written-word.ts'
 
 const AREA = '/api/v1/areas/finance'
 const POINTS = ['The lamps for the hall are open: ask what is still missing for a yes.', 'Ask which of their two sites needs the next ones.']
@@ -72,9 +72,6 @@ const bytesOf = async (file: string): Promise<Uint8Array> => {
   expect(answer.status).toBe(200)
   return new Uint8Array(await answer.arrayBuffer())
 }
-/** The lines of a document of Word. */
-const linesOf = (word: Uint8Array): string[] =>
-  new TextDecoder().decode(unzipSync(word)['word/document.xml']!).split('</w:p>').map((line) => line.replace(/<[^>]+>/g, '').replaceAll('&amp;', '&').trim()).filter(Boolean)
 const creditsUsed = (): number => world.apps.state('apollo').find(({ team }: any) => team === 'fabrikam').credits.used
 
 test('a company that is saved: who it is, who works there and how to get there on one page, and nothing of it costs a credit', async () => {

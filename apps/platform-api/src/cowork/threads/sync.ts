@@ -14,6 +14,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { CoworkThreadError, CoworkThreadState } from '@nexgile/platform-client'
 import type { OutsideThreadChangedData } from '@nexgile/platform-client/internal'
+import { isWorkItemWaitReason } from '@nexgile/shared/threads/work-items'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { z } from 'zod'
 import { registerRunnerEventSink } from '../../modules/runners/event-sinks.ts'
@@ -98,7 +99,7 @@ export async function applyChange(env: CoworkThreadsEnv, tx: OrgTx, workspaceId:
   // one that waits for a place here goes on only when it has one, or when somebody goes on with it in the app
   if (isOnItsWay || (row.waitsFor === 'active_runs' && state !== 'working')) return { result: 'applied', row: await changeThread(env, tx, row, known) }
   const error = errorOf(state, change)
-  const pause = state === 'working' && (change.stopReason === 'ai_limit' || change.stopReason === 'ai_failed') ? change.stopReason : null
+  const pause = state === 'working' && isWorkItemWaitReason(change.stopReason) ? change.stopReason : null
   const after = await changeThread(env, tx, row, {
     ...known,
     state,

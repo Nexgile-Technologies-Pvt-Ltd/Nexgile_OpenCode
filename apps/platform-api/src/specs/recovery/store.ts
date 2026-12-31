@@ -73,6 +73,8 @@ export interface AreaBranch {
   neighbours: string[]
   /** Its places in other repositories than the area's own. */
   others: Array<{ repositoryId: string; repositoryName: string; commitSha: string | null; paths: RecoveryPath[] }>
+  /** WHL-7: it writes no feature but these pages of the product itself, by their names (product-pages.ts), and all others wait for it. */
+  product?: string[]
 }
 
 /** `key`: of a part on the run's map (`OVERVIEW_KEY` for the overview). */

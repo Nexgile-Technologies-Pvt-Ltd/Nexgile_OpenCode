@@ -284,6 +284,9 @@ describe('the events earlier issues log, as their metrics', () => {
     // A restart sets the gauge to the kept version before any fetch
     expect(counted('org_ai_settings.restore', { settings_version: 4, connections: 1 }).value('runner_org_ai_settings_version')).toBe(4)
   })
+  it('SHW-1 runner_preview_calls_total{kind,result}', () => {
+    expect(counted('preview.call', { kind: 'http', result: 'app', ms: 3 }).value('runner_preview_calls_total', { kind: 'http', result: 'app' })).toBe(1)
+  })
   it('WEB-16 runner_source_oauth_total{step,result}', () => {
     expect(counted('source.signin', { step: 'start', sourceSlug: 'docs', flowId: 'f-1', result: 'recorded', sub: randomUUID() }).value('runner_source_oauth_total', { step: 'start', result: 'recorded' })).toBe(1)
     expect(counted('source.signin', { step: 'complete', sourceSlug: 'docs', flowId: 'f-1', result: 'token_exchange_failed', providerError: 'invalid_grant' }).value('runner_source_oauth_total', { step: 'complete', result: 'token_exchange_failed' })).toBe(1)

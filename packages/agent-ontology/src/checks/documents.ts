@@ -43,7 +43,12 @@ export function documentRows(connection: SqlConnection): RowQuestions {
       const [without, withSeveral] = [of((count) => count === 0), of((count) => count > 1)]
       return { rows: looked.length, all: all && looked.length === filled.length, found: looked.length - without.length, several: withSeveral.length, without: examples(without), withSeveral: examples(withSeveral) }
     }, documentsWhyOf),
-    // a number with one meaning counts every document, and nobody goes through all of them here
-    number: async () => ({ ok: false, why: 'failed' }),
+    // it counts every document, so the database does it and nobody reads them here
+    number: async ({ pipeline }) => {
+      const { value, ...question } = pipeline()
+      const answer = await answered(() => ask('/number', question), (error) => (error.code === 'too_expensive' || error.code === 'too_much' ? 'too_much' : documentsWhyOf(error)))
+      if (!answer.ok) return answer
+      return answer.value === null ? { ok: false, why: 'failed' } : { ok: true, value: value(answer.value.rows) }
+    },
   }
 }

@@ -14,6 +14,7 @@ const usd = (n: number): number => Math.round(n * 1e6) / 1e6
 // ---- what is left ----
 
 export interface BranchPage {
+  /** Of a page of the product itself (`product`), which is of no feature: its name. */
   featureId: string
   kind: RecoveryDocumentKind
 }
@@ -23,7 +24,7 @@ export interface WrittenPage extends BranchPage {
   isWhole: boolean
 }
 
-/** All pages of a branch in the order in which they are written. `byHand`: the features whose page, or whose design, somebody wrote themselves: no branch writes a second one. */
+/** All pages of a branch in the order in which they are written. `byHand`: the features whose page, or whose design, no branch writes: somebody wrote it themselves, or the run has none (a product without code). */
 export function pagesOfBranch(features: readonly string[], byHand: { pages?: ReadonlySet<string>; designs?: ReadonlySet<string> } = {}): BranchPage[] {
   return features.flatMap((featureId): BranchPage[] => [
     ...(byHand.pages?.has(featureId) ? [] : [{ featureId, kind: 'feature' as const }]),

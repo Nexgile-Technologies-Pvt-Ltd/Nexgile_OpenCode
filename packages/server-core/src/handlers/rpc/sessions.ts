@@ -567,6 +567,17 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         // COW-04: the next new chat starts on it
         rememberSessionChoice(await sessionManager.getSession(sessionId), 'thinkingLevel')
         return
+      case 'goOnAfterBudget': {
+        if (command.when === 'never') return sessionManager.leaveBudgetWait(sessionId)
+        if (command.when !== 'now') throw new Error(`Invalid value: ${String(command.when)}. Expected now or never`)
+        if (command.model !== undefined) {
+          if (typeof command.model !== 'string' || typeof command.connection !== 'string') throw new Error('A model needs the connection that it belongs to')
+          const chat = await sessionManager.getSession(sessionId)
+          if (!chat) throw new Error('Session not found')
+          await sessionManager.updateSessionModel(sessionId, chat.workspaceId, command.model, command.connection, { remember: false })
+        }
+        return sessionManager.goOnWith?.(sessionId)
+      }
       case 'setCodingMode':
         if (typeof command.enabled !== 'boolean') {
           throw new Error(`Invalid coding mode value: ${String(command.enabled)}. Expected a boolean`)

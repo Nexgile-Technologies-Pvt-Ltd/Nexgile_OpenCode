@@ -7,6 +7,7 @@ import {
 import { ApiError } from '../../http/errors.ts'
 import { filePage } from '../../specs/repo-sync/host-pages.ts'
 import type { OpenRepositories } from './access.ts'
+import { readRepair } from './repair.ts'
 import { foundBy, inOpenRepository, listedColumns, type ListedRow, openFindings, personOf, type PersonRef, rowJson } from './rows.ts'
 import type { CodeWindow } from '@nexgile/shared/security-scan/fingerprint'
 
@@ -171,8 +172,15 @@ function eventJson(e: EventRow): CodeFindingEvent {
   }
 }
 
+export interface Viewer {
+  /** Null: a token of the organisation. */
+  userId: string | null
+  mayAccept: boolean
+  publicUrl: string
+}
+
 /** One finding with everything about it; 404 also for one of a repository that is not open to them. */
-export async function readFinding(tx: OrgTx, open: OpenRepositories, id: string, mayAccept: boolean): Promise<CodeFinding> {
+export async function readFinding(tx: OrgTx, open: OpenRepositories, id: string, viewer: Viewer): Promise<CodeFinding> {
   const [row] = await tx.named('security.get')<OneRow>`
     select ${listedColumns(tx)}, f.end_line as "endLine", f.description, to_jsonb(f.steps) as steps, f.proposal, f.code, to_jsonb(f.advisories) as advisories, f.state_reason as "stateReason",
       ${personOf(tx, tx.fragment`f.state_by`)} as "stateBy", f.state_at as "stateAt", f.first_seen_at as "firstSeenAt", f.group_key as "groupKey", r.provider, r.html_url as "htmlUrl", r.default_branch as "defaultBranch"
@@ -210,7 +218,8 @@ export async function readFinding(tx: OrgTx, open: OpenRepositories, id: string,
     events: events.map(eventJson),
     groupKey: row.groupKey,
     similar: { items: similar.map(rowJson), total: similar[0]?.total ?? 0 },
-    mayAccept,
+    repair: await readRepair(tx, { findingId: id }, viewer),
+    mayAccept: viewer.mayAccept,
   }
 }
 
@@ -250,6 +259,7 @@ export async function listGroups(tx: OrgTx, open: OpenRepositories, userId: stri
 export interface MayDo {
   mayWrite: boolean
   mayManage: boolean
+  mayRepair: boolean
 }
 
 const WEEK = 7 * 86_400_000

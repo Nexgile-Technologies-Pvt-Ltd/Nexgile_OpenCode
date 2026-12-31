@@ -9,7 +9,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { parseKeyCombo } from '@nexgile/shared/computer-use/keys'
 import { maskWindowsInBitmap } from '@nexgile/shared/computer-use/screen-geometry'
 import type {
-  ComputerUseCapture, ComputerUseCaptureOptions, ComputerUseFilm, ComputerUseHost, ComputerUseMouseButton, ComputerUseRect, ComputerUseScrollDirection, ComputerUseStack,
+  ComputerUseCapture, ComputerUseCaptureOptions, ComputerUseFilm, ComputerUseFilmAbout, ComputerUseHost, ComputerUseMouseButton, ComputerUseRect, ComputerUseScrollDirection, ComputerUseStack,
   ComputerUseStep, ComputerUseTypeResult, ComputerUseWindow,
 } from '@nexgile/shared/computer-use/types'
 import { SCREEN_MESSAGES } from '@nexgile/shared/protocol'
@@ -87,8 +87,8 @@ export class ScreenComputerUseHost implements ComputerUseHost {
     await this.screen.films.start(sessionId)
   }
 
-  async finishFilm(sessionId: string, folder: string): Promise<ComputerUseFilm | null> {
-    return this.screen.films?.finish(sessionId, folder) ?? null
+  async finishFilm(sessionId: string, folder: string, about?: ComputerUseFilmAbout): Promise<ComputerUseFilm | null> {
+    return this.screen.films?.finish(sessionId, folder, about) ?? null
   }
 
   // -- Windows ---------------------------------------------------------------------

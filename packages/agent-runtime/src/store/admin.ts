@@ -9,6 +9,7 @@ import { toArea, type AreaRow } from './areas.ts'
 import { appendTo } from './area-events.ts'
 import { all, one, pageSize, partOf, sqlOf, type AdminTx } from './internal.ts'
 import type { AreaEventRow, EventPlace, NewAreaEvent, ReceiverName } from './events.ts'
+import type { ProofPlace } from './connection-proofs.ts'
 import type { FactsOfDay, ProofCounts, ProofDay } from './proofs.ts'
 import type { RulesChangeOfStore, RulesChoiceRow, RulesRow, RulesVersionRow } from './organization-rules.ts'
 import type { TrustChangeOfStore, TrustRow } from './studio-trust.ts'
@@ -1265,6 +1266,17 @@ export async function listConnectionChecksToTake(tx: AdminTx, areas: readonly st
       where state in ('open', 'leaving') and area_id in (select jsonb_array_elements_text(${JSON.stringify(areas)}::text::jsonb)) and (held_until is null or held_until <= ${now})
         and not exists (select 1 from recoveries r where r.area_id = c.area_id and r.opened_at is null)
       order by asked_at, area_id, connection limit ${limit}`,
+  )
+}
+
+/** The same of databases, indexes, models and services that look at texts. */
+export async function listConnectionProofsToTake(tx: AdminTx, areas: readonly string[], now: Date, limit: number): Promise<Array<{ areaId: string } & ProofPlace>> {
+  return all(
+    await sqlOf(tx)<{ areaId: string } & ProofPlace>`
+      select area_id as "areaId", kind, name from connection_proofs p
+      where state in ('open', 'leaving') and area_id in (select jsonb_array_elements_text(${JSON.stringify(areas)}::text::jsonb)) and (held_until is null or held_until <= ${now})
+        and not exists (select 1 from recoveries r where r.area_id = p.area_id and r.opened_at is null)
+      order by asked_at, area_id, kind, name limit ${limit}`,
   )
 }
 

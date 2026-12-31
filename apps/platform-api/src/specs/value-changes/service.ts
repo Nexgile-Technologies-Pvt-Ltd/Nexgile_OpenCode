@@ -20,7 +20,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import { said } from './events.ts'
 import { codeQuery, hasCode } from './find.ts'
 import { isWritable, queuePut, statusOf } from './put.ts'
-import { isForPeople, listChanges, nowOf, placesOfChanges, readChange, readPlaces, settledNow, writeChange, writePlaces, type ChangeRow, type PlaceRow } from './store.ts'
+import { isForPeople, listChanges, nowOf, placesOfChanges, readChange, readPlaces, settledNow, waitsForReading, writeChange, writePlaces, type ChangeRow, type PlaceRow } from './store.ts'
 
 const L = VALUE_CHANGE_LIMITS
 const DAY_MS = 24 * 3600_000
@@ -284,7 +284,8 @@ export async function changeJson(tx: OrgTx, change: ChangeRow, viewer: ValueChan
   const shown = shownOf(change, rows, seen, may, people, await meetingsOf(tx, change.projectId, [change]))
   if (!shown) throw new ApiError('not_found')
   const { places } = shown
-  const isWhole = change.codeLooked || codeQuery(change) === null || !(await hasCode(tx, change.projectId))
+  const isRead = !waitsForReading(change) || change.meaning === 'silent' || change.meaning === 'said'
+  const isWhole = isRead && (change.codeLooked || codeQuery(change) === null || !(await hasCode(tx, change.projectId)))
   const [item] = change.itemId ? await tx.named('specs.value_changes.made_item')<{ number: number; projectKey: string }>`select w.number, p.key as "projectKey" from work_items w join spec_projects p on p.org_id = w.org_id and p.id = w.project_id where w.org_id = ${tx.orgId} and w.id = ${change.itemId}` : []
   const proposed = proposedItem(change, places)
   const isBusy = change.state === 'changing' || change.state === 'going_back'
@@ -341,7 +342,7 @@ function proposedItem(change: Pick<ChangeRow, 'kind' | 'was' | 'now'>, places: r
   const lines = places.filter((p) => p.foundOn === 'code' && p.means === 'same')
   if (lines.length === 0) return null
   return {
-    title: change.kind === 'rule' ? `Take out of the code: ${quoted(change.was)}` : `Change in the code: ${quoted(change.was, 60)} is ${quoted(change.now!, 60)} now`,
+    title: change.now === null ? `Take out of the code: ${quoted(change.was)}` : `Change in the code: ${quoted(change.was, 60)} is ${quoted(change.now, 60)} now`,
     lines: lines.slice(0, L.codeLines).map((p) => ({ repository: p.name, path: p.path!, line: p.line!, text: p.sentence.trim() })),
   }
 }
@@ -437,12 +438,12 @@ export async function makeItem(tx: OrgTx, ctx: SpecsContext, items: WorkItemsCon
   const origin = origins.at(-1)!
   const all = places.filter((p) => p.foundOn === 'code' && p.means === 'same').length
   const purpose = [
-    change.kind === 'rule' ? `This rule was taken back: ${quoted(change.was, 400)}` : `The project says ${quoted(change.now!, 400)} now, and no longer ${quoted(change.was, 400)}.`,
+    change.now === null ? `This rule was taken back: ${quoted(change.was, 400)}` : `The project says ${quoted(change.now, 400)} now, and no longer ${quoted(change.was, 400)}.`,
     `The code still has it in ${all === 1 ? 'one line' : `${all} lines`}:`,
     ...item.lines.map((l) => `- ${l.repository}: ${l.path}, line ${l.line}: ${words(l.text, 200)}`),
     ...(all > item.lines.length ? [`- and ${all - item.lines.length} more`] : []),
   ].join('\n')
-  const acceptance = change.kind === 'rule' ? ['The code no longer does what the rule said.'] : [words(origin.now ?? change.now!, 1000)]
+  const acceptance = change.now === null ? ['The code no longer does what the rule said.'] : [words(origin.now ?? change.now, 1000)]
   const by = { userId: actor.userId, source: 'person' as const, ...(actor.meta ? { meta: actor.meta } : {}) }
   const row = await createWorkItem(tx, items, by, projectId, { title: words(item.title, 300), description: { purpose, acceptance, outOfScope: '' } })
   await addContext(tx, items, { audit: ctx.audit }, by, row.id, { kind: 'document', targetId: documentId }, { knowledgeEnabled: false })

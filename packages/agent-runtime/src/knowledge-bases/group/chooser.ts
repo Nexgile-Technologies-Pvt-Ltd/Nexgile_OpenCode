@@ -27,6 +27,8 @@ export interface ChosenBases {
   asked: Fit[]
   left: Fit[]
   ms: number
+  /** So long the model took for the vector of a question that it had already. The first question with these words waits so much longer. Null: no vector was needed. */
+  savedMs: number | null
 }
 
 export interface ChooserParts {
@@ -57,14 +59,16 @@ export class BaseChooser {
     const { areaId, bases, choosing, question } = asked
     const done = (chosen: Omit<ChosenBases, 'ms'>): ChosenBases => ({ ...chosen, ms: performance.now() - begun })
     const unknown = (some: readonly string[]): Fit[] => some.map((base) => ({ base, score: null }))
-    if (bases.length <= ALL_ASKED) return done({ by: 'all', why: null, model: null, asked: unknown(bases.map(({ id }) => id)), left: [] })
+    if (bases.length <= ALL_ASKED) return done({ by: 'all', why: null, model: null, asked: unknown(bases.map(({ id }) => id)), left: [], savedMs: null })
 
     const got = choosing.by === 'model' ? await this.byModel(asked) : await this.byMeaning(asked)
     if (!('asked' in got)) {
       this.parts.onNotChosen?.(areaId, got.why)
       // its words are enough to say which ones are left out when there are more than are asked at once
       const all = fitsOf(question, bases, null, null)
-      return done({ by: 'all', why: got.why, model: null, asked: all.slice(0, MOST_AT_ONCE), left: all.slice(MOST_AT_ONCE) })
+      const left = all.slice(MOST_AT_ONCE)
+      const first = all.slice(0, MOST_AT_ONCE)
+      return done({ by: 'all', why: got.why, model: null, asked: left.length === 0 ? unknown(first.map(({ base }) => base)) : first, left, savedMs: null })
     }
     return done(got)
   }
@@ -79,7 +83,7 @@ export class BaseChooser {
     const near = got.bases.length < ALL_ASKED ? await this.byMeaning({ ...asked, bases: others }) : null
     const left = near && 'asked' in near ? [...near.asked, ...near.left] : others.map(({ id }): Fit => ({ base: id, score: null }))
     const more = near && 'asked' in near ? ALL_ASKED - got.bases.length : 0
-    return { by: 'model', why: null, model: got.model, asked: [...got.bases.map((base) => ({ base, score: null })), ...left.slice(0, more)], left: left.slice(more) }
+    return { by: 'model', why: null, model: got.model, asked: [...got.bases.map((base) => ({ base, score: null })), ...left.slice(0, more)], left: left.slice(more), savedMs: near && 'asked' in near ? near.savedMs : null }
   }
 
   private async byMeaning({ areaId, forRelease, question, bases, signal }: ToChoose): Promise<Omit<ChosenBases, 'ms'> | { why: NotChosen }> {
@@ -92,7 +96,7 @@ export class BaseChooser {
     if ('without' in made) return { why: made.without }
     const likeness = (base: string) => (made.get(base) ?? []).map((vector) => (vector === null ? null : product(vector, asked.vector)))
     const fits = fitsOf(question, bases, likeness, model.scale)
-    return { by: 'meaning', why: null, model: model.name, asked: fits.slice(0, askedOf(bases.length)), left: fits.slice(askedOf(bases.length)) }
+    return { by: 'meaning', why: null, model: model.name, asked: fits.slice(0, askedOf(bases.length)), left: fits.slice(askedOf(bases.length)), savedMs: asked.savedMs }
   }
 }
 

@@ -18,12 +18,13 @@
  */
 import { wholeProject, type OrgTx } from '@nexgile/db'
 import type { CommentOffer, CommentSource, FindingKind, OfferReason, OfferSide, SPECS_OFFER_ROUTES, SuggestionSourceRef, TakeBackReason, TakenBack, TakenOffer } from '@nexgile/platform-client'
-import type { CollabDocAdapter, SpecAnchor, SpecDocumentKind } from '@nexgile/spec-editor'
+import { withoutTheirHeading, type CollabDocAdapter, type SpecAnchor, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { exactAnchorId, sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { documentActions, type SpecsAction } from './authz.ts'
+import { readLiveDocument } from './collab/index.ts'
 import { changeOf, type FindingChanges } from './comment-kinds.ts'
 import { actorOf, OWN_AUDIT, sharedDocumentResource, WRITES } from './http.ts'
 import { checkSourceTarget, SourceRefused, type CheckedSource, type SuggestedSources } from './requirement-sources.ts'
@@ -194,7 +195,7 @@ async function suggestOffer(env: SuggestionsEnv, actor: SuggestionActor, orgId: 
 const NOT_ACCEPTED: ReadonlySet<string> = new Set(['document_locked', 'unavailable', 'conflict', 'suggestion_outdated'])
 
 /** Accepts the suggestions that wait in one document, where the person may; the others stay as they are, with the reason. */
-async function acceptThere(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, items: readonly TakenOffer[]): Promise<TakenOffer[]> {
+async function acceptThere(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, all: readonly TakenOffer[]): Promise<TakenOffer[]> {
   const place = await env.db.withOrg(
     orgId,
     async (tx) => {
@@ -203,13 +204,18 @@ async function acceptThere(env: SuggestionsEnv, actor: SuggestionActor, orgId: s
     },
     { userId: actor.userId, name: 'specs.offers.may_accept' },
   )
-  const stays = (reason: OfferReason) => items.map((item) => ({ ...item, reason }))
+  const stays = (reason: OfferReason) => all.map((item) => ({ ...item, reason }))
   if (!place.mayDecide) return stays('may_not_accept')
   if (place.isApproved) return stays('approved')
+  // what belongs to a section that is only suggested yet would stand alone in the document
+  const early = new Set((await (env.readLiveDocument ?? readLiveDocument)(orgId, documentId, ({ doc, adapter, kind }) => withoutTheirHeading(adapter.read(doc, kind), new Set(all.map((item) => item.suggestionId!))))) ?? [])
+  const waiting = all.flatMap((item) => (early.has(item.suggestionId!) ? [{ ...item, reason: 'text_waits' as const }] : []))
+  const items = all.filter((item) => !early.has(item.suggestionId!))
+  if (items.length === 0) return waiting
   try {
     const { decided } = await decideSuggestions(env, actor, orgId, documentId, { decision: 'accept', ids: items.map((item) => item.suggestionId!) })
     const accepted = new Set(decided.map((r) => r.id))
-    return items.map((item) => (accepted.has(item.suggestionId!) ? { ...item, state: 'accepted' as const, reason: null } : { ...item, reason: 'not_accepted' as const }))
+    return [...waiting, ...items.map((item) => (accepted.has(item.suggestionId!) ? { ...item, state: 'accepted' as const, reason: null } : { ...item, reason: 'not_accepted' as const }))]
   } catch (err) {
     // the suggestions are made, and wait
     if (err instanceof ApiError && NOT_ACCEPTED.has(err.code)) return stays(err.code === 'document_locked' ? 'approved' : 'not_accepted')

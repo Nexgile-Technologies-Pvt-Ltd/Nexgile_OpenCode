@@ -1,7 +1,7 @@
 /**
  * The routes of the page Security (SCN-1, `CODE_FINDING_ROUTES`; docs/cloud/security-findings.md). Every member reads, Editors and above change,
  * Owners and Admins say who may accept. Which repositories somebody sees is asked first (access.ts), outside a transaction, because the Git
- * host may be asked. Behind `cloud.findings`.
+ * host may be asked. Behind `cloud.findings`; an agent repairs only where threads may start from outside (`cloud.start_outside`) too.
  */
 import type { CODE_FINDING_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
@@ -10,6 +10,7 @@ import { roleAllows } from '../../authz/policy.ts'
 import { auditActor } from '../../audit/route-hook.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
+import { START_OUTSIDE_FLAG } from '../../cowork/threads/service.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { runExportFileName } from '../../testing/run-csv.ts'
@@ -17,6 +18,7 @@ import { mayOpenRepository, type OpenRepositories, openRepositories } from './ac
 import { codeAt, withCode } from './code.ts'
 import { findingsCsv, titleOfKind } from './csv.ts'
 import { findingsEnv } from './index.ts'
+import { readRepair, startRepair } from './repair.ts'
 import { OWN_TOOL, readSarif, sarifFile, type SarifRun } from './sarif.ts'
 import { assign, endAccepted, saySettings, saySeverity, sayState } from './service.ts'
 import { everyFinding, type Filter, listFindings, listGroups, type MayDo, readFinding, readNumbers, readSettings, rowsOf } from './store.ts'
@@ -28,6 +30,9 @@ const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 /** Each of them reads or writes thousands of rows. */
 const FILES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
+
+/** Each starts a thread, whose own limits come on top. */
+const REPAIRS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
 
 const READ = { action: 'security.read', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
 const WRITE = { action: 'security.write', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
@@ -44,7 +49,12 @@ const actorOf = (ctx: RequestContext): FindingActor => {
 
 export function codeFindingHandlers(deps: AppDeps): Handlers<typeof CODE_FINDING_ROUTES> {
   const env: FindingsEnv = findingsEnv(deps)
-  const mayDo = (ctx: RequestContext): MayDo => ({ mayWrite: roleAllows(ctx.org!.role, 'security.write'), mayManage: roleAllows(ctx.org!.role, 'security.manage') })
+  const mayDo = (ctx: RequestContext): MayDo => ({ mayWrite: roleAllows(ctx.org!.role, 'security.write'), mayManage: roleAllows(ctx.org!.role, 'security.manage'), mayRepair: mayRepair(ctx) })
+  /** The switch of the threads counts for the person. A token starts them at the door of the API. */
+  function mayRepair(ctx: RequestContext): boolean {
+    if (ctx.principal.kind !== 'user' || !roleAllows(ctx.org!.role, 'security.write')) return false
+    return ([START_OUTSIDE_FLAG, 'cloud.tasks.start'] as const).every((flag) => deps.flags.isEnabled(flag, { orgId: ctx.org!.orgId, userId: personOf(ctx)! }))
+  }
 
   /** A transaction with the repositories that are open to whoever asks. Accepted ones that are over by now are open again before anybody reads. */
   async function withFindings<T>(ctx: RequestContext, name: string, work: (tx: OrgTx, open: OpenRepositories, userId: string | null) => Promise<T>): Promise<T> {
@@ -59,8 +69,9 @@ export function codeFindingHandlers(deps: AppDeps): Handlers<typeof CODE_FINDING
       { ...(userId ? { userId } : {}), name },
     )
   }
-  const mayAccept = async (tx: OrgTx, { mayWrite, mayManage }: MayDo): Promise<boolean> => mayWrite && (mayManage || !(await readSettings(tx)).acceptNeedsAdmin)
-  const one = async (ctx: RequestContext, tx: OrgTx, open: OpenRepositories, id: string) => readFinding(tx, open, id, await mayAccept(tx, mayDo(ctx)))
+  const mayAccept = async (tx: OrgTx, { mayWrite, mayManage }: Pick<MayDo, 'mayWrite' | 'mayManage'>): Promise<boolean> => mayWrite && (mayManage || !(await readSettings(tx)).acceptNeedsAdmin)
+  const one = async (ctx: RequestContext, tx: OrgTx, open: OpenRepositories, id: string) => 
+    readFinding(tx, open, id, { userId: personOf(ctx), mayAccept: await mayAccept(tx, mayDo(ctx)), publicUrl: deps.config.publicOrigin })
 
   return {
     'security.findings.list': {
@@ -99,6 +110,21 @@ export function codeFindingHandlers(deps: AppDeps): Handlers<typeof CODE_FINDING
           await saySeverity(tx, env, actorOf(ctx), open, findingId, body)
           return one(ctx, tx, open, findingId)
         }),
+    },
+    'security.repairs.start': {
+      authz: WRITE, rateLimit: REPAIRS, audit: OWN_ROWS,
+      async handle(ctx, { params: { orgId }, body }) {
+        const actor = actorOf(ctx)
+        // the route takes no token, so somebody is signed in
+        const userId = actor.userId!
+        const open = await openRepositories(deps, { orgId, userId })
+        const id = await startRepair(deps, env, open, { orgId, userId, actor, request: actor.meta }, body)
+        return deps.db.withOrg(
+          orgId,
+          async (tx) => ({ items: await rowsOf(tx, open, body.findings.map((finding) => finding.id)), repair: (await readRepair(tx, { id }, { userId, publicUrl: deps.config.publicOrigin }))! }),
+          { userId, name: 'security.repairs.start' },
+        )
+      },
     },
     'security.groups.list': {
       authz: READ, rateLimit: READS, audit: null,

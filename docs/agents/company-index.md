@@ -85,9 +85,12 @@ The first index of a base holds at once. Later, a second administrator has to ag
 - another field for the rights, something else in it, or another word for everybody,
 - another index, while everybody may see all of it,
 - the confirmation that everybody may see all of it,
-- the confirmation that the texts of the documents may lie in the store, too.
+- the confirmation that the texts of the documents may lie in the store, too,
+- the tick **The store is there for tests**.
 
 Until then the base is searched where it was before. **Take the index away** needs nobody else, and leads back to the database of the Runtime.
+
+**Does the store do all of it?** [**Check everything**](check-a-connection.md#from-the-page-of-a-database-an-index-a-model-or-a-check-of-texts) on the page of the connection asks it step by step, and only reads. With the tick **The store is there for tests**, in an area for tests, it can also make an index of its own there with 10,000 parts, search in it, and take it away again.
 
 **Try it on your machine.** `bun run agents:dev --features=knowledge,outside_index,settings` also starts a made-up Qdrant, Azure AI Search, OpenSearch, Vertex AI Search, RAG Engine, Neo4j, SingleStore and ArangoDB with the handbook of a help desk, cut into parts already. http://127.0.0.1:4180/_dev says what to type into the page. Two of the parts are for `finance-lead` and `finance-head` only, so sign in as different people and ask for the bonus of the sales team. With `bun run models:fetch` before it, the search by meaning works there, too.
 

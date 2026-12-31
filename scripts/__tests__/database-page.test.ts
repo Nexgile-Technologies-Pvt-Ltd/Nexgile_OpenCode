@@ -135,7 +135,7 @@ test('the limits stand together, and nothing that has to be filled in is hidden'
     expect([system, fieldsOfPlace(form).filter(({ name, isRequired }) => isRequired && Object.hasOwn(LIMITS, name))]).toEqual([system, []])
     for (const name of USUALLY_ASKED[system] ?? []) expect(names).toContain(name)
   }
-  expect(forms.filter(([, form]) => fieldsOfPlace(form).some(({ name }) => name === 'most_megabytes')).map(([system]) => system)).toEqual(['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery', 'dynamodb'])
+  expect(forms.filter(([, form]) => fieldsOfPlace(form).some(({ name }) => name === 'most_megabytes')).map(([system]) => system)).toEqual(['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery', 'mongodb', 'dynamodb'])
 })
 
 test('whoever leaves the encryption as it is reads that it is on, for each system', () => {

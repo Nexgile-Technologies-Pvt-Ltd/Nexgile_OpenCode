@@ -16,6 +16,7 @@
  *   the evidence so far, a failed turn, idle cleanup, leftovers of a restarted runner, and logs that carry no prompt,
  *   token, address or answer.
  */
+import type { BudgetEndNotice } from '@nexgile/core/types'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
@@ -69,7 +70,7 @@ function ids() {
   return { runId: `0193b000-0000-7000-8000-${n}`, executionId: `0193b000-0000-7000-9000-${n}`, executionId2: `0193b000-0000-7000-a000-${n}` }
 }
 
-interface Completion { sessionId: string; workspaceId: string; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string }
+interface Completion { sessionId: string; workspaceId: string; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string; errorText?: string; refused?: true; budgetEnd?: BudgetEndNotice }
 type Activity = (event?: unknown) => void
 
 interface FakeTurn {
@@ -79,6 +80,7 @@ interface FakeTurn {
   activity(event: Record<string, unknown>): void
   finish(finalText?: string): void
   fail(): void
+  endAtBudget(refused?: boolean): void
 }
 
 /** A session manager double: each sendMessage runs `turn`, which decides when and how the turn ends. */
@@ -110,6 +112,8 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
         activity: (e) => { for (const l of [...(activity.get(id) ?? [])]) l(e) },
         finish: (finalText) => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'complete', finalText }),
         fail: () => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'error' }),
+        /** A budget in money is used up (CTL-1): before the turn, or in the middle of it. */
+        endAtBudget: (refused) => complete({ sessionId: id, workspaceId: WORKSPACE_ID, budgetEnd: { scope: 'person', work: 'all', period: 'day', amountUsd: 25, resetsAt: '2027-01-05T00:00:00.000Z', timeZone: 'UTC' }, ...(refused ? { reason: 'error', refused: true, finalText: 'A budget is used up.' } : { reason: 'interrupted', errorText: 'A budget is used up.' }) }),
       })
     },
     async cancelProcessing(id: string) {
@@ -684,6 +688,15 @@ describe('specs:runTestExecution', () => {
     await expect(pending).rejects.toThrow('canceled before it started')
     expect(h.sent).toEqual([])
     expect(h.fb.calls).toEqual([])
+  })
+
+  it('CTL-1: says when a budget in money ended the execution, before it began or in the middle', async () => {
+    for (const refused of [true, false]) {
+      const id = ids()
+      const h = harness((t) => { setTimeout(() => t.endAtBudget(refused), 5) })
+      await h.call(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, WORKSPACE_ID, request(id))
+      expect(await h.ended(id.executionId)).toMatchObject({ kind: 'error', error: 'turn_failed', detail: 'budget_ended', recorded: false })
+    }
   })
 
   it('ends a failed turn turn_failed with a code, keeps its files until released, and replaces the session at the next execution', async () => {

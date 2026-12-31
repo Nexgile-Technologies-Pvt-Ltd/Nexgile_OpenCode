@@ -163,6 +163,9 @@ workspace's owner sees that list in the workspace app under **Settings > App > S
   an organisation admin can allow it under Settings > Network access, and the workspace gets it when it next starts.
   When no host of your list is allowed, the form says that commands reach no host at all.
 - **Use the workspace's list** drops your own list, and commands reach everything the workspace allows again.
+- **Systems in your company's own network**, such as a server for packages, an API or a database, are reached by their name once
+  an Owner or Admin opened them for the workspace ([Let workspaces use systems in your own network](inner-systems.md)). A command that calls
+  one that is closed says whom to ask. This is behind a switch, and off for most organisations.
 
 ## When the disk is full
 

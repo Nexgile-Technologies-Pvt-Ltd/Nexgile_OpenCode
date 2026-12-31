@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { RECOVERY_UNREAD_KINDS, type RecoveryFeature, type RecoveryTreeChange } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { again, answerWords, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, differencesOf, doneWords, dropOn, ideasOf, isUnsent, leftName, leftOutOf, localProblem, markOf, planOf, questionShown, readWords, refusedBefore, releasesOf, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
+import { again, newOf, answerWords, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, differencesOf, doneWords, dropOn, ideasOf, isUnsent, leftName, leftOutOf, localProblem, markOf, planOf, questionShown, readWords, refusedBefore, releasesOf, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
 import { bigTree, newTree, refusedWith, tree, treeRun } from './tree-fixtures'
 
 const shop = tree()
@@ -311,6 +311,9 @@ describe('words', () => {
   })
   test('of the list of what is done and comes', () => {
     expect(todoOf().map((x) => x.state)).toEqual(['done', 'done', 'now', 'open', 'open', 'open', 'open', 'open'])
+    // WHL-7: nobody designs what nobody built, and the pages of the product come only while nobody wrote them
+    expect(todoOf(newOf({ isNew: true, productPages: 4 })).map((x) => x.step)).toEqual(['read', 'find', 'agree', 'overview', 'features', 'check', 'report'])
+    expect(todoOf(newOf({ isNew: true, productPages: 0 })).map((x) => x.step)).toEqual(['read', 'find', 'agree', 'features', 'check', 'report'])
   })
 })
 

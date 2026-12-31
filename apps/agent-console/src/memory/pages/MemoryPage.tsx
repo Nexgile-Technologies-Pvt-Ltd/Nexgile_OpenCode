@@ -73,13 +73,18 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
       {data && (
         <div className="max-w-3xl">
           <p className="mb-4 max-w-prose break-words text-secondary">{whoseText(texts, data)}</p>
+          {data.without > 0 && (
+            <div className="mb-4">
+              <Notice>{t('memories.kinds.without', { count: data.without })}</Notice>
+            </div>
+          )}
           {data.hold && <Held area={area} id={id} hold={data.hold} timeZone={data.timeZone} mayEnd={hasMore} at={known.at} refresh={refresh} />}
           <ul className="space-y-4">
-            {data.entries.map(({ number, versions, isHeld }) => {
+            {data.entries.map(({ number, versions, isHeld, weight }) => {
               const params = { area, memory: id, number: String(number) }
               return (
                 <EntryCard
-                  key={number} area={area} timeZone={data.timeZone} number={number} versions={versions} until={versions[0]!.until} isHeld={isHeld} at={known.at} refresh={refresh} onLost={onLost}
+                  key={number} area={area} timeZone={data.timeZone} number={number} versions={versions} until={versions[0]!.until} isHeld={isHeld} weight={weight} at={known.at} refresh={refresh} onLost={onLost}
                   onDeleted={data.entries.length === 1 ? toList : refresh}
                   change={
                     mayChange
@@ -87,6 +92,7 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
                           reasonLabel: t('memory.reason'),
                           correct: (body, reason) => client('memory.correct', { params, body: { ...body, reason } }),
                           delete: (body, reason) => client('memory.delete_entry', { params, body: { ...body, reason } }),
+                          set: weight && { kinds: data.kinds, send: (body) => client('memory.set_entry', { params, body }) },
                         }
                       : null
                   }

@@ -36,7 +36,7 @@ Choose the role **Developer**. **Reporter** is enough when Nexgile is only to re
 | Scope | Why it is needed |
 | --- | --- |
 | `read_repository` | To clone the projects. Nothing works without it. |
-| `read_api` | To list the projects and to read files, branches and merge requests. Not needed with `api`. |
+| `read_api` | To list the projects and to read files, branches, merge requests, and the jobs of a pipeline with their logs. Not needed with `api`. |
 | `write_repository` | So that workspaces push branches |
 | The whole `api` | To open merge requests, for exports and from workspaces, and to write the result of a drift check. GitLab has no smaller scope for it. |
 
@@ -89,6 +89,26 @@ GitLab describes the form in [Webhooks](https://docs.gitlab.com/user/project/int
 Choose **Webhook** in Nexgile again and make a new one. The old one stops working at once, also a signing token, so enter the new
 one in every webhook.
 
+## Commits in the name of people
+
+What agents commit is in the name of Nexgile's bot. Where your organisation has chosen under **Settings**, **Git** that the person's name stands on
+commits and merge requests, people link their own account at GitLab. For that GitLab has to know Nexgile as an application. An Owner or Admin of Nexgile sees the
+steps under **Sign-in at your other Git servers**, with the address that the application needs. It ends with `/api/v1/git/people/callback`.
+
+1. In GitLab, open the group and then **Settings**, **Applications**. On a server of your own, an administrator can do it for everybody under
+   **Admin**, **Applications**.
+2. Name it `Nexgile`, enter the address as **Redirect URI**, and choose the scopes `api` and `write_repository`. GitLab has no smaller scope for
+   merge requests than `api`. When GitLab asks whether the application is confidential, leave the tick there.
+3. Save it, and copy the **Application ID** and the **Secret**. GitLab shows the secret only then.
+4. Enter both in Nexgile and select **Check and save**.
+5. Each person opens **Account**, **Git accounts** in Nexgile, and selects **Link** beside your GitLab.
+
+GitLab describes it in [Configure GitLab as an OAuth 2.0 authentication identity provider](https://docs.gitlab.com/integration/oauth_provider/).
+
+Nexgile keeps the application's secret and each person's access encrypted, and no workspace has them. An access can never do more than the person
+may, and it is deleted when they unlink their account. Nexgile then tells GitLab that it is of no use any more. Nothing is pushed in a
+person's name to a protected branch, also when this person could: a merge request is the way there.
+
 ## What works
 
 - Nexgile lists the projects with their branches, and you can add them to a project in Specs. The list is read again every 6
@@ -99,6 +119,11 @@ one in every webhook.
   rules work as well.
 - A workspace opens these projects: the agent and the people in it clone, pull, commit and push over HTTPS. The thread opens a
   merge request and shows its state.
+- **Why a job failed.** The card of a merge request names the failed jobs of its newest pipeline, with a link to each, and **Show log**
+  opens the lines around the failure. **Fix CI** gives the agent the same lines, and the agent can ask for more of a log. Jobs that
+  are allowed to fail are left out; the jobs of a child pipeline count when the job that started it failed. Passwords, tokens and keys
+  that Nexgile knows by their form are hidden. The token needs `read_api` or `api`, and the role **Reporter** or higher. Without the
+  right, the card names it, and the rest works as before.
 - **Work items follow their merge requests.** A merge request that names a work item, such as `SHOP-12`, is linked to it, and the item
   moves with it. With the webhook at once, and without it within an hour.
 - Drift checks compare a merge request with the specs that it is linked to. The result is a commit status with the name **Nexgile

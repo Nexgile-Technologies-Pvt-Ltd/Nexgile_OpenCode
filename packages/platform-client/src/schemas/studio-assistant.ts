@@ -145,9 +145,9 @@ export type StudioNeed = z.infer<typeof StudioNeed>
 
 /**
  * Why an answer failed. `cost_limit`, `timeout`: the limits of one answer. `lost`: the server that wrote it went away. `running_limit`,
- * `runner_time_limit`, `plan_limit`: a limit of the organisation's plan. `feature_disabled`: Studio was turned off meanwhile.
+ * `runner_time_limit`, `plan_limit`: a limit of the organisation's plan. `budget_ended`: a budget in money. `feature_disabled`: Studio was turned off meanwhile.
  */
-export const STUDIO_ANSWER_ERRORS = ['turn_failed', 'tools_unreachable', 'runner_unavailable', 'cost_limit', 'timeout', 'context_full', 'lost', 'running_limit', 'runner_time_limit', 'plan_limit', 'feature_disabled'] as const
+export const STUDIO_ANSWER_ERRORS = ['turn_failed', 'tools_unreachable', 'runner_unavailable', 'cost_limit', 'timeout', 'context_full', 'lost', 'running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended', 'feature_disabled'] as const
 export type StudioAnswerError = (typeof STUDIO_ANSWER_ERRORS)[number]
 
 export const StudioChatMessage = z.strictObject({

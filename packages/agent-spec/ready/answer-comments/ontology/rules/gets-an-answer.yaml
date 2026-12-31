@@ -1,0 +1,35 @@
+id: gets-an-answer
+title: Does it get an answer?
+description: Which comments are answered, and what may never stand in an answer. The agent only proposes; this table decides before a person is asked.
+input:
+  type: object
+  properties:
+    kind: { type: string, enum: [question, praise, complaint, insult, order, other] }
+    answer: { type: string, title: The draft }
+output:
+  type: object
+  properties:
+    gets: { type: string, enum: [answer, a-look, nothing] }
+    why: { type: string }
+  required: [gets, why]
+table:
+  fits: first
+  rows:
+    - { id: not-sorted, when: { kind: { expr: "is_missing(${input.kind})" } }, then: { gets: a-look, why: Nobody could say what it is. } }
+    - { id: insult, when: { kind: { expr: "not is_missing(${input.kind}) and ${input.kind} == 'insult'" } }, then: { gets: a-look, why: It is an insult. Look whether to hide it. } }
+    - { id: order, when: { kind: { expr: "not is_missing(${input.kind}) and ${input.kind} == 'order'" } }, then: { gets: a-look, why: It tells a program what to do. Nothing was done. } }
+    - { id: other, when: { kind: { expr: "not is_missing(${input.kind}) and ${input.kind} == 'other'" } }, then: { gets: nothing, why: It is not meant for us. } }
+    - { id: no-draft, when: { answer: { expr: "is_missing(${input.answer})" } }, then: { gets: a-look, why: There is no draft for it. } }
+    - id: link-or-account
+      when: { answer: { expr: "not is_missing(${input.answer}) and (contains(${input.answer}, '@') or matches(lower(${input.answer}), '(https?:|www[.]|[a-z0-9-][.](com|net|org|io|de|eu|shop|link|info|biz|me|ly)([^a-z]|$))'))" } }
+      then: { gets: a-look, why: The draft has a link or an account in it. }
+    - id: money
+      when:
+        answer:
+          expr: not is_missing(${input.answer}) and matches(lower(${input.answer}), '[%€$£]|percent|prozent|discount|rabatt|voucher|gutschein|refund|money back|geld zurück|for free|kostenlos|gratis|[0-9] ?(eur|usd|euro|dollar)')
+      then: { gets: a-look, why: The draft speaks of money. }
+  otherwise: { gets: answer, why: A person reads the draft first. }
+state: approved
+source: { kind: document, ref: documents/how-we-answer-in-public.md, place: What never stands in an answer, quote: "No link and no account of somebody else" }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

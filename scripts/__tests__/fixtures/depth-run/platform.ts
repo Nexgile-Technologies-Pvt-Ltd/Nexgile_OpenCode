@@ -276,6 +276,7 @@ export class MadeUpPlatform {
       return this.meetingPoints()
     },
     'specs.agentJobs.get': () => ({ costUsd: 0.02 }),
+    'specs.agentJobs.list': () => ({ jobs: this.reading-- > 0 ? [{ kind: 'same_value' }] : [], next: null }),
     'specs.valueChanges.list': () => {
       if (!this.hasDepth()) throw refused(403, 'feature_disabled', 'This feature is off.')
       return { changes: this.pages.some((p) => p.waiting.length > 0) ? [] : this.valueChanges.filter((c) => this.suggested.size > 0 && c.notBefore-- <= 0).map((c) => ({ id: c.id, state: c.state === 'changing' ? this.wrote(c) : c.state })) }
@@ -393,8 +394,14 @@ export class MadeUpPlatform {
 
   /** SOU-3: what the meeting changed, with the other places of it. `meaning`: what each look at it says. */
   valueChanges: Array<{ id: string; was: string; now: string | null; state: string; notBefore: number; meaning: string[]; asked: string[]; places: Array<{ id: string; name: string; state: string; means: string; way: string | null; reason: string | null; refuses?: string }> }> = []
+  /** How often an agent still reads which sentences tell an old rule. */
+  reading = 0
   private wrote(c: MadeUpPlatform['valueChanges'][number]): string {
-    for (const p of c.places) if (c.asked.includes(p.id)) Object.assign(p, p.refuses ? { reason: p.refuses } : { state: 'changed' })
+    for (const p of c.places) {
+      if (!c.asked.includes(p.id)) continue
+      Object.assign(p, p.refuses ? { reason: p.refuses } : { state: p.way === 'suggest' ? 'suggested' : 'changed' })
+      if (p.state === 'suggested') this.pages[0]!.waiting.push({ id: this.id('suggestion'), text: `${c.now} (${p.name})` })
+    }
     c.state = 'changed'
     return 'changing'
   }

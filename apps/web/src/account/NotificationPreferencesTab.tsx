@@ -104,9 +104,13 @@ export default function NotificationPreferencesTab() {
     void store.load()
   }, [store])
 
-  // the list of the devices as it is now: another one may have been allowed since this page read it
+  // the list of the devices as it is now: one may have been allowed or ended since, in another tab or on the phone that lies beside this computer
   useEffect(() => {
-    if (isPushOpen) void pushStore.load(true)
+    if (!isPushOpen) return
+    const read = () => void pushStore.load(true)
+    read()
+    window.addEventListener('focus', read)
+    return () => window.removeEventListener('focus', read)
   }, [isPushOpen])
 
   const savedRounds = snap.savedRound + push.savedRound
@@ -150,6 +154,8 @@ export default function NotificationPreferencesTab() {
   return (
     <div className="flex min-w-0 flex-col gap-4 sm:gap-6" data-preferences="">
       {hasPush && snap.status === 'ready' && <PushPart id={id} snap={push} memberships={memberships} types={typesOfAll} preferences={store} rows={snap.rows} saved={saved} />}
+      {/* what comes from the platform a moment later has its place already */}
+      {isPushOpen && push.status !== 'error' && !push.state && snap.status !== 'loading' && <SettingsTableSkeleton />}
       {isPushOpen && push.status === 'error' && !push.state && (
         <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive" data-push-failed="">
           <span className="flex-1">{t('web.notifications.push.loadFailed')}</span>

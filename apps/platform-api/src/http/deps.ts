@@ -550,7 +550,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     })
   const personGit =
     overrides.personGit ??
-    new PersonGit({ db, git, auditSink, flags, notifier, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), logger, now })
+    new PersonGit({ db, git, tokens: gitTokens, publicUrl: config.publicUrl, auditSink, flags, notifier, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), logger, now })
   const runnerCalls = withBudgets(
     overrides.runnerCalls ??
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),

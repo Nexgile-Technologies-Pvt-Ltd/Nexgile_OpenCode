@@ -9,16 +9,20 @@ import type { OrgTx } from '@nexgile/db'
 import type { AgentChatProposal, RecoveryArea } from '@nexgile/platform-client'
 import { titlesLeft, pagesOf } from '../agent-chat/written-pages.ts'
 import { titleKey } from '../work-items/extract.ts'
+import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import type { PageLeft, PromptPage } from './branch-prompt.ts'
 import { pagesLeft, pagesOfBranch, type BranchPage, type WrittenPage } from './course.ts'
 import { keptFeatures } from './cut.ts'
 import { pageFinder, withoutLostLinks, type LinkedPage } from './page-links.ts'
 import { designNameOf, newPageNames, pageMeant, pageTitles, type AskedPage, type OwnPage } from './page-names.ts'
-import type { AreaRow, RunRow } from './store.ts'
+import { PRODUCT_PAGES, productPageMeant, productPagesSaid, productPagesThere, productPageTitle } from './product-pages.ts'
+import { projectWritingStandard } from '../templates.ts'
+import type { AreaBranch, AreaRow, RunRow } from './store.ts'
 import { readFeatures } from './tree-store.ts'
 import type { RecoveryDocumentKind } from './work-store.ts'
 
-type RunRef = Pick<RunRow, 'id' | 'projectId'>
+type RunRef = Pick<RunRow, 'id' | 'projectId' | 'isNew'>
 
 /** A feature of the tree with its page. */
 export interface TreePage {
@@ -32,8 +36,10 @@ export interface TreePage {
   name: string | null
   /** The page that the project has of it, from before the run or written by hand since; no page of this run. */
   documentId: string | null
-  /** The project has something in the place of its design, which no branch wrote. */
+  /** No branch writes its design: the project has something in that place, or the product has no code, so nobody decides yet how it is built. */
   hasDesign: boolean
+  /** It comes after the first release: its page says what it is for, and has no requirement (WHL-7). */
+  isLater: boolean
 }
 
 interface ProjectPage {
@@ -44,7 +50,7 @@ interface ProjectPage {
 }
 
 /** The features and the designs that the project has. Those that were made of a page of this run are not among them. */
-async function pagesOfProject(tx: OrgTx, run: RunRef): Promise<ProjectPage[]> {
+async function pagesOfProject(tx: OrgTx, run: Pick<RunRef, 'id' | 'projectId'>): Promise<ProjectPage[]> {
   return tx.named('specs.recovery.pages_project')<ProjectPage>`
     select s.id, s.kind, s.name, s.title from spec_documents s
     where s.org_id = ${tx.orgId} and s.project_id = ${run.projectId} and s.spec_id is null and s.name is not null and (s.kind = 'feature' or s.name like '%-design') and s.deleted_at is null
@@ -70,7 +76,8 @@ export async function namePages(tx: OrgTx, run: RunRef, at: Date): Promise<void>
     select name from spec_documents where org_id = ${tx.orgId} and project_id = ${run.projectId} and spec_id is null and name is not null
     union select name from recovery_documents where org_id = ${tx.orgId} and run_id = ${run.id}
     union select page_name as name from recovery_features where org_id = ${tx.orgId} and run_id = ${run.id} and page_name is not null`
-  const names = newPageNames(open, new Set(taken.map((r) => r.name)))
+  // the pages of the product are written before those of its features, and have the names of the starter documents
+  const names = newPageNames(open, new Set([...taken.map((r) => r.name), ...(run.isNew ? PRODUCT_PAGES : [])]))
   await tx.named('specs.recovery.page_names_give')`
     update recovery_features f set page_name = w.name, updated_at = ${at} from jsonb_to_recordset((${{ v: [...names].map(([id, name]) => ({ id, name })) }}::jsonb) -> 'v') as w(id uuid, name text)
     where f.org_id = ${tx.orgId} and f.run_id = ${run.id} and f.id = w.id and f.page_name is null`
@@ -92,7 +99,7 @@ export async function treePages(tx: OrgTx, run: RunRef): Promise<TreePage[]> {
     const settled = f.approvedAt === null ? null : (names.get(f.id) ?? null)
     // what somebody wrote by hand meanwhile is the page of its feature: no branch writes a second one
     const own = f.documentId === null ? (byTitle.get(titleKey(title)) ?? (settled === null ? undefined : byName.get(settled))) : byId.get(f.documentId)
-    return { id: f.id, parentId: f.parentId, code: f.code, title: own?.title ?? title, called: title, name: own?.name ?? settled, documentId: own?.id ?? f.documentId, hasDesign: settled !== null && others.has(designNameOf(settled)) }
+    return { id: f.id, parentId: f.parentId, code: f.code, title: own?.title ?? title, called: title, name: own?.name ?? settled, documentId: own?.id ?? f.documentId, hasDesign: run.isNew || (settled !== null && others.has(designNameOf(settled))), isLater: f.later === true }
   })
 }
 
@@ -107,13 +114,17 @@ export interface RunPage extends WrittenPage {
   missing: string[]
 }
 
-/** The pages of features that the branches of a run wrote; `features`: of these only. */
-export async function writtenPages(tx: OrgTx, runId: string, features?: readonly string[]): Promise<RunPage[]> {
-  const only = features ? uuidArray(features) : null
+type OfBranch = Partial<Pick<AreaBranch, 'features' | 'product'>>
+
+/** The pages that the branches of a run wrote; `of`: those of these features and of the product with these names only. */
+export async function writtenPages(tx: OrgTx, runId: string, of?: OfBranch): Promise<RunPage[]> {
+  const only = of ? uuidArray(of.features ?? []) : null
+  const names = of ? textArray(of.product ?? []) : null
   const rows = await tx.named('specs.recovery.pages_written')<Omit<RunPage, 'isWhole' | 'missing'> & { pages: unknown }>`
-    select d.feature_id as "featureId", d.kind, d.name, d.title, d.message_id as "messageId", d.proposal_id as "proposalId", d.document_id as "documentId", m.written_pages as pages
+    select coalesce(d.feature_id::text, d.name) as "featureId", d.kind, d.name, d.title, d.message_id as "messageId", d.proposal_id as "proposalId", d.document_id as "documentId", m.written_pages as pages
     from recovery_documents d left join spec_agent_chat_messages m on m.org_id = d.org_id and m.id = d.message_id
-    where d.org_id = ${tx.orgId} and d.run_id = ${runId} and d.feature_id is not null and (${only}::uuid[] is null or d.feature_id = any(${only}::uuid[])) order by d.created_at, d.id`
+    where d.org_id = ${tx.orgId} and d.run_id = ${runId} and (d.feature_id is not null or d.kind = 'product')
+      and (${only}::uuid[] is null or d.feature_id = any(${only}::uuid[]) or (d.kind = 'product' and d.name = any(${names}::text[]))) order by d.created_at, d.id`
   return rows.map(({ pages, ...d }) => {
     // a person took it over: it is theirs, and nobody writes the rest of it
     const page = d.documentId === null ? pagesOf(pages).find((p) => p.proposalId === d.proposalId) : undefined
@@ -148,13 +159,20 @@ export interface BranchState {
   left: BranchPage[]
 }
 
-/** How far a branch is. `tree`: `treePages` of its run; `written`: `writtenPages` of it. */
-export function branchState(area: Pick<AreaRow, 'branch'>, tree: readonly TreePage[], written: readonly RunPage[]): BranchState {
+/** The pages of the product that say something without this run, of those that its branches would write. */
+export const saidOfProduct = (tx: OrgTx, run: Pick<RunRef, 'id' | 'projectId'>, areas: ReadonlyArray<Pick<AreaRow, 'branch'>>): Promise<ReadonlySet<string>> => productPagesSaid(tx, run, areas.flatMap((a) => a.branch?.product ?? []))
+
+/** How far a branch is. `tree`: `treePages` of its run; `written`: `writtenPages` of it; `said`: `saidOfProduct` of its branches. */
+export function branchState(area: Pick<AreaRow, 'branch'>, tree: readonly TreePage[], written: readonly RunPage[], said: ReadonlySet<string>): BranchState {
   const byId = new Map(tree.map((p) => [p.id, p]))
   const features = (area.branch?.features ?? []).filter((id) => byId.has(id))
-  const own = written.filter((w) => features.includes(w.featureId))
-  const pages = pagesOfBranch(features, { pages: new Set(features.filter((id) => byId.get(id)!.documentId !== null)), designs: new Set(features.filter((id) => byId.get(id)!.hasDesign)) })
-  return { pages, written: own, left: pagesLeft(pages, own) }
+  const product = area.branch?.product ?? []
+  const own = written.filter((w) => (w.kind === 'product' ? product : features).includes(w.featureId))
+  // a page of the product that says something by now is done, whoever wrote it: a person may do it while the branch waits
+  const ofProduct = product.map((name): BranchPage => ({ featureId: name, kind: 'product' }))
+  const ofFeatures = pagesOfBranch(features, { pages: new Set(features.filter((id) => byId.get(id)!.documentId !== null)), designs: new Set(features.filter((id) => byId.get(id)!.hasDesign)) })
+  const pages = [...ofProduct, ...ofFeatures]
+  return { pages, written: own, left: pagesLeft(pages, own).filter((p) => p.kind !== 'product' || !said.has(p.featureId)) }
 }
 
 /** How long the answers of each branch of a run worked until `at`. */
@@ -169,19 +187,20 @@ async function workedOf(tx: OrgTx, runId: string, at: Date): Promise<Map<string,
 export async function branchesJson(tx: OrgTx, run: RunRef, areas: readonly AreaRow[], at: Date): Promise<Map<string, NonNullable<RecoveryArea['branch']>>> {
   const branches = areas.filter((a) => a.branch !== null)
   if (branches.length === 0) return new Map()
-  const [tree, written, worked] = [await treePages(tx, run), await writtenPages(tx, run.id), await workedOf(tx, run.id, at)]
+  const [tree, written, worked, said] = [await treePages(tx, run), await writtenPages(tx, run.id), await workedOf(tx, run.id, at), await saidOfProduct(tx, run, branches)]
   const titles = new Map(tree.map((p) => [p.id, p.title]))
+  const { language } = branches.some((a) => a.branch?.product) ? await projectWritingStandard(tx, run.projectId) : { language: 'en' as const }
   return new Map(
     branches.map((area) => {
-      const { pages, written: own, left } = branchState(area, tree, written)
+      const { pages, written: own, left } = branchState(area, tree, written, said)
       const begun = left.find((p) => own.some((w) => w.featureId === p.featureId && w.kind === p.kind))
       const next = area.state === 'running' || area.state === 'waiting' ? (begun ?? left[0]) : undefined
       return [
         area.id,
         {
-          features: new Set(pages.map((p) => p.featureId)).size,
+          features: new Set(pages.filter((p) => p.kind !== 'product').map((p) => p.featureId)).size,
           pages: { all: pages.length, written: pages.length - left.length },
-          now: next ? { title: titles.get(next.featureId) ?? '', kind: next.kind, begun: next === begun } : null,
+          now: next ? { title: next.kind === 'product' ? productPageTitle(next.featureId, language) : (titles.get(next.featureId) ?? ''), kind: next.kind, begun: next === begun } : null,
           workedMs: worked.get(area.id) ?? 0,
           maxCostUsd: area.maxCostUsd,
         },
@@ -190,45 +209,77 @@ export async function branchesJson(tx: OrgTx, run: RunRef, areas: readonly AreaR
   )
 }
 
+/** The pages of the tree by their features, as an answer is told of them: whether one can be read, and what is left of it. */
+export async function promptPages(tx: OrgTx, run: RunRef): Promise<Map<string, PromptPage>> {
+  const written = Map.groupBy(await writtenPages(tx, run.id), (w) => w.featureId)
+  const leftOf = (kind: RecoveryDocumentKind, own: readonly RunPage[], byHand: boolean): PageLeft => {
+    const page = own.find((w) => w.kind === kind)
+    return byHand || page?.isWhole ? 'nothing' : page ? { missing: page.missing } : 'all'
+  }
+  return new Map((await treePages(tx, run)).map((p): [string, PromptPage] => {
+    const own = written.get(p.id) ?? []
+    return [p.id, { title: p.title, isThere: p.documentId !== null || own.some((w) => w.kind === 'feature'), page: leftOf('feature', own, p.documentId !== null), design: leftOf('system_design', own, p.hasDesign) }]
+  }))
+}
+
 // ---- a page that an answer proposes ----
 
 export interface SettledPage {
-  featureId: string
+  /** Null: a page of the product itself, which is of no feature. */
+  featureId: string | null
   name: string
   title: string
   /** The name of the page that a feature goes under. */
   parent: string | null
+  /** The page of a feature that comes after the first release (WHL-7). */
+  isLater: boolean
+}
+
+/** WHL-7: a page of the product itself, as the branch that writes them proposes it. */
+async function settledProductPage(tx: OrgTx, run: RunRef, names: readonly string[], asked: AskedPage & { messageId: string }): Promise<SettledPage | { refused: string }> {
+  const { language } = await projectWritingStandard(tx, run.projectId)
+  const own = names.map((name) => `"${productPageTitle(name, language)}" (name \`${name}\`)`).join(', ')
+  const name = asked.kind === 'product' ? productPageMeant(names, asked) : null
+  if (!name) return { refused: `title: this answer writes no such page. Nothing was proposed. It writes these pages of the product with type \`product\`, and no others: ${own}. The features get pages of their own from other answers.` }
+  const [there] = await productPagesThere(tx, run, [name])
+  if (there) return { refused: `The project has the page "${there.title}" (${there.documentId}) already, so nothing was proposed. Suggest in it what is missing: suggest_spec_change with document "${there.documentId}". Change no sentence that a person wrote.` }
+  const [before] = await writtenPages(tx, run.id, { product: [name] })
+  if (before && before.documentId !== null) return { refused: `title: a person took over "${before.title}" already, and it is theirs now. Nothing was proposed. Leave it out, and write what is left.` }
+  if (before?.isWhole && before.messageId !== asked.messageId) return { refused: `title: "${before.title}" is written already, by an earlier answer. Nothing was proposed. Leave it as it is, and write what is left.` }
+  return { featureId: null, name, title: productPageTitle(name, language), parent: null, isLater: false }
 }
 
 /** What a page of a branch is called and goes under; a text for the agent when it is none of its branch, or is there already. */
 export async function settledPage(tx: OrgTx, run: RunRef, area: Pick<AreaRow, 'branch'>, asked: AskedPage & { /** The answer that proposes it. */ messageId: string }): Promise<SettledPage | { refused: string }> {
+  if (area.branch?.product) return settledProductPage(tx, run, area.branch.product, asked)
   const tree = await treePages(tx, run)
   const byId = new Map(tree.map((p) => [p.id, p]))
   const own = (area.branch?.features ?? []).flatMap((id): OwnPage[] => {
     const page = byId.get(id)
     return page?.name ? [{ featureId: id, title: page.title, name: page.name }] : []
   })
+  if (run.isNew && asked.kind === 'system_design') return { refused: 'type: nothing of this product is built, and how it is built is not decided here. Nothing was proposed. Write the pages of the features and no design. A limit that a document sets for the technology is on the page of the constraints.' }
   const page = pageMeant(own, asked)
-  if (!page) return { refused: `title: this branch writes no such page. Nothing was proposed. It writes the page and the design of these features and of no others: ${own.map((p) => `"${p.title}"`).join(', ')}. What belongs to another feature is written by another branch: name it, and leave it out here.` }
+  if (!page) return { refused: `title: this branch writes no such page. Nothing was proposed. It writes the page${run.isNew ? '' : ' and the design'} of these features and of no others: ${own.map((p) => `"${p.title}"`).join(', ')}. What belongs to another feature is written by another branch: name it, and leave it out here.` }
   const { featureId, name } = page
-  const { documentId, hasDesign, parentId } = byId.get(featureId)!
+  const { documentId, hasDesign, parentId, isLater } = byId.get(featureId)!
   const isDesign = asked.kind === 'system_design'
   const what = `${isDesign ? 'the design' : 'the page'} of "${page.title}"`
   if (isDesign ? hasDesign : documentId !== null) return { refused: `title: somebody wrote ${what} themselves already. Nothing was proposed. Leave it out, and write what is left of this branch.` }
-  const before = (await writtenPages(tx, run.id, [featureId])).find((w) => w.kind === asked.kind)
+  const before = (await writtenPages(tx, run.id, { features: [featureId] })).find((w) => w.kind === asked.kind)
   if (before && before.documentId !== null) return { refused: `title: a person took over ${what} already, and it is theirs now. Nothing was proposed. Leave it out, and write what is left of this branch.` }
   // (its own answer may still correct what it wrote)
   if (before?.isWhole && before.messageId !== asked.messageId) return { refused: `title: ${what} is written already, by an earlier answer of this branch. Nothing was proposed. Leave it as it is, and write what is left of this branch.` }
-  if (!isDesign) return { featureId, name, title: page.title, parent: (parentId === null ? undefined : byId.get(parentId))?.name ?? null }
+  if (!isDesign) return { featureId, name, title: page.title, parent: (parentId === null ? undefined : byId.get(parentId))?.name ?? null, isLater }
   // a title stands once in a run, so a design is called after its feature, and what was begun keeps its title
   const title = before?.title ?? (titleKey(asked.title).includes(titleKey(page.title)) ? asked.title : `${page.title} design`)
-  return { featureId, name: designNameOf(name), title, parent: null }
+  return { featureId, name: designNameOf(name), title, parent: null, isLater }
 }
 
 /** Finds a page of the project, or one that a branch writes, by the title or the name that an answer gives in double brackets. `origin`: of the web app. */
 export async function findPages(tx: OrgTx, run: RunRef, origin: string): Promise<(named: string) => LinkedPage | null> {
   const there = await tx.named('specs.recovery.pages_linked')<{ kind: string; name: string; title: string }>`
-    select kind, name, title from spec_documents where org_id = ${tx.orgId} and project_id = ${run.projectId} and spec_id is null and kind in ('feature', 'system_design') and name is not null and deleted_at is null
+    select kind, name, title from spec_documents where org_id = ${tx.orgId} and project_id = ${run.projectId} and spec_id is null and kind in ('feature', 'system_design', 'product') and name is not null and deleted_at is null
     union all select kind, name, title from recovery_documents where org_id = ${tx.orgId} and run_id = ${run.id} and document_id is null`
   const tree = (await treePages(tx, run)).flatMap(({ name, title, called }) => (name ? [{ name, title, called }] : []))
   // (the last one of a title counts: a feature before a design, and what a page is called now before what the tree calls it)
@@ -248,7 +299,7 @@ export async function pageOfRun(tx: OrgTx, run: RunRef, named: string): Promise<
   const [key, name] = [titleKey(named), named.trim().toLowerCase()]
   const [there] = await tx.named('specs.recovery.page_named')<{ title: string; kind: RecoveryDocumentKind; markdown: string }>`
     select title, kind, markdown from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${run.projectId} and spec_id is null and kind in ('feature', 'system_design') and deleted_at is null and (name = ${name} or lower(title) = lower(${named.trim()}))
+    where org_id = ${tx.orgId} and project_id = ${run.projectId} and spec_id is null and kind in ('feature', 'system_design', 'product') and deleted_at is null and (name = ${name} or lower(title) = lower(${named.trim()}))
     order by name = ${name}, kind limit 1`
   if (there) return { ...there, state: 'project' }
   const [draft] = await tx.named('specs.recovery.draft_named')<{ title: string; kind: RecoveryDocumentKind; markdown: string | null; givenFiles: string[] }>`
@@ -263,10 +314,10 @@ export async function pageOfRun(tx: OrgTx, run: RunRef, named: string): Promise<
 // ---- when a branch, or the run, is over ----
 
 /** A page that nobody goes on with is whole or not there: what was begun and not finished leaves the list, and stays in the chat of its branch. */
-export async function dropUnfinished(tx: OrgTx, runId: string, features?: readonly string[]): Promise<number> {
-  const begun = (await writtenPages(tx, runId, features)).filter((p) => !p.isWhole)
-  for (const { featureId, kind } of begun) {
-    await tx.named('specs.recovery.page_drop')`delete from recovery_documents where org_id = ${tx.orgId} and run_id = ${runId} and feature_id = ${featureId} and kind = ${kind} and document_id is null`
+export async function dropUnfinished(tx: OrgTx, runId: string, of?: OfBranch): Promise<number> {
+  const begun = (await writtenPages(tx, runId, of)).filter((p) => !p.isWhole)
+  for (const { name, kind } of begun) {
+    await tx.named('specs.recovery.page_drop')`delete from recovery_documents where org_id = ${tx.orgId} and run_id = ${runId} and name = ${name} and kind = ${kind} and document_id is null`
   }
   if (begun.length > 0) {
     await tx.named('specs.recovery.pages_count')`
@@ -277,7 +328,7 @@ export async function dropUnfinished(tx: OrgTx, runId: string, features?: readon
 
 /** What an answer wrote that never had the code: it is not of this product. */
 export async function dropPagesOf(tx: OrgTx, runId: string, messageId: string): Promise<void> {
-  await tx.named('specs.recovery.pages_drop')`delete from recovery_documents where org_id = ${tx.orgId} and run_id = ${runId} and message_id = ${messageId} and feature_id is not null and document_id is null`
+  await tx.named('specs.recovery.pages_drop')`delete from recovery_documents where org_id = ${tx.orgId} and run_id = ${runId} and message_id = ${messageId} and (feature_id is not null or kind = 'product') and document_id is null`
 }
 
 /** The run ended: a link of its pages to one that was never written becomes plain words. What a person took over is theirs and stays as it is. */
@@ -289,7 +340,7 @@ export async function dropLostLinks(tx: OrgTx, run: RunRef): Promise<number> {
     where m.org_id = ${tx.orgId} and strpos(m.proposals::text, ${`${project}/`}) > 0 for no key update of m`
   if (rows.length === 0) return 0
   const names = await tx.named('specs.recovery.links_there')<{ kind: string; name: string }>`
-    select kind, name from spec_documents where org_id = ${tx.orgId} and project_id = ${run.projectId} and spec_id is null and kind in ('feature', 'system_design') and name is not null and deleted_at is null
+    select kind, name from spec_documents where org_id = ${tx.orgId} and project_id = ${run.projectId} and spec_id is null and kind in ('feature', 'system_design', 'product') and name is not null and deleted_at is null
     union select kind, name from recovery_documents where org_id = ${tx.orgId} and run_id = ${run.id} and document_id is null`
   const there = new Set(names.map((n) => pagePath(project, n.kind, n.name)))
   let changed = 0
@@ -303,7 +354,7 @@ export async function dropLostLinks(tx: OrgTx, run: RunRef): Promise<number> {
 }
 
 /** Where a page of the project is in the web app. `project`: the path of the project, or its address. */
-export const pagePath = (project: string, kind: string, name: string): string => `${project}/${kind === 'feature' ? 'features' : 'design'}/${encodeURIComponent(name)}`
+export const pagePath = (project: string, kind: string, name: string): string => `${project}/${kind === 'feature' ? 'features' : kind === 'product' ? 'product' : 'design'}/${encodeURIComponent(name)}`
 
 /** The path of a project in the web app. */
 export async function projectPath(tx: OrgTx, projectId: string): Promise<string> {

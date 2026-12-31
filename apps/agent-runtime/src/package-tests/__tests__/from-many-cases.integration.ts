@@ -19,8 +19,8 @@ import { AS_IT_WAS, type Heard, readsTheSame, realCase } from './real-cases.ts'
 import type { Asked } from './scripted-model.ts'
 
 const isEach = process.env.NEXGILE_ALL_CASES === '1'
-/** The conversations of the help desk make no test: a test begins with a workflow. */
-const PROJECTS: ReadyId[] = isEach ? OWN_READY_IDS.filter((id) => id !== 'help-desk') : ['offer', 'leave-request', 'it-tickets', 'goods-back']
+/** The conversations of the help desk make no test: a test begins with a workflow. What lay in a repository is in no case. */
+const PROJECTS: ReadyId[] = isEach ? OWN_READY_IDS.filter((id) => !['help-desk', 'repair-mistake'].includes(id)) : ['offer', 'leave-request', 'it-tickets', 'goods-back']
 const meanings = processMeaningFinder()
 const find = strictFinder({ own: [], readable: [] }, meanings)
 let world: BenchWorld

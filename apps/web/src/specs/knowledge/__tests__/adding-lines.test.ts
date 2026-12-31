@@ -1,6 +1,7 @@
 /** EAS-4: the line of one place: what a page that was loaded anew finds again, what another tab does, and what went with a tab that was closed. */
 import { describe, expect, test } from 'bun:test'
-import { KEPT_PREFIX, PlaceLine, type PlaceLineDeps } from '../adding/lines'
+import { filesWait } from '../../../shell/unsent-files'
+import { KEPT_PREFIX, ownLine, PlaceLine, type PlaceLineDeps } from '../adding/lines'
 import { AddingServer, many, offline, ORG, PROJECT, until } from './fixtures/adding-server'
 
 const INTO = { projectId: PROJECT, folderId: null }
@@ -32,6 +33,24 @@ describe('a page that was loaded anew', () => {
     await until(() => states(again).length === 20)
     expect(again.line.snapshot().entries.map((e) => e.name)).toEqual(server.stored.map((s) => s.file.name))
     expect(again.line.isUnsent()).toBe(false)
+  })
+
+  test('says which files were ready by then: the page has read them itself and does not ask for its lists again', async () => {
+    const { server, tab, states } = browser()
+    const first = tab('one')
+    first.line.add(many(8), INTO, { recordings: false })
+    await until(() => states(first).filter((s) => s === 'sent').length === 8)
+    expect(first.line.snapshot().entries.some((e) => e.isEarlier)).toBe(false)
+    server.stored.forEach(({ file }, i) => (file.status = i < 6 ? 'ready' : 'processing'))
+    const again = tab('one, loaded anew')
+    await until(() => states(again).length === 8)
+    expect(again.line.snapshot().entries.filter((e) => e.isEarlier).map((e) => e.name)).toEqual(server.stored.slice(0, 6).map((s) => s.file.name))
+    // what another tab adds from now on is news, and so is a change of one that was there
+    first.line.add(many(1, ['New']), INTO, { recordings: false })
+    await until(() => states(first).filter((s) => s === 'sent').length === 9)
+    server.stored[0]!.file.updatedAt = '2026-12-31T10:00:00.000Z'
+    await again.look()
+    expect(again.line.snapshot().entries.filter((e) => e.isEarlier).map((e) => e.name)).toEqual(server.stored.slice(1, 6).map((s) => s.file.name))
   })
 
   test('after a day it is news no more', async () => {
@@ -106,4 +125,14 @@ test('a browser without room or without storage loses nothing but this', async (
   const place = new PlaceLine(server.client as never, ORG, 'k', { ...server.deps, storage: broken, tab: 'one', sayHere: () => {}, tabsThere: async () => null })
   place.line.add(many(3), INTO, { recordings: false })
   await until(() => server.here.length === 3)
+})
+
+test('the sign-in page can say that files wait in this tab, as long as they do', async () => {
+  const server = new AddingServer()
+  const line = ownLine(server.client as never, ORG, server.deps)
+  expect(filesWait()).toBe(false)
+  line.add(many(6), INTO, { recordings: false })
+  await until(() => filesWait())
+  await until(() => line.snapshot().entries.every((e) => e.state === 'sent'))
+  expect(filesWait()).toBe(false)
 })

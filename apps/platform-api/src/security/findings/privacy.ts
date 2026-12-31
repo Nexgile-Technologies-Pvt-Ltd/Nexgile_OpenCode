@@ -1,6 +1,6 @@
 /**
- * The findings in exports (SCN-1). `tables/security_*.jsonl` of an organisation holds the whole list with its places, its history and each
- * take-in, for the repositories that whoever asked may open (access.ts); `security-findings.json` of a person holds what they said about
+ * The findings in exports (SCN-1). `tables/security_*.jsonl` of an organisation holds the whole list with its places, its history, each
+ * take-in and what an agent repairs, for the repositories that whoever asked may open (access.ts); `security-findings.json` of a person holds what they said about
  * findings. A finding holds no secret: clean.ts cut each one down before it was kept.
  *
  * The columns are in `EXPORTED_COLUMNS` (privacy/export-tables.ts), held equal to docs/privacy/data-inventory.md by privacy/__tests__/export.test.ts.
@@ -57,6 +57,18 @@ const files = (open: OpenRepositories): Record<string, TableFile> => ({
     page: (tx, after, limit) => tx.named('privacy.export_t_security_takes')<Row>`
       select t.org_id, t.id, t.repository_id, t.source_kind, t.source_name, t.branch, t.commit_sha, t.is_whole, t.found, t.added, t.back, t.gone, t.seen_at, t.taken_at, t.taken_by
       from security_takes t where t.org_id = ${tx.orgId} and ${inOpenRepository(tx, tx.fragment`t.repository_id`, open)} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
+  },
+  security_repairs: {
+    columns: SECURITY_ORG_COLUMNS.security_repairs,
+    page: (tx, after, limit) => tx.named('privacy.export_t_security_repairs')<Row>`
+      select t.org_id, t.id, t.repository_id, t.thread_id, t.branch, t.asked_by, t.asked_at, t.pr_number, t.pr_url, t.ended_at, t.ended_why
+      from security_repairs t where t.org_id = ${tx.orgId} and ${inOpenRepository(tx, tx.fragment`t.repository_id`, open)} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
+  },
+  security_repair_findings: {
+    columns: SECURITY_ORG_COLUMNS.security_repair_findings,
+    page: (tx, after, limit) => tx.named('privacy.export_t_security_repair_findings')<Row>`
+      select t.org_id, t.repair_id, t.finding_id from security_repair_findings t where t.org_id = ${tx.orgId} and ${ofOpenFinding(tx, open)}
+        and (${at(after, 'repair_id')}::uuid is null or (t.repair_id, t.finding_id) > (${at(after, 'repair_id')}::uuid, ${at(after, 'finding_id')}::uuid)) order by t.repair_id, t.finding_id limit ${limit}`,
   },
   security_settings: {
     columns: SECURITY_ORG_COLUMNS.security_settings,

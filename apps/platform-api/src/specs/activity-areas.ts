@@ -55,6 +55,7 @@ export const AREA_OF_GROUP: Readonly<Record<string, SpecActivityArea | typeof OF
   drawing: 'knowledge',
   drift: 'quality',
   expert_interview: 'old_systems',
+  feature: 'designs',
   feature_comparison: 'old_systems',
   feature_pair: 'old_systems',
   feature_recheck: 'old_systems',

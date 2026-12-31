@@ -52,6 +52,8 @@ const ASKS: Partial<Record<ReadyId, { about: 'question' | 'approval'; role: stri
   'open-invoice': { about: 'question', role: 'finance-team' }, 'product-text': { about: 'question', role: 'shop-team' }, 'answer-review': { about: 'question', role: 'service-lead' },
   'application-complete': { about: 'question', role: 'official' }, 'citizen-questions': { about: 'question', role: 'official' }, 'street-damage': { about: 'question', role: 'workshop-team' }, 'office-documents': { about: 'question', role: 'lawyer' },
 }
+/** Here several answers of one round wait at once, for whoever is of this role. Whoever has started the round may read them too, because an agent wrote them. */
+const SEVERAL: Partial<Record<ReadyId, string>> = { 'answer-comments': 'service-team' }
 const times: Record<string, number> = {}
 let calls = 0
 
@@ -78,7 +80,15 @@ async function inTrial(browser: Browser, to: string) {
   return { ask, settled }
 }
 
-test.each([...READY_IDS])('%s', async (id) => {
+test('one whose agent works at a shell is not offered for a trial, and says why', async () => {
+  const { projectId, release } = await released('repair-mistake')
+  const trial = `${all.studio}/projects/${projectId}/releases/${release.id}/trial`
+  const { app, c: { members: { A } } } = all
+  expect(StudioTrialOffer.parse(ok(await app.call(A.editor, 'GET', trial)))).toMatchObject({ refusal: 'cannot', sent: null, plan: { obstacles: ['code'] } })
+  expect((await app.call(A.editor, 'POST', trial, {})).status).toBe(409)
+}, 60_000)
+
+test.each(READY_IDS.filter((id) => id !== 'repair-mistake'))('%s', async (id) => {
   const { app, studio, c: { members: { A } }, until } = all
   const { projectId, release } = await released(id)
   const trial = `${studio}/projects/${projectId}/releases/${release.id}/trial`
@@ -119,6 +129,17 @@ test.each([...READY_IDS])('%s', async (id) => {
   times[id] = Math.round(performance.now() - began)
   calls += asked.length
   expect(asked.length).toBeGreaterThan(0)
+  const actionsDone = async (step: RegExp) => (await ask(`/runs/${runId}/events`)).events.filter(({ event }: any) => event.type === 'action.done' && step.test(event.requestKey)).length
+  const role = SEVERAL[id]
+  if (role !== undefined) {
+    const { state, waitsFor } = run as { state: string; waitsFor: Array<{ id: string; about: string; role: string }> }
+    expect([state, waitsFor.length > 1, new Set(waitsFor.map((one) => `${one.about} ${one.role}`))]).toEqual(['waiting', true, new Set([`approval ${role}`])])
+    expect(await actionsDone(/-answer/)).toBe(0)
+    // one of them goes out in a made-up system, and the others do not
+    for (const [at, { id: approval }] of waitsFor.entries()) expect(await ask(`/approvals/${approval}/decide`, at === 0 ? { answer: 'yes' } : { answer: 'no', reason: 'Not like this' })).toMatchObject({ outcome: 'taken' })
+    expect(await settled(runId, true)).toMatchObject({ state: 'done', error: null })
+    return expect(await actionsDone(/-answer/)).toBe(1)
+  }
   expect(run).toMatchObject(id in ASKS ? { state: 'waiting', error: null, waitsFor: [ASKS[id]!] } : { state: 'done', error: null, waitsFor: [] })
   expect(times[id]).toBeLessThan(60_000)
 
@@ -129,13 +150,12 @@ test.each([...READY_IDS])('%s', async (id) => {
   expect(JSON.stringify(asked).replaceAll(' ', '')).not.toContain('DE021203')
   // and so does an approval: nothing is changed before a yes, whoever started the case cannot give it, and somebody else can
   const approval = run.waitsFor[0].id
-  const changes = async () => (await ask(`/runs/${runId}/events`)).events.filter(({ event }: any) => event.type === 'action.done' && event.requestKey === 'change').length
-  expect(await changes()).toBe(0)
+  expect(await actionsDone(/^change$/)).toBe(0)
   expect(await ask(`/approvals/${approval}/decide`, { answer: 'yes' })).toMatchObject({ outcome: 'refused', problem: { code: 'own' } })
   const other = await inTrial(all.browser(A.owner), '/areas/trial/inbox')
   expect(await other.ask(`/approvals/${approval}/decide`, { answer: 'yes' })).toMatchObject({ outcome: 'taken' })
   expect(await other.settled(runId, true)).toMatchObject({ state: 'done', error: null })
-  expect(await changes()).toBe(1)
+  expect(await actionsDone(/^change$/)).toBe(1)
 }, 120_000)
 
 test('each call of a model counts for the limit of the trial', async () => {

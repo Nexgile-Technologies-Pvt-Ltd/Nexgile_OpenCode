@@ -8,7 +8,7 @@
  */
 import { changingGrants, MYSQL_TIMEOUT, mysqlBegin, mysqlFailure, mysqlVersion, SqlFailed, wrongMysql } from '@nexgile/agent-ontology/from-sql'
 import type { Connection, ConnectionOptions, FieldPacket } from 'mysql2'
-import { MAX_READ_MS, type AccountReport, type Column, type Question, type RawAnswer, type ReadRequest, type Session } from './driver.ts'
+import { MAX_CHANGE_MS, MAX_READ_MS, type AccountReport, type Column, type Question, type RawAnswer, type ReadRequest, type Session } from './driver.ts'
 import { ifGoneBefore, ownCertificateFailure, SqlFailure } from './failure.ts'
 import { shortest } from './fit.ts'
 import { connectionLost, guarded, openedInTime, Rows, tooSlow } from './guard.ts'
@@ -265,6 +265,10 @@ class MysqlSession implements Session {
       await this.lines(`drop table ${name}`)
       return true
     })
+  }
+
+  change(statement: string, signal: AbortSignal): Promise<void> {
+    return this.guarded(signal, MAX_CHANGE_MS, async () => { await this.lines(statement) })
   }
 
   private get title(): string {

@@ -67,12 +67,21 @@ An order holds for the next `times` calls or messages that match its `service`, 
 
 Tests that run side by side must not see each other. `POST /_dev/worlds` makes all services once more below an address of its own, `http://127.0.0.1:4154/_worlds/<id>`, with their own messages, faults, log, time and `/_dev`. `DELETE /_dev/worlds/<id>` takes it away. There are at most 1,000.
 
-A world can begin with something else than the services start with, where a service says that it can (Todoist and the [agent of another company](#a2a-the-agent-of-another-company-and-an-assistant-that-asks-ours) do):
+A world can begin with something else than the services start with. Todoist, the [agent of another company](#a2a-the-agent-of-another-company-and-an-assistant-that-asks-ours) and the systems for customers have a form of their own for it:
 
 ```sh
 curl -X POST http://127.0.0.1:4154/_dev/worlds -H 'Content-Type: application/json' \
   -d '{"start":{"todoist":{"tasks":[{"id":"t-1","person":"mia","title":"Call the supplier","due":"2027-03-31"}]}}}'
 ```
+
+Every other service begins with what people did there before. `did` holds its commands in turn, each with the fields that the tables below name:
+
+```sh
+curl -X POST http://127.0.0.1:4154/_dev/worlds -H 'Content-Type: application/json' \
+  -d '{"start":{"microsoft":{"did":[{"command":"mail","to":"mia","from":"otto","subject":"Our prices","text":"See the file."}]}}}'
+```
+
+In a [test of a package](tests.md) the same stands below the name of the connection: `start: { office: { did: [{ command: mail, to: mia, … }] } }`.
 
 For `a2a` it is `{"card": …, "shipments": […], "next": […]}`, each as the command of that name takes it.
 
@@ -1867,6 +1876,7 @@ It follows these documents, read on 2026-12-30: [docs.x.com/x-api/posts/create-p
 | Renewing an access before it is a day old | 400 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/reference/refresh_access_token) |
 | A picture that is no JPEG, larger than 8 MiB, or narrower than 4:5 or wider than 1.91:1 | 400 with 36001, 36000 and 36003 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes) |
 | A picture at an address that nobody outside can open | 400 with 9004 and 2207052 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/content-publishing) |
+| The same for the picture of a message | 400 with 100 and 2018008 | [developers.facebook.com](https://developers.facebook.com/docs/messenger-platform/error-codes/) |
 | A text of more than 2,200 signs, 30 words with # or 20 names | 400 with 36004, 100 and 2207040 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media) |
 | Making a post of a video that Instagram still works on | 400 with 9007 and 2207027 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/content-publishing) |
 | More than 100 posts in 24 hours | 400 with 9 and 2207042 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/content-publishing) |

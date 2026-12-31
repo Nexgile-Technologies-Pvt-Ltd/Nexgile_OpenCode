@@ -75,8 +75,11 @@ test('a finding from new to repaired and back: read it, let a change be tried, t
   await test.step('the way there: Studio, all findings with the worst first, this one', async () => {
     await page.goto(studioPaths.home(org.slug))
     await press(page, 'studio-findings-link').click()
-    await isListed(page)
+    // the page over all agents (EVA-8), and from there the findings one by one
     await expect(page.getByRole('heading', { level: 1, name: 'Findings' })).toBeFocused()
+    await press(page, 'to-list').click()
+    await isListed(page)
+    await expect(page.getByRole('heading', { level: 1, name: 'All findings' })).toBeFocused()
     await expect(page.locator('[data-finding]')).toHaveCount(2)
     const first = page.locator('[data-finding]').first()
     await expect(first).toContainText(WHOLE_INVOICE)
@@ -383,7 +386,7 @@ test('two people at once, two tabs, an address that is not there, and a sign-in 
     const seen = (await findingOf(page.request, org, project)).finding
     await as(ADMIN, (request) => platformClient(request).call('studio.findings.state', { params: { orgId: org.id, projectId: project.id, findingId: finding.id }, body: { state: 'repaired', repairedIn: 1, version: seen.version } }))
     await press(page, 'save-dismissed').click()
-    await expect(dialog(page).locator('[data-improve-refused]')).toBeVisible()
+    await expect(dialog(page).locator('[data-findings-refused]')).toBeVisible()
     await expect(press(page, 'dismissed-why')).toHaveValue('My own reason.')
     await page.keyboard.press('Escape')
     await expect(state(page)).toHaveText('Repaired')
@@ -402,7 +405,7 @@ test('two people at once, two tabs, an address that is not there, and a sign-in 
     await tab.close()
   })
 
-  for (const gone of [findingPath(org, project, '00000000-0000-4000-8000-000000000000'), `${findingsPath(org)}/00000000-0000-4000-8000-000000000000/${finding.id}`]) {
+  for (const gone of [findingPath(org, project, '00000000-0000-4000-8000-000000000000'), findingPath(org, { id: '00000000-0000-4000-8000-000000000000' }, finding.id)]) {
     await page.goto(gone)
     await expect(press(page, 'finding-gone')).toBeVisible()
     await expect(press(page, 'to-findings')).toBeVisible()
@@ -483,10 +486,10 @@ test('1,000 findings: on the page within a second, searched, filtered, and more 
   const { value: times } = await alone(async () => {
     const all: number[] = []
     for (let count = 0; count < 20; count++) {
-      await page.goto(studioPaths.home(org.slug))
-      await press(page, 'studio-findings-link').click({ trial: true })
+      await page.goto(`/o/${org.slug}/studio/findings`)
+      await press(page, 'to-list').click({ trial: true })
       const before = Date.now()
-      await press(page, 'studio-findings-link').click()
+      await press(page, 'to-list').click()
       await page.locator('[data-finding]').first().waitFor()
       all.push(Date.now() - before)
     }

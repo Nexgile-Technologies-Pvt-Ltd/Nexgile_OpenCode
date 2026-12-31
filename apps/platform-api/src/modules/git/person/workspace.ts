@@ -10,20 +10,24 @@ import { PULL_REQUEST_HOSTS, type PullRequestHost } from '@nexgile/platform-clie
 import type { PersonGitNeed, RunnerPersonGit, RunnerPersonGitServer } from '@nexgile/platform-client/internal'
 import type { PlatformConfig } from '../../../config.ts'
 import { worksHere } from '../../../cowork/access.ts'
+import { relayedServerUrl } from '../../../relay/workspace-git.ts'
 import { runnersApiBase } from '../../../specs/code-imports/token.ts'
 import { inWorkspace } from '../../../specs/code-imports/workspaces.ts'
 import { gitHostOf } from '../../runners/deliveries.ts'
 import { GIT_ACCOUNTS_PATH } from '../github/identity-link.ts'
 import type { PersonGit } from './service.ts'
 
-/** Below it is each repository as `<id>.git` (proxy.ts). */
+/** Below it is each repository as `<id>.git` for pushes, and as `read/<id>.git` for fetches (proxy.ts). */
 export const PERSON_PUSH_PATH = '/api/v1/git-person'
 export const personPushBase = (config: Pick<PlatformConfig, 'specsAgent'>): string => `${runnersApiBase(config)}/git-person`
 
-/** The person in the workspace that a runner speaks for. */
-export interface Worker {
+export interface Place {
   orgId: string
   workspaceId: string
+}
+
+/** The person in the workspace that a runner speaks for. */
+export interface Worker extends Place {
   userId: string
 }
 
@@ -72,26 +76,39 @@ export async function personGitOf({ config, people, now, reachable }: Deps, tx: 
   answer.isHere = userId !== null && (await worksHere(tx, workspaceId, userId, new Date(now)))
   const who = answer.isHere ? userId : null
   const accounts = who ? await people.accountsOf(tx, who) : []
+  const signIns = await people.signInsOf(tx)
   const servers = new Map<string, RunnerPersonGitServer>()
   for (const repository of await repositoriesHere(tx, people.gitHubUrl(), workspaceId)) {
     const { provider, baseUrl, id, fullName, isRelayed } = repository
-    let server = servers.get(baseUrl)
+    // a runner finds a server behind a relay at an address of ours, one for each connection
+    const here = isRelayed ? relayedServerUrl(config, repository.installationId) : baseUrl
+    let server = servers.get(here)
     if (!server) {
       const person = who && !isRelayed ? await people.nameOf(tx, who, baseUrl) : null
       const state = accounts.find((a) => a.baseUrl === baseUrl)?.state
-      const canSignIn = !isRelayed && (await people.hostOf(tx, baseUrl)) !== null
+      const canSignIn = !isRelayed && signIns.has(baseUrl)
       let needs: PersonGitNeed | null = null
       if (!canSignIn) needs = 'no_sign_in'
       else if (choice.identity === 'bot_with_person') needs = person ? null : 'not_linked'
       else if (state !== 'valid') needs = state === 'ended' || state === 'sso' ? state : 'not_linked'
-      server = { provider, host: gitHostOf(reachable(baseUrl)), repositories: [], person, needs: who ? needs : null }
-      servers.set(baseUrl, server)
+      server = { provider, host: gitHostOf(reachable(here)), baseUrl: reachable(here), readsHere: readsHere(repository) && !people.isSwitchedOff(tx.orgId, provider), repositories: [], person, needs: who ? needs : null }
+      servers.set(here, server)
     }
-    if (server.repositories.length < 100) server.repositories.push({ id, fullName })
+    if (server.repositories.length < 100) server.repositories.push({ id, fullName, cloneUrl: reachable(isRelayed ? `${here}${repository.cloneUrl.slice(baseUrl.length)}` : repository.cloneUrl) })
   }
   answer.servers = [...servers.values()].slice(0, 20)
   return answer
 }
+
+/** One repository that the workspace fetches through us: at a server whose accesses cannot be limited to reading. */
+export async function repositoryToRead(people: PersonGit, tx: OrgTx, { orgId, workspaceId }: Place, repositoryId: string): Promise<PersonRepository | null> {
+  if (!people.isOn({ orgId })) return null
+  const [repository] = await repositoriesHere(tx, people.gitHubUrl(), workspaceId, repositoryId)
+  return repository && readsHere(repository) && !people.isSwitchedOff(orgId, repository.provider) ? repository : null
+}
+
+/** GitHub makes an access that only reads, so its repositories are fetched there. */
+const readsHere = ({ provider, isRelayed }: Pick<PersonRepository, 'provider' | 'isRelayed'>): boolean => provider !== 'github' && !isRelayed
 
 /** One repository for the person, or why they do nothing there: it is not in the workspace, or they are not. */
 export async function repositoryFor(people: PersonGit, tx: OrgTx, who: Worker, repositoryId: string, now: number): Promise<PersonRepository | null> {

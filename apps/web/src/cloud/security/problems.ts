@@ -1,5 +1,6 @@
 /** Why something about findings was refused, in words. */
-import { codeOf, detailNumber, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { agentsProblem } from '../agents/agents-errors'
+import { codeOf, detailNumber, detailString, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
 
 export interface SecurityProblem {
   key: string
@@ -14,6 +15,8 @@ export interface SecurityProblem {
 const REASONS: Readonly<Record<string, SecurityProblem>> = {
   changed: { key: 'web.security.problem.changed', isOld: true },
   in_repair: { key: 'web.security.problem.inRepair', isOld: true },
+  not_open: { key: 'web.security.problem.notOpen', isOld: true },
+  different_branches: { key: 'web.security.problem.differentBranches' },
   accept_needs_admin: { key: 'web.security.problem.acceptNeedsAdmin', isOld: true },
 }
 
@@ -21,7 +24,12 @@ export function securityProblem(error: unknown): SecurityProblem {
   if (isHandledBySession(error)) return { key: 'web.common.unexpected', silent: true }
   const [code, status, reason] = [codeOf(error), statusOf(error), reasonOf(error)]
   if (reason && Object.hasOwn(REASONS, reason)) return REASONS[reason]!
-  if (code === 'feature_disabled') return { key: 'web.flags.disabled', isOff: true }
+  // the switch of the threads is another one: the page stays
+  if (code === 'feature_disabled') return (detailString(error, 'flag') ?? 'cloud.findings') === 'cloud.findings' ? { key: 'web.flags.disabled', isOff: true } : { key: 'web.security.problem.noThreads', isOld: true }
+  if (code === 'quota_exceeded' || status === 402 || code === 'capacity_full') {
+    const { key, values } = agentsProblem(error)
+    return { key, ...(values && { values }) }
+  }
   if (code === 'limit_reached') return { key: 'web.security.problem.tooMany', values: { max: detailNumber(error, 'max') ?? 0 } }
   if (code === 'payload_too_large' || status === 413) return { key: 'web.security.problem.tooLarge' }
   if (code === 'validation_failed') {

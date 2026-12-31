@@ -7,9 +7,10 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
 import { FIELD, Refused } from './parts'
 import { securityProblem } from './problems'
-import { Labelled } from './SayDialogs'
-import { useStep } from './use-step'
-import { useAnswer, type SecurityClient } from './use-findings'
+import { Labelled } from '../Labelled'
+import { useStep } from '../use-step'
+import { useAnswer } from '../use-answer'
+import type { SecurityClient } from './use-findings'
 import { severityWord } from './words'
 
 export function FindingSettings({ client, orgId, isPersonal, onClose, onSaved }: { client: SecurityClient; orgId: string; isPersonal: boolean; onClose(): void; onSaved(): void }) {

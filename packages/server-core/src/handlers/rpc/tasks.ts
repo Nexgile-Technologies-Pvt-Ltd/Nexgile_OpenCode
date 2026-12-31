@@ -108,6 +108,11 @@ export const GO_ON_MESSAGE = {
   nothing: 'Your answer ended before it said or did anything, because thinking used up the longest length an answer may have. Go on from where you are and think less: take the next step now, and write what is long in several smaller steps.',
 } as const
 
+/** A budget in money is used up (CTL-1): the turn did not begin, or it stopped. */
+export class TurnEndedAtBudget extends Error {
+  override name = 'TurnEndedAtBudget'
+}
+
 /**
  * Send a turn and wait for its reply. Subscribes BEFORE sending, so a fast turn can't complete
  * before we listen. Fails a turn that shows no activity for `idleMs` and any turn running past
@@ -192,7 +197,9 @@ export function waitForTurnReply(
         return
       }
       if (evt.reason !== 'complete') {
-        finish(() => reject(new Error((evt.refused && evt.finalText) || (evt.reason === 'error' ? 'The authoring turn failed' : 'The authoring turn was stopped'))))
+        finish(() => reject(evt.budgetEnd
+          ? new TurnEndedAtBudget((evt.refused && evt.finalText) || evt.errorText || 'A budget for AI models is used up')
+          : new Error((evt.refused && evt.finalText) || (evt.reason === 'error' ? 'The authoring turn failed' : 'The authoring turn was stopped'))))
         return
       }
       finish(() => resolve(said + (evt.finalText ?? '')))
@@ -348,6 +355,8 @@ export function registerTasksHandlers(server: RpcServer, deps: HandlerDeps): voi
       thinkingLevel: GENERATE_THINKING_LEVEL,
     })
 
+    // The app waits for these answers: at the end of a budget the person hears it at once and asks again, and nothing goes on by itself (CTL-1)
+    deps.sessionManager.setWork?.(sessionId, { kind: 'chat', goesOnBy: 'sender' })
     // The prompts are the app's: the task's chat, which its card opens, shows the person's goal once in their place
     const askOrchestrator = (prompt: string, shownAs?: string) =>
       waitForTurnReply(deps.sessionManager, sessionId, () =>
@@ -410,6 +419,8 @@ export function registerTasksHandlers(server: RpcServer, deps: HandlerDeps): voi
           validation: { valid: false, errors: [], warnings: [] },
           error: message,
         })
+      } finally {
+        deps.sessionManager.setWork?.(sessionId, { kind: 'chat' })
       }
     })()
 

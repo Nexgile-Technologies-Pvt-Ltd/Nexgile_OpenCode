@@ -1834,6 +1834,12 @@ describe('a runner that fails', () => {
       })
       const s2 = await sent(P.editor, chatId, 'Unreachable.')
       expect(await ended(s2.messageId)).toMatchObject({ status: 'failed', errorCode: 'runner_unavailable' })
+      // A budget in money (CTL-1): the call never left, or the agent ended its turn there
+      runner.onCall('specs:agentChatSend', () => {
+        throw new RunnerCallError('refused', 'A budget is used up', 'budget_ended')
+      })
+      const poor = await sent(P.editor, chatId, 'Without money.')
+      expect(await ended(poor.messageId)).toMatchObject({ status: 'failed', errorCode: 'budget_ended' })
       for (const [limit, errorCode] of [[quotaExceeded('running', 3), 'running_limit'], [quotaExceeded('workspaces', 3), 'plan_limit'], [new ApiError('quota_exceeded', 'The time is used', { details: { limitKey: 'runner.seconds.monthly' } }), 'runner_time_limit']] as const) {
         runner.onCall('specs:agentChatSend', (args) => {
           const req = args[1] as SpecAgentChatRequest

@@ -1,8 +1,9 @@
 # Threads that start outside the app
 
 A person can start work in Cowork without opening the app: with an API token, from another AI tool, from a chat program, with a
-comment on a pull request, or in the terminal. Each of these ways is a **door**. All doors use one part of the platform, so the
-rights, the limits, the states and the record are the same for each of them (DOR-1, #2306).
+comment on a pull request, in the terminal, or from a page of the platform such as [Security](security-findings.md#an-agent-repairs-it). Each of
+these ways is a **door**. All doors use one part of the platform, so the rights, the limits, the states and the record are the same
+for each of them (DOR-1, #2306).
 
 The switch is `cloud.start_outside`. It is off by default
 ([kill-switches.md](../runbooks/kill-switches.md#cloudstart_outside)).

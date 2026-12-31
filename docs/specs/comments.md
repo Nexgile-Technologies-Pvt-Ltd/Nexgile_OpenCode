@@ -186,7 +186,8 @@ finding as its source. The two belong together:
 
 - **Accept at once.** Whoever may decide on suggestions can have the same press accept the change. It is a choice of each person, off at first
   (`acceptsAtOnce` of `me.update`). For whoever may only suggest, and in an [approved](approvals.md) document, the change waits: an approved
-  document is never opened again by this press.
+  document is never opened again by this press. A change that belongs to a section which is itself only suggested yet, such as an answer to a
+  question at a requirement of a draft that nobody accepted, waits for that text too: alone it would stand in the document without its heading.
 - **A finding has one change that waits.** A second press, or a second person at the same moment, gets the one there is.
 - **Only where the words still stand.** The change goes to the passage wherever it is by now. When somebody changed the words it was offered
   for, nothing is written. The agent can then write it again: the finding gets the new change, for the words of now, and its thread says

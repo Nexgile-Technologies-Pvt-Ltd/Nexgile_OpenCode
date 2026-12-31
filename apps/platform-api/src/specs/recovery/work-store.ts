@@ -5,7 +5,7 @@
  * imports nothing of either.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import type { RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/platform-client'
+import type { RecoveryDocumentKind, RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/platform-client'
 import type { TimedArea } from './estimate.ts'
 import type { WorkModel } from './step-models.ts'
 import type { AreaBranch, AreaPage } from './store.ts'
@@ -76,10 +76,12 @@ const JOB = (tx: OrgTx) => tx.fragment`
 
 /** The answer could not begin, because as many workspaces run as the plan allows. It says nothing about the area, so it is no failed try. */
 export const NO_MACHINE = 'running_limit'
-/** The last answer, when it found no free machine. */
+/** It could not begin, or stopped, and would have later: no machine was free, or a budget in money is used up (CTL-1). */
+export const isForLater = (error: string | null): boolean => error === NO_MACHINE || error === 'budget_ended'
+/** The last answer, when it found no free machine or no money. */
 export function withoutMachine(jobs: readonly JobRow[]): JobRow | null {
   const last = jobs.at(-1)
-  return last?.state === 'failed' && last.error === NO_MACHINE ? last : null
+  return last?.state === 'failed' && isForLater(last.error) ? last : null
 }
 
 export async function insertJob(tx: OrgTx, job: { id: string; projectId: string; runId: string; kind: RecoveryJobKind; areaId: string | null; chatId: string; messageId: string; maxCostUsd: number; model: WorkModel | null }, at: Date): Promise<void> {
@@ -232,7 +234,7 @@ export async function recoveryAnswerEnded(tx: OrgTx, turn: RecoveryTurn, message
 
 // ---- the common list ----
 
-export type RecoveryDocumentKind = 'feature' | 'system_design'
+export type { RecoveryDocumentKind }
 
 export interface DocumentRow {
   areaId: string

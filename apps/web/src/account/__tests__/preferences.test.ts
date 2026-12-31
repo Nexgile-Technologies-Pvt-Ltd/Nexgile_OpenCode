@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { NOTIFICATION_TYPES_PUBLIC } from '@nexgile/platform-client'
 import { notificationTypeInfo } from '../../notifications/catalogue'
-import { hasOwnRows, hasSwitch, PreferencesStore, switchValue, typesByCategory, withRow, type PreferenceRow } from '../preferences'
+import { fixedIn, hasOwnRows, hasSwitch, PreferencesStore, switchValue, typesByCategory, withRow, type PreferenceRow } from '../preferences'
 
 const ORG = '00000000-0000-4000-8000-0000000000a1'
 const OTHER = '00000000-0000-4000-8000-0000000000b2'
@@ -28,6 +28,28 @@ describe('what a switch shows', () => {
   test("a mandatory type's email is on and locked, whatever a row says", () => {
     expect(switchValue([row(null, 'api_token.expiring', 'email', false)], null, tokenExpiring, 'email')).toEqual({ enabled: true, source: 'default', locked: true })
     expect(switchValue([], ORG, tokenExpiring, 'in_app').locked).toBe(false)
+  })
+
+  test('what an organisation switched on for everybody is on and locked there, and nowhere else (EVA-8)', () => {
+    const critical = notificationTypeInfo('studio.finding.critical')!
+    const fixed = [{ orgId: ORG, type: critical.type, channel: 'email' as const }, { orgId: ORG, type: critical.type, channel: 'in_app' as const }]
+    const rows = [row(ORG, critical.type, 'email', false), row(null, critical.type, 'email', false)]
+    expect(switchValue(rows, ORG, critical, 'email', fixed)).toEqual({ enabled: true, source: 'default', locked: true })
+    // what the person chose for the other ones holds, and is back here as soon as nobody fixes it any more
+    expect(switchValue(rows, OTHER, critical, 'email', fixed)).toEqual({ enabled: false, source: 'everywhere', locked: false })
+    expect(switchValue(rows, null, critical, 'email', fixed)).toEqual({ enabled: false, source: 'own', locked: false })
+    expect(switchValue(rows, ORG, critical, 'email', [])).toEqual({ enabled: false, source: 'own', locked: false })
+    expect(fixedIn(fixed, ORG, critical.type)).toEqual([ORG])
+    expect(fixedIn(fixed, null, critical.type)).toEqual([ORG])
+    expect(fixedIn(fixed, OTHER, critical.type)).toEqual([])
+    expect(fixedIn(fixed, ORG, 'studio.finding.given')).toEqual([])
+  })
+
+  test('the message of the day about findings is off in the app, and can be turned on there (EVA-8)', () => {
+    const digest = notificationTypeInfo('studio.findings.digest')!
+    expect(hasSwitch(digest, 'in_app')).toBe(true)
+    expect(switchValue([], ORG, digest, 'in_app')).toEqual({ enabled: false, source: 'default', locked: false })
+    expect(switchValue([], ORG, digest, 'email').enabled).toBe(true)
   })
 
   test('invitation.received has no in-app switch; every type has an email switch', () => {

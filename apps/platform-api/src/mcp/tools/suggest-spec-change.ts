@@ -48,6 +48,7 @@ import { unconnectedNamesIn, unconnectedSentence } from '../../specs/design-docs
 import type { SuggestedSources } from '../../specs/requirement-sources.ts'
 import { readLiveDocument } from '../../specs/collab/index.ts'
 import { madeSuggestions } from '../../specs/made-suggestion-ids.ts'
+import { depthOfSuggested } from '../../specs/agent-chat/page-depth.ts'
 import { leftNote } from '../../specs/agent-chat/page-pieces.ts'
 import { notePiece, titlesLeft } from '../../specs/agent-chat/written-pages.ts'
 import { fullDepthOn } from '../../specs/full-depth.ts'
@@ -61,8 +62,8 @@ import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
 import { documentText } from './answer-markers.ts'
-import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedItems, namedSourcesOn, refusingSources, SOURCES_OFF_NOTE, sourcesNote, STATES_OFF_NOTE, uncheckedNote } from './named-sources.ts'
-import { linesNote, onlyOnPage, pageWorkOf } from './design-page.ts'
+import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedItems, namedSourcesOn, reasonWithoutSource, refusingSources, SOURCES_OFF_NOTE, sourcesNote, STATES_OFF_NOTE, uncheckedNote } from './named-sources.ts'
+import { linesNote, onlyInProduct, onlyOnPage, pageWorkOf } from './design-page.ts'
 import { newLinesAt, NOT_PLACED } from './new-lines.ts'
 import { firstFoundForm, insertedAfter, quoteForms } from './quote-forms.ts'
 import { refusingRuleIds, suggestedRuleIds, type SuggestedRuleIds } from './rule-ids.ts'
@@ -83,6 +84,9 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   // DGN-2: an answer that writes a page of the system's design suggests in that page alone
   const page = pageWorkOf(agentTurnOf(ctx))
   if (page) await onlyOnPage(deps, found.org.id, page, found.hit.id)
+  // WHL-7: and one that writes the pages of a new product, in those pages
+  const product = agentTurnOf(ctx)?.recovery?.area?.branch?.product
+  if (product) await onlyInProduct(deps, ctx, found.org.id, product, found.hit.id)
   const { text, said: markers } = await documentText(deps, ctx, 'suggest_spec_change', { org: found.org, projectId: found.hit.projectId }, given.text ?? '', kind === 'knowledge')
   const input = given.text === undefined ? given : { ...given, text }
   // every other refusal sends the agent to another quote, and no quote leads there
@@ -120,7 +124,9 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, documentId: found.hit.id }, evidence) : { checked: [], unchecked: 0 }
   const kept = { sources: sourcesKept ? named : [], evidence: evidenceKept ? evidence : [], concluded: states.concluded }
   const items = namedItems(kept, checked, lines.checked)
-  const sources: SuggestedSources | undefined = items.length > 0 ? { strict: true, items } : undefined
+  // DPH-4: a rule that it adds without a source says so on the page
+  const unnamed = found.hit.kind === 'feature' && input.text !== undefined ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => reasonWithoutSource(deps, ctx, tx, found.hit.projectId)) : null
+  const sources: SuggestedSources | undefined = items.length > 0 || unnamed !== null ? { strict: true, items, ...(unnamed === null ? {} : { unnamed }) } : undefined
   const ids = await suggestedRuleIds(deps, ctx, found.org.id, found.hit, input.text)
   let gone: string[] = []
   const chatId = agentTurnOf(ctx)?.chatId
@@ -176,11 +182,15 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const turn = agentTurnOf(ctx)
   // each spec has a document "Requirements": the page is known by the name of its spec
   const pageTitle = where.specTitle === null ? where.title : kind === 'requirements' || kind === 'bugfix' ? where.specTitle : `${where.specTitle}: ${where.title}`
-  const written =
+  const { written, shallow } =
     turn && input.text !== undefined && kind !== 'knowledge' && fullDepthOn(deps.app.flags, found.org.id, ctx.principal.userId)
-      ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => notePiece(tx, turn, { page: { documentId: found.hit.id }, title: pageTitle, kind, text: input.text!, whole: false, outline: input.outline }))
-      : null
-  const left = (written ? leftNote(titlesLeft(written)) : '') + (page && input.text ? await linesNote(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId }, input.text) : '')
+      ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => ({
+          written: await notePiece(tx, turn, { page: { documentId: found.hit.id }, title: pageTitle, kind, text: input.text!, whole: false, outline: input.outline }),
+          // DPH-4: a requirement that is new; one that is replaced has the length that the change asks for
+          shallow: input.kind === 'insert' ? await depthOfSuggested(tx, found.hit.projectId, input.text!, kind) : '',
+        }))
+      : { written: null, shallow: '' }
+  const left = (written ? leftNote(titlesLeft(written)) : '') + shallow + (page && input.text ? await linesNote(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId }, input.text) : '')
   const urlOf = (id: string) => `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id, where.name)}?suggestion=${id}`
   if ('there' in made)
     return {

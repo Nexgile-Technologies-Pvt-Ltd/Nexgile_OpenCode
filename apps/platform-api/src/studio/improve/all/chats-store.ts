@@ -1,4 +1,4 @@
-/** Chats and addresses of an organisation that hear of findings, and what goes there, in the database (EVA-8; migration 0643_studio_findings_of_all.sql). Rules are in chats.ts. */
+/** Chats and addresses of an organisation that hear of findings, and what goes there, in the database (EVA-8; migration 0652_studio_findings_of_all.sql). Rules are in chats.ts. */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { StudioChatNews, StudioChatProblem, StudioFindingChatKind } from '@nexgile/platform-client'
 import { textList } from '../../lists.ts'

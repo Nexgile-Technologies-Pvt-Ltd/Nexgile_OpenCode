@@ -135,11 +135,11 @@ describe('RPO-2.1: what works with a GitLab connection', () => {
     Object.fromEntries(gitlabFunctions({ scopes: ['read_api', 'read_repository'], webhook: false, credentialState: 'valid', ...o }).map(f => [f.key.split('.').at(-1)!, f.scope ? `${f.state} ${f.scope}` : f.state]))
 
   test('each function by the scopes of the token and the webhook, naming the scope that is missing', () => {
-    expect(states({})).toEqual({ clone: 'works', push: 'scope write_repository', code: 'works', pushes: 'later', follow: 'later', export: 'scope api', drift: 'both api' })
-    expect(states({ scopes: ['api', 'read_repository', 'write_repository'], webhook: true })).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'works', follow: 'works', export: 'works', drift: 'works' })
+    expect(states({})).toEqual({ clone: 'works', push: 'scope write_repository', code: 'works', pushes: 'later', follow: 'later', checks: 'works', export: 'scope api', drift: 'both api' })
+    expect(states({ scopes: ['api', 'read_repository', 'write_repository'], webhook: true })).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'works', follow: 'works', checks: 'works', export: 'works', drift: 'works' })
     // of a project or a group, `api` alone opens no push (docs.gitlab.com, access token scopes), and the row above says "Can only read"
-    expect(states({ scopes: ['api', 'read_repository'] })).toEqual({ clone: 'works', push: 'scope write_repository', code: 'works', pushes: 'later', follow: 'later', export: 'works', drift: 'webhook' })
-    expect(states({ scopes: ['read_repository'], webhook: true })).toEqual({ clone: 'works', push: 'scope write_repository', code: 'scope read_api', pushes: 'scope read_api', follow: 'scope read_api', export: 'scope api', drift: 'scope api' })
+    expect(states({ scopes: ['api', 'read_repository'] })).toEqual({ clone: 'works', push: 'scope write_repository', code: 'works', pushes: 'later', follow: 'later', checks: 'works', export: 'works', drift: 'webhook' })
+    expect(states({ scopes: ['read_repository'], webhook: true })).toEqual({ clone: 'works', push: 'scope write_repository', code: 'scope read_api', pushes: 'scope read_api', follow: 'scope read_api', checks: 'scope read_api', export: 'scope api', drift: 'scope api' })
     // no list of scopes from an old GitLab: nothing is claimed to work
     expect(Object.values(states({ scopes: [] }))).not.toContain('works')
   })
@@ -153,7 +153,9 @@ describe('RPO-2.1: what works with a GitLab connection', () => {
     expect(html).toContain('What works with this token')
     expect(html).toContain('Needs a token with the scope api')
     expect(html).toContain('Needs the webhook and a token with the scope api')
-    expect(html.match(/data-state="works"/g)).toHaveLength(2)
+    // the clone, the code intelligence, and why a check failed (PRQ-8)
+    expect(html.match(/data-state="works"/g)).toHaveLength(3)
+    expect(html).toContain(en['web.settings.git.functions.checks'])
     // RPO-2.2: a push without the webhook
     expect(html).toContain('Works within 15 minutes, for the default branch. With the webhook: at once, and for every branch')
     expect(html).toContain('Work items follow the merge requests that name them')

@@ -10,7 +10,7 @@
  * external content (`<untrusted_artifact_content>`, `<untrusted_scanner_output>`).
  */
 
-import { casesSection, openQuestionsSection, partsSection, SPEC_AGENT_CASES_LANGUAGE, SPEC_AGENT_QUESTIONS_LANGUAGE } from './agent-job-depth.ts';
+import { casesSection, openQuestionsSection, partsSection, SPEC_AGENT_CASES_LANGUAGE, SPEC_AGENT_QUESTIONS_LANGUAGE, SPEC_AGENT_QUESTIONS_MAX } from './agent-job-depth.ts';
 import { bugfixPromptGuide } from './bugfix.ts';
 import { requirementsPromptGuide } from './ears.ts';
 import { EARS_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
@@ -359,9 +359,10 @@ export interface SpecAgentJobPromptInput {
   /**
    * DPH-4: the requirements are written in full depth (`specs.full_depth`): in parts, with what nobody answers as questions at their requirement
    * (`parseSpecAgentOpenQuestions`), and with how each requirement stands with the project's list of cases (`parseSpecAgentCases`), when the
-   * writing rules have one. For a whole requirements document only, not for a passage of it. Absent: as before.
+   * writing rules have one. `asked`: the questions that agents asked about the document and nobody answered yet. For a whole requirements
+   * document only, not for a passage of it. Absent: as before.
    */
-  inDepth?: { cases: boolean };
+  inDepth?: { cases: boolean; asked?: readonly string[] };
   /**
    * IMP-3: the rules of the features this spec changes, for a requirements or bugfix document. The agent is asked, after
    * the document, for a `rule-changes` block that says which criterion changes, replaces or removes which of them
@@ -959,7 +960,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   if (input.openPoints) lines.push('', ...openPointsSection(input.tools !== undefined, levels || input.tools?.trust === true));
   if (input.assumptions) lines.push('', ...assumptionsSection(input.target, input.tools !== undefined));
   if (guesses) lines.push('', ...guessesSection(input.assumptions === true));
-  if (deep) lines.push('', ...openQuestionsSection({ assumptions: input.assumptions === true }), ...(deep.cases ? ['', ...casesSection()] : []));
+  if (deep) lines.push('', ...openQuestionsSection({ assumptions: input.assumptions === true, cases: deep.cases, asked: (deep.asked ?? []).slice(-SPEC_AGENT_QUESTIONS_MAX).map((q) => escapeUntrustedData(oneLine(q))) }), ...(deep.cases ? ['', ...casesSection()] : []));
   if (rules.length > 0) lines.push('', ...ruleChangesSection(rules, rules.some((r) => r.concluded), rules.some((r) => r.observed)));
   return `${lines.join('\n')}\n`;
 }

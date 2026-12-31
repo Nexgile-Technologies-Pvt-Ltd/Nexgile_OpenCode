@@ -90,6 +90,7 @@ export function meetingPointsKind(envOf: () => MeetingsEnv): AgentJobKind {
       const titles = new Map([...places.pages, ...places.others].map((p) => [p.documentId, p.title]))
       const { language } = await projectWritingStandard(tx, projectId)
       const pages = [...places.pages, ...places.others]
+      const inDepth = envOf().switchOn(FULL_DEPTH_FLAG, { orgId: tx.orgId, userId: requestedBy })
       return {
         prompt: buildMeetingPointsPrompt({
           name: file.name,
@@ -103,10 +104,12 @@ export function meetingPointsKind(envOf: () => MeetingsEnv): AgentJobKind {
           // the pages' own language, whatever was spoken
           language: languageToWrite(places.pages.map((p) => p.markdown).join('\n').slice(0, 20_000), language),
           tools: ctx.specsTools ?? null,
-          inDepth: envOf().switchOn(FULL_DEPTH_FLAG, { orgId: tx.orgId, userId: requestedBy }),
+          inDepth,
         }),
         context: { readingId: reading.id, part: reading.partsRead, passages, next: secondOf(parts[reading.partsRead + 1]?.[0]), pages, phases: phases.map(({ id, name }) => ({ id, name })), before: before.map((p) => p.id) } satisfies PartContext,
         noFiles: true,
+        // in full depth it thinks in its answer (`talked`): a tenth of the time (bench/meetings)
+        ...(inDepth ? { thinking: 'off' as const } : {}),
         ...(ctx.specsTools ? { specsTools: true } : {}),
       }
     },

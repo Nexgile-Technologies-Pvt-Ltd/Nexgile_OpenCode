@@ -65,6 +65,8 @@ export type {
   SkillProposalCard,
   GitAccountCard,
   SkillCommandsRan,
+  BudgetEndNotice,
+  BudgetWait,
   // Auth-related types
   CredentialInputMode,
   AuthRequestType,

@@ -25,6 +25,7 @@ import { FIELD } from '../../apps/platform-api/test/fakes/azure-processes.ts'
 import { madeUpCertificate, type AppCertificate } from '../../apps/platform-api/test/fakes/certificate.ts'
 import type { AddWorkItem, ChangeWorkItem } from '../../apps/platform-api/test/fakes/fake-azure-boards.ts'
 import { createFakeAzureDevOps, type AccessLevel, type FakeAzureDevOps, type ProjectRole } from '../../apps/platform-api/test/fakes/fake-azure-devops.ts'
+import { madeUpJobs } from '../../apps/platform-api/test/fakes/pipelines.ts'
 import { serveSources, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
 import { BadCommand, failCommand, need, ownPages, portOf, runMadeUp, type Commands, type Input } from './made-up-server.ts'
 import { deliverHere } from './webhooks.ts'
@@ -209,6 +210,22 @@ function commandsOf(azure: FakeAzureDevOps, server: () => SourceServer): Command
         if (i.complete && !repo.complete(known(i.complete), { squash: i.squash })) throw new BadCommand(`the pull request ${i.complete} has conflicts`)
         if (i.abandon) repo.abandon(known(i.abandon))
         return { opened, pullRequests: repo.pullRequests }
+      },
+    },
+    build: {
+      takes: '{ organisation, project, name, branch, jobs: [{ name, stage?, state?: "failed" | "passed" | "running" | "waiting" | "manual" | "cancelled" | "skipped", allowedToFail?, reason?, log?, tests?: [{ name, message? }] }], policy?: <branch>, pipeline? }: a build of the head of a branch with these jobs and their logs; `policy`: the build policy of that branch asks for it',
+      run(i) {
+        const repo = orgOf(i).repository(need(i.project, 'project'), need(i.name, 'name'))
+        return { build: repo.build(need(i.branch, 'branch'), madeUpJobs(i.jobs), { policy: i.policy, pipeline: i.pipeline }) }
+      },
+    },
+    builds: {
+      takes: '{ organisation, identity, refused: true | false }: whether this user may see builds and tests',
+      run(i) {
+        const { noBuilds } = orgOf(i)
+        const identity = (need(i.identity, 'identity') as string).toLowerCase()
+        if (i.refused === true) noBuilds.add(identity)
+        else noBuilds.delete(identity)
       },
     },
     board: {

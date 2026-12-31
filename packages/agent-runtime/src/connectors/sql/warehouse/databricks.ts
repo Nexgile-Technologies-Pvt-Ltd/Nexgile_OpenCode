@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import { changingInDatabricks, databricksVersion, grantFrom, RIGHTS_IN_DATABRICKS } from '@nexgile/agent-ontology/from-sql'
 import { WAKE_WITHIN_MS } from '../../../contracts/index.ts'
-import type { AccountReport, Around, Column, ReadLabel, Session } from '../driver.ts'
+import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, type ReadLabel, type Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { Rows, tooLarge, tooSlow } from '../guard.ts'
 import type { Dialect, Made, Place, TableColumn } from '../plain.ts'
@@ -206,6 +206,12 @@ export class Databricks implements Warehouse {
     }
     await this.lines(`drop table ${name}`, [], signal)
     return true
+  }
+
+  async change(statement: string, signal: AbortSignal): Promise<void> {
+    const sending: Sending = { rows: 10, timeoutMs: MAX_CHANGE_MS, withinMs: MAX_CHANGE_MS + WAKE_WITHIN_MS, label: this.nobody, isCounted: false }
+    await this.wake(sending, signal)
+    await this.run({ text: statement, values: [] }, sending, signal, true)
   }
 
   private get nobody(): ReadLabel {

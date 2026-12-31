@@ -276,7 +276,7 @@ export function BrowserDock(props: BrowserDockProps) {
       setInfos(Object.fromEntries(list.map(info => [info.id, info])))
       const alive = new Set(list.map(info => info.id))
       updateDock(d => d.tabs.reduce((next, id) => (alive.has(id) || id === boundIdRef.current ? next : withoutTab(next, id)), d))
-    })
+    }, () => { /* the connection went away: the row stays as it is */ })
     const offState = window.electronAPI.browserPane.onStateChanged((info) => {
       setInfos(prev => ({ ...prev, [info.id]: info }))
     })

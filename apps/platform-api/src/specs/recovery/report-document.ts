@@ -45,12 +45,13 @@ function stateWords(line: RecoveryReportLine, words: ReportWords): Line[] {
   ]
 }
 
-function linesOf(all: readonly RecoveryReportLine[], words: ReportWords): JSONContent {
+/** `others`: lines that ask the same as one of these, and stand with it. */
+function linesOf(all: readonly RecoveryReportLine[], others: readonly RecoveryReportLine[], words: ReportWords): JSONContent {
   const { t } = words
   return table(
     [t(`${F}.columns.what`), t(`${F}.columns.says`), t(`${F}.columns.state`)],
     all.map((l) => [
-      [[text(kindWords(l.kind, words), true)], [text(l.title)], ...(l.page ? [[text(t('specs.recovery.report.onPage', { page: l.page.title }))]] : []), ...(l.reason ? [[text(l.reason)]] : [])],
+      [[text(kindWords(l.kind, words), true)], [text(l.title)], ...(l.page ? [[text(t('specs.recovery.report.onPage', { page: l.page.title }))]] : []), ...(l.reason ? [[text(l.reason)]] : []), ...others.filter((o) => o.sameAs === l.id).map((o) => [text(`${t('specs.recovery.report.same.also')} `, true), text(o.page && o.page.title !== l.page?.title ? `${t('specs.recovery.report.onPage', { page: o.page.title })}: ${o.title}` : o.title)])],
       [...l.sides.map((s) => sideLine(s, words)), ...(l.now ? [[text(`${t('specs.recovery.report.forNow')} `, true), text(l.now)]] : [])],
       stateWords(l, words),
     ]),
@@ -70,10 +71,10 @@ export function reportDocument(report: RecoveryReport, words: ReportWords): JSON
   const missingPart = missing.length > 0 ? [heading(1, t('specs.recovery.report.missing.title')), bullets(missing)] : []
   if (report.early) content.push(...missingPart)
   for (const group of ['differs', 'nobody'] as const) {
-    const own = all.filter((l) => l.group === group)
+    const own = all.filter((l) => l.group === group && l.sameAs === null)
     const n = counts[group].open + counts[group].asked + counts[group].decided
     content.push(heading(1, t(`specs.recovery.report.group.${group}`, { count: n, formatted: number(n) })))
-    content.push(own.length === 0 ? paragraph(text(t(`specs.recovery.report.group.${group}None`))) : linesOf(own, words))
+    content.push(own.length === 0 ? paragraph(text(t(`specs.recovery.report.group.${group}None`))) : linesOf(own, all.filter((l) => l.sameAs !== null), words))
   }
   if (report.more > 0) content.push(paragraph(text(t('specs.recovery.report.more', { count: report.more, formatted: number(report.more) }))))
   if (report.closed > 0) content.push(paragraph(text(t('specs.recovery.report.closed', { count: report.closed, formatted: number(report.closed) }))))

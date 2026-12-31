@@ -114,6 +114,7 @@ export {
   suggestionMark,
   suggestionPartKind,
   suggestionsIn,
+  withoutTheirHeading,
   type ProposedBlockSuggestion,
   type ProposedSuggestion,
   type SuggestionDecision,

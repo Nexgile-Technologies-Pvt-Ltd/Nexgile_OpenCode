@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioAgentFinding } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
-import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
+import { PRIMARY_BUTTON_CLASS } from '../../../pages/page-parts'
 import { LoadingRows } from '../../../shell/LoadingState'
 import { ShellLink } from '../../../shell/ShellLink'
 import { Problem } from '../../changes/parts'
@@ -21,6 +21,7 @@ import { agentName } from '../words'
 
 /** So many of the worst can be gone through here. The list has all. */
 const SHOWN = 20
+const ARROW = 'inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-background outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 max-sm:size-11'
 
 interface WorstCardProps {
   client: StudioClient
@@ -78,9 +79,9 @@ export function WorstCard({ client, orgId, orgSlug, asked, mayEdit, onChanged }:
             <ShellLink href={studioFindingPath(orgSlug, finding.project.id, finding.id)} className={PRIMARY_BUTTON_CLASS} aria-label={t('studio.findings.openOf', { name: written(finding.name) })} data-open-worst="">{t('studio.findings.open')}</ShellLink>
             {findings.length > 1 && (
               <div ref={buttons} role="group" aria-label={t('studio.findings.all.goThrough')} className="flex items-center gap-1 text-label-sm">
-                <SecondaryButton onClick={() => go(at - 1)} disabled={at === 0} aria-label={t('studio.findings.all.before')} className="w-9 px-0 max-sm:w-11" data-worst-go="before"><ChevronLeft aria-hidden="true" className="size-4 rtl:rotate-180" /></SecondaryButton>
+                <button type="button" onClick={() => go(at - 1)} disabled={at === 0} aria-label={t('studio.findings.all.before')} className={ARROW} data-worst-go="before"><ChevronLeft aria-hidden="true" className="size-4 rtl:rotate-180" /></button>
                 <span role="status" className="px-1 tabular-nums" data-worst-at={at + 1}>{t('studio.findings.all.placeOf', { place: formatNumber(at + 1), all: formatNumber(total) })}</span>
-                <SecondaryButton onClick={() => go(at + 1)} disabled={at >= findings.length - 1} aria-label={t('studio.findings.all.next')} className="w-9 px-0 max-sm:w-11" data-worst-go="next"><ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" /></SecondaryButton>
+                <button type="button" onClick={() => go(at + 1)} disabled={at >= findings.length - 1} aria-label={t('studio.findings.all.next')} className={ARROW} data-worst-go="next"><ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" /></button>
               </div>
             )}
           </div>

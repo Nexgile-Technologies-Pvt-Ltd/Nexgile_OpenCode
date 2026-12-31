@@ -35,10 +35,13 @@ export function withValueChange(search: string, changeId: string | null, placeId
 }
 
 type Named = Pick<ValueChangeSummary, 'kind' | 'was' | 'now'>
+/** What a changed rule is about: it is gone, it says something else since it was decided, or it is new and others contradict it. */
+export const ruleIs = (c: Named): 'gone' | 'other' | 'new' | null => (c.kind !== 'rule' ? null : c.now === null ? 'gone' : c.now === c.was ? 'new' : 'other')
+const RULE_TITLES = { gone: 'specs.valueChange.title.rule', other: 'specs.valueChange.title.ruleOther', new: 'specs.valueChange.title.ruleNew' } as const
 export const titleOf = (c: Named, t: TFunction): string =>
-  c.kind === 'rule' ? t('specs.valueChange.title.rule') : t(c.kind === 'name' ? 'specs.valueChange.title.name' : 'specs.valueChange.title.value', { was: c.was, now: c.now })
+  c.kind === 'rule' ? t(RULE_TITLES[ruleIs(c)!]) : t(c.kind === 'name' ? 'specs.valueChange.title.name' : 'specs.valueChange.title.value', { was: c.was, now: c.now })
 const CHIP_KEYS = { value: 'specs.valueChange.chip.value', name: 'specs.valueChange.chip.name', rule: 'specs.valueChange.chip.rule' } as const
-export const chipOf = (c: Pick<ValueChangeSummary, 'kind'>, t: TFunction): string => t(CHIP_KEYS[c.kind])
+export const chipOf = (c: Named, t: TFunction): string => t(c.kind === 'rule' && c.now !== null ? 'specs.valueChange.chip.ruleOther' : CHIP_KEYS[c.kind])
 
 /** Who decided it, and when: the place in the meeting, the person, the day. */
 export function decidedWords(c: Pick<ValueChangeSummary, 'how' | 'meeting' | 'decidedBy' | 'decidedAt'>, t: TFunction): string {
@@ -79,13 +82,15 @@ const SILENT_KEYS: Readonly<Record<string, string>> = {
 export function countWords(c: ValueChange, t: TFunction): string[] {
   const places = textPlaces(c)
   const n = (count: number) => ({ count, number: formatNumber(count) })
-  const out = [places.length === 0 ? t(c.kind === 'rule' ? 'specs.valueChange.count.noneRule' : 'specs.valueChange.count.none') : t(c.kind === 'rule' ? 'specs.valueChange.count.placesRule' : 'specs.valueChange.count.places', n(places.length))]
+  const isDecided = c.kind === 'rule' && c.now !== null
+  const out = [places.length === 0 ? t(c.kind === 'rule' ? 'specs.valueChange.count.noneRule' : 'specs.valueChange.count.none') : t(isDecided ? 'specs.valueChange.count.placesRuleOther' : c.kind === 'rule' ? 'specs.valueChange.count.placesRule' : 'specs.valueChange.count.places', n(places.length))]
   if (places.length === 0) return out
   if (isAsking(c)) return [...out, t('specs.valueChange.count.asking')]
   const same = places.filter((p) => p.means === 'same').length
   const isJudged = same > 0 || places.some((p) => p.means === 'other')
   // nobody read them: "in none of them" would be an answer
-  if (isJudged) out.push(same === places.length && same > 1 ? t('specs.valueChange.count.allSame') : t('specs.valueChange.count.same', n(same)))
+  // of a rule that was decided only what contradicts it is a place
+  if (isJudged && !(isDecided && same === places.length)) out.push(same === places.length && same > 1 ? t('specs.valueChange.count.allSame') : t('specs.valueChange.count.same', n(same)))
   if (c.state === 'open' && places.some((p) => p.means === 'unsure' && p.state === 'open' && p.stays === null)) {
     // where nobody answered and a person has said it of some since, the reason is known by then
     out.push((c.meaning === 'silent' ? !isJudged : c.meaningError !== null) ? t(SILENT_KEYS[c.meaningError ?? ''] ?? 'specs.valueChange.silent.noAnswer') : t('specs.valueChange.count.unsure'))
@@ -221,8 +226,10 @@ export function stateOf(p: ValueChangePlace, t: TFunction, { isJudged = true }: 
   return null
 }
 
-/** What the program writes there, where that is not simply the new value: "9,999.99" for "4,999.99". */
-export const otherWriting = (p: Pick<ValueChangePlace, 'nowText' | 'isNear' | 'state'>): string | null => (p.isNear && p.nowText && p.state !== 'changed' ? p.nowText : null)
+/** What is written there, where that is not simply the new value: "9,999.99" for "4,999.99", and the new words of a sentence that tells an old rule. */
+export const otherWriting = (p: Pick<ValueChangePlace, 'nowText' | 'isNear' | 'state'>, kind: ValueChangeSummary['kind']): string | null => ((p.isNear || kind === 'rule') && p.nowText && p.state !== 'changed' ? p.nowText : null)
+/** Nothing of the sentence is left: it is taken out. */
+export const goesOut = (p: Pick<ValueChangePlace, 'nowText' | 'state'>): boolean => p.nowText === '' && p.state !== 'changed'
 
 /** The code by its files, each with the first line that has the old value. */
 export function codeFiles(places: readonly ValueChangePlace[]): ValueChangePlace[] {

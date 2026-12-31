@@ -35,7 +35,8 @@ You can make the token on your account page too, under **API tokens**, and choos
 
 The right to write does not hold the right to read: give a build server all that it needs, and nothing else.
 
-Two routes ask for a right of the organisation instead, because they are for whoever checks: the [report for a time](rules-for-laws.md#the-report-for-a-time) over the laws and standards, and its files, take
+Four routes ask for a right of the organisation instead, because they are for whoever checks: the [report for a time](rules-for-laws.md#the-report-for-a-time) over the laws and standards and its files, and
+the [findings of all projects](improve.md#for-auditors) without a word of a case and their file, take
 [`audit:read`](../cloud/api-tokens.md), with the token of an Owner, an Admin or an auditor.
 
 **A token never has more rights than you.** Your role in the organisation and [your right on the project](project-members.md) are asked at each request.
@@ -53,7 +54,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Approve, refuse, sign or take back a release, or allow an exception from the rules of its tests. Approve, refuse or sign [content rules](content-rules.md#in-studio) of the organisation | A second person says yes to what works for real |
 | Approve or refuse an entry of the business map or a version of a [table in the library](decision-tables.md#the-library-of-the-organisation), and say how the map is reviewed | Whoever knows the business says what is right |
 | Set the key that signs releases, and say how long a test report counts | Whoever has the key can sign anything |
-| Say who sees a project and who may do what in it, change groups and [units](units.md) and what belongs to them, and look up whom a [note](notes.md) can name | A program could give itself more, and has no need for a list of people |
+| Say who sees a project and who may do what in it, change groups and [units](units.md) and what belongs to them, and look up whom a [note](notes.md) can name or to whom a [finding](improve.md#give-a-finding-to-somebody) can be given | A program could give itself more, and has no need for a list of people |
 | Lock and unlock tests, and say that a case is right | A program could take away the test that it fails |
 | [Lock and unlock a project](project-locks.md) or a part of it. A program can ask for it | Whoever locked it has a reason, such as an audit |
 | Mark an answer, to see whether a [judge](judges.md) says the same as people do | A judge is measured against people, not against a program |
@@ -63,7 +64,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Connect a Runtime or a repository, and choose a side when both were changed. Order, change and end a Runtime [hosted by Nexgile](hosted-runtime.md), bring it back to a moment, say when it gets another version, take everything of it along, say where a break of it is told, and let our support look inside | It opens a way to another system |
 | Talk with the assistant, and take what it proposes | It proposes, and a person decides |
 | Take over or refuse a change that a Runtime wrote after [what went wrong](improve.md). A program can let one be tried | The same |
-| Say what holds for all agents of the organisation, such as its content rules, [from which addresses](skills.md#which-addresses-are-allowed) skills may come, how bad a finding of a [judge](judges.md) is and which [new parts](new-parts.md) are on, and take the file with the rules | It holds for everybody |
+| Say what holds for all agents of the organisation, such as its content rules, [from which addresses](skills.md#which-addresses-are-allowed) skills may come, how bad a finding of a [judge](judges.md) is and which [new parts](new-parts.md) are on, and take the file with the rules. Say who hears of [findings](improve.md#messages), into which chats they go, and whether the page of [who builds](who-builds.md) shows names | It holds for everybody |
 
 ## Files that are no text
 

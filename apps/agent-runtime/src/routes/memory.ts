@@ -26,7 +26,7 @@ const entryParams = params.extend({ number: z.string().regex(/^[1-9]\d{0,8}$/, '
 const KindName = z.string().trim().min(1).max(60)
 /** The version that the person had before them. */
 const version = z.number().int().min(1).max(1_000_000_000)
-const Reason = reason('says nothing: write why, for the record')
+export const Reason = reason('says nothing: write why, for the record')
 
 function assertDone(deed: MemoryDeed): void {
   if (deed === 'gone') throw new HttpError('not_found', 'This is not remembered any more.')
@@ -36,7 +36,7 @@ function assertDone(deed: MemoryDeed): void {
 
 /** What began to be deleted. Whoever pressed the button waits a moment, so that a short deletion is over when the page is read again. */
 const WAIT_MS = 1_500
-async function begun(runtime: Runtime, area: string, deletion: BegunDeletion): Promise<z.output<typeof Begun>> {
+export async function begun(runtime: Runtime, area: string, deletion: BegunDeletion): Promise<z.output<typeof Begun>> {
   const until = performance.now() + WAIT_MS
   // where a service of another company has it too, it deletes it at once
   runtime.memoryServices.ring(area)
@@ -49,7 +49,7 @@ async function begun(runtime: Runtime, area: string, deletion: BegunDeletion): P
   })
   return { entries, held, proposals, left }
 }
-const Begun = z.object({
+export const Begun = z.object({
   /** How many entries are deleted. From now on no agent and no page has them. */
   entries: z.number(),
   /** How many have to stay for a legal case. */
@@ -61,7 +61,7 @@ const Begun = z.object({
 })
 
 /** An entry in a list of several memories. */
-const Listed = {
+export const Listed = {
   memory: z.string(),
   package: z.string(),
   agent: z.string(),
@@ -86,7 +86,7 @@ const Listed = {
   /** It has to stay for a legal case. */
   isHeld: z.boolean(),
 }
-const listedOf = ({ id, package: name, agent, about, number, version: of, text, at, until, runId, caseKey, person, kind, kindBy, isHeld, ...origin }: ShownListed, names: ReadonlyMap<string, string>) =>
+export const listedOf = ({ id, package: name, agent, about, number, version: of, text, at, until, runId, caseKey, person, kind, kindBy, isHeld, ...origin }: ShownListed, names: ReadonlyMap<string, string>) =>
   ({ memory: id, package: name, agent, about: aboutOf(about), number, version: of, text, at, until, run: runId, case: caseKey, by: person === null ? null : { id: person, name: names.get(person) ?? null }, kind, kindBy, weight: weightNow(origin), program: fromProgram(origin, at), isHeld })
 
 /** Which entries of the area somebody asks for. */
@@ -169,7 +169,7 @@ export const memoryRoutes = [
       const names = await namesIn(runtime, area, page.flatMap(({ person }) => person ?? []))
       return {
         entries: page.map((entry) => listedOf(entry, names)), next: last && entries.length > limit ? entryCursor(last.at, { memory: last.id, number: last.number }) : null,
-        sources, kinds: runtime.programMemories.kindsOf(area).entries, agents, timeZone: zoneOf(runtime, area),
+        sources, kinds: runtime.memory.kindsFor(area, viewerOf(caller, area)), agents, timeZone: zoneOf(runtime, area),
       }
     },
   }),
@@ -442,7 +442,7 @@ export const memoryRoutes = [
       /** Entries that nobody has read or written for a year. */
       idle: z.number(),
       /** What people are deleting together at this moment. */
-      deletions: z.array(z.object({ id: z.string(), what: z.enum(['unused', 'subject', 'own']), entries: z.number(), left: z.number(), at: Time })),
+      deletions: z.array(z.object({ id: z.string(), what: z.enum(['unused', 'subject', 'own', 'found']), entries: z.number(), left: z.number(), at: Time })),
       /** Of the area. All times of the page stand in it. */
       timeZone: z.string(),
     }),

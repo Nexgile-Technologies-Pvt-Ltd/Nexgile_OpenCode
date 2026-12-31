@@ -121,11 +121,38 @@ Only when your company does not let you register an application. The token belon
 this person's name, it may do what this person may, and it stops when the person leaves.
 
 In Azure DevOps, open **User settings**, **Personal access tokens**, **New Token**. Choose the one organisation, the day it
-ends, and the scope **Code (Read)**, or **Code (Read & write)** when Nexgile is to push. Copy it and enter it in Nexgile
-with the same day.
+ends, and the scope **Code (Read)**, or **Code (Read & write)** when Nexgile is to push. With **Build (Read)** and **Test
+Management (Read)** Nexgile also says why a check of a pull request failed. Copy the token and enter it in Nexgile with the same
+day.
 
 Azure DevOps tells Nexgile what the person may do, not which scope their token has. So the connection says "Can read, and
 push if the token has the scope Code (Read & write)" when the person may push.
+
+## Commits in the name of people
+
+What agents commit is in the name of Nexgile's bot. Where your organisation has chosen under **Settings**, **Git** that the person's name stands on
+commits and pull requests, people link their own account at Azure DevOps. For that Azure DevOps has to know Nexgile as an application. An Owner or Admin of Nexgile sees the
+steps under **Sign-in at your other Git servers**, with the address that the application needs. It ends with `/api/v1/git/people/callback`.
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), open **App registrations** and **New registration**. Make one of its own for
+   this, beside the one that the connection signs in with. Choose **Accounts in this organizational directory only**, and as **Redirect URI** the
+   platform **Web** with the address.
+2. Copy the **Application (client) ID** and the **Directory (tenant) ID** from its overview.
+3. Under **API permissions**, select **Add a permission**, **Azure DevOps**, **Delegated permissions**, and choose `vso.code_write`. Where your tenant
+   does not let people consent themselves, an administrator selects **Grant admin consent**.
+4. Under **Certificates & secrets**, make a client secret and copy its value. Note the day it ends: people cannot sign in, and what they linked
+   stops working, until a new one is entered in Nexgile.
+5. Enter all three in Nexgile and select **Check and save**.
+6. Each person opens **Account**, **Git accounts** in Nexgile, and selects **Link** beside your organisation.
+
+Microsoft describes it in
+[Build Azure DevOps integrations with Microsoft Entra OAuth apps](https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/entra-oauth).
+
+Nexgile keeps the application's secret and each person's access encrypted, and no workspace has them. An access can never do more than the person
+may, and it is deleted when they unlink their account. Microsoft has no way to
+end it there sooner: the last one still lives for an hour at most. People can also take the right away at
+[My Apps](https://myapps.microsoft.com). Nothing is pushed in a person's name to a branch with a
+policy that blocks, also when this person could pass by it: a pull request is the way there.
 
 ## What works
 
@@ -144,6 +171,10 @@ push if the token has the scope Code (Read & write)" when the person may push.
   request with its state, its checks and its reviews. It opens one, and completes it when a person selects **Merge it**. Branch
   policies always count: Nexgile never overrides one, and says which one is not met. Git works over HTTPS there, not over SSH;
   submodules whose address is one for SSH are read as well, when their repository is in this connection too.
+- **Why a job failed.** The card of a pull request names the failed jobs of its newest builds in Azure Pipelines, with a link to
+  each, and **Show log** opens the lines around the failure. **Fix CI** gives the agent the same lines, and the agent can ask for more
+  of a log. A job that may fail (`continueOnError`) is left out. Passwords, tokens and keys that Nexgile knows by their form are
+  hidden. Without the permission the card names it, and the rest works as before.
 - A push refreshes the code search, checks the links to code again and starts the automations that wait for it: at once with
   the [service hooks](#5-let-azure-devops-tell-nexgile-what-happens), and within 15 minutes without them, then only for the
   default branch.
@@ -162,6 +193,7 @@ repository as organisation, project and repository, with a slash between them.
 | --- | --- |
 | Links to code, the path search, coverage, imports | **Read** (Readers have it) |
 | Exports, and workspaces that push and open pull requests | **Contribute**, **Create branch** and **Contribute to pull requests** (Contributors have them) |
+| Why a job of a build failed | **View builds** (Readers have it); a personal access token also needs the scopes **Build (Read)** and **Test Management (Read)** |
 | Drift checks on pull requests | **Contribute to pull requests**, and the service hooks |
 
 When one is missing, Nexgile names it as Azure DevOps does. An export never pushes to an existing branch of yours: branch
@@ -174,7 +206,8 @@ When a connection is made, when its credential is replaced, and once a day, Nexg
 - signs in at Microsoft with the certificate, the secret or the token,
 - asks Azure DevOps who it is in the organisation, and which access level it has,
 - reads the list of the repositories that it may see,
-- asks for each of them whether it may push there. Nothing is written to find that out.
+- asks for each of them whether it may push there, and in the first project whether it may see the builds. Nothing is written to find
+  that out.
 
 It says the first thing that is missing:
 

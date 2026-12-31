@@ -81,11 +81,17 @@ export interface BrowserLiveViewOptions {
   metrics?: LiveViewMetrics
 }
 
+/** The JPEG's size, and the size in CSS pixels of the page it shows (input scales from one to the other). */
+export interface FrameShape { width: number; height: number; pageWidth: number; pageHeight: number }
+
 interface Watcher {
   clientId: string
   asked: BrowserPanelWatchOptions
   /** The seq of the frame sent and not yet acknowledged. */
   awaiting: number | null
+  /** The shape of that frame, and of the last one the client said it drew: its input is measured on that picture. */
+  sent: FrameShape | null
+  drawn: FrameShape | null
   /** The seq of the last frame sent to it (0: none yet). */
   sentSeq: number
   lastSentAt: number
@@ -223,7 +229,7 @@ export class BrowserLiveView {
         if (!this.inUse(cast)) this.dropCast(cast)
         throw new Error(BROWSER_LIVE_VIEW_MESSAGES.tooManyWatchers)
       }
-      watcher = { clientId, asked: {}, awaiting: null, sentSeq: 0, lastSentAt: Number.NEGATIVE_INFINITY, timer: null }
+      watcher = { clientId, asked: {}, awaiting: null, sent: null, drawn: null, sentSeq: 0, lastSentAt: Number.NEGATIVE_INFINITY, timer: null }
       cast.watchers.set(clientId, watcher)
       this.countWatchers()
       this.log.info(`browser.watch instance=${instanceId} watchers=${cast.watchers.size}`)
@@ -293,6 +299,7 @@ export class BrowserLiveView {
     const watcher = cast?.watchers.get(clientId)
     if (!cast || !watcher || typeof seq !== 'number' || watcher.awaiting === null || seq !== watcher.awaiting) return
     watcher.awaiting = null
+    watcher.drawn = watcher.sent
     this.offer(cast, watcher)
     if (cast.paused) this.resume(cast)
   }
@@ -376,9 +383,15 @@ export class BrowserLiveView {
     return [...this.casts.values()].filter(cast => cast.watchers.has(clientId)).map(cast => cast.instanceId)
   }
 
-  /** The newest frame's JPEG size and the page size it shows, for scaling input; null before any frame. */
-  frameGeometry(instanceId: string): { width: number; height: number; pageWidth: number; pageHeight: number } | null {
-    const latest = this.casts.get(instanceId)?.latest
+  /**
+   * The shape of the frame that `clientId` sees, for scaling its input: the last one it said it drew, since the newest one may have
+   * another size while it is on its way. Without either, the newest frame's; null before any frame.
+   */
+  frameGeometry(instanceId: string, clientId?: string): FrameShape | null {
+    const cast = this.casts.get(instanceId)
+    const drawn = clientId === undefined ? null : cast?.watchers.get(clientId)?.drawn
+    if (drawn) return { ...drawn }
+    const latest = cast?.latest
     return latest ? { width: latest.width, height: latest.height, pageWidth: latest.pageWidth, pageHeight: latest.pageHeight } : null
   }
 
@@ -563,6 +576,7 @@ export class BrowserLiveView {
       return
     }
     watcher.awaiting = latest.seq
+    watcher.sent = { width: latest.width, height: latest.height, pageWidth: latest.pageWidth, pageHeight: latest.pageHeight }
     watcher.sentSeq = latest.seq
     watcher.lastSentAt = this.clock.now()
     this.options.metrics?.frameSent()

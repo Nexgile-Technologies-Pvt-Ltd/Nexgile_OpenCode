@@ -95,6 +95,8 @@ export const PROGRAM_SESSION_ERRORS = [
   'running_limit',
   'runner_time_limit',
   'plan_limit',
+  /** A budget in money of the person or the organisation is used up. */
+  'budget_ended',
   /** The agent's machine is of an earlier release and does not know these sessions. */
   'runner_old',
   'turn_failed',

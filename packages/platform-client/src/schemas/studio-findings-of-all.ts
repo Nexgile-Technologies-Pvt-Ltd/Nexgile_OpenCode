@@ -84,7 +84,7 @@ export const StudioFindingsPlace = z.strictObject({
   lookedAt: Timestamp.nullable(),
   /** Null: nobody has set anything for it here. */
   look: z.strictObject({
-    isOn: z.boolean(), every: z.enum(STUDIO_WATCH_RHYTHMS).nullable(), nextAt: Timestamp.nullable(), isLooking: z.boolean(), problem: z.enum(STUDIO_WATCH_PROBLEMS).nullable(),
+    isOn: z.boolean(), every: z.enum(STUDIO_WATCH_RHYTHMS).nullable(), afterLow: StudioWatchRhythm.shape.afterLow, proposeFrom: StudioWatchRhythm.shape.proposeFrom, nextAt: Timestamp.nullable(), isLooking: z.boolean(), problem: z.enum(STUDIO_WATCH_PROBLEMS).nullable(),
     /** The one that it shares with others. */
     limitId: Id.nullable(),
   }).nullable(),

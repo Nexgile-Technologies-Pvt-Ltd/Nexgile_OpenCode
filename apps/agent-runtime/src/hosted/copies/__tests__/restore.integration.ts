@@ -153,6 +153,15 @@ test.skipIf(!HAS_POSTGRES)('from the copy of yesterday to the point of the one o
   await there.close()
 }, 60_000)
 
+test.skipIf(!HAS_POSTGRES)('a moment is copied only when the file of the log with it is there', async () => {
+  for (let nth = 0; nth < 10; nth++) {
+    await add('row of a moment')
+    const [{ file }] = (await sql`select pg_walfile_name(pg_current_wal_insert_lsn()) as file`) as [{ file: string }]
+    await copies.flush(AbortSignal.timeout(10_000))
+    expect(await place.get(logName(CHAIN, file)), file).not.toBeNull()
+  }
+}, 30_000)
+
 test.skipIf(!HAS_POSTGRES)('what waits here and cannot be copied stays, and nothing counts as copied until it is', async () => {
   let isAway = true
   const folder = join(own.folder, 'log.out')

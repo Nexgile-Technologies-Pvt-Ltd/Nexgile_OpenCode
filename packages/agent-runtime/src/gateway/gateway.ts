@@ -58,6 +58,7 @@ import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM,
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
 import { asRunPerson, lacksOf, personNow, shownPerson, toldOf, withPersonIn } from './of-person.ts'
 import { type CheckWay, doorsOfCheck } from './of-check.ts'
+import { gateOfProof, type ProofGate, type ProofWay } from './of-proof.ts'
 import { inputPutBack } from './put-back.ts'
 import { checkedFile, contentEvent, foundIn, heldInFiles } from './in-files.ts'
 import { AccessMissing, Refused, RefusedForNow, SystemAsks, SystemBusy, SystemSilent, WorkerMissing } from './refused.ts'
@@ -207,6 +208,11 @@ export class Gateway implements ActionGateway {
   /** How a check of a ready connection asks its system (RDY-3). Nothing else goes this way. */
   forCheck(way: CheckWay): DoorsOf {
     return (needs) => doorsOfCheck(this.parts, this.systems, way, needs)
+  }
+
+  /** The same for a check of a database, an index, a model or a service that looks at texts (RDY-4). */
+  forProof(way: ProofWay): ProofGate {
+    return gateOfProof(this.parts, this.systems, way)
   }
 
   act(request: ActionRequest, signal?: AbortSignal, enough?: AbortSignal): Promise<ActionResult> {
@@ -1659,7 +1665,7 @@ export class Gateway implements ActionGateway {
   }
 
   /** The query that has gone to a database for a question. The same one twice, after a start of this program, stands there once. */
-  private async writeAsked(p: Passage, { connection }: PreparedRead, { operation: asked, question, example }: Extract<Made, { ok: true }>, { system, sql, values, mostBytes }: AskedDatabase, query: AskedQuery): Promise<void> {
+  private async writeAsked(p: Passage, { connection }: PreparedRead, { operation: asked, question, example }: Extract<Made, { ok: true }>, { system, sql, values, mostBytes, brief, way }: AskedDatabase, query: AskedQuery): Promise<void> {
     const { scope, requestKey } = p.request
     const { areaId, caseId } = scope
     const recorded = recordedValues(values, asked, query)
@@ -1668,6 +1674,7 @@ export class Gateway implements ActionGateway {
     const event: RunEvent = {
       type: 'database.asked', v: 1, requestKey, connection: connection.name, system, sql, values: value as string[], tables: asked.tables.map(({ id }) => id), links: question.used.links, numbers: question.used.numbers,
       person: asked.asker.id, today: question.today, limits: { rows: question.limit, bytes: mostBytes }, ...(example !== null && { example }), ...(question.used.partly.length > 0 && { partly: question.used.partly }),
+      ...(brief !== undefined && { brief }), ...(way && { way }),
     }
     const digest = inputDigest({ system, sql, values }).slice(0, 16)
     await this.parts.record.append({ scope, eventKey: `${requestKey}/database/${digest}`, actor: { kind: 'system' }, event })

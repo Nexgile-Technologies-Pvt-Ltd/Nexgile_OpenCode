@@ -15,6 +15,7 @@ There are two kinds:
 | Area | Project | What it does | It needs |
 | --- | --- | --- | --- |
 | Customer service | Answers from your help texts | Answers a question out of your texts and names the source. A person answers what the texts do not say | Your texts |
+| Customer service | Answer mentions and comments | Reads who names you on X and what people write under your videos and pictures, sorts it and drafts the answers. A person sees each answer as it will look, and says when it goes out | [X, YouTube, Instagram and Instantly](social-systems.md#one-round-of-mentions-and-comments), or some of them |
 | Customer service | Goodwill after a complaint | One agent leads, helpers look things up, code calculates and books | A finance system |
 | Customer service | From the front desk to finance | One agent answers, and hands over to another one with other rights when it is about money | A finance system |
 | Sales | Sort new enquiries | Reads what somebody wants, a table says what happens next, and a second agent drafts the answer | |
@@ -27,13 +28,15 @@ There are two kinds:
 | Finance | Check an expense report | Reads each receipt, and code holds it against your limits. A person in finance looks only at what does not fit | |
 | IT | Help desk to talk with | People ask in a chat, on their page or in Teams. An agent answers from your guides and names them, opens a ticket after the yes of the person, and orders a device after the yes of the IT lead | A [knowledge base](knowledge-bases.md) and a service desk |
 | IT | Sort the tickets of the IT desk | Reads a ticket, a table says how urgent it is, and the person on call hears of it when everybody is stopped | A service desk |
+| IT | Repair a small mistake | Begins with an issue of your Git server, repairs what is small on a branch of its own, and opens a pull request after a yes. Everything else goes to the team | [A Git server](repositories.md#from-an-issue-to-a-pull-request) |
 | Operations | A delivery comes late | Finds over several documents which orders wait for a part. A table says how bad it is, and the planner decides | Your lists |
 | Law | Check a contract against your rules | Quotes what a contract says about five points and holds each against your rules. A lawyer reads only what does not fit | |
 | Law | Somebody asks for their data | Finds out what a person wants, checks the address they write from, and lists what has to be done until when | |
 
 Five of them are also the [templates](templates.md), which show how agents can work together. The help desk stands behind the [switches](new-parts.md) `studio.gaps.cht` and
-`studio.gaps.kbs`, because it begins with a conversation and a knowledge base. Prepare a visit stands behind `studio.gaps.cnx`, `studio.gaps.fil` and
-`studio.gaps.flw`, because it needs ready connections, writes a file and has steps that go on beside each other.
+`studio.gaps.kbs`, because it begins with a conversation and a knowledge base. Prepare a visit and Answer mentions and comments stand behind
+`studio.gaps.cnx`, `studio.gaps.fil`, `studio.gaps.flw` and `studio.gaps.qua`, because they need ready connections, write a file, have steps that go on beside each other
+and bring tests with recorded answers. The second one also stands behind `studio.gaps.lib`, because its agent always reads a skill.
 
 ### For one industry
 

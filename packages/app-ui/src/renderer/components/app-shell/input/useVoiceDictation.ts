@@ -17,6 +17,7 @@
 
 import * as React from 'react'
 import type { VoiceEngine, VoiceTranscriptionResult } from '@nexgile/server-core/services'
+import type { BudgetEndNotice } from '@nexgile/shared/budgets'
 import { awaitDictation } from '@/lib/empty-chat'
 import { LocalWhisperError, transcribeLocally } from './local-whisper'
 import { SPEECH_SAMPLE_RATE, bytesToBase64, decodeToPcm, encodeWav, joinTranscripts, splitAtQuietPoints } from './voice-audio'
@@ -33,11 +34,14 @@ export const DICTATION_LANGUAGE = 'en'
 
 /**
  * The engine a dictation uses: the first connection that can transcribe (the default connection
- * first), else (`null`) Whisper on this computer, which every setup has.
+ * first), else (`null`) Whisper on this computer, which every setup has. One that costs while a budget in money is at its end would refuse.
  */
 export function pickVoiceEngine(engines: VoiceEngine[]): VoiceEngine | null {
-  return engines[0] ?? null
+  return engines.find(({ budgetEnd }) => !budgetEnd) ?? null
 }
+
+/** The budget that keeps every engine from transcribing. */
+const budgetEndIn = (engines: VoiceEngine[]): BudgetEndNotice | undefined => engines.find(({ budgetEnd }) => budgetEnd)?.budgetEnd
 
 /** The longest dictation: it stops by itself and transcribes what it has. */
 export const MAX_DICTATION_MS = 5 * 60 * 1000
@@ -95,7 +99,7 @@ export function noTranscriberText(advice: string, refusal?: string): string {
   return refusal ? `${refusal} ${advice}` : advice
 }
 
-export function useVoiceDictation({ settings, onText, onError, describeError, localModel = true, sessionId }: {
+export function useVoiceDictation({ settings, onText, onError, describeError, localModel = true, sessionId, describeBudgetEnd }: {
   settings: VoiceSettings
   /** The words. Also called after the mic is gone, when its chat was left while they were being transcribed. */
   onText: (text: string) => void
@@ -107,6 +111,8 @@ export function useVoiceDictation({ settings, onText, onError, describeError, lo
   sessionId?: string | null
   /** Message key (and values) → the text shown. */
   describeError: (key: string, values?: Record<string, string>) => string
+  /** What the person reads when a budget in money is at its end (CTL-1). */
+  describeBudgetEnd: (end: BudgetEndNotice) => string
 }): VoiceDictation {
   const [state, setState] = React.useState<VoiceState>('idle')
   const [elapsed, setElapsed] = React.useState(0)
@@ -143,6 +149,8 @@ export function useVoiceDictation({ settings, onText, onError, describeError, lo
   }, [])
   const describeRef = React.useRef(describeError)
   describeRef.current = describeError
+  const describeBudgetEndRef = React.useRef(describeBudgetEnd)
+  describeBudgetEndRef.current = describeBudgetEnd
   const localModelRef = React.useRef(localModel)
   localModelRef.current = localModel
 
@@ -216,14 +224,16 @@ export function useVoiceDictation({ settings, onText, onError, describeError, lo
       if (!live()) return
       let text: string | undefined
       let refusal: string | undefined
+      let budgetEnd = budgetEndIn(engines)
 
       for (let engine = pickVoiceEngine(engines); engine && text === undefined; engine = pickVoiceEngine(engines)) {
         const result = await transcribeWith(engine)
         if (!result || !live()) return
         if ('text' in result) {
           text = result.text
-        } else if (result.refused.code === 'endpoint_missing') {
-          refusal ??= result.refused.message
+        } else if (result.refused.code === 'endpoint_missing' || result.refused.budgetEnd) {
+          if (result.refused.budgetEnd) budgetEnd = result.refused.budgetEnd
+          else refusal ??= result.refused.message
           engines.splice(engines.indexOf(engine), 1)
         } else {
           fail(result.refused.message)
@@ -232,7 +242,7 @@ export function useVoiceDictation({ settings, onText, onError, describeError, lo
       }
       if (text === undefined) {
         if (!localModelRef.current) {
-          fail(noTranscriberText(describeRef.current(NO_TRANSCRIBER_KEY), refusal))
+          fail(budgetEnd ? describeBudgetEndRef.current(budgetEnd) : noTranscriberText(describeRef.current(NO_TRANSCRIBER_KEY), refusal))
           return
         }
         // Whisper on this computer (downloads its model the first time)
@@ -294,7 +304,8 @@ export function useVoiceDictation({ settings, onText, onError, describeError, lo
         const engines = await window.electronAPI.getVoiceEngines?.().catch(() => []) ?? []
         if (turn !== turnRef.current) return
         if (!pickVoiceEngine(engines)) {
-          fail(describeRef.current(NO_TRANSCRIBER_KEY))
+          const budgetEnd = budgetEndIn(engines)
+          fail(budgetEnd ? describeBudgetEndRef.current(budgetEnd) : describeRef.current(NO_TRANSCRIBER_KEY))
           setTurnState('idle')
           return
         }

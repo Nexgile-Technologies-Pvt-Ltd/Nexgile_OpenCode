@@ -4,8 +4,8 @@
  * programs are not installed (the image has them, and `apps/web/e2e/screen-panel.e2e.ts` runs an agent in it).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
-import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -27,13 +27,16 @@ let display = 950 + Math.floor(Math.random() * 200)
 const made: Array<{ screen: WorkspaceScreen; folder: string; programs: ChildProcess[] }> = []
 const chromium = new ChromiumHost({ log: SILENT_LOG, args: ['--no-sandbox'] })
 
-function workspace() {
+/** `slow`: the window manager comes after the first program's window, as it does in a workspace that is busy. */
+function workspace({ slow = false } = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'nx-screen-agent-'))
   const number = ++display
+  const windowManager = slow ? join(folder, 'window-manager') : '/usr/bin/blackbox'
+  if (slow) writeFileSync(windowManager, '#!/bin/sh\nsleep 1\nexec /usr/bin/blackbox "$@"\n', { mode: 0o755 })
   const screen = new WorkspaceScreen({
     launch: plain, installed: true, memoryMb: 4096,
     // xterm finds a display by its number only, so its socket is where every X server has it
-    server: { socketDir: '/tmp/.X11-unix', pictureDir: join(folder, 'pictures'), program: join(import.meta.dir, '../../../bin/screen'), windowManager: '/usr/bin/blackbox', display: number },
+    server: { socketDir: '/tmp/.X11-unix', pictureDir: join(folder, 'pictures'), program: join(import.meta.dir, '../../../bin/screen'), windowManager, display: number },
     film: { dir: join(folder, 'film'), openPage: async () => openFilmPage(await chromium.get(), SILENT_LOG) },
   })
   const programs: ChildProcess[] = []
@@ -57,7 +60,9 @@ function workspace() {
     acted: step => host.acted(id, step),
     film: { start: () => host.startFilm(id), finish: () => host.finishFilm(id, join(folder, 'kept')) },
   })
-  return { screen, host, folder, socket: `/tmp/.X11-unix/X${number}`, open, asked, answers, chat, stop: () => { going = false } }
+  /** The X server ends as when it breaks, wherever it is right now. */
+  const kill = () => { spawnSync('pkill', ['-KILL', '-f', `^[^ ]*Xvfb :${number} `]) }
+  return { screen, host, folder, kill, socket: `/tmp/.X11-unix/X${number}`, open, asked, answers, chat, stop: () => { going = false } }
 }
 
 async function until<T>(look: () => Promise<T | null | undefined | false> | T | null | undefined | false, what: string, limitMs = 8_000): Promise<T> {
@@ -139,6 +144,29 @@ describe.skipIf(!HAS_PROGRAMS)('an agent on the workspace\'s screen', () => {
       expect(screen.state()).toMatchObject({ status: 'ready', programs: [] })
     }
   }, 20_000)
+
+  it('names a program as it names itself: long, with other letters and with <b>', async () => {
+    const { screen, open } = workspace()
+    await screen.setOn(true)
+    const name = `Käße <b>10 €</b> 🧾 قهوة ${'Kassenbuch'.repeat(18)}`
+    open(name, 'white', 'sleep 60', '40x10+10+10')
+    expect(await until(() => screen.state().programs[0], 'its window')).toBe(name)
+  })
+
+  it('gives the program that started the screen the keyboard, before anybody clicks in it', async () => {
+    const { screen, folder, open } = workspace({ slow: true })
+    await screen.setOn(true)
+    const written = join(folder, 'written')
+    // In the corner, away from the pointer, which stands in the middle of a new screen
+    open('Till', rgb(GREEN), `read -r line; printf %s "$line" > ${written}; sleep 60`, '30x5+10+10')
+    await until(() => screen.state().status === 'running' && screen.state().programs.includes('Till'), 'the till')
+    const { driver } = await screen.forAgent('chat', () => true)
+    await until(async () => (await driver.windows())[0]?.focused, 'the keyboard is the till\'s')
+    screen.takeover('take-over', eddie)
+    const key = (name: string, code: string) => (['down', 'up'] as const).map(action => ({ kind: 'key' as const, action, key: name, code, modifiers: 0 }))
+    expect(await screen.input([...key('t', 'KeyT'), ...key('e', 'KeyE'), ...key('a', 'KeyA'), ...key('Enter', 'Enter')], eddie)).toMatchObject({ accepted: true })
+    await until(() => existsSync(written) && readFileSync(written, 'utf8') === 'tea', 'what was typed is in the till')
+  })
 
   it('clicks, turns the wheel and drags where the picture shows it, and stops typing when another window comes', async () => {
     const { screen, folder, open, chat } = workspace()
@@ -244,6 +272,76 @@ describe.skipIf(!HAS_PROGRAMS)('an agent on the workspace\'s screen', () => {
     await expect(agent.execute({ action: 'stop_film' })).rejects.toThrow('No film was running')
     expect(existsSync(join(folder, 'film', 'chat'))).toBe(false)
   }, 60_000)
+
+  it('gives a try-out the pictures of what each result is about, and no others', async () => {
+    const { screen, host, folder, open, chat } = workspace()
+    await screen.setOn(true)
+    const agent = chat('tester')
+    open('Till', rgb(GREEN), 'read -r line; printf "\\033[41m\\033[2J"; sleep 60', '60x20+100+100')
+    await until(() => screen.state().programs.includes('Till'), 'the till')
+    await host.startFilm('tester')
+    const from = Date.now()
+    await agent.execute({ action: 'click', app: 'Till', x: 20, y: 20, target: 'New sale' })
+    await pause(200)
+    const between = Date.now()
+    await agent.execute({ action: 'key', app: 'Till', keys: 'Return' })
+    await pause(300)
+    const film = await host.finishFilm('tester', join(folder, 'try'), { name: '1-1', marks: [{ from, until: between - 1 }, { from: between, until: Date.now() }] })
+    expect(film!.steps.map(({ did, what, picture }) => [did, what, picture])).toEqual([['click', 'New sale', undefined], ['press', 'Return', undefined]])
+    expect(film!.steps.every(({ second }) => second! <= film!.video!.seconds)).toBe(true)
+    expect(film!.video!.file).toBe('1-1.webm')
+    const isRed = async (file: string) => (await colours((await sharp(join(folder, 'try', file)).png().toBuffer()).toString('base64'))).slice(0, 4)
+      .some(key => { const [r, g, b] = key.split(',').map(Number); return r! > 150 && g! < 60 && b! < 60 })
+    expect(await Promise.all(film!.marks!.map(({ picture }) => isRed(picture)))).toEqual([false, true])
+    expect(readdirSync(join(folder, 'try')).sort()).toEqual(['1-1.webm', ...new Set(film!.marks!.map(({ picture }) => picture))].sort())
+  }, 60_000)
+
+  // `NEXGILE_SCREEN_KILLS=30` for the evaluation of #2332
+  it('a screen killed at a random place: what the agent was told it did is done once, and what it was not told is never done twice', async () => {
+    const { screen, folder, socket, open, chat, kill } = workspace()
+    await screen.setOn(true)
+    const agent = chat('chat')
+    const written = join(folder, 'written')
+    const lines = () => (existsSync(written) ? readFileSync(written, 'utf8').split('\n').filter(Boolean) : [])
+    const told: string[] = []
+    const failures: string[] = []
+    const start = async () => {
+      await until(() => existsSync(socket), 'the screen is offered')
+      open('Till', rgb(GREEN), `while read -r line; do echo "$line" >> ${written}; done`, '60x20+100+100')
+      await until(() => screen.state().programs.includes('Till'), 'the till')
+    }
+    const runs = Number(process.env.NEXGILE_SCREEN_KILLS ?? 4)
+    for (let run = 0; run < runs; run++) {
+      const steps = [`${run}-one`, `${run}-two`]
+      await start()
+      const at = Math.random() * 900
+      const killer = pause(at).then(kill)
+      // As an agent goes on after an error: it looks at what is there, starts the program again and does what is missing
+      while (steps.some(step => !lines().includes(step))) {
+        const step = steps.find(one => !lines().includes(one))!
+        try {
+          await agent.execute({ action: 'type', app: 'Till', text: step })
+          await agent.execute({ action: 'key', app: 'Till', keys: 'Return' })
+          told.push(step)
+          await until(() => lines().includes(step), `"${step}", which the agent was told it did (killed after ${Math.round(at)} ms)`)
+        } catch (error) {
+          failures.push((error as Error).message)
+          await killer
+          // The action after it may have started a new screen, which is empty
+          await until(() => ['ready', 'running'].includes(screen.state().status) && screen.state().programs.length === 0, 'an empty screen')
+          await start()
+        }
+      }
+      await killer
+      if (screen.state().status === 'running') await screen.stop(eddie)
+      await until(() => screen.state().status === 'ready', 'the screen is there for the next')
+    }
+    expect(lines().toSorted()).toEqual([...new Set(lines())].toSorted())
+    expect(lines()).toHaveLength(runs * 2)
+    expect(told.every(step => lines().includes(step))).toBe(true)
+    for (const said of failures) expect(said).toMatch(/screen|program|window|open|running/i)
+    if (runs > 4) console.log(`${runs} kills, ${failures.length} of them in the middle of an action: ${[...new Set(failures)].join(' | ')}`)
+  }, 180_000)
 
   it('is offered to the chats once there is a screen, and its going is told', async () => {
     const { screen } = workspace()

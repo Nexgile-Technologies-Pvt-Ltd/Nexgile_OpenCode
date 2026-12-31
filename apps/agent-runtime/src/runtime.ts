@@ -1,5 +1,5 @@
 /** What the routes and the parts of the program share. */
-import type { MemoryDesk, OwnMemory, ProgramMemories, ProposalDesk } from '@nexgile/agent-runtime/agent-memory'
+import type { MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
@@ -47,6 +47,7 @@ import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
 import type { ConnectionChecks } from '@nexgile/agent-runtime/connection-checks'
+import type { ConnectionProofs } from '@nexgile/agent-runtime/connection-proofs'
 import type { Tries } from '@nexgile/agent-runtime/tries'
 import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
@@ -141,6 +142,8 @@ export interface Runtime {
   /** Where it is kept: in this database, or in a service of another company (MEM-3). */
   readonly memoryServices: MemoryServicesInProgram
   readonly memoryServicePages: MemoryServicePages
+  /** What the nightly look has found in it, and what people do about that (REM-3). */
+  readonly memoryRepairs: MemoryRepairs
   /** What was found worth keeping in cases, and waits for a person. */
   readonly memoryProposals: ProposalDesk
   /** The part of it that is about whoever is signed in, for themselves. */
@@ -168,6 +171,7 @@ export interface Runtime {
   readonly tries: Pick<Tries, 'start' | 'look' | 'say'>
   /** All of them, one after the other, with the account that the connection has (RDY-3). */
   readonly connectionChecks: ConnectionChecks
+  readonly connectionProofs: ConnectionProofs
   /** Runs that wait for a broken connection. */
   readonly repairs: ConnectionRepairs
   /** The only way to a business system, for runs (`act`) and for an operator who takes something back (`undo`). */

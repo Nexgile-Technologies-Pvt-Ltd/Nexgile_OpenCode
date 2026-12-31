@@ -384,7 +384,7 @@ function Unknown({ field: { name, value } }: { field: FormField }) {
 /** What an entry is called in its heading: what it says about itself, or its place. */
 function titleOf(value: unknown, instead: string): string {
   if (!isFields(value)) return instead
-  for (const name of ['title', 'label', 'id', 'agent', 'read', 'action', 'column']) if (typeof value[name] === 'string' && value[name] !== '') return value[name]
+  for (const name of ['title', 'label', 'id', 'agent', 'read', 'action', 'column', 'repository']) if (typeof value[name] === 'string' && value[name] !== '') return value[name]
   return instead
 }
 

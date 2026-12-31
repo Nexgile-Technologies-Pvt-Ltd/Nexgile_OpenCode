@@ -32,7 +32,7 @@ import { knowledgePath } from '../paths'
 import type { RunParams } from './dialogs'
 import { useAmountFault } from './dialogs'
 import { amountOf } from './model'
-import { arrowMove, builtCount, builtOf, budgetEnough, budgetFirst, differencesOf, doneWords, dropOn, ideasOf, isUnsent, isWaiting, leftKey, leftName, leftOutOf, localProblem, money, planOf, refusedBefore, releasesOf, ticked, ticks, treeProblem, treeRows, treeSize, wantedWords, type BuiltState, type Chosen, type DropZone, type ModelChoice } from './product-tree'
+import { arrowMove, builtCount, builtOf, budgetEnough, budgetFirst, differencesOf, doneWords, dropOn, ideasOf, isUnsent, isWaiting, leftKey, leftName, leftOutOf, localProblem, money, newOf, planOf, refusedBefore, releasesOf, ticked, ticks, treeProblem, treeRows, treeSize, wantedWords, type BuiltState, type Chosen, type DropZone, type ModelChoice } from './product-tree'
 import { ProductTreeStore, type Stuck } from './product-tree-store'
 import { HowItWorks, ToDo, TREE_CARD, useWillWords, WhatItWillBe, WhatNobodyWrote, WhatWasRead, WhereTheyDiffer } from './ProductTreeCards'
 import { TreeDialog, type TreeAsk } from './ProductTreeDialogs'
@@ -249,7 +249,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
       <div className="grid min-w-0 items-start gap-3.5 @3xl:grid-cols-[minmax(0,1fr)_18rem] @min-[68rem]:grid-cols-[17rem_minmax(0,1fr)_18rem]">
         <div className="order-last grid min-w-0 gap-3 @xl:grid-cols-2 @3xl:col-span-2 @min-[68rem]:order-none @min-[68rem]:col-span-1 @min-[68rem]:grid-cols-1">
           <WhatWasRead isNew={tree.isNew} read={tree.read} closed={tree.closed} addHref={may('change') ? knowledgePath(org.slug, project.key) : null} />
-          {!isFree && <ToDo isMine={may('approve')} isNew={tree.isNew} />}
+          {!isFree && <ToDo isMine={may('approve')} product={newOf(tree)} />}
         </div>
         <div className="flex min-w-0 flex-col gap-3 @container">
           {tree.questions && <TreeQuestions questions={tree.questions} mayAnswer={tree.allowed.includes('answer') || (may('change') && tree.ask?.state === 'working')} isAsked={tree.ask?.state === 'working'} onAnswer={(answer) => store.answerQuestion(answer)} onRead={readAgain} />}
@@ -294,7 +294,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
 
 /** The first family that is open: something to begin with. */
 function firstChoice(tree: RecoveryTree, features: readonly RecoveryFeature[], model: ModelChoice): string[] {
-  const [first] = familiesWithin(features, Number.MAX_SAFE_INTEGER / 1000, { rates: tree.rates, factors: tree.factors, shared: 0, model })
+  const [first] = familiesWithin(features, Number.MAX_SAFE_INTEGER / 1000, { rates: tree.rates, factors: tree.factors, shared: 0, model, isNew: newOf(tree) })
   return first ? [first.id] : []
 }
 

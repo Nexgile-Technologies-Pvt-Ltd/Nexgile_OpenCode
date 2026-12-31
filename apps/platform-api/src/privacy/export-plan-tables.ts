@@ -206,6 +206,27 @@ export const PLAN_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // that a feature was joined with the spec of the same name (DPH-7); what it takes to undo that is in no export
+  feature_joins: {
+    columns: ['id', 'org_id', 'project_id', 'feature_id', 'spec_id', 'spec_slug', 'spec_title', 'state', 'ids', 'numbers', 'before_version_id', 'design_id', 'joined_by', 'joined_at', 'taken_back_by', 'taken_back_at', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_feature_joins')<Row>`
+        select t.id, t.org_id, t.project_id, t.feature_id, t.spec_id, t.spec_slug, t.spec_title, t.state, t.ids, t.numbers, t.before_version_id, t.design_id, t.joined_by, t.joined_at,
+          t.taken_back_by, t.taken_back_at, t.created_at
+        from feature_joins t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  // on which parts of the map a person put a feature (DGN-4)
+  feature_map_places: {
+    columns: ['document_id', 'org_id', 'project_id', 'lives', 'not_here', 'version', 'said_by', 'said_at', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_feature_map_places')<Row>`
+        select t.document_id, t.org_id, t.project_id, t.lives, t.not_here, t.version, t.said_by, t.said_at, t.created_at
+        from feature_map_places t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after, 'document_id')}::uuid is null or t.document_id > ${afterKey(after, 'document_id')}::uuid)
+        order by t.document_id limit ${limit}`,
+  },
   requirement_needs: {
     columns: ['org_id', 'requirement_id', 'needs_id', 'created_by', 'created_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_requirement_needs')<Row>`

@@ -36,8 +36,8 @@ export type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem'
 export const KEPT_FROM_CHARS = 20
 /** More fields than this were not typed by a person in one go. */
 const FIELDS_MAX = 30
-/** The projects, the first page of an organisation, what is shared with a guest or asked of somebody, and the findings (SCN-1). */
-export const PAGES = /^\/(?:shared|answer)\/|^\/o\/[^/]+\/(?:specs|home|agents\/security)(?:[/?]|$)/
+/** The projects, the first page of an organisation, what is shared with a guest or asked of somebody, the findings (SCN-1), the wikis (WIS-3), and the scheduled tasks of a workspace (AUT-1). */
+export const PAGES = /^\/(?:shared|answer)\/|^\/o\/[^/]+\/(?:specs|home|agents\/(?:security|wiki))(?:[/?]|$)|^\/o\/[^/]+\/agents\/w\/[^/?]+\?(?:[^#]*&)?route=automations(?:%2[Ff]|[/&]|$)/
 
 export const storage = (): StorageLike | null => {
   try {

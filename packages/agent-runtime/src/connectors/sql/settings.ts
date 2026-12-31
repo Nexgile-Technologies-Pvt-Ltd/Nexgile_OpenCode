@@ -56,7 +56,7 @@ const personSetting = z.string().max(100).regex(/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za
 /** `certificate`: the account shows a certificate of its own. Then the secret of the connection has several parts (secret.ts). */
 const byCertificate = z.enum(['password', 'certificate']).optional()
 
-/** For the questions that a model asks (DAT-5). These databases say how they would go through their tables, and not to a byte. */
+/** For the questions that a model asks (DAT-5). These databases say how they would go through their tables or documents, and not to a byte. */
 const megabytesOfQuestions = { most_megabytes: mostMegabytes }
 
 const PostgresSettings = z.strictObject({
@@ -187,6 +187,7 @@ const MongoSettings = z.strictObject({
   auth_database: line(63).regex(/^[^/\\. "$*<>:|?]+$/, 'Write only the name of the database in which the account was made, such as admin.').meta({ usual: 'admin' }).optional(),
   tls: onMachine.tls,
   ...everywhere,
+  ...megabytesOfQuestions,
   ...mostRows,
 })
 
@@ -262,7 +263,7 @@ export const SqlSettingsSchema = z
   })
 export type SqlSettings = z.infer<typeof SqlSettingsSchema>
 export type SystemName = SqlSettings['system']
-/** Those that keep documents, each with fields of its own. They are read by a table and conditions alone, and take no query (documents/). */
+/** Those that keep documents, each with fields of its own. They are read by a table and conditions, and take no SQL (documents/). */
 export type DocumentSystem = 'mongodb' | 'dynamodb'
 export const isOfDocuments = (settings: SqlSettings): settings is SettingsOf<DocumentSystem> => settings.system === 'mongodb' || settings.system === 'dynamodb'
 

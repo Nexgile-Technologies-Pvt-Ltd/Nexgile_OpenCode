@@ -58,9 +58,9 @@ function Row({ finding }: { finding: StudioAuditedFinding }) {
   return (
     <tr className="border-b border-border last:border-0" data-audited={id}>
       <th scope="row" dir="auto" className={`${cell} min-w-48 text-start font-normal`}><span className="block font-medium">{agent === null ? t('studio.findings.noAgent') : written(agent)}</span><span className="block text-secondary">{written(project.title)}</span><span className="block text-secondary">{t('studio.findings.watch.where', { area, runtime: written(runtime.name) })}</span></th>
-      <td className={cell}><SeverityMark severity={severity} /></td>
+      <td className={`${cell} whitespace-nowrap`}><SeverityMark severity={severity} /></td>
       <td className={`${cell} min-w-28`}>{t(KINDS[kind])}</td>
-      <td className={cell}><FindingStateMark state={state} /></td>
+      <td className={`${cell} min-w-32`}><FindingStateMark state={state} /></td>
       <td className={`${cell} min-w-32 tabular-nums`}>{shareWords(t, finding)}</td>
       <td className={`${cell} min-w-28 tabular-nums`}>{formatDateTime(openedAt)}</td>
       <td dir="auto" className={`${cell} min-w-32`}>{givenTo === null && until === null ? '–' : <>{givenTo && <span className="block">{nameOr(t, givenTo)}</span>}{until && <span className="block text-secondary">{t('studio.findings.give.untilDay', { day: formatDay(until) })}</span>}</>}</td>

@@ -100,6 +100,7 @@ export function createMicrosoft(around: Around): MicrosoftService {
     },
     state: () => ({ entra: entra.state(), ...Object.assign({}, ...graph.areas.map(area => area.state())) }),
     signIns: () => entra.signIns(),
+    account: person => entra.account(person),
     guide: {
       follows: [...ENTRA_FOLLOWS, `${DOCS}/errors`, `${DOCS}/permissions-reference`, `${DOCS}/query-parameters`, `${DOCS}/json-batching`, ...MAIL_FOLLOWS, ...CALENDAR_FOLLOWS, ...FILES_FOLLOWS, ...WORKBOOK_FOLLOWS, ...LISTS_FOLLOWS, ...PAGES_FOLLOWS, ...SEARCH_FOLLOWS, ...SHAREPOINT_FOLLOWS, ...TASKS_FOLLOWS, ...TALK_FOLLOWS, ...TEAMS_FOLLOWS, ...MEETINGS_FOLLOWS],
       read: '2026-12-28',

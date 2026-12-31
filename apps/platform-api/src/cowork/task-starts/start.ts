@@ -30,7 +30,7 @@ import { forgetRunnerWorkspace, runnerWorkspaceId } from '../../specs/agent-jobs
 import { isOn, TASKS_START_FLAG, type TaskStartsEnv } from './env.ts'
 import { runFields, type Content } from './message.ts'
 import { runStarted, TASK_STARTS_SERVICE } from './started.ts'
-import { countOf, dropOldContents, iso, settingsOf } from './store.ts'
+import { countOf, dropOldContents, iso, lockMessages, settingsOf } from './store.ts'
 
 export const START_JOB = 'cowork.start_tasks'
 /** Four times within the time after which another server takes over. */
@@ -44,6 +44,9 @@ const HOUR_MS = 3_600_000
 const LOOKED_AT = 200
 
 export const waitMs = (tries: number): number => Math.min(FIRST_WAIT_MS * 2 ** Math.min(tries, 10), MOST_WAIT_MS)
+
+/** A runner that came up in the meantime is asked again this soon. */
+const UP_WAIT_MS = 1_000
 
 /** Has somebody look after the messages of a workspace now. In the transaction that wrote them, or that changed what they wait for. */
 export async function planStart(tx: OrgTx, env: Pick<TaskStartsEnv, 'queue'>, workspaceId: string, now: Date): Promise<void> {
@@ -79,8 +82,12 @@ async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me
   const now = new Date(nowMs)
   const late = await tx.named('cowork.task_messages_expired')<{ taskId: string }>`
     update cowork_task_messages set state = 'expired', reason = 'waited_too_long', ended_at = ${now}
-    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and state = 'waiting' and received_at < ${new Date(nowMs - TASK_START_LIMITS.waitingHours * HOUR_MS)} returning task_id as "taskId"`
-  const settle = async (rows: readonly WaitingRow[], state: 'refused' | 'skipped', reason: 'task_gone' | 'task_off') => {
+    where org_id = ${tx.orgId} and state = 'waiting' and id in (
+      select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and state = 'waiting' and received_at < ${new Date(nowMs - TASK_START_LIMITS.waitingHours * HOUR_MS)}
+      order by id for update)
+    returning task_id as "taskId"`
+  const settle = async (rows: readonly WaitingRow[], state: 'refused' | 'skipped', reason: 'task_gone' | 'task_off' | 'rights') => {
+    if (rows.length === 0) return
     for (const row of rows) await tx.named('cowork.task_message_over')`update cowork_task_messages set state = ${state}, reason = ${reason}, ended_at = ${now} where org_id = ${tx.orgId} and id = ${row.id} and state = 'waiting'`
     env.metrics.taskMessages.inc({ outcome: state }, rows.length)
   }
@@ -111,6 +118,7 @@ async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me
   }
   const gone = ws?.gone === false ? waiting.filter((m) => m.gone) : waiting
   const off = waiting.filter((m) => !gone.includes(m) && !m.enabled)
+  await lockMessages(tx, [...gone, ...off].map((m) => m.id))
   await settle(gone, 'refused', 'task_gone')
   await settle(off, 'skipped', 'task_off')
   if (gone.length + off.length > 0) return { kind: 'again' }
@@ -138,19 +146,31 @@ async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me
   const rows = new Map<string, WaitingRow>()
   /** Tasks of which a message stays: what came after it stays too. */
   const held = new Set<string>()
+  /** "Start again" of somebody who may not start tasks here any more: nobody else takes it over. */
+  const lost: WaitingRow[] = []
   for (const m of waiting) {
     if (rows.size >= TASK_STARTS_PER_CALL) break
     if (held.has(m.taskId)) continue
-    const person = (await may(m.inNameOf)) ? m.inNameOf : m.againOf === null && (await may(m.madeBy)) ? m.madeBy : null
-    if (person === null || (userId !== null && userId !== person) || (await isSpent(person))) held.add(m.taskId)
+    const isAgain = m.againOf !== null
+    const person = (await may(m.inNameOf)) ? m.inNameOf : !isAgain && (await may(m.madeBy)) ? m.madeBy : null
+    if (person === null && isAgain) lost.push(m)
+    // what a person started again keeps back nothing that comes in by itself
+    else if (person !== null && isAgain && (await isSpent(person))) continue
+    else if (person === null || (userId !== null && userId !== person) || (await isSpent(person))) held.add(m.taskId)
     else {
       userId = person
       rows.set(m.id, m)
     }
   }
+  if (lost.length > 0) {
+    await lockMessages(tx, lost.map((m) => m.id))
+    await settle(lost, 'refused', 'rights')
+    return { kind: 'again' }
+  }
   if (userId === null) return { kind: 'rest', reason: [...spent.values()].includes(true) ? 'budget' : 'rights' }
   // before the workspace has them: whatever it says of them later, they stand in this name
   const others = [...rows.values()].filter((m) => m.inNameOf !== userId).map((m) => m.id)
+  await lockMessages(tx, others)
   if (others.length > 0) await tx.named('cowork.task_messages_taken_over')`update cowork_task_messages set in_name_of = ${userId} where org_id = ${tx.orgId} and id = any(${uuidArray(others)}::uuid[])`
   return { kind: 'go', userId, rows, starts: [...rows.values()].map(startOf) }
 }
@@ -179,6 +199,7 @@ async function settleResults(tx: OrgTx, env: TaskStartsEnv, workspaceId: string,
   const nowMs = env.now()
   const now = new Date(nowMs)
   const tasks = new Set<string>()
+  await lockMessages(tx, results.map((r) => r?.id).filter((id) => rows.has(id)))
   for (const result of results) {
     const m = rows.get(result?.id)
     if (!m || tasks.size > rows.size) continue
@@ -247,6 +268,7 @@ async function startTasks(env: TaskStartsEnv, orgId: string, workspaceId: string
     update cowork_task_queues set held_by = ${me}, held_until = ${new Date(env.now() + HOLD_MS)}, updated_at = ${new Date(env.now())}
     where org_id = ${orgId} and workspace_id = ${workspaceId} and (held_by = ${me} or ((held_until is null or held_until <= ${new Date(env.now())}) and ${name === 'cowork.task_queue_take'}::boolean))`
   if ((await env.db.withOrg(orgId, hold('cowork.task_queue_take'), { name: 'cowork.task_queue_take' }).then(countOf)) === 0) return await afterTheOther()
+  let askedAt = env.now()
   /** Another server has it: what this one does from now on would come twice. */
   let lost = false
   const timer = setInterval(() => {
@@ -259,11 +281,13 @@ async function startTasks(env: TaskStartsEnv, orgId: string, workspaceId: string
       orgId,
       async (tx) => {
         const nowMs = env.now()
-        const [row] = await tx.named('cowork.task_queue_rest')<{ tries: number }>`
+        const [row] = await tx.named('cowork.task_queue_rest')<{ tries: number; upAt: Date | null }>`
           update cowork_task_queues set reason = ${reason}, reason_since = case when reason = ${reason} then reason_since else ${new Date(nowMs)} end, tries = tries + 1, held_by = null, held_until = null, updated_at = ${new Date(nowMs)}
-          where org_id = ${orgId} and workspace_id = ${workspaceId} and held_by = ${me} returning tries`
+          where org_id = ${orgId} and workspace_id = ${workspaceId} and held_by = ${me} returning tries, next_at as "upAt"`
         if (!row) return
-        const next = new Date(nowMs + waitMs(row.tries - 1))
+        // its runner came up while this call to it failed (`runnerIsUp`)
+        const isUp = reason === 'unreachable' && row.upAt !== null && new Date(row.upAt).getTime() > askedAt
+        const next = new Date(nowMs + (isUp ? UP_WAIT_MS : waitMs(row.tries - 1)))
         await tx.named('cowork.task_queue_next')`update cowork_task_queues set next_at = ${inLine ? null : next} where org_id = ${orgId} and workspace_id = ${workspaceId}`
         if (inLine) return
         // out of the line meanwhile, so that it holds up nobody
@@ -283,6 +307,7 @@ async function startTasks(env: TaskStartsEnv, orgId: string, workspaceId: string
       if (next.kind === 'none') return
       if (next.kind === 'again') continue
       if (next.kind === 'rest') return await rest(next.reason)
+      askedAt = env.now()
       const actingFor = { userId: next.userId }
       const opts = { service: TASK_STARTS_SERVICE, actingFor, timeoutMs: CALL_MS, signal: ctx.signal }
       let results: TaskStartResult[]

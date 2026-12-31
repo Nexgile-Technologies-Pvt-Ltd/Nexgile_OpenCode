@@ -201,7 +201,7 @@ interface BehindRow extends Omit<FactSource, 'category'> {
 }
 
 /** One transaction of it: how many documents were behind and are not any more. */
-async function catchUpSome(tx: OrgTx, of: { projectId?: string; documentId?: string }): Promise<number> {
+export async function catchUpFacts(tx: OrgTx, of: { projectId?: string; documentId?: string }): Promise<number> {
   const rows = await tx.named('specs.document_facts.behind')<BehindRow>`
     select d.id, d.project_id as "projectId", d.revision::text as revision, d.kind, d.markdown, d.created_at as "createdAt", d.design_scope as scope,
       coalesce(s.title, d.title) as title, s.type as "specType", s.workflow ->> 'designLevel' as "designLevel", c.name as "categoryName", c.starting_text as "startingText",
@@ -238,7 +238,7 @@ async function catchUpSome(tx: OrgTx, of: { projectId?: string; documentId?: str
 export async function catchUpDocumentFacts(db: Pick<Db, 'withOrg'>, orgId: string, of: { projectId?: string; documentId?: string }, limit: number): Promise<number> {
   let done = 0
   while (done < limit) {
-    const some = await asPlatform(() => db.withOrg(orgId, (tx) => catchUpSome(tx, of), { name: 'specs.document_facts.catch_up' }))
+    const some = await asPlatform(() => db.withOrg(orgId, (tx) => catchUpFacts(tx, of), { name: 'specs.document_facts.catch_up' }))
     done += some
     if (some < TEXTS_AT_ONCE) break
   }

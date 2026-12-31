@@ -549,8 +549,9 @@ export type ProductTreeFactors = Record<ProductTreeWord, { usd: number; minutes:
 /** The same while nobody knows what the models cost. */
 export const TREE_MODEL_FACTORS: ProductTreeFactors = { strong: { usd: 1, minutes: 1 }, recommended: { usd: 0.8, minutes: 0.9 }, quick: { usd: 0.25, minutes: 0.5 } };
 
-/** What a page of a later feature takes, compared with one requirement. */
+/** What a page of a later feature takes, compared with one requirement, and a page of the product itself. */
 const LATER_PAGE = 0.5;
+export const PRODUCT_PAGE = 1;
 const LEAST_REQUIREMENTS = 3;
 const MOST_REQUIREMENTS = 40;
 
@@ -559,13 +560,18 @@ const expected = (f: Pick<ProductFeature, 'requirements' | 'files'>): number => 
 /** How many a feature gets now: none when it comes after the first release. */
 export const requirementsOf = (f: Pick<ProductFeature, 'requirements' | 'files' | 'later'>): number => (f.later ? 0 : expected(f));
 
+/** How much is to write of a feature now, in requirements: the page of a later one is short, and still somebody writes it. */
+export const workOf = (f: Pick<ProductFeature, 'requirements' | 'files' | 'later'>): number => (f.later ? LATER_PAGE : expected(f));
+
 export interface ProductTreeEstimate {
   /** Pages of features that somebody writes: of those that are in and have none in the project yet. */
   pages: number;
   requirements: number;
   criteria: number;
-  /** Pages of designs: one for each family, and one for each part that several share. */
+  /** Pages of designs: one for each family, and one for each part that several share; none of a product that nobody built. */
   designs: number;
+  /** WHL-7: pages of a new product itself, which are written before its features. */
+  product: number;
   minutes: number;
   lowUsd: number;
   highUsd: number;
@@ -580,6 +586,8 @@ export interface ProductTreeWork {
   model: ProductTreeWord;
   /** Parts that several features use. */
   shared: number;
+  /** WHL-7: nobody built the product: so many pages of the product itself are to write first, and no design. */
+  isNew?: { pages: number } | undefined;
 }
 
 /** A page that the project has already is written by nobody: what the code says otherwise stands beside it, and a person decides. */
@@ -592,35 +600,38 @@ export function treeEstimate(features: readonly ProductFeature[], o: ProductTree
   const open = features.filter(isToWrite);
   const byId = new Map(features.map((f) => [f.id, f]));
   const families = new Map<string, number>();
-  let requirements = 0;
+  let [requirements, work] = [0, 0];
   for (const f of open) {
     const own = requirementsOf(f);
     requirements += own;
+    work += workOf(f);
     const top = aboveOf(byId, f.id).at(-1)?.id ?? f.id;
-    families.set(top, (families.get(top) ?? 0) + own);
+    families.set(top, (families.get(top) ?? 0) + workOf(f));
   }
-  // a page of what comes later is short, and still somebody writes it
-  const later = open.filter((f) => f.later).length * LATER_PAGE;
-  // a family is written by one helper, so the largest of them takes its time however many there are
-  const turns = Math.max((requirements + later) / rates.helpers, ...families.values(), later > 0 ? LATER_PAGE : 0);
+  const product = open.length === 0 ? 0 : (o.isNew?.pages ?? 0);
+  const first = product * PRODUCT_PAGE;
+  // a family is written by one helper, so the largest of them takes its time however many there are; before the pages of the product nobody begins
+  const turns = first + Math.max(work / rates.helpers, ...families.values(), 0);
   return {
     pages: open.length,
     requirements,
     criteria: Math.round(requirements * rates.criteria),
-    designs: open.length === 0 ? 0 : families.size + o.shared,
+    designs: open.length === 0 || o.isNew ? 0 : families.size + o.shared,
+    product,
     minutes: Math.ceil(turns * rates.minutes * factor.minutes),
-    lowUsd: cents((requirements + later) * rates.lowUsd * factor.usd),
-    highUsd: cents((requirements + later) * rates.highUsd * factor.usd),
+    lowUsd: cents((first + work) * rates.lowUsd * factor.usd),
+    highUsd: cents((first + work) * rates.highUsd * factor.usd),
   };
 }
 
 /** The families, in the order of the tree, whose cost a budget holds one after another; what does not fit is passed over. */
 export function familiesWithin<F extends ProductFeature>(features: readonly F[], budgetUsd: number, o: ProductTreeWork): F[] {
   const parts = partsOf(features);
-  // in cents, so that three amounts that make up a budget fit in it
-  let left = Math.round(budgetUsd * 100);
+  // in cents, so that three amounts that make up a budget fit in it; the pages of the product come with whatever is written first
+  const first = (o.isNew?.pages ?? 0) * PRODUCT_PAGE * o.rates.highUsd * o.factors[o.model].usd;
+  let left = Math.round((budgetUsd - first) * 100);
   return (parts.get(null) ?? []).filter((top) => {
-    const { pages, highUsd } = treeEstimate(branchOf(features, top.id, parts), { ...o, shared: 0 });
+    const { pages, highUsd } = treeEstimate(branchOf(features, top.id, parts), { ...o, shared: 0, ...(o.isNew ? { isNew: { pages: 0 } } : {}) });
     const needs = Math.round(highUsd * 100);
     if (pages === 0 || needs > left) return false;
     left -= needs;

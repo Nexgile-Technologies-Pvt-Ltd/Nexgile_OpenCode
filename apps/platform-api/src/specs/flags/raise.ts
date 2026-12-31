@@ -55,31 +55,68 @@ export async function raiseFlags(env: RaiseEnv, actor: CommentActor, orgId: stri
   return env.db.withOrg(orgId, (tx) => raiseInTx(env, tx, actor, documentId, from, flags, placed), { userId: actor.userId, name: 'specs.flags.raise' })
 }
 
-async function raiseInTx(env: RaiseEnv, tx: OrgTx, actor: CommentActor, documentId: string, from: RaisedFrom, flags: readonly ProposalFlag[], placed: ReadonlyArray<PlacedFlag | null>): Promise<RaisedFlags> {
+/**
+ * The same for questions that an agent has about a document that is there: one that stands open at the same words is not asked again. Answers the comment
+ * of each question by its place in `flags`; one that has none was closed before, or the document takes no more.
+ */
+export async function raiseQuestions(env: RaiseEnv, actor: CommentActor, orgId: string, documentId: string, from: RaisedFrom, flags: readonly ProposalFlag[]): Promise<Map<number, string>> {
+  const threads = new Map<number, string>()
+  if (flags.length === 0) return threads
+  const placed = (await env.readLive(orgId, documentId, ({ doc, adapter, kind }) => placeFlags(doc, adapter, kind, flags))) ?? null
+  if (!placed) throw new ApiError('not_found')
+  await env.db.withOrg(orgId, (tx) => raiseInTx(env, tx, actor, documentId, from, flags, placed, threads), { userId: actor.userId, name: 'specs.flags.raise_questions' })
+  return threads
+}
+
+interface OpenQuestion {
+  threadId: string
+  mark: string
+  question: string
+}
+
+/** What agents asked about this document and nobody answered yet, the oldest first. `membersOnly`: the guests of the project do not see it. */
+export async function openQuestionsOf(tx: OrgTx, documentId: string): Promise<Array<OpenQuestion & { membersOnly: boolean }>> {
+  return tx.named('specs.flags.open_questions')<OpenQuestion & { membersOnly: boolean }>`
+    select t.id as "threadId", t.flag_mark as mark, c.body as question, t.members_only as "membersOnly" from spec_comment_threads t
+      join lateral (select body from spec_comments where org_id = t.org_id and thread_id = t.id order by seq limit 1) c on true
+    where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.status = 'open' and t.kind = 'missing' and t.flag_mark is not null
+    order by t.created_at, t.id limit 200`
+}
+
+async function raiseInTx(env: RaiseEnv, tx: OrgTx, actor: CommentActor, documentId: string, from: RaisedFrom, flags: readonly ProposalFlag[], placed: ReadonlyArray<PlacedFlag | null>, threads?: Map<number, string>): Promise<RaisedFlags> {
   await lockThreadsOf(tx, documentId)
   const [doc] = await tx.named('specs.flags.document')<{ projectId: string }>`select project_id as "projectId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null`
   if (!doc) throw new ApiError('not_found')
-  const there = new Set(
-    (await tx.named('specs.flags.raised')<{ from: string }>`select raised_from as "from" from spec_comment_threads where org_id = ${tx.orgId} and raised_from = any(${`{${flags.map((_, n) => `"${from}:${n}"`).join(',')}}`}::text[])`).map((r) => r.from),
+  const there = new Map(
+    (await tx.named('specs.flags.raised')<{ from: string; id: string }>`select raised_from as "from", id from spec_comment_threads where org_id = ${tx.orgId} and raised_from = any(${`{${flags.map((_, n) => `"${from}:${n}"`).join(',')}}`}::text[])`).map((r) => [r.from, r.id]),
   )
   const lineOf = (n: number) => placed[n]?.line ?? flags[n]!.anchorText
   const marks = flags.map((flag, n) => markOf(flag.kind, lineOf(n), flag.other))
   const closed = await closedFlags(tx, doc.projectId, [...new Set(marks)])
+  const open: OpenQuestion[] = threads ? await openQuestionsOf(tx, documentId) : []
   const out: RaisedFlags = { made: 0, known: 0, waiting: 0 }
   for (const [n, flag] of flags.entries()) {
     const raisedFrom = `${from}:${n}`
-    if (there.has(raisedFrom)) {
+    const made = there.get(raisedFrom)
+    if (made) {
+      threads?.set(n, made)
       out.made++
       continue
     }
     const words = wordsOf(flag.question)
+    const asked = open.find((o) => o.mark === marks[n] && wordOverlap(wordsOf(o.question), words) >= SAME_QUESTION)
+    if (asked) {
+      threads?.set(n, asked.threadId)
+      out.known++
+      continue
+    }
     if (closed.some((c) => c.mark === marks[n] && (flag.other !== null || wordOverlap(wordsOf(c.question), words) >= SAME_QUESTION))) {
       out.known++
       continue
     }
     const at = placed[n]?.anchor ?? null
     try {
-      await insertThread(env.comments, tx, actor, documentId, {
+      const { id } = await insertThread(env.comments, tx, actor, documentId, {
         anchor: at ? ({ type: 'range', start: at.start, end: at.end, quote: at.quote } as CommentAnchor) : { type: 'document' },
         body: flag.question,
         mentions: [],
@@ -87,6 +124,8 @@ async function raiseInTx(env: RaiseEnv, tx: OrgTx, actor: CommentActor, document
         other: flag.other,
         flag: { said: { says: flag.says, wrote: flag.wrote }, raisedFrom, line: lineOf(n), ask: flag.answers.length > 0 ? { question: flag.question, answers: answersOf(flag), recommended: flag.recommended } : null },
       })
+      threads?.set(n, id)
+      if (threads) open.push({ threadId: id, mark: marks[n]!, question: flag.question })
       out.made++
     } catch (err) {
       // the document has as many comments as it may: what does not fit is said, and nothing that was made is taken back

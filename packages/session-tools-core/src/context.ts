@@ -1455,6 +1455,8 @@ export interface ThreadReportToolCallbacks {
   step?(input: ReportStepToolInput): Promise<{ message: string }>;
   /** CWK-4: `try_it_out`: another agent tries the thread's change out in the running application. Absent: nothing can be tried here. */
   tryOut?(input: TryItOutToolInput): Promise<{ message: string }>;
+  /** PRQ-8: `failed_checks`: why the checks of one of the thread's pull requests failed. Absent: its Git host cannot say. */
+  failedChecks?(input: FailedChecksToolInput): Promise<{ message: string }>;
   /** THR-13: `request_folder`: the thread asks the person for another folder and waits on their answer. */
   requestFolder?(input: RequestFolderToolInput): Promise<{ message: string }>;
   /** THR-14: `run_app`: starts the project's run command where the thread works, on its own port. */
@@ -1498,7 +1500,7 @@ export interface ReportStepToolInput {
 export interface TryItOutToolInput {
   start?: string | null;
   setup?: string | null;
-  kind?: 'web' | 'api' | 'command' | null;
+  kind?: 'web' | 'api' | 'command' | 'window' | null;
   port?: number | null;
   path?: string | null;
   ready?: string | null;
@@ -1522,6 +1524,8 @@ export interface TryOutToolCallbacks {
   result(input: TryResultToolInput): Promise<{ ok: boolean; message: string }>;
   /** `try_command`: runs a command of what was built, for one without pages. Absent where there are pages or requests. */
   command?(input: { command: string }): Promise<{ ok: boolean; message: string }>;
+  /** What is tried opens windows on the workspace's screen: `computer_use` in place of the browser. */
+  onScreen?: true;
   /** Asked when the agent calls attempt_completion: what is still to be done, or undefined when it may end. */
   unfinished?(): string | undefined;
 }
@@ -1841,6 +1845,18 @@ export interface PrWatchToolCallbacks {
   unbind(input: { ref: string }): Promise<PrUnbindToolResult>;
   /** Enable/disable GitHub auto-merge on one of the current session's PRs. */
   setAutoMerge(input: { ref: string; enabled: boolean; method?: PrToolMergeMethod }): Promise<PrAutoMergeToolResult>;
+  /** PRQ-8: `failed_checks`: why the checks of one of the session's pull requests failed. */
+  failedChecks(input: FailedChecksToolInput): Promise<{ message: string }>;
+}
+
+/** PRQ-8: what `failed_checks` is given. */
+export interface FailedChecksToolInput {
+  /** The number of the pull or merge request, when the session has several. */
+  pr?: number | null;
+  /** A job's id, for its log. */
+  job?: string | null;
+  from_line?: number | null;
+  to_line?: number | null;
 }
 
 /** Compact session summary (returned by list_sessions). */

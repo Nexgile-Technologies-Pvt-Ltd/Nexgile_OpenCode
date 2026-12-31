@@ -30,6 +30,7 @@ import { KNOWLEDGE_LABEL_ROUTES } from './schemas/knowledge-label-routes.ts'
 import { SPECS_RESTRICTED_ROUTES } from './schemas/specs-restricted.ts'
 import { KNOWLEDGE_SHARED_ROUTES } from './schemas/knowledge-shared.ts'
 import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
+import { GIT_SIGN_IN_ROUTES } from './schemas/git-sign-ins.ts'
 import { GUEST_ROUTES } from './schemas/guests.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
 import { HOME_ROUTES } from './schemas/home.ts'
@@ -108,6 +109,7 @@ import { SPECS_ONE_PAGE_ROUTES } from './schemas/specs-one-page.ts'
 import { SPECS_REQUIREMENT_CASE_ROUTES } from './schemas/specs-requirement-cases.ts'
 import { SPECS_DEPTH_ROUTES } from './schemas/specs-depth.ts'
 import { SPECS_PAGE_DEPTH_ROUTES } from './schemas/specs-page-depth.ts'
+import { SPECS_MAP_FEATURE_ROUTES } from './schemas/specs-map-features.ts'
 import { SPECS_SCOPE_ROUTES } from './schemas/specs-scope.ts'
 import { SPECS_VARIANT_ROUTES } from './schemas/specs-variants.ts'
 import { SPECS_GOALS_ROUTES } from './schemas/specs-goals.ts'
@@ -242,6 +244,7 @@ export const ROUTES = {
   ...GIT_ROUTES,
   ...GIT_CONNECTION_ROUTES,
   ...GIT_IDENTITY_ROUTES,
+  ...GIT_SIGN_IN_ROUTES,
   ...REPOSITORY_ROUTES,
   ...REVIEW_ROUTES,
   ...REPOSITORY_WIKI_ROUTES,
@@ -317,6 +320,7 @@ export const ROUTES = {
   ...SPECS_ONE_PAGE_ROUTES,
   ...SPECS_REQUIREMENT_CASE_ROUTES,
   ...SPECS_PAGE_DEPTH_ROUTES,
+  ...SPECS_MAP_FEATURE_ROUTES,
   ...SPECS_DEPTH_ROUTES,
   ...SPECS_SCOPE_ROUTES,
   ...SPECS_GOALS_ROUTES,

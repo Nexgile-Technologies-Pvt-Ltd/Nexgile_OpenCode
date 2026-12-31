@@ -262,7 +262,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     for (const what of ['planned', 'security', 'done', 'kept'] as const) one('studio.hosted.update', { ...SAMPLE_PAYLOADS['studio.hosted.update'], what }, { ...ctx, detail })
     for (const what of ['asked', 'ready', 'used', 'failed', 'unanswered', 'came_back'] as const) for (const moment of [SAMPLE_PAYLOADS['studio.hosted.restore'].moment, null]) if (moment !== null || what === 'came_back' || what === 'failed') one('studio.hosted.restore', { ...SAMPLE_PAYLOADS['studio.hosted.restore'], what, moment }, { ...ctx, detail })
     one('studio.hosted.takeaway', SAMPLE_PAYLOADS['studio.hosted.takeaway'], { ...ctx, detail })
-    for (const what of ['not_copied', 'no_whole_copy', 'not_whole', 'not_restored', 'lost', 'lost_for_good', 'not_updated', 'work_lost'] as const) for (const problem of ['check', null]) one('studio.hosted.operators', { ...SAMPLE_PAYLOADS['studio.hosted.operators'], what, problem }, { ...ctx, detail })
+    for (const what of ['not_copied', 'no_whole_copy', 'not_whole', 'not_restored', 'lost', 'lost_for_good', 'falls_over', 'not_updated', 'work_lost'] as const) for (const problem of ['check', null]) one('studio.hosted.operators', { ...SAMPLE_PAYLOADS['studio.hosted.operators'], what, problem }, { ...ctx, detail })
     // LIB-4: a project that goes to other organisations
     for (const what of ['approved', 'refused', 'taken_down'] as const) one('studio.given.decided', { ...SAMPLE_PAYLOADS['studio.given.decided'], what }, { ...ctx, detail })
     for (const what of ['sent', 'reported'] as const) one('studio.given.waits', { ...SAMPLE_PAYLOADS['studio.given.waits'], what }, { ...ctx, detail })

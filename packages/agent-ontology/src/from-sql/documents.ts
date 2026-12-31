@@ -5,6 +5,7 @@
  * a question about values is answered with some documents too. Neither has a language of queries that every reader could use, so the session answers at
  * the addresses below, and does with its system what has to be done.
  */
+import type { NumberPipeline } from '../questions/number-pipeline.ts'
 import { orNull, type ServiceOf, type SqlConnection, type WhyOf } from './connection.ts'
 import { placeOf, type DatabaseReader, type DocumentEngine, type Found, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { SEARCHED, VALUES } from './limits.ts'
@@ -19,6 +20,8 @@ export interface DocumentService {
   '/find': { sent: { names: ReadonlyArray<readonly string[]> }; answer: { found: (Found | null)[] } }
   /** The values as texts, for some documents. `all`: it is every one of them. */
   '/rows': { sent: { table: TableName; columns: readonly string[]; rows: number }; answer: { rows: Cells[]; all: boolean } }
+  /** What the functions of a number come to, over every document. Null: this system answers no such question. */
+  '/number': { sent: Omit<NumberPipeline, 'value'>; answer: { rows: Cells[] } | null }
   /** For each key, how many documents have it: none, one, or two for several. */
   '/found': { sent: { table: TableName; columns: readonly string[]; keys: readonly Cells[] }; answer: { counts: number[] } }
 }
@@ -26,7 +29,7 @@ type Cells = (string | null)[]
 
 export type AskDocuments = <Path extends keyof DocumentService>(path: Path, sent: DocumentService[Path]['sent']) => Promise<DocumentService[Path]['answer']>
 /** Documents that are looked at for the fields of a table, and for a question about its values. */
-const FOR_FIELDS = 200
+const FOR_FIELDS = 1_000
 const FOR_A_LIST = 10
 export const DOCUMENTS_SEEN = 2_000
 
@@ -67,11 +70,14 @@ export function documentsReader(connection: SqlConnection, name: string, engine:
     account: () => ask('/account', {}),
     async list(): Promise<TableListing[]> {
       const { tables } = await ask('/tables', {})
-      const all = await eachOf(tables, async ({ schema, name: own, kind }): Promise<TableListing | null> => {
+      const listed = async ({ schema, name: own, kind }: (typeof tables)[number]): Promise<TableListing & { lists: string[] }> => {
         const about = await orNull(() => ask('/table', { table: { schema, name: own }, documents: FOR_A_LIST }), documentsWhyOf)
-        return { schema, name: own, kind, columns: about?.columns.length ?? 0, rows: about?.rows ?? { count: null, how: 'unknown' }, readable: about?.readable ?? false, ...(about?.comment === undefined ? {} : { comment: about.comment }) }
-      })
-      return all.filter((one) => one !== null).sort((a, b) => (placeOf(a) < placeOf(b) ? -1 : 1))
+        return { lists: about?.lists ?? [], schema, name: own, kind, columns: about?.columns.length ?? 0, rows: about?.rows ?? { count: null, how: 'unknown' }, readable: about?.readable ?? false, ...(about?.comment === undefined ? {} : { comment: about.comment }) }
+      }
+      const all = await eachOf(tables, listed)
+      // a list inside of documents is a table of its own for whoever asks
+      const inside = await eachOf(all.flatMap(({ schema, name: own, kind, lists }) => lists.map((list) => ({ schema, name: `${own}.${list}`, kind }))), listed)
+      return [...all, ...inside].map(({ lists: _, ...one }) => one).sort((a, b) => (placeOf(a) < placeOf(b) ? -1 : 1))
     },
     find: async (names) => (names.length === 0 ? [] : (await ask('/find', { names })).found),
     async describe(wanted) {

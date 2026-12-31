@@ -1,0 +1,27 @@
+id: answered-already
+title: What people say to each other and what we have answered gets no second answer
+workflow: round
+input: { round: "2030-04-04", days: 1 }
+recorded:
+  - { read: mentions, gave: [] }
+  - { read: our-answers-on-x, gave: [] }
+  - read: comments-under-videos
+    gave:
+      - { comment: "c-4", text: "Which bulb fits?", isOurs: false, link: "https://youtube.test/watch?v=v1&lc=c-4" }
+      - { comment: "c-4.1", text: "The small one with a screw.", isOurs: true, answerTo: "c-4", link: "https://youtube.test/watch?v=v1&lc=c-4.1" }
+      - { comment: "c-5", text: "I like the music in this video.", isOurs: false, answerTo: "c-4", link: "https://youtube.test/watch?v=v1&lc=c-5" }
+      - { comment: "c-6", text: "How do I open the shade of the lamp?", isOurs: false, link: "https://youtube.test/watch?v=v1&lc=c-6" }
+  - read: comments-under-pictures
+    gave:
+      - { comment: "i-5", text: "We wrote this ourselves.", isOurs: true, isHidden: false, link: "https://instagram.test/p/a1/" }
+      - { comment: "i-6", text: "Something that is hidden.", isOurs: false, isHidden: true, link: "https://instagram.test/p/a1/" }
+  - { read: messages-that-wait, gave: [] }
+  - { read: campaigns, gave: [] }
+  - { action: answer-on-youtube, with: { comment: "c-6" }, gave: { comment: "c-6.905", link: "https://youtube.test/watch?v=v1&lc=c-6.905" } }
+  - { read: answers-under-videos, gave: [{ comment: "c-6.905", isOurs: true, answerTo: "c-6", link: "https://youtube.test/watch?v=v1&lc=c-6.905" }] }
+answers:
+  - { step: youtube-answer, by: role:service-team, answer: yes }
+expect:
+  result: ready
+  output: ["not is_missing(${output.page})"]
+  actions: [{ action: answer-on-x, times: 0 }, { action: answer-on-youtube, times: 1 }, { action: answer-on-instagram, times: 0 }]

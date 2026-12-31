@@ -19,6 +19,7 @@ export type {
   SessionHeader,
   SessionPersistentField,
   SpecReviewRecord,
+  BudgetWait,
 } from './types.ts';
 
 // Field constants

@@ -5,6 +5,8 @@ export { type AgentMemory, type AgentMemoryOptions, fillMemory, type HowFound, t
 export { type MemoryPeople, type OwnDeed, type OwnEntry, OwnMemory, type OwnPerson, type OwnValue, ownValues, type PersonLink } from './own.ts'
 export { type OwnFileEntry, ownAsMarkdown } from './own-file.ts'
 export { type ProposalAnswer, type ProposalDeed, ProposalDesk, type ShownProposal } from './proposal-desk.ts'
+export { type HealthRules, type LookEnd, MemoryHealth, type MemoryHealthParts, nextLook, USUAL_HEALTH } from './health.ts'
+export { type MemoryHealthNow, MemoryRepairs, type Repair, type RepairDeed, type ShownFinding, whichStays } from './repairs.ts'
 export { type FoundFact, joined, type KnownBefore, MOST_WAITING, PROPOSAL_WAITS_MS, type ProposedAs, type ProposeFacts } from './propose.ts'
 export { type KindBy, kindByWords, kindsOfArea, kindsWithout, mayHave, type Reader, type Viewer } from './kinds.ts'
 export { ENTRY_KINDS, type KindRule, type MemoryRules, NO_KIND_RULE, type OwnerKind, ownerKinds, USUAL_KINDS, USUAL_OWNERS } from './owners.ts'

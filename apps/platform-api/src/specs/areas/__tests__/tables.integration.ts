@@ -54,6 +54,7 @@ const WITHOUT: Record<string, string> = {
   studio_improve_decisions: 'the same: what people said to these changes (QUA-5)',
   studio_agent_watches: 'the same: how often the work of its agents is looked at by itself (EVA-7)',
   studio_watch_months: 'the same: what that has cost in a month (EVA-7)',
+  studio_try_days: 'the same: how many tries and tests a person had on a day, and what they cost (SEE-4)',
   studio_findings: 'the same: a mistake that comes again and again in the work of its agents (EVA-7)',
   studio_finding_sends: 'the same: what is on its way to a chat about such mistakes: numbers and names of agents (EVA-8)',
   studio_look_costs: 'the same: what the looks that people began have cost in a month (EVA-8)',
@@ -155,6 +156,7 @@ const AS_OWNER: Record<string, string> = {
   guest_role_projects: 'their names, for the guest who asks',
   guest_role_document: 'whether a document is of such a project, for the guest who asks',
   guest_own_projects: 'the decision itself, for the guest of the transaction',
+  guest_requirement_cases: 'the cases of the requirements of one document that was given to the guest who asks (DPH-2), without a reason and without a name',
   guest_open: 'whether the transaction is one of a guest with a role on a project',
   guest_project_people: 'whose names a guest sees: the people of their projects',
   guests_of_project: 'the guests of one project, asked for a project that the route read first as the person',
@@ -183,7 +185,9 @@ const AS_OWNER: Record<string, string> = {
   org_unit_reached_by: 'who may at least do something in a unit, by id, for the list of those who can approve a release',
   org_units_shut: 'the ids of the units that are shut to the reader, for the policies `unit_access`, which only take away',
   org_units_open: 'whether the organisation has a unit that is shut to the reader: yes or no, for the same policies',
+  studio_keep_tries: 'adds up what is thrown away of the tries of one Runtime (SEE-4): it answers nothing',
   // a step of an organisation's setup, which is nothing of a project
+  push_people: 'which of these people have a device that gets messages (EVR-1), by id: it reads nothing of a project',
   my_setup_handovers: 'the steps of a setup handed to the signed-in person, with the name of the organisation: it reads nothing of a project',
   // Studio, which has no parts
   studio_trials_open: 'how many trials there are in the whole installation: a number',

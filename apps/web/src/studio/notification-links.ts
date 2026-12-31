@@ -39,7 +39,7 @@ export function studioAnswerLink(item: Pick<InboxItem, 'payload'>, org: { slug: 
 
 /** The finding. An id that is none leads to the project, and from there to Studio. */
 export function studioFindingLink(item: Pick<InboxItem, 'payload'>, org: { slug: string }): string {
-  const route = matchStudioRoute(`projects/${payloadString(item, 'projectId') ?? ''}/findings/${payloadString(item, 'findingId') ?? ''}`)
+  const route = matchStudioRoute(`findings/${payloadString(item, 'projectId') ?? ''}/${payloadString(item, 'findingId') ?? ''}`)
   if (route.page === 'finding') return studioFindingPath(org.slug, route.projectId, route.findingId)
   return studioProjectLink(item, org)
 }

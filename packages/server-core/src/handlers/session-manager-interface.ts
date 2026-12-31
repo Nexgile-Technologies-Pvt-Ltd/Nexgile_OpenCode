@@ -34,6 +34,8 @@ import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
 import type { PersonGitHost } from '@nexgile/shared/git/person-git'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import type { EventSink } from '../transport'
+import type { WentOn } from '../sessions/session-manager/budget-end'
+import type { SessionWork } from '../sessions/session-manager/turn-persons'
 
 /** Answers a `/workflow-run` chat command: the user-facing result line. */
 export type WorkflowCommandHandler = (input: { sessionId: string; workspaceId: string; message: string }) => Promise<{ ok: boolean; message: string }>
@@ -97,6 +99,21 @@ export interface TryOutChildInput {
   timeoutMs: number
   /** Stops it, as its parent's Stop does. */
   signal?: AbortSignal
+}
+
+/** The workspace's own screen, for trying a program with a window out (MCH-7). */
+export interface TryOutScreen {
+  /** Why nothing can be tried on it now, in words for people; null when it can. */
+  unavailable(): Promise<string | null>
+  windows(): Promise<Array<{ id: string; app: string; title: string }>>
+  /**
+   * `sessionId` may use the programs whose windows opened after `before`, without asking, and no others; its parent does not hold the
+   * screen any more. Its film outlives its turn, until `takeBack`.
+   */
+  lend(sessionId: string, parentId: string, before: ReadonlySet<string>): void
+  takeBack(sessionId: string): void
+  startFilm(sessionId: string): Promise<void>
+  finishFilm(sessionId: string, folder: string, about: import('@nexgile/shared/computer-use/types').ComputerUseFilmAbout): Promise<import('@nexgile/shared/computer-use/types').ComputerUseFilm | null>
 }
 
 export interface TryOutChildResult {
@@ -165,12 +182,18 @@ export interface ISessionManager {
 
   getSessions(workspaceId?: string): Session[]
   getSession(sessionId: string): Promise<Session | null>
+  /** What kind of work a session does, and who asked for it when no person of the chat did (CTL-1). */
+  setWork?(sessionId: string, work: SessionWork): void
+  /** CTL-1: goes on with a session that waits because a budget in money was used up, unless one still is. */
+  goOnWith?(sessionId: string): Promise<WentOn>
+  /** CTL-1: it does not go on by itself; the next message goes with those that waited. */
+  leaveBudgetWait(sessionId: string): void
   /** Creates a session and (unless `internal.emitCreatedEvent === false`) announces it to the
    *  renderer so it hydrates full metadata instead of fabricating a "New Chat" placeholder. */
   createSession(
     workspaceId: string,
     options?: CreateSessionOptions,
-    internal?: { emitCreatedEvent?: boolean; worksFor?: string; permissionModeAtMost?: PermissionMode },
+    internal?: { emitCreatedEvent?: boolean; worksFor?: string; permissionModeAtMost?: PermissionMode; work?: SessionWork },
   ): Promise<Session>
   /** For whom this session works now, by user id (turn-persons.ts): one person, or nobody when it is unclear. What it
    *  has the app write to another session is sent for them (`SendMessageOptions.actsFor`). */
@@ -362,6 +385,8 @@ export interface ISessionManager {
    * answers how it ended. `parentId`'s Stop stops it. `opened` runs before its first message, which it answers.
    */
   tryOutInChild?(parentId: string, input: TryOutChildInput): Promise<TryOutChildResult>
+  /** MCH-7: the screen on which that agent uses a program with a window; undefined where there is no screen but a person's own. */
+  tryOutScreen?(): TryOutScreen | undefined
   /** What a chat and all its sub-tasks have cost, in USD; undefined when nothing is known of the chat. */
   costWithSubtasks?(sessionId: string): number | undefined
   /** Which model a chat and each of its sub-tasks work with, and what each has used until now. */

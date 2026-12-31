@@ -1,0 +1,5 @@
+id: rule-insult
+title: An insult is looked at, also when there is a draft
+rule: gets-an-answer
+input: { kind: "insult", answer: "Thank you for writing." }
+expect: { output: ["${output.gets} == 'a-look'"] }

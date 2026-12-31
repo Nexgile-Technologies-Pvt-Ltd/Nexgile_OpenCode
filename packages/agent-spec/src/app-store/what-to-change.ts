@@ -38,6 +38,13 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
     { file: 'agents/request-reader.yaml', what: 'The names that customers use for your goods, when the goods are others.' },
     { file: 'agents/offer-writer.yaml', what: 'How your offers sound.' },
   ],
+  'answer-comments': [
+    { file: 'connections.yaml', what: 'Your accounts at X, YouTube, Instagram and Instantly. What you do not use can wait: the page of the round then says that it gave no answer.' },
+    { file: 'skills/what-everybody-may-know/SKILL.md', what: 'The facts about your shop that may stand in a public answer. The agent knows no others.' },
+    { file: 'ontology/rules/gets-an-answer.yaml', what: 'Which kinds of comments get an answer, and the words that never stand in one. Money, links and accounts are held back here.' },
+    { file: 'ontology/actions/answer-on-x.yaml', what: 'Who says yes before an answer goes out on X. The files for YouTube and Instagram beside it say the same for these two.' },
+    { file: 'workflows/round.yaml', what: 'How far a round looks back, when it starts by itself, and what stands on its page.' },
+  ],
   'prepare-visit': [
     { file: 'connections.yaml', what: 'The accounts for Apollo and Google Maps. LinkedIn can wait: without it only one line of the page is missing.' },
     { file: 'ontology/rules/be-there.yaml', what: 'How long before the visit somebody has to be there. It is ten minutes by car and five by train here.' },
@@ -80,6 +87,14 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
     { file: 'connections.yaml', what: 'Your own service desk. The project was made for ServiceNow. For another system the read and the action have to be written again.' },
     { file: 'ontology/rules/priority.yaml', what: 'How urgent a ticket is in your company, and when the person on call hears of it.' },
     { file: 'agents/ticket-reader.yaml', what: 'The categories of your desk, and the names of your own programs.' },
+  ],
+  'repair-mistake': [
+    { file: 'connections.yaml', what: 'Your Git server. In which repositories agents work and which files no agent changes, an administrator says in the Console.' },
+    { file: 'ontology/actions/open-pull-request.yaml', what: 'Who looks at a change before the pull request is opened. Here it is the team, and its lead after a day.' },
+    { file: 'ontology/rules/is-it-for-us.yaml', what: 'The label with which people hand an issue to the agents. It is "small-repair" here.' },
+    { file: 'ontology/rules/who-goes-on.yaml', what: 'What an agent repairs at once, and what the team decides first.' },
+    { file: 'workflows/repair-issue.yaml', what: 'The image with your language, the places where packages come from, how often it may repair a red check, and what a run may cost.' },
+    { file: 'agents/repairer.yaml', what: 'How your team works: how you name commits, where tests stand, and what every pull request says.' },
   ],
   'late-delivery': [
     { file: 'documents/order-book.md', what: 'Your own orders. For live numbers, a read of your system is better than a text.' },

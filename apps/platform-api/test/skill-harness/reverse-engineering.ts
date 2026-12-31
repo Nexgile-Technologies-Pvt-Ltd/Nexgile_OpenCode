@@ -25,6 +25,8 @@ export interface ReFeature {
   /** What the code does, for its feature document's Requirements and its Behaviour and rules. */
   requirements: ReRule[]
   behaviour?: ReRule[]
+  /** DPH-4: its requirements in full depth, in the place of `requirements`: a story each, and its criteria. */
+  deep?: Array<{ title: string; story: string; criteria: ReRule[] }>
   /** DBR-5: what no customer goes through, for its section **Not live**. */
   notLive?: string[]
   /** The design's code links: files and folders from the repository's root. */
@@ -93,6 +95,71 @@ export const SHOP_FEATURES: ReFeature[] = [
     files: ['src/accounts/sessions.ts'],
   },
 ]
+
+/** DPH-4: the checkout of the shop as a run in full depth writes it. What no line decides is asked ({@link CHECKOUT_QUESTION}). */
+export const CHECKOUT_IN_DEPTH: ReFeature = {
+  ...SHOP_FEATURES.find((f) => f.name === 'checkout')!,
+  paths: ['src/checkout'],
+  requirements: [],
+  behaviour: [],
+  deep: [
+    {
+      title: 'Put products into the cart',
+      story: 'As a customer, I want to collect several products, so that I can order them together.',
+      criteria: [
+        { says: 'WHEN a customer adds a product that is not in the cart yet, THE shop SHALL put it there with the number that the customer chose.', code: [{ file: 'src/checkout/cart.ts', from: 20 }] },
+        { says: 'WHEN a customer adds a product without a number, THE shop SHALL put one piece of it into the cart.', code: [{ file: 'src/checkout/cart.ts', from: 14 }] },
+        { says: 'WHEN a customer adds a product that is in the cart already, THE shop SHALL add the number to the line that is there.', code: [{ file: 'src/checkout/cart.ts', from: 16, to: 17, part: 'the sum' }, { file: 'src/checkout/cart.ts', from: 19, part: 'the line' }] },
+        { says: 'IF a line would hold more than 10 pieces of one product, THEN THE shop SHALL refuse it with `too_many` and leave the cart as it was.', code: [{ file: 'src/checkout/cart.ts', from: 9, part: 'the limit' }, { file: 'src/checkout/cart.ts', from: 17, to: 18, part: 'the check' }] },
+        { says: 'WHEN a line holds exactly 10 pieces after a product was added, THE shop SHALL accept it.', code: [{ file: 'src/checkout/cart.ts', from: 18 }] },
+        { says: 'IF the product does not exist, THEN THE shop SHALL refuse it with `unknown_product`.', code: [{ file: 'src/checkout/cart.ts', from: 15 }] },
+        { says: 'WHEN a customer removes a product, THE shop SHALL take its whole line out of the cart, whatever its number.', code: [{ file: 'src/checkout/cart.ts', from: 24, to: 25 }] },
+        { says: 'WHEN a customer removes a product that is not in the cart, THE shop SHALL leave the cart as it is, without a message.', code: [{ file: 'src/checkout/cart.ts', from: 25 }] },
+        { says: 'WHEN the total is asked for, THE shop SHALL give it in cents, at the prices of that moment.', code: [{ file: 'src/checkout/cart.ts', from: 29, to: 31 }] },
+        { says: 'WHILE the cart is empty, THE shop SHALL give a total of 0 cents.', code: [{ file: 'src/checkout/cart.ts', from: 30 }] },
+      ],
+    },
+    {
+      title: 'Place an order',
+      story: 'As a customer who is signed in, I want to order what is in my cart, so that the products are taken out of stock for me.',
+      criteria: [
+        { says: 'WHEN a customer who is signed in places an order, THE shop SHALL make an order with an id of its own, the account, the total and the time.', code: [{ file: 'src/checkout/checkout.ts', from: 21 }] },
+        { says: 'WHEN an order is placed, THE shop SHALL take the number of each line out of stock.', code: [{ file: 'src/checkout/checkout.ts', from: 20, part: 'each line' }, { file: 'src/catalog/products.ts', from: 33, part: 'the stock' }] },
+        { says: 'WHEN an order is placed, THE shop SHALL keep the total at the prices of that moment.', code: [{ file: 'src/checkout/checkout.ts', from: 21 }] },
+        { says: 'IF nobody is signed in, THEN THE shop SHALL refuse the order with `sign_in_required`.', code: [{ file: 'src/checkout/checkout.ts', from: 17, to: 18 }] },
+        { says: 'IF the session of the customer has ended, THEN THE shop SHALL refuse the order with the same `sign_in_required`.', code: [{ file: 'src/checkout/checkout.ts', from: 17, to: 18, part: 'the refusal' }, { file: 'src/accounts/sessions.ts', from: 20, to: 23, part: 'the end' }] },
+        { says: 'IF the cart is empty, THEN THE shop SHALL refuse the order with `cart_empty`.', code: [{ file: 'src/checkout/checkout.ts', from: 19 }] },
+        { says: 'IF nobody is signed in and the cart is empty, THEN THE shop SHALL say `sign_in_required` only.', code: [{ file: 'src/checkout/checkout.ts', from: 18, to: 19 }] },
+        { says: 'IF a line asks for more than is in stock, THEN THE shop SHALL refuse the order with `out_of_stock`.', code: [{ file: 'src/checkout/checkout.ts', from: 20, part: 'each line' }, { file: 'src/catalog/products.ts', from: 32, part: 'the refusal' }] },
+      ],
+    },
+    {
+      title: 'Pay for an order',
+      story: 'As a customer, I want to pay for my order with a card, so that it is paid at once.',
+      criteria: [
+        { says: 'WHEN an order is paid, THE shop SHALL send its total in euro and the card to Cardway.', code: [{ file: 'src/checkout/payments.ts', from: 11, to: 14 }] },
+        { says: 'WHEN Cardway takes the money, THE shop SHALL keep the id of the charge.', code: [{ file: 'src/checkout/payments.ts', from: 19, to: 20 }] },
+        { says: 'IF the same order is paid a second time, THEN THE shop SHALL send the same key, so that Cardway charges it once.', code: [{ file: 'src/checkout/payments.ts', from: 13 }] },
+        { says: 'IF Cardway refuses the card, THEN THE shop SHALL say `card_declined`.', code: [{ file: 'src/checkout/payments.ts', from: 17 }] },
+        { says: 'IF Cardway answers with any other mistake, THEN THE shop SHALL say `payment_failed`.', code: [{ file: 'src/checkout/payments.ts', from: 18 }] },
+        { says: 'IF Cardway does not answer within 10 seconds, THEN THE shop SHALL stop waiting and say `payment_failed`.', code: [{ file: 'src/checkout/payments.ts', from: 15, to: 16, part: 'the time' }, { file: 'src/checkout/payments.ts', from: 18, part: 'the message' }] },
+        { says: 'IF Cardway cannot be reached, THEN THE shop SHALL say `payment_failed`.', code: [{ file: 'src/checkout/payments.ts', from: 16, part: 'the mistake' }, { file: 'src/checkout/payments.ts', from: 18, part: 'the message' }] },
+        { says: 'WHEN Cardway answers before the 10 seconds are over, THE shop SHALL use that answer.', code: [{ file: 'src/checkout/payments.ts', from: 15 }] },
+      ],
+    },
+  ],
+  files: ['src/checkout/cart.ts', 'src/checkout/checkout.ts', 'src/checkout/payments.ts'],
+}
+
+/** What the code of the checkout leaves open: its comment says one thing and the lines do another, and no line asks. */
+export const CHECKOUT_QUESTION = [
+  'What happens to the products that were taken out of stock when a later line of the same order is refused?',
+  '',
+  'The comment above `placeOrder` says that nothing is taken then, and the code takes line after line (`src/checkout/checkout.ts`, lines 14 and 20).',
+  '',
+  '- They are put back: another customer can buy them at once.',
+  '- They stay taken: the stock is too low until somebody corrects it.',
+].join('\n')
 
 /** RUL-2: what is true of the shop and stands in no line of it: it follows from several places, or from what is missing. */
 const SHOP_CONCLUSIONS: Record<string, ReRule> = {
@@ -180,8 +247,32 @@ export const LONG_RUN_AREAS: LongRunShopArea[] = [
   { name: 'Accounts', paths: [{ path: 'src/accounts', files: 3 }], features: [shopFeature('accounts'), shopFeature('sessions')] },
 ]
 
-/** The ids of a feature's rules (`REQ-CHK-001`): its name's letters, counted through both sections. */
-export const ruleIdsFor = (f: ReFeature) => [...f.requirements, ...(f.behaviour ?? [])].map((rule, i) => ({ rule, id: `REQ-${idPrefixFromName(f.title)}-${String(i + 1).padStart(3, '0')}` }))
+const numbered = (prefix: string, n: number) => `${prefix}-${String(n).padStart(3, '0')}`
+/**
+ * The ids of a feature's rules (`REQ-CHK-001`): its name's letters, counted through both sections. In full depth (DPH-4) each requirement
+ * has one, and its criteria are named by it and their place in the list (`AC-CHK-001.2`).
+ */
+export const ruleIdsFor = (f: ReFeature) => {
+  const letters = idPrefixFromName(f.title)
+  const deep = f.deep ?? []
+  return [
+    ...deep.flatMap((r, i) => r.criteria.map((rule, k) => ({ rule, id: `AC-${numbered(letters, i + 1)}.${k + 1}` }))),
+    ...[...f.requirements, ...(f.behaviour ?? [])].map((rule, i) => ({ rule, id: `REQ-${numbered(letters, deep.length + i + 1)}` })),
+  ]
+}
+/** Its lines of one line each, without the criteria. */
+const linesOf = (f: ReFeature) => ruleIdsFor(f).filter(({ id }) => id.startsWith('REQ-'))
+const deepLines = (f: ReFeature) =>
+  (f.deep ?? []).flatMap((r, i) => [
+    `### REQ-${numbered(idPrefixFromName(f.title), i + 1)}: ${r.title}`,
+    '',
+    `**User Story:** ${r.story}`,
+    '',
+    '#### Acceptance Criteria',
+    '',
+    ...r.criteria.map((c, k) => `${k + 1}. ${c.says}`),
+    '',
+  ])
 
 /** RUL-1.3: the evidence of its rules, with the lines as the fixture's repository (or another of the project's, RPO-5.2) has them. */
 export const evidenceFor = (fixture: SkillFixture, f: ReFeature, repository?: string) =>
@@ -212,11 +303,12 @@ export const featureMarkdown = (f: ReFeature) =>
     ...(f.terms ? ['## Terminology', '', ...f.terms.map((t) => `- **${t.term}**: ${t.meaning} In the code: \`${t.codeName}\`.`), ''] : []),
     '## Requirements',
     '',
-    ...ruleIdsFor(f).slice(0, f.requirements.length).map(({ rule, id }) => `- ${id}: ${rule.says}`),
+    ...deepLines(f),
+    ...linesOf(f).slice(0, f.requirements.length).map(({ rule, id }) => `- ${id}: ${rule.says}`),
     '',
     '## Behaviour and rules',
     '',
-    ...ruleIdsFor(f).slice(f.requirements.length).map(({ rule, id }) => `- ${id}: ${rule.says}`),
+    ...linesOf(f).slice(f.requirements.length).map(({ rule, id }) => `- ${id}: ${rule.says}`),
     '',
     ...(f.notLive?.length ? ['## Not live', '', ...f.notLive.map((says) => `- ${says}`), ''] : []),
     '## Out of scope',

@@ -108,3 +108,33 @@ test('the sign-in ends right after a change: nobody looks for it again and again
   expect(lost).toMatchObject({ left: [{ action: 'make-task', at: null }], journal: [{ action: 'make-task', isDone: false }] })
   expect(lost.asked).toBeLessThan(6)
 })
+
+test('a change that somebody says yes to is asked for once more with the same yes, and one that nobody has said yes to was never asked for', async () => {
+  const todoist = (await loadApp('todoist'))!
+  const app = { ...todoist, actions: { ...todoist.actions, 'make-task': { ...todoist.actions['make-task']!, repeat: 'key', shows: { function: 'what-it-makes' } } } } as unknown as AppDescription
+  const seen: unknown[] = []
+  const doors = (isThere: boolean): Partial<Doors> => ({
+    shows: async () => done({ makes: 'a task' }),
+    write: async ({ action, agreed }) => {
+      seen.push([action, agreed])
+      return action === 'make-task' && !isThere ? new Promise<never>(() => {}) : done(TASK)
+    },
+  })
+  let journal: readonly Made[] = []
+  const first = Promise.withResolvers<void>()
+  const of = round(async (here) => void (await make(here)))
+  const options = { app, round: of, copy: null, number: 123_456, may: { changes: true, lasts: false } }
+  // the program is gone after each time that something was kept
+  const kept: Array<readonly Made[]> = []
+  void new Check({ ...options, doors: () => ({ ...doors(false), write: async (order) => (first.resolve(), doors(false).write!(order)) }) as Doors, journal: { write: async (made) => void kept.push(journal = structuredClone(made) as Made[]) } })
+    .run({ ok: true, name: 'acme-test', id: 'u1' }, { isProgram: false, settings: {} })
+  await first.promise
+  expect(journal).toMatchObject([{ action: 'make-task', agreed: { makes: 'a task' }, isDone: false }])
+  const after = async (made: readonly Made[]) => {
+    seen.length = 0
+    const check = new Check({ ...options, doors: () => doors(true) as Doors, journal: { write: async () => {} } })
+    return { ...(await check.takenAway(made)), seen: [...seen] }
+  }
+  expect(await after(journal)).toEqual({ takenAway: 1, left: [], seen: [['make-task', { makes: 'a task' }], ['delete-task', undefined]] })
+  expect(await after(kept.find(([made]) => made?.agreed === undefined)!)).toEqual({ takenAway: 0, left: [], seen: [] })
+})

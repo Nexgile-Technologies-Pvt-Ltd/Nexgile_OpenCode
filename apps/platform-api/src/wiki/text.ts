@@ -152,7 +152,21 @@ function sentencesOf(text: string, language: string): string[] {
     }
     segmenters.set(language, segmenter)
   }
-  return [...segmenter.segment(text)].map((part) => part.segment)
+  const sentences: string[] = []
+  let begin = 0
+  for (const { segment, index } of segmenter.segment(text)) {
+    const end = index + segment.length
+    if (end < text.length && !isEnd(text.slice(begin, end), text.slice(end))) continue
+    sentences.push(text.slice(begin, end))
+    begin = end
+  }
+  return sentences
+}
+/** Code and addresses have full stops of their own: `it().then()`, `a?b`, `../src`. */
+function isEnd(sentence: string, rest: string): boolean {
+  if (!/(?:[\s\uE000-\uF8FF]|[。．！？｡…][”’»」』）)\]*_]*)$/.test(sentence)) return false
+  const isInCode = (sentence.match(/`/g)?.length ?? 0) % 2 === 1 && rest.includes('`')
+  return !isInCode
 }
 
 /** `isWhole`: a line of a list or a cell of a table is one thing that is said, however many sentences it has. */

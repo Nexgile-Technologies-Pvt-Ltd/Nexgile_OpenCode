@@ -476,8 +476,9 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         // WEB-17: the organisation's AI settings version; the runner fetches `ai-settings` again when it differs.
         const aiVersion = await aiSettingsVersion(tx)
         const spend = (await o.budgets?.stateFor(tx)) ?? null
-        // MCH-12: the same for what the workspace reaches in the company's network; nothing is said where nothing is offered
-        const systems = await o.systems?.().forRunner(tx, p.homeWorkspaceId)
+        // MCH-12: the same for what the workspace reaches in the company's network; nothing is said where nothing is offered. A machine of the
+        // customer is in a network of theirs, and its own administrator says what workspaces there reach (MCH-9, `network.reach`): no relay leads around that
+        const systems = p.ownMachineId ? undefined : await o.systems?.().forRunner(tx, p.homeWorkspaceId)
         const systemsVersion = systems && systems.open.length + systems.closed.length > 0 ? systems.version : undefined
         return { ws, diskWarning, systemsVersion, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },

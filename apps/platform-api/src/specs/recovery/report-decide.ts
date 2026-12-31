@@ -21,6 +21,7 @@ import { peopleOf, restrictedAmong } from '../restricted/files.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { cut, isWaiting } from './report-lines.ts'
 import { lockReport, writeReportLine, writeScores } from './report-store.ts'
+import { apart, standing } from './report-same.ts'
 import { groupOf, hasLines, oneLineJson, reportLines, reportRefused, seenOf, sideText, stateOf, type ReportLine } from './report.ts'
 import { RECOVERY_REPORT_ATTEMPTS, RECOVERY_REPORT_JOB, said } from './service.ts'
 import { readRun, type RunRow } from './store.ts'
@@ -161,6 +162,7 @@ async function takeBack(who: Who, line: ReportLine, now: Date): Promise<void> {
   const { tx, env, actor, run } = who
   const state = stateOf(line)
   if (state === 'open') return
+  if (line.isDerived) throw reportRefused('report_line_elsewhere', 'This was settled by a line that asks the same, so it is changed there.', { does: 'line' })
   const point = await pointNow(who, line)
   if (state === 'decided' && !point && line.row?.choice == null) throw reportRefused('report_line_elsewhere', 'This was decided in the chat of its area, so it is changed there.', { does: 'chat' })
   if (point) {
@@ -202,10 +204,16 @@ export async function orderLine(tx: OrgTx, env: OpenPointsEnv, ctx: SpecsContext
   if (!line) throw gone()
   if ((line.row?.version ?? 0) !== body.version) throw await changed(tx, line)
   const now = new Date(ctx.now())
+  if (body.apart) {
+    if (line.main === null && line.others.length === 0) throw reportRefused('report_line_alone', 'No other line of the report asks the same as this one.')
+    for (const { line: one, sameAs } of apart(line)) await writeReportLine(tx, projectId, one, one.row, { sameAs }, now, one === line)
+    await said(tx, ctx, actor, who.run, 'report_ordered')
+    return who.run
+  }
   let { score } = line.weight
   let isMoved = line.row?.isMoved ?? false
   if (body.after !== undefined) {
-    const others = lines.filter((l) => l !== line && groupOf(l) === groupOf(line) && stateOf(l) === 'open')
+    const others = standing(lines).filter((l) => l !== line && groupOf(l) === groupOf(line) && stateOf(l) === 'open')
     const place = body.after === null ? 0 : others.findIndex((l) => l.id === body.after) + 1
     if (body.after !== null && place === 0) throw invalid('body.after', 'is not another line of its group that waits')
     const between = scoreBetween(others[place - 1]?.weight.score ?? null, others[place]?.weight.score ?? null)

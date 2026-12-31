@@ -31,6 +31,7 @@ const SEES_EVERY_AREA: Record<string, string> = {
   'knowledge/labels/store.ts': 'takes a deleted label from every file that has it; how many of them are private is not said',
   'knowledge/meetings/store.ts': 'the meetings of people (KNW-6): whether a file came by somebody else too, whose sign-in can still read a meeting of the project, and the names of a deleted one, which are taken away; nobody is told whose meetings they are',
   'knowledge/readers/objects.ts': 'finds the stored files of private areas, to leave them out of what is exported for others',
+  'specs/one-page/join.ts': 'a feature takes over what belongs to its second page, also what somebody keeps in an area of their own and that names it (DPH-7): it names the feature then, and nothing of it is answered',
   'specs/suggestions.ts': 'a finding in a private page whose change for a page of the project was decided there: it is settled, rejected or open again, and its person alone reads that',
   // what becomes of an area without its person
   'knowledge/tree/deleting.ts': 'job: deletes for good what was deleted together 30 days ago, also in an area (KNW-2)',

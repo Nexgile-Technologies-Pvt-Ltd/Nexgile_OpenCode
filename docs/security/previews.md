@@ -44,7 +44,8 @@ bits, counted by network address.
 
 - **Cookies between previews until the domain is on the Public Suffix List.** An app can set a cookie for the whole preview domain with a script (`document.cookie` with
   `domain=`). Another preview in the same browser then gets it as one more cookie. It cannot be read by the first app there, and it cannot replace our pass, whose prefix `__Host-`
-  forbids a domain. An app that trusts a cookie of a certain name can be confused by it. The entry in the list ends this. Until then previews should not be used for apps with
+  forbids a domain. An app that trusts a cookie of a certain name can be confused by it. The entry in the list ends this
+  (tried with Chromium: on a domain of the list the browser refuses the cookie, on `localhost` it takes it). Until then previews should not be used for apps with
   real data of customers.
 - **Without the database** nobody new comes in, and nobody whose pass was looked at more than five seconds ago. A stream or a WebSocket that is open stays open until the
   database answers again and says otherwise.

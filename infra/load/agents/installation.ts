@@ -104,6 +104,8 @@ export interface Program {
   address: string
   pid: number
   logFile: string
+  /** From its last start until it was ready. */
+  startedInSeconds: number
 }
 
 function withLogin(url: string, user: string, password: string, database: string): string {
@@ -318,7 +320,7 @@ export class Installation {
     this.address ||= `http://127.0.0.1:${port}`
     const place: Place = { folder, settings: join(folder, `runtime-${number}.yaml`), port, processors: options.processors?.[number - 1], env, from, child: null }
     writeFileSync(place.settings, (options.settings ?? String)(settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl, options.vault !== undefined), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event, vault: options.vault, mails: options.mails })))
-    const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`) }
+    const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`), startedInSeconds: 0 }
     places.set(program, place)
     await this.startUntilItStays(program)
     this.programs.push(program)
@@ -350,6 +352,7 @@ export class Installation {
     const pin = place.processors === undefined || process.platform !== 'linux' ? [] : ['taskset', '-c', place.processors]
     const out = openSync(program.logFile, 'a')
     const env = this.environment(place)
+    const from = performance.now()
     const command = place.from ? inContainer(place, env, 'run') : [...pin, 'bun', '--no-env-file', ...(this.options.movesClock ? ['--preload', MOVED_CLOCK] : []), ...(main ? [main] : [join(REPO, 'apps/agent-runtime/src/main.ts'), 'run'])]
     const child = (place.child = Bun.spawn([...command, '--settings', place.settings], { cwd: place.folder, stdin: 'ignore', stdout: out, stderr: out, env }))
     program.pid = child.pid
@@ -357,6 +360,7 @@ export class Installation {
       if (child.exitCode !== null) throw new Error(`The program ended with ${child.exitCode}: ${lastWords(readFileSync(program.logFile, 'utf8'))}`)
       return fetch(`${program.address}/health/ready`).then(({ ok }) => ok, () => false)
     }, 5 * 60_000)
+    program.startedInSeconds = (performance.now() - from) / 1000
   }
 
   private async stop(program: Program, signal: 'SIGTERM' | 'SIGKILL'): Promise<void> {
@@ -386,9 +390,8 @@ export class Installation {
   async restart(at: number): Promise<number> {
     const program = this.programs[at]!
     await this.stop(program, 'SIGTERM')
-    const from = performance.now()
     await this.start(program)
-    return (performance.now() - from) / 1000
+    return program.startedInSeconds
   }
 
   /** Changes the settings of every program and starts one after the other again, so that one always answers. */
@@ -553,6 +556,9 @@ export class Installation {
       if (status !== 200) throw new Error(`${who} got no access: ${status} ${JSON.stringify(body)}`)
     }
   }
+
+  /** What the browser of a person sends, or the program that starts the runs. */
+  headersOf = (who: Who): Readonly<Record<string, string>> => this.headers[who]
 
   /** A request to the area, to the programs in turn. */
   async call(who: Who, method: string, path: string, body?: unknown): Promise<{ status: number; body: unknown }> {

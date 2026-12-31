@@ -1,0 +1,39 @@
+id: answer-on-youtube
+title: Answer under a video
+description: Everybody can read it. A person sees it first, as it will look and from which account.
+object: comment-under-video
+connection: youtube
+call: { action: answer-comment, version: "1" }
+input:
+  type: object
+  properties:
+    comment: { type: string, title: The comment that it answers, minLength: 1, maxLength: 400 }
+    text: { type: string, title: Our answer, minLength: 1, maxLength: 250 }
+  required: [comment, text]
+output:
+  type: object
+  properties:
+    comment: { type: string, title: Number of our answer }
+    link: { type: string, title: Where it stands, format: uri }
+  required: [comment, link]
+effect: final
+undo: null
+key_sent_as: connection
+# One comment gets one answer, also when the next round finds it again
+key: ["${input.comment}"]
+check:
+  read: answers-under-videos
+  with: {}
+  expect: 'len(where(where(${output}, "isOurs", "==", true), "answerTo", "==", ${input.comment})) > 0'
+  times: 'len(where(where(${output}, "isOurs", "==", true), "answerTo", "==", ${input.comment}))'
+limit: { count_of: actions, max: 100, per: day, for: workflow }
+approval:
+  when: always
+  by: role:service-team
+  stand_in: role:service-lead
+  deadline: 8h
+  own: { reason: "The agent writes the answer. Whoever starts the round is still the second one who reads it." }
+state: approved
+source: { kind: document, ref: documents/how-we-answer-in-public.md, place: Who says yes, quote: "The service team reads each answer before it goes out" }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

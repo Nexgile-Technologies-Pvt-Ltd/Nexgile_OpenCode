@@ -21,6 +21,7 @@ import { Id, Timestamp } from './common.ts'
 import { AGENT_CHAT_STEP_KINDS } from './specs-agent-chat-steps.ts'
 import { AGENT_JOB_KINDS } from './specs-agent-jobs.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
+import { RecoveryWriting } from './specs-recovery-work.ts'
 
 export const AGENT_WORK_LIMITS = {
   /** The entries on the home, and those of a list that somebody opened. */
@@ -145,6 +146,8 @@ export const AgentWork = z.discriminatedUnion('kind', [
     waitsFor: z.enum(RECOVERY_RUN_WAITS).nullable(),
     /** The areas of the code that are done, of those that are not left out; while it reads, the parts that are read. */
     progress: Progress.nullable(),
+    /** WHL-4: while it writes, with `specs.full_depth`: the pages of features and who works on them. */
+    writing: RecoveryWriting.optional(),
   }),
   z.strictObject({
     ...WorkFields,

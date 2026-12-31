@@ -280,6 +280,9 @@
   "feature_rule_prefixes": {
     "optional": true
   },
+  "feature_map_places": {
+    "optional": true
+  },
   "feature_place_changes": {
     "optional": true
   },
@@ -299,6 +302,12 @@
     "optional": true
   },
   "feature_comparisons": {
+    "optional": true
+  },
+  "feature_join_rows": {
+    "optional": true
+  },
+  "feature_joins": {
     "optional": true
   },
   "feature_look_pairs": {
@@ -2165,6 +2174,12 @@
     "optional": true
   },
   "security_findings": {
+    "optional": true
+  },
+  "security_repairs": {
+    "optional": true
+  },
+  "security_repair_findings": {
     "optional": true
   },
   "security_settings": {

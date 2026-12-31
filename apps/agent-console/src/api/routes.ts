@@ -1863,6 +1863,175 @@ export interface ApiRoutes {
       } | null
     }
   }
+  /** Which databases, indexes, models and services that look at texts this area can have checked, and how the program knows that each kind works: tried how, when, and with which version. */
+  'proofs.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      here: Array<{
+        kind: "database" | "index" | "model" | "cloud-check"
+        name: string
+        system: string
+        title: string
+        checkedAt: string | null
+      }>
+      tried: Array<{
+        kind: "database" | "index" | "model" | "cloud-check"
+        system: string
+        title: string
+        with: "real_account" | "program" | "made_up"
+        on: string
+        version: string | null
+        works: number
+        without: Array<string>
+      }>
+      timeZone: string
+    }
+  }
+  /** What a check of this database, index, model or service could do, and how the last one stands. `name`: of a connection, of the role of a model, or of a service of the settings file. */
+  'proofs.look': {
+    params: {
+      area: string
+      kind: "database" | "index" | "model" | "cloud-check"
+      name: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      can: {
+        system: string
+        title: string
+        place: string
+        connection: string | null
+        whyOnlyReads: "only_reads" | "area_not_for_tests" | "connection_not_for_tests" | null
+        hasDear: boolean
+        script: {
+          schema: string
+          make: Array<string>
+          drop: Array<string>
+          isReaderKnown: boolean
+        } | null
+      }
+      last: {
+        id: string
+        given: {
+          makes: boolean
+          costs: boolean
+          schema: string | null
+        }
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        endedAt: string | null
+        state: "open" | "leaving" | "done" | "stopped" | "failed"
+        why: "asked" | "stop" | "no_role" | "not_for_tests" | "changed" | "gone" | "sign_in" | "away" | "tries" | null
+        isStopAsked: boolean
+        now: {
+          kind: "database" | "index" | "model" | "cloud-check"
+          system: string
+          title: string
+          version: string | null
+          day: string
+          ms: number
+          isWhole: boolean
+          isStopped: boolean
+          results: Array<{
+            step: "sign_in" | "rights" | "schema" | "type" | "zone" | "clock" | "rows" | "count" | "find" | "more" | "too_large" | "too_slow" | "stop" | "person" | "row_rights" | "question" | "fields" | "read" | "words" | "meaning" | "one" | "make" | "write" | "near" | "readers" | "change" | "delete" | "many" | "slow" | "other_size" | "drop" | "answer" | "tool" | "shape" | "stream" | "picture" | "longest" | "too_long" | "busy" | "tokens" | "no_key" | "ends" | "finds" | "lets_through" | "together" | "long_text" | "own"
+            about: string | null
+            state: "works" | "refused" | "differs" | "not_tried"
+            why: "right_missing" | "settings" | "person_needed" | "other_sign_in" | "plan" | "not_allowed" | "before" | "lasts" | "thing_missing" | "odd" | "not_reached" | "not_told" | "not_done" | "busy" | "away" | "sign_in" | "stopped" | "not_there" | "no_place" | "only_reads" | "has_key" | "costs" | "not_busy" | "not_said" | "takes_long" | "own_index" | "not_set" | "keeps_files" | null
+            because: string | null
+            differs: Array<{
+              what: "kind" | "value" | "missing" | "added" | "right" | "count" | "slow" | "refusal" | "taken" | "not_found" | "not_ended" | "ends"
+              at: string | null
+              ours: string
+              theirs: string
+            }>
+            facts: Record<string, number>
+            ms: number | null
+          }>
+          made: number
+          takenAway: number
+          doing: {
+            step: "sign_in" | "rights" | "schema" | "type" | "zone" | "clock" | "rows" | "count" | "find" | "more" | "too_large" | "too_slow" | "stop" | "person" | "row_rights" | "question" | "fields" | "read" | "words" | "meaning" | "one" | "make" | "write" | "near" | "readers" | "change" | "delete" | "many" | "slow" | "other_size" | "drop" | "answer" | "tool" | "shape" | "stream" | "picture" | "longest" | "too_long" | "busy" | "tokens" | "no_key" | "ends" | "finds" | "lets_through" | "together" | "long_text" | "own"
+            about: string | null
+          } | null
+          waits: "busy" | "away" | null
+        } | null
+        left: Array<string>
+        isOld: boolean
+      } | null
+      triedAt: string | null
+      timeZone: string
+    }
+  }
+  /** Begins a check, and answers before it is done. It only reads, unless `given.makes` says otherwise: that needs an area and a connection for tests, and its place. The same id once more is the same check. */
+  'proofs.begin': {
+    params: {
+      area: string
+      kind: "database" | "index" | "model" | "cloud-check"
+      name: string
+    }
+    query: undefined
+    body: {
+      id: string
+      given?: {
+        makes?: boolean
+        costs?: boolean
+        schema?: string | null
+      }
+      place?: string | null
+    }
+    answer: {
+      id: string
+    }
+  }
+  /** Stops a check. What it has made is taken away. */
+  'proofs.stop': {
+    params: {
+      area: string
+      kind: "database" | "index" | "model" | "cloud-check"
+      name: string
+    }
+    query: undefined
+    body: {
+      id: string
+    }
+    answer: null
+  }
+  /** Tries once more to take away what a check has left. */
+  'proofs.clean_up': {
+    params: {
+      area: string
+      kind: "database" | "index" | "model" | "cloud-check"
+      name: string
+    }
+    query: undefined
+    body: {
+      id: string
+    }
+    answer: null
+  }
+  /** What a check has found, as a text for an issue. It holds nothing of the company. */
+  'proofs.file': {
+    params: {
+      area: string
+      kind: "database" | "index" | "model" | "cloud-check"
+      name: string
+      check: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      name: string
+      text: string
+    }
+  }
   /** The connections of the area to MCP servers, and the well-known servers that it can add. */
   'mcp_servers.list': {
     params: {
@@ -12148,6 +12317,7 @@ export interface ApiRoutes {
       named?: Record<string, string | null>
       replaces: number | null
       secretEndsAt?: string | null
+      test?: boolean
       reason: string
     }
     answer: {
@@ -12800,7 +12970,7 @@ export interface ApiRoutes {
       seen: string
     }
   }
-  /** Says for the whole area whether the meaning of the descriptions chooses the knowledge bases or a model, and how much that model may cost on one day. When the money is used up or the model is away, up to eight bases are asked, and each answer says why. */
+  /** Says for the whole area whether the meaning of the descriptions chooses the knowledge bases or a model, and how much that model may cost on one day. When the money is used up or the model is away, all of them are asked, up to 20 at once, and each answer says why. */
   'knowledge_groups.set_choosing': {
     params: {
       area: string
@@ -16028,7 +16198,7 @@ export interface ApiRoutes {
       idle: number
       deletions: Array<{
         id: string
-        what: "unused" | "subject" | "own"
+        what: "unused" | "subject" | "own" | "found"
         entries: number
         left: number
         at: string
@@ -16407,6 +16577,147 @@ export interface ApiRoutes {
   }
   /** Something may be remembered about whoever is signed in again. Without an objection nothing happens. */
   'my_memory.end_objection': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** What is wrong in the memory of the area, in numbers, and when the Runtime has looked for it. Without the kinds that the roles of whoever asks do not see. */
+  'memory.health': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      open: {
+        same: number
+        against: number
+        old: number
+        no_source: number
+        left: number
+      }
+      undecided: number
+      lookedAt: string | null
+      why: "no_money" | "no_price" | "no_model" | "away" | null
+      isLooking: boolean
+      nextAt: string | null
+      rules: {
+        at: string
+        days: number
+        usd: number
+      } | null
+      timeZone: string
+    }
+  }
+  /** What waits for a person of one kind, what was found last first, 50 at a time, each with its entries as they stand there now. */
+  'memory.findings': {
+    params: {
+      area: string
+    }
+    query: {
+      what: "same" | "against" | "old" | "no_source" | "left"
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      findings: Array<{
+        id: string
+        what: "same" | "against" | "old" | "no_source" | "left"
+        entries: Array<{
+          memory: string
+          package: string
+          agent: string
+          about: {
+            field: string
+            is: "plain" | "hidden" | "long"
+            value: string | null
+          } | null
+          number: number
+          version: number
+          text: string
+          at: string
+          until: string
+          run: string | null
+          case: string | null
+          by: {
+            id: string
+            name: string | null
+          } | null
+          kind: string | null
+          kindBy: "writer" | "rule" | "model" | "person" | null
+          weight: {
+            today: number
+            worth: number
+            age: number
+            importance: "low" | "usual" | "high"
+            fades: "never" | "year" | "quarter" | "month"
+            by: "person" | "kind" | "area"
+            since: string
+            isRead: boolean
+            set: {
+              importance: "low" | "usual" | "high" | null
+              fades: "never" | "year" | "quarter" | "month" | null
+            }
+          } | null
+          program: {
+            name: string | null
+            source: string
+            at: string
+          } | null
+          isHeld: boolean
+          usedAt: string | null
+        }>
+        stays: {
+          memory: string
+          number: number
+        } | null
+        likeness: number | null
+        byModel: boolean
+        foundAt: string
+      }>
+      next: string | null
+      timeZone: string
+    }
+  }
+  /** Does something about one finding. `join`: of two that say the same `stays` stays, with what people have said about the other one, which is deleted. `choose`: of two that contradict each other `stays` is right, and the other one is deleted. `delete`: an entry by itself goes. `keep`: everything stays as it is, and the next nights do not tell it again. Refused (`conflict`): `gone`, when somebody else has answered it or an entry has changed, and `held`, when what would go has to stay for a legal case. */
+  'memory.repair': {
+    params: {
+      area: string
+      finding: string
+    }
+    query: undefined
+    body: {
+      does: "join" | "choose" | "delete" | "keep"
+      stays?: {
+        memory: string
+        number: number
+      }
+    }
+    answer: null
+  }
+  /** Deletes every entry of which this was found: all old ones, all without a source, or all about people who have left. What has to stay for a legal case stays. */
+  'memory.delete_found': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      what: "old" | "no_source" | "left"
+      reason: string
+    }
+    answer: {
+      entries: number
+      held: number
+      proposals: number
+      left: number
+    }
+  }
+  /** Looks for what is wrong now, and not only in the night. Refused (`conflict`): `looking`, when somebody is at it, and `off`, when the settings of the area switch the look off. */
+  'memory.look': {
     params: {
       area: string
     }
@@ -20873,6 +21184,64 @@ export interface ApiRoutes {
         readBytes: number | null
         statedBytes: number | null
         notes: Array<string>
+        brief?: string
+        way?: Array<{
+          is: "rows" | "beside" | "perhaps_beside"
+          table: string
+        } | {
+          is: "only"
+          of: {
+            field: string
+            table?: string
+          }
+          how: "is" | "is_not" | "less" | "at_most" | "more" | "at_least" | "holds" | "begins" | "missing" | "there" | "yes" | "no"
+          value?: {
+            text: string
+            isText: boolean
+          }
+        } | {
+          is: "one_of"
+          of: {
+            field: string
+            table?: string
+          }
+          values: Array<{
+            text: string
+            isText: boolean
+          }>
+        } | {
+          is: "times"
+          of: {
+            field: string
+            table?: string
+          }
+          spans: Array<{
+            from: string
+            to: string
+          }>
+        } | {
+          is: "conditions"
+          count: number
+        } | {
+          is: "lines"
+          by: Array<{
+            of: {
+              field: string
+              table?: string
+            }
+            part?: string
+          } | {
+            is: "choice" | "number"
+          }>
+        } | {
+          is: "order"
+          column: number
+          isDescending: boolean
+        } | {
+          is: "first"
+          count: number
+        }>
+        documents?: number
         most: {
           rows: number
           bytes: number | null
@@ -28697,6 +29066,12 @@ connections.check.stop POST ~/connections/{connection}/check/stop administrator
 connections.check.answer POST ~/connections/{connection}/check/answer administrator
 connections.check.clean_up POST ~/connections/{connection}/check/clean-up administrator
 connections.check.files GET ~/connections/{connection}/check/{check}/files administrator
+proofs.list GET ~/checks-of-everything administrator
+proofs.look GET ~/checks-of-everything/{kind}/{name} administrator
+proofs.begin POST ~/checks-of-everything/{kind}/{name} administrator
+proofs.stop POST ~/checks-of-everything/{kind}/{name}/stop administrator
+proofs.clean_up POST ~/checks-of-everything/{kind}/{name}/clean-up administrator
+proofs.file GET ~/checks-of-everything/{kind}/{name}/{check}/file administrator
 mcp_servers.list GET ~/mcp-servers builder,operator,auditor,administrator
 mcp_servers.look POST ~/mcp-servers/look administrator
 mcp_servers.look_again POST ~/mcp-servers/{connection}/look builder,administrator
@@ -29002,6 +29377,11 @@ my_memory.delete_entry POST ~/my-memory/{memory}/entries/{number}/delete -
 my_memory.delete POST ~/my-memory/delete -
 my_memory.object PUT ~/my-memory/objection -
 my_memory.end_objection DELETE ~/my-memory/objection -
+memory.health GET ~/memory-health operator,auditor
+memory.findings GET ~/memory-findings operator,auditor
+memory.repair PUT ~/memory-findings/{finding} operator
+memory.delete_found POST ~/memory-findings/delete operator
+memory.look POST ~/memory-health/look operator
 memory_entries.put POST ~/memory-entries -
 memory_entries.list GET ~/memory-entries -
 memory_entries.find GET ~/memory-entries-found -

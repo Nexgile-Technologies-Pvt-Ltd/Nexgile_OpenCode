@@ -1,7 +1,7 @@
 /**
  * QAL-4 (#2107): what a person said while a project was planned, in their personal export: the part `plan_words` writes `plan-words.json`,
  * organisation by organisation, with the words that they typed themselves: why a goal changed, what they answered to a demand and why, what a
- * requirement is worth, how two products become one, what they asked of another project and why they refused, why a topic is left out, what an
+ * requirement is worth, on which parts of the map a feature lives, how two products become one, what they asked of another project and why they refused, why a topic is left out, what an
  * answer to a question led to, what is new in a shared requirement, and the proofs of controls that they added. What they answered to questions
  * is `question-answers.json` (question-sets/export.ts).
  *
@@ -34,6 +34,9 @@ const wordsOf = async (tx: OrgTx, userId: string) => {
     cases: await tx.named('specs.plan_words.cases')`
       select t.anchor, t.case_id as "case", t.state, t.reason, t.decided_at as "decidedAt" from requirement_case_states t ${ofProject}
       where t.org_id = ${tx.orgId} and t.decided_by = ${userId} and t.source = 'person' order by t.decided_at, t.id`,
+    places: await tx.named('specs.plan_words.places')`
+      select d.name as feature, t.lives, t.not_here as "notHere", t.said_at as "saidAt" from feature_map_places t ${ofProject} left join spec_documents d on d.org_id = t.org_id and d.id = t.document_id
+      where t.org_id = ${tx.orgId} and t.said_by = ${userId} order by t.said_at, t.document_id`,
     merges: await tx.named('specs.plan_words.merges')`
       select t.name, t.choice, t.side, t.reason, t.decided_at as "decidedAt" from product_merge_rows t ${ofProject}
       where t.org_id = ${tx.orgId} and t.decided_by = ${userId} order by t.decided_at, t.id`,

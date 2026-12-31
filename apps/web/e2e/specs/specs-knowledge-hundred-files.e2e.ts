@@ -11,6 +11,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { pressUntilFocused } from '../support/keys.ts'
 import { en } from '../support/session-checks.ts'
+import { signInPath } from '../support/people.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { barTitle, DESK, dialogOf, fixture, homeOf, knowledgeShop, md, READ_MS, rowOf, type KnowledgeShop } from './support/knowledge-shop.ts'
@@ -116,8 +117,10 @@ test('a folder with 90 files in 7 folders: the person goes on working, drops 30 
     await expect(head(page)).toContainText('of 90')
     await expect(page.locator('[data-knowledge-adding-hidden]')).toHaveText(en('specs.knowledge.adding.hidden_other', { count: 2 }))
     await expect(page.locator('[data-knowledge-adding-keep-open]')).toBeVisible()
-    // the folders that it had
-    await expect(entries(page).filter({ hasText: 'Overview.md' }).first().locator('[data-knowledge-adding-folder]')).toHaveText('Old handbook / 1 Chapter')
+    // the folders that it had; the one that all are in need not be said each time
+    const its = entries(page).filter({ hasText: 'Overview.md' }).first().locator('[data-knowledge-adding-folder]')
+    await expect(its).toHaveText('1 Chapter')
+    await expect(its).toHaveAttribute('title', 'Old handbook / 1 Chapter')
     await expectNoSeriousViolations(page)
   })
 
@@ -393,6 +396,40 @@ test('a large file goes on where it stopped, also on a page that was loaded anew
   expect(parts.length).toBeLessThanOrEqual(new Set(parts).size + 1)
   expect(before).toBeGreaterThanOrEqual(2)
   expect(await here(shop)).toEqual(['Scanned contract.pdf'])
+})
+
+test('the sign-in ends while files are sent: the page says how they go on, and after a sign-in in another tab they do', async ({ browser, specsTeam }, info) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [])
+  const shop = await knowledgeShop(team)
+  // a tab of its own, so that ending the sign-in touches no other test
+  const page = await (await browser.newContext({ viewport: DESK })).newPage()
+  await page.goto(signInPath(team.owner.email, shop.path))
+  await expect(page.getByRole('button', { name: en('specs.knowledge.tree.add.files') }).first()).toBeVisible({ timeout: 30_000 })
+  const files = handbook(3, 8)
+  await storeTakes(page, 1_500)
+  await chooseFolder(page, onDisk(info, 'Handbook', files))
+  await expect(countOf(page, 'reading').or(countOf(page, 'done')).first()).toBeVisible({ timeout: 30_000 })
+  await page.context().clearCookies()
+  await expect(page).toHaveURL(/\/sign-in\?/, { timeout: 30_000 })
+  const waits = page.locator('[data-files-wait]')
+  await expect(waits).toContainText(en('web.signIn.endedFiles'))
+  await expectNoSeriousViolations(page)
+
+  const second = page.context().waitForEvent('page')
+  await waits.getByRole('link').click()
+  const other = await second
+  await other.waitForLoadState()
+  await other.goto(signInPath(team.owner.email, shop.path))
+  await expect(page).toHaveURL(new RegExp(`${shop.path}\\?show=adding$`), { timeout: 30_000 })
+  await expect.poll(() => here(shop), { timeout: ALL_READ_MS }).toEqual(inFolder('Handbook', files))
+  for (const tab of [page, other]) {
+    await expect(tab.locator('[data-knowledge-adding-keep-open]')).toHaveCount(0, { timeout: 60_000 })
+    await expect(tab.locator('[data-knowledge-unsent]')).toHaveCount(0)
+  }
+  const { items } = await clientOf(team).call('specs.knowledge.project.list', { params: shop.params, query: { limit: 100 } })
+  expect(items.filter((f) => f.currentVersion !== 1).map((f) => f.name)).toEqual([])
+  await page.context().close()
 })
 
 test('two people add the same folder at the same moment: each file is there once', async ({ page, browser, specsTeam }, info) => {

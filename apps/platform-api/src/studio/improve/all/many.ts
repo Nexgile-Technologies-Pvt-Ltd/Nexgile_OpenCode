@@ -27,6 +27,8 @@ interface Chosen {
 /** Which of them can be set, and why the others cannot. To turn a look off is always possible where the person may change the project. */
 async function sortOut(tx: OrgTx, by: { userId: string; role: OrgRole }, places: readonly StudioAgentInPlace[], isOn: boolean, isSet: (place: StudioAgentInPlace) => boolean): Promise<{ chosen: Chosen[]; left: Left[] }> {
   const rights = await rightsInProjects(tx, 'studio.package.edit', places.map(({ projectId }) => projectId), by)
+  // projects of others, or that are shut to this person: not even that they are there
+  if (rights.size === 0) throw new ApiError('not_found')
   const open = await allPlaces(tx)
   const projects = new Map<string, { name: string | null; agents: Set<string> }>()
   for (const [id, may] of rights) if (may) projects.set(id, { name: await packageNameOf(tx, id), agents: new Set((await agentsOf(tx, id)).map(({ agent }) => agent)) })

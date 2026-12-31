@@ -2,6 +2,7 @@
  * An organisation with several agents in real work, for the browser tests of the page over all of them (EVA-8): projects with an agent each, a Runtime in which their
  * releases work, what each one did and how judges marked it. Everything is made up.
  */
+import { createHash } from 'node:crypto'
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import type { StudioLinkAgentDay } from '@nexgile/agent-spec/studio-link'
 import type { WrongGroup } from '@nexgile/agent-spec/improve'
@@ -23,7 +24,7 @@ export interface Team {
 export type Placed = Team & { project: Pick<StudioProject, 'id'> }
 
 const VERSION = '1.8.0'
-const DIGEST = 'a'.repeat(64)
+const digestOf = (team: Team): string => createHash('sha256').update(team.name).digest('hex')
 /** The smallest package with these agents. */
 export const filesOf = ({ name, title, agents }: Team): TextFile[] => [
   { path: 'agent-package.yaml', content: `format: nexgile.agents/v1\nname: ${name}\nversion: 0.1.0\ntitle: ${JSON.stringify(title)}\ndescription: Works for the shop.\nowner: role:lead\n` },
@@ -47,15 +48,15 @@ export const inDatabase = (code: string, v: object): Promise<string> => {
 const released = (org: StudioOrg, teams: readonly Placed[]): Promise<string> => inDatabase(`
   for (const one of v.teams) await sql\`
     insert into studio_releases (id, org_id, project_id, project_version, package, version, digest, state, asked_at, asked_words, reviewed_at, reviewed_words, statement, taken_back_at, taken_back_words, published_at, signed_with, file_digest, file_bytes)
-    values (\${Bun.randomUUIDv7()}, \${v.org}, \${one.id}, 1, \${one.name}, \${v.version}, \${v.digest}, 'taken_back', now(), 'x', now(), 'x', 'x', now(), 'x', now(), gen_random_uuid(), \${'b'.repeat(64)}, 1)\`
-`, { org: org.id, version: VERSION, digest: DIGEST, teams: teams.map(({ project, name }) => ({ id: project.id, name })) })
+    values (\${Bun.randomUUIDv7()}, \${v.org}, \${one.id}, 1, \${one.name}, \${v.version}, \${one.digest}, 'taken_back', now(), 'x', now(), 'x', 'x', now(), 'x', now(), gen_random_uuid(), \${'b'.repeat(64)}, 1)\`
+`, { org: org.id, version: VERSION, teams: teams.map((team) => ({ id: team.project.id, name: team.name, digest: digestOf(team) })) })
 
 /** Each team in a project of its own, and one Runtime in which all of them work. */
 export async function working(request: APIRequestContext, org: StudioOrg, teams: readonly Team[], name = 'Finance machine'): Promise<{ runtime: ImproveRuntime; placed: Placed[] }> {
   const placed: Placed[] = []
   for (const team of teams) placed.push({ ...team, project: await platformClient(request).call('studio.projects.create', { params: { orgId: org.id }, body: { title: team.title, files: filesOf(team) } }) })
   await released(org, placed)
-  const area = { id: AREA, isTest: false, open: 3, active: teams.map((team) => ({ package: team.name, version: VERSION, digest: DIGEST })) }
+  const area = { id: AREA, isTest: false, open: 3, active: teams.map((team) => ({ package: team.name, version: VERSION, digest: digestOf(team) })) }
   const runtime = await ImproveRuntime.connect(request, org, name, { link: 14, areas: [area, { id: 'try-out', isTest: true, open: 0, active: [], improves: [AREA], models: [{ role: 'main', model: 'careful-1' }] }] } as never)
   return { runtime, placed }
 }

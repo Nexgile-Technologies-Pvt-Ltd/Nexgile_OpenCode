@@ -284,3 +284,18 @@ export function useFlagOffByDefault(key: FlagKey, orgId: string | null, store: F
   useEffect(() => store.watch(scope), [store, scope])
   return store.readOffByDefault(scope, key)
 }
+
+/**
+ * `useFlagOffByDefault` for a page that shows several of the person's spaces: `on` as soon as it is on in one of them, `off` once all have
+ * answered, `wait` until then. A space that could not be asked counts as off: the page has nothing to show for it.
+ */
+export function useFlagInAny(key: FlagKey, orgIds: readonly string[], store: FlagsStore = flagsStore): 'wait' | 'on' | 'off' {
+  useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  const ids = orgIds.join(' ')
+  useEffect(() => {
+    const stops = ids.split(' ').filter(Boolean).map((id) => store.watch(id))
+    return () => stops.forEach((stop) => stop())
+  }, [store, ids])
+  if (orgIds.some((id) => store.isSetOn(id, key))) return 'on'
+  return orgIds.some((id) => store.readOffByDefault(id, key) === 'wait') ? 'wait' : 'off'
+}

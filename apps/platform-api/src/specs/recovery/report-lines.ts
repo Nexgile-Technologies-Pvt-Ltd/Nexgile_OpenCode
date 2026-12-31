@@ -299,8 +299,9 @@ async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[], pages: r
           id: `tree:${f.id}:${n}`,
           same: digest('tree', f.name.toLowerCase(), openQuestionKey(d.text)),
           kind: TREE_KIND[d.kind],
-          title: title(d.short),
-          sides: [{ ...NO_SIDE, who: 'agent', says: says(d.text) }],
+          // the few words of the tree ("code: 50 euros") say too little without it
+          title: title(d.text),
+          sides: Array.from(oneLine(d.text)).length > L.titleChars ? [{ ...NO_SIDE, who: 'agent', says: says(d.text) }] : [],
           files: f.sources.flatMap((s) => s.fileId ?? []),
           now: null,
           page: pageOfFeature(f),

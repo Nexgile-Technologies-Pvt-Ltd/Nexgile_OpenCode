@@ -26,6 +26,7 @@ import { JobRegistry } from '../../../jobs/registry.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { startCollab } from '../../collab/index.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { putProjectCases, readCaseList, resetProjectCases } from '../../requirement-cases/list.ts'
 import { agentChatEnvOf, configureAgentChat } from '../env.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, type AgentChatEnv } from '../service.ts'
 import { agentChatTurns, agentChatTurnsIdle, registerAgentChatTurnJobs, type AgentChatTurnsDeps } from '../turns.ts'
@@ -880,6 +881,87 @@ describe('in a page that exists', () => {
       t.done('One change waits for you.')
     }, 'Write the story in plain words')
     expect((await ended(P.editor, small)).work?.pages).toEqual([])
+  })
+})
+
+describe('requirements that say too little (DPH-4)', () => {
+  const criteria = (n: number, of: string) => Array.from({ length: n }, (_, i) => `${i + 1}. WHEN step ${i + 1} of ${of} ends THEN THE product SHALL write line ${i + 1}.`).join('\n')
+  const block = (id: string, title: string, n: number) => `### ${id}: ${title}\n\n**User Story:** As a clerk, I want ${title.toLowerCase()}, so that I am quick.\n\n#### Acceptance Criteria\n\n${criteria(n, title)}`
+  const feature = (title: string, markdown: string, more: Record<string, unknown> = {}) => ({ type: 'feature', title, name: title.toLowerCase().replaceAll(' ', '-'), markdown, summary: 'What the matching of invoices does', ...more })
+  const NOT_DEEP = 'This page is not in full depth yet.'
+
+  test('the answer of the call names each once, with the cases of the project; the deeper one takes its place, and a page that is deep is praised for nothing', async () => {
+    const a = await asked(P.editor, async (t) => {
+      const thin = await t.call('propose_document', feature('Compare invoices', `# Compare invoices\n\n## Requirements\n\n${block('REQ-CMP-001', 'Compare', 4)}\n\n${block('REQ-CMP-002', 'Send', 9)}\n`))
+      expect(thin.isError, thin.text).toBe(false)
+      expect(thin.text).toContain(`${NOT_DEEP} "Compare" has 4 criteria; 8 to 15 are usual.`)
+      expect(thin.text).toMatch(/through all \d+ cases of the project: "[^"]+", "/)
+      expect(thin.text).toContain('with goesOn: true and the same type and title')
+      const deeper = await t.call('propose_document', feature('Compare invoices', `## Requirements\n\n${block('REQ-CMP-001', 'Compare', 10)}`, { goesOn: true }))
+      expect(deeper.isError, deeper.text).toBe(false)
+      expect(deeper.text).not.toContain(NOT_DEEP)
+      // one that stays short was named already; a new one is not
+      const more = await t.call('propose_document', feature('Compare invoices', `## Requirements\n\n${block('REQ-CMP-002', 'Send', 5)}\n\n${block('REQ-CMP-003', 'Decide', 2)}`, { goesOn: true }))
+      expect(more.text).toContain(`${NOT_DEEP} "Decide" has 2 criteria;`)
+      expect(more.text).not.toContain('"Send" has')
+      const lines = await t.call('propose_document', feature('Keep invoices', `# Keep invoices\n\n## Requirements\n\n${block('REQ-KEP-001', 'Keep', 9)}\n\n## Rules\n\n- REQ-KEP-002: The picture is kept for 10 years.\n`))
+      expect(lines.text).toContain('This rule stands as a line of its own: "The picture is kept for 10 years.".')
+      expect(lines.text).toContain('goesOn: false')
+      const older = await t.call('propose_document', feature('Old form', '# Old form\n\n## Rules\n\n- REQ-OLD-001: The picture is kept for 10 years.\n'))
+      expect(older.isError, older.text).toBe(false)
+      expect(older.text).not.toContain(NOT_DEEP)
+      t.done('Three pages.')
+    })
+    const m = await ended(P.editor, a)
+    expect(cards(m).map((p) => p.title)).toEqual(['Compare invoices', 'Keep invoices', 'Old form'])
+    const [first] = cards(m)
+    expect(first!.markdown.match(/^### /gm)).toHaveLength(3)
+    expect(first!.markdown.match(/of Compare ends/g)).toHaveLength(10)
+  })
+
+  test('in a page that exists it is said of a requirement that is new, and not of a line that is changed', async () => {
+    const a = await asked(P.editor, async (t) => {
+      const added = await t.call('suggest_spec_change', { document: requirementsId, kind: 'insert', at: 'end', text: requirement(21, 'Send a reminder'), note: 'One more' })
+      expect(added.isError, added.text).toBe(false)
+      expect(added.text).toContain(`${NOT_DEEP} "Send a reminder" has 1 criterion;`)
+      expect(added.text).toContain('name this suggestion in insteadOf')
+      const line = await t.call('suggest_spec_change', { document: requirementsId, kind: 'insert', at: 'end', text: 'The clerk hears of it on the same day.', note: 'A sentence' })
+      expect(line.isError, line.text).toBe(false)
+      expect(line.text).not.toContain(NOT_DEEP)
+      t.done('Two changes wait for you.')
+    }, 'Write one more requirement into the document Payments')
+    await ended(P.editor, a)
+  })
+
+  test('nothing is said where the project asks for no case, nor with the switch off', async () => {
+    const says = async () => {
+      let said = ''
+      const a = await asked(P.editor, async (t) => {
+        const made = await t.call('propose_document', page('Short page', pieceOf(0, 1)))
+        expect(made.isError, made.text).toBe(false)
+        said = made.text
+        t.done('One page.')
+      })
+      await ended(P.editor, a)
+      return said
+    }
+    expect(await says()).toContain(NOT_DEEP)
+    await flip(false)
+    try {
+      expect(await says()).not.toContain(NOT_DEEP)
+    } finally {
+      await flip(true)
+    }
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    await w.t.db.withOrg(A, async (tx) => {
+      const { version, cases } = await readCaseList(tx, projectId, true)
+      await putProjectCases(tx, sctx, actor, projectId, { version, cases: cases.map(({ id }) => ({ id, on: false })) })
+    }, { userId: P.owner.userId })
+    try {
+      expect(await says()).not.toContain(NOT_DEEP)
+    } finally {
+      await w.t.db.withOrg(A, (tx) => resetProjectCases(tx, sctx, actor, projectId), { userId: P.owner.userId })
+    }
   })
 })
 

@@ -64,6 +64,8 @@ export interface CheckOptions {
 const FIRST: Partial<Record<MapEntry['kind'], string>> = { object: 'table', link: 'partner', number: 'formula' }
 const SLOW = 'It took too long, so nobody knows.'
 const LOST = 'The database does not answer any more.'
+/** DynamoDB has no sums, no groups and no joins, and every item that a question looks at is paid for. */
+export const ONLY_FIXED_READS = 'Agents cannot answer questions out of DynamoDB: it finds an item by its key, and has no sums, groups or joins, so each question would read a whole table and be paid for. Read it with fixed reads, or let agents ask a copy of the table in a warehouse. Then take "questions" out of this object, or name the connection of the copy.'
 const NO_DATABASE = 'Nobody said where its database is.'
 
 /** The answer of `work`, or `otherwise` after the time. The database ends its query by itself. */
@@ -103,7 +105,9 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     const { result, table } = tables.get(name)!.get(id)!
     if (!table) return { results: [result], numbers: NO_NUMBERS }
     const look = await checkObject(object, table, databases.get(name)!.rows, today, options.examples)
-    return { ...look, results: [result, ...look.results] }
+    const { engine } = databases.get(name)!.reader
+    const cannotBeAsked = engine === 'dynamodb' && object.questions !== undefined ? [failed('query', [], ONLY_FIXED_READS)] : []
+    return { ...look, results: [result, ...cannotBeAsked, ...look.results] }
   }
   const lookAtRecords = async (object: EntryContent): Promise<ObjectLook> => {
     const answers = options.records?.get(object.id)

@@ -19,7 +19,7 @@ import { allMessagesText, autoModeVerdict, lastMessageRole, offeredToolName, typ
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { deleteOrg, expect, fakeGithubHelpers, signInAs, startScriptedModel, test as base, type TestOrg } from './support/fixtures.ts'
-import { recordOrg } from './support/people.ts'
+import { recordOrg, signInEnds } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { budgetCounts } from './support/perf.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -349,6 +349,34 @@ test('an answer that fails: one sentence, Try again, and what was chosen is stil
   await dialog.getByRole('button', { name: en('cloud.taskStarts.save'), exact: true }).click()
   await expect(dialog).toBeHidden()
   await expect(page.locator('[data-task-setting="repeated"]')).toContainText('X-Run-Id')
+})
+
+test('the sign-in ends while a form is filled in: the words wait for the same person, and a secret does not', async ({ page, startsWorkspace: ws, consoleGuard }) => {
+  consoleGuard.allow(/status of 401/)
+  const id = await makeTask(page, ws, `Ends ${hex()}`, 'Take note.')
+  await openTask(page, ws, id)
+  await makeAddress(page)
+  const back = async () => {
+    await signInAs(page, ws.org.owner.email, pageOf(ws, `automations/scheduled/automation/${id}`))
+    await expect(addressPart(page)).toBeVisible({ timeout: 60_000 })
+  }
+  const save = (name: string) => dialogOf(page, name).getByRole('button', { name: en('cloud.taskStarts.save'), exact: true })
+
+  await page.locator('[data-task-change="signature"]').click()
+  await dialogOf(page, 'signature').getByRole('radio', { name: en('cloud.taskStarts.signature.theirs') }).check()
+  await dialogOf(page, 'signature').locator('[data-task-secret-typed]').fill('a-secret-of-the-other-side-0001')
+  await signInEnds(page, save('signature'))
+  expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }))).not.toContain('a-secret-of-the-other-side')
+  await back()
+  await expect(page.locator('[data-kept-typing]')).toHaveCount(0)
+
+  await page.locator('[data-task-change="repeated"]').click()
+  await dialogOf(page, 'repeated').getByRole('radio', { name: en('cloud.taskStarts.repeated.header') }).check()
+  await dialogOf(page, 'repeated').locator('[data-task-id-name]').fill('X-Number-Of-The-Nightly-Build')
+  await signInEnds(page, save('repeated'))
+  await back()
+  await expect(page.locator('[data-kept-typing] [data-kept-words]')).toHaveText(['X-Number-Of-The-Nightly-Build'])
+  await expectNoSeriousViolations(page)
 })
 
 const STATES = ['finished', 'working', 'failed', 'needs_you', 'skipped', 'expired', 'stopped', 'queued'] as const

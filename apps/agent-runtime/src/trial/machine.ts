@@ -10,6 +10,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { JWK } from 'jose'
+import type { GivenAccount } from '@nexgile/agent-runtime/connectors/person'
 import { z } from 'zod'
 import { askThisMachineDirectly } from '../inside.ts'
 import { errorWords, type Log } from '../log.ts'
@@ -20,7 +21,7 @@ import { VERSION } from '../version.ts'
 import { type Passwords, prepareDatabase, type Server, startServer } from './database.ts'
 import { createGate, OWN_PATHS, type State } from './gate.ts'
 import { type SendAnswer, type SendRelease, type Sent, SentFile, sendRelease, type WantedSystem, wantedOf } from './releases.ts'
-import { CLIENT_ID, ENV, trialSettings } from './settings.ts'
+import { CLIENT_ID, ENV, TRIAL_AREA, trialSettings } from './settings.ts'
 import { newSigningKey, TrialSignIn } from './sign-in.ts'
 
 /** What the platform tells this machine alone (`TrialKeys` of apps/platform-api/src/studio/hosted/keys.ts). */
@@ -30,9 +31,10 @@ const Given = z.object({ door: z.string().min(32), models: z.string().min(32), c
 export interface SystemsBeside {
   /**
    * A connection to each of them, as the settings have it, and its secret. What it gave before is over: each one begins anew. They keep nothing, so the next machine of the trial begins
-   * anew too. `ownData`: it cannot hold the data that the examples of the package bring, such as a field that it does not have, and has begun with its own.
+   * anew too. `ownData`: it cannot hold the data that the examples of the package bring, such as a field that it does not have, and has begun with its own. `account`: where an administrator
+   * agrees to it in a browser, as if somebody had done so.
    */
-  connect(wanted: readonly WantedSystem[]): Promise<Array<{ name: string; connection: object; secret: string; ownData: boolean }>>
+  connect(wanted: readonly WantedSystem[]): Promise<Array<{ name: string; connection: object; secret: string; ownData: boolean; account?: GivenAccount }>>
 }
 
 export interface MachineOf {
@@ -159,6 +161,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     const all = { ...env, ...secrets }
     const settings = parseSettings(trialSettings({ address, port: freePort(), studio: of.studio, models: of.models }, { ...holds, connections, keys: now.keys }), { folder, env: all })
     program = await startProgram(settings, { log, env: all, fetch: signIn.fetch, signal: ending.signal, ...of.program })
+    for (const { name, account } of beside) if (account) await program.runtime.areaAccess.give(TRIAL_AREA, name, 'trial', account)
     return { settings, env: all }
   }
 

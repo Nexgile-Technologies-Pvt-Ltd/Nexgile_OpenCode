@@ -7,6 +7,8 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { commentMention, ProjectHome, ProjectMenuCounts, WORK_ITEM_STATUSES } from '@nexgile/platform-client'
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
+import { aRecoveryRun } from '../agents-at-work/__tests__/world.ts'
+import { useFullDepthSwitch } from '../full-depth.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { seedLargeProject } from '../work-items/seed-large.ts'
@@ -201,6 +203,25 @@ describe('who gets which numbers', () => {
     expect((await countsOf(guest, p)).requirements).toBe(1)
     await w.t.admin`update spec_comment_threads set members_only = true where id = ${theirs}`
     expect((await countsOf(guest, p)).requirements).toBe(0)
+  })
+
+  test('WHL-4: that agents write the specification is for whoever has the whole project, not for a part of it, nor for a guest', async () => {
+    const p = await newProject()
+    const part = await newDoc(p, 'feature', 'shipping')
+    const guest = await w.signIn(uniqueEmail('menu-watcher'))
+    await guestRows(w.t.admin, { orgId: A, projectId: p, by: owner.userId, userId: guest.userId, email: guest.email, role: 'viewer', now: w.clock.now } as never)
+    const supplier = await w.signIn(uniqueEmail('menu-partly'))
+    await addMember(w, A, supplier, 'editor')
+    await w.t.admin`insert into spec_project_area_members (org_id, project_id, user_id, role, created_at, updated_at) values (${A}, ${p}, ${supplier.userId}, 'editor', now(), now())`
+    await w.t.admin`insert into spec_project_area_features (org_id, project_id, user_id, document_id) values (${A}, ${p}, ${supplier.userId}, ${part})`
+    await aRecoveryRun(w.t.admin, { orgId: A, projectId: p, person: owner.userId, now: w.clock.now } as never, { areas: ['running'] })
+    useFullDepthSwitch((orgId) => orgId === A)
+    try {
+      expect(await Promise.all([owner, viewer, supplier, guest].map(async (who) => (await countsOf(who, p)).writing))).toEqual([{ written: 0, all: null, helpers: 0 }, { written: 0, all: null, helpers: 0 }, undefined, undefined])
+    } finally {
+      useFullDepthSwitch(() => false)
+    }
+    expect(await countsOf(owner, p)).not.toHaveProperty('writing')
   })
 
   test('another organisation, a member who is not on the project, a deleted project and somebody signed out get nothing', async () => {

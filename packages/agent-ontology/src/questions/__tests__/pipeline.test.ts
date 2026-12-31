@@ -1,0 +1,148 @@
+/** What a question to documents becomes (KNW-6). That it gives the right lines is tested on a real MongoDB, in `ontology-checks/__tests__/asked-documents.ts` of the Runtime. */
+import { describe, expect, test } from 'bun:test'
+import type { Columns } from '@nexgile/agent-spec/meanings'
+import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
+import type { TableDescription } from '../../from-sql/index.ts'
+import { Beside, namedWay, NotAllowed, NotWritten, onlyAsks, pipelineText, writePipeline, type Part, type QuestionTable, type Stage, type WrittenPipeline } from '../index.ts'
+
+const TODAY = '2027-06-01'
+const field = (type: string, column: string, more: object = {}) => ({ type, column, nullable: true, agents_may: ['show', 'group', 'join'], ...more })
+const amount = (column: string) => field('string', column, { format: 'decimal', currency: 'EUR', agents_may: ['show', 'add_up'] })
+/** Orders with their lines inside, and customers in a collection of their own. */
+const OBJECTS = {
+  order: {
+    title: 'Order', table: 'orders', key: ['no'],
+    fields: { no: field('string', 'no'), day: field('string', 'days.ordered', { format: 'date' }), at: field('string', 'at', { format: 'date-time' }), country: field('string', 'ship to.country'), customer: field('string', 'customer.no'), total: amount('total') },
+    questions: { connection: 'orders-db', time_zone: 'Europe/Berlin', rows: [{ who: 'all', all: true }, { who: 'sales-at', where: "country == 'AT'" }] },
+  },
+  'order-line': {
+    title: 'Order line', table: 'orders.lines[]', key: ['no', 'sku'],
+    fields: { no: field('string', 'no'), sku: field('string', 'lines[].sku'), pieces: field('integer', 'lines[].qty', { agents_may: ['show', 'add_up'] }) },
+    questions: { connection: 'orders-db', rows: [{ who: 'all', all: true }, { who: 'sales-at', all: true }] },
+  },
+  customer: {
+    title: 'Customer', table: 'customers', key: ['no'],
+    fields: { no: field('string', '_id'), segment: field('string', 'segment') },
+    questions: { connection: 'orders-db', rows: [{ who: 'all', all: true }, { who: 'sales-at', all: true }] },
+  },
+}
+const LINKS = {
+  'line-order': { title: 'Line of an order', from: { object: 'order-line', fields: ['no'] }, to: { object: 'order', fields: ['no'] }, many: 'from' },
+  'order-customer': { title: 'Customer of an order', from: { object: 'order', fields: ['customer'] }, to: { object: 'customer', fields: ['no'] }, many: 'from' },
+}
+const MAP = { objects: OBJECTS, links: LINKS, numbers: {}, examples: {} } as never
+const ASKABLE = askableOf(MAP, Object.keys(OBJECTS), () => true)
+
+const described = (id: keyof typeof OBJECTS, more: Partial<TableDescription> = {}): TableDescription => {
+  const { table, fields } = OBJECTS[id]
+  const [of = '', path] = [table.split('.')[0], id === 'order-line' ? 'lines[]' : undefined]
+  return {
+    schema: 'shop', name: table, kind: 'table', columns: Object.values(fields).map(({ column }) => ({ name: column, kind: 'text', type: 'string', nullable: true })), primaryKey: path ? null : ['_id'], uniqueKeys: path || of !== 'orders' ? [] : [['no']], foreignKeys: [],
+    rows: { count: 5_000, how: 'statistics' }, readable: true, indexes: [['_id'], ['no']], ...(path && { list: { of, path, keys: [['_id'], ['no']], documents: 5_000 } }), ...more,
+  }
+}
+const write = (text: string, { roles = ['all'], tables = {} as Partial<Record<keyof typeof OBJECTS, Partial<TableDescription>>> } = {}): WrittenPipeline => {
+  const found = checkQuestion(text, ASKABLE, { today: TODAY, limit: 1000 })
+  if (!found.ok) throw new Error(found.problems[0]!.message)
+  return writePipeline(found.question, new Map(found.question.tables.map(({ as, id }): [string, QuestionTable] => {
+    const own = id as keyof typeof OBJECTS
+    return [as, { alias: as, fields: OBJECTS[own].fields as unknown as Columns, table: described(own, tables[own]), clocks: { from: 'UTC', to: ASKABLE.tables.find((one) => one.id === id)!.zone ?? 'UTC' }, seen: rowsFor((MAP as { objects: Record<string, never> }).objects[id]!, roles)!.where }]
+  })), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' }, most: 1000 })
+}
+const words = ({ collection, stages }: WrittenPipeline): string => pipelineText(collection, stages)
+
+describe('the pipeline of a question', () => {
+  const PIECES = "select l.sku, sum(l.pieces) as pieces from order_line l join order o on l.no = o.no where o.country = 'AT' and during(o.day, 'last month') group by l.sku order by 2 desc limit 3"
+
+  test('begins with a filter that an index can answer, takes the list apart, and reads one more line than the limit', () => {
+    const written = write(PIECES)
+    expect(written.collection).toBe('orders')
+    expect(written.brief).toBe('$match  $unwind lines  $group sku  $sort  $limit 3')
+    expect(Object.keys(written.stages[0]!)).toEqual(['$match'])
+    expect(written.stages.at(-2)).toEqual({ $limit: 4 })
+    // the lines lie in the orders themselves, so nobody looks into a collection again
+    expect(written.others).toEqual([])
+    expect(written.way).toEqual([
+      { is: 'rows', table: 'order-line' }, { is: 'beside', table: 'order' }, { is: 'only', field: ['order', 'country'], how: 'is', text: 0 },
+      { is: 'times', field: ['order', 'day'], spans: [['2027-05-01', '2027-05-31']] },
+      { is: 'lines', by: [{ field: ['order-line', 'sku'] }] }, { is: 'order', column: 1, isDescending: true }, { is: 'first', count: 3 },
+    ])
+  })
+
+  test('says each step by the titles of the map, with texts beside it, and counts the conditions that need more words', () => {
+    const { way, values } = write("select country, count(*) from order o where o.country in ('AT', 'DE') and during(o.day, 'last month', '2026-12-24') and o.total >= 100 and o.country is not null and (o.total > 5 or o.country = 'CH') group by 1")
+    expect(namedWay(way, OBJECTS as never, values)).toEqual([
+      { is: 'rows', table: OBJECTS.order.title },
+      { is: 'one_of', of: { field: 'country' }, values: [{ text: 'AT', isText: true }, { text: 'DE', isText: true }] },
+      { is: 'times', of: { field: 'day' }, spans: [{ from: '2027-05-01', to: '2027-05-31' }, { from: '2026-12-24', to: '2026-12-24' }] },
+      { is: 'only', of: { field: 'total' }, how: 'at_least', value: { text: '100', isText: false } },
+      { is: 'only', of: { field: 'country' }, how: 'there' },
+      { is: 'conditions', count: 1 },
+      { is: 'lines', by: [{ of: { field: 'country' } }] },
+      { is: 'order', column: 0, isDescending: false },
+    ])
+    // what the area hides came back as a sign among the values
+    expect(JSON.stringify(namedWay(way, OBJECTS as never, values.map(() => '[hidden]')))).not.toMatch(/"(?:AT|DE|CH)"/)
+    const both = write('select count(*) from order_line l left join order o on l.no = o.no where o.total < 5')
+    expect(namedWay(both.way, OBJECTS as never, both.values)).toMatchObject([{ is: 'rows' }, { is: 'perhaps_beside', table: OBJECTS.order.title }, { is: 'only', of: { field: 'total', table: OBJECTS.order.title } }, { is: 'lines', by: [] }])
+  })
+
+  test('a text of the question stands beside it and is never a field, a step or an operator', () => {
+    for (const text of ['$where', '$$ROOT', '{"$gt": ""}', '$total', "x'; db.dropDatabase()", '__proto__']) {
+      const written = write(`select count(*) from order where country = '${text.replaceAll("'", "''")}'`)
+      expect(written.values).toContain(text)
+      const texts: Beside[] = []
+      const look = (part: Part): void => {
+        if (part instanceof Beside) return void texts.push(part)
+        if (typeof part === 'string') expect(part).not.toContain(text)
+        else if (typeof part === 'object' && part !== null) for (const [name, inside] of Object.entries(part)) { expect(name).not.toBe(text); look(inside) }
+      }
+      look(written.stages as Part)
+      expect(texts.some((one) => one.text === text)).toBe(true)
+      expect([words(written), written.brief, JSON.stringify(written.way)].join()).not.toContain(text)
+    }
+  })
+
+  test('the rows of the person stand in it before anything is counted', () => {
+    const [all, own] = [write('select count(*) from order'), write('select count(*) from order', { roles: ['sales-at'] })]
+    expect([all.values, own.values]).toEqual([[], ['AT']])
+    expect(own.stages.findIndex((stage) => '$match' in stage)).toBeLessThan(own.stages.findIndex((stage) => '$group' in stage))
+    // through a link too: whoever sees no order sees no line of it
+    expect(write('select sum(l.pieces) from order_line l join order o on l.no = o.no', { roles: ['sales-at'] }).values).toEqual(['AT'])
+  })
+
+  test('looks into one other collection over the index of its key, and is not asked without one', () => {
+    const query = 'select c.segment, count(*) from order o join customer c on o.customer = c.no group by c.segment'
+    const written = write(query)
+    expect(written.others).toEqual(['customers'])
+    expect(written.stages.find((stage) => '$lookup' in stage)).toEqual({ $lookup: { from: 'customers', localField: 'key', foreignField: '_id', as: expect.any(String) } })
+    const without = (count: number | null) => () => write(query, { tables: { customer: { indexes: [['segment']], rows: { count, how: count === null ? 'unknown' : 'statistics' } } } })
+    expect(without(5_000)).toThrow(NotWritten)
+    expect(without(null)).toThrow('no index of that collection begins with "_id"')
+    // a few of them are read faster than an index is made
+    expect(without(1_000)().others).toEqual(['customers'])
+  })
+
+  test('a field with a point or a dollar sign in its name is read as it is called, or refused, and never means something else', () => {
+    expect(words(write("select count(*) from order where country = 'AT'"))).toContain('"ship to.country"')
+    const strange = { ...OBJECTS.order.fields, country: field('string', '$where') } as unknown as Columns
+    const found = checkQuestion("select count(*) from order where country = 'AT'", ASKABLE, { today: TODAY, limit: 10 })
+    if (!found.ok) throw new Error('This question is right.')
+    expect(() => writePipeline(found.question, new Map([['t0', { alias: 't0', fields: strange, table: described('order'), clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, person: { id: 'x', email: null } })).toThrow(NotWritten)
+  })
+})
+
+describe('the last look at a pipeline', () => {
+  const own: Stage[] = [{ $match: { country: { $in: ['x'] } } }]
+  test('lets nothing pass that writes, runs a program, or reads elsewhere', () => {
+    expect(() => onlyAsks(own, [])).not.toThrow()
+    const no: Stage[] = [
+      { $out: 'orders' }, { $merge: { into: 'orders' } }, { $unionWith: 'hidden' }, { $graphLookup: { from: 'hidden' } }, { $facet: { a: [{ $out: 'x' }] } }, { $collStats: {} }, { $currentOp: {} }, { $listSessions: {} }, { $documents: [] }, { $replaceRoot: { newRoot: '$$ROOT' } },
+      { $lookup: { from: 'hidden', localField: 'a', foreignField: 'b', as: 'c' } }, { $lookup: { from: 'customers', pipeline: [{ $out: 'x' }], as: 'c' } }, { $lookup: { from: 'customers', localField: '$a', foreignField: 'b', as: 'c' } },
+      { $match: { $where: 'sleep(1000)' } }, { $match: { a: { $regex: '^a' } } }, { $match: { $expr: { $function: { body: 'x', args: [], lang: 'js' } } } }, { $match: { $jsonSchema: {} } }, { $match: { a: { $not: { $where: 'x' } } } },
+      { $project: { a: { $function: {} } } }, { $group: { _id: null, a: { $accumulator: {} } } }, { $project: { a: '$$ROOT' } }, { $project: { a: '$$USER_ROLES' } }, { $set: { a: { $rand: {} } } }, { $project: { a: { $getField: 'x' } } },
+      { $sort: { $a: 1 } }, { $sort: { a: { $meta: 'textScore' } as never } }, { $limit: 0 }, { $limit: 1.5 }, { $unwind: '$$ROOT' }, { $unwind: { path: '$a', includeArrayIndex: 'b' } }, { $match: {}, $out: 'x' },
+    ]
+    for (const stage of no) expect([stage, (() => { try { onlyAsks([...own, stage], ['customers']); return 'passed' } catch (error) { return error instanceof NotAllowed ? 'refused' : error } })()]).toEqual([stage, 'refused'])
+  })
+})

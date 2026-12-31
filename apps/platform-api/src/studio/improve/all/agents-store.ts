@@ -57,7 +57,7 @@ export const agentsWithFindings = (tx: OrgTx): Promise<Array<{ projectId: string
     select distinct coalesce(p.branch_of, p.id) as "projectId", f.agent, f.runtime_id as "runtimeId", f.area
     from studio_findings f join studio_projects p on p.org_id = f.org_id and p.id = f.project_id and p.deleted_at is null where f.org_id = ${tx.orgId} and f.joined_into is null`
 
-export interface WatchedPlace extends Pick<StudioWatch, 'isOn' | 'every' | 'problem' | 'isLooking'> {
+export interface WatchedPlace extends Pick<StudioWatch, 'isOn' | 'every' | 'afterLow' | 'proposeFrom' | 'problem' | 'isLooking'> {
   projectId: string
   runtimeId: string
   area: string
@@ -68,7 +68,7 @@ export interface WatchedPlace extends Pick<StudioWatch, 'isOn' | 'every' | 'prob
 }
 export const allWatches = (tx: OrgTx): Promise<WatchedPlace[]> =>
   tx.named('studio.findings.watches')<WatchedPlace>`
-    select coalesce(p.branch_of, p.id) as "projectId", w.runtime_id as "runtimeId", w.area, w.agent, w.is_on as "isOn", w.every, w.looked_at as "lookedAt", w.next_at as "nextAt", w.problem, w.limit_id as "limitId",
+    select coalesce(p.branch_of, p.id) as "projectId", w.runtime_id as "runtimeId", w.area, w.agent, w.is_on as "isOn", w.every, w.after_low as "afterLow", w.propose_from as "proposeFrom", w.looked_at as "lookedAt", w.next_at as "nextAt", w.problem, w.limit_id as "limitId",
       exists (select 1 from studio_wrong_looks l join studio_runtime_orders o on o.org_id = l.org_id and o.id = l.id where l.org_id = w.org_id and l.watch_id = w.id and not l.is_counted and o.state in ('waiting', 'taken')) as "isLooking"
     from studio_agent_watches w join studio_projects p on p.org_id = w.org_id and p.id = w.project_id and p.deleted_at is null where w.org_id = ${tx.orgId}`
 

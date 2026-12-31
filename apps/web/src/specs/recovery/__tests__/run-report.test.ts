@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { setupI18n, i18n } from '@nexgile/shared/i18n'
 import { decidedWords } from '@nexgile/spec-model/run-report-words'
 import { RECOVERY_REPORT_KINDS, type RecoveryReport, type RecoveryReportLine } from '@nexgile/platform-client'
-import { aboutOf, answersOf, askable, elsewhereHref, headline, isMoving, linesOf, moved, nextOpen, pageHref, pageOfLine, reportProblem, RunReportStore, sideHref, withReport } from '../run-report'
+import { aboutOf, answersOf, askable, elsewhereHref, headline, isMoving, linesOf, moved, nextOpen, othersOf, pageHref, pageOfLine, reportProblem, RunReportStore, sideHref, withReport } from '../run-report'
 import { BASKET, KIM, line, LINES, ORDERS, pageAt, report, ReportService, RETURNS, runSummary, RUN } from './report-fixtures'
 import { refusedWith, treeId } from './tree-fixtures'
 
@@ -57,6 +57,19 @@ describe('the lines', () => {
     expect(nextOpen(now, by(/gift card/).id)?.title).toMatch(/paid order/)
     expect(nextOpen(report({ lines: [LINES[0]!] }), LINES[0]!.id)).toBeNull()
     expect(nextOpen(now, 'promise:gone')?.title).toMatch(/paid order/)
+  })
+  test('that ask the same as another one stand with it, and nowhere else', () => {
+    const [paid, item, sets, basket] = [by(/paid order/), by(/One item/), by(/Who sets/), by(/longest time/)]
+    const lines = LINES.map((l) => (l.id === item.id ? { ...l, sameAs: paid.id } : l.id === basket.id ? { ...l, sameAs: sets.id } : l))
+    const now = report({ lines })
+    expect(now.counts).toMatchObject({ differs: { open: 6 }, nobody: { open: 2 } })
+    expect(linesOf(lines, 'differs').open.map((l) => l.id)).not.toContain(item.id)
+    expect(othersOf(lines, paid).map((l) => l.id)).toEqual([item.id])
+    expect(othersOf(lines, item)).toEqual([])
+    expect(askable(lines).map((l) => l.id)).not.toContain(basket.id)
+    // on from the line itself, and from one that stands with it, goes to the next one of the list
+    expect(nextOpen(now, paid.id)?.title).toMatch(/card charged/)
+    expect(nextOpen(now, item.id)?.title).toMatch(/card charged/)
   })
   test('that nobody could answer can be asked together, without those that somebody was asked already', () => {
     expect(askable(LINES)).toHaveLength(3)

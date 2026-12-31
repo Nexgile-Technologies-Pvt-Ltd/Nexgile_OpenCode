@@ -68,6 +68,9 @@ test('a person sees beside the work what would go out, says yes there, and the a
   await expect(question(page)).toContainText('1 commit, 2 files: 2 new and 1 removed lines.')
   await expect(question(page).locator('[data-tests]')).toHaveText('2 tests green in the last test of the agent.')
   await expect(question(page)).toContainText(`It goes to ${at.repository} on the branch agent/issue-214, never to main directly.`)
+  // the words that everybody will read there stand above the answer, too
+  await expect(question(page).getByText('The price of a lamp has the right tax', { exact: true })).toBeVisible()
+  await expect(question(page)).toContainText('Written by the agent "Repairer" in the run')
   expect(await at.there()).toEqual({ pulls: [], pushes: [] })
   await looksRight(page)
 

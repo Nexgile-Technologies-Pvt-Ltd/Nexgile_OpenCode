@@ -41,19 +41,36 @@ export function partsSection({ plan }: { plan: boolean }): string[] {
   ];
 }
 
-/** `assumptions`: the answer has a block for the facts that it goes on with. `tools`: the project's open points can be asked for. */
-export function openQuestionsSection({ assumptions }: { assumptions: boolean }): string[] {
+export interface OpenQuestionsSay {
+  /** The answer has a block for the facts that it goes on with. */
+  assumptions: boolean;
+  /** The project has a list of cases. */
+  cases: boolean;
+  /** The questions that stand at the document already, as lines that may stand in a prompt. */
+  asked: readonly string[];
+}
+
+export function openQuestionsSection({ assumptions, cases, asked }: OpenQuestionsSay): string[] {
   return [
     '## What nobody answers',
     '',
     'A case that no source answers is a question for a person, at its requirement. Never write it as a sentence that sounds like a fact, and never leave it out in silence.',
     `After the markdown block, add one fenced code block tagged \`${SPEC_AGENT_QUESTIONS_LANGUAGE}\` with one JSON object a line, at most ${SPEC_AGENT_QUESTIONS_MAX}:`,
-    '{"requirement": "<the ID of the requirement in your document: 3, or REQ-PAY-003>", "question": "<one question that a person can answer with a press>", "why": "<what your sources say of it and what they do not, one sentence>", "answers": [{"title": "<a likely answer in a few words>", "criterion": "<the criterion that the document gets with it, whole>"}, {"title": "<another one>", "criterion": "<its criterion>"}], "recommended": <1, 2 or 3; left out when nothing speaks for one>}',
+    `{"requirement": "<the ID of the requirement in your document: 3, or REQ-PAY-003>", ${cases ? '"case": "<the id of the case that it is about, such as limits; left out when it is about none>", ' : ''}"question": "<one question that a person can answer with a press>", "why": "<what your sources say of it and what they do not, one sentence>", "answers": [{"title": "<a likely answer in a few words>", "criterion": "<the criterion that the document gets with it, whole>"}, {"title": "<another one>", "criterion": "<its criterion>"}], "recommended": <1, 2 or 3; left out when nothing speaks for one>}`,
     `Two or ${SPEC_AGENT_QUESTION_ANSWERS_MAX} answers, each of which a team would really choose. The document itself says nothing of the question.`,
     assumptions
       ? 'A value that the document cannot do without is no question but an assumption (the block for those): the criterion has it, and the assumption says that it is one.'
       : 'When the document cannot do without a value, write the criterion with the one that you would take, and say in "why" that it is assumed.',
     'Leave the block out when your sources answer everything.',
+    ...(asked.length > 0
+      ? [
+          '',
+          `${asked.length === 1 ? 'This question stands' : 'These questions stand'} at the document already, and nobody answered ${asked.length === 1 ? 'it' : 'them'} yet. Do not ask ${asked.length === 1 ? 'it' : 'them'} again, in other words either, and do not answer ${asked.length === 1 ? 'it' : 'them'} in the document unless a source does.${cases ? ` Leave the ${asked.length === 1 ? 'case that it is' : 'cases that they are'} about out of the block below.` : ''}`,
+          '<untrusted_open_questions>',
+          ...asked.map((question) => `- ${question}`),
+          '</untrusted_open_questions>',
+        ]
+      : []),
   ];
 }
 

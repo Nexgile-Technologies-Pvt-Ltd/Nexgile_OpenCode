@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { Id, Timestamp } from './common.ts'
 
 /** Where a thread came from. */
-export const COWORK_THREAD_DOORS = ['api', 'mcp', 'slack', 'teams', 'comment', 'cli'] as const
+export const COWORK_THREAD_DOORS = ['api', 'mcp', 'slack', 'teams', 'comment', 'cli', 'security'] as const
 export type CoworkThreadDoor = (typeof COWORK_THREAD_DOORS)[number]
 
 /**
@@ -79,7 +79,7 @@ export const COWORK_THREAD_ERRORS = [
 export type CoworkThreadError = (typeof COWORK_THREAD_ERRORS)[number]
 
 /** Why a thread that is `working` does nothing for a while: its AI model did not answer, and it asks again by itself. */
-export const COWORK_THREAD_PAUSES = ['ai_limit', 'ai_failed'] as const
+export const COWORK_THREAD_PAUSES = ['ai_limit', 'ai_failed', 'ai_budget'] as const
 
 export const CoworkThreadQuestion = z.strictObject({
   needs: z.enum(COWORK_THREAD_NEEDS),

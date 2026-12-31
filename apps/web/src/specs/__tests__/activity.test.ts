@@ -451,6 +451,7 @@ describe('activityWords', () => {
     expect(doc('specs.project_document.created', 'feature')).toBe('Alice added a feature')
     expect(doc('specs.project_document.moved', 'feature')).toBe('Alice moved a feature')
     expect(doc('specs.project_document.moved', undefined)).toBe('Alice made a change')
+    expect(say(entry({ verb: 'specs.feature.placed', objectType: 'spec_document', objectId: 'd', data: { project_id: 'p', added: 1, removed: 0 } }))).toBe('Alice said where a feature lives on the map')
     // a kind that is not one is a plain change
     expect(doc('specs.project_document.created', 'system_design')).toBe('Alice made a change')
     expect(doc('specs.project_document.created', 'toString')).toBe('Alice made a change')

@@ -15,7 +15,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import type { SpecDocumentContext } from '../editor/registries'
 import { workItemPath } from '../paths'
 import {
-  canTick, codeFiles, codePlaces, countWords, decidedWords, firstTicks, flagIds, inOrder, isAsking, isBusy, otherIds, otherWriting, placeHref, placeName, sentenceParts, stateOf, textPlaces, ticksAfter,
+  canTick, codeFiles, codePlaces, countWords, decidedWords, firstTicks, flagIds, goesOut, inOrder, isAsking, isBusy, otherIds, otherWriting, placeHref, placeName, ruleIs, sentenceParts, stateOf, textPlaces, ticksAfter,
   titleOf, wayWords, withValueChange, type ProjectAt,
 } from './model'
 import { useValueChange, type OpenValueChange, type ValuesClient } from './use-value-changes'
@@ -131,7 +131,7 @@ function Change({ open, change, ctx, at, missed, onUse, onGo }: { open: OpenValu
           {change.documentId !== ctx.documentId && <><bdi>{t('specs.valueChange.changedOn', { name: change.documentTitle })}</bdi>{' '}</>}
           {countWords(change, t).join(' ')}
         </p>
-        {change.kind === 'rule' && <blockquote dir="auto">{change.was}</blockquote>}
+        {change.kind === 'rule' && <Rule change={change} />}
       </header>
       {outcome && <p role="status" className="value-change-outcome" data-tone={outcome.tone}>{outcome.words}</p>}
       {change.meaning === 'silent' && allowed.includes('change') && untold.length > 1 && (
@@ -173,6 +173,18 @@ function Change({ open, change, ctx, at, missed, onUse, onGo }: { open: OpenValu
   )
 }
 
+/** The words of the rule: as it was and as it is, or the ones that it has. */
+function Rule({ change }: { change: ValueChange }) {
+  const { t } = useTranslation()
+  if (ruleIs(change) !== 'other') return <blockquote dir="auto">{change.was}</blockquote>
+  return (
+    <dl className="value-change-rule">
+      <div data-value-rule="was"><dt>{t('specs.valueChange.ruleWas')}</dt><dd dir="auto">{change.was}</dd></div>
+      <div data-value-rule="now"><dt>{t('specs.valueChange.ruleNow')}</dt><dd dir="auto">{change.now}</dd></div>
+    </dl>
+  )
+}
+
 const OUTCOME_KEYS = { changed: 'specs.valueChange.outcome.changed', suggested: 'specs.valueChange.outcome.suggested', flagged: 'specs.valueChange.outcome.flagged' } as const
 /** What became of all of it, in one sentence; null while it only waits. */
 function outcomeOf(change: ValueChange, t: TFunction): { words: string; tone: 'good' | 'wait' } | null {
@@ -203,7 +215,7 @@ function Place({ place, change, ctx, at, isTicked, isLocked, isMissed, onTick, o
   const id = useId()
   const name = placeName(place, t, change.documentId)
   const { before, written, after } = sentenceParts(place)
-  const now = otherWriting(place)
+  const now = otherWriting(place, change.kind)
   const state = stateOf(place, t, { isJudged: change.meaning !== 'silent' })
   const href = placeHref(place, change.id, at)
   const isOnThisPage = place.documentId === ctx.documentId && place.foundOn === 'page' && place.state !== 'suggested' && place.state !== 'flagged'
@@ -219,6 +231,7 @@ function Place({ place, change, ctx, at, isTicked, isLocked, isMissed, onTick, o
         <label id={`${id}-name`} htmlFor={box ? `${id}-box` : undefined}><bdi>{name}</bdi></label>
         <p id={`${id}-words`} dir="auto">{before}<b>{written}</b>{after}</p>
         {now && <p className="value-change-now">{t('specs.valueChange.becomes')} <bdi>{now}</bdi></p>}
+        {goesOut(place) && <p className="value-change-now">{t('specs.valueChange.goesOut')}</p>}
         <p id={`${id}-state`} className="value-change-state" data-tone={state?.tone}>{isMissed ? t('specs.valueChange.missed') : state?.words}</p>
       </div>
       {href && (

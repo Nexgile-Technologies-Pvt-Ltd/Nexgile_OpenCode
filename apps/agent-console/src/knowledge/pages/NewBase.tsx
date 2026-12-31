@@ -10,7 +10,7 @@ import { basePath } from '../address.ts'
 import { askedBase, firstWritten, idOf, settingsOf, type Written, type Wrong, wrongIn } from '../settings.ts'
 import type { Base } from '../words.ts'
 import { Refused } from './Refused.tsx'
-import { AccessFields, ApprovalField, NameFields, OwnerField, RuleFields, useChoices, WritersField, wrongText } from './SettingsFields.tsx'
+import { AccessFields, ApprovalField, AsOneFields, NameFields, OwnerField, RuleFields, useChoices, WritersField, wrongText } from './SettingsFields.tsx'
 
 export interface NewBaseProps {
   area: AreaOfMe
@@ -35,7 +35,7 @@ export function NewBase({ area, bases, at, refresh }: NewBaseProps) {
   const form = useRef<HTMLDivElement>(null)
   const focusOn = useFocusAfterDrawing()
   const id = ownId ?? idOf(written.title)
-  const isOff = wrong.id !== undefined || wrong.keepDays !== undefined
+  const isOff = [wrong.id, wrong.labels, wrong.examples, wrong.keepDays].some((one) => one !== undefined)
   const look = (): Wrong => {
     const found = wrongIn(written, id)
     // a title with no letter that can stand in the name gives none, so somebody has to write it
@@ -61,8 +61,8 @@ export function NewBase({ area, bases, at, refresh }: NewBaseProps) {
       isReady={() => {
         const found = look()
         setWrong(found)
-        const first = (['title', 'owner', 'id', 'keepDays'] as const).find((field) => found[field] !== undefined)
-        if (first) focusOn(() => form.current?.querySelector<HTMLElement>(`[data-field="${first}"] :is(input, select)`))
+        const first = (['title', 'owner', 'id', 'labels', 'examples', 'keepDays'] as const).find((field) => found[field] !== undefined)
+        if (first) focusOn(() => form.current?.querySelector<HTMLElement>(`[data-field="${first}"] :is(input, select, textarea)`))
         return first === undefined
       }}
       send={() => client('knowledge_bases.make', { params: { area: area.id }, body: { id, ...settingsOf(written) } })}
@@ -103,6 +103,7 @@ function Rest({ area, id, isOpen, onId, ...fields }: { area: AreaOfMe; id: strin
           <Field field="id" label={t('bases.form.id')} hint={t('bases.form.id.more')} error={wrongText(t, fields.wrong.id)}>
             {(shared) => <input {...shared} value={id} maxLength={63} spellCheck={false} autoCapitalize="none" onChange={(event) => onId(event.target.value)} />}
           </Field>
+          <AsOneFields area={area.id} {...all} />
           <AccessFields {...all} />
           <WritersField {...all} />
           <RuleFields {...all} />

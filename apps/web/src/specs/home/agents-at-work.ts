@@ -124,7 +124,7 @@ export function workParts(work: AgentWork, t: Translate, locale: string): WorkPa
     case 'recovery_run': {
       if (work.waitsFor === 'start') return plain(t(work.of === 'check' ? 'specs.project.atWork.recovery.checkPlan' : 'specs.project.atWork.recovery.plan'))
       if (work.state === 'done') return plain(t(work.of === 'check' ? 'specs.project.atWork.recovery.checked' : 'specs.project.atWork.recovery.recovered'))
-      return plain(t(work.of === 'check' ? 'specs.project.atWork.recovery.checking' : 'specs.project.atWork.recovery.recovering'))
+      return plain(t(work.of === 'check' ? 'specs.project.atWork.recovery.checking' : work.writing ? 'specs.project.atWork.recovery.writing' : 'specs.project.atWork.recovery.recovering'))
     }
     case 'document_job':
       return jobParts(work, t)
@@ -234,6 +234,11 @@ function resultWords(work: AgentWork, t: Translate, locale: string): string[] {
 }
 
 function progressWords(work: AgentWork, t: Translate, locale: string): string[] {
+  // WHL-4: how many features have their page says more than how many places of the code are done
+  if (work.kind === 'recovery_run' && work.writing && !isAgentWorkOver(work.state)) {
+    const { written, all } = work.writing
+    return [t(all === null ? 'specs.project.atWork.written' : 'specs.project.atWork.features', { count: all ?? written, done: formatNumber(written, { locale }), total: formatNumber(all ?? written, { locale }) })]
+  }
   const progress = (work.kind === 'chat_answer' || work.kind === 'recovery_run') && !isAgentWorkOver(work.state) ? work.progress : null
   if (!progress) return []
   const values = { done: formatNumber(progress.done, { locale }), total: formatNumber(progress.total, { locale }), count: progress.total }
@@ -259,12 +264,20 @@ export function sideWords(work: AgentWork, t: Translate, now: number, locale: st
   return [...(waits ? [waits] : step ? [t(step)] : []), ...progressWords(work, t, locale), time].join(', ')
 }
 
+/** How much of the specification is written, of 100, for a bar; null: nobody knows how much it will be. */
+export const writtenShare = (work: AgentWork): number | null =>
+  work.kind === 'recovery_run' && work.writing && work.writing.all && !isAgentWorkOver(work.state) ? Math.min(100, Math.round((work.writing.written / work.writing.all) * 100)) : null
+
 /** A sentence below the line: why it failed or was stopped, or what a decision is about; null for nothing to add. */
 export function belowWords(work: AgentWork, t: Translate, locale: string): string | null {
   if (work.kind === 'automation_run' && work.decisions) {
     const { tool, count } = work.decisions
     const what = toolWords(tool, (key) => t(key))
     return count > 1 ? t('specs.project.atWork.decisions', { what, count: count - 1, n: formatNumber(count - 1, { locale }) }) : what
+  }
+  if (work.kind === 'recovery_run' && work.writing && work.state === 'running' && work.writing.helpers > 0) {
+    const { helpers, written } = work.writing
+    return [t('specs.project.atWork.helpers', { count: helpers, n: formatNumber(helpers, { locale }) }), ...(written > 0 ? [t('specs.project.atWork.ready')] : [])].join(' ')
   }
   if (work.state !== 'failed' && work.state !== 'stopped') return null
   const ended = { errorCode: work.errorCode }

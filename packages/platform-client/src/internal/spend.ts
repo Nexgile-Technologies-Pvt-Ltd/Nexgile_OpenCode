@@ -24,8 +24,8 @@ export const SPEND_MICROUSD_MAX = 1_000_000_000_000
 
 const Micro = z.number().int().min(0).max(SPEND_MICROUSD_MAX)
 
-/** Whom work is for: a person, or `automation:<id>`, whose owner the platform knows. Null: the owner of the workspace. */
-export const SpendPayer = z.union([z.uuid(), z.string().regex(/^automation:[A-Za-z0-9_-]{1,100}$/)]).nullable()
+/** Whom work is for: a person, `run:<id>` (a cloud run) or `automation:<id>`, whose person the platform knows. Null: the owner of the workspace. */
+export const SpendPayer = z.union([z.uuid(), z.string().regex(/^(?:automation:[A-Za-z0-9_-]{1,100}|run:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/)]).nullable()
 export type SpendPayer = z.infer<typeof SpendPayer>
 
 export const RunnerSpendPurse = z.strictObject({
@@ -81,4 +81,6 @@ export const UsageSpendFields = {
   purse: z.uuid().optional(),
   /** Whether the runner knows a price for the model; without one, `costUsd` is 0 and says nothing. */
   priced: z.boolean().optional(),
+  /** What it counts in the budgets, where that is not `costUsd`: a person entered other prices for a connection of their own than the provider's list has. */
+  budgetUsd: z.number().min(0).max(1_000_000).optional(),
 }

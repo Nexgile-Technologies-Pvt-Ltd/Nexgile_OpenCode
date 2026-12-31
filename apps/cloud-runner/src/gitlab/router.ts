@@ -19,6 +19,7 @@ import type { CommandRunner, PrAddress, PrToCreate, PullRequestBy, ThreadGitHost
 import type { ThreadPr } from '@nexgile/shared/threads/types'
 import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
 import { BITBUCKET_CLOUD_HOST, bitbucketAddressOf } from '@nexgile/shared/threads/bitbucket'
+import type { HostJob, JobLog, LogLines, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
 import type { BaseFailures } from '@nexgile/shared/threads/pr-watch'
 import { READ_ONLY_COPY_REASON, type RequestsBy } from '@nexgile/shared/threads/pull-requests'
 import type { AzureRepoRef } from '../azure-devops/client.ts'
@@ -245,6 +246,16 @@ export class RunnerThreadGitHost implements ThreadGitHost {
   }
   async prMerge(cwd: string, pr: PrAddress, options: Parameters<ThreadGitHost['prMerge']>[2]) {
     return this.of(pr).prMerge(cwd, pr, options)
+  }
+  async prJobs(cwd: string, pr: PrAddress): Promise<RequestJobs> {
+    const host = this.of(pr)
+    if (!host.prJobs) throw new HostRequestError(NOT_AVAILABLE_MESSAGE)
+    return host.prJobs(cwd, pr)
+  }
+  async prJobLog(cwd: string, pr: PrAddress, job: HostJob, lines?: LogLines): Promise<JobLog> {
+    const host = this.of(pr)
+    if (!host.prJobLog) throw new HostRequestError(NOT_AVAILABLE_MESSAGE)
+    return host.prJobLog(cwd, pr, job, lines)
   }
   async baseFailingChecks(cwd: string, pr: PrAddress, branch: string): Promise<BaseFailures> {
     const host = this.of(pr)

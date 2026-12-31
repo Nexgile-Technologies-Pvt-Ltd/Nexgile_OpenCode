@@ -354,9 +354,15 @@ const WAYS: Record<RequirementWayName, () => Promise<Seen>> = {
 }
 const names = Object.keys(REQUIREMENT_WAYS) as RequirementWayName[]
 
-/** The team's rules as a model reads them in full depth: ours with their part, the team's own, and the list of now. */
+/** The skill that a run works by, in the message that starts its answer. */
+const withSkill = (text: string): boolean => text.includes('<skill name="reverse-engineering"')
+/**
+ * The team's rules as a model reads them in full depth: ours with their part, the team's own, and the list of now. A run has the skill Reverse
+ * engineering too, whose own part for full depth has to be in the message, however long the skill is.
+ */
 function expectTheRules(text: string): void {
-  expect(text.split(FULL_DEPTH_HEADING)).toHaveLength(2)
+  expect(text.split(FULL_DEPTH_HEADING)).toHaveLength(withSkill(text) ? 3 : 2)
+  if (withSkill(text)) expect(text).toContain('Each requirement has a story and criteria.')
   expect(text).toContain('Eight to fifteen criteria are usual')
   expect(text).toContain(HOUSE_RULE)
   expect(text.split("## This project's list of cases")).toHaveLength(2)
@@ -379,6 +385,7 @@ describe('in full depth', () => {
     }
     if (rules === 'in_prompt') {
       for (const prompt of prompts) expectTheRules(prompt)
+      expect(prompts.some(withSkill)).toBe(name === 'run_area' || name === 'run_branch')
       // so nothing has to be read once more
       for (const write of writes) expect(write).toEqual({ first: null, toRead: [], read: '', then: null })
       return

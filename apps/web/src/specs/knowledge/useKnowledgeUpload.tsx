@@ -34,8 +34,11 @@ export interface KnowledgeUploadOptions {
   /** Says it to people who listen. */
   onSay(words: string): void
   onProblem(problem: SpecsProblem | null): void
-  /** Files are in the place now: `all` of the line, and those that came since the last call. */
-  onAdded(all: readonly KnowledgeFile[], fresh: readonly KnowledgeFile[]): void
+  /**
+   * Files are in the place now: `all` of the line, and those that came since the last call. `isNews`: some of them came after the page was
+   * opened, so what it read by itself lacks them.
+   */
+  onAdded(all: readonly KnowledgeFile[], fresh: readonly KnowledgeFile[], isNews: boolean): void
   /** The page with the list of the files that are being added. */
   listHref?: string
   /** So many files were chosen at once. */
@@ -114,12 +117,14 @@ export function useKnowledgeUpload({ client, uploadDeps, scope, folderId, own, i
   latest.current = { onSay, onAdded }
 
   // ── what is told of them ────────────────────────────────────────────────────
-  const known = useRef<ReadonlySet<string>>(new Set())
+  const known = useRef<ReadonlySet<string> | null>(null)
   useEffect(() => {
     const all = now.entries.flatMap(({ state, file }) => (state === 'sent' && file ? [file] : []))
-    const fresh = all.filter(({ id }) => !known.current.has(id))
+    const before = known.current
+    const fresh = all.filter(({ id }) => !before?.has(id))
     known.current = new Set(all.map(({ id }) => id))
-    if (fresh.length > 0) latest.current.onAdded(all, fresh)
+    const isNews = before !== null && now.entries.some(({ file, isEarlier }) => file && !isEarlier && !before.has(file.id))
+    if (fresh.length > 0) latest.current.onAdded(all, fresh, isNews)
   }, [now.entries])
 
   const percent = sentPercent(now.entries)

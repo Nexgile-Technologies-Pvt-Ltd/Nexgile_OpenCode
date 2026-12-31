@@ -18,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['USUAL_CHOOSING', 'ofKind', 'CASE_SET_STATES', 'MOST_IN_SET', 'SET_LEFT_OUT', 'SET_RUN_SAYS', 'SET_RUN_STATES', 'LEFT_OUT', 'ROUND_STATES', 'MOST_ROUND_WORKS', 'readAsSet', 'NO_ORIGIN', 'originColumns', 'ownerField', 'ownerOfField', 'REPOSITORY_STATES', 'CHECKS_NOW', 'READING', 'TIMES_OF_USE', 'TOLD_USE_OF', 'USE_BY', 'countsByMonth', 'RUNTIME_FULL', 'isFull', 'storeError', 'unlessLeftOut', 'withSameLetters', 'buildSearchIndexes', 'countTables', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'stateOfWorkbench', 'WRONG_ANSWERS', 'pageOf', 'tookTooLong', 'ANY_MODEL', 'RUN_HAS', 'toColumns', 'RUN_SUMS', 'RUN_FILE_STATES', 'MOST_RUN_FILES', 'rowsInOrder', 'ROWS_BY', 'ROW_NUMBERS', 'MORE_NUMBERS', 'RUN_CARDS', 'USUAL_CARDS', 'MOST_CARDS', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'timeOfPart', 'RUNS_AND_ANSWERS', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
+const NO_QUERY = ['MEMORY_FINDINGS', 'OWNERS_POLICIES', 'USUAL_CHOOSING', 'ofKind', 'CASE_SET_STATES', 'MOST_IN_SET', 'SET_LEFT_OUT', 'SET_RUN_SAYS', 'SET_RUN_STATES', 'LEFT_OUT', 'ROUND_STATES', 'MOST_ROUND_WORKS', 'readAsSet', 'NO_ORIGIN', 'originColumns', 'ownerField', 'ownerOfField', 'REPOSITORY_STATES', 'CHECKS_NOW', 'READING', 'TIMES_OF_USE', 'TOLD_USE_OF', 'USE_BY', 'countsByMonth', 'RUNTIME_FULL', 'isFull', 'storeError', 'unlessLeftOut', 'withSameLetters', 'buildSearchIndexes', 'countTables', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'stateOfWorkbench', 'WRONG_ANSWERS', 'pageOf', 'tookTooLong', 'ANY_MODEL', 'RUN_HAS', 'toColumns', 'RUN_SUMS', 'RUN_FILE_STATES', 'MOST_RUN_FILES', 'rowsInOrder', 'ROWS_BY', 'ROW_NUMBERS', 'MORE_NUMBERS', 'RUN_CARDS', 'USUAL_CARDS', 'MOST_CARDS', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'timeOfPart', 'RUNS_AND_ANSWERS', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -39,6 +39,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   closeArea: 'as putArea',
   listAreas: 'the program works through all areas: schedules, health, cleaning up',
   listConnectionChecksToTake: 'as listAreas: a program works on the checks of all areas, and takes one in its own area',
+  listConnectionProofsToTake: 'the same',
   areaOfRun: 'the durable engine knows a run by its id alone',
   areaOfAskedTests: 'an order of Studio has the id of what an area has asked for, and names the area for tests alone',
   putPerson: 'a person signs in once for all areas',
@@ -195,6 +196,8 @@ const LOOK = { connection: ACCESS.connection, of: 'a'.repeat(64), problem: null,
 const TESTED = { connection: 'service-desk', of: 'theirs', test: { ok: false, version: null, steps: [], warnings: [], code: 'no_secret', message: 'Theirs.' }, by: null, at, isRefused: true, lookAt: at, looks: 0 }
 const CHECK = { connection: TESTED.connection, id: '01950000-0000-7000-8000-0000000c4ec0', app: 'todoist', of: 'theirs', what: 'changes' as const, lasts: false, by: PERSON, at, ...SEALED }
 const CHECKER = { connection: CHECK.connection, id: CHECK.id, holder: 'program-there' }
+const PROOF = { kind: 'database' as const, name: TESTED.connection, id: '01950000-0000-7000-8000-0000000c4ec1', system: 'postgresql', of: 'theirs', given: { makes: false }, by: PERSON, at }
+const PROVER = { kind: PROOF.kind, name: PROOF.name, id: PROOF.id, holder: 'program-there' }
 const WANTED = { connection: 'service-desk', kind: 'http', isMissing: false }
 const THERE = { kind: 'teams', place: 'dm', channelPersonId: 'sam-there' }
 /** The card of `GONE` about the approval. */
@@ -289,6 +292,10 @@ const NEWS = '01950000-0000-7000-8000-000000000003'
 /** One memory with an entry that is read whole, one that has only its words, and one that nobody has read. */
 const [READ, WITHOUT_VECTOR, UNREAD] = [1, 2, 3].map((number) => ({ memory: 'read-memory-of-sales', number })) as [store.MemoryEntryKey, store.MemoryEntryKey, store.MemoryEntryKey]
 const EVERY_AGENT = { package: null, agent: null }
+/** The nightly look at the memory of sales, which another program is at, and what it has found: a pair that nobody has judged, and an entry that nobody has read. */
+const [NIGHT, LOOKING] = [{ number: 1 }, 'their look']
+const PAIR_TO_ASK = { one: { ...READ, version: 1 }, other: { ...WITHOUT_VECTOR, version: 1 }, what: 'same', state: 'ask', likeness: null } as const
+const [FOUND_PAIR, FOUND_OLD] = ['pair-of-sales', 'old-of-sales']
 /** What a model has found for `memory-of-sales`, and waits for a yes. */
 /** The memory service of sales, and an entry that stands there. */
 /** What a program has written about a customer of `sales`. */
@@ -738,6 +745,37 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   readMemoryVectors: { call: (tx) => store.readMemoryVectors(tx, { ...EVERY_AGENT, model: 'm', after: null, most: 10, now: at }), answer: [] },
   memoryWithWords: { call: (tx) => store.memoryWithWords(tx, { ...EVERY_AGENT, asked: ["'paper'"], most: 10, now: at }), answer: [] },
   readMemoryEntries: { call: (tx) => store.readMemoryEntries(tx, [READ], at), answer: [] },
+  // memory-health.ts
+  getMemoryLook: { call: (tx) => store.getMemoryLook(tx), answer: null },
+  planMemoryLook: { call: (tx) => store.planMemoryLook(tx, { nextAt: at, saidBy: '03:00 UTC' }), answer: undefined },
+  askForMemoryLook: { call: (tx) => store.askForMemoryLook(tx, { now: at, saidBy: '02:00 UTC' }), answer: true },
+  takeMemoryLook: { call: (tx) => store.takeMemoryLook(tx, 'mine', { now: new Date('2031-01-01'), until: new Date('2031-01-02'), nextAt: new Date('2031-01-03') }), answer: null },
+  holdMemoryLook: { call: (tx) => store.holdMemoryLook(tx, NIGHT, LOOKING, new Date('2031-01-01')), answer: false },
+  noteMemoryLook: { call: (tx) => store.noteMemoryLook(tx, NIGHT, LOOKING, { step: 'ask' }), answer: false },
+  letGoMemoryLook: { call: (tx) => store.letGoMemoryLook(tx, LOOKING), answer: undefined },
+  restMemoryLook: { call: (tx) => store.restMemoryLook(tx, NIGHT, LOOKING, new Date('2031-01-01')), answer: false },
+  endMemoryLook: { call: (tx) => store.endMemoryLook(tx, NIGHT, LOOKING, null, at), answer: false },
+  holdLookMoney: { call: (tx) => store.holdLookMoney(tx, NIGHT, LOOKING, '0.01', 1), answer: false },
+  settleLookMoney: { call: (tx) => store.settleLookMoney(tx, NIGHT, { held: '0', spent: '0.01', calls: 1, inputTokens: 1, outputTokens: 1 }), answer: undefined },
+  compareAllMemory: { call: (tx) => store.compareAllMemory(tx), answer: undefined },
+  listMemoriesToCompare: { call: (tx) => store.listMemoriesToCompare(tx, { after: null, most: 10, now: at }), answer: [] },
+  listMemoriesOfAll: { call: (tx) => store.listMemoriesOfAll(tx, ['customer', '@customer', '']), answer: [] },
+  readEntriesToCompare: { call: (tx) => store.readEntriesToCompare(tx, [READ.memory], 'm', at), answer: [] },
+  noteMemoryCompared: { call: (tx) => store.noteMemoryCompared(tx, [{ ...READ, version: 1 }], at), answer: undefined },
+  putMemoryPairs: { call: (tx) => store.putMemoryPairs(tx, 2, [{ ...PAIR_TO_ASK, state: 'open' }], () => 'pair-of-finance', at), answer: undefined },
+  listPairsToAsk: { call: (tx) => store.listPairsToAsk(tx, { look: 5, most: 10, now: at }), answer: [] },
+  answerPairs: { call: (tx) => store.answerPairs(tx, 5, [{ id: FOUND_PAIR, what: 'against' }], at), answer: undefined },
+  countPairsToAsk: { call: (tx) => store.countPairsToAsk(tx, at), answer: 0 },
+  putMemorySingles: { call: (tx) => store.putMemorySingles(tx, 5, { what: 'left', memories: [READ.memory] }, at), answer: undefined },
+  dropMemoryFindings: { call: (tx) => store.dropMemoryFindings(tx, 5, ['old', 'no_source', 'left'], at), answer: undefined },
+  hasHiddenOwners: { call: (tx) => store.hasHiddenOwners(tx), answer: false },
+  // people belong to the installation: it says which of them have left, and nothing about an area
+  listPeopleWhoLeft: { call: (tx) => store.listPeopleWhoLeft(tx, { after: null, most: 10 }), answer: [{ id: 'outside', email: null, groups: [] }] },
+  countMemoryFindings: { call: (tx) => store.countMemoryFindings(tx, { now: at }), answer: { same: 0, against: 0, old: 0, no_source: 0, left: 0 } },
+  listMemoryFindings: { call: (tx) => store.listMemoryFindings(tx, { what: 'old', limit: 10, now: at }), answer: [] },
+  getMemoryFinding: { call: (tx) => store.getMemoryFinding(tx, FOUND_OLD, { now: at }), answer: null },
+  keepMemoryFinding: { call: (tx) => store.keepMemoryFinding(tx, FOUND_OLD, { person: 'p', at }), answer: undefined },
+  joinMemoryEntry: { call: (tx) => store.joinMemoryEntry(tx, READ, WITHOUT_VECTOR), answer: undefined },
   // memory-proposals.ts
   readMemoryProposals: { call: (tx) => store.readMemoryProposals(tx, 'memory-of-sales', at), answer: { waiting: [], refused: new Set() } },
   memoryProposalsOf: { call: (tx, ids) => store.memoryProposalsOf(tx, ids.runId, ['propose/1']), answer: new Map() },
@@ -1010,6 +1048,20 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   stopConnectionCheck: { call: (tx) => store.stopConnectionCheck(tx, CHECK.connection, CHECK.id), answer: false },
   cleanUpConnectionCheck: { call: (tx) => store.cleanUpConnectionCheck(tx, CHECK.connection, CHECK.id), answer: false },
   answerConnectionCheck: { call: (tx) => store.answerConnectionCheck(tx, CHECK.connection, CHECK.id, { question: 1, does: true }), answer: false },
+  // connection-proofs.ts
+  getConnectionProof: { call: (tx) => store.getConnectionProof(tx, PROOF), answer: null },
+  listConnectionProofsTried: { call: (tx) => store.listConnectionProofsTried(tx), answer: [] },
+  holdConnectionProof: { call: (tx) => store.holdConnectionProof(tx, PROOF), answer: null },
+  takeConnectionProof: { call: (tx) => store.takeConnectionProof(tx, PROOF, 'program-here', { now: new Date('2030-01-01'), until: new Date('2031-01-01') }), answer: null },
+  isConnectionProofAtWork: { call: (tx) => store.isConnectionProofAtWork(tx, PROOF.name, at), answer: false },
+  saveConnectionProof: { call: (tx) => store.saveConnectionProof(tx, PROVER, { report: null, made: [] }, new Date('2031-01-01')), answer: null },
+  letGoConnectionProof: { call: (tx) => store.letGoConnectionProof(tx, PROVER, null), answer: undefined },
+  endConnectionProof: { call: (tx) => store.endConnectionProof(tx, PROVER, { state: 'done', why: null, report: null, made: [], isTried: true }, at), answer: false },
+  stopConnectionProof: { call: (tx) => store.stopConnectionProof(tx, PROOF, PROOF.id), answer: false },
+  cleanUpConnectionProof: { call: (tx) => store.cleanUpConnectionProof(tx, PROOF, PROOF.id), answer: false },
+  deleteConnectionProofs: { call: (tx) => store.deleteConnectionProofs(tx, PROOF.name), answer: undefined },
+  // a row of its own in this area. The routes ask first whether the area has such a connection
+  beginConnectionProof: { call: (tx) => store.beginConnectionProof(tx, PROOF), answer: true },
   listConnectionsTried: { call: (tx) => store.listConnectionsTried(tx), answer: [] },
   takeEncryptedChecks: { call: (tx) => store.takeEncryptedChecks(tx, { ...OLD_KEY, after: null }), answer: [] },
   putCheckKey: { call: (tx) => store.putCheckKey(tx, { connection: CHECK.connection, ...SEALED }), answer: undefined },
@@ -2690,6 +2742,11 @@ beforeAll(async () => {
     await store.noteSent(tx, [{ ...SENT, memory: ASKED_BY_PROGRAM.memory, number: 1, until: new Date('2030-01-01') }])
     await store.addProgramProposals(tx, [ASKED_BY_PROGRAM])
     await store.putObjection(tx, PERSON, [{ field: '@customer', subject: 'C-1', anyCase: false }], at)
+    await store.planMemoryLook(tx, { nextAt: at, saidBy: '02:00 UTC' })
+    await store.takeMemoryLook(tx, LOOKING, { now: at, until: new Date('2030-01-01'), nextAt: new Date('2030-01-01') })
+    await store.noteMemoryCompared(tx, [{ ...READ, version: 1 }], at)
+    await store.putMemoryPairs(tx, 1, [PAIR_TO_ASK], () => FOUND_PAIR, at)
+    await store.putMemorySingles(tx, 1, { what: 'old', idleBefore: new Date('2030-01-01') }, at)
     await store.beginMemoryDeletion(tx, { memories: ['leaving-memory-of-sales'] }, { id: 'deletion-of-sales', what: 'subject', person: 'p', reason: 'r', at }, at)
     const last = await store.holdKept(tx, KEPT, { id: 'last-of-sales', at, until: new Date('2030-01-01') })
     await store.changeKept(tx, last!, { ...KEPT_CHANGE, by: { runId, requestKey: 'keep/1' } })
@@ -2771,6 +2828,8 @@ beforeAll(async () => {
     await store.putConnectionTest(tx, TESTED)
     await store.beginConnectionCheck(tx, CHECK)
     await store.takeConnectionCheck(tx, CHECK.connection, CHECKER.holder, { now: at, until: new Date('2029-01-01') })
+    await store.beginConnectionProof(tx, PROOF)
+    await store.takeConnectionProof(tx, PROOF, PROVER.holder, { now: at, until: new Date('2029-01-01') })
     await store.waitForConnection(tx, WANTED, { runId, requestKey: 'read/1' }, 'connection-there', at)
     await store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' })
     await store.addAskedRound(tx, { ...ASKS, runId }, { round: 1, asks: ROUND, at })
@@ -2880,6 +2939,7 @@ beforeAll(async () => {
   const goneId = await addTestRun(t.store, 'sales', { releaseId, at })
   await owner`update runs set record_deleted_by = 7, cleanup_due = 'values', state = 'done', ended_at = ${at} where id = ${goneId}`
   await owner`update trigger_events set run_id = ${runId} where id = 'event-of-sales'`
+  await owner`update agent_memory_findings set id = ${FOUND_OLD} where what = 'old' and memory_id = ${READ.memory} and number = 3`
   await owner`update memory_services set talks = 'on', talks_since = ${at} where id = ${SERVICE}`
   await owner`insert into talks_outside (area_id, service, conversation_id, part, person_id, state, begun_at, said_there, holder, held_until) values ('sales', ${SERVICE}, ${TALK.id}, 1, ${PERSON}, 'waits', ${at}, '{1}', 'p', '2030-01-01')`
   await owner`insert into conversation_heard (area_id, conversation_id, id, at, body) values ('sales', ${TALK.id}, 'heard-of-sales', ${at}, ${new Uint8Array([1])})`
@@ -3006,7 +3066,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null, settings_number = 0, settings_file = null where id = 'finance'`
-      for (const table of ['case_sets', 'memory_objections', 'agent_memory_sent', 'agent_memories', 'guard_maps', 'guard_calls', 'guard_days', 'guard_day_finds', 'run_file_parts', 'run_files', 'workbench_parts', 'workbench_changes', 'workbench_repositories', 'workbenches', 'computers', 'asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'run_series', 'schedule_starts', 'event_arrivals', 'event_messages', 'event_secrets', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'mail_design_choices', 'mail_fronts', 'area_setting_proposals', 'area_settings', 'knowledge_from_runs', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_looks', 'run_tags', 'run_uses', 'model_calls', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'proof_days', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'quality_lots', 'quality_round_scores', 'quality_round_works', 'quality_round_judges', 'quality_rounds', 'quality_round_costs', 'quality_piece_scores', 'quality_pieces', 'quality_kind_day_scores', 'quality_kind_days', 'quality_kind_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'package_uses', 'run_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['case_sets', 'memory_objections', 'agent_memory_sent', 'agent_memories', 'agent_memory_looks', 'guard_maps', 'guard_calls', 'guard_days', 'guard_day_finds', 'run_file_parts', 'run_files', 'workbench_parts', 'workbench_changes', 'workbench_repositories', 'workbenches', 'computers', 'asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'run_series', 'schedule_starts', 'event_arrivals', 'event_messages', 'event_secrets', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'mail_design_choices', 'mail_fronts', 'area_setting_proposals', 'area_settings', 'knowledge_from_runs', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_looks', 'run_tags', 'run_uses', 'model_calls', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'proof_days', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'quality_lots', 'quality_round_scores', 'quality_round_works', 'quality_round_judges', 'quality_rounds', 'quality_round_costs', 'quality_piece_scores', 'quality_pieces', 'quality_kind_day_scores', 'quality_kind_days', 'quality_kind_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'package_uses', 'run_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -3259,6 +3319,11 @@ describe('no function reaches a row of another area', () => {
         .toEqual([1, 1, ['crm-1'], ['CRM']])
       expect((await store.countMemoryKinds(tx, { from: 'programs' }, at)).reduce((sum, { entries }) => sum + entries, 0)).toBe(1)
       expect([(await store.getObjection(tx, PERSON))?.at, await store.objectedAmong(tx, [CUSTOMER])]).toEqual([at, new Set([0])])
+      expect([(await store.getMemoryLook(tx))?.step, await store.countPairsToAsk(tx, at), (await store.listPairsToAsk(tx, { look: 5, most: 10, now: at })).map(({ id }) => id), (await store.listMemoriesOfAll(tx, ['customer'])).length > 1, (await store.readEntriesToCompare(tx, [READ.memory], 'm', at)).map(({ isCompared, vector }) => [isCompared, vector !== null])])
+        .toEqual(['compare', 1, [FOUND_PAIR], true, [[true, true], [false, false], [false, false]]])
+      expect([(await store.countMemoryFindings(tx, { now: at })).old > 0, (await store.listMemoryFindings(tx, { what: 'old', limit: 10, now: at })).some(({ id }) => id === FOUND_OLD), (await store.getMemoryFinding(tx, FOUND_OLD, { now: at }))?.one, (await store.listMemoriesToCompare(tx, { after: null, most: 10, now: at })).some(({ id }) => id === READ.memory)])
+        .toEqual([true, true, { ...UNREAD, version: 1 }, true])
+      expect([await store.holdMemoryLook(tx, NIGHT, LOOKING, new Date('2030-01-01')), await store.holdLookMoney(tx, NIGHT, LOOKING, '0.01', 1)]).toEqual([true, true])
       const read = { ...EVERY_AGENT, model: 'm', most: 10, now: at }
       expect([(await store.vectorsOfMemory(tx, READ.memory, 'm')).length, (await store.countMemoryRead(tx, 'm', EVERY_AGENT, at)).read, (await store.readMemoryVectors(tx, { ...read, after: null })).length]).toEqual([1, 1, 1])
       expect([(await store.memoryWithWords(tx, { ...read, asked: ["'paper'"] })).map(({ number }) => number), (await store.readMemoryEntries(tx, [READ, UNREAD], at)).length]).toEqual([[1, 2], 2])
@@ -3332,6 +3397,12 @@ describe('no function reaches a row of another area', () => {
       expect(await store.endConnectionCheck(tx, CHECKER, { state: 'done', why: null, report: { a: 2 }, ...SEALED, isTried: true }, at)).toBe(true)
       expect([await store.listConnectionsTried(tx), await store.cleanUpConnectionCheck(tx, CHECK.connection, CHECK.id)]).toEqual([[{ connection: CHECK.connection, of: 'theirs', at }], true])
       expect(await store.takeConnectionCheck(tx, CHECK.connection, 'another', { now: at, until: new Date('2029-01-01') })).toMatchObject({ state: 'leaving', takes: 1, endedAt: null, triedAt: at })
+      expect([await store.getConnectionProof(tx, PROOF), await store.isConnectionProofAtWork(tx, PROOF.name, at), await store.beginConnectionProof(tx, PROOF)]).toMatchObject([{ ...PROOF, state: 'open', takes: 1, made: [] }, true, false])
+      expect(await store.saveConnectionProof(tx, PROVER, { report: { a: 1 }, made: ['nexgile_check_1'] }, at)).toEqual({ isStopAsked: false })
+      expect([await store.stopConnectionProof(tx, PROOF, PROOF.id), await store.holdConnectionProof(tx, PROOF)]).toMatchObject([true, { isStopAsked: true, report: { a: 1 }, made: ['nexgile_check_1'] }])
+      expect(await store.endConnectionProof(tx, PROVER, { state: 'done', why: null, report: { a: 2 }, made: ['nexgile_check_1'], isTried: true }, at)).toBe(true)
+      expect([await store.listConnectionProofsTried(tx), await store.cleanUpConnectionProof(tx, PROOF, PROOF.id)]).toEqual([[{ kind: PROOF.kind, name: PROOF.name, of: 'theirs', at }], true])
+      expect(await store.takeConnectionProof(tx, PROOF, 'another', { now: at, until: new Date('2029-01-01') })).toMatchObject({ state: 'leaving', takes: 1, endedAt: null, triedAt: at, made: ['nexgile_check_1'] })
       expect(await store.countPersonAccess(tx)).toEqual(new Map([['service-desk', 2]]))
       expect([await store.listAskedRounds(tx, { ...ASKS, runId: ids.runId }), await store.getAskedWork(tx, 'asked-read')]).toEqual([[{ round: 1, asks: ROUND }], { ...ASKS, runId: ids.runId }])
       expect(await store.listAccessQuestionsOfGone(tx)).toEqual([])

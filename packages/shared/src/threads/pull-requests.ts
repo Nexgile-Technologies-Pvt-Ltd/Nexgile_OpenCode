@@ -284,7 +284,7 @@ export function threadPrInstruction(action: ThreadPrButton, pr: Pick<ThreadPr, '
       case 'resolve_conflicts':
         return `Resolve the merge conflicts on ${request}: merge ${into} into your branch, fix the conflicts, run the checks again and push. Never rebase or force-push.`
       case 'fix_ci':
-        return `Fix the failing ${checks} of ${request}: run the project's checks here, find why they fail, fix the cause and push. You cannot read the ${checks === 'checks' ? "checks'" : "pipeline's"} logs from here: if the failure is not reproduced here, say what you tried.`
+        return `Fix the failing ${checks} of ${request}: read why each job failed (the tool \`failed_checks\`), fix the cause, run what failed again here where you can, and push.`
       case 'address_comments':
         return `Address the review comments on ${request}: make each clear fix and push it, and ask me about any comment that is ambiguous or would change the design before you act on it.`
       default:

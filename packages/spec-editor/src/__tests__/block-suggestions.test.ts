@@ -13,7 +13,7 @@ import { yjsAdapter as A } from '../collab/adapter.ts'
 import { parseSpecMarkdown } from '../codec.ts'
 import type { SpecDocumentKind } from '../kinds.ts'
 import { specSchema } from '../schema.ts'
-import { blockSuggestionOf, decideSuggestion, ownInsertedText, proposeBlockSuggestion, proposeInsertions, proposeSuggestion, suggestionsIn, SuggestionTargetError } from '../suggestions.ts'
+import { blockSuggestionOf, decideSuggestion, ownInsertedText, proposeBlockSuggestion, proposeInsertions, proposeSuggestion, suggestionsIn, SuggestionTargetError, withoutTheirHeading } from '../suggestions.ts'
 import { insertTask, readSpecTasks } from '../tasks.ts'
 
 /** The top-level blocks of `markdown` as nodes of `kind`'s schema. */
@@ -380,4 +380,46 @@ describe('the plan of a tasks document while suggestions wait', () => {
       expect(left.includes('Send the messages')).toBe(decision === 'accept')
     })
   }
+})
+
+describe('text that belongs to a section which is only suggested yet (DPH-4)', () => {
+  const kind = 'requirements' as const
+  const criterion = '3. WHEN nobody answers THEN the system SHALL sign out\n'
+  const early = (doc: Y.Doc, ...ids: string[]) => withoutTheirHeading(A.read(doc, kind), new Set(ids))
+  /** The page with a requirement that `draft` adds, and an answer behind its criteria. */
+  function drafted(base = REQUIREMENTS_LINE, added = REQUIREMENT): Y.Doc {
+    const doc = A.fromMarkdown(base, kind)
+    propose(doc, kind, 'draft', offsets(doc, kind).end, offsets(doc, kind).end, added)
+    propose(doc, kind, 'answer', offsets(doc, kind).end, offsets(doc, kind).end, criterion)
+    return doc
+  }
+
+  it('waits as long as the heading above it is suggested, unless both are accepted together', () => {
+    const doc = drafted()
+    expect(early(doc, 'answer')).toEqual(['answer'])
+    expect(early(doc, 'answer', 'draft')).toEqual([])
+    expect(early(doc, 'draft')).toEqual([])
+    expect(early(doc, 'gone')).toEqual([])
+    decide(doc, kind, 'draft', 'accept')
+    expect(early(doc, 'answer')).toEqual([])
+  })
+
+  it('goes in when the heading is there: only further criteria are suggested, the heading gets other words, or there is none', () => {
+    const [heading, story, , criteria] = REQUIREMENT.split('\n\n')
+    expect(early(drafted(`${REQUIREMENTS_LINE}\n${heading}\n\n${story}\n`, criteria), 'answer')).toEqual([])
+    expect(early(drafted('Words without a heading.\n', criteria), 'answer')).toEqual([])
+    const renamed = A.fromMarkdown(`${REQUIREMENTS_LINE}\n${REQUIREMENT}`, kind)
+    const { starts, end } = offsets(renamed, kind)
+    propose(renamed, kind, 'words', starts[3]!, starts[4]!, '#### Criteria\n')
+    propose(renamed, kind, 'answer', offsets(renamed, kind).end, offsets(renamed, kind).end, criterion)
+    expect(offsets(renamed, kind).end).toBeGreaterThan(end)
+    expect(early(renamed, 'answer')).toEqual([])
+  })
+
+  it('an answer that brings the heading of the criteria waits for the requirement above it', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS_LINE, kind)
+    propose(doc, kind, 'draft', offsets(doc, kind).end, offsets(doc, kind).end, '### Requirement 1: Sign out\n')
+    propose(doc, kind, 'answer', offsets(doc, kind).end, offsets(doc, kind).end, '#### Acceptance Criteria\n\n1. THE system SHALL sign out\n')
+    expect(early(doc, 'answer')).toEqual(['answer'])
+  })
 })

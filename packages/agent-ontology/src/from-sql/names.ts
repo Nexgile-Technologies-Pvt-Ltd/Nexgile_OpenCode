@@ -254,7 +254,8 @@ export function titleFrom(words: readonly string[], raw: string): string {
   return text[0]!.toUpperCase() + text.slice(1)
 }
 
-function singular(word: string): string {
+/** One of them: `lines` becomes `line`. */
+export function singular(word: string): string {
   if (word.length <= 3) return word
   if (word.endsWith('ies')) return `${word.slice(0, -3)}y`
   if (/(?:ch|sh|x|ss)es$/.test(word)) return word.slice(0, -2)

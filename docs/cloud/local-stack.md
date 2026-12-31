@@ -1185,6 +1185,39 @@ curl -d '{"clear":true}' http://127.0.0.1:4143/_dev/fail
 
 What is in it is gone when the server stops. An end-to-end test makes repositories of its own.
 
+## A made-up company network
+
+Workspaces reach systems of a company's own network through its relay
+([inner-systems.md](inner-systems.md), MCH-12). `infra/dev/company-network.ts` is such a network on
+your machine, with the real relay program in it:
+
+```sh
+bun infra/dev/company-network.ts --pair <code>   # the code of Settings > Connections > a relay
+bun infra/dev/company-network.ts                 # later, with the relay that was paired before
+```
+
+| System | Name in a workspace | What it does |
+|---|---|---|
+| Packages | `packages.acme.internal`, and `registry.acme.internal` in its links | One made-up package each for npm (`@acme/prices`), pip (`acme-prices`), Maven (`com.acme:prices`) and NuGet (`Acme.Prices`). It wants a token, which only the relay has |
+| Orders API | `api.acme.internal` | `/v2/orders` can be read. A `POST` would add one, and the relay's file does not let it through |
+| Orders database | `orders-db.acme.internal` | A PostgreSQL from the programs on your machine (16 or later), with one login that only reads. Left out where there are none |
+| Wiki | `wiki.acme.internal` | A page without encryption |
+| Not in the relay's file | `secret.acme.internal` | It counts who reached it. That must stay nobody |
+
+- The certificates are of an authority of its own, and everything listens on this machine alone, at
+  free ports: a workspace calls `https://packages.acme.internal:<port>`, as the command prints it.
+  With `--usual-ports` it listens at 443, 80 and 5432 of addresses of its own (127.0.2.x), where you
+  are root on Linux and `/etc/hosts` has the lines that it prints.
+- `--mirror` lets the package server pass on public packages, as such servers do. `--tools` gives
+  Java, Maven and the .NET SDK at `/tools/` to a workspace without them (300 MB, fetched once from
+  their makers and checked).
+- `--server` names platform-api, else `http://127.0.0.1:4100`. `--folder` names another folder than
+  `infra/.data/company-network`, which holds the relay's file, its secrets and its state.
+- The switches `cloud.private_network`, `specs.knowledge_connected_sources` and
+  `specs.knowledge_relay` must be on for the organisation.
+
+`apps/web/e2e/network-systems.e2e.ts` and `network-systems-workspace.e2e.ts` run against it.
+
 ## Test GitHub App (`--github=app`)
 
 For a manual check against real GitHub, each developer uses their own test App on their own

@@ -107,7 +107,7 @@ function Row({ agent, orgSlug, asked, now }: Omit<RowsProps, 'agents'> & { agent
 
 const COLUMNS = [
   // the agent has what the others leave
-  ['agent', ''], ['open', '@min-[60rem]:w-[19%]'], ['trend', '@min-[60rem]:w-44'], ['runs', '@min-[60rem]:w-[7%]'], ['last', '@min-[60rem]:w-[16%]'], ['next', '@min-[60rem]:w-[12%]'], ['proposals', '@min-[60rem]:w-[9%]'],
+  ['agent', ''], ['open', '@min-[60rem]:w-[19%]'], ['trend', '@min-[60rem]:w-44'], ['runs', '@min-[60rem]:w-28'], ['last', '@min-[60rem]:w-[16%]'], ['next', '@min-[60rem]:w-[12%]'], ['proposals', '@min-[60rem]:w-[9%]'],
 ] as const
 const COLUMN_WORDS: Readonly<Record<(typeof COLUMNS)[number][0], string>> = {
   agent: 'studio.findings.all.column.agent', open: 'studio.findings.all.column.open', trend: 'studio.findings.all.column.trend', runs: 'studio.findings.all.column.runs', last: 'studio.findings.all.column.last',

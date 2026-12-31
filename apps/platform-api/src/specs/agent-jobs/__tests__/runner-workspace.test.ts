@@ -8,6 +8,7 @@ import { ApiError } from '../../../http/errors.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
 import { capacityFull } from '../../../modules/runners/capacity.ts'
 import { quotaExceeded, runnerProviderNotConfigured, WorkspaceUnavailableError } from '../../../modules/runners/errors.ts'
+import { BUDGET_ENDED } from '../../../modules/usage/runner-spending.ts'
 import { isUnreachableForGood, unreachableCode } from '../runner-workspace.ts'
 
 const byRunner = (cause: Error) => new RunnerCallError('workspace_unavailable', "The workspace's runner is not available: quota", 'quota', { cause: new WorkspaceUnavailableError('quota', 'The limit is reached', { cause }) })
@@ -25,6 +26,11 @@ describe('a runner that cannot be reached', () => {
       expect([unreachableCode(byRunner(refusal)), isUnreachableForGood(byRunner(refusal))]).toEqual([code, forGood])
     })
   }
+
+  test('a budget in money is used up (CTL-1): ends at once, and says so', () => {
+    const refusal = new RunnerCallError('refused', 'The budget of the person is used up.', BUDGET_ENDED)
+    expect([unreachableCode(refusal), isUnreachableForGood(refusal)]).toEqual(['budget_ended', true])
+  })
 
   test('the whole service is full for a minute: tried again', () => {
     expect([unreachableCode(capacityFull(100)), isUnreachableForGood(capacityFull(100))]).toEqual(['runner_unavailable', false])

@@ -14,7 +14,9 @@
  * The documentation of each call is listed in `apps/cloud-runner/README.md`, "Azure DevOps" (checked 2026-12-22).
  */
 import { azureLastIterationOf, azureNewestStatuses, azurePoliciesOf, azureStatusesOf, type AzurePolicy, type AzureStatus } from '@nexgile/shared/threads/host-checks'
-import { cutText, HostRest, HostWaits, retryAfterMs, type HostAnswer, type HostMethod, type HostRestOptions, type HostRules } from '../host-rest.ts'
+import type { FailedTest, HostJob } from '@nexgile/shared/threads/failed-jobs'
+import { azureJobsOf, azureTestRunsOf, failedTestsOfAzure } from '@nexgile/shared/threads/host-jobs'
+import { cutText, HostRest, HostWaits, retryAfterMs, type HostAnswer, type HostMethod, type HostRestOptions, type HostRules, type HostStreamed, type HostTextReader } from '../host-rest.ts'
 
 export const AZURE_API_VERSION = '7.1'
 /** What Azure DevOps takes at most. */
@@ -23,6 +25,8 @@ export const AZURE_DESCRIPTION_MAX = 4_000
 export const DESCRIPTION_CUT = '_This text is cut: Azure DevOps takes 4,000 characters here._'
 /** Reads of a pull request whose merge Azure DevOps has begun, a second apart. */
 export const MERGE_READS = 20
+/** Runs of tests that are read of one build. */
+const TEST_RUNS_READ = 10
 const HEADS = 'refs/heads/'
 
 /** A repository as the client addresses it. */
@@ -107,6 +111,7 @@ const listOf = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(ob
 const sha = (v: unknown): string | null => (typeof v === 'string' && /^[0-9a-f]{40}$/.test(v) ? v : null)
 const branchOf = (v: unknown): string => (typeof v === 'string' && v.startsWith(HEADS) ? v.slice(HEADS.length) : '')
 const enc = encodeURIComponent
+const buildAt = (r: AzureRepoRef, build: number): string => `/${enc(r.project)}/_apis/build/builds/${build}`
 
 const SIGN_IN_REFUSED = "Azure DevOps refused the connection's sign-in: an owner or admin must check the connection in Settings."
 
@@ -299,23 +304,65 @@ export class AzureDevOpsClient {
     }
   }
 
+  // ─── PRQ-8: the jobs of a build (checked 2026-12-31) ────────────────────────────────────────────────────────────
+
+  /** The jobs of a build of the repository's project, of its timeline. */
+  async jobs(r: AzureRepoRef, build: number): Promise<HostJob[]> {
+    const a = await this.request('build_jobs', r.webBase, 'GET', `${buildAt(r, build)}/timeline?api-version=${AZURE_API_VERSION}`, r)
+    return azureJobsOf(a.json, build, `${r.webBase}/${enc(r.project)}/_build/results?buildId=${build}`)
+  }
+
+  /** The builds of a commit of this repository, the newest of each pipeline. */
+  async buildsOfCommit(r: AzureRepoRef, repositoryId: string, branch: string, commit: string): Promise<number[]> {
+    const q = new URLSearchParams({ repositoryId, repositoryType: 'TfsGit', branchName: HEADS + branch, $top: '50', queryOrder: 'queueTimeDescending', 'api-version': AZURE_API_VERSION })
+    const a = await this.request('commit_builds', r.webBase, 'GET', `/${enc(r.project)}/_apis/build/builds?${q}`, r)
+    const seen = new Set<unknown>()
+    return listOf(a.json).flatMap(b => {
+      const pipeline = obj(b.definition).id
+      if (typeof b.id !== 'number' || b.sourceVersion !== commit || seen.has(pipeline)) return []
+      seen.add(pipeline)
+      return [b.id]
+    })
+  }
+
+  async log<T extends HostTextReader>(r: AzureRepoRef, build: number, log: number, open: () => T): Promise<HostStreamed<T>> {
+    const { headers, hooks } = await this.access('job_log', r.webBase, r)
+    return this.rest.stream('job_log', `${r.webBase}${buildAt(r, build)}/logs/${log}?api-version=${AZURE_API_VERSION}`, headers, open, hooks)
+  }
+
+  /** The failed tests that a build published. `job`: of the job with this name, where the runs of tests say which one they are of. */
+  async failedTests(r: AzureRepoRef, build: number, job: string | null): Promise<FailedTest[]> {
+    const runs = await this.request('test_runs', r.webBase, 'GET', `/${enc(r.project)}/_apis/test/runs?buildUri=${enc(`vstfs:///Build/Build/${build}`)}&includeRunDetails=true&api-version=${AZURE_API_VERSION}`, r)
+    const own = azureTestRunsOf(runs.json).filter(run => job === null || run.job === null || run.job === job).slice(0, TEST_RUNS_READ)
+    const results = await Promise.all(own.map(run => this.request('test_results', r.webBase, 'GET', `/${enc(r.project)}/_apis/test/Runs/${run.id}/results?outcomes=Failed&$top=100&api-version=${AZURE_API_VERSION}`, r)))
+    return results.flatMap(a => failedTestsOfAzure(a.json))
+  }
+
   private at(r: AzureRepoRef, repository: string, rest = ''): string {
     const path = `/${enc(r.project)}/_apis/git/repositories/${enc(repository)}${rest}`
     return `${path}${path.includes('?') ? '&' : '?'}api-version=${AZURE_API_VERSION}`
   }
 
   private async request(op: string, webBase: string, method: HostMethod, path: string, r?: AzureRepoRef, body?: unknown): Promise<HostAnswer> {
-    const access = await this.getToken(webBase, r?.fullName)
-    if (!access) throw new AzureApiError(op, null, 'Azure DevOps access is not available for this repository.', 'no_token')
-    const authorization = access.authScheme === 'bearer' ? `Bearer ${access.token}` : `Basic ${Buffer.from(`:${access.token}`).toString('base64')}`
+    const { headers, hooks } = await this.access(op, webBase, r)
     try {
-      return await this.rest.request(op, method, `${webBase}${path}`, { authorization, 'x-tfs-fedauthredirect': 'Suppress', 'user-agent': 'nexgile-runner' }, body, {
-        before: () => this.waits.waited(op, webBase),
-        answered: (_status, headers) => this.waits.hold(webBase, retryAfterMs(headers.get('retry-after'), this.rest.now(), Number.MAX_SAFE_INTEGER)),
-      })
+      return await this.rest.request(op, method, `${webBase}${path}`, headers, body, hooks)
     } catch (error) {
       if (error instanceof AzureApiError && error.code === 'sign_in') this.opts.onRefused?.()
       throw error
+    }
+  }
+
+  private async access(op: string, webBase: string, r?: AzureRepoRef) {
+    const access = await this.getToken(webBase, r?.fullName)
+    if (!access) throw new AzureApiError(op, null, 'Azure DevOps access is not available for this repository.', 'no_token')
+    const authorization = access.authScheme === 'bearer' ? `Bearer ${access.token}` : `Basic ${Buffer.from(`:${access.token}`).toString('base64')}`
+    return {
+      headers: { authorization, 'x-tfs-fedauthredirect': 'Suppress', 'user-agent': 'nexgile-runner' },
+      hooks: {
+        before: () => this.waits.waited(op, webBase),
+        answered: (_status: number, headers: Headers) => this.waits.hold(webBase, retryAfterMs(headers.get('retry-after'), this.rest.now(), Number.MAX_SAFE_INTEGER)),
+      },
     }
   }
 }

@@ -29,6 +29,7 @@ import { roleMayUseRiskySettings } from '../../automations/authz.ts'
 import { watchableSeconds } from '../../handoff/films/store.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRole } from '../authz.ts'
+import { writingOf } from '../recovery/run-writing.ts'
 import { pullRequestAddressOf } from '../repo-sync/host-pages.ts'
 import { isUuid } from '../work-items/rules.ts'
 
@@ -327,6 +328,7 @@ async function recoveryRuns(q: Question): Promise<Found> {
         select state from recovery_areas a where a.org_id = f.org_id and a.run_id = f.id and a.state <> 'left_out'
         union all select state from recovery_readings a where a.org_id = f.org_id and a.run_id = f.id and a.kind in ('code', 'documents') and f.run_state = 'reading') a) n
     order by ${rankSql(tx)}, f.since desc, f.id`
+  const writing = await writingOf(tx, rows.flatMap((r) => (r.of === 'write' && (r.runState === 'running' || r.runState === 'paused') ? [r.id] : [])))
   return found(rows, (r) => ({
     ...common('recovery_run', r, reader.mayRun.recovery),
     runId: r.id,
@@ -334,6 +336,7 @@ async function recoveryRuns(q: Question): Promise<Found> {
     step: r.state !== 'running' ? null : r.runState === 'planning' || r.runState === 'reading' ? r.runState : 'working',
     waitsFor: r.runState === 'planned' ? 'start' : r.runState !== 'paused' ? null : r.pause === 'daily_limit' ? 'next_day' : (r.pause ?? 'person'),
     progress: r.areas > 0 && r.runState !== 'planning' ? { done: r.done, total: r.areas } : null,
+    ...(writing.has(r.id) ? { writing: writing.get(r.id)! } : {}),
   }))
 }
 

@@ -85,16 +85,16 @@ export function WhatWasRead({ read, closed, addHref, isNew = false }: { read: re
   )
 }
 
-/** `isMine`: the person who reads can approve the tree. `isNew`: the product has no code. */
-export function ToDo({ isMine, isNew = false }: { isMine: boolean; isNew?: boolean }) {
+/** `isMine`: the person who reads can approve the tree. `product`: the product has no code (`newOf`). */
+export function ToDo({ isMine, product }: { isMine: boolean; product?: { pages: number } | undefined }) {
   const { t } = useTranslation()
   return (
     <Card title={t('specs.recovery.tree.todo.title')} data-tree-card="todo">
       <ol className="flex min-w-0 flex-col gap-1.5 text-label-sm">
-        {todoOf().map(({ step, state }) => (
+        {todoOf(product).map(({ step, state }) => (
           <li key={step} className="flex min-w-0 items-start gap-2" data-tree-todo={step} data-tree-todo-state={state}>
             {state === 'done' ? <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" /> : state === 'now' ? <LoaderCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" /> : <Circle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" />}
-            <span className={`min-w-0 flex-1 wrap-anywhere ${state === 'now' ? 'font-semibold' : 'text-secondary'}`}>{t(todoKey(step, isNew))}<span className="sr-only"> {t(state === 'done' ? 'specs.recovery.tree.todo.isDone' : state === 'now' ? 'specs.recovery.tree.todo.isNow' : 'specs.recovery.tree.todo.isOpen')}</span></span>
+            <span className={`min-w-0 flex-1 wrap-anywhere ${state === 'now' ? 'font-semibold' : 'text-secondary'}`}>{t(todoKey(step, product !== undefined))}<span className="sr-only"> {t(state === 'done' ? 'specs.recovery.tree.todo.isDone' : state === 'now' ? 'specs.recovery.tree.todo.isNow' : 'specs.recovery.tree.todo.isOpen')}</span></span>
             {state === 'now' && isMine && <span className="shrink-0 text-secondary">{t('specs.recovery.tree.todo.you')}</span>}
           </li>
         ))}
@@ -114,7 +114,7 @@ export function useWillWords() {
 }
 
 export interface WhatItWillBeProps {
-  tree: Pick<RecoveryTree, 'rates' | 'spentUsd'>
+  tree: Pick<RecoveryTree, 'rates' | 'spentUsd' | 'isNew'>
   plan: TreePlan
   /** Something several features share gets a page of design, and the map comes, only with the whole. */
   isWhole: boolean
@@ -141,10 +141,12 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
   const { low, high } = costRange(e)
   const cost = budget === null ? t('specs.recovery.tree.will.range', { low, high }) : t('specs.recovery.tree.will.rangeOf', { low, high, budget: money(budget) })
   const all: Array<[string, string, string]> = [
+    ...(e.product > 0 ? [['product', t('specs.recovery.tree.new.will.product'), formatNumber(e.product)] as [string, string, string]] : []),
     ['pages', t('specs.recovery.tree.will.pages'), formatNumber(e.pages)],
     ['requirements', t('specs.recovery.tree.will.requirements'), about(e.requirements)],
     ['criteria', t('specs.recovery.tree.will.criteria'), about(e.criteria)],
-    ['designs', t('specs.recovery.tree.will.designs'), isWhole && e.designs > 0 ? t('specs.recovery.tree.will.withMap', { number: formatNumber(e.designs) }) : formatNumber(e.designs)],
+    // how it is built is decided once somebody builds it
+    ...(tree.isNew ? [] : [['designs', t('specs.recovery.tree.will.designs'), isWhole && e.designs > 0 ? t('specs.recovery.tree.will.withMap', { number: formatNumber(e.designs) }) : formatNumber(e.designs)] as [string, string, string]]),
     ['time', t('specs.recovery.tree.will.time'), t(time.key, time.values)],
     ...(isUnpriced ? [] : [['cost', t('specs.recovery.tree.will.cost'), cost] as [string, string, string]]),
   ]

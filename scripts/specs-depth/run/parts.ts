@@ -8,6 +8,7 @@ import { TAKE_AT_ONCE } from '../../../apps/web/src/specs/knowledge/meeting/stor
 import { areaErrorKey, chosenFirst, createDocuments, documentKey, isOver, PAUSE_KEYS, REPOSITORY_ERROR_KEYS } from '../../../apps/web/src/specs/recovery/model.ts'
 import { GET_STARTED_SOURCE } from '../../../packages/spec-model/src/skills/rubric-checks.ts'
 import { all } from '../all-pages.ts'
+import { requirementsOf } from '../read-page.ts'
 import type { RunPart } from '../shape.ts'
 import { answerQuestions, ask, endedAs, goOnBody, lastAnswer, newChat, orGiveUp, TRIES } from './ask.ts'
 import { untilPagesLookedAt } from './looks.ts'
@@ -63,7 +64,15 @@ async function getStarted(w: World): Promise<void> {
   const projectId = projectOf(w)
   const params = { orgId: w.orgId, projectId }
   const step = async (): Promise<string | null> => (await w.api.call('specs.workflows.get', { params: { ...params, workflow: 'get_started' } })).run?.step ?? null
-  const hasRequirements = async (): Promise<boolean> => (await w.api.call('specs.contents.get', { params })).specs.some((s) => s.documents.some((d) => d.kind === 'requirements'))
+  // in full depth they stand in the pages of the features (DPH-7), otherwise in specs of their own
+  const hasRequirements = async (): Promise<boolean> => {
+    if ((await w.api.call('specs.contents.get', { params })).specs.some((s) => s.documents.some((d) => d.kind === 'requirements'))) return true
+    for (const { id } of (await w.api.call('specs.features.tree', { params })).items) {
+      const page = await w.api.call('specs.document.get', { params: { orgId: w.orgId, documentId: id } })
+      if (requirementsOf(page).length > 0) return true
+    }
+    return false
+  }
   const skill = (await w.api.call('specs.skills.list', { params })).items.find((s) => s.source === GET_STARTED_SOURCE)
   if (!skill) throw new Failed('The project has no skill "Get started"')
 

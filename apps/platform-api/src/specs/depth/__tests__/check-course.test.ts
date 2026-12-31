@@ -252,6 +252,24 @@ describe('what the sources leave open', () => {
     expect(got.notes).toBeNull()
   })
 
+  test('a part that nobody answered for is read again the next time: notes with a hole are used, and not kept', async () => {
+    let reads = 0
+    const got = await run({ pages, sources, play, ask: (p) => { if (depthPromptKind(p) === 'read' && ++reads === 1) throw new TurnNotAnswered('turn_failed'); return undefined } })
+    expect(got.count('place')).toBe(1)
+    expect(got.courses()[0]!.findings).toHaveLength(1)
+    expect(got.notes).toBeNull()
+  })
+
+  test('for a page or two, a note about another part of the product waits for the page about it; for the whole product none may wait', async () => {
+    const placing = async (n: number) => {
+      const some = Object.fromEntries(Array.from({ length: n }, (_, i) => [`Page ${i}`, page(requirement(1, `Do thing ${i}`, FULL))]))
+      const got = await run({ pages: some, sources, play: { ...play, place: () => [{ note: 'N1', at: 'later' }] } })
+      expect(Object.keys(some).flatMap((key) => got.courses(key)[0]!.findings)).toEqual([])
+      return got.asked.find((p) => depthPromptKind(p) === 'place')!.includes('`later`')
+    }
+    expect([await placing(1), await placing(2), await placing(3)]).toEqual([true, true, false])
+  })
+
   test('for one small change nobody reads a whole handbook', async () => {
     const long = source(Array.from({ length: 400 }, (_, i) => `Rule ${i} says that a voucher of kind ${i} has its own colour and its own number.`).join('\n'))
     const got = await run({ pages: { Vouchers: page(requirement(1, 'Pay with a voucher', FULL)) }, sources: [long], play })

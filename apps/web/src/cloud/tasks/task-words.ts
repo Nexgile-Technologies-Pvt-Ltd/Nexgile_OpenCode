@@ -31,6 +31,7 @@ export const REASONS: Readonly<Record<NonNullable<TaskMessage['reason']>, string
   task_off: 'cloud.taskStarts.reason.taskOff',
   task_gone: 'cloud.taskStarts.reason.taskGone',
   waited_too_long: 'cloud.taskStarts.reason.waitedTooLong',
+  rights: 'cloud.taskStarts.reason.rights',
   other: 'cloud.taskStarts.reason.other',
 }
 

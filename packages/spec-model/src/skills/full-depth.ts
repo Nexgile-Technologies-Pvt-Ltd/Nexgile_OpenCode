@@ -4,12 +4,14 @@
  * a team reads and edits it like the rest, and an agent gets it only while the switch is on ({@link skillTextInForce}):
  *
  * - off: the skill without that part, which is the text that it had before there was one;
- * - on: the skill as the project has it. A copy that is older than the part gets the shipped one, below the shipped text that it keeps and above
- *   what the team wrote under it, since a later rule wins. So a project does not have to take over the newer version first.
+ * - on: the skill as the project has it. A copy that is older than the part gets the shipped one at the place where the shipped text has it, or,
+ *   when the heading that follows there is gone, below the shipped text that it keeps; in both cases above what the team wrote under it, since a
+ *   later rule wins. So a project does not have to take over the newer version first. The place matters: a prompt holds the beginning of a long
+ *   skill only, and what the agent is to read before it writes has to be in it.
  *
  * Pure and browser-safe.
  */
-import { lastSharedLine } from './house-rules.ts';
+import { isSameText, lastSharedLine } from './house-rules.ts';
 
 export const FULL_DEPTH_HEADING = 'In full depth';
 
@@ -73,6 +75,18 @@ export function withoutFullDepthPart(text: string): string {
   return rest !== '' && /\n\s*$/.test(text) ? `${rest}\n` : rest;
 }
 
+/** Where a copy without the part gets it: before the heading that follows the part in the shipped text, else after the last line that both have. */
+function placeOf(lines: readonly string[], text: string, shipped: string): number {
+  const theirs = linesOf(shipped);
+  const next = theirs[partIn(theirs)!.to];
+  let fence = false;
+  const at = lines.findIndex((line) => {
+    if (FENCE.test(line)) fence = !fence;
+    return next !== undefined && !fence && HEADING.test(line) && isSameText(line, next);
+  });
+  return at < 0 ? lastSharedLine(text, shipped) + 1 : at;
+}
+
 /** What an agent reads of a skill. `text`: the project's own copy; `shipped`: the one that it came from, null for a skill of the team, which is read as it is. */
 export function skillTextInForce(text: string, shipped: string | null, isOn: boolean): string {
   const part = shipped === null ? null : fullDepthPartOf(shipped);
@@ -80,6 +94,6 @@ export function skillTextInForce(text: string, shipped: string | null, isOn: boo
   if (!isOn) return withoutFullDepthPart(text);
   if (fullDepthPartOf(text) !== null) return text;
   const lines = linesOf(text);
-  const at = lastSharedLine(text, shipped) + 1;
+  const at = placeOf(lines, text, shipped);
   return `${joined(lines.slice(0, at), linesOf(part), lines.slice(at))}\n`;
 }

@@ -146,7 +146,7 @@ describe('ThreadGitLab: finding and opening', () => {
 })
 
 describe('ThreadGitLab: reading', () => {
-  test('prView: the merge request, its approvals, pipeline and discussion; inline comments from that read; one read is 4 calls, then 3', async () => {
+  test('prView: the merge request, its approvals, pipeline and discussion; inline comments from that read; one read is 4 calls (6 when its pipeline failed), then 3', async () => {
     branchWith('feature/view', 'view.txt', 'view\n')
     const mr = gl.openMergeRequest(1, { source: 'feature/view', title: 'View me' })
     gl.setPipeline(1, mr.iid, 'failed')
@@ -164,9 +164,9 @@ describe('ThreadGitLab: reading', () => {
     const inline = await h.prInlineComments(cwd, prOf(mr.iid))
     expect(inline).toEqual([expect.objectContaining({ body: 'Off by one', path: 'view.txt', line: 1 })])
     const first = gl.requests.filter(r => r.includes('/api/v4/'))
-    expect(first).toHaveLength(4)
+    expect(first).toHaveLength(6)
 
-    // The next read: the project's settings are still fresh, so 3 calls; inline comments come from it
+    // The next read: the project's settings and the failed pipeline's jobs are still fresh, so 3 calls; inline comments come from it
     now += 30_000
     gl.requests.length = 0
     await h.prView(cwd, prOf(mr.iid))
@@ -180,11 +180,11 @@ describe('ThreadGitLab: reading', () => {
     expect(await h.prInlineComments(cwd, prOf(mr.iid))).toHaveLength(1)
     expect(gl.requests.filter(r => r.includes('/api/v4/'))).toHaveLength(2)
 
-    // The project's settings are read again after 10 minutes
+    // The project's settings and the jobs are read again after 10 minutes
     now += PROJECT_FRESH_MS
     gl.requests.length = 0
     await h.prView(cwd, prOf(mr.iid))
-    expect(gl.requests.filter(r => r.includes('/api/v4/'))).toHaveLength(4)
+    expect(gl.requests.filter(r => r.includes('/api/v4/'))).toHaveLength(6)
   })
 
   test('viewerLogin is the token\'s bot, read once in 10 minutes; mergeMethod follows squash_option', async () => {

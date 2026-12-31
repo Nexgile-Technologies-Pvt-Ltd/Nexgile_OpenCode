@@ -60,7 +60,7 @@ declare module 'virtual:nexgile-locale-en-settings' {
   const messages: Record<string, string>
   export default messages
 }
-declare module 'virtual:nexgile-locale-en-security' {
+declare module 'virtual:nexgile-locale-en-cowork' {
   const messages: Record<string, string>
   export default messages
 }

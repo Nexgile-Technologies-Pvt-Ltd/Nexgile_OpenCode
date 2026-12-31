@@ -116,6 +116,7 @@ const END_KEYS = {
   running_limit: 'specs.lostPrograms.session.runningLimit',
   runner_time_limit: 'specs.lostPrograms.session.runnerTimeLimit',
   plan_limit: 'specs.lostPrograms.session.planLimit',
+  budget_ended: 'specs.agent.errors.budgetEnded',
   runner_old: 'specs.lostPrograms.session.old',
   turn_failed: 'specs.lostPrograms.session.failed',
   lost: 'specs.lostPrograms.session.lost',

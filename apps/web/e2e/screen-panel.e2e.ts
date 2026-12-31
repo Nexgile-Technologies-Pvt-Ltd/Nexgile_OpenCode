@@ -2,185 +2,23 @@
  * MCH-7: the workspace's screen for programs that are no web page, on the local stack with runner containers
  * (`NEXGILE_DEV_RUNNERS=provider`; the tests skip without them) and with the switch `cloud.desktop_screen` on for the
  * test's organisation.
- *
- * The program is a small till in Python (Tk is in the runner's image), committed to the repository: a text, a button, a
- * long list, a menu with a dialog and a second window. It writes what happens to it, line by line, to `till.log`, which the
- * test reads in the runner; that, not the picture, is what the tests hold on to.
+ * What it does when something breaks is in `screen-recovery.e2e.ts`; the workspace and its till are in `support/screen.ts`.
  */
 import type { Browser, BrowserContext, CDPSession, Page } from '@playwright/test'
-import { autoModeVerdict, messageText, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
-import { setFlag } from './support/admin.ts'
+import { autoModeVerdict, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type AddMember, type TestOrg } from './support/fixtures.ts'
 import { ConsoleGuard } from './support/guards.ts'
 import { rescueCutLoads } from './support/load.ts'
-import { routeRunnerSockets } from './support/runner-sockets.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, gate, hasTools } from './support/scripted.ts'
+import {
+  button, click, drawnAt, inTerminal, NARROW, openScreen, panel, picture, placeOf, readyWorkspace, recordScreen, sent, shot, tillLog, togglePanel, toolResults,
+  turnOff, turnOn, WIDE, type ScreenLog, type Target,
+} from './support/screen.ts'
 import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
-
-const FLAG = 'cloud.desktop_screen'
-const WIDE = { width: 1440, height: 900 }
-const NARROW = { width: 390, height: 844 }
-
-const TILL = `import tkinter as tk
-
-log = open('till.log', 'a', buffering=1, encoding='utf-8')
-root = tk.Tk(className='Till')
-root.title('Till')
-root.geometry('760x520+120+80')
-
-def say(*words):
-    print(*words, file=log)
-
-def where(name, widget):
-    widget.update_idletasks()
-    say('at', name, widget.winfo_rootx() + widget.winfo_width() // 2, widget.winfo_rooty() + widget.winfo_height() // 2)
-
-def sell():
-    say('sold', text.get())
-    root.configure(bg='#bfe8c8' if root['bg'] != '#bfe8c8' else 'white')
-    receipt = tk.Toplevel(root, class_='Till')
-    receipt.title('Receipt')
-    receipt.geometry('320x140+900+120')
-    tk.Label(receipt, text='Sold: ' + text.get(), font=('DejaVu Sans', 13)).pack(pady=40)
-
-root.configure(bg='white')
-text = tk.Entry(root, font=('DejaVu Sans', 16))
-text.place(x=30, y=30, width=420, height=40)
-tk.Button(root, text='New slae', font=('DejaVu Sans', 14), command=sell).place(x=480, y=30, width=200, height=40)
-prices = tk.Listbox(root, font=('DejaVu Sans', 13))
-for n in range(1, 101):
-    prices.insert('end', f'Article {n}   £{n}.00')
-prices.place(x=30, y=100, width=650, height=360)
-prices.bind('<<ListboxSelect>>', lambda event: say('chose', *(prices.get(i) for i in prices.curselection())))
-root.bind('<Key>', lambda event: say('key', event.keysym) if event.keysym in ('Escape', 'Return', 'F5') else None)
-
-seen = [0]
-def look():
-    top = prices.nearest(0)
-    if top != seen[0]:
-        seen[0] = top
-        say('top', top)
-    root.after(50, look)
-
-def shown():
-    for name, widget in (('text', text), ('list', prices)):
-        where(name, widget)
-    where('button', root.winfo_children()[1])
-    look()
-    say('open')
-
-root.after(300, shown)
-root.mainloop()
-`
-
-type Target = { orgId: string; workspaceId: string }
-type Point = { x: number; y: number }
-
-interface ScreenLog {
-  requests: Array<{ at: number; channel: string; args: unknown[] }>
-  frames: number[]
-}
-
-/** What the page asks the runner of the screen, and the pictures that it gets. */
-async function recordScreen(page: Page): Promise<ScreenLog> {
-  const log: ScreenLog = { requests: [], frames: [] }
-  await routeRunnerSockets(page, (text) => {
-    if (text.includes('"screen:frame"')) log.frames.push(Date.now())
-    return text
-  }, (text) => {
-    if (!text.includes('"screen:')) return
-    const envelope = JSON.parse(text) as { type?: string; channel?: string; args?: unknown[] }
-    if (envelope.type === 'request' && envelope.channel?.startsWith('screen:')) log.requests.push({ at: Date.now(), channel: envelope.channel, args: envelope.args ?? [] })
-  })
-  return log
-}
-
-const sent = (log: ScreenLog, channel: string) => log.requests.filter(request => request.channel === channel).length
-
-const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
-const panel = (page: Page) => page.locator('[data-screen-panel], [data-screen-whole]').last()
-const picture = (page: Page) => panel(page).locator('[data-browser-live-view]')
-const button = (page: Page, key: string) => panel(page).getByRole('button', { name: en(key), exact: true })
-const togglePanel = (page: Page) => page.getByRole('button', { name: en('browser.togglePane'), exact: true })
-const terminalToggle = (page: Page) => page.getByRole('button', { name: en('terminal.togglePane'), exact: true })
-
-async function newChat(page: Page): Promise<string> {
-  await page.getByTestId('project-threads-button').click()
-  await page.getByTestId('threads-panel-new-chat').click()
-  await expect(page.getByRole('button', { name: en('shortcuts.sendMessage') })).toBeVisible()
-  let sessionId = ''
-  await expect.poll(() => (sessionId = /session\/([\w.-]+)/.exec(decodeURIComponent(page.url()))?.[1] ?? ''), { message: 'the chat\'s address names its session' }).not.toBe('')
-  return sessionId
-}
-
-/** The panel beside the chat, turned to the screen. */
-async function openScreen(page: Page): Promise<void> {
-  if (await page.locator('[data-dock-views]').count() === 0) await togglePanel(page).click()
-  await page.locator('[data-dock-views]').getByRole('radio', { name: en('cloud.screen.screenView') }).click()
-  await expect(panel(page)).toBeVisible()
-}
-
-/** Types a command in the chat's terminal and hides it again. */
-async function inTerminal(page: Page, command: string): Promise<void> {
-  const lines = () => page.locator('[data-terminal-view] .xterm-rows > div').evaluateAll(rows => rows.map(row => (row.textContent ?? '').replace(/\u00a0/g, ' ').trimEnd()))
-  await terminalToggle(page).click()
-  await expect(page.locator('[data-terminal]').first()).toHaveAttribute('data-terminal-state', 'running', { timeout: 60_000 })
-  await expect.poll(lines, { timeout: 30_000, message: 'the shell\'s prompt' }).toContainEqual(expect.stringMatching(/\$$/))
-  await page.locator('[data-terminal-view]').first().click()
-  await page.keyboard.insertText(command)
-  await page.keyboard.press('Enter')
-  await terminalToggle(page).click()
-  await expect(page.locator('[data-terminal]')).toHaveCount(0)
-}
-
-/** What the till wrote. */
-async function tillLog(page: Page, folder: string): Promise<string[]> {
-  const text = await page.evaluate(path => (window as unknown as { electronAPI: { readFile(path: string): Promise<string> } }).electronAPI.readFile(path).catch(() => ''), `${folder}/till.log`)
-  return text.split('\n').filter(Boolean)
-}
-
-/** Where a part of the till is on the screen, as it wrote when it opened. */
-async function placeOf(page: Page, folder: string, name: string): Promise<Point> {
-  const line = (await tillLog(page, folder)).filter(one => one.startsWith(`at ${name} `)).at(-1)!
-  const [x, y] = line.split(' ').slice(2).map(Number)
-  return { x: x!, y: y! }
-}
-
-/** Where a point of the screen is drawn in the page. */
-async function drawnAt(page: Page, at: Point, size = { width: 1440, height: 900 }): Promise<Point> {
-  const box = (await picture(page).boundingBox())!
-  const scale = Math.min(box.width / size.width, box.height / size.height)
-  return { x: box.x + (box.width - size.width * scale) / 2 + at.x * scale, y: box.y + (box.height - size.height * scale) / 2 + at.y * scale }
-}
-
-async function click(page: Page, at: Point): Promise<void> {
-  const { x, y } = await drawnAt(page, at)
-  await page.mouse.click(x, y)
-}
-
-/** The switch on for the test's organisation; its runner reads it with its next heartbeat. */
-const turnOn = (org: TestOrg) => setFlag(FLAG, '--enabled', 'true', '--allow-org', org.slug)
-const turnOff = (org: TestOrg) => setFlag(FLAG, '--remove-allow-org', org.slug)
-
-type Deps = Parameters<typeof createReadyWorkspace>[2]
-async function readyWorkspace(page: Page, org: TestOrg, deps: Deps, resourceClass: 'small' | 'medium' = 'medium') {
-  await page.setViewportSize(WIDE)
-  const log = await recordScreen(page)
-  const { workspace } = await createReadyWorkspace(page, org, deps, { files: { 'till.py': TILL }, resourceClass })
-  const target: Target = { orgId: org.id, workspaceId: workspace.id }
-  const sessionId = await newChat(page)
-  const folder = await page.evaluate(async (id) => {
-    const session = await (window as unknown as { electronAPI: { getSessionMessages(id: string): Promise<{ workingDirectory?: string } | null> } }).electronAPI.getSessionMessages(id)
-    return session?.workingDirectory ?? ''
-  }, sessionId)
-  expect(folder, 'the chat works in the repository').not.toBe('')
-  const route = new URL(page.url()).searchParams.get('route')!
-  return { log, target, sessionId, folder, route }
-}
+import { asOwner, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
 interface Member { context: BrowserContext; page: Page; log: ScreenLog; guard: ConsoleGuard }
 
@@ -207,12 +45,6 @@ async function setVisible(page: Page, visible: boolean): Promise<void> {
   }, visible)
 }
 
-function toolResults(body: { messages?: Array<{ role?: string; tool_call_id?: string; tool_calls?: Array<{ id: string; function?: { name?: string } }> }> }, tool: string): string[] {
-  const messages = body.messages ?? []
-  const names = new Map<string, string>()
-  for (const message of messages) for (const call of message.tool_calls ?? []) names.set(call.id, call.function?.name ?? '')
-  return messages.filter(message => message.role === 'tool' && names.get(message.tool_call_id ?? '') === tool).map(message => messageText(message))
-}
 
 // Each test has an organisation and a workspace of its own
 test.describe.configure({ mode: 'parallel' })
@@ -346,10 +178,14 @@ test.describe('the workspace\'s screen (MCH-7)', () => {
       await expectNoSeriousViolations(page)
       await shot(page, `screen-${colorScheme}`)
     }
+    // A program names itself as it likes: long, without a space, from right to left, with <b>
+    const name = `Käße <b>10 € قهوة ${'kassenbuch'.repeat(18)}`
+    await inTerminal(page, `python3 -c "import tkinter; tkinter.Tk(className='${name}').mainloop()" &`)
+    await expect(panel(page).locator('[data-screen-line]')).toContainText(name)
     await page.setViewportSize(NARROW)
     await expect(picture(page)).toBeVisible()
     await expectNoSeriousViolations(page, { include: '[data-screen-panel]' })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'nothing sticks out to the side').toBe(true)
+    expect(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('[data-screen-panel], [data-screen-line]')].filter(part => part.scrollWidth > part.clientWidth).length), 'nothing sticks out to the side').toBe(0)
     await shot(page, 'screen-phone')
     await page.setViewportSize(WIDE)
 
@@ -384,7 +220,7 @@ test.describe('the workspace\'s screen (MCH-7)', () => {
       // The viewer sees who drives and has no button for it; a call by hand is refused
       await expect(panel(victor.page).locator('[data-screen-driver="member"]')).toBeVisible()
       for (const key of ['cloud.screen.takeOver', 'cloud.screen.giveBack', 'cloud.screen.copyText', 'cloud.screen.pasteText', 'cloud.screen.more']) await expect(button(victor.page, key)).toHaveCount(0)
-      for (const [channel, args] of [['screen:takeover', ['take-over']], ['screen:input', [[{ kind: 'text', text: 'zz' }]]], ['screen:copy', []], ['screen:stop', []], ['screen:start', []], ['screen:setSize', [{ width: 1280, height: 800 }]]] as const) {
+      for (const [channel, args] of [['screen:takeover', ['take-over']], ['screen:input', [[{ kind: 'text', text: 'zz' }]]], ['screen:copy', []], ['screen:stop', []], ['screen:start', []], ['screen:set-size', [{ width: 1280, height: 800 }]]] as const) {
         expect((await runnerCall(victor.page, target, channel, [...args])).kind, channel).toBe('error')
       }
       await expectNoSeriousViolations(victor.page, { include: '[data-screen-panel]' })

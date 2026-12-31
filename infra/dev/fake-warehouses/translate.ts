@@ -227,7 +227,8 @@ class Translation {
     switch (word) {
       case 'with':
         // "with time zone" and the like do not come here, because types are read as a whole
-        if (['select', '('].includes(this.lastOut()) || this.out.length === 0 || this.lastOut() === 'as') frame.isWith = true
+        // `insert into place (columns) with …` begins a question too
+        if (['select', '('].includes(this.lastOut()) || this.out.length === 0 || this.lastOut() === 'as' || (this.result.target !== null && this.frames.length === 1)) frame.isWith = true
         return void this.out.push('with')
       case 'select':
         frame.isWith = frame.isInFrom = frame.isTableNext = false

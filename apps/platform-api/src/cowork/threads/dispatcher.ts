@@ -460,8 +460,8 @@ async function resync(payload: Record<string, unknown>, ctx: JobContext): Promis
       ctx.log.info('A thread from outside was read again', { event: 'cowork_threads.resynced', thread_id: threadId, org_id: orgId, found: change !== null })
     } catch (err) {
       ctx.log.info('A thread from outside could not be read again', { event: 'cowork_threads.resync_failed', thread_id: threadId, org_id: orgId, detail: detailOf(err) })
-      // one that waits for a person needs no runner; one that should work does nothing without it
-      if (env.now() - quietSince >= SILENT_MS) {
+      // one that waits for a person, or for money, needs no runner; one that should work does nothing without it
+      if (row.pause !== 'ai_budget' && env.now() - quietSince >= SILENT_MS) {
         await inOrg(env, orgId, 'cowork.threads.silent', async (tx) => {
           const current = await readThreadRow(tx, threadId, { lock: true })
           if (!current || !(current.state === 'working' || current.waitsFor === 'threads') || current.heardAt?.getTime() !== row.heardAt?.getTime()) return

@@ -578,8 +578,9 @@ export type StartWorkItemThreadResult =
 /**
  * Why a thread at work does nothing for a while: its AI model did not answer, and it asks again by itself (THR-24). `ai_limit`: the
  * provider takes no more requests for now, which can last hours. `ai_failed`: another failure, tried again three times at most.
+ * `ai_budget`: a budget in money is used up, and it goes on with the next one (CTL-1).
  */
-export const WORK_ITEM_WAIT_REASONS = { provider_limit: 'ai_limit', failed: 'ai_failed' } as const satisfies Record<ThreadRetry['kind'], string>
+export const WORK_ITEM_WAIT_REASONS = { provider_limit: 'ai_limit', failed: 'ai_failed', budget: 'ai_budget' } as const satisfies Record<ThreadRetry['kind'], string>
 export type WorkItemWaitReason = (typeof WORK_ITEM_WAIT_REASONS)[keyof typeof WORK_ITEM_WAIT_REASONS]
 export const isWorkItemWaitReason = (reason: string | null | undefined): reason is WorkItemWaitReason => Object.values<string | null | undefined>(WORK_ITEM_WAIT_REASONS).includes(reason)
 

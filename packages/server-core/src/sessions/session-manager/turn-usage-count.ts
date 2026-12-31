@@ -7,11 +7,10 @@
  * (`usage_update.turn`), or it would have cost nothing and no budget would hold (#1178).
  */
 import type { AgentEventUsage } from '@nexgile/core/types'
-import { profileModelPrices } from '@nexgile/shared/config/profile-settings'
 import type { SessionManager } from '../SessionManager'
 import { addTurnUsage } from '../turn-usage'
 import type { ManagedSession } from './managed-session'
-import { sessionModelSettings } from './model-settings'
+import { sessionModelPrices } from './model-settings'
 import { recordProjectTurnUsage } from './project-usage'
 import { sessionLog } from './runtime'
 
@@ -21,7 +20,7 @@ const NOTHING_USED = { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextT
 export function tokenUsageNow(managed: ManagedSession): ManagedSession['tokenUsage'] {
   if (!managed.openTurnUsage) return managed.tokenUsage
   const now = { ...(managed.tokenUsage ?? NOTHING_USED) }
-  addTurnUsage(now, managed.openTurnUsage, profileModelPrices(sessionModelSettings(managed)))
+  addTurnUsage(now, managed.openTurnUsage, sessionModelPrices(managed))
   now.totalTokens = now.inputTokens + now.outputTokens
   return now
 }
@@ -34,8 +33,8 @@ export async function countTurnUsage(manager: SessionManager, managed: ManagedSe
   managed.tokenUsage.inputTokens = usage.inputTokens
   // outputTokens and costUsd are accumulated across all turns (total session usage)
   const before = { costUsd: managed.tokenUsage.costUsd, outputTokens: managed.tokenUsage.outputTokens }
-  // The profile's custom prices (PRV-04) set the turn's cost when it has them
-  addTurnUsage(managed.tokenUsage, usage, profileModelPrices(sessionModelSettings(managed)))
+  // The profile's custom prices (PRV-04), or the organisation's contract, set the turn's cost when there are some
+  addTurnUsage(managed.tokenUsage, usage, sessionModelPrices(managed))
   // A session in a project: the turn goes into the project's usage ledger (PRJ-10).
   if (managed.projectId) {
     void recordProjectTurnUsage(managed, before, usage).catch(e => sessionLog.warn('[ProjectUsage] Failed to record a turn:', e))

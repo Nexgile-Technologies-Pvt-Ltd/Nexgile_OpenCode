@@ -1,0 +1,24 @@
+id: answers-under-pictures
+title: Read what is answered under our pictures
+description: With it the program sees that our answer is there.
+object: comment-under-picture
+connection: instagram
+call: { action: read-comments, version: "1", limit: 500 }
+input:
+  type: object
+  properties: {}
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      comment: { type: string, title: Its number }
+      isOurs: { type: boolean, title: Your own account wrote it }
+      answerTo: { type: string, title: Number of what it answers }
+      link: { type: string, title: Its address, format: uri }
+    required: [comment, isOurs, link]
+  maxItems: 500
+state: approved
+source: { kind: service, ref: instagram, place: read-comments }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

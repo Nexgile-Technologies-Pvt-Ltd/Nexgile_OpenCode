@@ -205,7 +205,8 @@ function startSystems(done) {
   process.stderr.on('error', () => {});
   const systems = readSystems();
   if (systems) {
-    for (const key of Object.keys(systems.env || {})) if (!env[key]) env[key] = systems.env[key];
+    const inherited = systems.inherited || {};
+    for (const key of Object.keys(systems.env || {})) if (!env[key] || env[key] === inherited[key]) env[key] = systems.env[key];
     const java = env.JAVA_TOOL_OPTIONS || '';
     if (systems.java && java.indexOf('-Djavax.net.ssl.trustStore=') === -1) env.JAVA_TOOL_OPTIONS = (systems.java + ' ' + java).trim();
   }

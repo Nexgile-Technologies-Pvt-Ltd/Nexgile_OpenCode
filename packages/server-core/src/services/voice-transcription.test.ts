@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import type { LlmConnection } from '@nexgile/shared/config'
-import { SpeechlessAddresses, audioFileName, listVoiceEngines, speechRouteFor, transcribeVoice } from './voice-transcription'
+import type { BudgetEndNotice } from '@nexgile/shared/budgets'
+import type { VoiceCall, VoiceMeter, VoiceUse } from './voice-cost'
+import { SpeechlessAddresses, audioFileName, listVoiceEngines, speechRouteFor, transcribeVoice, withBudgetEnds } from './voice-transcription'
 
 const compat = (over: Partial<LlmConnection> = {}): LlmConnection => ({
   slug: 'gateway',
@@ -209,5 +211,63 @@ describe('transcribeVoice', () => {
     const deps = { connections: [claude], defaultSlug: null, getApiKey: async () => null }
     expect(await transcribeVoice({ audioBase64, mimeType: 'audio/webm' }, deps)).toMatchObject({ ok: false, code: 'no_engine' })
     expect(await transcribeVoice({ audioBase64: '', mimeType: 'audio/webm' }, { ...deps, connections: [compat()] })).toMatchObject({ ok: false, code: 'no_audio' })
+  })
+})
+
+/** CTL-1: a dictation asks the budgets before it leaves, and says what it used. */
+describe('the budgets of a dictation', () => {
+  const wav = Buffer.alloc(16_000)
+  const audioBase64 = wav.toString('base64')
+  const END: BudgetEndNotice = { scope: 'person', period: 'day', work: 'all', amountUsd: 25, resetsAt: '2999-12-31T00:00:00.000Z', timeZone: 'UTC', person: 'mia' }
+  const meterWith = (answer: 'go' | 'ended' | 'unreachable') => {
+    const calls: VoiceCall[] = []
+    const used: Array<VoiceUse | null> = []
+    const meter: VoiceMeter = {
+      endFor: async ({ connection }) => (answer === 'ended' && connection.slug !== 'gateway' ? END : null),
+      begin: async (call) => {
+        calls.push(call)
+        return answer === 'go' ? { state: 'go', done: (one) => used.push(one) } : answer === 'ended' ? { state: 'ended', end: END } : { state: 'unreachable' }
+      },
+    }
+    return { meter, calls, used }
+  }
+  const speak = (meter: VoiceMeter, fetch: typeof globalThis.fetch, more = {}) => transcribeVoice({ audioBase64, mimeType: 'audio/wav' }, { connections: [deepseek], defaultSlug: null, getApiKey: async () => 'k', fetch, person: 'mia', meter, ...more })
+
+  it('are asked with who speaks, the model and the length, and hear what the answer says', async () => {
+    const { meter, calls, used } = meterWith('go')
+    const { fetch } = capture({ text: 'hello', duration_ms: 3_200 })
+    expect(await speak(meter, fetch)).toMatchObject({ ok: true, text: 'hello' })
+    expect(calls).toEqual([{ person: 'mia', connection: deepseek, model: 'DeepSeek ASR', seconds: 8 }])
+    expect(used).toEqual([{ seconds: 3.2 }])
+  })
+
+  it('at their end keep the recording here, and the person reads whose budget it is', async () => {
+    const { meter, used } = meterWith('ended')
+    const { seen, fetch } = capture({ text: 'hello' })
+    expect(await speak(meter, fetch)).toMatchObject({ ok: false, code: 'budget', message: expect.stringMatching(/^Your 25 US dollars for today are used\. It goes on again on .*2999|^Your 25 US dollars for today are used\. It goes on again on /), budgetEnd: END })
+    expect((await speak(meter, fetch, { person: 'adam' }) as { message: string }).message).toStartWith("Today's budget of the person whom this work is for is used.")
+    expect([seen.length, used]).toEqual([0, []])
+  })
+
+  it('that nobody can ask for keep the recording here too', async () => {
+    const { seen, fetch } = capture({ text: 'hello' })
+    expect(await speak(meterWith('unreachable').meter, fetch)).toMatchObject({ ok: false, code: 'network' })
+    expect(seen).toEqual([])
+  })
+
+  it('count nothing for a recording that was refused, and the whole of one whose answer never came', async () => {
+    const { meter, used } = meterWith('go')
+    await speak(meter, (async () => new Response('no', { status: 500 })) as unknown as typeof fetch)
+    await speak(meter, (async () => { throw new Error('ECONNREFUSED') }) as unknown as typeof fetch)
+    await speak(meter, ((_: string, init: RequestInit) => new Promise((_resolve, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))) as unknown as typeof fetch, { timeoutMs: 5 })
+    await speak(meter, (async () => new Response(new ReadableStream({ start: (stream) => stream.error(new Error('broken off')) }))) as unknown as typeof fetch)
+    expect(used).toEqual([null, null, { seconds: 8 }, { seconds: 8 }])
+  })
+
+  it('are looked at before anybody speaks: what costs nothing stays', async () => {
+    const connections = [compat(), openai]
+    const engines = listVoiceEngines(connections, null)
+    expect((await withBudgetEnds(engines, connections, 'mia', meterWith('ended').meter)).map(({ connectionSlug, budgetEnd }) => [connectionSlug, budgetEnd])).toEqual([['gateway', undefined], ['openai', END]])
+    expect(await withBudgetEnds(engines, connections, 'mia', null)).toEqual(engines)
   })
 })

@@ -1,0 +1,24 @@
+id: is-it-for-us
+title: Which issues the agents take
+description: People hand an issue to the agents with a label. Whoever starts the work by hand needs none.
+input:
+  type: object
+  properties:
+    label: { type: string, title: The label that was put on it, nullable: true }
+  required: [label]
+output:
+  type: object
+  properties:
+    is_ours: { type: boolean }
+    why: { type: string }
+  required: [is_ours, why]
+table:
+  fits: first
+  rows:
+    - { id: by-hand, when: { label: { expr: "is_missing(${input.label})" } }, then: { is_ours: true, why: Somebody has started it by hand. } }
+    - { id: small-repair, when: { label: { expr: "not is_missing(${input.label}) and ${input.label} == 'small-repair'" } }, then: { is_ours: true, why: Somebody has handed it to the agents with a label. } }
+  otherwise: { is_ours: false, why: "No agent works on issues with this label." }
+state: approved
+source: { kind: person, ref: "role:dev-lead" }
+owner: role:dev-lead
+valid: { from: 2026-01-01, until: null }

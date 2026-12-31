@@ -1,0 +1,5 @@
+id: rule-no-draft
+title: A question without a draft is looked at by a person
+rule: gets-an-answer
+input: { kind: "question" }
+expect: { output: ["${output.gets} == 'a-look'"] }

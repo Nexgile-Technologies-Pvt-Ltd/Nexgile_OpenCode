@@ -1,12 +1,12 @@
 /** What a database answered to a question of an agent (#2007): a chart, the lines, the file, and how it was asked (docs/agents/questions.md). */
-import { type AnswerWords, cellText, HowItWasAsked, readAnswer, sizeText, type TableAnswer, TableAnswerCard } from '@nexgile/ui/figures'
+import { type AnswerWords, cellText, HowItWasAsked, readAnswer, sizeText, type TableAnswer, TableAnswerCard, wayText } from '@nexgile/ui/figures'
 import { useMemo } from 'react'
 import { type TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { written } from '@nexgile/agent-spec/signs'
 import type { TryTool } from '@nexgile/agent-spec/studio-link'
-import { activeLanguage, formatDateTime, formatList } from '../../format'
+import { activeLanguage, formatDateTime, formatList, formatNumber } from '../../format'
 import { spreadsheetSeparator } from '../../specs/spreadsheet'
 import { ranWords } from './words'
 
@@ -45,7 +45,8 @@ export function TableOfTool({ tool, answer, model }: { tool: TryTool; answer: Ta
       </TableAnswerCard>
       {query && (
         <HowItWasAsked
-          title={t('studio.try.table.how')} about={about!} sql={written(query.sql)} values={query.values.map((value) => written(value))} valuesLabel={t('studio.try.table.how.values')}
+          title={t('studio.try.table.how')} about={about!} way={query.way && wayText(query.way, answer.columns, { ...words, say: (key, values) => t(`studio.try.table.way.${key}`, values) })} brief={query.brief === undefined ? undefined : written(query.brief)}
+          sql={written(query.sql)} values={query.values.map((value) => written(value))} valuesLabel={t('studio.try.table.how.values')}
           numbers={(query.meanings ?? []).map(({ id, about, formula, where }) => ({
             title: named([id], model.numbers), about: about === null ? null : written(about),
             formula: where === null ? t('studio.try.table.how.formula', { formula: written(formula) }) : t('studio.try.table.how.formulaWhere', { formula: written(formula), where: written(where) }),
@@ -61,8 +62,9 @@ export function TableOfTool({ tool, answer, model }: { tool: TryTool; answer: Ta
   )
 }
 
-/** `1.1 MB read of at most 500 MB` */
-function readWords(t: TFunction, language: string, { readBytes, statedBytes, most }: NonNullable<TryTool['query']>): string | null {
+/** `1.1 MB read of at most 500 MB`, or `1,204 documents looked at` */
+function readWords(t: TFunction, language: string, { readBytes, statedBytes, most, documents }: NonNullable<TryTool['query']>): string | null {
+  if (documents !== undefined) return t('studio.try.table.how.documents', { count: documents, shown: formatNumber(documents) })
   const size = readBytes ?? statedBytes
   if (size === null) return null
   const read = { size: sizeText(size, language), most: most.bytes === null ? '' : sizeText(most.bytes, language) }

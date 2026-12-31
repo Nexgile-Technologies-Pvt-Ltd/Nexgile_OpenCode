@@ -468,6 +468,15 @@ async function aGitAccount(ctx: TwoOrgContext): Promise<string> {
   return id
 }
 
+/** PRQ-6: the application with which A's people sign in at a Git server; its id. */
+async function aGitSignIn(ctx: TwoOrgContext): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await ctx.world.t.admin`
+    insert into git_person_apps (org_id, id, provider, base_url, client_id, client_secret_encrypted, created_at, updated_at)
+    values (${A(ctx)}, ${id}, 'gitlab', ${`https://gitlab-${++n}.test`}, ${`iso-a-app-${n}`}, ${Buffer.from('not one')}, now(), now())`
+  return id
+}
+
 /** An open install attempt of A's admin; returns its state (only its hash is stored). */
 /** BRN-4: a GitHub account A's owner linked (a row, as the link's callback writes it); its login. */
 async function aGitIdentity(ctx: TwoOrgContext): Promise<string> {
@@ -2093,10 +2102,12 @@ function recoveryPageFixture(): IsolationFixture {
       const params = made.input.params as { orgId: string; projectId: string; messageId: string; proposalId: string }
       const owner = ctx.members.A.owner.userId
       const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const { repoId } = await aInstallation(ctx)
       const [featureId, areaId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
       const run = await ctx.world.t.db.withOrg(
         ctx.orgA.id,
         async (tx) => {
+          await connectRepository(tx, sctx, { userId: owner, source: 'person' }, params.projectId, { gitRepositoryId: repoId })
           const run = await createRecoveryRun(ctx.world.t.db, tx, sctx, { userId: owner, source: 'person' }, { enabled: true, mayCheck: true, mayPlan: true, treeOn: false, maySetBudget: true }, params.projectId, { budgetUsd: 7 })
           await insertRecoveryAreas(tx, run, [{ id: areaId, position: 1, name: 'A secret branch', repositoryId: null, repositoryName: 'a-secret/repository', paths: [{ path: 'a-secret-folder/', files: 1 }], files: 1, state: 'waiting', reason: null, commitSha: null, branch: { features: [featureId], neighbours: [], others: [] } }], new Date(sctx.now()))
           return run
@@ -5485,6 +5496,8 @@ function studioImproveFixture(request: { of?: 'project' | 'order' | 'change' | '
         insert into studio_agent_watches (org_id, id, project_id, runtime_id, area, package, agent, is_on, every, month_usd, set_by, set_at, next_at)
         values (${A(ctx)}, ${watchId}, ${p.projectId}, ${runtimeId}, 'secret-real-area', 'secret-package', 'secret-of-a', true, 'day', 20, ${userId}, now(), now() + interval '1 day')`
       const [chatId, limitId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      // an organisation has at most 20 chats, and a test can call each route in one organisation
+      await db`delete from studio_finding_chats where org_id = ${A(ctx)} and id in (select id from studio_finding_chats where org_id = ${A(ctx)} order by id desc offset 10)`
       await db`
         insert into studio_finding_chats (org_id, id, kind, name, host, address_encrypted, tells, at_hour, time_zone, set_by, set_at)
         values (${A(ctx)}, ${chatId}, 'slack', 'a secret chat', 'a-secret-host.test', ${await seal('studio-finding-chat', chatId, 'https://a-secret-host.test/a-secret-address')}, '{critical}', 8, 'UTC', ${userId}, now())`
@@ -5861,6 +5874,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.specsAccess': { exempt: "a runner's session token names its workspace and organisation; the person it names counts only on that workspace's access list, and only with the projects they can open (cowork-specs.integration.ts: a person of another organisation gets the answer of a workspace without projects)" },
   'runner.personGit': { exempt: "a runner's session token names its workspace and organisation; the person it names counts only while they are in that workspace (person-git-push.integration.ts: a person of another organisation gets the answer for nobody)" },
   'runner.personGitPush': { exempt: "a runner's session token names its workspace and organisation; a person who is not in that workspace, or a repository that is not, is 404 (person-git-push.integration.ts)" },
+  'runner.personGitRead': { exempt: "a runner's session token names its workspace and organisation; a repository that is not in that workspace is 404 (person-git-servers.integration.ts)" },
   'runner.personGitPull': { exempt: "a runner's session token names its workspace and organisation; a person who is not in that workspace, or a repository that is not, is 404 (person-git-push.integration.ts)" },
   'runner.spend': { exempt: "a runner's session token names its workspace and organisation; a purse of another workspace is 404, and one of another organisation is another purse (budgets.integration.ts)" },
   'runner.repositoryWiki': { exempt: "a runner's session token names its workspace and organisation; only the wikis of that workspace's own repositories are given, and the person it names must be able to open them where the organisation wants that (wiki/__tests__/agents.integration.ts)" },
@@ -6120,6 +6134,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), accountId } }, ids: [accountId], expect: 404, mixed: { params: { orgId: B(ctx), accountId } } }
     },
   },
+  'git.signIns.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aGitSignIn(ctx)] }) },
+  'git.signIns.save': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { baseUrl: 'https://gitlab.com', clientId: 'an-application', clientSecret: 'not-a-secret' } }, ids: [await aGitSignIn(ctx)] }) },
+  'git.signIns.remove': {
+    setup: async (ctx) => {
+      const signInId = await aGitSignIn(ctx)
+      return { input: { params: { orgId: A(ctx), signInId } }, ids: [signInId], mixed: { params: { orgId: B(ctx), signInId } } }
+    },
+  },
+  'git.peopleCallback': { exempt: 'names no organisation: it ends the sign-in that its own person began, known by a random state of which only the hash is stored; the state of somebody else is refused and not used up (person-git-servers.integration.ts)' },
   'git.settings.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'git.settings.update': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { agentReadsPersonAccess: true } }, ids: [] }) },
   'git.settings.remind': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
@@ -6869,6 +6892,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'security.findings.state': codeFindingFixture(({ findingId }) => ({ body: { findings: [{ id: findingId, version: 1 }], state: 'confirmed' } })),
   'security.findings.assign': codeFindingFixture(({ findingId }, ctx) => ({ params: { findingId }, body: { userId: ctx.members.A.editor.userId, version: 1 } })),
   'security.findings.severity': codeFindingFixture(({ findingId }) => ({ params: { findingId }, body: { severity: 'low', version: 1 } })),
+  'security.repairs.start': codeFindingFixture(({ findingId }) => ({ body: { findings: [{ id: findingId, version: 1 }] } })),
   'security.groups.list': codeFindingFixture(() => ({ namesNothing: true, query: { by: 'repository', state: 'all' } })),
   'security.numbers.get': codeFindingFixture(),
   'security.file.get': codeFindingFixture(() => ({ namesNothing: true, query: { format: 'sarif', state: 'all' } })),
@@ -7243,6 +7267,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.features.tree': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.features.numbers': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.features.next': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
+  'specs.mapFeatures.get': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.mapFeatures.about': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { feature: f.id } })),
+  'specs.mapFeatures.place': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id }, body: { add: ['name:orders'], version: 0 } })),
+  'specs.featurePairs.list': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.featurePairs.join': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { featureId: f.id, specId: f.id } })),
+  'specs.featurePairs.takeBack': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { joinId: f.id } })),
   'specs.features.connected': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
   'specs.featureDesigns.list': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { featureId: f.id } })),
   'specs.featureDesigns.write': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { featureIds: [f.id] } })),

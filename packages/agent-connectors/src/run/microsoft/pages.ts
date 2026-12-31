@@ -367,7 +367,8 @@ const publishPage: AppFunction = async (parts) => {
     return shown(page)
   }
   if (known === null) await writeDown({ begun: true })
-  const { status } = await sent(parts, 'POST', `${PAGE}/publish`, { values, how: { mayRepeat: true, takes: [423] } })
+  // a second one publishes the page once more, with a new version. The next try sees above that it is published
+  const { status } = await sent(parts, 'POST', `${PAGE}/publish`, { values, how: { takes: [423] } })
   if (status === 423) throw await busy(parts, site.id, page.id, 'and it can be published when they are done.')
   const now = (await got(parts, PAGE, { values, query: { $select: FACTS } })) as unknown as Page
   if (!isPublished(now)) parts.note('This site has a person look at each page first. It is shown to everybody after their yes.')

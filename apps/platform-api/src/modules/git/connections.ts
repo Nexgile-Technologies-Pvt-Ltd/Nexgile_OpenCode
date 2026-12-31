@@ -346,7 +346,7 @@ async function checkAzure(deps: GitTokenDeps, base: NormalisedBase, input: Azure
     const api = azureApi(deps, rulesOf(deps), base.baseUrl, credential)
     const azure = await inspectOrganisation(api, credential, keep)
     deps.onValidation?.('azure_devops', 'valid')
-    return { base, username: GITLAB_GIT_USERNAME, scopes: [], canPush: azure.canPush, tokenExpiresAt: ends, kind: 'organization', namespace: api.organisation, targetId: null, validationPath: 'organization', azure, secretText, signIn: stored }
+    return { base, username: GITLAB_GIT_USERNAME, scopes: azure.scopes, canPush: azure.canPush, tokenExpiresAt: ends, kind: 'organization', namespace: api.organisation, targetId: null, validationPath: 'organization', azure, secretText, signIn: stored }
   } catch (err) {
     const problem = err instanceof ConnectionInputError ? { refused: true, error: err } : azureProblem(err)
     deps.onValidation?.('azure_devops', problem?.refused === false ? 'unreachable' : 'invalid')

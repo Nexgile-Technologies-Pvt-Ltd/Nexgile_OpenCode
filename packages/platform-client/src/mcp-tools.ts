@@ -2846,7 +2846,25 @@ const flagFits = (f: Pick<z.output<z.ZodObject<typeof NAMED_FLAG>>, 'kind' | 'ot
 }
 const NamedFlag = z.strictObject(NAMED_FLAG).superRefine(flagFits)
 /** A flag for a page that another answer proposed: `page` is its name. */
-const PageFlag = z.strictObject({ page: z.string().trim().min(1).max(200), ...NAMED_FLAG }).superRefine(flagFits)
+const PAGE_FLAG = z.strictObject({ page: z.string().trim().min(1).max(200), ...NAMED_FLAG })
+const PageFlag = PAGE_FLAG.superRefine(flagFits)
+export type PageFlagInput = z.output<typeof PAGE_FLAG>
+
+/**
+ * One flag of `note_only_on_paper`, read for itself, so that a call keeps its other flags. When only its answers do not fit, such as one that changes
+ * words which `quote` does not name, it is a flag without them (`without` says why): the question stands at its line, and a person answers in their
+ * own words.
+ */
+export function readPageFlag(input: Record<string, unknown>): { flag: PageFlagInput; without?: string } | { problem: string } {
+  const said = (issues: readonly z.core.$ZodIssue[]) => issues.slice(0, 3).map((i) => `${i.path.length > 0 ? `${i.path.join('.')}: ` : ''}${i.message}`).join('; ')
+  const whole = PageFlag.safeParse(input)
+  if (whole.success) return { flag: whole.data }
+  const { issues } = whole.error
+  if (issues.some((i) => i.path[0] !== 'answers' && i.path[0] !== 'recommended')) return { problem: said(issues) }
+  const { answers: _answers, recommended: _recommended, ...rest } = input
+  const bare = PAGE_FLAG.safeParse(rest)
+  return bare.success ? { flag: bare.data, without: said(issues) } : { problem: said(bare.error.issues) }
+}
 const NamedFlags = z
   .array(NamedFlag)
   .max(FLAG_LIMITS.perDocument)
@@ -2855,18 +2873,18 @@ const NamedFlags = z
 
 const NoteOnlyOnPaperInput = z
   .strictObject({
-    promises: z.array(PaperPromise).min(1).max(20).optional().describe('What a file or a ticket promises and no code does'),
+    promises: z.array(PaperPromise).max(20).optional().describe('What a file or a ticket promises and no code does'),
     inCode: z
       .array(z.strictObject({ promise: Id.describe('The id of a promise in your list'), where: z.string().trim().min(1).max(500).refine(oneLine, { message: 'must be one line' }).describe('The file and the lines that do it') }))
-      .min(1)
       .max(100)
       .optional()
       .describe('Promises of your list that the code does after all'),
     /** SOU-2: what the answer after the areas finds when it lays the texts beside the pages of the run. */
-    flags: z.array(inWords(PageFlag)).min(1).max(FLAG_LIMITS.perDocument).optional().describe('Differences, as `flags` of propose_document, each with `page`: the name of its page'),
+    flags: z.array(z.record(z.string(), z.unknown())).max(FLAG_LIMITS.perDocument).optional().describe('Differences, as `flags` of propose_document, each with `page`: the name of its page'),
     requestId: RequestId.optional(),
   })
-  .refine((v) => v.promises !== undefined || v.inCode !== undefined || v.flags !== undefined, { message: 'needs promises, inCode or flags' })
+  // an empty list beside a full one is no mistake
+  .refine((v) => [v.promises, v.inCode, v.flags].some((list) => list?.length), { message: 'needs promises, inCode or flags' })
 
 const ProposeDocumentInput = z.strictObject({
   type: z
@@ -4504,7 +4522,7 @@ const NoteOnlyOnPaperOutput = z.strictObject({ noted: z.number().int(), known: z
 
 const ReadRunPageOutput = z.strictObject({
   title: z.string(),
-  kind: z.enum(['feature', 'system_design']),
+  kind: z.enum(['feature', 'system_design', 'product']),
   /** `project`: the project has it. `draft`: a branch of the run wrote it, and it waits for a person. `coming`: a branch will write it. */
   state: z.enum(['project', 'draft', 'coming']),
   /** At most 50,000 characters a call; null: it is not written yet. */

@@ -9,7 +9,7 @@ import { runInNewContext } from 'node:vm'
 import { Glob } from 'bun'
 import { build, type Rollup } from 'vite'
 import { namedAs } from '../../../../scripts/build/keys-in-code'
-import { APP_BOUNDARIES, localeSplitChunk, SECURITY_BOUNDARIES, SETTINGS_BOUNDARIES, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
+import { APP_BOUNDARIES, localeSplitChunk, COWORK_BOUNDARIES, SETTINGS_BOUNDARIES, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/locale-split')
 
@@ -87,11 +87,11 @@ describe('splitMessages', () => {
     expect(Object.keys(parts.app)).toEqual(['common.save', 'studio.app', 'studio.unnamed'])
   })
 
-  test('the page Security has a set of its own; the app keeps of it only what it names', () => {
+  test('the late pages of Cowork have a set of their own; the app keeps of it only what it names', () => {
     const messages = { 'common.save': 'Save', 'web.security.a': 'A', 'web.security.kept': 'Kept', 'web.title': 'The shell', 'web.titles.security': 'Security' }
     const parts = splitMessages(messages, ["t('web.title'); t('web.titles.security')"], [], ["t('web.security.kept')"], [], ["t('web.title'); t('common.save'); t('web.security.a'); t('web.security.kept')"])
     expect(Object.keys(parts.shell)).toEqual(['web.title', 'web.titles.security'])
-    expect(Object.keys(parts.security)).toEqual(['common.save', 'web.security.a', 'web.security.kept'])
+    expect(Object.keys(parts.cowork)).toEqual(['common.save', 'web.security.a', 'web.security.kept'])
     expect(Object.keys(parts.app)).toEqual(['common.save', 'web.security.kept'])
   })
 
@@ -206,15 +206,15 @@ describe('shellModules', () => {
       .toEqual([...SETTINGS_BOUNDARIES].sort())
   })
 
-  test('the page Security is loaded with its strings, and no other page of the shell loads a module of it or names a text of it', () => {
+  test('Security and the wikis are loaded with their strings, and no other page of the shell loads a module of them or names a text of them', () => {
     const src = resolve(import.meta.dir, '../../src')
     const routes = readFileSync(resolve(src, 'shell/routes.tsx'), 'utf8')
-    const loads = [...routes.matchAll(/withSecurityStrings\(i18n, \(\) => import\('\.\.([^']+)'\)\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
-    expect(loads).toEqual([...SECURITY_BOUNDARIES])
-    const others = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !name.startsWith('cloud/security/') && !name.includes('__tests__'))
+    const loads = [...routes.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
+    expect(loads).toEqual([...COWORK_BOUNDARIES])
+    const others = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^cloud\/(?:security|wiki)\//.test(name) && !name.includes('__tests__'))
     const wrong = others.filter((name) => {
-      const code = readFileSync(resolve(src, name), 'utf8').replace(/withSecurityStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '')
-      return /['"`]web\.security\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*cloud\/security\//m.test(code)
+      const code = readFileSync(resolve(src, name), 'utf8').replace(/withCoworkStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '')
+      return /['"`]web\.(?:security|wiki)\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*cloud\/(?:security|wiki)\//m.test(code)
     })
     expect(wrong).toEqual([])
   })
@@ -230,7 +230,7 @@ describe('webLocaleSplit in a real build', () => {
       configFile: false,
       logLevel: 'silent',
       root: FIXTURE,
-      plugins: [webLocaleSplit({ localeFile: resolve(FIXTURE, 'locales/en.json'), boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], securityBoundaries: ['/locale-split/security.js'], settingsBoundaries: ['/locale-split/settings.js'] })],
+      plugins: [webLocaleSplit({ localeFile: resolve(FIXTURE, 'locales/en.json'), boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], coworkBoundaries: ['/locale-split/security.js'], settingsBoundaries: ['/locale-split/settings.js'] })],
       build: {
         write: false,
         minify: false,
@@ -248,10 +248,10 @@ describe('webLocaleSplit in a real build', () => {
   test('the shell\'s chunk holds the keys the shell and its lazy page name; the app\'s chunk the rest; the entry loads only the shell\'s', async () => {
     const output = await run()
     const chunks = output.output.filter((item): item is Rollup.OutputChunk => item.type === 'chunk')
-    const shell = chunks.find(chunk => /^assets\/locale-en-[\w-]+\.js$/.test(chunk.fileName) && !/locale-en-(?:app|specs|studio|security|settings)-/.test(chunk.fileName))
+    const shell = chunks.find(chunk => /^assets\/locale-en-[\w-]+\.js$/.test(chunk.fileName) && !/locale-en-(?:app|specs|studio|cowork|settings)-/.test(chunk.fileName))
     const specs = chunks.find(chunk => chunk.fileName.includes('locale-en-specs'))
     const studio = chunks.find(chunk => chunk.fileName.includes('locale-en-studio'))
-    const security = chunks.find(chunk => chunk.fileName.includes('locale-en-security'))
+    const security = chunks.find(chunk => chunk.fileName.includes('locale-en-cowork'))
     const settings = chunks.find(chunk => chunk.fileName.includes('locale-en-settings'))
     const app = chunks.find(chunk => chunk.fileName.includes('locale-en-app'))
     expect(shell).toBeDefined()

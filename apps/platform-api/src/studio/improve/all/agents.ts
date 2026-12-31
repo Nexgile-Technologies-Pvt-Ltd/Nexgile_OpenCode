@@ -119,7 +119,7 @@ function placesOf({ told, watches, looks, open }: Everything, line: Line, now: n
       runtime: { id: runtime.id, name: runtime.name }, area, version, lookedAt: last?.toISOString() ?? null,
       silentSince: stateOf(runtime, now) === 'connected' ? null : ((runtime.lastSeenAt ?? runtime.pairedAt ?? runtime.createdAt).toISOString()),
       canLook: line.agent !== null && line.isThere && version !== null && open.has(at),
-      look: watch ? { isOn: watch.isOn, every: watch.every, nextAt: watch.nextAt?.toISOString() ?? null, isLooking: watch.isLooking, problem: watch.problem, limitId: watch.limitId } : null,
+      look: watch ? { isOn: watch.isOn, every: watch.every, afterLow: watch.afterLow, proposeFrom: watch.proposeFrom, nextAt: watch.nextAt?.toISOString() ?? null, isLooking: watch.isLooking, problem: watch.problem, limitId: watch.limitId } : null,
     }]
   }).sort((a, b) => Number(b.look?.isOn ?? false) - Number(a.look?.isOn ?? false) || ORDER.compare(a.runtime.name, b.runtime.name) || ORDER.compare(a.area, b.area))
 }

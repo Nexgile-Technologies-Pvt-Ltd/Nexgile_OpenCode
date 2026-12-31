@@ -18,12 +18,15 @@ const WAYS: Record<string, Array<{ methods: string[]; by: string[] }>> = {
   Systems: [
     { methods: ['read', 'write', 'look', 'document'], by: [`${RUNTIME}/gateway/gateway.ts`, `${RUNTIME}/gateway/systems.ts`] },
     // No run stands behind the check of a ready connection (RDY-3), so of-check.ts asks before each call what the gateway asks for a run
-    { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`] },
+    // and of-proof.ts before each question to a database, an index, a model or a service that looks at texts (RDY-4)
+    { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`, `${RUNTIME}/gateway/of-proof.ts`] },
   ],
-  Gateway: [{ methods: ['forCheck'], by: [`${RUNTIME}/connection-checks/checker.ts`] }],
+  Gateway: [{ methods: ['forCheck'], by: [`${RUNTIME}/connection-checks/checker.ts`] }, { methods: ['forProof'], by: [`${RUNTIME}/connection-proofs/prover.ts`] }],
   // What the gateway hands to the ledger, to repeat a call or to look
   AttemptTools: [{ methods: ['call', 'look'], by: [`${RUNTIME}/ledger/resolve.ts`, `${RUNTIME}/gateway/gateway.ts`] }],
-  ConnectorSource: [{ methods: ['of'], by: [`${RUNTIME}/gateway/systems.ts`] }, { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`] }],
+  ConnectorSource: [{ methods: ['of'], by: [`${RUNTIME}/gateway/systems.ts`, `${RUNTIME}/gateway/of-proof.ts`] }, { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`] }],
+  // A statement that changes a database: the check of a database makes and takes away a schema of its own (RDY-4), with a login that no agent has
+  Session: [{ methods: ['change'], by: [`${RUNTIME}/connectors/sql/proof/place.ts`] }],
 }
 
 /** The interface or class that declares a method, with everything that a class says it implements. */
@@ -95,9 +98,15 @@ describe('no way around the gateway', () => {
     const calls = callsOf(files, config.options)
     expect(calls.filter((call) => !allowed(call))).toEqual([])
     // and it found the calls that are there
-    for (const way of ['ToolConnector.read', 'ToolConnector.write', 'ToolConnector.document', 'Systems.write', 'Systems.document', 'Systems.ofCheck', 'Gateway.forCheck', 'AttemptTools.call', 'ConnectorSource.of', 'ConnectorSource.ofCheck']) expect(calls.some((call) => call.endsWith(` ${way}`))).toBe(true)
+    for (const way of ['ToolConnector.read', 'ToolConnector.write', 'ToolConnector.document', 'Systems.write', 'Systems.document', 'Systems.ofCheck', 'Gateway.forCheck', 'Gateway.forProof', 'AttemptTools.call', 'ConnectorSource.of', 'ConnectorSource.ofCheck', 'Session.change']) expect(calls.some((call) => call.endsWith(` ${way}`))).toBe(true)
     // TypeScript reads the whole Runtime for it: half a minute on a quiet machine, twice that beside other work
   }, 180_000)
+
+  test('only the check of a database reads with a login that may write', () => {
+    const files = ['packages/agent-runtime/src', 'apps/agent-runtime/src'].flatMap((folder) => [...new Bun.Glob('**/*.ts').scanSync({ cwd: join(ROOT, folder), absolute: true })].map((path) => posixPath(relative(ROOT, path))))
+    const saying = files.filter((path) => !isTest(path) && /isForCheck: true/.test(readFileSync(join(ROOT, path), 'utf8')))
+    expect(saying).toEqual([`${RUNTIME}/connectors/sql/proof/connected.ts`])
+  })
 
   test('it finds a call by a name, by a variable, by taking the method out, and on a class that is a connector', () => {
     const file = join(ROOT, RUNTIME, 'agent-step/made-up.ts')

@@ -95,6 +95,7 @@ import {
   type QuoteProblem,
   type SourceAnchor,
 } from '@nexgile/spec-model'
+import { parseFeatureRules, ruleKey, statementsOf } from '@nexgile/spec-model/feature-rules'
 import { RULE_REASON_MAX_CHARS } from '@nexgile/spec-model/rule-certainty'
 import * as Y from 'yjs'
 import { memberIdOf, scopesOf } from '../authz/authorize.ts'
@@ -579,6 +580,8 @@ export interface SuggestedSources {
   items: ReadonlyArray<{ anchor: string; anchorText?: string | undefined; checked: CheckedSource }>
   /** A place that is not in the text refuses the whole suggestion (`SourcesRefused`); otherwise that source is left out. */
   strict: boolean
+  /** DPH-4: what stands beside each rule that the suggestion adds to a feature's page and that none of them names (`NO_SOURCE_NAMED`). */
+  unnamed?: string
 }
 
 /**
@@ -600,7 +603,22 @@ export function placeSources(sources: SuggestedSources, before: string, after: s
     else refused.push({ index, problem: 'anchor_not_found' })
   }
   if (sources.strict && refused.length > 0) throw new SourcesRefused(refused)
-  return out
+  if (sources.unnamed === undefined) return out
+  const checked = conclusionSource(sources.unnamed)
+  return [...out, ...addedRules(before, after, places, new Set(out.map(({ anchor }) => anchor.id))).map((anchor) => ({ anchor, checked }))]
+}
+
+/** DPH-4: the rules of a feature's page that `after` has and `before` did not, by their number and by their words, without those in `named`. */
+function addedRules(before: string, after: string, places: readonly SourceAnchor[], named: ReadonlySet<string>): SourceAnchor[] {
+  const was = parseFeatureRules(before)
+  const [ids, words] = [new Set(was.flatMap((r) => r.ref ?? [])), new Set(was.map((r) => ruleKey(r.text)))]
+  return rulesWithoutSource(after, places, named).filter((a) => !ids.has(a.id) && !words.has(ruleKey(a.whole ?? a.text)))
+}
+
+/** DPH-4: the places of the rules of a feature's page that say what holds and have none of the sources in `named`. */
+export function rulesWithoutSource(markdown: string, places: readonly SourceAnchor[], named: ReadonlySet<string>): SourceAnchor[] {
+  const lines = new Set(statementsOf(parseFeatureRules(markdown)).map((r) => r.line + 1))
+  return places.filter((a) => a.kind !== 'heading' && lines.has(a.line) && !named.has(a.id))
 }
 
 /** Checked sources whose places were found in the whole text an agent wrote. */

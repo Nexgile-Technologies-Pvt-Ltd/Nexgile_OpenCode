@@ -272,6 +272,26 @@ started again, a branch goes on with what is left: at most the page, or the part
 A page with parts that nobody wrote is no page: it leaves the list when its branch fails or the run ends, and the page of the run counts it as not written. So a page
 is there whole or not at all.
 
+### The pages of a product without code
+
+A run about [a product without code](#a-product-without-code) works with the same branches, limits and rules, and with these differences
+(`cut.ts`, `product-pages.ts`, `new-branch-prompt.ts`):
+
+- **The pages of the product come first**, written by one branch before any other begins: Problem and goals, Users and journeys, Measures of success, Constraints and
+  non-goals. Every other branch gets them whole, so all pages mean the same people, the same words and the same limits.
+  - One that somebody wrote is a source like any other and is not written again. One that still holds nothing but its hints is not replaced: the agent
+    **suggests** the text there. A project in which all four are written begins with the features.
+  - When this branch fails or somebody stops it, the features are written without its pages; it can go on later.
+- **No branch has a repository**, and none gets a tool that reads code. A run reads what people wrote: the documents and tickets of the project, its description, and
+  what was answered in Get started and to the questions of the tree.
+- **There is no design.** How the product is built is decided once somebody builds it: a proposed design is refused, and the estimate has none. A branch has at most three
+  features, because each page is written from many texts and not from the code of one place.
+- **A feature for later** gets a page with its purpose, who asks for it and what is known already. A page of it with a requirement or a criterion is refused, so that nobody
+  builds it by mistake. **An idea** that somebody left in the tree is written whole, and its page says that nobody asked for it.
+- **What two texts say differently and what nobody wrote** is a flag at its line, with answers to choose from. It never stops the run.
+- **The check** holds each page against the project's list of cases and against all that people wrote, the description and the pages of the product too
+  ([checks](checks.md#is-it-complete)). No rule is compared with code, for there is none.
+
 ### Links between the pages
 
 An agent writes the title of another page in double brackets, `[[Returns]]`, or `[[Returns|what comes back]]`, and never an address. The server makes a link of it, also to a page
@@ -508,11 +528,12 @@ sentence with its source and its words. An area looks in its own code only, so t
 of the code. One that is found there leaves the list. A draft, an open ticket and a source that says nothing about now promise nothing.
 
 **Every source beside every page.** An area looks for what is written about its own code, so a sentence of the handbook that no area thinks of would be
-read by nobody. When all areas are over, one more answer therefore gets the files and the done tickets **whole**, with the criteria of the pages
-beside them and the lines of code these rest on, and goes through them sentence by sentence. What does not agree becomes a
+read by nobody. When all areas are over, more answers therefore get the files and the done tickets **whole**, a few at a time, with the criteria of the
+pages beside them and the lines of code these rest on, and go through them sentence by sentence. What does not agree becomes a
 [flag](comments.md#flags) at its line of the page, also on a page that you created meanwhile; what no code does goes to **Only on paper**. One answer
-compares up to 90,000 characters of sources with up to 120,000 characters of pages, those first that share the most words. A longer Knowledge takes
-more answers, at most four, and the page of the run says of the rest that it was not read. A file that not everybody of the project may open is
+compares about 15,000 characters of sources (six or seven pages of a handbook) with up to 160,000 characters of pages: for each text those first that
+share its rare words. There are at most eight such answers. Of a long Knowledge each gets more, up to 45,000 characters, and the page of the run says of
+the rest that it was not read. A file that not everybody of the project may open is
 compared in an answer of its own, so [Create asks](restricted-sources.md) only for the pages where that answer added a flag.
 
 **What I read**, on the page of the run, names every source that you may open yourself, with what became of it: read, some of its chapters, or
@@ -620,7 +641,7 @@ read again only when one of them changed.
 (`packages/platform-client/src/schemas/specs-recovery-work.ts`, `apps/platform-api/src/specs/recovery/run-work.ts`):
 
 - **`GET …/:runId/work`** (`specs.recovery.work.get`) is small, for a page that asks every second or two: at most six helpers, those that work first, each with its
-  family of features, what it does now, how far it is and since when; how many others there are, by state; what it cost; how many features have a page and how many
+  family of features (or the pages of a new product, `product`), what it does now, how far it is and since when; how many others there are, by state; what it cost; how many features have a page and how many
   rules were compared with the code. What a helper does is one of `RECOVERY_DOING`, made from the last step of its answer (`run-doing.ts`), and the name of the
   thing for whoever may open it. After twelve seconds without a step it thinks, or writes when pages are missing.
 - **`GET …/:runId/work/pages`** (`specs.recovery.work.pages`) has the finished pages with their requirements, criteria, errors and limits, flags and questions, those
@@ -634,6 +655,24 @@ nobody has to: the run goes on without an answer. An answer goes where it is nee
 - **The page waits and nobody took it over:** the agent writes the decision into its text (`report_change` with `pageId`, `waiting-page.ts`). Taking the decision back
   puts the words of before there, as long as nobody changed them since.
 - **Somebody took the page over:** the agent suggests the change there, as after the end.
+
+**What the page shows** (`WritingBoard.tsx`, `run-work.ts` of `apps/web`), in this order, while the run writes or is paused:
+
+- **The numbers:** features with a page of all, requirements, acceptance criteria and how many of them are for errors and limits, rules checked with the code, rules
+  that differ, and the cost of the budget.
+- **The helpers at work,** at most six cards: what each writes, what it does at this moment, how far it is and for how long. The others are counted. **Stop** ends one of them
+  (`specs.recovery.updateArea` with `stopped`): what it wrote stays, the others go on, and **Try again** puts it into the line again. A page of the design, and a part of
+  the code without a tree, are not stopped alone; one that spent its own limit needs another limit, in the list below.
+- **What is ready,** a page as soon as it is finished, with its requirements, criteria, flags and questions; the page of its design stands in the row of its feature.
+  **Read** opens it. The page of features that needs somebody first is first.
+- **What is left to do** and, at the side, **What waits for you:** questions and differences that can be decided already. The run does not wait for an answer.
+- **Everything else of the run** is folded at the end: its areas, its settings, its messages.
+
+It reads the first of the two routes every 1.25 seconds while the tab is seen (every ten seconds while the run is paused) and the second one only when `mark` is new,
+so it is at most two seconds behind. A screen reader is told what changed once a minute. After two reads that failed the page says since when it shows old numbers.
+
+**On the home of the project and in the menu** the same stands small (`run-writing.ts`): "Agents at work" says how many features have their page, with a bar, and how
+many helpers are at work; beside Requirements in the menu a mark turns while a run writes. Whoever has a part of the project only, or is a guest, has no such mark.
 
 ### Look through what an area proposed
 
@@ -728,6 +767,19 @@ answer in `@nexgile/spec-model/run-report-order`). It gets the lines and nothing
 answered, and when it cannot, the order is a guess from the kind of the line and its words, and the report says so. A person can move a line and say what it costs;
 that stays, whatever the agent says later.
 
+### Lines that ask the same
+
+Two pages about one thing have a flag each, and the tree named the difference before either was written. When it weighs the lines, the agent also says which of them
+ask the same, so that one answer of one person settles both (`same` in its answer, `same_as` at the line). They stand in the list, in every count, in the messages and in
+the file once (`report-same.ts`): the first is one that still waits, and before the others one that is decided at its own sentence. Under it are the others, with their
+own sources and pages; in the answer of the API each of them follows it with its id in `sameAs`.
+
+- **One decision** counts for those that are decided in the report: they show it, and it is taken back where it was made (409 `report_line_elsewhere`).
+- **A flag of another page** keeps its own answer, because the words of that sentence change with it. The line waits until the last of them is settled.
+- The agent joins only lines that nobody decided. So no question is answered by a decision of which its author never saw the question.
+- **This is something else** takes a line out again (`apart`); the others stay together, and the agent does not join them again.
+- Whoever may not open the file of one of them sees the others without it, and nothing says that there is one more.
+
 ### What a person does with a line
 
 - **Decide**: what is on paper holds, what the code does holds, something else holds (in words, or one of the answers that the agent offered), or it is not worth a
@@ -785,7 +837,7 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `POST /:runId/report/decisions` (`Idempotency-Key`) | decide `line` (`choice` `paper`, `code`, `other`, `nothing`), or take that back (`open`); `seen` is that of the line, and another one is a 409 `version_conflict` with the line as it is |
 | `POST /:runId/report/questions` (`Idempotency-Key`) | ask people, up to 100 lines at once, all or none |
 | `POST /:runId/report/changes` (202, `Idempotency-Key`) | have the agent write the decision of `line` on a page, one of the line's `pages`: `documentId`, or `pageId` for one that nobody took over yet; `change` of the line says how far it is |
-| `PATCH /:runId/report/order`, `POST …/order` (202) | move a line or say what it costs; have the agent weigh those that nobody weighed yet |
+| `PATCH /:runId/report/order`, `POST …/order` (202) | move a line, say what it costs, or take it out of those that ask the same (`apart`); have the agent weigh those that nobody weighed yet |
 
 An area says how many documents it proposed and questions it asked, what it cost, its tries, why the last one failed, and the chat
 (`chatId`) of the person the agent worked for (`chatOf`). `areasMark` of the run is another value whenever one of its areas changed. A branch has

@@ -1,0 +1,11 @@
+id: repair
+title: Repair in a repository
+description: A branch of an agent, with its pull request.
+key: [branch]
+fields:
+  repository: { type: string, title: Repository }
+  branch: { type: string, title: Branch }
+state: approved
+source: { kind: person, ref: "role:dev-team" }
+owner: role:dev-team
+valid: { from: 2026-01-01, until: null }

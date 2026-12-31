@@ -221,11 +221,14 @@ describe('WHL-7: a product that nobody built yet', () => {
     return p
   }
   const invoices = (...rules: string[]) => page(...rules).replaceAll('REQ-REF', 'REQ-INV')
-  /** One area of a run over a product without code. */
+  /** The branch of a run over a product without code that writes the feature Invoices. */
   async function inNewProduct(p: Awaited<ReturnType<SourcesWorld['project']>>, script: Script) {
-    s.script = async (t) => (t.place ? script(t) : undefined)
+    s.script = async (t) => (t.req.prompt.includes('writes one branch of the tree of a new product') ? script(t) : undefined)
     const ids = await s.started(p, [REFUNDS])
-    await s.w.t.admin`update recovery_runs set is_new = true where id = ${ids.runId}`
+    const featureId = Bun.randomUUIDv7()
+    await s.w.t.admin`insert into recovery_features (id, org_id, project_id, run_id, position, code, name, sentence, approved_at) values (${featureId}, ${s.orgId}, ${p.projectId}, ${ids.runId}, 1, 'INV', 'Invoices', 'A clerk enters invoices.', now())`
+    await s.w.t.admin`update recovery_runs set is_new = true, way = 'tree', tree_version = 1, read_at = now() where id = ${ids.runId}`
+    await s.w.t.admin`update recovery_areas set name = 'Invoices', repository_id = null, repository_name = '', paths = '[]'::jsonb, files = 0, branch = ${{ features: [featureId], neighbours: [], others: [] }}::jsonb where run_id = ${ids.runId}`
     await s.work(ids)
     expect(s.problems).toEqual([])
     return ids
@@ -369,11 +372,12 @@ describe('how much is read', () => {
     const reads = (await s.w.t.admin`select r.file_id as "fileId", r.parts::text as parts, r.chars::int as chars, a.name from recovery_reads r join recovery_areas a on a.id = r.area_id where r.run_id = ${ids.runId}`) as Array<{ fileId: string; parts: string; chars: number; name: string }>
     expect(reads).toEqual([{ fileId, parts: '{[6,8)}', chars: expect.any(Number), name: 'src/refunds/' }])
     expect(reads[0]!.chars).toBeGreaterThan(4_000)
-    // each chapter is compared once with the pages, in two answers; the small file goes to the second, and the ticket to the first, where it fits
-    expect(rest.map((text) => [...text.matchAll(/^#+ (Chapter \d+)$/gm)].map((m) => Number(m[1]!.slice(8))))).toEqual([[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], []])
-    // (the last chapter does not fit whole)
-    expect(rest.map((text) => /<untrusted_text file="[^"]*" name="Handbook 2025\.pdf"[^>]* part="yes">/.test(text))).toEqual([true, true])
-    expect(rest.map((text) => [text.includes(`<untrusted_text file="${small}"`), text.includes('<untrusted_text ticket="SHOP-1" title="Something else"')])).toEqual([[false, true], [true, false]])
+    // each chapter is compared once with the pages, a few in each answer; the small file and the ticket go where they fit
+    expect(rest.length).toBeLessThanOrEqual(8)
+    expect(rest.flatMap((text) => [...text.matchAll(/^#+ (Chapter \d+)$/gm)].map((m) => Number(m[1]!.slice(8))))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    expect(rest.every((text) => /<untrusted_text file="[^"]*" name="Handbook 2025\.pdf"[^>]* part="yes">/.test(text))).toBe(true)
+    for (const words of [`<untrusted_text file="${small}"`, '<untrusted_text ticket="SHOP-1" title="Something else"']) expect(rest.filter((text) => text.includes(words))).toHaveLength(1)
+    expect((await s.sources(ids)).files.map((f) => f.state)).toEqual(['read', 'read'])
   })
 
   test('an answer is given 200 thousand characters and no more', async () => {
